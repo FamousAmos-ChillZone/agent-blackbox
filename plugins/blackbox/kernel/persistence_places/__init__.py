@@ -80,7 +80,7 @@ from .schedules import schedules
 #: agent's line there passed the hooks).
 SHARED_FOLDERS = ("{home}/.config/autostart", "{home}/.config/fish/conf.d")
 SHARED_FILES = ("{home}/.ssh/rc", "{home}/.ssh/environment", "{home}/.ssh/authorized_keys", "{home}/.ssh/authorized_keys2",
-                "/etc/crontab", "{home}/.config/fish/config.fish")
+                "{home}/.ssh/config", "/etc/crontab", "{home}/.config/fish/config.fish")
 #: macOS's places (with the shared ones: the Seatbelt profile's whole list, unchanged in order).
 PERSISTENCE_FOLDERS = (
     "{home}/Library/LaunchAgents", "{home}/Library/LaunchDaemons", "/Library/LaunchAgents", "/Library/LaunchDaemons",
