@@ -38,6 +38,16 @@ NEVER_MARK = "# never-list — rendered last: the launcher keeps the strongest r
 DOCKER_SOCKETS = ("/run/docker.sock", "/var/run/docker.sock", "{runtime}/docker.sock", "{home}/.docker/desktop/docker.sock",
                   "{home}/.docker/run/docker.sock", "/run/podman/podman.sock", "{runtime}/podman/podman.sock")
 DOCKER_SOCKET_GLOBS = ("{home}/.colima/*/docker.sock", "{home}/.lima/*/sock/docker.sock")
+#: The OTHER container and VM managers' control sockets (BB-LINUX-052): LXD (deb + snap), Incus,
+#: containerd / CRI-O and libvirt (system and the user session). Each is the same escape as Docker —
+#: a container or VM the daemon starts runs OUTSIDE the sandbox and can mount any folder (KI-622) —
+#: and each is reachable whenever the person is in that daemon's group (lxd/incus/libvirt). These
+#: live in SYSTEM paths, so the runtime-dir drift guard never sees them: the list must name them.
+#: Hidden under the same refused ``docker`` permission as the rest; a TCP endpoint is refused by the
+#: helper's per-agent rules.
+CONTAINER_SOCKETS = ("/var/lib/lxd/unix.socket", "/var/snap/lxd/common/lxd/unix.socket", "/run/incus/unix.socket",
+                     "/var/lib/incus/unix.socket", "/run/containerd/containerd.sock", "/run/crio/crio.sock",
+                     "/run/libvirt/libvirt-sock", "/var/run/libvirt/libvirt-sock", "{runtime}/libvirt/libvirt-sock")
 #: The display servers' sockets: the clipboard, typing into other windows and screenshots all go
 #: through them (X11 is a full escape: any client reads and drives every window).
 DISPLAY_SOCKET_GLOBS = ("/tmp/.X11-unix/*", "{runtime}/wayland-*")   # no-tmp: ok — X11 fixes its sockets in /tmp
@@ -116,7 +126,7 @@ def permission_lines(allowances: Allowances, home: str = "", runtime: str = "") 
             lines.append(f"dashboard-port {allowances.dashboard_port}")
     if "docker" in refused:
         lines.append("docker refuse")
-        lines += _places("hide-socket", DOCKER_SOCKETS + DOCKER_SOCKET_GLOBS, home, runtime)
+        lines += _places("hide-socket", DOCKER_SOCKETS + CONTAINER_SOCKETS + DOCKER_SOCKET_GLOBS, home, runtime)
     if "clipboard" in refused:   # on Linux the clipboard IS the display server
         lines.append("display refuse")
         lines += _places("hide-socket", DISPLAY_SOCKET_GLOBS, home, runtime)
@@ -180,6 +190,6 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     return "\n".join(dict.fromkeys(lines)) + "\n"
 
 
-__all__ = ["BUS_SOCKETS", "CGROUP_TREE", "DEVICE_GLOBS", "DEVICE_PLACES", "DISPLAY_SOCKET_GLOBS", "DOCKER_SOCKETS", "DOCKER_SOCKET_GLOBS",
+__all__ = ["BUS_SOCKETS", "CGROUP_TREE", "CONTAINER_SOCKETS", "DEVICE_GLOBS", "DEVICE_PLACES", "DISPLAY_SOCKET_GLOBS", "DOCKER_SOCKETS", "DOCKER_SOCKET_GLOBS",
            "HEADER", "NEVER_MARK", "PROFILE_SUFFIX", "REACHABLE_ON_PURPOSE", "SANDBOX", "SESSION_SERVICE_SOCKETS",
            "USER_MANAGER_FOLDERS", "hides_socket", "permission_lines", "render", "runtime_dir"]

@@ -89,6 +89,20 @@ def test_each_refused_permission_adds_its_lines_and_an_allowed_one_adds_none(pla
     assert not [line for line in allowed if line.startswith(("docker", "local-ports", "devices", "allow-port"))]
 
 
+def test_the_other_container_and_vm_daemon_sockets_are_hidden_too_not_only_docker(places, tmp_path):
+    """BB-LINUX-052 (Linux round L9): the ``docker`` permission hid Docker/Podman/Colima/Lima but not
+    LXD, Incus, containerd/CRI-O or libvirt — equivalent "a container/VM runs OUTSIDE the sandbox and
+    mounts any folder" escapes (KI-622), reachable whenever the person is in the lxd/incus/libvirt
+    group. Their sockets live in SYSTEM paths, so the runtime-dir drift guard can never see them; the
+    enumeration must name them. They hide under the same refused ``docker`` permission as the rest."""
+    refused = Allowances(refused=frozenset({"docker"}))
+    lines = _lines(profile.render(places, allowances=refused, home="/h", runtime="/run/user/7"))
+    for socket in ["/var/lib/lxd/unix.socket", "/var/snap/lxd/common/lxd/unix.socket", "/run/incus/unix.socket",
+                   "/var/lib/incus/unix.socket", "/run/containerd/containerd.sock", "/run/crio/crio.sock",
+                   "/run/libvirt/libvirt-sock", "/var/run/libvirt/libvirt-sock", "/run/user/7/libvirt/libvirt-sock"]:
+        assert f"hide-socket {socket}" in lines, socket
+
+
 def _fake_sandbox(tmp_path: Path) -> Path:
     fake = tmp_path / "blackbox-sandbox"
     fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$BB_CALLED"; printf "%s\\n" "$PATH" >> "$BB_CALLED"\n', encoding="utf-8")
