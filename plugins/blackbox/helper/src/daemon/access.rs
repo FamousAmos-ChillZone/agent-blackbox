@@ -286,11 +286,11 @@ fn new_keys(access: &mut Access, state: &mut State, inventory: &Inventory, now: 
 /// Live unapproved sessions: flagged once each; ENDED at strict and maximum and while frozen
 /// (contract: strict refuses anything unapproved, a key removed from the list stops working and
 /// its session ends). The person switching a level on is never cut off by it: the plugin refuses
-/// to raise the level while the asker's OWN SSH session is unapproved, and names its key. Answers the methods of
-/// those judged unapproved (a "could not tell" session is never a freeze trigger, and is ended
-/// only while frozen: a freeze ends every session not proven approved — LES-159, the unknown
-/// takes the protective branch).
-fn sessions(enforcer: &impl AccessControl, access: &mut Access, state: &State, now: u64) -> Vec<String> {
+/// to raise the level while the asker's OWN SSH session is unapproved, and names its key. Answers the method of
+/// each judged unapproved and who it was ("ops from 192.0.2.7, key SHA256:…", for a freeze's reason) — a
+/// "could not tell" session is never a freeze trigger, and is ended only while frozen: a freeze ends every
+/// session not proven approved (LES-159, the unknown takes the protective branch).
+fn sessions(enforcer: &impl AccessControl, access: &mut Access, state: &State, now: u64) -> Vec<(String, String)> {
     let Some(live) = enforcer.ssh_sessions() else { return vec![] };
     let frozen = state.freeze.is_some();
     let end = access.plan.controlled() || frozen;
@@ -299,7 +299,8 @@ fn sessions(enforcer: &impl AccessControl, access: &mut Access, state: &State, n
     let unapproved = judged.iter().filter(|(_, verdict)| *verdict == Some(false) || (frozen && verdict.is_none()));
     for (session, verdict) in unapproved {
         if verdict.is_some() {
-            methods.push(session.method.clone());
+            let key = if session.fingerprint.is_empty() { String::new() } else { format!(", key {}", session.fingerprint) };
+            methods.push((session.method.clone(), format!("{} from {} by {}{key}", session.user, session.remote_ip, session.method)));
         }
         let fields = [("user", session.user.as_str()), ("remote_ip", session.remote_ip.as_str()), ("method", session.method.as_str()),
                       ("fingerprint", session.fingerprint.as_str())];
@@ -359,12 +360,16 @@ pub fn cycle(enforcer: &impl AccessControl, access: &mut Access, state: &mut Sta
         }
         removals(enforcer, access, now);
         let new = if inventory.complete || !inventory.keys.is_empty() { new_keys(access, state, &inventory, now) } else { 0 };
-        let methods = sessions(enforcer, access, state, now);
+        let unapproved = sessions(enforcer, access, state, now);
         let maximum = access.plan.level == MAXIMUM;
         let ports = if maximum { enforcer.ssh_ports() } else { None };
+        let methods = unapproved.iter().map(|(method, _)| method.clone()).collect();
         let seen = judge::Seen { maximum, unapproved_methods: methods, new_unapproved_keys: new, control_changed: changed, ports };
         if let (Some(trigger), None) = (judge::trigger(&seen), &state.freeze) {
-            let record = FreezeRecord::automatic(&access.freeze_plan.auto, trigger, fresh_id(), now);
+            // WHY who (live round 3): the freeze ends the session that tripped it before its report is
+            // collected, so the report and the organisation saw "unapproved session" and no session.
+            let who: Vec<&str> = unapproved.iter().map(|(_, who)| who.as_str()).collect();
+            let record = FreezeRecord::automatic(&access.freeze_plan.auto, trigger, &who.join("; "), fresh_id(), now);
             start_freeze(enforcer, access, state, record, now);
             // The freeze holds sshd and ends what is not approved NOW, not one cycle later.
             control(enforcer, access, state, &inventory, now);

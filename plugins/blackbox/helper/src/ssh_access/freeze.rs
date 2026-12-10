@@ -90,12 +90,16 @@ impl FreezeRecord {
                             keep_reachable: reachable(&request.keep_reachable) })
     }
 
-    /// An automatic freeze for *trigger* under *auto*'s rules; *id* is a fresh 128-bit hex id.
-    pub fn automatic(auto: &AutoFreeze, trigger: &str, id: String, now: u64) -> FreezeRecord {
+    /// An automatic freeze for *trigger* under *auto*'s rules; *who* names what tripped it (the sessions,
+    /// "" when nothing names it), kept in the reason because the freeze ends those sessions; *id* is a
+    /// fresh 128-bit hex id.
+    pub fn automatic(auto: &AutoFreeze, trigger: &str, who: &str, id: String, now: u64) -> FreezeRecord {
         let key = if hex64(&auto.release_public_key) { auto.release_public_key.clone() } else { String::new() };
         // A full freeze nothing could lift is never made: with no release key it is trusted.
         let level = if auto.level == "full" && !key.is_empty() { "full" } else { "trusted" };
-        FreezeRecord { freeze_id: id, level: level.into(), by: "auto".into(), reason: format!("automatic: {}", trigger.replace('_', " ")),
+        let what = trigger.replace('_', " ");
+        let reason = if who.is_empty() { format!("automatic: {what}") } else { format!("automatic: {what}: {who}") };
+        FreezeRecord { freeze_id: id, level: level.into(), by: "auto".into(), reason: text(&reason),
                        trigger: trigger.into(), since: now, organisation: text(&auto.organisation), release_public_key: key,
                        keep_reachable: reachable(&auto.keep_reachable), ..Default::default() }
     }
@@ -185,7 +189,7 @@ mod tests {
         assert!(FreezeRecord::from_request(&request("full", "", ""), 10).is_none());
         assert!(FreezeRecord::from_request(&FreezeRequest { freeze_id: "x".into(), ..request("trusted", "", "") }, 10).is_none());
         assert!(FreezeRecord::from_request(&request("melted", "", ""), 10).is_none());
-        let auto = FreezeRecord::automatic(&AutoFreeze { level: "full".into(), ..Default::default() }, "unapproved_key", ID.into(), 10);
+        let auto = FreezeRecord::automatic(&AutoFreeze { level: "full".into(), ..Default::default() }, "unapproved_key", "", ID.into(), 10);
         assert_eq!(auto.level, "trusted", "an automatic full freeze with no release key would never lift");
     }
 }

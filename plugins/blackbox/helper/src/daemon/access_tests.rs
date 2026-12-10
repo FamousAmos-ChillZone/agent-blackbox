@@ -336,3 +336,18 @@ fn an_unapproved_login_at_maximum_freezes_at_the_next_tick() {
     assert_eq!(record.trigger, judge::UNAPPROVED_SESSION);
     assert!(fake.ended.lock().unwrap().contains(&41), "and the intruder's session is ended");
 }
+
+/// Live round 3: the freeze ended the intruder's session before its report was collected, so the
+/// report and the organisation read "unapproved session" and could not name it. The freeze keeps who.
+#[test]
+fn an_automatic_freeze_names_the_session_it_ended() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+    let auto = FreezePlan { auto: AutoFreeze { level: "trusted".into(), ..Default::default() }, ..Default::default() };
+    access.take_plan(approved("maximum"), auto);
+    *fake.sessions.lock().unwrap() = vec![SessionSeen { id: "x".into(), pid: 41, user: "ops".into(), method: "publickey".into(),
+                                                         fingerprint: "SHA256:intruder".into(), remote_ip: "198.51.100.7".into(), ..Default::default() }];
+    cycle(&fake, &mut access, &mut state, 1000);
+    let reason = &state.freeze.as_ref().expect("frozen").reason;
+    assert_eq!(reason, "automatic: unapproved session: ops from 198.51.100.7 by publickey, key SHA256:intruder");
+}
