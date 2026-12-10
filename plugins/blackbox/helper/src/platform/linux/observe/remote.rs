@@ -24,8 +24,7 @@ use serde_json::{json, Value};
 use crate::command;
 use crate::ssh_access::judge::SessionSeen;
 
-pub const JOURNALCTL: &str = "journalctl";
-pub const AUTH_LOGS: &[&str] = &["/var/log/auth.log", "/var/log/secure"];
+use super::ssh_sessions::{AUTH_LOGS, JOURNALCTL};
 /// The most journal entries read per look (a scanner's burst past this is read at the next look).
 const MAX_ENTRIES: &str = "1000";
 /// The most auth-log bytes read per look.
@@ -34,6 +33,8 @@ const MAX_PENDING: usize = 200;
 const MAX_SESSIONS: usize = 100;
 /// Connections remembered as already counted (their "Failed" line came first).
 const MAX_COUNTED: usize = 512;
+/// Lines remembered as taken (a few reads' worth).
+const MAX_SEEN: usize = 2048;
 /// The methods the report knows (anything else reads as "").
 const METHODS: &[&str] = &["publickey", "password", "keyboard-interactive"];
 
@@ -75,14 +76,18 @@ pub fn parse_failure(message: &str, pid: u32) -> Option<(Failed, bool)> {
     Some((Failed { method: String::new(), user, remote_ip: ip, pid }, false))
 }
 
-/// sshd's failed logins since the last read: the journal by its cursor, else the auth log by its
-/// offset. The first read only finds where "now" is (old failures are not news).
+/// sshd's failed logins since the last read: the journal by its cursor and the auth log by its
+/// offset, both followed ([`newest`]). The first read only finds where "now" is (old failures are
+/// not news).
 #[derive(Debug, Default)]
 pub struct Failures {
     cursor: Option<String>,
     log: Option<(String, u64)>,
     started: bool,
     counted: VecDeque<u32>,
+    /// The last lines taken, whichever source brought them: a line rsyslog wrote a moment after
+    /// the journal gave it is not counted twice.
+    seen: VecDeque<(u32, String)>,
 }
 
 /// `(message, pid)` of each journal entry in `journalctl -o json` *output*, and the last cursor.
@@ -109,6 +114,18 @@ pub fn log_entries(text: &str) -> Vec<(String, u32)> {
         let close = rest.find("]: ")?;
         Some((rest[close + 3..].to_string(), rest[open + 1..close].parse().ok()?))
     }).collect()
+}
+
+/// Which source's new lines to count this read: the journal's when it has any, else the auth
+/// log's. Both are followed every read (the auth log's offset always moves on, so no line is
+/// counted twice: journald hands sshd's lines to syslog, never the other way round). WHY: a
+/// journal that STOPPED keeping (`Storage=none`, live round 1) still answers from its old files,
+/// so "the journal answered" never meant it is still written — failed logins went uncounted.
+pub fn newest(journal: Option<Vec<(String, u32)>>, auth_log: Vec<(String, u32)>) -> Vec<(String, u32)> {
+    match journal {
+        Some(entries) if !entries.is_empty() => entries,
+        _ => auth_log,
+    }
 }
 
 impl Failures {
@@ -148,12 +165,19 @@ impl Failures {
         vec![]
     }
 
+    /// *entries* minus the lines already taken (remembered: the last [`MAX_SEEN`]).
+    fn unseen(&mut self, entries: Vec<(String, u32)>) -> Vec<(String, u32)> {
+        let fresh: Vec<_> = entries.into_iter().filter(|(message, pid)| !self.seen.iter().any(|(p, m)| p == pid && m == message)).collect();
+        self.seen.extend(fresh.iter().map(|(message, pid)| (*pid, message.clone())));
+        let extra = self.seen.len().saturating_sub(MAX_SEEN);
+        self.seen.drain(..extra);
+        fresh
+    }
+
     /// The failed logins since the last read (none on the first: the baseline).
     pub fn read(&mut self) -> Vec<Failed> {
-        let entries = match self.journal() {
-            Some(entries) => entries,
-            None => self.auth_log(),
-        };
+        let (journal, auth_log) = (self.journal(), self.auth_log());
+        let entries = self.unseen(newest(journal, auth_log));
         let first = !self.started;
         self.started = true;
         if first {
@@ -335,4 +359,20 @@ mod tests {
         assert_eq!(snapshot["sessions"][0]["method"], "");
         assert!(snapshot["services"].as_object().unwrap().is_empty(), "could not tell: not reported as off");
     }
+
+    /// Live round 1: journald set to keep nothing still answered from its old files, and the auth
+    /// log (where the failures were) was never read.
+    #[test]
+    fn a_journal_with_nothing_new_hands_over_to_the_auth_log() {
+        let failed = vec![("Invalid user nosuchuser2 from 192.168.64.111 port 39148".to_string(), 130872)];
+        assert_eq!(newest(Some(vec![]), failed.clone()), failed, "the journal stopped keeping: the auth log counts");
+        assert_eq!(newest(None, failed.clone()), failed, "no journal at all");
+        let journal = vec![("Failed password for ops from 192.0.2.4 port 1 ssh2".to_string(), 7)];
+        assert_eq!(newest(Some(journal.clone()), failed.clone()), journal, "a live journal is the one source counted");
+        let mut failures = Failures::default();
+        assert_eq!(failures.unseen(journal.clone()), journal);
+        assert!(failures.unseen(journal).is_empty(), "the same line from the auth log a moment later is not counted again");
+        assert_eq!(failures.unseen(failed.clone()), failed);
+    }
+
 }

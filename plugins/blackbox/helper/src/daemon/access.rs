@@ -21,6 +21,9 @@ use crate::ssh_access::{judge, Closing, Control, FreezeRecord, Inventory};
 use crate::ssh_access::plan::{AccessPlan, FreezePlan, MAXIMUM, STRICT};
 use crate::State;
 
+/// Why control reads not in effect once giving it again did not help.
+pub const UNREAD: &str = "sshd's files are written, but the running sshd could not be shown to have read them (no reload in its logs)";
+
 /// How often the whole cycle runs when nothing was asked (it spawns `sshd -T` and reads every
 /// account's keys files; the freeze firewall check is cheaper and also runs each time).
 pub const ACCESS_EVERY: u64 = 15;
@@ -55,6 +58,10 @@ pub struct Access {
     /// with the dashboard down, as on a server rebooted with nobody logged in, it would also
     /// have rewritten sshd closed).
     pub planned: bool,
+    /// Control was given again because the running sshd had not read it. Once is enough: when
+    /// it still can not be proven, it is reported not in effect (with why) rather than reloading
+    /// sshd every cycle (live round 1, a machine whose logs could not show the reload).
+    pub unread_retried: bool,
 }
 
 /// One event, with only the fields given that hold text.
@@ -217,8 +224,10 @@ fn control(enforcer: &impl AccessControl, access: &mut Access, state: &mut State
     // Written but the running sshd never read it (a reload that did not reach it): written and
     // reloaded again — the files alone are not protection (LES-166).
     let unread = state.sshd_written.is_some() && access.control.as_ref() == Some(&control) && !changed
-        && enforcer.ssh_in_effect() == Some(false);
-    if changed || unread || access.control.as_ref() != Some(&control) || state.sshd_written.is_none() {
+        && !access.unread_retried && enforcer.ssh_in_effect() == Some(false);
+    let new_control = access.control.as_ref() != Some(&control) || state.sshd_written.is_none();
+    if changed || unread || new_control {
+        access.unread_retried = unread;
         match enforcer.ssh_apply(Some(&control), &state.sshd_written.clone().unwrap_or_default()) {
             Ok(written) => { state.sshd_written = Some(written); access.control = Some(control.clone()); access.control_error = None; }
             Err(error) => access.control_error = Some(error),
@@ -228,6 +237,11 @@ fn control(enforcer: &impl AccessControl, access: &mut Access, state: &mut State
         access.control_error = Some(CLOSED_EMPTY.into());
     }
     access.in_effect = enforcer.ssh_in_effect() == Some(true);
+    if access.in_effect {
+        access.unread_retried = false;
+    } else if access.unread_retried && access.control_error.is_none() {
+        access.control_error = Some(UNREAD.into());
+    }
     changed
 }
 

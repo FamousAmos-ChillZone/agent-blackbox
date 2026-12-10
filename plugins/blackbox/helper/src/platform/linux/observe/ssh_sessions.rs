@@ -80,13 +80,20 @@ fn journal_line(pid: u32) -> Option<String> {
 
 fn auth_log_line(pid: u32) -> Option<String> {
     let marker = format!("[{pid}]: Accepted ");
+    auth_log_tail()?.lines().rev().find(|line| line.contains(&marker)).map(str::to_string)
+}
+
+/// The last [`AUTH_TAIL`] bytes of the first auth log this system keeps (`/var/log/auth.log` or
+/// `/var/log/secure`), None when there is none: the one reader of it for a past line (the remote
+/// watch follows it by offset instead).
+pub fn auth_log_tail() -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
     AUTH_LOGS.iter().find_map(|path| {
         let (mut file, size) = crate::safe_read::open_regular(Path::new(path))?;
-        use std::io::{Read, Seek, SeekFrom};
         file.seek(SeekFrom::Start(size.saturating_sub(AUTH_TAIL))).ok()?;
         let mut bytes = Vec::new();
         file.take(AUTH_TAIL).read_to_end(&mut bytes).ok()?;
-        String::from_utf8_lossy(&bytes).lines().rev().find(|line| line.contains(&marker)).map(str::to_string)
+        Some(String::from_utf8_lossy(&bytes).into_owned())
     })
 }
 

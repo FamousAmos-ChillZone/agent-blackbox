@@ -22,6 +22,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use crate::command;
 use crate::platform::linux::inspect::account;
+use crate::platform::linux::observe::ssh_sessions::auth_log_tail;
 use crate::platform::linux::procfs;
 use crate::platform::sshd_files::{self, Root, Written};
 use crate::platform::ssh_keys::{self, passwd_accounts};
@@ -97,11 +98,63 @@ fn is_listener(title: &str, parent: u32) -> bool {
     title.contains("[listener]") || (parent == 1 && !title.contains('@') && !title.contains("[priv]"))
 }
 
-/// The time of the last "Received SIGHUP" in *lines* (`journalctl -o short-unix`) after *since*.
-pub fn reload_logged_after(lines: &str, since: f64) -> bool {
-    lines.lines().filter(|line| line.contains(RELOADED))
-        .filter_map(|line| line.split_whitespace().next()?.parse::<f64>().ok())
-        .any(|at| at >= since)
+/// What one log says about a listener's reload since *since*, from its lines as
+/// `(unix seconds, text)`: Some(true) when it logged "Received SIGHUP" at or after it, Some(false)
+/// when it holds that listener's lines but no such reload, None when it holds none of its lines
+/// (no evidence either way: a journal kept nowhere, a log that never saw this sshd).
+pub fn reload_logged_after<'a>(lines: impl Iterator<Item = (f64, &'a str)>, since: f64) -> Option<bool> {
+    let mut seen = false;
+    for (at, text) in lines {
+        seen = true;
+        if at >= since && text.contains(RELOADED) {
+            return Some(true);
+        }
+    }
+    seen.then_some(false)
+}
+
+/// The journal's lines of *pid* (`-o short-unix`): `(seconds, text)`.
+fn journal_lines(output: &str) -> Vec<(f64, &str)> {
+    output.lines().filter_map(|line| Some((line.split_whitespace().next()?.parse::<f64>().ok()?, line))).collect()
+}
+
+/// The auth log's lines of the sshd process *pid*, stamped in RFC 3339 (rsyslog's default since
+/// Ubuntu 22.04 and Debian 12); the old `Dec 10 15:24:03` stamp has no year or zone and is skipped.
+fn auth_log_lines(text: &str, pid: u32) -> Vec<(f64, &str)> {
+    let marker = format!(" sshd[{pid}]: ");
+    text.lines().filter(|line| line.contains(&marker))
+        .filter_map(|line| Some((rfc3339_seconds(line.split_whitespace().next()?)?, line))).collect()
+}
+
+/// `2026-12-10T15:24:03.903453+00:00` (or `…Z`) as unix seconds; None for anything else.
+pub fn rfc3339_seconds(stamp: &str) -> Option<f64> {
+    let (date, rest) = stamp.split_once('T')?;
+    let mut parts = date.splitn(3, '-').map(|part| part.parse::<i64>().ok());
+    let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
+    let zone_at = rest.rfind(['+', '-', 'Z'])?;
+    let (clock, zone) = rest.split_at(zone_at);
+    let offset = match zone {
+        "Z" => 0,
+        _ => {
+            let (hours, minutes) = zone[1..].split_once(':')?;
+            let seconds = hours.parse::<i64>().ok()? * 3600 + minutes.parse::<i64>().ok()? * 60;
+            if zone.starts_with('-') { -seconds } else { seconds }
+        }
+    };
+    let mut clock = clock.splitn(3, ':');
+    let (hour, minute) = (clock.next()?.parse::<i64>().ok()?, clock.next()?.parse::<i64>().ok()?);
+    let second = clock.next()?.parse::<f64>().ok()?;
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    // Days from 1970-01-01 to the civil date (Howard Hinnant's days_from_civil).
+    let shifted = if month <= 2 { year - 1 } else { year };
+    let era = shifted.div_euclid(400);
+    let year_of_era = shifted - era * 400;
+    let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days = era * 146_097 + day_of_era - 719_468;
+    Some((days * 86_400 + hour * 3600 + minute * 60 - offset) as f64 + second)
 }
 
 /// Whether every running sshd listener read the configuration after *changed* (None: no listener's
@@ -126,10 +179,22 @@ pub fn reloaded_after(changed: f64) -> Option<bool> {
         if start >= changed || known.contains(&key) {
             continue;
         }
-        let since = format!("@{}", (changed as u64).saturating_sub(1));
-        let read = command::output(Command::new(JOURNALCTL).args(["-o", "short-unix", "--no-pager", "-n", "200", "--since", &since, &format!("_PID={pid}")]),
-                                   command::TIMEOUT).ok().filter(|out| out.status.success());
-        match read.map(|out| reload_logged_after(&String::from_utf8_lossy(&out.stdout), changed)) {
+        // The journal and the auth log (journald keeping nothing, `Storage=none`, live round 1:
+        // read as "not reloaded", sshd was reloaded every cycle). A log with none of this
+        // listener's lines is no evidence; only one that has them can say "not reloaded".
+        let journal = command::output(Command::new(JOURNALCTL).args(["-o", "short-unix", "--no-pager", "-n", "200", &format!("_PID={pid}")]),
+                                      command::TIMEOUT).ok().filter(|out| out.status.success())
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
+        // Either log showing the reload proves it: a journal kept nowhere any more still answers
+        // from its old files ("not reloaded") while the auth log has the line (live round 1).
+        let from_journal = journal.and_then(|text| reload_logged_after(journal_lines(&text).into_iter(), changed));
+        let verdict = if from_journal == Some(true) { from_journal } else {
+            match auth_log_tail().and_then(|text| reload_logged_after(auth_log_lines(&text, pid).into_iter(), changed)) {
+                Some(true) => Some(true),
+                from_auth_log => from_journal.or(from_auth_log),
+            }
+        };
+        match verdict {
             Some(true) => { known.insert(key); }
             Some(false) => all = Some(false),
             None => all = all.and(None),
@@ -259,9 +324,28 @@ mod tests {
     fn a_reload_counts_only_when_sshd_logged_it_after_the_write() {
         let log = "1796911990.100000 bb sshd[34060]: Server listening on 0.0.0.0 port 22.\n\
                    1796911992.809250 bb sshd[34060]: Received SIGHUP; restarting.\n";
-        assert!(reload_logged_after(log, 1796911992.5), "reloaded after the write");
-        assert!(!reload_logged_after(log, 1796911993.0), "the reload came before the write: the old files are in force");
-        assert!(!reload_logged_after("1796911995.0 bb sshd[1]: Server listening on :: port 22.\n", 1.0), "no reload at all");
+        assert_eq!(reload_logged_after(journal_lines(log).into_iter(), 1796911992.5), Some(true), "reloaded after the write");
+        assert_eq!(reload_logged_after(journal_lines(log).into_iter(), 1796911993.0), Some(false), "the reload came before the write");
+        let quiet = "1796911995.0 bb sshd[1]: Server listening on :: port 22.\n";
+        assert_eq!(reload_logged_after(journal_lines(quiet).into_iter(), 1.0), Some(false), "no reload at all");
+    }
+
+    /// Live round 1: with journald keeping nothing, an empty journal read as "not reloaded" and
+    /// sshd was reloaded every cycle. These lines are the auth log exactly as Ubuntu 24.04's
+    /// rsyslog wrote them.
+    #[test]
+    fn an_empty_journal_is_no_evidence_and_the_auth_log_answers() {
+        assert_eq!(reload_logged_after(journal_lines("").into_iter(), 1.0), None, "nothing kept: could not tell");
+        let auth = "2026-12-10T15:24:03.903453+00:00 bb-disp-target sshd[34060]: Received SIGHUP; restarting.\n\
+                    2026-12-10T15:24:03.910000+00:00 bb-disp-target sshd[34060]: Server listening on 0.0.0.0 port 22.\n\
+                    2026-12-10T15:24:05.000000+00:00 bb-disp-target sshd[99]: Received SIGHUP; restarting.\n";
+        let at = rfc3339_seconds("2026-12-10T15:24:03.903453+00:00").unwrap();
+        assert!((at - 1796916243.903453).abs() < 1e-3, "{at}");
+        assert_eq!(rfc3339_seconds("2026-12-10T17:24:03+02:00"), rfc3339_seconds("2026-12-10T15:24:03Z"));
+        assert_eq!(reload_logged_after(auth_log_lines(auth, 34060).into_iter(), at - 1.0), Some(true));
+        assert_eq!(reload_logged_after(auth_log_lines(auth, 34060).into_iter(), at + 1.0), Some(false), "another sshd's reload never counts");
+        assert_eq!(reload_logged_after(auth_log_lines(auth, 7).into_iter(), 1.0), None, "no line of this listener: could not tell");
+        assert_eq!(rfc3339_seconds("Dec"), None);
     }
 
     #[test]

@@ -26,6 +26,8 @@ struct Fake {
     ended: Mutex<Vec<u32>>,
     /// The running sshd has not read what was written (its reload never reached it).
     sshd_stale: Mutex<bool>,
+    /// No write ever shows as read (a machine whose logs can not show the reload).
+    sshd_never_reads: bool,
 }
 
 impl AccessControl for Fake {
@@ -35,7 +37,7 @@ impl AccessControl for Fake {
     }
     fn ssh_apply(&self, control: Option<&Control>, _written: &Written) -> Result<Written, String> {
         self.applied.lock().unwrap().push(control.cloned());
-        *self.sshd_stale.lock().unwrap() = false;   // written and reloaded
+        *self.sshd_stale.lock().unwrap() = self.sshd_never_reads;   // written and reloaded
         Ok(Written { include_added: true, digest: "d".into(), ..Default::default() })
     }
     fn ssh_intact(&self, _control: &Control) -> Option<bool> { Some(true) }
@@ -273,4 +275,22 @@ fn before_the_first_plan_only_the_freeze_is_kept_nothing_is_judged_or_rewritten(
     restarted.take_plan(approved("strict"), full_request());
     cycle(&fake, &mut restarted, &mut state, 1101);
     assert!(fake.ended.lock().unwrap().is_empty(), "the approved session stays once the plan is read");
+}
+
+/// Live round 1: on a machine whose logs could not show sshd's reload, "not in effect" made the
+/// helper rewrite and reload sshd every cycle. It gives control again once, then reports why.
+#[test]
+fn control_never_shown_read_is_given_again_once_then_reported_not_reloaded_every_cycle() {
+    let fake = Fake { sshd_never_reads: true, ..Default::default() };
+    let (mut access, mut state) = (Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+    access.take_plan(approved("strict"), FreezePlan::default());
+    for now in [1000, 1001, 1002, 1003, 1004] {
+        access.due = true;
+        cycle(&fake, &mut access, &mut state, now);
+    }
+    assert_eq!(fake.applied.lock().unwrap().len(), 2, "written, then given again once — not every cycle");
+    let report = access.report(&fake, &state);
+    assert_eq!(report["control"]["in_effect"], false);
+    assert_eq!(report["control"]["error"], UNREAD);
 }

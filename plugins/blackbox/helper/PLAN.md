@@ -130,8 +130,8 @@ record and its release check, the judgements) and `src/daemon/access.rs` (the cy
   or sshd on another port — never for failed logins.
 - **Report.** `control` and `freeze` are measured, never read back from saved state: `control`
   is in effect only when `sshd -T` shows it AND every running sshd listener read it (started after
-  the write, or logged its reload after it in the journal); otherwise it is written and reloaded
-  again. The freeze table is listed. `answered` lists the request ids acted on (a release, a key removal).
+  the write, or logged its reload after it in the journal or the auth log); otherwise it is given
+  again ONCE, then reported not in effect with why (never a reload every cycle). The freeze table is listed. `answered` lists the request ids acted on (a release, a key removal).
 - **Stops.** A service stop or an upgrade leaves the freeze and sshd's files in place; an
   uninstall takes both out. macOS and other systems answer `supported: false` with why (LES-160).
 
