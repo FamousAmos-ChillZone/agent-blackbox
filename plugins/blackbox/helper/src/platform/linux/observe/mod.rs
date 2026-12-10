@@ -4,7 +4,8 @@
 //! autostart entries, cron, D-Bus services, root configuration), [`run_later`] (what runs at a
 //! login, a shell or a typed command), [`tamper`] (DNS, proxies, VPNs, the system firewall,
 //! Blackbox's helper), [`posture`] (the facts behind the posture check), [`ssh_sessions`] (the live
-//! SSH sessions, how each logged in, what sshd listens on) and [`remote`] (the remote watch: who is
+//! SSH sessions, how each logged in, what sshd listens on), [`ssh_mark`] (the cheap mark that
+//! makes SSH access look at once when a login, a keys file or sshd's files changed) and [`remote`] (the remote watch: who is
 //! in, who keeps failing to get in). The state each look
 //! fills (what was seen, the events a change queues) is every OS's: `platform/system_watch/`.
 //! Rule (tested below): nothing here reaches into the enforce side — observing never changes
@@ -15,6 +16,7 @@ pub mod persistence;
 pub mod posture;
 pub mod remote;
 pub mod run_later;
+pub mod ssh_mark;
 pub mod ssh_sessions;
 pub mod tamper;
 pub mod unit_files;
@@ -27,6 +29,7 @@ mod tests {
         ("observe/persistence.rs", include_str!("persistence.rs")),
         ("observe/posture.rs", include_str!("posture.rs")),
         ("observe/run_later.rs", include_str!("run_later.rs")),
+        ("observe/ssh_mark.rs", include_str!("ssh_mark.rs")),
         ("observe/tamper.rs", include_str!("tamper.rs")),
         ("observe/unit_files.rs", include_str!("unit_files.rs")),
     ];

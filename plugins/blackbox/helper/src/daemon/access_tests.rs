@@ -28,6 +28,8 @@ struct Fake {
     sshd_stale: Mutex<bool>,
     /// No write ever shows as read (a machine whose logs can not show the reload).
     sshd_never_reads: bool,
+    /// The cheap SSH mark this system answers (None: no mark).
+    mark: Mutex<Option<u64>>,
 }
 
 impl AccessControl for Fake {
@@ -44,6 +46,7 @@ impl AccessControl for Fake {
     fn ssh_in_effect(&self) -> Option<bool> { Some(!*self.sshd_stale.lock().unwrap()) }
     fn ssh_sessions(&self) -> Option<Vec<SessionSeen>> { Some(self.sessions.lock().unwrap().clone()) }
     fn ssh_end(&self, session: &SessionSeen) -> Result<(), String> { self.ended.lock().unwrap().push(session.pid); Ok(()) }
+    fn ssh_mark(&self, _files: &[String]) -> Option<u64> { *self.mark.lock().unwrap() }
     fn freeze_supported(&self) -> bool { true }
     fn freeze_apply(&self, record: Option<&FreezeRecord>) -> Result<(), String> {
         self.firewall.lock().unwrap().push(record.is_some());
@@ -293,4 +296,43 @@ fn control_never_shown_read_is_given_again_once_then_reported_not_reloaded_every
     let report = access.report(&fake, &state);
     assert_eq!(report["control"]["in_effect"], false);
     assert_eq!(report["control"]["error"], UNREAD);
+}
+
+/// Live round 3 (2026-12-10): a key planted at strict was judged 10 s late, because the whole look
+/// ran only every ACCESS_EVERY. A changed SSH mark makes the very next cycle look.
+#[test]
+fn a_key_planted_between_looks_is_judged_at_the_next_tick_not_at_the_next_full_look() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+    *fake.mark.lock().unwrap() = Some(1);
+    access.take_plan(approved("strict"), FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1000);
+    let first = access.events.len();
+    cycle(&fake, &mut access, &mut state, 1001);
+    assert_eq!(access.events.len(), first, "nothing changed: the full look keeps its own pace");
+
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n{OTHER}\n");
+    *fake.mark.lock().unwrap() = Some(2);
+    cycle(&fake, &mut access, &mut state, 1002);
+    assert!(kinds(&access).contains(&"ssh_unapproved_key".to_string()), "the planted key is judged at once: {:?}", kinds(&access));
+}
+
+/// Live round 3: at maximum an unapproved login must freeze the machine within a tick of the login,
+/// not up to ACCESS_EVERY later.
+#[test]
+fn an_unapproved_login_at_maximum_freezes_at_the_next_tick() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+    *fake.mark.lock().unwrap() = Some(1);
+    let auto = FreezePlan { auto: AutoFreeze { level: "trusted".into(), ..Default::default() }, ..Default::default() };
+    access.take_plan(approved("maximum"), auto);
+    cycle(&fake, &mut access, &mut state, 1000);
+    assert!(state.freeze.is_none());
+    *fake.sessions.lock().unwrap() = vec![SessionSeen { id: "x".into(), pid: 41, user: "ops".into(), method: "publickey".into(),
+                                                         fingerprint: "SHA256:intruder".into(), remote_ip: "198.51.100.7".into(), ..Default::default() }];
+    *fake.mark.lock().unwrap() = Some(3);
+    cycle(&fake, &mut access, &mut state, 1001);
+    let record = state.freeze.as_ref().expect("frozen one tick after the login");
+    assert_eq!(record.trigger, judge::UNAPPROVED_SESSION);
+    assert!(fake.ended.lock().unwrap().contains(&41), "and the intruder's session is ended");
 }

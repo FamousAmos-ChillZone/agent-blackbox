@@ -242,6 +242,13 @@ pub fn run() -> Result<(), String> {
         collector.collect_incident();
         thread::sleep(Duration::from_secs(1));
     });
+    // SSH access and the freeze on their own pace (access::ACCESS_TICK): a login, a planted key or a
+    // tampered freeze is judged within a second, whatever the plan loop is waiting on.
+    let keeper = helper.clone();
+    named("blackbox-netd-access", move || loop {
+        keeper.keep_access();
+        thread::sleep(access::ACCESS_TICK);
+    });
     let remoter = helper.clone();
     named("blackbox-netd-remote", move || loop {
         remoter.look_remote();

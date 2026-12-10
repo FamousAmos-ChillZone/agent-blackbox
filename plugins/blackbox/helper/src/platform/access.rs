@@ -49,6 +49,12 @@ pub trait AccessControl {
     fn ssh_sessions(&self) -> Option<Vec<SessionSeen>> {
         None
     }
+    /// A cheap mark of what SSH access judges (the live sessions, the keys files and their folders,
+    /// sshd's files; *files* = the keys files the last full look read). When it changes, the access
+    /// cycle looks at once instead of at its own pace. None: no mark here (the pace alone).
+    fn ssh_mark(&self, _files: &[String]) -> Option<u64> {
+        None
+    }
     /// Ends one SSH session (its sshd process, only while it is still that process).
     fn ssh_end(&self, _session: &SessionSeen) -> Result<(), String> {
         Err(SSH_NOT_SUPPORTED.into())

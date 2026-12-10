@@ -7,7 +7,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 
 use super::enforce::{dns, freeze, nft, ssh};
-use super::observe::ssh_sessions;
+use super::observe::{ssh_mark, ssh_sessions};
 use super::{procfs, NOT_YET};
 use crate::platform::sshd_files::Written;
 use crate::platform::{AccessControl, Enforcer, Filter, Pointed, SavedDns};
@@ -111,6 +111,9 @@ impl AccessControl for LinuxEnforcer {
     }
     fn ssh_end(&self, session: &SessionSeen) -> Result<(), String> {
         ssh_sessions::end(session)
+    }
+    fn ssh_mark(&self, files: &[String]) -> Option<u64> {
+        Some(ssh_mark::mark(files))
     }
     fn freeze_supported(&self) -> bool {
         freeze::supported()

@@ -27,6 +27,10 @@ pub const UNREAD: &str = "sshd's files are written, but the running sshd could n
 /// How often the whole cycle runs when nothing was asked (it spawns `sshd -T` and reads every
 /// account's keys files; the freeze firewall check is cheaper and also runs each time).
 pub const ACCESS_EVERY: u64 = 15;
+/// How often the daemon runs [`cycle`] on its own thread: the pace of the cheap parts (the mark, the
+/// freeze firewall check). WHY its own thread: on the plan loop it ran every 15 s while Network
+/// Shield was off (a machine an organisation manages for SSH access only), so a change waited for the loop.
+pub const ACCESS_TICK: std::time::Duration = std::time::Duration::from_secs(1);
 const MAX_SEEN: usize = 64;
 const MAX_KEYS_SEEN: usize = 4000;
 const MAX_EVENTS: usize = 200;
@@ -62,6 +66,9 @@ pub struct Access {
     /// it still can not be proven, it is reported not in effect (with why) rather than reloading
     /// sshd every cycle (live round 1, a machine whose logs could not show the reload).
     pub unread_retried: bool,
+    /// The cheap SSH mark at the last look ([`AccessControl::ssh_mark`]): a different one makes the
+    /// cycle look at once (a login, a planted key, sshd's files touched), not at [`ACCESS_EVERY`].
+    pub mark: Option<u64>,
 }
 
 /// One event, with only the fields given that hold text.
@@ -325,17 +332,26 @@ fn keep_freeze(enforcer: &impl AccessControl, access: &mut Access, state: &State
     access.freeze_error = applied.err().or_else(|| (!access.freeze_in_effect).then(|| "the freeze could not be confirmed in effect".into()));
 }
 
-/// One cycle (see the module doc). Cheap parts every call; the rest every [`ACCESS_EVERY`] or when
-/// asked; before the first plan only the freeze firewall ([`Access::planned`]).
+/// One cycle (see the module doc). Cheap parts every call (the freeze firewall, the SSH mark); the
+/// rest every [`ACCESS_EVERY`], when asked, or when the mark changed; before the first plan only the
+/// freeze firewall ([`Access::planned`]). The daemon calls it every [`ACCESS_TICK`].
 pub fn cycle(enforcer: &impl AccessControl, access: &mut Access, state: &mut State, now: u64) {
     if !access.planned {
         keep_freeze(enforcer, access, state, now);
         return;
     }
     freeze_requests(enforcer, access, state, now);
-    if access.due || now.saturating_sub(access.last_run) >= ACCESS_EVERY {
+    // WHY the mark (live round 3): on the pace alone a planted key was judged 10 s late, and a
+    // maximum machine left an unapproved login up to ACCESS_EVERY before it froze.
+    let files: Vec<String> = access.inventory.as_ref().map(|inventory| inventory.keys.iter().map(|key| key.file.clone()).collect()).unwrap_or_default();
+    let mark = enforcer.ssh_mark(&files);
+    let changed_since = mark.is_some() && access.mark.is_some() && mark != access.mark;
+    if access.due || changed_since || now.saturating_sub(access.last_run) >= ACCESS_EVERY {
         access.due = false;
         access.last_run = now;
+        // The mark from BEFORE this look: what the look itself changes (sshd's files written, a
+        // session ended) makes one more look, never a missed change.
+        access.mark = mark;
         let inventory = enforcer.ssh_keys(now);
         let changed = control(enforcer, access, state, &inventory, now);
         if changed {

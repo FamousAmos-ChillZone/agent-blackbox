@@ -123,6 +123,15 @@ fn sshd_pids(proc: &Path) -> Vec<u32> {
     procfs::pids(proc).into_iter().filter(|pid| procfs::stat(proc, *pid).is_some_and(|stat| PROGRAMS.contains(&stat.comm.as_str()))).collect()
 }
 
+/// Each live session's privileged sshd process as (pid, start ticks): what changes at a login or a
+/// logout, for the cheap SSH mark (`ssh_mark`). No logs, no sockets.
+pub fn session_pids(proc: &Path) -> Vec<(u32, u64)> {
+    sshd_pids(proc).into_iter().filter_map(|pid| {
+        let stat = procfs::stat(proc, pid)?;
+        procfs::cmdline(proc, pid).first().and_then(|title| session_user(title)).map(|_| (pid, stat.start_ticks))
+    }).collect()
+}
+
 /// The TCP ports sshd processes listen on now (None when the kernel's table can not be read).
 pub fn listening_ports() -> Option<Vec<u16>> {
     let tcp = sockets::tcp_sockets()?;
