@@ -6,12 +6,23 @@
 //!
 //! Debian/Ubuntu name the unit `ssh`, Fedora/RHEL/Arch `sshd`; a socket-activated sshd (Ubuntu
 //! 24.04's `ssh.socket`) has no running service to reload and reads the files on the next login.
+//!
+//! **In effect** ([`in_effect`]) is measured twice: `sshd -T` shows the files on disk hold the
+//! control, AND every running sshd listener read them — it started after Blackbox's last write,
+//! or it logged "Received SIGHUP" after it ([`reloaded_after`]). WHY: `sshd -T` reads the files,
+//! not the running daemon; a reload that never reached it (a failed `systemctl reload`, an sshd
+//! started by hand) left the old rules in force while the report said "in effect". A listener
+//! started with its own `-f` file follows none of it and is never in effect.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::process::Command;
+use std::sync::Mutex;
+use std::time::{Duration, UNIX_EPOCH};
 
 use crate::command;
 use crate::platform::linux::inspect::account;
+use crate::platform::linux::procfs;
 use crate::platform::sshd_files::{self, Root, Written};
 use crate::platform::ssh_keys::{self, passwd_accounts};
 use crate::ssh_access::{Control, Inventory};
@@ -22,6 +33,12 @@ pub const SYSTEMCTL: &str = "systemctl";
 pub const UNITS: &[&str] = &["ssh.service", "sshd.service"];
 pub const PASSWD: &str = "/etc/passwd";
 pub const NO_SSHD: &str = "sshd is not installed on this machine: there is nothing to control";
+pub const JOURNALCTL: &str = "journalctl";
+/// What sshd logs when a reload reaches it (OpenSSH re-executes itself on SIGHUP).
+const RELOADED: &str = "Received SIGHUP";
+/// How long a reload is waited for before the next cycle looks again.
+const RELOAD_WAIT: Duration = Duration::from_millis(2000);
+const RELOAD_POLL: Duration = Duration::from_millis(200);
 
 fn first(paths: &[&'static str]) -> Option<&'static str> {
     paths.iter().copied().find(|path| Path::new(path).exists())
@@ -48,14 +65,83 @@ pub fn effective() -> Option<String> {
     run(first(SSHD)?, &["-T"]).ok()
 }
 
-/// Reloads the running sshd (every active unit of [`UNITS`]); nothing to do when none runs.
+/// Reloads the running sshd (every active unit of [`UNITS`]); nothing to do when none runs. Waits
+/// a moment for the listener to say it re-read the files (the next cycle looks again otherwise).
 pub fn reload() -> Result<(), String> {
     for unit in UNITS {
         if run(SYSTEMCTL, &["is-active", "--quiet", unit]).is_ok() {
             run(SYSTEMCTL, &["reload", unit])?;
         }
     }
+    let waited = std::time::Instant::now();
+    while waited.elapsed() < RELOAD_WAIT && config_changed_at().is_some_and(|changed| reloaded_after(changed) != Some(true)) {
+        std::thread::sleep(RELOAD_POLL);
+    }
     Ok(())
+}
+
+/// When sshd's configuration last changed: the newer of `sshd_config` and Blackbox's drop-in
+/// (unix seconds). The keys, principals, authorities and revoked files need no reload: sshd
+/// reads them at each login.
+fn config_changed_at() -> Option<f64> {
+    let root = Root::system();
+    [sshd_files::SSHD_CONFIG, sshd_files::DROPIN].iter()
+        .filter_map(|relative| std::fs::metadata(root.0.join(relative)).ok()?.modified().ok())
+        .filter_map(|time| time.duration_since(UNIX_EPOCH).ok().map(|since| since.as_secs_f64()))
+        .reduce(f64::max)
+}
+
+/// A listener's process title (`sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups`), or an
+/// older sshd's own command line run by init.
+fn is_listener(title: &str, parent: u32) -> bool {
+    title.contains("[listener]") || (parent == 1 && !title.contains('@') && !title.contains("[priv]"))
+}
+
+/// The time of the last "Received SIGHUP" in *lines* (`journalctl -o short-unix`) after *since*.
+pub fn reload_logged_after(lines: &str, since: f64) -> bool {
+    lines.lines().filter(|line| line.contains(RELOADED))
+        .filter_map(|line| line.split_whitespace().next()?.parse::<f64>().ok())
+        .any(|at| at >= since)
+}
+
+/// Whether every running sshd listener read the configuration after *changed* (None: no listener's
+/// log could be read). No listener running (socket-activated, not started yet): the next start reads it.
+pub fn reloaded_after(changed: f64) -> Option<bool> {
+    static CONFIRMED: Mutex<Option<HashSet<(u32, u64, u64)>>> = Mutex::new(None);
+    let proc = Path::new(procfs::PROC);
+    let mut confirmed = CONFIRMED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let known = confirmed.get_or_insert_with(HashSet::new);
+    let mut all = Some(true);
+    for pid in procfs::pids(proc) {
+        let Some(stat) = procfs::stat(proc, pid).filter(|stat| stat.comm == "sshd") else { continue };
+        let title = procfs::cmdline(proc, pid).join(" ");
+        if !is_listener(&title, stat.ppid) {
+            continue;
+        }
+        if title.split_whitespace().any(|word| word == "-f") {
+            return Some(false);   // its own configuration file: Blackbox's rules are not its rules
+        }
+        let start = procfs::boot_time(proc) as f64 + stat.start_ticks as f64 / clock_ticks();
+        let key = (pid, start as u64, changed as u64);
+        if start >= changed || known.contains(&key) {
+            continue;
+        }
+        let since = format!("@{}", (changed as u64).saturating_sub(1));
+        let read = command::output(Command::new(JOURNALCTL).args(["-o", "short-unix", "--no-pager", "-n", "200", "--since", &since, &format!("_PID={pid}")]),
+                                   command::TIMEOUT).ok().filter(|out| out.status.success());
+        match read.map(|out| reload_logged_after(&String::from_utf8_lossy(&out.stdout), changed)) {
+            Some(true) => { known.insert(key); }
+            Some(false) => all = Some(false),
+            None => all = all.and(None),
+        }
+    }
+    all
+}
+
+fn clock_ticks() -> f64 {
+    // SAFETY: sysconf reads a constant.
+    let ticks = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+    if ticks > 0 { ticks as f64 } else { 100.0 }
 }
 
 /// The revoked list for *control* as a KRL (None when nothing is revoked).
@@ -83,7 +169,7 @@ pub fn apply(control: Option<&Control>, written: &Written) -> Result<Written, St
     let inspect = control.is_some_and(|control| control.inspect);
     let placed = if inspect { account::ensure(&owned)? } else { account::Placed::default() };
     let result = match control {
-        Some(control) => sshd_files::write(&root, control, krl(control)?, &test),
+        Some(control) => sshd_files::write(&root, control, krl(control)?, written, &test),
         None => sshd_files::remove(&root, written, &test).map(|_| Written::default()),
     };
     let mut result = match result {
@@ -111,14 +197,27 @@ pub fn intact(control: &Control) -> Option<bool> {
     present().then(|| sshd_files::intact(&Root::system(), control, !control.revoked.is_empty()))
 }
 
+/// Whether the control is in force: on disk per `sshd -T`, and read by the running sshd.
 pub fn in_effect() -> Option<bool> {
-    effective().map(|text| sshd_files::in_effect(&Root::system(), &text))
+    let on_disk = sshd_files::in_effect(&Root::system(), &effective()?);
+    if !on_disk {
+        return Some(false);
+    }
+    reloaded_after(config_changed_at().unwrap_or(0.0)).map(|read| read && on_disk)
 }
 
-/// The ports sshd listens on per its effective configuration.
+/// The ports sshd listens on: what its processes really listen on (a second sshd started by hand
+/// on another port included) and what its configuration names. None when neither can be read.
 pub fn ports() -> Option<Vec<u16>> {
-    let text = effective()?;
-    Some(text.lines().filter_map(|line| line.strip_prefix("port ")?.trim().parse().ok()).collect())
+    let configured: Option<Vec<u16>> = effective().map(|text| text.lines().filter_map(|line| line.strip_prefix("port ")?.trim().parse().ok()).collect());
+    let listening = crate::platform::linux::observe::ssh_sessions::listening_ports();
+    if configured.is_none() && listening.is_none() {
+        return None;
+    }
+    let mut ports: Vec<u16> = configured.into_iter().flatten().chain(listening.into_iter().flatten()).collect();
+    ports.sort_unstable();
+    ports.dedup();
+    Some(ports)
 }
 
 fn accounts() -> Vec<ssh_keys::Account> {
@@ -149,4 +248,28 @@ pub fn remove_key(user: &str, fingerprint: &str) -> Result<usize, String> {
         }
     }
     Ok(gone)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Live round 1 gap (d): `sshd -T` alone read the files on disk, not the running daemon.
+    #[test]
+    fn a_reload_counts_only_when_sshd_logged_it_after_the_write() {
+        let log = "1796911990.100000 bb sshd[34060]: Server listening on 0.0.0.0 port 22.\n\
+                   1796911992.809250 bb sshd[34060]: Received SIGHUP; restarting.\n";
+        assert!(reload_logged_after(log, 1796911992.5), "reloaded after the write");
+        assert!(!reload_logged_after(log, 1796911993.0), "the reload came before the write: the old files are in force");
+        assert!(!reload_logged_after("1796911995.0 bb sshd[1]: Server listening on :: port 22.\n", 1.0), "no reload at all");
+    }
+
+    #[test]
+    fn only_the_listener_is_asked_whether_it_reloaded() {
+        assert!(is_listener("sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups", 1));
+        assert!(is_listener("/usr/sbin/sshd -D", 1), "an older sshd run by init");
+        for session in ["sshd: ops [priv]", "sshd: ops@pts/0", "sshd: ops [preauth]"] {
+            assert!(!is_listener(session, 4242), "{session}");
+        }
+    }
 }

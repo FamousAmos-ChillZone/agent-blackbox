@@ -22,6 +22,9 @@ pub const DROPIN_DIR: &str = "etc/ssh/sshd_config.d";
 pub const DROPIN: &str = "etc/ssh/sshd_config.d/00-blackbox.conf";
 /// Where Blackbox's sshd files live (written into the drop-in as an absolute path).
 pub const BASE: &str = "etc/blackbox/ssh";
+const BASE_AUTHORIZED: &str = "etc/blackbox/ssh/authorized";
+const BASE_PRINCIPALS: &str = "etc/blackbox/ssh/principals";
+const BASE_PARENT: &str = "etc/blackbox";
 pub const INCLUDE_LINE: &str = "Include /etc/ssh/sshd_config.d/*.conf";
 const FILE_MODE: u32 = 0o644;
 const DIR_MODE: u32 = 0o755;
@@ -137,8 +140,11 @@ fn swap(planned: BTreeMap<PathBuf, Option<Vec<u8>>>, test: &dyn Fn() -> Result<(
 }
 
 /// Gives sshd *control* (see the module doc). *krl*: the revoked list built by the OS (None when
-/// there is none). *test*: sshd's own check of the files now in place.
-pub fn write(root: &Root, control: &Control, krl: Option<Vec<u8>>, test: &dyn Fn() -> Result<(), String>) -> Result<Written, String> {
+/// there is none). *earlier*: what the last write did (default when nothing is written): an
+/// `Include` line an earlier write added stays Blackbox's to take out, though this write finds it
+/// already there. *test*: sshd's own check of the files now in place.
+pub fn write(root: &Root, control: &Control, krl: Option<Vec<u8>>, earlier: &Written,
+             test: &dyn Fn() -> Result<(), String>) -> Result<Written, String> {
     let mut planned = files(root, control, krl);
     let config_path = root.at(SSHD_CONFIG);
     let config = read(&config_path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
@@ -148,10 +154,13 @@ pub fn write(root: &Root, control: &Control, krl: Option<Vec<u8>>, test: &dyn Fn
         planned.insert(config_path, Some(format!("{INCLUDE_LINE}\n{config}").into_bytes()));
     }
     swap(planned, test).map_err(|error| format!("sshd's configuration was left as it was: {error}"))?;
-    Ok(Written { include_added, digest: control.digest(&root.base_text()), ..Default::default() })
+    // WHY carried: a second write finds the line the first one added and would otherwise forget
+    // it was Blackbox's, and undo would then leave it in sshd_config.
+    Ok(Written { include_added: include_added || earlier.include_added, digest: control.digest(&root.base_text()), ..Default::default() })
 }
 
-/// Takes out what [`write`] added (the `Include` line only when *written* says it added it).
+/// Takes out what [`write`] added (the `Include` line only when *written* says it added it), and
+/// the folders it made once they are empty (live round 1: undo left `/etc/blackbox/ssh/…`).
 pub fn remove(root: &Root, written: &Written, test: &dyn Fn() -> Result<(), String>) -> Result<(), String> {
     let mut planned = files(root, &Control::default(), None);
     planned.insert(root.at(DROPIN), None);
@@ -162,7 +171,12 @@ pub fn remove(root: &Root, written: &Written, test: &dyn Fn() -> Result<(), Stri
             }
         }
     }
-    swap(planned, test)
+    swap(planned, test)?;
+    // remove_dir takes out only an EMPTY folder: anything another program keeps there stays.
+    for folder in [BASE_AUTHORIZED, BASE_PRINCIPALS, BASE, BASE_PARENT] {
+        let _ = fs::remove_dir(root.at(folder));
+    }
+    Ok(())
 }
 
 /// Whether sshd still has what *control* gave it (the drop-in, every keys file, the `Include`);
@@ -202,7 +216,7 @@ mod tests {
     #[test]
     fn a_failed_sshd_check_puts_every_file_back() {
         let root = root("refused");
-        let refused = write(&root, &control(), None, &|| Err("line 3: Bad configuration option".into()));
+        let refused = write(&root, &control(), None, &Written::default(), &|| Err("line 3: Bad configuration option".into()));
         assert!(refused.unwrap_err().contains("left as it was"));
         assert_eq!(fs::read_to_string(root.at(SSHD_CONFIG)).unwrap(), "Port 22\nPasswordAuthentication yes\n");
         assert!(!root.at(DROPIN).exists() && !root.at(BASE).join("authorized/ops").exists());
@@ -211,7 +225,7 @@ mod tests {
     #[test]
     fn written_then_removed_leaves_sshd_config_exactly_as_it_was() {
         let root = root("undo");
-        let written = write(&root, &control(), None, &|| Ok(())).unwrap();
+        let written = write(&root, &control(), None, &Written::default(), &|| Ok(())).unwrap();
         assert!(written.include_added && intact(&root, &control(), false));
         for level in ["etc/blackbox", "etc/blackbox/ssh", "etc/blackbox/ssh/authorized"] {
             assert_eq!(fs::metadata(root.at(level)).unwrap().permissions().mode() & 0o777, 0o755, "{level} reachable by the account");
@@ -224,13 +238,28 @@ mod tests {
         remove(&root, &written, &|| Ok(())).unwrap();
         assert_eq!(fs::read_to_string(root.at(SSHD_CONFIG)).unwrap(), "Port 22\nPasswordAuthentication yes\n");
         assert!(!root.at(DROPIN).exists() && !root.at(BASE).join("authorized/ops").exists());
+        assert!(!root.at(BASE_PARENT).exists(), "the folders it made went too (live round 1)");
+    }
+
+    /// Live round 1 (reported by the incident-report build): a second write forgot the line the
+    /// first had added, and going back to flag left Blackbox's `Include` in sshd_config.
+    #[test]
+    fn a_second_write_still_takes_out_the_include_the_first_one_added() {
+        let root = root("rewrite");
+        let first = write(&root, &control(), None, &Written::default(), &|| Ok(())).unwrap();
+        let mut changed = control();
+        changed.authorized.insert("deploy".into(), "ssh-ed25519 BBBB blackbox-approved\n".into());
+        let second = write(&root, &changed, None, &first, &|| Ok(())).unwrap();
+        assert!(second.include_added, "the line is still Blackbox's");
+        remove(&root, &second, &|| Ok(())).unwrap();
+        assert_eq!(fs::read_to_string(root.at(SSHD_CONFIG)).unwrap(), "Port 22\nPasswordAuthentication yes\n");
     }
 
     #[test]
     fn an_existing_include_is_kept_and_never_removed() {
         let root = root("include");
         fs::write(root.at(SSHD_CONFIG), "Include /etc/ssh/sshd_config.d/*.conf\nPort 22\n").unwrap();
-        let written = write(&root, &control(), None, &|| Ok(())).unwrap();
+        let written = write(&root, &control(), None, &Written::default(), &|| Ok(())).unwrap();
         assert!(!written.include_added);
         remove(&root, &written, &|| Ok(())).unwrap();
         assert_eq!(fs::read_to_string(root.at(SSHD_CONFIG)).unwrap(), "Include /etc/ssh/sshd_config.d/*.conf\nPort 22\n");
