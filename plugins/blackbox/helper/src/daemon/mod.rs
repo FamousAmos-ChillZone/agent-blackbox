@@ -2,6 +2,7 @@
 //! [`apply`] (applying a plan), [`look`] (watching) and [`reporting`] (reports and stopping).
 
 mod access;
+mod freezing;
 mod incident;
 mod apply;
 mod filter_keeper;

@@ -21,6 +21,8 @@ use crate::ssh_access::{judge, Closing, Control, FreezeRecord, Inventory};
 use crate::ssh_access::plan::{AccessPlan, FreezePlan, MAXIMUM, STRICT};
 use crate::State;
 
+use super::freezing::{freeze_requests, fresh_id, keep_freeze, remember, start_freeze};
+
 /// Why control reads not in effect once giving it again did not help.
 pub const UNREAD: &str = "sshd's files are written, but the running sshd could not be shown to have read them (no reload in its logs)";
 
@@ -31,7 +33,7 @@ pub const ACCESS_EVERY: u64 = 15;
 /// freeze firewall check). WHY its own thread: on the plan loop it ran every 15 s while Network
 /// Shield was off (a machine an organisation manages for SSH access only), so a change waited for the loop.
 pub const ACCESS_TICK: std::time::Duration = std::time::Duration::from_secs(1);
-const MAX_SEEN: usize = 64;
+pub(super) const MAX_SEEN: usize = 64;
 const MAX_KEYS_SEEN: usize = 4000;
 const MAX_EVENTS: usize = 200;
 const MAX_ANSWERED: usize = 16;
@@ -92,7 +94,7 @@ impl Access {
         self.events.drain(..extra);
     }
 
-    fn answer(&mut self, request_id: &str) {
+    pub(super) fn answer(&mut self, request_id: &str) {
         self.handled.insert(request_id.to_string());
         self.answered.push(request_id.to_string());
     }
@@ -132,78 +134,6 @@ impl Access {
         let mut answered: Vec<String> = part["answered"].as_array().into_iter().flatten().filter_map(|id| id.as_str().map(str::to_string)).collect();
         answered.append(&mut self.answered);
         self.answered = answered;
-    }
-}
-
-fn remember(list: &mut Vec<String>, id: &str, most: usize) {
-    if !list.iter().any(|seen| seen == id) {
-        list.push(id.to_string());
-        let extra = list.len().saturating_sub(most);
-        list.drain(..extra);
-    }
-}
-
-fn fresh_id() -> String {
-    let mut bytes = [0u8; 16];
-    let _ = getrandom::getrandom(&mut bytes);
-    hex::encode(bytes)
-}
-
-fn freeze_fields(record: &FreezeRecord) -> Vec<(&str, &str)> {
-    vec![("freeze_id", record.freeze_id.as_str()), ("level", record.level.as_str()), ("by", record.by.as_str()),
-         ("trigger", record.trigger.as_str()), ("reason", record.reason.as_str())]
-}
-
-/// Starts *record* (the firewall loaded at once; kept by [`keep_freeze`] when that failed).
-fn start_freeze(enforcer: &impl AccessControl, access: &mut Access, state: &mut State, record: FreezeRecord, now: u64) {
-    remember(&mut state.freeze_seen, &record.freeze_id, MAX_SEEN);
-    access.note(event("freeze_started", now, &freeze_fields(&record)));
-    let applied = enforcer.freeze_apply(Some(&record));
-    access.covert_seen = 0;
-    access.freeze_in_effect = applied.is_ok();
-    access.freeze_error = applied.err();
-    state.freeze = Some(record);
-}
-
-/// Lifts the freeze held (*by* who released it).
-fn end_freeze(enforcer: &impl AccessControl, access: &mut Access, state: &mut State, by: &str, now: u64) {
-    let Some(record) = state.freeze.clone() else { return };
-    match enforcer.freeze_apply(None) {
-        Ok(()) => {
-            access.note(event("freeze_ended", now, &[("freeze_id", &record.freeze_id), ("level", &record.level), ("by", by)]));
-            state.freeze_last = record.freeze_id;
-            state.freeze = None;
-            access.freeze_in_effect = false;
-            access.freeze_error = None;
-        }
-        Err(error) => access.freeze_error = Some(format!("the freeze could not be lifted: {error}")),
-    }
-}
-
-/// The freeze requests of the plan: a freeze asked, a release asked, the timer.
-fn freeze_requests(enforcer: &impl AccessControl, access: &mut Access, state: &mut State, now: u64) {
-    if let Some(request) = access.freeze_plan.request.clone() {
-        if state.freeze.is_none() && !state.freeze_seen.contains(&request.freeze_id) {
-            match FreezeRecord::from_request(&request, now) {
-                Some(record) => start_freeze(enforcer, access, state, record, now),
-                None => {
-                    remember(&mut state.freeze_seen, &request.freeze_id, MAX_SEEN);
-                    access.freeze_error = Some("a freeze request was not in the expected form and was refused".into());
-                }
-            }
-        }
-    }
-    if let Some(request) = access.freeze_plan.unfreeze.clone().filter(|request| !access.handled.contains(&request.request_id)) {
-        access.answer(&request.request_id);
-        if let Some(record) = state.freeze.clone() {
-            match record.release(&request) {
-                Ok(by) => end_freeze(enforcer, access, state, &by, now),
-                Err(why) => access.note(event("freeze_release_refused", now, &[("freeze_id", &record.freeze_id), ("by", &request.by), ("reason", &why)])),
-            }
-        }
-    }
-    if state.freeze.as_ref().is_some_and(|record| record.due(now)) {
-        end_freeze(enforcer, access, state, "timer", now);
     }
 }
 
@@ -318,31 +248,6 @@ fn sessions(enforcer: &impl AccessControl, access: &mut Access, state: &State, n
     let live_ids: BTreeSet<&String> = live.iter().map(|session| &session.id).collect();
     access.sessions_flagged.retain(|id| live_ids.contains(id));
     methods
-}
-
-/// The freeze firewall kept in place: loaded again (and `freeze_tampered`) when it is not.
-fn keep_freeze(enforcer: &impl AccessControl, access: &mut Access, state: &State, now: u64) {
-    let Some(record) = &state.freeze else { return };
-    let intact = enforcer.freeze_intact(record);
-    if intact == Some(true) {
-        access.freeze_in_effect = true;
-        access.freeze_error = None;
-        // Review round 3 (E8): a connection opened from the SSH port while frozen is something
-        // getting round the freeze (a server never opens one), refused and reported.
-        if let Some(count) = enforcer.freeze_covert().filter(|count| *count > access.covert_seen) {
-            access.note(event("freeze_tampered", now, &[("freeze_id", &record.freeze_id),
-                ("what", "a connection opened from the SSH port was refused while frozen (a way round the freeze)")]));
-            access.covert_seen = count;
-        }
-        return;
-    }
-    if access.freeze_in_effect && intact == Some(false) {
-        access.note(event("freeze_tampered", now, &[("freeze_id", &record.freeze_id), ("what", "the freeze firewall was changed or removed; put back")]));
-    }
-    let applied = enforcer.freeze_apply(Some(record));
-    access.covert_seen = 0;
-    access.freeze_in_effect = applied.is_ok() && enforcer.freeze_intact(record) == Some(true);
-    access.freeze_error = applied.err().or_else(|| (!access.freeze_in_effect).then(|| "the freeze could not be confirmed in effect".into()));
 }
 
 /// One cycle (see the module doc). Cheap parts every call (the freeze firewall, the SSH mark); the
