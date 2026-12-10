@@ -3526,11 +3526,18 @@ BLACKBOX_MIN_FREE_GB_FRESH=20
 BLACKBOX_MIN_FREE_GB_UPGRADE=2
 # The memory Blackbox's DKG node and its graph store need together during a sync, beside
 # everything else the person runs (BB-LINUX-036: on a 6 GB machine with no swap the kernel's
-# out-of-memory killer stopped the node mid-sync — store 2-2.7 GB + node 1.7 GB). Below it the
-# install goes on with a warning: the node restarts by itself and agents keep working. WHY the
-# test is 7 GiB for "8 GB": the kernel keeps part of an 8 GB machine's memory for itself.
+# out-of-memory killer stopped the node mid-sync — store 2-2.7 GB + node 1.7 GB). Between the floor
+# below and this, the install goes on with a warning: the node restarts by itself and agents keep
+# working. WHY the test is 7 GiB for "8 GB": the kernel keeps part of an 8 GB machine's memory for itself.
 BLACKBOX_RECOMMENDED_MEMORY_GB=8
 BLACKBOX_MEMORY_WARN_BELOW_KB=$((7 * 1024 * 1024))
+# The floor below which the node is not set up at all (BB-011, the founder's 4 GB minimum of
+# 2026-12-03). Measured during the first sync: store 2-2.9 GB + node 0.9-1.7 GB (a 4 GB machine kept
+# 12 MB free; an 8 GB one used 3.8 GB). On 2 GB they never fit: 21-81 out-of-memory kills per machine
+# in 14 h, the machine starved (missed heartbeats), and every install or update rolled back when its
+# final check found the node down (BBD-015). WHY 3.5 GiB for "4 GB": what a 4 GB machine reports.
+BLACKBOX_MINIMUM_MEMORY_GB=4
+BLACKBOX_MEMORY_REFUSE_BELOW_KB=$((7 * 1024 * 1024 / 2))
 BLACKBOX_PREFLIGHT_NETWORK_SECONDS=20
 BLACKBOX_NPM_REGISTRY_PING="https://registry.npmjs.org/-/ping"
 
@@ -3593,6 +3600,17 @@ preflight_memory() {
     local memory_kb
     memory_kb="$(machine_memory_kb)"
     case "$memory_kb" in ''|*[!0-9]*) return 0 ;; esac
+    # Installing into an existing Hermes (setup-only) sets the node up whatever --skip-dkg says.
+    if [ "$memory_kb" -lt "$BLACKBOX_MEMORY_REFUSE_BELOW_KB" ] && { [ "$SKIP_DKG" != true ] || [ "$BLACKBOX_SETUP_ONLY" = true ]; }; then
+        err "Memory: this machine has $(((memory_kb + 524288) / 1024 / 1024)) GB; Blackbox's threat-graph node needs at least $BLACKBOX_MINIMUM_MEMORY_GB GB."
+        step "With less, the system stops the node again and again while it downloads the threat graph, and the machine slows down for everything else. Nothing was changed."
+        if [ "$BLACKBOX_SETUP_ONLY" = true ]; then
+            step "Run the installer on a machine with $BLACKBOX_MINIMUM_MEMORY_GB GB or more."
+        else
+            step "Run the installer on a machine with $BLACKBOX_MINIMUM_MEMORY_GB GB or more, or install without the threat graph: add --skip-dkg."
+        fi
+        exit 1
+    fi
     if [ "$memory_kb" -lt "$BLACKBOX_MEMORY_WARN_BELOW_KB" ]; then
         warn "Memory: this machine has $(((memory_kb + 524288) / 1024 / 1024)) GB; Blackbox's threat-graph node needs about $BLACKBOX_RECOMMENDED_MEMORY_GB GB with everything else you run."
         step "The install goes on. With less, the system may stop the node during a sync; it restarts by itself and your agents keep working. More memory or swap avoids it."
