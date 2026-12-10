@@ -1,5 +1,6 @@
 //! The access cycle against a fake system: the lockout guard, the freeze's life (asked, refused
-//! release, released, replayed, tampered, timed), the automatic freeze at maximum only, sessions.
+//! release, released, replayed, tampered, timed), the automatic freeze at maximum only, sessions,
+//! and what was refused said once per reason (BB-019).
 
 use std::sync::Mutex;
 
@@ -14,6 +15,7 @@ const LAPTOP_FP: &str = "SHA256:K+saOvCuCHNdu2ozdsc/Uf3iorV0y8+y5TXImCSp4YQ";
 const OTHER: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHwp/mxeZyfcH//aRReihS1OV2FGaeE6ivPOxvP4nLqr intruder";
 const CODE_HASH: &str = "d9f8aa9eaaebb07433ccdaa9eb4ebda7896de24ca291c82826f1668c1088cd35";
 const ID: &str = "00112233445566778899aabbccddeeff";
+const NOT_RELOADED: &str = "the running sshd was not shown to have read Blackbox's rules";
 
 #[derive(Default)]
 struct Fake {
@@ -28,6 +30,8 @@ struct Fake {
     sshd_stale: Mutex<bool>,
     /// No write ever shows as read (a machine whose logs can not show the reload).
     sshd_never_reads: bool,
+    /// Why sshd says the control is not in force while stale ("" : its reload was not seen).
+    stale_why: &'static str,
     /// The cheap SSH mark this system answers (None: no mark).
     mark: Mutex<Option<u64>>,
     /// The freeze firewall's covert-attempt counter.
@@ -45,7 +49,13 @@ impl AccessControl for Fake {
         Ok(Written { include_added: true, digest: "d".into(), ..Default::default() })
     }
     fn ssh_intact(&self, _control: &Control, _written: &Written) -> Option<bool> { Some(true) }
-    fn ssh_in_effect(&self, _control: &Control) -> Option<bool> { Some(!*self.sshd_stale.lock().unwrap()) }
+    fn ssh_in_effect(&self, _control: &Control) -> InEffect {
+        match (*self.sshd_stale.lock().unwrap(), self.stale_why) {
+            (false, _) => InEffect::Yes,
+            (true, "") => InEffect::Not(NOT_RELOADED.into()),
+            (true, why) => InEffect::Not(why.into()),
+        }
+    }
     fn ssh_sessions(&self) -> Option<Vec<SessionSeen>> { Some(self.sessions.lock().unwrap().clone()) }
     fn ssh_end(&self, session: &SessionSeen) -> Result<(), String> { self.ended.lock().unwrap().push(session.pid); Ok(()) }
     fn ssh_mark(&self, _files: &[String]) -> Option<u64> { *self.mark.lock().unwrap() }
@@ -298,7 +308,50 @@ fn control_never_shown_read_is_given_again_once_then_reported_not_reloaded_every
     assert_eq!(fake.applied.lock().unwrap().len(), 2, "written, then given again once — not every cycle");
     let report = access.report(&fake, &state);
     assert_eq!(report["control"]["in_effect"], false);
-    assert_eq!(report["control"]["error"], UNREAD);
+    assert_eq!(report["control"]["error"], NOT_RELOADED);
+}
+
+/// BB-019 (live round 4, item 3): a Match block planted in sshd_config kept control out of force, and
+/// the report blamed a reload that had happened. The report names the reason sshd gave.
+#[test]
+fn control_kept_out_of_force_by_a_match_block_says_so_and_never_blames_a_reload() {
+    let why = "a Match block in sshd's files reopens what Blackbox closes (sshd_config: passwordauthentication)";
+    let fake = Fake { sshd_never_reads: true, stale_why: why, ..Default::default() };
+    let (mut access, mut state) = (Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+    access.take_plan(approved("strict"), FreezePlan::default());
+    for now in [1000, 1001] {
+        access.due = true;
+        cycle(&fake, &mut access, &mut state, now);
+    }
+    let error = access.report(&fake, &state)["control"]["error"].as_str().unwrap().to_string();
+    assert_eq!(error, why);
+    assert!(!error.contains("reload"), "no reload is blamed: {error}");
+}
+
+/// BB-019 (live round 4, item 7): the lockout guard refused a Strict that wrote nothing anyone could
+/// use, and nobody but the machine knew. The refusal is an event, once while its reason holds.
+#[test]
+fn a_refused_tightening_is_an_event_once_per_reason() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    access.take_plan(AccessPlan { level: "strict".into(), ..Default::default() }, FreezePlan::default());
+    for now in [1000, 1001, 1002] {
+        access.due = true;
+        cycle(&fake, &mut access, &mut state, now);
+    }
+    let refused: Vec<_> = access.events.iter().filter(|event| event["kind"] == "ssh_control_refused").collect();
+    assert_eq!(refused.len(), 1, "said once, not every cycle: {:?}", access.events);
+    assert!(refused[0]["what"].as_str().unwrap().contains("nobody could log in"));
+    assert_eq!(refused[0]["level"], "strict");
+    assert!(fake.applied.lock().unwrap().is_empty(), "sshd stays as it was");
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+    access.take_plan(approved("strict"), FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1003);
+    access.take_plan(approved("flag"), FreezePlan::default());   // back to flag: sshd let go
+    cycle(&fake, &mut access, &mut state, 1004);
+    access.take_plan(AccessPlan { level: "strict".into(), ..Default::default() }, FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1005);
+    assert_eq!(kinds(&access).iter().filter(|kind| *kind == "ssh_control_refused").count(), 2, "refused again after it held: said again");
 }
 
 /// Live round 3 (2026-12-10): a key planted at strict was judged 10 s late, because the whole look
@@ -395,6 +448,29 @@ mod pinned {
             "auto": {"level": "full"}}).to_string();
         access.take_organisation(OrganisationPart { signature_hex: sign(&[STATEMENT_PREFIX, text.as_bytes()].concat()), statement: text });
         access
+    }
+
+    /// BB-019 (live round 4, item 4): the person rewrote the statement the plan carries (its signature
+    /// kept). The helper kept the one it held, but nobody was told.
+    #[test]
+    fn a_tampered_statement_is_refused_said_once_and_the_one_held_stays() {
+        let (fake, mut state) = (Fake::default(), State::default());
+        let mut access = pinned_access();
+        access.take_plan(AccessPlan { level: "flag".into(), ..Default::default() }, FreezePlan::default());
+        cycle(&fake, &mut access, &mut state, 1000);
+        assert!(!kinds(&access).contains(&"organisation_statement_refused".to_string()), "a good statement is no event");
+        let mut tampered = access.organisation.clone();
+        tampered.statement = tampered.statement.replace("\"strict\"", "\"flag\"");
+        access.take_organisation(tampered);
+        for now in [1001, 1002, 1003] {
+            cycle(&fake, &mut access, &mut state, now);
+        }
+        let refused: Vec<_> = access.events.iter().filter(|event| event["kind"] == "organisation_statement_refused").collect();
+        assert_eq!(refused.len(), 1, "once while the same copy is offered: {:?}", access.events);
+        assert!(refused[0]["what"].as_str().unwrap().contains("not signed by the pinned organisation key"));
+        assert_eq!(access.plan.level, "strict", "the statement held still rules");
+        let report = access.report(&fake, &state);
+        assert!(report["organisation"]["error"].as_str().unwrap().contains("not signed"));
     }
 
     #[test]

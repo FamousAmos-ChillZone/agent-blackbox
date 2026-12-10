@@ -51,7 +51,7 @@ use unsupported as os;
 /// This OS's implementations of the two traits, the helper's root-owned folder, whether the
 /// helper can run here at all, and its `install` / `uninstall` subcommands.
 pub use os::{subcommand, SystemEnforcer, SystemObserver, HOME, SUPPORTED};
-pub use access::AccessControl;
+pub use access::{AccessControl, InEffect};
 
 /// The agent sandbox launcher's entry (`blackbox-sandbox`, Linux only: `linux/sandbox/`).
 #[cfg(target_os = "linux")]
