@@ -30,6 +30,9 @@ KEY_TYPES = frozenset({
 })
 FINGERPRINT = re.compile(r"^SHA256:[A-Za-z0-9+/]{43}$")
 #: A POSIX account name (what sshd's ``%u`` can be).
+#: The account an organisation's investigators log in as (read-only, the collector forced); only an
+#: organisation's certificate authority may name it (helper ``ssh_access::control``).
+INSPECT_USER = "blackbox-inspect"
 USER = re.compile(r"^[a-z_][a-z0-9_.-]{0,31}\$?$")
 MAX_USERS = 50
 MAX_SOURCES = 50
@@ -142,6 +145,8 @@ def read_entry(raw: Any, origin: str = "local") -> Optional[ApprovedEntry]:
     users, sources, label = _names(raw.get("users"), USER, MAX_USERS), _sources(raw.get("sources")), _label(raw.get("label"))
     if key is None or users is None or sources is None or label is None:
         return None
+    if origin != "organisation" and INSPECT_USER in users:
+        return None   # only an organisation turns inspections on (the helper holds the same rule)
     return ApprovedEntry(fingerprint=key[0], kind=kind, public_key=key[1], users=users, sources=sources,
                          label=label, origin=origin, expires_at=expires)   # type: ignore[arg-type]
 

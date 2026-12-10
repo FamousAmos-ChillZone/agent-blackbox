@@ -16,6 +16,8 @@ Split the same way as every protection feature — see (read-only), act (reversi
 * :mod:`.lockdown` — agent network lockdown and the block list, inside Blackbox's guard;
 * :mod:`.ssh_access` — who may log in over SSH (flag / strict / maximum, the approved keys and
   certificate authorities, an organisation's rules through an add-on) and freezing the machine;
+* :mod:`.incident` — the machine's own full diagnostic report (``incident_report``), its root-only
+  parts collected by the helper with the collectors ``blackbox-inspect`` runs for investigators;
 * :mod:`.system` — CPU, memory, disks and network interfaces, live;
 * :mod:`.api` / :mod:`.system_api` — the endpoints (``/api/shields/network-shield/api/<name>``);
 * :mod:`.status` — the card; :mod:`.helper` — whether the system protection helper is installed;
@@ -45,14 +47,14 @@ from typing import Any, Mapping
 from ...detection import Finding
 from ..contract import Capability, Pack, Shield, ShieldEvent, ShieldMode
 from ..local_only import local_only
-from . import api, events, helper, lockdown, mode, monitor, notices, ssh_access, status
+from . import api, events, helper, incident, lockdown, mode, monitor, notices, ssh_access, status
 from .monitor import listening, signature, watch
 from .protect import blocklists, enforcement, listed
 from .respond import events as watch_events
 
 #: What another package (an add-on) may use: the shield, its API (``require_on``,
 #: ``malicious_ips``), the helper's plan and report (``enforcement``), the SSH watch, SSH access
-#: and the freeze (``ssh_access``), and the signature and listener readers its process views build on.
+#: and the freeze (``ssh_access``), the incident report (``incident``), and the signature and listener readers its process views build on.
 __all__ = [
     "CAPABILITIES",
     "FINDING_KINDS",
@@ -61,6 +63,7 @@ __all__ = [
     "enforcement",
     "frozen_findings",
     "helper",
+    "incident",
     "listening",
     "mode",
     "monitor",

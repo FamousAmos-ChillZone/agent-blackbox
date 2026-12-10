@@ -104,8 +104,11 @@ def _status(raw: Any, field: str) -> dict[str, Any]:
     error = raw.get("error")
     if error is not None and not isinstance(error, str):
         raise _refuse(f"{field}.error is text or null")
-    return {"supported": _flag(raw.get("supported", True), f"{field}.supported"), "applied": _flag(raw.get("applied", False), f"{field}.applied"),
-            "in_effect": _flag(raw.get("in_effect", False), f"{field}.in_effect"), "error": " ".join(error.split())[:200] if error else None}
+    status = {"supported": _flag(raw.get("supported", True), f"{field}.supported"), "applied": _flag(raw.get("applied", False), f"{field}.applied"),
+              "in_effect": _flag(raw.get("in_effect", False), f"{field}.in_effect"), "error": " ".join(error.split())[:200] if error else None}
+    if "inspections" in raw:   # control only: sshd holds the organisation's read-only inspection rule
+        status["inspections"] = _flag(raw["inspections"], f"{field}.inspections")
+    return status
 
 
 def _freeze(raw: Any, now: float) -> Optional[dict[str, Any]]:

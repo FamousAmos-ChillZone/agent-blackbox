@@ -64,7 +64,7 @@ from ....shields.shield_api import ShieldApiError
 from ....shields.network import mode as mode_module
 from ....shields.network.addresses import public_only
 from . import blocklists, never_block, remote_lock
-from .. import ssh_access
+from .. import incident, ssh_access
 from ..monitor import remote_access, resolved, watch
 from .enforcer_status import _state_path, read_state, summary
 
@@ -128,9 +128,20 @@ def plan(mode: ShieldMode, indicators: Optional[Any], have: str = "", cut_ips: I
         # changes their version; a key from before would rebuild the same plan on the next ask.
         with _lock:
             _plan_cache["key"], _plan_cache["plan"] = _plan_key(mode, indicators, cut, syncing), cached
-    if have and have == cached["version"]:
-        return {"version": cached["version"], "unchanged": True}
-    return cached
+    # A collection the incident report asked for (the root-only parts; answered once per id) is
+    # laid over the cached plan, never cached with it: it is asked while a report waits, and a
+    # plan built just before the ask must not hide it until something else changes.
+    # With none asked the plan is exactly the cached one (its version the whole text's, KI-675); with
+    # one, the version covers both without hashing the whole plan again on every poll.
+    asked = incident.plan_part()
+    if asked["incident"]["request"] is None:
+        if have and have == cached["version"]:
+            return {"version": cached["version"], "unchanged": True}
+        return cached
+    version = _version({"plan": cached["version"], **asked})
+    if have and have == version:
+        return {"version": version, "unchanged": True}
+    return {**cached, **asked, "version": version}
 
 
 def firewall_ips(mode: ShieldMode, listed_ips: Iterable[str]) -> frozenset[str]:
