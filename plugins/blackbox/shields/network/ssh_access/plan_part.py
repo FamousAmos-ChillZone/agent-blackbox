@@ -2,7 +2,8 @@
 
     "ssh_access": {"level": "strict", "approved": [<entry>, ...], "revoked": ["SHA256:…"],
                    "refused": null,                    # or the lockout sentence: the helper leaves sshd as it is
-                   "remove": [{"request_id", "user", "fingerprint"}]},   # keys the person removes
+                   "remove": [{"request_id", "user", "fingerprint"}],   # keys the person removes
+                   "watch": true},                     # the remote watch runs whatever the shield says
     "freeze": {"request": {...} | null,                # a freeze asked (requests.ask_freeze)
                "unfreeze": {...} | null,               # a one-shot release request
                "auto": {"level": "trusted", "release_public_key": "", "organisation": "",
@@ -67,7 +68,11 @@ def ssh_part(current: Effective, now: float) -> dict[str, Any]:
     org = current.organisation
     return {"level": current.level, "approved": [entry_json(entry) for entry in current.approved],
             "revoked": sorted(org.revoked_fingerprints) if org else [],
-            "refused": lockout_reason(current.level, current.approved, now), "remove": plan_removals(now)}
+            "refused": lockout_reason(current.level, current.approved, now), "remove": plan_removals(now),
+            # SSH access always monitors SSH (live sessions, failed logins), at flag and with the shield
+            # off too. WHY (live round 3): at flag with the shield off — an organisation's machine's default —
+            # an intruder's live session reached neither the engine, the organisation nor the report.
+            "watch": True}
 
 
 def freeze_part(current: Effective, now: float) -> dict[str, Any]:

@@ -19,6 +19,10 @@ pub struct AccessPlan {
     pub refused: Option<String>,
     /// Keys the person asked to take out of an account's `authorized_keys` (one-shot).
     pub remove: Vec<RemoveRequest>,
+    /// Watch who is in by SSH and who keeps failing (the remote watch) whatever Network Shield says:
+    /// SSH access always monitors SSH, at flag too (contract A). Followed only where this system
+    /// controls sshd (`AccessControl::ssh_supported`).
+    pub watch: bool,
 }
 
 impl AccessPlan {

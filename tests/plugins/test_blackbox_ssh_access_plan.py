@@ -60,6 +60,17 @@ def test_the_plan_carries_ssh_access_and_the_helper_watches_with_the_shield_off(
     assert plan["watch"] is True and plan["freeze"]["auto"]["level"] == "trusted"
 
 
+def test_at_flag_with_the_shield_off_the_helper_still_watches_who_is_in_by_ssh(home):
+    """Live round 3 (2026-12-10): at flag with Network Shield off — an organisation's machine's default — an
+    intruder's live session reached neither the engine's session list, the organisation's heartbeat nor
+    the incident report, because the remote watch ran only while the shield (or a controlled level)
+    asked for it. SSH access always monitors SSH: its part asks the helper to watch."""
+    home.update({"ssh_level": "flag", "ssh_approved": []})
+    plan = enforcement.plan(network_mode.current(), None)
+    assert plan["watch"] is False, "the shield's own watch (login files) stays off with the shield"
+    assert plan["ssh_access"]["level"] == "flag" and plan["ssh_access"]["watch"] is True
+
+
 def test_an_organisation_level_with_nothing_approved_goes_out_refused(home):
     home.update({"ssh_level": "flag", "ssh_approved": []})
     register_organisation_access(lambda: OrganisationAccess(
