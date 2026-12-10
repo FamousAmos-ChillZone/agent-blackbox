@@ -21,7 +21,7 @@ settings schema is not touched. Defaults: everything off.
 plan (seconds); unblocking an address — or its expiry — removes it from the pf table; switching
 auto-block off stops new blocks (existing ones still expire, or can be unblocked); an end request
 is one-shot and changes nothing that persists. With Network Shield off the plan's remote part is
-all-off.
+all-off unless SSH access is strict or maximum (:func:`in_force`).
 """
 
 from __future__ import annotations
@@ -154,6 +154,17 @@ def _ssh_access_controlled() -> bool:
     own switch says (with the switch's numbers)."""
     from ..ssh_access import controlled   # lazy: ssh_access reads the monitor this module also reads
     return controlled()
+
+
+def in_force(mode: Any) -> bool:
+    """Whether the remote part (Lock remote access, blocked addresses, ending a session) is in force
+    under *mode*: while Network Shield is on, or while SSH access is strict or maximum — its
+    brute-force blocks apply with the shield off too.
+
+    The ONE definition the helper's plan (:func:`plan_part`) and the remote-access page both read.
+    WHY one: the page once asked only "is the shield on", so a block SSH access applied with the
+    shield off could be neither seen nor lifted until it expired (BB-018)."""
+    return bool(mode.enabled) or _ssh_access_controlled()
 
 
 def _organisation_server(now: float) -> list[Any]:

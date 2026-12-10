@@ -70,6 +70,14 @@ def require_on() -> Any:
     return current
 
 
+def require_remote_on() -> None:
+    """A 409 unless the remote part is in force (:func:`remote_lock.in_force`): the remote-access
+    page reads and writes exactly while the helper applies what it shows, so a block in force can
+    always be seen and lifted, also with the shield off at SSH access strict (BB-018)."""
+    if not remote_lock.in_force(mode_module.current()):
+        raise ShieldApiError(409, OFF)
+
+
 def malicious_ips(context: ShieldContext) -> frozenset[str]:
     """The verified graph's malicious addresses known now (public ones only; never waits)."""
     indicators = context.indicators_now()
@@ -211,13 +219,13 @@ def address(_context: ShieldContext, params: Mapping[str, str]) -> dict[str, Any
 
 
 def remote(_context: ShieldContext, _params: Mapping[str, str]) -> dict[str, Any]:
-    require_on()
+    require_remote_on()
     return {**remote_access.view(), **remote_lock.settings()}
 
 
 def _remote_write(action: Callable[[Mapping[str, Any]], Any]) -> Callable[[ShieldContext, Mapping[str, Any]], Any]:
     def write(_context: ShieldContext, body: Mapping[str, Any]) -> Any:
-        require_on()
+        require_remote_on()
         return action(body)
     return write
 
