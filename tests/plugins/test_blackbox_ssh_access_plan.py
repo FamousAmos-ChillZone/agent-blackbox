@@ -80,7 +80,7 @@ def test_an_organisation_level_with_nothing_approved_goes_out_refused(home):
     plan = enforcement.plan(network_mode.current(), None)
     assert plan["ssh_access"]["level"] == "maximum" and "nobody could log in" in plan["ssh_access"]["refused"]
     assert plan["freeze"]["auto"] == {"level": "full", "release_public_key": "", "organisation": "Acme",
-                                      "keep_reachable": ["203.0.113.5"]}
+                                      "keep_reachable": ["203.0.113.5"], "release_code_hash": ""}
 
 
 def test_keys_are_judged_against_the_effective_list():
@@ -161,6 +161,8 @@ def test_the_organisation_s_signed_statement_is_passed_to_the_helper_untouched(m
                              statement='{"machine_id": "m-1"}', statement_signature="cd" * 64)
     register_organisation_access(lambda: org)
     assert ssh_access_plan_part()["organisation"] == {"statement": '{"machine_id": "m-1"}', "signature_hex": "cd" * 64}
+    register_organisation_access(lambda: OrganisationAccess(**{**org.__dict__, "auto_release_code_hash": "ab" * 32}))
+    assert ssh_access_plan_part()["freeze"]["auto"]["release_code_hash"] == "ab" * 32, "E11: an offline code for automatic freezes"
     clear_organisation_access()
     assert ssh_access_plan_part()["organisation"] == {"statement": "", "signature_hex": ""}
 

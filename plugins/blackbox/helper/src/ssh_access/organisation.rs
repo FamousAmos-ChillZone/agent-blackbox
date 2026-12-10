@@ -96,6 +96,8 @@ pub struct StatementAuto {
     pub level: String,
     /// Addresses or networks only (root never resolves a name the person's DNS answers).
     pub keep_reachable: Vec<String>,
+    /// The hash of this machine's standing offline release code (E11), "" for none.
+    pub release_code_hash: String,
 }
 
 /// The statement root holds (its exact text and signature, verified again on each use).
@@ -171,7 +173,8 @@ fn addresses(list: &[String]) -> Vec<String> {
 pub fn merged_auto(auto: &AutoFreeze, anchor: &Anchor, statement: Option<&Statement>) -> AutoFreeze {
     match statement {
         Some(statement) => AutoFreeze { level: statement.auto.level.clone(), release_public_key: anchor.public_key.clone(),
-                                        organisation: statement.name.chars().take(80).collect(), keep_reachable: addresses(&statement.auto.keep_reachable) },
+                                        organisation: statement.name.chars().take(80).collect(), keep_reachable: addresses(&statement.auto.keep_reachable),
+                                        release_code_hash: statement.auto.release_code_hash.clone() },
         None => AutoFreeze { release_public_key: anchor.public_key.clone(), ..auto.clone() },
     }
 }

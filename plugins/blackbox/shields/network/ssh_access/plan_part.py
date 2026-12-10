@@ -85,7 +85,8 @@ def freeze_part(current: Effective, now: float) -> dict[str, Any]:
     """The ``freeze`` part: the pending requests and what an auto-freeze would use."""
     org = current.organisation
     auto = {"level": org.auto_freeze_level if org else "trusted", "release_public_key": org.release_public_key if org else "",
-            "organisation": org.name[:80] if org else "", "keep_reachable": _reachable(tuple(org.keep_reachable), now) if org else []}
+            "organisation": org.name[:80] if org else "", "keep_reachable": _reachable(tuple(org.keep_reachable), now) if org else [],
+            "release_code_hash": org.auto_release_code_hash if org else ""}
     return {**plan_requests(now), "auto": auto}
 
 

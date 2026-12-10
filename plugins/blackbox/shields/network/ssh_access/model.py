@@ -110,6 +110,9 @@ class OrganisationAccess:
     local_entries_allowed: bool
     statement: str = ""
     statement_signature: str = ""
+    #: The hash (64 hex, :func:`..freezing.release_code_hash`) of the organisation's standing
+    #: offline release code for an automatic full freeze, "" for none (review round 3, E11).
+    auto_release_code_hash: str = ""
 
 
 @dataclass(frozen=True)

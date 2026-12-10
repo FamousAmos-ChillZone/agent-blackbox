@@ -139,6 +139,10 @@ pub struct OrganisationPart {
 pub struct AutoFreeze {
     pub level: String,
     pub release_public_key: String,
+    /// The organisation's standing offline release code for automatic freezes (its hash, 64 hex):
+    /// a full automatic freeze must be liftable while the machine is cut off from the
+    /// organisation's server (review round 3, E11).
+    pub release_code_hash: String,
     pub organisation: String,
     pub keep_reachable: Vec<String>,
 }

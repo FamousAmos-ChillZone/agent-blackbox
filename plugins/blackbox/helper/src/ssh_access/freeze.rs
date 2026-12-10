@@ -109,12 +109,13 @@ impl FreezeRecord {
     /// fresh 128-bit hex id.
     pub fn automatic(auto: &AutoFreeze, trigger: &str, who: &str, id: String, now: u64) -> FreezeRecord {
         let key = if hex64(&auto.release_public_key) { auto.release_public_key.clone() } else { String::new() };
+        let code = if hex64(&auto.release_code_hash) { auto.release_code_hash.clone() } else { String::new() };
         // A full freeze nothing could lift is never made: with no release key it is trusted.
         let level = if auto.level == "full" && !key.is_empty() { "full" } else { "trusted" };
         let what = trigger.replace('_', " ");
         let reason = if who.is_empty() { format!("automatic: {what}") } else { format!("automatic: {what}: {who}") };
         FreezeRecord { freeze_id: id, level: level.into(), by: "auto".into(), reason: text(&reason),
-                       trigger: trigger.into(), since: now, organisation: text(&auto.organisation), release_public_key: key,
+                       trigger: trigger.into(), since: now, organisation: text(&auto.organisation), release_public_key: key, release_code_hash: code,
                        keep_reachable: reachable(&auto.keep_reachable), ..Default::default() }
     }
 
@@ -242,5 +243,15 @@ mod tests {
         assert!(FreezeRecord::from_request(&request("melted", "", ""), 10, None, &[]).is_none());
         let auto = FreezeRecord::automatic(&AutoFreeze { level: "full".into(), ..Default::default() }, "unapproved_key", "", ID.into(), 10);
         assert_eq!(auto.level, "trusted", "an automatic full freeze with no release key would never lift");
+    }
+
+    /// Review round 3 (E11): an automatic full freeze cuts the machine off from the organisation's
+    /// server, so its standing offline code must lift it.
+    #[test]
+    fn an_automatic_full_freeze_lifts_for_the_standing_offline_code() {
+        let auto = AutoFreeze { level: "full".into(), release_public_key: KEY.into(), release_code_hash: CODE_HASH.into(), ..Default::default() };
+        let record = FreezeRecord::automatic(&auto, "unapproved_key", "", ID.into(), 10);
+        assert_eq!(record.level, "full");
+        assert_eq!(record.release(&unfreeze("code", "", "K7QX-2M9P-WD4R-8TZH"), 20, None), Ok("code".into()));
     }
 }
