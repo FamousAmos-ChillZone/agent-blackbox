@@ -38,6 +38,13 @@ from ..kernel.bounded_files import atomic_write, file_lock
 
 logger = logging.getLogger(__name__)
 
+#: The folder in the DKG home that the installer fills with the node's own pinned ``oxigraph`` on a
+#: glibc Linux the node mistakes for musl (musl-tools' loader beside glibc's, BB-LINUX-052), and
+#: that every start of the node puts on its PATH. The installer names the same folder
+#: (``BLACKBOX_DKG_OXIGRAPH_PATH_DIR``); without it a node Blackbox restarts finds no store binary.
+OXIGRAPH_PATH_FOLDER = "oxigraph-on-path"
+
+
 def _uses_managed_dkg(cfg: BlackboxConfig, args: argparse.Namespace) -> bool:
     """Return whether this is a blocking sync for Blackbox's managed DKG."""
     return bool(
@@ -72,6 +79,9 @@ def _dkg_sync_environment(cfg: BlackboxConfig) -> dict[str, str]:
     # Native DKG dependencies are tied to the Node ABI used at installation.
     # A dashboard launched from another runtime can have a different ``node``
     # first on PATH, so preserve the executable of the currently managed node.
+    oxigraph_folder = Path(cfg.dkg_home) / OXIGRAPH_PATH_FOLDER
+    if oxigraph_folder.is_dir():
+        env["PATH"] = str(oxigraph_folder) + os.pathsep + env.get("PATH", "")
     node_executable = _managed_dkg_node_executable(cfg)
     if node_executable is not None:
         env["PATH"] = str(node_executable.parent) + os.pathsep + env.get("PATH", "")

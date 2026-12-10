@@ -101,6 +101,10 @@ BLACKBOX_DKG_ACCEPT_STORE_RESET=false
 BLACKBOX_DKG_HOME="$BLACKBOX_INSTALL_ROOT/.dkg"
 BLACKBOX_DKG_CLI_DIR="$BLACKBOX_INSTALL_ROOT/dkg"
 BLACKBOX_DKG_BIN="$BLACKBOX_DKG_CLI_DIR/node_modules/.bin/dkg"
+# A folder at the front of the DKG node's PATH that holds an `oxigraph` only on a glibc Linux the
+# node mistakes for musl (provide_dkg_oxigraph_on_path, BB-LINUX-052). Blackbox's own node
+# restarts read the same folder name (sync/managed_node.py OXIGRAPH_PATH_FOLDER).
+BLACKBOX_DKG_OXIGRAPH_PATH_DIR="$BLACKBOX_DKG_HOME/oxigraph-on-path"
 # The DKG node release this Blackbox installs and the sha512 the downloaded package must
 # have (`npm view <package> dist.integrity`). The hash is checked on the tarball npm will
 # install, never on the registry's own claim about it. Another BLACKBOX_DKG_PACKAGE needs
@@ -281,7 +285,7 @@ blackbox_dkg() {
     # adapter, so Blazegraph and managed Oxigraph receive identical protection.
     # DKG_SYNC_TOTAL_TIMEOUT_MS and DKG_SWM_RECOVERY_TIMEOUT_MS have no effect: the
     # node reads neither (DKG 10.0.25 has its sync limits built in).
-    PATH="$node_bin_dir:$PATH" \
+    PATH="$node_bin_dir:$BLACKBOX_DKG_OXIGRAPH_PATH_DIR:$PATH" \
     DKG_HOME="$BLACKBOX_DKG_HOME" \
     DKG_ACCEPT_STORE_RESET="$accept_store_reset" \
     DKG_STORE_QUEUE_LIMIT="$BLACKBOX_DKG_STORE_QUEUE_LIMIT" \
@@ -2481,6 +2485,51 @@ fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + "\n");
     ok "Published DKG npm package ready (${installed_version:-installed})"
 }
 
+# `dkg_mistakes_this_linux_for_musl [LIB_DIR]` succeeds on a glibc Linux the DKG node takes for a
+# musl one (BB-LINUX-052). WHY: the node (DKG 10.1.2, dist/daemon/oxigraph-binary.js isMuslLinux)
+# decides "musl" from a loader file alone, /lib/ld-musl-x86_64.so.1 or /lib/ld-musl-aarch64.so.1,
+# and Debian's and Ubuntu's musl-tools (on any Rust developer's machine) puts one there beside
+# glibc's. The node then refuses its own pinned glibc Oxigraph and wants an `oxigraph` on PATH,
+# so the managed store never starts and the install rolls back. The same file probe as the
+# node's, and the C library the system really runs from linux_libc (KI-670).
+dkg_mistakes_this_linux_for_musl() {
+    local libdir="${1:-/lib}"
+    [ "$(linux_libc "$libdir")" = glibc ] || return 1
+    [ -e "$libdir/ld-musl-x86_64.so.1" ] || [ -e "$libdir/ld-musl-aarch64.so.1" ]
+}
+
+# `provide_dkg_oxigraph_on_path [LIB_DIR]`: on a Linux the node mistakes for musl, puts the node's
+# OWN pinned Oxigraph as `oxigraph` in BLACKBOX_DKG_OXIGRAPH_PATH_DIR, the folder every start of
+# Blackbox's node puts on its PATH — the node's documented answer for a musl host ("Install
+# `oxigraph` on PATH"). The binary is fetched and checked by the node's own resolveOxigraphBinary
+# against the sha256 the DKG package pins (handed its own asset, which skips only the musl guess),
+# so no second download or checksum lives here. Elsewhere the folder is removed: an `oxigraph` on
+# PATH is used only by a musl node. Returns 1 (and says why) when it could not be provided.
+provide_dkg_oxigraph_on_path() {
+    local libdir="${1:-/lib}" dir="$BLACKBOX_DKG_OXIGRAPH_PATH_DIR" module binary
+    if [ "$(uname -s)" != Linux ] || ! dkg_mistakes_this_linux_for_musl "$libdir"; then
+        rm -rf "$dir"
+        return 0
+    fi
+    step "This glibc Linux has musl's loader (musl-tools); giving the DKG node its pinned Oxigraph on PATH ..."
+    module="$BLACKBOX_DKG_CLI_DIR/node_modules/@origintrail-official/dkg/dist/daemon/oxigraph-binary.js"
+    mkdir -p "$dir"
+    if ! binary="$(node --input-type=module -e '
+const { pathToFileURL } = await import("node:url");
+const oxigraph = await import(pathToFileURL(process.argv[1]).href);
+const found = await oxigraph.resolveOxigraphBinary({ cacheDir: process.argv[2], asset: oxigraph.resolveOxigraphAsset() });
+console.log(found.path);' "$module" "$dir" 2>&1)"; then
+        warn "Could not fetch the DKG node's pinned Oxigraph: ${binary##*$'\n'}"
+        return 1
+    fi
+    ln -sfn "$(basename "$binary")" "$dir/oxigraph"
+    if ! "$dir/oxigraph" --version >/dev/null 2>&1; then
+        warn "The DKG node's pinned Oxigraph does not run on this Linux ($dir/oxigraph)."
+        return 1
+    fi
+    ok "DKG node's Oxigraph on its PATH: $dir/oxigraph"
+}
+
 install_dkg() {
     heading "Setting up the OriginTrail DKG node"
     if [ "$SKIP_DKG" = true ]; then
@@ -2542,6 +2591,13 @@ install_dkg() {
     if ! reset_fresh_managed_blazegraph; then
         err "Installation stopped before creating a DKG identity against stale graph state."
         exit 1
+    fi
+    if [ "$BLACKBOX_DKG_SELECTED_STORE_BACKEND" = oxigraph-server ] && ! provide_dkg_oxigraph_on_path; then
+        BLACKBOX_INSTALL_INCOMPLETE=true
+        BLACKBOX_THREAT_GRAPH_INCOMPLETE=true
+        warn "The DKG node cannot start its Oxigraph store on this machine; the threat graph is not set up."
+        dkg_manual_hint
+        return 0
     fi
     if [ "$BLACKBOX_DKG_ALREADY_RUNNING" = true ]; then
         ensure_blackbox_dkg_config
@@ -4356,7 +4412,7 @@ After=network-online.target
 
 [Service]
 Type=simple
-Environment=PATH=$node_bin_dir:$BLACKBOX_SERVICE_SYSTEM_PATH
+Environment=PATH=$node_bin_dir:$BLACKBOX_DKG_OXIGRAPH_PATH_DIR:$BLACKBOX_SERVICE_SYSTEM_PATH
 Environment=DKG_HOME=$BLACKBOX_DKG_HOME
 # Connection-time sync stays ON: the meta sync on connect is what delivers
 # context-graph authority to subscribers — with it off, community-graph
@@ -4386,7 +4442,7 @@ TimeoutStartSec=300
 # Clear any orphaned daemon before starting: DKG CLI commands auto-spawn a
 # detached daemon when none is running; that orphan holds daemon.pid and
 # would crash-loop this unit forever ("Daemon already running", KI-045).
-ExecStartPre=-/bin/sh -c 'PATH=$node_bin_dir:$BLACKBOX_SERVICE_SYSTEM_PATH DKG_HOME=$BLACKBOX_DKG_HOME $BLACKBOX_DKG_BIN stop >/dev/null 2>&1; sleep 2'
+ExecStartPre=-/bin/sh -c 'PATH=$node_bin_dir:$BLACKBOX_DKG_OXIGRAPH_PATH_DIR:$BLACKBOX_SERVICE_SYSTEM_PATH DKG_HOME=$BLACKBOX_DKG_HOME $BLACKBOX_DKG_BIN stop >/dev/null 2>&1; sleep 2'
 ExecStart=$BLACKBOX_DKG_BIN start --foreground
 ExecStop=$BLACKBOX_DKG_BIN stop
 TimeoutStopSec=30

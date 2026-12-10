@@ -292,6 +292,7 @@ def _register_boot_service(tmp_path, os_name: str, launchctl: str = "exit 0", ex
         f"HOME={tmp_path}",
         *(f"{key}='{value}'" for key, value in _NODE_SETTINGS.items()),
         f"BLACKBOX_DKG_BIN='{_installed_dkg_bin(tmp_path)}'",
+        f"BLACKBOX_DKG_OXIGRAPH_PATH_DIR='{tmp_path}/.dkg/oxigraph-on-path'",
         _installer_constant("BLACKBOX_DKG_LAUNCHD_LABEL"),   # the script's own top-level value
         _installer_constant("BLACKBOX_SERVICE_SYSTEM_PATH"),
         _installer_constant("BLACKBOX_LAUNCHD_GONE_TRIES"),
@@ -329,6 +330,10 @@ def test_the_systemd_unit_starts_the_node_with_its_limits_and_switches(tmp_path)
         assert environment.get(key) == value, key
     assert "DKG_LIST_CONTEXT_GRAPHS_PROJECTION" not in environment   # install-time only
     assert "/usr/sbin" in environment["PATH"].split(":")   # lsof (KI-427)
+    # the node's Oxigraph on a glibc Linux it takes for musl (BB-LINUX-052), in the start and the stop
+    assert f"{tmp_path}/.dkg/oxigraph-on-path" in environment["PATH"].split(":")
+    start_pre = next(line for line in unit.splitlines() if line.startswith("ExecStartPre="))
+    assert f"{tmp_path}/.dkg/oxigraph-on-path" in start_pre
 
 
 def test_the_macos_login_item_starts_the_node_with_its_limits_and_switches(tmp_path):
@@ -364,6 +369,7 @@ def test_a_plist_value_is_escaped_as_xml_text(tmp_path):
         "secure_dkg_token_perms() { :; }", "hand_dkg_node_to_service() { :; }", "ensure_user_lingering() { :; }", f"HOME={tmp_path}",
         *(f"{key}='{value}'" for key, value in settings_with_markup.items()),
         f"BLACKBOX_DKG_BIN='{_installed_dkg_bin(tmp_path)}'",
+        f"BLACKBOX_DKG_OXIGRAPH_PATH_DIR='{tmp_path}/.dkg/oxigraph-on-path'",
         _installer_constant("BLACKBOX_DKG_LAUNCHD_LABEL"),   # the script's own top-level value
         _installer_constant("BLACKBOX_SERVICE_SYSTEM_PATH"),
         _top_level_function("xml_escape"), _top_level_function("through_engine_link"), _top_level_function("blackbox_dkg_launchd_error_log"), _top_level_function("register_boot_service"), "register_boot_service",
