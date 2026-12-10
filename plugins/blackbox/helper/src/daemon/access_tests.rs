@@ -429,6 +429,9 @@ mod pinned {
         let held = state.freeze.clone().unwrap();
         assert_eq!((held.level.as_str(), held.freeze_id.as_str(), held.release_public_key.as_str()), ("full", "22".repeat(16).as_str(), KEY));
         assert!(kinds(&access).contains(&"freeze_upgraded".to_string()));
+        let report = access.report(&fake, &state);
+        assert!(report["answered"].as_array().unwrap().iter().any(|id| id.as_str() == Some(ID)),
+                "the order's request is answered, so the person's side stops carrying it (live round 4)");
         access.take_plan(approved("flag"), FreezePlan { unfreeze: unfreeze("cccccccccccccccc", "local", ""), ..Default::default() });
         cycle(&fake, &mut access, &mut state, 1003);
         assert!(state.freeze.is_some(), "the person can no longer lift it");

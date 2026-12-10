@@ -217,3 +217,23 @@ def test_the_helper_s_report_of_a_raised_freeze_and_its_organisation_is_taken():
     assert part["organisation"] == {"pinned": True, "machine_id": "m-1", "issued_at": 5, "error": None}
     report_part.record(part, now)
     assert any("full one" in event["text"] for event in events.recent())
+
+
+def test_an_organisation_s_order_that_raised_a_held_freeze_is_not_carried_once_that_freeze_is_lifted():
+    """Live round 4 (2026-12-10): the helper raised the person's trusted freeze to the organisation's full
+    one and kept the held freeze's id, so this side never saw the order's id held. After the release lifted
+    the freeze, the order's request was still carried and the machine read "frozen, not in effect" with its
+    agents paused (for up to 30 days). The helper now answers the order's request id; this side drops it."""
+    trusted = ssh_access.freeze("trusted", "local", "the person first")
+    now = time.time()
+    _helper_report({"frozen": True, "freeze_id": trusted.freeze_id, "level": "trusted", "by": "local", "in_effect": True,
+                    "since": int(now)}, now)
+    order = {"command_id": "cmd-7", "order_expires_at": int(now) + 600, "order_signature": "ab" * 64}
+    requests.ask_freeze(dataclasses.replace(trusted, freeze_id="ef" * 16, level="full", by="organisation"), CODE_HASH, "", (), order)
+    part = report_part.validate({"level": "flag", "control": {"applied": False}, "answered": ["ef" * 16],
+                                 "freeze": {"frozen": True, "freeze_id": trusted.freeze_id, "level": "full", "by": "organisation",
+                                            "in_effect": True, "since": int(now)}}, now)
+    report_part.record(part, now)
+    assert ssh_access.plan_part()["freeze"]["request"] is None
+    _helper_report({"frozen": False, "freeze_id": trusted.freeze_id}, time.time())
+    assert not ssh_access.freeze_state().frozen and ssh_access.guard_findings("x") == []

@@ -87,7 +87,13 @@ pub(super) fn freeze_requests(enforcer: &impl AccessControl, access: &mut Access
             }
             match (made, state.freeze.is_some()) {
                 (Some(record), false) => start_freeze(enforcer, access, state, record, now),
-                (Some(record), true) => upgrade(enforcer, access, state, &record, now),
+                (Some(record), true) => {
+                    upgrade(enforcer, access, state, &record, now);
+                    // WHY answered (live round 4): the raised freeze keeps the held one's id, so the
+                    // person's side never sees this request's id held and carried it on; once the
+                    // freeze was lifted it read "frozen, not in effect" (agents paused) for 30 days.
+                    access.answered.push(request.freeze_id.clone());
+                }
                 (None, _) => access.freeze_error = Some(if ordered { "an organisation freeze without the organisation's valid order was refused" }
                                                         else { "a freeze request was not in the expected form and was refused" }.into()),
             }

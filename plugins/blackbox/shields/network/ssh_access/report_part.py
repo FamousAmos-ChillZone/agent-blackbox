@@ -12,7 +12,8 @@ In the enforcer report, under its own key (an older plugin ignores it; helper/PL
       "freeze": {"supported": true, "frozen": true, "freeze_id": "<32 hex>", "level": "full", "by": "auto",
                  "reason": "…", "trigger": "unapproved_key", "since": 1795219000, "auto_release_at": 0,
                  "organisation": "Acme", "in_effect": true, "error": null},
-      "answered": ["<request id>"],                        # unfreeze requests acted on
+      "answered": ["<request id>"],                        # unfreeze requests acted on, and freeze
+                                                         # requests taken without being held by their id
       "events": [{"kind": "freeze_started", "ts": 1795219000, …}]
     }
 
@@ -44,7 +45,9 @@ MAX_ANSWERED = 16
 #: A report older than this no longer proves anything is in effect.
 STALE_AFTER_SECONDS = 180
 FREEZE_ID = re.compile(r"^[0-9a-f]{32}$")
-REQUEST_ID = re.compile(r"^[0-9a-f]{16}$")
+#: An answered id: an unfreeze request's (16 hex) or a freeze request's the helper took without holding it
+#: under that id (32 hex: an organisation's order that raised a held freeze, live round 4).
+REQUEST_ID = re.compile(r"^(?:[0-9a-f]{16}|[0-9a-f]{32})$")
 MACHINE_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _TEXT = re.compile(r"^[\x20-\x7e]{0,200}$")
 _USER = re.compile(r"^[A-Za-z0-9._@+$-]{0,64}$")
@@ -185,6 +188,7 @@ def record(part: Optional[dict[str, Any]], now: float) -> None:
     keep(part["events"])
     for request_id in part["answered"]:
         requests.answered(request_id)
+        requests.taken(request_id)
     removals.answered(part["answered"])
     held = part["freeze"]
     if held and held.get("freeze_id"):
