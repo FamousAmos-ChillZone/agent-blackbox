@@ -205,3 +205,15 @@ def test_an_automatic_freeze_the_helper_reports_pauses_the_agents():
 def test_a_bad_report_part_is_refused(bad):
     with pytest.raises(ShieldApiError):
         report_part.validate({"level": "flag", **bad}, time.time())
+
+
+def test_the_helper_s_report_of_a_raised_freeze_and_its_organisation_is_taken():
+    """E3/K1: a report naming the new event kind and the pinned organisation must not be refused
+    whole (one bad item refuses a report)."""
+    now = time.time()
+    part = report_part.validate({"level": "strict", "control": {"applied": True}, "freeze": None,
+                                 "organisation": {"pinned": True, "machine_id": "m-1", "issued_at": 5, "error": None},
+                                 "events": [{"kind": "freeze_upgraded", "ts": int(now), "freeze_id": "a" * 32, "level": "full", "by": "organisation"}]}, now)
+    assert part["organisation"] == {"pinned": True, "machine_id": "m-1", "issued_at": 5, "error": None}
+    report_part.record(part, now)
+    assert any("full one" in event["text"] for event in events.recent())

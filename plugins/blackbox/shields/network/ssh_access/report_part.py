@@ -45,6 +45,7 @@ MAX_ANSWERED = 16
 STALE_AFTER_SECONDS = 180
 FREEZE_ID = re.compile(r"^[0-9a-f]{32}$")
 REQUEST_ID = re.compile(r"^[0-9a-f]{16}$")
+MACHINE_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _TEXT = re.compile(r"^[\x20-\x7e]{0,200}$")
 _USER = re.compile(r"^[A-Za-z0-9._@+$-]{0,64}$")
 _PATH = re.compile(r"^(/[\x20-\x7e]{0,511})?$")
@@ -111,6 +112,21 @@ def _status(raw: Any, field: str) -> dict[str, Any]:
     return status
 
 
+def _organisation(raw: Any) -> Optional[dict[str, Any]]:
+    """The helper's word on the organisation root pinned: pinned, this machine's id there, the
+    statement held (its issue time) and why a statement was not taken."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise _refuse("organisation is an object")
+    machine, issued, error = raw.get("machine_id"), raw.get("issued_at"), raw.get("error")
+    if (machine is not None and not (isinstance(machine, str) and MACHINE_ID.match(machine))) \
+            or (issued is not None and (type(issued) is not int or issued < 0)) or (error is not None and not isinstance(error, str)):
+        raise _refuse("organisation holds pinned, machine_id, issued_at and error")
+    return {"pinned": _flag(raw.get("pinned", False), "organisation.pinned"), "machine_id": machine, "issued_at": issued,
+            "error": " ".join(error.split())[:200] if error else None}
+
+
 def _freeze(raw: Any, now: float) -> Optional[dict[str, Any]]:
     if raw is None:
         return None
@@ -154,7 +170,8 @@ def validate(raw: Any, now: float) -> Optional[dict[str, Any]]:
         raise _refuse(f"answered lists at most {MAX_ANSWERED} request ids")
     return {"level": raw.get("level", "flag"), "control": _status(raw.get("control") or {}, "control"),
             "inventory": _inventory(raw.get("inventory"), now), "freeze": _freeze(raw.get("freeze"), now),
-            "answered": list(answered), "events": [_event(item, now) for item in events]}
+            "answered": list(answered), "events": [_event(item, now) for item in events],
+            "organisation": _organisation(raw.get("organisation"))}
 
 
 def record(part: Optional[dict[str, Any]], now: float) -> None:
@@ -163,7 +180,7 @@ def record(part: Optional[dict[str, Any]], now: float) -> None:
         return
     with _lock:
         state = read_json_object(_path()) or {}
-        state.update({key: part[key] for key in ("level", "control", "inventory", "freeze")}, at=now)
+        state.update({key: part[key] for key in ("level", "control", "inventory", "freeze", "organisation")}, at=now)
         write_json_object(_path(), state, what="SSH access's helper report")
     keep(part["events"])
     for request_id in part["answered"]:

@@ -25,12 +25,12 @@ from ...contract import EventFact, ShieldEvent
 from ..events import NO_SESSION
 
 KINDS = ("ssh_unapproved_session", "ssh_unapproved_key", "ssh_config_changed", "ssh_session_ended",
-         "freeze_started", "freeze_ended", "freeze_tampered", "freeze_release_refused")
+         "freeze_started", "freeze_ended", "freeze_tampered", "freeze_release_refused", "freeze_upgraded")
 #: The text fields an event may carry (each checked by the report's validator).
 EVENT_FIELDS = ("user", "remote_ip", "fingerprint", "method", "file", "what", "freeze_id", "level", "by", "trigger", "reason")
 SEVERITY = {"ssh_unapproved_session": "high", "ssh_unapproved_key": "high", "ssh_config_changed": "high",
             "ssh_session_ended": "medium", "freeze_started": "critical", "freeze_ended": "high",
-            "freeze_tampered": "critical", "freeze_release_refused": "high"}
+            "freeze_tampered": "critical", "freeze_release_refused": "high", "freeze_upgraded": "critical"}
 MAX_EVENTS = 300
 _lock = threading.Lock()
 
@@ -75,6 +75,8 @@ def text_of(event: Mapping[str, Any]) -> str:
         return f"This computer was frozen{why}: the network is cut but for what must stay reachable, and AI agents are paused."
     if kind == "freeze_ended":
         return f"The freeze was lifted ({event.get('by') or 'released'})."
+    if kind == "freeze_upgraded":
+        return "Your organisation made this computer's freeze a full one: only your organisation or its release code can lift it now."
     if kind == "freeze_tampered":
         return f"Something removed part of the freeze ({event.get('what') or 'a rule'}); Blackbox put it back."
     return f"A request to lift the freeze was refused ({event.get('by') or 'unknown'})."
