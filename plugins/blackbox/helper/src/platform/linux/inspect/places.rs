@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use crate::command;
 use crate::inspect::answer::{plain, redact, Section};
 use crate::inspect::files::{self, item_at, Place};
+use crate::inspect::host_keys;
 use crate::inspect::utmp;
 use crate::platform::linux::observe::{persistence, run_later, ssh_sessions};
 use crate::platform::ssh_keys;
@@ -98,7 +99,7 @@ fn files_in(folder: &str) -> Vec<PathBuf> {
 }
 
 /// Every key that can log in (the accounts' own files and Blackbox's), the live sessions, and
-/// sshd's and Blackbox's SSH files with their hashes.
+/// sshd's and Blackbox's SSH files with their hashes; the machine's host public keys as `host_keys` (for pinning).
 pub fn ssh(now: u64) -> Section {
     let accounts = accounts();
     if accounts.is_empty() {
@@ -129,6 +130,11 @@ pub fn ssh(now: u64) -> Section {
             section.items.push(item);
         }
     }
+    let (keys, reason) = host_keys::read(Path::new(host_keys::HOST_KEY_DIR));
+    if !reason.is_empty() {
+        section = section.incomplete(&reason);
+    }
+    section.host_keys = Some(keys);
     section
 }
 

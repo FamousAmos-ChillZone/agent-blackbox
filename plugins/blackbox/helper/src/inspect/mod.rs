@@ -17,7 +17,8 @@
 //!
 //! * [`grammar`] — the allowlist and its bounded arguments;
 //! * [`answer`] — the envelope, sections, the size cap and redaction;
-//! * [`utmp`] — login records; [`files`] — hashes, recently changed files, findings logs.
+//! * [`utmp`] — login records; [`files`] — hashes, recently changed files, findings logs;
+//! * [`host_keys`] — the machine's SSH host public keys, for pinning.
 //!
 //! The readers themselves are each OS's (`platform/linux/inspect`; elsewhere: not supported, said
 //! plainly). Entry: [`crate::platform::inspect_main`].
@@ -25,6 +26,7 @@
 pub mod answer;
 pub mod files;
 pub mod grammar;
+pub mod host_keys;
 pub mod utmp;
 
 pub use answer::{envelope, refusal, Section};

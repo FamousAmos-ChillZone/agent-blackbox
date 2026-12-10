@@ -33,6 +33,20 @@ Source = Literal["helper", "engine"]
 
 
 @dataclass(frozen=True)
+class HostKey:
+    """One of the machine's SSH host public keys: its type (``ssh-ed25519``), OpenSSH's
+    ``SHA256:…`` fingerprint and the ``<type> <base64>`` line without its comment. An
+    investigator's runner pins it instead of trusting the first key it is shown."""
+
+    key_type: str
+    fingerprint: str
+    public_key: str
+
+    def as_json(self) -> dict[str, JsonValue]:
+        return {"key_type": self.key_type, "fingerprint": self.fingerprint, "public_key": self.public_key}
+
+
+@dataclass(frozen=True)
 class Section:
     """One part of the report: *items* (plain JSON objects), whether it is *complete* and the
     *reason* when not, whether items were dropped to keep it bounded (*truncated*), its *source*
@@ -45,10 +59,16 @@ class Section:
     collected_at: float
     truncated: bool = False
     items: tuple[dict[str, JsonValue], ...] = field(default_factory=tuple)
+    #: The ``ssh`` section's machine host keys (``host_keys`` in its JSON; no other section has them).
+    host_keys: tuple[HostKey, ...] = ()
 
     def as_json(self) -> dict[str, JsonValue]:
-        return {"complete": self.complete, "reason": self.reason, "source": self.source, "collected_at": self.collected_at,
-                "truncated": self.truncated, "items": [dict(item) for item in self.items]}
+        body: dict[str, JsonValue] = {"complete": self.complete, "reason": self.reason, "source": self.source,
+                                      "collected_at": self.collected_at, "truncated": self.truncated,
+                                      "items": [dict(item) for item in self.items]}
+        if self.name == "ssh":
+            body["host_keys"] = [key.as_json() for key in self.host_keys]
+        return body
 
 
 def unread(name: str, source: Source, reason: str) -> Section:

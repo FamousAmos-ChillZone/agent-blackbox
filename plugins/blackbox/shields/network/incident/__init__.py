@@ -5,7 +5,7 @@ Network Shield's feature module for investigations. :func:`incident_report` give
 bounded (2 MB) :class:`IncidentReport` of the last *hours*: the machine, its processes (each
 program's SHA-256, never a command line), connections and listening ports with their processes,
 logins (current, the last 50, failed logins counted per source), SSH access (keys, sessions,
-level, the freeze), what starts by itself, recently changed files in watched places, Blackbox's
+level, the freeze, and the machine's host public keys as ``host_keys`` for pinning), what starts by itself, recently changed files in watched places, Blackbox's
 findings, tamper counts and protection log head, and the AI agents' recent actions. Every section
 says whether it is complete and why not (could-not-tell is never "nothing").
 
@@ -15,7 +15,8 @@ through ``blackbox-inspect`` — so the two can be compared. The report is the m
 compromised machine can lie, which is why the outside look exists.
 
 Modules: :mod:`.model` the records; :mod:`.collection` asking the helper and keeping its parts;
-:mod:`.validate` the parts checked; :mod:`.engine_parts` the sections from Blackbox's records;
+:mod:`.validate` the parts checked; :mod:`.engine_parts` the sections from Blackbox's records; :mod:`.host_keys` the
+machine's SSH host public keys;
 :mod:`.report` putting it together; :mod:`.api` the endpoints.
 
 Usage (an add-on, or the dashboard)::
@@ -31,13 +32,14 @@ from __future__ import annotations
 from typing import Optional
 
 from .collection import plan_key, plan_part
-from .model import MAX_REPORT_BYTES, SCHEMA, SECTION_NAMES, IncidentReport, Section
+from .model import MAX_REPORT_BYTES, SCHEMA, SECTION_NAMES, HostKey, IncidentReport, Section
 from .report import WAIT_SECONDS, build
 
 __all__ = [
     "MAX_REPORT_BYTES",
     "SCHEMA",
     "SECTION_NAMES",
+    "HostKey",
     "IncidentReport",
     "Section",
     "incident_report",

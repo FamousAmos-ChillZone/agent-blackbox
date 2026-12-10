@@ -40,6 +40,7 @@ from .events import recent as recent_events
 from .freezing import freeze, freeze_state, unfreeze
 from .guard import FROZEN_ID
 from .guard import findings as guard_findings
+from .keys import fingerprint_of_blob, key_without_comment, parse_public_key
 from .logins import inventory, sessions
 from .model import (ApprovedEntry, Effective, FreezeLevel, FreezeState, Inventory, KeyEntry, Level, OrganisationAccess,
                     Session)
@@ -65,11 +66,14 @@ __all__ = [
     "clear_organisation_access",
     "controlled",
     "effective",
+    "fingerprint_of_blob",
     "freeze",
     "freeze_state",
     "frozen",
     "guard_findings",
     "inventory",
+    "key_without_comment",
+    "parse_public_key",
     "plan_key",
     "plan_part",
     "recent_events",

@@ -17,6 +17,7 @@ from typing import Any, Mapping
 
 from .... import audit
 from .. import ssh_access
+from . import host_keys
 from .model import Section
 
 #: The most findings, events and actions listed (newest first).
@@ -43,7 +44,8 @@ def _ts(row: Mapping[str, Any]) -> float:
 
 
 def ssh_section(now: float) -> Section:
-    """The level in force, the keys that can log in, the live sessions and the freeze."""
+    """The level in force, the keys that can log in, the live sessions, the freeze and the machine's
+    host public keys (``host_keys``, :mod:`.host_keys`)."""
     current = ssh_access.effective(now)
     stored = ssh_access.settings()
     inventory = ssh_access.inventory(now, current)
@@ -54,7 +56,10 @@ def ssh_section(now: float) -> Section:
     ]
     items += [{"kind": "key", **asdict(key)} for key in inventory.keys]
     items += [{"kind": "session", **asdict(session)} for session in ssh_access.sessions(now, current)]
-    return Section(name="ssh", complete=inventory.complete, reason=inventory.reason, source="engine", collected_at=now, items=tuple(items))
+    keys, keys_reason = host_keys.read()
+    reason = "; ".join(why for why in (inventory.reason, keys_reason) if why)
+    return Section(name="ssh", complete=inventory.complete and not keys_reason, reason=reason, source="engine", collected_at=now,
+                   items=tuple(items), host_keys=keys)
 
 
 def _findings(since: float) -> list[dict[str, Any]]:

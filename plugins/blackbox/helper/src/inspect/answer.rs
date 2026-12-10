@@ -37,17 +37,20 @@ pub struct Section {
     pub reason: String,
     pub truncated: bool,
     pub items: Vec<Value>,
+    /// The `ssh` section's machine host public keys (`host_keys` in its JSON;
+    /// [`crate::inspect::host_keys`]); None for every other section.
+    pub host_keys: Option<Vec<Value>>,
 }
 
 impl Section {
     /// A complete section of *items*.
     pub fn of(items: Vec<Value>) -> Section {
-        Section { complete: true, reason: String::new(), truncated: false, items }
+        Section { complete: true, reason: String::new(), truncated: false, items, host_keys: None }
     }
 
     /// A section that could not be read at all, with why.
     pub fn unread(reason: &str) -> Section {
-        Section { complete: false, reason: reason.to_string(), truncated: false, items: Vec::new() }
+        Section { complete: false, reason: reason.to_string(), truncated: false, items: Vec::new(), host_keys: None }
     }
 
     /// Marks it incomplete with *reason* (the first reason given is kept).
@@ -70,7 +73,11 @@ impl Section {
     }
 
     pub fn json(&self) -> Value {
-        json!({"complete": self.complete, "reason": self.reason, "truncated": self.truncated, "items": self.items})
+        let mut body = json!({"complete": self.complete, "reason": self.reason, "truncated": self.truncated, "items": self.items});
+        if let Some(keys) = &self.host_keys {
+            body["host_keys"] = json!(keys);
+        }
+        body
     }
 }
 
@@ -187,6 +194,15 @@ pub fn plain(text: &str, most: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_section_given_host_keys_carries_them() {
+        let mut ssh = Section::of(Vec::new());
+        ssh.host_keys = Some(vec![json!({"key_type": "ssh-ed25519", "fingerprint": "SHA256:x", "public_key": "ssh-ed25519 AAAA"})]);
+        let answer = envelope("ssh", &[], 1, vec![("ssh", ssh), ("processes", Section::of(Vec::new()))]);
+        assert_eq!(answer["sections"]["ssh"]["host_keys"][0]["key_type"], "ssh-ed25519");
+        assert!(answer["sections"]["processes"].get("host_keys").is_none());
+    }
 
     #[test]
     fn an_answer_over_its_cap_is_cut_and_says_so() {

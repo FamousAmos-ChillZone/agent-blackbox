@@ -21,7 +21,8 @@ import pytest
 from plugins.blackbox.shields.shield_api import ShieldApiError
 from plugins.blackbox.shields.network import mode as network_mode
 from plugins.blackbox.shields.network import incident
-from plugins.blackbox.shields.network.incident import api, collection, report as report_module
+from plugins.blackbox.shields.network.incident import api, collection, host_keys
+from plugins.blackbox.shields.network.incident import report as report_module
 from plugins.blackbox.shields.network.incident.validate import HELPER_SECTIONS, validate_post
 from plugins.blackbox.shields.network.protect import enforcement
 from plugins.blackbox.shields.network.ssh_access import clear_organisation_access, keys, report_part
@@ -30,6 +31,7 @@ from tests.waiting import wait_until
 
 SHA = "a" * 64
 CA_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHwp/mxeZyfcH//aRReihS1OV2FGaeE6ivPOxvP4nLqr"
+CA_FP = "SHA256:NQHDJuCxt9icvkF7hlMInR0fq9kTgwqVINS9BPmo1LE"
 ITEMS = {
     "machine": [{"os": "Ubuntu 24.04 LTS", "kernel": "6.8.0 #1 SMP", "architecture": "x86_64", "hostname": "target",
                  "uptime_seconds": 300, "boot_time": 1_795_000_000}],
@@ -56,6 +58,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(enforcement, "_plan_cache", {"key": None, "plan": None})
     monkeypatch.setattr(inventory_module.nettop, "available", lambda: "not in tests")
     monkeypatch.setattr(api.helper_link, "require_signed_report", lambda context: None)
+    monkeypatch.setattr(host_keys, "HOST_KEY_DIR", str(tmp_path / "etc-ssh"))
     clear_organisation_access()
     yield tmp_path
     clear_organisation_access()
@@ -232,3 +235,25 @@ def test_the_helper_s_inspection_rule_is_kept_from_its_report():
     assert part["control"]["inspections"] is True
     with pytest.raises(ShieldApiError):
         report_part.validate({"level": "strict", "control": {"inspections": "yes"}}, now)
+
+
+def test_the_ssh_section_carries_the_host_public_keys_for_pinning_and_never_a_private_key(home):
+    folder = home / "etc-ssh"
+    folder.mkdir()
+    (folder / "ssh_host_ed25519_key.pub").write_text(CA_KEY + " root@target\n", encoding="utf-8")
+    (folder / "ssh_host_ed25519_key").write_text("-----BEGIN OPENSSH PRIVATE KEY-----\nPRIVATESECRET\n", encoding="utf-8")
+    body = incident.incident_report(24, wait_seconds=0).as_json()
+    ssh = body["sections"]["ssh"]
+    assert ssh["host_keys"] == [{"key_type": "ssh-ed25519", "fingerprint": CA_FP, "public_key": CA_KEY}]
+    assert "PRIVATESECRET" not in json.dumps(body) and "root@target" not in json.dumps(body)
+    assert all("host_keys" not in section for name, section in body["sections"].items() if name != "ssh")
+
+
+def test_a_host_key_file_that_can_not_be_read_makes_the_ssh_section_incomplete(home):
+    folder = home / "etc-ssh"
+    folder.mkdir()
+    (folder / "ssh_host_rsa_key.pub").write_text("not a key\n", encoding="utf-8")
+    (folder / "ssh_host_ecdsa_key.pub").symlink_to("/etc/hosts")
+    ssh = incident.incident_report(24, wait_seconds=0).section("ssh")
+    assert ssh.host_keys == () and not ssh.complete
+    assert "ssh_host_rsa_key.pub" in ssh.reason and "ssh_host_ecdsa_key.pub" in ssh.reason
