@@ -74,6 +74,8 @@ class Machine:
             "uname": f"echo {system}",
             "node": "exit 0",
             "hermes": "exit 0",
+            # Recorded, never real: a Linux host's /usr/bin/loginctl is on this PATH (lingering, cf5d2da5d9).
+            "loginctl": f'echo "loginctl $*" >> "{self.calls}"; exit 0',
         }
         for name, body in bodies.items():
             (stubs / name).write_text(f"#!/bin/sh\n{body}\n")
@@ -99,6 +101,7 @@ class Machine:
             f"HOME={self.home}", f"HERMES_HOME={self.home}/.hermes", f"HERMES_BIN={self.stubs}/hermes",
             f"REPO_DIR={self.repo}", f"BLACKBOX_SYSTEMD_DIR={self.home}/etc-systemd", f"BLACKBOX_HOME={self.home}/.hermes/blackbox",
             "BLACKBOX_AUTO_DASHBOARD=1",
+            f"BLACKBOX_SYSTEMD_RUNTIME_DIR={self.home}", f"BLACKBOX_LINGER_DIR={self.home}/linger",   # systemd runs
             _constant("BLACKBOX_SERVICE_SYSTEM_PATH"),
             _constant("BLACKBOX_DASHBOARD_LAUNCHD_LABEL"),
             _constant("BLACKBOX_DASHBOARD_ANSWER_WAIT_SECONDS"),
@@ -106,7 +109,10 @@ class Machine:
             _constant("BLACKBOX_LAUNCHD_GONE_TRIES"),
             *(_function(name) for name in ("through_engine_link", "blackbox_pycache", "write_service_launcher", "blackbox_launchd_wait_gone", "blackbox_launchd_reload", "blackbox_dashboard_supervisor", "blackbox_dashboard_control",
                                            "blackbox_dashboard_answers_within", "start_dashboard",
-                                           "register_dashboard_service", "rollback_restart_dashboard")),
+                                           "register_dashboard_service", "rollback_restart_dashboard",
+                                           # what the Linux branch asks first (621d702960) and then (cf5d2da5d9)
+                                           "systemd_unavailable", "can_write_system_units", "linux_services_unavailable",
+                                           "system_sudo", "ensure_user_lingering")),
             *lines,
         ])
         return subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False,
