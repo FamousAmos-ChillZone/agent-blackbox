@@ -108,20 +108,30 @@ record and its release check, the judgements) and `src/daemon/access.rs` (the cy
   (root-owned files of the approved keys only), `TrustedUserCAKeys`, `AuthorizedPrincipalsFile`
   when an authority names accounts, `RevokedKeys` (a KRL), passwords and keyboard-interactive off.
   `sshd -t` must pass before anything is reloaded; on a failure EVERY file is put back. sshd is
-  reloaded, never restarted. `refused` set, or no approved entry alive: nothing is applied (the
-  lockout guard, on both sides).
+  reloaded, never restarted. `refused` set, or no approved entry alive: nothing is applied when
+  switching it ON (the lockout guard, on both sides); once sshd is held (written, or frozen) an
+  expired or removed entry still comes out, and with none left sshd stays closed to every key
+  (`control.error` says so) rather than keeping keys no longer approved.
+- **Sessions.** Live unapproved sessions are flagged once; at `strict`, `maximum` and while frozen
+  they are ENDED (a freeze also ends every session it can not prove approved). The plugin refuses
+  to raise the level while the asking person's OWN SSH session is unapproved, naming its key.
+  Nothing is judged or rewritten until the helper has read its first plan after a start (only the
+  freeze is kept).
 - **Freeze.** Held only in the helper's root state. A request is acted on once per `freeze_id`;
   a `full` freeze lifts only for the release key's ed25519 signature over
   `b"blackbox-release-v1:" + freeze_id`, or the code whose hash it holds
   (`sha256(b"blackbox-release:" + code with only ASCII letters and digits, upper-cased)`); a
   `trusted` freeze for any release; `auto_release_at` lifts either. Linux loads its own nftables
-  table `inet blackbox_freeze` (loopback, established, the reachable list both ways, inbound SSH,
+  table `inet blackbox_freeze` (loopback, established, the reachable list both ways, inbound SSH
+  and sshd's answers — a session opened before the freeze is not tracked by the kernel —,
   neighbour discovery and DHCP; everything else dropped in, refused out) and checks it every
   cycle: put back and `freeze_tampered` when changed. At `maximum` the helper freezes on its own
   for an unapproved live session, a NEW unapproved key line, sshd's files changed by someone else,
   or sshd on another port — never for failed logins.
-- **Report.** `control` and `freeze` are measured (`sshd -T`; the freeze table listed), never read
-  back from saved state. `answered` lists the request ids acted on (a release, a key removal).
+- **Report.** `control` and `freeze` are measured, never read back from saved state: `control`
+  is in effect only when `sshd -T` shows it AND every running sshd listener read it (started after
+  the write, or logged its reload after it in the journal); otherwise it is written and reloaded
+  again. The freeze table is listed. `answered` lists the request ids acted on (a release, a key removal).
 - **Stops.** A service stop or an upgrade leaves the freeze and sshd's files in place; an
   uninstall takes both out. macOS and other systems answer `supported: false` with why (LES-160).
 

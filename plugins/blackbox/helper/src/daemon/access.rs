@@ -16,7 +16,8 @@ use std::collections::BTreeSet;
 use serde_json::{json, Map, Value};
 
 use crate::platform::AccessControl;
-use crate::ssh_access::{judge, Control, FreezeRecord, Inventory};
+use crate::ssh_access::control::CLOSED_EMPTY;
+use crate::ssh_access::{judge, Closing, Control, FreezeRecord, Inventory};
 use crate::ssh_access::plan::{AccessPlan, FreezePlan, MAXIMUM, STRICT};
 use crate::State;
 
@@ -48,6 +49,12 @@ pub struct Access {
     pub last_run: u64,
     /// Something was asked: the next cycle runs at once.
     pub due: bool,
+    /// A plan has been taken since the helper started. Until then only the freeze firewall is
+    /// kept: an empty plan is not "nothing approved" (live round 1: a helper restart while frozen
+    /// judged every session against the empty start-up plan and ended the person's approved one;
+    /// with the dashboard down, as on a server rebooted with nobody logged in, it would also
+    /// have rewritten sshd closed).
+    pub planned: bool,
 }
 
 /// One event, with only the fields given that hold text.
@@ -75,7 +82,8 @@ impl Access {
 
     /// A new plan's parts (the next cycle runs at once).
     pub fn take_plan(&mut self, plan: AccessPlan, freeze_plan: FreezePlan) {
-        self.due = self.plan != plan || self.freeze_plan != freeze_plan || self.due;
+        self.due = self.plan != plan || self.freeze_plan != freeze_plan || self.due || !self.planned;
+        self.planned = true;
         self.plan = plan;
         self.freeze_plan = freeze_plan;
     }
@@ -196,16 +204,28 @@ fn control(enforcer: &impl AccessControl, access: &mut Access, state: &mut State
         }
         return false;
     }
-    let control = match crate::ssh_access::control::build(&access.plan, inventory, now) {
+    // WHY Held while frozen or already held (live round 1, gaps a and c): the lockout guard only
+    // stops sshd being CLOSED with nothing approved. A freeze refuses every login not approved even
+    // with nothing approved, and a held sshd whose last entry expired or was removed must drop it,
+    // not keep the old files (that kept the expired / removed key working).
+    let closing = if state.freeze.is_some() || state.sshd_written.is_some() { Closing::Held } else { Closing::Fresh };
+    let control = match crate::ssh_access::control::build(&access.plan, inventory, now, closing) {
         Ok(control) => control,
         Err(why) => { access.control_error = Some(why); return false; }   // the lockout guard: sshd stays as it is
     };
     let changed = state.sshd_written.is_some() && access.control.as_ref() == Some(&control) && enforcer.ssh_intact(&control) == Some(false);
-    if changed || access.control.as_ref() != Some(&control) || state.sshd_written.is_none() {
+    // Written but the running sshd never read it (a reload that did not reach it): written and
+    // reloaded again — the files alone are not protection (LES-166).
+    let unread = state.sshd_written.is_some() && access.control.as_ref() == Some(&control) && !changed
+        && enforcer.ssh_in_effect() == Some(false);
+    if changed || unread || access.control.as_ref() != Some(&control) || state.sshd_written.is_none() {
         match enforcer.ssh_apply(Some(&control), &state.sshd_written.clone().unwrap_or_default()) {
-            Ok(written) => { state.sshd_written = Some(written); access.control = Some(control); access.control_error = None; }
+            Ok(written) => { state.sshd_written = Some(written); access.control = Some(control.clone()); access.control_error = None; }
             Err(error) => access.control_error = Some(error),
         }
+    }
+    if access.control_error.is_none() && control.is_empty() {
+        access.control_error = Some(CLOSED_EMPTY.into());
     }
     access.in_effect = enforcer.ssh_in_effect() == Some(true);
     changed
@@ -242,15 +262,24 @@ fn new_keys(access: &mut Access, state: &mut State, inventory: &Inventory, now: 
     new
 }
 
-/// Live unapproved sessions: flagged once each; ended at maximum or while frozen. Answers the
-/// methods of those judged unapproved (None-judged sessions are never ended nor counted).
+/// Live unapproved sessions: flagged once each; ENDED at strict and maximum and while frozen
+/// (contract: strict refuses anything unapproved, a key removed from the list stops working and
+/// its session ends). The person switching a level on is never cut off by it: the plugin refuses
+/// to raise the level while the asker's OWN SSH session is unapproved, and names its key. Answers the methods of
+/// those judged unapproved (a "could not tell" session is never a freeze trigger, and is ended
+/// only while frozen: a freeze ends every session not proven approved — LES-159, the unknown
+/// takes the protective branch).
 fn sessions(enforcer: &impl AccessControl, access: &mut Access, state: &State, now: u64) -> Vec<String> {
     let Some(live) = enforcer.ssh_sessions() else { return vec![] };
-    let end = access.plan.level == MAXIMUM || state.freeze.is_some();
+    let frozen = state.freeze.is_some();
+    let end = access.plan.controlled() || frozen;
     let mut methods = vec![];
-    let unapproved: Vec<_> = live.iter().filter(|session| judge::session_approved(&access.plan, session, now) == Some(false)).collect();
-    for session in unapproved {
-        methods.push(session.method.clone());
+    let judged: Vec<_> = live.iter().map(|session| (session, judge::session_approved(&access.plan, session, now))).collect();
+    let unapproved = judged.iter().filter(|(_, verdict)| *verdict == Some(false) || (frozen && verdict.is_none()));
+    for (session, verdict) in unapproved {
+        if verdict.is_some() {
+            methods.push(session.method.clone());
+        }
         let fields = [("user", session.user.as_str()), ("remote_ip", session.remote_ip.as_str()), ("method", session.method.as_str()),
                       ("fingerprint", session.fingerprint.as_str())];
         if access.sessions_flagged.insert(session.id.clone()) {
@@ -282,8 +311,13 @@ fn keep_freeze(enforcer: &impl AccessControl, access: &mut Access, state: &State
     access.freeze_error = applied.err().or_else(|| (!access.freeze_in_effect).then(|| "the freeze could not be confirmed in effect".into()));
 }
 
-/// One cycle (see the module doc). Cheap parts every call; the rest every [`ACCESS_EVERY`] or when asked.
+/// One cycle (see the module doc). Cheap parts every call; the rest every [`ACCESS_EVERY`] or when
+/// asked; before the first plan only the freeze firewall ([`Access::planned`]).
 pub fn cycle(enforcer: &impl AccessControl, access: &mut Access, state: &mut State, now: u64) {
+    if !access.planned {
+        keep_freeze(enforcer, access, state, now);
+        return;
+    }
     freeze_requests(enforcer, access, state, now);
     if access.due || now.saturating_sub(access.last_run) >= ACCESS_EVERY {
         access.due = false;
@@ -302,6 +336,9 @@ pub fn cycle(enforcer: &impl AccessControl, access: &mut Access, state: &mut Sta
         if let (Some(trigger), None) = (judge::trigger(&seen), &state.freeze) {
             let record = FreezeRecord::automatic(&access.freeze_plan.auto, trigger, fresh_id(), now);
             start_freeze(enforcer, access, state, record, now);
+            // The freeze holds sshd and ends what is not approved NOW, not one cycle later.
+            control(enforcer, access, state, &inventory, now);
+            sessions(enforcer, access, state, now);
         }
         access.inventory = Some(inventory);
     }

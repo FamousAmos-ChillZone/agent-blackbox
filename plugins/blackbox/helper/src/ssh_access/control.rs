@@ -18,7 +18,11 @@
 //! the account and the collector only while this holds. A person's own entry never turns it on.
 //!
 //! **Lockout guard:** with no approved entry alive, nothing is built ([`LOCKOUT`]) and sshd stays
-//! as it is — the plugin refuses the same at write time.
+//! as it is — the plugin refuses the same at write time. The guard only stops sshd being CLOSED
+//! with nothing approved; it never re-opens sshd once Blackbox holds it ([`Closing::Held`]: the
+//! last entry expired or an organisation removed it) or while the machine is frozen: then the
+//! files are written with what is still approved, even nothing ([`CLOSED_EMPTY`]) — an expired
+//! or removed key must stop working, not stay in sshd's files.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,6 +33,17 @@ use crate::inspect::INSPECT_USER;
 use super::plan::{AccessPlan, Approved};
 
 pub const LOCKOUT: &str = "SSH access was not tightened: no approved key or certificate authority, so nobody could log in";
+/// Said when sshd is held (or frozen) and nothing approved is left: every SSH login is refused.
+pub const CLOSED_EMPTY: &str = "no approved key or certificate authority is valid now: sshd refuses every SSH login";
+
+/// Whether sshd may be closed with nothing approved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Closing {
+    /// sshd is not held yet: the lockout guard applies (nothing approved, nothing written).
+    Fresh,
+    /// sshd is held already, or the machine is frozen: what is approved now is written, even nothing.
+    Held,
+}
 /// The marker every line Blackbox writes carries (its comment), so a person reading the file knows.
 pub const MARK: &str = "blackbox-approved";
 
@@ -88,14 +103,17 @@ fn line(options: &str, public_key: &str) -> String {
 }
 
 /// The control for *plan* and the keys found (*inventory*) at *now*; Err with why when nothing
-/// may be applied (the lockout guard, or the plugin's own refusal).
-pub fn build(plan: &AccessPlan, inventory: &Inventory, now: u64) -> Result<Control, String> {
-    if let Some(refused) = plan.refused.as_ref().filter(|text| !text.is_empty()) {
-        return Err(refused.clone());
-    }
+/// may be applied (the lockout guard, or the plugin's own refusal — both only while *closing* is
+/// [`Closing::Fresh`]; a held or frozen sshd gets what is approved now, even nothing).
+pub fn build(plan: &AccessPlan, inventory: &Inventory, now: u64, closing: Closing) -> Result<Control, String> {
     let entries = usable(plan, now);
-    if entries.is_empty() {
-        return Err(LOCKOUT.into());
+    if closing == Closing::Fresh {
+        if let Some(refused) = plan.refused.as_ref().filter(|text| !text.is_empty()) {
+            return Err(refused.clone());
+        }
+        if entries.is_empty() {
+            return Err(LOCKOUT.into());
+        }
     }
     let mut control = Control::default();
     for key in inventory.keys.iter().filter(|key| valid_user(&key.user)) {
@@ -128,6 +146,11 @@ pub fn build(plan: &AccessPlan, inventory: &Inventory, now: u64) -> Result<Contr
 }
 
 impl Control {
+    /// True when it lets nobody in (no key, no authority).
+    pub fn is_empty(&self) -> bool {
+        self.authorized.values().all(|text| text.is_empty()) && self.authorities.is_empty()
+    }
+
     /// The sshd drop-in for files under *base* (e.g. `/etc/blackbox/ssh`), the collector at this
     /// OS's place ([`crate::platform::INSPECT_PROGRAM`]).
     pub fn dropin(&self, base: &str) -> String {
@@ -201,13 +224,27 @@ mod tests {
     #[test]
     fn nothing_approved_or_all_expired_is_a_lockout_and_nothing_is_built() {
         let plan = AccessPlan { level: "strict".into(), ..Default::default() };
-        assert_eq!(build(&plan, &Inventory::default(), 100), Err(LOCKOUT.to_string()));
+        assert_eq!(build(&plan, &Inventory::default(), 100, Closing::Fresh), Err(LOCKOUT.to_string()));
         let expired = AccessPlan { level: "strict".into(), approved: vec![Approved { expires_at: 50, ..key(LAPTOP_FP, &[], &[]) }], ..Default::default() };
-        assert!(build(&expired, &Inventory::default(), 100).is_err());
+        assert!(build(&expired, &Inventory::default(), 100, Closing::Fresh).is_err());
         let revoked = AccessPlan { revoked: vec![LAPTOP_FP.into()], ..AccessPlan { approved: vec![key(LAPTOP_FP, &[], &[])], ..Default::default() } };
-        assert!(build(&revoked, &Inventory::default(), 100).is_err(), "a revoked entry is not approved");
+        assert!(build(&revoked, &Inventory::default(), 100, Closing::Fresh).is_err(), "a revoked entry is not approved");
         let refused = AccessPlan { refused: Some("nobody".into()), approved: vec![key(LAPTOP_FP, &[], &[])], ..Default::default() };
-        assert_eq!(build(&refused, &Inventory::default(), 100), Err("nobody".to_string()));
+        assert_eq!(build(&refused, &Inventory::default(), 100, Closing::Fresh), Err("nobody".to_string()));
+    }
+
+    /// Live round 1 gap (c): the last approved key expiring (or an organisation removing it) left
+    /// it in sshd's files, because the lockout guard kept sshd "as it is".
+    #[test]
+    fn a_held_sshd_drops_an_expired_key_even_when_nothing_is_left() {
+        let expired = AccessPlan { level: "strict".into(), approved: vec![Approved { expires_at: 50, ..key(LAPTOP_FP, &[], &[]) }],
+                                   refused: Some(LOCKOUT.into()), ..Default::default() };
+        let control = build(&expired, &inventory(&format!("{LAPTOP} laptop\n")), 100, Closing::Held).unwrap();
+        assert!(control.authorized.is_empty() && control.authorities.is_empty(), "the expired key is gone from sshd's files");
+        assert!(control.dropin("/b").contains("PasswordAuthentication no"), "and passwords stay off: nobody gets in");
+        let alive = AccessPlan { approved: vec![key(LAPTOP_FP, &[], &[]), Approved { expires_at: 50, ..key(CA_FP, &[], &[]) }], ..expired };
+        assert_eq!(build(&alive, &inventory(&format!("{LAPTOP} laptop\n{CA} other\n")), 100, Closing::Held).unwrap().authorized["ops"],
+                   format!("{LAPTOP} {MARK}\n"), "only the expired one goes");
     }
 
     #[test]
@@ -215,7 +252,7 @@ mod tests {
         let other = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHwp/mxeZyfcH//aRReihS1OV2FGaeE6ivPOxvP4nLqr";
         let text = format!("command=\"backup\" {LAPTOP} laptop\n{other} someone\n");
         let plan = AccessPlan { approved: vec![key(LAPTOP_FP, &["ops"], &["10.0.0.0/8"])], ..Default::default() };
-        let control = build(&plan, &inventory(&text), 100).unwrap();
+        let control = build(&plan, &inventory(&text), 100, Closing::Fresh).unwrap();
         assert_eq!(control.authorized.keys().collect::<Vec<_>>(), ["ops"], "root is not in the entry's users");
         assert_eq!(control.authorized["ops"], format!("from=\"10.0.0.0/8\",command=\"backup\" {LAPTOP} {MARK}\n"));
         let dropin = control.dropin("/etc/blackbox/ssh");
@@ -228,7 +265,7 @@ mod tests {
         let ca = Approved { kind: "authority".into(), public_key: CA.into(), ..key(CA_FP, &["ops"], &[]) };
         let wrong = Approved { kind: "authority".into(), public_key: LAPTOP.into(), ..key(CA_FP, &[], &[]) };
         let plan = AccessPlan { approved: vec![ca, wrong], revoked: vec![LAPTOP_FP.into(), "junk".into()], ..Default::default() };
-        let control = build(&plan, &Inventory::default(), 100).unwrap();
+        let control = build(&plan, &Inventory::default(), 100, Closing::Fresh).unwrap();
         assert_eq!(control.authorities, format!("{CA} {MARK}\n"), "a key that is not the approved fingerprint is dropped");
         assert_eq!(control.principals.get("ops").map(String::as_str), Some("ops\n"));
         assert_eq!(control.revoked_spec(), format!("hash: {LAPTOP_FP}\n"));
@@ -245,7 +282,7 @@ mod tests {
     fn an_organisation_authority_for_blackbox_inspect_writes_the_forced_read_only_rule_last() {
         let plan = AccessPlan { approved: vec![inspect_authority("organisation"), key(LAPTOP_FP, &["ops"], &[])], ..Default::default() };
         let inventory = inventory(&format!("{LAPTOP} laptop\n"));
-        let control = build(&plan, &inventory, 100).unwrap();
+        let control = build(&plan, &inventory, 100, Closing::Fresh).unwrap();
         assert!(control.inspect);
         assert_eq!(control.principals.get(INSPECT_USER).map(String::as_str), Some("blackbox-inspect\n"), "the certificate's principal");
         let dropin = control.dropin_for("/etc/blackbox/ssh", "/usr/local/libexec/blackbox/blackbox-inspect");
@@ -263,21 +300,21 @@ mod tests {
     #[test]
     fn a_person_s_own_or_an_expired_or_revoked_authority_never_enables_inspections() {
         let local = AccessPlan { approved: vec![inspect_authority("local")], ..Default::default() };
-        assert!(!build(&local, &Inventory::default(), 100).unwrap().inspect, "a local entry never enables inspections");
+        assert!(!build(&local, &Inventory::default(), 100, Closing::Fresh).unwrap().inspect, "a local entry never enables inspections");
         let expired = AccessPlan { approved: vec![Approved { expires_at: 50, ..inspect_authority("organisation") }, key(LAPTOP_FP, &[], &[])], ..Default::default() };
         assert!(!inspections_enabled(&expired, 100));
         let revoked = AccessPlan { approved: vec![inspect_authority("organisation")], revoked: vec![CA_FP.into()], ..Default::default() };
         assert!(!inspections_enabled(&revoked, 100));
         let key_not_authority = AccessPlan { approved: vec![Approved { origin: "organisation".into(), ..key(LAPTOP_FP, &[INSPECT_USER], &[]) }], ..Default::default() };
         assert!(!inspections_enabled(&key_not_authority, 100), "only a certificate authority");
-        let plain = build(&AccessPlan { approved: vec![key(LAPTOP_FP, &[], &[])], ..Default::default() }, &Inventory::default(), 100).unwrap();
+        let plain = build(&AccessPlan { approved: vec![key(LAPTOP_FP, &[], &[])], ..Default::default() }, &Inventory::default(), 100, Closing::Fresh).unwrap();
         assert!(!plain.inspect && !plain.dropin_for("/b", "/x").contains("Match"));
     }
 
     #[test]
     fn an_organisation_key_with_its_public_key_reaches_the_accounts_it_names() {
         let org = Approved { public_key: LAPTOP.into(), ..key(LAPTOP_FP, &["deploy", "../etc"], &[]) };
-        let control = build(&AccessPlan { approved: vec![org], ..Default::default() }, &Inventory::default(), 100).unwrap();
+        let control = build(&AccessPlan { approved: vec![org], ..Default::default() }, &Inventory::default(), 100, Closing::Fresh).unwrap();
         assert_eq!(control.authorized.keys().collect::<Vec<_>>(), ["deploy"], "an unsafe account name is never a file name");
     }
 }

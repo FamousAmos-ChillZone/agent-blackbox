@@ -261,6 +261,11 @@ pub fn run() -> Result<(), String> {
         // checks that put the last applied plan back must not wait behind it.
         helper.keep_dns_safe();
         helper.keep_filter_intact();
+        // The freeze is kept BEFORE the plan is read too (live round 1: a flushed freeze table
+        // keeps every rule's chain at policy drop, loopback included, so reading the plan waited
+        // out its timeout and the freeze was put back only after it); and again after, so a
+        // freeze or release the new plan asks for is acted on at once.
+        helper.keep_access();
         helper.follow_plan();
         helper.keep_access();
         let every = if helper.watching.load(Ordering::SeqCst) { PLAN_EVERY_WATCHING } else { PLAN_EVERY };

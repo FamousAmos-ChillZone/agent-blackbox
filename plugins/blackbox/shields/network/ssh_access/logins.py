@@ -20,8 +20,11 @@ Usage::
 from __future__ import annotations
 
 import ipaddress
+import getpass
 import time
 from typing import Any, Iterable, Mapping, Optional
+
+import psutil
 
 from ..monitor import nettop, remote_access
 from .model import ApprovedEntry, Effective, Inventory, KeyEntry, Session
@@ -99,6 +102,49 @@ def _outgoing(now: float) -> list[Session]:
                                    local_port=connection.local_port, pid=process.pid, started=now, method="", fingerprint="",
                                    approved=None, program=process.name))
     return out
+
+
+#: The programs whose privileged process names one SSH session (OpenSSH 9.8+ splits ``sshd-session``).
+SSHD_PROGRAMS = frozenset({"sshd", "sshd-session"})
+
+
+def own_account() -> str:
+    """The account this process (the dashboard) runs as: the person's."""
+    try:
+        return getpass.getuser()
+    except (KeyError, OSError):
+        return ""
+
+
+def session_of_process(process: Any) -> int:
+    """The SSH session *process* (a psutil process) runs in: the pid of its nearest privileged sshd
+    process (``sshd: <user> [priv]`` — the pid the helper reports the session by), 0 when it runs
+    in none (a local terminal, a companion app)."""
+    for each in [process, *process.parents()]:
+        try:
+            # WHY strip: sshd rewrites its title over argv, and the kernel hands it back with the
+            # old arguments' room as empty strings (['sshd: admin [priv]', '', ''] on Ubuntu 24.04).
+            title = " ".join(each.cmdline()).strip()
+            if each.name() in SSHD_PROGRAMS and title.endswith("[priv]"):
+                return each.pid
+        except psutil.Error:
+            continue
+    return 0
+
+
+def caller_session(peer: Any) -> Optional[int]:
+    """The SSH session a dashboard request came from, from its connection (``ShieldContext.peer``),
+    never from what the request says: its privileged sshd pid, 0 when the asking process is in no
+    SSH session, None when the asking process could not be found (a browser through an SSH port
+    forward: the forwarding sshd process is not readable by the person)."""
+    from ...files.sandbox.platform import connection_pid   # lazy: the one socket -> process reader
+    pid = connection_pid(peer)
+    if not pid:
+        return None
+    try:
+        return session_of_process(psutil.Process(pid))
+    except psutil.Error:
+        return None
 
 
 def sessions(now: Optional[float] = None, current: Optional[Effective] = None) -> tuple[Session, ...]:

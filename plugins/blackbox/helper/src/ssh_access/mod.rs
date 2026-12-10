@@ -20,7 +20,7 @@ pub mod judge;
 pub mod keys;
 pub mod plan;
 
-pub use control::{Control, KeysFile};
+pub use control::{Closing, Control, KeysFile};
 pub use freeze::FreezeRecord;
 pub use keys::{AuthorizedKey, Inventory};
 pub use plan::{AccessPlan, FreezePlan};

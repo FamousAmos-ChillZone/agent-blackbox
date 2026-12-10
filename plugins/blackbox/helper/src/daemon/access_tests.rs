@@ -24,6 +24,8 @@ struct Fake {
     firewall_fails: bool,
     sessions: Mutex<Vec<SessionSeen>>,
     ended: Mutex<Vec<u32>>,
+    /// The running sshd has not read what was written (its reload never reached it).
+    sshd_stale: Mutex<bool>,
 }
 
 impl AccessControl for Fake {
@@ -33,10 +35,11 @@ impl AccessControl for Fake {
     }
     fn ssh_apply(&self, control: Option<&Control>, _written: &Written) -> Result<Written, String> {
         self.applied.lock().unwrap().push(control.cloned());
+        *self.sshd_stale.lock().unwrap() = false;   // written and reloaded
         Ok(Written { include_added: true, digest: "d".into(), ..Default::default() })
     }
     fn ssh_intact(&self, _control: &Control) -> Option<bool> { Some(true) }
-    fn ssh_in_effect(&self) -> Option<bool> { Some(true) }
+    fn ssh_in_effect(&self) -> Option<bool> { Some(!*self.sshd_stale.lock().unwrap()) }
     fn ssh_sessions(&self) -> Option<Vec<SessionSeen>> { Some(self.sessions.lock().unwrap().clone()) }
     fn ssh_end(&self, session: &SessionSeen) -> Result<(), String> { self.ended.lock().unwrap().push(session.pid); Ok(()) }
     fn freeze_supported(&self) -> bool { true }
@@ -150,7 +153,7 @@ fn only_maximum_freezes_on_its_own() {
 }
 
 #[test]
-fn unapproved_sessions_are_ended_at_maximum_but_an_unknown_one_never_is() {
+fn unapproved_sessions_are_ended_at_strict_and_maximum_but_an_unknown_one_only_frozen() {
     let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
     *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
     *fake.sessions.lock().unwrap() = vec![
@@ -159,11 +162,19 @@ fn unapproved_sessions_are_ended_at_maximum_but_an_unknown_one_never_is() {
         SessionSeen { id: "c".into(), pid: 9, user: "ops".into(), method: "publickey".into(), fingerprint: LAPTOP_FP.into(), ..Default::default() }];
     access.take_plan(approved("strict"), FreezePlan::default());
     cycle(&fake, &mut access, &mut state, 1000);
-    assert!(fake.ended.lock().unwrap().is_empty(), "strict flags sessions, never ends one");
+    assert_eq!(*fake.ended.lock().unwrap(), [7], "strict ends the password session; unknown (8) and approved (9) stay");
+    assert!(state.freeze.is_none(), "strict never freezes");
+    fake.ended.lock().unwrap().clear();
+    let password = fake.sessions.lock().unwrap().remove(0);
     access.take_plan(approved("maximum"), FreezePlan::default());
     cycle(&fake, &mut access, &mut state, 1001);
-    assert_eq!(*fake.ended.lock().unwrap(), [7], "only the password session: unknown (8) and approved (9) stay");
+    assert!(fake.ended.lock().unwrap().is_empty() && state.freeze.is_none(), "maximum, not frozen: the unknown (8) and approved (9) stay");
+    fake.sessions.lock().unwrap().push(password);
+    access.due = true;
+    cycle(&fake, &mut access, &mut state, 1002);
     assert_eq!(state.freeze.as_ref().map(|record| record.trigger.as_str()), Some(judge::PASSWORD_LOGIN));
+    let ended = fake.ended.lock().unwrap().clone();
+    assert!(ended.contains(&7) && ended.contains(&8) && !ended.contains(&9), "frozen at once: all but the approved (9) end: {ended:?}");
 }
 
 #[test]
@@ -188,4 +199,78 @@ fn a_trusted_freeze_with_a_release_time_lifts_when_it_comes() {
     cycle(&fake, &mut access, &mut state, 1060);
     assert!(state.freeze.is_none());
     assert_eq!(access.events.last().unwrap()["by"], "timer");
+}
+
+/// Live round 1 gap (a): a freeze at flag with nothing approved left sshd as it was (the lockout
+/// guard), so passwords and every key still got in, and a session sshd logged no key for stayed.
+#[test]
+fn a_freeze_with_nothing_approved_closes_sshd_and_ends_every_session_not_proven_approved() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{OTHER}\n");
+    *fake.sessions.lock().unwrap() = vec![
+        SessionSeen { id: "a".into(), pid: 7, user: "ops".into(), method: "publickey".into(), fingerprint: "SHA256:intruder".into(), ..Default::default() },
+        SessionSeen { id: "b".into(), pid: 8, user: "ops".into(), ..Default::default() }];
+    access.take_plan(AccessPlan { level: "flag".into(), ..Default::default() }, FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1000);
+    assert!(fake.applied.lock().unwrap().is_empty() && fake.ended.lock().unwrap().is_empty(), "flag: nothing touched");
+    let trusted = FreezeRequest { freeze_id: ID.into(), level: "trusted".into(), by: "local".into(), ..Default::default() };
+    access.take_plan(AccessPlan { level: "flag".into(), ..Default::default() }, FreezePlan { request: Some(trusted), ..Default::default() });
+    cycle(&fake, &mut access, &mut state, 1001);
+    let applied = fake.applied.lock().unwrap().last().cloned().flatten().expect("the freeze gives sshd Blackbox's files");
+    assert!(applied.is_empty(), "nothing approved: no key reaches sshd, passwords off");
+    assert_eq!(*fake.ended.lock().unwrap(), [7, 8], "the unapproved AND the could-not-tell session end");
+    assert!(access.report(&fake, &state)["control"]["error"].as_str().unwrap().contains("refuses every SSH login"));
+}
+
+/// Live round 1 gap (c): the last approved entry expiring at strict left it in sshd's files.
+#[test]
+fn the_last_approved_entry_expiring_takes_it_out_of_sshd_s_files() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+    let expiring = AccessPlan { level: "strict".into(), approved: vec![Approved { fingerprint: LAPTOP_FP.into(), kind: "key".into(), expires_at: 1010, ..Default::default() }], ..Default::default() };
+    access.take_plan(expiring, FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1000);
+    assert!(fake.applied.lock().unwrap()[0].as_ref().unwrap().authorized["ops"].contains("blackbox-approved"));
+    access.due = true;
+    cycle(&fake, &mut access, &mut state, 1011);
+    let last = fake.applied.lock().unwrap().last().cloned().flatten().expect("rewritten, not left as it was");
+    assert!(last.is_empty(), "the expired key is no longer in sshd's files");
+}
+
+/// Live round 1 gap (d): "in effect" came from `sshd -T` (the files), never from the running sshd.
+#[test]
+fn files_the_running_sshd_never_read_are_not_in_effect_and_are_given_again() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+    access.take_plan(approved("strict"), FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1000);
+    assert_eq!(fake.applied.lock().unwrap().len(), 1);
+    *fake.sshd_stale.lock().unwrap() = true;   // e.g. sshd restarted by hand from an old copy, or the reload never arrived
+    access.due = true;
+    cycle(&fake, &mut access, &mut state, 1001);
+    assert_eq!(fake.applied.lock().unwrap().len(), 2, "written and reloaded again");
+    assert_eq!(access.report(&fake, &state)["control"]["in_effect"], true);
+}
+
+/// Live round 1: a helper restart while frozen ended the person's approved session, judged
+/// against the empty plan the helper starts with before it has read the dashboard's.
+#[test]
+fn before_the_first_plan_only_the_freeze_is_kept_nothing_is_judged_or_rewritten() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+    *fake.sessions.lock().unwrap() = vec![
+        SessionSeen { id: "c".into(), pid: 9, user: "ops".into(), method: "publickey".into(), fingerprint: LAPTOP_FP.into(), ..Default::default() }];
+    access.take_plan(approved("strict"), full_request());
+    cycle(&fake, &mut access, &mut state, 1000);
+    assert!(state.freeze.is_some() && fake.ended.lock().unwrap().is_empty());
+    let written = fake.applied.lock().unwrap().len();
+    let mut restarted = Access::default();   // the helper restarted: State is durable, Access is not
+    *fake.firewall_loaded.lock().unwrap() = false;   // and the freeze table went missing meanwhile
+    cycle(&fake, &mut restarted, &mut state, 1100);
+    assert!(fake.ended.lock().unwrap().is_empty(), "no session is judged against the empty start-up plan");
+    assert_eq!(fake.applied.lock().unwrap().len(), written, "sshd is not rewritten from it either");
+    assert!(restarted.freeze_in_effect, "the freeze firewall is still kept");
+    restarted.take_plan(approved("strict"), full_request());
+    cycle(&fake, &mut restarted, &mut state, 1101);
+    assert!(fake.ended.lock().unwrap().is_empty(), "the approved session stays once the plan is read");
 }

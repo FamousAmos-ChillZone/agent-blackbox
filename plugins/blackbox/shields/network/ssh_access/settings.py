@@ -11,6 +11,12 @@ SSH access endpoint, which asks the person first (``api``).
 organisation's together) is refused at write time with why — sshd would let nobody in. The root
 helper refuses the same plan again on its side.
 
+**Cut-off guard:** raising the level to strict or maximum is refused while the person asking is
+in over SSH with a key the new list does not approve, naming that session's key (``caller``,
+:func:`cut_off_reason`). WHY (live round 1): at strict and above the helper ends unapproved
+sessions at once, and at maximum one also freezes the machine — so the person switching it on
+over SSH with a key they had not approved was cut off without a word.
+
 Usage::
 
     now = settings()                  # SshSettings(level="flag", entries=(), problems=())
@@ -25,7 +31,7 @@ from typing import Any, Iterable, Mapping, Optional
 
 from .. import mode as mode_module
 from .keys import entry_json, read_entry
-from .model import CONTROLLED_LEVELS, DEFAULT_LEVEL, LEVELS, ApprovedEntry
+from .model import CONTROLLED_LEVELS, DEFAULT_LEVEL, LEVELS, ApprovedEntry, rank
 
 #: Most entries the person may approve.
 MAX_LOCAL_ENTRIES = 200
@@ -93,8 +99,33 @@ def lockout_reason(level: str, approved: Iterable[ApprovedEntry], now: Optional[
     return LOCKOUT if level in CONTROLLED_LEVELS and not alive else None
 
 
-def save_settings(level: str, local_entries: Iterable[ApprovedEntry | Mapping[str, Any]]) -> SshSettings:
-    """Stores *level* and the person's *local_entries* (each checked strictly), after the lockout
+def cut_off_reason(raised: Any, caller: Optional[int] = None) -> Optional[str]:
+    """Why raising the level to *raised* (an ``Effective``) would cut the person asking off, None
+    when it would not. *caller* is the asking request's SSH session (its privileged sshd pid, as
+    the helper reports sessions — :func:`.logins.caller_session`): 0 when the request does not come
+    through SSH, None when that could not be told — then every unapproved session of this account
+    (the one the dashboard runs as) counts as possibly the person's. Only raising to strict or
+    maximum is judged; another account's unapproved session (an intruder) never holds the level
+    down — it is ended, which is the point."""
+    from .logins import own_account, sessions   # lazy: logins reads organisation, which reads this module
+    from .organisation import effective
+    if raised.level not in CONTROLLED_LEVELS or rank(raised.level) <= rank(effective().level) or caller == 0:
+        return None
+    unapproved = [session for session in sessions(current=raised) if session.direction == "in" and session.approved is False]
+    cut = [session for session in unapproved if (session.pid == caller if caller else session.user == own_account())]
+    if not cut:
+        return None
+    named = "; ".join(f"{session.user or 'an account'} from {session.remote_ip} with "
+                      + (f"the key {session.fingerprint}" if session.fingerprint else f"a {session.method or 'login'} not approved")
+                      for session in cut[:5])
+    return (f"SSH access was not raised to {raised.level}: it would end your SSH session ({named}), which is not approved. "
+            "Approve that key first, then raise the level.")
+
+
+def save_settings(level: str, local_entries: Iterable[ApprovedEntry | Mapping[str, Any]], *,
+                  caller: Optional[int] = None) -> SshSettings:
+    """Stores *level* and the person's *local_entries* (each checked strictly), after the cut-off
+    guard (*caller*: the asking request's SSH session, see :func:`cut_off_reason`) and the lockout
     guard: the entries that would count (the organisation's too, :func:`..effective`) must hold
     one valid entry at a controlled level. Raises :class:`SettingsRefused` (nothing stored)."""
     if level not in LEVELS:
@@ -102,7 +133,7 @@ def save_settings(level: str, local_entries: Iterable[ApprovedEntry | Mapping[st
     entries = _strict_entries(local_entries)
     from .organisation import effective_for   # lazy: organisation reads this module's settings()
     effective = effective_for(SshSettings(level, entries, ()))
-    reason = lockout_reason(effective.level, effective.approved)
+    reason = lockout_reason(effective.level, effective.approved) or cut_off_reason(effective, caller)
     if reason:
         raise SettingsRefused(reason)
     section = mode_module.complete_section({mode_module.OPT_SSH_LEVEL: level,

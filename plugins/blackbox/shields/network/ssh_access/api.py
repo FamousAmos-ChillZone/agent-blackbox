@@ -34,7 +34,7 @@ from typing import Any, Callable, Mapping
 
 from ...shield_api import ShieldApiError, ShieldContext
 from . import events, freezing, removals, report_part
-from .logins import inventory, sessions
+from .logins import caller_session, inventory, sessions
 from .keys import entry_json, normalise_fingerprint, read_entry
 from .model import LEVELS, rank
 from .organisation import effective
@@ -65,12 +65,12 @@ def view(_context: Any = None, _params: Any = None) -> dict[str, Any]:
     }
 
 
-def _settings_write(body: Mapping[str, Any]) -> dict[str, Any]:
+def _settings_write(body: Mapping[str, Any], context: Any = None) -> dict[str, Any]:
     level, entries = body.get("level", settings().level), body.get("approved", [entry_json(e) for e in settings().entries])
     if not isinstance(entries, list):
         raise ShieldApiError(400, "approved must be a list of the person's own entries")
     try:
-        save_settings(str(level), entries)
+        save_settings(str(level), entries, caller=caller_session(getattr(context, "peer", None)))
     except SettingsRefused as refused:
         raise ShieldApiError(400, str(refused)) from None
     return view()
@@ -145,8 +145,12 @@ def freeze_view(_context: Any = None, _params: Any = None) -> dict[str, Any]:
     return asdict(freezing.freeze_state())
 
 
+def _settings_endpoint(context: ShieldContext, body: Mapping[str, Any]) -> Any:
+    return _settings_write(body, context)
+
+
 READS = {"ssh-access": view, "freeze": freeze_view}
-WRITES = {"ssh-settings": _write(_settings_write), "ssh-key-approve": _write(_approve),
+WRITES = {"ssh-settings": _settings_endpoint, "ssh-key-approve": _write(_approve),
           "ssh-key-unapprove": _write(_unapprove), "ssh-key-remove": _write(_remove),
           "freeze": _write(_freeze), "unfreeze": _write(_unfreeze)}
 JUDGES = {"ssh-settings": _settings_weakening, "ssh-key-approve": _approve_weakening, "unfreeze": _unfreeze_weakening}

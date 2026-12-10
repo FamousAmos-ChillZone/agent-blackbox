@@ -8,6 +8,11 @@ entry is refused at write time (the lockout guard); the general settings route c
 access (it would skip the person's confirmation) and carries its keys over unchanged; an
 organisation's level can not be lowered, its entries always count, the person's only when it
 allows them, revoked and expired entries never count, and a broken provider counts as none.
+
+Cut-off guard (live round 1, gap b): raising the level is refused only when the person asking is
+in over SSH with a key the new list does not approve, naming that key; an intruder's unapproved
+session never holds the level down; a request from no SSH session is never refused; the asking
+session is found from the connection's process, up to its privileged sshd process.
 """
 
 from __future__ import annotations
@@ -17,10 +22,10 @@ import time
 import pytest
 
 from plugins.blackbox.shields.network import mode as network_mode
-from plugins.blackbox.shields.network.ssh_access import (ApprovedEntry, OrganisationAccess, SettingsRefused,
+from plugins.blackbox.shields.network.ssh_access import (ApprovedEntry, OrganisationAccess, Session, SettingsRefused,
                                                        clear_organisation_access, effective,
                                                        register_organisation_access, save_settings, settings)
-from plugins.blackbox.shields.network.ssh_access import keys
+from plugins.blackbox.shields.network.ssh_access import keys, logins
 from plugins.blackbox.shields.network.ssh_access.settings import read_settings
 
 #: Made with ssh-keygen; the fingerprints are what ``ssh-keygen -lf`` printed for them.
@@ -173,3 +178,68 @@ def test_a_broken_provider_counts_as_no_organisation(home):
     register_organisation_access(broken)
     current = effective()
     assert current.organisation is None and current.level == "flag"
+
+
+# ------------------------------------------------------------------ cut-off guard
+
+INTRUDER_FP = "SHA256:JVPv1u94KipntOOz1gh4qgLjt5xQfyiASs1b32cMnvU"
+
+
+def _session(pid, user, fingerprint, approved):
+    return Session(direction="in", user=user, remote_ip="192.0.2.7", remote_port=50000, local_port=22, pid=pid, started=0.0,
+                   method="publickey", fingerprint=fingerprint, approved=approved, program="")
+
+
+@pytest.fixture()
+def live(monkeypatch):
+    """The live sessions the guard sees: the person's own (pid 100, account admin, a key not
+    approved yet) and an intruder's (pid 200, account ops)."""
+    monkeypatch.setattr("plugins.blackbox.kernel.settings.write_settings", lambda *a, **k: {"ok": True})
+    monkeypatch.setattr(logins, "own_account", lambda: "admin")
+    sessions = [_session(100, "admin", "SHA256:own-key-not-approved", False), _session(200, "ops", INTRUDER_FP, False)]
+    monkeypatch.setattr(logins, "sessions", lambda now=None, current=None: tuple(sessions))
+    return sessions
+
+
+def test_raising_the_level_from_an_unapproved_own_session_is_refused_naming_its_key(live):
+    for level in ("strict", "maximum"):
+        with pytest.raises(SettingsRefused, match="SHA256:own-key-not-approved") as refused:
+            save_settings(level, [{"public_key": LAPTOP}], caller=100)
+        assert INTRUDER_FP not in str(refused.value), "only the asker's own session is named"
+    with pytest.raises(SettingsRefused, match="own-key-not-approved"):
+        save_settings("strict", [{"public_key": LAPTOP}], caller=None)   # not found: this account's sessions count
+
+
+def test_an_intruder_s_session_never_holds_the_level_down(live):
+    save_settings("strict", [{"public_key": LAPTOP}], caller=0)      # asked from no SSH session
+    live[0] = _session(100, "admin", LAPTOP_FP, True)               # the person's own key is approved
+    save_settings("maximum", [{"public_key": LAPTOP}], caller=100)
+
+
+class _Process:
+    def __init__(self, pid, name, cmdline, parent=None):
+        self.pid, self._name, self._cmdline, self._parent = pid, name, cmdline, parent
+
+    def name(self):
+        return self._name
+
+    def cmdline(self):
+        return self._cmdline
+
+    def parents(self):
+        out, parent = [], self._parent
+        while parent is not None:
+            out.append(parent)
+            parent = parent._parent
+        return out
+
+
+def test_the_asking_session_is_its_privileged_sshd_process():
+    # The command lines exactly as psutil read them on Ubuntu 24.04 (OpenSSH 9.6), live round 1:
+    # sshd's retitled processes keep empty strings where their arguments were.
+    listener = _Process(1, "sshd", ["sshd:", "/usr/sbin/sshd", "-D", "[listener]", "0", "of", "10-100", "startups"])
+    priv = _Process(500, "sshd", ["sshd: admin [priv]", "", ""], listener)
+    child = _Process(510, "sshd", ["sshd: admin@notty", "", "", ""], priv)
+    asker = _Process(700, "python", ["/usr/bin/python3", "bb.py"], child)
+    assert logins.session_of_process(asker) == 500
+    assert logins.session_of_process(_Process(800, "python3", ["python3"], _Process(2, "systemd", ["/sbin/init"]))) == 0
