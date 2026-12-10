@@ -3,7 +3,9 @@
 //! [`exposure`] (a listener's program), [`persistence`] (what starts by itself: systemd units,
 //! autostart entries, cron, D-Bus services, root configuration), [`run_later`] (what runs at a
 //! login, a shell or a typed command), [`tamper`] (DNS, proxies, VPNs, the system firewall,
-//! Blackbox's helper) and [`posture`] (the facts behind the posture check). The state each look
+//! Blackbox's helper), [`posture`] (the facts behind the posture check), [`ssh_sessions`] (the live
+//! SSH sessions, how each logged in, what sshd listens on) and [`remote`] (the remote watch: who is
+//! in, who keeps failing to get in). The state each look
 //! fills (what was seen, the events a change queues) is every OS's: `platform/system_watch/`.
 //! Rule (tested below): nothing here reaches into the enforce side — observing never changes
 //! nftables, DNS or a process.
@@ -11,6 +13,7 @@
 pub mod exposure;
 pub mod persistence;
 pub mod posture;
+pub mod remote;
 pub mod run_later;
 pub mod ssh_sessions;
 pub mod tamper;

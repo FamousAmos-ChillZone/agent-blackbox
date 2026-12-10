@@ -33,6 +33,9 @@ pub struct SessionSeen {
     pub started: u64,
     pub user: String,
     pub remote_ip: String,
+    /// The connection's ports (0 when not known).
+    pub remote_port: u16,
+    pub local_port: u16,
     pub method: String,
     pub fingerprint: String,
     pub ca_fingerprint: String,
@@ -45,6 +48,7 @@ pub fn sessions_of(snapshot: &Value) -> Vec<SessionSeen> {
         .filter(|item| matches!(item["how"].as_str(), Some("ssh") | Some("tailscale-ssh")))
         .map(|item| SessionSeen { id: text(item, "id"), pid: item["pid"].as_u64().unwrap_or(0) as u32, started: item["started"].as_u64().unwrap_or(0),
                                   user: text(item, "user"), remote_ip: text(item, "remote_ip"), method: text(item, "method"),
+                                  remote_port: item["remote_port"].as_u64().unwrap_or(0) as u16, local_port: item["local_port"].as_u64().unwrap_or(0) as u16,
                                   fingerprint: text(item, "fingerprint"), ca_fingerprint: text(item, "ca_fingerprint") })
         .collect()
 }

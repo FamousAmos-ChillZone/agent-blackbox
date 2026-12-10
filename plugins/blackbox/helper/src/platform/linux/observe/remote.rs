@@ -1,0 +1,338 @@
+//! Who is in this machine over SSH right now, and who keeps failing to get in — the remote watch
+//! on Linux (the macOS one is `platform/macos/observe/remote.rs`; the report's shape is the same,
+//! `shields/network/monitor/remote_access/records.py`).
+//!
+//! Each look ([`Remote::tick`]) takes the live SSH sessions ([`super::ssh_sessions`]: each
+//! session's privileged sshd process, placed by its own connection, with how it logged in) and
+//! sshd's failed logins since the last look ([`Failures`]: the journal followed by its cursor, else
+//! the auth log's new lines), and queues what changed: a session opened or ended, a failed login,
+//! Remote Login switched on or off. The first look is the baseline: a restart does not alert on
+//! sessions already open, nor on old failures. Observing only.
+//!
+//! Failed logins are what brute-force auto-block counts (on at SSH access strict and above): one
+//! per "Failed <method> for …" line, and one for a connection that gave up while authenticating
+//! with no such line (a refused key logs only "Connection closed by authenticating user …").
+//! They never freeze anything.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::net::IpAddr;
+use std::path::Path;
+use std::process::Command;
+
+use serde_json::{json, Value};
+
+use crate::command;
+use crate::ssh_access::judge::SessionSeen;
+
+pub const JOURNALCTL: &str = "journalctl";
+pub const AUTH_LOGS: &[&str] = &["/var/log/auth.log", "/var/log/secure"];
+/// The most journal entries read per look (a scanner's burst past this is read at the next look).
+const MAX_ENTRIES: &str = "1000";
+/// The most auth-log bytes read per look.
+const MAX_LOG_READ: u64 = 1 << 20;
+const MAX_PENDING: usize = 200;
+const MAX_SESSIONS: usize = 100;
+/// Connections remembered as already counted (their "Failed" line came first).
+const MAX_COUNTED: usize = 512;
+/// The methods the report knows (anything else reads as "").
+const METHODS: &[&str] = &["publickey", "password", "keyboard-interactive"];
+
+/// One failed login.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failed {
+    pub method: String,
+    pub user: String,
+    pub remote_ip: IpAddr,
+    /// The sshd process of that connection (one connection, one count when it logged no "Failed").
+    pub pid: u32,
+}
+
+fn method_of(word: &str) -> String {
+    let method = word.split('/').next().unwrap_or("");
+    if METHODS.contains(&method) { method.to_string() } else { String::new() }
+}
+
+/// What one sshd log message says about a failed login: `Some((failed, counts_alone))` — a
+/// "Failed …" line counts alone; a "closed/disconnected by authenticating|invalid user … [preauth]"
+/// line counts only when its connection logged no "Failed" line.
+pub fn parse_failure(message: &str, pid: u32) -> Option<(Failed, bool)> {
+    let words: Vec<&str> = message.split_whitespace().collect();
+    let ip_after = |position: usize| words.get(position).and_then(|word| word.parse::<IpAddr>().ok());
+    if words.first() == Some(&"Failed") && words.get(2) == Some(&"for") {
+        let from = words.iter().position(|word| *word == "from")?;
+        let user = words[3..from].iter().copied().filter(|word| !matches!(*word, "invalid" | "user")).collect::<Vec<_>>().join(" ");
+        return Some((Failed { method: method_of(words[1]), user, remote_ip: ip_after(from + 1)?, pid }, true));
+    }
+    let closing = (message.starts_with("Connection closed by ") || message.starts_with("Disconnected from "))
+        && message.ends_with("[preauth]");
+    let who = words.iter().position(|word| *word == "authenticating" || *word == "invalid")?;
+    if !closing || words.get(who + 1) != Some(&"user") {
+        return None;
+    }
+    let port = words.iter().position(|word| *word == "port")?;
+    let ip = ip_after(port.checked_sub(1)?)?;
+    let user = words[who + 2..port - 1].join(" ");
+    Some((Failed { method: String::new(), user, remote_ip: ip, pid }, false))
+}
+
+/// sshd's failed logins since the last read: the journal by its cursor, else the auth log by its
+/// offset. The first read only finds where "now" is (old failures are not news).
+#[derive(Debug, Default)]
+pub struct Failures {
+    cursor: Option<String>,
+    log: Option<(String, u64)>,
+    started: bool,
+    counted: VecDeque<u32>,
+}
+
+/// `(message, pid)` of each journal entry in `journalctl -o json` *output*, and the last cursor.
+pub fn journal_entries(output: &str) -> (Vec<(String, u32)>, Option<String>) {
+    let mut entries = Vec::new();
+    let mut cursor = None;
+    for line in output.lines() {
+        let Ok(entry) = serde_json::from_str::<Value>(line) else { continue };
+        cursor = entry["__CURSOR"].as_str().map(str::to_string).or(cursor);
+        let pid = entry["_PID"].as_str().and_then(|pid| pid.parse().ok()).unwrap_or(0);
+        if let Some(message) = entry["MESSAGE"].as_str() {
+            entries.push((message.to_string(), pid));
+        }
+    }
+    (entries, cursor)
+}
+
+/// `(message, pid)` of each sshd line of an auth log's *text* (`… sshd[812]: Failed …`).
+pub fn log_entries(text: &str) -> Vec<(String, u32)> {
+    text.lines().filter_map(|line| {
+        let start = line.find("sshd[").or_else(|| line.find("sshd-session["))?;
+        let rest = &line[start..];
+        let open = rest.find('[')?;
+        let close = rest.find("]: ")?;
+        Some((rest[close + 3..].to_string(), rest[open + 1..close].parse().ok()?))
+    }).collect()
+}
+
+impl Failures {
+    fn journal(&mut self) -> Option<Vec<(String, u32)>> {
+        // The first read asks only for the newest entry: its cursor is where "now" is.
+        let count = if self.cursor.is_some() { MAX_ENTRIES } else { "1" };
+        let mut args: Vec<String> = ["--no-pager", "-o", "json", "-n", count, "_COMM=sshd", "_COMM=sshd-session"].map(String::from).to_vec();
+        if let Some(cursor) = &self.cursor {
+            args.push(format!("--after-cursor={cursor}"));
+        }
+        let out = command::output(Command::new(JOURNALCTL).args(&args), command::TIMEOUT).ok().filter(|out| out.status.success())?;
+        let (entries, cursor) = journal_entries(&String::from_utf8_lossy(&out.stdout));
+        if cursor.is_none() && self.cursor.is_none() {
+            return None;   // nothing in the journal from sshd at all: the auth log is the source
+        }
+        self.cursor = cursor.or(self.cursor.take());
+        Some(entries)
+    }
+
+    fn auth_log(&mut self) -> Vec<(String, u32)> {
+        use std::io::{Read, Seek, SeekFrom};
+        for path in AUTH_LOGS {
+            let Some((mut file, size)) = crate::safe_read::open_regular(Path::new(path)) else { continue };
+            let from = match &self.log {
+                Some((was, offset)) if was == path && *offset <= size => *offset,
+                Some(_) => 0,   // rotated, or another file now
+                None => size,   // first read: from now on
+            };
+            let mut bytes = Vec::new();
+            if file.seek(SeekFrom::Start(from)).is_err() || file.take(MAX_LOG_READ).read_to_end(&mut bytes).is_err() {
+                continue;
+            }
+            let whole = bytes.iter().rposition(|byte| *byte == b'\n').map_or(0, |at| at + 1);
+            self.log = Some((path.to_string(), from + whole as u64));
+            return log_entries(&String::from_utf8_lossy(&bytes[..whole]));
+        }
+        vec![]
+    }
+
+    /// The failed logins since the last read (none on the first: the baseline).
+    pub fn read(&mut self) -> Vec<Failed> {
+        let entries = match self.journal() {
+            Some(entries) => entries,
+            None => self.auth_log(),
+        };
+        let first = !self.started;
+        self.started = true;
+        if first {
+            return vec![];
+        }
+        self.count(entries)
+    }
+
+    /// One count per "Failed" line, and per connection that gave up with none.
+    pub fn count(&mut self, entries: Vec<(String, u32)>) -> Vec<Failed> {
+        let mut out = Vec::new();
+        for (message, pid) in entries {
+            let Some((failed, alone)) = parse_failure(&message, pid) else { continue };
+            if alone {
+                self.counted.push_back(pid);
+                if self.counted.len() > MAX_COUNTED {
+                    self.counted.pop_front();
+                }
+                out.push(failed);
+            } else if !self.counted.contains(&pid) {
+                out.push(failed);
+            }
+        }
+        out
+    }
+}
+
+/// The sessions and Remote Login's state of the last look, and the events not yet reported.
+#[derive(Debug, Default)]
+pub struct Remote {
+    started: bool,
+    sessions: BTreeMap<String, (SessionSeen, u64)>,
+    listening: Option<bool>,
+    pending: Vec<Value>,
+}
+
+fn session_event(kind: &str, session: &SessionSeen, now: u64, reason: &str) -> Value {
+    json!({"kind": kind, "ts": now, "session_id": session.id, "how": "ssh", "method": method_of(&session.method),
+           "user": session.user, "remote_ip": session.remote_ip, "remote_port": session.remote_port, "reason": reason})
+}
+
+impl Remote {
+    /// One look: the *live* SSH sessions (only those placed by an address are reported), the
+    /// *failed* logins since the last look, whether sshd *listens* (None: could not tell). Answers
+    /// true when it queued news.
+    pub fn tick(&mut self, live: Vec<SessionSeen>, failed: Vec<Failed>, listens: Option<bool>, now: u64) -> bool {
+        let before = self.pending.len();
+        if self.started {
+            for failure in &failed {
+                self.push(json!({"kind": "remote-auth-failed", "ts": now, "how": "ssh", "method": failure.method,
+                                 "user": failure.user, "remote_ip": failure.remote_ip.to_string()}));
+            }
+            if let (Some(was), Some(now_on)) = (self.listening, listens) {
+                if was != now_on {
+                    self.push(json!({"kind": "remote-service-changed", "ts": now, "service": "remote_login", "on": now_on}));
+                }
+            }
+        }
+        let current: BTreeMap<String, (SessionSeen, u64)> = live.into_iter()
+            .filter(|session| session.remote_ip.parse::<IpAddr>().is_ok())
+            .take(MAX_SESSIONS)
+            .map(|session| {
+                let started = self.sessions.get(&session.id).map_or(now, |(_, started)| *started);
+                (session.id.clone(), (session, started))
+            }).collect();
+        if self.started {
+            let new: Vec<Value> = current.iter().filter(|(id, _)| !self.sessions.contains_key(*id))
+                .map(|(_, (session, _))| session_event("remote-session-new", session, now, "")).collect();
+            let gone: Vec<Value> = self.sessions.iter().filter(|(id, _)| !current.contains_key(*id))
+                .map(|(_, (session, _))| session_event("remote-session-ended", session, now, "closed")).collect();
+            for event in new.into_iter().chain(gone) {
+                self.push(event);
+            }
+        }
+        self.sessions = current;
+        self.listening = listens.or(self.listening);
+        self.started = true;
+        self.pending.len() > before
+    }
+
+    fn push(&mut self, event: Value) {
+        self.pending.push(event);
+        let extra = self.pending.len().saturating_sub(MAX_PENDING);
+        self.pending.drain(..extra);
+    }
+
+    pub fn drain(&mut self) -> Vec<Value> {
+        std::mem::take(&mut self.pending)
+    }
+
+    /// Puts back events a report could not deliver (ahead of newer ones).
+    pub fn requeue(&mut self, events: Vec<Value>) {
+        let newer = std::mem::replace(&mut self.pending, events);
+        for event in newer {
+            self.push(event);
+        }
+    }
+
+    /// The report's `remote` snapshot; None before the first look.
+    pub fn snapshot(&self) -> Option<Value> {
+        if !self.started {
+            return None;
+        }
+        let sessions: Vec<Value> = self.sessions.values().map(|(s, started)| json!({
+            "id": s.id, "how": "ssh", "method": method_of(&s.method), "fingerprint": s.fingerprint, "ca_fingerprint": s.ca_fingerprint,
+            "user": s.user, "remote_ip": s.remote_ip, "remote_port": s.remote_port, "local_port": s.local_port,
+            "pid": s.pid, "started": started, "processes": [],
+        })).collect();
+        let mut services = serde_json::Map::new();
+        if let Some(on) = self.listening {
+            services.insert("remote_login".into(), json!(on));
+        }
+        Some(json!({"sessions": sessions, "services": services}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session(pid: u32, ip: &str, method: &str) -> SessionSeen {
+        SessionSeen { id: format!("ssh-{pid}-{ip}-5000"), pid, user: "ops".into(), remote_ip: ip.into(), remote_port: 5000,
+                      local_port: 22, method: method.into(), fingerprint: "SHA256:abc".into(), ..Default::default() }
+    }
+
+    /// Captured verbatim from sshd on Ubuntu 24.04 (OpenSSH 9.6p1), bench round 1 (LES-145).
+    #[test]
+    fn sshd_s_failure_lines_are_counted_once_per_attempt() {
+        let mut failures = Failures::default();
+        let lines = vec![
+            ("Failed password for ops from 192.168.64.112 port 40112 ssh2".to_string(), 10),
+            ("Failed password for invalid user scan from 192.168.64.112 port 40114 ssh2".to_string(), 11),
+            ("Connection closed by authenticating user ops 192.168.64.112 port 40112 [preauth]".to_string(), 10),
+            ("Connection closed by authenticating user ops 192.168.64.112 port 40116 [preauth]".to_string(), 12),
+            ("Disconnected from invalid user scan 192.168.64.112 port 40118 [preauth]".to_string(), 13),
+            ("Accepted publickey for ops from 192.168.64.112 port 40120 ssh2: ED25519 SHA256:abc".to_string(), 14),
+            ("Received disconnect from 192.168.64.112 port 40120:11: disconnected by user".to_string(), 14),
+        ];
+        let counted = failures.count(lines);
+        let pids: Vec<u32> = counted.iter().map(|failed| failed.pid).collect();
+        assert_eq!(pids, [10, 11, 12, 13], "pid 10's closing line is not a second count; the refused key (12) and the scanner (13) count");
+        assert_eq!((counted[1].user.as_str(), counted[1].method.as_str()), ("scan", "password"));
+        assert!(counted.iter().all(|failed| failed.remote_ip.to_string() == "192.168.64.112"));
+    }
+
+    #[test]
+    fn journal_and_auth_log_lines_are_read() {
+        let json = r#"{"__CURSOR":"s=1;i=2","_PID":"812","MESSAGE":"Failed password for ops from 10.0.0.9 port 1 ssh2"}
+{"__CURSOR":"s=1;i=3","_PID":"813","MESSAGE":"Server listening on :: port 22."}"#;
+        let (entries, cursor) = journal_entries(json);
+        assert_eq!((entries.len(), entries[0].1, cursor.as_deref()), (2, 812, Some("s=1;i=3")));
+        let log = "2026-12-10T14:13:12.809250+00:00 bb sshd[812]: Failed password for ops from 10.0.0.9 port 1 ssh2\nnot sshd\n";
+        assert_eq!(log_entries(log), [("Failed password for ops from 10.0.0.9 port 1 ssh2".to_string(), 812)]);
+    }
+
+    #[test]
+    fn sessions_open_and_end_after_the_baseline_and_failures_are_events() {
+        let mut remote = Remote::default();
+        assert!(!remote.tick(vec![session(7, "192.168.64.1", "publickey")], vec![], Some(true), 100), "the first look is the baseline");
+        let failed = Failed { method: "password".into(), user: "ops".into(), remote_ip: "192.168.64.112".parse().unwrap(), pid: 9 };
+        assert!(remote.tick(vec![session(7, "192.168.64.1", "publickey"), session(8, "192.168.64.112", "password")], vec![failed], Some(true), 101));
+        let kinds: Vec<String> = remote.drain().iter().map(|event| event["kind"].as_str().unwrap().to_string()).collect();
+        assert_eq!(kinds, ["remote-auth-failed", "remote-session-new"]);
+        let snapshot = remote.snapshot().unwrap();
+        assert_eq!(snapshot["sessions"].as_array().unwrap().len(), 2);
+        assert_eq!(snapshot["sessions"][0]["started"], 100, "a session keeps the time it was first seen");
+        assert_eq!(snapshot["services"]["remote_login"], true);
+        remote.tick(vec![], vec![], Some(false), 102);
+        let kinds: Vec<String> = remote.drain().iter().map(|event| event["kind"].as_str().unwrap().to_string()).collect();
+        assert_eq!(kinds, ["remote-service-changed", "remote-session-ended", "remote-session-ended"]);
+    }
+
+    #[test]
+    fn a_session_no_address_places_is_not_reported_and_odd_methods_read_blank() {
+        let mut remote = Remote::default();
+        remote.tick(vec![session(7, "", ""), session(8, "10.0.0.2", "gssapi-with-mic")], vec![], None, 1);
+        let snapshot = remote.snapshot().unwrap();
+        assert_eq!(snapshot["sessions"].as_array().unwrap().len(), 1, "an id without an address would refuse the whole report");
+        assert_eq!(snapshot["sessions"][0]["method"], "");
+        assert!(snapshot["services"].as_object().unwrap().is_empty(), "could not tell: not reported as off");
+    }
+}

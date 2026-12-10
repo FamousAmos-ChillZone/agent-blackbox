@@ -4,16 +4,30 @@
 //! bounded), else the auth log's tail. A session whose line is not found reads method "" (could
 //! not tell): it is never ended and never trips a freeze.
 //!
+//! The session's addresses come from its own connection (the socket its privileged process holds,
+//! from the kernel's table), so a session is placed even when no log line was found (journald
+//! off, the auth log rotated): it is then still listed, judged "could not tell".
+//!
 //! Lines read are cached per (pid, start): each session is looked up once.
+//!
+//! [`listening_ports`] is what sshd REALLY listens on: the listening sockets every sshd process
+//! holds (a second sshd started by hand on another port included), not what its configuration says.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Mutex;
 
 use crate::command;
-use crate::platform::linux::procfs;
+use crate::platform::linux::sock_diag::{DiagSocket, TCP_LISTEN};
+use crate::platform::linux::{procfs, sockets};
 use crate::ssh_access::judge::SessionSeen;
+
+/// The kernel's TCP state number for an established connection.
+const TCP_ESTABLISHED: u8 = 1;
+/// The most descriptor links read per session process (sshd holds a handful).
+const LINKS_PER_PROCESS: usize = 64;
 
 pub const JOURNALCTL: &str = "journalctl";
 pub const AUTH_LOGS: &[&str] = &["/var/log/auth.log", "/var/log/secure"];
@@ -88,6 +102,36 @@ pub fn started(pid: u32) -> Option<u64> {
     procfs::stat(proc, pid).map(|stat| procfs::boot_time(proc) + stat.start_ticks / clock_ticks())
 }
 
+/// The connection *pid* holds among *sockets*: its first established TCP socket, as
+/// (remote address, remote port, local port).
+fn connection_of(pid: u32, sockets: &HashMap<u64, &DiagSocket>) -> Option<(IpAddr, u16, u16)> {
+    let mut budget = LINKS_PER_PROCESS;
+    let (inodes, _) = procfs::socket_inodes(Path::new(procfs::PROC), pid, &mut budget);
+    inodes.iter().filter_map(|inode| sockets.get(inode)).find(|socket| socket.state == TCP_ESTABLISHED)
+        .map(|socket| (socket.remote_ip, socket.remote_port, socket.local_port))
+}
+
+/// The pids of every sshd process (the listener, a second one started by hand, each session's).
+fn sshd_pids(proc: &Path) -> Vec<u32> {
+    procfs::pids(proc).into_iter().filter(|pid| procfs::stat(proc, *pid).is_some_and(|stat| PROGRAMS.contains(&stat.comm.as_str()))).collect()
+}
+
+/// The TCP ports sshd processes listen on now (None when the kernel's table can not be read).
+pub fn listening_ports() -> Option<Vec<u16>> {
+    let tcp = sockets::tcp_sockets()?;
+    let listening: HashMap<u64, u16> = tcp.iter().filter(|socket| socket.state == TCP_LISTEN).map(|socket| (socket.inode, socket.local_port)).collect();
+    let proc = Path::new(procfs::PROC);
+    let mut ports = HashSet::new();
+    for pid in sshd_pids(proc) {
+        let mut budget = LINKS_PER_PROCESS;
+        let (inodes, _) = procfs::socket_inodes(proc, pid, &mut budget);
+        ports.extend(inodes.iter().filter_map(|inode| listening.get(inode)).copied());
+    }
+    let mut ports: Vec<u16> = ports.into_iter().collect();
+    ports.sort_unstable();
+    Some(ports)
+}
+
 /// The sessions reader (its cache of "Accepted" lines).
 #[derive(Debug, Default)]
 pub struct Reader {
@@ -101,15 +145,23 @@ impl Reader {
         let mut cache = self.accepted.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut live = HashMap::new();
         let mut found = Vec::new();
-        for pid in procfs::pids(proc) {
-            let Some(stat) = procfs::stat(proc, pid).filter(|stat| PROGRAMS.contains(&stat.comm.as_str())) else { continue };
+        let tcp = sockets::tcp_sockets().unwrap_or_default();
+        let by_inode: HashMap<u64, &DiagSocket> = tcp.iter().map(|socket| (socket.inode, socket)).collect();
+        for pid in sshd_pids(proc) {
+            let Some(stat) = procfs::stat(proc, pid) else { continue };
             let Some(user) = procfs::cmdline(proc, pid).first().and_then(|title| session_user(title)) else { continue };
             let start = procfs::boot_time(proc) + stat.start_ticks / clock_ticks();
             let accepted = cache.remove(&(pid, start)).or_else(|| journal_line(pid).or_else(|| auth_log_line(pid)).and_then(|l| parse_accepted(&l)))
                 .filter(|accepted| accepted.user == user).unwrap_or_default();
-            found.push(SessionSeen { id: format!("ssh-{pid}-{}-{}", accepted.remote_ip, accepted.remote_port), pid, started: start, user,
-                                     remote_ip: accepted.remote_ip.clone(), method: accepted.method.clone(),
-                                     fingerprint: accepted.fingerprint.clone(), ca_fingerprint: accepted.ca_fingerprint.clone() });
+            // The connection itself places the session (the log line may be missing); the log's
+            // address only when the socket could not be read.
+            let (remote_ip, remote_port, local_port) = match connection_of(pid, &by_inode) {
+                Some((ip, port, local)) => (ip.to_string(), port, local),
+                None => (accepted.remote_ip.clone(), accepted.remote_port, 0),
+            };
+            found.push(SessionSeen { id: format!("ssh-{pid}-{remote_ip}-{remote_port}"), pid, started: start, user, remote_ip, remote_port, local_port,
+                                     method: accepted.method.clone(), fingerprint: accepted.fingerprint.clone(),
+                                     ca_fingerprint: accepted.ca_fingerprint.clone() });
             if !accepted.method.is_empty() {
                 live.insert((pid, start), accepted);
             }
