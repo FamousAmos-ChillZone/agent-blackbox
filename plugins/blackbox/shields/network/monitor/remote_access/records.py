@@ -214,7 +214,7 @@ SERVICE_LABELS = {"remote_login": "Remote Login (SSH)", "screen_sharing": "Scree
                   "file_sharing": "File Sharing", "remote_apple_events": "Remote Apple Events"}
 SEVERITY = {"remote-session-new": "high", "remote-session-ended": "info", "remote-auth-failed": "medium",
             "remote-service-changed": "medium", "remote-end-refused": "medium", "remote-auto-blocked": "high",
-            "remote-gateway-not-blocked": "high"}
+            "remote-gateway-not-blocked": "high", "remote-organisation-not-blocked": "high"}
 
 
 def text_of(event: Mapping[str, Any]) -> str:
@@ -236,6 +236,9 @@ def text_of(event: Mapping[str, Any]) -> str:
     if kind == "remote-gateway-not-blocked":   # made on this side only (protect/remote_lock), never by the helper
         return (f"Repeated failed logins came through your router ({event.get('remote_ip')}). It was not blocked — that "
                 "would cut off every remote connection. Turn off the port forward or lock remote access.")
+    if kind == "remote-organisation-not-blocked":   # made on this side only (protect/remote_lock), never by the helper
+        return (f"Repeated failed logins came from your organisation's server ({event.get('remote_ip')}). It was not "
+                "blocked — that would cut this machine off from its organisation. Tell your organisation's admin.")
     return f"Could not end that session: {event.get('reason') or 'it changed'}."
 
 

@@ -45,7 +45,7 @@ from .logins import inventory, sessions
 from .model import (ApprovedEntry, Effective, FreezeLevel, FreezeState, Inventory, KeyEntry, Level, OrganisationAccess,
                     Session)
 from .organisation import clear_organisation_access, effective, register_organisation_access
-from .plan_part import controlled, plan_key, plan_part
+from .plan_part import controlled, organisation_reachable, plan_key, plan_part
 from .report_part import record as record_report_part
 from .report_part import validate as validate_report_part
 from .settings import SettingsRefused, SshSettings, save_settings, settings
@@ -73,6 +73,7 @@ __all__ = [
     "guard_findings",
     "inventory",
     "key_without_comment",
+    "organisation_reachable",
     "parse_public_key",
     "plan_key",
     "plan_part",

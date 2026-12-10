@@ -90,6 +90,15 @@ def plan_key(now: Optional[float] = None) -> str:
     return json.dumps(plan_part(now), sort_keys=True)
 
 
+def organisation_reachable(now: Optional[float] = None) -> tuple[str, ...]:
+    """The organisation's server as addresses and networks (its ``keep_reachable``, host names resolved
+    at most every :data:`RESOLVE_SECONDS`); () with no organisation. What must never be cut off from
+    this machine by Blackbox itself: brute-force auto-block skips these (``protect.remote_lock``)."""
+    now = time.time() if now is None else now
+    org = effective(now).organisation
+    return tuple(_reachable(tuple(org.keep_reachable), now)) if org else ()
+
+
 def controlled(now: Optional[float] = None) -> bool:
     """True while the level in force is strict or maximum."""
     return effective(now).level in CONTROLLED_LEVELS

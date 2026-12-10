@@ -51,7 +51,7 @@ FORGIVEN_SECONDS = LIMITS["window_minutes"][1] * 60
 ENDABLE = ("ssh", "screen-sharing", "remote-desktop")
 
 _lock = threading.Lock()
-#: Gateways already reported as not auto-blocked (one alert per gateway per run, not per report).
+#: Gateways and organisation servers already reported as not auto-blocked (one alert each per run, not per report).
 _noted_gateways: set[str] = set()
 
 
@@ -156,9 +156,29 @@ def _ssh_access_controlled() -> bool:
     return controlled()
 
 
+def _organisation_server(now: float) -> list[Any]:
+    """The organisation's server (addresses and networks) that auto-block must never refuse."""
+    from ..ssh_access import organisation_reachable   # lazy: ssh_access reads the monitor this module also reads
+    return [ipaddress.ip_network(item, strict=False) for item in organisation_reachable(now)]
+
+
+def _within(address: str, networks: list[Any]) -> bool:
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return any(ip in network for network in networks)
+
+
 def check_failures(now: Optional[float] = None) -> list[str]:
     """Brute-force auto-block: addresses with too many failed logins inside the window (never one
-    the user always allows) are blocked for the cooling period. Answers the newly blocked."""
+    the user always allows, a gateway, or the organisation's own server) are blocked for the cooling
+    period. Answers the newly blocked.
+
+    WHY the organisation's server is never blocked: it is what an organisation reaches the machine
+    from (its line, its investigators' read-only inspections) and the one thing a freeze keeps
+    reachable. Blocking it after a few failed logins cut the machine off from its organisation while
+    frozen, leaving only the offline release code (found in a live bench round, 2026-12-10)."""
     now = time.time() if now is None else now
     state = _read()
     rules, forgiven = state["brute_force"], state["forgiven"]
@@ -173,8 +193,15 @@ def check_failures(now: Optional[float] = None) -> list[str]:
         if float(failure["ts"]) > float(forgiven.get(address) or 0):
             counts[address] = counts.get(address, 0) + 1
     already = {b["ip"] for b in settings(now)["blocked"]}
+    server = _organisation_server(now) if counts else []
     newly = []
     for address, count in counts.items():
+        if count >= rules["failures"] and _within(address, server):
+            if address not in _noted_gateways:
+                _noted_gateways.add(address)
+                remote_access.note({"kind": "remote-organisation-not-blocked", "ts": now, "remote_ip": address,
+                                    "how": "ssh", "method": "", "user": ""})
+            continue
         if count >= rules["failures"] and address in routers:
             if address not in _noted_gateways:
                 _noted_gateways.add(address)

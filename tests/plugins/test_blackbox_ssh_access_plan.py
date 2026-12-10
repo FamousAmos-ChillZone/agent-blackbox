@@ -107,6 +107,25 @@ def test_brute_force_blocking_is_on_at_strict_whatever_its_own_switch_says():
     assert "203.0.113.66" in enforcement.plan(network_mode.current(), None)["remote"]["block"], "applied with the shield off"
 
 
+def test_brute_force_blocking_never_blocks_the_organisations_server():
+    """Live bench round (2026-12-10): failed logins from the organisation's server blocked it, cutting a
+    frozen machine off from its organisation. Its keep_reachable addresses are never auto-blocked."""
+    register_organisation_access(lambda: OrganisationAccess(
+        name="Acme", level="strict", approved=(ApprovedEntry(fingerprint=LAPTOP_FP, kind="key", public_key="", users=("ops",), sources=(), label="",
+                                origin="organisation", expires_at=0),),
+        revoked_fingerprints=(), keep_reachable=("203.0.113.5", "198.51.100.0/28"), auto_freeze_level="full",
+        release_public_key="", local_entries_allowed=False))
+    now = time.time()
+    failures = [{"kind": "remote-auth-failed", "ts": int(now), "how": "ssh", "method": "publickey", "user": "blackbox-inspect",
+                 "remote_ip": ip} for ip in ("203.0.113.5", "198.51.100.9", "203.0.113.66") for _ in range(6)]
+    remote_access.record(remote_access.validate({"snapshot": {"sessions": [], "services": {}}, "events": failures,
+                                                 "lock_active": False}, now), now)
+    assert remote_lock.check_failures(now) == ["203.0.113.66"], "a stranger is still blocked"
+    blocked = enforcement.plan(network_mode.current(), None)["remote"]["block"]
+    assert "203.0.113.5" not in blocked and "198.51.100.9" not in blocked
+    assert any("organisation's server" in a["text"] for a in remote_access.alerts())
+
+
 def test_weakening_writes_wait_for_the_person():
     assert api.JUDGES["ssh-settings"]({"level": "flag"}) == ["Lower SSH access from strict to flag"]
     assert api.JUDGES["ssh-settings"]({"level": "maximum"}) == []
