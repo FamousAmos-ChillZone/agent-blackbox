@@ -270,9 +270,9 @@ const OUTSIDE_ADDRESS: &str = "192.0.2.1";
 /// At most this many accounts are asked for one by one (each is one `sshd -T -C`).
 const MAX_ACCOUNTS_ASKED: usize = 16;
 
-/// The accounts the control is proven for: every account it gives keys or principals, and root.
+/// The accounts the control is proven for: every account it gives keys or authorities, and root.
 pub fn accounts_asked(control: &Control) -> Vec<String> {
-    let mut accounts: Vec<String> = control.authorized.keys().chain(control.principals.keys())
+    let mut accounts: Vec<String> = control.authorized.keys()
         .filter(|user| user.as_str() != crate::inspect::INSPECT_USER).cloned().collect();
     accounts.push("root".into());
     accounts.sort();

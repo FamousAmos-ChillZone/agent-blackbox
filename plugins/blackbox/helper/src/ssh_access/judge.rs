@@ -86,7 +86,7 @@ pub fn contains(source: &str, ip: IpAddr) -> bool {
 
 fn approves(plan: &AccessPlan, now: u64, fingerprint: &str, authority: bool, user: &str, address: &str) -> bool {
     !plan.revoked.iter().any(|fp| fp == fingerprint)
-        && plan.approved.iter().any(|e| e.alive(now) && e.is_authority() == authority && e.fingerprint == fingerprint
+        && plan.approved.iter().any(|e| e.alive(now) && e.scoped() && e.is_authority() == authority && e.fingerprint == fingerprint
                                        && e.lets_in(user) && from(e, address))
 }
 

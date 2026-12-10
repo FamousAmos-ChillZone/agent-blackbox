@@ -227,7 +227,7 @@ fn control(enforcer: &impl AccessControl, access: &mut Access, state: &mut State
     // with nothing approved, and a held sshd whose last entry expired or was removed must drop it,
     // not keep the old files (that kept the expired / removed key working).
     let closing = if state.freeze.is_some() || state.sshd_written.is_some() { Closing::Held } else { Closing::Fresh };
-    let control = match crate::ssh_access::control::build(&access.plan, inventory, now, closing) {
+    let control = match crate::ssh_access::control::build(&access.plan, inventory, now, closing, None) {
         Ok(control) => control,
         Err(why) => { access.control_error = Some(why); return false; }   // the lockout guard: sshd stays as it is
     };

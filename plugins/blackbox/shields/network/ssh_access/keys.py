@@ -69,6 +69,8 @@ def parse_public_key(text: Any) -> Optional[tuple[str, bytes]]:
         blob = base64.b64decode(parts[1], validate=True)
     except (binascii.Error, ValueError):
         return None
+    if base64.b64encode(blob).decode("ascii") != parts[1]:
+        return None   # non-canonical (stray trailing bits): the helper's decoder refuses it (review round 3, E5)
     return (parts[0], blob) if _wire_type(blob) == parts[0] else None
 
 

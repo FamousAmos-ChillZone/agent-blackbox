@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional
 
 from .. import mode as mode_module
-from .keys import entry_json, read_entry
+from .keys import INSPECT_USER, entry_json, read_entry
 from .model import CONTROLLED_LEVELS, DEFAULT_LEVEL, LEVELS, ApprovedEntry, rank
 
 #: Most entries the person may approve.
@@ -91,12 +91,40 @@ def _strict_entries(raw: Iterable[ApprovedEntry | Mapping[str, Any]]) -> tuple[A
     return tuple(entries.values())
 
 
+def _writes_for_a_person(entry: ApprovedEntry, found: frozenset[tuple[str, str]]) -> bool:
+    """Whether the helper would write a line for *entry* that lets a person in (not only the
+    read-only inspection account) — the same judgement as its ``Control::lets_someone_in``.
+    *found*: ``(account, fingerprint)`` of the keys the accounts' own files hold."""
+    people = [user for user in entry.users if user != INSPECT_USER]
+    if entry.kind == "authority":
+        return bool(people) or (not entry.users and entry.origin == "local")
+    if entry.public_key and people:
+        return True
+    return any(fingerprint == entry.fingerprint and user != INSPECT_USER and (not entry.users or user in entry.users)
+               for user, fingerprint in found)
+
+
+def _keys_found(now: float) -> frozenset[tuple[str, str]]:
+    """``(account, fingerprint)`` of every plain key the helper last found (empty when it never
+    reported: then only entries that carry what they write count — LES-159, the unknown takes the
+    branch that never closes sshd)."""
+    from .report_part import inventory_part   # lazy: report_part's model is heavier than this module needs
+    keys = (inventory_part(now) or {}).get("keys") or []
+    return frozenset((str(key.get("user") or ""), str(key.get("fingerprint") or ""))
+                     for key in keys if isinstance(key, Mapping) and not key.get("cert_authority"))
+
+
 def lockout_reason(level: str, approved: Iterable[ApprovedEntry], now: Optional[float] = None) -> Optional[str]:
     """Why *level* with *approved* would lock everyone out (None when it would not): a controlled
-    level with no entry that is still valid."""
+    level with no entry still valid that would WRITE a line letting a person in (review round 3,
+    E5: an entry that writes nothing — a fingerprint on no account, an inspection-only authority —
+    is no way in)."""
     now = time.time() if now is None else now
+    if level not in CONTROLLED_LEVELS:
+        return None
     alive = [entry for entry in approved if not entry.expires_at or entry.expires_at > now]
-    return LOCKOUT if level in CONTROLLED_LEVELS and not alive else None
+    found = _keys_found(now)
+    return None if any(_writes_for_a_person(entry, found) for entry in alive) else LOCKOUT
 
 
 def cut_off_reason(raised: Any, caller: Optional[int] = None) -> Optional[str]:

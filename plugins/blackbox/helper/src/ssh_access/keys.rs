@@ -96,22 +96,30 @@ fn split_options(line: &str) -> (&str, &str) {
     (line, "")
 }
 
-/// Whether the options name `cert-authority` (outside any quoted value).
-fn has_option(options: &str, name: &str) -> bool {
+/// The options one by one, split at the commas outside any quoted value (`from="a,b"` is one).
+pub fn option_list(options: &str) -> Vec<&str> {
     let mut quoted = false;
     let mut start = 0;
-    let mut found = false;
+    let mut list = vec![];
     for (index, char) in options.char_indices().chain(std::iter::once((options.len(), ','))) {
         match char {
             '"' => quoted = !quoted,
             ',' if !quoted => {
-                found |= options[start..index].trim().eq_ignore_ascii_case(name);
+                let option = options[start..index].trim();
+                if !option.is_empty() {
+                    list.push(option);
+                }
                 start = index + 1;
             }
             _ => {}
         }
     }
-    found
+    list
+}
+
+/// Whether the options name `cert-authority` (outside any quoted value).
+fn has_option(options: &str, name: &str) -> bool {
+    option_list(options).iter().any(|option| option.eq_ignore_ascii_case(name))
 }
 
 /// One line of *user*'s *file*; None for a blank line, a comment or anything that is not a key.

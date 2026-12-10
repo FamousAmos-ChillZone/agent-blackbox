@@ -133,8 +133,42 @@ def test_strict_with_an_approved_key_is_written_with_ssh_access_s_keys(home, mon
 
 def test_an_organisation_entry_satisfies_the_lockout_guard(monkeypatch):
     monkeypatch.setattr("plugins.blackbox.kernel.settings.write_settings", lambda *a, **k: {"ok": True})
-    register_organisation_access(lambda: _org(approved=[_entry()]))
+    register_organisation_access(lambda: _org(approved=[_entry(public_key=LAPTOP.rsplit(" ", 1)[0], users=("ops",))]))
     save_settings("strict", [])
+
+
+#: A public ECDSA key whose base64 ends in stray bits (Python's decoder accepts it, OpenSSH's and the
+#: helper's refuse it) — the same key written canonically has the fingerprint ECDSA_FP.
+ECDSA = ("ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBJbHw5xzSMtDDFtmTs7CjQoGbLpSTRkjnsXlULb"
+         "syPksNe3LxniY/19wF4Kxy7d5VCY8+WSWMV5jHEfyYUzd6RE=")
+ECDSA_FP = "SHA256:KecXWk/r5REWid7UG2NaKnDCverBfzXiO8vEd0cR/aw"
+
+
+def _found(monkeypatch, *pairs):
+    monkeypatch.setattr("plugins.blackbox.shields.network.ssh_access.report_part.inventory_part",
+                        lambda now=None: {"keys": [{"user": user, "fingerprint": fp, "cert_authority": False} for user, fp in pairs]})
+
+
+def test_entries_that_would_write_no_line_for_a_person_are_a_lockout(monkeypatch):
+    """Review round 3 (E5): the guard judges what the helper would WRITE, not the entries."""
+    monkeypatch.setattr("plugins.blackbox.kernel.settings.write_settings", lambda *a, **k: {"ok": True})
+    _found(monkeypatch, ("ops", CA_FP))
+    with pytest.raises(SettingsRefused, match="nobody could log in"):
+        save_settings("strict", [{"fingerprint": LAPTOP_FP}])            # a fingerprint on no account
+    with pytest.raises(SettingsRefused, match="nobody could log in"):
+        save_settings("strict", [{"fingerprint": CA_FP, "users": ["deploy"]}])   # its account's file lacks it
+    register_organisation_access(lambda: _org(approved=[_entry(CA_FP, "authority", public_key=CA.rsplit(" ", 1)[0],
+                                                                users=("blackbox-inspect",))]))
+    with pytest.raises(SettingsRefused, match="nobody could log in"):
+        save_settings("strict", [])                                      # only the read-only collector
+    clear_organisation_access()
+    save_settings("strict", [{"fingerprint": CA_FP}])                    # found in ops's own file: a way in
+
+
+def test_a_public_key_with_stray_base64_bits_is_not_a_key():
+    """E5: Python must decode keys as strictly as the helper, or an entry counts here and writes nothing there."""
+    assert keys.fingerprint_of(ECDSA) == ECDSA_FP
+    assert keys.fingerprint_of(ECDSA[:-2] + "F=") is None
 
 
 def test_the_general_settings_route_can_not_change_ssh_access_and_carries_it_over(home):
@@ -204,16 +238,16 @@ def live(monkeypatch):
 def test_raising_the_level_from_an_unapproved_own_session_is_refused_naming_its_key(live):
     for level in ("strict", "maximum"):
         with pytest.raises(SettingsRefused, match="SHA256:own-key-not-approved") as refused:
-            save_settings(level, [{"public_key": LAPTOP}], caller=100)
+            save_settings(level, [{"public_key": LAPTOP, "users": ["admin"]}], caller=100)
         assert INTRUDER_FP not in str(refused.value), "only the asker's own session is named"
     with pytest.raises(SettingsRefused, match="own-key-not-approved"):
-        save_settings("strict", [{"public_key": LAPTOP}], caller=None)   # not found: this account's sessions count
+        save_settings("strict", [{"public_key": LAPTOP, "users": ["admin"]}], caller=None)   # not found: this account's sessions count
 
 
 def test_an_intruder_s_session_never_holds_the_level_down(live):
-    save_settings("strict", [{"public_key": LAPTOP}], caller=0)      # asked from no SSH session
+    save_settings("strict", [{"public_key": LAPTOP, "users": ["admin"]}], caller=0)      # asked from no SSH session
     live[0] = _session(100, "admin", LAPTOP_FP, True)               # the person's own key is approved
-    save_settings("maximum", [{"public_key": LAPTOP}], caller=100)
+    save_settings("maximum", [{"public_key": LAPTOP, "users": ["admin"]}], caller=100)
 
 
 class _Process:

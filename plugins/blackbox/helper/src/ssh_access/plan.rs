@@ -63,6 +63,12 @@ impl Approved {
     pub fn lets_in(&self, user: &str) -> bool {
         self.users.is_empty() || self.users.iter().any(|name| name == user)
     }
+
+    /// Whether its reach is defined: an organisation's certificate authority must name the
+    /// accounts it is for (one naming none would reach every account; review round 3, D4/E4).
+    pub fn scoped(&self) -> bool {
+        !(self.is_authority() && self.origin == "organisation" && self.users.is_empty())
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]

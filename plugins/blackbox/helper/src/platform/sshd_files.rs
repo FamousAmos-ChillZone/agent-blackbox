@@ -94,7 +94,9 @@ pub const IN_FORCE: &[(&str, &str)] = &[("passwordauthentication", "no"), ("kbdi
 /// Every file Blackbox writes for *control*: path -> contents (None = must not exist).
 fn files(root: &Root, control: &Control, krl: Option<Vec<u8>>) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
     let mut out = BTreeMap::new();
-    for (folder, wanted) in [("authorized", &control.authorized), ("principals", &control.principals)] {
+    // WHY principals/ is still listed: an older helper wrote principals files; they go now.
+    let no_principals = BTreeMap::new();
+    for (folder, wanted) in [("authorized", &control.authorized), ("principals", &no_principals)] {
         let dir = root.at(BASE).join(folder);
         for existing in fs::read_dir(&dir).into_iter().flatten().flatten() {
             out.insert(existing.path(), None);   // an account no longer given keys loses its file

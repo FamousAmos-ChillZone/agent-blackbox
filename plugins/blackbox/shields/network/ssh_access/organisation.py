@@ -84,6 +84,8 @@ def effective_for(local: SshSettings, org: Optional[OrganisationAccess] = None, 
     for supplied in (org.approved if org else ()):
         # Checked like the person's own: an add-on's entry reaches sshd's files only when valid.
         entry = read_entry(entry_json(supplied), origin="organisation") if isinstance(supplied, ApprovedEntry) else None
+        if entry is not None and entry.kind == "authority" and not entry.users:
+            entry = None   # an organisation authority must name its accounts (review round 3, E4/D4)
         if entry is None:
             logger.warning("blackbox: an organisation SSH access entry is not valid and is ignored")
         elif _counts(entry, revoked, now):

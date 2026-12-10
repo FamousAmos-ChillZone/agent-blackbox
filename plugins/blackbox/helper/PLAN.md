@@ -160,10 +160,15 @@ followed anywhere on the way), `recent-files <hours>`, `findings <hours>`, `jour
 file's contents or a command line (its length only); journal messages redacted.
 
 sshd control: an organisation authority whose users include `blackbox-inspect` adds, LAST in the
-drop-in, `Match User blackbox-inspect` with `AuthorizedKeysFile none`, `ForceCommand
+drop-in, `Match User blackbox-inspect` with `AuthorizedKeysFile /etc/blackbox/ssh/authorized/%u` (holding only
+that authority's `cert-authority,principals="blackbox-inspect[@<machine id>]"` line), `TrustedUserCAKeys none`,
+`AuthorizedPrincipalsFile none`, `ForceCommand
 /usr/local/libexec/blackbox/blackbox-inspect`, `PermitTTY no`, `AllowTcpForwarding no`,
-`AllowStreamLocalForwarding no`, `X11Forwarding no`, `AllowAgentForwarding no`, `PermitTunnel no`
-(principals file `blackbox-inspect`). While it does, the helper keeps the system account
+`AllowStreamLocalForwarding no`, `X11Forwarding no`, `AllowAgentForwarding no`, `PermitTunnel no`.
+Every authority naming accounts is written as such a `cert-authority,principals=` line into each
+named account's file (never `TrustedUserCAKeys`: there any trusted authority could sign for any
+account another one names); only the person's own authority naming no account goes to `ca.pub`.
+An organisation authority naming no account is not valid. While it does, the helper keeps the system account
 `blackbox-inspect` (password `*`, home `/`, the collector as its login shell, in `systemd-journal`
 when that group exists) and the collector copy (root:blackbox-inspect 0750,
 `cap_dac_read_search,cap_sys_ptrace=ep`); both are recorded in `Written` and taken out exactly

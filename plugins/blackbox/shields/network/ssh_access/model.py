@@ -73,7 +73,8 @@ class ApprovedEntry:
     *public_key* is ``<type> <base64>`` without a comment; a key already in an ``authorized_keys``
     file may leave it "" (the helper takes the line from that file), an authority may not.
     *users*: the accounts it may log in as (() = any it is already authorised for; for an
-    authority, the principals). *sources*: the networks it may come from (() = anywhere).
+    authority, the accounts it signs for — () only for the person's own authority, meaning any
+    account its certificate names; an organisation authority must name them). *sources*: the networks it may come from (() = anywhere).
     *expires_at*: unix seconds, 0 = never."""
 
     fingerprint: str
