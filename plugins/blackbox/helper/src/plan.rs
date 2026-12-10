@@ -29,6 +29,10 @@ pub struct Plan {
     /// is down, not read yet, or only partly read): keep the verified domains and firewall
     /// addresses last applied and add these ([`Plan::keep_from`]). False from an older plugin.
     pub keep_verified: bool,
+    /// SSH access: the level sshd is held at and the approved keys (`crate::ssh_access`).
+    pub ssh_access: crate::ssh_access::AccessPlan,
+    /// A freeze or a release asked, and what an automatic freeze would use.
+    pub freeze: crate::ssh_access::FreezePlan,
 }
 
 /// The verified graph's lists the helper last applied: what a `keep_verified` plan keeps.

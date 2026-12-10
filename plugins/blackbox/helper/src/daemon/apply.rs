@@ -46,6 +46,7 @@ impl Helper {
     pub(super) fn apply_saved_plan(&self) {
         if let Some(mut plan) = last_plan::load(Path::new(HOME)) {
             plan.remote.end.clear();
+            plan.ssh_access.remove.clear();   // a key removal is never done again by an old plan
             self.apply_plan(plan);
         }
     }
@@ -72,12 +73,29 @@ impl Helper {
         errors.extend(dns_error);
         errors.extend(filter_error);
         self.watching.store(plan.watch, Ordering::SeqCst);
+        if let Ok(mut access) = self.access.lock() {
+            access.take_plan(plan.ssh_access.clone(), plan.freeze.clone());
+        }
         if let Ok(mut state) = self.state.lock() {
             state.version = plan.version.clone();
             state.save();
         }
         *self.applied.lock().unwrap() = plan.version.clone();
         *self.last_error.lock().unwrap() = (!errors.is_empty()).then(|| errors.join("; "));
+    }
+
+    /// SSH access and the freeze, one cycle ([`super::access::cycle`]); the state saved when it changed.
+    pub(super) fn keep_access(&self) {
+        let (Ok(mut access), Ok(mut state)) = (self.access.lock(), self.state.lock()) else { return };
+        let before = serde_json::to_string(&*state).unwrap_or_default();
+        let events = access.events.len();
+        super::access::cycle(&self.enforcer, &mut access, &mut state, now());
+        if serde_json::to_string(&*state).unwrap_or_default() != before {
+            state.save();
+        }
+        if access.events.len() > events {
+            self.wake.now();   // a freeze, a tamper, an unapproved login: the plugin hears now
+        }
     }
 
     pub(super) fn set_dns(&self, enabled: bool) -> Option<String> {

@@ -29,7 +29,10 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::Value;
 
+pub mod access;
 pub mod sockets;
+pub mod ssh_keys;
+pub mod sshd_files;
 pub mod system_watch;
 
 #[cfg(target_os = "macos")]
@@ -48,6 +51,7 @@ use unsupported as os;
 /// This OS's implementations of the two traits, the helper's root-owned folder, whether the
 /// helper can run here at all, and its `install` / `uninstall` subcommands.
 pub use os::{subcommand, SystemEnforcer, SystemObserver, HOME, SUPPORTED};
+pub use access::AccessControl;
 
 /// The agent sandbox launcher's entry (`blackbox-sandbox`, Linux only: `linux/sandbox/`).
 #[cfg(target_os = "linux")]

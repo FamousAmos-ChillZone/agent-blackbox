@@ -29,6 +29,17 @@ pub struct State {
     pub version: String,
     /// The boot the pf token belongs to (kern.boottime): a token from another boot is stale.
     pub boot: u64,
+    /// The freeze held (only here, in root's state: the plugin asks, the helper decides).
+    pub freeze: Option<crate::ssh_access::FreezeRecord>,
+    /// The freeze ids already taken or refused (a request is acted on once; newest last, bounded).
+    pub freeze_seen: Vec<String>,
+    /// The last freeze lifted (reported while nothing is held, so the plugin settles its request).
+    pub freeze_last: String,
+    /// What Blackbox gave sshd (Some while its files are in place): what undo takes out.
+    pub sshd_written: Option<platform::sshd_files::Written>,
+    /// `user fingerprint` of every key already reported (an event per key once; "new" keys trip
+    /// an automatic freeze). None until the first inventory: what was there before is not "new".
+    pub ssh_keys_seen: Option<Vec<String>>,
 }
 
 impl State {

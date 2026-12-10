@@ -47,7 +47,9 @@ installer compares with the helper it carries to upgrade only one that differs.
  "cut": {"enabled": false, "ips": []},
  "ssh": {"lockdown": false, "allow": []},
  "remote": {"lock": false, "block": [], "end": [{"session_id": "...", "pid": 1, "started": 0, "how": "ssh"}]},
- "watch": true, "allow": ["example.org"], "keep_verified": false}
+ "watch": true, "allow": ["example.org"], "keep_verified": false,
+ "ssh_access": {"level": "flag", "approved": [], "revoked": [], "refused": null, "remove": []},
+ "freeze": {"request": null, "unfreeze": null, "auto": {"level": "trusted", "release_public_key": "", "organisation": "", "keep_reachable": []}}}
 ```
 
 `{"version": "<sha>", "unchanged": true}` when `have` matches. The helper validates every
@@ -94,6 +96,35 @@ helper reads the sandbox's deny messages for the same paths from the system log
 log gives). The plugin keeps only changes inside its current items and folders (a denial only inside
 a protected item). FSEvents cannot say which program made a change, and the helper never reads a file.
 
+## SSH access and the freeze — plan `ssh_access` / `freeze`, report `ssh_access`
+
+The plugin's `shields/network/ssh_access/plan_part.py` documents both plan parts; its
+`report_part.py` the report part (validated strictly: one bad item refuses the report). The helper
+side is `src/ssh_access/` (pure: plan types, keys and fingerprints, what sshd is given, the freeze
+record and its release check, the judgements) and `src/daemon/access.rs` (the cycle).
+
+- **Level.** `flag` changes nothing. `strict` / `maximum` give sshd a drop-in
+  (`/etc/ssh/sshd_config.d/00-blackbox.conf`): `AuthorizedKeysFile /etc/blackbox/ssh/authorized/%u`
+  (root-owned files of the approved keys only), `TrustedUserCAKeys`, `AuthorizedPrincipalsFile`
+  when an authority names accounts, `RevokedKeys` (a KRL), passwords and keyboard-interactive off.
+  `sshd -t` must pass before anything is reloaded; on a failure EVERY file is put back. sshd is
+  reloaded, never restarted. `refused` set, or no approved entry alive: nothing is applied (the
+  lockout guard, on both sides).
+- **Freeze.** Held only in the helper's root state. A request is acted on once per `freeze_id`;
+  a `full` freeze lifts only for the release key's ed25519 signature over
+  `b"blackbox-release-v1:" + freeze_id`, or the code whose hash it holds
+  (`sha256(b"blackbox-release:" + code with only ASCII letters and digits, upper-cased)`); a
+  `trusted` freeze for any release; `auto_release_at` lifts either. Linux loads its own nftables
+  table `inet blackbox_freeze` (loopback, established, the reachable list both ways, inbound SSH,
+  neighbour discovery and DHCP; everything else dropped in, refused out) and checks it every
+  cycle: put back and `freeze_tampered` when changed. At `maximum` the helper freezes on its own
+  for an unapproved live session, a NEW unapproved key line, sshd's files changed by someone else,
+  or sshd on another port — never for failed logins.
+- **Report.** `control` and `freeze` are measured (`sshd -T`; the freeze table listed), never read
+  back from saved state. `answered` lists the request ids acted on (a release, a key removal).
+- **Stops.** A service stop or an upgrade leaves the freeze and sshd's files in place; an
+  uninstall takes both out. macOS and other systems answer `supported: false` with why (LES-160).
+
 ## Reports
 
 `POST /api/shields/network-shield/api/enforcer-report` — running, `dns_active`, `firewall_active`,
@@ -106,6 +137,7 @@ was asked as; the plugin keeps it in memory only, never on disk).
 "error": string|null}}` — the screen shows a protection "on" only when `applied` is true.
 `endpoints` = `{"applied": bool, "supported": bool, "error": string|null}` — its own key, so a
 plugin that predates it ignores it; `supported: false` on a firewall that can not hold the pairs.
+`ssh_access` — see "SSH access and the freeze" above.
 
 `POST /api/shields/network-shield/api/system-report` — `watching`, `at`, `exposure`,
 `persistence`, `tamper` (wave 2 adds `pf_enabled`), `posture`, `fixes`, `events`.

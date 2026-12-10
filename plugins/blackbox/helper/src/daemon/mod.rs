@@ -1,6 +1,7 @@
 //! The running helper: its parts, its threads and its loop ([`run`]). Its methods live in
 //! [`apply`] (applying a plan), [`look`] (watching) and [`reporting`] (reports and stopping).
 
+mod access;
 mod apply;
 mod filter_keeper;
 mod look;
@@ -66,6 +67,8 @@ struct Helper {
     /// Whether the plan last applied wants DNS Shield on: what [`Helper::keep_dns_safe`] keeps true
     /// in effect, also when switching it on failed (a boot before the resolver answered).
     dns_wanted: AtomicBool,
+    /// SSH access and the freeze between cycles ([`access`]; the freeze itself is in `state`).
+    access: Mutex<access::Access>,
     wake: Wake,
 }
 
@@ -191,6 +194,7 @@ pub fn run() -> Result<(), String> {
         kept: Mutex::new(crate::plan::Kept::default()),
         filtered: Mutex::new(filter_keeper::FilterKeeper::default()),
         dns_wanted: AtomicBool::new(false),
+        access: Mutex::new(access::Access::default()),
         wake: Wake::default(),
     });
 
@@ -248,6 +252,7 @@ pub fn run() -> Result<(), String> {
         helper.keep_dns_safe();
         helper.keep_filter_intact();
         helper.follow_plan();
+        helper.keep_access();
         let every = if helper.watching.load(Ordering::SeqCst) { PLAN_EVERY_WATCHING } else { PLAN_EVERY };
         for _ in 0..(every.as_millis() / 200) {
             if STOPPING.load(Ordering::SeqCst) {

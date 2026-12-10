@@ -1,0 +1,191 @@
+//! The access cycle against a fake system: the lockout guard, the freeze's life (asked, refused
+//! release, released, replayed, tampered, timed), the automatic freeze at maximum only, sessions.
+
+use std::sync::Mutex;
+
+use super::*;
+use crate::platform::sshd_files::Written;
+use crate::ssh_access::judge::SessionSeen;
+use crate::ssh_access::keys::parse_file;
+use crate::ssh_access::plan::{Approved, AutoFreeze, FreezeRequest, UnfreezeRequest};
+
+const LAPTOP: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL06HzReaXIJpmjhfpz2hVDqGVjsTsAGJ41BcfiSHFvA laptop";
+const LAPTOP_FP: &str = "SHA256:K+saOvCuCHNdu2ozdsc/Uf3iorV0y8+y5TXImCSp4YQ";
+const OTHER: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHwp/mxeZyfcH//aRReihS1OV2FGaeE6ivPOxvP4nLqr intruder";
+const CODE_HASH: &str = "d9f8aa9eaaebb07433ccdaa9eb4ebda7896de24ca291c82826f1668c1088cd35";
+const ID: &str = "00112233445566778899aabbccddeeff";
+
+#[derive(Default)]
+struct Fake {
+    keys: Mutex<String>,
+    applied: Mutex<Vec<Option<Control>>>,
+    firewall: Mutex<Vec<bool>>,
+    firewall_loaded: Mutex<bool>,
+    firewall_fails: bool,
+    sessions: Mutex<Vec<SessionSeen>>,
+    ended: Mutex<Vec<u32>>,
+}
+
+impl AccessControl for Fake {
+    fn ssh_supported(&self) -> bool { true }
+    fn ssh_keys(&self, now: u64) -> Inventory {
+        Inventory { keys: parse_file("ops", "/home/ops/.ssh/authorized_keys", &self.keys.lock().unwrap()), complete: true, reason: String::new(), read_at: now }
+    }
+    fn ssh_apply(&self, control: Option<&Control>, _written: &Written) -> Result<Written, String> {
+        self.applied.lock().unwrap().push(control.cloned());
+        Ok(Written { include_added: true, digest: "d".into() })
+    }
+    fn ssh_intact(&self, _control: &Control) -> Option<bool> { Some(true) }
+    fn ssh_in_effect(&self) -> Option<bool> { Some(true) }
+    fn ssh_sessions(&self) -> Option<Vec<SessionSeen>> { Some(self.sessions.lock().unwrap().clone()) }
+    fn ssh_end(&self, session: &SessionSeen) -> Result<(), String> { self.ended.lock().unwrap().push(session.pid); Ok(()) }
+    fn freeze_supported(&self) -> bool { true }
+    fn freeze_apply(&self, record: Option<&FreezeRecord>) -> Result<(), String> {
+        self.firewall.lock().unwrap().push(record.is_some());
+        if self.firewall_fails { return Err("the firewall refused".into()); }
+        *self.firewall_loaded.lock().unwrap() = record.is_some();
+        Ok(())
+    }
+    fn freeze_intact(&self, _record: &FreezeRecord) -> Option<bool> { Some(*self.firewall_loaded.lock().unwrap()) }
+}
+
+fn approved(level: &str) -> AccessPlan {
+    AccessPlan { level: level.into(), approved: vec![Approved { fingerprint: LAPTOP_FP.into(), kind: "key".into(), ..Default::default() }], ..Default::default() }
+}
+
+fn kinds(access: &Access) -> Vec<String> {
+    access.events.iter().map(|event| event["kind"].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn nothing_approved_at_strict_leaves_sshd_alone_and_says_why() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    access.take_plan(AccessPlan { level: "strict".into(), ..Default::default() }, FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1000);
+    assert!(fake.applied.lock().unwrap().is_empty() && state.sshd_written.is_none());
+    let report = access.report(&fake, &state);
+    assert_eq!(report["control"]["applied"], false);
+    assert!(report["control"]["error"].as_str().unwrap().contains("nobody could log in"));
+}
+
+#[test]
+fn strict_gives_sshd_the_approved_keys_and_flag_takes_them_out() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+    access.take_plan(approved("strict"), FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1000);
+    assert!(fake.applied.lock().unwrap()[0].as_ref().unwrap().authorized["ops"].contains("blackbox-approved"));
+    assert!(state.sshd_written.is_some());
+    assert_eq!(access.report(&fake, &state)["control"]["in_effect"], true);
+    access.take_plan(AccessPlan { level: "flag".into(), ..approved("flag") }, FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1001);
+    assert_eq!(fake.applied.lock().unwrap().last(), Some(&None), "back to flag removes Blackbox's files");
+    assert!(state.sshd_written.is_none());
+}
+
+fn full_request() -> FreezePlan {
+    FreezePlan { request: Some(FreezeRequest { freeze_id: ID.into(), level: "full".into(), by: "organisation".into(),
+                                               release_code_hash: CODE_HASH.into(), ..Default::default() }), ..Default::default() }
+}
+
+fn unfreeze(request_id: &str, by: &str, code: &str) -> Option<UnfreezeRequest> {
+    Some(UnfreezeRequest { request_id: request_id.into(), freeze_id: ID.into(), by: by.into(), release_code: code.into(), ..Default::default() })
+}
+
+#[test]
+fn a_full_freeze_holds_against_the_person_and_lifts_for_its_code_once() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    access.take_plan(AccessPlan::default(), full_request());
+    cycle(&fake, &mut access, &mut state, 1000);
+    assert!(state.freeze.is_some() && *fake.firewall_loaded.lock().unwrap());
+    assert_eq!(access.report(&fake, &state)["freeze"]["in_effect"], true);
+    access.take_plan(AccessPlan::default(), FreezePlan { unfreeze: unfreeze("aaaaaaaaaaaaaaaa", "local", ""), ..full_request() });
+    cycle(&fake, &mut access, &mut state, 1001);
+    assert!(state.freeze.is_some(), "the person can not lift a full freeze");
+    assert_eq!(kinds(&access), ["freeze_release_refused"]);
+    access.take_plan(AccessPlan::default(), FreezePlan { unfreeze: unfreeze("bbbbbbbbbbbbbbbb", "code", "K7QX-2M9P-WD4R-8TZH"), ..full_request() });
+    cycle(&fake, &mut access, &mut state, 1002);
+    assert!(state.freeze.is_none() && !*fake.firewall_loaded.lock().unwrap());
+    let report = access.report(&fake, &state);
+    assert_eq!((report["freeze"]["frozen"].clone(), report["freeze"]["freeze_id"].clone()), (json!(false), json!(ID)));
+    assert_eq!(report["answered"], json!(["aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb"]));
+    cycle(&fake, &mut access, &mut state, 1003);
+    assert!(state.freeze.is_none(), "the same request is never acted on twice");
+}
+
+#[test]
+fn a_removed_freeze_firewall_is_put_back_and_reported_and_an_unconfirmed_one_is_not_in_effect() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    access.take_plan(AccessPlan::default(), full_request());
+    cycle(&fake, &mut access, &mut state, 1000);
+    *fake.firewall_loaded.lock().unwrap() = false;   // another root program deleted the freeze table
+    cycle(&fake, &mut access, &mut state, 1001);
+    assert!(kinds(&access).contains(&"freeze_tampered".to_string()) && *fake.firewall_loaded.lock().unwrap());
+    let failing = Fake { firewall_fails: true, ..Fake::default() };
+    let (mut access, mut state) = (Access::default(), State::default());
+    access.take_plan(AccessPlan::default(), full_request());
+    cycle(&failing, &mut access, &mut state, 1000);
+    let report = access.report(&failing, &state);
+    assert_eq!((report["freeze"]["frozen"].clone(), report["freeze"]["in_effect"].clone()), (json!(true), json!(false)));
+    assert!(report["freeze"]["error"].is_string());
+}
+
+#[test]
+fn only_maximum_freezes_on_its_own() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+    let auto = FreezePlan { auto: AutoFreeze { level: "trusted".into(), ..Default::default() }, ..Default::default() };
+    access.take_plan(approved("strict"), auto.clone());
+    cycle(&fake, &mut access, &mut state, 1000);
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n{OTHER}\n");
+    access.due = true;
+    cycle(&fake, &mut access, &mut state, 1001);
+    assert!(state.freeze.is_none(), "strict flags a new key, never freezes");
+    assert!(kinds(&access).contains(&"ssh_unapproved_key".to_string()));
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n{OTHER}\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f third\n");
+    access.take_plan(approved("maximum"), auto);
+    cycle(&fake, &mut access, &mut state, 1002);
+    let record = state.freeze.clone().expect("a new unapproved key at maximum freezes");
+    assert_eq!((record.by.as_str(), record.trigger.as_str(), record.level.as_str()), ("auto", judge::UNAPPROVED_KEY, "trusted"));
+}
+
+#[test]
+fn unapproved_sessions_are_ended_at_maximum_but_an_unknown_one_never_is() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+    *fake.sessions.lock().unwrap() = vec![
+        SessionSeen { id: "a".into(), pid: 7, user: "ops".into(), method: "password".into(), remote_ip: "192.0.2.4".into(), ..Default::default() },
+        SessionSeen { id: "b".into(), pid: 8, user: "ops".into(), ..Default::default() },
+        SessionSeen { id: "c".into(), pid: 9, user: "ops".into(), method: "publickey".into(), fingerprint: LAPTOP_FP.into(), ..Default::default() }];
+    access.take_plan(approved("strict"), FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1000);
+    assert!(fake.ended.lock().unwrap().is_empty(), "strict flags sessions, never ends one");
+    access.take_plan(approved("maximum"), FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1001);
+    assert_eq!(*fake.ended.lock().unwrap(), [7], "only the password session: unknown (8) and approved (9) stay");
+    assert_eq!(state.freeze.as_ref().map(|record| record.trigger.as_str()), Some(judge::PASSWORD_LOGIN));
+}
+
+#[test]
+fn an_undelivered_report_keeps_its_events_and_answers() {
+    let (fake, mut access, state) = (Fake::default(), Access::default(), State::default());
+    access.note(event("freeze_started", 5, &[("freeze_id", ID)]));
+    access.answered.push("cccccccccccccccc".into());
+    let part = access.report(&fake, &state);
+    assert!(access.events.is_empty());
+    access.put_back(&part);
+    assert_eq!((access.events.len(), access.answered.len()), (1, 1));
+}
+
+#[test]
+fn a_trusted_freeze_with_a_release_time_lifts_when_it_comes() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    let request = FreezeRequest { freeze_id: ID.into(), level: "trusted".into(), by: "local".into(), auto_release_at: 1060.0, ..Default::default() };
+    access.take_plan(AccessPlan::default(), FreezePlan { request: Some(request), ..Default::default() });
+    cycle(&fake, &mut access, &mut state, 1000);
+    cycle(&fake, &mut access, &mut state, 1059);
+    assert!(state.freeze.is_some());
+    cycle(&fake, &mut access, &mut state, 1060);
+    assert!(state.freeze.is_none());
+    assert_eq!(access.events.last().unwrap()["by"], "timer");
+}

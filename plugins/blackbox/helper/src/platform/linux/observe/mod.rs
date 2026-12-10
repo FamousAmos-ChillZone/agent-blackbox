@@ -12,6 +12,7 @@ pub mod exposure;
 pub mod persistence;
 pub mod posture;
 pub mod run_later;
+pub mod ssh_sessions;
 pub mod tamper;
 pub mod unit_files;
 

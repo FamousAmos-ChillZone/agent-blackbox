@@ -406,7 +406,7 @@ mod tests {
         install_into(&args_for(&dir, b"new helper"), &layout, &watching, &no_put_back).unwrap();
         assert_eq!(watching.marked_at_stop.get(), Some(true), "the old helper saw the hand-over when it was stopped");
         assert!(!crate::handover::pending(&layout.home, std::time::SystemTime::now()), "cleared once over");
-        assert_eq!(crate::undo_for(crate::Stopping::Handover), crate::Undo { dns: false, filter: false, hardening: false });
+        assert_eq!(crate::undo_for(crate::Stopping::Handover), crate::Undo { dns: false, filter: false, hardening: false, access: false });
         let _ = fs::remove_dir_all(&dir);
     }
 
