@@ -294,6 +294,20 @@ def _health(body: Mapping[str, Any]) -> dict[str, Any]:
     return health
 
 
+def _blocks(raw_blocks: Any, now: float) -> list[dict[str, Any]]:
+    """The report's refused names, checked (400 on anything invalid)."""
+    if not isinstance(raw_blocks, list) or len(raw_blocks) > MAX_BLOCKS_PER_REPORT:
+        raise ShieldApiError(400, f"blocks must be a list of at most {MAX_BLOCKS_PER_REPORT}")
+    blocks = []
+    for item in raw_blocks:
+        name = mode_module.normalise_entry(item.get("domain")) if isinstance(item, dict) else None
+        if name is None or item.get("list") not in LISTS:
+            raise ShieldApiError(400, "each block names a domain and its list (verified, lists or block)")
+        blocks.append({"domain": name, "list": item["list"], "count": max(1, min(_int(item.get("count", 1), "count"), 1_000_000)),
+                       "ts": float(min(now, _int(item.get("ts", int(now)), "ts")))})
+    return blocks
+
+
 def record_report(body: Mapping[str, Any], now: Optional[float] = None) -> dict[str, Any]:
     """Validates and stores one enforcer report; answers the stored summary."""
     now = time.time() if now is None else now
@@ -308,16 +322,7 @@ def record_report(body: Mapping[str, Any], now: Optional[float] = None) -> dict[
     snapshot, watched = watch.validate(body, now)
     remote = remote_access.validate(body.get("remote"), now)   # before anything is stored: one bad part refuses all
     looked_up = resolved.validate(body.get("resolved"), now)
-    raw_blocks = body.get("blocks", [])
-    if not isinstance(raw_blocks, list) or len(raw_blocks) > MAX_BLOCKS_PER_REPORT:
-        raise ShieldApiError(400, f"blocks must be a list of at most {MAX_BLOCKS_PER_REPORT}")
-    blocks = []
-    for item in raw_blocks:
-        name = mode_module.normalise_entry(item.get("domain")) if isinstance(item, dict) else None
-        if name is None or item.get("list") not in LISTS:
-            raise ShieldApiError(400, "each block names a domain and its list (verified, lists or block)")
-        blocks.append({"domain": name, "list": item["list"], "count": max(1, min(_int(item.get("count", 1), "count"), 1_000_000)),
-                       "ts": float(min(now, _int(item.get("ts", int(now)), "ts")))})
+    blocks = _blocks(body.get("blocks", []), now)
     with _lock:
         state = read_state()
         counts: dict[str, dict[str, Any]] = state.get("counts", {})
