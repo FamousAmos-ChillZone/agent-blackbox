@@ -4617,6 +4617,9 @@ DASHUNIT
                     ok "systemd service registered (blackbox-dashboard) — protection stays current after reboots"
                 else
                     ok "systemd user service registered (blackbox-dashboard)"
+                    # WHY here too (live round 4): without the node (--skip-dkg) nothing else asked, and
+                    # the dashboard (SSH access, a freeze, the organisation's line) stopped at logout.
+                    ensure_user_lingering
                 fi
             else
                 warn "could not enable blackbox-dashboard; enable manually: ${systemctl_cmd[*]} enable --now blackbox-dashboard"

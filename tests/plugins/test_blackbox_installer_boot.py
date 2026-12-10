@@ -130,10 +130,9 @@ def test_dashboard_service_respects_auto_dashboard_off():
     assert body.index('case "$BLACKBOX_AUTO_DASHBOARD"') < body.index("[Unit]")
 
 
-@pytest.mark.live_system_guard_bypass   # systemctl is a stub that records its arguments
-def test_dashboard_service_is_written_and_enabled_on_a_systemd_machine(tmp_path):
-    """Runs the real function on a Linux-shaped sandbox: a non-root user gets a user
-    unit under $HOME, and systemctl is asked to enable it (stub records the calls)."""
+def _register_dashboard_as_a_user(tmp_path):
+    """Runs the real ``register_dashboard_service`` on a Linux-shaped sandbox as a non-root user: systemctl
+    and ``ensure_user_lingering`` are stubs that record what they are asked. Returns (result, calls file)."""
     import shutil
     import subprocess
     if shutil.which("bash") is None:
@@ -150,6 +149,7 @@ def test_dashboard_service_is_written_and_enabled_on_a_systemd_machine(tmp_path)
         "set -euo pipefail",
         "ok() { echo \"OK $*\"; }", "warn() { echo \"WARN $*\"; }", "step() { :; }",
         "id() { echo 1000; }",           # a non-root user: the unit goes under $HOME
+        f'ensure_user_lingering() {{ echo "linger" >> "{calls}"; }}',   # its own tests: test_blackbox_install_user_linger.py
         f"HOME={tmp_path}", f"HERMES_HOME={tmp_path}/.hermes", f"HERMES_BIN={stubs}/hermes",
         "BLACKBOX_AUTO_DASHBOARD=1", "BLACKBOX_DASHBOARD_RESTART_PENDING=false",
         _installer_constant("BLACKBOX_SERVICE_SYSTEM_PATH"),
@@ -158,7 +158,14 @@ def test_dashboard_service_is_written_and_enabled_on_a_systemd_machine(tmp_path)
     ])
     result = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
                             env={"PATH": f"{stubs}:/usr/bin:/bin"}, check=False)
+    return result, calls
 
+
+@pytest.mark.live_system_guard_bypass   # systemctl is a stub that records its arguments
+def test_dashboard_service_is_written_and_enabled_on_a_systemd_machine(tmp_path):
+    """A non-root user gets a user unit under $HOME, and systemctl is asked to enable it."""
+    result, calls = _register_dashboard_as_a_user(tmp_path)
+    stubs = tmp_path / "bin"
     assert result.returncode == 0, result.stderr
     unit = tmp_path / ".config" / "systemd" / "user" / "blackbox-dashboard.service"
     assert f"ExecStart={stubs}/hermes blackbox dashboard" in unit.read_text()
@@ -167,6 +174,16 @@ def test_dashboard_service_is_written_and_enabled_on_a_systemd_machine(tmp_path)
     assert "--user restart blackbox-dashboard" in calls.read_text()
     # a node the dashboard's sync restarts inherits this PATH: it must reach lsof too (KI-427)
     assert "/usr/sbin" in unit.read_text().split("Environment=PATH=", 1)[1].splitlines()[0].split(":")
+
+
+@pytest.mark.live_system_guard_bypass   # systemctl and lingering are stubs that record what they are asked
+def test_a_user_dashboard_service_turns_lingering_on_without_the_node(tmp_path):
+    """Live round 4 (2026-12-10): an install without the threat-graph node (``--skip-dkg``) never asked for
+    lingering, since only the node's user unit did. On a server the dashboard (which carries SSH access, the
+    freeze and the organisation's line) then stopped at every logout: the joined machine went silent."""
+    result, calls = _register_dashboard_as_a_user(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "linger" in calls.read_text().splitlines()
 
 
 # ------------------------------------------- an update restarts the running dashboard (KI-300)
