@@ -171,8 +171,10 @@ pub fn reloaded_after(changed: f64) -> Option<bool> {
         if !is_listener(&title, stat.ppid) {
             continue;
         }
-        if title.split_whitespace().any(|word| word == "-f") {
-            return Some(false);   // its own configuration file: Blackbox's rules are not its rules
+        if title.split_whitespace().any(|word| word == "-f" || word.starts_with("-o")) {
+            // Its own configuration file, or options on its command line (they win over every
+            // file, review round 3 E2): Blackbox's rules are not, or not all, its rules.
+            return Some(false);
         }
         let start = procfs::boot_time(proc) as f64 + stat.start_ticks as f64 / clock_ticks();
         let key = (pid, start as u64, changed as u64);
@@ -258,17 +260,44 @@ pub fn apply(control: Option<&Control>, written: &Written) -> Result<Written, St
     Ok(result)
 }
 
-pub fn intact(control: &Control) -> Option<bool> {
-    present().then(|| sshd_files::intact(&Root::system(), control, !control.revoked.is_empty()))
+pub fn intact(control: &Control, written: &Written) -> Option<bool> {
+    present().then(|| sshd_files::intact(&Root::system(), control, !control.revoked.is_empty(), written))
 }
 
-/// Whether the control is in force: on disk per `sshd -T`, and read by the running sshd.
-pub fn in_effect() -> Option<bool> {
-    let on_disk = sshd_files::in_effect(&Root::system(), &effective()?);
-    if !on_disk {
+/// An address no organisation keeps and no `Match Address` for a private network names: the
+/// per-account answers are asked "from the internet".
+const OUTSIDE_ADDRESS: &str = "192.0.2.1";
+/// At most this many accounts are asked for one by one (each is one `sshd -T -C`).
+const MAX_ACCOUNTS_ASKED: usize = 16;
+
+/// The accounts the control is proven for: every account it gives keys or principals, and root.
+pub fn accounts_asked(control: &Control) -> Vec<String> {
+    let mut accounts: Vec<String> = control.authorized.keys().chain(control.principals.keys())
+        .filter(|user| user.as_str() != crate::inspect::INSPECT_USER).cloned().collect();
+    accounts.push("root".into());
+    accounts.sort();
+    accounts.dedup();
+    accounts.truncate(MAX_ACCOUNTS_ASKED);
+    accounts
+}
+
+/// Whether the control is in force: per `sshd -T`, globally AND for each account a connection from
+/// outside would log in as (`-C`: `Match` blocks are evaluated only per connection, review round
+/// 3 E2); no `Match` block in another file reopens a way in; and the running sshd read it all.
+pub fn in_effect(control: &Control) -> Option<bool> {
+    let root = Root::system();
+    if !sshd_files::in_effect(&root, &effective()?) || !sshd_files::foreign_overrides_at(&root).is_empty() {
         return Some(false);
     }
-    reloaded_after(config_changed_at().unwrap_or(0.0)).map(|read| read && on_disk)
+    let sshd = first(SSHD)?;
+    for account in accounts_asked(control) {
+        let spec = format!("user={account},host=blackbox.invalid,addr={OUTSIDE_ADDRESS}");
+        let answer = run(sshd, &["-T", "-C", &spec]).ok()?;
+        if !sshd_files::in_effect(&root, &answer) {
+            return Some(false);
+        }
+    }
+    reloaded_after(config_changed_at().unwrap_or(0.0))
 }
 
 /// The ports sshd listens on: what its processes really listen on (a second sshd started by hand

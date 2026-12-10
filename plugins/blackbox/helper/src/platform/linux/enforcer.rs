@@ -94,11 +94,11 @@ impl AccessControl for LinuxEnforcer {
     fn ssh_apply(&self, control: Option<&Control>, written: &Written) -> Result<Written, String> {
         ssh::apply(control, written)
     }
-    fn ssh_intact(&self, control: &Control) -> Option<bool> {
-        ssh::intact(control)
+    fn ssh_intact(&self, control: &Control, written: &Written) -> Option<bool> {
+        ssh::intact(control, written)
     }
-    fn ssh_in_effect(&self) -> Option<bool> {
-        ssh::in_effect()
+    fn ssh_in_effect(&self, control: &Control) -> Option<bool> {
+        ssh::in_effect(control)
     }
     fn ssh_ports(&self) -> Option<Vec<u16>> {
         ssh::ports()
@@ -123,5 +123,8 @@ impl AccessControl for LinuxEnforcer {
     }
     fn freeze_intact(&self, _record: &FreezeRecord) -> Option<bool> {
         freeze::intact()
+    }
+    fn freeze_covert(&self) -> Option<u64> {
+        freeze::covert_attempts()
     }
 }

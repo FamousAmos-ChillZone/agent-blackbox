@@ -30,6 +30,8 @@ struct Fake {
     sshd_never_reads: bool,
     /// The cheap SSH mark this system answers (None: no mark).
     mark: Mutex<Option<u64>>,
+    /// The freeze firewall's covert-attempt counter.
+    covert: Mutex<u64>,
 }
 
 impl AccessControl for Fake {
@@ -42,8 +44,8 @@ impl AccessControl for Fake {
         *self.sshd_stale.lock().unwrap() = self.sshd_never_reads;   // written and reloaded
         Ok(Written { include_added: true, digest: "d".into(), ..Default::default() })
     }
-    fn ssh_intact(&self, _control: &Control) -> Option<bool> { Some(true) }
-    fn ssh_in_effect(&self) -> Option<bool> { Some(!*self.sshd_stale.lock().unwrap()) }
+    fn ssh_intact(&self, _control: &Control, _written: &Written) -> Option<bool> { Some(true) }
+    fn ssh_in_effect(&self, _control: &Control) -> Option<bool> { Some(!*self.sshd_stale.lock().unwrap()) }
     fn ssh_sessions(&self) -> Option<Vec<SessionSeen>> { Some(self.sessions.lock().unwrap().clone()) }
     fn ssh_end(&self, session: &SessionSeen) -> Result<(), String> { self.ended.lock().unwrap().push(session.pid); Ok(()) }
     fn ssh_mark(&self, _files: &[String]) -> Option<u64> { *self.mark.lock().unwrap() }
@@ -55,6 +57,7 @@ impl AccessControl for Fake {
         Ok(())
     }
     fn freeze_intact(&self, _record: &FreezeRecord) -> Option<bool> { Some(*self.firewall_loaded.lock().unwrap()) }
+    fn freeze_covert(&self) -> Option<u64> { Some(*self.covert.lock().unwrap()) }
 }
 
 fn approved(level: &str) -> AccessPlan {
@@ -350,4 +353,23 @@ fn an_automatic_freeze_names_the_session_it_ended() {
     cycle(&fake, &mut access, &mut state, 1000);
     let reason = &state.freeze.as_ref().expect("frozen").reason;
     assert_eq!(reason, "automatic: unapproved session: ops from 198.51.100.7 by publickey, key SHA256:intruder");
+}
+
+/// Review round 3 (E8): a connection opened from the SSH port while frozen is reported once per
+/// new attempt as `freeze_tampered`.
+#[test]
+fn a_connection_refused_from_the_ssh_port_while_frozen_is_reported() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+    access.take_plan(approved("strict"), full_request());
+    cycle(&fake, &mut access, &mut state, 1000);
+    access.events.clear();
+    cycle(&fake, &mut access, &mut state, 1001);
+    assert!(!kinds(&access).contains(&"freeze_tampered".to_string()), "nothing counted, nothing said");
+    *fake.covert.lock().unwrap() = 2;
+    cycle(&fake, &mut access, &mut state, 1002);
+    cycle(&fake, &mut access, &mut state, 1003);
+    let tampered: Vec<_> = access.events.iter().filter(|event| event["kind"] == "freeze_tampered").collect();
+    assert_eq!(tampered.len(), 1, "once for the attempts counted, not every cycle");
+    assert!(tampered[0]["what"].as_str().unwrap().contains("SSH port"));
 }

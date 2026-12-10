@@ -29,12 +29,14 @@ pub trait AccessControl {
     fn ssh_apply(&self, _control: Option<&Control>, _written: &Written) -> Result<Written, String> {
         Err(SSH_NOT_SUPPORTED.into())
     }
-    /// Whether sshd's files still hold *control* (None when it cannot be read).
-    fn ssh_intact(&self, _control: &Control) -> Option<bool> {
+    /// Whether sshd's files still hold *control*, and its other files are as *written* left them
+    /// (None when it cannot be read).
+    fn ssh_intact(&self, _control: &Control, _written: &Written) -> Option<bool> {
         None
     }
-    /// Whether sshd's effective configuration shows the control in force (None: cannot tell).
-    fn ssh_in_effect(&self) -> Option<bool> {
+    /// Whether sshd's effective configuration shows *control* in force for every account it
+    /// names (None: cannot tell).
+    fn ssh_in_effect(&self, _control: &Control) -> Option<bool> {
         None
     }
     /// The ports sshd listens on per its effective configuration (None: cannot tell).
@@ -69,6 +71,11 @@ pub trait AccessControl {
     }
     /// Whether the freeze firewall still holds what *freeze* loaded (None when it cannot be read).
     fn freeze_intact(&self, _freeze: &FreezeRecord) -> Option<bool> {
+        None
+    }
+    /// Connections the freeze refused that only something trying to get round it makes (one opened
+    /// from the SSH port), counted since the firewall was last loaded (None: not counted here).
+    fn freeze_covert(&self) -> Option<u64> {
         None
     }
 }

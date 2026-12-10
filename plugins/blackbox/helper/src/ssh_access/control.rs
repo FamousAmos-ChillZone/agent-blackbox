@@ -9,7 +9,8 @@
 //! already restricts that) and the organisation's keys named for that account. Certificate
 //! authorities go to `ca.pub`; when an authority names accounts, `principals/<account>` lists the
 //! account's own name (so a certificate logs in only as the accounts its authority allows).
-//! Passwords and keyboard-interactive logins are off.
+//! Passwords, keyboard-interactive, key and principal commands, GSSAPI and host-based logins are
+//! off: each is a way in that never reads Blackbox's files (review round 3, E2).
 //!
 //! **Inspections** (an organisation's investigators): an authority from the organisation whose
 //! users include `blackbox-inspect` turns them on ([`inspections_enabled`]). The drop-in then ends
@@ -162,7 +163,8 @@ impl Control {
     pub fn dropin_for(&self, base: &str, inspect_program: &str) -> String {
         let mut text = format!("# Written by Blackbox (SSH access): sshd lets in only the keys and certificate authorities\n\
                                 # approved in Blackbox. Removed when SSH access goes back to flag. Do not edit.\n\
-                                AuthorizedKeysFile {base}/authorized/%u\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n");
+                                AuthorizedKeysFile {base}/authorized/%u\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n\
+                                AuthorizedKeysCommand none\nAuthorizedPrincipalsCommand none\nGSSAPIAuthentication no\nHostbasedAuthentication no\n");
         if !self.authorities.is_empty() {
             text.push_str(&format!("TrustedUserCAKeys {base}/ca.pub\n"));
         }

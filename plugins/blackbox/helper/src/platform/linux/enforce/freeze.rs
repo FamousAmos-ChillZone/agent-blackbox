@@ -8,21 +8,42 @@
 //!   unfreezes it, the link to the organisation; unapproved SSH sessions are ended by the helper;
 //! * the addresses the freeze keeps reachable (the organisation's server), both ways;
 //! * inbound SSH (TCP 22): sshd itself then lets in only approved keys — and its answers
-//!   (`tcp sport 22` out). WHY both: the kernel tracks connections in a network namespace only
+//!   (`tcp sport 22` out, but never a SYN: a server never opens a connection from port 22, so a
+//!   program that does is refused and counted — review round 3 E8, a two-way channel for anything
+//!   able to bind port 22). WHY both: the kernel tracks connections in a network namespace only
 //!   once some rule asks for it, so an SSH session opened before the freeze loaded is not
 //!   "established" to it; its first packet out read as new and was refused with a reset, which
 //!   ended the person's own session (live round 1). Only root can send from port 22;
-//! * what keeps the machine ON the network: IPv6 neighbour discovery and DHCP (v4 and v6).
+//! * what keeps the machine ON the network: IPv6 neighbour discovery and DHCP — out only to the
+//!   broadcast address (v4) and the DHCP servers' multicast group (v6), never to any address
+//!   (E8: "DHCP" to an outside server was a channel). WHY that is enough: a unicast renewal is
+//!   refused, and the client then renews by broadcast (rebinding) before its lease ends.
+//!
+//! **Forwarded traffic is cut entirely** (the `forward` chain: policy drop, nothing accepted, not
+//! even connections already set up). WHY: a container's bridge, a VM's NAT, or a network namespace
+//! root makes routes its traffic THROUGH this machine and never passes input or output; without
+//! this chain all of it kept the network while the machine read frozen (review round 3, E1). It
+//! also covers ports published into containers (DNAT'd before routing, then forwarded).
 //!
 //! A packet this machine sends that is not allowed is REFUSED, not dropped (LES-154/LES-156): TCP
 //! with a reset, the rest with an ICMP "administratively prohibited" — so a program fails at once
 //! instead of hanging. One `nft -f -` transaction replaces the table (never half-loaded).
 //!
-//! **Tamper check** ([`intact`]): both chains listed (two small answers, never the sets) and
-//! checked for their policy and their rule count; anything else reads as not intact and the
-//! helper loads it again and reports `freeze_tampered`.
+//! **Tamper check** ([`intact`]): the WHOLE table is listed (`nft -j list table`: rules with their
+//! expressions, the reachable sets with their elements, the counter) and compared, with what
+//! changes by itself taken out ([`canonical`]: handles, counter values), against the listing taken
+//! right after Blackbox loaded it. A rule replaced in place or an address added to a reachable set
+//! leaves the rule count and the policy as they were; the old check (count and policy only) never
+//! saw either (review round 3, E7). The table is small (≤ 32 set elements, ~25 rules), so the
+//! LES-183 cost of listing big sets does not arise. Anything else reads as not intact and the
+//! helper loads it again and reports `freeze_tampered`. A helper restarted holds no listing yet:
+//! it loads the table again once, without an event.
+//!
+//! **Covert attempts** ([`covert_attempts`]): the named counter `covert` counts connections refused
+//! from port 22; the helper raises `freeze_tampered` when it grows.
 
 use std::collections::BTreeSet;
+use std::sync::Mutex;
 
 use serde_json::Value;
 
@@ -34,6 +55,10 @@ const FAMILY: &str = "inet";
 const NAME: &str = "blackbox_freeze";
 const PRIORITY: &str = "filter - 20";
 /// Keeps the machine on its network while frozen: IPv6 neighbour discovery.
+/// The named counter of refused connections opened from port 22 (see the module doc).
+pub const COVERT: &str = "covert";
+/// The canonical listing taken right after Blackbox loaded the table (None: not loaded by this process).
+static LOADED: Mutex<Option<String>> = Mutex::new(None);
 const NEIGHBOUR: &str = "icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert } accept";
 
 fn elements(list: &[String]) -> (Vec<String>, Vec<String>) {
@@ -55,8 +80,10 @@ pub fn rules() -> (Vec<String>, Vec<String>) {
     ];
     let output = vec![
         "oif \"lo\" accept".to_string(), "ct state established,related accept".into(), "ip daddr @keep4 accept".into(),
-        "ip6 daddr @keep6 accept".into(), NEIGHBOUR.into(), "udp sport 68 udp dport 67 accept".into(),
-        "udp sport 546 udp dport 547 accept".into(), "tcp sport 22 accept".into(),
+        "ip6 daddr @keep6 accept".into(), NEIGHBOUR.into(), "ip daddr 255.255.255.255 udp sport 68 udp dport 67 accept".into(),
+        "ip6 daddr ff02::1:2 udp sport 546 udp dport 547 accept".into(),
+        format!("tcp sport 22 tcp flags & (syn | ack) == syn counter name {COVERT} {}", nft::REFUSE_TCP_WITH),
+        "tcp sport 22 accept".into(),
         format!("{} counter {}", nft::REFUSE_TCP, nft::REFUSE_TCP_WITH),
         format!("counter {}", nft::REFUSE_OTHER),
     ];
@@ -68,12 +95,18 @@ fn chain(name: &str, hook: &str, rules: &[String]) -> String {
     format!("\tchain {name} {{\n\t\ttype filter hook {hook} priority {PRIORITY}; policy drop;\n{body}\t}}\n")
 }
 
+/// The rules of the `forward` chain: nothing routed through this machine passes (see the module doc).
+pub fn forward_rules() -> Vec<String> {
+    vec!["counter drop".to_string()]
+}
+
 /// The `nft -f` script that loads the freeze for *freeze* (replacing any loaded one).
 pub fn ruleset(freeze: &FreezeRecord) -> String {
     let (keep4, keep6) = elements(&freeze.keep_reachable);
     let (input, output) = rules();
-    format!("table {TABLE}\ndelete table {TABLE}\ntable {TABLE} {{\n{}{}{}{}}}\n", set_line("keep4", "ipv4_addr", &keep4),
-            set_line("keep6", "ipv6_addr", &keep6), chain("input", "input", &input), chain("output", "output", &output))
+    format!("table {TABLE}\ndelete table {TABLE}\ntable {TABLE} {{\n\tcounter {COVERT} {{ }}\n{}{}{}{}{}}}\n", set_line("keep4", "ipv4_addr", &keep4),
+            set_line("keep6", "ipv6_addr", &keep6), chain("input", "input", &input), chain("output", "output", &output),
+            chain("forward", "forward", &forward_rules()))
 }
 
 /// The script that removes it.
@@ -81,120 +114,92 @@ pub fn delete_script() -> String {
     format!("table {TABLE}\ndelete table {TABLE}\n")
 }
 
-/// Whether a `nft -j list chain` answer is the chain as loaded: its policy drop and *rules* rules.
-pub fn chain_intact(json: Option<&str>, rules: usize) -> bool {
-    let Some(json) = json else { return false };
-    let parsed: Value = serde_json::from_str(json).unwrap_or(Value::Null);
-    let policy_drop = parsed["nftables"].as_array().into_iter().flatten()
-        .any(|item| item["chain"]["policy"].as_str() == Some("drop"));
-    policy_drop && nft::rules_of(json).len() == rules
-}
-
 /// Whether nftables is here to freeze with.
 pub fn supported() -> bool {
     nft::first(nft::NFT_COMMANDS).is_some()
 }
 
+/// *value* with what changes by itself taken out: rule and object handles, counter values and
+/// nft's own `metainfo` entry.
+fn steady(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            map.remove("handle");
+            for counted in ["packets", "bytes"] {
+                if map.contains_key(counted) {
+                    map.insert(counted.into(), Value::from(0));
+                }
+            }
+            map.values_mut().for_each(steady);
+        }
+        Value::Array(items) => {
+            items.retain(|item| item.get("metainfo").is_none());
+            items.iter_mut().for_each(steady);
+        }
+        _ => {}
+    }
+}
+
+/// A `nft -j list table` answer in the form two listings of the same table compare equal in
+/// (see the module doc); None when it is not JSON.
+pub fn canonical(json: &str) -> Option<String> {
+    let mut parsed: Value = serde_json::from_str(json).ok()?;
+    steady(&mut parsed);
+    serde_json::to_string(&parsed).ok()
+}
+
+/// Whether a `nft -j list table` answer has the three chains as [`ruleset`] makes them: each with
+/// its policy drop and its number of rules (a quick check of what was just loaded).
+pub fn shape_intact(json: &str) -> bool {
+    let parsed: Value = serde_json::from_str(json).unwrap_or(Value::Null);
+    let items: Vec<&Value> = parsed["nftables"].as_array().into_iter().flatten().collect();
+    let (input, output) = rules();
+    [("input", input.len()), ("output", output.len()), ("forward", forward_rules().len())].iter().all(|(chain, count)| {
+        items.iter().any(|item| item["chain"]["name"].as_str() == Some(chain) && item["chain"]["policy"].as_str() == Some("drop"))
+            && items.iter().filter(|item| item["rule"]["chain"].as_str() == Some(chain)).count() == *count
+    })
+}
+
+/// The count of the [`COVERT`] counter in a `nft -j list table` answer.
+pub fn covert_in(json: &str) -> Option<u64> {
+    let parsed: Value = serde_json::from_str(json).ok()?;
+    parsed["nftables"].as_array()?.iter().find(|item| item["counter"]["name"].as_str() == Some(COVERT))?["counter"]["packets"].as_u64()
+}
+
+fn listing() -> Option<String> {
+    nft::nft(&["-j", "list", "table", FAMILY, NAME], None).ok()
+}
+
 /// Loads (Some) or removes (None) the freeze firewall.
 pub fn apply(freeze: Option<&FreezeRecord>) -> Result<(), String> {
+    let mut loaded = LOADED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    *loaded = None;
     match freeze {
         Some(freeze) => {
             nft::load(&ruleset(freeze))?;
-            (intact() == Some(true)).then_some(()).ok_or_else(|| "the freeze firewall was loaded but is not in place".to_string())
+            let now = listing().filter(|json| shape_intact(json)).ok_or("the freeze firewall was loaded but is not in place")?;
+            *loaded = canonical(&now);
+            Ok(())
         }
         None if nft::first(nft::NFT_COMMANDS).is_none() => Ok(()),
         None => nft::load(&delete_script()),
     }
 }
 
-/// Whether the table is loaded as [`ruleset`] made it (None when nftables cannot be asked).
+/// Whether the table is exactly as this process loaded it (None when nftables cannot be asked;
+/// Some(false) when this process has not loaded it).
 pub fn intact() -> Option<bool> {
     nft::first(nft::NFT_COMMANDS)?;
-    let (input, output) = rules();
-    let list = |chain: &str| nft::nft(&["-j", "list", "chain", FAMILY, NAME, chain], None).ok();
-    Some(chain_intact(list("input").as_deref(), input.len()) && chain_intact(list("output").as_deref(), output.len()))
+    let loaded = LOADED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    Some(loaded.is_some() && listing().and_then(|json| canonical(&json)) == loaded)
+}
+
+/// Connections refused from port 22 since the table was loaded (None when it can not be read).
+pub fn covert_attempts() -> Option<u64> {
+    nft::first(nft::NFT_COMMANDS)?;
+    covert_in(&listing()?)
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::process::Command;
-
-    #[test]
-    fn the_freeze_keeps_ssh_in_the_reachable_list_and_the_network_and_refuses_the_rest() {
-        let freeze = FreezeRecord { keep_reachable: vec!["203.0.113.5".into(), "2001:db8::/32".into()], ..Default::default() };
-        let script = ruleset(&freeze);
-        assert!(script.starts_with("table inet blackbox_freeze\ndelete table inet blackbox_freeze\n"), "one replacing transaction");
-        assert!(script.contains("set keep4 { type ipv4_addr; flags interval; auto-merge; elements = { 203.0.113.5 } }"));
-        assert!(script.contains("elements = { 2001:db8::/32 }"));
-        assert_eq!(script.matches("policy drop;").count(), 2, "both directions closed by default");
-        for rule in ["tcp dport 22 accept", "ct state established,related accept", "iif \"lo\" accept", "ip daddr @keep4 accept",
-                     "meta l4proto tcp counter reject with tcp reset", "counter reject with icmpx admin-prohibited"] {
-            assert!(script.contains(rule), "{rule}");
-        }
-        let out = script.split("chain output").nth(1).unwrap();
-        assert!(!out.contains("dport 22 accept"), "only inbound SSH stays open, nothing outbound to port 22");
-        assert!(out.contains("tcp sport 22 accept"), "sshd's answers go out, tracked or not");
-    }
-
-    #[test]
-    fn a_flushed_or_loosened_chain_is_not_intact() {
-        let (input, _) = rules();
-        let loaded = r#"{"nftables":[{"chain":{"name":"input","policy":"drop"}},{"rule":{}},{"rule":{}}]}"#;
-        assert!(chain_intact(Some(loaded), 2));
-        assert!(!chain_intact(Some(loaded), input.len()), "a rule gone");
-        assert!(!chain_intact(Some(&loaded.replace("drop", "accept")), 2), "policy changed to accept");
-        assert!(!chain_intact(None, 2), "table deleted");
-    }
-
-    /// The real nft accepts the freeze, lists both chains as [`intact`] reads them, and the delete
-    /// script removes it (CI's helper job runs this in a private network namespace).
-    #[test]
-    fn the_freeze_loads_reads_intact_and_is_removed_in_a_private_network_namespace() {
-        let nft = nft::first(nft::NFT_COMMANDS).unwrap_or("nft");
-        let freeze = FreezeRecord { keep_reachable: vec!["203.0.113.5".into(), "2001:db8::1".into()], ..Default::default() };
-        let script = format!("{nft} -f - && {nft} -j list chain inet blackbox_freeze input && echo SPLIT && {nft} -j list chain inet blackbox_freeze output");
-        let Some(loaded) = nft::tests::in_private_netns(&script, &ruleset(&freeze)) else { return };
-        assert!(loaded.status.success(), "nft refused the freeze: {}", String::from_utf8_lossy(&loaded.stderr));
-        let out = String::from_utf8_lossy(&loaded.stdout);
-        let (input, output) = out.split_once("SPLIT").unwrap();
-        let (want_in, want_out) = rules();
-        assert!(chain_intact(Some(input.trim()), want_in.len()) && chain_intact(Some(output.trim()), want_out.len()), "{out}");
-        let twice = format!("{}{}", ruleset(&freeze), delete_script());
-        let removed = nft::tests::in_private_netns(&format!("{nft} -f - && ! {nft} list table {TABLE} 2>/dev/null"), &twice).unwrap();
-        assert!(removed.status.success(), "{}", String::from_utf8_lossy(&removed.stderr));
-    }
-
-    /// Live round 1: a freeze ended the person's own SSH session. The kernel had not been
-    /// tracking connections (no rule asked for it before the freeze), so the session's first
-    /// packet out after the freeze loaded read as new and was refused with a reset. Proven with a
-    /// real connection to port 22 from a second namespace, opened BEFORE the freeze loads; the
-    /// server's write after the freeze must still arrive.
-    #[test]
-    fn an_ssh_connection_opened_before_the_freeze_still_gets_its_answers_in_a_private_network_namespace() {
-        if Command::new("python3").arg("-c").arg("1").output().map(|o| !o.status.success()).unwrap_or(true) {
-            assert!(std::env::var("BLACKBOX_REQUIRE_NETNS").as_deref() != Ok("1"), "python3 is needed for the two ends");
-            return;
-        }
-        let nft = nft::first(nft::NFT_COMMANDS).unwrap_or("nft");
-        let dir = std::env::temp_dir().join(format!("bb-freeze-ssh-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let (server, client, loaded) = (dir.join("server.py"), dir.join("client.py"), dir.join("loaded"));
-        std::fs::write(&server, format!("import socket,os,time\ns=socket.socket(); s.bind(('10.9.0.1', 22)); s.listen()\nc,_=s.accept(); c.recv(10)\n\
-            while not os.path.exists('{}'): time.sleep(0.05)\nc.sendall(b'AFTER'); time.sleep(2)\n", loaded.display())).unwrap();
-        std::fs::write(&client, "import socket,sys\ns=socket.create_connection(('10.9.0.1', 22), 5); s.sendall(b'hi'); s.settimeout(6)\n\
-            try:\n print('GOT=' + s.recv(10).decode(), file=sys.stderr)\nexcept OSError as e:\n print('LOST=' + type(e).__name__, file=sys.stderr)\n").unwrap();
-        let script = format!("ip link set lo up; unshare -n sleep 30 & P=$!; sleep 0.3; \
-            ip link add v0 type veth peer name v1 netns $P && ip addr add 10.9.0.1/24 dev v0 && ip link set v0 up && \
-            nsenter -t $P -n sh -c 'ip link set lo up; ip addr add 10.9.0.2/24 dev v1; ip link set v1 up' && \
-            (python3 {server} & sleep 0.5; nsenter -t $P -n python3 {client} & sleep 1; \
-             {nft} -f - && touch {loaded}; wait $!); kill $P 2>/dev/null",
-            server = server.display(), client = client.display(), loaded = loaded.display());
-        let freeze = FreezeRecord::default();   // 10.9.0.2 is kept by nothing: only the SSH rules let it through
-        let done = nft::tests::in_private_netns(&script, &ruleset(&freeze));
-        let _ = std::fs::remove_dir_all(&dir);
-        let Some(done) = done else { return };
-        let err = String::from_utf8_lossy(&done.stderr);
-        assert!(err.contains("GOT=AFTER"), "the session's answer after the freeze arrived: {err}");
-    }
-}
+#[path = "freeze_tests.rs"]
+mod tests;

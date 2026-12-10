@@ -69,6 +69,9 @@ pub struct Access {
     /// The cheap SSH mark at the last look ([`AccessControl::ssh_mark`]): a different one makes the
     /// cycle look at once (a login, a planted key, sshd's files touched), not at [`ACCESS_EVERY`].
     pub mark: Option<u64>,
+    /// The freeze's covert-attempt count already reported (the firewall's counter restarts at 0
+    /// with each load).
+    pub covert_seen: u64,
 }
 
 /// One event, with only the fields given that hold text.
@@ -156,6 +159,7 @@ fn start_freeze(enforcer: &impl AccessControl, access: &mut Access, state: &mut 
     remember(&mut state.freeze_seen, &record.freeze_id, MAX_SEEN);
     access.note(event("freeze_started", now, &freeze_fields(&record)));
     let applied = enforcer.freeze_apply(Some(&record));
+    access.covert_seen = 0;
     access.freeze_in_effect = applied.is_ok();
     access.freeze_error = applied.err();
     state.freeze = Some(record);
@@ -227,11 +231,11 @@ fn control(enforcer: &impl AccessControl, access: &mut Access, state: &mut State
         Ok(control) => control,
         Err(why) => { access.control_error = Some(why); return false; }   // the lockout guard: sshd stays as it is
     };
-    let changed = state.sshd_written.is_some() && access.control.as_ref() == Some(&control) && enforcer.ssh_intact(&control) == Some(false);
+    let changed = state.sshd_written.is_some() && access.control.as_ref() == Some(&control) && enforcer.ssh_intact(&control, state.sshd_written.as_ref().unwrap_or(&Default::default())) == Some(false);
     // Written but the running sshd never read it (a reload that did not reach it): written and
     // reloaded again — the files alone are not protection (LES-166).
     let unread = state.sshd_written.is_some() && access.control.as_ref() == Some(&control) && !changed
-        && !access.unread_retried && enforcer.ssh_in_effect() == Some(false);
+        && !access.unread_retried && enforcer.ssh_in_effect(&control) == Some(false);
     let new_control = access.control.as_ref() != Some(&control) || state.sshd_written.is_none();
     if changed || unread || new_control {
         access.unread_retried = unread;
@@ -243,7 +247,7 @@ fn control(enforcer: &impl AccessControl, access: &mut Access, state: &mut State
     if access.control_error.is_none() && control.is_empty() {
         access.control_error = Some(CLOSED_EMPTY.into());
     }
-    access.in_effect = enforcer.ssh_in_effect() == Some(true);
+    access.in_effect = enforcer.ssh_in_effect(&control) == Some(true);
     if access.in_effect {
         access.unread_retried = false;
     } else if access.unread_retried && access.control_error.is_none() {
@@ -323,12 +327,20 @@ fn keep_freeze(enforcer: &impl AccessControl, access: &mut Access, state: &State
     if intact == Some(true) {
         access.freeze_in_effect = true;
         access.freeze_error = None;
+        // Review round 3 (E8): a connection opened from the SSH port while frozen is something
+        // getting round the freeze (a server never opens one), refused and reported.
+        if let Some(count) = enforcer.freeze_covert().filter(|count| *count > access.covert_seen) {
+            access.note(event("freeze_tampered", now, &[("freeze_id", &record.freeze_id),
+                ("what", "a connection opened from the SSH port was refused while frozen (a way round the freeze)")]));
+            access.covert_seen = count;
+        }
         return;
     }
     if access.freeze_in_effect && intact == Some(false) {
         access.note(event("freeze_tampered", now, &[("freeze_id", &record.freeze_id), ("what", "the freeze firewall was changed or removed; put back")]));
     }
     let applied = enforcer.freeze_apply(Some(record));
+    access.covert_seen = 0;
     access.freeze_in_effect = applied.is_ok() && enforcer.freeze_intact(record) == Some(true);
     access.freeze_error = applied.err().or_else(|| (!access.freeze_in_effect).then(|| "the freeze could not be confirmed in effect".into()));
 }

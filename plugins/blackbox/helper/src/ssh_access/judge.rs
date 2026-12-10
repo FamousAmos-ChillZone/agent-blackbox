@@ -1,8 +1,11 @@
 //! Who is approved, and what trips an automatic freeze — pure decisions over what was seen.
 //!
-//! A session is judged by its certificate's authority when it has one, else by its key; a
-//! password or keyboard-interactive login is never approved; a session sshd logged no key for is
-//! "could not tell" (None): never ended, never a freeze trigger. Failed logins are not judged here
+//! A session is judged by its certificate's authority when it has one, else by its key; a login by
+//! any method other than a key (password, keyboard-interactive, GSSAPI, host-based…) is never
+//! approved — sshd logged how it came in, and it was not through Blackbox's files (review round 3,
+//! E2: a Kerberos login was "could not tell" and so never ended at strict nor a freeze trigger). A
+//! session sshd logged no method for is "could not tell" (None): ended only while frozen, never a
+//! freeze trigger (no logs must not cut off everyone). Failed logins are not judged here
 //! at all — they never freeze (scanners would freeze every machine); the plugin counts and blocks.
 //!
 //! Automatic-freeze triggers (maximum level only, [`trigger`]): an unapproved live session, a NEW
@@ -22,6 +25,8 @@ pub const PASSWORD_LOGIN: &str = "password_login";
 pub const UNAPPROVED_KEY: &str = "unapproved_key";
 pub const CONFIG_CHANGED: &str = "sshd_config_changed";
 pub const UNKNOWN_PORT: &str = "sshd_unknown_port";
+/// The one method a session is judged by its key for; any other method named is unapproved.
+pub const PUBLICKEY: &str = "publickey";
 /// The port sshd is expected on (the plan names no other yet).
 pub const SSH_PORT: u16 = 22;
 
@@ -87,7 +92,7 @@ fn approves(plan: &AccessPlan, now: u64, fingerprint: &str, authority: bool, use
 
 /// Some(true/false) when the session can be judged, None when sshd logged no key for it.
 pub fn session_approved(plan: &AccessPlan, session: &SessionSeen, now: u64) -> Option<bool> {
-    if matches!(session.method.as_str(), "password" | "keyboard-interactive") {
+    if !session.method.is_empty() && session.method != PUBLICKEY {
         return Some(false);
     }
     if !session.ca_fingerprint.is_empty() {
@@ -165,6 +170,16 @@ mod tests {
         assert_eq!(session_approved(&plan, &session("publickey", "SHA256:x", CA, "anyone", "192.0.2.1"), 1), Some(true));
         assert_eq!(session_approved(&plan, &session("password", "", "", "ops", "10.1.2.3"), 1), Some(false));
         assert_eq!(session_approved(&plan, &session("", "", "", "ops", "10.1.2.3"), 1), None, "could not tell");
+    }
+
+    /// Review round 3 (E2): a Kerberos or host-based login never read Blackbox's files; it is
+    /// unapproved (ended at strict, a trigger at maximum), not "could not tell".
+    #[test]
+    fn a_login_by_gssapi_or_host_based_is_unapproved_not_could_not_tell() {
+        for method in ["gssapi-with-mic", "gssapi-keyex", "hostbased", "none"] {
+            assert_eq!(session_approved(&plan(), &session(method, "", "", "ops", "10.1.2.3"), 1), Some(false), "{method}");
+        }
+        assert_eq!(trigger(&Seen { maximum: true, unapproved_methods: vec!["gssapi-with-mic".into()], ..Default::default() }), Some(UNAPPROVED_SESSION));
     }
 
     #[test]
