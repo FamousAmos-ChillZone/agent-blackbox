@@ -7,7 +7,11 @@
 //! * connections already set up (`ct state established,related`) — the SSH session of whoever
 //!   unfreezes it, the link to the organisation; unapproved SSH sessions are ended by the helper;
 //! * the addresses the freeze keeps reachable (the organisation's server), both ways;
-//! * inbound SSH (TCP 22): sshd itself then lets in only approved keys;
+//! * inbound SSH (TCP 22): sshd itself then lets in only approved keys — and its answers
+//!   (`tcp sport 22` out). WHY both: the kernel tracks connections in a network namespace only
+//!   once some rule asks for it, so an SSH session opened before the freeze loaded is not
+//!   "established" to it; its first packet out read as new and was refused with a reset, which
+//!   ended the person's own session (live round 1). Only root can send from port 22;
 //! * what keeps the machine ON the network: IPv6 neighbour discovery and DHCP (v4 and v6).
 //!
 //! A packet this machine sends that is not allowed is REFUSED, not dropped (LES-154/LES-156): TCP
@@ -52,7 +56,8 @@ pub fn rules() -> (Vec<String>, Vec<String>) {
     let output = vec![
         "oif \"lo\" accept".to_string(), "ct state established,related accept".into(), "ip daddr @keep4 accept".into(),
         "ip6 daddr @keep6 accept".into(), NEIGHBOUR.into(), "udp sport 68 udp dport 67 accept".into(),
-        "udp sport 546 udp dport 547 accept".into(), format!("{} counter {}", nft::REFUSE_TCP, nft::REFUSE_TCP_WITH),
+        "udp sport 546 udp dport 547 accept".into(), "tcp sport 22 accept".into(),
+        format!("{} counter {}", nft::REFUSE_TCP, nft::REFUSE_TCP_WITH),
         format!("counter {}", nft::REFUSE_OTHER),
     ];
     (input, output)
@@ -113,6 +118,7 @@ pub fn intact() -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
 
     #[test]
     fn the_freeze_keeps_ssh_in_the_reachable_list_and_the_network_and_refuses_the_rest() {
@@ -128,6 +134,7 @@ mod tests {
         }
         let out = script.split("chain output").nth(1).unwrap();
         assert!(!out.contains("dport 22 accept"), "only inbound SSH stays open, nothing outbound to port 22");
+        assert!(out.contains("tcp sport 22 accept"), "sshd's answers go out, tracked or not");
     }
 
     #[test]
@@ -156,5 +163,38 @@ mod tests {
         let twice = format!("{}{}", ruleset(&freeze), delete_script());
         let removed = nft::tests::in_private_netns(&format!("{nft} -f - && ! {nft} list table {TABLE} 2>/dev/null"), &twice).unwrap();
         assert!(removed.status.success(), "{}", String::from_utf8_lossy(&removed.stderr));
+    }
+
+    /// Live round 1: a freeze ended the person's own SSH session. The kernel had not been
+    /// tracking connections (no rule asked for it before the freeze), so the session's first
+    /// packet out after the freeze loaded read as new and was refused with a reset. Proven with a
+    /// real connection to port 22 from a second namespace, opened BEFORE the freeze loads; the
+    /// server's write after the freeze must still arrive.
+    #[test]
+    fn an_ssh_connection_opened_before_the_freeze_still_gets_its_answers_in_a_private_network_namespace() {
+        if Command::new("python3").arg("-c").arg("1").output().map(|o| !o.status.success()).unwrap_or(true) {
+            assert!(std::env::var("BLACKBOX_REQUIRE_NETNS").as_deref() != Ok("1"), "python3 is needed for the two ends");
+            return;
+        }
+        let nft = nft::first(nft::NFT_COMMANDS).unwrap_or("nft");
+        let dir = std::env::temp_dir().join(format!("bb-freeze-ssh-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (server, client, loaded) = (dir.join("server.py"), dir.join("client.py"), dir.join("loaded"));
+        std::fs::write(&server, format!("import socket,os,time\ns=socket.socket(); s.bind(('10.9.0.1', 22)); s.listen()\nc,_=s.accept(); c.recv(10)\n\
+            while not os.path.exists('{}'): time.sleep(0.05)\nc.sendall(b'AFTER'); time.sleep(2)\n", loaded.display())).unwrap();
+        std::fs::write(&client, "import socket,sys\ns=socket.create_connection(('10.9.0.1', 22), 5); s.sendall(b'hi'); s.settimeout(6)\n\
+            try:\n print('GOT=' + s.recv(10).decode(), file=sys.stderr)\nexcept OSError as e:\n print('LOST=' + type(e).__name__, file=sys.stderr)\n").unwrap();
+        let script = format!("ip link set lo up; unshare -n sleep 30 & P=$!; sleep 0.3; \
+            ip link add v0 type veth peer name v1 netns $P && ip addr add 10.9.0.1/24 dev v0 && ip link set v0 up && \
+            nsenter -t $P -n sh -c 'ip link set lo up; ip addr add 10.9.0.2/24 dev v1; ip link set v1 up' && \
+            (python3 {server} & sleep 0.5; nsenter -t $P -n python3 {client} & sleep 1; \
+             {nft} -f - && touch {loaded}; wait $!); kill $P 2>/dev/null",
+            server = server.display(), client = client.display(), loaded = loaded.display());
+        let freeze = FreezeRecord::default();   // 10.9.0.2 is kept by nothing: only the SSH rules let it through
+        let done = nft::tests::in_private_netns(&script, &ruleset(&freeze));
+        let _ = std::fs::remove_dir_all(&dir);
+        let Some(done) = done else { return };
+        let err = String::from_utf8_lossy(&done.stderr);
+        assert!(err.contains("GOT=AFTER"), "the session's answer after the freeze arrived: {err}");
     }
 }
