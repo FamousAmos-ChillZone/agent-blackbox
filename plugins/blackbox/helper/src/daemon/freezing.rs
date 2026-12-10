@@ -53,23 +53,50 @@ pub(super) fn end_freeze(enforcer: &impl AccessControl, access: &mut Access, sta
     }
 }
 
+/// A held trusted freeze raised to the organisation's full one (review round 3, K1: before, the
+/// organisation's full freeze was dropped silently while the person's trusted one was held, and a
+/// trusted freeze lifts for anything the person asks).
+fn upgrade(enforcer: &impl AccessControl, access: &mut Access, state: &mut State, record: &FreezeRecord, now: u64) {
+    let Some(held) = state.freeze.as_mut() else { return };
+    if !held.upgrade(record) {
+        return;
+    }
+    let held = held.clone();
+    access.note(event("freeze_upgraded", now, &[("freeze_id", &held.freeze_id), ("level", &held.level), ("by", &held.by)]));
+    let applied = enforcer.freeze_apply(Some(&held));   // the organisation's reachable list may differ
+    access.covert_seen = 0;
+    access.freeze_in_effect = applied.is_ok();
+    access.freeze_error = applied.err();
+}
+
 /// The freeze requests of the plan: a freeze asked, a release asked, the timer.
 pub(super) fn freeze_requests(enforcer: &impl AccessControl, access: &mut Access, state: &mut State, now: u64) {
     if let Some(request) = access.freeze_plan.request.clone() {
-        if state.freeze.is_none() && !state.freeze_seen.contains(&request.freeze_id) {
-            match FreezeRecord::from_request(&request, now) {
-                Some(record) => start_freeze(enforcer, access, state, record, now),
-                None => {
-                    remember(&mut state.freeze_seen, &request.freeze_id, MAX_SEEN);
-                    access.freeze_error = Some("a freeze request was not in the expected form and was refused".into());
-                }
+        // An organisation's order is acted on once, keyed on its command (signed), never on the
+        // freeze id the person's side chose (which it could spend in advance to suppress it).
+        let order = format!("order:{}", request.command_id);
+        let ordered = access.anchor.is_some() && request.by == "organisation";
+        let seen = if ordered { state.freeze_seen.contains(&order) } else { state.freeze_seen.contains(&request.freeze_id) };
+        if !seen && (state.freeze.is_none() || ordered) {
+            let made = FreezeRecord::from_request(&request, now, access.anchor.as_ref(), &access.keep);
+            // A refused order is not spent: the real one may still come with the same command.
+            match (ordered, made.is_some()) {
+                (true, true) => remember(&mut state.freeze_seen, &order, MAX_SEEN),
+                (true, false) => {}
+                (false, _) => remember(&mut state.freeze_seen, &request.freeze_id, MAX_SEEN),
+            }
+            match (made, state.freeze.is_some()) {
+                (Some(record), false) => start_freeze(enforcer, access, state, record, now),
+                (Some(record), true) => upgrade(enforcer, access, state, &record, now),
+                (None, _) => access.freeze_error = Some(if ordered { "an organisation freeze without the organisation's valid order was refused" }
+                                                        else { "a freeze request was not in the expected form and was refused" }.into()),
             }
         }
     }
     if let Some(request) = access.freeze_plan.unfreeze.clone().filter(|request| !access.handled.contains(&request.request_id)) {
         access.answer(&request.request_id);
         if let Some(record) = state.freeze.clone() {
-            match record.release(&request) {
+            match record.release(&request, now, access.anchor.as_ref().map(|anchor| anchor.machine_id.as_str())) {
                 Ok(by) => end_freeze(enforcer, access, state, &by, now),
                 Err(why) => access.note(event("freeze_release_refused", now, &[("freeze_id", &record.freeze_id), ("by", &request.by), ("reason", &why)])),
             }

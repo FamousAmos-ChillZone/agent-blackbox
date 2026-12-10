@@ -19,7 +19,7 @@ import secrets
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
 from ....kernel import constants
 from ....kernel.bounded_files import read_json_object, write_json_object
@@ -27,6 +27,9 @@ from .model import FREEZE_BY, FREEZE_LEVELS, FreezeState
 
 #: How long an unfreeze request is carried before it lapses (the helper reads the plan every few seconds).
 REQUEST_SECONDS = 120
+#: The unfreeze request's fields as the helper reads them (helper ``UnfreezeRequest``), with defaults.
+UNFREEZE_FIELDS = (("request_id", ""), ("freeze_id", ""), ("by", ""), ("signature_hex", ""), ("release_code", ""),
+                   ("command_id", ""), ("expires_at", 0), ("machine_id", ""))
 #: How long a freeze request is carried while no helper confirms it (a helper away keeps it asked).
 FREEZE_REQUEST_SECONDS = 30 * 24 * 3600
 _lock = threading.Lock()
@@ -52,13 +55,17 @@ def _write(state: dict[str, Any]) -> None:
     write_json_object(_path(), state, what="SSH access's freeze requests")
 
 
-def ask_freeze(state: FreezeState, code_hash: str, public_key: str, reachable: tuple[str, ...]) -> None:
-    """Records the freeze request for *state* (replacing any earlier one not yet taken)."""
+def ask_freeze(state: FreezeState, code_hash: str, public_key: str, reachable: tuple[str, ...],
+               order: Optional[Mapping[str, Any]] = None) -> None:
+    """Records the freeze request for *state* (replacing any earlier one not yet taken). *order*:
+    an organisation's signed order (``command_id``, ``order_expires_at``, ``auto_release_seconds``,
+    ``order_signature``), checked by the root helper where an organisation is pinned."""
     with _lock:
         held = _read()
         held["freeze"] = {"freeze_id": state.freeze_id, "level": state.level, "by": state.by, "reason": state.reason,
                           "since": state.since, "auto_release_at": state.auto_release_at, "organisation": state.organisation,
-                          "release_code_hash": code_hash, "release_public_key": public_key, "keep_reachable": list(reachable)}
+                          "release_code_hash": code_hash, "release_public_key": public_key, "keep_reachable": list(reachable),
+                          **dict(order or {})}
         held.pop("unfreeze", None)
         _write(held)
 
@@ -89,12 +96,13 @@ def release_material(freeze_id: str) -> ReleaseMaterial:
     return ReleaseMaterial(str(raw.get("release_code_hash") or ""), str(raw.get("release_public_key") or ""))
 
 
-def ask_unfreeze(freeze_id: str, by: str, signature_hex: str, release_code: str) -> None:
-    """Records a one-shot unfreeze request for the helper."""
+def ask_unfreeze(freeze_id: str, by: str, signature_hex: str, release_code: str, release: Optional[Mapping[str, Any]] = None) -> None:
+    """Records a one-shot unfreeze request for the helper. *release*: what a v2 release is bound to
+    (``command_id``, ``expires_at``, ``machine_id``)."""
     with _lock:
         held = _read()
         held["unfreeze"] = {"request_id": secrets.token_hex(8), "freeze_id": freeze_id, "by": by,
-                            "signature_hex": signature_hex, "release_code": release_code, "at": time.time()}
+                            "signature_hex": signature_hex, "release_code": release_code, "at": time.time(), **dict(release or {})}
         _write(held)
 
 
@@ -139,4 +147,4 @@ def plan_requests(now: Optional[float] = None) -> dict[str, Any]:
     unfreeze = held.get("unfreeze")
     fresh = isinstance(unfreeze, dict) and now - float(unfreeze.get("at") or 0) < REQUEST_SECONDS
     return {"request": _freeze_request(now),
-            "unfreeze": {key: unfreeze[key] for key in ("request_id", "freeze_id", "by", "signature_hex", "release_code")} if fresh else None}
+            "unfreeze": {key: unfreeze.get(key, default) for key, default in UNFREEZE_FIELDS} if fresh else None}

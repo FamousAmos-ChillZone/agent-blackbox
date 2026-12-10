@@ -33,6 +33,8 @@ pub struct Plan {
     pub ssh_access: crate::ssh_access::AccessPlan,
     /// A freeze or a release asked, and what an automatic freeze would use.
     pub freeze: crate::ssh_access::FreezePlan,
+    /// The organisation's signed SSH rules (only used where an organisation is pinned by root).
+    pub organisation: crate::ssh_access::plan::OrganisationPart,
     /// The engine asks for the root-only parts of an incident report (`inspect` collectors).
     pub incident: IncidentPlan,
 }

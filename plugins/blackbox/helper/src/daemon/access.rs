@@ -18,7 +18,8 @@ use serde_json::{json, Map, Value};
 use crate::platform::AccessControl;
 use crate::ssh_access::control::CLOSED_EMPTY;
 use crate::ssh_access::{judge, Closing, Control, FreezeRecord, Inventory};
-use crate::ssh_access::plan::{AccessPlan, FreezePlan, MAXIMUM, STRICT};
+use crate::ssh_access::organisation::{self, Anchor};
+use crate::ssh_access::plan::{AccessPlan, AutoFreeze, FreezePlan, OrganisationPart, MAXIMUM, STRICT};
 use crate::State;
 
 use super::freezing::{freeze_requests, fresh_id, keep_freeze, remember, start_freeze};
@@ -74,6 +75,18 @@ pub struct Access {
     /// The freeze's covert-attempt count already reported (the firewall's counter restarts at 0
     /// with each load).
     pub covert_seen: u64,
+    /// The person's plan and automatic freeze as the plan gave them; `plan` and
+    /// `freeze_plan.auto` are what is enforced ([`Access::settle`]: the organisation's statement
+    /// merged in where an organisation is pinned).
+    pub asked: AccessPlan,
+    pub asked_auto: AutoFreeze,
+    /// The plan's `organisation` part (the statement, passed through).
+    pub organisation: OrganisationPart,
+    /// What root pinned (read from the helper's own folder each cycle; None: not managed).
+    pub anchor: Option<Anchor>,
+    pub organisation_error: Option<String>,
+    /// The statement's addresses that stay reachable in an organisation's freeze.
+    pub keep: Vec<String>,
 }
 
 /// One event, with only the fields given that hold text.
@@ -101,10 +114,42 @@ impl Access {
 
     /// A new plan's parts (the next cycle runs at once).
     pub fn take_plan(&mut self, plan: AccessPlan, freeze_plan: FreezePlan) {
-        self.due = self.plan != plan || self.freeze_plan != freeze_plan || self.due || !self.planned;
+        self.due = self.asked != plan || self.freeze_plan.request != freeze_plan.request || self.freeze_plan.unfreeze != freeze_plan.unfreeze
+            || self.asked_auto != freeze_plan.auto || self.due || !self.planned;
         self.planned = true;
+        self.asked_auto = freeze_plan.auto.clone();
+        self.asked = plan.clone();
         self.plan = plan;
         self.freeze_plan = freeze_plan;
+    }
+
+    /// The plan's organisation part (taken with the plan; the next cycle settles it).
+    pub fn take_organisation(&mut self, part: OrganisationPart) {
+        self.due |= self.organisation != part;
+        self.organisation = part;
+    }
+
+    /// What is enforced this cycle: the person's plan as asked, or — where an organisation is
+    /// pinned — that plan under the organisation's verified statement (`ssh_access::organisation`).
+    pub fn settle(&mut self, state: &mut State) {
+        let (plan, auto) = match self.anchor.clone() {
+            None => {
+                state.organisation_held = None;   // unpinned: nothing of the organisation's is kept
+                self.organisation_error = None;
+                self.keep.clear();
+                (self.asked.clone(), self.asked_auto.clone())
+            }
+            Some(anchor) => {
+                let (statement, error) = organisation::settle(&anchor, &self.organisation, &mut state.organisation_held);
+                self.organisation_error = error.or_else(|| statement.is_none().then(|| "no statement from the organisation verified yet".into()));
+                let auto = organisation::merged_auto(&self.asked_auto, &anchor, statement.as_ref());
+                self.keep = auto.keep_reachable.clone();
+                (organisation::merged(&self.asked, statement.as_ref()), auto)
+            }
+        };
+        self.due |= self.plan != plan || self.freeze_plan.auto != auto;
+        self.plan = plan;
+        self.freeze_plan.auto = auto;
     }
 
     /// The report's `ssh_access` part (events and answered ids taken: put back by [`Access::put_back`]).
@@ -123,6 +168,8 @@ impl Access {
         json!({"level": level, "control": {"supported": supported, "applied": applied, "in_effect": applied && self.in_effect, "inspections": inspections,
                                             "error": if supported { self.control_error.clone() } else { Some(crate::platform::access::SSH_NOT_SUPPORTED.to_string()) }},
                "inventory": self.inventory.as_ref().map(Inventory::report), "freeze": freeze, "answered": answered,
+               "organisation": {"pinned": self.anchor.is_some(), "machine_id": self.anchor.as_ref().map(|anchor| anchor.machine_id.clone()),
+                                "issued_at": state.organisation_held.as_ref().map(|held| held.issued_at), "error": self.organisation_error},
                "events": std::mem::take(&mut self.events)})
     }
 
@@ -157,7 +204,7 @@ fn control(enforcer: &impl AccessControl, access: &mut Access, state: &mut State
     // with nothing approved, and a held sshd whose last entry expired or was removed must drop it,
     // not keep the old files (that kept the expired / removed key working).
     let closing = if state.freeze.is_some() || state.sshd_written.is_some() { Closing::Held } else { Closing::Fresh };
-    let control = match crate::ssh_access::control::build(&access.plan, inventory, now, closing, None) {
+    let control = match crate::ssh_access::control::build(&access.plan, inventory, now, closing, access.anchor.as_ref().map(|anchor| anchor.machine_id.as_str())) {
         Ok(control) => control,
         Err(why) => { access.control_error = Some(why); return false; }   // the lockout guard: sshd stays as it is
     };
@@ -258,6 +305,7 @@ pub fn cycle(enforcer: &impl AccessControl, access: &mut Access, state: &mut Sta
         keep_freeze(enforcer, access, state, now);
         return;
     }
+    access.settle(state);
     freeze_requests(enforcer, access, state, now);
     // WHY the mark (live round 3): on the pace alone a planted key was judged 10 s late, and a
     // maximum machine left an unapproved login up to ACCESS_EVERY before it froze.

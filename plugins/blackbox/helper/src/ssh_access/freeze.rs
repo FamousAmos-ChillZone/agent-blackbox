@@ -4,9 +4,13 @@
 //! * a freeze is started by a valid request, or by an automatic trigger at maximum level; one
 //!   already held is never replaced;
 //! * a `trusted` freeze lifts for any release request (the person's own);
-//! * a `full` one lifts only for an ed25519 signature by its release key over
-//!   `b"blackbox-release-v1:" + freeze_id` ([`RELEASE_PREFIX`]), or the release code whose hash
-//!   ([`release_code_hash`]: the organisation's rule) it holds — never for `local`;
+//! * a `full` one lifts only for its release key's v2 release (an ed25519 signature bound to the
+//!   machine, the freeze, the command and an expiry: [`super::organisation::release_message`]), or
+//!   the release code whose hash ([`release_code_hash`]: the organisation's rule) it holds — never
+//!   for `local`. The v1 release (a signature over the freeze id alone, valid forever and for any
+//!   machine) is retired (review round 3, E3/D3);
+//! * where an organisation is pinned, a freeze `by: organisation` needs its signed order, and a
+//!   held `trusted` freeze is raised to `full` by one ([`FreezeRecord::upgrade`], K1);
 //! * an automatic release time lifts it when due.
 
 use ed25519_dalek::{Signature, VerifyingKey};
@@ -14,9 +18,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use super::organisation::{order_valid, release_valid, Anchor};
 use super::plan::{AutoFreeze, FreezeRequest, UnfreezeRequest};
 
-pub const RELEASE_PREFIX: &[u8] = b"blackbox-release-v1:";
 pub const RELEASE_CODE_PREFIX: &[u8] = b"blackbox-release:";
 pub const LEVELS: &[&str] = &["trusted", "full"];
 pub const BY: &[&str] = &["local", "organisation", "auto"];
@@ -63,19 +67,29 @@ pub fn release_code_hash(code: &str) -> String {
     hex::encode(hash.finalize())
 }
 
-/// Whether *signature_hex* is the release key's signature over this freeze's release message.
-pub fn signature_releases(public_key_hex: &str, signature_hex: &str, freeze_id: &str) -> bool {
+/// Whether *signature_hex* is *public_key_hex*'s ed25519 signature (strict) over *message*.
+pub fn signed_by(public_key_hex: &str, message: &[u8], signature_hex: &str) -> bool {
     let (Ok(key), Ok(signature)) = (hex::decode(public_key_hex), hex::decode(signature_hex)) else { return false };
     let (Ok(key), Ok(signature)) = (<[u8; 32]>::try_from(key.as_slice()), <[u8; 64]>::try_from(signature.as_slice())) else { return false };
     let Ok(key) = VerifyingKey::from_bytes(&key) else { return false };
-    let message = [RELEASE_PREFIX, freeze_id.as_bytes()].concat();
-    key.verify_strict(&message, &Signature::from_bytes(&signature)).is_ok()
+    key.verify_strict(message, &Signature::from_bytes(&signature)).is_ok()
 }
 
 impl FreezeRecord {
-    /// A freeze from the plugin's *request* at *now*; None when it is malformed or a full freeze
-    /// that nothing could lift.
-    pub fn from_request(request: &FreezeRequest, now: u64) -> Option<FreezeRecord> {
+    /// A freeze from the plugin's *request* at *now* on a machine pinned to *anchor* (None: none);
+    /// None when it is malformed, a full freeze that nothing could lift, or — pinned — a request
+    /// `by: organisation` without the organisation's valid order (then the order's level, code,
+    /// release time and the anchor key are what it holds, the statement's *keep* what stays reachable).
+    pub fn from_request(request: &FreezeRequest, now: u64, anchor: Option<&Anchor>, keep: &[String]) -> Option<FreezeRecord> {
+        if let (Some(anchor), "organisation") = (anchor, request.by.as_str()) {
+            if !order_valid(anchor, request, now) {
+                return None;
+            }
+            let ordered = FreezeRequest { release_public_key: anchor.public_key.clone(), keep_reachable: keep.to_vec(),
+                                          auto_release_at: if request.auto_release_seconds > 0 { (now + request.auto_release_seconds) as f64 } else { 0.0 },
+                                          ..request.clone() };
+            return FreezeRecord::from_request(&ordered, now, None, keep);
+        }
         let id_ok = request.freeze_id.len() == 32 && request.freeze_id.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase());
         let code = if hex64(&request.release_code_hash) { request.release_code_hash.clone() } else { String::new() };
         let key = if hex64(&request.release_public_key) { request.release_public_key.clone() } else { String::new() };
@@ -104,8 +118,19 @@ impl FreezeRecord {
                        keep_reachable: reachable(&auto.keep_reachable), ..Default::default() }
     }
 
-    /// Whether *request* lifts this freeze: Ok(by) when it does, Err(why) when it does not.
-    pub fn release(&self, request: &UnfreezeRequest) -> Result<String, String> {
+    /// Raises a held trusted freeze to the full freeze *record* asks (an organisation's valid order,
+    /// K1): the freeze id and start are kept; true when it changed.
+    pub fn upgrade(&mut self, record: &FreezeRecord) -> bool {
+        if self.level != "trusted" || record.level != "full" {
+            return false;
+        }
+        *self = FreezeRecord { freeze_id: self.freeze_id.clone(), since: self.since, trigger: self.trigger.clone(), ..record.clone() };
+        true
+    }
+
+    /// Whether *request* lifts this freeze at *now*, on a machine pinned to *machine* (its id; None:
+    /// not pinned, then the release names its machine itself): Ok(by) when it does, Err(why) when not.
+    pub fn release(&self, request: &UnfreezeRequest, now: u64, machine: Option<&str>) -> Result<String, String> {
         if request.freeze_id != self.freeze_id {
             return Err("the request names another freeze".into());
         }
@@ -113,7 +138,8 @@ impl FreezeRecord {
             return Ok(request.by.clone());
         }
         let lifted = match request.by.as_str() {
-            "organisation" => !self.release_public_key.is_empty() && signature_releases(&self.release_public_key, &request.signature_hex, &self.freeze_id),
+            "organisation" => !self.release_public_key.is_empty()
+                && release_valid(&self.release_public_key, machine.unwrap_or(&request.machine_id), &self.freeze_id, request, now),
             "code" => !self.release_code_hash.is_empty() && !request.release_code.is_empty()
                 && constant_eq(&release_code_hash(&request.release_code), &self.release_code_hash),
             _ => false,
@@ -141,13 +167,19 @@ fn constant_eq(a: &str, b: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ssh_access::organisation::release_message;
+    use ed25519_dalek::{Signer, SigningKey};
 
     /// The organisation's vector: sha256(b"blackbox-release:K7QX2M9PWD4R8TZH").
     const CODE_HASH: &str = "d9f8aa9eaaebb07433ccdaa9eb4ebda7896de24ca291c82826f1668c1088cd35";
-    /// The ed25519 key from the seed bytes 0..32, and its signature over this freeze id's release message.
+    /// The ed25519 key from the seed bytes 0..32.
     const KEY: &str = "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8";
     const ID: &str = "00112233445566778899aabbccddeeff";
-    const SIGNATURE: &str = "762082ab8e86b76a4ee5ae90a3aac34ec94155bf38e346886e6984b1a15d55a33885900d47dff9febad6139ecdfd0ce39475a92271495027dc90a4c0ba003900";
+
+    fn sign(message: &[u8]) -> String {
+        let seed: [u8; 32] = std::array::from_fn(|i| i as u8);
+        hex::encode(SigningKey::from_bytes(&seed).sign(message).to_bytes())
+    }
 
     fn request(level: &str, code: &str, key: &str) -> FreezeRequest {
         FreezeRequest { freeze_id: ID.into(), level: level.into(), by: "organisation".into(), release_code_hash: code.into(),
@@ -155,7 +187,12 @@ mod tests {
     }
 
     fn unfreeze(by: &str, signature: &str, code: &str) -> UnfreezeRequest {
-        UnfreezeRequest { request_id: "r".into(), freeze_id: ID.into(), by: by.into(), signature_hex: signature.into(), release_code: code.into() }
+        UnfreezeRequest { request_id: "r".into(), freeze_id: ID.into(), by: by.into(), signature_hex: signature.into(), release_code: code.into(),
+                          command_id: "cmd-1".into(), expires_at: 500, machine_id: "m-1".into() }
+    }
+
+    fn v2(machine: &str, freeze_id: &str, expires_at: u64) -> String {
+        sign(&release_message(machine, freeze_id, "cmd-1", expires_at))
     }
 
     #[test]
@@ -166,29 +203,43 @@ mod tests {
 
     #[test]
     fn a_full_freeze_lifts_only_for_its_signature_or_its_code() {
-        let full = FreezeRecord::from_request(&request("full", CODE_HASH, KEY), 10).unwrap();
+        let full = FreezeRecord::from_request(&request("full", CODE_HASH, KEY), 10, None, &[]).unwrap();
         assert_eq!(full.keep_reachable, ["203.0.113.5"], "anything else never reaches the firewall");
-        assert!(full.release(&unfreeze("local", "", "")).is_err());
-        assert!(full.release(&unfreeze("code", "", "WRONG")).is_err());
-        assert!(full.release(&unfreeze("organisation", &SIGNATURE.replace('7', "8"), "")).is_err());
-        assert_eq!(full.release(&unfreeze("code", "", "k7qx-2m9p-wd4r-8tzh")), Ok("code".into()));
-        assert_eq!(full.release(&unfreeze("organisation", SIGNATURE, "")), Ok("organisation".into()));
-        let other = UnfreezeRequest { freeze_id: "ff".repeat(16), ..unfreeze("organisation", SIGNATURE, "") };
-        assert!(full.release(&other).is_err(), "a signature is for one freeze only");
+        assert!(full.release(&unfreeze("local", "", ""), 20, None).is_err());
+        assert!(full.release(&unfreeze("code", "", "WRONG"), 20, None).is_err());
+        assert!(full.release(&unfreeze("organisation", &v2("m-1", ID, 500).replace('7', "8"), ""), 20, None).is_err());
+        assert_eq!(full.release(&unfreeze("code", "", "k7qx-2m9p-wd4r-8tzh"), 20, None), Ok("code".into()));
+        assert_eq!(full.release(&unfreeze("organisation", &v2("m-1", ID, 500), ""), 20, None), Ok("organisation".into()));
+        let other = UnfreezeRequest { freeze_id: "ff".repeat(16), ..unfreeze("organisation", &v2("m-1", ID, 500), "") };
+        assert!(full.release(&other, 20, None).is_err(), "a signature is for one freeze only");
+    }
+
+    /// Review round 3 (E3/D3): a release is bound to the machine, the command and an expiry; the
+    /// retired v1 release (the freeze id alone) lifts nothing.
+    #[test]
+    fn a_release_for_another_machine_an_expired_one_or_the_old_format_lifts_nothing() {
+        let full = FreezeRecord::from_request(&request("full", "", KEY), 10, None, &[]).unwrap();
+        let v1 = sign(&[b"blackbox-release-v1:".as_slice(), ID.as_bytes()].concat());
+        assert!(full.release(&unfreeze("organisation", &v1, ""), 20, None).is_err(), "v1 is retired");
+        assert!(full.release(&unfreeze("organisation", &v2("m-2", ID, 500), ""), 20, None).is_err(), "made for another machine");
+        assert!(full.release(&unfreeze("organisation", &v2("m-1", ID, 500), ""), 500, None).is_err(), "expired");
+        assert!(full.release(&unfreeze("organisation", &v2("m-1", ID, 500), ""), 20, Some("m-2")).is_err(),
+                "on a pinned machine the release must name the pinned id, whatever the request says");
+        assert!(full.release(&unfreeze("organisation", &v2("m-1", ID, 500), ""), 20, Some("m-1")).is_ok());
     }
 
     #[test]
     fn a_trusted_freeze_lifts_for_the_person_and_a_timer_when_due() {
-        let trusted = FreezeRecord::from_request(&FreezeRequest { auto_release_at: 100.0, ..request("trusted", "", "") }, 10).unwrap();
-        assert_eq!(trusted.release(&unfreeze("local", "", "")), Ok("local".into()));
+        let trusted = FreezeRecord::from_request(&FreezeRequest { auto_release_at: 100.0, ..request("trusted", "", "") }, 10, None, &[]).unwrap();
+        assert_eq!(trusted.release(&unfreeze("local", "", ""), 20, None), Ok("local".into()));
         assert!(!trusted.due(99) && trusted.due(100));
     }
 
     #[test]
     fn a_malformed_request_or_a_full_freeze_nothing_could_lift_is_refused() {
-        assert!(FreezeRecord::from_request(&request("full", "", ""), 10).is_none());
-        assert!(FreezeRecord::from_request(&FreezeRequest { freeze_id: "x".into(), ..request("trusted", "", "") }, 10).is_none());
-        assert!(FreezeRecord::from_request(&request("melted", "", ""), 10).is_none());
+        assert!(FreezeRecord::from_request(&request("full", "", ""), 10, None, &[]).is_none());
+        assert!(FreezeRecord::from_request(&FreezeRequest { freeze_id: "x".into(), ..request("trusted", "", "") }, 10, None, &[]).is_none());
+        assert!(FreezeRecord::from_request(&request("melted", "", ""), 10, None, &[]).is_none());
         let auto = FreezeRecord::automatic(&AutoFreeze { level: "full".into(), ..Default::default() }, "unapproved_key", "", ID.into(), 10);
         assert_eq!(auto.level, "trusted", "an automatic full freeze with no release key would never lift");
     }

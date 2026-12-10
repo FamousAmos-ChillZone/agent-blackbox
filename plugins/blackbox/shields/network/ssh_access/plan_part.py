@@ -7,7 +7,9 @@
     "freeze": {"request": {...} | null,                # a freeze asked (requests.ask_freeze)
                "unfreeze": {...} | null,               # a one-shot release request
                "auto": {"level": "trusted", "release_public_key": "", "organisation": "",
-                        "keep_reachable": ["203.0.113.5"]}}   # what a maximum-level auto-freeze uses
+                        "keep_reachable": ["203.0.113.5"]}},  # what a maximum-level auto-freeze uses
+    "organisation": {"statement": "<json text>", "signature_hex": "…"}   # the organisation's signed
+                                                     # rules, passed through (root verifies them where pinned)
 
 Sent whether or not Network Shield is on: SSH access and a freeze are not switched off with the
 shield. The lockout guard is applied here too (an organisation's level arrives without passing
@@ -43,21 +45,25 @@ logger = logging.getLogger(__name__)
 #: every few seconds; a name is looked up at most this often).
 RESOLVE_SECONDS = 600
 _resolved: dict[tuple[str, ...], tuple[float, list[str]]] = {}
+#: Each entry's last successful resolution (review round 3, E11: one failed lookup — DNS down, or
+#: closed by a freeze — must not empty the organisation's server out of the reachable list).
+_last_good: dict[str, list[str]] = {}
 
 
 def _reachable(keep: tuple[str, ...], now: float) -> list[str]:
-    """The organisation's reachable list as addresses, each entry on its own (one that does not
-    resolve is left out and logged, never the whole list); resolved at most every
-    :data:`RESOLVE_SECONDS`."""
+    """The organisation's reachable list as addresses, each entry on its own; one that does not
+    resolve now keeps its last good addresses (and is logged), one never resolved is left out.
+    Resolved at most every :data:`RESOLVE_SECONDS`."""
     cached = _resolved.get(keep)
     if cached and now - cached[0] < RESOLVE_SECONDS:
         return cached[1]
     out: list[str] = []
     for item in keep:
         try:
-            out.extend(reachable_addresses((item,)))
+            _last_good[item] = list(reachable_addresses((item,)))
         except ShieldApiError as error:
-            logger.warning("blackbox: SSH access: %s", error.message)
+            logger.warning("blackbox: SSH access: %s%s", error.message, " (its last addresses are kept)" if item in _last_good else "")
+        out.extend(_last_good.get(item, []))
     _resolved.clear()
     _resolved[keep] = (now, list(dict.fromkeys(out)))
     return _resolved[keep][1]
@@ -84,10 +90,12 @@ def freeze_part(current: Effective, now: float) -> dict[str, Any]:
 
 
 def plan_part(now: Optional[float] = None, current: Optional[Effective] = None) -> dict[str, Any]:
-    """``{"ssh_access": ..., "freeze": ...}`` for the plan."""
+    """``{"ssh_access": ..., "freeze": ..., "organisation": ...}`` for the plan."""
     now = time.time() if now is None else now
     current = current or effective(now)
-    return {"ssh_access": ssh_part(current, now), "freeze": freeze_part(current, now)}
+    org = current.organisation
+    statement = {"statement": org.statement, "signature_hex": org.statement_signature} if org else {"statement": "", "signature_hex": ""}
+    return {"ssh_access": ssh_part(current, now), "freeze": freeze_part(current, now), "organisation": statement}
 
 
 def plan_key(now: Optional[float] = None) -> str:

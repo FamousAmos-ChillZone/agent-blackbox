@@ -94,7 +94,11 @@ class OrganisationAccess:
 
     *level* None: the organisation sets none; set: the person can not go lower. *keep_reachable*:
     addresses or networks that stay reachable while frozen (the organisation's server).
-    *release_public_key*: the ed25519 key (64 hex) that signs a ``full`` release, "" for none."""
+    *release_public_key*: the ed25519 key (64 hex) that signs a ``full`` release, "" for none.
+    *statement* / *statement_signature*: the organisation's signed statement of these rules for
+    this machine (exact JSON text and its ed25519 signature, hex), passed to the root helper
+    untouched. Where root pinned the organisation's key, ONLY the statement counts there: the
+    fields above are what this side shows and judges with, never what root enforces."""
 
     name: str
     level: Optional[Level]
@@ -104,6 +108,8 @@ class OrganisationAccess:
     auto_freeze_level: FreezeLevel
     release_public_key: str
     local_entries_allowed: bool
+    statement: str = ""
+    statement_signature: str = ""
 
 
 @dataclass(frozen=True)

@@ -18,7 +18,8 @@ Writes (``POST``):
   ``ssh-key-remove``  ``{"fingerprint": …, "user": …}`` — have the helper take that line out of the
                   account's ``authorized_keys`` (Blackbox never creates keys; it can remove one)
   ``freeze``      ``{"level": "trusted", "reason": "…", "auto_release_seconds": 0}`` — freeze by the person
-  ``unfreeze``    ``{"by": "local"}`` or ``{"by": "code", "release_code": "…"}`` → FreezeState; 403 when
+  ``unfreeze``    ``{"by": "local"}``, ``{"by": "code", "release_code": "…"}`` or ``{"by": "organisation",
+                  "signature_hex", "command_id", "expires_at", "machine_id"}`` → FreezeState; 403 when
                   it can not lift this freeze (a local release waits for the person)
 
 Usage::
@@ -108,7 +109,12 @@ def _freeze(body: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _unfreeze(body: Mapping[str, Any]) -> dict[str, Any]:
-    return asdict(freezing.unfreeze(by=str(body.get("by") or "local"), release_code=str(body.get("release_code") or "")))
+    # An organisation's release (signature, command, expiry, machine) is accepted here too, so a
+    # responder can paste the one the organisation's server made (review round 3, E11).
+    expires_at = body.get("expires_at", 0)
+    return asdict(freezing.unfreeze(by=str(body.get("by") or "local"), release_code=str(body.get("release_code") or ""),
+                                    signature_hex=str(body.get("signature_hex") or ""), command_id=str(body.get("command_id") or ""),
+                                    expires_at=expires_at if type(expires_at) is int else -1, machine_id=str(body.get("machine_id") or "")))
 
 
 def _settings_weakening(body: Mapping[str, Any]) -> list[str]:

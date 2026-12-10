@@ -23,6 +23,7 @@ from plugins.blackbox.shields.network.protect import enforcement, remote_lock
 from plugins.blackbox.shields.network.ssh_access import (ApprovedEntry, OrganisationAccess, api, clear_organisation_access,
                                                        inventory, register_organisation_access, report_part, sessions)
 from plugins.blackbox.shields.network.ssh_access import logins as inventory_module
+from plugins.blackbox.shields.network.ssh_access import plan_part as ssh_access_plan_part
 
 LAPTOP_FP = "SHA256:K+saOvCuCHNdu2ozdsc/Uf3iorV0y8+y5TXImCSp4YQ"
 CA_FP = "SHA256:NQHDJuCxt9icvkF7hlMInR0fq9kTgwqVINS9BPmo1LE"
@@ -151,3 +152,28 @@ def test_the_panel_read_names_what_a_companion_app_uses():
         assert field in view
     assert set(view["freeze"]) >= {"frozen", "freeze_id", "level", "by", "in_effect", "organisation"}
     assert api.READS["freeze"]()["frozen"] is False
+
+
+def test_the_organisation_s_signed_statement_is_passed_to_the_helper_untouched(monkeypatch):
+    """Review round 3 (E3): root verifies the statement against the key it pinned; this side only carries it."""
+    org = OrganisationAccess(name="Acme", level="strict", approved=(), revoked_fingerprints=(), keep_reachable=(),
+                             auto_freeze_level="trusted", release_public_key="", local_entries_allowed=True,
+                             statement='{"machine_id": "m-1"}', statement_signature="cd" * 64)
+    register_organisation_access(lambda: org)
+    assert ssh_access_plan_part()["organisation"] == {"statement": '{"machine_id": "m-1"}', "signature_hex": "cd" * 64}
+    clear_organisation_access()
+    assert ssh_access_plan_part()["organisation"] == {"statement": "", "signature_hex": ""}
+
+
+def test_a_name_that_stops_resolving_keeps_its_last_addresses(monkeypatch):
+    """Review round 3 (E11): DNS down (or closed by a freeze) must not drop the organisation's server
+    out of the list kept reachable."""
+    import importlib
+    from plugins.blackbox.shields.network.ssh_access import freezing
+    part = importlib.import_module("plugins.blackbox.shields.network.ssh_access.plan_part")
+    answers = {"core.example.test": ["198.51.100.7"]}
+    monkeypatch.setattr(freezing, "_resolve", lambda host: answers.get(host, []))
+    monkeypatch.setattr(part, "_last_good", {})
+    assert part._reachable(("core.example.test",), 1000.0) == ["198.51.100.7"]
+    answers.clear()
+    assert part._reachable(("core.example.test",), 1000.0 + part.RESOLVE_SECONDS + 1) == ["198.51.100.7"]

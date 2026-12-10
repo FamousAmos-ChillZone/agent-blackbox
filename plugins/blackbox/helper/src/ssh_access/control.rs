@@ -138,7 +138,7 @@ pub fn build(plan: &AccessPlan, inventory: &Inventory, now: u64, closing: Closin
     }
     let entries = usable(plan, now);
     let mut control = Control::default();
-    let mut add = |control: &mut Control, user: &str, options: String, public_key: &str| {
+    let add = |control: &mut Control, user: &str, options: String, public_key: &str| {
         let file = control.authorized.entry(user.to_string()).or_default();
         let written = line(&options, public_key);
         if !file.contains(&written) {

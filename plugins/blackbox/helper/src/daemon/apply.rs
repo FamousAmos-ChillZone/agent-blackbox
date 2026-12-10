@@ -75,6 +75,7 @@ impl Helper {
         self.watching.store(plan.watch, Ordering::SeqCst);
         if let Ok(mut access) = self.access.lock() {
             access.take_plan(plan.ssh_access.clone(), plan.freeze.clone());
+            access.take_organisation(plan.organisation.clone());
         }
         if let Ok(mut incident) = self.incident.lock() {
             incident.take(plan.incident.request.clone());
@@ -92,6 +93,7 @@ impl Helper {
         let (Ok(mut access), Ok(mut state)) = (self.access.lock(), self.state.lock()) else { return };
         let before = serde_json::to_string(&*state).unwrap_or_default();
         let events = access.events.len();
+        access.anchor = crate::ssh_access::organisation::Anchor::load(&crate::ssh_access::organisation::anchor_path());
         super::access::cycle(&self.enforcer, &mut access, &mut state, now());
         if serde_json::to_string(&*state).unwrap_or_default() != before {
             state.save();

@@ -373,3 +373,64 @@ fn a_connection_refused_from_the_ssh_port_while_frozen_is_reported() {
     assert_eq!(tampered.len(), 1, "once for the attempts counted, not every cycle");
     assert!(tampered[0]["what"].as_str().unwrap().contains("SSH port"));
 }
+
+/// Review round 3 (E3/K1): on a machine root pinned to an organisation, the person's plan can not
+/// drop its rules, start a freeze in its name, or keep a trusted freeze when it orders a full one.
+mod pinned {
+    use super::*;
+    use crate::ssh_access::organisation::{order_message, Anchor, STATEMENT_PREFIX};
+    use crate::ssh_access::plan::OrganisationPart;
+    use ed25519_dalek::{Signer, SigningKey};
+
+    const KEY: &str = "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8";
+
+    fn sign(message: &[u8]) -> String {
+        hex::encode(SigningKey::from_bytes(&std::array::from_fn(|i| i as u8)).sign(message).to_bytes())
+    }
+
+    fn pinned_access() -> Access {
+        let mut access = Access { anchor: Some(Anchor { public_key: KEY.into(), machine_id: "m-1".into() }), ..Default::default() };
+        let text = serde_json::json!({"machine_id": "m-1", "issued_at": 1, "level": "strict", "local_entries_allowed": false,
+            "approved": [{"fingerprint": LAPTOP_FP, "kind": "key", "public_key": LAPTOP.rsplit_once(' ').unwrap().0, "users": ["ops"]}],
+            "auto": {"level": "full"}}).to_string();
+        access.take_organisation(OrganisationPart { signature_hex: sign(&[STATEMENT_PREFIX, text.as_bytes()].concat()), statement: text });
+        access
+    }
+
+    #[test]
+    fn the_organisation_s_level_holds_whatever_the_person_s_plan_says() {
+        let (fake, mut state) = (Fake::default(), State::default());
+        let mut access = pinned_access();
+        access.take_plan(AccessPlan { level: "flag".into(), ..Default::default() }, FreezePlan::default());
+        cycle(&fake, &mut access, &mut state, 1000);
+        let applied = fake.applied.lock().unwrap().last().cloned().flatten().expect("sshd controlled at the organisation's level");
+        assert!(applied.authorized["ops"].contains(LAPTOP.rsplit_once(' ').unwrap().0));
+        assert_eq!(access.plan.level, "strict");
+        let report = access.report(&fake, &state);
+        assert_eq!((report["level"].as_str(), report["organisation"]["pinned"].as_bool()), (Some("strict"), Some(true)));
+    }
+
+    #[test]
+    fn a_freeze_in_the_organisation_s_name_needs_its_order_and_raises_a_trusted_one() {
+        let (fake, mut state) = (Fake::default(), State::default());
+        let mut access = pinned_access();
+        access.take_plan(approved("flag"), full_request());
+        cycle(&fake, &mut access, &mut state, 1000);
+        assert!(state.freeze.is_none(), "the plan alone can not freeze in the organisation's name");
+        let trusted = FreezeRequest { freeze_id: "22".repeat(16), level: "trusted".into(), by: "local".into(), ..Default::default() };
+        access.take_plan(approved("flag"), FreezePlan { request: Some(trusted), ..Default::default() });
+        cycle(&fake, &mut access, &mut state, 1001);
+        assert_eq!(state.freeze.as_ref().map(|record| record.level.as_str()), Some("trusted"));
+        let mut ordered = FreezeRequest { freeze_id: ID.into(), level: "full".into(), by: "organisation".into(), command_id: "cmd-9".into(),
+                                          order_expires_at: 2000, ..Default::default() };
+        ordered.order_signature = sign(&order_message("m-1", &ordered));
+        access.take_plan(approved("flag"), FreezePlan { request: Some(ordered), ..Default::default() });
+        cycle(&fake, &mut access, &mut state, 1002);
+        let held = state.freeze.clone().unwrap();
+        assert_eq!((held.level.as_str(), held.freeze_id.as_str(), held.release_public_key.as_str()), ("full", "22".repeat(16).as_str(), KEY));
+        assert!(kinds(&access).contains(&"freeze_upgraded".to_string()));
+        access.take_plan(approved("flag"), FreezePlan { unfreeze: unfreeze("cccccccccccccccc", "local", ""), ..Default::default() });
+        cycle(&fake, &mut access, &mut state, 1003);
+        assert!(state.freeze.is_some(), "the person can no longer lift it");
+    }
+}

@@ -100,6 +100,13 @@ pub struct FreezeRequest {
     pub release_code_hash: String,
     pub release_public_key: String,
     pub keep_reachable: Vec<String>,
+    /// An organisation's order (`by: organisation` on a machine with a pinned organisation,
+    /// [`super::organisation`]): the command it was approved as, when the order expires, how long
+    /// until it lifts by itself (0 never), and the organisation key's signature over the order.
+    pub command_id: String,
+    pub order_expires_at: u64,
+    pub auto_release_seconds: u64,
+    pub order_signature: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
@@ -108,8 +115,23 @@ pub struct UnfreezeRequest {
     pub request_id: String,
     pub freeze_id: String,
     pub by: String,
+    /// `by: organisation`: the release key's signature over the v2 release message
+    /// ([`super::organisation::release_message`]), bound to the machine, the command and its expiry.
     pub signature_hex: String,
     pub release_code: String,
+    pub command_id: String,
+    pub expires_at: u64,
+    /// The machine the release names (only read when no organisation is pinned here).
+    pub machine_id: String,
+}
+
+/// The plan's `organisation` part: the organisation's signed statement of its SSH rules for this
+/// machine, passed through untouched (the helper verifies it against the pinned key).
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct OrganisationPart {
+    pub statement: String,
+    pub signature_hex: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]

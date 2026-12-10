@@ -120,14 +120,28 @@ def test_a_wrong_code_is_refused_and_recorded_and_the_right_one_lifts():
     assert ssh_access.guard_findings("terminal") == []
 
 
+def _release(freeze_id: str, machine: str = "m-1", expires_at: int = 0, key=None) -> dict:
+    expires_at = expires_at or int(time.time()) + 600
+    message = f"blackbox-release-v2:{machine}:{freeze_id}:cmd-1:{expires_at}".encode()
+    return {"signature_hex": (key or RELEASE_KEY).sign(message).hex(), "command_id": "cmd-1", "expires_at": expires_at, "machine_id": "m-1"}
+
+
 def test_only_the_release_key_s_signature_over_this_freeze_lifts_it():
     state = ssh_access.freeze("full", "organisation", "incident", release_public_key=RELEASE_PUBLIC)
-    other = Ed25519PrivateKey.generate().sign(b"blackbox-release-v1:" + state.freeze_id.encode()).hex()
-    with pytest.raises(ShieldApiError):
-        ssh_access.unfreeze(by="organisation", signature_hex=other)
-    with pytest.raises(ShieldApiError):
-        ssh_access.unfreeze(by="organisation", signature_hex=_sign("0" * 32))
-    assert not ssh_access.unfreeze(by="organisation", signature_hex=_sign(state.freeze_id)).frozen
+    for refused in (_release(state.freeze_id, key=Ed25519PrivateKey.generate()), _release("0" * 32)):
+        with pytest.raises(ShieldApiError):
+            ssh_access.unfreeze(by="organisation", **refused)
+    assert not ssh_access.unfreeze(by="organisation", **_release(state.freeze_id)).frozen
+
+
+def test_a_release_for_another_machine_an_expired_one_or_the_retired_format_lifts_nothing():
+    """Review round 3 (E3/D3): a release is bound to the machine, the command and an expiry."""
+    state = ssh_access.freeze("full", "organisation", "incident", release_public_key=RELEASE_PUBLIC)
+    v1 = {"signature_hex": _sign(state.freeze_id), "command_id": "cmd-1", "expires_at": int(time.time()) + 600, "machine_id": "m-1"}
+    for refused in (v1, _release(state.freeze_id, machine="m-2"), _release(state.freeze_id, expires_at=int(time.time()) - 1)):
+        with pytest.raises(ShieldApiError):
+            ssh_access.unfreeze(by="organisation", **refused)
+    assert ssh_access.freeze_state().frozen
 
 
 # ------------------------------------------------------------------ with the root helper
@@ -148,6 +162,22 @@ def test_while_the_helper_holds_the_freeze_it_alone_decides_the_release():
     assert request["freeze_id"] == state.freeze_id and request["release_code"] == CODE
     _helper_report({"frozen": False, "freeze_id": state.freeze_id}, time.time())
     assert not ssh_access.freeze_state().frozen and ssh_access.guard_findings("x") == []
+
+
+def test_an_organisation_s_order_and_release_reach_the_helper_beside_the_request():
+    """E3: the helper checks the organisation's order and its v2 release; this side carries them."""
+    order = {"command_id": "cmd-7", "order_expires_at": int(time.time()) + 600, "order_signature": "ab" * 64}
+    state = ssh_access.freeze("full", "organisation", "incident", release_public_key=RELEASE_PUBLIC, auto_release_seconds=60, **order)
+    request = ssh_access.plan_part()["freeze"]["request"]
+    assert {key: request[key] for key in order} == order and request["auto_release_seconds"] == 60
+    with pytest.raises(ShieldApiError):
+        ssh_access.freeze("full", "organisation", "x", release_public_key=RELEASE_PUBLIC, command_id="cmd 7!", order_signature="ab" * 64)
+    now = time.time()
+    _helper_report({"frozen": True, "freeze_id": state.freeze_id, "level": "full", "by": "organisation", "in_effect": True, "since": int(now)}, now)
+    release = _release(state.freeze_id)
+    ssh_access.unfreeze(by="organisation", **release)
+    asked = ssh_access.plan_part()["freeze"]["unfreeze"]
+    assert {key: asked[key] for key in release} == release
 
 
 def test_a_stale_helper_report_keeps_the_freeze_but_never_in_effect():

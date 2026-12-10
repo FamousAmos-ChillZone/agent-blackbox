@@ -105,8 +105,10 @@ record and its release check, the judgements) and `src/daemon/access.rs` (the cy
 
 - **Level.** `flag` changes nothing. `strict` / `maximum` give sshd a drop-in
   (`/etc/ssh/sshd_config.d/00-blackbox.conf`): `AuthorizedKeysFile /etc/blackbox/ssh/authorized/%u`
-  (root-owned files of the approved keys only), `TrustedUserCAKeys`, `AuthorizedPrincipalsFile`
-  when an authority names accounts, `RevokedKeys` (a KRL), passwords and keyboard-interactive off.
+  (root-owned files of the approved keys only, and `cert-authority,principals=` lines for an
+  authority that names accounts), `TrustedUserCAKeys` (only the person's own authority naming no
+  account), `RevokedKeys` (a KRL), passwords, keyboard-interactive, GSSAPI, host-based and the
+  keys/principals commands off.
   `sshd -t` must pass before anything is reloaded; on a failure EVERY file is put back. sshd is
   reloaded, never restarted. `refused` set, or no approved entry alive: nothing is applied when
   switching it ON (the lockout guard, on both sides); once sshd is held (written, or frozen) an
@@ -117,9 +119,22 @@ record and its release check, the judgements) and `src/daemon/access.rs` (the cy
   to raise the level while the asking person's OWN SSH session is unapproved, naming its key.
   Nothing is judged or rewritten until the helper has read its first plan after a start (only the
   freeze is kept).
+- **Organisation.** Root pins the organisation a machine belongs to:
+  `blackbox-netd organisation pin <ed25519 public key hex> <machine id>` (`unpin`, `show`), kept in
+  the helper's home (`organisation.json`), never taken from the plan. Pinned, the plan's
+  `organisation` part `{"statement": <json text>, "signature_hex"}` is verified (ed25519 by the
+  pinned key over `b"blackbox-organisation-v1:" + text`, naming this machine, never older than the
+  one held, which root keeps); the plan enforced is the person's under it: the higher level, both
+  revoked lists, the organisation's entries only from the statement, the person's own only when it
+  allows them, the automatic freeze's level and reachable addresses from it and its release key
+  the pinned one. A freeze `by: organisation` needs the pinned key's order over
+  `b"blackbox-freeze-v1:" + machine:command:level:code hash or -:auto release seconds:expiry`
+  (acted on once per command) and holds the pinned key; it raises a held `trusted` freeze to
+  `full`. An authority's certificates must name `<account>@<machine id>`.
 - **Freeze.** Held only in the helper's root state. A request is acted on once per `freeze_id`;
-  a `full` freeze lifts only for the release key's ed25519 signature over
-  `b"blackbox-release-v1:" + freeze_id`, or the code whose hash it holds
+  a `full` freeze lifts only for the release key's v2 release, an ed25519 signature over
+  `b"blackbox-release-v2:" + machine:freeze id:command:expiry` (the pinned machine id where one is
+  pinned; unexpired), or the code whose hash it holds
   (`sha256(b"blackbox-release:" + code with only ASCII letters and digits, upper-cased)`); a
   `trusted` freeze for any release; `auto_release_at` lifts either. Linux loads its own nftables
   table `inet blackbox_freeze` (loopback, established, the reachable list both ways, inbound SSH
