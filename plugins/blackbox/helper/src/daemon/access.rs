@@ -91,7 +91,9 @@ impl Access {
                            "in_effect": false, "error": self.freeze_error}),
         };
         let answered: Vec<String> = self.answered.drain(..self.answered.len().min(MAX_ANSWERED)).collect();
-        json!({"level": level, "control": {"supported": supported, "applied": applied, "in_effect": applied && self.in_effect,
+        // `inspections`: sshd holds the organisation's read-only inspection rule (and its account) now.
+        let inspections = applied && self.control.as_ref().is_some_and(|control| control.inspect);
+        json!({"level": level, "control": {"supported": supported, "applied": applied, "in_effect": applied && self.in_effect, "inspections": inspections,
                                             "error": if supported { self.control_error.clone() } else { Some(crate::platform::access::SSH_NOT_SUPPORTED.to_string()) }},
                "inventory": self.inventory.as_ref().map(Inventory::report), "freeze": freeze, "answered": answered,
                "events": std::mem::take(&mut self.events)})

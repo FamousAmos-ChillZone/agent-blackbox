@@ -76,6 +76,9 @@ impl Helper {
         if let Ok(mut access) = self.access.lock() {
             access.take_plan(plan.ssh_access.clone(), plan.freeze.clone());
         }
+        if let Ok(mut incident) = self.incident.lock() {
+            incident.take(plan.incident.request.clone());
+        }
         if let Ok(mut state) = self.state.lock() {
             state.version = plan.version.clone();
             state.save();

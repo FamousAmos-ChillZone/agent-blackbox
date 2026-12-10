@@ -34,6 +34,7 @@ pub mod plan;
 pub mod private_files;
 pub mod safe_read;
 pub mod ssh_access;
+pub mod inspect;
 pub mod install_steps;
 mod daemon;
 mod state;

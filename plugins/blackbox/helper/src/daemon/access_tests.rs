@@ -33,7 +33,7 @@ impl AccessControl for Fake {
     }
     fn ssh_apply(&self, control: Option<&Control>, _written: &Written) -> Result<Written, String> {
         self.applied.lock().unwrap().push(control.cloned());
-        Ok(Written { include_added: true, digest: "d".into() })
+        Ok(Written { include_added: true, digest: "d".into(), ..Default::default() })
     }
     fn ssh_intact(&self, _control: &Control) -> Option<bool> { Some(true) }
     fn ssh_in_effect(&self) -> Option<bool> { Some(true) }

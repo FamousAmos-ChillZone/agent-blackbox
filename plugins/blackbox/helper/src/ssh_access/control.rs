@@ -11,6 +11,12 @@
 //! account's own name (so a certificate logs in only as the accounts its authority allows).
 //! Passwords and keyboard-interactive logins are off.
 //!
+//! **Inspections** (an organisation's investigators): an authority from the organisation whose
+//! users include `blackbox-inspect` turns them on ([`inspections_enabled`]). The drop-in then ends
+//! with a `Match User blackbox-inspect` block — the read-only collector forced, no TTY, no
+//! forwarding of any kind, certificates only (`AuthorizedKeysFile none`) — and the platform keeps
+//! the account and the collector only while this holds. A person's own entry never turns it on.
+//!
 //! **Lockout guard:** with no approved entry alive, nothing is built ([`LOCKOUT`]) and sshd stays
 //! as it is — the plugin refuses the same at write time.
 
@@ -19,6 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use sha2::{Digest, Sha256};
 
 use super::keys::{fingerprint_of, Inventory};
+use crate::inspect::INSPECT_USER;
 use super::plan::{AccessPlan, Approved};
 
 pub const LOCKOUT: &str = "SSH access was not tightened: no approved key or certificate authority, so nobody could log in";
@@ -39,6 +46,15 @@ pub struct Control {
     pub principals: BTreeMap<String, String>,
     /// Revoked fingerprints (sshd refuses those keys and certificates).
     pub revoked: Vec<String>,
+    /// The organisation enables inspections: the `blackbox-inspect` rule is given to sshd.
+    pub inspect: bool,
+}
+
+/// True when an organisation authority alive at *now*, not revoked and valid, names the
+/// `blackbox-inspect` account (a person's own entry never does: the plugin refuses it too).
+pub fn inspections_enabled(plan: &AccessPlan, now: u64) -> bool {
+    usable(plan, now).iter().any(|entry| entry.is_authority() && entry.origin == "organisation"
+        && entry.users.iter().any(|user| user == INSPECT_USER) && fingerprint_of(&entry.public_key).as_deref() == Some(entry.fingerprint.as_str()))
 }
 
 /// An account name sshd's `%u` can be, and safe as a file name.
@@ -106,13 +122,21 @@ pub fn build(plan: &AccessPlan, inventory: &Inventory, now: u64) -> Result<Contr
             control.principals.insert(user.clone(), format!("{user}\n"));
         }
     }
+    control.inspect = inspections_enabled(plan, now);
     control.revoked = plan.revoked.iter().filter(|fp| valid_fingerprint(fp)).cloned().collect::<BTreeSet<_>>().into_iter().collect();
     Ok(control)
 }
 
 impl Control {
-    /// The sshd drop-in for files under *base* (e.g. `/etc/blackbox/ssh`).
+    /// The sshd drop-in for files under *base* (e.g. `/etc/blackbox/ssh`), the collector at this
+    /// OS's place ([`crate::platform::INSPECT_PROGRAM`]).
     pub fn dropin(&self, base: &str) -> String {
+        self.dropin_for(base, crate::platform::INSPECT_PROGRAM)
+    }
+
+    /// The drop-in with the collector at *inspect_program* ("" on a system without inspections: no
+    /// inspection rule is written). The `Match` block comes LAST: it holds to the end of the file.
+    pub fn dropin_for(&self, base: &str, inspect_program: &str) -> String {
         let mut text = format!("# Written by Blackbox (SSH access): sshd lets in only the keys and certificate authorities\n\
                                 # approved in Blackbox. Removed when SSH access goes back to flag. Do not edit.\n\
                                 AuthorizedKeysFile {base}/authorized/%u\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n");
@@ -124,6 +148,13 @@ impl Control {
         }
         if !self.revoked.is_empty() {
             text.push_str(&format!("RevokedKeys {base}/revoked\n"));
+        }
+        if self.inspect && !inspect_program.is_empty() {
+            text.push_str(&format!("# An organisation's read-only inspections: certificates only, the collector forced, nothing else.\n\
+                                    Match User {INSPECT_USER}\n\
+                                    \tAuthorizedKeysFile none\n\tForceCommand {inspect_program}\n\tPermitTTY no\n\
+                                    \tAllowTcpForwarding no\n\tAllowStreamLocalForwarding no\n\tX11Forwarding no\n\
+                                    \tAllowAgentForwarding no\n\tPermitTunnel no\n"));
         }
         text
     }
@@ -204,6 +235,43 @@ mod tests {
         let dropin = control.dropin("/b");
         assert!(dropin.contains("TrustedUserCAKeys /b/ca.pub") && dropin.contains("AuthorizedPrincipalsFile /b/principals/%u")
                 && dropin.contains("RevokedKeys /b/revoked"));
+    }
+
+    fn inspect_authority(origin: &str) -> Approved {
+        Approved { kind: "authority".into(), public_key: CA.into(), origin: origin.into(), ..key(CA_FP, &[INSPECT_USER], &[]) }
+    }
+
+    #[test]
+    fn an_organisation_authority_for_blackbox_inspect_writes_the_forced_read_only_rule_last() {
+        let plan = AccessPlan { approved: vec![inspect_authority("organisation"), key(LAPTOP_FP, &["ops"], &[])], ..Default::default() };
+        let inventory = inventory(&format!("{LAPTOP} laptop\n"));
+        let control = build(&plan, &inventory, 100).unwrap();
+        assert!(control.inspect);
+        assert_eq!(control.principals.get(INSPECT_USER).map(String::as_str), Some("blackbox-inspect\n"), "the certificate's principal");
+        let dropin = control.dropin_for("/etc/blackbox/ssh", "/usr/local/libexec/blackbox/blackbox-inspect");
+        let block = dropin.split("Match User blackbox-inspect\n").nth(1).expect("the Match block");
+        for line in ["AuthorizedKeysFile none", "ForceCommand /usr/local/libexec/blackbox/blackbox-inspect", "PermitTTY no", "AllowTcpForwarding no",
+                     "X11Forwarding no", "AllowAgentForwarding no", "PermitTunnel no", "AllowStreamLocalForwarding no"] {
+            assert!(block.contains(&format!("\t{line}\n")), "{line} in the Match block");
+        }
+        let global = dropin.split("Match User").next().unwrap();
+        assert!(global.contains("PasswordAuthentication no") && global.contains("TrustedUserCAKeys"), "the global part comes before the Match");
+        assert!(!block.contains("PasswordAuthentication"), "nothing global after the Match");
+        assert!(!control.dropin_for("/b", "").contains("Match"), "no inspection rule where the system has no collector");
+    }
+
+    #[test]
+    fn a_person_s_own_or_an_expired_or_revoked_authority_never_enables_inspections() {
+        let local = AccessPlan { approved: vec![inspect_authority("local")], ..Default::default() };
+        assert!(!build(&local, &Inventory::default(), 100).unwrap().inspect, "a local entry never enables inspections");
+        let expired = AccessPlan { approved: vec![Approved { expires_at: 50, ..inspect_authority("organisation") }, key(LAPTOP_FP, &[], &[])], ..Default::default() };
+        assert!(!inspections_enabled(&expired, 100));
+        let revoked = AccessPlan { approved: vec![inspect_authority("organisation")], revoked: vec![CA_FP.into()], ..Default::default() };
+        assert!(!inspections_enabled(&revoked, 100));
+        let key_not_authority = AccessPlan { approved: vec![Approved { origin: "organisation".into(), ..key(LAPTOP_FP, &[INSPECT_USER], &[]) }], ..Default::default() };
+        assert!(!inspections_enabled(&key_not_authority, 100), "only a certificate authority");
+        let plain = build(&AccessPlan { approved: vec![key(LAPTOP_FP, &[], &[])], ..Default::default() }, &Inventory::default(), 100).unwrap();
+        assert!(!plain.inspect && !plain.dropin_for("/b", "/x").contains("Match"));
     }
 
     #[test]

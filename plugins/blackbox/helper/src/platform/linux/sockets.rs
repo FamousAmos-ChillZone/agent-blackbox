@@ -133,7 +133,7 @@ pub fn owners(proc: &Path, wanted: &HashSet<u64>, mut budget: usize) -> Owners {
 }
 
 /// One dump of the kernel's table for *family* and *protocol*; None when netlink refused.
-fn dump(family: u8, protocol: u8) -> Option<Vec<DiagSocket>> {
+pub(crate) fn dump(family: u8, protocol: u8) -> Option<Vec<DiagSocket>> {
     // SAFETY: a plain socket call; the descriptor is closed below on every path.
     let fd = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_RAW | libc::SOCK_CLOEXEC, libc::NETLINK_SOCK_DIAG) };
     if fd < 0 {

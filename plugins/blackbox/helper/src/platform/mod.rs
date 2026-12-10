@@ -57,6 +57,40 @@ pub use access::AccessControl;
 #[cfg(target_os = "linux")]
 pub use linux::sandbox::main as sandbox_main;
 
+/// `blackbox-inspect`, the read-only collector investigators reach over SSH (`crate::inspect`):
+/// answers the one inspection asked (sshd's `SSH_ORIGINAL_COMMAND`, or the words given by hand)
+/// as JSON on stdout; 0 answered, 2 refused. Linux reads the system; elsewhere it says it can not.
+pub fn inspect_main(args: Vec<String>) -> i32 {
+    let original = std::env::var("SSH_ORIGINAL_COMMAND").ok();
+    let answer = match crate::inspect::asked(&args, original.as_deref()) {
+        None => crate::inspect::refusal("ask one inspection (see `report`, `processes`, `ssh` …); there is no shell"),
+        Some(words) => match crate::inspect::parse(words.as_bytes()) {
+            Err(why) => crate::inspect::refusal(&why.0),
+            Ok(inspection) => collect_inspection(&inspection, crate::state::now()),
+        },
+    };
+    println!("{answer}");
+    crate::inspect::status(&answer)
+}
+
+/// The answer to one inspection on this OS.
+#[cfg(target_os = "linux")]
+pub fn collect_inspection(inspection: &crate::inspect::Inspection, now: u64) -> Value {
+    linux::inspect::collect(inspection, now)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn collect_inspection(_inspection: &crate::inspect::Inspection, _now: u64) -> Value {
+    crate::inspect::refusal(crate::inspect::NOT_SUPPORTED)
+}
+
+/// Where this OS's install places the collector (the sshd `ForceCommand`); "" where inspections
+/// are not supported (then no inspection rule is ever given to sshd).
+#[cfg(target_os = "linux")]
+pub const INSPECT_PROGRAM: &str = linux::inspect::account::PROGRAM;
+#[cfg(not(target_os = "linux"))]
+pub const INSPECT_PROGRAM: &str = "";
+
 /// Elsewhere the launcher has nothing to do (macOS sandboxes agents with Seatbelt).
 #[cfg(not(target_os = "linux"))]
 pub fn sandbox_main(_args: Vec<std::ffi::OsString>) -> i32 {

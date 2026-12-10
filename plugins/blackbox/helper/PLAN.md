@@ -125,6 +125,41 @@ record and its release check, the judgements) and `src/daemon/access.rs` (the cy
 - **Stops.** A service stop or an upgrade leaves the freeze and sshd's files in place; an
   uninstall takes both out. macOS and other systems answer `supported: false` with why (LES-160).
 
+## Incident collection and `blackbox-inspect` — plan `incident`, `POST …/incident-collection`
+
+The engine's incident report (`shields/network/incident`) asks the helper for the parts only root
+can read: the plan carries `"incident": {"request": {"request_id": "<16 hex>", "hours": 1..720}}`
+(present only while a request is fresh; laid over the cached plan, its version covering both). The
+helper answers each request id once, on its own thread (`src/daemon/incident.rs`): it runs the
+`report <hours>` inspection (below) as root and posts each section, a long one in several parts:
+`{"request_id", "hours", "taken_at", "section", "complete", "reason", "truncated", "part", "parts",
+"items"}` (each body under 180 KiB; sections `machine`, `processes`, `connections`, `listening`,
+`logins`, `ssh`, `persistence`, `recent_files`, `findings`). A system without collectors posts
+`{"request_id", "hours", "taken_at", "supported": false, "error"}`. Signed like every report; the
+plugin checks every item against its section's field table (`incident/validate.py`) and refuses
+the whole post on one bad item.
+
+`blackbox-inspect` — the read-only collector investigators reach over SSH (Linux; elsewhere it
+answers `not supported`). Grammar (one space between words, printable ASCII only, ≤ 1100 bytes):
+`report [<hours>]`, `processes`, `process <pid>`, `connections`, `listening`, `logins`, `ssh`,
+`persistence`, `file-hash <path>` (absolute, canonical, `[A-Za-z0-9/._+@%,:=~-]` only, no link
+followed anywhere on the way), `recent-files <hours>`, `findings <hours>`, `journal <unit> <lines>`
+(hours 1–720, lines 1–200). Answer on stdout, exit 0: `{"schema": "blackbox-inspect/1", "ok": true,
+"inspection", "args", "taken_at", "truncated", "sections": {<name>: {"complete", "reason",
+"truncated", "items"}}}` (≤ 2 MiB); refused, exit 2: `{"schema", "ok": false, "error"}`. Never a
+file's contents or a command line (its length only); journal messages redacted.
+
+sshd control: an organisation authority whose users include `blackbox-inspect` adds, LAST in the
+drop-in, `Match User blackbox-inspect` with `AuthorizedKeysFile none`, `ForceCommand
+/usr/local/libexec/blackbox/blackbox-inspect`, `PermitTTY no`, `AllowTcpForwarding no`,
+`AllowStreamLocalForwarding no`, `X11Forwarding no`, `AllowAgentForwarding no`, `PermitTunnel no`
+(principals file `blackbox-inspect`). While it does, the helper keeps the system account
+`blackbox-inspect` (password `*`, home `/`, the collector as its login shell, in `systemd-journal`
+when that group exists) and the collector copy (root:blackbox-inspect 0750,
+`cap_dac_read_search,cap_sys_ptrace=ep`); both are recorded in `Written` and taken out exactly
+(only what Blackbox added) when inspections end, sshd control ends or the helper is uninstalled.
+The report's `ssh_access.control.inspections` says whether the rule is in place.
+
 ## Reports
 
 `POST /api/shields/network-shield/api/enforcer-report` — running, `dns_active`, `firewall_active`,

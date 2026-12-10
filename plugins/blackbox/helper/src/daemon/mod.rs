@@ -2,6 +2,7 @@
 //! [`apply`] (applying a plan), [`look`] (watching) and [`reporting`] (reports and stopping).
 
 mod access;
+mod incident;
 mod apply;
 mod filter_keeper;
 mod look;
@@ -69,6 +70,8 @@ struct Helper {
     dns_wanted: AtomicBool,
     /// SSH access and the freeze between cycles ([`access`]; the freeze itself is in `state`).
     access: Mutex<access::Access>,
+    /// The engine's incident collection asked and answered ([`incident`]).
+    incident: Mutex<incident::Incident>,
     wake: Wake,
 }
 
@@ -195,6 +198,7 @@ pub fn run() -> Result<(), String> {
         filtered: Mutex::new(filter_keeper::FilterKeeper::default()),
         dns_wanted: AtomicBool::new(false),
         access: Mutex::new(access::Access::default()),
+        incident: Mutex::new(incident::Incident::default()),
         wake: Wake::default(),
     });
 
@@ -232,6 +236,12 @@ pub fn run() -> Result<(), String> {
     // File Shield's real-time watch: its own small plan and report (platform/<os>/file_shield).
     let files = helper.clone();
     named("blackbox-file-watch", move || files.observer.run_file_watch());
+    // The engine's incident collection: reads the whole machine, so never on the plan loop.
+    let collector = helper.clone();
+    named("blackbox-netd-incident", move || loop {
+        collector.collect_incident();
+        thread::sleep(Duration::from_secs(1));
+    });
     let remoter = helper.clone();
     named("blackbox-netd-remote", move || loop {
         remoter.look_remote();

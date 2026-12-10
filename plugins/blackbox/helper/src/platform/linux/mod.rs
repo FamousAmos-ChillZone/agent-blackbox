@@ -9,6 +9,7 @@
 pub mod agent_guard;
 pub mod enforce;
 mod enforcer;
+pub mod inspect;
 pub mod install;
 pub mod observe;
 mod observer;

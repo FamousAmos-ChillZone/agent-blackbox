@@ -11,6 +11,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::command;
+use crate::platform::linux::inspect::account;
 use crate::platform::sshd_files::{self, Root, Written};
 use crate::platform::ssh_keys::{self, passwd_accounts};
 use crate::ssh_access::{Control, Inventory};
@@ -71,15 +72,38 @@ fn krl(control: &Control) -> Result<Option<Vec<u8>>, String> {
     crate::safe_read::read_regular(&out, 1 << 20).map(Some).ok_or_else(|| "ssh-keygen wrote no revoked list".into())
 }
 
-/// Gives sshd *control* (None: takes it out), checked by `sshd -t`, then reloads it.
+/// Gives sshd *control* (None: takes it out), checked by `sshd -t`, then reloads it. While the
+/// control enables inspections the `blackbox-inspect` account and collector are made first (the
+/// `Match` block names them); when it no longer does they are taken out after the reload — each
+/// only when *written* says Blackbox added it (`inspect::account`).
 pub fn apply(control: Option<&Control>, written: &Written) -> Result<Written, String> {
     first(SSHD).ok_or(NO_SSHD)?;
     let root = Root::system();
+    let owned = account::Placed { account_added: written.inspect_account_added, program_placed: written.inspect_program_placed, note: None };
+    let inspect = control.is_some_and(|control| control.inspect);
+    let placed = if inspect { account::ensure(&owned)? } else { account::Placed::default() };
     let result = match control {
-        Some(control) => sshd_files::write(&root, control, krl(control)?, &test)?,
-        None => sshd_files::remove(&root, written, &test).map(|_| Written::default())?,
+        Some(control) => sshd_files::write(&root, control, krl(control)?, &test),
+        None => sshd_files::remove(&root, written, &test).map(|_| Written::default()),
+    };
+    let mut result = match result {
+        Ok(result) => result,
+        Err(error) => {
+            if inspect && !owned.account_added {
+                let _ = account::remove(&account::Placed { program_placed: false, ..placed });   // only what this call made
+            }
+            return Err(error);
+        }
     };
     reload()?;
+    if !inspect && (owned.account_added || owned.program_placed) {
+        account::remove(&owned)?;
+    }
+    if let Some(note) = &placed.note {
+        eprintln!("blackbox-netd: {note}");
+    }
+    result.inspect_account_added = placed.account_added;
+    result.inspect_program_placed = placed.program_placed;
     Ok(result)
 }
 

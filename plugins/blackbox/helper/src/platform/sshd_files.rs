@@ -54,6 +54,10 @@ impl Root {
 pub struct Written {
     pub include_added: bool,
     pub digest: String,
+    /// The `blackbox-inspect` account was made by Blackbox (only then is it removed).
+    pub inspect_account_added: bool,
+    /// The collector program was placed by Blackbox.
+    pub inspect_program_placed: bool,
 }
 
 /// Every file Blackbox writes for *control*: path -> contents (None = must not exist).
@@ -144,7 +148,7 @@ pub fn write(root: &Root, control: &Control, krl: Option<Vec<u8>>, test: &dyn Fn
         planned.insert(config_path, Some(format!("{INCLUDE_LINE}\n{config}").into_bytes()));
     }
     swap(planned, test).map_err(|error| format!("sshd's configuration was left as it was: {error}"))?;
-    Ok(Written { include_added, digest: control.digest(&root.base_text()) })
+    Ok(Written { include_added, digest: control.digest(&root.base_text()), ..Default::default() })
 }
 
 /// Takes out what [`write`] added (the `Include` line only when *written* says it added it).
