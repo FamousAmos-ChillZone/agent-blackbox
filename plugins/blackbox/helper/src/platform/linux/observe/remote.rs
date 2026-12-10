@@ -240,7 +240,11 @@ impl Remote {
             .filter(|session| session.remote_ip.parse::<IpAddr>().is_ok())
             .take(MAX_SESSIONS)
             .map(|session| {
-                let started = self.sessions.get(&session.id).map_or(now, |(_, started)| *started);
+                // When its sshd process started (from /proc), so a helper restart or upgrade never
+                // re-dates a login (live round 3: an intruder's session read as starting at the upgrade).
+                // The first look's time only when the process start could not be read.
+                let first_seen = if session.started > 0 { session.started } else { now };
+                let started = self.sessions.get(&session.id).map_or(first_seen, |(_, started)| *started);
                 (session.id.clone(), (session, started))
             }).collect();
         if self.started {
@@ -331,6 +335,17 @@ mod tests {
         assert_eq!((entries.len(), entries[0].1, cursor.as_deref()), (2, 812, Some("s=1;i=3")));
         let log = "2026-12-10T14:13:12.809250+00:00 bb sshd[812]: Failed password for ops from 10.0.0.9 port 1 ssh2\nnot sshd\n";
         assert_eq!(log_entries(log), [("Failed password for ops from 10.0.0.9 port 1 ssh2".to_string(), 812)]);
+    }
+
+    /// Live round 3: after an upgrade the helper's new watch dated an intruder's 14-minute-old session
+    /// to the moment it restarted; the incident report and the organisation then had the login wrong.
+    #[test]
+    fn a_session_is_dated_by_its_process_start_not_by_when_the_watch_first_saw_it() {
+        let mut remote = Remote::default();
+        let mut old = session(7, "192.168.64.112", "publickey");
+        old.started = 50;
+        remote.tick(vec![old], vec![], Some(true), 900);
+        assert_eq!(remote.snapshot().unwrap()["sessions"][0]["started"], 50);
     }
 
     #[test]
