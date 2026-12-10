@@ -52,6 +52,11 @@
   .bar i { display: block; height: 100%; background: var(--ok); transition: width .6s ease; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; } td, th { text-align: left; padding: 6px 4px; border-top: 1px solid var(--border); }
   td.threat { color: var(--signal); font-weight: 600; }
+  button { font: inherit; font-size: 13px; color: var(--text); background: var(--elevated); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button.on { border-color: var(--signal); color: var(--signal); } button:disabled { opacity: .5; cursor: default; }
+  .buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  .alert { color: var(--signal); font-weight: 600; } .note { margin: 6px 0; }
+  input { font: inherit; font-size: 13px; background: var(--elevated); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
 </style>
 </head>
 <body>
@@ -62,6 +67,21 @@
   <section class="card">
     <h2>System status</h2>
     <div id="system" class="muted">Switch Network Shield on to see this machine's system status.</div>
+  </section>
+  <section class="card" id="ssh">
+    <h2>SSH access</h2>
+    <p class="muted">Who can log in to this machine over SSH. <b>Flag</b> reports logins and keys that are not
+      approved; <b>Strict</b> lets in only approved keys and certificate authorities (passwords off);
+      <b>Maximum</b> also ends unapproved sessions and freezes this machine when someone gets in another way.</p>
+    <div id="ssh-freeze" class="note"></div>
+    <div id="ssh-level" class="buttons"></div>
+    <div id="ssh-status" class="muted note">Reading SSH access…</div>
+    <h2>Keys that can log in</h2>
+    <div id="ssh-keys" class="muted"></div>
+    <h2>Logged in now</h2>
+    <div id="ssh-sessions" class="muted"></div>
+    <h2>Recent</h2>
+    <div id="ssh-events" class="muted"></div>
   </section>
   <section class="card">
     <h2>Talking to the internet now</h2>
@@ -87,6 +107,7 @@
     <div id="tested" class="muted">Reading the attack table…</div>
   </section>
 </main>
+<script src="/approvals.js"></script>
 <script>
   // Every value from a file is put on the page as text, never as markup.
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -149,8 +170,84 @@
       host.appendChild(table);
     }).catch(function () {});
   }
-  readSystem(); readConnections();
-  setInterval(readSystem, 3000); setInterval(readConnections, 4000);
+  // SSH access: read always (it is not switched off with the shield); every change through the
+  // shield's writes, which hold a weakening change for the person (approvals.js answers the 428).
+  function post(name, body) {
+    return fetch("../../api/session", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (session) {
+      return fetch(API + name, { method: "POST", headers: { "Content-Type": "application/json", "X-Blackbox-Token": (session && session.token) || "" },
+                                 body: JSON.stringify(body) });
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (answer) {
+        if (!r.ok) document.getElementById("ssh-status").textContent = String(answer.detail || answer.error || ("Refused (" + r.status + ")"));
+        readSsh();
+      });
+    });
+  }
+  function button(text, action, on) { var b = el("button", on ? "on" : null, text); b.addEventListener("click", action); return b; }
+  function when(ts) { return ts ? new Date(Number(ts) * 1000).toLocaleString() : ""; }
+  function renderFreeze(f) {
+    var host = document.getElementById("ssh-freeze"); host.textContent = "";
+    if (!f || !f.frozen) { host.appendChild(button("Freeze this machine", function () { post("freeze", { level: "trusted" }); })); return; }
+    host.appendChild(el("div", "alert", "Frozen since " + when(f.since) + " — " + String(f.reason || "") + (f.organisation ? " · by " + String(f.organisation) : "")));
+    if (!f.in_effect) host.appendChild(el("div", "alert", "The freeze is not confirmed in effect on this machine."));
+    if (f.level === "trusted") { host.appendChild(button("Unfreeze", function () { post("unfreeze", { by: "local" }); })); return; }
+    host.appendChild(el("div", "muted", "Only your organisation can lift this freeze, or its release code:"));
+    var code = el("input"); code.placeholder = "Release code";
+    var row = el("div", "buttons"); row.appendChild(code);
+    row.appendChild(button("Unfreeze with code", function () { post("unfreeze", { by: "code", release_code: code.value }); }));
+    host.appendChild(row);
+  }
+  function renderKeys(view) {
+    var host = document.getElementById("ssh-keys"); host.textContent = "";
+    var keys = (view.inventory || {}).keys || [], local = {};
+    (view.local || []).forEach(function (e) { local[e.fingerprint] = true; });
+    if (!(view.inventory || {}).complete) host.appendChild(el("div", "alert", "Not every key could be read: " + String((view.inventory || {}).reason || "")));
+    if (!keys.length) { host.appendChild(el("div", "muted", "No key in any account's authorized_keys.")); }
+    keys.forEach(function (k) {
+      var line = el("div", "row"), left = el("div");
+      left.appendChild(el("div", null, String(k.user) + " · " + String(k.comment || k.key_type)));
+      left.appendChild(el("div", "mono muted", String(k.fingerprint)));
+      line.appendChild(left);
+      var right = el("div", "buttons");
+      right.appendChild(el("span", "tag " + (k.approved ? "" : "blocked"), k.approved ? "approved" : "not approved"));
+      if (!k.approved && !k.cert_authority) right.appendChild(button("Approve", function () { post("ssh-key-approve", { fingerprint: k.fingerprint, users: [k.user] }); }));
+      if (local[k.fingerprint]) right.appendChild(button("Unapprove", function () { post("ssh-key-unapprove", { fingerprint: k.fingerprint }); }));
+      right.appendChild(button("Remove from " + String(k.user), function () { post("ssh-key-remove", { user: k.user, fingerprint: k.fingerprint }); }));
+      line.appendChild(right); host.appendChild(line);
+    });
+  }
+  function renderSessions(view) {
+    var host = document.getElementById("ssh-sessions"); host.textContent = "";
+    var list = view.sessions || [];
+    if (!list.length) { host.textContent = "No SSH session now."; return; }
+    list.forEach(function (s) {
+      var line = el("div", "row");
+      line.appendChild(el("span", null, (s.direction === "out" ? "Out to " : "In from ") + String(s.remote_ip) + " · " + String(s.user || s.program || "") + " · " + String(s.method || "")));
+      line.appendChild(el("span", "tag " + (s.approved === false ? "blocked" : ""), s.approved === true ? "approved" : s.approved === false ? "not approved" : "could not tell"));
+      host.appendChild(line);
+    });
+  }
+  function readSsh() {
+    getJSON(API + "ssh-access").then(function (view) {
+      renderFreeze(view.freeze);
+      var levels = document.getElementById("ssh-level"); levels.textContent = "";
+      (view.levels || []).forEach(function (level) {
+        levels.appendChild(button(level.charAt(0).toUpperCase() + level.slice(1), function () { post("ssh-settings", { level: level }); }, level === view.level));
+      });
+      var c = view.control || {}, status = [];
+      if (view.organisation) status.push("Your organisation (" + String(view.organisation.name) + ") sets at least " + String(view.organisation.level || "flag") + ".");
+      if (view.effective_level !== view.level) status.push("In force: " + String(view.effective_level) + ".");
+      if (view.refused) status.push(String(view.refused));
+      if (c.supported === false) status.push(String(c.error || "Not supported on this system."));
+      else if (view.effective_level !== "flag") status.push(c.in_effect && c.fresh ? "sshd is held to the approved keys." : "Not confirmed in effect yet" + (c.error ? ": " + String(c.error) : "."));
+      document.getElementById("ssh-status").textContent = status.join(" ");
+      renderKeys(view); renderSessions(view);
+      var events = document.getElementById("ssh-events"); events.textContent = "";
+      (view.events || []).slice(0, 8).forEach(function (e) { events.appendChild(el("div", "row", when(e.ts) + " · " + String(e.text || e.kind))); });
+    }).catch(function () { document.getElementById("ssh-status").textContent = "SSH access could not be read."; });
+  }
+  readSystem(); readConnections(); readSsh();
+  setInterval(readSystem, 3000); setInterval(readConnections, 4000); setInterval(readSsh, 5000);
   getJSON("attacks.json").then(function (t) { renderProven(t); })
     .catch(function () { document.getElementById("tested").textContent = "The attack table could not be read."; });
 </script>
