@@ -6,7 +6,8 @@
 //! inspection   = "report" | "processes" | "process" | "connections" | "listening" | "logins"
 //!              | "ssh" | "persistence" | "file-hash" | "recent-files" | "findings" | "journal"
 //! process      = "process" " " pid                      ; 1 ..= 4194304
-//! file-hash    = "file-hash" " " path                   ; absolute, canonical, no special characters
+//! file-hash    = "file-hash" " " path                   ; absolute, canonical, no special characters,
+//!                                                       ; not under /dev, /proc, /sys or /run
 //! recent-files = "recent-files" " " hours               ; 1 ..= 720
 //! findings     = "findings" " " hours                   ; 1 ..= 720
 //! journal      = "journal" " " unit " " lines           ; unit [A-Za-z0-9:_.@-]{1,128}, lines 1 ..= 200
@@ -117,8 +118,14 @@ fn path_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || b"/._-+@%,:=~".contains(&byte)
 }
 
-/// An absolute, canonical path: starts with `/`, no empty, `.` or `..` part, only [`path_byte`]s.
-/// (Symbolic links are refused when the file is opened: the platform never follows one.)
+/// The trees a path may not be in: devices (opening one can act — a watchdog arms on open and
+/// reboots the machine when closed without its magic byte), the kernel's live views and runtime
+/// state. None holds a file an investigation needs hashed (review round 3, #13).
+pub const REFUSED_TREES: &[&str] = &["/dev", "/proc", "/sys", "/run"];
+
+/// An absolute, canonical path: starts with `/`, no empty, `.` or `..` part, only [`path_byte`]s,
+/// and not in one of the [`REFUSED_TREES`]. (Symbolic links are refused when the file is opened:
+/// the platform never follows one, and opens nothing but a regular file.)
 pub fn path(word: &str) -> Result<String, Refusal> {
     if word.len() > MAX_PATH {
         return refuse(&format!("a path is at most {MAX_PATH} characters"));
@@ -131,6 +138,9 @@ pub fn path(word: &str) -> Result<String, Refusal> {
     }
     if word.len() > 1 && word[1..].split('/').any(|part| part.is_empty() || part == "." || part == "..") {
         return refuse("a path must be canonical: no empty, . or .. part and no trailing /");
+    }
+    if REFUSED_TREES.iter().any(|tree| word == *tree || word.strip_prefix(tree).is_some_and(|rest| rest.starts_with('/'))) {
+        return refuse("devices and the /proc, /sys and /run trees are never opened");
     }
     Ok(word.to_string())
 }
@@ -253,6 +263,18 @@ mod tests {
         refused("file-hash /tmp/caf\u{e9}".as_bytes());
         refused(b"\xff\xfe");
         refused(b"");
+    }
+
+    /// Review round 3, #13: a device, kernel or runtime file is never opened for an investigator
+    /// (a watchdog arms on open and reboots the machine when closed).
+    #[test]
+    fn device_kernel_and_runtime_trees_are_refused() {
+        for path in ["file-hash /dev", "file-hash /dev/watchdog", "file-hash /dev/sda", "file-hash /proc/self/environ",
+                     "file-hash /proc", "file-hash /sys/kernel/x", "file-hash /run/utmp", "file-hash /run"] {
+            refused(path.as_bytes());
+        }
+        assert_eq!(ok("file-hash /devices/x"), Inspection::FileHash { path: "/devices/x".into() }, "only the tree itself");
+        assert_eq!(ok("file-hash /runner/x"), Inspection::FileHash { path: "/runner/x".into() });
     }
 
     #[test]

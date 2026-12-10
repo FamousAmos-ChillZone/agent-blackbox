@@ -1,5 +1,6 @@
 //! Files, read for an inspection without being tricked and without ever reporting their contents:
-//! a content hash of an open file ([`sha256_of`], capped), the files changed lately under a list
+//! a content hash of an open file ([`sha256_of`], capped; withheld for a file not every account may
+//! read, [`anyone_may_read`]), the files changed lately under a list
 //! of places ([`recent`], never through a link, bounded in folders and entries), and Blackbox's own
 //! findings logs read as data ([`findings`], whitelisted fields only).
 //!
@@ -58,11 +59,35 @@ pub fn mtime(meta: &Metadata) -> u64 {
     meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-/// One file as an item: path, size, mtime, mode, owner, and its hash (or why not).
+/// Why a file not every account may read is listed without its hash.
+pub const PRIVATE_NOTE: &str = "not readable by every account: its hash is withheld, so it can not be tested against guesses of what it holds";
+
+/// Whether every account on the machine could read *path* without special rights: the file is
+/// readable by others (`o+r`) and every folder above it may be entered by others (`o+x`). A folder
+/// that can not be looked at counts as closed (the protective answer).
+///
+/// WHY: the collector reads past file permissions (it runs with the right to read any file), so
+/// a hash of a private file — a password file, a stored network key — would let whoever asked test
+/// guesses of its contents offline: a format known but for one human password falls to that
+/// (review round 3, #13). A file anyone can read already shows its contents to every account, so
+/// its hash gives nothing away.
+pub fn anyone_may_read(path: &Path, meta: &Metadata) -> bool {
+    meta.mode() & 0o004 != 0
+        && path.ancestors().skip(1).all(|folder| {
+            fs::symlink_metadata(folder).map(|m| m.file_type().is_dir() && m.mode() & 0o001 != 0).unwrap_or(false)
+        })
+}
+
+/// One file as an item: path, size, mtime, mode, owner, and its hash — or why not, and never for
+/// a file not every account may read ([`anyone_may_read`]).
 pub fn file_item(path: &str, file: File, meta: &Metadata) -> Value {
-    let (sha256, note) = match sha256_of(file, meta.len()) {
-        Ok(hash) => (hash, String::new()),
-        Err(why) => (String::new(), why),
+    let (sha256, note) = if !anyone_may_read(Path::new(path), meta) {
+        (String::new(), PRIVATE_NOTE.to_string())
+    } else {
+        match sha256_of(file, meta.len()) {
+            Ok(hash) => (hash, String::new()),
+            Err(why) => (String::new(), why),
+        }
     };
     json!({"path": plain(path, 1024), "size": meta.len(), "mtime": mtime(meta), "mode": format!("{:o}", meta.mode() & 0o7777),
            "uid": meta.uid(), "sha256": sha256, "hash_note": note})
@@ -216,10 +241,44 @@ mod tests {
     fn a_file_hash_is_its_sha256_and_a_link_is_never_followed() {
         let dir = temp("hash");
         fs::write(dir.join("a"), b"abc").unwrap();
-        let (file, meta) = open_found(&dir.join("a")).unwrap();
+        let (file, meta) = with_mode(&dir.join("a"), 0o644);
         assert_eq!(file_item("/a", file, &meta)["sha256"], json!("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
         std::os::unix::fs::symlink("/etc/hosts", dir.join("link")).unwrap();
         assert!(open_found(&dir.join("link")).is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn with_mode(path: &Path, mode: u32) -> (File, Metadata) {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        open_found(path).unwrap()
+    }
+
+    /// Review round 3, #13: the collector may read past file permissions, so a hash of a file not
+    /// every account can read would let an investigator test guesses of its secret offline.
+    #[test]
+    fn a_file_not_every_account_may_read_is_listed_without_its_hash() {
+        let dir = temp("private");
+        fs::write(dir.join("secret"), b"abc").unwrap();
+        let (file, meta) = with_mode(&dir.join("secret"), 0o600);
+        let item = file_item("/secret", file, &meta);
+        assert_eq!(item["sha256"], json!(""), "{item}");
+        assert!(item["hash_note"].as_str().unwrap().contains("not readable by every account"), "{item}");
+        assert_eq!((item["size"].clone(), item["mode"].clone()), (json!(3), json!("600")), "the rest is still listed");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_world_readable_file_in_a_folder_others_can_not_enter_is_listed_without_its_hash() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp("closed");
+        fs::create_dir_all(dir.join("closed")).unwrap();
+        fs::write(dir.join("closed/file"), b"abc").unwrap();
+        let (file, meta) = with_mode(&dir.join("closed/file"), 0o644);
+        fs::set_permissions(dir.join("closed"), fs::Permissions::from_mode(0o700)).unwrap();
+        let item = file_item(&dir.join("closed/file").to_string_lossy(), file, &meta);
+        assert_eq!(item["sha256"], json!(""), "{item}");
+        fs::set_permissions(dir.join("closed"), fs::Permissions::from_mode(0o755)).unwrap();
         let _ = fs::remove_dir_all(&dir);
     }
 

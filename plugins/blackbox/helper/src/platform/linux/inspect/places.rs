@@ -7,6 +7,7 @@ use std::ffi::CString;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::os::fd::FromRawFd;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -200,7 +201,13 @@ pub fn journal(unit: &str, lines: u32) -> Section {
 }
 
 /// *path* opened for reading without following ANY link on the way (each folder opened with
-/// `O_NOFOLLOW` from the one before it, the file itself too), or why not.
+/// `O_NOFOLLOW` from the one before it, the file itself too) and only if it is a regular file, or why not.
+///
+/// WHY the last part is first opened with `O_PATH`: an `O_PATH` descriptor never opens the file
+/// itself (no driver's open runs), so a device, FIFO or socket is refused from its `fstat` before
+/// anything can act — a watchdog device arms on open and reboots the machine when closed (review
+/// round 3, #13). Only a regular file is then opened for reading, through `/proc/self/fd/N`: the
+/// very file that was checked, never a name that could have been swapped since.
 pub fn open_no_links(path: &str) -> Result<File, String> {
     let open = |dir: libc::c_int, name: &str, flags: libc::c_int| -> Result<libc::c_int, String> {
         let name = CString::new(name).map_err(|_| "a path holds no NUL".to_string())?;
@@ -210,10 +217,13 @@ pub fn open_no_links(path: &str) -> Result<File, String> {
     };
     let close = |fd: libc::c_int| unsafe { libc::close(fd) };   // SAFETY: our own descriptor
     let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    if parts.is_empty() {
+        return Err("not a regular file".into());
+    }
     let mut dir = open(libc::AT_FDCWD, "/", libc::O_PATH | libc::O_DIRECTORY)?;
     for (index, part) in parts.iter().enumerate() {
         let last = index + 1 == parts.len();
-        let flags = if last { libc::O_RDONLY | libc::O_NONBLOCK } else { libc::O_PATH | libc::O_DIRECTORY };
+        let flags = if last { libc::O_PATH } else { libc::O_PATH | libc::O_DIRECTORY };
         let next = open(dir, part, flags).map_err(|why| {
             close(dir);
             if why.contains("os error 40") || why.contains("os error 20") { "a part of the path is a link: links are never followed".to_string() } else { why }
@@ -221,12 +231,14 @@ pub fn open_no_links(path: &str) -> Result<File, String> {
         close(dir);
         dir = next;
     }
-    // SAFETY: dir is an open descriptor we own from here on.
-    let file = unsafe { File::from_raw_fd(dir) };
-    if parts.is_empty() || !file.metadata().map(|m| m.is_file()).unwrap_or(false) {
-        return Err("not a regular file".into());
+    // SAFETY: dir is an open O_PATH descriptor we own from here on; dropping it closes it.
+    let handle = unsafe { File::from_raw_fd(dir) };
+    if !handle.metadata().map(|m| m.file_type().is_file()).unwrap_or(false) {
+        return Err("not a regular file: only regular files are opened".into());
     }
-    Ok(file)
+    let reopen = format!("/proc/self/fd/{dir}");
+    std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC).open(&reopen)
+        .map_err(|error| format!("the file could not be opened for reading: {error}"))
 }
 
 /// `file-hash <path>`: the file's size, time, mode, owner and SHA-256.
@@ -237,5 +249,31 @@ pub fn file_hash(path: &str) -> Section {
             Err(error) => Section::unread(&error.to_string()),
         },
         Err(why) => Section::unread(&why),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Review round 3, #13: only a regular file is ever opened for `file-hash`; anything else is
+    /// refused from an `O_PATH` look, before any open could act (a FIFO here stands for a device).
+    #[test]
+    fn file_hash_opens_a_regular_file_and_refuses_a_fifo_and_a_device() {
+        let dir = std::env::temp_dir().join(format!("bb-places-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("plain");
+        std::fs::write(&file, b"abc").unwrap();
+        let section = file_hash(file.to_str().unwrap());
+        assert!(section.complete, "{}", section.reason);
+        assert_eq!(section.items[0]["size"], json!(3));
+        let fifo = dir.join("fifo");
+        let name = CString::new(fifo.to_str().unwrap()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+        for refused in [fifo.to_str().unwrap(), "/dev/null"] {
+            let section = file_hash(refused);
+            assert!(!section.complete && section.reason.contains("only regular files"), "{refused}: {}", section.reason);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
