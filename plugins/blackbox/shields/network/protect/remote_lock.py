@@ -7,8 +7,9 @@ protections (PROTECT). Each becomes part of the plan the root helper applies (``
   cannot tell apart by app: while locked, their relay domains (:func:`catalog.relay_domains`)
   are refused by DNS Shield — so that part needs DNS Shield on, and an app that connects by
   address still gets through. Per-app blocking comes with the signed Network Extension.
-* **Brute-force auto-block** (opt-in, off by default): an address with N failed logins within M
-  minutes is refused inbound for a cooling period.
+* **Brute-force auto-block** (opt-in, off by default; always on while SSH access is strict or
+  maximum): an address with N failed logins within M minutes is refused inbound for a cooling
+  period. Failed logins never freeze the machine (scanners would freeze every one).
 * **Blocked addresses**: blocked by the user (or by auto-block), each with an expiry.
 * **End session**: a session the user confirmed ending, handed to the helper once, with the pid
   and start the watch reported (the helper checks it is still exactly that session).
@@ -148,13 +149,20 @@ def unblock(value: Any, now: Optional[float] = None) -> dict[str, Any]:
     return settings(now)
 
 
+def _ssh_access_controlled() -> bool:
+    """True while SSH access is strict or maximum: brute-force auto-block is then on whatever its
+    own switch says (with the switch's numbers)."""
+    from ..ssh_access import controlled   # lazy: ssh_access reads the monitor this module also reads
+    return controlled()
+
+
 def check_failures(now: Optional[float] = None) -> list[str]:
     """Brute-force auto-block: addresses with too many failed logins inside the window (never one
     the user always allows) are blocked for the cooling period. Answers the newly blocked."""
     now = time.time() if now is None else now
     state = _read()
     rules, forgiven = state["brute_force"], state["forgiven"]
-    if not rules["enabled"]:
+    if not (rules["enabled"] or _ssh_access_controlled()):
         return []
     allowed = set(mode_module.option(mode_module.current(), mode_module.OPT_ALLOW))
     # Behind NAT every attempt comes from the gateway: blocking it would refuse everyone (E2E S4).

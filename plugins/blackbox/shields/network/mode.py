@@ -71,6 +71,11 @@ PROTECTION_NAMES = {DNS: "DNS Shield", FIREWALL: "Threat Firewall", LOCKDOWN: "A
 #: The option keys.
 OPT_PROTECTIONS, OPT_LISTS, OPT_ALLOW, OPT_BLOCK, OPT_AGENT_HOSTS = "protections", "lists", "allow", "block", "agent_hosts"
 OPT_SSH_ALLOW = "ssh_allow"
+#: SSH access's own keys in this section (:mod:`.ssh_access`): its level and approved entries. They
+#: are written only through its own endpoint (which asks the person before turning protection down),
+#: never through the general settings route, and every other write carries them over unchanged.
+OPT_SSH_LEVEL, OPT_SSH_APPROVED = "ssh_level", "ssh_approved"
+SSH_ACCESS_KEYS = (OPT_SSH_LEVEL, OPT_SSH_APPROVED)
 #: Most sources ``ssh_allow`` may hold.
 MAX_SSH_ALLOW = 100
 #: The pattern Settings checks each ``ssh_allow`` line against (an IP address or a network).
@@ -282,11 +287,26 @@ def validate(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any], list[str]
                           "IP addresses or networks (like 192.168.1.0/24)")
         else:
             updates[OPT_SSH_ALLOW] = list(sources)
+    errors += [f"shields.network-shield.{key} is changed on the SSH access panel, not here" for key in SSH_ACCESS_KEYS if key in raw]
     if errors or not updates:
         return SHIELD_ID, {}, errors
-    now = current()
-    section = {"enabled": now.enabled, **{key: list(option(now, key)) for key in now.options}, **updates}
-    return SHIELD_ID, section, []
+    return SHIELD_ID, complete_section(updates), []
+
+
+def stored_section() -> dict[str, Any]:
+    """This shield's config section as saved ({} when absent)."""
+    from ...kernel.config import shield_entry
+    shields = shield_entry().get("shields")
+    section = shields.get(SHIELD_ID) if isinstance(shields, Mapping) else None
+    return dict(section) if isinstance(section, Mapping) else {}
+
+
+def complete_section(updates: Mapping[str, Any]) -> dict[str, Any]:
+    """The whole section to write for *updates*: every option in force now, SSH access's own keys
+    as stored, then *updates* (a section is always written complete)."""
+    now, stored = current(), stored_section()
+    carried = {key: stored[key] for key in SSH_ACCESS_KEYS if key in stored}
+    return {"enabled": now.enabled, **{key: list(option(now, key)) for key in now.options}, **carried, **updates}
 
 
 #: The engage switch's help, as Trader Shield's (Settings draws a shield's first field as its switch;

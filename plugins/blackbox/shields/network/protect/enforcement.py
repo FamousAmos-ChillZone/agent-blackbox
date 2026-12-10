@@ -64,6 +64,7 @@ from ....shields.shield_api import ShieldApiError
 from ....shields.network import mode as mode_module
 from ....shields.network.addresses import public_only
 from . import blocklists, never_block, remote_lock
+from .. import ssh_access
 from ..monitor import remote_access, resolved, watch
 from .enforcer_status import _state_path, read_state, summary
 
@@ -107,7 +108,7 @@ def _plan_key(mode: ShieldMode, indicators: Optional[Any], cut: tuple[str, ...],
     chosen_lists = tuple(sorted(mode_module.option(mode, mode_module.OPT_LISTS)))
     return (json.dumps(mode.as_json(include_personal=True), sort_keys=True), id(indicators),
             getattr(indicators, "built_at", None), tuple((pack_id, blocklists.version(pack_id)) for pack_id in chosen_lists), cut,
-            remote_lock.version(mode.enabled), syncing)
+            remote_lock.version(_remote_on(mode)), ssh_access.plan_key(), syncing)
 
 
 def plan(mode: ShieldMode, indicators: Optional[Any], have: str = "", cut_ips: Iterable[str] = (),
@@ -220,11 +221,20 @@ def _build_plan(mode: ShieldMode, indicators: Optional[Any], cut_ips: tuple[str,
                      "never_block": [ip for ip in never_block.never_dropped(allowed) if ip not in dropped] if firewall_on else []},
         "cut": {"enabled": cut_on, "ips": never_block.split_ips(public_only(cut_ips), allowed)[0] if cut_on else []},
         "ssh": {"lockdown": ssh_on, "allow": sorted(mode_module.option(mode, mode_module.OPT_SSH_ALLOW)) if ssh_on else []},
-        "watch": mode.enabled,
-        "remote": remote_lock.plan_part(mode.enabled),
+        # SSH access and a freeze are not switched off with the shield: the helper watches SSH
+        # while either needs it, and brute-force blocking (on at strict and above) is applied.
+        "watch": mode.enabled or ssh_access.controlled() or ssh_access.frozen(),
+        "remote": remote_lock.plan_part(_remote_on(mode)),
+        **ssh_access.plan_part(),
         "allow": sorted(allowed),
     }
     return {"version": _version(content), "unchanged": False, **content}
+
+
+def _remote_on(mode: ShieldMode) -> bool:
+    """Whether the plan's remote part is in force: while the shield is on, or SSH access is strict
+    or maximum (its brute-force blocks must apply with the shield off too)."""
+    return mode.enabled or ssh_access.controlled()
 
 
 def _version(content: Mapping[str, Any]) -> str:
@@ -321,6 +331,7 @@ def record_report(body: Mapping[str, Any], now: Optional[float] = None) -> dict[
     health = _health(body)
     snapshot, watched = watch.validate(body, now)
     remote = remote_access.validate(body.get("remote"), now)   # before anything is stored: one bad part refuses all
+    ssh_part = ssh_access.validate_report_part(body.get("ssh_access"), now)
     looked_up = resolved.validate(body.get("resolved"), now)
     blocks = _blocks(body.get("blocks", []), now)
     with _lock:
@@ -346,5 +357,6 @@ def record_report(body: Mapping[str, Any], now: Optional[float] = None) -> dict[
     watch.record(snapshot, watched)
     resolved.record(looked_up)   # memory only (privacy: a browsing history never reaches the disk)
     remote_access.record(remote, now)
+    ssh_access.record_report_part(ssh_part, now)
     remote_lock.check_failures(now)   # brute-force auto-block (opt-in) reads the failed logins just kept
     return summary(state, now)

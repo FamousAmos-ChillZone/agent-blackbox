@@ -4,6 +4,7 @@ In the enforcer report, under its own key (so an older add-on ignores it)::
 
     "remote": {"snapshot": {"sessions": [{"id": "ssh-812-192.168.64.1-52344", "how": "ssh",
                                           "method": "publickey", "fingerprint": "SHA256:…",
+                                          "ca_fingerprint": "",   # a certificate login: its authority
                                           "user": "admin", "remote_ip": "192.168.64.1",
                                           "remote_port": 52344, "local_port": 22, "pid": 812,
                                           "started": 1795219000,
@@ -103,6 +104,8 @@ def _session(raw: Any, now: float) -> dict[str, Any]:
     return {"id": _match(_SESSION_ID, raw.get("id"), "a session id"), "how": _one_of(raw.get("how"), HOWS, "how"),
             "method": _one_of(raw.get("method", ""), METHODS, "method"),
             "fingerprint": _match(_FINGERPRINT, raw.get("fingerprint", ""), "a key fingerprint"),
+            # A certificate login: the fingerprint of the authority that signed it (SSH access judges by it).
+            "ca_fingerprint": _match(_FINGERPRINT, raw.get("ca_fingerprint", ""), "a certificate authority's fingerprint"),
             "user": _match(_USER, raw.get("user", ""), "a user"), "remote_ip": _ip(raw.get("remote_ip")),
             "remote_port": _whole(raw.get("remote_port", 0), "remote_port", 65535),
             "local_port": _whole(raw.get("local_port", 0), "local_port", 65535),

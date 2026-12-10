@@ -217,7 +217,7 @@ def snapshot() -> ShieldsSnapshot:
 def check(tool_name: str, args: Any, active: ShieldsSnapshot) -> list[Finding]:
     """Every enabled shield's own findings for this call, each marked local-only; a finding
     naming a pack its shield does not have is a detector fault and is dropped."""
-    findings: list[Finding] = []
+    findings: list[Finding] = network.frozen_findings(tool_name)   # a frozen machine: every call, every mode
     for shield, mode in active.entries:
         if not mode.enabled:
             continue

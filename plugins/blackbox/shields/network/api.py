@@ -20,6 +20,8 @@ Reads (``GET``):
   ``address``      ``?ip=``: the name DNS Shield saw that address looked up as, ``country`` /
                    ``network`` "unknown" (:mod:`.monitor.resolved`; memory only, no outside lookups)
   ``system-plan`` · ``exposure`` · ``posture``  the system watch (:mod:`.system_api`)
+  ``ssh-access`` · ``freeze``  SSH access: level, approved entries, keys, sessions in and out, the
+                   freeze (:mod:`.ssh_access.api`; answers with the shield off too)
 
 Writes (``POST``, the dashboard's token):
   ``enforcer-report``  the helper's report (running state, counters, refused names, watch events)
@@ -28,6 +30,8 @@ Writes (``POST``, the dashboard's token):
                    the address is listed, keeps it and words the notice
   ``end-session`` · ``block-address`` · ``unblock-address`` · ``remote-settings``  remote access
   ``system-report`` · ``posture-fix`` · ``posture-refresh`` · ``tamper-guard``  the system watch
+  ``ssh-settings`` · ``ssh-key-approve`` · ``ssh-key-unapprove`` · ``ssh-key-remove`` ·
+  ``freeze`` · ``unfreeze``  SSH access (:mod:`.ssh_access.api`)
 
 The live reads run only while the shield is on (409 otherwise: the shield is opt-in, and off it
 watches nothing). The helper's own endpoints answer off too, with an all-off plan.
@@ -42,6 +46,7 @@ from typing import Any, Callable, Mapping
 from .. import extensions
 from ..shield_api import ShieldApi, ShieldApiError, ShieldContext
 from . import helper, mode as mode_module, monitor, system, system_api
+from .ssh_access import api as ssh_api
 from .. import helper_link
 from .addresses import public_only
 from .monitor import remote_access, resolved, watch
@@ -215,10 +220,11 @@ def _remote_write(action: Callable[[Mapping[str, Any]], Any]) -> Callable[[Shiel
 
 API = ShieldApi(
     reads={"overview": overview, "connections": connections, "system": system_status, "enforcement": enforcement_plan,
-           "blocks": blocks, "ssh": ssh, "remote-access": remote, "address": address, **system_api.READS},
+           "blocks": blocks, "ssh": ssh, "remote-access": remote, "address": address, **system_api.READS,
+           **ssh_api.READS},
     writes={"enforcer-report": enforcer_report, "observed-connection": observed_connection,
             "end-session": _remote_write(sessions.end_session), "block-address": _remote_write(sessions.block_address),
             "unblock-address": _remote_write(sessions.unblock_address),
-            "remote-settings": _remote_write(sessions.remote_settings), **system_api.WRITES},
-    weakening=weakening.JUDGES,   # the writes that turn protection down wait for the person
+            "remote-settings": _remote_write(sessions.remote_settings), **system_api.WRITES, **ssh_api.WRITES},
+    weakening={**weakening.JUDGES, **ssh_api.JUDGES},   # the writes that turn protection down wait for the person
 )

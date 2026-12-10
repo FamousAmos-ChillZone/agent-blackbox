@@ -1,0 +1,123 @@
+"""SSH access in the root helper's plan and back from its report, and the panel's endpoints
+(``shields/network/ssh_access``: plan_part, inventory, api; ``protect/enforcement``, ``protect/remote_lock``).
+
+Contracts: the plan carries SSH access and the freeze with Network Shield OFF, and the helper
+watches SSH while SSH access is strict; an organisation's controlled level with nothing approved
+goes out refused (the lockout guard on the plan side); keys and sessions are judged against the
+effective list — a certificate by its authority, a password login never approved, no key logged
+"could not tell"; brute-force blocking is on at strict whatever its own switch says; lowering the
+level, approving a key and lifting a freeze each wait for the person; the panel's read names the
+fields a companion app uses.
+"""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from plugins.blackbox.shields.network import mode as network_mode
+from plugins.blackbox.shields.network.monitor import remote_access
+from plugins.blackbox.shields.network.monitor.remote_access import catalog, names
+from plugins.blackbox.shields.network.protect import enforcement, remote_lock
+from plugins.blackbox.shields.network.ssh_access import (ApprovedEntry, OrganisationAccess, api, clear_organisation_access,
+                                                       inventory, register_organisation_access, report_part, sessions)
+from plugins.blackbox.shields.network.ssh_access import logins as inventory_module
+
+LAPTOP_FP = "SHA256:K+saOvCuCHNdu2ozdsc/Uf3iorV0y8+y5TXImCSp4YQ"
+CA_FP = "SHA256:NQHDJuCxt9icvkF7hlMInR0fq9kTgwqVINS9BPmo1LE"
+CA_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHwp/mxeZyfcH//aRReihS1OV2FGaeE6ivPOxvP4nLqr"
+OTHER_FP = "SHA256:" + "A" * 43
+
+
+def _session(fingerprint="", method="publickey", ca="", user="ops", ip="198.51.100.4"):
+    return {"id": f"ssh-900-{ip}-50000", "how": "ssh", "method": method, "fingerprint": fingerprint, "ca_fingerprint": ca,
+            "user": user, "remote_ip": ip, "remote_port": 50000, "local_port": 22, "pid": 900, "started": int(time.time()) - 5,
+            "processes": []}
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    section: dict = {"ssh_level": "strict", "ssh_approved": [{"fingerprint": LAPTOP_FP, "users": ["ops"]},
+                                                              {"kind": "authority", "public_key": CA_KEY}]}
+    monkeypatch.setattr(network_mode, "stored_section", lambda: dict(section))
+    monkeypatch.setattr(network_mode, "current", lambda: network_mode.build(enabled=False))
+    monkeypatch.setattr(enforcement, "_plan_cache", {"key": None, "plan": None})
+    monkeypatch.setattr(catalog, "read", lambda: {"apps": [], "tunnels": []})
+    monkeypatch.setattr(names, "host_name", lambda address: "")
+    monkeypatch.setattr(names, "tailscale_name", lambda address: "")
+    monkeypatch.setattr(inventory_module.nettop, "available", lambda: "not in tests")
+    clear_organisation_access()
+    yield section
+    clear_organisation_access()
+
+
+def test_the_plan_carries_ssh_access_and_the_helper_watches_with_the_shield_off():
+    plan = enforcement.plan(network_mode.current(), None)
+    assert plan["ssh_access"]["level"] == "strict" and plan["ssh_access"]["refused"] is None
+    assert {e["fingerprint"] for e in plan["ssh_access"]["approved"]} == {LAPTOP_FP, CA_FP}
+    assert plan["watch"] is True and plan["freeze"]["auto"]["level"] == "trusted"
+
+
+def test_an_organisation_level_with_nothing_approved_goes_out_refused(home):
+    home.update({"ssh_level": "flag", "ssh_approved": []})
+    register_organisation_access(lambda: OrganisationAccess(
+        name="Acme", level="maximum", approved=(), revoked_fingerprints=(), keep_reachable=("203.0.113.5",),
+        auto_freeze_level="full", release_public_key="", local_entries_allowed=False))
+    plan = enforcement.plan(network_mode.current(), None)
+    assert plan["ssh_access"]["level"] == "maximum" and "nobody could log in" in plan["ssh_access"]["refused"]
+    assert plan["freeze"]["auto"] == {"level": "full", "release_public_key": "", "organisation": "Acme",
+                                      "keep_reachable": ["203.0.113.5"]}
+
+
+def test_keys_are_judged_against_the_effective_list():
+    now = time.time()
+    part = report_part.validate({"level": "strict", "inventory": {"keys": [
+        {"user": "ops", "fingerprint": LAPTOP_FP, "key_type": "ssh-ed25519", "comment": "laptop", "file": "/home/ops/.ssh/authorized_keys"},
+        {"user": "root", "fingerprint": LAPTOP_FP, "key_type": "ssh-ed25519", "comment": "", "file": "/root/.ssh/authorized_keys"},
+        {"user": "ops", "fingerprint": OTHER_FP, "key_type": "ssh-rsa", "comment": "unknown", "file": "/home/ops/.ssh/authorized_keys"},
+    ], "complete": False, "reason": "/home/x/.ssh/authorized_keys could not be read", "read_at": int(now)}}, now)
+    report_part.record(part, now)
+    found = inventory()
+    assert [key.approved for key in found.keys] == [True, False, False], "approved for ops only"
+    assert not found.complete and found.reason
+
+
+def test_an_inventory_never_reported_is_incomplete_not_empty():
+    found = inventory()
+    assert found.keys == () and not found.complete and found.reason
+
+
+def test_sessions_are_judged_by_key_by_authority_and_never_by_password():
+    remote_access.record(remote_access.validate({"snapshot": {"sessions": [
+        _session(LAPTOP_FP), _session(OTHER_FP, ip="198.51.100.5"), _session(method="password", ip="198.51.100.6"),
+        _session(fingerprint=OTHER_FP, ca=CA_FP, ip="198.51.100.7"), _session(ip="198.51.100.8"),
+    ], "services": {}}, "events": [], "lock_active": False}, time.time()), time.time())
+    assert [(s.direction, s.approved) for s in sessions()] == [("in", True), ("in", False), ("in", False), ("in", True), ("in", None)]
+
+
+def test_brute_force_blocking_is_on_at_strict_whatever_its_own_switch_says():
+    now = time.time()
+    failures = [{"kind": "remote-auth-failed", "ts": int(now), "how": "ssh", "method": "password", "user": "root",
+                 "remote_ip": "203.0.113.66"}] * 6
+    remote_access.record(remote_access.validate({"snapshot": {"sessions": [], "services": {}}, "events": failures,
+                                                 "lock_active": False}, now), now)
+    assert remote_lock.check_failures(now) == ["203.0.113.66"]
+    assert "203.0.113.66" in enforcement.plan(network_mode.current(), None)["remote"]["block"], "applied with the shield off"
+
+
+def test_weakening_writes_wait_for_the_person():
+    assert api.JUDGES["ssh-settings"]({"level": "flag"}) == ["Lower SSH access from strict to flag"]
+    assert api.JUDGES["ssh-settings"]({"level": "maximum"}) == []
+    assert api.JUDGES["ssh-settings"]({"approved": [{"fingerprint": OTHER_FP}]})
+    assert api.JUDGES["ssh-key-approve"]({"fingerprint": OTHER_FP})
+    assert api.JUDGES["unfreeze"]({"by": "local"}) == [], "nothing to lift"
+
+
+def test_the_panel_read_names_what_a_companion_app_uses():
+    view = api.view()
+    for field in ("level", "organisation", "inventory", "approved", "local", "sessions", "freeze"):
+        assert field in view
+    assert set(view["freeze"]) >= {"frozen", "freeze_id", "level", "by", "in_effect", "organisation"}
+    assert api.READS["freeze"]()["frozen"] is False

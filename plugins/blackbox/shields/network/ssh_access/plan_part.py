@@ -1,0 +1,95 @@
+"""SSH access's share of the plan the root helper applies (``enforcement.plan``; helper/PLAN.md)::
+
+    "ssh_access": {"level": "strict", "approved": [<entry>, ...], "revoked": ["SHA256:…"],
+                   "refused": null,                    # or the lockout sentence: the helper leaves sshd as it is
+                   "remove": [{"request_id", "user", "fingerprint"}]},   # keys the person removes
+    "freeze": {"request": {...} | null,                # a freeze asked (requests.ask_freeze)
+               "unfreeze": {...} | null,               # a one-shot release request
+               "auto": {"level": "trusted", "release_public_key": "", "organisation": "",
+                        "keep_reachable": ["203.0.113.5"]}}   # what a maximum-level auto-freeze uses
+
+Sent whether or not Network Shield is on: SSH access and a freeze are not switched off with the
+shield. The lockout guard is applied here too (an organisation's level arrives without passing
+:func:`..settings.save_settings`): a controlled level with no approved entry goes out with
+``refused`` set, and the helper — which checks the same on its side — keeps sshd as it is.
+
+Usage::
+
+    part = plan_part()          # {"ssh_access": {...}, "freeze": {...}}
+    key = plan_key()            # changes whenever the part would
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from typing import Any, Optional
+
+from ...shield_api import ShieldApiError
+from .freezing import reachable_addresses
+from .keys import entry_json
+from .model import CONTROLLED_LEVELS, Effective
+from .organisation import effective
+from .removals import plan_removals
+from .requests import plan_requests
+from .settings import lockout_reason
+
+logger = logging.getLogger(__name__)
+
+
+#: How long a host name in the organisation's reachable list stays resolved (the plan is asked
+#: every few seconds; a name is looked up at most this often).
+RESOLVE_SECONDS = 600
+_resolved: dict[tuple[str, ...], tuple[float, list[str]]] = {}
+
+
+def _reachable(keep: tuple[str, ...], now: float) -> list[str]:
+    """The organisation's reachable list as addresses, each entry on its own (one that does not
+    resolve is left out and logged, never the whole list); resolved at most every
+    :data:`RESOLVE_SECONDS`."""
+    cached = _resolved.get(keep)
+    if cached and now - cached[0] < RESOLVE_SECONDS:
+        return cached[1]
+    out: list[str] = []
+    for item in keep:
+        try:
+            out.extend(reachable_addresses((item,)))
+        except ShieldApiError as error:
+            logger.warning("blackbox: SSH access: %s", error.message)
+    _resolved.clear()
+    _resolved[keep] = (now, list(dict.fromkeys(out)))
+    return _resolved[keep][1]
+
+
+def ssh_part(current: Effective, now: float) -> dict[str, Any]:
+    """The ``ssh_access`` part for *current*."""
+    org = current.organisation
+    return {"level": current.level, "approved": [entry_json(entry) for entry in current.approved],
+            "revoked": sorted(org.revoked_fingerprints) if org else [],
+            "refused": lockout_reason(current.level, current.approved, now), "remove": plan_removals(now)}
+
+
+def freeze_part(current: Effective, now: float) -> dict[str, Any]:
+    """The ``freeze`` part: the pending requests and what an auto-freeze would use."""
+    org = current.organisation
+    auto = {"level": org.auto_freeze_level if org else "trusted", "release_public_key": org.release_public_key if org else "",
+            "organisation": org.name[:80] if org else "", "keep_reachable": _reachable(tuple(org.keep_reachable), now) if org else []}
+    return {**plan_requests(now), "auto": auto}
+
+
+def plan_part(now: Optional[float] = None, current: Optional[Effective] = None) -> dict[str, Any]:
+    """``{"ssh_access": ..., "freeze": ...}`` for the plan."""
+    now = time.time() if now is None else now
+    current = current or effective(now)
+    return {"ssh_access": ssh_part(current, now), "freeze": freeze_part(current, now)}
+
+
+def plan_key(now: Optional[float] = None) -> str:
+    """What the part is now, as text (the plan cache's key: a change rebuilds the plan)."""
+    return json.dumps(plan_part(now), sort_keys=True)
+
+
+def controlled(now: Optional[float] = None) -> bool:
+    """True while the level in force is strict or maximum."""
+    return effective(now).level in CONTROLLED_LEVELS
