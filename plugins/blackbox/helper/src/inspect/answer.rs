@@ -23,11 +23,22 @@ pub const MAX_TEXT: usize = 300;
 const REDACTED: &str = "[redacted]";
 /// A run of token characters this long is taken for a secret (an API key, a hash, a session id).
 const TOKEN_RUN: usize = 24;
-/// Names whose `name=value` / `name:value` value is a secret.
-const SECRET_WORDS: &[&str] = &["password", "passwd", "pwd", "secret", "token", "apikey", "api_key", "api-key", "authorization",
-                                "bearer", "key", "cookie", "session"];
-/// Words after which the next word is a secret (`password hunter2`, `Bearer eyJ…`).
-const SECRET_BEFORE: &[&str] = &["password", "passwd", "secret", "token", "bearer", "authorization"];
+/// Names whose `name=value` / `name:value` value is a secret when the WHOLE name is one of these
+/// (`key=`, `session=`): short words that are also ordinary parts of longer names (`publickey`).
+const SECRET_NAMES: &[&str] = &["pwd", "key", "cookie", "session", "bearer"];
+/// Parts that make any name holding them a secret's name, wherever they sit in it (`DB_PASSWORD`,
+/// `PGPASSWORD`, `app_secret_value`, `GITHUB_TOKEN`, `X_APIKEY`) — review round 3, #14: an exact
+/// match let every prefixed environment name through.
+const SECRET_PARTS: &[&str] = &["password", "passwd", "secret", "token", "apikey", "api_key", "api-key"];
+/// Endings that make a name a secret's name (`MYSQL_PWD`, `private_key`).
+const SECRET_ENDINGS: &[&str] = &["_pwd", "-pwd", "_key", "-key"];
+/// Names after which the WHOLE rest of the text is a secret: an `Authorization:` header's value is
+/// a scheme and then the credential (`Basic <base64>`, `Bearer <token>`), so taking only the next
+/// word would keep the credential itself.
+const SECRET_REST: &str = "authorization";
+/// Standalone separators between a secret word and its value (`password = x`, `token : x`): skipped,
+/// so the value itself is what is taken.
+const SEPARATORS: &[&str] = &["=", ":", ""];
 
 /// One section of an answer.
 #[derive(Debug, Clone, PartialEq)]
@@ -155,22 +166,50 @@ fn token_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || "+/=_-.".contains(c)
 }
 
+/// *word* as a name, lower case, without the dashes or punctuation around it (`--password`,
+/// `"token"`, `secret:` all read as the bare word).
+fn bare_name(word: &str) -> String {
+    word.to_ascii_lowercase().trim_matches(|c: char| !c.is_ascii_alphanumeric()).to_string()
+}
+
+/// Whether `name=value` / `name:value` with this *name* carries a secret value.
+fn secret_name(name: &str) -> bool {
+    let name = bare_name(name);
+    SECRET_NAMES.contains(&name.as_str()) || name.contains(SECRET_REST)
+        || SECRET_PARTS.iter().any(|part| name.contains(part)) || SECRET_ENDINGS.iter().any(|end| name.ends_with(end))
+}
+
+/// Whether the word after this standalone *word* is a secret (`--password x`, `Bearer x`).
+/// Narrower than [`secret_name`]: `session` or `key` alone are ordinary log words.
+fn secret_before(word: &str) -> bool {
+    let name = bare_name(word);
+    name == "bearer" || SECRET_PARTS.iter().any(|part| name.contains(part))
+}
+
 /// *text* safe to report: control characters out, long token-like runs and the value after a
-/// secret word (`password=`, `token:`, `Bearer`) replaced, e-mail addresses replaced, at most
-/// [`MAX_TEXT`] characters.
+/// secret word (`password=`, `DB_PASSWORD=`, `--password x`, `token : x`, `Bearer`) replaced, the
+/// whole rest after `Authorization:` replaced, e-mail addresses replaced, at most [`MAX_TEXT`]
+/// characters. Over-redacting a log word is the accepted cost of never showing a credential.
 pub fn redact(text: &str) -> String {
     let clean: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let mut out: Vec<String> = Vec::new();
     let mut secret_next = false;
     for word in clean.split(' ') {
-        let lower = word.to_ascii_lowercase();
-        let bare: String = lower.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-').collect();
-        let shown = if secret_next && !word.is_empty() {
+        if secret_next && SEPARATORS.contains(&word) {
+            out.push(word.to_string());
+            continue;
+        }
+        let name = word.split([':', '=']).next().unwrap_or("");
+        if bare_name(name).contains(SECRET_REST) {
+            out.push(format!("{name}: {REDACTED}"));
+            break;
+        }
+        let shown = if secret_next {
             secret_next = false;
             REDACTED.to_string()
-        } else if let Some((name, value)) = word.split_once(['=', ':']).filter(|(name, _)| SECRET_WORDS.iter().any(|s| name.to_ascii_lowercase().trim_matches(|c: char| !c.is_ascii_alphanumeric()) == *s)) {
+        } else if let Some((name, value)) = word.split_once(['=', ':']).filter(|(name, _)| secret_name(name)) {
             if value.is_empty() { secret_next = true; word.to_string() } else { format!("{name}={REDACTED}") }
-        } else if SECRET_BEFORE.contains(&bare.as_str()) {
+        } else if secret_before(word) {
             secret_next = true;
             word.to_string()
         } else if word.contains('@') && word.contains('.') && !word.starts_with('@') {
@@ -249,6 +288,43 @@ mod tests {
         assert_eq!(redact("Accepted publickey for ops from 10.0.0.2 port 51234 ssh2"), "Accepted publickey for ops from 10.0.0.2 port 51234 ssh2");
         assert!(redact(&"x".repeat(1000)).chars().count() <= MAX_TEXT);
         assert!(!redact("a\nb\0c").contains(['\n', '\0']));
+    }
+
+    /// Review round 3, #14: each line's placeholder value must not survive redaction.
+    #[test]
+    fn a_secret_named_inside_a_longer_name_after_dashes_or_after_a_spaced_separator_is_redacted() {
+        for (line, value) in [("DB_PASSWORD=placeholder1", "placeholder1"), ("PGPASSWORD=placeholder2", "placeholder2"),
+                              ("MYSQL_PWD=placeholder3", "placeholder3"), ("app_secret_value=placeholder4", "placeholder4"),
+                              ("GITHUB_TOKEN=placeholder5", "placeholder5"), ("X_APIKEY: placeholder6", "placeholder6"),
+                              ("--password placeholder7", "placeholder7"), ("--db-password=placeholder8", "placeholder8"),
+                              ("password = placeholder9", "placeholder9"), ("token : placeholderA", "placeholderA"),
+                              ("connect with secret: placeholderB now", "placeholderB")] {
+            let shown = redact(line);
+            assert!(!shown.contains(value), "{value} kept in {shown}");
+            assert!(shown.contains(REDACTED), "{shown}");
+        }
+        assert!(redact("connect with secret: placeholderB now").ends_with(" now"), "only the value is taken");
+    }
+
+    #[test]
+    fn everything_after_an_authorization_header_is_redacted() {
+        for (line, values) in [("GET / Authorization: Basic cGxhY2U6aG9sZGVy", ["Basic", "cGxhY2U6aG9sZGVy"]),
+                               ("Authorization: Bearer placeholder-token", ["Bearer", "placeholder-token"]),
+                               ("proxy-authorization:Basic cGxhY2U6aG9sZGVy", ["Basic", "cGxhY2U6aG9sZGVy"])] {
+            let shown = redact(line);
+            for value in values {
+                assert!(!shown.contains(value), "{value} kept in {shown}");
+            }
+        }
+        assert!(redact("GET / Authorization: Basic cGxhY2U6aG9sZGVy").starts_with("GET / "), "what came before is kept");
+    }
+
+    #[test]
+    fn ordinary_log_words_are_not_taken_for_secrets() {
+        for line in ["Accepted publickey for ops from 10.0.0.2 port 51234 ssh2", "Started Session 12 of user ops.",
+                     "keyboard layout set", "Reached target Timers."] {
+            assert_eq!(redact(line), line);
+        }
     }
 
     #[test]
