@@ -35,10 +35,12 @@ TWO_GB_DROPLET_KB = "2005000"
 FOUR_GB_DROPLET_KB = "4005000"
 
 
-def _preflight(memory_kb: str, *, skip_dkg: bool = False, setup_only: bool = False) -> subprocess.CompletedProcess[str]:
+def _preflight(memory_kb: str, *, skip_dkg: bool = False, setup_only: bool = False,
+               node_home: str = "") -> subprocess.CompletedProcess[str]:
     script = "\n".join([
         'ok() { echo "OK $1"; }', 'warn() { echo "WARN $1"; }', 'step() { echo "STEP $1"; }', 'err() { echo "ERR $1"; }',
         f"SKIP_DKG={str(skip_dkg).lower()}", f"BLACKBOX_SETUP_ONLY={str(setup_only).lower()}",
+        f"BLACKBOX_DKG_HOME='{node_home}'",
         _assignment("BLACKBOX_RECOMMENDED_MEMORY_GB"), _assignment("BLACKBOX_MEMORY_WARN_BELOW_KB"),
         _assignment("BLACKBOX_MINIMUM_MEMORY_GB"), _assignment("BLACKBOX_MEMORY_REFUSE_BELOW_KB"),
         _function("preflight_memory"), f'machine_memory_kb() {{ echo "{memory_kb}"; }}', "preflight_memory", "echo DONE"])
@@ -117,3 +119,67 @@ def test_the_windows_installer_holds_the_same_memory_floor_and_warning_line():
     assert _ps_number("MemoryRefuseBelowKB") == _sh_number("BLACKBOX_MEMORY_REFUSE_BELOW_KB")
     assert _ps_number("RecommendedMemoryGB") == _sh_number("BLACKBOX_RECOMMENDED_MEMORY_GB")
     assert _ps_number("MemoryWarnBelowKB") == _sh_number("BLACKBOX_MEMORY_WARN_BELOW_KB")
+
+
+# --- BBD-015: a 2 GB machine that already has the node, and an install into an existing Hermes ---
+
+def _node_home(tmp_path: Path) -> str:
+    home = tmp_path / ".dkg"
+    home.mkdir()
+    (home / "config.json").write_text("{}", encoding="utf-8")
+    return str(home)
+
+
+def test_an_update_below_the_floor_names_the_node_already_here_and_the_way_out(tmp_path):
+    """BBD-015: an update of a 2 GB machine whose node crash-loops is refused with the reason; the
+    way out offered is real (more memory, or uninstall), never --skip-dkg, which leaves that node running."""
+    refused = _preflight(TWO_GB_DROPLET_KB, node_home=_node_home(tmp_path))
+    assert refused.returncode != 0 and "DONE" not in refused.stdout
+    assert "already installed here" in refused.stdout and "blackbox uninstall" in refused.stdout
+    assert "--skip-dkg" not in refused.stdout
+
+
+def test_an_update_with_skip_dkg_below_the_floor_goes_on_and_says_the_node_still_runs(tmp_path):
+    chosen = _preflight(TWO_GB_DROPLET_KB, skip_dkg=True, node_home=_node_home(tmp_path))
+    assert chosen.returncode == 0 and chosen.stdout.strip().endswith("DONE")
+    assert "WARN" in chosen.stdout and "does not stop that node" in chosen.stdout and "blackbox uninstall" in chosen.stdout
+
+
+#: Every step main runs, stood in for by one that only says its name (main's ORDER is what is tested).
+MAIN_STEPS = ("banner detect_os check_install_user take_install_lock move_onto_existing_hermes install_into_existing_hermes "
+              "our_installed_hermes_dir install_record_begin check_git check_python ensure_node "
+              "resolve_repo drop_stale_hermes_install_record release_old_hermes_link install_python_env "
+              "narrow_checkout_after_setup link_hermes refresh_blackbox_plugin_copy run_hermes_setup use_running_hermes "
+              "install_dkg enable_and_configure configure_blackbox_mode attach_all_agents confirm_plugin_enabled setup_llm "
+              "sync_ruleset register_boot_service start_dashboard register_dashboard_service register_curator_service "
+              "register_curate_watch register_lab_tunnel register_key_console offer_system_protection "
+              "install_native_notifier verify_install install_record_commit next_steps offer_model_connect").split()
+
+
+def _main(memory_kb: str, *, foreign_hermes: bool, skip_dkg: bool) -> subprocess.CompletedProcess[str]:
+    script = "\n".join([
+        'ok() { echo "OK $1"; }', 'warn() { echo "WARN $1"; }', 'step() { echo "STEP $1"; }', 'err() { echo "ERR $1"; }',
+        *(f'{name}() {{ echo "CALL {name}"; }}' for name in MAIN_STEPS),
+        "install_uses_local_checkout() { return 1; }", "other_hermes_in_home() { return 1; }", 'heading() { echo "H $1"; }',
+        f"existing_foreign_hermes() {{ {'echo /usr/local/bin/hermes' if foreign_hermes else 'return 1'}; }}",
+        'preflight_install() { echo "CALL preflight_install"; preflight_memory; }',
+        f"SKIP_DKG={str(skip_dkg).lower()}", "BLACKBOX_SETUP_ONLY=false", "BLACKBOX_DKG_HOME=''",
+        _assignment("BLACKBOX_RECOMMENDED_MEMORY_GB"), _assignment("BLACKBOX_MEMORY_WARN_BELOW_KB"),
+        _assignment("BLACKBOX_MINIMUM_MEMORY_GB"), _assignment("BLACKBOX_MEMORY_REFUSE_BELOW_KB"),
+        _function("preflight_memory"), f'machine_memory_kb() {{ echo "{memory_kb}"; }}', _function("main"), "main"])
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30, check=False)
+
+
+def test_an_install_into_an_existing_hermes_is_refused_before_the_plugin_is_touched():
+    """BBD-015: main installed (or updated) the plugin into an existing Hermes, and moved the node, before
+    the floor was checked; that Hermes's setup sets the node up whatever --skip-dkg says."""
+    refused = _main(TWO_GB_DROPLET_KB, foreign_hermes=True, skip_dkg=True)
+    assert refused.returncode != 0 and "at least 4 GB" in refused.stdout
+    assert "CALL install_into_existing_hermes" not in refused.stdout and "CALL move_onto_existing_hermes" not in refused.stdout
+
+
+def test_main_checks_memory_once_and_a_fresh_install_still_gets_its_floor():
+    four = _main(FOUR_GB_DROPLET_KB, foreign_hermes=True, skip_dkg=False)
+    assert four.stdout.count("Memory: this machine has 4 GB") == 1 and "CALL install_into_existing_hermes" in four.stdout
+    fresh = _main(TWO_GB_DROPLET_KB, foreign_hermes=False, skip_dkg=False)
+    assert fresh.returncode != 0 and "CALL install_record_begin" in fresh.stdout and "CALL install_dkg" not in fresh.stdout

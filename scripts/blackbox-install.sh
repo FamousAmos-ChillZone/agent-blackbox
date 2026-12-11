@@ -3655,20 +3655,41 @@ machine_memory_kb() {
     fi
 }
 
+# `preflight_memory [node-set-up-anyway]`: the 4 GB floor (BB-011). Runs once per install, before
+# anything changes: main calls it with node-set-up-anyway BEFORE an install into (or a move onto) an
+# existing Hermes, whose setup sets the node up whatever --skip-dkg says (BBD-015: that path used to
+# install or update the plugin, and move the node, before the floor was checked); otherwise
+# preflight_install calls it. A node already on this machine (an update) is named in what is said:
+# below the floor it can not run either, and --skip-dkg would leave it running (BBD-015).
+BLACKBOX_MEMORY_CHECKED=false
 preflight_memory() {
-    local memory_kb
+    local node_set_up_anyway=false memory_kb node_here=false
+    if [ "${1:-}" = node-set-up-anyway ] || [ "$BLACKBOX_SETUP_ONLY" = true ]; then
+        node_set_up_anyway=true
+    fi
+    [ "${BLACKBOX_MEMORY_CHECKED:-false}" = true ] && return 0
+    BLACKBOX_MEMORY_CHECKED=true
     memory_kb="$(machine_memory_kb)"
     case "$memory_kb" in ''|*[!0-9]*) return 0 ;; esac
-    # Installing into an existing Hermes (setup-only) sets the node up whatever --skip-dkg says.
-    if [ "$memory_kb" -lt "$BLACKBOX_MEMORY_REFUSE_BELOW_KB" ] && { [ "$SKIP_DKG" != true ] || [ "$BLACKBOX_SETUP_ONLY" = true ]; }; then
+    if [ -n "${BLACKBOX_DKG_HOME:-}" ] && [ -f "$BLACKBOX_DKG_HOME/config.json" ]; then
+        node_here=true
+    fi
+    if [ "$memory_kb" -lt "$BLACKBOX_MEMORY_REFUSE_BELOW_KB" ] && { [ "$SKIP_DKG" != true ] || [ "$node_set_up_anyway" = true ]; }; then
         err "Memory: this machine has $(((memory_kb + 524288) / 1024 / 1024)) GB; Blackbox's threat-graph node needs at least $BLACKBOX_MINIMUM_MEMORY_GB GB."
         step "With less, the system stops the node again and again while it downloads the threat graph, and the machine slows down for everything else. Nothing was changed."
-        if [ "$BLACKBOX_SETUP_ONLY" = true ]; then
+        if [ "$node_here" = true ]; then
+            step "The node already installed here ($BLACKBOX_DKG_HOME) can not run in this memory either. Give this machine $BLACKBOX_MINIMUM_MEMORY_GB GB or more and run the installer again, or remove Blackbox with: blackbox uninstall"
+        elif [ "$node_set_up_anyway" = true ]; then
             step "Run the installer on a machine with $BLACKBOX_MINIMUM_MEMORY_GB GB or more."
         else
             step "Run the installer on a machine with $BLACKBOX_MINIMUM_MEMORY_GB GB or more, or install without the threat graph: add --skip-dkg."
         fi
         exit 1
+    fi
+    if [ "$memory_kb" -lt "$BLACKBOX_MEMORY_REFUSE_BELOW_KB" ] && [ "$node_here" = true ]; then
+        warn "Memory: this machine has $(((memory_kb + 524288) / 1024 / 1024)) GB; the threat-graph node already installed here needs at least $BLACKBOX_MINIMUM_MEMORY_GB GB and keeps running without it."
+        step "--skip-dkg updates Blackbox but does not stop that node. To stop it for good: blackbox uninstall (or give this machine more memory)."
+        return 0
     fi
     if [ "$memory_kb" -lt "$BLACKBOX_MEMORY_WARN_BELOW_KB" ]; then
         warn "Memory: this machine has $(((memory_kb + 524288) / 1024 / 1024)) GB; Blackbox's threat-graph node needs about $BLACKBOX_RECOMMENDED_MEMORY_GB GB with everything else you run."
@@ -5742,6 +5763,7 @@ main() {
         local existing_hermes=""
         local ours_dir=""
         if existing_hermes="$(existing_foreign_hermes)"; then
+            preflight_memory node-set-up-anyway   # before the plugin is installed or the node moved (BBD-015)
             # A move that stopped half-way (the hermes command already runs the other Hermes, our
             # checkout is still here) finishes as a move, so our checkout is retired after setup.
             if [ -f "$BLACKBOX_INSTALL_ROOT/plugins/blackbox/plugin.yaml" ]; then
@@ -5749,6 +5771,7 @@ main() {
             fi
             install_into_existing_hermes "$existing_hermes"
         elif existing_hermes="$(other_hermes_in_home)" && ours_dir="$(our_installed_hermes_dir)"; then
+            preflight_memory node-set-up-anyway
             move_onto_existing_hermes "$existing_hermes" "$ours_dir"
         fi
     fi
