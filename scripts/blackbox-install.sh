@@ -239,6 +239,13 @@ blackbox_helper() {
     printf '%s/%s' "${BLACKBOX_HELPER_DIR:-$REPO_DIR/scripts}" "$1"
 }
 
+# The node unit's memory cap lines (empty on 8 GB and up): Oxigraph runs as the node's child, so
+# the cap holds both; MemoryHigh reclaims first, MemoryMax keeps a kill inside Blackbox's cgroup.
+blackbox_dkg_memory_cap_lines() {
+    [ -n "${BLACKBOX_DKG_MEMORY_HIGH_MB:-}" ] && [ -n "${BLACKBOX_DKG_MEMORY_MAX_MB:-}" ] || return 0
+    printf 'MemoryHigh=%sM\nMemoryMax=%sM\n' "$BLACKBOX_DKG_MEMORY_HIGH_MB" "$BLACKBOX_DKG_MEMORY_MAX_MB"
+}
+
 prepare_blackbox_dkg_process_environment() {
     local helper="$(blackbox_helper blackbox-dkg-runtime-fingerprint.py)"
     local heap_mb
@@ -264,6 +271,14 @@ prepare_blackbox_dkg_process_environment() {
     else
         warn "Could not size the node's sync slots for this machine; using the node's defaults."
     fi
+    # The node's memory cap below 8 GB (sync/process_limits.memory_cap, BB-PENDING-980c58): the
+    # systemd unit carries it, so the store's growth in a first sync is held inside Blackbox's cgroup.
+    local cap=""
+    BLACKBOX_DKG_MEMORY_HIGH_MB="" BLACKBOX_DKG_MEMORY_MAX_MB=""
+    if cap="$("$VENV_DIR/bin/python" "$helper" memory-cap)" && [[ "$cap" =~ ^[1-9][0-9]*\ [1-9][0-9]*$ ]]; then
+        BLACKBOX_DKG_MEMORY_HIGH_MB="${cap%% *}"
+        BLACKBOX_DKG_MEMORY_MAX_MB="${cap##* }"
+    fi
     # Record them so Blackbox's own node restarts (blackbox sync, the dashboard)
     # relaunch with the same limits (sync/process_limits.py). Not fatal: without
     # the record those restarts use the same defaults computed again.
@@ -271,7 +286,7 @@ prepare_blackbox_dkg_process_environment() {
         "$BLACKBOX_DKG_STORE_QUEUE_LIMIT" >/dev/null; then
         warn "Could not record the DKG node limits; Blackbox restarts will recompute them."
     fi
-    ok "DKG safety limits: V8 heap ${heap_mb}MB; $BLACKBOX_DKG_SYNC_GLOBAL_MAX_INFLIGHT syncs at once"
+    ok "DKG safety limits: V8 heap ${heap_mb}MB; $BLACKBOX_DKG_SYNC_GLOBAL_MAX_INFLIGHT syncs at once${BLACKBOX_DKG_MEMORY_MAX_MB:+; memory capped at ${BLACKBOX_DKG_MEMORY_MAX_MB}MB}"
 }
 
 blackbox_dkg() {
@@ -4485,6 +4500,7 @@ Environment=DKG_VM_RECOVERY_PREFETCH_ENABLED=$BLACKBOX_DKG_VM_RECOVERY_PREFETCH_
 # omits the verified graph and Blackbox reads it as "not subscribed".
 Environment="NODE_OPTIONS=$BLACKBOX_DKG_NODE_OPTIONS"
 Environment=DKG_STORE_QUEUE_LIMIT=$BLACKBOX_DKG_STORE_QUEUE_LIMIT
+$(blackbox_dkg_memory_cap_lines)
 # NOT niced (Linux round L7, BB-LINUX-PENDING-88f30f): the node runs the DKG-managed Oxigraph store
 # as its child, and the hook's verified-graph lookup asks that store with a 2 s limit - a lower
 # priority would make a busy machine's lookups "could not tell". The sync work is lowered instead

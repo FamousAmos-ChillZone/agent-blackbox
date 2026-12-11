@@ -187,3 +187,25 @@ def test_the_node_profile_carries_the_machines_slots(monkeypatch):
     settings = node_profile.node_sync_settings(BlackboxConfig(context_graph_id="0xowner/other-graph"))
 
     assert (settings["DKG_SYNC_GLOBAL_MAX_INFLIGHT"], settings["DKG_SYNC_GLOBAL_QUEUE_LIMIT"]) == ("4", "8")
+
+
+@pytest.mark.parametrize("memory_mb", [3896, 4096, 6144, 7167])
+def test_a_machine_below_8_gb_caps_the_node_and_its_store_and_leaves_the_person_room(memory_mb):
+    """BB-PENDING-980c58 (live round 6, 4 GB): the store reached 2,371 MB beside a 959 MB node, the
+    machine fell to 40 MB available and the kernel killed the store. Below the installer's 8 GB line
+    the node's cgroup is capped: reclaim from MemoryHigh, a hard MemoryMax under the machine's memory."""
+    cap = LIMITS.memory_cap(memory_mb)
+    assert cap is not None and 0 < cap.high_mb <= cap.max_mb < memory_mb
+    assert memory_mb - cap.max_mb >= memory_mb // 5, "the person keeps a fifth or more"
+
+
+@pytest.mark.parametrize("memory_mb", [7168, 8192, 32768, None])
+def test_an_8_gb_machine_or_unknown_memory_runs_the_node_uncapped(memory_mb, monkeypatch):
+    monkeypatch.setattr(LIMITS, "effective_memory_mb", lambda: None)
+    assert LIMITS.memory_cap(memory_mb) is None
+
+
+def test_the_cap_follows_this_machines_effective_memory_cgroup_included(monkeypatch):
+    monkeypatch.setattr(LIMITS, "read_cgroup_memory_limit", lambda: 4096 * 1024 * 1024)
+    monkeypatch.setattr(LIMITS, "read_physical_memory", lambda: 64 * 1024 ** 3)
+    assert LIMITS.memory_cap() == LIMITS.memory_cap(4096)

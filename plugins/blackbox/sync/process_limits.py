@@ -166,6 +166,37 @@ def sync_slots(memory_mb: Optional[int] = None) -> tuple[int, int]:
     return SYNC_SLOTS_SMALL
 
 
+#: The node's memory cap (Linux: the systemd unit's ``MemoryHigh=`` / ``MemoryMax=``; the node's
+#: Oxigraph store runs as its child, in the same cgroup) on machines below CAPPED_BELOW_MB — the
+#: installer's "needs about 8 GB" line (7 GiB reported). Live round 6 (BB-PENDING-980c58, 4 GB):
+#: the first sync took the store to 2,371 MB RSS (2,492 MB anonymous) beside a 959 MB node, the
+#: machine's available memory fell to 40 MB and the kernel killed the store at +437 s. The 4 GB
+#: floor alone does not protect the person's own programs; a cap keeps the pressure, and any
+#: kill, inside Blackbox's cgroup. MemoryHigh makes the kernel reclaim from it first, MemoryMax
+#: is the hard line. STARTING values (a decision, awaiting the bench): 60% / 75% of the memory —
+#: 2,337 / 2,922 MB on the 3,896 MB bench machine, about 1 GB left for the person.
+CAPPED_BELOW_MB = 7 * 1024
+MEMORY_HIGH_PERCENT = 60
+MEMORY_MAX_PERCENT = 75
+
+
+@dataclass(frozen=True)
+class MemoryCap:
+    """The node's cgroup memory cap in MB: ``high_mb`` (reclaim from here) <= ``max_mb`` (hard)."""
+
+    high_mb: int
+    max_mb: int
+
+
+def memory_cap(memory_mb: Optional[int] = None) -> Optional[MemoryCap]:
+    """The cap for a machine with *memory_mb* (default: this machine's effective memory), or None:
+    a machine of CAPPED_BELOW_MB or more, or one whose memory could not be read, runs uncapped."""
+    limit = effective_memory_mb() if memory_mb is None else memory_mb
+    if limit is None or limit <= 0 or limit >= CAPPED_BELOW_MB:
+        return None
+    return MemoryCap(limit * MEMORY_HIGH_PERCENT // 100, limit * MEMORY_MAX_PERCENT // 100)
+
+
 def merge_node_options(node_options: str, heap_mb: int) -> str:
     """Add a DKG heap cap while preserving explicit Node options."""
     existing = str(node_options or "").strip()

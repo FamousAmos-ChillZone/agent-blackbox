@@ -435,3 +435,24 @@ def test_the_installer_s_own_node_is_gone_before_launchd_starts_the_node_once(tm
     lines = calls.read_text().splitlines()
     assert lines[0] == "hermes blackbox sync --node-profile-only", lines
     assert lines.index("stop installer copy") < lines.index("launchctl bootstrap"), lines
+
+
+def _unit_lines(tmp_path) -> list[str]:
+    return (tmp_path / ".config" / "systemd" / "user" / "blackbox-dkg.service").read_text().splitlines()
+
+
+def test_on_a_small_machine_the_node_unit_caps_the_node_and_its_store_together(tmp_path):
+    """BB-PENDING-980c58 (live round 6): on 4 GB the store was killed by the machine's out-of-memory
+    killer with 40 MB left. The unit carries the cap prepare_blackbox_dkg_process_environment chose
+    (sync/process_limits.memory_cap); Oxigraph is the node's child, so one cgroup holds both."""
+    _register_boot_service(tmp_path, "Linux", extra=("BLACKBOX_DKG_MEMORY_HIGH_MB=2337", "BLACKBOX_DKG_MEMORY_MAX_MB=2922",
+                                                     _top_level_function("blackbox_dkg_memory_cap_lines")))
+    lines = _unit_lines(tmp_path)
+    service = lines[lines.index("[Service]"):lines.index("[Install]")]
+    assert "MemoryHigh=2337M" in service and "MemoryMax=2922M" in service
+
+
+def test_without_a_cap_the_node_unit_has_no_memory_lines(tmp_path):
+    _register_boot_service(tmp_path, "Linux", extra=(_top_level_function("blackbox_dkg_memory_cap_lines"),))
+    assert not [line for line in _unit_lines(tmp_path) if line.startswith(("MemoryHigh=", "MemoryMax="))]
+
