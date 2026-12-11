@@ -112,8 +112,11 @@ record and its release check, the judgements) and `src/daemon/access.rs` (the cy
   `sshd -t` must pass before anything is reloaded; on a failure EVERY file is put back. sshd is
   reloaded, never restarted. `refused` set, or no approved entry alive: nothing is applied when
   switching it ON (the lockout guard, on both sides); once sshd is held (written, or frozen) an
-  expired or removed entry still comes out, and with none left sshd stays closed to every key
-  (`control.error` says so) rather than keeping keys no longer approved.
+  expired or revoked entry still comes out, and with none left sshd stays closed to every key
+  (`control.error` says so) rather than keeping keys no longer approved. A held sshd (not frozen)
+  still refuses a new plan that simply names nobody a person could use: sshd keeps what it holds
+  minus the plan's revocations, `ssh_control_refused` carries the same sentence as when switching
+  on, and control reads not in effect (BB-024). To cut the last key off, revoke it.
 - **Sessions.** Live unapproved sessions are flagged once; at `strict`, `maximum` and while frozen
   they are ENDED (a freeze also ends every session it can not prove approved). The plugin refuses
   to raise the level while the asking person's OWN SSH session is unapproved, naming its key.

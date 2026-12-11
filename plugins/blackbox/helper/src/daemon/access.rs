@@ -211,7 +211,7 @@ fn control(enforcer: &impl AccessControl, access: &mut Access, state: &mut State
     if !wanted {
         if let Some(written) = state.sshd_written.clone() {
             match enforcer.ssh_apply(None, &written) {
-                Ok(_) => { state.sshd_written = None; access.control = None; access.control_error = None; }
+                Ok(_) => { state.sshd_written = None; state.sshd_given = None; access.control = None; access.control_error = None; }
                 Err(error) => access.control_error = Some(error),
             }
         }
@@ -219,12 +219,18 @@ fn control(enforcer: &impl AccessControl, access: &mut Access, state: &mut State
     }
     // WHY Held while frozen or already held (live round 1, gaps a and c): the lockout guard only
     // stops sshd being CLOSED with nothing approved. A freeze refuses every login not approved even
-    // with nothing approved, and a held sshd whose last entry expired or was removed must drop it,
-    // not keep the old files (that kept the expired / removed key working).
-    let closing = if state.freeze.is_some() || state.sshd_written.is_some() { Closing::Held } else { Closing::Fresh };
-    let control = match crate::ssh_access::control::build(&access.plan, inventory, now, closing, access.anchor.as_ref().map(|anchor| anchor.machine_id.as_str())) {
-        Ok(control) => control,
-        Err(why) => { refused(access, why, now); return false; }   // the lockout guard: sshd stays as it is
+    // with nothing approved, and a held sshd whose last entry expired or was revoked must drop it,
+    // not keep the old files (that kept the expired / revoked key working). A held sshd still
+    // refuses a plain tightening nobody could log in under (BB-024, `control::held`).
+    let machine = access.anchor.as_ref().map(|anchor| anchor.machine_id.clone());
+    let (control, refusal) = if state.freeze.is_none() && state.sshd_written.is_some() {
+        crate::ssh_access::control::held(&access.plan, inventory, now, machine.as_deref(), state.sshd_given.as_ref().or(access.control.as_ref()))
+    } else {
+        let closing = if state.freeze.is_some() { Closing::Held } else { Closing::Fresh };
+        match crate::ssh_access::control::build(&access.plan, inventory, now, closing, machine.as_deref()) {
+            Ok(control) => (control, None),
+            Err(why) => { refused(access, why, now); return false; }   // the lockout guard: sshd stays as it is
+        }
     };
     let changed = state.sshd_written.is_some() && access.control.as_ref() == Some(&control) && enforcer.ssh_intact(&control, state.sshd_written.as_ref().unwrap_or(&Default::default())) == Some(false);
     // Written but the running sshd never read it (a reload that did not reach it): written and
@@ -235,15 +241,24 @@ fn control(enforcer: &impl AccessControl, access: &mut Access, state: &mut State
     if changed || unread || new_control {
         access.unread_retried = unread;
         match enforcer.ssh_apply(Some(&control), &state.sshd_written.clone().unwrap_or_default()) {
-            Ok(written) => { state.sshd_written = Some(written); access.control = Some(control.clone()); access.control_error = None; }
+            Ok(written) => {
+                state.sshd_written = Some(written);
+                state.sshd_given = Some(control.clone());
+                access.control = Some(control.clone());
+                access.control_error = None;
+            }
             Err(error) => refused(access, error, now),   // sshd's own test refused it: the files were put back
         }
+    }
+    let refused_now = refusal.is_some();
+    if let Some(why) = refusal {
+        refused(access, why, now);   // what was asked is not what sshd holds: said, and not in effect
     }
     if access.control_error.is_none() && control.is_empty() {
         access.control_error = Some(CLOSED_EMPTY.into());
     }
     let verdict = enforcer.ssh_in_effect(&control);
-    access.in_effect = verdict == InEffect::Yes;
+    access.in_effect = verdict == InEffect::Yes && !refused_now;
     if access.in_effect {
         access.unread_retried = false;
     } else if access.unread_retried && access.control_error.is_none() {

@@ -354,6 +354,63 @@ fn a_refused_tightening_is_an_event_once_per_reason() {
     assert_eq!(kinds(&access).iter().filter(|kind| *kind == "ssh_control_refused").count(), 2, "refused again after it held: said again");
 }
 
+const OTHER_FP: &str = "SHA256:NQHDJuCxt9icvkF7hlMInR0fq9kTgwqVINS9BPmo1LE";
+const PLUGIN_LOCKOUT: &str = "SSH access can not be strict or maximum with no approved key or certificate authority: nobody could log in. Approve at least one first.";
+
+fn keys_at_strict(fingerprints: &[&str], revoked: &[&str]) -> AccessPlan {
+    AccessPlan { level: "strict".into(), revoked: revoked.iter().map(|fp| fp.to_string()).collect(),
+                 approved: fingerprints.iter().map(|fp| Approved { fingerprint: fp.to_string(), kind: "key".into(), ..Default::default() }).collect(),
+                 ..Default::default() }
+}
+
+/// BB-024 (live round 5, F1): with sshd already held, an organisation's Strict that approved nothing a
+/// person could use was APPLIED — the operator's key left sshd's files and nobody could log in, with no
+/// word to anyone. A held sshd refuses that tightening as a fresh one does (the same sentence, one
+/// `ssh_control_refused`, not in effect) and keeps what it was given, while the plan's revocations
+/// still take effect: a revocation is never held back.
+#[test]
+fn a_held_sshd_refuses_a_tightening_nobody_could_log_in_under_but_still_takes_its_revocations() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n{OTHER}\n");
+    access.take_plan(keys_at_strict(&[LAPTOP_FP, OTHER_FP], &[]), FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1000);
+    assert!(state.sshd_written.is_some(), "sshd is held");
+    let lockout = AccessPlan { refused: Some(PLUGIN_LOCKOUT.into()), ..keys_at_strict(&[], &[OTHER_FP]) };
+    for now in [1001, 1002, 1003] {
+        access.take_plan(lockout.clone(), FreezePlan::default());
+        access.due = true;
+        cycle(&fake, &mut access, &mut state, now);
+    }
+    let given = fake.applied.lock().unwrap().last().cloned().flatten().expect("sshd keeps Blackbox's files");
+    let laptop_key = LAPTOP.split_whitespace().nth(1).unwrap();
+    let other_key = OTHER.split_whitespace().nth(1).unwrap();
+    assert!(given.authorized["ops"].contains(laptop_key), "the person can still log in: {given:?}");
+    assert!(!given.authorized["ops"].contains(other_key), "the revoked key is out of sshd's files");
+    assert_eq!(given.revoked, [OTHER_FP], "and refused by sshd");
+    let refused: Vec<_> = access.events.iter().filter(|event| event["kind"] == "ssh_control_refused").collect();
+    assert_eq!(refused.len(), 1, "said once: {:?}", access.events);
+    assert_eq!(refused[0]["what"], PLUGIN_LOCKOUT, "the same sentence as a fresh refusal");
+    let report = access.report(&fake, &state);
+    assert_eq!((report["control"]["in_effect"].clone(), report["control"]["error"].clone()), (json!(false), json!(PLUGIN_LOCKOUT)));
+}
+
+/// BB-024's other side: when a REVOCATION (or an expiry) takes the last way in, it is applied, even
+/// though nobody can then log in — never held back by the lockout guard.
+#[test]
+fn a_held_sshd_takes_a_revocation_of_its_last_key_even_when_nobody_is_left() {
+    for last in [keys_at_strict(&[LAPTOP_FP], &[LAPTOP_FP]), keys_at_strict(&[], &[LAPTOP_FP])] {
+        let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+        *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+        access.take_plan(keys_at_strict(&[LAPTOP_FP], &[]), FreezePlan::default());
+        cycle(&fake, &mut access, &mut state, 1000);
+        access.take_plan(AccessPlan { refused: Some(PLUGIN_LOCKOUT.into()), ..last }, FreezePlan::default());
+        cycle(&fake, &mut access, &mut state, 1001);
+        let given = fake.applied.lock().unwrap().last().cloned().flatten().expect("rewritten");
+        assert!(!given.lets_someone_in() && given.revoked == [LAPTOP_FP], "the revoked key is out: {given:?}");
+        assert!(!kinds(&access).contains(&"ssh_control_refused".to_string()), "a revocation is not a refused tightening");
+    }
+}
+
 /// Live round 3 (2026-12-10): a key planted at strict was judged 10 s late, because the whole look
 /// ran only every ACCESS_EVERY. A changed SSH mark makes the very next cycle look.
 #[test]

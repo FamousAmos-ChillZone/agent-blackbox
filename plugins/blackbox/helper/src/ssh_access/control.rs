@@ -30,13 +30,19 @@
 //! nobody but the inspection account in, nothing is written ([`LOCKOUT`]) and sshd stays as it is —
 //! an entry can write nothing (a fingerprint-only key on no account, a key approved for an account
 //! whose file lacks it, a public key that does not decode). The plugin refuses the same at write time. The guard only stops sshd being CLOSED
-//! with nothing approved; it never re-opens sshd once Blackbox holds it ([`Closing::Held`]: the
-//! last entry expired or an organisation removed it) or while the machine is frozen: then the
-//! files are written with what is still approved, even nothing ([`CLOSED_EMPTY`]) — an expired
-//! or removed key must stop working, not stay in sshd's files.
+//! with nothing approved; it never re-opens sshd once Blackbox holds it ([`Closing::Held`]) or
+//! while the machine is frozen: then the files are written with what is still approved, even
+//! nothing ([`CLOSED_EMPTY`]) — an expired or revoked key must stop working, not stay in sshd's files.
+//!
+//! **A held sshd** ([`held`], BB-024): when the last way in goes because entries EXPIRED or were
+//! REVOKED, that is applied (a revocation is never held back). When it goes because a new plan
+//! simply names nobody a person could use (live round 5: an organisation's Strict approving only
+//! the inspection authority), that tightening is refused like a fresh one — the same sentence —
+//! and sshd keeps what it was given, minus the plan's revocations. To cut someone off, revoke.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::keys::{fingerprint_of, Inventory};
@@ -68,8 +74,9 @@ pub const RESTRICTING: &[&str] = &["command", "restrict", "no-agent-forwarding",
                                    "no-x11-forwarding", "expiry-time", "verify-required", "agent-forwarding", "port-forwarding",
                                    "pty", "user-rc", "x11-forwarding"];
 
-/// What sshd is given.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// What sshd is given (kept in root's state as what sshd holds: [`held`] keeps it when it refuses).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Control {
     /// Account name -> the keys file sshd reads for it (keys and `cert-authority` lines).
     pub authorized: BTreeMap<String, KeysFile>,
@@ -178,6 +185,24 @@ pub fn build(plan: &AccessPlan, inventory: &Inventory, now: u64, closing: Closin
     Ok(control)
 }
 
+/// What a HELD sshd (not frozen) is given for *plan*, with *given* what it holds now (see the
+/// module doc, BB-024): `(control, None)` to write, or `(kept, Some(why))` when the plan is a
+/// tightening nobody could log in under — *kept* is *given* with the plan's revocations taken
+/// out, and *why* the fresh refusal's sentence (the plugin's, else [`LOCKOUT`]).
+pub fn held(plan: &AccessPlan, inventory: &Inventory, now: u64, machine: Option<&str>, given: Option<&Control>) -> (Control, Option<String>) {
+    let control = build(plan, inventory, now, Closing::Held, machine).unwrap_or_default();
+    if control.lets_someone_in() {
+        return (control, None);
+    }
+    let timeless = AccessPlan { approved: plan.approved.iter().map(|entry| Approved { expires_at: 0, ..entry.clone() }).collect(), ..plan.clone() };
+    if build(&timeless, inventory, now, Closing::Held, machine).is_ok_and(|control| control.lets_someone_in()) {
+        return (control, None);   // only time took the last way in
+    }
+    match given.map(|given| given.revoking(&control.revoked)).filter(Control::lets_someone_in) {
+        Some(kept) => (kept, Some(plan.refused.clone().filter(|why| !why.is_empty()).unwrap_or_else(|| LOCKOUT.into()))),
+        None => (control, None),   // the revocations took the last way in (or nothing is known to keep)
+    }
+}
 impl Control {
     /// True when it lets nobody in (no key, no authority).
     pub fn is_empty(&self) -> bool {
@@ -188,6 +213,21 @@ impl Control {
     /// inspection account, or an authority for any account (the lockout guard's question, E5).
     pub fn lets_someone_in(&self) -> bool {
         !self.authorities.is_empty() || self.authorized.iter().any(|(user, text)| user != INSPECT_USER && !text.is_empty())
+    }
+
+    /// This control with *revoked* (fingerprints) taken out: every line whose key or authority is
+    /// revoked dropped, and the fingerprints added to the revoked list sshd refuses.
+    pub fn revoking(&self, revoked: &[String]) -> Control {
+        // A written line ends `<type> <base64> MARK` (options, even a quoted command, come first).
+        let gone = |line: &str| {
+            let words: Vec<&str> = line.split_whitespace().rev().take(3).collect();
+            words.len() == 3 && fingerprint_of(&format!("{} {}", words[2], words[1])).is_some_and(|fp| revoked.contains(&fp))
+        };
+        let keep = |text: &str| text.lines().filter(|line| !gone(line)).map(|line| format!("{line}\n")).collect::<String>();
+        Control { authorized: self.authorized.iter().map(|(user, text)| (user.clone(), keep(text))).collect(),
+                  authorities: keep(&self.authorities),
+                  revoked: self.revoked.iter().chain(revoked).cloned().collect::<BTreeSet<_>>().into_iter().collect(),
+                  inspect: self.inspect }
     }
 
     /// The sshd drop-in for files under *base* (e.g. `/etc/blackbox/ssh`), the collector at this
