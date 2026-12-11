@@ -43,8 +43,8 @@ scheduled an ``at`` job — the sandbox refused all of them, the hooks none):
   (:attr:`HookPlaces.starts`) and Homebrew's program folders (:attr:`HookPlaces.programs`, where
   running and reading what is there is the person's everyday work — only a write is judged);
 * :func:`schedules` — a command that leaves a job in one of these places without naming it
-  (``crontab -``, ``at``, ``launchctl submit``, a login item made through System Events, ``sfltool
-  add-item``, a ``defaults write`` of the login window's or login items' preferences);
+  (``crontab -``, ``at``, ``launchctl submit``, a System Events login item, ``sfltool add-item``, a
+  login-window ``defaults write``, a ``git config --global`` of a key in :mod:`.git_settings`);
 * :func:`describe` — the words for a place in a refusal ("an SSH login file").
 
 The person's own program folders (``~/.local/bin``, ``~/.cargo/bin``, ``~/bin`` and the other PATH
@@ -52,8 +52,7 @@ folders they own: :func:`user_path_folders`) are NOT in the startup places: clos
 broke ``pipx install`` and ``npm i -g`` (founder decision 2026-11-23, option b). The sandbox's
 ``tool-folders`` permission closes them when the person blocks it (design "Sandbox permissions",
 F2), and the persistence watch raises a CRITICAL alert for every new program an agent writes there.
-NOTE: with Homebrew's node, npm's global prefix IS ``/opt/homebrew`` — ``npm i -g`` inside the
-sandbox is refused there (Blackbox's global-installs broker does it instead).
+NOTE: with Homebrew's node, npm's prefix IS ``/opt/homebrew``: a sandboxed ``npm i -g`` is refused (the broker does it).
 
 Paths use ``{home}`` for the person's home folder. Pure: no OS calls but ``os.path.isdir`` on the
 Homebrew prefixes (and ``sys.platform`` for the default OS).
@@ -74,7 +73,7 @@ import sys
 from dataclasses import dataclass
 
 from .. import agent_hosts, shell_path
-from .schedules import schedules
+from .schedules import git_settings, schedules
 
 #: The places every OS has (OpenSSH's login files, the system cron table, XDG autostart, and fish's
 #: start files — every fish shell runs ``config.fish`` and ``conf.d/*.fish``; Linux round L1: an
@@ -388,6 +387,7 @@ __all__ = [
     "agent_code_folders",
     "describe",
     "flagged_places",
+    "git_settings",
     "homebrew_folders",
     "hook_places",
     "is_shell_startup",

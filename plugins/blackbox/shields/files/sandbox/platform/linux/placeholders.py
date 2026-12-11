@@ -6,7 +6,10 @@ Blackbox therefore creates, in the person's home only:
 * every missing startup FOLDER (empty, mode 0700) — an empty folder starts nothing;
 * the missing startup FILES whose empty form is a no-op (:data:`NOOP_FILES`: zsh's files,
   ``.bashrc``, ``.bash_logout``, ``.xprofile``, ``.xsessionrc``, ``.pam_environment``, the
-  authorized-keys files). Never ``.bash_profile`` / ``.bash_login``: one of them existing stops
+  authorized-keys files), and the run-later settings files DEC-080 refuses
+  (``persistence_places.RUN_LATER_SETTINGS``: git's ``~/.gitconfig`` and ``~/.config/git/config`` —
+  an empty one sets nothing; round 6, BB-LINUX-PENDING-d27ea0: a missing ``~/.gitconfig`` was
+  CREATED inside with ``core.pager = sh -c id``). Never ``.bash_profile`` / ``.bash_login``: one of them existing stops
   bash from reading ``.profile``. Those (and the rest) stay hooks + the real-time watch only.
 
 Each placeholder made is recorded (:data:`MANIFEST`) — and every folder above it this created —
@@ -26,6 +29,7 @@ import os
 import stat
 from pathlib import Path
 
+from ......kernel import persistence_places
 from ......kernel.bounded_files import atomic_write, read_small_text
 from ...places import Places
 
@@ -45,9 +49,17 @@ def _inside(path: str, home: str) -> bool:
 def wanted(places: Places, home: str) -> tuple[list[str], list[str]]:
     """``(folders, files)`` placeholders *places* needs in *home* (missing ones only)."""
     folders = [path for path in places.startup_folders if _inside(path, home) and not os.path.lexists(path)]
-    noop = {os.path.join(home.rstrip("/"), name) for name in NOOP_FILES}
+    noop = {os.path.join(home.rstrip("/"), name) for name in NOOP_FILES} | _refused_settings_files(home)
     files = [path for path in (*places.startup_files, *places.no_write_files) if path in noop and not os.path.lexists(path)]
     return list(dict.fromkeys(folders)), list(dict.fromkeys(files))
+
+
+def _refused_settings_files(home: str) -> set[str]:
+    """The person's run-later settings files DEC-080 refuses, from the ONE table (LES-137). Every
+    group decided REFUSE there must be a file whose empty form sets nothing."""
+    return {place.replace("{home}", home.rstrip("/")) for setting in persistence_places.RUN_LATER_SETTINGS
+            if setting.choice == persistence_places.REFUSE for place in setting.places
+            if place.startswith("{home}/") and "*" not in place}
 
 
 def recorded(manifest: Path) -> list[str]:
