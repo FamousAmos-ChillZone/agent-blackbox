@@ -106,7 +106,7 @@ PERMISSIONS: tuple[Permission, ...] = (
                when_blocked="only system apps and apps an administrator installed can be opened; the agent tells you which "
                "app it wanted"),
     Permission("startup-items", "Adding things that start by themselves", "add launchd jobs, login items, cron and at jobs, "
-               "systemd units and SSH login files, for an agent that runs outside the sandbox",
+               "systemd units, SSH login files and git's settings, for an agent that runs outside the sandbox",
                "what it adds runs later by itself, outside Blackbox's checks, until you find and remove it", Route.HOOK,
                Mode.BLOCK, BLOCK_ALLOW, hook_findings=(persistence_places.STARTUP_ITEM,),
                when_blocked="the change is refused in every mode and the agent tells you to make it yourself; inside the "

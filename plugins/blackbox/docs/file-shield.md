@@ -232,7 +232,7 @@ what can go wrong if you relax it.
 | Keychain | `security`, git's keychain helper | profile | allow | **not controllable yet** — not proven on a real keychain |
 | Camera and microphone | recording | profile | — | **not controllable yet** — not proven on a real device |
 | Opening apps you installed | `open -a` for an app you put in `/Applications` or `~/Applications` yourself (owned by you, writable by nobody else, never an app driver); also needs *Opening files in apps* | Blackbox | block | any program running as you can replace such an app |
-| Adding things that start by themselves | launchd jobs, login items, cron and `at`, systemd units, SSH login files — for an agent outside the sandbox; refused in every mode while blocked | hooks | block | it runs later by itself, outside Blackbox's checks |
+| Adding things that start by themselves | launchd jobs, login items, cron and `at`, systemd units, SSH login files, git's settings — for an agent outside the sandbox; refused in every mode while blocked | hooks | block | it runs later by itself, outside Blackbox's checks |
 | Editing your shell startup files | `~/.zshrc`, `~/.bashrc`, `~/.profile` and the like — Blackbox's own line in them stays protected; refused in every mode while blocked | hooks | block | what it adds runs in your next terminal, outside the sandbox |
 | sudo changes to system folders | `sudo` writes into `/etc`, `/usr`, `/boot` and the machine's other own folders (refused in Block mode while blocked) | hooks | block | the agent can change how the whole machine works |
 | Installs that name no publisher | a skill install naming no publisher while a curator kill for a whole publisher is in force | hooks | block | the killed publisher's package can come in unnamed |

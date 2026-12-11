@@ -72,6 +72,7 @@ _HOOKS_IN_PIECES = re.compile("|".join(
 #: (``kernel.agent_hosts.hook_switches``, judged by ``detection.hook_switches``). STARTS holds every
 #: startup place but the shell startup files, which are SHELL (``HookPlaces.shell``).
 OWN, STARTS, SHELL, PROGRAMS, ROOT, HOOKS = "own", "starts", "shell", "programs", "root", "hooks"
+FLAGGED = "flagged"   #: the run-later settings DEC-080 flags (``persistence_places.flagged_places``)
 _SCOPE: contextvars.ContextVar[str] = contextvars.ContextVar("blackbox_guard_scope", default=OWN)
 
 
@@ -79,7 +80,7 @@ _SCOPE: contextvars.ContextVar[str] = contextvars.ContextVar("blackbox_guard_sco
 def judging(scope: str) -> Iterator[None]:
     """Within the block, :func:`reaches`, :func:`holds`, :func:`inside` and :func:`guarded_places`
     answer for the place set *scope* (:data:`OWN`, :data:`STARTS`, :data:`SHELL`, :data:`PROGRAMS`,
-    :data:`ROOT` or :data:`HOOKS`)."""
+    :data:`ROOT`, :data:`HOOKS` or :data:`FLAGGED`)."""
     token = _SCOPE.set(scope)
     try:
         yield
@@ -269,7 +270,8 @@ def reaches(word: str) -> bool:
 _PLACES = {OWN: Kept(lambda: _read_places(_all_places())), STARTS: Kept(lambda: _read_places(_starts_places())),
            SHELL: Kept(lambda: _read_places(_shell_places())),
            PROGRAMS: Kept(lambda: _read_places(_program_places())),
-           ROOT: Kept(lambda: _read_places(persistence_places.ROOT_PLACES)), HOOKS: Kept(lambda: _read_places(_hook_switch_places()))}
+           ROOT: Kept(lambda: _read_places(persistence_places.ROOT_PLACES)), HOOKS: Kept(lambda: _read_places(_hook_switch_places())),
+           FLAGGED: Kept(lambda: _read_places(persistence_places.flagged_places(os.path.expanduser("~"))))}
 
 
 def holds(word: str) -> bool:

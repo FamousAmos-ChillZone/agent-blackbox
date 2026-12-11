@@ -55,13 +55,13 @@ import os
 from typing import Any
 
 from . import script_files, shell_shapes
-from .finding import Finding
+from .finding import KIND_FLAG_ONLY, Finding
 from ..kernel import persistence_places, threat_ids
 from .paths import guard_paths, guard_places, guard_settings, shell_words
 
 MATCHED = persistence_places.STARTUP_ITEM
 TITLE = "Would leave something that starts by itself"
-ADVICE = ("An AI agent may not add a startup item, a scheduled job, a systemd unit, an SSH login key, a session "
+ADVICE = ("An AI agent may not add a startup item, a scheduled job, a systemd unit, an SSH login key, git's settings, a session "
           "startup line or a program in Homebrew's folders: it would run later, outside Blackbox's checks. If you meant it, do it "
           "yourself in your own terminal.")
 SHELL_MATCHED = persistence_places.SHELL_STARTUP
@@ -69,9 +69,14 @@ SHELL_TITLE = "Would change a shell startup file"
 SHELL_ADVICE = ("An AI agent may not edit ~/.zshrc, ~/.bashrc, ~/.profile or another file your shell runs when it starts: "
                 "a line there runs in your next terminal, outside Blackbox's checks. If you meant it, edit the file yourself, "
                 "or allow \"Editing your shell startup files\" for this agent in Blackbox's sandbox permissions.")
-#: Each place set judged, with what a write there is (``matched``, title, advice).
+FLAGGED_MATCHED = persistence_places.RUN_LATER_SETTING
+FLAGGED_TITLE = "Changed a file your own tools run code from later"
+FLAGGED_ADVICE = ("A line in this file runs the next time you use the tool it belongs to (a Python start), outside "
+                  "Blackbox's checks. Installers write these too, so it is not refused: check what the agent added.")
+#: Each place set judged, with what a write there is (``matched``, title, advice). The flagged set
+#: comes last: a place that is also refused is judged as refused.
 _SCOPES = ((guard_places.STARTS, MATCHED, TITLE, ADVICE), (guard_places.SHELL, SHELL_MATCHED, SHELL_TITLE, SHELL_ADVICE),
-           (guard_places.PROGRAMS, MATCHED, TITLE, ADVICE))
+           (guard_places.PROGRAMS, MATCHED, TITLE, ADVICE), (guard_places.FLAGGED, FLAGGED_MATCHED, FLAGGED_TITLE, FLAGGED_ADVICE))
 #: What each kind of change is, in the evidence of a finding.
 _HOW = {"write": "a write to {place}", "code": "code that writes {place}", "command": "a command that writes {place}"}
 
@@ -94,7 +99,7 @@ def _place_named(args: Any) -> str:
     text = os.path.expandvars(os.path.expanduser(str(args)))
     home = os.path.expanduser("~")
     places = persistence_places.hook_places(home)
-    for place in (*places.starts, *places.programs):
+    for place in (*places.starts, *places.programs, *persistence_places.flagged_places(home)):
         bare = place.split("*", 1)[0]
         if bare and (bare in text or bare.replace(home, "~", 1) in str(args)):
             return persistence_places.describe(place)
@@ -107,9 +112,11 @@ _Judged = tuple[str, str, str, str]
 
 def _finding(tool: str, judged: _Judged) -> Finding:
     matched, title, advice, evidence = judged
-    return Finding(identifier=threat_ids.fileaccess_identifier(tool, matched), category="fileaccess", severity="critical",
-                   title=title, advice=advice, tool_name=tool, matched=matched, evidence=evidence, confirmed=False,
-                   source="custom", fields={})
+    flagged = matched == FLAGGED_MATCHED   # DEC-080: flagged, never refused (kind flag-only)
+    return Finding(identifier=threat_ids.fileaccess_identifier(tool, matched), category="fileaccess",
+                   severity="high" if flagged else "critical", title=title, advice=advice, tool_name=tool, matched=matched,
+                   evidence=evidence, confirmed=False, source="custom", fields={},
+                   **({"kind": KIND_FLAG_ONLY} if flagged else {}))
 
 
 _SCHEDULES = ("a command that schedules a job or leaves something to run later (cron, at, launchd, a login item, a systemd "
@@ -151,4 +158,4 @@ def detect_persistence_write(tool_name: str, args: Any) -> list[Finding]:
         return []
 
 
-__all__ = ["ADVICE", "MATCHED", "SHELL_ADVICE", "SHELL_MATCHED", "SHELL_TITLE", "TITLE", "detect_persistence_write"]
+__all__ = ["ADVICE", "FLAGGED_MATCHED", "MATCHED", "SHELL_ADVICE", "SHELL_MATCHED", "SHELL_TITLE", "TITLE", "detect_persistence_write"]

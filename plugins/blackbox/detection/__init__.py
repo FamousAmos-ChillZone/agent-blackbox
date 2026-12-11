@@ -66,7 +66,7 @@ ALWAYS_BLOCKED: tuple[AlwaysBlocked, ...] = (
     AlwaysBlocked(PERSON_PROTECTED, "Your protected files and folders",
                   "File Shield's list, by any route an agent takes; change the list itself to allow one"),
     AlwaysBlocked(STARTUP_ITEM, "Places something starts from by itself",
-                  "launchd jobs, login items, cron and at, systemd units, SSH login files, Homebrew's folders, and "
+                  "launchd jobs, login items, cron and at, systemd units, SSH login files, git's settings, Homebrew's folders, and "
                   "sudo writes that change how the system starts or logs in", "startup-items"),
     AlwaysBlocked(SHELL_STARTUP, "Your shell startup files",
                   "~/.zshrc, ~/.bashrc and the other files a new terminal runs", "shell-startup"),

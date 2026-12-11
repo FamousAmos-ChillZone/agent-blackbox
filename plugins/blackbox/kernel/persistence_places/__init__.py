@@ -68,6 +68,7 @@ Usage::
 
 from __future__ import annotations
 
+import fnmatch
 import os
 import sys
 from dataclasses import dataclass
@@ -79,7 +80,40 @@ from .schedules import schedules
 #: start files — every fish shell runs ``config.fish`` and ``conf.d/*.fish``; Linux round L1: an
 #: agent's line there passed the hooks).
 SHARED_FOLDERS = ("{home}/.config/autostart", "{home}/.config/fish/conf.d")
-SHARED_FILES = ("{home}/.ssh/rc", "{home}/.ssh/environment", "{home}/.ssh/authorized_keys", "{home}/.ssh/authorized_keys2",
+
+#: What DEC-080 decided for a group of :data:`RUN_LATER_SETTINGS`.
+REFUSE, FLAG = "refuse", "flag"
+
+
+@dataclass(frozen=True)
+class RunLaterSetting:
+    """Settings files the person's tools run code from later: *words*, *places* (``{home}``, ``*``), *choice*."""
+    words: str
+    places: tuple[str, ...]
+    choice: str
+
+
+_USER_SITES = ("{home}/.local/lib/python3*/site-packages", "{home}/Library/Python/*/lib/python/site-packages")
+#: BB-LINUX-051, DEC-080 — the ONE place the refuse-or-flag choice for these files lives. git runs
+#: what its settings name (``core.pager``, ``core.sshCommand``, ``core.fsmonitor``, ``core.hooksPath``,
+#: an ``!cmd`` alias, ``include.path``) at the person's next git; Python runs a ``.pth`` file's
+#: ``import`` line and ``usercustomize`` / ``sitecustomize`` at every start. REFUSE makes a group a
+#: startup place (every layer closes it; the ``startup-items`` permission relaxes it); FLAG raises a
+#: flag-only finding (``detection.persistence_writes``). WHY Python's are flagged: ``pip install
+#: --user`` writes ``.pth`` files as everyday work.
+RUN_LATER_SETTINGS = (
+    RunLaterSetting("git's settings", ("{home}/.gitconfig", "{home}/.config/git/config"), REFUSE),
+    RunLaterSetting("a Python startup file", tuple(f"{site}/{name}" for site in _USER_SITES
+                                                   for name in ("*.pth", "usercustomize.py", "sitecustomize.py")), FLAG),
+)
+
+
+def _decided(choice: str, globbed: bool) -> tuple[str, ...]:
+    return tuple(place for setting in RUN_LATER_SETTINGS if setting.choice == choice
+                 for place in setting.places if ("*" in place) is globbed)
+
+
+SHARED_FILES = (*_decided(REFUSE, globbed=False), "{home}/.ssh/rc", "{home}/.ssh/environment", "{home}/.ssh/authorized_keys", "{home}/.ssh/authorized_keys2",
                 "{home}/.ssh/config", "/etc/crontab", "{home}/.config/fish/config.fish")
 #: macOS's places (with the shared ones: the Seatbelt profile's whole list, unchanged in order).
 PERSISTENCE_FOLDERS = (
@@ -89,7 +123,8 @@ PERSISTENCE_FOLDERS = (
 )
 PERSISTENCE_FILES = SHARED_FILES
 PERSISTENCE_GLOBS = ("{home}/Library/Preferences/com.apple.loginitems*", "{home}/Library/Preferences/com.apple.LSSharedFileList*",
-                     "{home}/Library/Preferences/com.apple.loginwindow*", "{home}/Library/Preferences/loginwindow*")
+                     "{home}/Library/Preferences/com.apple.loginwindow*", "{home}/Library/Preferences/loginwindow*",
+                     *_decided(REFUSE, globbed=True))
 #: sudo's rules. WHY spelled in two parts: Hermes' plugin security scan (tools/skills_guard.py,
 #: pattern ``sudoers_mod``) reads the whole path in a plugin's source as "modifies sudoers",
 #: critical; this list only ever REFUSES writes there (and the watch reports changes).
@@ -155,6 +190,11 @@ def places_of(system: str | None = None) -> tuple[tuple[str, ...], tuple[str, ..
     if here.startswith("linux"):
         return LINUX_PERSISTENCE_FOLDERS + SHARED_FOLDERS, SHARED_FILES + LINUX_PERSISTENCE_FILES, ()
     return PERSISTENCE_FOLDERS, PERSISTENCE_FILES, PERSISTENCE_GLOBS
+
+
+def flagged_places(home: str) -> tuple[str, ...]:
+    """The :data:`RUN_LATER_SETTINGS` places decided :data:`FLAG`, for the person at *home*."""
+    return tuple(place.replace("{home}", home.rstrip("/")) for place in _decided(FLAG, False) + _decided(FLAG, True))
 
 
 def agent_code_folders(home: str) -> list[str]:
@@ -268,6 +308,8 @@ STARTUP_ITEM = "startup-item"
 #: The ``fileaccess`` category of an agent writing a shell startup file (``~/.zshrc``, ``~/.bashrc`` …),
 #: kept apart from :data:`STARTUP_ITEM` so the person can relax the one without the other.
 SHELL_STARTUP = "shell-startup"
+#: The ``fileaccess`` category of an agent writing a :data:`FLAG` place of :data:`RUN_LATER_SETTINGS`.
+RUN_LATER_SETTING = "run-later-setting"
 #: The ``fileaccess`` category of an agent's ``sudo`` write into :data:`ROOT_PLACES`.
 ROOT_WRITE = "root-write"
 
@@ -307,6 +349,9 @@ def describe(path: str) -> str:
     programs", "a shell startup file")."""
     if os.path.basename(path) in shell_path.STARTUP_FILES:
         return "a shell startup file"
+    for setting in RUN_LATER_SETTINGS:
+        if any(fnmatch.fnmatch(path, place.replace("{home}", "*")) for place in setting.places):
+            return setting.words
     for marker, words in _KINDS:
         if marker in path:
             return words
@@ -317,6 +362,7 @@ def describe(path: str) -> str:
 
 __all__ = [
     "EVERY_SYSTEM",
+    "FLAG",
     "HOMEBREW_OWNED",
     "HOMEBREW_PREFIXES",
     "LINUX_PERSISTENCE_FILES",
@@ -325,8 +371,11 @@ __all__ = [
     "PERSISTENCE_FILES",
     "PERSISTENCE_FOLDERS",
     "PERSISTENCE_GLOBS",
+    "REFUSE",
     "ROOT_PLACES",
     "ROOT_WRITE",
+    "RUN_LATER_SETTING",
+    "RUN_LATER_SETTINGS",
     "SHARED_FILES",
     "SHARED_FOLDERS",
     "SHELL_STARTUP",
@@ -335,8 +384,10 @@ __all__ = [
     "USER_TOOL_FOLDERS",
     "USER_TOOL_GLOBS",
     "HookPlaces",
+    "RunLaterSetting",
     "agent_code_folders",
     "describe",
+    "flagged_places",
     "homebrew_folders",
     "hook_places",
     "is_shell_startup",
