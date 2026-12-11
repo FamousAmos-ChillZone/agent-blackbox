@@ -220,6 +220,10 @@ def shield(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
     monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    # The agent works in a project of its own (KI-706: a command is read from where it runs; without
+    # this, the Hermes hook's folder is the test runner's, a Blackbox checkout).
+    (tmp_path / "project").mkdir()
+    monkeypatch.setenv("TERMINAL_CWD", str(tmp_path / "project"))
     solana = _solana_key()
     key_file = "[" + ",".join(str(b) for b in solana) + "]"
     stores = {pack.id: _materialise(pack, tmp_path, key_file) for shield_id in SHIELD_IDS for pack in _supported(shield_id)}
