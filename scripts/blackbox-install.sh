@@ -3970,8 +3970,18 @@ blackbox_store_docker_objects() {
 # (mkdir; macOS has no flock) holding the owner's pid; a lock whose owner is gone (a crash, a
 # kill -9) is taken over. Taken before anything changes, so a refused run changes nothing.
 INSTALL_LOCK_DIR="$BLACKBOX_HOME/.install.lock"
+# The folders above the lock this run made, deepest first, one per line: taken back when the lock
+# is released if they are still empty, so a run refused by its pre-flight ("Nothing was changed")
+# leaves no ~/.hermes/blackbox behind (BB-027, live round 6). A finished install's are not empty.
+INSTALL_LOCK_MADE_FOLDERS=""
 
 take_install_lock() {
+    local missing
+    missing="$(dirname "$INSTALL_LOCK_DIR")"
+    while [ ! -e "$missing" ] && [ "$missing" != / ] && [ "$missing" != . ]; do
+        INSTALL_LOCK_MADE_FOLDERS="${INSTALL_LOCK_MADE_FOLDERS:-}$missing"$'\n'
+        missing="$(dirname "$missing")"
+    done
     mkdir -p "$(dirname "$INSTALL_LOCK_DIR")" 2>/dev/null || true
     local holder
     if ! mkdir "$INSTALL_LOCK_DIR" 2>/dev/null; then
@@ -3988,7 +3998,14 @@ take_install_lock() {
 }
 
 release_install_lock() {
-    [ "$(head -n 1 "$INSTALL_LOCK_DIR/pid" 2>/dev/null || true)" = "$$" ] && rm -rf "$INSTALL_LOCK_DIR"
+    [ "$(head -n 1 "$INSTALL_LOCK_DIR/pid" 2>/dev/null || true)" = "$$" ] || return 0
+    rm -rf "$INSTALL_LOCK_DIR"
+    local folder
+    while IFS= read -r folder; do   # deepest first; the first one in use ends it (all above are in use)
+        [ -n "$folder" ] || continue
+        rmdir "$folder" 2>/dev/null || break
+    done <<<"${INSTALL_LOCK_MADE_FOLDERS:-}"
+    INSTALL_LOCK_MADE_FOLDERS=""
     return 0
 }
 
