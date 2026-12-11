@@ -128,7 +128,6 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
     *store* defaults to ``approvals.STORE`` (the dashboard's one store; tests pass their own)."""
     from fastapi import Request
     from fastapi.responses import FileResponse, JSONResponse
-    from starlette.concurrency import run_in_threadpool
     from starlette.middleware import Middleware
 
     store = store if store is not None else approvals.STORE
@@ -148,18 +147,7 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
     def approvals_script() -> Any:
         return FileResponse(str(SCRIPT), media_type="application/javascript", headers={"Cache-Control": "no-store"})
 
-    @app.post("/api/approvals/confirm")
-    async def approvals_confirm(request: Request) -> Any:
-        """The page's "Confirm with your password": the system prompt, once per held request."""
-        body = await _small_json(request)
-        held = next((item for item in store.waiting() if item.id == str(body.get("id") or "")), None)
-        if held is None or not store.mark_prompted(held.id):
-            return JSONResponse({"ok": False, "error": "nothing to confirm (unknown, expired or already asked)"}, status_code=409)
-        if not await run_in_threadpool(approvals.system_prompt.confirm, held.reasons):
-            return JSONResponse({"ok": False, "error": "not confirmed: protection stays on"}, status_code=403)
-        return JSONResponse({"ok": store.approve_confirmed(held.id)})
-
-    for more_routes in (_register_terminal, _register_state):   # blackbox approve's routes; a held change's state
+    for more_routes in (_register_confirm, _register_terminal, _register_state):   # the page's prompt; blackbox approve; a state
         more_routes(app, store)
 
     @app.post("/api/companion/approvals/pair")
@@ -173,6 +161,30 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
         body = await _small_json(request)
         ok = store.answer(str(body.get("id") or ""), body.get("approve") is True, str(body.get("proof") or ""))
         return JSONResponse({"ok": ok}, status_code=200 if ok else 403)
+
+
+def _register_confirm(app: Any, store: Approvals) -> None:
+    """``POST /api/approvals/confirm``: the page's "Confirm with your password" — the system prompt,
+    once per held request; a prompt that could not be shown gives the claim back (BB-025)."""
+    from fastapi import Request
+    from fastapi.responses import JSONResponse
+    from starlette.concurrency import run_in_threadpool
+
+    @app.post("/api/approvals/confirm")
+    async def approvals_confirm(request: Request) -> Any:
+        """The page's "Confirm with your password": the system prompt, once per held request."""
+        body = await _small_json(request)
+        held = next((item for item in store.waiting() if item.id == str(body.get("id") or "")), None)
+        if held is None or not store.mark_prompted(held.id):
+            return JSONResponse({"ok": False, "error": "nothing to confirm (unknown, expired or already asked)"}, status_code=409)
+        outcome = await run_in_threadpool(approvals.system_prompt.ask, held.reasons)
+        if outcome == approvals.system_prompt.NOT_SHOWN:   # no attempt was made: the claim goes back (BB-025)
+            store.release_prompt(held.id)
+            return JSONResponse({"ok": False, "error": "no password prompt can be shown on this machine: "
+                                 + approvals.terminal.HOW}, status_code=503)
+        if outcome != approvals.system_prompt.CONFIRMED:
+            return JSONResponse({"ok": False, "error": "not confirmed: protection stays on"}, status_code=403)
+        return JSONResponse({"ok": store.approve_confirmed(held.id)})
 
 
 def _register_state(app: Any, store: Approvals) -> None:

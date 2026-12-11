@@ -10,6 +10,8 @@ neither approve nor re-pair.
 from __future__ import annotations
 
 import json
+import threading
+from types import SimpleNamespace
 
 import pytest
 from fastapi import Body, FastAPI
@@ -20,6 +22,9 @@ from plugins.blackbox.approvals import store as store_mod, system_prompt, weaken
 from plugins.blackbox.approvals import terminal as approvals_terminal
 from plugins.blackbox.approvals.store import Approvals, answer_message, pair_message, sign
 from plugins.blackbox.dashboard import approval_routes as gate
+
+#: ``terminal.needed`` as the product has it (the dashboard fixture replaces it).
+REAL_TERMINAL_NEEDED = approvals_terminal.needed
 
 TOKEN = "session-token"
 KEY = bytes(range(32))
@@ -205,7 +210,7 @@ def prompt(monkeypatch):
 
     def fake(text):
         seen["asked"].append(text)
-        return seen["answer"]
+        return system_prompt.CONFIRMED if seen["answer"] else system_prompt.REFUSED
     monkeypatch.setattr(system_prompt, "_prompter", lambda: fake)
     return seen
 
@@ -238,7 +243,8 @@ def test_without_a_system_prompt_nothing_can_be_confirmed_here(dashboard, monkey
     client, applied, _approvals = dashboard
     monkeypatch.setattr(system_prompt, "_prompter", lambda: None)
     held = _post(client, {"mode": "audit"}).json()["approval"]
-    assert client.post("/api/approvals/confirm", json={"id": held["id"]}).status_code == 403 and applied == []
+    pressed = client.post("/api/approvals/confirm", json={"id": held["id"]})
+    assert pressed.status_code == 503 and "blackbox approve" in pressed.json()["error"] and applied == []
 
 
 def test_an_invalid_change_is_refused_by_its_route_not_held_for_confirmation():
@@ -269,3 +275,50 @@ def test_a_stranger_cannot_re_pair_to_answer_the_waiting_requests():
     held = store.hold("/api/settings", b"{}", ["x"])
     assert not store.pair(bytes([9] * 32).hex(), "00")
     assert [waiting.id for waiting in store.waiting()] == [held.id]
+
+
+# ------------------------------------------------------------- BB-025: a server with no desktop
+
+
+@pytest.fixture
+def headless_linux(monkeypatch):
+    """The REAL Linux prompter on a server with no desktop: pkexec is installed, but no polkit agent
+    can draw its dialog, so it fails at once with this message (Ubuntu 24.04, live round 5)."""
+    ran = []
+
+    def pkexec(argv, **_kwargs):
+        ran.append(argv)
+        return SimpleNamespace(returncode=127, stdout=b"",
+                               stderr=b"Error executing command as another user: No authentication agent found.\n")
+    monkeypatch.setattr(system_prompt.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(system_prompt.shutil, "which", lambda name: "/usr/bin/pkexec" if name == "pkexec" else None)
+    monkeypatch.setattr(system_prompt.subprocess, "run", pkexec)
+    monkeypatch.setattr(system_prompt, "NO_PROMPT_SEEN", threading.Event(), raising=False)
+    return ran
+
+
+def test_a_prompt_that_could_not_be_shown_leaves_the_terminal_approval_open(dashboard, headless_linux, monkeypatch):
+    client, applied, approvals = dashboard
+    monkeypatch.setattr(approvals_terminal, "needed", REAL_TERMINAL_NEEDED)
+    held = _post(client, {"mode": "audit"}).json()["approval"]
+    pressed = client.post("/api/approvals/confirm", json={"id": held["id"]})
+    assert pressed.status_code == 503 and "blackbox approve" in pressed.json()["error"], pressed.json()
+    assert approvals.challenge(held["id"]), "the terminal's approval was locked out by a prompt never shown"
+    listed = client.get("/api/companion/approvals").json()
+    assert listed["confirm_here"] is False and listed["confirm_in_terminal"] is True   # the page now offers the terminal
+    assert client.post("/api/approvals/confirm", json={"id": held["id"]}).status_code != 200 and applied == []
+    assert len(headless_linux) == 1                                                     # no prompt tried again
+
+
+def test_a_refused_prompt_still_counts_as_the_one_attempt(dashboard, monkeypatch):
+    client, applied, approvals = dashboard
+    monkeypatch.setattr(system_prompt.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(system_prompt.shutil, "which", lambda name: "/usr/bin/pkexec" if name == "pkexec" else None)
+    monkeypatch.setattr(system_prompt, "NO_PROMPT_SEEN", threading.Event(), raising=False)
+    for code, said in ((126, b""), (127, b"Error executing command as another user: Not authorized\n")):
+        monkeypatch.setattr(system_prompt.subprocess, "run", lambda argv, _c=code, _s=said, **k: SimpleNamespace(returncode=_c, stdout=b"", stderr=_s))
+        held = _post(client, {"mode": "audit", "note": code}).json()["approval"]
+        assert client.post("/api/approvals/confirm", json={"id": held["id"]}).status_code == 403
+        assert approvals.challenge(held["id"]) is None and system_prompt.available()       # dismissed or wrong: counted
+    assert applied == []
+

@@ -245,6 +245,12 @@ class Approvals:
             self._prompted.add(str(request_id))
             return True
 
+    def release_prompt(self, request_id: str) -> None:
+        """Give back *request_id*'s claim when its system prompt could not be shown (BB-025): no
+        attempt was made, so the terminal (or a later prompt) may still confirm it."""
+        with self._lock:
+            self._prompted.discard(str(request_id))
+
     def consume(self, route: str, body: bytes) -> bool:
         """True ONCE for an approved request with this route and exact body (then it is gone)."""
         digest = body_digest(body)
