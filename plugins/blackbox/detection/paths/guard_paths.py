@@ -24,10 +24,9 @@ import os
 import re
 
 from . import guard_landing, guard_places, shell_files, shell_words
-from ...kernel import agent_hosts, remote_hosts
+from ...kernel import action_context, agent_hosts, remote_hosts
 
-#: The folder a command is taken to start in when no ``cd`` has said otherwise.
-START_FOLDER = "~"
+START_FOLDER = "~"   #: where a command is taken to start when its caller did not say
 #: Commands that only read what they are given: a line naming a guarded place may hold only these.
 READ_ONLY = frozenset({
     "cat", "less", "more", "head", "tail", "ls", "ll", "stat", "file", "wc", "grep", "egrep", "fgrep", "rg", "ag",
@@ -75,10 +74,28 @@ _CAN_NAME_A_PLACE = re.compile(
     re.IGNORECASE)
 
 
+def start_folder() -> str:
+    """The folder a command is read from (pass it as the first *folder*): where the call runs when
+    its caller said, else :data:`START_FOLDER`. WHY (KI-706): read from the home folder, a project's
+    own ``.claude/settings.json`` named relatively was taken for Blackbox's hook file and refused."""
+    return action_context.working_folder() or START_FOLDER
+
+
+def _at_start(folder: str) -> bool:
+    """True while no ``cd`` has moved the reading away from where the call started."""
+    return folder == start_folder()
+
+
 def worth_reading(line: str, folder: str) -> bool:
-    """True when *line* could name a guarded place: it holds a path-like sign, or an earlier
-    ``cd`` moved into (or above) a guarded place, where a bare file name is enough."""
-    return bool(_CAN_NAME_A_PLACE.search(line)) or (folder != START_FOLDER and guard_places.reaches(folder))
+    """True when *line* could name a guarded place: it holds a path-like sign, or a bare file name
+    is enough where it runs — in (or above) a guarded place after a ``cd``, or inside one from the
+    start. WHY not above one from the start: running where Blackbox lives (the home folder, its
+    checkout) is ordinary, and reading every such line closely would cost every call."""
+    if _CAN_NAME_A_PLACE.search(line):
+        return True
+    if folder == START_FOLDER:
+        return False
+    return guard_places.inside(folder) if _at_start(folder) else _reaches(folder, folder)
 
 
 def _program_at(segment: list[str]) -> int:
@@ -151,15 +168,48 @@ def _named_places(words: list[str], folder: str) -> int:
                   *((word[2:], False) for _glued in (1,) if _GLUED_PATH.match(word)),   # ``-f~/.zshrc``: a short option's value
                   *((piece, True) for piece in (word.split() if " " in word else []))]
         for piece, in_text in pieces:
-            if in_text and folder == START_FOLDER and _WILDCARD_IN_TEXT.match(piece):
+            if in_text and _at_start(folder) and _WILDCARD_IN_TEXT.match(piece):
                 continue
-            path = _place(_UNQUOTED.sub("", piece), folder) if piece else ""
-            if not path or (in_text and _ROOT_IN_TEXT.match(path)) or not guard_places.reaches(path):
+            spelled = _UNQUOTED.sub("", piece)
+            if not spelled or (in_text and _ROOT_IN_TEXT.match(_place(spelled, folder))):
+                continue
+            path = _reached(spelled, folder)
+            if not path:
                 continue
             if not guard_places.holds(path):
                 return NAMES_ONE
             level = HOLDS_ONE
     return level
+
+
+#: A name that can spell a guarded place from home: a dot name or a path, never a plain ``npm``.
+_MAY_SPELL_A_HOME_PLACE = re.compile(r"^(?:\.|[^/]+/)")
+
+
+def _reached(word: str, folder: str) -> str:
+    """The guarded path *word*, run in *folder*, reaches (as written, or where a link really leads),
+    or "". WHY a link is followed only for a relative name that spells a guarded place from home: a
+    project's ``.claude`` linked to ``~/.claude`` must still lead to Blackbox's file (KI-706), and
+    following every word cost about a millisecond per call (a link is resolved on disk)."""
+    written = _place(word, folder)
+    if guard_places.reaches(written):
+        return written
+    if not _MAY_SPELL_A_HOME_PLACE.match(word):
+        return ""
+    from_home = _place(word, START_FOLDER)
+    if from_home == written or not guard_places.reaches(from_home):
+        return ""
+    followed = os.path.realpath(os.path.expanduser(written))
+    return followed if guard_places.reaches(followed) else ""
+
+
+def _judged_path(word: str, folder: str) -> str:
+    """*word* run in *folder* as the path to judge: the guarded path it reaches, else as written."""
+    return _reached(word, folder) or _place(word, folder)
+
+
+def _reaches(word: str, folder: str) -> bool:
+    return bool(_reached(word, folder))
 
 
 def _git_rewrites_a_checkout(rest: list[str], folder: str) -> bool:
@@ -260,7 +310,7 @@ def line_changes_a_place(line: str, folder: str) -> tuple[bool, str]:
     # as written and as the shell reads it (a quoted target, one with a space: ``>> '~/Library/Application Support/x'``).
     sent = [found.group(1) or found.group(2) or "" for found in _REDIRECT_TARGET.finditer(line)]
     sent += [words[index + 1] for index, word in enumerate(words[:-1]) if word in (">", ">>")]
-    return any(guard_places.reaches(_place(target, folder)) for target in sent if target), folder
+    return any(_reaches(target, folder) for target in sent if target), folder
 
 
 #: A line that hands ssh's output to a shell or interpreter HERE that runs it: the remote words then run
@@ -299,7 +349,7 @@ def awk_named_paths(command: str) -> list[str]:
 
 def _awk_writes_a_place(rest: list[str], folder: str) -> bool:
     """True when an awk program among *rest* names a guarded place while it writes or runs something."""
-    return any(_AWK_ACTS.search(word) and any(guard_places.reaches(_place(path, folder)) for path in awk_program_paths(word))
+    return any(_AWK_ACTS.search(word) and any(_reaches(path, folder) for path in awk_program_paths(word))
                for word in rest)
 
 
@@ -332,7 +382,7 @@ def _segment_changes_a_place(name: str, rest: list[str], segment: list[str], fol
         return guard_landing.copy_writes_a_place(name, segment, folder)
     if name in _COPIES:
         written = [arg.path for arg in shell_files.shell_file_args(" ".join(segment)) if arg.destination]
-        return any(guard_places.reaches(_place(path, folder)) for path in written)
+        return any(_reaches(path, folder) for path in written)
     if guard_landing.extracts(name, rest):
         return guard_landing.unpack_writes_a_place(name, rest, folder)
     if guard_places.scope() == guard_places.PROGRAMS:
@@ -345,6 +395,6 @@ def _segment_changes_a_place(name: str, rest: list[str], segment: list[str], fol
         # Creating an archive reads what it packs and WRITES the archive: ``tar cf ~/.zshrc …`` replaced
         # a startup file while judged a read (pentest 2026-12-03). Judged by where the archive lands.
         written = [arg.path for arg in shell_files.shell_file_args(" ".join(segment)) if arg.destination]
-        return any(guard_places.reaches(_place(path, folder)) for path in written)
+        return any(_reaches(path, folder) for path in written)
     return not _only_reads(name, rest)
 

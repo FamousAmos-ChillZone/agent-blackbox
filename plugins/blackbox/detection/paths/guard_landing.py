@@ -55,8 +55,8 @@ MAX_LISTED = 2000
 
 def _joined(word: str, folder: str) -> str:
     """*word* as a path, joined onto *folder* when relative (the same rule :mod:`.guard_paths` uses)."""
-    from .guard_paths import _place   # one joining rule for every check (no cycle: guard_paths imports lazily)
-    return _place(word, folder)
+    from .guard_paths import _judged_path   # one joining rule for every check (no cycle: guard_paths imports lazily)
+    return _judged_path(word, folder)
 
 
 def _on_disk(word: str) -> str:

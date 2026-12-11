@@ -196,7 +196,7 @@ def _text_tampers(text: str) -> bool:
     if any(_patch_tampers(patch) for patch in patches):
         return True
     ports = _ports()
-    folder, closely = guard_paths.START_FOLDER, MAX_READ_CLOSELY
+    folder, closely = guard_paths.start_folder(), MAX_READ_CLOSELY
     code_written: list[tuple[str, str]] = []
     for line in _lines(text, code_written):
         if not line.strip() or (guard_places.scope() == guard_places.OWN and guard_startup.plain_startup_append(line)):
