@@ -13,8 +13,11 @@ in Blackbox's home, :data:`NOTE_NAME`:
 * the installer marks a node it set up from nothing ``loading`` (:func:`mark_fresh`, BB-020):
   before the first watcher's reading, the node has not said yet what it still has to fetch;
 * a pass with assets left to fetch, before any pass ever came back empty, is ``loading``;
-* the first pass with nothing left (and something held) is ``loaded`` — for good: a later
-  download is an update to a graph this machine already holds whole, and holds nothing up;
+* the first pass with nothing left (and something held) is ``loaded`` — for good ON THAT NODE AND
+  STORE: a later download is an update to a graph it holds whole, and holds nothing up. ``loaded``
+  names the node it was proven on (``kernel.store.node_identity``) and what it held: a reading on
+  another node (a reinstall that wiped it) or holding under :data:`WIPED_FRACTION` of that (a
+  store rebuilt or wiped on the same node) is a first load again (BB-020's reinstall gap);
 * an unknown backlog (None) on a graph still ``loading`` keeps it loading (LES-159: a first load
   never seen to finish is not done), for at most :data:`UNKNOWN_HOLD_SECONDS` from the first
   mark; on any other record it writes nothing — unknown never changes what is known.
@@ -26,8 +29,8 @@ when its writers stop watching, so an unwatched machine is released; health repo
 
 Usage::
 
-    first_load.mark_fresh(context_graph_id)          # the installer, for a node it set up from nothing
-    first_load.note(cfg.context_graph_id, pending=backlog_pending, held=downloaded_assets)
+    first_load.mark_fresh(context_graph_id, node=node_identity(dkg_home))   # the installer, a node set up from nothing
+    first_load.note(cfg.context_graph_id, pending=backlog_pending, held=downloaded_assets, node=node_identity(cfg.dkg_home))
     if first_load.still_loading(context_graph_id): ...   # a no-row answer is "could not tell"
 """
 
@@ -54,6 +57,8 @@ REWRITE_SECONDS = 60.0
 #: mark): about a day, past the slowest first download measured (hours on a 4 GB machine) — WHY
 #: bounded: a node whose log stops stating its backlog must not hold installs on a machine for good.
 UNKNOWN_HOLD_SECONDS = 86400.0
+#: A ``loaded`` store now holding under this share of what it held when proven loaded was wiped.
+WIPED_FRACTION = 0.5
 LOADING, LOADED = "loading", "loaded"
 #: What the lookup says when it found no row while the first download is unfinished.
 STILL_LOADING = "the verified threat graph is still downloading for the first time"
@@ -66,24 +71,31 @@ def _read(context_graph_id: str) -> dict:
     return record if record.get("graph") == str(context_graph_id or "") else {}
 
 
-def mark_fresh(context_graph_id: str, now: Optional[float] = None) -> str:
-    """The installer set *context_graph_id*'s node up from nothing: its first load starts now.
-    Never over ``loaded`` (that machine holds the graph whole). Returns the state now on record."""
+def mark_fresh(context_graph_id: str, *, node: str = "", now: Optional[float] = None) -> str:
+    """The installer set *context_graph_id*'s *node* up from nothing: its first load starts now.
+    Never over ``loaded`` proven on this same node. Returns the state now on record."""
     record = _read(context_graph_id)
-    if not context_graph_id or record.get("state") == LOADED:
+    if not context_graph_id or (record.get("state") == LOADED and node and record.get("node") == node):
         return str(record.get("state") or "")
     now = time.time() if now is None else now
     return _write(record, {"graph": context_graph_id, "state": LOADING, "since": now, "at": now})
 
 
-def note(context_graph_id: str, *, pending: Optional[int], held: int, now: Optional[float] = None) -> str:
-    """Record what a watcher saw: *pending* assets the node still has to fetch (None: it could not
-    tell) while holding *held*. Returns the state now on record ("" when none)."""
+def note(context_graph_id: str, *, pending: Optional[int], held: int, node: str = "",
+         now: Optional[float] = None) -> str:
+    """Record what a watcher saw on *node*: *pending* assets it still has to fetch (None: it could
+    not tell) while holding *held*. Returns the state now on record ("" when none)."""
     record = _read(context_graph_id)
     state = str(record.get("state") or "")
+    now = time.time() if now is None else now
+    if context_graph_id and state == LOADED:
+        if not _proven_here(record, node=node, held=held):
+            return _write(record, {"graph": context_graph_id, "state": LOADING, "since": now, "at": now,
+                                   **({"pending": int(pending)} if pending is not None else {})})
+        if node and not record.get("node"):     # a record from before notes named their node: adopted
+            return _write(record, {**record, "node": node, "held": max(int(held), int(_number(record.get("held")) or 0))})
     if not context_graph_id or state == LOADED:
         return state
-    now = time.time() if now is None else now
     since = _number(record.get("since")) if state == LOADING else None
     since = now if since is None else since
     if pending is None:                     # could not tell: a first load never seen to finish stays loading
@@ -93,12 +105,21 @@ def note(context_graph_id: str, *, pending: Optional[int], held: int, now: Optio
     elif pending <= 0:
         if held <= 0:                       # nothing held and nothing pending: the node has not looked yet
             return state
-        new = {"graph": context_graph_id, "state": LOADED, "at": now}
+        new = {"graph": context_graph_id, "state": LOADED, "at": now, "held": int(held), **({"node": node} if node else {})}
     elif state == LOADING and record.get("pending") == pending and now - (_number(record.get("at")) or 0) < REWRITE_SECONDS:
         return state
     else:
         new = {"graph": context_graph_id, "state": LOADING, "pending": int(pending), "since": since, "at": now}
     return _write(record, new)
+
+
+def _proven_here(record: dict, *, node: str, held: int) -> bool:
+    """True when a ``loaded`` *record* still stands for what a watcher sees: the same node (or one
+    of them unnamed) and a store still holding at least :data:`WIPED_FRACTION` of what it held."""
+    if node and record.get("node") and record["node"] != node:
+        return False
+    proven = _number(record.get("held"))
+    return proven is None or held >= proven * WIPED_FRACTION
 
 
 def _number(value: object) -> Optional[float]:

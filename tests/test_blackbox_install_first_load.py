@@ -34,7 +34,7 @@ def _mark(tmp_path: Path, *, fresh: bool, plugin_dir: Path) -> subprocess.Comple
         'ok() { echo "OK $1"; }', 'warn() { echo "WARN $1"; }',
         f"BLACKBOX_DKG_FRESH_STATE={str(fresh).lower()}", f'BLACKBOX_HOME="{tmp_path / "bb"}"',
         f'VENV_DIR="{Path(sys.executable).parent.parent}"', f'BLACKBOX_PLUGIN_DIR="{plugin_dir}"', 'REPO_DIR=""',
-        f'BLACKBOX_CONTEXT_GRAPH_ID="{GRAPH}"', _function("mark_fresh_first_load"), "mark_fresh_first_load", "echo DONE"])
+        f'BLACKBOX_CONTEXT_GRAPH_ID="{GRAPH}"', f'BLACKBOX_DKG_HOME="{tmp_path / "dkg"}"', _function("mark_fresh_first_load"), "mark_fresh_first_load", "echo DONE"])
     env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "TZ": "UTC"}
     return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=120, check=False, env=env)
 
@@ -50,10 +50,22 @@ def test_a_fresh_node_is_marked_loading_and_an_existing_one_is_left_alone(tmp_pa
     assert record["graph"] == GRAPH and record["state"] == "loading"
 
 
-def test_a_graph_this_machine_loaded_is_never_marked_again(tmp_path):
+def _node(tmp_path: Path, token: str) -> str:
+    from plugins.blackbox.kernel.store import node_identity
+
+    (tmp_path / "dkg").mkdir(exist_ok=True)
+    (tmp_path / "dkg" / "auth.token").write_text(token + "\n", encoding="utf-8")
+    return node_identity(tmp_path / "dkg")
+
+
+def test_loaded_on_this_same_node_is_kept_and_loaded_on_a_wiped_one_is_marked_again(tmp_path):
+    """BB-020's reinstall gap: Blackbox's home kept, the node wiped and set up anew."""
     (tmp_path / "bb").mkdir()
-    loaded = {"graph": GRAPH, "state": "loaded", "at": 1.0}
+    loaded = {"graph": GRAPH, "state": "loaded", "at": 1.0, "held": 2815, "node": _node(tmp_path, "this-node")}
     (tmp_path / "bb" / NOTE).write_text(json.dumps(loaded), encoding="utf-8")
     done = _mark(tmp_path, fresh=True, plugin_dir=ROOT)
     assert "WARN" in done.stdout and done.stdout.strip().endswith("DONE"), done.stdout   # said, and the install goes on
     assert json.loads((tmp_path / "bb" / NOTE).read_text(encoding="utf-8")) == loaded
+    _node(tmp_path, "the-new-node")                                                     # the node was wiped and set up anew
+    assert "OK" in _mark(tmp_path, fresh=True, plugin_dir=ROOT).stdout
+    assert json.loads((tmp_path / "bb" / NOTE).read_text(encoding="utf-8"))["state"] == "loading"

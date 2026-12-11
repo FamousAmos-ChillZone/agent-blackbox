@@ -46,6 +46,7 @@ from dataclasses import asdict, dataclass, field, replace
 from typing import Any, Callable, Optional
 
 from ... import ruleset
+from ...kernel import store
 from ...sync import read_recovery_backlog
 from . import lookup_alarm   # the finding when the threat graph cannot answer (L8)
 from .download_counts import CountReading, DownloadCountReader
@@ -263,7 +264,8 @@ def read_sync_meter(cfg: Any, *, node_reachable: bool, verified_rules: int,
         # Keyed by graph too: a config switch to another graph must not reuse this one's count.
         at_pass = anchor.downloaded_at_pass(f"{graph_id}@{backlog.logged_at}", downloaded.assets)
     if downloaded is not None and count.fresh:   # what this watcher saw, for the lookup (BB-012)
-        ruleset.live.first_load.note(graph_id, pending=pending, held=downloaded.assets)
+        ruleset.live.first_load.note(graph_id, pending=pending, held=downloaded.assets,
+                                     node=store.node_identity(cfg.dkg_home))
     meter = build_sync_meter(
         downloaded=downloaded,
         pending=pending,

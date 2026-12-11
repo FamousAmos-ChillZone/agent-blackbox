@@ -20,7 +20,7 @@ from plugins.blackbox import detection, ruleset
 from plugins.blackbox.dashboard import sync_meter
 from plugins.blackbox.guard import hooks as guard_hooks
 from plugins.blackbox.kernel import config as config_mod
-from plugins.blackbox.kernel import constants
+from plugins.blackbox.kernel import constants, store
 from plugins.blackbox.kernel import settings as kernel_settings
 from plugins.blackbox.ruleset import Ruleset
 from plugins.blackbox.ruleset.live import first_load
@@ -182,8 +182,10 @@ def test_a_machine_that_loaded_once_is_judged_normally_while_sync_reads_unknown(
     rules = _answering(monkeypatch, LookupAnswer({}, CLEAN))
     _block_mode(monkeypatch, rules)
     try:
-        assert first_load.note(GRAPH, pending=0, held=2815) == first_load.LOADED
-        assert first_load.mark_fresh(GRAPH) == first_load.LOADED                 # never over loaded
+        (home / "auth.token").write_text("this-node\n", encoding="utf-8")     # the meter's dkg_home is *home*
+        node = store.node_identity(home)
+        assert first_load.note(GRAPH, pending=0, held=2815, node=node) == first_load.LOADED
+        assert first_load.mark_fresh(GRAPH, node=node) == first_load.LOADED      # never over loaded on this node
         meter = _meter_cannot_tell(home, monkeypatch, held=2815)
         assert meter.lookups["state"] == "live" and not first_load.still_loading(GRAPH)
         assert guard_hooks.tool_call_verdict("Bash", INSTALL, cwd="/tmp", agent="claude-code")["decision"] != "block"
@@ -222,3 +224,52 @@ def test_status_says_the_first_download_is_not_complete_instead_of_live(home, mo
     first_load.mark_fresh(GRAPH)
     line = cli._verified_lookups_text(SimpleNamespace(verified_scope=ready, context_graph_id=GRAPH))
     assert line.startswith("NOT live yet") and "first download not complete" in line, line
+
+
+# -- "loaded" belongs to the node and store it was proven on ----------------------------------------
+
+
+def test_a_reinstalled_node_is_loading_again_though_the_old_note_says_loaded(home, monkeypatch):
+    """A reinstall that wiped the node but kept Blackbox's home: the old "loaded" was proven on the
+    node before (another identity); the installer's fresh mark wins, and Block mode holds again."""
+    rules = _answering(monkeypatch, LookupAnswer({}, CLEAN))
+    _block_mode(monkeypatch, rules)
+    try:
+        assert first_load.note(GRAPH, pending=0, held=2815, node="node-before") == first_load.LOADED
+        assert first_load.mark_fresh(GRAPH, node="node-before") == first_load.LOADED     # the same node: kept
+        assert first_load.mark_fresh(GRAPH, node="node-after") == first_load.LOADING     # a new node: loading again
+        verdict = guard_hooks.tool_call_verdict("Bash", INSTALL, cwd="/tmp", agent="claude-code")
+        assert verdict["decision"] == "block", verdict
+    finally:
+        requests.reset()
+        grants.reset()
+
+
+def test_a_wiped_store_on_the_same_node_reads_loading_again_and_an_upgrade_keeps_loaded(home):
+    first_load.note(GRAPH, pending=0, held=2815, node="node-a", now=1_000.0)
+    assert first_load.note(GRAPH, pending=None, held=2790, node="node-a", now=2_000.0) == first_load.LOADED   # an ordinary day
+    # `blackbox sync --rebuild-store` (or a store wiped by hand): the node starts empty, the count falls.
+    assert first_load.note(GRAPH, pending=None, held=12, node="node-a", now=3_000.0) == first_load.LOADING
+    assert first_load.still_loading(GRAPH, now=3_000.0)
+    # A record written before notes named their node: adopted, never held.
+    (home / first_load.NOTE_NAME).write_text(json.dumps({"graph": GRAPH, "state": "loaded", "at": 1.0}), encoding="utf-8")
+    assert first_load.note(GRAPH, pending=None, held=2815, node="node-a", now=4_000.0) == first_load.LOADED
+    assert first_load.note(GRAPH, pending=None, held=2815, node="node-b", now=5_000.0) == first_load.LOADING
+
+
+def test_the_node_identity_is_its_token_and_changes_with_a_new_node(tmp_path):
+    from plugins.blackbox.kernel.store import node_identity
+
+    assert node_identity(tmp_path) == ""                                   # not set up: no identity
+    (tmp_path / "auth.token").write_text("first-node-token\n", encoding="utf-8")
+    first = node_identity(tmp_path)
+    assert first and "first-node-token" not in first and node_identity(tmp_path) == first
+    (tmp_path / "auth.token").write_text("second-node-token\n", encoding="utf-8")
+    assert node_identity(tmp_path) not in ("", first)
+
+
+def test_the_sync_meter_names_the_node_it_read(home, monkeypatch):
+    (home / "auth.token").write_text("node-token\n", encoding="utf-8")
+    first_load.note(GRAPH, pending=0, held=2815, node="an-older-node")
+    _meter_cannot_tell(home, monkeypatch, held=2815)                       # dkg_home is *home* here
+    assert first_load.still_loading(GRAPH)

@@ -10,7 +10,8 @@ and answers an exact one-threat lookup in about 2 s; the store it reads from
 * :class:`StoreAnswer` — the three-outcome result: rows, or could-not-tell.
 * :func:`loopback_store_url` — the store endpoint the node reports, accepted
   only when it is on this machine.
-* :data:`STORE_FOLDER` — the folder under the node's home that holds its Oxigraph store.
+* :data:`STORE_FOLDER` — the folder under the node's home that holds its Oxigraph store;
+  :func:`node_identity` — a short id of the node set up in a home (a hash of its token).
 * :func:`configured_ports` — the ports the node's own config gives its store (what
   self-protection guards a write to).
 
@@ -23,7 +24,7 @@ Usage::
 """
 
 from .client import LOOKUP_TIMEOUT_SECONDS, StoreAnswer, StoreClient, loopback_store_url
-from .identity import STORE_FOLDER
+from .identity import STORE_FOLDER, node_identity
 from .node_config import configured_ports
 
-__all__ = ["LOOKUP_TIMEOUT_SECONDS", "STORE_FOLDER", "StoreAnswer", "StoreClient", "configured_ports", "loopback_store_url"]
+__all__ = ["LOOKUP_TIMEOUT_SECONDS", "STORE_FOLDER", "StoreAnswer", "StoreClient", "configured_ports", "loopback_store_url", "node_identity"]

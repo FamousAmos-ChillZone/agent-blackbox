@@ -1165,13 +1165,14 @@ reset_fresh_managed_blazegraph() {
 
 # BB-020: a node set up from nothing has not said yet what it still has to fetch, and until it does
 # a package the graph has no row for yet would read clean. Mark its graph's first load "loading"
-# through the plugin's own record (ruleset.live.first_load: never over "loaded", expires unwatched).
+# through the plugin's own record (ruleset.live.first_load: never over "loaded" proven on this same
+# node — a reinstall that wiped the node starts a first load again — and expires unwatched).
 # A failure is said and the install goes on: the dashboard's sync meter writes the same record.
 mark_fresh_first_load() {
     [ "$BLACKBOX_DKG_FRESH_STATE" = true ] || return 0
-    if BLACKBOX_HOME="$BLACKBOX_HOME" "$VENV_DIR/bin/python" - "${BLACKBOX_PLUGIN_DIR:-$REPO_DIR}" "$BLACKBOX_CONTEXT_GRAPH_ID" <<'PYEOF'
+    if BLACKBOX_HOME="$BLACKBOX_HOME" "$VENV_DIR/bin/python" - "${BLACKBOX_PLUGIN_DIR:-$REPO_DIR}" "$BLACKBOX_CONTEXT_GRAPH_ID" "$BLACKBOX_DKG_HOME" <<'PYEOF'
 import importlib, importlib.util, os, sys
-checkout, graph = sys.argv[1], sys.argv[2]
+checkout, graph, dkg_home = sys.argv[1], sys.argv[2], sys.argv[3]
 if os.path.isfile(os.path.join(checkout, "plugin.yaml")):
     # The plugin folder itself (setup-only mode): loaded under a private name, as Hermes' own
     # ``plugins`` package would shadow ours.
@@ -1181,10 +1182,12 @@ if os.path.isfile(os.path.join(checkout, "plugin.yaml")):
     sys.modules[spec.name] = package
     spec.loader.exec_module(package)
     first_load = importlib.import_module("_installed_blackbox.ruleset.live.first_load")
+    store = importlib.import_module("_installed_blackbox.kernel.store")
 else:
     sys.path.insert(0, checkout)
+    from plugins.blackbox.kernel import store
     from plugins.blackbox.ruleset.live import first_load
-sys.exit(0 if first_load.mark_fresh(graph) == first_load.LOADING else 1)
+sys.exit(0 if first_load.mark_fresh(graph, node=store.node_identity(dkg_home)) == first_load.LOADING else 1)
 PYEOF
     then
         ok "The threat graph's first download is marked as loading: unlisted packages wait until it completes"
