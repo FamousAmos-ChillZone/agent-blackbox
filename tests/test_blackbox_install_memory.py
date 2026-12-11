@@ -83,3 +83,37 @@ def test_a_four_gigabyte_machine_installs_with_the_eight_gigabyte_warning():
     four = _preflight(FOUR_GB_DROPLET_KB)
     assert four.returncode == 0 and four.stdout.strip().endswith("DONE")
     assert "WARN Memory: this machine has 4 GB" in four.stdout and "ERR" not in four.stdout
+
+
+#: BB-021: the Windows installer holds the same floor and warning line (its behaviour is driven
+#: through pwsh in tests/plugins/test_blackbox_installer_windows.py; this guard needs no pwsh).
+WINDOWS_INSTALLER = INSTALLER.with_name("blackbox-install.ps1")
+
+
+def _product(expression: str) -> int:
+    """The value of an installer constant written as whole numbers joined by * and / (left to right)."""
+    assert set(expression) <= set("0123456789*/ "), expression
+    parts = expression.replace("/", " / ").replace("*", " * ").split()
+    value, operator = int(parts[0]), ""
+    for part in parts[1:]:
+        if part in "*/":
+            operator = part
+        else:
+            value = value * int(part) if operator == "*" else value // int(part)
+    return value
+
+
+def _ps_number(name: str) -> int:
+    lines = WINDOWS_INSTALLER.read_text(encoding="utf-8").splitlines()
+    return _product(next(line for line in lines if line.startswith(f"${name} = ")).split("=", 1)[1].strip())
+
+
+def _sh_number(name: str) -> int:
+    return _product(_assignment(name).split("=", 1)[1].removeprefix("$((").removesuffix("))"))
+
+
+def test_the_windows_installer_holds_the_same_memory_floor_and_warning_line():
+    assert _ps_number("MinimumMemoryGB") == _sh_number("BLACKBOX_MINIMUM_MEMORY_GB") == 4
+    assert _ps_number("MemoryRefuseBelowKB") == _sh_number("BLACKBOX_MEMORY_REFUSE_BELOW_KB")
+    assert _ps_number("RecommendedMemoryGB") == _sh_number("BLACKBOX_RECOMMENDED_MEMORY_GB")
+    assert _ps_number("MemoryWarnBelowKB") == _sh_number("BLACKBOX_MEMORY_WARN_BELOW_KB")
