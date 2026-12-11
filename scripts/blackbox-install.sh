@@ -3668,8 +3668,11 @@ memory_below_recommended() {
 # anything changes: main calls it with node-set-up-anyway BEFORE an install into (or a move onto) an
 # existing Hermes, whose setup sets the node up whatever --skip-dkg says (BBD-015: that path used to
 # install or update the plugin, and move the node, before the floor was checked); otherwise
-# preflight_install calls it. A node already on this machine (an update) is named in what is said:
-# below the floor it can not run either, and --skip-dkg would leave it running (BBD-015).
+# preflight_install calls it. Below the floor a FRESH install is refused; a machine that already
+# has the node (an update, `hermes blackbox setup`) is updated WITHOUT touching the node, as
+# --skip-dkg would (DEC-127, supersedes DEC-125): a security product left on old protection is
+# worse than a node that keeps failing; it is told plainly that the node can not run here and how
+# to stop it or remove Blackbox.
 BLACKBOX_MEMORY_CHECKED=false
 preflight_memory() {
     local node_set_up_anyway=false memory_kb node_here=false
@@ -3683,22 +3686,26 @@ preflight_memory() {
     if [ -n "${BLACKBOX_DKG_HOME:-}" ] && [ -f "$BLACKBOX_DKG_HOME/config.json" ]; then
         node_here=true
     fi
+    if [ "$memory_kb" -lt "$BLACKBOX_MEMORY_REFUSE_BELOW_KB" ] && [ "$node_here" = true ]; then
+        SKIP_DKG=true
+        warn "Memory: this machine has $(((memory_kb + 524288) / 1024 / 1024)) GB; Blackbox's threat-graph node needs at least $BLACKBOX_MINIMUM_MEMORY_GB GB. The node already installed here can not run in this memory: the system stops it again and again."
+        step "Blackbox and its protections are updated now; the node ($BLACKBOX_DKG_HOME) is left as it is."
+        if [ "$(uname -s)" = Darwin ]; then
+            step "To stop the node: launchctl bootout gui/$(id -u)/$BLACKBOX_DKG_LAUNCHD_LABEL — or remove Blackbox: blackbox uninstall. With $BLACKBOX_MINIMUM_MEMORY_GB GB or more it runs again."
+        else
+            step "To stop the node: systemctl disable --now blackbox-dkg (with --user if it runs in your session) — or remove Blackbox: blackbox uninstall. With $BLACKBOX_MINIMUM_MEMORY_GB GB or more it runs again."
+        fi
+        return 0
+    fi
     if [ "$memory_kb" -lt "$BLACKBOX_MEMORY_REFUSE_BELOW_KB" ] && { [ "$SKIP_DKG" != true ] || [ "$node_set_up_anyway" = true ]; }; then
         err "Memory: this machine has $(((memory_kb + 524288) / 1024 / 1024)) GB; Blackbox's threat-graph node needs at least $BLACKBOX_MINIMUM_MEMORY_GB GB."
         step "With less, the system stops the node again and again while it downloads the threat graph, and the machine slows down for everything else. Nothing was changed."
-        if [ "$node_here" = true ]; then
-            step "The node already installed here ($BLACKBOX_DKG_HOME) can not run in this memory either. Give this machine $BLACKBOX_MINIMUM_MEMORY_GB GB or more and run the installer again, or remove Blackbox with: blackbox uninstall"
-        elif [ "$node_set_up_anyway" = true ]; then
+        if [ "$node_set_up_anyway" = true ]; then
             step "Run the installer on a machine with $BLACKBOX_MINIMUM_MEMORY_GB GB or more."
         else
             step "Run the installer on a machine with $BLACKBOX_MINIMUM_MEMORY_GB GB or more, or install without the threat graph: add --skip-dkg."
         fi
         exit 1
-    fi
-    if [ "$memory_kb" -lt "$BLACKBOX_MEMORY_REFUSE_BELOW_KB" ] && [ "$node_here" = true ]; then
-        warn "Memory: this machine has $(((memory_kb + 524288) / 1024 / 1024)) GB; the threat-graph node already installed here needs at least $BLACKBOX_MINIMUM_MEMORY_GB GB and keeps running without it."
-        step "--skip-dkg updates Blackbox but does not stop that node. To stop it for good: blackbox uninstall (or give this machine more memory)."
-        return 0
     fi
     if [ "$memory_kb" -lt "$BLACKBOX_MEMORY_WARN_BELOW_KB" ]; then
         warn "Memory: this machine has $(((memory_kb + 524288) / 1024 / 1024)) GB; Blackbox's threat-graph node needs about $BLACKBOX_RECOMMENDED_MEMORY_GB GB with everything else you run."

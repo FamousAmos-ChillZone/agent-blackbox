@@ -203,3 +203,17 @@ def test_main_refuses_a_small_machine_before_the_install_record_and_on_every_way
         out = done.stdout + done.stderr
         assert done.returncode == 1 and "at least 4 GB" in out, out[-3000:]
         assert "RECORD-STARTED" not in out and "EXISTING-HERMES" not in out
+
+
+def test_an_update_below_the_floor_still_delivers_protection_and_leaves_the_node_alone(tmp_path):
+    """DEC-127 (supersedes DEC-125): a Windows machine below the floor that already has the node is
+    updated without it, as -SkipDkg would; only a fresh install is refused."""
+    node = tmp_path / ".dkg"
+    node.mkdir()
+    (node / "config.json").write_text("{}", encoding="utf-8")
+    body = (_memory_stub(2 * GIB) + f"$DkgHome = '{node}'; $SkipDkg = $false; $SetupOnly = $true; "
+            "Test-MachineMemory -NodeRequired $true; \"SKIP=$SkipDkg\"; 'DONE'")
+    update = _run_defined(tmp_path, body)
+    out = update.stdout + update.stderr
+    assert update.returncode == 0 and "DONE" in update.stdout, out[-3000:]
+    assert "SKIP=True" in update.stdout and "left as it is" in out and "blackbox uninstall" in out

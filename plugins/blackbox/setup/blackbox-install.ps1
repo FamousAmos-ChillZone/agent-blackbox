@@ -345,11 +345,20 @@ function Get-MachineMemoryKB {
 # changed, and every install and update goes through Main: a fresh install, `hermes blackbox setup`
 # (setup-only) and an install into an existing Hermes (which runs that setup). -NodeRequired: the
 # run will set the threat-graph node up (not -SkipDkg, or setup-only / existing Hermes, which set it
-# up whatever -SkipDkg says). An unreadable size is not a refusal.
+# up whatever -SkipDkg says). An unreadable size is not a refusal. Below the floor a machine that
+# already has the node is updated WITHOUT it, as -SkipDkg would (DEC-127, supersedes DEC-125): a
+# machine left on old protection is worse than a node that keeps failing; only a fresh install is refused.
 function Test-MachineMemory([bool]$NodeRequired) {
     $memoryKB = Get-MachineMemoryKB
     if ($null -eq $memoryKB) { return }
     $gb = [math]::Round($memoryKB / 1024 / 1024)
+    if ($memoryKB -lt $MemoryRefuseBelowKB -and (Test-Path -LiteralPath (Join-Path $DkgHome "config.json"))) {
+        $script:SkipDkg = [switch]$true
+        Write-Warn2 "Memory: this machine has $gb GB; Blackbox's threat-graph node needs at least $MinimumMemoryGB GB. The node already installed here can not run in this memory: the system stops it again and again."
+        Write-Step "Blackbox and its protections are updated now; the node ($DkgHome) is left as it is."
+        Write-Step "To stop the node: Disable-ScheduledTask -TaskName '$DkgTaskName' — or remove Blackbox: blackbox uninstall. With $MinimumMemoryGB GB or more it runs again."
+        return
+    }
     if ($NodeRequired -and $memoryKB -lt $MemoryRefuseBelowKB) {
         Write-Err2 "Memory: this machine has $gb GB; Blackbox's threat-graph node needs at least $MinimumMemoryGB GB."
         Write-Step "With less, the system stops the node again and again while it downloads the threat graph, and the machine slows down for everything else. Nothing was changed."

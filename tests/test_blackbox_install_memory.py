@@ -17,6 +17,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
+
 INSTALLER = Path(__file__).resolve().parents[1] / "scripts" / "blackbox-install.sh"
 TEXT = INSTALLER.read_text(encoding="utf-8")
 
@@ -43,7 +45,9 @@ def _preflight(memory_kb: str, *, skip_dkg: bool = False, setup_only: bool = Fal
         f"BLACKBOX_DKG_HOME='{node_home}'",
         _assignment("BLACKBOX_RECOMMENDED_MEMORY_GB"), _assignment("BLACKBOX_MEMORY_WARN_BELOW_KB"),
         _assignment("BLACKBOX_MINIMUM_MEMORY_GB"), _assignment("BLACKBOX_MEMORY_REFUSE_BELOW_KB"),
-        _function("preflight_memory"), f'machine_memory_kb() {{ echo "{memory_kb}"; }}', "preflight_memory", "echo DONE"])
+        _assignment("BLACKBOX_DKG_LAUNCHD_LABEL"),
+        _function("preflight_memory"), f'machine_memory_kb() {{ echo "{memory_kb}"; }}', "preflight_memory",
+        'echo "SKIP=$SKIP_DKG"', "echo DONE"])
     return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30, check=False)
 
 
@@ -130,19 +134,22 @@ def _node_home(tmp_path: Path) -> str:
     return str(home)
 
 
-def test_an_update_below_the_floor_names_the_node_already_here_and_the_way_out(tmp_path):
-    """BBD-015: an update of a 2 GB machine whose node crash-loops is refused with the reason; the
-    way out offered is real (more memory, or uninstall), never --skip-dkg, which leaves that node running."""
-    refused = _preflight(TWO_GB_DROPLET_KB, node_home=_node_home(tmp_path))
-    assert refused.returncode != 0 and "DONE" not in refused.stdout
-    assert "already installed here" in refused.stdout and "blackbox uninstall" in refused.stdout
-    assert "--skip-dkg" not in refused.stdout
+@pytest.mark.parametrize("setup_only", [False, True])
+def test_an_update_below_the_floor_still_delivers_protection_and_leaves_the_node_alone(tmp_path, setup_only):
+    """DEC-127 (supersedes DEC-125, BBD-015): a machine below the floor that already has Blackbox is
+    updated — the installer's --update and `hermes blackbox setup` (setup-only) alike — without the
+    node, as --skip-dkg would; refusing it left the machine on old protection. It is told plainly
+    that the node can not run here and how to stop it or remove Blackbox."""
+    update = _preflight(TWO_GB_DROPLET_KB, setup_only=setup_only, node_home=_node_home(tmp_path))
+    assert update.returncode == 0 and update.stdout.strip().endswith("DONE"), update.stdout + update.stderr
+    assert "SKIP=true" in update.stdout and "ERR" not in update.stdout
+    assert "can not run in this memory" in update.stdout and "left as it is" in update.stdout
+    assert "blackbox uninstall" in update.stdout and "To stop the node:" in update.stdout
 
 
-def test_an_update_with_skip_dkg_below_the_floor_goes_on_and_says_the_node_still_runs(tmp_path):
-    chosen = _preflight(TWO_GB_DROPLET_KB, skip_dkg=True, node_home=_node_home(tmp_path))
-    assert chosen.returncode == 0 and chosen.stdout.strip().endswith("DONE")
-    assert "WARN" in chosen.stdout and "does not stop that node" in chosen.stdout and "blackbox uninstall" in chosen.stdout
+def test_a_fresh_install_below_the_floor_is_still_refused(tmp_path):
+    fresh = _preflight(TWO_GB_DROPLET_KB, node_home=str(tmp_path / "no-node-yet"))
+    assert fresh.returncode != 0 and "DONE" not in fresh.stdout and "Nothing was changed" in fresh.stdout
 
 
 #: Every step main runs, stood in for by one that only says its name (main's ORDER is what is tested).
@@ -156,14 +163,15 @@ MAIN_STEPS = ("banner detect_os check_install_user take_install_lock move_onto_e
               "install_native_notifier verify_install install_record_commit next_steps offer_model_connect").split()
 
 
-def _main(memory_kb: str, *, foreign_hermes: bool, skip_dkg: bool) -> subprocess.CompletedProcess[str]:
+def _main(memory_kb: str, *, foreign_hermes: bool, skip_dkg: bool, node_home: str = "") -> subprocess.CompletedProcess[str]:
     script = "\n".join([
         'ok() { echo "OK $1"; }', 'warn() { echo "WARN $1"; }', 'step() { echo "STEP $1"; }', 'err() { echo "ERR $1"; }',
         *(f'{name}() {{ echo "CALL {name}"; }}' for name in MAIN_STEPS),
         "install_uses_local_checkout() { return 1; }", "other_hermes_in_home() { return 1; }", 'heading() { echo "H $1"; }',
         f"existing_foreign_hermes() {{ {'echo /usr/local/bin/hermes' if foreign_hermes else 'return 1'}; }}",
         'preflight_install() { echo "CALL preflight_install"; preflight_memory; }',
-        f"SKIP_DKG={str(skip_dkg).lower()}", "BLACKBOX_SETUP_ONLY=false", "BLACKBOX_DKG_HOME=''",
+        f"SKIP_DKG={str(skip_dkg).lower()}", "BLACKBOX_SETUP_ONLY=false", f"BLACKBOX_DKG_HOME='{node_home}'",
+        _assignment("BLACKBOX_DKG_LAUNCHD_LABEL"),
         _assignment("BLACKBOX_RECOMMENDED_MEMORY_GB"), _assignment("BLACKBOX_MEMORY_WARN_BELOW_KB"),
         _assignment("BLACKBOX_MINIMUM_MEMORY_GB"), _assignment("BLACKBOX_MEMORY_REFUSE_BELOW_KB"),
         _function("preflight_memory"), f'machine_memory_kb() {{ echo "{memory_kb}"; }}', _function("main"), "main"])
@@ -227,3 +235,10 @@ def test_the_store_rule_leaves_big_machines_explicit_choices_and_existing_nodes_
     assert "BACKEND=auto" in kept.stdout and "CALL docker" not in kept.stdout
     unknown = _store_choice("")
     assert "CALL docker" in unknown.stdout
+
+
+def test_an_update_through_an_existing_hermes_below_the_floor_goes_ahead_without_the_node(tmp_path):
+    """DEC-127: the hand-over into an existing Hermes (its setup is the setup-only run above) is not refused."""
+    update = _main(TWO_GB_DROPLET_KB, foreign_hermes=True, skip_dkg=False, node_home=_node_home(tmp_path))
+    assert "CALL install_into_existing_hermes" in update.stdout and "ERR" not in update.stdout
+    assert "left as it is" in update.stdout
