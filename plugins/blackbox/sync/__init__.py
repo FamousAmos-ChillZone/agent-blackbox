@@ -30,7 +30,7 @@ from .command import cmd_sync as _sync_with_node
 from .progress import read_durable_progress, read_recovery_backlog
 from .snapshot_readiness import defaults as snapshot_defaults, validate_requested_profile as validate_snapshot_profile
 
-__all__ = ["LAUNCHD_LABELS", "SYSTEMD_UNITS", "SYSTEM_UNIT_DIR", "WAIT_CEILING_SECONDS", "WINDOWS_TASKS", "cmd_sync", "disk_floor_check", "is_node_process",
+__all__ = ["LAUNCHD_LABELS", "SYSTEMD_UNITS", "SYSTEM_UNIT_DIR", "WAIT_CEILING_SECONDS", "WINDOWS_TASKS", "cmd_sync", "disk_floor_check", "is_node_process", "memory_kill_check",
            "node_starting", "progress", "read_durable_progress", "read_recovery_backlog", "snapshot_defaults",
            "state", "store_damage", "unfinished_reason", "validate_snapshot_profile", "write_node_profile"]
 
@@ -67,6 +67,19 @@ def disk_floor_check(cfg) -> str:
     from .store_repair.disk_floor import check
 
     return check(cfg)
+
+
+def memory_kill_check(cfg) -> int:
+    """How many processes the system killed for want of memory inside the node's cgroup (the node or
+    its store) since the last check — 0 when none, no node runs, or this OS can not tell
+    (``platform.memory_kills``). The running count is kept by ``kernel.memory_kills`` (BB-028)."""
+    from . import platform
+    from ..kernel import memory_kills
+    from .node_process import managed_daemon_pid
+
+    pid = managed_daemon_pid(cfg)
+    seen = platform.memory_kills(pid) if pid is not None else None
+    return memory_kills.note(*seen) if seen is not None else 0
 
 
 def store_damage(cfg) -> str:

@@ -89,6 +89,8 @@ class HealthInputs:
     protection_stopped: bool = False
     #: Why the node is paused to protect the disk ("" = it is not; ``kernel.node_pause``, FIX-0624).
     node_paused: str = ""
+    #: The node's recent out-of-memory kills ("" = none in the last day; ``kernel.memory_kills``, BB-028).
+    node_memory_killed: str = ""
     #: Community sharing is on (``cfg.community_enabled``): a "waiting" node's shares are refused.
     sharing_enabled: bool = False
     #: Seconds since the person opted in to sharing (``community.consent.in_force_since()``), None

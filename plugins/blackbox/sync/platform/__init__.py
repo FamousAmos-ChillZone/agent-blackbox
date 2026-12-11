@@ -11,6 +11,7 @@ Usage::
     from . import platform
     platform.registered(cfg, Path.home())      # NodeService or None
     platform.service_for_unit("blackbox-dkg.service")
+    platform.memory_kills(node_pid)            # (cgroup, OOM kills) on Linux; None where it can not tell
 """
 
 from __future__ import annotations
@@ -18,10 +19,10 @@ from __future__ import annotations
 import sys
 
 if sys.platform == "darwin":
-    from .macos import registered, service_for_unit
+    from .macos import memory_kills, registered, service_for_unit
 elif sys.platform.startswith("linux"):
-    from .linux import registered, service_for_unit
+    from .linux import memory_kills, registered, service_for_unit
 else:
-    from .unsupported import registered, service_for_unit
+    from .unsupported import memory_kills, registered, service_for_unit
 
-__all__ = ["registered", "service_for_unit"]
+__all__ = ["memory_kills", "registered", "service_for_unit"]
