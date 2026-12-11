@@ -320,3 +320,22 @@ def test_a_macos_system_program_is_never_taken_for_a_remote_control_app():
     ])
     parsec = [app for app in found["apps"] if app["id"] == "parsec"]
     assert len(parsec) == 1 and parsec[0]["pids"] == [20]
+
+
+@pytest.mark.parametrize("switch", [True, False])
+@pytest.mark.parametrize("level", ["flag", "strict", "maximum"])
+def test_the_page_reads_auto_block_as_in_force_exactly_while_failures_are_blocked(monkeypatch, switch, level):
+    """BB-026 (live round 5, 2026-12-10): at SSH access strict the remote-access read said
+    ``brute_force.enabled: false`` while auto-block was refusing addresses. The read reports what
+    is in force, from the one definition :func:`remote_lock.check_failures` acts on (LES-225)."""
+    monkeypatch.setattr(network_mode, "current", lambda: network_mode.build(enabled=True))
+    monkeypatch.setattr(network_mode, "stored_section", lambda: {"ssh_level": level})
+    remote_lock.update({"brute_force": {"enabled": switch}})
+    now = time.time()
+    remote_access.record(remote_access.validate(_remote(sessions=(), events=[_failed("203.0.113.77", now - i) for i in range(6)]), now), now)
+    blocked = remote_lock.check_failures(now) == ["203.0.113.77"]
+
+    shown = api.remote(None, {})["auto_block"]
+    assert shown["in_force"] is blocked, f"switch {switch}, SSH access {level}"
+    assert shown["because"] == ("switch" if switch else "ssh-access" if blocked else "")
+    assert api.remote(None, {})["brute_force"]["enabled"] is switch, "the switch itself still reads as set"

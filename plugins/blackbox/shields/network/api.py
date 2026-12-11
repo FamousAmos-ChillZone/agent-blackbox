@@ -16,7 +16,8 @@ Reads (``GET``):
   ``blocks``       the latest refused names
   ``ssh``          Remote Login, open SSH sessions, the watched login files, the latest watch events
   ``remote-access`` who is in this machine and how: live sessions, failed logins, the remote-access
-                   services, remote-control apps and tunnels, the lock and blocked addresses
+                   services, remote-control apps and tunnels, the lock and blocked addresses, and
+                   ``auto_block`` {in_force, because}: whether failed logins are being blocked now
   ``address``      ``?ip=``: the name DNS Shield saw that address looked up as, ``country`` /
                    ``network`` "unknown" (:mod:`.monitor.resolved`; memory only, no outside lookups)
   ``system-plan`` · ``exposure`` · ``posture``  the system watch (:mod:`.system_api`)
@@ -220,7 +221,7 @@ def address(_context: ShieldContext, params: Mapping[str, str]) -> dict[str, Any
 
 def remote(_context: ShieldContext, _params: Mapping[str, str]) -> dict[str, Any]:
     require_remote_on()
-    return {**remote_access.view(), **remote_lock.settings()}
+    return {**remote_access.view(), **remote_lock.settings(), "auto_block": remote_lock.auto_block()}
 
 
 def _remote_write(action: Callable[[Mapping[str, Any]], Any]) -> Callable[[ShieldContext, Mapping[str, Any]], Any]:

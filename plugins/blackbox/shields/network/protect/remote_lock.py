@@ -156,6 +156,26 @@ def _ssh_access_controlled() -> bool:
     return controlled()
 
 
+#: Why brute-force auto-block is in force: its own switch, or SSH access at strict or maximum ("" = off).
+BY_SWITCH, BY_SSH_ACCESS = "switch", "ssh-access"
+
+
+def auto_block_because(rules: Mapping[str, Any]) -> str:
+    """Why brute-force auto-block acts under *rules* (the stored ``brute_force``): :data:`BY_SWITCH`,
+    :data:`BY_SSH_ACCESS`, or "" when it is off. The ONE definition :func:`check_failures` acts on
+    and the remote-access read reports, so the page never says off while addresses are being
+    blocked (BB-026, LES-225)."""
+    if rules["enabled"]:
+        return BY_SWITCH
+    return BY_SSH_ACCESS if _ssh_access_controlled() else ""
+
+
+def auto_block(now: Optional[float] = None) -> dict[str, Any]:
+    """``{"in_force": bool, "because": "switch" | "ssh-access" | ""}`` for the remote-access read."""
+    because = auto_block_because(settings(now)["brute_force"])
+    return {"in_force": bool(because), "because": because}
+
+
 def in_force(mode: Any) -> bool:
     """Whether the remote part (Lock remote access, blocked addresses, ending a session) is in force
     under *mode*: while Network Shield is on, or while SSH access is strict or maximum — its
@@ -193,7 +213,7 @@ def check_failures(now: Optional[float] = None) -> list[str]:
     now = time.time() if now is None else now
     state = _read()
     rules, forgiven = state["brute_force"], state["forgiven"]
-    if not (rules["enabled"] or _ssh_access_controlled()):
+    if not auto_block_because(rules):
         return []
     allowed = set(mode_module.option(mode_module.current(), mode_module.OPT_ALLOW))
     # Behind NAT every attempt comes from the gateway: blocking it would refuse everyone (E2E S4).

@@ -83,6 +83,15 @@
     <h2>Recent</h2>
     <div id="ssh-events" class="muted"></div>
   </section>
+  <section class="card" id="remote">
+    <h2>Remote access</h2>
+    <div id="remote-status" class="muted note">Reading remote access…</div>
+    <div id="remote-controls" class="buttons"></div>
+    <h2>Blocked addresses</h2>
+    <div id="remote-blocked" class="muted"></div>
+    <h2>Failed logins</h2>
+    <div id="remote-failed" class="muted"></div>
+  </section>
   <section class="card">
     <h2>Talking to the internet now</h2>
     <div id="rates" class="muted"></div>
@@ -172,14 +181,14 @@
   }
   // SSH access: read always (it is not switched off with the shield); every change through the
   // shield's writes, which hold a weakening change for the person (approvals.js answers the 428).
-  function post(name, body) {
+  function post(name, body, statusId) {
     return fetch("../../api/session", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (session) {
       return fetch(API + name, { method: "POST", headers: { "Content-Type": "application/json", "X-Blackbox-Token": (session && session.token) || "" },
                                  body: JSON.stringify(body) });
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (answer) {
-        if (!r.ok) document.getElementById("ssh-status").textContent = String(answer.detail || answer.error || ("Refused (" + r.status + ")"));
-        readSsh();
+        if (!r.ok) document.getElementById(statusId || "ssh-status").textContent = String(answer.detail || answer.error || ("Refused (" + r.status + ")"));
+        readSsh(); readRemote();
       });
     });
   }
@@ -246,8 +255,46 @@
       (view.events || []).slice(0, 8).forEach(function (e) { events.appendChild(el("div", "row", when(e.ts) + " · " + String(e.text || e.kind))); });
     }).catch(function () { document.getElementById("ssh-status").textContent = "SSH access could not be read."; });
   }
-  readSystem(); readConnections(); readSsh();
-  setInterval(readSystem, 3000); setInterval(readConnections, 4000); setInterval(readSsh, 5000);
+  // Remote access: open exactly while its protections are in force (Network Shield on, or SSH access
+  // strict/maximum — remote_lock.in_force); "Auto-block" shows what is in force, not only its switch
+  // (BB-026). Unblocking and switching off wait for the person (approvals.js answers the 428).
+  function remotePost(name, body) { return post(name, body, "remote-status"); }
+  function renderRemote(r) {
+    var bf = r.brute_force || {}, auto = r.auto_block || {}, status = [];
+    status.push(r.lock ? "Remote access is locked: only this machine can reach its remote-access ports." : "Remote access is not locked.");
+    status.push(auto.in_force
+      ? "Auto-block is ON" + (auto.because === "ssh-access" ? " (SSH access is strict or maximum)" : "") + ": " + bf.failures + " failed logins within " + bf.window_minutes + " min block the address for " + bf.block_minutes + " min."
+      : "Auto-block is off: failed logins are only recorded.");
+    if (!r.watching) status.push("The helper is not reporting: logins are not being watched now.");
+    document.getElementById("remote-status").textContent = status.join(" ");
+    var controls = document.getElementById("remote-controls"); controls.textContent = "";
+    controls.appendChild(button(r.lock ? "Unlock remote access" : "Lock remote access", function () { remotePost("remote-settings", { lock: !r.lock }); }, r.lock));
+    if (auto.because !== "ssh-access") controls.appendChild(button(bf.enabled ? "Switch auto-block off" : "Switch auto-block on", function () { remotePost("remote-settings", { brute_force: { enabled: !bf.enabled } }); }, bf.enabled));
+    var blocked = document.getElementById("remote-blocked"); blocked.textContent = "";
+    if (!(r.blocked || []).length) blocked.textContent = "No address is blocked.";
+    (r.blocked || []).forEach(function (b) {
+      var line = el("div", "row");
+      line.appendChild(el("span", null, String(b.ip) + " · " + String(b.reason || "") + " · until " + when(b.until)));
+      line.appendChild(button("Unblock", function () { remotePost("unblock-address", { ip: b.ip }); }));
+      blocked.appendChild(line);
+    });
+    var failed = document.getElementById("remote-failed"); failed.textContent = "";
+    if (!(r.failed_logins || []).length) failed.textContent = "No failed login recently.";
+    (r.failed_logins || []).slice(0, 8).forEach(function (f) {
+      failed.appendChild(el("div", "row", String(f.ip) + " · " + f.count + " failed · " + (f.users || []).join(", ") + " · last " + when(f.last)));
+    });
+  }
+  function readRemote() {
+    fetch(API + "remote-access", { cache: "no-store" }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (answer) {
+        if (r.ok) return renderRemote(answer);
+        ["remote-controls", "remote-blocked", "remote-failed"].forEach(function (id) { document.getElementById(id).textContent = ""; });
+        document.getElementById("remote-status").textContent = String(answer.detail || answer.error || "Remote access could not be read.");
+      });
+    }).catch(function () { document.getElementById("remote-status").textContent = "Remote access could not be read."; });
+  }
+  readSystem(); readConnections(); readSsh(); readRemote();
+  setInterval(readSystem, 3000); setInterval(readConnections, 4000); setInterval(readSsh, 5000); setInterval(readRemote, 5000);
   getJSON("attacks.json").then(function (t) { renderProven(t); })
     .catch(function () { document.getElementById("tested").textContent = "The attack table could not be read."; });
 </script>
