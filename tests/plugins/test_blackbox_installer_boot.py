@@ -452,7 +452,21 @@ def test_on_a_small_machine_the_node_unit_caps_the_node_and_its_store_together(t
     assert "MemoryHigh=2337M" in service and "MemoryMax=2922M" in service
 
 
+def test_a_capped_unit_keeps_the_node_alive_when_its_store_is_killed_and_bounds_its_arenas(tmp_path):
+    """BB-028 (live round 6): systemd's default OOMPolicy=stop ends the whole unit when the kernel
+    kills inside it, so a store killed at the cap took the node and its sync down. continue lets the
+    node respawn its store and resume; glibc's arena limit keeps the store's anonymous memory small."""
+    _register_boot_service(tmp_path, "Linux", extra=("BLACKBOX_DKG_MEMORY_HIGH_MB=2142", "BLACKBOX_DKG_MEMORY_MAX_MB=2532",
+                                                     _top_level_function("blackbox_dkg_memory_cap_lines")))
+    lines = _unit_lines(tmp_path)
+    service = lines[lines.index("[Service]"):lines.index("[Install]")]
+    assert "OOMPolicy=continue" in service
+    assert "Environment=MALLOC_ARENA_MAX=2" in service
+    assert "Restart=on-failure" in service, "a killed node itself still comes back"
+
+
 def test_without_a_cap_the_node_unit_has_no_memory_lines(tmp_path):
     _register_boot_service(tmp_path, "Linux", extra=(_top_level_function("blackbox_dkg_memory_cap_lines"),))
-    assert not [line for line in _unit_lines(tmp_path) if line.startswith(("MemoryHigh=", "MemoryMax="))]
+    assert not [line for line in _unit_lines(tmp_path)
+                if line.startswith(("MemoryHigh=", "MemoryMax=", "OOMPolicy=", "Environment=MALLOC_ARENA_MAX="))]
 

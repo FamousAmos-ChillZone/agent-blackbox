@@ -239,11 +239,21 @@ blackbox_helper() {
     printf '%s/%s' "${BLACKBOX_HELPER_DIR:-$REPO_DIR/scripts}" "$1"
 }
 
-# The node unit's memory cap lines (empty on 8 GB and up): Oxigraph runs as the node's child, so
-# the cap holds both; MemoryHigh reclaims first, MemoryMax keeps a kill inside Blackbox's cgroup.
+# The node unit's memory lines below 8 GB (empty on 8 GB and up): Oxigraph runs as the node's child,
+# so the cap holds both; MemoryHigh reclaims first, MemoryMax keeps a kill inside Blackbox's cgroup.
+# The cap is the backstop; two lines make a kill both rarer and cheaper (BB-028, round 6):
+#   MALLOC_ARENA_MAX - the pinned Oxigraph (0.5.8, linux_gnu) allocates through glibc malloc, which
+#     gives each of RocksDB's busy threads its own arena (up to 8 per core); freed memory stays in
+#     them as anonymous memory. Two arenas hold the store's anonymous growth to what it uses.
+#   OOMPolicy=continue - systemd's default (stop) ends the WHOLE unit when the kernel kills inside
+#     it, so a store killed at the cap took the node down and its sync with it. With continue the
+#     node lives, respawns its store (DKG's Oxigraph supervisor) and its durable sync resumes from
+#     its checkpoints. A killed node still restarts (Restart=on-failure).
 blackbox_dkg_memory_cap_lines() {
+    local malloc_arenas=2
     [ -n "${BLACKBOX_DKG_MEMORY_HIGH_MB:-}" ] && [ -n "${BLACKBOX_DKG_MEMORY_MAX_MB:-}" ] || return 0
-    printf 'MemoryHigh=%sM\nMemoryMax=%sM\n' "$BLACKBOX_DKG_MEMORY_HIGH_MB" "$BLACKBOX_DKG_MEMORY_MAX_MB"
+    printf 'MemoryHigh=%sM\nMemoryMax=%sM\nOOMPolicy=continue\nEnvironment=MALLOC_ARENA_MAX=%s\n' \
+        "$BLACKBOX_DKG_MEMORY_HIGH_MB" "$BLACKBOX_DKG_MEMORY_MAX_MB" "$malloc_arenas"
 }
 
 prepare_blackbox_dkg_process_environment() {
