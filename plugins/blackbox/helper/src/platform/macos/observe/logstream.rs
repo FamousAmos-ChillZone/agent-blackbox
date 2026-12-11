@@ -61,9 +61,9 @@ pub struct LogEvent {
     pub pid: u32,
 }
 
-/// A user or login name as it may be kept: printable, no spaces, bounded.
+/// A user or login name as it may be kept: the one rule every OS's report uses ([`crate::platform::report_user`]).
 fn clean_user(text: &str) -> String {
-    text.chars().filter(|c| c.is_ascii_graphic() && *c != '"' && *c != '\\').take(64).collect()
+    crate::platform::report_user(text)
 }
 
 fn ip(text: &str) -> Option<IpAddr> {

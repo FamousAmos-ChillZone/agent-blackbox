@@ -22,6 +22,7 @@ use std::process::Command;
 use serde_json::{json, Value};
 
 use crate::command;
+use crate::platform::report_user;
 use crate::ssh_access::judge::SessionSeen;
 
 use super::ssh_sessions::{AUTH_LOGS, JOURNALCTL};
@@ -216,7 +217,7 @@ pub struct Remote {
 
 fn session_event(kind: &str, session: &SessionSeen, now: u64, reason: &str) -> Value {
     json!({"kind": kind, "ts": now, "session_id": session.id, "how": "ssh", "method": method_of(&session.method),
-           "user": session.user, "remote_ip": session.remote_ip, "remote_port": session.remote_port, "reason": reason})
+           "user": report_user(&session.user), "remote_ip": session.remote_ip, "remote_port": session.remote_port, "reason": reason})
 }
 
 impl Remote {
@@ -228,7 +229,7 @@ impl Remote {
         if self.started {
             for failure in &failed {
                 self.push(json!({"kind": "remote-auth-failed", "ts": now, "how": "ssh", "method": failure.method,
-                                 "user": failure.user, "remote_ip": failure.remote_ip.to_string()}));
+                                 "user": report_user(&failure.user), "remote_ip": failure.remote_ip.to_string()}));
             }
             if let (Some(was), Some(now_on)) = (self.listening, listens) {
                 if was != now_on {
@@ -287,7 +288,7 @@ impl Remote {
         }
         let sessions: Vec<Value> = self.sessions.values().map(|(s, started)| json!({
             "id": s.id, "how": "ssh", "method": method_of(&s.method), "fingerprint": s.fingerprint, "ca_fingerprint": s.ca_fingerprint,
-            "user": s.user, "remote_ip": s.remote_ip, "remote_port": s.remote_port, "local_port": s.local_port,
+            "user": report_user(&s.user), "remote_ip": s.remote_ip, "remote_port": s.remote_port, "local_port": s.local_port,
             "pid": s.pid, "started": started, "processes": [],
         })).collect();
         let mut services = serde_json::Map::new();
@@ -363,6 +364,26 @@ mod tests {
         remote.tick(vec![], vec![], Some(false), 102);
         let kinds: Vec<String> = remote.drain().iter().map(|event| event["kind"].as_str().unwrap().to_string()).collect();
         assert_eq!(kinds, ["remote-service-changed", "remote-session-ended", "remote-session-ended"]);
+    }
+
+    /// The user of a failed login is whatever the person trying typed; the plugin refuses a whole
+    /// report over a user it can not take, and what it carried is lost — a scanner trying `a$b` hid
+    /// its own failed logins from auto-block (BB-LINUX-049 review).
+    #[test]
+    fn a_typed_user_name_reaches_the_report_only_in_the_form_the_plugin_takes() {
+        let mut failures = Failures::default();
+        let counted = failures.count(vec![
+            ("Failed password for invalid user a$b{x} from 192.168.64.112 port 40114 ssh2".to_string(), 11),
+            ("Failed password for invalid user test name from 192.168.64.112 port 40116 ssh2".to_string(), 12),
+        ]);
+        let mut remote = Remote::default();
+        remote.tick(vec![], vec![], Some(true), 100);
+        let mut odd = session(7, "192.168.64.1", "publickey");
+        odd.user = "svc$".into();
+        remote.tick(vec![odd], counted, Some(true), 101);
+        let users: Vec<String> = remote.drain().iter().map(|event| event["user"].as_str().unwrap().to_string()).collect();
+        assert_eq!(users, ["a_b_x_", "test_name", "svc_"]);
+        assert_eq!(remote.snapshot().unwrap()["sessions"][0]["user"], "svc_");
     }
 
     #[test]

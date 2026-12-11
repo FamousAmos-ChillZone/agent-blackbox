@@ -155,6 +155,22 @@ pub fn source(text: &str) -> Option<String> {
     }
 }
 
+/// The most characters of a user name a report carries.
+pub const REPORT_USER_MAX: usize = 64;
+
+/// A user name as a remote-access report may carry it, on every OS: the characters the plugin's
+/// report check takes (`shields/network/monitor/remote_access/records.py` `_USER`: letters, digits
+/// and `._@+-`), anything else as `_`, at most [`REPORT_USER_MAX`]. WHY one rule here: the name of a
+/// FAILED login is whatever the person trying typed, and the plugin refuses a whole report over one
+/// field it can not take, and what that report carried is lost: a scanner trying names like `a$b`
+/// hid its own failed logins (what auto-block counts) and every other event in those reports
+/// (BB-LINUX-049 review).
+pub fn report_user(text: &str) -> String {
+    text.chars().take(REPORT_USER_MAX)
+        .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '@' | '+' | '-') { c } else { '_' })
+        .collect()
+}
+
 /// One end request from the plan: a remote session the user confirmed ending.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
 #[serde(default)]
@@ -261,6 +277,20 @@ pub trait Observer: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reported_user_is_only_what_the_plugin_takes() {
+        assert_eq!(report_user("deploy.bot@corp-1+x"), "deploy.bot@corp-1+x");
+        assert_eq!(report_user("a$b"), "a_b");
+        assert_eq!(report_user("test user\n\"x\\"), "test_user__x_");
+        assert_eq!(report_user("ü"), "_");
+        assert_eq!(report_user(&"z".repeat(300)).len(), REPORT_USER_MAX);
+        for typed in ["", "{admin}", "root;rm -rf /", "\u{202e}evil", &"é".repeat(100)] {
+            let user = report_user(typed);
+            assert!(user.chars().count() <= REPORT_USER_MAX, "{typed:?}");
+            assert!(user.chars().all(|c| c.is_ascii_alphanumeric() || "._@+-".contains(c)), "{typed:?} -> {user:?}");
+        }
+    }
 
     #[test]
     fn ssh_sources_are_addresses_or_networks_only() {
