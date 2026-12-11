@@ -10,18 +10,23 @@ dashboard's sync meter, from the node's own reconcile pass). They say what they 
 (:func:`note`), and the lookup reads it back (:func:`still_loading`). The record is one small file
 in Blackbox's home, :data:`NOTE_NAME`:
 
+* the installer marks a node it set up from nothing ``loading`` (:func:`mark_fresh`, BB-020):
+  before the first watcher's reading, the node has not said yet what it still has to fetch;
 * a pass with assets left to fetch, before any pass ever came back empty, is ``loading``;
 * the first pass with nothing left (and something held) is ``loaded`` — for good: a later
   download is an update to a graph this machine already holds whole, and holds nothing up;
-* an unknown backlog (None) writes nothing: unknown never changes what is known.
+* an unknown backlog (None) on a graph still ``loading`` keeps it loading (LES-159: a first load
+  never seen to finish is not done), for at most :data:`UNKNOWN_HOLD_SECONDS` from the first
+  mark; on any other record it writes nothing — unknown never changes what is known.
 
-``still_loading`` is True only on POSITIVE, FRESH evidence: a ``loading`` note for this graph
-written within :data:`FRESH_SECONDS`. WHY not "unknown is loading": a machine nobody watches (no
-dashboard, a node whose log no longer states its backlog) would then hold every package install
-for good; the note's writers stop when they stop watching, and health reports that on its own.
+``still_loading`` is True only on a ``loading`` note for this graph written within
+:data:`FRESH_SECONDS`. WHY no note is not "loading": a machine that loaded before these notes
+existed, or that nobody watches, would then hold every package install for good. A note expires
+when its writers stop watching, so an unwatched machine is released; health reports that apart.
 
 Usage::
 
+    first_load.mark_fresh(context_graph_id)          # the installer, for a node it set up from nothing
     first_load.note(cfg.context_graph_id, pending=backlog_pending, held=downloaded_assets)
     if first_load.still_loading(context_graph_id): ...   # a no-row answer is "could not tell"
 """
@@ -45,9 +50,15 @@ NOTE_NAME = "verified-first-load.json"
 FRESH_SECONDS = 3600.0
 #: A ``loading`` note is rewritten at most this often when nothing else changed.
 REWRITE_SECONDS = 60.0
+#: How long watchers that can not read the backlog keep a first load ``loading`` (from the first
+#: mark): about a day, past the slowest first download measured (hours on a 4 GB machine) — WHY
+#: bounded: a node whose log stops stating its backlog must not hold installs on a machine for good.
+UNKNOWN_HOLD_SECONDS = 86400.0
 LOADING, LOADED = "loading", "loaded"
 #: What the lookup says when it found no row while the first download is unfinished.
 STILL_LOADING = "the verified threat graph is still downloading for the first time"
+#: What a status surface says instead of "live" meanwhile (LES-166: never protection it is not).
+STATUS_TEXT = "first download not complete — a package it has no record for yet is not checked (Block mode holds it)"
 
 
 def _read(context_graph_id: str) -> dict:
@@ -55,36 +66,61 @@ def _read(context_graph_id: str) -> dict:
     return record if record.get("graph") == str(context_graph_id or "") else {}
 
 
+def mark_fresh(context_graph_id: str, now: Optional[float] = None) -> str:
+    """The installer set *context_graph_id*'s node up from nothing: its first load starts now.
+    Never over ``loaded`` (that machine holds the graph whole). Returns the state now on record."""
+    record = _read(context_graph_id)
+    if not context_graph_id or record.get("state") == LOADED:
+        return str(record.get("state") or "")
+    now = time.time() if now is None else now
+    return _write(record, {"graph": context_graph_id, "state": LOADING, "since": now, "at": now})
+
+
 def note(context_graph_id: str, *, pending: Optional[int], held: int, now: Optional[float] = None) -> str:
     """Record what a watcher saw: *pending* assets the node still has to fetch (None: it could not
     tell) while holding *held*. Returns the state now on record ("" when none)."""
     record = _read(context_graph_id)
     state = str(record.get("state") or "")
-    if not context_graph_id or pending is None or state == LOADED:
+    if not context_graph_id or state == LOADED:
         return state
     now = time.time() if now is None else now
-    if pending <= 0:
+    since = _number(record.get("since")) if state == LOADING else None
+    since = now if since is None else since
+    if pending is None:                     # could not tell: a first load never seen to finish stays loading
+        if state != LOADING or now - since >= UNKNOWN_HOLD_SECONDS or now - (_number(record.get("at")) or 0) < REWRITE_SECONDS:
+            return state
+        new = {**record, "at": now}
+    elif pending <= 0:
         if held <= 0:                       # nothing held and nothing pending: the node has not looked yet
             return state
         new = {"graph": context_graph_id, "state": LOADED, "at": now}
-    elif state == LOADING and record.get("pending") == pending and now - float(record.get("at") or 0) < REWRITE_SECONDS:
+    elif state == LOADING and record.get("pending") == pending and now - (_number(record.get("at")) or 0) < REWRITE_SECONDS:
         return state
     else:
-        new = {"graph": context_graph_id, "state": LOADING, "pending": int(pending), "at": now}
+        new = {"graph": context_graph_id, "state": LOADING, "pending": int(pending), "since": since, "at": now}
+    return _write(record, new)
+
+
+def _number(value: object) -> Optional[float]:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _write(record: dict, new: dict) -> str:
+    """Put *new* on record; on a disk that refuses, keep *record*'s state (the watcher goes on)."""
     try:
         atomic_write(constants.blackbox_home() / NOTE_NAME, json.dumps(new, sort_keys=True))
     except OSError:                         # a full or read-only disk: the watcher's own reading goes on
         logger.warning("blackbox: could not record the verified graph's first-download state", exc_info=True)
-        return state
+        return str(record.get("state") or "")
     return new["state"]
 
 
 def still_loading(context_graph_id: str, now: Optional[float] = None) -> bool:
-    """True when a watcher said, within :data:`FRESH_SECONDS`, that *context_graph_id*'s first
-    download has assets left to fetch."""
+    """True when the installer or a watcher said, within :data:`FRESH_SECONDS`, that
+    *context_graph_id*'s first download is not finished."""
     record = _read(context_graph_id)
     if record.get("state") != LOADING:
         return False
-    at = record.get("at")
+    at = _number(record.get("at"))
     now = time.time() if now is None else now
-    return isinstance(at, (int, float)) and not isinstance(at, bool) and 0 <= now - at < FRESH_SECONDS
+    return at is not None and 0 <= now - at < FRESH_SECONDS

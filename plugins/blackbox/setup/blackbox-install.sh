@@ -1163,6 +1163,36 @@ reset_fresh_managed_blazegraph() {
     ok "Fresh Blackbox store is empty and ready for the new DKG identity"
 }
 
+# BB-020: a node set up from nothing has not said yet what it still has to fetch, and until it does
+# a package the graph has no row for yet would read clean. Mark its graph's first load "loading"
+# through the plugin's own record (ruleset.live.first_load: never over "loaded", expires unwatched).
+# A failure is said and the install goes on: the dashboard's sync meter writes the same record.
+mark_fresh_first_load() {
+    [ "$BLACKBOX_DKG_FRESH_STATE" = true ] || return 0
+    if BLACKBOX_HOME="$BLACKBOX_HOME" "$VENV_DIR/bin/python" - "${BLACKBOX_PLUGIN_DIR:-$REPO_DIR}" "$BLACKBOX_CONTEXT_GRAPH_ID" <<'PYEOF'
+import importlib, importlib.util, os, sys
+checkout, graph = sys.argv[1], sys.argv[2]
+if os.path.isfile(os.path.join(checkout, "plugin.yaml")):
+    # The plugin folder itself (setup-only mode): loaded under a private name, as Hermes' own
+    # ``plugins`` package would shadow ours.
+    spec = importlib.util.spec_from_file_location(
+        "_installed_blackbox", os.path.join(checkout, "__init__.py"), submodule_search_locations=[checkout])
+    package = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = package
+    spec.loader.exec_module(package)
+    first_load = importlib.import_module("_installed_blackbox.ruleset.live.first_load")
+else:
+    sys.path.insert(0, checkout)
+    from plugins.blackbox.ruleset.live import first_load
+sys.exit(0 if first_load.mark_fresh(graph) == first_load.LOADING else 1)
+PYEOF
+    then
+        ok "The threat graph's first download is marked as loading: unlisted packages wait until it completes"
+    else
+        warn "Could not mark the threat graph's first download as loading; the dashboard marks it once it reads the node."
+    fi
+}
+
 ensure_blackbox_dkg_config() {
     local config_state
     local oxigraph_port=""
@@ -2649,6 +2679,7 @@ install_dkg() {
             dkg_manual_hint
             return 0
         fi
+        mark_fresh_first_load
         DKG_READY=true
     else
         BLACKBOX_INSTALL_INCOMPLETE=true

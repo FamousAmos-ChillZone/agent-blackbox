@@ -132,3 +132,93 @@ def test_the_sync_meter_records_what_it_sees(home, monkeypatch):
                         lambda dkg_home, cg: RecoveryBacklog(pending=0, logged_at="2026-12-04 09:00:00", head=353))
     sync_meter.read_sync_meter(cfg, node_reachable=True, verified_rules=0)
     assert not first_load.still_loading(GRAPH)
+
+
+# -- BB-020: before the node has said what it still has to fetch ------------------------------------
+
+
+def _block_mode(monkeypatch, rules) -> None:
+    state: dict = {}
+    monkeypatch.setattr(config_mod, "_blackbox_entry", lambda: state)
+    monkeypatch.setattr(kernel_settings, "_persist", lambda updates: state.update(updates) or True)
+    monkeypatch.setattr(guard_hooks, "_config", lambda: config_mod.BlackboxConfig(mode="block", report=False, discover=False))
+    monkeypatch.setattr(ruleset, "get", lambda cfg=None: rules)
+    requests.reset()
+    grants.reset()
+
+
+def _meter_cannot_tell(home, monkeypatch, held: int):
+    """The dashboard's meter reading a node whose log has not stated its backlog yet (sync "unknown"),
+    with a scope built and the store answering."""
+    totals = ruleset.DownloadTotals(assets=held, triples=held * 3000)
+    monkeypatch.setattr(ruleset, "verified_download_totals", lambda client, cg, timeout=None: totals)
+    monkeypatch.setattr(ruleset, "verified_progress", lambda cg: None)
+    monkeypatch.setattr(sync_meter, "read_recovery_backlog", lambda dkg_home, cg: None)
+    monkeypatch.setattr(ruleset, "peek", lambda cfg=None: SimpleNamespace(verified_scope=SimpleNamespace(ready=True, fallback="off")))
+    cfg = SimpleNamespace(context_graph_id=GRAPH, dkg_url="http://127.0.0.1:9320", dkg_home=str(home))
+    return sync_meter.read_sync_meter(cfg, node_reachable=True, verified_rules=5000)
+
+
+def test_a_fresh_install_refuses_the_package_while_sync_reads_unknown_and_never_says_live(home, monkeypatch):
+    """Bench round 5 (2026-12-11): fresh install, Block mode, flatmap-stream@0.1.1 every 15 s — it got
+    through 135 s after node start with 25 of ~2,815 assets in, sync "unknown" (no backlog logged yet),
+    lookups "live" with 5,000 rules. The installer's mark holds it, the meter's unknown keeps it, and
+    the status says the first download is not complete."""
+    rules = _answering(monkeypatch, LookupAnswer({}, CLEAN))
+    _block_mode(monkeypatch, rules)
+    try:
+        assert first_load.mark_fresh(GRAPH) == first_load.LOADING                 # the installer, node set up from nothing
+        meter = _meter_cannot_tell(home, monkeypatch, held=25)
+        assert meter.lookups["state"] == "loading" and "live" not in meter.lookups["label"].lower(), meter.lookups
+        verdict = guard_hooks.tool_call_verdict("Bash", INSTALL, cwd="/tmp", agent="claude-code")
+        assert verdict["decision"] == "block", verdict
+        assert any(row["matched"] == constants.UNCHECKED_PACKAGE for row in verdict["findings"])
+    finally:
+        requests.reset()
+        grants.reset()
+
+
+def test_a_machine_that_loaded_once_is_judged_normally_while_sync_reads_unknown(home, monkeypatch):
+    rules = _answering(monkeypatch, LookupAnswer({}, CLEAN))
+    _block_mode(monkeypatch, rules)
+    try:
+        assert first_load.note(GRAPH, pending=0, held=2815) == first_load.LOADED
+        assert first_load.mark_fresh(GRAPH) == first_load.LOADED                 # never over loaded
+        meter = _meter_cannot_tell(home, monkeypatch, held=2815)
+        assert meter.lookups["state"] == "live" and not first_load.still_loading(GRAPH)
+        assert guard_hooks.tool_call_verdict("Bash", INSTALL, cwd="/tmp", agent="claude-code")["decision"] != "block"
+    finally:
+        requests.reset()
+        grants.reset()
+
+
+def test_the_fresh_mark_expires_unwatched_and_unknown_holds_it_only_for_a_bounded_time(home):
+    start = 1_000.0
+    first_load.mark_fresh(GRAPH, now=start)
+    assert first_load.still_loading(GRAPH, now=start + first_load.FRESH_SECONDS - 1)
+    assert not first_load.still_loading(GRAPH, now=start + first_load.FRESH_SECONDS + 1)          # nobody watching: released
+    # Watched, but the node never states its backlog: kept loading, up to UNKNOWN_HOLD_SECONDS from the mark.
+    first_load.mark_fresh(GRAPH, now=start)
+    late = start + first_load.UNKNOWN_HOLD_SECONDS - first_load.REWRITE_SECONDS
+    for at in (start + first_load.REWRITE_SECONDS, start + first_load.FRESH_SECONDS / 2, late):
+        assert first_load.note(GRAPH, pending=None, held=25, now=at) == first_load.LOADING
+    assert first_load.still_loading(GRAPH, now=late + first_load.FRESH_SECONDS - 1)
+    after = start + first_load.UNKNOWN_HOLD_SECONDS + first_load.REWRITE_SECONDS
+    first_load.note(GRAPH, pending=None, held=25, now=after)                                      # no longer refreshed
+    assert not first_load.still_loading(GRAPH, now=after + first_load.FRESH_SECONDS)
+    # A known backlog is positive evidence and keeps refreshing; the first empty pass loads it for good.
+    assert first_load.note(GRAPH, pending=40, held=25, now=after) == first_load.LOADING
+    assert first_load.note(GRAPH, pending=0, held=2815, now=after + 60) == first_load.LOADED
+
+
+def test_status_says_the_first_download_is_not_complete_instead_of_live(home, monkeypatch):
+    from plugins.blackbox import cli
+
+    ready = SimpleNamespace(ready=True, fallback="off", store_url="http://127.0.0.1:7878", assertion_graphs=("a",) * 25)
+    healthy = SimpleNamespace(degraded=False)
+    assert sync_meter.lookup_status(ready, healthy)["state"] == "live"
+    loading = sync_meter.lookup_status(ready, healthy, loading=True)
+    assert loading["state"] == "loading" and "not complete" in loading["text"]
+    first_load.mark_fresh(GRAPH)
+    line = cli._verified_lookups_text(SimpleNamespace(verified_scope=ready, context_graph_id=GRAPH))
+    assert line.startswith("NOT live yet") and "first download not complete" in line, line

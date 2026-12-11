@@ -199,6 +199,8 @@ def _verified_lookups_text(rs: Any) -> str:
         return "not live yet (no verified scope — compiled rules only)"
     state = ruleset.live.HEALTH.read()
     where = f"live against {scope.store_url} ({len(scope.assertion_graphs)} verified assets)"
+    if not state.degraded and ruleset.live.first_load.still_loading(getattr(rs, "context_graph_id", "")):
+        return f"NOT live yet — {ruleset.live.first_load.STATUS_TEXT}"   # BB-020
     if not state.degraded:
         return where
     answering = ("answering from the LOCAL INDEX" if scope.fallback == "index"

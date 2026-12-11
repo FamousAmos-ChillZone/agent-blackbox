@@ -190,17 +190,21 @@ def build_sync_meter(*, downloaded: Optional[ruleset.DownloadTotals], pending: O
     )
 
 
-def lookup_status(scope: Any, health: Any, now: Optional[float] = None) -> dict[str, str]:
+def lookup_status(scope: Any, health: Any, now: Optional[float] = None, *, loading: bool = False) -> dict[str, str]:
     """Where a verified check's answer comes from, for the panel and the status line (pure).
 
     *scope* — the generation's VerifiedScope (or None); *health* — ``live.HEALTH.read()``.
     live: the store answers. fallback: the store is down and the opt-in local index answers
     (hits only until it covers every asset). paused: the store is down and nothing answers —
     actions pass unchecked by the verified graph. not-live: no scope yet (compiled rules only).
+    loading: the store answers, but its first download is not complete (*loading*, from
+    ``ruleset.live.first_load.still_loading``): never "live" over a graph still arriving (BB-020).
     """
     if scope is None or not getattr(scope, "ready", False):
         return {"state": "not-live", "label": "Not live yet",
                 "text": "Verified lookups are not live yet: the node has not reported its store."}
+    if loading and not getattr(health, "degraded", False):
+        return {"state": "loading", "label": "First download · not complete", "text": f"Verified threat graph: {ruleset.live.first_load.STATUS_TEXT}."}
     if not getattr(health, "degraded", False):
         return {"state": "live", "label": "Live from graph",
                 "text": "Verified checks are answered live from the graph on this node."}
@@ -272,7 +276,8 @@ def read_sync_meter(cfg: Any, *, node_reachable: bool, verified_rules: int,
     )
     meter = replace(meter, counts_read_at=count.read_at, counts_note=count.note)
     if node_reachable:
-        meter.lookups.update(lookup_status(getattr(ruleset.peek(cfg), "verified_scope", None), ruleset.live.HEALTH.read()))
+        meter.lookups.update(lookup_status(getattr(ruleset.peek(cfg), "verified_scope", None), ruleset.live.HEALTH.read(),
+                                           loading=ruleset.live.first_load.still_loading(graph_id)))
     else:   # the last lookup's ✓ says nothing about a node that is not answering now (LES-011)
         meter.lookups.update({"state": "unknown", "label": "Node not answering",
                               "text": "The local DKG node is not answering, so it is unknown whether verified checks "
