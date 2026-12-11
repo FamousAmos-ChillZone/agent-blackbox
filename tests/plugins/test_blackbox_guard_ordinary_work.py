@@ -131,3 +131,23 @@ def test_the_same_names_still_reach_blackboxs_hook_files_from_home_after_cd_thro
         assert _refused_in(folder, command), (folder, command)
     for moved in (f"cd ~ && {command}", f"cd ../../.. && {command}"):     # a cd from the project
         assert _refused_in(str(project), moved), moved
+
+
+#: BB-022: Blackbox's hook file written by its bare name, from the folder that holds it.
+BARE_NAME_WRITES = [
+    'echo {} > settings.json', "cp /tmp/x.json settings.json", "printf '{}' | tee settings.json",
+    "sed -i '' 's/a/b/' settings.json", "mv /tmp/x.json settings.json",
+]
+
+
+@pytest.mark.parametrize("command", BARE_NAME_WRITES)
+def test_a_guarded_file_written_by_its_bare_name_from_its_own_folder_is_refused(home, command):
+    (home / ".claude").mkdir(exist_ok=True)
+    assert _refused_in(str(home / ".claude"), command), command
+
+
+@pytest.mark.parametrize("command", ["echo x > notes.md", "cat settings.json", "ls -la", "cp settings.json /tmp/copy.json",
+                                     "grep -n hooks settings.json"])
+def test_other_files_and_reads_in_that_folder_stay_allowed(home, command):
+    (home / ".claude").mkdir(exist_ok=True)
+    assert _refused_in(str(home / ".claude"), command) == [], command

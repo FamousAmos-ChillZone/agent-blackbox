@@ -75,9 +75,8 @@ _CAN_NAME_A_PLACE = re.compile(
 
 
 def start_folder() -> str:
-    """The folder a command is read from (pass it as the first *folder*): where the call runs when
-    its caller said, else :data:`START_FOLDER`. WHY (KI-706): read from the home folder, a project's
-    own ``.claude/settings.json`` named relatively was taken for Blackbox's hook file and refused."""
+    """The folder a command is read from (the first *folder*): where the call runs, else :data:`START_FOLDER`.
+    WHY (KI-706): read from home, a project's own ``.claude/settings.json`` was taken for Blackbox's."""
     return action_context.working_folder() or START_FOLDER
 
 
@@ -87,15 +86,16 @@ def _at_start(folder: str) -> bool:
 
 
 def worth_reading(line: str, folder: str) -> bool:
-    """True when *line* could name a guarded place: it holds a path-like sign, or a bare file name
-    is enough where it runs — in (or above) a guarded place after a ``cd``, or inside one from the
-    start. WHY not above one from the start: running where Blackbox lives (the home folder, its
-    checkout) is ordinary, and reading every such line closely would cost every call."""
+    """True when *line* could name a guarded place: a path-like sign; after a ``cd``, a folder in or
+    above one; from the start, a folder inside one, or a guarded file of it named bare (BB-022: a
+    word lookup — reading every line closely where Blackbox lives would cost every call there)."""
     if _CAN_NAME_A_PLACE.search(line):
         return True
     if folder == START_FOLDER:
         return False
-    return guard_places.inside(folder) if _at_start(folder) else _reaches(folder, folder)
+    if not _at_start(folder):
+        return _reaches(folder, folder)
+    return guard_places.inside(folder) or guard_places.names_a_file_in(line, folder)
 
 
 def _program_at(segment: list[str]) -> int:

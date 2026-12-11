@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import contextvars
 import fnmatch
+import functools
 import glob
 import os
 import re
@@ -292,6 +293,27 @@ def inside(folder: str) -> bool:
     the home folder holds Blackbox, and working there is ordinary)."""
     path = _expanded(folder)
     return bool(path) and bool(_current()[2].match(path))
+
+
+#: A word of a line as the shell splits it, quotes and redirections aside.
+_BARE_WORD = re.compile(r"[^\s;&|<>'\"()=]+")
+
+
+def names_a_file_in(line: str, folder: str) -> bool:
+    """True when a word of *line* is the bare name of a guarded file lying directly in *folder*
+    (``settings.json`` run in ``~/.claude``): one pass over this machine's guarded files and a set
+    lookup per word, no disk read (BB-022)."""
+    names = _names_by_folder(_current()[1]).get(_expanded(folder))
+    return bool(names) and not names.isdisjoint(_BARE_WORD.findall(line))
+
+
+@functools.lru_cache(maxsize=8)
+def _names_by_folder(real_files: tuple[str, ...]) -> dict[str, frozenset[str]]:
+    """*real_files* grouped by the folder each lies in: built once per reading of the places."""
+    by_folder: dict[str, set[str]] = {}
+    for real in real_files:
+        by_folder.setdefault(os.path.dirname(real), set()).add(os.path.basename(real))
+    return {folder: frozenset(names) for folder, names in by_folder.items()}
 
 
 def is_source_checkout(folder: str) -> bool:
