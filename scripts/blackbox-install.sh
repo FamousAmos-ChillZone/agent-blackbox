@@ -3655,6 +3655,15 @@ machine_memory_kb() {
     fi
 }
 
+# `memory_below_recommended`: true when this machine reports less than the recommended memory
+# (BLACKBOX_MEMORY_WARN_BELOW_KB, 7 GiB); false when it is at or above it, or can not be read.
+memory_below_recommended() {
+    local memory_kb
+    memory_kb="$(machine_memory_kb)"
+    case "$memory_kb" in ''|*[!0-9]*) return 1 ;; esac
+    [ "$memory_kb" -lt "$BLACKBOX_MEMORY_WARN_BELOW_KB" ]
+}
+
 # `preflight_memory [node-set-up-anyway]`: the 4 GB floor (BB-011). Runs once per install, before
 # anything changes: main calls it with node-set-up-anyway BEFORE an install into (or a move onto) an
 # existing Hermes, whose setup sets the node up whatever --skip-dkg says (BBD-015: that path used to
@@ -3727,15 +3736,26 @@ preflight_network() {
     ok "Network: npm registry reachable"
 }
 
-# Decide the DKG store now. An existing node keeps its store, an explicit choice is kept,
-# and setup-only mode keeps its own rule (Oxigraph whenever Docker is absent). Otherwise
-# Blazegraph when Docker works; when it does not, Oxigraph (confirm_oxigraph_fallback asks
-# a person at a terminal, defaulting to yes, and chooses it on its own with no terminal).
+# Decide the DKG store now. An existing node keeps its store, an explicit choice is kept.
+# Below the recommended memory (7 GiB reported) a new node gets the Oxigraph store even when
+# Docker works (DEC-126, BB-LINUX-036): Oxigraph runs as the node's child, inside the memory cap
+# and the kill count of the node's service (DEC-124, LES-229), while Blazegraph's container sits
+# outside both with a fixed 4g heap (Linux round L8, 6 GB: java 2.0-2.7 GB beside a 1.7 GB node,
+# and the kernel killed the node). Setup-only mode keeps its own rule (Oxigraph whenever Docker is
+# absent). Otherwise Blazegraph when Docker works; when it does not, Oxigraph
+# (confirm_oxigraph_fallback asks a person at a terminal, defaulting to yes, and chooses it on its
+# own with no terminal).
 preflight_store_choice() {
     [ "$SKIP_DKG" = true ] && return 0
     [ "$BLACKBOX_DKG_STORE_URL_EXPLICIT" = true ] && return 0
     [ "$BLACKBOX_DKG_STORE_BACKEND" = "oxigraph" ] && return 0
     [ -f "$BLACKBOX_DKG_HOME/config.json" ] && return 0
+    if [ "$BLACKBOX_DKG_STORE_BACKEND" = "auto" ] && memory_below_recommended; then
+        BLACKBOX_DKG_STORE_BACKEND="oxigraph"
+        BLACKBOX_DOCKER_REQUIRED=false
+        ok "Store: DKG-managed Oxigraph — under $BLACKBOX_RECOMMENDED_MEMORY_GB GB it runs inside the node's memory cap (to choose Blazegraph: --store blazegraph)"
+        return 0
+    fi
     [ "$BLACKBOX_SETUP_ONLY" = true ] && [ "$BLACKBOX_DKG_STORE_BACKEND" = "auto" ] &&
         ! blackbox_docker_available && return 0
     if require_docker_for_blazegraph; then

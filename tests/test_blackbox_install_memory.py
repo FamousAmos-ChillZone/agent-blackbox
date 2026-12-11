@@ -183,3 +183,47 @@ def test_main_checks_memory_once_and_a_fresh_install_still_gets_its_floor():
     assert four.stdout.count("Memory: this machine has 4 GB") == 1 and "CALL install_into_existing_hermes" in four.stdout
     fresh = _main(TWO_GB_DROPLET_KB, foreign_hermes=False, skip_dkg=False)
     assert fresh.returncode != 0 and "CALL install_record_begin" in fresh.stdout and "CALL install_dkg" not in fresh.stdout
+
+
+# --- BB-LINUX-036 / DEC-126: below the recommended memory a new node's store runs inside its cap ---
+
+SIX_GB_LAPTOP_KB = "6040000"     # Linux round L8: 5.9 GB reported
+SIXTEEN_GB_KB = "16300000"
+
+
+def _store_choice(memory_kb: str, *, backend: str = "auto", node_home: str = "") -> subprocess.CompletedProcess[str]:
+    """preflight_store_choice on a machine where Docker works (require_docker_for_blazegraph says yes)."""
+    script = "\n".join([
+        'ok() { echo "OK $1"; }', 'warn() { echo "WARN $1"; }', 'step() { echo "STEP $1"; }', 'err() { echo "ERR $1"; }',
+        'require_docker_for_blazegraph() { echo "CALL docker"; return 0; }', "confirm_oxigraph_fallback() { return 1; }",
+        "docker_setup_hint() { :; }", "blackbox_docker_available() { return 0; }",
+        "SKIP_DKG=false BLACKBOX_SETUP_ONLY=false BLACKBOX_DKG_STORE_URL_EXPLICIT=false BLACKBOX_DOCKER_REQUIRED=true",
+        f"BLACKBOX_DKG_STORE_BACKEND={backend}", f"BLACKBOX_DKG_HOME='{node_home or '/nonexistent-node-home'}'",
+        _assignment("BLACKBOX_RECOMMENDED_MEMORY_GB"), _assignment("BLACKBOX_MEMORY_WARN_BELOW_KB"),
+        f'machine_memory_kb() {{ echo "{memory_kb}"; }}', _function("memory_below_recommended"),
+        _function("preflight_store_choice"), "preflight_store_choice",
+        'echo "BACKEND=$BLACKBOX_DKG_STORE_BACKEND DOCKER=$BLACKBOX_DOCKER_REQUIRED"'])
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30, check=False)
+
+
+def test_a_new_node_below_the_recommended_memory_gets_the_store_its_cap_holds():
+    """BB-LINUX-036: on 6 GB with Docker the Blazegraph container (4g heap) sat outside the node's
+    memory cap and kill count; the kernel killed the node during a normal day."""
+    six = _store_choice(SIX_GB_LAPTOP_KB)
+    assert six.returncode == 0, six.stderr
+    assert "BACKEND=oxigraph DOCKER=false" in six.stdout and "CALL docker" not in six.stdout
+    assert "--store blazegraph" in six.stdout     # the way to choose otherwise is said
+
+
+def test_the_store_rule_leaves_big_machines_explicit_choices_and_existing_nodes_alone(tmp_path):
+    big = _store_choice(SIXTEEN_GB_KB)
+    assert "CALL docker" in big.stdout and "BACKEND=auto" in big.stdout
+    chosen = _store_choice(SIX_GB_LAPTOP_KB, backend="blazegraph")
+    assert "CALL docker" in chosen.stdout and "BACKEND=blazegraph" in chosen.stdout
+    home = tmp_path / ".dkg"
+    home.mkdir()
+    (home / "config.json").write_text("{}", encoding="utf-8")
+    kept = _store_choice(SIX_GB_LAPTOP_KB, node_home=str(home))
+    assert "BACKEND=auto" in kept.stdout and "CALL docker" not in kept.stdout
+    unknown = _store_choice("")
+    assert "CALL docker" in unknown.stdout
