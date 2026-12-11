@@ -25,8 +25,7 @@ import re
 import time
 from pathlib import Path
 
-#: The folder the node keeps its graph store in (``$DKG_HOME/oxigraph-data``).
-STORE_FOLDER = "oxigraph-data"
+from ...kernel.store import STORE_FOLDER   # re-exported: the store folder is the kernel's (one definition)
 #: How much of the end of ``daemon.log`` is read (a failing start writes a few lines a second).
 TAIL_BYTES = 512 * 1024
 #: A start that failed on a damaged store, and a store that opened.
