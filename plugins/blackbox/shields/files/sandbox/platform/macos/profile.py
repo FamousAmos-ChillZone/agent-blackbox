@@ -82,6 +82,14 @@ DOCKER_PORTS = (2375, 2376)
 
 #: The pasteboard server: refusing its lookup refuses reading and writing the clipboard.
 PASTEBOARD = "com.apple.pasteboard.1"
+#: The keychain, while the ``keychain`` permission is blocked: the daemon every file-keychain call
+#: goes through, and the person's keychain files (so they can not be copied out to be cracked
+#: offline). Probed on macOS 27.2 (LOOP-001 cycle 10): with the daemon refused, a ``security``
+#: lookup fails ("parameters not valid") instead of searching, and git's keychain helper fails
+#: (-50); the folder's listing is refused (EPERM), 3 of 3. The data-protection keychain needs an
+#: entitlement no command-line tool has, so it is closed to agents already.
+KEYCHAIN_SERVICES = ("com.apple.SecurityServer",)
+KEYCHAIN_FOLDER = "~/Library/Keychains"
 
 #: The camera and the microphone, refused while ``camera-mic`` is blocked (founder decision F8: blocked
 #: once proven). The camera has two proven rules, either one alone enough; the microphone has ONE
@@ -137,6 +145,13 @@ EGRESS_SOCKETS = ("/var/run/mDNSResponder", "/private/var/run/mDNSResponder")
 EGRESS_FETCHERS = ("com.apple.nsurlsessiond", "com.apple.nsurlsessiond-launchondemand")
 EGRESS_PORT_MARK = "; egress-port "
 EGRESS_BEGIN, EGRESS_END = "; egress-begin", "; egress-end"
+
+
+def keychain_lines(home: str) -> list[str]:
+    """The keychain refused (:data:`KEYCHAIN_SERVICES`, :data:`KEYCHAIN_FOLDER` under *home*)."""
+    folder = KEYCHAIN_FOLDER.replace("~", home, 1)
+    return ["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in KEYCHAIN_SERVICES) + ")",
+            f"(deny file-read* file-write* (subpath {_quote(folder)}))"]
 
 
 def egress_lines(port: int) -> list[str]:
@@ -240,6 +255,8 @@ def permission_lines(allowances: Allowances, home: str = "") -> list[str]:
         lines.append(f'(deny mach-lookup (global-name "{PASTEBOARD}"))')
     if "camera-mic" in allowances.refused:
         lines += camera_mic_lines()
+    if "keychain" in allowances.refused:
+        lines += keychain_lines(home)
     tools = [f"(subpath {_quote(p)})" for p in allowances.tool_folders] + [f"(regex {_glob_regex(g)})" for g in allowances.tool_globs]
     if tools:   # tool-folders blocked: a program left there would run outside the sandbox later
         lines.append("(deny file-write*\n  " + "\n  ".join(tools) + ")")
@@ -347,6 +364,8 @@ __all__ = [
     "EGRESS_FETCHERS",
     "EGRESS_PORT_MARK",
     "EGRESS_SOCKETS",
+    "KEYCHAIN_FOLDER",
+    "KEYCHAIN_SERVICES",
     "LOCAL_SSH",
     "NEVER_MARK",
     "NEVER_PORTS",
@@ -359,6 +378,7 @@ __all__ = [
     "egress_lines",
     "front_port_closed",
     "hides_socket",
+    "keychain_lines",
     "permission_lines",
     "port_lines",
     "render",

@@ -15,8 +15,9 @@ listeners are this test's own sockets), proven before the permission is offered:
   why the never-list's ``localhost:22`` already refuses ``ssh <this Mac's LAN IP>`` (KI-621;
   Seatbelt itself refuses any other host: "host must be * or localhost");
 * clipboard blocked: ``pbpaste`` fails at once (no hang) — the clipboard is never read here;
-* the keychain is NOT offered until its effect is proven on a real service (round-7 VM): no rule
-  is accepted, nothing is rendered for it (camera and microphone: test_blackbox_sandbox_macos_camera_mic.py);
+* a permission not yet proven on a real service is NOT offered: no rule is accepted, nothing is
+  rendered for it (the keychain was the last on macOS, proven in test_blackbox_sandbox_macos_keychain.py;
+  camera and microphone: test_blackbox_sandbox_macos_camera_mic.py);
 * the hook reads a refused connect to this Mac as the local-ports refusal.
 
 Red on the base ed4152ceac: no local-ports or clipboard permission existed.
@@ -145,10 +146,10 @@ def test_port_22_can_never_be_listed():
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="the Seatbelt profile is rendered on macOS")
 def test_unproven_permissions_are_neither_accepted_nor_rendered(home):
-    assert catalogue.BY_ID["keychain"].controllable is False
-    errors: list = []
-    permissions.validate_section({"permissions": [{"permission": "keychain", "mode": "block"}]}, errors)
-    assert errors
+    for each in (permission for permission in catalogue.PERMISSIONS if not permission.controllable):
+        errors: list = []
+        permissions.validate_section({"permissions": [{"permission": each.id, "mode": "block"}]}, errors)
+        assert errors, each.id
     allowed = permissions.allowances(Settings(rules=(Rule("docker", Mode.ALLOW), Rule("tool-folders", Mode.ALLOW),
                                                      Rule("camera-mic", Mode.ALLOW))))
     assert allowed.refused == frozenset() and macos_profile.permission_lines(allowed, str(home)) == []
