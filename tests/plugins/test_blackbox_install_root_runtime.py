@@ -11,20 +11,22 @@ and the Hermes code the services load were left out. An agent that writes a ``.p
 ``venv/bin/hermes`` or edits the plugin loader gets its code run inside Blackbox's own dashboard, out of
 the sandbox, without any finding (red on fcc7e81d31 and on land tip 547c79b67c).
 
-Contract: for the checkout this plugin sits in (the install root, as ``install_root_places`` derives
-it), a Write to the venv's startup file, its ``hermes`` launcher and Hermes' plugin loader gives a
+Contract: for the checkout this plugin sits in, recorded by an install as its root (the config's
+``dkg_home`` is ``<root>/.dkg``, as the installer writes it), a Write to the venv's startup file, its ``hermes`` launcher and Hermes' plugin loader gives a
 hook finding, and the rendered macOS never-list refuses each.
 """
 
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
 
 import plugins.blackbox as blackbox_package
 from plugins.blackbox import guard
+from plugins.blackbox.detection.paths import guard_places
 from plugins.blackbox.shields.files import changes, mode as files_mode, sandbox
 from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
 
@@ -43,9 +45,16 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
     monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / ".hermes" / "blackbox"))
     assert (ROOT / "integrations" / "openclaw").is_dir(), "the plugin must sit in a checkout, as an install root"
+    (tmp_path / ".hermes").mkdir()
+    _record_node_home(tmp_path, ROOT / ".dkg")   # this checkout is the root an install recorded
     changes.reset()
     yield tmp_path
     changes.reset()
+
+
+def _record_node_home(home: Path, node: Path) -> None:
+    (home / ".hermes" / "config.yaml").write_text(f"plugins:\n  entries:\n    blackbox:\n      dkg_home: {node}\n",
+                                                  encoding="utf-8")
 
 
 def _write_refused(path: str) -> bool:
@@ -78,3 +87,28 @@ def test_the_installer_is_kept_on_the_tip_this_runs_on(home):
     """Control on a tip with FIX-0826; on the base this is red too, the reason the fix exists."""
     target = str(ROOT / "scripts" / "blackbox-install.sh")
     assert guard.tool_call_verdict("Write", {"file_path": target, "content": "x"}, cwd=str(home)).get("findings")
+
+
+def test_a_developer_clone_no_install_recorded_stays_a_workspace(home):
+    """Only an INSTALLED root's runtime is kept (decision: agents run uv sync in a developer clone)."""
+    _record_node_home(home, home / "elsewhere" / ".dkg")
+    target = str(ROOT / RUNTIME["venv-startup-file"])
+    assert not guard_places.installed_roots()
+    assert target not in "\n".join(guard_places.install_root_places())
+    assert not _write_refused(target)
+
+
+def test_the_runtime_list_names_every_package_the_install_puts_on_the_services_path():
+    """Drift: pyproject.toml's packages.find is what the editable install puts on the path."""
+    found = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["packages"]["find"]
+    tops = {name.split(".")[0] for name in found["include"]}
+    listed = {parts[0] for parts in guard_places.INSTALLED_ROOT_RUNTIME}
+    assert tops <= listed, f"packages the services import but no layer keeps: {sorted(tops - listed)}"
+
+
+def test_a_module_at_the_root_and_a_new_startup_file_are_kept(home):
+    """The root is on the services' path: its own modules and a planted sitecustomize run there."""
+    for name in ("hermes_constants.py", "sitecustomize.py"):
+        target = str(ROOT / name)
+        assert guard.tool_call_verdict("Write", {"file_path": target, "content": "x"}, cwd=str(home)).get("findings"), name
+        assert _write_refused(target), name

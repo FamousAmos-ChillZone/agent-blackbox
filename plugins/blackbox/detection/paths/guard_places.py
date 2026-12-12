@@ -133,10 +133,34 @@ INSTALL_ROOT_OWN = (("plugins", "blackbox"), ("integrations", "openclaw"), (".dk
                     ("scripts", "blackbox-install.sh"), ("scripts", "blackbox-install.ps1"))
 
 
+#: What Blackbox's own services run from an INSTALLED root (one the installer recorded): its venv, the
+#: packages its editable install puts on the services' path (pyproject.toml's packages.find), the
+#: files Python runs at start from any path entry, and the project file that says what is installed.
+#: WHY: the dashboard runs <root>/venv's hermes outside the sandbox; a .pth there, its launcher or a
+#: Hermes module it imports runs an agent's code inside Blackbox (LOOP-002 cycle 17, N10).
+INSTALLED_ROOT_RUNTIME = (("venv",), ("pyproject.toml",), ("setup.py",), ("sitecustomize.py",), ("usercustomize.py",),
+                          ("agent",), ("tools",), ("hermes_cli",), ("gateway",), ("tui_gateway",), ("cron",),
+                          ("acp_adapter",), ("plugins",), ("providers",), ("hermes_platform",), ("pm",))
+
+
 def install_root_places() -> list[str]:
-    """Every :data:`INSTALL_ROOT_OWN` place in each install root, for the hooks' guarded places and
-    the agent sandbox's own places alike (one list, LES-137)."""
-    return [str(root.joinpath(*parts)) for root in config.source_roots() for parts in INSTALL_ROOT_OWN]
+    """Every :data:`INSTALL_ROOT_OWN` place in each install root, and on an installed root also its
+    runtime (:data:`INSTALLED_ROOT_RUNTIME` and the root's own modules), for the hooks' guarded
+    places and the agent sandbox's own places alike (one list, LES-137)."""
+    places = [str(root.joinpath(*parts)) for root in config.source_roots() for parts in INSTALL_ROOT_OWN]
+    for root in installed_roots():
+        places += [str(root.joinpath(*parts)) for parts in INSTALLED_ROOT_RUNTIME]
+        places += sorted(str(module) for module in root.glob("*.py"))   # importable from the services' path
+    return places
+
+
+def installed_roots() -> list[Path]:
+    """The install roots an install recorded: the one whose ``.dkg`` is the node home the config
+    names (the installer writes ``dkg_home = <root>/.dkg``). WHY that record and no mark in the
+    root: the config is Blackbox's own place, a mark in the checkout an agent could delete (LES-154).
+    A developer's clone that no install recorded stays an ordinary workspace (DEC: uv sync there)."""
+    node = os.path.realpath(str(config.dkg_home()))
+    return [root for root in config.source_roots() if os.path.realpath(str(root / ".dkg")) == node]
 
 
 def _machine() -> tuple[object, ...]:
