@@ -217,3 +217,19 @@ def test_an_update_below_the_floor_still_delivers_protection_and_leaves_the_node
     out = update.stdout + update.stderr
     assert update.returncode == 0 and "DONE" in update.stdout, out[-3000:]
     assert "SKIP=True" in update.stdout and "left as it is" in out and "blackbox uninstall" in out
+
+
+def test_an_existing_hermes_whose_node_is_where_its_setup_keeps_it_is_updated_below_the_floor(tmp_path):
+    """Review finding (DEC-127), as in the .sh: the checkout's own .dkg is empty on the existing-Hermes
+    path; `hermes blackbox setup` keeps the node at $BlackboxHome\\node\\.dkg. Looking only in the first
+    refused a machine below the floor that already had the node."""
+    blackbox_home = tmp_path / "blackbox"
+    node = blackbox_home / "node" / ".dkg"
+    node.mkdir(parents=True)
+    (node / "config.json").write_text("{}", encoding="utf-8")
+    body = (_memory_stub(2 * GIB) + f"$DkgHome = '{tmp_path / 'agent-blackbox' / '.dkg'}'; $BlackboxHome = '{blackbox_home}'; "
+            "$SkipDkg = $false; $SetupOnly = $false; Test-MachineMemory -NodeRequired $true; \"SKIP=$SkipDkg\"; 'DONE'")
+    update = _run_defined(tmp_path, body)
+    out = update.stdout + update.stderr
+    assert update.returncode == 0 and "DONE" in update.stdout, out[-3000:]
+    assert "SKIP=True" in update.stdout and f"the node ({node}) is left as it is" in out

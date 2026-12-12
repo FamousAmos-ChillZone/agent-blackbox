@@ -3674,8 +3674,23 @@ memory_below_recommended() {
 # worse than a node that keeps failing; it is told plainly that the node can not run here and how
 # to stop it or remove Blackbox.
 BLACKBOX_MEMORY_CHECKED=false
+
+# Prints the folder of the threat-graph node already installed on this machine; fails when there is
+# none. Two places: this run's own ($BLACKBOX_DKG_HOME: the checkout's .dkg, or $BLACKBOX_HOME/node/.dkg
+# when `hermes blackbox setup` runs this script), and the one `hermes blackbox setup` keeps
+# ($BLACKBOX_HOME/node/.dkg). WHY both: the one-line installer handing over to an existing Hermes checks
+# the floor from the checkout's folder, which is empty there; looking only in it refused a machine that
+# had the node as if it were a fresh install (review finding, against DEC-127).
+installed_node_home() {
+    local home
+    for home in "${BLACKBOX_DKG_HOME:-}" "${BLACKBOX_HOME:+$BLACKBOX_HOME/node/.dkg}"; do
+        [ -n "$home" ] && [ -f "$home/config.json" ] && { printf '%s\n' "$home"; return 0; }
+    done
+    return 1
+}
+
 preflight_memory() {
-    local node_set_up_anyway=false memory_kb node_here=false
+    local node_set_up_anyway=false memory_kb node_here=false node_home=""
     if [ "${1:-}" = node-set-up-anyway ] || [ "$BLACKBOX_SETUP_ONLY" = true ]; then
         node_set_up_anyway=true
     fi
@@ -3683,13 +3698,13 @@ preflight_memory() {
     BLACKBOX_MEMORY_CHECKED=true
     memory_kb="$(machine_memory_kb)"
     case "$memory_kb" in ''|*[!0-9]*) return 0 ;; esac
-    if [ -n "${BLACKBOX_DKG_HOME:-}" ] && [ -f "$BLACKBOX_DKG_HOME/config.json" ]; then
+    if node_home="$(installed_node_home)"; then
         node_here=true
     fi
     if [ "$memory_kb" -lt "$BLACKBOX_MEMORY_REFUSE_BELOW_KB" ] && [ "$node_here" = true ]; then
         SKIP_DKG=true
         warn "Memory: this machine has $(((memory_kb + 524288) / 1024 / 1024)) GB; Blackbox's threat-graph node needs at least $BLACKBOX_MINIMUM_MEMORY_GB GB. The node already installed here can not run in this memory: the system stops it again and again."
-        step "Blackbox and its protections are updated now; the node ($BLACKBOX_DKG_HOME) is left as it is."
+        step "Blackbox and its protections are updated now; the node ($node_home) is left as it is."
         if [ "$(uname -s)" = Darwin ]; then
             step "To stop the node: launchctl bootout gui/$(id -u)/$BLACKBOX_DKG_LAUNCHD_LABEL — or remove Blackbox: blackbox uninstall. With $BLACKBOX_MINIMUM_MEMORY_GB GB or more it runs again."
         else

@@ -348,14 +348,26 @@ function Get-MachineMemoryKB {
 # up whatever -SkipDkg says). An unreadable size is not a refusal. Below the floor a machine that
 # already has the node is updated WITHOUT it, as -SkipDkg would (DEC-127, supersedes DEC-125): a
 # machine left on old protection is worse than a node that keeps failing; only a fresh install is refused.
+# The folder of the threat-graph node already installed here, or $null: this run's own ($DkgHome) or
+# the one `hermes blackbox setup` keeps ($BlackboxHome\node\.dkg). WHY both (as installed_node_home in
+# the .sh): an install into an existing Hermes checks the floor from the checkout's folder, which is
+# empty there; looking only in it refused a machine that had the node (review finding, against DEC-127).
+function Get-InstalledNodeHome {
+    foreach ($candidate in @($DkgHome, $(if ($BlackboxHome) { Join-Path (Join-Path $BlackboxHome "node") ".dkg" }))) {
+        if ($candidate -and (Test-Path -LiteralPath (Join-Path $candidate "config.json"))) { return $candidate }
+    }
+    return $null
+}
+
 function Test-MachineMemory([bool]$NodeRequired) {
     $memoryKB = Get-MachineMemoryKB
     if ($null -eq $memoryKB) { return }
     $gb = [math]::Round($memoryKB / 1024 / 1024)
-    if ($memoryKB -lt $MemoryRefuseBelowKB -and (Test-Path -LiteralPath (Join-Path $DkgHome "config.json"))) {
+    $nodeHome = Get-InstalledNodeHome
+    if ($memoryKB -lt $MemoryRefuseBelowKB -and $nodeHome) {
         $script:SkipDkg = [switch]$true
         Write-Warn2 "Memory: this machine has $gb GB; Blackbox's threat-graph node needs at least $MinimumMemoryGB GB. The node already installed here can not run in this memory: the system stops it again and again."
-        Write-Step "Blackbox and its protections are updated now; the node ($DkgHome) is left as it is."
+        Write-Step "Blackbox and its protections are updated now; the node ($nodeHome) is left as it is."
         Write-Step "To stop the node: Disable-ScheduledTask -TaskName '$DkgTaskName' — or remove Blackbox: blackbox uninstall. With $MinimumMemoryGB GB or more it runs again."
         return
     }
