@@ -42,8 +42,8 @@ import time
 from pathlib import Path
 from typing import Any, Optional
 
-from ....detection import blackbox_key_patterns
-from ....kernel import addons, agent_hosts, constants, persistence_places, protected_defaults, shell_path
+from ....detection import blackbox_key_patterns, install_root_places
+from ....kernel import addons, agent_hosts, config, constants, persistence_places, protected_defaults, shell_path
 from ....kernel.bounded_files import atomic_write
 from ...contract import ShieldMode
 from ...shield_api import RunningAgent
@@ -85,7 +85,8 @@ def _restorations_path() -> Path:
 
 def policy(mode: ShieldMode) -> Places:
     """The policy for *mode*: the person's items, Blackbox's keys, own and add-on places, the OS's startup places."""
-    own = (str(constants.blackbox_home()), str(_PLUGIN), *addon_places.of(_PLUGIN.parent))
+    own = (str(constants.blackbox_home()), *config.node_homes(), str(_PLUGIN), *install_root_places(),
+           *addon_places.of(_PLUGIN.parent))
     hooks, settings = own_places.hook_configs(), own_places.settings_files()   # Blackbox's settings live in Hermes' config (P0)
     startup = persistence_places.shell_startup_files(str(Path.home())) + hooks + settings   # the hook judgement reads the same list
     # Every folder above every hook place, not only the one holding it (security finding

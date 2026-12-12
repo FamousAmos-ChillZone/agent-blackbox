@@ -42,7 +42,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Generic, Hashable, Iterator, TypeVar
 
-from ...kernel import addons as guarded_extra, agent_hosts, constants, persistence_places, shell_path, system_helper
+from ...kernel import addons as guarded_extra, agent_hosts, config, constants, persistence_places, shell_path, system_helper
 from .shell_words import _home_as_tilde
 
 #: The plugin folder this code runs from: an installed copy, or a source checkout.
@@ -142,6 +142,20 @@ def _source_roots() -> list[Path]:
     return roots
 
 
+#: What of an install root (the checkout an install loads or copies from) is Blackbox's own: its
+#: plugin, the OpenClaw bridge, the node beside it and the installers the person later runs with sudo.
+#: WHY the installers: an agent that edits one gets its code run as root at the next install or
+#: update (LOOP-002 N6, G5.2); their copy under plugins/blackbox/setup was already guarded.
+INSTALL_ROOT_OWN = (("plugins", "blackbox"), ("integrations", "openclaw"), (".dkg",),
+                    ("scripts", "blackbox-install.sh"), ("scripts", "blackbox-install.ps1"))
+
+
+def install_root_places() -> list[str]:
+    """Every :data:`INSTALL_ROOT_OWN` place in each install root, for the hooks' guarded places and
+    the agent sandbox's own places alike (one list, LES-137)."""
+    return [str(root.joinpath(*parts)) for root in _source_roots() for parts in INSTALL_ROOT_OWN]
+
+
 def _machine() -> tuple[object, ...]:
     """What the guarded places depend on: when one of these changes, they are worked out again
     (including a place an add-on declares, :mod:`...kernel.addons`)."""
@@ -202,7 +216,9 @@ def _all_places() -> tuple[str, ...]:
         os.path.join(hermes, "profiles", "*", "config.yaml"), os.path.join(hermes, "profiles", "*", ".env"),
         os.path.join(hermes, "plugins", "blackbox"), os.path.join(hermes, "profiles", "*", "plugins", "blackbox"),
         os.path.join(hermes, "desktop-plugins", "blackbox"),
-        str(constants.blackbox_home()), str(constants.blackbox_dkg_home()), str(_PLUGIN_DIR),
+        # The node home the install recorded (kernel.config.dkg_home(): <install root>/.dkg), and the
+        # fallback when they differ — read one place, the store and its token are reachable at the other.
+        str(constants.blackbox_home()), *config.node_homes(), str(_PLUGIN_DIR),
         os.path.join(home, ".openclaw*", "openclaw.json"), os.path.join(home, ".openclaw*", "extensions", "blackbox*"),
         os.path.join(home, "Library", "LaunchAgents", "ai.umanitek.blackbox*"),
         os.path.join(home, ".config", "systemd", "user", "blackbox-*"),
@@ -226,8 +242,7 @@ def _all_places() -> tuple[str, ...]:
     for plugin_dir in plugin_dirs:
         places += [guarded_extra.manifest_pattern(plugin_dir), *guarded_extra.folders(plugin_dir)]
     places += list(guarded_extra.places())   # places an installed add-on declared for itself
-    for root in _source_roots():
-        places += [str(root / "plugins" / "blackbox"), str(root / "integrations" / "openclaw"), str(root / ".dkg")]
+    places += install_root_places()
     custom_openclaw = os.environ.get("OPENCLAW_CONFIG_PATH", "").strip()
     if custom_openclaw:
         places.append(os.path.expanduser(custom_openclaw))

@@ -31,7 +31,7 @@ import os
 import re
 from typing import Any
 
-from ...kernel import constants, system_helper
+from ...kernel import config, constants, system_helper
 from . import guard_places, protected, shell_files
 
 EVIDENCE = "a read of Blackbox's keys"
@@ -64,7 +64,7 @@ def _read_patterns() -> tuple[str, ...]:
     """Only folders that exist: a Mac with no helper has no key to keep, and archiving its
     ``Application Support`` must not be refused for a key that is not there."""
     key_folder = str(system_helper.user_key_folder())
-    folders = (str(constants.blackbox_home()), str(constants.blackbox_dkg_home()))
+    folders = (str(constants.blackbox_home()), *config.node_homes())
     return (*([key_folder] if os.path.isdir(key_folder) else []),
             *(os.path.join(folder, name) for folder in dict.fromkeys(folders) if os.path.isdir(folder) for name in KEY_FILES))
 
