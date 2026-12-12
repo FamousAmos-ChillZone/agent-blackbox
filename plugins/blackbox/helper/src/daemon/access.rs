@@ -44,6 +44,12 @@ const MAX_KEYS_SEEN: usize = 4000;
 const MAX_EVENTS: usize = 200;
 const MAX_ANSWERED: usize = 16;
 
+/// The event kinds every plugin with SSH access reads (its first `events.py`, 2026-12-10): what a
+/// plugin that announces no `event_kinds` in its plan is sent. A kind added since is sent only to a
+/// plugin that names it (LES-226: an older plugin refuses the whole report part on an unknown kind).
+pub const FIRST_EVENT_KINDS: &[&str] = &["ssh_unapproved_session", "ssh_unapproved_key", "ssh_config_changed", "ssh_session_ended",
+                                         "freeze_started", "freeze_ended", "freeze_tampered", "freeze_release_refused"];
+
 /// What the running helper keeps between cycles (the durable part is in [`State`]).
 #[derive(Debug, Default)]
 pub struct Access {
@@ -92,6 +98,9 @@ pub struct Access {
     pub organisation_error: Option<String>,
     /// The statement's addresses that stay reachable in an organisation's freeze.
     pub keep: Vec<String>,
+    /// Events held back from the report because the plugin does not read their kind, counted per
+    /// kind since the helper started (each also logged when held back).
+    pub held_back: std::collections::BTreeMap<String, u64>,
 }
 
 /// One event, with only the fields given that hold text.
@@ -180,7 +189,25 @@ impl Access {
                "inventory": self.inventory.as_ref().map(Inventory::report), "freeze": freeze, "answered": answered,
                "organisation": {"pinned": self.anchor.is_some(), "machine_id": self.anchor.as_ref().map(|anchor| anchor.machine_id.clone()),
                                 "issued_at": state.organisation_held.as_ref().map(|held| held.issued_at), "error": self.organisation_error},
-               "events": std::mem::take(&mut self.events)})
+               "events": self.events_the_plugin_reads()})
+    }
+
+    /// The events to report: those whose kind the plugin reads (its plan's `event_kinds`, else
+    /// [`FIRST_EVENT_KINDS`]). Every other one is held back at the source, logged and counted in
+    /// [`Access::held_back`]; one unknown kind must never cost the plugin the whole report part (LES-226).
+    fn events_the_plugin_reads(&mut self) -> Vec<Value> {
+        let reads = |kind: &str| match &self.asked.event_kinds {
+            Some(announced) => announced.iter().any(|known| known == kind),
+            None => FIRST_EVENT_KINDS.contains(&kind),
+        };
+        let (sent, held): (Vec<Value>, Vec<Value>) = std::mem::take(&mut self.events).into_iter()
+            .partition(|event| reads(event["kind"].as_str().unwrap_or("")));
+        for event in held {
+            let kind = event["kind"].as_str().unwrap_or("").to_string();
+            eprintln!("blackbox-netd: ssh_access: a {kind} event was not reported: the plugin does not read that kind (an older plugin)");
+            *self.held_back.entry(kind).or_default() += 1;
+        }
+        sent
     }
 
     /// Puts back what a report could not deliver.

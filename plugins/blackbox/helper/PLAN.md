@@ -117,6 +117,10 @@ record and its release check, the judgements) and `src/daemon/access.rs` (the cy
   still refuses a new plan that simply names nobody a person could use: sshd keeps what it holds
   minus the plan's revocations, `ssh_control_refused` carries the same sentence as when switching
   on, and control reads not in effect (BB-024). To cut the last key off, revoke it.
+- **Event kinds.** The plan's `ssh_access.event_kinds` names the kinds the plugin's report reads;
+  the helper reports no other (LES-226: one unknown kind refuses the whole part). A plugin that
+  names none is sent only the first eight (`FIRST_EVENT_KINDS` in `src/daemon/access.rs`). An event
+  held back is logged (`a <kind> event was not reported`) and counted per kind; nothing else changes.
 - **Sessions.** Live unapproved sessions are flagged once; at `strict`, `maximum` and while frozen
   they are ENDED (a freeze also ends every session it can not prove approved). The plugin refuses
   to raise the level while the asking person's OWN SSH session is unapproved, naming its key.

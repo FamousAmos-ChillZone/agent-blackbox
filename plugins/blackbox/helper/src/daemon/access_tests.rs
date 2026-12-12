@@ -570,3 +570,27 @@ mod pinned {
         assert!(state.freeze.is_some(), "the person can no longer lift it");
     }
 }
+
+/// LES-226 (review finding, Medium): BB-019 added `ssh_control_refused` and
+/// `organisation_statement_refused`, and an older plugin's report check refuses the WHOLE
+/// `ssh_access` part on a kind it does not know: one new event lost every other event, the freeze
+/// and control state with it. The helper sends a kind only to a plugin that announced reading it
+/// (the plan's `event_kinds`); a plugin that announced nothing reads the kinds from before
+/// BB-019. A kind held back is logged and counted per kind, never silently lost.
+#[test]
+fn an_event_kind_the_plugin_does_not_read_is_held_back_logged_and_counted() {
+    for (announced, sent) in [(None, false), (Some(super::FIRST_EVENT_KINDS.iter().map(|k| k.to_string()).collect::<Vec<_>>()), false),
+                              (Some(vec!["ssh_control_refused".to_string(), "ssh_unapproved_key".to_string()]), true)] {
+        let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+        *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+        let plan = AccessPlan { refused: Some(PLUGIN_LOCKOUT.into()), event_kinds: announced.clone(), ..keys_at_strict(&[], &[]) };
+        access.take_plan(plan, FreezePlan::default());
+        cycle(&fake, &mut access, &mut state, 1000);
+        assert!(kinds(&access).contains(&"ssh_control_refused".to_string()), "the refusal is noted on the helper's side");
+        let report = access.report(&fake, &state);
+        let reported: Vec<&str> = report["events"].as_array().unwrap().iter().filter_map(|event| event["kind"].as_str()).collect();
+        assert_eq!(reported.contains(&"ssh_control_refused"), sent, "{announced:?}: {reported:?}");
+        assert_eq!(access.held_back.get("ssh_control_refused").copied().unwrap_or(0), u64::from(!sent), "{announced:?}: counted when held back");
+        assert!(reported.iter().all(|kind| super::FIRST_EVENT_KINDS.contains(kind) || announced.as_ref().is_some_and(|a| a.iter().any(|k| k == kind))));
+    }
+}
