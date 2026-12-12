@@ -30,6 +30,8 @@ use super::{address_verdict, decide, AgentRules, Refusal};
 
 /// Refusals kept for the next report (older ones are dropped, and counted).
 pub const MAX_EVENTS: usize = 500;
+/// How long the listener waits after a failed accept (no descriptor left), so it never spins.
+const ACCEPT_PAUSE: Duration = Duration::from_millis(50);
 /// How often a quiet tunnel looks at the connection's last activity.
 const IDLE_TICK: Duration = Duration::from_secs(5);
 
@@ -111,6 +113,12 @@ impl Proxy {
         Proxy::build(rules, known_bad, resolve, limits, reach_this_machine)
     }
 
+    /// The places in use (the module's tests wait on it).
+    #[cfg(test)]
+    pub(super) fn open_now(&self) -> usize {
+        self.open.load(Relaxed)
+    }
+
     /// The agent's port.
     pub fn port(&self) -> u16 {
         self.rules.read().map(|rules| rules.port).unwrap_or(0)
@@ -148,7 +156,9 @@ impl Proxy {
 }
 
 /// Holds one of the agent's open-connection places; gives it back when the connection ends,
-/// whichever way it ends.
+/// whichever way it ends — and, shared (``Arc<Slot>``) with a name lookup still running, only once
+/// that lookup's thread has ended too (BB-042: a lookup that outlives its bound keeps its place, so
+/// a resolver that hangs can not grow threads past the limit).
 struct Slot(Arc<Proxy>);
 
 impl Drop for Slot {
@@ -161,7 +171,11 @@ impl Drop for Slot {
 /// be started for, is refused right here — the listener never waits on a client and never panics.
 pub fn serve_on(proxy: Arc<Proxy>, listener: TcpListener) -> io::Result<()> {
     for client in listener.incoming() {
-        let Ok(mut client) = client else { continue };   // a client that hung up while queued
+        let Ok(mut client) = client else {
+            // a client that hung up while queued, or no descriptor left: pause, never spin
+            thread::sleep(ACCEPT_PAUSE);
+            continue;
+        };
         if proxy.open.fetch_add(1, Relaxed) >= proxy.limits.max_open {
             proxy.open.fetch_sub(1, Relaxed);
             let _ = client.set_nonblocking(true);   // the busy answer fits the socket buffer: never block the listener
@@ -181,7 +195,8 @@ pub fn serve_on(proxy: Arc<Proxy>, listener: TcpListener) -> io::Result<()> {
 }
 
 fn handle(slot: Slot, mut client: TcpStream) {
-    let proxy = &*slot.0;
+    let place = Arc::new(slot);
+    let proxy = &*place.0;
     let _ = client.set_write_timeout(Some(proxy.limits.write));
     let head = match read_head(&mut client, Instant::now() + proxy.limits.head) {
         Ok(Some(head)) => head,
@@ -191,7 +206,7 @@ fn handle(slot: Slot, mut client: TcpStream) {
     if let Err(refusal) = decide(&rules, proxy.known_bad.as_ref(), &head.host, head.port) {
         return proxy.refuse(&mut client, &head.host, head.port, refusal);
     }
-    let upstream = match connect(proxy, &rules, &head.host, head.port) {
+    let upstream = match connect(&place, &rules, &head.host, head.port) {
         Ok(upstream) => upstream,
         Err(refusal) => return proxy.refuse(&mut client, &head.host, head.port, refusal),
     };
@@ -205,12 +220,15 @@ fn handle(slot: Slot, mut client: TcpStream) {
 }
 
 /// The addresses *host* resolves to, within the lookup bound. WHY a thread: the system resolver
-/// has no timeout of its own; a lookup that outlives the bound finishes alone and is dropped.
-fn lookup(proxy: &Proxy, host: &str, port: u16) -> Result<Vec<SocketAddr>, Refusal> {
+/// has no timeout of its own; a lookup that outlives the bound finishes alone and is dropped —
+/// holding the connection's *place* until it does.
+fn lookup(place: &Arc<Slot>, host: &str, port: u16) -> Result<Vec<SocketAddr>, Refusal> {
+    let proxy = &*place.0;
     let (answer, answered) = mpsc::channel();
-    let (resolve, name) = (Arc::clone(&proxy.resolve), host.to_string());
+    let (resolve, name, held) = (Arc::clone(&proxy.resolve), host.to_string(), Arc::clone(place));
     thread::Builder::new().name("egress-lookup".into()).spawn(move || {
         let _ = answer.send(resolve(&name, port));
+        drop(held);
     }).map_err(|_| Refusal::Busy)?;
     match answered.recv_timeout(proxy.limits.lookup) {
         Ok(Ok(addresses)) => Ok(addresses),
@@ -220,9 +238,10 @@ fn lookup(proxy: &Proxy, host: &str, port: u16) -> Result<Vec<SocketAddr>, Refus
 
 /// A connection to *host*:*port* at an address the rules allow ([`address_verdict`]) that is not
 /// known-bad, and not this machine once connected.
-fn connect(proxy: &Proxy, rules: &AgentRules, host: &str, port: u16) -> Result<TcpStream, Refusal> {
+fn connect(place: &Arc<Slot>, rules: &AgentRules, host: &str, port: u16) -> Result<TcpStream, Refusal> {
+    let proxy = &*place.0;
     let mut refusal = Refusal::Unreachable;
-    for address in lookup(proxy, host, port)? {
+    for address in lookup(place, host, port)? {
         let ip = address.ip();
         let verdict = if proxy.reach_this_machine && ip.is_loopback() { Ok(()) } else { address_verdict(rules, host, ip) };
         if let Err(why) = verdict {

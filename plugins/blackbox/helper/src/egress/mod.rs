@@ -162,7 +162,7 @@ pub fn decide(rules: &AgentRules, known_bad: &dyn Fn(&str) -> bool, host: &str, 
 /// allow-list: allow-listing a name trusts what it resolves to, as the person meant ("my-nas.lan").
 pub fn address_verdict(rules: &AgentRules, host: &str, address: IpAddr) -> Result<(), Refusal> {
     let address = match address {
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(address, IpAddr::V4),
+        IpAddr::V6(v6) => embedded_v4(v6).map_or(address, IpAddr::V4),
         v4 => v4,
     };
     if METADATA_ADDRESSES.contains(&address) {
@@ -177,12 +177,23 @@ pub fn address_verdict(rules: &AgentRules, host: &str, address: IpAddr) -> Resul
     Ok(())
 }
 
+/// The IPv4 address an IPv6 one carries: IPv4-mapped (::ffff:a.b.c.d) or NAT64's well-known prefix
+/// 64:ff9b::/96 (a NAT64 gateway turns it into a.b.c.d, so it is judged as a.b.c.d).
+pub fn embedded_v4(address: Ipv6Addr) -> Option<Ipv4Addr> {
+    let segments = address.segments();
+    if segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+        let [.., high, low] = segments;
+        return Some(Ipv4Addr::from((u32::from(high) << 16) | u32::from(low)));
+    }
+    address.to_ipv4_mapped()
+}
+
 /// Whether an address is on a private network: RFC 1918 (10/8, 172.16/12, 192.168/16), shared
 /// address space 100.64/10 (carrier NAT and tailnets), IPv6 unique local fc00::/7.
 pub fn address_private(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(v4) => v4.is_private() || (v4.octets()[0] == 100 && (v4.octets()[1] & 0xc0) == 64),
-        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+        IpAddr::V6(v6) => match embedded_v4(v6) {
             Some(v4) => address_private(IpAddr::V4(v4)),
             None => (v6.segments()[0] & 0xfe00) == 0xfc00,
         },
@@ -195,7 +206,7 @@ pub fn address_private(address: IpAddr) -> bool {
 pub fn address_refused(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(v4) => v4.is_loopback() || v4.is_unspecified() || v4.is_link_local() || v4.is_multicast() || v4.is_broadcast(),
-        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+        IpAddr::V6(v6) => match embedded_v4(v6) {
             Some(v4) => address_refused(IpAddr::V4(v4)),
             None => v6.is_loopback() || v6.is_unspecified() || v6.is_multicast() || (v6.segments()[0] & 0xffc0) == 0xfe80,
         },

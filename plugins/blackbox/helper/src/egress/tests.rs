@@ -63,10 +63,13 @@ fn cloud_metadata_services_are_refused_even_when_allow_listed() {
 
 #[test]
 fn the_persons_own_networks_are_refused_unless_allow_listed() {
-    for host in ["192.168.1.10", "10.0.0.7", "172.16.4.4", "172.31.255.1", "100.64.0.1", "100.101.102.103", "100.127.255.254",
+    for host in ["64:ff9b::c0a8:10a", "64:ff9b::a9fe:a9fe", "192.168.1.10", "10.0.0.7", "172.16.4.4", "172.31.255.1", "100.64.0.1", "100.101.102.103", "100.127.255.254",
                  "fd7a:115c:a1e0::1", "fc00::1", "::ffff:10.1.2.3"] {
-        assert_eq!(decide(&rules(&[]), &bad, host, 443), Err(Refusal::Private), "{host}");
-        assert_eq!(decide(&rules(&[host]), &bad, host, 443), Ok(()), "{host}");
+        let expected = if host == "64:ff9b::a9fe:a9fe" { Err(Refusal::Metadata) } else { Err(Refusal::Private) };   // NAT64 of 169.254.169.254
+        assert_eq!(decide(&rules(&[]), &bad, host, 443), expected, "{host}");
+        if expected == Err(Refusal::Private) {
+            assert_eq!(decide(&rules(&[host]), &bad, host, 443), Ok(()), "{host}");
+        }
     }
     for host in ["100.63.255.255", "100.128.0.1", "172.32.0.1", "8.8.8.8", "2606:4700::1"] {   // just outside the ranges
         assert_eq!(decide(&rules(&[]), &bad, host, 443), Ok(()), "{host}");
@@ -107,6 +110,15 @@ fn running_with(names: Vec<(&'static str, SocketAddr)>, limits: Limits, reach_lo
     let serving = Arc::clone(&proxy);
     thread::spawn(move || serve_on(serving, listener));
     (proxy, port)
+}
+
+/// Waits (5 s at most) until *done* holds — on the proxy's own state, never a fixed pause.
+fn wait_until(done: impl Fn() -> bool) {
+    let until = Instant::now() + Duration::from_secs(5);
+    while !done() {
+        assert!(Instant::now() < until, "the condition never held");
+        thread::yield_now();
+    }
 }
 
 fn short() -> Limits {
@@ -161,13 +173,13 @@ fn a_name_lookup_that_hangs_is_given_up() {
 
 #[test]
 fn connections_over_the_limit_are_refused_busy_before_any_thread_waits() {
-    let (_proxy, port) = running_with(vec![], short(), false);
+    let (proxy, port) = running_with(vec![], short(), false);
     let holders: Vec<TcpStream> = (0..2).map(|_| TcpStream::connect(("127.0.0.1", port)).unwrap()).collect();   // each holds a place
-    thread::sleep(Duration::from_millis(100));   // let the listener count both
+    wait_until(|| proxy.open_now() == 2);
     let answer = ask(port, "CONNECT example.org:443 HTTP/1.1\r\n\r\n");
     assert!(answer.starts_with("HTTP/1.1 503"), "{answer}");
     drop(holders);
-    thread::sleep(Duration::from_millis(600));   // their head deadline passes: the places come back
+    wait_until(|| proxy.open_now() == 0);   // the holders hung up: their places come back
     assert!(!ask(port, "CONNECT evil.test:443 HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 503"));
 }
 
@@ -285,4 +297,51 @@ fn a_tunnel_busy_in_one_direction_is_not_idle_and_a_quiet_one_closes() {
     let _ = tool.read_to_end(&mut got);
     assert_eq!(got, b".......");
     assert!(started.elapsed() < Duration::from_secs(4), "a quiet tunnel stayed open: {:?}", started.elapsed());
+}
+
+#[test]
+fn a_tool_that_stops_reading_does_not_hold_its_tunnel_open() {
+    // The destination sends without end; the tool never reads. Once the socket buffers are full,
+    // the relay's write blocks — and must give up after the write bound, not wait for the idle one.
+    let upstream_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let upstream_address = upstream_listener.local_addr().unwrap();
+    thread::spawn(move || {
+        let (mut stream, _) = upstream_listener.accept().unwrap();
+        let block = [b'x'; 64 * 1024];
+        while stream.write_all(&block).is_ok() {}
+    });
+    let client_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let _tool = TcpStream::connect(client_listener.local_addr().unwrap()).unwrap();   // held, never read
+    let (proxy_side, _) = client_listener.accept().unwrap();
+    let upstream = TcpStream::connect(upstream_address).unwrap();
+    let limits = Limits { write: Duration::from_millis(300), idle: Duration::from_secs(60), ..short() };
+    let (done, finished) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        super::serve::relay_for_tests(proxy_side, upstream, b"", limits);
+        let _ = done.send(());
+    });
+    assert!(finished.recv_timeout(Duration::from_secs(10)).is_ok(), "the relay kept writing to a tool that stopped reading");
+}
+
+#[test]
+fn a_hung_lookup_keeps_its_connection_place() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let in_flight = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&in_flight);
+    let hang = Arc::new(move |_: &str, _: u16| -> io::Result<Vec<SocketAddr>> {
+        counted.fetch_add(1, Ordering::SeqCst);
+        thread::sleep(Duration::from_secs(5));
+        Ok(vec![])
+    });
+    let limits = Limits { max_open: 1, lookup: Duration::from_millis(50), ..short() };
+    let proxy = Proxy::for_tests(AgentRules { port, ..rules(&[]) }, Arc::new(bad), hang, limits, false);
+    thread::spawn(move || serve_on(proxy, listener));
+    for _ in 0..8 {
+        let answer = ask(port, "CONNECT slow.example:443 HTTP/1.1\r\n\r\n");
+        assert!(answer.starts_with("HTTP/1.1 502") || answer.starts_with("HTTP/1.1 503"), "{answer}");
+    }
+    let n = in_flight.load(Ordering::SeqCst);
+    assert!(n <= 1, "max_open is 1 but {n} lookup threads are still running");
 }
