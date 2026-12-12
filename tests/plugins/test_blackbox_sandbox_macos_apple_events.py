@@ -8,11 +8,13 @@ PROGRAMS (osascript, automator, shortcuts); any compiled program can send the sa
 itself. Probed on macOS 27.2 (2026-12-12): from inside the sandbox an event reached Finder, which
 the terminal is allowed to automate.
 
-The real test sends a no-op event (an event class no app handles) to Finder: delivered, Finder answers
-"not handled"; refused, the send fails with -600. It asks the privacy database first WITHOUT
-prompting (AEDeterminePermissionToAutomateTarget, askUserIfNeeded false) and runs only where the
-terminal may already automate Finder — the test never puts a consent dialog on screen (LES-165: it
-proves the send WORKS outside the sandbox before calling a refusal inside it a block).
+The real test sends a no-op event to Finder (class 'BkBx', id 'noop': no app handles it; Finder
+answers "not handled" and changes nothing) — refused, the send fails with -600. It asks the
+privacy database first WITHOUT prompting (AEDeterminePermissionToAutomateTarget, askUserIfNeeded
+false) and runs only where the terminal may already automate Finder, so no consent dialog appears.
+Only the refusal path runs by default: a sandboxed send that, with the rule in place, never reaches
+Finder. The proof that the same event IS delivered outside the sandbox (LES-165) reaches the
+person's real Finder, so it runs only where ``BLACKBOX_LIVE_PROBES=1`` (set in test VMs only).
 
 Red on the base fcc7e81d31: the event reached Finder from inside the sandbox.
 """
@@ -48,6 +50,8 @@ catch { print((error as NSError).code) }
 """
 FINDER = "com.apple.finder"
 NOT_RUNNING = "-600"
+#: Set only in test VMs: a probe may act on the machine's own apps there.
+LIVE = os.environ.get("BLACKBOX_LIVE_PROBES") == "1"
 
 
 @pytest.fixture(scope="module")
@@ -67,7 +71,8 @@ def _run(argv: list[str]) -> str:
 def test_an_agent_cannot_drive_another_app_with_apple_events(tmp_path, probe):
     if _run([probe, FINDER, "consent"]) != "0":
         pytest.skip("this terminal may not automate Finder (no consent recorded): nothing to send without a dialog")
-    assert _run([probe, FINDER, "send"]) == "delivered"   # outside the sandbox the event arrives
+    if LIVE:   # reaches the real Finder: only in a test VM
+        assert _run([probe, FINDER, "send"]) == "delivered"   # outside the sandbox the event arrives
     profile = tmp_path / "agent.sb"
     profile.write_text(macos_profile.render(build([], [], [], str(tmp_path / "canary")), "sha256:" + "0" * 64, Allowances()),
                        encoding="utf-8")
