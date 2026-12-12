@@ -28,11 +28,21 @@ def _quote(path: str) -> str:
     return '"' + path.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def _glob_regex(glob: str) -> str:
-    """``/dir/*.pem`` (or ``/plugins/*/blackbox-addon.json``: a wildcard in any part) as a Seatbelt
-    regex; ``*`` and ``?`` never cross a ``/``."""
+def _glob_body(glob: str) -> str:
+    """*glob* as the body of a Seatbelt regex: ``*`` and ``?`` never cross a ``/``, quotes escaped."""
     body = "".join("[^/]*" if char == "*" else "[^/]" if char == "?" else re.escape(char) for char in glob)
-    return "#\"^" + body.replace('"', '\\"') + "$\""
+    return body.replace('"', '\\"')
+
+
+def _glob_regex(glob: str) -> str:
+    """``/dir/*.pem`` (or ``/plugins/*/blackbox-addon.json``: a wildcard in any part) as a Seatbelt regex."""
+    return "#\"^" + _glob_body(glob) + "$\""
+
+
+def _name_regex(name: str) -> str:
+    """A folder name pattern (``*.photoslibrary``) as a Seatbelt regex matching that folder ANYWHERE
+    and everything inside it (one whole path part)."""
+    return "#\"/" + _glob_body(name) + "(/|$)\""
 
 
 #: The container engines' sockets on macOS (Docker Desktop, colima, OrbStack, Rancher's socket in ~/.rd,
@@ -54,9 +64,10 @@ DOCKER_PORTS = (2375, 2376)
 PASTEBOARD = "com.apple.pasteboard.1"
 
 #: The camera and the microphone, refused while ``camera-mic`` is blocked (founder decision F8: blocked
-#: once proven). Two rules each, either one alone enough (probed on macOS 27.2, 2026-12-12, a
-#: compiled AVFoundation + CoreAudio probe that lists the devices — the same list a recorder opens
-#: from): Seatbelt's own ``device-camera`` / ``device-microphone`` operations (the ones the App Sandbox
+#: once proven). The camera has two proven rules, either one alone enough; the microphone has ONE
+#: proven rule, refusing the audio server (probed on macOS 27.2, 2026-12-12, a compiled
+#: AVFoundation + CoreAudio probe that lists the devices — the same list a recorder opens from;
+#: ``device-microphone`` is kept as a second, unproven layer). Seatbelt's own ``device-camera`` / ``device-microphone`` operations (the ones the App Sandbox
 #: grants with its camera and audio-input entitlements) — ``device-camera`` alone hides every camera;
 #: and the lookups of the services a recording goes through — the camera daemons and CoreMediaIO's
 #: assistant (alone: no camera), and the audio server ``audiohald`` (no audio device at all, so no
@@ -186,6 +197,7 @@ def _never(places: Places) -> list[str]:
     refused = [f"(subpath {_quote(p)})" for p in places.denied_folders]
     refused += [f"(literal {_quote(p)})" for p in places.denied_files if p != places.canary]
     refused += [f"(regex {_glob_regex(g)})" for g in places.denied_globs]
+    refused += [f"(regex {_name_regex(name)})" for name in places.denied_names]
     lines = []
     if refused:
         lines.append("(deny file-read* file-write* file-link\n  " + "\n  ".join(refused) + ")")
