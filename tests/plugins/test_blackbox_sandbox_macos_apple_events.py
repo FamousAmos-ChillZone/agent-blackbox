@@ -30,8 +30,8 @@ from plugins.blackbox.shields.files.sandbox.permissions import Allowances
 from plugins.blackbox.shields.files.sandbox.places import build
 from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
 
-pytestmark = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK)
-                                or not shutil.which("swiftc"), reason="a real Seatbelt run and a compiled probe need macOS + swiftc")
+REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK)
+                          or not shutil.which("swiftc"), reason="a real Seatbelt run and a compiled probe need macOS + swiftc")
 
 #: argv: a bundle id and "consent" (ask the privacy database, never prompting) or "send" (a no-op
 #: event: class 'BkBx', id 'noop', handled by no app).
@@ -63,6 +63,7 @@ def _run(argv: list[str]) -> str:
     return subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False).stdout.strip()
 
 
+@REAL
 def test_an_agent_cannot_drive_another_app_with_apple_events(tmp_path, probe):
     if _run([probe, FINDER, "consent"]) != "0":
         pytest.skip("this terminal may not automate Finder (no consent recorded): nothing to send without a dialog")
@@ -72,3 +73,11 @@ def test_an_agent_cannot_drive_another_app_with_apple_events(tmp_path, probe):
                        encoding="utf-8")
     for _ in range(5):   # LES-138: a sandbox rule is proven by repeated runs
         assert _run([macos_profile.SANDBOX_EXEC, "-f", str(profile), probe, FINDER, "send"]) == NOT_RUNNING
+
+
+@pytest.mark.parametrize("allowances", [Allowances(), Allowances(refused=frozenset({"docker", "camera-mic", "local-ports"}))])
+def test_every_rendered_profile_refuses_apple_events_after_the_never_mark(tmp_path, allowances):
+    """Runs on every OS (CI included), where the real send above can not: the rule is in the
+    never-list, below every permission line, whatever the permissions."""
+    text = macos_profile.render(build([], [], [], str(tmp_path / "canary")), "sha256:" + "0" * 64, allowances)
+    assert text.index("(deny appleevent-send)") > text.index(macos_profile.NEVER_MARK)
