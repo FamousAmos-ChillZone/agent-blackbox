@@ -10,9 +10,13 @@
 //! 2. decides ([`decide`]): a known-bad destination (the same lists DNS Shield and the Threat
 //!    Firewall use) is refused; with an allow-list, only its hosts; port 22 (git over ssh) only
 //!    to hosts the agent's rules allow ([`AgentRules::ssh_hosts`]);
-//! 3. resolves the name and refuses an address of this machine or no-one's ([`address_refused`]
-//!    before connecting, the local-equals-peer check after) — a tunnel to localhost would walk
-//!    around the sandbox's own refusals (ssh into this Mac, the local services);
+//! 3. resolves the name and judges every address ([`address_verdict`]): never this machine or
+//!    no-one's ([`address_refused`] before connecting, the local-equals-peer check after) — a
+//!    tunnel to localhost would walk around the sandbox's own refusals (ssh into this Mac, the
+//!    local services); never a cloud metadata service ([`METADATA_ADDRESSES`]: the machine's own
+//!    cloud credentials); the person's own networks (LAN, a tailnet's 100.64/10, private IPv6)
+//!    only for a host on the agent's allow-list ([`address_private`]: moving sideways to other
+//!    machines is what the limit is for);
 //! 4. relays bytes both ways; a refusal answers `403` with the reason in words, so the tool's
 //!    error says what Blackbox refused and why.
 //!
@@ -25,7 +29,7 @@
 pub mod request;
 pub mod serve;
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +39,14 @@ pub const SSH_PORT: u16 = 22;
 /// The ssh hosts an agent with no allow-list may reach: the common git hosts (ssh.github.com is
 /// GitHub's ssh-over-443 name).
 pub const DEFAULT_SSH_HOSTS: &[&str] = &["github.com", "ssh.github.com", "gitlab.com", "bitbucket.org", "codeberg.org"];
+
+/// Cloud metadata services: the machine's own cloud credentials answer here. Refused always, even
+/// allow-listed (AWS and most clouds 169.254.169.254, AWS's IPv6 fd00:ec2::254, Alibaba's
+/// 100.100.100.200). 169.254/16 is also refused as link-local; the others sit inside private
+/// ranges an allow-list may open, which is why they are named.
+pub const METADATA_ADDRESSES: &[IpAddr] = &[IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254)),
+                                         IpAddr::V6(Ipv6Addr::new(0xfd00, 0x0ec2, 0, 0, 0, 0, 0, 0x0254)),
+                                         IpAddr::V4(Ipv4Addr::new(100, 100, 100, 200))];
 
 /// One agent's internet rules, as the plan states them.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
@@ -74,6 +86,11 @@ pub enum Refusal {
     SshHost,
     /// This machine, or an address that is no-one's (loopback, link-local, multicast …).
     ThisMachine,
+    /// A cloud metadata service ([`METADATA_ADDRESSES`]).
+    Metadata,
+    /// An address on the person's own networks (LAN, tailnet, private IPv6) for a host the agent's
+    /// allow-list does not name.
+    Private,
     /// The name did not resolve or no address answered.
     Unreachable,
     /// Too many open connections for this agent.
@@ -89,6 +106,8 @@ impl Refusal {
             Refusal::NotAllowed => "the destination is not on this agent's allow-list",
             Refusal::SshHost => "ssh goes only to hosts this agent's rules allow",
             Refusal::ThisMachine => "the agent's internet limit never reaches this computer itself",
+            Refusal::Metadata => "the agent's internet limit never reaches a cloud metadata service",
+            Refusal::Private => "the destination is on a private network and not on this agent's allow-list",
             Refusal::Unreachable => "the destination did not resolve or answer",
             Refusal::Busy => "this agent has too many connections open",
         }
@@ -111,12 +130,17 @@ fn under(host: &str, entry: &str) -> bool {
     host == entry || host.strip_suffix(entry.as_str()).is_some_and(|head| head.ends_with('.'))
 }
 
+/// Whether *host* is named by the agent's allow-list.
+fn allow_listed(rules: &AgentRules, host: &str) -> bool {
+    rules.allow.iter().any(|entry| under(host, entry))
+}
+
 /// The decision on *host*:*port* before anything is resolved. *known_bad* answers for a name or an
 /// address written as text.
 pub fn decide(rules: &AgentRules, known_bad: &dyn Fn(&str) -> bool, host: &str, port: u16) -> Result<(), Refusal> {
     let host = host.trim_end_matches('.');
-    if host.parse::<IpAddr>().is_ok_and(address_refused) {
-        return Err(Refusal::ThisMachine);
+    if let Ok(address) = host.parse::<IpAddr>() {
+        address_verdict(rules, host, address)?;
     }
     if host == "localhost" || host.ends_with(".localhost") {
         return Err(Refusal::ThisMachine);
@@ -124,13 +148,45 @@ pub fn decide(rules: &AgentRules, known_bad: &dyn Fn(&str) -> bool, host: &str, 
     if known_bad(host) {
         return Err(Refusal::KnownBad);
     }
-    if !rules.allow.is_empty() && !rules.allow.iter().any(|entry| under(host, entry)) {
+    if !rules.allow.is_empty() && !allow_listed(rules, host) {
         return Err(Refusal::NotAllowed);
     }
     if port == SSH_PORT && !rules.ssh_hosts().iter().any(|entry| under(host, entry)) {
         return Err(Refusal::SshHost);
     }
     Ok(())
+}
+
+/// The decision on one address *host* names (or is): this machine and metadata services never,
+/// the person's own networks only for an allow-listed host. WHY the host and not the address on the
+/// allow-list: allow-listing a name trusts what it resolves to, as the person meant ("my-nas.lan").
+pub fn address_verdict(rules: &AgentRules, host: &str, address: IpAddr) -> Result<(), Refusal> {
+    let address = match address {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(address, IpAddr::V4),
+        v4 => v4,
+    };
+    if METADATA_ADDRESSES.contains(&address) {
+        return Err(Refusal::Metadata);
+    }
+    if address_refused(address) {
+        return Err(Refusal::ThisMachine);
+    }
+    if address_private(address) && !allow_listed(rules, host.trim_end_matches('.')) {
+        return Err(Refusal::Private);
+    }
+    Ok(())
+}
+
+/// Whether an address is on a private network: RFC 1918 (10/8, 172.16/12, 192.168/16), shared
+/// address space 100.64/10 (carrier NAT and tailnets), IPv6 unique local fc00::/7.
+pub fn address_private(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(v4) => v4.is_private() || (v4.octets()[0] == 100 && (v4.octets()[1] & 0xc0) == 64),
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => address_private(IpAddr::V4(v4)),
+            None => (v6.segments()[0] & 0xfe00) == 0xfc00,
+        },
+    }
 }
 
 /// Whether an address is never a destination: this machine (loopback), no-one (unspecified),

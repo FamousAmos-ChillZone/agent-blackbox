@@ -2,10 +2,13 @@
 //! know where the tool wants to go — `CONNECT host:port` (HTTPS, git over ssh, any TCP) or an
 //! absolute-form plain HTTP request (`GET http://host/path`). Anything else is refused.
 //!
-//! The head is read byte-bounded ([`MAX_HEAD`]) and time-bounded by the caller's read timeout,
-//! so a tool that never finishes a head can not hold a connection or memory.
+//! The head is read byte-bounded ([`MAX_HEAD`]) and time-bounded by ONE deadline for the whole
+//! head (not per read: a tool sending a byte a second would otherwise hold its connection
+//! forever), so a tool that never finishes a head can not hold a connection or memory.
 
 use std::io::{self, Read};
+use std::net::TcpStream;
+use std::time::{Duration, Instant};
 
 /// The longest request head read (request line and headers together).
 pub const MAX_HEAD: usize = 16 * 1024;
@@ -34,9 +37,28 @@ pub struct Head {
     pub rest: Vec<u8>,
 }
 
-/// Reads one head from *stream*: `Ok(None)` when it is too long, never ends or is not a request
-/// the proxy serves (the caller refuses it).
-pub fn read_head(stream: &mut impl Read) -> io::Result<Option<Head>> {
+/// A stream a head is read from, whose next read can be bounded by the time left.
+pub trait HeadSource: Read {
+    /// Bounds the next read to *left*.
+    fn time_left(&mut self, left: Duration) -> io::Result<()>;
+}
+
+impl HeadSource for TcpStream {
+    fn time_left(&mut self, left: Duration) -> io::Result<()> {
+        self.set_read_timeout(Some(left))
+    }
+}
+
+/// Bytes already in memory (the tests) never wait.
+impl HeadSource for &[u8] {
+    fn time_left(&mut self, _left: Duration) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Reads one head from *stream* by *deadline*: `Ok(None)` when it is too long, does not end by the
+/// deadline or is not a request the proxy serves (the caller refuses it).
+pub fn read_head(stream: &mut impl HeadSource, deadline: Instant) -> io::Result<Option<Head>> {
     let mut buffer = Vec::with_capacity(1024);
     let mut chunk = [0u8; 2048];
     loop {
@@ -47,6 +69,11 @@ pub fn read_head(stream: &mut impl Read) -> io::Result<Option<Head>> {
         if buffer.len() >= MAX_HEAD {
             return Ok(None);
         }
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Ok(None);
+        }
+        stream.time_left(left)?;
         let read = stream.read(&mut chunk)?;
         if read == 0 {
             return Ok(None);
@@ -107,6 +134,10 @@ fn host_port(text: &str) -> Option<(String, Option<u16>)> {
 mod tests {
     use super::*;
 
+    fn soon() -> Instant {
+        Instant::now() + Duration::from_secs(5)
+    }
+
     fn head(text: &str) -> Option<(Kind, String, u16)> {
         parse(text.as_bytes())
     }
@@ -131,14 +162,14 @@ mod tests {
     #[test]
     fn a_head_is_read_to_its_blank_line_and_the_bytes_after_it_are_kept() {
         let mut sent: &[u8] = b"CONNECT example.org:443 HTTP/1.1\r\n\r\n\x16\x03\x01";
-        let head = read_head(&mut sent).unwrap().unwrap();
+        let head = read_head(&mut sent, soon()).unwrap().unwrap();
         assert_eq!((head.kind, head.port, head.rest.as_slice()), (Kind::Connect, 443, &b"\x16\x03\x01"[..]));
     }
 
     #[test]
     fn a_head_too_long_or_never_ended_is_refused() {
         let long = format!("CONNECT example.org:443 HTTP/1.1\r\nX: {}\r\n\r\n", "a".repeat(MAX_HEAD));
-        assert_eq!(read_head(&mut long.as_bytes()).unwrap(), None);
-        assert_eq!(read_head(&mut &b"CONNECT example.org:443 HTTP/1.1\r\n"[..]).unwrap(), None);
+        assert_eq!(read_head(&mut long.as_bytes(), soon()).unwrap(), None);
+        assert_eq!(read_head(&mut &b"CONNECT example.org:443 HTTP/1.1\r\n"[..], soon()).unwrap(), None);
     }
 }

@@ -2,12 +2,13 @@
 //! what a tool is told, and — with real sockets — that a tunnel to this machine is refused
 //! whatever address names it, and that an allowed tunnel relays both ways.
 
-use std::io::{Read, Write};
-use std::net::{IpAddr, TcpListener, TcpStream, UdpSocket};
+use std::io::{self, Read, Write};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::Arc;
 use std::thread;
+use std::time::{Duration, Instant};
 
-use super::serve::{serve_on, Proxy};
+use super::serve::{serve_on, Limits, Proxy};
 use super::*;
 
 fn rules(allow: &[&str]) -> AgentRules {
@@ -45,11 +46,34 @@ fn ssh_goes_only_to_hosts_the_rules_allow() {
 
 #[test]
 fn this_machine_and_no_ones_addresses_are_never_destinations() {
-    for host in ["127.0.0.1", "127.8.8.8", "::1", "0.0.0.0", "169.254.169.254", "fe80::1", "::ffff:127.0.0.1", "224.0.0.1",
+    for host in ["127.0.0.1", "127.8.8.8", "::1", "0.0.0.0", "169.254.1.1", "fe80::1", "::ffff:127.0.0.1", "224.0.0.1",
                  "255.255.255.255", "localhost", "api.localhost"] {
         assert_eq!(decide(&rules(&[]), &bad, host, 443), Err(Refusal::ThisMachine), "{host}");
     }
-    assert!(!address_refused("192.168.1.10".parse().unwrap()));   // the LAN is the internet to an agent
+}
+
+#[test]
+fn cloud_metadata_services_are_refused_even_when_allow_listed() {
+    let listed = rules(&["169.254.169.254", "fd00:ec2::254", "100.100.100.200"]);
+    for host in ["169.254.169.254", "fd00:ec2::254", "100.100.100.200", "::ffff:100.100.100.200"] {
+        assert_eq!(decide(&listed, &bad, host, 80), Err(Refusal::Metadata), "{host}");
+        assert_eq!(decide(&rules(&[]), &bad, host, 80), Err(Refusal::Metadata), "{host}");
+    }
+}
+
+#[test]
+fn the_persons_own_networks_are_refused_unless_allow_listed() {
+    for host in ["192.168.1.10", "10.0.0.7", "172.16.4.4", "172.31.255.1", "100.64.0.1", "100.101.102.103", "100.127.255.254",
+                 "fd7a:115c:a1e0::1", "fc00::1", "::ffff:10.1.2.3"] {
+        assert_eq!(decide(&rules(&[]), &bad, host, 443), Err(Refusal::Private), "{host}");
+        assert_eq!(decide(&rules(&[host]), &bad, host, 443), Ok(()), "{host}");
+    }
+    for host in ["100.63.255.255", "100.128.0.1", "172.32.0.1", "8.8.8.8", "2606:4700::1"] {   // just outside the ranges
+        assert_eq!(decide(&rules(&[]), &bad, host, 443), Ok(()), "{host}");
+    }
+    let named = AgentRules { allow: vec!["nas.home.arpa".into()], ..rules(&[]) };
+    assert_eq!(address_verdict(&named, "nas.home.arpa", "192.168.1.20".parse().unwrap()), Ok(()));
+    assert_eq!(address_verdict(&rules(&[]), "public.example", "192.168.1.20".parse().unwrap()), Err(Refusal::Private));
 }
 
 #[test]
@@ -68,6 +92,100 @@ fn running(rules: AgentRules) -> (Arc<Proxy>, u16) {
     let serving = Arc::clone(&proxy);
     thread::spawn(move || serve_on(serving, listener));
     (proxy, port)
+}
+
+/// A proxy whose names resolve from *names* (name → loopback port), with *limits*, that may relay
+/// to loopback only when *reach_loopback*.
+fn running_with(names: Vec<(&'static str, SocketAddr)>, limits: Limits, reach_loopback: bool) -> (Arc<Proxy>, u16) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let resolve = Arc::new(move |host: &str, _port: u16| -> io::Result<Vec<SocketAddr>> {
+        names.iter().filter(|(name, _)| *name == host).map(|(_, address)| Ok(*address)).collect::<io::Result<Vec<_>>>()
+            .and_then(|found| if found.is_empty() { Err(io::ErrorKind::NotFound.into()) } else { Ok(found) })
+    });
+    let proxy = Proxy::for_tests(AgentRules { port, ..rules(&[]) }, Arc::new(bad), resolve, limits, reach_loopback);
+    let serving = Arc::clone(&proxy);
+    thread::spawn(move || serve_on(serving, listener));
+    (proxy, port)
+}
+
+fn short() -> Limits {
+    Limits { max_open: 2, head: Duration::from_millis(400), lookup: Duration::from_millis(400), connect: Duration::from_secs(2),
+             write: Duration::from_secs(2), idle: Duration::from_millis(600) }
+}
+
+#[test]
+fn a_name_that_resolves_to_this_machine_is_refused() {
+    let service = TcpListener::bind("127.0.0.1:0").unwrap();
+    let (proxy, port) = running_with(vec![("loop.example", service.local_addr().unwrap())], short(), false);
+    let answer = ask(port, "CONNECT loop.example:443 HTTP/1.1\r\n\r\n");
+    assert!(answer.starts_with("HTTP/1.1 403") && answer.contains("never reaches this computer"), "{answer}");
+    assert_eq!(proxy.drain()[0].refusal, Refusal::ThisMachine);
+}
+
+#[test]
+fn the_whole_head_has_one_deadline_a_trickle_does_not_extend_it() {
+    let (_proxy, port) = running_with(vec![], short(), false);
+    let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    client.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let started = Instant::now();
+    let mut answer = Vec::new();
+    for byte in b"CONNECT example.org:443 HTTP/1.1\r\n" {   // a byte every 100 ms: each read is quick, the head never ends
+        if client.write_all(&[*byte]).is_err() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(100));
+        if started.elapsed() > Duration::from_secs(2) {
+            break;
+        }
+    }
+    let _ = client.read_to_end(&mut answer);
+    assert!(String::from_utf8_lossy(&answer).starts_with("HTTP/1.1 400"), "{}", String::from_utf8_lossy(&answer));
+    assert!(started.elapsed() < Duration::from_secs(2), "the deadline was not kept: {:?}", started.elapsed());
+}
+
+#[test]
+fn a_name_lookup_that_hangs_is_given_up() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let hang = Arc::new(|_: &str, _: u16| -> io::Result<Vec<SocketAddr>> {
+        thread::sleep(Duration::from_secs(30));
+        Ok(vec![])
+    });
+    let proxy = Proxy::for_tests(AgentRules { port, ..rules(&[]) }, Arc::new(bad), hang, short(), false);
+    thread::spawn(move || serve_on(proxy, listener));
+    let started = Instant::now();
+    assert!(ask(port, "CONNECT slow.example:443 HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 502"));
+    assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
+}
+
+#[test]
+fn connections_over_the_limit_are_refused_busy_before_any_thread_waits() {
+    let (_proxy, port) = running_with(vec![], short(), false);
+    let holders: Vec<TcpStream> = (0..2).map(|_| TcpStream::connect(("127.0.0.1", port)).unwrap()).collect();   // each holds a place
+    thread::sleep(Duration::from_millis(100));   // let the listener count both
+    let answer = ask(port, "CONNECT example.org:443 HTTP/1.1\r\n\r\n");
+    assert!(answer.starts_with("HTTP/1.1 503"), "{answer}");
+    drop(holders);
+    thread::sleep(Duration::from_millis(600));   // their head deadline passes: the places come back
+    assert!(!ask(port, "CONNECT evil.test:443 HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 503"));
+}
+
+#[test]
+fn plain_http_is_forwarded_end_to_end() {
+    let site = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = site.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        let (mut stream, _) = site.accept().unwrap();
+        let mut got = [0u8; 512];
+        let read = stream.read(&mut got).unwrap();
+        stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi").unwrap();
+        String::from_utf8_lossy(&got[..read]).to_string()
+    });
+    let (_proxy, port) = running_with(vec![("site.example", address)], short(), true);
+    let answer = ask(port, &format!("GET http://site.example:{}/page HTTP/1.1\r\nHost: site.example\r\n\r\n", address.port()));
+    assert!(answer.starts_with("HTTP/1.1 200 OK") && answer.ends_with("hi"), "{answer}");
+    assert!(server.join().unwrap().starts_with(&format!("GET http://site.example:{}/page HTTP/1.1", address.port())));
 }
 
 fn ask(port: u16, head: &str) -> String {
@@ -103,7 +221,8 @@ fn a_tunnel_to_this_machines_own_network_address_is_refused_once_connected() {
     let service = TcpListener::bind((own, 0)).unwrap();   // a service on this machine, reachable at its LAN address
     let target = service.local_addr().unwrap().port();
     thread::spawn(move || { for _ in service.incoming() {} });
-    let (_proxy, port) = running(rules(&[]));
+    // allow-listed, so the private-network refusal passes it and the after-connect check must refuse it
+    let (_proxy, port) = running(rules(&[own.to_string().as_str()]));
     let answer = ask(port, &format!("CONNECT {own}:{target} HTTP/1.1\r\n\r\n"));
     assert!(answer.starts_with("HTTP/1.1 403") && answer.contains("never reaches this computer"), "{answer}");
 }
@@ -129,7 +248,7 @@ fn an_allowed_tunnel_relays_both_ways() {
     let mut tool = TcpStream::connect(client_listener.local_addr().unwrap()).unwrap();
     let (proxy_side, _) = client_listener.accept().unwrap();
     let upstream = TcpStream::connect(upstream_address).unwrap();
-    let relaying = thread::spawn(move || super::serve::relay_for_tests(proxy_side, upstream, b"he"));
+    let relaying = thread::spawn(move || super::serve::relay_for_tests(proxy_side, upstream, b"he", short()));
     tool.write_all(b"llo").unwrap();
     let mut answer = [0u8; 10];
     tool.read_exact(&mut answer).unwrap();
@@ -137,4 +256,33 @@ fn an_allowed_tunnel_relays_both_ways() {
     echo.join().unwrap();
     drop(tool);
     relaying.join().unwrap();
+}
+
+#[test]
+fn a_tunnel_busy_in_one_direction_is_not_idle_and_a_quiet_one_closes() {
+    // the destination sends a byte every 200 ms for 1.4 s while the tool sends nothing: with a
+    // 600 ms idle bound counted per direction the tool's side would have closed the tunnel
+    let upstream_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let upstream_address = upstream_listener.local_addr().unwrap();
+    thread::spawn(move || {
+        let (mut stream, _) = upstream_listener.accept().unwrap();
+        for _ in 0..7 {
+            if stream.write_all(b".").is_err() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
+        thread::sleep(Duration::from_secs(10));   // then silence: the tunnel must close on its own
+    });
+    let client_listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut tool = TcpStream::connect(client_listener.local_addr().unwrap()).unwrap();
+    let (proxy_side, _) = client_listener.accept().unwrap();
+    let upstream = TcpStream::connect(upstream_address).unwrap();
+    thread::spawn(move || super::serve::relay_for_tests(proxy_side, upstream, b"", short()));
+    tool.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let started = Instant::now();
+    let mut got = Vec::new();
+    let _ = tool.read_to_end(&mut got);
+    assert_eq!(got, b".......");
+    assert!(started.elapsed() < Duration::from_secs(4), "a quiet tunnel stayed open: {:?}", started.elapsed());
 }
