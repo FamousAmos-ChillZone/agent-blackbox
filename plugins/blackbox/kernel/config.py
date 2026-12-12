@@ -20,6 +20,7 @@ from typing import Any, Iterator, Mapping, Optional
 
 from . import constants, yaml_files
 from .config_values import node_home, saved_entry, schema
+from .config_values.install_roots import source_roots  # re-exported: the one install-root rule
 from .config_values import (_as_bool, _as_int, _as_float, _env_or, _first_env,
                             _default_dkg_url, _is_default_dkg_home, _fallback_mode)
 from .config_values.semantic import SemanticConfig, semantic_config
