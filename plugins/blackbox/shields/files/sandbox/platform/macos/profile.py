@@ -221,6 +221,10 @@ def _never(places: Places) -> list[str]:
         lines += cfprefsd_lines()
     lines.append("(deny lsopen)")   # `open -a OtherApp file`: another app would read it outside the sandbox
     lines.append("(deny process-exec " + " ".join(f"(literal {_quote(p)})" for p in APP_DRIVERS) + ")")
+    # The driver programs are only the easy way: any compiled program sends the same Apple Events
+    # (Finder, which a terminal may automate, received one from a sandboxed probe — LOOP-001
+    # cycle 5). Refused at the send, an event fails with -600 as if the app were not running.
+    lines.append("(deny appleevent-send)")
     lines.append(f"(deny network-outbound (remote ip {LOCAL_SSH[0]}))")   # ssh back into this Mac
     # No signal to a process outside this sandbox (Blackbox's dashboard, its helper, the person's
     # other programs): an agent could otherwise stop Blackbox from inside. Its own children share
