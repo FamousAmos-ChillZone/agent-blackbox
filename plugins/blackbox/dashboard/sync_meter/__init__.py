@@ -265,7 +265,7 @@ def read_sync_meter(cfg: Any, *, node_reachable: bool, verified_rules: int,
         at_pass = anchor.downloaded_at_pass(f"{graph_id}@{backlog.logged_at}", downloaded.assets)
     if downloaded is not None and count.fresh:   # what this watcher saw, for the lookup (BB-012)
         ruleset.live.first_load.note(graph_id, pending=pending, held=downloaded.assets,
-                                     node=store.node_identity(cfg.dkg_home))
+                                     node=store.node_identity(cfg.dkg_home), read_at=count.read_at)
     meter = build_sync_meter(
         downloaded=downloaded,
         pending=pending,

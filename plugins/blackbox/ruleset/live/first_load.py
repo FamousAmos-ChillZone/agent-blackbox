@@ -17,7 +17,8 @@ in Blackbox's home, :data:`NOTE_NAME`:
   STORE: a later download is an update to a graph it holds whole, and holds nothing up. ``loaded``
   names the node it was proven on (``kernel.store.node_identity``) and what it held: a reading on
   another node (a reinstall that wiped it) or holding under :data:`WIPED_FRACTION` of that (a
-  store rebuilt or wiped on the same node) is a first load again (BB-020's reinstall gap);
+  store rebuilt or wiped on the same node, read twice in a row — once is a store restarting) is a
+  first load again (BB-020's reinstall gap);
 * an unknown backlog (None) on a graph still ``loading`` keeps it loading (LES-159: a first load
   never seen to finish is not done), for at most :data:`UNKNOWN_HOLD_SECONDS` from the first
   mark; on any other record it writes nothing — unknown never changes what is known.
@@ -59,6 +60,12 @@ REWRITE_SECONDS = 60.0
 UNKNOWN_HOLD_SECONDS = 86400.0
 #: A ``loaded`` store now holding under this share of what it held when proven loaded was wiped.
 WIPED_FRACTION = 0.5
+#: Readings in a row under :data:`WIPED_FRACTION` before ``loaded`` is a first load again (one is a
+#: store restarting, see :func:`_loaded_reading`); the run so far is kept under this key.
+LOW_READINGS_TO_DEMOTE = 2
+LOW_READINGS_KEY = "low_readings"
+#: When the last low reading counted was read from the node (the reading's own ``read_at``).
+LOW_READ_AT_KEY = "low_read_at"
 LOADING, LOADED = "loading", "loaded"
 #: What the lookup says when it found no row while the first download is unfinished.
 STILL_LOADING = "the verified threat graph is still downloading for the first time"
@@ -82,19 +89,18 @@ def mark_fresh(context_graph_id: str, *, node: str = "", now: Optional[float] = 
 
 
 def note(context_graph_id: str, *, pending: Optional[int], held: int, node: str = "",
-         now: Optional[float] = None) -> str:
+         read_at: Optional[float] = None, now: Optional[float] = None) -> str:
     """Record what a watcher saw on *node*: *pending* assets it still has to fetch (None: it could
-    not tell) while holding *held*. Returns the state now on record ("" when none)."""
+    not tell) while holding *held*, as counted on the node at *read_at* (epoch seconds; None when
+    the watcher can not say, and then every call is a new reading). Returns the state now on
+    record ("" when none)."""
     record = _read(context_graph_id)
     state = str(record.get("state") or "")
     now = time.time() if now is None else now
     if context_graph_id and state == LOADED:
-        if not _proven_here(record, node=node, held=held):
-            return _write(record, {"graph": context_graph_id, "state": LOADING, "since": now, "at": now,
-                                   **({"pending": int(pending)} if pending is not None else {})})
-        if node and not record.get("node"):     # a record from before notes named their node: adopted
-            return _write(record, {**record, "node": node, "held": max(int(held), int(_number(record.get("held")) or 0))})
-    if not context_graph_id or state == LOADED:
+        return _loaded_reading(record, context_graph_id, pending=pending, held=held, node=node,
+                               read_at=read_at, now=now)
+    if not context_graph_id:
         return state
     since = _number(record.get("since")) if state == LOADING else None
     since = now if since is None else since
@@ -113,13 +119,48 @@ def note(context_graph_id: str, *, pending: Optional[int], held: int, node: str 
     return _write(record, new)
 
 
-def _proven_here(record: dict, *, node: str, held: int) -> bool:
-    """True when a ``loaded`` *record* still stands for what a watcher sees: the same node (or one
-    of them unnamed) and a store still holding at least :data:`WIPED_FRACTION` of what it held."""
+def _loaded_reading(record: dict, context_graph_id: str, *, pending: Optional[int], held: int,
+                    node: str, read_at: Optional[float], now: float) -> str:
+    """A watcher's reading on a ``loaded`` *record*: keep it, count a low reading, or demote it.
+
+    Another node demotes at once (a reinstall). A store under :data:`WIPED_FRACTION` of what it
+    held demotes only on the :data:`LOW_READINGS_TO_DEMOTE`-th such reading in a row. WHY: a node
+    restarting its store reads low once while it reopens it, and one such reading used to hold
+    every package in Block mode for up to :data:`UNKNOWN_HOLD_SECONDS` (review finding 11); a
+    wiped store stays low, so it is still caught one reading later. A reading is one count read
+    from the node: the dashboard polls a cached count every few seconds, so the same *read_at*
+    seen again is not a second reading (BB-034)."""
     if node and record.get("node") and record["node"] != node:
-        return False
+        return _demote(record, context_graph_id, pending=pending, now=now)
+    kept = dict(record)
+    if _under_wiped_fraction(record, held):
+        if read_at is not None and _number(record.get(LOW_READ_AT_KEY)) == float(read_at):
+            return LOADED                   # this count was counted already: polled again, not read again
+        low = int(_number(record.get(LOW_READINGS_KEY)) or 0) + 1
+        if low >= LOW_READINGS_TO_DEMOTE:
+            return _demote(record, context_graph_id, pending=pending, now=now)
+        kept[LOW_READINGS_KEY] = low
+        if read_at is not None:
+            kept[LOW_READ_AT_KEY] = float(read_at)
+    else:
+        kept.pop(LOW_READINGS_KEY, None)    # a good reading ends the run
+        kept.pop(LOW_READ_AT_KEY, None)
+    if node and not record.get("node"):     # a record from before notes named their node: adopted
+        kept.update(node=node, held=max(int(held), int(_number(record.get("held")) or 0)))
+    return LOADED if kept == record else _write(record, kept)
+
+
+def _under_wiped_fraction(record: dict, held: int) -> bool:
+    """True when a ``loaded`` *record* proven holding some count now reads under
+    :data:`WIPED_FRACTION` of it."""
     proven = _number(record.get("held"))
-    return proven is None or held >= proven * WIPED_FRACTION
+    return proven is not None and held < proven * WIPED_FRACTION
+
+
+def _demote(record: dict, context_graph_id: str, *, pending: Optional[int], now: float) -> str:
+    """Put a first load on record again, from *now*."""
+    return _write(record, {"graph": context_graph_id, "state": LOADING, "since": now, "at": now,
+                           **({"pending": int(pending)} if pending is not None else {})})
 
 
 def _number(value: object) -> Optional[float]:
