@@ -124,7 +124,10 @@ def test_the_page_draws_the_list_and_posts_the_persons_choice(entry, tmp_path):
                                "clicks": [["permissions", "Block"], ["permission-rules", "Remove"]]})
     assert drawn["errors"] == []
     text = "\n".join(drawn["hosts"]["permissions"])
-    assert "Docker" in text and "after restart" in text and "not controllable yet" in text
+    assert "Docker" in text and "after restart" in text
+    # The keychain was the last permission macOS could not enforce (LOOP-001 cycle 10): none is now.
+    assert ("not controllable yet" in text) == any(not each.controllable for each in permissions.catalogue.PERMISSIONS
+                                                   if each.note == permissions.catalogue.UNPROVEN)
     applescript = text[text.index("AppleScript"):text.index("Stopping your programs")]
     assert "Allow" not in applescript and "Ask" in applescript   # only the modes it allows
     assert "Docker · Allow · claude-code in ~/work/shop" in "\n".join(drawn["hosts"]["permission-rules"])

@@ -13,7 +13,8 @@ hooks-only agents get folder rules and the persistence places only (F9).
 accepted, so the page never promises what the kernel does not do. It is per OS: the camera and
 microphone are controllable on both (Linux hides their devices and sound servers inside the sandbox;
 macOS refuses Seatbelt's camera and microphone operations and the camera and audio services, proven
-2026-12-12), and on Linux the keychain is blocked whatever the rule (the session bus that reaches the keyring
+2026-12-12); the keychain is controllable on macOS (the keychain daemon and the person's keychain files are
+refused while it is blocked, proven 2026-12-12), and on Linux it is blocked whatever the rule (the session bus that reaches the keyring
 is hidden in phase 1, founder decision F4). The sentences name the machine as a person does on it
 (``kernel.os_layout.machine_words``: "this Mac", "this computer").
 
@@ -95,7 +96,7 @@ PERMISSIONS: tuple[Permission, ...] = (
                when_blocked="pbpaste and reading what you copied fail (copy and paste inside a sandboxed editor stops too)"),
     Permission("keychain", "Keychain", "security, git's keychain helper and agent sign-ins that use your keychain",
                "the agent can use keychain items that trust the tool it runs", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
-               controllable=False, note=KEYCHAIN_BLOCKED if LINUX else UNPROVEN,
+               controllable=not LINUX, note=KEYCHAIN_BLOCKED if LINUX else "",
                when_blocked="keychain reads fail; git and gh fall back to their own token files"),
     Permission("camera-mic", "Camera and microphone", "recording from the camera or the microphone",
                "the agent could record you", Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
