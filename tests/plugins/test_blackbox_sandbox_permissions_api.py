@@ -70,8 +70,8 @@ def test_the_read_lists_the_catalogue_the_never_list_and_the_agents(entry):
     docker = next(row for row in view["permissions"] if row["id"] == "docker")
     assert docker["mode"] == "ask" and docker["modes"] == ["block", "ask", "allow"] and docker["applies"] == "after restart"
     assert next(row for row in view["permissions"] if row["id"] == "homebrew")["applies"] == "now"
-    # Linux hides the camera's and the microphone's devices inside the sandbox; macOS has no proven check yet
-    assert next(row for row in view["permissions"] if row["id"] == "camera-mic")["controllable"] is sys.platform.startswith("linux")
+    # Linux hides the camera's and the microphone's devices inside the sandbox; macOS refuses them in Seatbelt
+    assert next(row for row in view["permissions"] if row["id"] == "camera-mic")["controllable"] is True
     assert any(row["id"] == "ssh-self" for row in view["never"])
     assert [agent["id"] for agent in view["agents"]] == ["claude-code"]
 

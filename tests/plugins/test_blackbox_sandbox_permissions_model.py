@@ -92,8 +92,6 @@ def test_a_valid_section_is_kept_as_given(home):
 
 @pytest.mark.parametrize("row, words", [
     ({"permission": "applescript", "mode": "allow"}, "can be set to block, ask"),
-    pytest.param({"permission": "camera-mic", "mode": "block"}, "not controllable yet",
-                 marks=pytest.mark.skipif(sys.platform.startswith("linux"), reason="Linux hides the devices: controllable there")),
     pytest.param({"permission": "keychain", "mode": "block"}, "not controllable yet",
                  marks=pytest.mark.skipif(sys.platform.startswith("linux"), reason="Linux: blocked, said with its reason (F4)")),
     ({"permission": "docker", "mode": "allow", "ports": [22]}, "only local-ports takes ports"),

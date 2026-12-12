@@ -10,9 +10,10 @@ hooks-only agents get folder rules and the persistence places only (F9).
 
 ``controllable`` is False where Blackbox can not yet prove the OS enforces it (probed on macOS
 27.2, 2026-11-23): such a permission is listed as "not controllable yet" and no rule for it is
-accepted, so the page never promises what the kernel does not do. It is per OS: on Linux the
-camera and microphone ARE controllable (their devices and sound servers are hidden inside the
-sandbox), and the keychain is blocked whatever the rule (the session bus that reaches the keyring
+accepted, so the page never promises what the kernel does not do. It is per OS: the camera and
+microphone are controllable on both (Linux hides their devices and sound servers inside the sandbox;
+macOS refuses Seatbelt's camera and microphone operations and the camera and audio services, proven
+2026-12-12), and on Linux the keychain is blocked whatever the rule (the session bus that reaches the keyring
 is hidden in phase 1, founder decision F4). The sentences name the machine as a person does on it
 (``kernel.os_layout.machine_words``: "this Mac", "this computer").
 
@@ -96,9 +97,8 @@ PERMISSIONS: tuple[Permission, ...] = (
                controllable=False, note=KEYCHAIN_BLOCKED if LINUX else UNPROVEN,
                when_blocked="keychain reads fail; git and gh fall back to their own token files"),
     Permission("camera-mic", "Camera and microphone", "recording from the camera or the microphone",
-               "the agent could record you", Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW, controllable=LINUX,
-               note="" if LINUX else UNPROVEN,
-               when_blocked="the camera and microphone can not be opened"),
+               "the agent could record you", Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
+               when_blocked="the camera and microphone can not be opened (no sound plays inside the sandbox either)"),
     Permission("user-apps", "Opening apps you installed", "open an app you put in Applications yourself (Brave, Slack, an app "
                "you dragged in), not only the system's and the ones an administrator installed",
                "an app you own can be replaced by any program running as you; an agent that swapped one in could have it "

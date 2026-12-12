@@ -83,10 +83,12 @@ def test_only_the_reachable_ports_follow_the_never_list(home, entry):
 
 @MAC
 def test_the_catalogue_defaults_add_only_the_lines_of_what_is_not_allowed(home, entry):
-    """Docker asks by default (F4, step 10) and the tool folders are blocked by default (F2, step 12)."""
+    """Docker asks by default (F4, step 10), the tool folders are blocked by default (F2, step 12) and
+    the camera and microphone are blocked by default (F8, once proven: 2026-12-12)."""
     lines = macos_profile.permission_lines(permissions.allowances(Settings(), "claude-code"), str(home))
     assert lines[0] == macos_profile._docker_lines(str(home))[0]
-    assert len(lines) == 2 and f'(subpath "{home}/.local/bin")' in lines[1]
+    assert lines[1:3] == macos_profile.camera_mic_lines()
+    assert len(lines) == 4 and f'(subpath "{home}/.local/bin")' in lines[3]
 
 
 @MAC
