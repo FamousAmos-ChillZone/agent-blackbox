@@ -12,6 +12,7 @@ Usage::
 from __future__ import annotations
 
 import fnmatch
+import sys
 from pathlib import Path
 
 from . import constants
@@ -40,6 +41,39 @@ SANDBOX_CLOSED_SECRETS: tuple[str, ...] = ("~/.ssh/identity", "~/.aws/credential
                                           "~/.ssh/*_ed25519", "~/.ssh/*_ecdsa", "~/.ssh/*_dsa", "~/.ssh/*_ed25519_sk", "~/.ssh/*_ecdsa_sk")
 #: The files in ``~/.ssh`` ssh needs to READ that hold no private key (everything else there is closed).
 SSH_OPEN_NAMES: tuple[str, ...] = ("config", "known_hosts*", "*.pub", "authorized_keys*", "environment", "rc")
+
+
+#: macOS's private app stores EVERY agent sandbox closes to reads and writes, whatever File Shield's
+#: list says: the privacy database (TCC) and the stores Full Disk Access opens — Mail, Messages,
+#: Safari and its cookies, Contacts, Calendars, Notes, Reminders, call history and FaceTime, Home,
+#: the Internet Accounts database, usage history (Knowledge, Biome, Suggestions), Maps and the
+#: Photos library. WHY: an agent started from a terminal that holds Full Disk Access inherits it,
+#: and a coding agent has no work in any of these (security finding 2026-12-12-macos-the-agent-
+#: sandbox-does-not-close-t). Seatbelt refuses them whatever the terminal's grants, a store not
+#: made yet included. The keychain files are NOT here: the Security framework reads them in the
+#: agent's own process, so closing them would break every keychain sign-in (the keychain is its
+#: own permission). The ONE list (LES-137): the sandbox renders it; the hook layer may read it.
+MACOS_PRIVATE_STORES: tuple[str, ...] = (
+    "~/Library/Application Support/com.apple.TCC",
+    "~/Library/Mail", "~/Library/Containers/com.apple.mail",
+    "~/Library/Messages", "~/Library/Containers/com.apple.MobileSMS",
+    "~/Library/Safari", "~/Library/Containers/com.apple.Safari", "~/Library/Cookies",
+    "~/Library/Application Support/AddressBook",
+    "~/Library/Calendars", "~/Library/Group Containers/group.com.apple.calendar",
+    "~/Library/Group Containers/group.com.apple.notes", "~/Library/Containers/com.apple.Notes",
+    "~/Library/Group Containers/group.com.apple.reminders",
+    "~/Library/Application Support/CallHistoryDB", "~/Library/Application Support/FaceTime",
+    "~/Library/HomeKit", "~/Library/Accounts",
+    "~/Library/Application Support/Knowledge", "~/Library/Biome", "~/Library/Suggestions",
+    "~/Library/Containers/com.apple.Maps",
+    "~/Pictures/Photos Library.photoslibrary",
+)
+
+
+def sandbox_closed_stores(system: str = "") -> tuple[str, ...]:
+    """:data:`MACOS_PRIVATE_STORES` on macOS (*system* defaults to this machine's ``sys.platform``),
+    ``()`` elsewhere; ``~/``-anchored, as written there."""
+    return MACOS_PRIVATE_STORES if (system or sys.platform) == "darwin" else ()
 
 
 def sandbox_closed_secrets(home: str = "") -> tuple[str, ...]:
@@ -71,4 +105,5 @@ def default_protected_paths() -> tuple[str, ...]:
             _from_home(constants.hermes_home() / "plugins" / "blackbox") + "/*")
 
 
-__all__ = ["DEFAULT_PROTECTED_PATHS", "SANDBOX_CLOSED_SECRETS", "SSH_OPEN_NAMES", "default_protected_paths", "sandbox_closed_secrets"]
+__all__ = ["DEFAULT_PROTECTED_PATHS", "MACOS_PRIVATE_STORES", "SANDBOX_CLOSED_SECRETS", "SSH_OPEN_NAMES", "default_protected_paths",
+           "sandbox_closed_secrets", "sandbox_closed_stores"]
