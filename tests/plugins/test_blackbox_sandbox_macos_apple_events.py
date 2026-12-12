@@ -8,11 +8,13 @@ PROGRAMS (osascript, automator, shortcuts); any compiled program can send the sa
 itself. Probed on macOS 27.2 (2026-12-12): from inside the sandbox an event reached Finder, which
 the terminal is allowed to automate.
 
-The real test sends a no-op event (an event class no app handles) to Finder: delivered, Finder answers
-"not handled"; refused, the send fails with -600. It asks the privacy database first WITHOUT
-prompting (AEDeterminePermissionToAutomateTarget, askUserIfNeeded false) and runs only where the
-terminal may already automate Finder — the test never puts a consent dialog on screen (LES-165: it
-proves the send WORKS outside the sandbox before calling a refusal inside it a block).
+The real test sends a no-op event to Finder (class 'BkBx', id 'noop': no app handles it; Finder
+answers "not handled" and changes nothing) — refused, the send fails with -600. It asks the
+privacy database first WITHOUT prompting (AEDeterminePermissionToAutomateTarget, askUserIfNeeded
+false) and runs only where the terminal may already automate Finder, so no consent dialog appears.
+Only the refusal path runs by default: a sandboxed send that, with the rule in place, never reaches
+Finder. The proof that the same event IS delivered outside the sandbox (LES-165) reaches the
+person's real Finder, so it runs only where ``BLACKBOX_LIVE_PROBES=1`` (set in test VMs only).
 
 Red on the base fcc7e81d31: the event reached Finder from inside the sandbox.
 """
@@ -30,8 +32,8 @@ from plugins.blackbox.shields.files.sandbox.permissions import Allowances
 from plugins.blackbox.shields.files.sandbox.places import build
 from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
 
-pytestmark = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK)
-                                or not shutil.which("swiftc"), reason="a real Seatbelt run and a compiled probe need macOS + swiftc")
+REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK)
+                          or not shutil.which("swiftc"), reason="a real Seatbelt run and a compiled probe need macOS + swiftc")
 
 #: argv: a bundle id and "consent" (ask the privacy database, never prompting) or "send" (a no-op
 #: event: class 'BkBx', id 'noop', handled by no app).
@@ -48,6 +50,8 @@ catch { print((error as NSError).code) }
 """
 FINDER = "com.apple.finder"
 NOT_RUNNING = "-600"
+#: Set only in test VMs: a probe may act on the machine's own apps there.
+LIVE = os.environ.get("BLACKBOX_LIVE_PROBES") == "1"
 
 
 @pytest.fixture(scope="module")
@@ -63,12 +67,22 @@ def _run(argv: list[str]) -> str:
     return subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False).stdout.strip()
 
 
+@REAL
 def test_an_agent_cannot_drive_another_app_with_apple_events(tmp_path, probe):
     if _run([probe, FINDER, "consent"]) != "0":
         pytest.skip("this terminal may not automate Finder (no consent recorded): nothing to send without a dialog")
-    assert _run([probe, FINDER, "send"]) == "delivered"   # outside the sandbox the event arrives
+    if LIVE:   # reaches the real Finder: only in a test VM
+        assert _run([probe, FINDER, "send"]) == "delivered"   # outside the sandbox the event arrives
     profile = tmp_path / "agent.sb"
     profile.write_text(macos_profile.render(build([], [], [], str(tmp_path / "canary")), "sha256:" + "0" * 64, Allowances()),
                        encoding="utf-8")
     for _ in range(5):   # LES-138: a sandbox rule is proven by repeated runs
         assert _run([macos_profile.SANDBOX_EXEC, "-f", str(profile), probe, FINDER, "send"]) == NOT_RUNNING
+
+
+@pytest.mark.parametrize("allowances", [Allowances(), Allowances(refused=frozenset({"docker", "camera-mic", "local-ports"}))])
+def test_every_rendered_profile_refuses_apple_events_after_the_never_mark(tmp_path, allowances):
+    """Runs on every OS (CI included), where the real send above can not: the rule is in the
+    never-list, below every permission line, whatever the permissions."""
+    text = macos_profile.render(build([], [], [], str(tmp_path / "canary")), "sha256:" + "0" * 64, allowances)
+    assert text.index("(deny appleevent-send)") > text.index(macos_profile.NEVER_MARK)

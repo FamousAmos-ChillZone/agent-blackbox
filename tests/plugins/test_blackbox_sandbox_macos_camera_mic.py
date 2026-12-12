@@ -12,6 +12,12 @@ Contracts:
   input succeeds without the block; a Mac with no camera or no audio device skips that half);
 * a program that plays sound fails at once inside, never hangs.
 
+The probe only LISTS devices (AVFoundation discovery, CoreAudio's device list): no capture session,
+so no camera light, no recording and no privacy prompt. The halves that reach the person's real
+devices — the allowed listing (the LES-165 proof) and playing a sound — run only where
+``BLACKBOX_LIVE_PROBES=1`` (set in test VMs only); the sandboxed listing that must come back empty
+runs everywhere on macOS.
+
 Red on the base fcc7e81d31: ``camera-mic`` was not controllable on macOS, nothing was rendered, and
 the sandboxed probe listed the camera and the microphone.
 """
@@ -31,6 +37,9 @@ from plugins.blackbox.shields.files.sandbox import permissions
 from plugins.blackbox.shields.files.sandbox.permissions import Mode, catalogue
 from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
 
+#: Set only in test VMs: a probe may reach the machine's own camera, microphone and speakers there.
+LIVE = pytest.mark.skipif(os.environ.get("BLACKBOX_LIVE_PROBES") != "1",
+                          reason="reaches the person's real devices: runs only with BLACKBOX_LIVE_PROBES=1 (test VMs)")
 MACOS = pytest.mark.skipif(sys.platform != "darwin", reason="the Seatbelt profile is rendered on macOS")
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK)
                           or not shutil.which("swiftc"), reason="a real Seatbelt run and a compiled probe need macOS + swiftc")
@@ -101,6 +110,7 @@ def test_camera_mic_is_controllable_on_macos_and_blocked_by_default():
 
 
 @REAL
+@LIVE
 def test_blocked_the_sandbox_hides_every_camera_and_audio_device_that_allowed_shows(home, entry, probe):
     seen = _devices(_profile_for(entry, "allow"), probe)
     if seen == (0, 0, 0):
@@ -109,10 +119,18 @@ def test_blocked_the_sandbox_hides_every_camera_and_audio_device_that_allowed_sh
 
 
 @REAL
-def test_by_default_the_agent_profile_hides_them_and_sound_fails_at_once(home, entry, probe):
+def test_by_default_the_agent_profile_hides_them(home, entry, probe):
     entry["agent_sandbox"] = {"permissions": []}
     sandbox.sync(files_mode.build(enabled=True, sandboxed=("claude-code",)))
     profile = str(sandbox.layout.agent_profile("claude-code"))
     assert _devices(profile, probe) == (0, 0, 0)
-    played = _run(profile, "/usr/bin/afplay", "/System/Library/Sounds/Tink.aiff")   # within _run's 30 s: never a hang
-    assert played.returncode != 0
+
+
+@REAL
+@LIVE
+def test_by_default_sound_fails_at_once(home, entry):
+    """Plays a sound if the refusal ever breaks: only in a test VM."""
+    entry["agent_sandbox"] = {"permissions": []}
+    sandbox.sync(files_mode.build(enabled=True, sandboxed=("claude-code",)))
+    played = _run(str(sandbox.layout.agent_profile("claude-code")), "/usr/bin/afplay", "/System/Library/Sounds/Tink.aiff")
+    assert played.returncode != 0   # within _run's 30 s: never a hang
