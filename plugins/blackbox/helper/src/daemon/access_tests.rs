@@ -570,3 +570,30 @@ mod pinned {
         assert!(state.freeze.is_some(), "the person can no longer lift it");
     }
 }
+
+/// Review finding (High, against FIX-0703): a refused tightening keeps what sshd holds, and that kept
+/// control carried no expiry. A key the new plan no longer names, approved until a time that has since
+/// passed, kept logging in for as long as the tightening stayed refused: an expired key must stop
+/// working, held or not.
+#[test]
+fn a_kept_control_still_drops_a_key_once_its_approval_expires() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n{OTHER}\n");
+    let mut first = keys_at_strict(&[LAPTOP_FP, OTHER_FP], &[]);
+    first.approved[1].expires_at = 2000;   // OTHER is approved until 2000, LAPTOP for good
+    access.take_plan(first, FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1000);
+    let lockout = AccessPlan { refused: Some(PLUGIN_LOCKOUT.into()), ..keys_at_strict(&[], &[]) };
+    access.take_plan(lockout, FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1001);
+    let other_key = OTHER.split_whitespace().nth(1).unwrap();
+    let laptop_key = LAPTOP.split_whitespace().nth(1).unwrap();
+    let kept = fake.applied.lock().unwrap().last().cloned().flatten().expect("sshd keeps Blackbox's files");
+    assert!(kept.authorized["ops"].contains(other_key), "before its expiry the kept key still works");
+    access.due = true;
+    cycle(&fake, &mut access, &mut state, 2001);
+    let given = fake.applied.lock().unwrap().last().cloned().flatten().expect("rewritten");
+    assert!(!given.authorized["ops"].contains(other_key), "the expired key is out of sshd's files: {given:?}");
+    assert!(given.authorized["ops"].contains(laptop_key), "the key approved for good is still kept (the tightening stays refused)");
+    assert!(!access.in_effect, "the refused tightening is still not in effect");
+}
