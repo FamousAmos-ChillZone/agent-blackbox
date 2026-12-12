@@ -85,7 +85,7 @@ policy's digest — the start of its cgroup scope's name (`blackbox-agent-<diges
 The helper's agent guard (`platform/linux/agent_guard.rs`) keeps one nftables table,
 `inet blackbox_agents`, with a chain per running scope: ssh to this computer refused always, Docker's
 TCP ports while `docker_tcp`, every local TCP port but `allow` and DNS while `local_ports`; then it
-writes `/run/blackbox-netd/agents/<scope>.ready`, which the launcher waits for (at most 500 ms).
+writes `/run/blackbox-netd/agents/<scope>.ready`, which the launcher waits for (at most 2 s: `sandbox/scope.rs` `READY_WAIT`, raised from 500 ms for BB-LINUX-011).
 
 Report — `POST /api/shields/file-shield/api/file-report`, signed like every report, within about a
 second of a change (changes are gathered for 300 ms): `{"at": <unix s>, "events": [{"path": "/abs",
