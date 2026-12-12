@@ -224,6 +224,8 @@ def _all_places() -> tuple[str, ...]:
         os.path.join(home, ".config", "systemd", "user", "blackbox-*"),
         os.path.join(home, ".local", "bin", "blackbox"),
         str(system_helper.user_key_folder()),   # the helper's key: moved or deleted, the helper stops obeying
+        # DNS Shield's drop-ins (kernel.system_helper.shield_places): removed, DNS leaves the shield.
+        *system_helper.shield_places.DNS_DROP_INS,
     ]
     # Each coding agent's hook config: removing Blackbox's hook there switches that agent's protection
     # off. A shared settings file stays editable except for Blackbox's part (guard_settings).

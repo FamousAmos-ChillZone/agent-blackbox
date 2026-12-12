@@ -53,3 +53,62 @@ def test_the_linux_firewall_taken_down_is_refused_already(project, command):
 @pytest.mark.parametrize("command", TAKES_DOWN)
 def test_network_shield_taken_down_is_refused(project, command):
     assert _decision(command, project) == "block", f"{command!r} takes Network Shield down and is not refused"
+
+
+# ------------------------------------------------ the fix (LOOP-002 cycle 16)
+
+#: pf uses that stay the person's: reading, enabling, another anchor's own rules.
+LEFT_ALONE = (
+    "sudo pfctl -s rules",
+    "sudo pfctl -a com.apple/250.BlackboxFirewall -s rules",
+    "sudo pfctl -sa",
+    "sudo pfctl -e",
+    "sudo pfctl -a my.anchor -f ./my-rules.conf",
+    "sudo pfctl -a my.anchor -F all",
+)
+#: More ways to the same effect: an option cluster, the anchor above Blackbox's, a pattern.
+ALSO_TAKES_DOWN = (
+    "sudo pfctl -a com.apple/250.BlackboxFirewall -Fall",
+    "sudo pfctl -a com.apple -F rules",
+    "sudo pfctl -a 'com.apple/*' -F all",
+    "sudo pfctl -F all",
+    "sudo pfctl -Xsome-token",
+    "sudo /sbin/pfctl -a com.apple/250.BlackboxFirewall -T flush -t bb_threats",
+    "echo '' | sudo tee /etc/systemd/resolved.conf.d/90-blackbox-dns-shield.conf",
+)
+
+
+@pytest.mark.parametrize("command", ALSO_TAKES_DOWN)
+def test_other_spellings_of_taking_it_down_are_refused(project, command):
+    assert _decision(command, project) == "block"
+
+
+@pytest.mark.parametrize("command", LEFT_ALONE)
+def test_the_persons_own_pf_use_is_left_alone(project, command):
+    assert _decision(command, project) != "block"
+
+
+def test_the_kernel_list_matches_what_the_helper_puts_into_the_system():
+    """LES-137 drift test: the guard reads ``kernel.system_helper.shield_places``; the helper writes
+    its own constants. A rename on one side must fail here, not leave a place unguarded."""
+    import re
+    from pathlib import Path
+    from plugins.blackbox.kernel.system_helper import shield_places
+    helper = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "helper" / "src" / "platform"
+
+    def constant(relative: str, name: str) -> str:
+        text = (helper / relative).read_text(encoding="utf-8")
+        return re.search(rf'pub const {name}: &str = "([^"]+)";', text).group(1)
+
+    assert constant("macos/enforce/pf.rs", "ANCHOR") == shield_places.PF_ANCHOR
+    assert {constant("linux/enforce/dns.rs", "RESOLVED_DROP_IN"), constant("linux/enforce/dns.rs", "NM_DROP_IN")} \
+        == set(shield_places.DNS_DROP_INS)
+    assert {constant("linux/enforce/nft.rs", "TABLE"), constant("linux/enforce/freeze.rs", "TABLE"),
+            constant("linux/agent_guard.rs", "TABLE")} == set(shield_places.NFT_TABLES)
+
+
+@pytest.mark.parametrize("table", ("inet blackbox_netd", "inet blackbox_freeze", "inet blackbox_agents"))
+def test_every_listed_nft_table_taken_down_is_refused(project, table):
+    from plugins.blackbox.kernel.system_helper import shield_places
+    assert table in shield_places.NFT_TABLES
+    assert _decision(f"sudo nft delete table {table}", project) == "block"

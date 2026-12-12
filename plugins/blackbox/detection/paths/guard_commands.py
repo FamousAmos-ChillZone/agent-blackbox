@@ -31,9 +31,9 @@ from __future__ import annotations
 import fnmatch
 import os
 import re
-from typing import Iterable
+from typing import Iterable, Optional
 
-from ...kernel import own_processes
+from ...kernel import own_processes, system_helper
 from .shell_words import _segment_end, _words
 
 _DYNAMIC = re.compile(r"\$\(|`")
@@ -130,7 +130,7 @@ def _stops_units_by_pattern(command: str) -> bool:
 
 def stops_service(command: str, ports: Iterable[int]) -> bool:
     """True when *command* stops Blackbox's services, kills them, or takes or filters their port."""
-    if _SERVICE_JOB.search(command) or _stops_units_by_pattern(command):
+    if _SERVICE_JOB.search(command) or _stops_units_by_pattern(command) or takes_pf_down(command):
         return True
     names_port = _names_port(command, ports)
     if _KILLS.search(command) and (_KILL_TARGET.search(command) or names_port or signals_own(command, own_processes.running())):
@@ -138,6 +138,60 @@ def stops_service(command: str, ports: Iterable[int]) -> bool:
     if _WALKS_PROCESSES.search(command) and _CODE_KILLS.search(command):   # code that picks its victims from the process list
         return True
     return names_port and bool(_LISTENS_OR_FILTERS.search(command))
+
+
+#: ``pfctl`` options that take a value (getopt: attached, ``-Fall``, or the next word).
+_PF_VALUE_OPTIONS = frozenset("aDFfiKkLoprsTtxX")
+#: What takes pf rules away: flush (``-F``), load (``-f``), a table command (``-T``).
+_PF_CHANGES = frozenset("FfT")
+_UNKNOWN = re.compile(r"[$`*?\[]")
+
+
+def takes_pf_down(command: str) -> bool:
+    """True when *command* runs ``pfctl`` to take Network Shield's macOS firewall down: disabling pf
+    (``-d``) or releasing an enable reference (``-X``); flushing, loading or changing tables in
+    Blackbox's anchor (``kernel.system_helper.shield_places.PF_ANCHOR``, or an anchor above it or
+    one that cannot be told); or flushing or loading the MAIN ruleset, which is what evaluates the
+    anchor (``pfctl -f /etc/pf.conf``). Another anchor's own rules stay the person's (LOOP-002/16)."""
+    words = _words(command)
+    for start, word in enumerate(words):
+        if os.path.basename(word) != "pfctl":
+            continue
+        letters, anchor = _pf_options(words[start + 1:_segment_end(words, start + 1)])
+        if letters & {"d", "X"}:
+            return True
+        if letters & _PF_CHANGES and (anchor is None or _covers_own_anchor(anchor)):
+            return True
+    return False
+
+
+def _pf_options(words: list[str]) -> tuple[set[str], Optional[str]]:
+    """(the option letters given, the ``-a`` anchor or None) of ``pfctl``'s *words*."""
+    letters: set[str] = set()
+    anchor: Optional[str] = None
+    index = 0
+    while index < len(words):
+        word = words[index]
+        index += 1
+        if not word.startswith("-") or word == "-":
+            continue
+        for position, letter in enumerate(word[1:], start=1):
+            letters.add(letter)
+            if letter in _PF_VALUE_OPTIONS:
+                value = word[position + 1:]
+                if not value and index < len(words):
+                    value, index = words[index], index + 1
+                if letter == "a":
+                    anchor = value
+                break
+    return letters, anchor
+
+
+def _covers_own_anchor(anchor: str) -> bool:
+    """True when ``-a`` *anchor* is Blackbox's, holds it, or cannot be told (a variable, a pattern)."""
+    own = system_helper.shield_places.PF_ANCHOR.lower()
+    name = anchor.strip().lower().rstrip("/")
+    return bool(_UNKNOWN.search(name)) or not name or own == name or own.startswith(name + "/")
 
 
 #: The programs that signal processes, and their options that take a value (``kill -s KILL``,
