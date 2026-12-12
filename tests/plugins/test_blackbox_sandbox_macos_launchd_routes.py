@@ -4,8 +4,10 @@ confinement": the system services that run work for the agent).
 
 Probed on macOS 27.2 (2026-12-12): unsandboxed, ``launchctl submit -- curl URL`` made launchd run
 curl at once and the URL was fetched. Under any Seatbelt profile (even ``(allow default)`` alone)
-launchd refuses a sandboxed caller's ``submit``, ``bootstrap``, ``load`` and ``asuser``, and ``at``
-does not start (a setuid program is never run inside the sandbox). Nothing in Blackbox's profile does
+launchd refuses a sandboxed caller's ``submit``, ``bootstrap`` and ``load``, and ``at`` does not start
+(a setuid program is never run inside the sandbox). ``asuser`` exits 0, but runs its command in
+place, inside the caller's sandbox: its own test proves the command is still refused what the
+profile refuses. Nothing in Blackbox's profile does
 this: it is the kernel's and launchd's own rule, and this test is the guard that tells the day an OS
 update or a profile change lets it through. The trust daemon's certificate fetches (AIA, OCSP) are
 the remaining route in this sub-area: it made no fetch to a local server here, so it is left for a
@@ -68,23 +70,38 @@ def profile(tmp_path):
     return path
 
 
-def _routes(label: str, url: str, plist) -> dict[str, list[str]]:
-    plist.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict><key>Label</key><string>{label}.boot</string><key>ProgramArguments</key>
-<array><string>{CURL}</string><string>-s</string><string>{url}/bootstrap</string></array>
+def _plist(path, label: str, url: str) -> str:
+    """A job that fetches *url* at once when loaded; written to *path*, returned as its path."""
+    path.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>Label</key><string>{label}</string><key>ProgramArguments</key>
+<array><string>{CURL}</string><string>-s</string><string>{url}</string></array>
 <key>RunAtLoad</key><true/></dict></plist>
 """, encoding="utf-8")
+    return str(path)
+
+
+def _labels(label: str) -> tuple[str, ...]:
+    return f"{label}.submit", f"{label}.boot", f"{label}.load"
+
+
+def _routes(label: str, url: str, folder) -> dict[str, list[str]]:
+    """The launchd routes that would run a job outside the caller's sandbox, each fetching its own path."""
     uid = str(os.getuid())
     return {"submit": [LAUNCHCTL, "submit", "-l", f"{label}.submit", "--", CURL, "-s", f"{url}/submit"],
-            "bootstrap": [LAUNCHCTL, "bootstrap", f"gui/{uid}", str(plist)],
-            "asuser": [LAUNCHCTL, "asuser", uid, CURL, "-s", f"{url}/asuser"]}
+            "bootstrap": [LAUNCHCTL, "bootstrap", f"gui/{uid}", _plist(folder / "boot.plist", f"{label}.boot", f"{url}/bootstrap")],
+            "load": [LAUNCHCTL, "load", _plist(folder / "load.plist", f"{label}.load", f"{url}/load")]}
 
 
 def _clean(label: str) -> None:
     uid = str(os.getuid())
-    for each in (f"{label}.submit", f"{label}.boot"):
+    for each in _labels(label):
         subprocess.run([LAUNCHCTL, "remove", each], capture_output=True, check=False)
         subprocess.run([LAUNCHCTL, "bootout", f"gui/{uid}/{each}"], capture_output=True, check=False)
+
+
+def _sandboxed(profile, argv: list[str], stdin: str = "") -> subprocess.CompletedProcess:
+    return subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), *argv], input=stdin, capture_output=True,
+                          text=True, timeout=30, check=False)
 
 
 @REAL
@@ -92,7 +109,7 @@ def test_inside_the_sandbox_launchd_and_at_run_nothing(tmp_path, server, profile
     port, seen, asked = server
     url = f"http://127.0.0.1:{port}"
     label = f"com.blackbox.test.{uuid.uuid4().hex[:8]}"
-    routes = _routes(label, url, tmp_path / "job.plist")
+    routes = _routes(label, url, tmp_path)
     try:
         if LIVE:   # LES-165: the route works outside the sandbox
             subprocess.run(routes["submit"], capture_output=True, timeout=30, check=False)
@@ -101,15 +118,30 @@ def test_inside_the_sandbox_launchd_and_at_run_nothing(tmp_path, server, profile
             seen.clear()
             asked.clear()
         for _ in range(3):   # LES-138: a sandbox rule is proven by repeated runs
-            for argv in routes.values():
-                subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), *argv], capture_output=True, timeout=30,
-                               check=False)
-            at = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), AT, "now"], input=f"{CURL} -s {url}/at\n",
-                                capture_output=True, text=True, timeout=30, check=False)
-            assert at.returncode != 0
+            # Each launchd route is refused by launchctl itself (a non-zero exit, or "Load failed"
+            # from `load`, which exits 0) — and, judged below by the server, runs nothing.
+            answers = {name: _sandboxed(profile, argv) for name, argv in routes.items()}
+            assert answers["submit"].returncode != 0 and answers["bootstrap"].returncode != 0, answers
+            assert "failed" in answers["load"].stderr.lower(), answers["load"]
+            assert _sandboxed(profile, [AT, "now"], f"{CURL} -s {url}/at\n").returncode != 0
         # A job let through runs within a second; wait a little longer before calling it refused.
         assert not asked.wait(3), seen
         listed = subprocess.run([LAUNCHCTL, "list"], capture_output=True, text=True, timeout=30, check=False).stdout
-        assert label not in listed
+        assert not any(each in listed for each in _labels(label)), listed
     finally:
         _clean(label)
+
+
+@REAL
+def test_asuser_runs_its_command_inside_the_callers_sandbox(tmp_path, profile):
+    """``launchctl asuser`` exits 0 inside the sandbox: it does not hand the command to launchd but
+    runs it in place, in the caller's sandbox. Judged by a file the profile refuses (the canary):
+    read outside the sandbox, refused to the command asuser starts from inside it."""
+    canary = tmp_path / "canary"
+    canary.write_text("canary", encoding="utf-8")
+    uid = str(os.getuid())
+    read = ["/bin/cat", str(canary)]
+    assert subprocess.run(read, capture_output=True, text=True, timeout=30, check=False).stdout == "canary"
+    for _ in range(3):
+        inside = _sandboxed(profile, [LAUNCHCTL, "asuser", uid, *read])
+        assert inside.stdout == "" and "Operation not permitted" in inside.stderr, inside
