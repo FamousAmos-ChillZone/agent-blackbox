@@ -153,12 +153,21 @@ def test_the_front_starts_again_when_its_listener_stops(stand_in):
         runner.join(5)
 
 
-def test_readers_ask_the_front_once_it_is_in_service_and_the_store_until_then(homes):
+def test_readers_ask_the_front_once_it_is_in_service_and_the_store_until_then(homes, stand_in):
+    from plugins.blackbox.kernel.store import node_identity
+    home = _node_home(homes)
     status = {"storeUrl": "http://127.0.0.1:7879/query"}
     assert store.reader_url(status) == "http://127.0.0.1:7879/query"      # no front yet: as before
-    read_front.enable(7980)
-    assert store.reader_url(status) == "http://127.0.0.1:7980/query"
-    assert store.reader_url({}) == "http://127.0.0.1:7980/query"          # no quiet return to the store
+    relay = read_front.ReadFront(0, upstream=lambda: stand_in.url, identity=lambda: node_identity(home))
+    relay.start()
+    try:
+        read_front.enable(relay.port)
+        assert store.reader_url(status) == store.front_url(relay.port)
+        assert store.reader_url({}) == store.front_url(relay.port)          # no quiet return to the store
+    finally:
+        relay.stop()
+    down = store.reader_endpoint(status)                                    # the front stopped: no endpoint, a reason
+    assert down.url == "" and "did not answer" in down.problem
 
 
 def test_one_definition_names_the_store_ports_and_the_front_and_they_never_meet(homes):
@@ -189,3 +198,154 @@ def test_a_front_that_is_down_is_could_not_tell_and_the_alarm_names_it(homes, tm
     assert not answer.known                                  # fail-open: could not tell, never a block
     state = health.read()
     assert state.degraded and f"read front on port {port} did not answer" in state.problem()
+
+
+# ---------------------------------------------- review fixes (Theo, 2026-12-12, on 7ac1945e8b)
+
+
+@pytest.mark.parametrize("query", [
+    "SELECT * WHERE { SERVICE <http://127.0.0.1:1/x> { ?s ?p ?o } }",
+    "select * where { service silent <http://127.0.0.1:1/x> { ?s ?p ?o } }",
+    "SELECT * WHERE { ?a ?b ?c .SERVICE ?where { ?s ?p ?o } }",
+    "SELECT * WHERE {\n  Service\t<http://127.0.0.1:1/x> { ?s ?p ?o } }",
+])
+def test_a_federated_query_is_refused_and_never_reaches_the_store(stand_in, front, query):
+    """SERVICE makes the store fetch a URL of the asker's choosing; no Blackbox reader uses it."""
+    status, _ = _ask(front, "POST", "/query", urllib.parse.urlencode({"query": query}).encode(), FORM)
+    assert status == 400 and stand_in.requests == []
+
+
+@pytest.mark.parametrize("query", [
+    'SELECT ?t WHERE { ?t <urn:defender:p:package> "service" }',
+    "SELECT ?service WHERE { ?service ?p <urn:service> }",
+    "SELECT ?t WHERE { ?t ?p ?o } # SERVICE in a comment\n",
+    "PREFIX ex: <urn:x:> SELECT ?t WHERE { ?t ex:service ?o }",
+])
+def test_the_word_service_inside_a_value_a_name_or_a_comment_still_passes(stand_in, front, query):
+    status, _ = _ask(front, "POST", "/query", urllib.parse.urlencode({"query": query}).encode(), FORM)
+    assert status == 200 and len(stand_in.requests) == 1
+
+
+def test_an_answer_past_the_cap_is_cut_and_never_reads_as_whole(stand_in, front, monkeypatch):
+    from plugins.blackbox.sync.read_front import server
+    monkeypatch.setattr(server, "MAX_ANSWER_BYTES", 64)                 # ROWS is larger than this
+    answer = store.StoreClient(store.front_url(front.port)).select("SELECT ?s WHERE { ?s ?p ?o }")
+    assert not answer.known
+
+
+def test_requests_past_the_concurrency_cap_are_turned_away_at_once(monkeypatch):
+    from plugins.blackbox.sync.read_front import server
+    monkeypatch.setattr(server, "MAX_CONNECTIONS", 2)
+    release = threading.Event()
+    slow = _Store()
+    original = slow.server.RequestHandlerClass._any
+
+    def held(handler):
+        release.wait(10)
+        original(handler)
+    slow.server.RequestHandlerClass.do_POST = held
+    relay = read_front.ReadFront(0, upstream=lambda: slow.url)
+    relay.start()
+    try:
+        waiting = [threading.Thread(target=store.StoreClient(store.front_url(relay.port), timeout=10).select,
+                                    args=("ASK {}",), daemon=True) for _ in range(2)]
+        for thread in waiting:
+            thread.start()
+        wait_until(lambda: relay.active() == 2, what="two relays in flight")
+        status, _ = _ask(relay, "POST", "/query", urllib.parse.urlencode({"query": "ASK {}"}).encode(), FORM)
+        assert status == 503
+    finally:
+        release.set()
+        relay.stop()
+        slow.close()
+
+
+def test_the_relay_gives_up_just_after_the_longest_reader_does():
+    from plugins.blackbox.ruleset.fetching import STORE_LANE_TIMEOUT_SECONDS
+    from plugins.blackbox.ruleset.live import asset_facts, browse, network_lists
+    from plugins.blackbox.sync.read_front import server
+    longest = max(STORE_LANE_TIMEOUT_SECONDS, asset_facts.QUERY_TIMEOUT_SECONDS, browse.BROWSE_TIMEOUT_SECONDS,
+                  network_lists.QUERY_TIMEOUT_SECONDS, store.LOOKUP_TIMEOUT_SECONDS)
+    assert longest < server.UPSTREAM_TIMEOUT_SECONDS <= longest + 10
+
+
+def test_a_store_that_never_answers_is_a_gateway_timeout(stand_in, monkeypatch):
+    from plugins.blackbox.sync.read_front import server
+    monkeypatch.setattr(server, "UPSTREAM_TIMEOUT_SECONDS", 0.3)
+    hung = threading.Event()
+    stand_in.server.RequestHandlerClass.do_POST = lambda handler: hung.wait(5)
+    relay = read_front.ReadFront(0, upstream=lambda: stand_in.url)
+    relay.start()
+    try:
+        status, _ = _ask(relay, "POST", "/query", urllib.parse.urlencode({"query": "ASK {}"}).encode(), FORM)
+        assert status in (502, 504)
+    finally:
+        hung.set()
+        relay.stop()
+
+
+def _node_home(homes, token="node-token-1"):
+    (homes / "dkg" / "auth.token").write_text(token, encoding="utf-8")
+    return homes / "dkg"
+
+
+def test_a_record_that_is_a_link_or_writable_by_others_is_not_believed(homes):
+    read_front.enable(7980)
+    record = homes / "bb" / store.READ_FRONT_RECORD
+    assert store.read_front_port() == 7980
+    record.chmod(0o622)
+    assert store.read_front_port() is None                    # writable by group / others
+    record.chmod(0o600)
+    elsewhere = homes / "planted.json"
+    elsewhere.write_text(json.dumps({"port": 7981}), encoding="utf-8")
+    elsewhere.chmod(0o600)
+    record.unlink()
+    record.symlink_to(elsewhere)
+    assert store.read_front_port() is None                    # a link is never followed
+
+
+def test_readers_ask_only_a_front_that_proves_it_serves_this_node(homes, stand_in):
+    from plugins.blackbox.kernel.store import node_identity
+    home = _node_home(homes)
+    ours = read_front.ReadFront(0, upstream=lambda: stand_in.url, identity=lambda: node_identity(home))
+    other = read_front.ReadFront(0, upstream=lambda: stand_in.url, identity=lambda: "0123456789abcdef")
+    ours.start()
+    other.start()
+    try:
+        read_front.enable(ours.port)
+        assert store.reader_endpoint({}).url == store.front_url(ours.port)
+        read_front.enable(other.port)
+        refused = store.reader_endpoint({"storeUrl": "http://127.0.0.1:7879/query"})
+        assert refused.url == "" and "not this node" in refused.problem
+    finally:
+        ours.stop()
+        other.stop()
+
+
+def test_a_front_that_is_expected_but_has_no_record_is_an_alarm_never_the_store(homes):
+    read_front.enable(_closed_port())
+    (homes / "bb" / store.READ_FRONT_RECORD).unlink()          # the record removed; the install mark stays
+    endpoint = store.reader_endpoint({"storeUrl": "http://127.0.0.1:7879/query"})
+    assert endpoint.url == "" and "record is missing" in endpoint.problem
+
+
+def test_the_refresh_raises_the_lookup_alarm_when_the_front_cannot_be_used(homes, tmp_path, monkeypatch):
+    from plugins.blackbox.ruleset import live
+    from plugins.blackbox.ruleset.live import health
+    fresh = LookupHealth(tmp_path / "lookup.json")
+    monkeypatch.setattr(health, "HEALTH", fresh)
+    read_front.enable(_closed_port())
+    (homes / "bb" / store.READ_FRONT_RECORD).unlink()
+
+    class _Node:
+        def status(self, timeout=None):
+            return {"storeUrl": "http://127.0.0.1:7879/query"}
+    scope = live.refresh_scope(_Node(), "g", previous=live.VerifiedScope(store_url="http://127.0.0.1:7879/query"),
+                               confirmed=[], suppressed=[], revoked=[])
+    assert scope.store_url == "" and fresh.read().degraded and "read front" in fresh.read().problem()
+
+
+def test_a_keyword_spelled_with_a_codepoint_escape_is_refused(stand_in, front):
+    query = "SELECT * WHERE { \\u0053ERVICE <http://127.0.0.1:1/x> { ?s ?p ?o } }"
+    status, _ = _ask(front, "POST", "/query", urllib.parse.urlencode({"query": query}).encode(), FORM)
+    assert status == 400 and stand_in.requests == []

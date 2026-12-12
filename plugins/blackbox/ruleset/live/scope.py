@@ -29,7 +29,8 @@ from ...kernel import threat_ids
 from ...kernel.config import BlackboxConfig
 from ...kernel.dkg_client import DkgClient, DkgError
 from ...kernel.signing import GraphMigration
-from ...kernel.store import StoreClient, reader_url
+from ...kernel.store import StoreClient, reader_endpoint
+from . import health
 from .asset_facts import (ECOSYSTEM_COUNT_PREFIX, AssetFacts, AssetTier,
                           read_new_asset_facts, tier_assets, totals)
 from .envelope_tier import decide_by_envelope, rule_disagrees
@@ -202,7 +203,7 @@ def refresh_scope(
     not read: the last ones stay). *confirmed* always lists the configured graph.
     """
     previous = previous or VerifiedScope()
-    store_url = _store_url(client) or previous.store_url
+    store_url = _store_url(client, previous)
     old_graphs, new_graphs = _listed_assets(previous, confirmed, migration, successor_confirmed)
     legacy = anchors.verified_legacy_assets(legacy_assets_hash) if legacy_assets_hash is not None else None
     graphs, facts = _scoped_assets(client, context_graph_id, (store or StoreClient(store_url)) if store_url else None,
@@ -320,12 +321,19 @@ def _manifest_history(client: DkgClient, context_graph_id: str) -> Optional[tupl
     return community.verified_manifest_history(client, context_graph_id, environment) or None
 
 
-def _store_url(client: DkgClient) -> str:
+def _store_url(client: DkgClient, previous: VerifiedScope) -> str:
+    """The endpoint this scope's reads ask; the last scope's when the node did not answer. A read
+    front that is expected but cannot be used is "" (no endpoint), never the last one, and raises the
+    lookup alarm (DEC-140, review 2026-12-12)."""
     try:
-        return reader_url(client.status(timeout=5.0))
+        endpoint = reader_endpoint(client.status(timeout=5.0))
     except DkgError as exc:
         logger.debug("blackbox: node status unavailable for the store endpoint: %s", exc)
+        return previous.store_url
+    if endpoint.problem:
+        health.HEALTH.record(False, endpoint.problem)
         return ""
+    return endpoint.url or previous.store_url
 
 
 def scope_for_generation(

@@ -39,4 +39,4 @@ def serve(cfg: BlackboxConfig, stopping: threading.Event, port: Optional[int] = 
     """Run the front for *cfg*'s node on *port* (default: the port in service, else the default
     port) until *stopping* is set."""
     port = port or store.read_front_port() or store.DEFAULT_READ_FRONT_PORT
-    ReadFront(port, upstream=lambda: store_query_url(cfg)).run(stopping)
+    ReadFront(port, upstream=lambda: store_query_url(cfg), identity=lambda: store.node_identity(cfg.dkg_home)).run(stopping)

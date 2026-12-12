@@ -3,7 +3,7 @@
 DEC-140 (root fix under the 2026-12-03 store finding): the node's store takes SPARQL updates on
 its loopback port with no authentication, and Blackbox only ever reads it. Readers ask this front
 instead (``kernel.store.reader_url``), so the store's port can be closed to everyone but the node
-— by the agent sandbox and, on a Linux root install, the firewall (``kernel.store.HANDOFFS``).
+— by the agent sandbox and, on a Linux root install, the firewall.
 
 * :class:`ReadFront` — the relay (:mod:`.policy` decides what passes: one query, nothing else)
   and its supervision (``run`` starts the listener again when it fails).
