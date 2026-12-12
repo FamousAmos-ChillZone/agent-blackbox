@@ -27,6 +27,7 @@ pub mod platform;
 pub mod command;
 pub mod dns;
 pub mod dns_answers;
+pub mod egress;
 pub mod handover;
 pub mod link;
 pub mod last_plan;
