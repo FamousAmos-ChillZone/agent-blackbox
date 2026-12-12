@@ -123,7 +123,11 @@ class AssetFacts:
     content as first read (:mod:`.asset_integrity`, "" = not read yet);
     ``checked_at`` — epoch seconds it was last compared with the store;
     ``changed`` — what the store held at the last comparison when it did NOT
-    match ("" = it matched): a changed asset's rows are never believed."""
+    match ("" = it matched): a changed asset's rows are never believed;
+    ``pending`` — a first reading waiting for a second equal one before it is
+    believed (an asset still arriving reads differently each time);
+    ``check_failures`` / ``retry_at`` — fingerprint reads that timed out in a
+    row, and the epoch second the asset is asked again (it is then asked alone)."""
 
     counts: Mapping[str, int] = field(default_factory=dict)
     aliases: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
@@ -135,6 +139,9 @@ class AssetFacts:
     fingerprint: str = ""
     checked_at: float = 0.0
     changed: str = ""
+    pending: str = ""
+    check_failures: int = 0
+    retry_at: float = 0.0
 
     def to_json(self) -> dict[str, Any]:
         return {"counts": dict(self.counts), "aliases": {k: list(v) for k, v in self.aliases.items()},
@@ -144,7 +151,9 @@ class AssetFacts:
                    if self.signed else {}),
                 **({"ignored": sorted(self.ignored)} if self.ignored else {}),
                 **({"fingerprint": self.fingerprint, "checked_at": self.checked_at} if self.fingerprint else {}),
-                **({"changed": self.changed} if self.changed else {})}
+                **({"changed": self.changed} if self.changed else {}),
+                **({"pending": self.pending, "checked_at": self.checked_at} if self.pending else {}),
+                **({"check_failures": self.check_failures, "retry_at": self.retry_at} if self.check_failures else {})}
 
     @classmethod
     def from_json(cls, data: Any) -> Optional[AssetFacts]:
@@ -169,6 +178,9 @@ class AssetFacts:
             fingerprint=str(data.get("fingerprint") or ""),
             checked_at=float(data.get("checked_at") or 0.0) if isinstance(data.get("checked_at"), (int, float)) else 0.0,
             changed=str(data.get("changed") or ""),
+            pending=str(data.get("pending") or ""),
+            check_failures=int(data.get("check_failures") or 0) if isinstance(data.get("check_failures"), int) else 0,
+            retry_at=float(data.get("retry_at") or 0.0) if isinstance(data.get("retry_at"), (int, float)) else 0.0,
         )
 
 

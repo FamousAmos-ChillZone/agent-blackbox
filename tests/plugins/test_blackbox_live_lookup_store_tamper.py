@@ -70,7 +70,9 @@ class _Node:
 
 @pytest.fixture(autouse=True)
 def _quiet_and_fresh(monkeypatch, tmp_path):
-    """No pauses between store queries, and one lookup health record of the test's own."""
+    """No pauses between store queries, and one lookup health record and Blackbox home of the test's own."""
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    (tmp_path / "bb").mkdir()
     monkeypatch.setattr(asset_facts, "PAUSE_SECONDS", 0.0)
     monkeypatch.setattr(asset_integrity, "PAUSE_SECONDS", 0.0)
     fresh = live.LookupHealth(tmp_path / "lookup-state.json")
@@ -97,7 +99,7 @@ def node():
 @pytest.fixture
 def first_read(node):
     """The scope as the first refresh left it: every asset's facts and fingerprint recorded."""
-    scope = _refresh(node, None, GRAPHS)
+    scope = _refresh(node, _refresh(node, None, GRAPHS), GRAPHS)      # two equal readings: believed
     assert all(scope.asset_facts[graph].fingerprint for graph in (PART_A, PART_B))
     return scope
 
@@ -168,6 +170,93 @@ def test_an_asset_still_empty_at_its_first_read_is_fingerprinted_when_its_data_a
     """The listing can name an asset before its triples land: "empty" is never recorded as its content."""
     early = _refresh(node, None, {**GRAPHS, PART_B: []})
     assert early.asset_facts[PART_B].fingerprint == "" and early.changed_assets == frozenset()
-    arrived = _refresh(node, early, GRAPHS)
+    arrived = _refresh(node, _refresh(node, early, GRAPHS), GRAPHS)          # two equal readings once it is there
     assert arrived.asset_facts[PART_B].fingerprint and arrived.changed_assets == frozenset()
     assert _refresh(node, arrived, {**GRAPHS, PART_B: []}).changed_assets == frozenset({PART_B})   # then emptied: a cut
+
+
+# ------------------------------------------------- review fixes (Owen, 2026-12-12, on 67b029f41a)
+
+
+def _settled(node, graphs, times=2):
+    scope = None
+    for _ in range(times):
+        scope = _refresh(node, scope, graphs)
+    return scope
+
+
+def test_a_half_arrived_asset_is_never_taken_as_its_content(node):
+    """G1: the listing can name an asset while its triples are still landing. Its content is
+    believed only once two readings agree, so the rest arriving is not a change."""
+    half = {**GRAPHS, PART_A: GRAPHS[PART_A][: len(GRAPHS[PART_A]) // 2]}
+    early = _refresh(node, None, half)
+    arrived = _refresh(node, early, GRAPHS)
+    assert arrived.changed_assets == frozenset() and node.catchups == []
+    settled = _refresh(node, arrived, GRAPHS)
+    assert settled.asset_facts[PART_A].fingerprint                       # two equal readings: believed now
+    assert _refresh(node, settled, _without("urn:defender:signal:a1")).changed_assets == frozenset({PART_A})
+
+
+def test_after_a_store_rebuild_the_fingerprints_are_read_again(node):
+    """G1: ``blackbox sync --rebuild-store`` forgets the saved fingerprints: the new copy is read afresh."""
+    tampered = _refresh(node, _settled(node, GRAPHS), _without("urn:defender:signal:a1"))
+    assert tampered.changed_assets == frozenset({PART_A})
+    live.forget_asset_fingerprints()
+    renewed = _refresh(node, tampered, _without("urn:defender:signal:a1"))
+    assert renewed.changed_assets == frozenset() and not renewed.asset_facts[PART_A].fingerprint
+    settled = _refresh(node, renewed, _without("urn:defender:signal:a1"))
+    assert settled.asset_facts[PART_A].fingerprint and settled.changed_assets == frozenset()
+
+
+class _SlowFor(_RealStore):
+    """A store whose fingerprint query times out whenever it names *slow*."""
+
+    def __init__(self, graphs, slow):
+        super().__init__(graphs)
+        self.slow, self.fingerprints = slow, []
+
+    def select(self, sparql, *, timeout=None):
+        if "MD5(" in sparql:
+            self.fingerprints.append(sparql)
+            if f"<{self.slow}>" in sparql:
+                return StoreAnswer(None, "timeout")
+        return super().select(sparql, timeout=timeout)
+
+
+def test_a_batch_that_timed_out_backs_off_and_never_holds_the_others_back(node):
+    """G2: a batch that timed out is asked again one asset at a time; the slow asset then waits
+    (it is not asked first on every refresh) while the others are checked."""
+    facts = _settled(node, GRAPHS).asset_facts
+    graphs = frozenset({PART_A, PART_B})
+    once = asset_integrity.recheck(_SlowFor(GRAPHS, PART_A), facts, graphs, now=1_000.0)
+    assert once[PART_A].check_failures == once[PART_B].check_failures == 1     # next time: each alone
+    twice = asset_integrity.recheck(_SlowFor(GRAPHS, PART_A), once, graphs, now=1_001.0)
+    assert twice[PART_B].check_failures == 0 and twice[PART_B].checked_at == 1_001.0
+    assert twice[PART_A].retry_at > 1_001.0                                    # the slow one backs off
+    later = _SlowFor(GRAPHS, PART_A)
+    thrice = asset_integrity.recheck(later, twice, graphs, now=1_002.0)
+    assert all(f"<{PART_A}>" not in query for query in later.fingerprints)    # not asked while it waits
+    assert thrice[PART_B].checked_at == 1_002.0                                # the others still are
+    due = _SlowFor(GRAPHS, "urn:none")
+    asset_integrity.recheck(due, thrice, graphs, now=twice[PART_A].retry_at + 1)
+    alone = [query for query in due.fingerprints if f"<{PART_A}>" in query]
+    assert alone and all(f"<{PART_B}>" not in query for query in alone)        # retried on its own
+
+
+def test_a_store_that_is_down_ends_the_round_and_marks_nothing(node):
+    facts = _settled(node, GRAPHS).asset_facts
+
+    class _Down(_RealStore):
+        def select(self, sparql, *, timeout=None):
+            return StoreAnswer(None, "transport: connection refused")
+    after = asset_integrity.recheck(_Down(GRAPHS), facts, frozenset({PART_A, PART_B}), now=1_000.0)
+    assert after == facts
+
+
+def test_no_pause_follows_the_last_query(monkeypatch, node):
+    facts = _settled(node, GRAPHS).asset_facts
+    monkeypatch.setattr(asset_integrity, "PAUSE_SECONDS", 0.5)
+    pauses = []
+    monkeypatch.setattr(asset_integrity.time, "sleep", pauses.append)
+    asset_integrity.recheck(_RealStore(GRAPHS), facts, frozenset({PART_A, PART_B}), now=5.0)
+    assert pauses == []                                                      # one batch: nothing to pause between

@@ -206,7 +206,7 @@ def indicators_from(assets: dict[str, Rows], scope: VerifiedScope) -> NetworkInd
     revoked = scope.revoked_identifiers
     # A changed asset (asset_integrity) is not believed: its rows are left out and the lists read
     # incomplete, so what was enforced before is kept rather than replaced.
-    trusted = scope.assertion_graphs - getattr(scope, "changed_assets", frozenset())
+    trusted = scope.assertion_graphs - scope.changed_assets
     in_scope = [rows for graph, rows in assets.items() if graph in trusted]
     # A source's withdrawals (rare): (source, type, value) -> its newest withdrawal. An active row is
     # dropped only when its own source withdrew the threat LATER (a tie keeps it, LES-159), so a
