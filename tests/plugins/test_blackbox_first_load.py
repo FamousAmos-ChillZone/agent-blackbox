@@ -7,6 +7,9 @@ passed with no finding. Whoever watches the node (the dashboard's sync meter) no
 the first download is unfinished, and the lookup answers "could not tell" on that evidence — the
 same MEDIUM ``package-unchecked`` finding and Block-mode hold as a store that did not answer
 (FIX-0619). Once a pass comes back with nothing left, the graph is loaded for good.
+
+A store restart reads low once; only two readings in a row under half demote "loaded" (review
+finding 11).
 """
 
 from __future__ import annotations
@@ -248,9 +251,11 @@ def test_a_reinstalled_node_is_loading_again_though_the_old_note_says_loaded(hom
 def test_a_wiped_store_on_the_same_node_reads_loading_again_and_an_upgrade_keeps_loaded(home):
     first_load.note(GRAPH, pending=0, held=2815, node="node-a", now=1_000.0)
     assert first_load.note(GRAPH, pending=None, held=2790, node="node-a", now=2_000.0) == first_load.LOADED   # an ordinary day
-    # `blackbox sync --rebuild-store` (or a store wiped by hand): the node starts empty, the count falls.
-    assert first_load.note(GRAPH, pending=None, held=12, node="node-a", now=3_000.0) == first_load.LOADING
-    assert first_load.still_loading(GRAPH, now=3_000.0)
+    # `blackbox sync --rebuild-store` (or a store wiped by hand): the node starts empty, the count
+    # falls and stays low — the second low reading in a row is a first load again.
+    assert first_load.note(GRAPH, pending=None, held=12, node="node-a", now=3_000.0) == first_load.LOADED
+    assert first_load.note(GRAPH, pending=None, held=14, node="node-a", now=3_060.0) == first_load.LOADING
+    assert first_load.still_loading(GRAPH, now=3_060.0)
     # A record written before notes named their node: adopted, never held.
     (home / first_load.NOTE_NAME).write_text(json.dumps({"graph": GRAPH, "state": "loaded", "at": 1.0}), encoding="utf-8")
     assert first_load.note(GRAPH, pending=None, held=2815, node="node-a", now=4_000.0) == first_load.LOADED
@@ -273,3 +278,26 @@ def test_the_sync_meter_names_the_node_it_read(home, monkeypatch):
     first_load.note(GRAPH, pending=0, held=2815, node="an-older-node")
     _meter_cannot_tell(home, monkeypatch, held=2815)                       # dkg_home is *home* here
     assert first_load.still_loading(GRAPH)
+
+
+def test_one_low_reading_after_a_store_restart_keeps_loaded_and_two_in_a_row_demote(home):
+    """Review finding 11: a store restart reads low ONCE while the node reopens it; that one reading
+    demoted "loaded" and held every package in Block mode for up to a day. One low reading keeps
+    "loaded", a good reading ends the run, and only two low readings in a row demote."""
+    first_load.note(GRAPH, pending=0, held=2815, node="node-a", now=1_000.0)
+    # the restart: one reading under half, then the store is back
+    assert first_load.note(GRAPH, pending=None, held=0, node="node-a", now=2_000.0) == first_load.LOADED
+    assert not first_load.still_loading(GRAPH, now=2_000.0)
+    assert first_load.note(GRAPH, pending=None, held=2815, node="node-a", now=2_060.0) == first_load.LOADED
+    # another lone low reading later is a new run of one, not the second of the first
+    assert first_load.note(GRAPH, pending=None, held=100, node="node-a", now=3_000.0) == first_load.LOADED
+    assert not first_load.still_loading(GRAPH, now=3_000.0)
+    # a wiped store stays low: the second low reading in a row is a first load again
+    assert first_load.note(GRAPH, pending=40, held=120, node="node-a", now=3_060.0) == first_load.LOADING
+    assert first_load.still_loading(GRAPH, now=3_060.0)
+
+
+def test_another_node_still_demotes_loaded_on_its_first_reading(home):
+    first_load.note(GRAPH, pending=0, held=2815, node="node-a", now=1_000.0)
+    first_load.note(GRAPH, pending=None, held=10, node="node-a", now=2_000.0)    # one low reading on record
+    assert first_load.note(GRAPH, pending=None, held=2815, node="node-b", now=2_060.0) == first_load.LOADING
