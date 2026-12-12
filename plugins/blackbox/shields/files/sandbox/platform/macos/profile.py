@@ -109,15 +109,24 @@ NEVER_PORTS = (22,)
 #: closed every local port, probed 2026-12-12) — so with the limit on, local services are reachable
 #: on the listed ports only, as with ``local-ports`` blocked.
 EGRESS_SOCKETS = ("/var/run/mDNSResponder", "/private/var/run/mDNSResponder")
+#: System services that fetch on the agent's behalf from OUTSIDE its sandbox, so the refused
+#: ``*:*`` does not bind them. Probed on macOS 27.2 (LOOP-001 cycle 4): a background URLSession is
+#: downloaded by nsurlsessiond and walked through the limit until these lookups were refused; a
+#: WebKit view and an AVPlayer stream were already refused by the limit. Each refusal is proven by
+#: a real download in ``test_blackbox_sandbox_macos_egress.py``.
+EGRESS_FETCHERS = ("com.apple.nsurlsessiond", "com.apple.nsurlsessiond-launchondemand")
 EGRESS_PORT_MARK = "; egress-port "
 EGRESS_BEGIN, EGRESS_END = "; egress-begin", "; egress-end"
 
 
 def egress_lines(port: int) -> list[str]:
-    """The refusal of every connection off this Mac and of name lookups, fenced, with the proxy
+    """The refusal of every connection off this Mac, of name lookups and of the services that fetch
+    for the agent (:data:`EGRESS_FETCHERS`), fenced, with the proxy
     *port* named for the launcher (its allow comes last, :func:`port_lines`)."""
     sockets = "".join(f"\n  (remote unix-socket (path-literal {_quote(path)}))" for path in EGRESS_SOCKETS)
-    return [f"{EGRESS_PORT_MARK}{port}", EGRESS_BEGIN, f'(deny network-outbound\n  (remote ip "*:*"){sockets})', EGRESS_END]
+    fetchers = "".join(f'\n  (global-name "{name}")' for name in EGRESS_FETCHERS)
+    return [f"{EGRESS_PORT_MARK}{port}", EGRESS_BEGIN, f'(deny network-outbound\n  (remote ip "*:*"){sockets})',
+            f"(deny mach-lookup{fetchers})", EGRESS_END]
 
 
 def _local_port_lines(allowances: Allowances) -> list[str]:
@@ -272,6 +281,7 @@ __all__ = [
     "DOCKER_SOCKET_GLOBS",
     "EGRESS_BEGIN",
     "EGRESS_END",
+    "EGRESS_FETCHERS",
     "EGRESS_PORT_MARK",
     "EGRESS_SOCKETS",
     "LOCAL_SSH",

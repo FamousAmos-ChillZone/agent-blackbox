@@ -22,6 +22,7 @@ Red on the base 8a5341d0f3: Allowances had no egress port and nothing refused th
 from __future__ import annotations
 
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -133,3 +134,53 @@ def test_a_profile_without_a_limit_starts_as_before(tmp_path, lan):
     started = subprocess.run(["/bin/sh", "-c", f'profile="$1"; shift; exec {launchers.RUNNER} "$@"', "launcher", plain,
                               sys.executable, "-c", CONNECT, f"{lan}:{internet}"], capture_output=True, text=True, timeout=60, check=False)
     assert (started.stdout.split(), started.stderr) == (["open"], "")
+
+
+#: A background download: macOS hands it to nsurlsessiond, a system service OUTSIDE the agent's
+#: sandbox, which fetches for it (LOOP-001 cycle 4: the one on-behalf fetcher of those probed that
+#: walked through the limit — a WebKit view and an AVPlayer stream were already refused).
+BACKGROUND_DOWNLOAD = """import Foundation
+class Done: NSObject, URLSessionDownloadDelegate {
+  func urlSession(_ s: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo l: URL) { print("fetched"); exit(0) }
+  func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) { print("failed"); exit(0) }
+}
+let session = URLSession(configuration: .background(withIdentifier: "blackbox.test.\\(UUID().uuidString)"), delegate: Done(), delegateQueue: nil)
+session.downloadTask(with: URL(string: CommandLine.arguments[1])!).resume()
+RunLoop.main.run(until: Date().addingTimeInterval(8)); print("no answer")
+"""
+
+
+def _http_listener(host: str) -> tuple[int, list[str]]:
+    import http.server
+
+    asked: list[str] = []
+
+    class Record(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, *_):
+            pass
+
+    server = http.server.ThreadingHTTPServer((host, 0), Record)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server.server_address[1], asked
+
+
+@REAL
+@pytest.mark.skipif(not shutil.which("swiftc"), reason="the background-download probe is compiled with swiftc")
+def test_a_background_download_does_not_walk_around_the_limit(tmp_path, lan):
+    source = tmp_path / "download.swift"
+    source.write_text(BACKGROUND_DOWNLOAD, encoding="utf-8")
+    subprocess.run(["swiftc", "-O", str(source), "-o", str(tmp_path / "download")], check=True, capture_output=True, timeout=300)
+    port, asked = _http_listener(lan)
+    free = subprocess.run([str(tmp_path / "download"), f"http://{lan}:{port}/free"], capture_output=True, text=True, timeout=60, check=False)
+    assert free.stdout.split() == ["fetched"] and asked == ["/free"]   # LES-165: it works without the limit
+    limited = _profile(tmp_path, Allowances(egress_port=1))
+    for attempt in range(3):
+        subprocess.run([macos_profile.SANDBOX_EXEC, "-f", limited, str(tmp_path / "download"), f"http://{lan}:{port}/limited-{attempt}"],
+                       capture_output=True, text=True, timeout=60, check=False)
+    assert asked == ["/free"]
