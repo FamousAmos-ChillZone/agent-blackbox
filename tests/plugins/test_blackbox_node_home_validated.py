@@ -10,6 +10,7 @@ home plus the install root's ``.dkg`` stand in for it.
 from __future__ import annotations
 
 import logging
+import sys
 
 import pytest
 
@@ -37,16 +38,21 @@ def _record(home, value: str) -> None:
                                                   encoding="utf-8")
 
 
-@pytest.mark.parametrize("value", ["~", "/", "relative/.dkg", "HERMES", "ABOVE-HOME"])
+@pytest.mark.parametrize("value", ["~", "/", "relative/.dkg", "HERMES", "ABOVE-HOME", "LINK-TO-HOME",
+                                   pytest.param("CASE-VARIANT", marks=pytest.mark.skipif(
+                                       sys.platform != "darwin", reason="only macOS ignores case"))])
 def test_an_unsafe_dkg_home_is_refused_and_logged(home, value, caplog):
-    value = {"HERMES": str(home / ".hermes"), "ABOVE-HOME": str(home.parent)}.get(value, value)
+    if value == "LINK-TO-HOME":   # a link spelled elsewhere that IS the home (review of b5b01cb620)
+        (home.parent / f"{home.name}-link").symlink_to(home)
+    value = {"HERMES": str(home / ".hermes"), "ABOVE-HOME": str(home.parent),
+             "LINK-TO-HOME": str(home.parent / f"{home.name}-link"), "CASE-VARIANT": str(home).swapcase()}.get(value, value)
     _record(home, value)
     with caplog.at_level(logging.ERROR, logger=config.logger.name):
         homes = config.node_homes()
         config.node_homes()
     assert homes[0] == str(constants.blackbox_dkg_home())
     assert all(path.endswith(".dkg") or path == str(constants.blackbox_dkg_home()) for path in homes), homes
-    for guarded in ("/", str(home), str(home.parent), str(home / ".hermes")):
+    for guarded in ("/", str(home), str(home.parent), str(home / ".hermes"), value):
         assert guarded not in homes, f"{value!r} made {guarded} a protected node home"
     errors = [record for record in caplog.records if record.levelno == logging.ERROR and "dkg_home" in record.getMessage()]
     assert len(errors) == 1, "a refused dkg_home is logged once as an ERROR"

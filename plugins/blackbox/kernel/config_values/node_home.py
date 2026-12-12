@@ -14,14 +14,14 @@ from __future__ import annotations
 
 import logging
 import os
-from pathlib import Path
+import sys
 
 from .. import constants
+from . import install_roots
 
+# WHY config's logger name: the ERROR is about the person's config.yaml value, and health and the
+# operators read config problems under that logger; this module is only where the check lives.
 logger = logging.getLogger("plugins.blackbox.kernel.config")
-
-#: The file an installed plugin copy keeps to say which checkout it came from (attach's plugin copy).
-SOURCE_ROOT_MARKER = ".blackbox-source-root"
 #: The refused values already logged in this process (an ERROR once each, not per tool call).
 _noted: set[str] = set()
 
@@ -43,26 +43,26 @@ def node_homes(configured: str) -> tuple[str, ...]:
 
 def is_safe(value: str) -> bool:
     """True when *value* may be guarded as the node's home: absolute after ``~`` is expanded, and not
-    ``/``, the person's home, the Hermes home (or root) or any folder above one of them."""
+    ``/``, the person's home, the Hermes home (or root) or any folder above one of them.
+
+    Compared as real paths (a link to the home is the home) and, on macOS, case-folded: its file
+    system ignores case, so ``/users/<me>`` is the home too (review of b5b01cb620)."""
     path = os.path.expanduser(value.strip())
     if not path or not os.path.isabs(path):
         return False
-    path = os.path.normpath(path)
+    path = _canonical(path)
     for kept in {os.path.expanduser("~"), str(constants.hermes_home()), str(constants.hermes_root())}:
-        kept = os.path.normpath(kept)
+        kept = _canonical(kept)
         if path == kept or kept.startswith(path.rstrip(os.sep) + os.sep):
             return False
     return path != os.sep
 
 
+def _canonical(path: str) -> str:
+    real = os.path.realpath(path)
+    return real.casefold() if sys.platform == "darwin" else real
+
+
 def install_root_homes() -> tuple[str, ...]:
-    """``<install root>/.dkg`` for the checkout this plugin runs from or was copied from (the
-    installer's own place for the node), when there is one."""
-    plugin = Path(__file__).resolve().parents[2]
-    roots = [plugin.parents[1]] if (plugin.parents[1] / "pyproject.toml").is_file() else []
-    try:
-        marked = (plugin / SOURCE_ROOT_MARKER).read_text(encoding="utf-8-sig").strip()
-    except OSError:
-        marked = ""
-    roots += [Path(marked)] if marked and os.path.isabs(marked) else []
-    return tuple(str(root / ".dkg") for root in roots)
+    """``<install root>/.dkg`` for each install root (:func:`.install_roots.source_roots`, the one rule)."""
+    return tuple(str(root / ".dkg") for root in install_roots.source_roots())
