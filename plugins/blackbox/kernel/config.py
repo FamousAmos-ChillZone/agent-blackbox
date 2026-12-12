@@ -232,6 +232,17 @@ def dkg_home() -> Path:
     return Path(_resolve_dkg_home(_blackbox_entry())).expanduser()
 
 
+def node_homes() -> tuple[str, ...]:
+    """Every folder the node's state may be in, for the lists that keep it Blackbox's own (the hooks'
+    places and secrets, the agent sandbox): :func:`dkg_home` (the one the install recorded,
+    ``<install root>/.dkg``) and the fallback :func:`constants.blackbox_dkg_home`, once each.
+
+    WHY both, and why here: a list that read only the fallback left the installed node's API token
+    readable and its store writable (LOOP-002 cycle 13); every such list reads THIS (LES-137: one
+    protection, several layers, one definition)."""
+    return tuple(dict.fromkeys((str(dkg_home()), str(constants.blackbox_dkg_home()))))
+
+
 def hook_payload_limit_mb() -> int:
     """The agents' hook runner's pre-tool payload limit in MiB (``schema.HOOK_PAYLOAD_LIMITS_MB``; bad or none: 16)."""
     return schema.hook_payload_limit(_blackbox_entry().get("hook_payload_limit_mb")) or schema.DEFAULT_HOOK_PAYLOAD_LIMIT_MB

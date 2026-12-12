@@ -42,7 +42,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Generic, Hashable, Iterator, TypeVar
 
-from ...kernel import addons as guarded_extra, agent_hosts, constants, persistence_places, shell_path, system_helper
+from ...kernel import addons as guarded_extra, agent_hosts, config, constants, persistence_places, shell_path, system_helper
 from .shell_words import _home_as_tilde
 
 #: The plugin folder this code runs from: an installed copy, or a source checkout.
@@ -202,7 +202,9 @@ def _all_places() -> tuple[str, ...]:
         os.path.join(hermes, "profiles", "*", "config.yaml"), os.path.join(hermes, "profiles", "*", ".env"),
         os.path.join(hermes, "plugins", "blackbox"), os.path.join(hermes, "profiles", "*", "plugins", "blackbox"),
         os.path.join(hermes, "desktop-plugins", "blackbox"),
-        str(constants.blackbox_home()), str(constants.blackbox_dkg_home()), str(_PLUGIN_DIR),
+        # The node home the install recorded (kernel.config.dkg_home(): <install root>/.dkg), and the
+        # fallback when they differ — read one place, the store and its token are reachable at the other.
+        str(constants.blackbox_home()), *config.node_homes(), str(_PLUGIN_DIR),
         os.path.join(home, ".openclaw*", "openclaw.json"), os.path.join(home, ".openclaw*", "extensions", "blackbox*"),
         os.path.join(home, "Library", "LaunchAgents", "ai.umanitek.blackbox*"),
         os.path.join(home, ".config", "systemd", "user", "blackbox-*"),

@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import re
 
-from .. import constants
+from .. import config, constants
 from ..bounded_files import read_small_text
 
 #: The port the node's managed Oxigraph takes when its config names none.
@@ -33,7 +33,7 @@ def configured_ports() -> tuple[int, ...]:
     () when there is no node config here (no Blackbox node, nothing to guard)."""
     ports: set[int] = set()
     try:
-        data = json.loads(read_small_text(str(constants.blackbox_dkg_home() / "config.json"), _MAX_CONFIG_BYTES) or "{}")
+        data = json.loads(read_small_text(str(config.dkg_home() / "config.json"), _MAX_CONFIG_BYTES) or "{}")
         store = data.get("store") or {}
         options = store.get("options") or {}
         if str(options.get("port") or "").isdigit():

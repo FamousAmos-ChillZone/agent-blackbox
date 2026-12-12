@@ -53,7 +53,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple, Optional
 
-from .. import constants, local_http
+from .. import config, constants, local_http
 from ..bounded_files import atomic_write
 from .client import loopback_store_url
 from . import platform
@@ -212,7 +212,7 @@ def prove_front(port: int, dkg_home: Optional[str | Path] = None, *, node_uid: O
             answer = str((json.loads(response.read(_MAX_PROOF_BYTES).decode("utf-8")) or {}).get("proof") or "")
     except (urllib.error.URLError, OSError, TimeoutError, ValueError, AttributeError, UnicodeDecodeError) as exc:
         return f"the store's read front on port {port} did not answer ({exc})"
-    expected = node_proof(dkg_home or constants.blackbox_dkg_home(), nonce)
+    expected = node_proof(dkg_home or config.dkg_home(), nonce)
     if expected:
         return "" if hmac.compare_digest(answer, expected) else f"the program on port {port} is not this node's read front"
     return _held_by_node_user(port, node_uid)
