@@ -262,6 +262,10 @@ def _never(places: Places) -> list[str]:
     # (Finder, which a terminal may automate, received one from a sandboxed probe — LOOP-001
     # cycle 5). Refused at the send, an event fails with -600 as if the app were not running.
     lines.append("(deny appleevent-send)")
+    # No typing into the terminal: TIOCSTI pushes bytes into its input, which the person's shell
+    # (outside the sandbox) reads once the agent exits. Probed on macOS 27.2 (LOOP-001 cycle 7):
+    # refused with EPERM; the terminal's other controls still work.
+    lines.append("(deny file-ioctl (ioctl-command TIOCSTI))")
     lines.append(f"(deny network-outbound (remote ip {LOCAL_SSH[0]}))")   # ssh back into this Mac
     # No signal to a process outside this sandbox (Blackbox's dashboard, its helper, the person's
     # other programs): an agent could otherwise stop Blackbox from inside. Its own children share
