@@ -54,9 +54,10 @@ DOCKER_PORTS = (2375, 2376)
 PASTEBOARD = "com.apple.pasteboard.1"
 
 #: The camera and the microphone, refused while ``camera-mic`` is blocked (founder decision F8: blocked
-#: once proven). Two rules each, either one alone enough (probed on macOS 27.2, 2026-12-12, a
-#: compiled AVFoundation + CoreAudio probe that lists the devices — the same list a recorder opens
-#: from): Seatbelt's own ``device-camera`` / ``device-microphone`` operations (the ones the App Sandbox
+#: once proven). The camera has two proven rules, either one alone enough; the microphone has ONE
+#: proven rule, refusing the audio server (probed on macOS 27.2, 2026-12-12, a compiled
+#: AVFoundation + CoreAudio probe that lists the devices — the same list a recorder opens from;
+#: ``device-microphone`` is kept as a second, unproven layer). Seatbelt's own ``device-camera`` / ``device-microphone`` operations (the ones the App Sandbox
 #: grants with its camera and audio-input entitlements) — ``device-camera`` alone hides every camera;
 #: and the lookups of the services a recording goes through — the camera daemons and CoreMediaIO's
 #: assistant (alone: no camera), and the audio server ``audiohald`` (no audio device at all, so no
