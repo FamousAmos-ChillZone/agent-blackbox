@@ -77,6 +77,7 @@ ALWAYS_BLOCKED_MATCHES: frozenset[str] = frozenset(rule.matched for rule in ALWA
 
 from .paths.guard_settings import detect_guard_tamper
 from .paths.guard_secrets import builtin_patterns as blackbox_key_patterns
+from .paths.guard_places import install_root_places
 from .detectors import (
     ANSWERED_BY_FALLBACK,
     Finding,
@@ -156,6 +157,7 @@ __all__ = [
     'discover_injection',
     'file_access_arg',
     'injection_scan_text',
+    'install_root_places',
     'iter_ioc_candidates',
     'only_reads_sweep',
     'osv',

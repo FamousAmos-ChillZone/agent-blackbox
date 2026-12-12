@@ -142,6 +142,20 @@ def _source_roots() -> list[Path]:
     return roots
 
 
+#: What of an install root (the checkout an install loads or copies from) is Blackbox's own: its
+#: plugin, the OpenClaw bridge, the node beside it and the installers the person later runs with sudo.
+#: WHY the installers: an agent that edits one gets its code run as root at the next install or
+#: update (LOOP-002 N6, G5.2); their copy under plugins/blackbox/setup was already guarded.
+INSTALL_ROOT_OWN = (("plugins", "blackbox"), ("integrations", "openclaw"), (".dkg",),
+                    ("scripts", "blackbox-install.sh"), ("scripts", "blackbox-install.ps1"))
+
+
+def install_root_places() -> list[str]:
+    """Every :data:`INSTALL_ROOT_OWN` place in each install root, for the hooks' guarded places and
+    the agent sandbox's own places alike (one list, LES-137)."""
+    return [str(root.joinpath(*parts)) for root in _source_roots() for parts in INSTALL_ROOT_OWN]
+
+
 def _machine() -> tuple[object, ...]:
     """What the guarded places depend on: when one of these changes, they are worked out again
     (including a place an add-on declares, :mod:`...kernel.addons`)."""
@@ -228,8 +242,7 @@ def _all_places() -> tuple[str, ...]:
     for plugin_dir in plugin_dirs:
         places += [guarded_extra.manifest_pattern(plugin_dir), *guarded_extra.folders(plugin_dir)]
     places += list(guarded_extra.places())   # places an installed add-on declared for itself
-    for root in _source_roots():
-        places += [str(root / "plugins" / "blackbox"), str(root / "integrations" / "openclaw"), str(root / ".dkg")]
+    places += install_root_places()
     custom_openclaw = os.environ.get("OPENCLAW_CONFIG_PATH", "").strip()
     if custom_openclaw:
         places.append(os.path.expanduser(custom_openclaw))
