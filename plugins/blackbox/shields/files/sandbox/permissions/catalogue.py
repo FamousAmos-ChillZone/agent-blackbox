@@ -97,7 +97,9 @@ PERMISSIONS: tuple[Permission, ...] = (
     Permission("keychain", "Keychain", "security, git's keychain helper and agent sign-ins that use your keychain",
                "the agent can use keychain items that trust the tool it runs", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
                controllable=not LINUX, note=KEYCHAIN_BLOCKED if LINUX else "",
-               when_blocked="keychain reads fail; git and gh fall back to their own token files"),
+               when_blocked="keychain reads fail: git's keychain helper, gh and agents that keep their sign-in in the "
+                            "keychain (Claude Code) are signed out inside the sandbox; use a token in the environment "
+                            "or a file instead"),
     Permission("camera-mic", "Camera and microphone", "recording from the camera or the microphone",
                "the agent could record you", Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
                when_blocked="the camera and microphone can not be opened (no sound plays inside the sandbox either)"),
