@@ -46,7 +46,9 @@ def _preflight(memory_kb: str, *, skip_dkg: bool = False, setup_only: bool = Fal
         _assignment("BLACKBOX_RECOMMENDED_MEMORY_GB"), _assignment("BLACKBOX_MEMORY_WARN_BELOW_KB"),
         _assignment("BLACKBOX_MINIMUM_MEMORY_GB"), _assignment("BLACKBOX_MEMORY_REFUSE_BELOW_KB"),
         _assignment("BLACKBOX_DKG_LAUNCHD_LABEL"),
-        _function("preflight_memory"), f'machine_memory_kb() {{ echo "{memory_kb}"; }}', "preflight_memory",
+        "BLACKBOX_HOME=/nonexistent-blackbox-home",
+        *(_function(name) for name in ("installed_node_home", "preflight_memory")),
+        f'machine_memory_kb() {{ echo "{memory_kb}"; }}', "preflight_memory",
         'echo "SKIP=$SKIP_DKG"', "echo DONE"])
     return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30, check=False)
 
@@ -163,7 +165,8 @@ MAIN_STEPS = ("banner detect_os check_install_user take_install_lock move_onto_e
               "install_native_notifier verify_install install_record_commit next_steps offer_model_connect").split()
 
 
-def _main(memory_kb: str, *, foreign_hermes: bool, skip_dkg: bool, node_home: str = "") -> subprocess.CompletedProcess[str]:
+def _main(memory_kb: str, *, foreign_hermes: bool, skip_dkg: bool, node_home: str = "",
+          blackbox_home: str = "/nonexistent-blackbox-home") -> subprocess.CompletedProcess[str]:
     script = "\n".join([
         'ok() { echo "OK $1"; }', 'warn() { echo "WARN $1"; }', 'step() { echo "STEP $1"; }', 'err() { echo "ERR $1"; }',
         *(f'{name}() {{ echo "CALL {name}"; }}' for name in MAIN_STEPS),
@@ -171,10 +174,11 @@ def _main(memory_kb: str, *, foreign_hermes: bool, skip_dkg: bool, node_home: st
         f"existing_foreign_hermes() {{ {'echo /usr/local/bin/hermes' if foreign_hermes else 'return 1'}; }}",
         'preflight_install() { echo "CALL preflight_install"; preflight_memory; }',
         f"SKIP_DKG={str(skip_dkg).lower()}", "BLACKBOX_SETUP_ONLY=false", f"BLACKBOX_DKG_HOME='{node_home}'",
-        _assignment("BLACKBOX_DKG_LAUNCHD_LABEL"),
+        f"BLACKBOX_HOME='{blackbox_home}'", _assignment("BLACKBOX_DKG_LAUNCHD_LABEL"),
         _assignment("BLACKBOX_RECOMMENDED_MEMORY_GB"), _assignment("BLACKBOX_MEMORY_WARN_BELOW_KB"),
         _assignment("BLACKBOX_MINIMUM_MEMORY_GB"), _assignment("BLACKBOX_MEMORY_REFUSE_BELOW_KB"),
-        _function("preflight_memory"), f'machine_memory_kb() {{ echo "{memory_kb}"; }}', _function("main"), "main"])
+        *(_function(name) for name in ("installed_node_home", "preflight_memory")),
+        f'machine_memory_kb() {{ echo "{memory_kb}"; }}', _function("main"), "main"])
     return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30, check=False)
 
 
@@ -242,3 +246,23 @@ def test_an_update_through_an_existing_hermes_below_the_floor_goes_ahead_without
     update = _main(TWO_GB_DROPLET_KB, foreign_hermes=True, skip_dkg=False, node_home=_node_home(tmp_path))
     assert "CALL install_into_existing_hermes" in update.stdout and "ERR" not in update.stdout
     assert "left as it is" in update.stdout
+
+
+def test_an_existing_hermes_whose_node_is_where_its_setup_keeps_it_is_updated_below_the_floor(tmp_path):
+    """Review finding (DEC-127): on the existing-Hermes path the installer's own node folder
+    ($BLACKBOX_INSTALL_ROOT/.dkg, e.g. ./agent-blackbox/.dkg) is empty: `hermes blackbox setup` keeps the
+    node at $BLACKBOX_HOME/node/.dkg. The floor looked only in the first, so a machine below 3.5 GB that
+    already had the node was refused as a fresh install, the opposite of DEC-127."""
+    blackbox_home = tmp_path / "blackbox"
+    node = blackbox_home / "node" / ".dkg"
+    node.mkdir(parents=True)
+    (node / "config.json").write_text("{}", encoding="utf-8")
+    update = _main(TWO_GB_DROPLET_KB, foreign_hermes=True, skip_dkg=False,
+                   node_home=str(tmp_path / "agent-blackbox" / ".dkg"), blackbox_home=str(blackbox_home))
+    assert "CALL install_into_existing_hermes" in update.stdout and "ERR" not in update.stdout, update.stdout
+    assert f"the node ({node}) is left as it is" in update.stdout, update.stdout
+    # and with no node in either place it is still a fresh install, refused
+    (node / "config.json").unlink()
+    fresh = _main(TWO_GB_DROPLET_KB, foreign_hermes=True, skip_dkg=False,
+                  node_home=str(tmp_path / "agent-blackbox" / ".dkg"), blackbox_home=str(blackbox_home))
+    assert fresh.returncode != 0 and "CALL install_into_existing_hermes" not in fresh.stdout, fresh.stdout
