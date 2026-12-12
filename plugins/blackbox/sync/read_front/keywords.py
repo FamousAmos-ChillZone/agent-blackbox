@@ -10,9 +10,13 @@ does:
 * less-than can only stand right after an operand inside an expression's brackets (a FILTER,
   BIND, function call or projection: every comparison in SPARQL sits inside round brackets);
 * an IRI can stand wherever a term may;
-* where BOTH fit — right after an operand inside an expression's brackets, with a ``>`` that
-  could close an IRI — the query is refused (:class:`Ambiguous`): no Blackbox reader writes one,
-  and guessing is how the bypass worked.
+* where BOTH fit — right after a value inside an expression's brackets, with a ``>`` that could
+  close an IRI — the query is refused (:class:`Ambiguous`): no Blackbox reader writes one, and
+  guessing is how the bypass worked. Every word is a value unless it is a known operator
+  (:data:`_OPERATORS`), so a word the lexer does not know refuses rather than passes.
+
+What a text check cannot do: prove it reads every query as the store's parser does. It is a
+fail-closed filter in front of the real boundary, the store's own refusal of SERVICE (DEC-149).
 
 The round brackets of a VALUES block hold data only (no expression). Unbalanced brackets are
 refused too. Strings (long and short, with escapes) and comments are blanked; the caller refuses
@@ -52,8 +56,11 @@ _GROUP = "group"             # { … }
 _VALUES = "values"           # the { … } of a VALUES block
 _NODE = "node"               # [ … ] a blank node's property list
 _CLOSER = {_EXPRESSION: ")", _DATA: ")", _GROUP: "}", _VALUES: "}", _NODE: "]"}
-#: Words that end in a letter but are not operands (an IRI may follow them inside an expression).
-_NOT_OPERANDS = frozenset({"DISTINCT"})
+#: The only words after which an IRI may follow inside an expression: operators and the keywords
+#: that take an expression. EVERY other word counts as a value (fail-closed, re-review 2026-12-12:
+#: a prefixed name may end in ``:``, ``-`` or ``·``, so "ends in a letter" let ``ex:<ex:)…`` through).
+_OPERATORS = frozenset({"&&", "||", "=", "!=", "+", "-", "*", "/", "!", ",", ";", "^^", "IN", "NOT", "AS",
+                        "DISTINCT", "SEPARATOR", "SEPARATOR="})
 
 
 class Ambiguous(ValueError):
@@ -111,7 +118,7 @@ class _Lexer:
             self.operand = value != "}"
         else:
             self.values_next = self.values_next or value.upper() == "VALUES"
-            self.operand = (value[-1].isalnum() or value[-1] == "_") and value.upper() not in _NOT_OPERANDS
+            self.operand = kind == "word" and value.upper() not in _OPERATORS
 
     def _holds(self, opening: str) -> str:
         if opening == "{":

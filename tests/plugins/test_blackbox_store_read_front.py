@@ -217,6 +217,10 @@ def test_a_front_that_is_down_is_could_not_tell_and_the_alarm_names_it(homes, tm
     "SELECT * WHERE { ?s ?p ?o FILTER(1<'>' ) SERVICE<http://127.0.0.1:1/x>{ ?a ?b ?c }#'\n}",
     'SELECT * WHERE { ?s ?p "\\u0022 } SERVICE <http://127.0.0.1:1/x> { ?a ?b ?c } { \\u0022" }',
     "SELECT * WHERE { ?s ?p ?o ) SERVICE <http://127.0.0.1:1/x> { ?a ?b ?c } }",
+    # re-review (Theo, 2026-12-12, on cf3d2154aa): a prefixed name ending in ':', '-' or '·'
+    "PREFIX ex: <urn:x:> SELECT * WHERE { ?s ?p ?o FILTER(ex:<ex:)SERVICE#>)\n<http://127.0.0.1:1/x>{ ?a ?b ?c } }",
+    "PREFIX ex: <urn:x:> SELECT * WHERE { ?s ?p ?o FILTER(ex:a-<ex:)SERVICE#>)\n<http://127.0.0.1:1/x>{ ?a ?b ?c } }",
+    "PREFIX ex: <urn:x:> SELECT * WHERE { ?s ?p ?o FILTER(ex:a\u00b7<ex:)SERVICE#>)\n<http://127.0.0.1:1/x>{ ?a ?b ?c } }",   # a real middle dot, not an escape
 ])
 def test_a_federated_query_is_refused_and_never_reaches_the_store(stand_in, front, query):
     """SERVICE makes the store fetch a URL of the asker's choosing; no Blackbox reader uses it."""
