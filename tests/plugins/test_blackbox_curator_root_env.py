@@ -39,3 +39,23 @@ def test_a_mainnet_takes_no_root_from_the_environment(network):
 
 def test_a_test_network_still_takes_the_variable():
     assert ROOT in trust_anchors.RootPins.for_environment("base:84532", ENV).keys
+
+
+@pytest.mark.parametrize("network", MAINNETS + ("Mainnet-Base ", "mainnet-otp"))
+def test_curation_on_a_mainnet_is_never_a_sandbox(network):
+    """The same rule decides curate's sandbox mode (a locally held root key, the sandbox consent
+    path): an unpinned mainnet is production, not a development setup."""
+    from plugins.blackbox.curate.context import is_sandbox
+    from plugins.blackbox.kernel.signing.authority import Authority
+    from types import SimpleNamespace
+    assert not trust_anchors.environment_roots_allowed(network)
+    assert not is_sandbox(Authority.VERIFIED, SimpleNamespace(context_graph_id="g"), network)
+
+
+@pytest.mark.parametrize("network", ("base:84532", "testnet", "sandbox-network", "otp:20430"))
+def test_a_development_network_is_still_a_sandbox(network):
+    from plugins.blackbox.curate.context import is_sandbox
+    from plugins.blackbox.kernel.signing.authority import Authority
+    from types import SimpleNamespace
+    assert trust_anchors.environment_roots_allowed(network)
+    assert is_sandbox(Authority.VERIFIED, SimpleNamespace(context_graph_id="g"), network)

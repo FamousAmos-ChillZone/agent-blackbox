@@ -45,7 +45,7 @@ from typing import Any, Callable, Iterable, Mapping, Optional
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from .. import community, killlist
-from ..kernel import constants, signing
+from ..kernel import signing
 from ..kernel.config import BlackboxConfig, load_blackbox_config
 from ..kernel.dkg_client import DkgClient
 from ..kernel.signing import key_manifest, trust_anchors
@@ -271,7 +271,7 @@ def is_sandbox(authority: Authority, cfg: BlackboxConfig, environment: str) -> b
     """True when *authority* has no pinned root here (a development setup)."""
     if authority is Authority.COMMUNITY:
         return not trust_anchors.community_root_pinned(cfg.context_graph_id)
-    return not constants.CURATOR_ROOT_KEYS.get(environment)
+    return trust_anchors.environment_roots_allowed(environment)   # never on a production network
 
 
 def build_context(compiled_ruleset: Optional[CompiledRuleset], *, authority: Optional[str] = None,

@@ -18,7 +18,12 @@ interchangeable:
 
 Only an UNPINNED network or graph (a development setup) may take roots from the
 environment (``BLACKBOX_CURATOR_ROOT_KEYS`` / ``BLACKBOX_COMMUNITY_ROOT_KEYS``);
-a pinned one ignores the variable. A root is deliberately NOT a config-file
+a pinned one ignores the variable, and so does every PRODUCTION network
+(:data:`PRODUCTION_NETWORKS`), pinned or not: until the root ceremony pins its
+roots, a production network trusts NO root, so no curator statement counts there
+(fail closed). WHY (LOOP-002 cycle 15): the pin table is empty until the
+ceremony, so "unpinned" alone made mainnet — where every real install runs —
+take its trust anchor from a process's environment. A root is deliberately NOT a config-file
 setting, so a config edit can never move trust: pointing the config at another
 graph selects that graph's pin, or no root at all.
 
@@ -30,6 +35,7 @@ Usage::
     trust_anchors.trusted_roots(environment)             # the same roots as a plain key set
     trust_anchors.community_roots(community_graph_id)    # community authority, by graph id
     trust_anchors.community_root_pinned(graph_id)        # True: the env variable is ignored
+    trust_anchors.environment_roots_allowed(environment) # False on a pinned or production network
 """
 
 from __future__ import annotations
@@ -42,6 +48,15 @@ from .. import constants, threat_ids
 
 _ROOT_ENV = "BLACKBOX_CURATOR_ROOT_KEYS"
 _COMMUNITY_ROOT_ENV = "BLACKBOX_COMMUNITY_ROOT_KEYS"
+
+#: The production DKG networks, as a node reports its network id (chain ids) and as the installer
+#: names them: never a root from the environment, whatever the pin table holds. A network id is
+#: compared lower-cased and trimmed; any id starting with :data:`_PRODUCTION_PREFIX` counts too.
+PRODUCTION_NETWORKS: frozenset[str] = frozenset({
+    "base:8453", "gnosis:100", "otp:2043",                       # Base, Gnosis, NeuroWeb mainnets
+    "mainnet", "mainnet-base", "mainnet-gnosis", "mainnet-neuroweb", "mainnet-otp",
+})
+_PRODUCTION_PREFIX = "mainnet"
 
 #: Community roots pinned per community graph id: ``{graph id: (root, backup root)}``.
 #: Empty: a community authority speaks only in a community graph of its own, and
@@ -80,6 +95,8 @@ class RootPins:
         pinned = constants.CURATOR_ROOT_KEYS.get(environment)
         if pinned:   # a LISTED network never takes the variable — not even when its pins are malformed (fail closed)
             return cls(by_epoch=tuple(sorted((int(epoch), _keys(keys)) for epoch, keys in pinned.items() if _keys(keys))))
+        if production_network(environment):   # unpinned production: no root at all until the ceremony
+            return cls()
         return cls.unbound(env.get(_ROOT_ENV, "").split(","))
 
     @classmethod
@@ -104,6 +121,18 @@ class RootPins:
 
     def __bool__(self) -> bool:
         return bool(self.keys)
+
+
+def production_network(environment: str) -> bool:
+    """True when *environment* (a DKG network id) is a production network (:data:`PRODUCTION_NETWORKS`)."""
+    name = str(environment or "").strip().lower()
+    return name in PRODUCTION_NETWORKS or name.startswith(_PRODUCTION_PREFIX)
+
+
+def environment_roots_allowed(environment: str) -> bool:
+    """True when *environment* may take verified roots from ``BLACKBOX_CURATOR_ROOT_KEYS``: a
+    development network, neither pinned nor production. THE one answer to "is this a sandbox"."""
+    return not constants.CURATOR_ROOT_KEYS.get(environment) and not production_network(environment)
 
 
 def trusted_roots(environment: str, env: Mapping[str, str] = os.environ) -> frozenset[str]:
