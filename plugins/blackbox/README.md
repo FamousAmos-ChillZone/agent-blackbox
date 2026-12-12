@@ -477,8 +477,8 @@ applies at once.
 
 What no permission unlocks: Blackbox's own files, Hermes's `config.yaml` and `.env`, hook settings
 and shell startup files, startup places, your protected items, `ssh` into this machine, signals to
-programs outside, `sudo` and setuid programs. Keychain and camera/microphone are not controllable
-yet (on Linux the keyring is blocked inside the sandbox for now). Detail:
+programs outside, `sudo` and setuid programs. The keychain is not controllable yet (on Linux the
+keyring is blocked inside the sandbox for now). Detail:
 [`docs/file-shield.md`](docs/file-shield.md#sandbox-permissions).
 
 ## Self-protection

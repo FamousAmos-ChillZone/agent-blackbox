@@ -420,8 +420,8 @@ These are known limits, stated plainly. They are not secret; they are why Layer 
   The guard lists these in `KNOWN_LIMITS` (`plugins/blackbox/detection/paths/guard_settings.py`).
   The sandbox closes them for sandboxed agents.
 - **U2. macOS sandbox limits.** Setuid programs cannot run inside the sandbox. Programs the agent
-  compiles that drive other apps through the system's own frameworks are not fully closed. Keychain
-  and camera/microphone permissions are not controllable yet.
+  compiles that drive other apps through the system's own frameworks are not fully closed. The
+  keychain permission is not controllable yet.
 - **U3. Linux.** The sandbox's Linux port (`blackbox-sandbox`: namespaces, seccomp, Landlock) is
   newer than macOS's and less proven on real machines. It needs kernel support (Landlock at a
   recent ABI) and falls back to hooks only where that is missing. Some network rules depend on

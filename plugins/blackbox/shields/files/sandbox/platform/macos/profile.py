@@ -53,6 +53,28 @@ DOCKER_PORTS = (2375, 2376)
 #: The pasteboard server: refusing its lookup refuses reading and writing the clipboard.
 PASTEBOARD = "com.apple.pasteboard.1"
 
+#: The camera and the microphone, refused while ``camera-mic`` is blocked (founder decision F8: blocked
+#: once proven). Two rules each, either one alone enough (probed on macOS 27.2, 2026-12-12, a
+#: compiled AVFoundation + CoreAudio probe that lists the devices — the same list a recorder opens
+#: from): Seatbelt's own ``device-camera`` / ``device-microphone`` operations (the ones the App Sandbox
+#: grants with its camera and audio-input entitlements) — ``device-camera`` alone hides every camera;
+#: and the lookups of the services a recording goes through — the camera daemons and CoreMediaIO's
+#: assistant (alone: no camera), and the audio server ``audiohald`` (no audio device at all, so no
+#: microphone). WHY the whole audio server: ``device-microphone`` alone still lists the microphone and
+#: a capture can not be proven refused without a real recording (a TCC prompt on the person's
+#: screen) — while without the server there is nothing to record from. Its cost, the same as on
+#: Linux (the sound server hidden): no sound plays inside either; it fails at once, no hang
+#: (``afplay`` exits 1 in under 0.1 s).
+CAMERA_MIC_DEVICES = ("device-camera", "device-microphone")
+CAMERA_MIC_SERVICES = ("com.apple.applecamerad", "com.apple.appleh13camerad", "com.apple.cmio.registerassistantservice",
+                       "com.apple.cmio.registerassistantservice.system-extensions", "com.apple.audio.audiohald")
+
+
+def camera_mic_lines() -> list[str]:
+    """The rules that hide the camera and the microphone (:data:`CAMERA_MIC_SERVICES`)."""
+    return [f"(deny {' '.join(CAMERA_MIC_DEVICES)})",
+            "(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in CAMERA_MIC_SERVICES) + ")"]
+
 
 #: Opens the reachable-ports block, the ONLY lines after the never-list. WHY there: probed on macOS
 #: 27.2 (2026-11-23), an ``(allow network-outbound …)`` list followed by any later
@@ -146,6 +168,8 @@ def permission_lines(allowances: Allowances, home: str = "") -> list[str]:
     lines += _docker_lines(home) if "docker" in allowances.refused else []
     if "clipboard" in allowances.refused:   # probed 2026-11-23: pbpaste fails at once, no hang
         lines.append(f'(deny mach-lookup (global-name "{PASTEBOARD}"))')
+    if "camera-mic" in allowances.refused:
+        lines += camera_mic_lines()
     tools = [f"(subpath {_quote(p)})" for p in allowances.tool_folders] + [f"(regex {_glob_regex(g)})" for g in allowances.tool_globs]
     if tools:   # tool-folders blocked: a program left there would run outside the sandbox later
         lines.append("(deny file-write*\n  " + "\n  ".join(tools) + ")")
@@ -197,5 +221,5 @@ def _never(places: Places) -> list[str]:
 
 
 
-__all__ = ["APP_DRIVERS", "CFPREFSD_SERVICES", "CLOSE_PREFERENCES_THROUGH_CFPREFSD", "DOCKER_PORTS", "DOCKER_SOCKETS", "DOCKER_SOCKET_GLOBS", "LOCAL_SSH", "NEVER_MARK", "NEVER_PORTS", "PASTEBOARD", "PORTS_MARK", "PROFILE_SUFFIX", "SANDBOX_EXEC", "cfprefsd_lines", "hides_socket", "permission_lines", "port_lines",
+__all__ = ["APP_DRIVERS", "CAMERA_MIC_DEVICES", "CAMERA_MIC_SERVICES", "CFPREFSD_SERVICES", "CLOSE_PREFERENCES_THROUGH_CFPREFSD", "DOCKER_PORTS", "DOCKER_SOCKETS", "DOCKER_SOCKET_GLOBS", "LOCAL_SSH", "NEVER_MARK", "NEVER_PORTS", "PASTEBOARD", "PORTS_MARK", "PROFILE_SUFFIX", "SANDBOX_EXEC", "camera_mic_lines", "cfprefsd_lines", "hides_socket", "permission_lines", "port_lines",
            "render"]
