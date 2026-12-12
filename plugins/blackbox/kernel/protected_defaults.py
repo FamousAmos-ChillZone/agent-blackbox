@@ -59,7 +59,7 @@ SSH_OPEN_NAMES: tuple[str, ...] = ("config", "known_hosts*", "*.pub", "authorize
 #: * the keychain files (``~/Library/Keychains``): the Security framework reads them in the agent's
 #:   own process, so closing them would break every keychain sign-in (the keychain is its own
 #:   permission row);
-#: * iCloud Drive (``~/Library/Mobile Documents``), Desktop, Documents and Downloads: the person's
+#: * iCloud Drive (``~/Library/Mobile Documents``), ``~/Desktop``, ``~/Documents`` and ``~/Downloads``: the person's
 #:   own files, where agents are asked to work — File Shield's list closes what the person names;
 #: * the Spotlight index (``~/Library/Metadata``) and screen capture: rows of their own on the
 #:   coverage map, not stores to close by path;

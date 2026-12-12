@@ -109,7 +109,7 @@ def test_a_sandboxed_agent_can_neither_read_nor_write_any_private_store(home):
 @REAL
 def test_every_photos_library_is_closed_wherever_it_is_and_a_look_alike_file_is_not(home):
     libraries = [_file_in(home / "Pictures" / "Photos Library.photoslibrary" / "database"),
-                 _file_in(home / "Desktop" / "Old Trip.photoslibrary"),
+                 _file_in(home / "trips" / "Old Trip.photoslibrary"),
                  _file_in(home / "work" / "archive" / "2019.photoslibrary" / "originals" / "A")]
     look_alike = home / "notes.photoslibrary.txt"
     look_alike.write_text("open", encoding="utf-8")
