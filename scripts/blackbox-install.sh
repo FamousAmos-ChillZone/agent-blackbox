@@ -4907,6 +4907,11 @@ read_front.enable(port)
 PYEOF
     ); then
         ok "store read front registered and in service on port $port — agents can no longer reach the node's store"
+    elif [ -f "$BLACKBOX_HOME/store-read-front.json" ]; then
+        # An earlier install put a front in service. It stays in service: once a front is, readers
+        # never fall back to the store (DEC-140), and launchd keeps restarting it (KeepAlive).
+        # Taking the record out here would send readers back to the store the sandbox closes.
+        warn "store read front not proven after this update; it stays in service and lookups show the read-front alarm until it answers (check: launchctl print gui/$(id -u)/$label)"
     else
         warn "store read front registered but not proven yet; lookups keep asking the node's store (check: launchctl print gui/$(id -u)/$label)"
     fi
