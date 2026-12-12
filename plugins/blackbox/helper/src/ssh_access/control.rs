@@ -194,9 +194,14 @@ pub fn held(plan: &AccessPlan, inventory: &Inventory, now: u64, machine: Option<
     if control.lets_someone_in() {
         return (control, None);
     }
+    // "Only time took the last way in" holds only for a way in sshd HELD (review finding): an entry
+    // that had already expired when its plan came was never given to sshd, and lifting its expiry
+    // must not let a tightening nobody could log in under pass as an expiry.
     let timeless = AccessPlan { approved: plan.approved.iter().map(|entry| Approved { expires_at: 0, ..entry.clone() }).collect(), ..plan.clone() };
-    if build(&timeless, inventory, now, Closing::Held, machine).is_ok_and(|control| control.lets_someone_in()) {
-        return (control, None);   // only time took the last way in
+    let time_took_a_held_way_in = build(&timeless, inventory, now, Closing::Held, machine)
+        .is_ok_and(|timeless| given.is_some_and(|given| timeless.shares_a_way_in_with(given)));
+    if time_took_a_held_way_in {
+        return (control, None);
     }
     match given.map(|given| given.revoking(&control.revoked)).filter(Control::lets_someone_in) {
         Some(kept) => (kept, Some(plan.refused.clone().filter(|why| !why.is_empty()).unwrap_or_else(|| LOCKOUT.into()))),
@@ -213,6 +218,23 @@ impl Control {
     /// inspection account, or an authority for any account (the lockout guard's question, E5).
     pub fn lets_someone_in(&self) -> bool {
         !self.authorities.is_empty() || self.authorized.iter().any(|(user, text)| user != INSPECT_USER && !text.is_empty())
+    }
+
+    /// The ways in it gives a person: (account, fingerprint) of each line, the inspection account's
+    /// left out; `authorities` under the account `*`. Lines compared by key, never by text, so a way
+    /// in whose options changed (new sources) is still the same way in.
+    fn ways_in(&self) -> BTreeSet<(String, String)> {
+        let accounts = self.authorized.iter().filter(|(user, _)| user.as_str() != INSPECT_USER)
+            .map(|(user, text)| (user.as_str(), text.as_str())).chain(std::iter::once(("*", self.authorities.as_str())));
+        accounts.flat_map(|(account, text)| text.lines().filter_map(move |line| {
+            let words: Vec<&str> = line.split_whitespace().rev().take(3).collect();
+            (words.len() == 3).then(|| fingerprint_of(&format!("{} {}", words[2], words[1]))).flatten().map(|fp| (account.to_string(), fp))
+        })).collect()
+    }
+
+    /// True when it and *other* give a person at least one same way in ([`Control::ways_in`]).
+    pub fn shares_a_way_in_with(&self, other: &Control) -> bool {
+        !self.ways_in().is_disjoint(&other.ways_in())
     }
 
     /// This control with *revoked* (fingerprints) taken out: every line whose key or authority is
