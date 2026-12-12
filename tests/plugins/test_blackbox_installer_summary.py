@@ -58,7 +58,9 @@ def test_on_linux_the_summary_reads_the_helper_from_systemd(state, active, helpe
     assert "Protection on this machine (Linux):" in done.stdout
     assert helper in next(line for line in lines if "Root system-protection helper" in line)
     assert network in next(line for line in lines if "Network Shield enforcement" in line)
-    assert "comes with the system protection helper" in next(line for line in lines if "Kernel sandbox for agents" in line)
+    sandbox = next(line for line in lines if "Kernel sandbox for agents" in line)
+    # BB-LINUX-046: without the launcher the line says what it means for the agents, not only where it comes from
+    assert "comes with the system protection helper" in sandbox and "hooks only" in sandbox, sandbox
 
 
 #: The launcher's probe on Ubuntu 24.04 / kernel 7.0 (Linux round L2), before and after the
