@@ -659,3 +659,33 @@ fn an_event_kind_the_plugin_does_not_read_is_held_back_logged_and_counted() {
         assert!(reported.iter().all(|kind| super::FIRST_EVENT_KINDS.contains(kind) || announced.as_ref().is_some_and(|a| a.iter().any(|k| k == kind))));
     }
 }
+
+/// Review finding (Low): a refused tightening was said again every time sshd's files were rewritten
+/// while it stayed refused (a revocation taken, a reload retried): writing cleared the remembered
+/// reason, so the same refusal reached the person and the organisation as a new event each time.
+/// It is said once per reason until a plan is in force again.
+#[test]
+fn a_refusal_is_said_once_while_it_stands_however_often_sshd_is_rewritten() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n{OTHER}\n");
+    access.take_plan(keys_at_strict(&[LAPTOP_FP, OTHER_FP], &[]), FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1000);
+    let refused_with = |revoked: &[&str]| AccessPlan { refused: Some(PLUGIN_LOCKOUT.into()), ..keys_at_strict(&[], revoked) };
+    access.take_plan(refused_with(&[]), FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1001);
+    let writes = fake.applied.lock().unwrap().len();
+    access.take_plan(refused_with(&[OTHER_FP]), FreezePlan::default());   // a revocation: sshd is rewritten
+    cycle(&fake, &mut access, &mut state, 1002);
+    *fake.sshd_stale.lock().unwrap() = true;                              // a reload retried: rewritten again
+    access.due = true;
+    cycle(&fake, &mut access, &mut state, 1003);
+    assert!(fake.applied.lock().unwrap().len() >= writes + 2, "sshd was rewritten while the refusal stood");
+    let said = kinds(&access).iter().filter(|kind| *kind == "ssh_control_refused").count();
+    assert_eq!(said, 1, "said once: {:?}", access.events);
+    // once a plan is in force again, a new refusal is news
+    access.take_plan(keys_at_strict(&[LAPTOP_FP], &[]), FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1004);
+    access.take_plan(refused_with(&[]), FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1005);
+    assert_eq!(kinds(&access).iter().filter(|kind| *kind == "ssh_control_refused").count(), 2, "{:?}", access.events);
+}

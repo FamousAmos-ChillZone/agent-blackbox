@@ -101,6 +101,10 @@ pub struct Access {
     /// Events held back from the report because the plugin does not read their kind, counted per
     /// kind since the helper started (each also logged when held back).
     pub held_back: std::collections::BTreeMap<String, u64>,
+    /// The control refusal last said (`ssh_control_refused`), until a plan is in force again. WHY
+    /// apart from `control_error`: writing sshd's files clears that, and a refusal that still stands
+    /// was said again on every rewrite (review finding).
+    pub refusal_said: Option<String>,
 }
 
 /// One event, with only the fields given that hold text.
@@ -221,10 +225,12 @@ impl Access {
     }
 }
 
-/// Control not given to sshd: kept as the report's error, and said once per reason (see the module doc).
+/// Control not given to sshd: kept as the report's error, and said once per reason while it stands
+/// (see the module doc; [`Access::refusal_said`]).
 fn refused(access: &mut Access, why: String, now: u64) {
-    if access.control_error.as_ref() != Some(&why) {
+    if access.refusal_said.as_ref() != Some(&why) {
         access.note(event("ssh_control_refused", now, &[("what", &why), ("level", &access.plan.level)]));
+        access.refusal_said = Some(why.clone());
     }
     access.control_error = Some(why);
 }
@@ -238,7 +244,13 @@ fn control(enforcer: &impl AccessControl, access: &mut Access, state: &mut State
     if !wanted {
         if let Some(written) = state.sshd_written.clone() {
             match enforcer.ssh_apply(None, &written) {
-                Ok(_) => { state.sshd_written = None; state.sshd_given = None; access.control = None; access.control_error = None; }
+                Ok(_) => {
+                    state.sshd_written = None;
+                    state.sshd_given = None;
+                    access.control = None;
+                    access.control_error = None;
+                    access.refusal_said = None;
+                }
                 Err(error) => access.control_error = Some(error),
             }
         }
@@ -273,6 +285,9 @@ fn control(enforcer: &impl AccessControl, access: &mut Access, state: &mut State
                 state.sshd_given = Some(control.clone());
                 access.control = Some(control.clone());
                 access.control_error = None;
+                if refusal.is_none() {
+                    access.refusal_said = None;   // the plan asked is what sshd holds: a new refusal is news
+                }
             }
             Err(error) => refused(access, error, now),   // sshd's own test refused it: the files were put back
         }
