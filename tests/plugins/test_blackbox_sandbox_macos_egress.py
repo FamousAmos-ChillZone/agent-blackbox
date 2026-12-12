@@ -1,0 +1,135 @@
+"""The macOS agent sandbox's internet limit (DEC-142, LOOP-001; plugins/blackbox/shields/files/sandbox/
+platform/macos/profile.py ``egress_lines`` / ``port_lines`` and launchers.py ``RUNNER``).
+
+With the limit on, an agent reaches nothing off this Mac but its own port on the root helper's
+egress proxy (helper/src/egress). REAL Seatbelt runs prove it without a live network call: a
+listener on this Mac's own LAN address stands in for "the internet" (Seatbelt's ``*:*`` names every
+address, and that address is reachable without the limit — LES-165), and mDNSResponder's socket
+stands in for a name lookup (LES-235).
+
+Contracts:
+
+* the limit refuses connections off this Mac and the system resolver, and keeps the agent's proxy
+  port and the listed local ports reachable; other local services are closed (the probed cost:
+  no rule order reopens them all while ssh into this Mac stays refused), the ssh port never opens;
+* the launcher points the program's tools at the proxy when it answers — and, fail-open, starts
+  the program WITHOUT the limit (saying so on stderr) when it does not;
+* without a limit the profile and the launcher behave as before.
+
+Red on the base 8a5341d0f3: Allowances had no egress port and nothing refused the internet.
+"""
+
+from __future__ import annotations
+
+import os
+import socket
+import subprocess
+import sys
+import threading
+
+import pytest
+
+from plugins.blackbox.shields.files.sandbox.permissions import Allowances
+from plugins.blackbox.shields.files.sandbox.places import build
+from plugins.blackbox.shields.files.sandbox.platform.macos import launchers, profile as macos_profile
+
+REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK),
+                          reason="a real Seatbelt sandbox needs macOS")
+RESOLVER = "/var/run/mDNSResponder"
+CONNECT = """import socket, sys
+for target in sys.argv[1:]:
+    try:
+        if target.startswith("/"):
+            s = socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect(target)
+        else:
+            host, port = target.rsplit(":", 1); s = socket.create_connection((host, int(port)), timeout=2)
+        s.close(); print("open")
+    except OSError as error:
+        print("refused" if error.errno == 1 else f"error {error.errno}")
+"""
+
+
+def _listen(host: str) -> int:
+    server = socket.socket()
+    server.bind((host, 0))
+    server.listen(64)
+    threading.Thread(target=lambda: [server.accept() for _ in range(64)], daemon=True).start()
+    return server.getsockname()[1]
+
+
+def _lan_address() -> str:
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    probe.connect(("192.0.2.1", 9))   # picks the route only: nothing is sent
+    return probe.getsockname()[0]
+
+
+@pytest.fixture
+def lan():
+    address = _lan_address()
+    if address.startswith("127."):
+        pytest.skip("this Mac has no network address to stand in for the internet")
+    return address
+
+
+def _profile(tmp_path, allowances: Allowances) -> str:
+    places = build([], [], [], str(tmp_path / "canary"))
+    path = tmp_path / "agent.sb"
+    path.write_text(macos_profile.render(places, "sha256:" + "0" * 64, allowances), encoding="utf-8")
+    return str(path)
+
+
+def _seen(argv: list[str], *targets: str) -> list[str]:
+    done = subprocess.run([*argv, sys.executable, "-c", CONNECT, *targets], capture_output=True, text=True, timeout=60, check=False)
+    return done.stdout.split()
+
+
+def test_without_a_limit_the_profile_names_no_proxy():
+    assert not any(line.startswith(macos_profile.EGRESS_PORT_MARK) for line in macos_profile.permission_lines(Allowances(), "/home"))
+    assert macos_profile.port_lines(Allowances(dashboard_port=9700)) == []
+
+
+def test_the_proxy_port_is_never_one_the_never_list_closes():
+    assert all(macos_profile.EGRESS_BEGIN not in line for line in macos_profile.port_lines(Allowances(egress_port=22)))
+
+
+@REAL
+def test_the_limit_leaves_only_the_proxy_and_the_listed_ports(tmp_path, lan):
+    internet, proxy, listed, other = _listen(lan), _listen("127.0.0.1"), _listen("127.0.0.1"), _listen("127.0.0.1")
+    targets = (f"{lan}:{internet}", RESOLVER, f"127.0.0.1:{proxy}", f"127.0.0.1:{listed}", f"127.0.0.1:{other}", "127.0.0.1:22")
+    assert _seen([], *targets[:5]) == ["open"] * 5   # all reachable without the sandbox
+    limited = _profile(tmp_path, Allowances(egress_port=proxy, ports=(listed, 22)))
+    for _ in range(10):   # LES-138: a network rule is proven by repeated runs
+        assert _seen([macos_profile.SANDBOX_EXEC, "-f", limited], *targets) == ["refused", "refused", "open", "open", "refused", "refused"]
+
+
+@REAL
+def test_the_launcher_points_tools_at_an_answering_proxy(tmp_path, lan):
+    proxy = _listen("127.0.0.1")
+    limited = _profile(tmp_path, Allowances(egress_port=proxy))
+    shown = subprocess.run(["/bin/sh", "-c", f'profile="$1"; shift; exec {launchers.RUNNER} "$@"', "launcher", limited,
+                            "/usr/bin/env"], capture_output=True, text=True, timeout=60, check=False, env={"PATH": "/usr/bin:/bin"})
+    assert f"HTTPS_PROXY=http://127.0.0.1:{proxy}" in shown.stdout and "NO_PROXY=localhost,127.0.0.1,::1" in shown.stdout
+    assert f"-x 127.0.0.1:{proxy} %h %p" in shown.stdout and shown.stderr == ""
+
+
+@REAL
+def test_with_the_proxy_down_the_agent_starts_without_the_limit_and_is_told(tmp_path, lan):
+    internet = _listen(lan)
+    silent = socket.socket()
+    silent.bind(("127.0.0.1", 0))   # a port nothing listens on: the proxy is down
+    down = silent.getsockname()[1]
+    silent.close()
+    limited = _profile(tmp_path, Allowances(egress_port=down))
+    started = subprocess.run(["/bin/sh", "-c", f'profile="$1"; shift; exec {launchers.RUNNER} "$@"', "launcher", limited,
+                              sys.executable, "-c", CONNECT, f"{lan}:{internet}"], capture_output=True, text=True, timeout=60, check=False)
+    assert started.stdout.split() == ["open"]
+    assert launchers.EGRESS_OFF in started.stderr
+
+
+@REAL
+def test_a_profile_without_a_limit_starts_as_before(tmp_path, lan):
+    internet = _listen(lan)
+    plain = _profile(tmp_path, Allowances())
+    started = subprocess.run(["/bin/sh", "-c", f'profile="$1"; shift; exec {launchers.RUNNER} "$@"', "launcher", plain,
+                              sys.executable, "-c", CONNECT, f"{lan}:{internet}"], capture_output=True, text=True, timeout=60, check=False)
+    assert (started.stdout.split(), started.stderr) == (["open"], "")

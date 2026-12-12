@@ -97,6 +97,29 @@ PORTS_MARK = "; reachable ports while local-ports is blocked — after the never
 NEVER_PORTS = (22,)
 
 
+#: The internet limit (DEC-142): the agent reaches the internet only through its own port on the
+#: root helper's egress proxy (``helper/src/egress``). Probed on macOS 27.2 (2026-12-12, LOOP-001):
+#: refusing ``(remote ip "*:*")`` refuses TCP over IPv4 and IPv6, UDP, ICMP and Network.framework,
+#: 20 of 20 runs, with the proxy port allowed last; name lookups still answered until
+#: mDNSResponder's socket was refused (LES-235 — no mach-lookup deny closes them). The lines are
+#: fenced (:data:`EGRESS_BEGIN` / :data:`EGRESS_END`) so the launcher can start an agent without
+#: them while the proxy does not answer (fail-open, :data:`.launchers.RUNNER`).
+#: Its cost: a refused ``*:*`` also closes this Mac's own services, and no rule order reopens them
+#: all while keeping ssh into this Mac refused (an allow of ``localhost:*`` followed by any deny
+#: closed every local port, probed 2026-12-12) — so with the limit on, local services are reachable
+#: on the listed ports only, as with ``local-ports`` blocked.
+EGRESS_SOCKETS = ("/var/run/mDNSResponder", "/private/var/run/mDNSResponder")
+EGRESS_PORT_MARK = "; egress-port "
+EGRESS_BEGIN, EGRESS_END = "; egress-begin", "; egress-end"
+
+
+def egress_lines(port: int) -> list[str]:
+    """The refusal of every connection off this Mac and of name lookups, fenced, with the proxy
+    *port* named for the launcher (its allow comes last, :func:`port_lines`)."""
+    sockets = "".join(f"\n  (remote unix-socket (path-literal {_quote(path)}))" for path in EGRESS_SOCKETS)
+    return [f"{EGRESS_PORT_MARK}{port}", EGRESS_BEGIN, f'(deny network-outbound\n  (remote ip "*:*"){sockets})', EGRESS_END]
+
+
 def _local_port_lines(allowances: Allowances) -> list[str]:
     """Every service on this Mac refused (the listed ports are reopened at the very end, :func:`port_lines`).
     Probed on macOS 27.2 (2026-11-23): ``localhost`` here also matches every address of this Mac
@@ -105,15 +128,19 @@ def _local_port_lines(allowances: Allowances) -> list[str]:
 
 
 def port_lines(allowances: Allowances) -> list[str]:
-    """The listed ports and Blackbox's dashboard port, reopened while local-ports is blocked — minus
-    the never-list's ports and Docker's while Docker is refused."""
-    if "local-ports" not in allowances.refused:
+    """The listed ports and Blackbox's dashboard port, reopened while local-ports is blocked or the
+    internet limit is on — minus the never-list's ports and Docker's while Docker is refused; the
+    agent's egress proxy port last of all, fenced with the limit's other lines."""
+    if "local-ports" not in allowances.refused and not allowances.egress_port:
         return []
     closed = set(NEVER_PORTS) | (set(DOCKER_PORTS) if "docker" in allowances.refused else set())
-    ports = sorted({*allowances.ports, *([allowances.dashboard_port] if allowances.dashboard_port else [])} - closed)
-    if not ports:
-        return []
-    return [PORTS_MARK, "(allow network-outbound\n  " + "\n  ".join(f'(remote ip "localhost:{port}")' for port in ports) + ")"]
+    ports = sorted({*allowances.ports, *([allowances.dashboard_port] if allowances.dashboard_port else [])} - closed - {allowances.egress_port})
+    lines = [PORTS_MARK] if ports or allowances.egress_port else []
+    if ports:
+        lines.append("(allow network-outbound\n  " + "\n  ".join(f'(remote ip "localhost:{port}")' for port in ports) + ")")
+    if allowances.egress_port and allowances.egress_port not in closed:
+        lines += [EGRESS_BEGIN, f'(allow network-outbound (remote ip "localhost:{allowances.egress_port}"))', EGRESS_END]
+    return lines
 
 
 def hides_socket(text: str, socket: str) -> bool:
@@ -176,6 +203,7 @@ def permission_lines(allowances: Allowances, home: str = "") -> list[str]:
     (Docker's sockets, the person's tool folders …) and the folder rules (kept out / read only)."""
     home = home or os.path.realpath(os.path.expanduser("~"))
     lines = _local_port_lines(allowances) if "local-ports" in allowances.refused else []
+    lines += egress_lines(allowances.egress_port) if allowances.egress_port else []
     lines += _docker_lines(home) if "docker" in allowances.refused else []
     if "clipboard" in allowances.refused:   # probed 2026-11-23: pbpaste fails at once, no hang
         lines.append(f'(deny mach-lookup (global-name "{PASTEBOARD}"))')
@@ -233,5 +261,31 @@ def _never(places: Places) -> list[str]:
 
 
 
-__all__ = ["APP_DRIVERS", "CAMERA_MIC_DEVICES", "CAMERA_MIC_SERVICES", "CFPREFSD_SERVICES", "CLOSE_PREFERENCES_THROUGH_CFPREFSD", "DOCKER_PORTS", "DOCKER_SOCKETS", "DOCKER_SOCKET_GLOBS", "LOCAL_SSH", "NEVER_MARK", "NEVER_PORTS", "PASTEBOARD", "PORTS_MARK", "PROFILE_SUFFIX", "SANDBOX_EXEC", "camera_mic_lines", "cfprefsd_lines", "hides_socket", "permission_lines", "port_lines",
-           "render"]
+__all__ = [
+    "APP_DRIVERS",
+    "CAMERA_MIC_DEVICES",
+    "CAMERA_MIC_SERVICES",
+    "CFPREFSD_SERVICES",
+    "CLOSE_PREFERENCES_THROUGH_CFPREFSD",
+    "DOCKER_PORTS",
+    "DOCKER_SOCKETS",
+    "DOCKER_SOCKET_GLOBS",
+    "EGRESS_BEGIN",
+    "EGRESS_END",
+    "EGRESS_PORT_MARK",
+    "EGRESS_SOCKETS",
+    "LOCAL_SSH",
+    "NEVER_MARK",
+    "NEVER_PORTS",
+    "PASTEBOARD",
+    "PORTS_MARK",
+    "PROFILE_SUFFIX",
+    "SANDBOX_EXEC",
+    "camera_mic_lines",
+    "cfprefsd_lines",
+    "egress_lines",
+    "hides_socket",
+    "permission_lines",
+    "port_lines",
+    "render",
+]
