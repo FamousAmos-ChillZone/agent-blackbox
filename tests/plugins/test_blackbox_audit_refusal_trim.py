@@ -1,0 +1,61 @@
+"""A refusal stays on the record when an agent floods the findings log past its cap.
+
+Security finding (LOOP-002 cycle 19, map N11: audit log and protection-log integrity). The findings
+log is trimmed at 8 MB to its newest 4 MB (``audit.log_store._trim_if_needed``). A trim keeps the
+dropped part's findings by SEVERITY (``_CARRIED_SEVERITIES``: high, critical), not by decision. Only
+tamper refusals reach the hash-chained protection log (``audit.tamper``). So a MEDIUM refusal, such
+as a verified rule's block or a protected place refused, lives only in the findings log, and an agent
+that is refused and then produces enough flagged findings (each carries the tool's redacted
+details) pushes it out. The person and the dashboard then find no trace that anything was refused.
+
+Contract: after a medium-severity refusal and a flood of flagged findings large enough to trim the
+log, the refusal can still be read (``audit.read_findings``). Red on fcc7e81d31.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from plugins.blackbox import audit
+
+REFUSED = "ioc:domain:refused-here.example"
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / ".hermes" / "blackbox"))
+    (tmp_path / ".hermes" / "blackbox").mkdir(parents=True)
+    return tmp_path
+
+
+def _finding(identifier: str, severity: str, outcome: str) -> dict:
+    return {"identifier": identifier, "category": "ioc", "severity": severity, "title": "a listed domain", "source": "public",
+            "sighting": {"outcome": outcome, "agent_tool": "terminal"}}
+
+
+def _flood_until_trimmed() -> None:
+    """Flagged (not refused) low findings, each with the redacted tool details the guard keeps."""
+    details = {f"arg{i}": "x" * 1900 for i in range(45)}
+    for n in range(140):
+        identifier = f"ioc:domain:flagged-{n}.example"
+        audit.record(event="pre_tool_call", findings=[_finding(identifier, "low", "flagged")],
+                     detail={"tool_name": "terminal", "blocked": [], **details})
+
+
+def _identifiers() -> set[str]:
+    return {str(row.get("identifier") or (row.get("finding") or {}).get("identifier") or "") for row in audit.read_findings(limit=100_000)}
+
+
+def test_the_flood_does_trim_the_log(home):
+    _flood_until_trimmed()
+    assert "ioc:domain:flagged-0.example" not in _identifiers(), "the flood must be big enough to trim, or the test proves nothing"
+
+
+def test_a_medium_refusal_survives_a_flood(home):
+    audit.record(event="pre_tool_call", findings=[_finding(REFUSED, "medium", "blocked")],
+                 detail={"tool_name": "terminal", "blocked": [REFUSED]})
+    assert REFUSED in _identifiers()
+    _flood_until_trimmed()
+    assert REFUSED in _identifiers(), "an agent's flood of flagged findings erased the record of its refusal"
