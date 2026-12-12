@@ -96,12 +96,12 @@ def policy(mode: ShieldMode) -> Places:
     secrets = [os.path.expanduser(place) for place in protected_defaults.sandbox_closed_secrets()]   # in every profile (D-3)
     globbed = [place for place in secrets if any(mark in place for mark in "*?[")]
     items = [*mode_module.protected(mode), *(place for place in secrets if place not in globbed)]
-    # macOS's private app stores, closed as folders whether or not they exist yet (passed with the key folders)
-    stores = [os.path.expanduser(place) for place in protected_defaults.sandbox_closed_stores()]
-    return build(items, [*blackbox_key_patterns(), *globbed, *stores], own, str(canary_path()), is_folder=is_folder,
+    stores = [os.path.expanduser(place) for place in protected_defaults.sandbox_closed_stores()]   # macOS's private app stores
+    return build(items, [*blackbox_key_patterns(), *globbed], own, str(canary_path()), is_folder=is_folder,
                  startup_files=startup, keep_in_place=holders,
                  no_write_globs=[addons.manifest_pattern(str(_PLUGIN.parent)), *own_places.settings_globs()],
-                 startup=platform.startup_places(str(Path.home())))
+                 startup=platform.startup_places(str(Path.home())),
+                 closed_stores=stores, closed_names=protected_defaults.sandbox_closed_store_names())
 
 
 def self_protected_files(mode: ShieldMode) -> tuple[str, ...]:

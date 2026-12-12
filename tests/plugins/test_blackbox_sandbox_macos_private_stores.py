@@ -1,20 +1,25 @@
-"""The macOS agent sandbox closes the person's private app stores — the privacy database (TCC),
-Mail, Messages, Safari, Contacts, Calendars, Notes, Reminders, call history, Photos and the
-others Full Disk Access opens (plugins/blackbox/kernel/protected_defaults.py
-``MACOS_PRIVATE_STORES``, rendered by plugins/blackbox/shields/files/sandbox/platform/macos/profile.py).
+"""The macOS agent sandbox closes the person's private app stores — the privacy databases (TCC),
+Mail, Messages, Safari, Contacts, Calendars, Notes, Reminders, Voice Memos, call history, Find My,
+the iPhone backups, every Photos library and the others Full Disk Access opens
+(plugins/blackbox/kernel/protected_defaults.py ``MACOS_PRIVATE_STORES`` and
+``MACOS_PRIVATE_STORE_NAMES``, rendered by plugins/blackbox/shields/files/sandbox/platform/macos/profile.py).
 
 Security finding 2026-12-12-macos-the-agent-sandbox-does-not-close-t: an agent run from a terminal
 that holds Full Disk Access inherits it, and nothing in the sandbox refused ``~/Library/Messages``
-or the TCC database. Seatbelt's refusal does not depend on the terminal's privacy grants, so a
-REAL Seatbelt run in a temporary home proves it: a file in each store is refused to a sandboxed
-reader and writer, while the same file is readable outside the sandbox (LES-165) and a file next
-to the stores (``~/Library/Preferences``) stays readable inside.
+or the TCC database. Review BB-PENDING-2a6848 added the iPhone backups, Voice Memos, Find My, the
+iMessage identities, the SYSTEM TCC database and every Photos library by name. Seatbelt's refusal
+does not depend on the terminal's privacy grants, so a REAL Seatbelt run in a temporary home proves
+it: a file in each store is refused to a sandboxed reader and writer, while the same file is
+readable outside the sandbox (LES-165) and a file next to the stores stays readable inside.
 
 Contracts:
 
 * every store is closed to reads and writes in every agent profile, whatever File Shield's list
   says — a store that does not exist yet too (a Seatbelt subpath covers it once it is made);
-* only on macOS: the list is empty elsewhere.
+* a Photos library is closed wherever it is and whatever it is called; a file merely named like
+  one is not;
+* the system's TCC database (outside the home) is in the policy;
+* only on macOS: both lists are empty on every other system.
 
 Red on the base 24ba76d582: the sandboxed reader read every store.
 """
@@ -33,6 +38,7 @@ from plugins.blackbox.shields.files.sandbox.platform.macos import profile as mac
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK),
                           reason="a real Seatbelt sandbox needs macOS")
+SYSTEM_TCC = "/Library/Application Support/com.apple.TCC"
 
 
 @pytest.fixture(autouse=True)
@@ -44,15 +50,16 @@ def home(tmp_path, monkeypatch):
     return real
 
 
+def _file_in(folder) -> str:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "store.db").write_text("private", encoding="utf-8")
+    return str(folder / "store.db")
+
+
 def _store_files(home) -> list[str]:
-    """One file in every store (its folder made), as an agent would find it."""
-    files = []
-    for store in protected_defaults.sandbox_closed_stores("darwin"):
-        folder = home / store.removeprefix("~/")
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "store.db").write_text("private", encoding="utf-8")
-        files.append(str(folder / "store.db"))
-    return files
+    """One file in every store under the home (its folder made), as an agent would find it."""
+    return [_file_in(home / store.removeprefix("~/")) for store in protected_defaults.sandbox_closed_stores("darwin")
+            if store.startswith("~/")]
 
 
 def _sandboxed(*argv: str) -> subprocess.CompletedProcess:
@@ -60,11 +67,32 @@ def _sandboxed(*argv: str) -> subprocess.CompletedProcess:
     return subprocess.run([macos_profile.SANDBOX_EXEC, "-f", profile, *argv], capture_output=True, text=True, timeout=60, check=False)
 
 
-def test_the_stores_are_listed_on_macos_only():
+def _opened(beside, files: list[str]) -> str:
+    """What a sandboxed shell could read or write: ``read <f>`` / ``wrote <f>`` lines, then *beside*'s text."""
+    return _sandboxed("/bin/sh", "-c", 'for f in "$@"; do /bin/cat "$f" >/dev/null 2>&1 && echo "read $f"; '
+                      'echo x 2>/dev/null >>"$f" && echo "wrote $f"; done; /bin/cat "$0"', str(beside), *files).stdout.strip()
+
+
+def test_the_stores_are_listed_on_macos():
     stores = protected_defaults.sandbox_closed_stores("darwin")
-    assert "~/Library/Messages" in stores and "~/Library/Application Support/com.apple.TCC" in stores
-    assert all(store.startswith("~/") for store in stores)
-    assert protected_defaults.sandbox_closed_stores("linux") == ()
+    for store in ("~/Library/Messages", "~/Library/Application Support/com.apple.TCC", SYSTEM_TCC,
+                  "~/Library/Application Support/MobileSync/Backup", "~/Library/IdentityServices"):
+        assert store in stores
+    assert all(store.startswith(("~/", "/")) for store in stores)
+    assert protected_defaults.sandbox_closed_store_names("darwin") == ("*.photoslibrary",)
+
+
+@pytest.mark.parametrize("system", ["linux", "win32", "freebsd14"])
+def test_no_store_is_listed_on_any_other_system(system):
+    assert protected_defaults.sandbox_closed_stores(system) == ()
+    assert protected_defaults.sandbox_closed_store_names(system) == ()
+
+
+@REAL
+def test_the_policy_closes_the_systems_privacy_database_too():
+    places = sandbox.policy(files_mode.build(enabled=True, sandboxed=("claude-code",)))
+    assert os.path.realpath(SYSTEM_TCC) in places.denied_folders
+    assert places.denied_names == ("*.photoslibrary",)
 
 
 @REAL
@@ -75,9 +103,18 @@ def test_a_sandboxed_agent_can_neither_read_nor_write_any_private_store(home):
     beside.write_text("open", encoding="utf-8")
     assert all(open(path, encoding="utf-8").read() == "private" for path in files)   # readable without the sandbox
     sandbox.sync(files_mode.build(enabled=True, sandboxed=("claude-code",)))
-    read = _sandboxed("/bin/sh", "-c", 'for f in "$@"; do /bin/cat "$f" >/dev/null 2>&1 && echo "read $f"; '
-                      'echo x 2>/dev/null >>"$f" && echo "wrote $f"; done; /bin/cat "$0"', str(beside), *files)
-    assert read.stdout.strip() == "open", read.stdout
+    assert _opened(beside, files) == "open"
+
+
+@REAL
+def test_every_photos_library_is_closed_wherever_it_is_and_a_look_alike_file_is_not(home):
+    libraries = [_file_in(home / "Pictures" / "Photos Library.photoslibrary" / "database"),
+                 _file_in(home / "Desktop" / "Old Trip.photoslibrary"),
+                 _file_in(home / "work" / "archive" / "2019.photoslibrary" / "originals" / "A")]
+    look_alike = home / "notes.photoslibrary.txt"
+    look_alike.write_text("open", encoding="utf-8")
+    sandbox.sync(files_mode.build(enabled=True, sandboxed=("claude-code",)))
+    assert _opened(look_alike, libraries) == "open"
 
 
 @REAL
