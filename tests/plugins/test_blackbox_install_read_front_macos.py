@@ -7,7 +7,8 @@ answered a fresh nonce with the node's proof. A front that never comes up leaves
 store as before (fail-open). The function runs for real here, with ``launchctl`` and ``uname``
 stubbed and a local HTTP server standing in for the front; nothing reaches the person's launchd.
 
-Red on the base d3479619cc: the installer had no such step (BB-040 open).
+Red on the base d3479619cc: the installer had no such step (BB-040 open). The upgrade-edge and
+rollback tests are Vera's review follow-ups.
 """
 
 from __future__ import annotations
@@ -171,3 +172,68 @@ def test_the_installer_rolls_back_and_uninstalls_the_front_like_its_other_servic
     from plugins.blackbox.setup import uninstall
     assert LABEL in _assignment("BLACKBOX_LAUNCHD_LABELS") and LABEL in uninstall.LAUNCHD_LABELS
     assert (REPO / "scripts" / "blackbox-install.sh").read_bytes() == (REPO / "plugins/blackbox/setup/blackbox-install.sh").read_bytes()
+
+
+def test_an_update_whose_front_does_not_prove_itself_keeps_the_earlier_front_in_service(setup):
+    """Once a front is in service readers never fall back to the store (DEC-140): an update whose new
+    front is slow to start keeps the record and says the lookups alarm, never that they ask the store."""
+    port = _free_port()
+    record = setup["bb"] / "store-read-front.json"
+    record.write_text(json.dumps({"port": port}), encoding="utf-8")
+    record.chmod(0o600)
+    result = _run(setup, port)
+    assert "WARN store read front not proven after this update; it stays in service" in result.stdout, result.stdout
+    assert "keep asking the node's store" not in result.stdout
+    assert json.loads(record.read_text(encoding="utf-8")) == {"port": port}
+
+
+def test_a_rollback_after_the_step_takes_the_front_and_its_record_away(tmp_path):
+    """The step runs inside the real install record; a later failure rolls back: the LaunchAgent is
+    booted out and its plist, the front's record and its mark are gone."""
+    from tests.test_blackbox_install_all_or_nothing import _run as run_recorded, _sandbox
+
+    paths = _sandbox(tmp_path)
+    calls = paths["service_calls"]
+    for tool, text in (("launchctl", f'echo "launchctl $*" >>{shlex.quote(str(calls))}\n[ "$1" = print ] && exit 113\nexit 0\n'),
+                       ("uname", "echo Darwin\n")):
+        (paths["bin"] / tool).write_text("#!/bin/sh\n" + text, encoding="utf-8")
+        (paths["bin"] / tool).chmod(0o755)
+    (paths["bin"] / "mv").symlink_to("/bin/mv")
+    venv = tmp_path / "venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "bin" / "python").write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding="utf-8")
+    (venv / "bin" / "python").chmod(0o755)
+    dkg = paths["root"] / ".dkg"
+    dkg.mkdir(parents=True)
+    (dkg / identity.TOKEN_FILE).write_text("node-token-for-the-test\n", encoding="utf-8")
+    port = _free_port()
+    server = _front(dkg, port, proves=True)
+    body = f"""
+blackbox_launchd_wait_gone() {{ :; }}
+blackbox_pycache() {{ echo {shlex.quote(str(tmp_path / 'pycache'))}; }}
+{_function("xml_escape")}
+{_function("blackbox_launchd_reload")}
+{_function("register_read_front_service")}
+{_assignment("BLACKBOX_READ_FRONT_LAUNCHD_LABEL")}
+{_assignment("BLACKBOX_DASHBOARD_LAUNCHD_LABEL")}
+BLACKBOX_READ_FRONT_PORT={port}
+BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS=3
+VENV_DIR={shlex.quote(str(venv))}
+REPO_DIR={shlex.quote(str(REPO))}
+BLACKBOX_PLUGIN_DIR={shlex.quote(str(REPO / "plugins" / "blackbox"))}
+mkdir -p "$BLACKBOX_HOME" && chmod 700 "$BLACKBOX_HOME"
+install_record_begin
+register_read_front_service
+test -f "$BLACKBOX_HOME/store-read-front.json" && echo FRONT-IN-SERVICE
+false   # a later step fails (set -e): the install rolls back
+"""
+    try:
+        result = run_recorded(paths, body)
+    finally:
+        server.shutdown()
+    bb = paths["hermes"] / "blackbox"
+    assert "FRONT-IN-SERVICE" in result.stdout, result.stdout + result.stderr
+    assert result.returncode != 0 and "Nothing from this install attempt was left behind." in result.stdout, result.stdout
+    assert not (paths["home"] / "Library" / "LaunchAgents" / f"{LABEL}.plist").exists()
+    assert not (bb / "store-read-front.json").exists() and not (bb / "store-read-front.expected").exists()
+    assert f"bootout gui/{os.getuid()}/{LABEL}" in calls.read_text(encoding="utf-8")
