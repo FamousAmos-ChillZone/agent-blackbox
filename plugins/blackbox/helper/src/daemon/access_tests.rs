@@ -597,3 +597,41 @@ fn a_kept_control_still_drops_a_key_once_its_approval_expires() {
     assert!(given.authorized["ops"].contains(laptop_key), "the key approved for good is still kept (the tightening stays refused)");
     assert!(!access.in_effect, "the refused tightening is still not in effect");
 }
+
+/// Review finding (Medium): "only time took the last way in" was judged on the plan with every expiry
+/// lifted, so a tightening whose only entry had ALREADY expired when it arrived (sshd never held it)
+/// read as an expiry and was applied: sshd closed to everyone, no refusal said. Only a way in sshd
+/// actually held can have been taken by time.
+#[test]
+fn an_entry_already_expired_that_sshd_never_held_does_not_pass_the_lockout_guard() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n{OTHER}\n");
+    access.take_plan(keys_at_strict(&[LAPTOP_FP], &[]), FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1000);
+    let mut stale = AccessPlan { refused: Some(PLUGIN_LOCKOUT.into()), ..keys_at_strict(&[OTHER_FP], &[]) };
+    stale.approved[0].expires_at = 500;   // expired before this plan arrived; sshd never held OTHER
+    access.take_plan(stale, FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1001);
+    let given = fake.applied.lock().unwrap().last().cloned().flatten().expect("sshd keeps Blackbox's files");
+    assert!(given.authorized["ops"].contains(LAPTOP.split_whitespace().nth(1).unwrap()), "the person can still log in: {given:?}");
+    let refused: Vec<_> = access.events.iter().filter(|event| event["kind"] == "ssh_control_refused").collect();
+    assert_eq!(refused.len(), 1, "the tightening is refused and said: {:?}", access.events);
+}
+
+/// The other side of the finding above: a way in sshd DID hold that expires is still applied, even
+/// when the plan that lets it expire also changed its sources (the line's text differs; its key not).
+#[test]
+fn a_held_key_that_expires_is_applied_even_when_its_sources_changed_too() {
+    let (fake, mut access, mut state) = (Fake::default(), Access::default(), State::default());
+    *fake.keys.lock().unwrap() = format!("{LAPTOP}\n");
+    access.take_plan(keys_at_strict(&[LAPTOP_FP], &[]), FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1000);
+    let mut expired = AccessPlan { refused: Some(PLUGIN_LOCKOUT.into()), ..keys_at_strict(&[LAPTOP_FP], &[]) };
+    expired.approved[0].expires_at = 1001;
+    expired.approved[0].sources = vec!["203.0.113.0/24".into()];
+    access.take_plan(expired, FreezePlan::default());
+    cycle(&fake, &mut access, &mut state, 1002);
+    let given = fake.applied.lock().unwrap().last().cloned().flatten().expect("rewritten");
+    assert!(!given.lets_someone_in(), "the expired key is out of sshd's files: {given:?}");
+    assert!(!kinds(&access).contains(&"ssh_control_refused".to_string()), "an expiry is not a refused tightening");
+}
