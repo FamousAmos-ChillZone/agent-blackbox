@@ -3894,7 +3894,7 @@ INSTALL_RECORD_COMMITTED=false
 BLACKBOX_OPENED_DOCKER_DESKTOP=false   # set when this run opened Docker Desktop (rollback closes it)
 # The user's command folder: Hermes's setup can add tools there (uv, launchers) besides hermes.
 BLACKBOX_USER_BIN_DIR="$HOME/.local/bin"
-BLACKBOX_LAUNCHD_LABELS="ai.umanitek.blackbox-dkg ai.umanitek.blackbox-dashboard"
+BLACKBOX_LAUNCHD_LABELS="ai.umanitek.blackbox-dkg ai.umanitek.blackbox-dashboard ai.umanitek.blackbox-read-front"
 BLACKBOX_SERVICE_NAMES="blackbox-dkg blackbox-dashboard blackbox-curator blackbox-curate-watch blackbox-lab-tunnel blackbox-console"
 BLACKBOX_STORE_CONTAINER_PREFIX="dkg-blazegraph-"
 # Top-level folders no rollback may ever remove, whatever a variable expanded to.
@@ -3949,7 +3949,8 @@ install_rewritten_files() {
         "$BLACKBOX_DKG_HOME/config.json" \
         "$BLACKBOX_DKG_CLI_DIR/package.json" "$BLACKBOX_DKG_CLI_DIR/package-lock.json" \
         "$BLACKBOX_HOME/bin/Blackbox" "$BLACKBOX_HOME/bin/Blackbox Node" \
-        "$BLACKBOX_HOME/notifier"   # write_service_launcher; install_native_notifier (its Blackbox.app)
+        "$BLACKBOX_HOME/notifier" \
+        "$BLACKBOX_HOME/store-read-front.json" "$BLACKBOX_HOME/store-read-front.expected"   # write_service_launcher; install_native_notifier (its Blackbox.app); register_read_front_service
     for label in $BLACKBOX_LAUNCHD_LABELS; do
         printf '%s\n' "$HOME/Library/LaunchAgents/$label.plist"
     done
@@ -4831,6 +4832,84 @@ DASHPLIST
             fi
             ;;
     esac
+}
+
+# The store read front (DEC-140, BB-040): a query-only relay every Blackbox reader asks instead of
+# the node's store, whose port the agent sandbox then closes. macOS: a LaunchAgent beside the node,
+# run as the same user (so readers prove it with the node's token: no node_uid). The front is put
+# IN SERVICE (read_front.enable writes its record and install mark) only once it answers and proves
+# it serves this node — once in service there is no fallback to the store, so a front that never
+# came up must leave readers asking the store as before (fail-open). Linux and Windows register
+# their own (BB-040's other parts); this step changes nothing there.
+BLACKBOX_READ_FRONT_LAUNCHD_LABEL=ai.umanitek.blackbox-read-front
+BLACKBOX_READ_FRONT_PORT="${BLACKBOX_READ_FRONT_PORT:-7980}"
+BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS="${BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS:-30}"
+register_read_front_service() {
+    [ "$(uname -s 2>/dev/null)" = Darwin ] || return 0
+    local python="${VENV_DIR:-}/bin/python" plugin_dir="${BLACKBOX_PLUGIN_DIR:-$REPO_DIR/plugins/blackbox}" root
+    local label="$BLACKBOX_READ_FRONT_LAUNCHD_LABEL" port="$BLACKBOX_READ_FRONT_PORT" plist written
+    if [ ! -x "$python" ] || [ ! -f "$plugin_dir/sync/read_front/__main__.py" ]; then
+        warn "store read front not registered (no Blackbox Python or plugin here); lookups keep asking the node's store"
+        return 0
+    fi
+    root="$(cd "$plugin_dir/../.." && pwd)"   # the folder that holds plugins/blackbox: `-m plugins.blackbox…` runs from it
+    plist="$HOME/Library/LaunchAgents/$label.plist"
+    written="$plist.new.$$"
+    mkdir -p "$HOME/Library/LaunchAgents"
+    cat > "$written" <<FRONTPLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$label</string>
+  <key>ProgramArguments</key><array>
+    <string>$(xml_escape "$python")</string><string>-m</string><string>plugins.blackbox.sync.read_front</string><string>$port</string>
+  </array>
+  <key>WorkingDirectory</key><string>$(xml_escape "$root")</string>
+  <key>EnvironmentVariables</key><dict>
+    <key>HERMES_HOME</key><string>$(xml_escape "$HERMES_HOME")</string>
+    <key>BLACKBOX_HOME</key><string>$(xml_escape "$BLACKBOX_HOME")</string>
+    <key>BLACKBOX_DKG_HOME</key><string>$(xml_escape "$BLACKBOX_DKG_HOME")</string>
+    <key>PYTHONPYCACHEPREFIX</key><string>$(xml_escape "$(blackbox_pycache)")</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+</dict></plist>
+FRONTPLIST
+    # An unchanged definition launchd already holds is left alone (as the node's, KI-533); a new or
+    # changed one is (re)loaded through blackbox_launchd_reload, which waits for the old job to go.
+    if [ -f "$plist" ] && cmp -s "$written" "$plist" && launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
+        rm -f "$written"
+    else
+        mv -f "$written" "$plist"
+        if ! blackbox_launchd_reload "$label" >/dev/null 2>&1; then
+            warn "could not load the store read front's LaunchAgent; lookups keep asking the node's store (load it: launchctl bootstrap gui/$(id -u) $plist)"
+            return 0
+        fi
+    fi
+    if (cd "$root" && HERMES_HOME="$HERMES_HOME" BLACKBOX_HOME="$BLACKBOX_HOME" BLACKBOX_DKG_HOME="$BLACKBOX_DKG_HOME" \
+        "$python" - "$port" "$BLACKBOX_DKG_HOME" "$BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS" <<'PYEOF'
+import sys
+import time
+
+from plugins.blackbox.kernel import store
+from plugins.blackbox.sync import read_front
+
+port, dkg_home, wait = int(sys.argv[1]), sys.argv[2], float(sys.argv[3])
+deadline = time.monotonic() + wait
+why = store.prove_front(port, dkg_home)
+while why and time.monotonic() < deadline:   # launchd starts it in the background: give it its first seconds
+    time.sleep(1)
+    why = store.prove_front(port, dkg_home)
+if why:
+    print(why, file=sys.stderr)
+    sys.exit(1)
+read_front.enable(port)
+PYEOF
+    ); then
+        ok "store read front registered and in service on port $port — agents can no longer reach the node's store"
+    else
+        warn "store read front registered but not proven yet; lookups keep asking the node's store (check: launchctl print gui/$(id -u)/$label)"
+    fi
 }
 
 # KI-032: any local process that can read the DKG auth token can bypass every
@@ -5848,6 +5927,7 @@ main() {
     # behind the service, and the handover below then met a second copy it could not stop. With
     # the service registered and holding the node, every restart goes through it.
     register_boot_service
+    register_read_front_service
     start_dashboard
     register_dashboard_service
     register_curator_service

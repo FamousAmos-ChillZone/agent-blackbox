@@ -1,0 +1,173 @@
+"""The macOS installer registers the store read front and puts it in service only once it proves it
+serves this node (BB-040, macOS part; scripts/blackbox-install.sh ``register_read_front_service``).
+
+The front is a query-only relay every reader asks instead of the node's store (DEC-140). Once its
+record is written there is no fallback to the store, so the installer writes it only after the front
+answered a fresh nonce with the node's proof. A front that never comes up leaves readers asking the
+store as before (fail-open). The function runs for real here, with ``launchctl`` and ``uname``
+stubbed and a local HTTP server standing in for the front; nothing reaches the person's launchd.
+
+Red on the base d3479619cc: the installer had no such step (BB-040 open).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import http.server
+import json
+import os
+import shlex
+import socket
+import subprocess
+import sys
+import threading
+import urllib.parse
+from pathlib import Path
+
+import pytest
+
+from plugins.blackbox.kernel.store import identity
+
+REPO = Path(__file__).resolve().parents[2]
+TEXT = (REPO / "scripts" / "blackbox-install.sh").read_text(encoding="utf-8")
+LABEL = "ai.umanitek.blackbox-read-front"
+
+
+def _function(name: str) -> str:
+    """The text of one installer function, skipping `}` lines inside its heredocs."""
+    lines = TEXT[TEXT.index(f"\n{name}() {{\n") + 1:].splitlines(keepends=True)
+    heredoc_end = None
+    for index, line in enumerate(lines):
+        if heredoc_end is not None:
+            heredoc_end = None if line.strip() == heredoc_end else heredoc_end
+        elif "<<'" in line or "<<FRONTPLIST" in line:
+            heredoc_end = line.split("<<", 1)[1].strip().strip("'").split()[0]
+        elif line == "}\n":
+            return "".join(lines[:index + 1])
+    raise AssertionError(f"{name}() has no end")
+
+
+def _assignment(name: str) -> str:
+    return next(line for line in TEXT.splitlines() if line.startswith(f"{name}="))
+
+
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+@pytest.fixture
+def setup(tmp_path):
+    """A home, a Blackbox home, a node home with its token, stub launchctl/uname, a venv whose python
+    is this interpreter; returns the paths and the launchctl call log."""
+    home, bb, dkg, bin_dir, venv = (tmp_path / name for name in ("home", "bb", "dkg", "bin", "venv"))
+    for folder in (home, dkg, bin_dir, venv / "bin"):
+        folder.mkdir(parents=True)
+    bb.mkdir(mode=0o700)
+    (dkg / identity.TOKEN_FILE).write_text("node-token-for-the-test\n", encoding="utf-8")
+    # A wrapper, not a link: a linked venv python loses its packages (a venv is found next to the link).
+    (venv / "bin" / "python").write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding="utf-8")
+    (venv / "bin" / "python").chmod(0o755)
+    calls = tmp_path / "launchctl-calls"
+    (bin_dir / "launchctl").write_text(f'#!/bin/sh\necho "$*" >>{shlex.quote(str(calls))}\n'
+                                       '[ "$1" = print ] && exit 113\nexit 0\n', encoding="utf-8")
+    (bin_dir / "uname").write_text('#!/bin/sh\necho "${FAKE_UNAME:-Darwin}"\n', encoding="utf-8")
+    for tool in ("launchctl", "uname"):
+        (bin_dir / tool).chmod(0o755)
+    return {"home": home, "bb": bb, "dkg": dkg, "bin": bin_dir, "venv": venv, "calls": calls, "tmp": tmp_path}
+
+
+def _run(setup, port: int, uname: str = "Darwin") -> subprocess.CompletedProcess:
+    script = f"""
+ok() {{ echo "OK $*"; }}
+warn() {{ echo "WARN $*"; }}
+blackbox_launchd_wait_gone() {{ :; }}
+blackbox_pycache() {{ echo {shlex.quote(str(setup['tmp'] / 'pycache'))}; }}
+{_function("xml_escape")}
+{_function("blackbox_launchd_reload")}
+{_assignment("BLACKBOX_READ_FRONT_LAUNCHD_LABEL")}
+BLACKBOX_READ_FRONT_PORT={port}
+BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS=3
+HOME={shlex.quote(str(setup['home']))}
+HERMES_HOME={shlex.quote(str(setup['tmp'] / 'hermes'))}
+BLACKBOX_HOME={shlex.quote(str(setup['bb']))}
+BLACKBOX_DKG_HOME={shlex.quote(str(setup['dkg']))}
+VENV_DIR={shlex.quote(str(setup['venv']))}
+REPO_DIR={shlex.quote(str(REPO))}
+{_function("register_read_front_service")}
+register_read_front_service
+"""
+    path = setup["tmp"] / "under-test.sh"
+    path.write_text(script, encoding="utf-8")
+    env = {"PATH": f"{setup['bin']}:/usr/bin:/bin", "FAKE_UNAME": uname, "HOME": str(setup["home"])}
+    return subprocess.run(["bash", str(path)], capture_output=True, text=True, timeout=120, env=env, check=False)
+
+
+def _front(dkg: Path, port: int, proves: bool):
+    """A local stand-in for the front: answers /health?nonce=… with the node's proof (or a wrong one)."""
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            nonce = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("nonce", [""])[0]
+            proof = identity.node_proof(dkg, nonce) if proves else hmac.new(b"other", nonce.encode(), hashlib.sha256).hexdigest()
+            body = json.dumps({"proof": proof}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def _record(setup) -> dict:
+    path = setup["bb"] / "store-read-front.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def test_a_front_that_proves_it_serves_this_node_is_registered_and_put_in_service(setup):
+    port = _free_port()
+    server = _front(setup["dkg"], port, proves=True)
+    try:
+        result = _run(setup, port)
+    finally:
+        server.shutdown()
+    assert "OK store read front registered and in service" in result.stdout, result.stdout + result.stderr
+    assert _record(setup) == {"port": port}   # same user as the node on macOS: no node_uid
+    assert (setup["bb"] / "store-read-front.expected").exists()
+    plist = (setup["home"] / "Library" / "LaunchAgents" / f"{LABEL}.plist").read_text(encoding="utf-8")
+    assert "<string>plugins.blackbox.sync.read_front</string>" in plist and f"<string>{port}</string>" in plist
+    assert f"<string>{REPO}</string>" in plist   # WorkingDirectory: the folder holding plugins/blackbox
+    assert f"bootstrap gui/{os.getuid()}" in setup["calls"].read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("proves", [False, None], ids=["wrong-proof", "nothing-answers"])
+def test_a_front_that_does_not_prove_itself_is_never_put_in_service(setup, proves):
+    """Fail-open: readers keep asking the store as before; the person is told."""
+    port = _free_port()
+    server = _front(setup["dkg"], port, proves=proves) if proves is not None else None
+    try:
+        result = _run(setup, port)
+    finally:
+        if server:
+            server.shutdown()
+    assert "WARN store read front registered but not proven yet" in result.stdout, result.stdout + result.stderr
+    assert _record(setup) == {} and not (setup["bb"] / "store-read-front.expected").exists()
+
+
+def test_on_another_os_the_macos_step_changes_nothing(setup):
+    result = _run(setup, _free_port(), uname="Linux")
+    assert result.returncode == 0 and result.stdout == ""
+    assert not (setup["home"] / "Library").exists() and not setup["calls"].exists() and _record(setup) == {}
+
+
+def test_the_installer_rolls_back_and_uninstalls_the_front_like_its_other_services():
+    from plugins.blackbox.setup import uninstall
+    assert LABEL in _assignment("BLACKBOX_LAUNCHD_LABELS") and LABEL in uninstall.LAUNCHD_LABELS
+    assert (REPO / "scripts" / "blackbox-install.sh").read_bytes() == (REPO / "plugins/blackbox/setup/blackbox-install.sh").read_bytes()
