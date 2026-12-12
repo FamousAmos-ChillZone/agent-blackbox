@@ -11,6 +11,9 @@ tools' own (their source, read 2026-12-12: lima 2c5835f, colima 49dfe87, podman 
 8d593cd, rancher-desktop 5f8bf0f, minikube f8dc6e9df, multipass d95eb5d). They are closed while the
 ``docker`` permission is refused, and open with it, like Docker's.
 
+BB-043: a Lima template forwards the guest's engine socket to ``<instance>/sock/`` (Lima's podman
+template: ``~/.lima/podman/sock/podman.sock``), reached from inside before the fix.
+
 A real Seatbelt run listens on each path under a temporary home (and in the real temporary
 folders Podman uses), proves the connect works without the sandbox (LES-165), then refused
 inside it and connected again for an agent allowed ``docker``. Multipass's socket is in
@@ -42,7 +45,8 @@ pytestmark = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_
 #: One concrete path per tool and socket, under the home folder (relative).
 HOME_SOCKETS = (
     ".lima/default/ssh.sock", ".lima/default/ha.sock", ".lima/default/ga.sock", ".lima/default/qmp.sock",
-    ".lima/default/serial.sock",
+    ".lima/default/serial.sock", ".lima/podman/sock/podman.sock", ".colima/_lima/colima/sock/containerd.sock",
+    "Library/Application Support/rancher-desktop/lima/0/sock/docker.sock",
     ".colima/docker.sock", ".colima/default/containerd.sock", ".colima/default/buildkitd.sock", ".colima/default/incus.sock",
     ".colima/_lima/colima/ssh.sock",
     ".local/share/containers/podman/machine/podman.sock",

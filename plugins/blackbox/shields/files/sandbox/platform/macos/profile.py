@@ -49,6 +49,7 @@ DOCKER_SOCKET_GLOBS = ("{home}/.colima/*/docker.sock", "{home}/.lima/*/sock/dock
 #: The other VM and container tools' control sockets on macOS: each makes something outside the
 #: sandbox act for the agent, the same escape as Docker's (KI-622) — Lima's ``ssh.sock`` (an
 #: OpenSSH control master into a VM that mounts the home folder), ``ha.sock``, ``ga.sock``,
+#: the engine sockets a Lima template forwards to ``<instance>/sock/`` (podman, docker, containerd — BB-043),
 #: ``qmp.sock`` (the QEMU monitor) and serial consoles; Colima's containerd/buildkitd/incus/docker
 #: sockets and its own Lima instance; Podman's API socket (``$TMPDIR/podman``, ``/tmp/podman`` when
 #: TMPDIR is unset, and the machine folder's link); Rancher's Lima instance (its app-support folder); Tart's
@@ -56,11 +57,13 @@ DOCKER_SOCKET_GLOBS = ("{home}/.colima/*/docker.sock", "{home}/.lima/*/sock/dock
 #: tool's source (LOOP-001 cycle 6, row N7). Closed with Docker's while ``docker`` is refused.
 #: Not covered: an instance folder moved by ``LIMA_HOME`` or ``COLIMA_HOME``.
 CONTAINER_SOCKETS = ("/var/run/multipass_socket", "/private/var/run/multipass_socket")
-CONTAINER_SOCKET_GLOBS = ("{home}/.lima/*/*.sock", "{home}/.colima/*.sock", "{home}/.colima/*/*.sock",
-                          "{home}/.colima/_lima/*/*.sock", "{home}/.local/share/containers/podman/machine/*.sock",
+CONTAINER_SOCKET_GLOBS = ("{home}/.lima/*/*.sock", "{home}/.lima/*/sock/*.sock", "{home}/.colima/*.sock", "{home}/.colima/*/*.sock",
+                          "{home}/.colima/_lima/*/*.sock", "{home}/.colima/_lima/*/sock/*.sock",
+                          "{home}/.local/share/containers/podman/machine/*.sock",
                           "/var/folders/*/*/T/podman/*.sock", "/private/var/folders/*/*/T/podman/*.sock",
                           "/tmp/podman/*.sock", "/private/tmp/podman/*.sock",   # no-tmp: ok — podman puts its socket there when TMPDIR is unset
                           "{home}/Library/Application Support/rancher-desktop/lima/*/*.sock",
+                          "{home}/Library/Application Support/rancher-desktop/lima/*/sock/*.sock",
                           "{home}/.tart/vms/*/control.sock", "{home}/.minikube/machines/*/monitor")
 #: The Docker engine's TCP ports on this Mac (plain and TLS).
 DOCKER_PORTS = (2375, 2376)
