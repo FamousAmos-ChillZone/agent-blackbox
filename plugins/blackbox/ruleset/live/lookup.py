@@ -36,6 +36,7 @@ from ...kernel.sparql_text import sparql_string_literal as literal
 from ...kernel.store import StoreClient
 from .. import row_adapters
 from ..partitions import rows_from_triples, superseded
+from .asset_integrity import changed_reason
 from .health import HEALTH, LookupHealth
 from .scope import VerifiedScope
 
@@ -153,8 +154,15 @@ class VerifiedLookup:
             answer = skipped                                   # the breaker: not asked, not recorded
         else:
             answer = self._ask(items, build_query, category)
-            # The STORE's health, whatever answers next: an answer cut at the row limit came from a store that answered.
-            self.health.record(answer.known or answer.reason == CUT_SHORT, answer.reason)
+            if not self.scope.changed_assets:
+                # The STORE's health, whatever answers next: an answer cut at the row limit came from a store that answered.
+                self.health.record(answer.known or answer.reason == CUT_SHORT, answer.reason)
+        if self.scope.changed_assets:
+            # An asset whose content changed in the store hides what was cut from it: nothing here is
+            # "clean", and none of its rows were served (security finding 2026-12-12; asset_integrity).
+            reason = changed_reason(self.scope.changed_assets)
+            self.health.record(False, reason)
+            return LookupAnswer(answer.rules, COULD_NOT_TELL, reason)
         if not answer.known and self.fallback is not None:
             return self._from_fallback(items if fallback_items is None else fallback_items, category, answer)
         return answer
@@ -219,7 +227,8 @@ class VerifiedLookup:
         for row in rows:
             graph = extract_binding(row.get("g"))
             subject = extract_binding(row.get("t"))
-            if graph not in self.scope.assertion_graphs or subject in self.scope.suppressed_subjects:
+            if graph not in self.scope.assertion_graphs or subject in self.scope.suppressed_subjects \
+                    or graph in self.scope.changed_assets:
                 continue
             by_graph.setdefault(graph, []).append((subject, extract_binding(row.get("p")), row.get("o") or ""))
         built = [(graph, built_row) for graph, triples in by_graph.items() for built_row in rows_from_triples(graph, triples)]

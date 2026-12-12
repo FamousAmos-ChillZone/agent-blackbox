@@ -13,42 +13,161 @@ asset (``AssetFacts.counts``) are never compared with the store again. So:
 
 Contract: once an asset's recorded facts disagree with what the store holds for it, a lookup in it
 answers COULD_NOT_TELL (pre-action events then refuse, LES-PENDING-d0a9dd), never CLEAN and never a
-verified HIT. Red on fcc7e81d31. The scope here is built by hand with the facts recorded at first read; a
-fix that compares facts at refresh instead of at lookup builds it through the refresh, under the
-same three assertions.
-
-``_fresh_lookup_health`` is imported for its autouse effect (each test gets its own lookup health).
+verified HIT. Red on fcc7e81d31. The fix compares a content fingerprint at REFRESH
+(``live/asset_integrity.py``), so the scope is built through ``refresh_scope`` — under the same three
+assertions — on a real SPARQL engine (rdflib) answering the fingerprint, facts and lookup queries
+(LES-182: the real query, not a stand-in that matches literals).
 """
 
 from __future__ import annotations
 
-import dataclasses
+import json
 
+import pytest
+
+from plugins.blackbox.kernel.store import StoreAnswer, StoreClient
+from plugins.blackbox.kernel.store.client import _parse_results
 from plugins.blackbox.ruleset import live
-from plugins.blackbox.ruleset.live.asset_facts import AssetFacts, AssetTier
-from tests.plugins.test_blackbox_live_lookup import GRAPHS, PART_A, PART_B, SCOPE, FakeStore, _dep, _fresh_lookup_health
+from plugins.blackbox.ruleset.live import asset_facts, asset_integrity, health, network_lists
+from plugins.blackbox.ruleset.live import lookup as live_lookup
+from tests.plugins.test_blackbox_live_lookup import CG, GRAPHS, PART_A, PART_B, SCOPE, _dep
 
-#: PART_A as it was read: two dependency rules and one IOC.
-PART_A_FACTS = AssetFacts(counts={"dependency": 2, "dependency:npm": 2, "ioc": 1}, tier=AssetTier.BLOCK)
-PINNED = dataclasses.replace(SCOPE, asset_facts={PART_A: PART_A_FACTS, PART_B: AssetFacts()})
+rdflib = pytest.importorskip("rdflib")
+
 WATCHED = ("npm", "wallet-security-checker", "2.0.3")
+STORE_URL = "http://127.0.0.1:7878/query"
+
+
+class _RealStore(StoreClient):
+    """The named-graph triples in an rdflib dataset: every query is answered by a SPARQL engine."""
+
+    def __init__(self, graphs: dict) -> None:
+        super().__init__(STORE_URL)
+        self.dataset = rdflib.Dataset()
+        for name, triples in graphs.items():
+            graph = self.dataset.graph(rdflib.URIRef(name))
+            for subject, predicate, obj in triples:
+                term = rdflib.Literal(json.loads(obj)) if obj.startswith('"') else rdflib.URIRef(obj)
+                graph.add((rdflib.URIRef(subject), rdflib.URIRef(predicate), term))
+
+    def select(self, sparql: str, *, timeout=None) -> StoreAnswer:
+        return _parse_results(self.dataset.query(sparql).serialize(format="json"))
+
+
+class _Node:
+    """The node's API as the refresh uses it: its status, and the catch-ups it is asked for."""
+
+    def __init__(self) -> None:
+        self.catchups: list[str] = []
+
+    def status(self, timeout=None) -> dict:
+        return {"storeUrl": STORE_URL}
+
+    def subscribe_context_graph(self, graph: str, **_options) -> dict:
+        self.catchups.append(graph)
+        return {}
+
+
+@pytest.fixture(autouse=True)
+def _quiet_and_fresh(monkeypatch, tmp_path):
+    """No pauses between store queries, and one lookup health record of the test's own."""
+    monkeypatch.setattr(asset_facts, "PAUSE_SECONDS", 0.0)
+    monkeypatch.setattr(asset_integrity, "PAUSE_SECONDS", 0.0)
+    fresh = live.LookupHealth(tmp_path / "lookup-state.json")
+    monkeypatch.setattr(live_lookup, "HEALTH", fresh)
+    monkeypatch.setattr(health, "HEALTH", fresh)
+    return fresh
+
+
+def _refresh(node: _Node, previous, graphs: dict):
+    return live.refresh_scope(node, CG, previous=previous, confirmed=[PART_A, PART_B],
+                              suppressed=SCOPE.suppressed_subjects, revoked=SCOPE.revoked_identifiers,
+                              store=_RealStore(graphs))
 
 
 def _without(subject: str) -> dict:
     return {**GRAPHS, PART_A: [triple for triple in GRAPHS[PART_A] if triple[0] != subject]}
 
 
-def test_the_untouched_store_still_answers_the_rule():
+@pytest.fixture
+def node():
+    return _Node()
+
+
+@pytest.fixture
+def first_read(node):
+    """The scope as the first refresh left it: every asset's facts and fingerprint recorded."""
+    scope = _refresh(node, None, GRAPHS)
+    assert all(scope.asset_facts[graph].fingerprint for graph in (PART_A, PART_B))
+    return scope
+
+
+def test_the_untouched_store_still_answers_the_rule(node, first_read):
     """The known-good case: the facts and the store agree, so the rule is a HIT."""
-    assert live.VerifiedLookup(PINNED, FakeStore(GRAPHS)).dependencies([WATCHED]).outcome == live.HIT
+    scope = _refresh(node, first_read, GRAPHS)
+    assert live.VerifiedLookup(scope, _RealStore(GRAPHS)).dependencies([WATCHED]).outcome == live.HIT
+    assert scope.changed_assets == frozenset() and node.catchups == []
 
 
-def test_a_verified_rule_deleted_from_the_store_is_not_answered_clean():
-    answer = live.VerifiedLookup(PINNED, FakeStore(_without("urn:defender:signal:a1"))).dependencies([WATCHED])
+def test_a_verified_rule_deleted_from_the_store_is_not_answered_clean(node, first_read, _quiet_and_fresh):
+    cut = _without("urn:defender:signal:a1")
+    scope = _refresh(node, first_read, cut)
+    answer = live.VerifiedLookup(scope, _RealStore(cut)).dependencies([WATCHED])
     assert answer.outcome != live.CLEAN, "a rule cut out of the local store reads as a clean package"
+    assert answer.outcome == live.COULD_NOT_TELL and scope.changed_assets == frozenset({PART_A})
+    assert _quiet_and_fresh.read().degraded and "changed in the local store" in _quiet_and_fresh.read().problem()
+    assert node.catchups == [CG]                                   # the node is asked to fetch it again
 
 
-def test_a_rule_inserted_into_a_verified_asset_is_not_served_as_verified():
+def test_a_rule_inserted_into_a_verified_asset_is_not_served_as_verified(node, first_read):
     forged = {**GRAPHS, PART_A: GRAPHS[PART_A] + _dep("urn:defender:signal:forged", "left-pad", "1.3.0")}
-    answer = live.VerifiedLookup(PINNED, FakeStore(forged)).dependencies([("npm", "left-pad", "1.3.0")])
+    scope = _refresh(node, first_read, forged)
+    answer = live.VerifiedLookup(scope, _RealStore(forged)).dependencies([("npm", "left-pad", "1.3.0")])
     assert answer.outcome != live.HIT, "a rule written into the local store is served as a verified block"
+    assert answer.rules == {}
+
+
+def test_a_value_changed_in_place_changes_the_fingerprint(node, first_read):
+    """Same number of triples, one value rewritten (the version a rule names): still caught."""
+    moved = {**GRAPHS, PART_A: [(s, p, '"9.9.9"' if (s, p) == ("urn:defender:signal:a1", "urn:defender:p:version") else o)
+                                for s, p, o in GRAPHS[PART_A]]}
+    assert len(moved[PART_A]) == len(GRAPHS[PART_A])
+    assert _refresh(node, first_read, moved).changed_assets == frozenset({PART_A})
+
+
+def test_an_asset_that_matches_again_is_trusted_again_and_the_node_is_asked_once(node, first_read):
+    cut = _without("urn:defender:signal:a1")
+    tampered = _refresh(node, first_read, cut)
+    still = _refresh(node, tampered, cut)
+    assert still.changed_assets == frozenset({PART_A}) and node.catchups == [CG]   # rate-limited
+    restored = _refresh(node, still, GRAPHS)
+    assert restored.changed_assets == frozenset()
+    assert live.VerifiedLookup(restored, _RealStore(GRAPHS)).dependencies([WATCHED]).outcome == live.HIT
+
+
+def test_the_changed_verdict_survives_the_scope_being_saved_and_read_back(node, first_read):
+    tampered = _refresh(node, first_read, _without("urn:defender:signal:a1"))
+    again = live.VerifiedScope.from_json(json.loads(json.dumps(tampered.to_json())))
+    assert again.changed_assets == frozenset({PART_A}) and again.refetch_at == tampered.refetch_at
+    assert again.asset_facts[PART_B].fingerprint == first_read.asset_facts[PART_B].fingerprint
+
+
+def test_a_changed_asset_leaves_the_network_lists_incomplete(node, first_read):
+    tampered = _refresh(node, first_read, _without("urn:defender:signal:a1"))
+    found = network_lists.indicators_from({PART_A: network_lists.EMPTY_ROWS, PART_B: network_lists.EMPTY_ROWS}, tampered)
+    assert not found.complete and found.read == 1
+
+
+def test_the_fingerprint_query_is_bound_to_the_asked_graphs():
+    """One aggregate per batch, VALUES-bound: never a whole-store scan (LES-184/186)."""
+    query = asset_integrity.fingerprint_sparql([PART_A, PART_B])
+    assert f"VALUES ?g {{ <{PART_A}> <{PART_B}> }}" in query and "GRAPH ?g" in query and "GROUP BY ?g" in query
+
+
+def test_an_asset_still_empty_at_its_first_read_is_fingerprinted_when_its_data_arrives(node):
+    """The listing can name an asset before its triples land: "empty" is never recorded as its content."""
+    early = _refresh(node, None, {**GRAPHS, PART_B: []})
+    assert early.asset_facts[PART_B].fingerprint == "" and early.changed_assets == frozenset()
+    arrived = _refresh(node, early, GRAPHS)
+    assert arrived.asset_facts[PART_B].fingerprint and arrived.changed_assets == frozenset()
+    assert _refresh(node, arrived, {**GRAPHS, PART_B: []}).changed_assets == frozenset({PART_B})   # then emptied: a cut

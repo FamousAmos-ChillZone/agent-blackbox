@@ -361,13 +361,19 @@ def test_ruleset_counts_add_the_live_tiers_to_the_compiled_rules():
 
 
 class FactStore(FakeStore):
-    """Answers the per-asset fact queries from fixed rows keyed by query kind; counts the queries."""
+    """Answers the per-asset fact queries from fixed rows keyed by query kind; counts the queries.
+    The content fingerprint (``asset_integrity``, re-checked every refresh by design) is kept apart
+    in ``fingerprints`` and answered with no rows: ``queries`` are the fact reads alone."""
 
     def __init__(self, rows):
         super().__init__({})
         self.rows = rows
+        self.fingerprints = []
 
     def select(self, sparql, *, timeout=None):
+        if "MD5(" in sparql:
+            self.fingerprints.append(sparql)
+            return StoreAnswer([])
         self.queries.append(sparql)
         if "?pkg" in sparql:
             kind = "aliases"

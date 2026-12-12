@@ -119,7 +119,11 @@ class AssetFacts:
     caps a rule); ``signed`` — threat subject → its :class:`SignedRule`, for an
     asset decided by its envelopes (empty for a legacy or FLAG asset);
     ``ignored`` — subjects whose shown rule disagrees with their signed one,
-    never served at all (a transplanted envelope)."""
+    never served at all (a transplanted envelope). ``fingerprint`` — the asset's
+    content as first read (:mod:`.asset_integrity`, "" = not read yet);
+    ``checked_at`` — epoch seconds it was last compared with the store;
+    ``changed`` — what the store held at the last comparison when it did NOT
+    match ("" = it matched): a changed asset's rows are never believed."""
 
     counts: Mapping[str, int] = field(default_factory=dict)
     aliases: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
@@ -128,6 +132,9 @@ class AssetFacts:
     day: str = ""
     signed: Mapping[str, SignedRule] = field(default_factory=dict)
     ignored: frozenset[str] = frozenset()
+    fingerprint: str = ""
+    checked_at: float = 0.0
+    changed: str = ""
 
     def to_json(self) -> dict[str, Any]:
         return {"counts": dict(self.counts), "aliases": {k: list(v) for k, v in self.aliases.items()},
@@ -135,7 +142,9 @@ class AssetFacts:
                 **({"day": self.day} if self.day else {}),
                 **({"signed": {subject: rule.to_json() for subject, rule in sorted(self.signed.items())}}
                    if self.signed else {}),
-                **({"ignored": sorted(self.ignored)} if self.ignored else {})}
+                **({"ignored": sorted(self.ignored)} if self.ignored else {}),
+                **({"fingerprint": self.fingerprint, "checked_at": self.checked_at} if self.fingerprint else {}),
+                **({"changed": self.changed} if self.changed else {})}
 
     @classmethod
     def from_json(cls, data: Any) -> Optional[AssetFacts]:
@@ -157,6 +166,9 @@ class AssetFacts:
                     if isinstance(raw, dict) and raw.get("identifier")} if isinstance(signed, dict) else {},
             ignored=frozenset(str(subject) for subject in data.get("ignored") or () if subject)
             if isinstance(data.get("ignored"), list) else frozenset(),
+            fingerprint=str(data.get("fingerprint") or ""),
+            checked_at=float(data.get("checked_at") or 0.0) if isinstance(data.get("checked_at"), (int, float)) else 0.0,
+            changed=str(data.get("changed") or ""),
         )
 
 

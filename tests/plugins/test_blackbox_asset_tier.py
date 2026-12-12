@@ -43,12 +43,16 @@ class TierStore(StoreClient):
     def __init__(self, fail_uals: bool = False) -> None:
         super().__init__("http://127.0.0.1:7878/query")
         self.queries = []
+        self.fingerprints = []   # the content fingerprint, re-checked every refresh by design (asset_integrity)
         self.fail_uals = fail_uals
 
     def ual_queries(self):
         return [query for query in self.queries if "kaUal" in query]
 
     def select(self, sparql, *, timeout=None):
+        if "MD5(" in sparql:
+            self.fingerprints.append(sparql)
+            return StoreAnswer([])
         self.queries.append(sparql)
         if "kaUal" not in sparql:
             return StoreAnswer([])
@@ -384,11 +388,15 @@ class SignedStore(StoreClient):
     def __init__(self, assets, meta, *, fail_signed=False):
         super().__init__("http://127.0.0.1:7878/query")
         self.assets, self.meta, self.fail_signed, self.queries = assets, meta, fail_signed, []
+        self.fingerprints = []   # the content fingerprint, re-checked every refresh by design (asset_integrity)
 
     def signed_queries(self):
         return [query for query in self.queries if "signedStatement" in query]
 
     def select(self, sparql, *, timeout=None):
+        if "MD5(" in sparql:
+            self.fingerprints.append(sparql)
+            return StoreAnswer([])
         self.queries.append(sparql)
         if "kaUal" in sparql:
             graphs = [graph for graph, _meta in re.findall(r"\(<([^>]+)> <([^>]+)>\)", sparql)]
