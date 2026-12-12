@@ -203,6 +203,9 @@ class Allowances:
     ports: tuple[int, ...] = ()
     #: Blackbox's dashboard port: always reachable (the sandbox's own tools talk to it).
     dashboard_port: int = 0
+    #: The agent's own egress proxy port while its internet limit is on (0: off): every other
+    #: connection off this machine is refused, and local services only on the listed ports.
+    egress_port: int = 0
     hidden: tuple[str, ...] = ()
     read_only: tuple[str, ...] = ()
     tool_folders: tuple[str, ...] = ()
