@@ -64,6 +64,8 @@ WIPED_FRACTION = 0.5
 #: store restarting, see :func:`_loaded_reading`); the run so far is kept under this key.
 LOW_READINGS_TO_DEMOTE = 2
 LOW_READINGS_KEY = "low_readings"
+#: When the last low reading counted was read from the node (the reading's own ``read_at``).
+LOW_READ_AT_KEY = "low_read_at"
 LOADING, LOADED = "loading", "loaded"
 #: What the lookup says when it found no row while the first download is unfinished.
 STILL_LOADING = "the verified threat graph is still downloading for the first time"
@@ -87,14 +89,17 @@ def mark_fresh(context_graph_id: str, *, node: str = "", now: Optional[float] = 
 
 
 def note(context_graph_id: str, *, pending: Optional[int], held: int, node: str = "",
-         now: Optional[float] = None) -> str:
+         read_at: Optional[float] = None, now: Optional[float] = None) -> str:
     """Record what a watcher saw on *node*: *pending* assets it still has to fetch (None: it could
-    not tell) while holding *held*. Returns the state now on record ("" when none)."""
+    not tell) while holding *held*, as counted on the node at *read_at* (epoch seconds; None when
+    the watcher can not say, and then every call is a new reading). Returns the state now on
+    record ("" when none)."""
     record = _read(context_graph_id)
     state = str(record.get("state") or "")
     now = time.time() if now is None else now
     if context_graph_id and state == LOADED:
-        return _loaded_reading(record, context_graph_id, pending=pending, held=held, node=node, now=now)
+        return _loaded_reading(record, context_graph_id, pending=pending, held=held, node=node,
+                               read_at=read_at, now=now)
     if not context_graph_id:
         return state
     since = _number(record.get("since")) if state == LOADING else None
@@ -115,24 +120,31 @@ def note(context_graph_id: str, *, pending: Optional[int], held: int, node: str 
 
 
 def _loaded_reading(record: dict, context_graph_id: str, *, pending: Optional[int], held: int,
-                    node: str, now: float) -> str:
+                    node: str, read_at: Optional[float], now: float) -> str:
     """A watcher's reading on a ``loaded`` *record*: keep it, count a low reading, or demote it.
 
     Another node demotes at once (a reinstall). A store under :data:`WIPED_FRACTION` of what it
     held demotes only on the :data:`LOW_READINGS_TO_DEMOTE`-th such reading in a row. WHY: a node
     restarting its store reads low once while it reopens it, and one such reading used to hold
     every package in Block mode for up to :data:`UNKNOWN_HOLD_SECONDS` (review finding 11); a
-    wiped store stays low, so it is still caught one reading later."""
+    wiped store stays low, so it is still caught one reading later. A reading is one count read
+    from the node: the dashboard polls a cached count every few seconds, so the same *read_at*
+    seen again is not a second reading (BB-034)."""
     if node and record.get("node") and record["node"] != node:
         return _demote(record, context_graph_id, pending=pending, now=now)
     kept = dict(record)
     if _under_wiped_fraction(record, held):
+        if read_at is not None and _number(record.get(LOW_READ_AT_KEY)) == float(read_at):
+            return LOADED                   # this count was counted already: polled again, not read again
         low = int(_number(record.get(LOW_READINGS_KEY)) or 0) + 1
         if low >= LOW_READINGS_TO_DEMOTE:
             return _demote(record, context_graph_id, pending=pending, now=now)
         kept[LOW_READINGS_KEY] = low
+        if read_at is not None:
+            kept[LOW_READ_AT_KEY] = float(read_at)
     else:
         kept.pop(LOW_READINGS_KEY, None)    # a good reading ends the run
+        kept.pop(LOW_READ_AT_KEY, None)
     if node and not record.get("node"):     # a record from before notes named their node: adopted
         kept.update(node=node, held=max(int(held), int(_number(record.get("held")) or 0)))
     return LOADED if kept == record else _write(record, kept)
