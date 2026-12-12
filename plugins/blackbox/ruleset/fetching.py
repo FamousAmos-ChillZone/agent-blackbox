@@ -20,7 +20,7 @@ from typing import Any, Callable, Optional
 from ..kernel import constants
 from ..kernel.dkg_client import DkgClient, extract_binding
 from ..kernel import sparql_text
-from ..kernel.store import StoreClient, loopback_store_url
+from ..kernel.store import StoreClient, reader_url
 from . import graph_queries, partitions
 
 logger = logging.getLogger(__name__)
@@ -173,7 +173,7 @@ class _StoreLanes:
         if not callable(status):
             return None
         try:
-            url = loopback_store_url(status(timeout=5.0))
+            url = reader_url(status(timeout=5.0))
         except Exception:   # a node without a status answer: the caller uses its query API
             return None
         return cls(StoreClient(url, timeout=STORE_LANE_TIMEOUT_SECONDS)) if url else None

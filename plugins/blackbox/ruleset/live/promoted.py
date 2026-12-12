@@ -46,7 +46,7 @@ from ...kernel.config import BlackboxConfig
 from ...kernel.dkg_client import DkgClient, DkgError, extract_binding
 from ...kernel.signing import promotion_statement as statement
 from ...kernel.sparql_text import page_rows
-from ...kernel.store import StoreClient, loopback_store_url
+from ...kernel.store import StoreClient, reader_url
 from .. import row_adapters
 
 logger = logging.getLogger(__name__)
@@ -132,7 +132,7 @@ def _verified_copies(client: DkgClient, graph: str, subjects: set[str]) -> Optio
     if not subjects:
         return {}
     try:
-        url = loopback_store_url(client.status(timeout=5.0))
+        url = reader_url(client.status(timeout=5.0))
     except DkgError:
         return None
     if not url:

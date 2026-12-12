@@ -37,7 +37,7 @@ from ... import community
 from ...kernel import constants
 from ...kernel.dkg_client import DkgClient, DkgError, extract_binding
 from ...kernel.signing import key_manifest
-from ...kernel.store import StoreClient, loopback_store_url
+from ...kernel.store import StoreClient, reader_url
 from .. import anchors
 from .asset_facts import AssetFacts, tier_assets
 from .corrections import NO_PIN, PUBLIC_SOURCE, CorrectionPin, TaggedRow
@@ -97,7 +97,7 @@ def _located(client: DkgClient, graphs: frozenset[str], previous: Optional[Verif
 
 def _store(client: DkgClient) -> Optional[StoreClient]:
     try:
-        url = loopback_store_url(client.status(timeout=5.0))
+        url = reader_url(client.status(timeout=5.0))
     except DkgError as exc:
         logger.debug("blackbox: node status unavailable for the correction pin: %s", exc)
         return None

@@ -33,7 +33,7 @@ from ...kernel import constants
 from ...kernel import crypto_secrets, threat_ids
 from ...kernel.dkg_client import extract_binding
 from ...kernel.sparql_text import sparql_string_literal as literal
-from ...kernel.store import StoreClient
+from ...kernel.store import StoreClient, explain_failure
 from .. import row_adapters
 from ..partitions import rows_from_triples, superseded
 from .health import HEALTH, LookupHealth
@@ -154,7 +154,9 @@ class VerifiedLookup:
         else:
             answer = self._ask(items, build_query, category)
             # The STORE's health, whatever answers next: an answer cut at the row limit came from a store that answered.
-            self.health.record(answer.known or answer.reason == CUT_SHORT, answer.reason)
+            # A front that did not answer is named, so the alarm says what to look at (DEC-140).
+            self.health.record(answer.known or answer.reason == CUT_SHORT,
+                               answer.reason if answer.known else explain_failure(self.scope.store_url, answer.reason))
         if not answer.known and self.fallback is not None:
             return self._from_fallback(items if fallback_items is None else fallback_items, category, answer)
         return answer
