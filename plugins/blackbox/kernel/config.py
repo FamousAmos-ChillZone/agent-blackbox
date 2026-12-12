@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterator, Mapping, Optional
 
 from . import constants, yaml_files
-from .config_values import saved_entry, schema
+from .config_values import node_home, saved_entry, schema
 from .config_values import (_as_bool, _as_int, _as_float, _env_or, _first_env,
                             _default_dkg_url, _is_default_dkg_home, _fallback_mode)
 from .config_values.semantic import SemanticConfig, semantic_config
@@ -234,13 +234,9 @@ def dkg_home() -> Path:
 
 def node_homes() -> tuple[str, ...]:
     """Every folder the node's state may be in, for the lists that keep it Blackbox's own (the hooks'
-    places and secrets, the agent sandbox): :func:`dkg_home` (the one the install recorded,
-    ``<install root>/.dkg``) and the fallback :func:`constants.blackbox_dkg_home`, once each.
-
-    WHY both, and why here: a list that read only the fallback left the installed node's API token
-    readable and its store writable (LOOP-002 cycle 13); every such list reads THIS (LES-137: one
-    protection, several layers, one definition)."""
-    return tuple(dict.fromkeys((str(dkg_home()), str(constants.blackbox_dkg_home()))))
+    places and secrets, the agent sandbox; LES-137: one definition): :func:`dkg_home` when it is safe
+    to guard, and the fallback (:mod:`.config_values.node_home`, which says why and what stands in)."""
+    return node_home.node_homes(str(dkg_home()))
 
 
 def hook_payload_limit_mb() -> int:
