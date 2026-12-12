@@ -47,7 +47,7 @@ class _Store:
 
 
 def _lookup(tmp_path, store):
-    scope = SimpleNamespace(ready=True, spellings=lambda eco, name: [name], assertion_graphs=set(), suppressed_subjects=set())
+    scope = SimpleNamespace(ready=True, spellings=lambda eco, name: [name], assertion_graphs=set(), suppressed_subjects=set(), store_url="")
     return live_lookup.VerifiedLookup(scope, store, LookupHealth(tmp_path / "state.json"))
 
 

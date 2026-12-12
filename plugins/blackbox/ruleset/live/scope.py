@@ -29,7 +29,7 @@ from ...kernel import threat_ids
 from ...kernel.config import BlackboxConfig
 from ...kernel.dkg_client import DkgClient, DkgError
 from ...kernel.signing import GraphMigration
-from ...kernel.store import StoreClient, loopback_store_url
+from ...kernel.store import StoreClient, reader_url
 from .asset_facts import (ECOSYSTEM_COUNT_PREFIX, AssetFacts, AssetTier,
                           read_new_asset_facts, tier_assets, totals)
 from .envelope_tier import decide_by_envelope, rule_disagrees
@@ -48,8 +48,9 @@ FLAG_ONLY_SOURCE = row_adapters.FLAG_ONLY_SOURCE
 class VerifiedScope:
     """One refresh's view of the verified graph, for the lookup to filter by.
 
-    ``store_url`` — the node's local store endpoint (loopback only; empty when
-    the node did not report one). ``assertion_graphs`` — the confirmed,
+    ``store_url`` — the endpoint every read of this scope asks: the store read
+    front while it is in service, else the node's local store (loopback only;
+    empty when the node did not report one) — ``kernel.store.reader_url``, DEC-140. ``assertion_graphs`` — the confirmed,
     owner-pinned VM assertion graphs: a row from any other graph is ignored.
     ``suppressed_subjects`` — threats a public CorrectionSignal withdrew.
     ``revoked_identifiers`` — rules the curator revoked (reduction: always applies).
@@ -321,7 +322,7 @@ def _manifest_history(client: DkgClient, context_graph_id: str) -> Optional[tupl
 
 def _store_url(client: DkgClient) -> str:
     try:
-        return loopback_store_url(client.status(timeout=5.0))
+        return reader_url(client.status(timeout=5.0))
     except DkgError as exc:
         logger.debug("blackbox: node status unavailable for the store endpoint: %s", exc)
         return ""

@@ -14,17 +14,25 @@ and answers an exact one-threat lookup in about 2 s; the store it reads from
   :func:`node_identity` — a short id of the node set up in a home (a hash of its token).
 * :func:`configured_ports` — the ports the node's own config gives its store (what
   self-protection guards a write to).
+* :func:`store_endpoints` / :func:`reader_url` — the ONE definition of where the writable store
+  and Blackbox's query-only read front listen, and which of them a Blackbox reader asks
+  (``endpoints.py``, DEC-140); :func:`explain_failure` names the front in a could-not-tell reason.
 
 Usage::
 
     from ..kernel.store import StoreClient, loopback_store_url
-    client = StoreClient(loopback_store_url(node_status))
+    client = StoreClient(reader_url(node_status))
     answer = client.select("SELECT ?s WHERE { ... } LIMIT 10")
     if answer.known: rows = answer.rows
 """
 
 from .client import LOOKUP_TIMEOUT_SECONDS, StoreAnswer, StoreClient, loopback_store_url
+from .endpoints import (DEFAULT_READ_FRONT_PORT, QUERY_PATH, READ_FRONT_RECORD, StoreEndpoints, explain_failure,
+                        front_url, read_front_port, reader_url, store_endpoints, write_read_front_record)
 from .identity import STORE_FOLDER, node_identity
 from .node_config import configured_ports
 
-__all__ = ["LOOKUP_TIMEOUT_SECONDS", "STORE_FOLDER", "StoreAnswer", "StoreClient", "configured_ports", "loopback_store_url", "node_identity"]
+__all__ = ["DEFAULT_READ_FRONT_PORT", "LOOKUP_TIMEOUT_SECONDS", "QUERY_PATH", "READ_FRONT_RECORD", "STORE_FOLDER",
+           "StoreAnswer", "StoreClient", "StoreEndpoints", "configured_ports", "explain_failure", "front_url",
+           "loopback_store_url", "node_identity", "read_front_port", "reader_url", "store_endpoints",
+           "write_read_front_record"]
