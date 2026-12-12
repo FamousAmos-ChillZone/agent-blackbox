@@ -33,10 +33,17 @@ from .verification import ReportVerifier, VerifiedReport, verify_report_rows
 
 logger = logging.getLogger(__name__)
 
-def community_report_count(client: DkgClient, cfg: BlackboxConfig) -> int:
+def community_report_count(client: DkgClient, cfg: BlackboxConfig) -> Optional[int]:
     """Count threat reports in the verified graph's shared memory, sub-graph
-    ``constants.COMMUNITY_SUB_GRAPH`` (B5). Returns 0 when no graph is
-    configured or on any error (fail-open read).
+    ``constants.COMMUNITY_SUB_GRAPH`` (B5).
+
+    Returns the count the node answered; 0 when no graph is configured (there
+    is nothing to count); None when the node could not tell — a failed query
+    (DKG 10.1.4 answers a retryable 503 for a while after a restart), an empty
+    answer after a timeout-length wait (``sparql_text.query_rows``) or a reply
+    without a readable count. WHY: a COUNT always answers one row, so a missing
+    or unreadable row is a failed read, never "no reports" (LES-011,
+    BB-030). Callers show None as "could not tell", never as 0.
     """
     if not cfg.context_graph_id:
         return 0
@@ -44,18 +51,14 @@ def community_report_count(client: DkgClient, cfg: BlackboxConfig) -> int:
         "SELECT (COUNT(DISTINCT ?r) AS ?n) WHERE { "
         f"?r a <{constants.REPORT_TYPE_IRI}> }}"
     )
-    rows = client.query(
-        sparql,
-        cfg.context_graph_id,
-        view=constants.VIEW_SHARED_WORKING_MEMORY,
-        on_error=None,
-    )
+    rows = sparql_text.query_rows(client, sparql, cfg.context_graph_id,
+                                  constants.VIEW_SHARED_WORKING_MEMORY)
     if not rows:
-        return 0
+        return None
     try:
-        return int(extract_binding(rows[0].get("n")) or 0)
+        return int(extract_binding(rows[0].get("n")))
     except (ValueError, TypeError):
-        return 0
+        return None
 
 
 # ---------------------------------------------------------------------------
