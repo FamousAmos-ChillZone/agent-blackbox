@@ -20,9 +20,16 @@ Until then readers keep asking the store the node reports, exactly as before —
 installer does not start the front yet is not left with no lookups. Once in service there is NO
 fallback to the store: a front that is down, a record that is missing while the mark says a front
 is expected, a record that is a link or that another user could write, and a front that cannot
-show it serves THIS node (``GET /health`` → ``node_identity``) are all "no reader endpoint" with a
-reason (:class:`ReaderEndpoint`), which the refresh raises as the lookup alarm — fail-open, never a
-quiet return to the port the sandbox closes, and never a port someone else chose.
+prove it serves THIS node are all "no reader endpoint" with a reason (:class:`ReaderEndpoint`),
+which the refresh raises as the lookup alarm — fail-open, never a quiet return to the port the
+sandbox closes, and never a port someone else chose.
+
+The proof (DEC-147, re-review 2026-12-12): the reader sends a fresh random nonce to
+``GET /health?nonce=…`` and checks the answer is ``node_proof`` (an HMAC of the nonce keyed on the
+node's token) — a value read off the front once is useless the next time. A reader that cannot
+read the token (a Linux system install: the node's user owns it) checks instead that the port is
+held by the node's user, which the record names (``node_uid``), through the per-OS seam
+``platform.listening_uid``; when that cannot be told either, the front is not trusted.
 
 Usage::
 
@@ -34,22 +41,27 @@ Usage::
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
+import secrets
 import stat
+import urllib.parse
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, NamedTuple, Optional
 
 from .. import constants, local_http
 from ..bounded_files import atomic_write
 from .client import loopback_store_url
-from .identity import node_identity
+from . import platform
+from .identity import node_proof
 from .node_config import configured_ports
 
-#: The front's record, in Blackbox's home: ``{"port": N}``. Present = the front is in service.
+#: The front's record, in Blackbox's home: ``{"port": N}``, plus ``"node_uid": U`` when readers run as
+#: another user than the node. Present = the front is in service.
 READ_FRONT_RECORD = "store-read-front.json"
 #: The front's port when the installer names none: just above the installer's store port range
 #: (7879-7978, ``BLACKBOX_OXIGRAPH_*_PORT``), so the two never meet.
@@ -97,25 +109,37 @@ class ReaderEndpoint:
     problem: str = ""
 
 
+class _Record(NamedTuple):
+    """The front's record as read: ``port`` (None = no record believed), ``node_uid`` (the node's
+    user, None = not named) and ``problem`` (why the record is not believed, "" = it is or none)."""
+
+    port: Optional[int]
+    node_uid: Optional[int] = None
+    problem: str = ""
+
+
 def read_front_port() -> Optional[int]:
     """The front's port from its record, or None when the front is not in service or its record
     is not believed (:func:`_record`)."""
-    return _record()[0]
+    return _record().port
 
 
-def write_read_front_record(port: int) -> None:
+def write_read_front_record(port: int, node_uid: Optional[int] = None) -> None:
     """Put the front in service on *port* (the installer's step): the record (owner-only) and the
     install mark. Refuses a store port: a front on the store's own port would make every reader a
     writer's neighbour again."""
     if not 0 < int(port) < 65536 or int(port) in configured_ports():
         raise ValueError(f"not a port the read front may take: {port}")
+    if node_uid is not None and int(node_uid) < 0:
+        raise ValueError(f"not a user id: {node_uid}")
+    record = {"port": int(port), **({"node_uid": int(node_uid)} if node_uid is not None else {})}
     home = constants.blackbox_home()
-    atomic_write(home / READ_FRONT_RECORD, json.dumps({"port": int(port)}), mode=0o600)
+    atomic_write(home / READ_FRONT_RECORD, json.dumps(record), mode=0o600)
     atomic_write(home / FRONT_EXPECTED_MARK, "{}", mode=0o600)
 
 
-def _record() -> tuple[Optional[int], str]:
-    """(the port the record names, why it is not believed). (None, "") = no record at all.
+def _record() -> _Record:
+    """The record as read (:class:`_Record`); ``_Record(None)`` = no record at all.
 
     Read without following a link, and believed only from a regular file owned by this user or
     root that no group or other user can write (review 2026-12-12: the record redirects every
@@ -125,9 +149,9 @@ def _record() -> tuple[Optional[int], str]:
     try:
         descriptor = os.open(path, flags)
     except FileNotFoundError:
-        return None, ""
+        return _Record(None)
     except OSError as exc:
-        return None, f"its record could not be read safely ({exc.strerror or exc})"
+        return _Record(None, problem=f"its record could not be read safely ({exc.strerror or exc})")
     try:
         info = os.fstat(descriptor)
         why = _untrusted(info)
@@ -135,14 +159,18 @@ def _record() -> tuple[Optional[int], str]:
     finally:
         os.close(descriptor)
     if why:
-        return None, why
+        return _Record(None, problem=why)
     try:
-        port = int((json.loads(data.decode("utf-8")) or {}).get("port") or 0)
+        fields = json.loads(data.decode("utf-8")) or {}
+        port = int(fields.get("port") or 0)
+        node_uid = fields.get("node_uid")
     except (ValueError, TypeError, AttributeError, UnicodeDecodeError):
-        return None, "its record does not name a port"
+        return _Record(None, problem="its record does not name a port")
     if len(data) > _MAX_RECORD_BYTES or not 0 < port < 65536 or port in configured_ports():
-        return None, "its record does not name a port the front may take"
-    return port, ""
+        return _Record(None, problem="its record does not name a port the front may take")
+    if node_uid is not None and not (isinstance(node_uid, int) and not isinstance(node_uid, bool) and node_uid >= 0):
+        return _Record(None, problem="its record names no valid node user")
+    return _Record(port, node_uid)
 
 
 def _untrusted(info: os.stat_result) -> str:
@@ -164,28 +192,42 @@ def front_expected() -> bool:
 def reader_endpoint(node_status: dict[str, Any], dkg_home: Optional[str | Path] = None) -> ReaderEndpoint:
     """What a Blackbox reader asks: the front while it is in service and proves it serves this
     node; the loopback store the node reports while no front is expected; else nothing, with why."""
-    port, why = _record()
-    if port is None:
-        if why or front_expected():
-            return ReaderEndpoint("", f"the store's read front cannot be used: {why or 'its record is missing'}")
+    record = _record()
+    if record.port is None:
+        if record.problem or front_expected():
+            return ReaderEndpoint("", f"the store's read front cannot be used: {record.problem or 'its record is missing'}")
         return ReaderEndpoint(loopback_store_url(node_status))
-    problem = prove_front(port, dkg_home)
-    return ReaderEndpoint("", problem) if problem else ReaderEndpoint(front_url(port))
+    problem = prove_front(record.port, dkg_home, node_uid=record.node_uid)
+    return ReaderEndpoint("", problem) if problem else ReaderEndpoint(front_url(record.port))
 
 
-def prove_front(port: int, dkg_home: Optional[str | Path] = None) -> str:
-    """"" when the front on *port* answers ``GET /health`` with this node's identity, else why not.
-    A node whose identity this user cannot read ("" — its token unreadable) accepts any front that
-    answers: the record's own checks are then the guard."""
-    request = urllib.request.Request(f"http://{_LOOPBACK}:{int(port)}{HEALTH_PATH}", method="GET")
+def prove_front(port: int, dkg_home: Optional[str | Path] = None, *, node_uid: Optional[int] = None) -> str:
+    """"" when the front on *port* proves it serves the node in *dkg_home* (module doc: its answer to a
+    fresh nonce, or — when this user cannot read the node's token — the port held by *node_uid*),
+    else why not."""
+    nonce = secrets.token_hex(16)
+    url = f"http://{_LOOPBACK}:{int(port)}{HEALTH_PATH}?{urllib.parse.urlencode({'nonce': nonce})}"
     try:
-        with local_http.open_direct(request, timeout=PROOF_TIMEOUT_SECONDS) as response:
-            node = str((json.loads(response.read(_MAX_PROOF_BYTES).decode("utf-8")) or {}).get("node") or "")
+        with local_http.open_direct(urllib.request.Request(url, method="GET"), timeout=PROOF_TIMEOUT_SECONDS) as response:
+            answer = str((json.loads(response.read(_MAX_PROOF_BYTES).decode("utf-8")) or {}).get("proof") or "")
     except (urllib.error.URLError, OSError, TimeoutError, ValueError, AttributeError, UnicodeDecodeError) as exc:
         return f"the store's read front on port {port} did not answer ({exc})"
-    expected = node_identity(dkg_home or constants.blackbox_dkg_home())
-    if expected and node != expected:
-        return f"the program on port {port} is not this node's read front"
+    expected = node_proof(dkg_home or constants.blackbox_dkg_home(), nonce)
+    if expected:
+        return "" if hmac.compare_digest(answer, expected) else f"the program on port {port} is not this node's read front"
+    return _held_by_node_user(port, node_uid)
+
+
+def _held_by_node_user(port: int, node_uid: Optional[int]) -> str:
+    """"" when *port* is held by *node_uid*, else why the front is not trusted."""
+    if node_uid is None:
+        return (f"the store's read front on port {port} cannot be proved: this user cannot read the node's "
+                f"token and the front's record names no node user")
+    owner = platform.listening_uid(port)
+    if owner is None:
+        return f"the store's read front on port {port} cannot be proved: who listens there could not be told"
+    if owner != node_uid:
+        return f"the program on port {port} is not the node's user (uid {owner}, not {node_uid})"
     return ""
 
 

@@ -17,11 +17,13 @@ Refused: any other path (``/update``, ``/store``, ``/``), any other method, any 
 ``Host`` that is not this machine (a web page that renamed a hostname to 127.0.0.1 must not reach
 the front — DNS rebinding), and a federated query: the ``SERVICE`` keyword makes the store itself
 fetch a URL of the asker's choosing (another loopback service, the internet), and no Blackbox reader
-uses it. The keyword is looked for outside string literals, IRIs and comments, and not as part of a
-name (``?service``, ``ex:service``), so a package called "service" is still looked up.
+uses it. The keyword is looked for outside string literals, IRIs and comments (:mod:`.keywords`, a
+small lexer), and not as part of a name (``?service``, ``ex:service``), so a package called
+"service" is still looked up. Refused with it: a query that can be read two ways (a ``<`` that
+could be less-than or an IRI's start), unbalanced brackets, and any codepoint escape.
 
-The front also answers ``GET`` ``kernel.store.HEALTH_PATH`` with the node it serves (``server``), so a
-reader can tell this front from a program that took its port.
+The front also answers ``GET`` ``kernel.store.HEALTH_PATH?nonce=…`` with proof that it serves this
+node (``server``), so a reader can tell this front from a program that took its port.
 
 Usage::
 
@@ -38,6 +40,7 @@ from dataclasses import dataclass
 from typing import Mapping, Optional
 
 from ...kernel import store
+from .keywords import Ambiguous, keyword_text
 
 #: The largest request the front reads. A live lookup asks for at most 4,000 values in one query
 #: (``ruleset.live.lookup.MAX_VALUES``), a few hundred KB; this keeps a margin and nothing more.
@@ -45,18 +48,11 @@ MAX_BODY_BYTES = 2 * 1024 * 1024
 FORM = "application/x-www-form-urlencoded"
 SPARQL_QUERY = "application/sparql-query"
 _HOSTS = ("127.0.0.1", "localhost")
-#: The parts of a query whose text is data, not keywords: long and short strings (with escapes),
-#: IRIs (the SPARQL IRIREF character class, so a ``<`` comparison is not one) and comments.
-_NOT_KEYWORDS = re.compile(
-    r'"""(?:[^\\]|\\.)*?"""'
-    r"|'''(?:[^\\]|\\.)*?'''"
-    r'|"(?:[^"\\\n]|\\.)*"'
-    r"|'(?:[^'\\\n]|\\.)*'"
-    r'|<[^<>"{}|^`\\\x00-\x20]*>'
-    r"|#[^\n]*", re.DOTALL)
 #: SERVICE as a keyword: not inside a variable, prefixed or blank-node name, or language tag.
-_SERVICE = re.compile(r"(?<![\w:?$@\-])SERVICE(?![\w:\-])", re.IGNORECASE)
-#: A codepoint escape (``\u0053``, ``\U00000053``).
+#: ``SERVICE:x`` counts (re-review 2026-12-12): with an empty prefix it is the keyword and ``:x``.
+_SERVICE = re.compile(r"(?<![\w:?$@\-])SERVICE(?![\w\-])", re.IGNORECASE)
+#: A codepoint escape (``\u0053``, ``\U00000053``), refused ANYWHERE: the parser decodes them before it
+#: reads the query (SPARQL 1.1 19.2), so one inside a string could spell the quote that ends it.
 _ESCAPE = re.compile(r"\\[uU]")
 
 
@@ -129,9 +125,12 @@ def _one_query(fields: Mapping[str, list[str]]) -> Verdict:
 def _query_text(text: str) -> Verdict:
     if not text.strip():
         return _refuse(400, "empty query")
-    keywords = _NOT_KEYWORDS.sub(" ", text)
-    # A \u escape outside a value could spell the keyword (SPARQL 1.1 19.2 lets a parser decode them
-    # before it reads keywords); no reader writes one there.
-    if _SERVICE.search(keywords) or _ESCAPE.search(keywords):
+    if _ESCAPE.search(text):
+        return _refuse(400, "the read front does not relay codepoint escapes")
+    try:
+        keywords = keyword_text(text)
+    except Ambiguous as exc:
+        return _refuse(400, f"the read front cannot read this query one way only ({exc})")
+    if _SERVICE.search(keywords):
         return _refuse(400, "the read front does not relay federated queries (SERVICE)")
     return Verdict(query=text)

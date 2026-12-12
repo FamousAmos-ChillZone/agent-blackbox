@@ -154,11 +154,10 @@ def test_the_front_starts_again_when_its_listener_stops(stand_in):
 
 
 def test_readers_ask_the_front_once_it_is_in_service_and_the_store_until_then(homes, stand_in):
-    from plugins.blackbox.kernel.store import node_identity
     home = _node_home(homes)
     status = {"storeUrl": "http://127.0.0.1:7879/query"}
     assert store.reader_url(status) == "http://127.0.0.1:7879/query"      # no front yet: as before
-    relay = read_front.ReadFront(0, upstream=lambda: stand_in.url, identity=lambda: node_identity(home))
+    relay = _proving_front(stand_in, home)
     relay.start()
     try:
         read_front.enable(relay.port)
@@ -208,6 +207,16 @@ def test_a_front_that_is_down_is_could_not_tell_and_the_alarm_names_it(homes, tm
     "select * where { service silent <http://127.0.0.1:1/x> { ?s ?p ?o } }",
     "SELECT * WHERE { ?a ?b ?c .SERVICE ?where { ?s ?p ?o } }",
     "SELECT * WHERE {\n  Service\t<http://127.0.0.1:1/x> { ?s ?p ?o } }",
+    # re-review (Theo, 2026-12-12, on 3963175bcf):
+    "PREFIX : <http://127.0.0.1:1/> SELECT * WHERE { SERVICE:query { ?s ?p ?o } }",
+    "SELECT * WHERE { ?s ?p ?o FILTER(1<2)SERVICE#>\n<http://127.0.0.1:1/x>{ ?a ?b ?c } }",
+    "SELECT * WHERE { ?s ?p ?o FILTER(?o<?s)SERVICE#>\n<http://127.0.0.1:1/x>{ ?a ?b ?c } }",
+    "SELECT * WHERE { <urn:a#> ?p ?o FILTER(1<2)SERVICE#>\n<http://127.0.0.1:1/x>{ ?a ?b ?c } }",
+    'SELECT * WHERE { ?s ?p ?o # """\nSERVICE <http://127.0.0.1:1/x> { ?a ?b ?c } # """\n}',
+    "SELECT * WHERE { ?s ?p ?o FILTER(1<2#>\"\"\"\n) SERVICE <http://127.0.0.1:1/x> { ?a ?b ?c } #\"\"\"\n}",
+    "SELECT * WHERE { ?s ?p ?o FILTER(1<'>' ) SERVICE<http://127.0.0.1:1/x>{ ?a ?b ?c }#'\n}",
+    'SELECT * WHERE { ?s ?p "\\u0022 } SERVICE <http://127.0.0.1:1/x> { ?a ?b ?c } { \\u0022" }',
+    "SELECT * WHERE { ?s ?p ?o ) SERVICE <http://127.0.0.1:1/x> { ?a ?b ?c } }",
 ])
 def test_a_federated_query_is_refused_and_never_reaches_the_store(stand_in, front, query):
     """SERVICE makes the store fetch a URL of the asker's choosing; no Blackbox reader uses it."""
@@ -218,8 +227,14 @@ def test_a_federated_query_is_refused_and_never_reaches_the_store(stand_in, fron
 @pytest.mark.parametrize("query", [
     'SELECT ?t WHERE { ?t <urn:defender:p:package> "service" }',
     "SELECT ?service WHERE { ?service ?p <urn:service> }",
-    "SELECT ?t WHERE { ?t ?p ?o } # SERVICE in a comment\n",
     "PREFIX ex: <urn:x:> SELECT ?t WHERE { ?t ex:service ?o }",
+    "SELECT ?t WHERE { ?t ?p ?o } # SERVICE in a comment\n",
+    # the shapes Blackbox's readers write must keep passing the lexer:
+    "SELECT ?t WHERE { ?t <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:defender:IocSignal> . }",
+    "SELECT ?g ?n WHERE { VALUES (?g ?m) { (<did:dkg:a/1> <did:dkg:a/1/m>) (<did:dkg:a/2> <did:dkg:a/2/m>) } GRAPH ?g { ?s ?p ?o } }",
+    'SELECT ?t WHERE { ?t ?p ?v FILTER(STR(?t) > "urn:x" && ?v IN (<urn:a>, <urn:b>) && ?v != <urn:c>) }',
+    'SELECT (COUNT(DISTINCT ?t) AS ?n) WHERE { ?t ?p "5"^^<http://www.w3.org/2001/XMLSchema#int> FILTER(?n <= 3) }',
+    "SELECT ?t WHERE { ?t ?p ?o FILTER(?o < ?t) FILTER EXISTS { ?t <urn:a#b> ?x } }",
 ])
 def test_the_word_service_inside_a_value_a_name_or_a_comment_still_passes(stand_in, front, query):
     status, _ = _ask(front, "POST", "/query", urllib.parse.urlencode({"query": query}).encode(), FORM)
@@ -305,10 +320,9 @@ def test_a_record_that_is_a_link_or_writable_by_others_is_not_believed(homes):
 
 
 def test_readers_ask_only_a_front_that_proves_it_serves_this_node(homes, stand_in):
-    from plugins.blackbox.kernel.store import node_identity
     home = _node_home(homes)
-    ours = read_front.ReadFront(0, upstream=lambda: stand_in.url, identity=lambda: node_identity(home))
-    other = read_front.ReadFront(0, upstream=lambda: stand_in.url, identity=lambda: "0123456789abcdef")
+    ours = _proving_front(stand_in, home)
+    other = read_front.ReadFront(0, upstream=lambda: stand_in.url, prove=lambda nonce: "0" * 64)
     ours.start()
     other.start()
     try:
@@ -349,3 +363,101 @@ def test_a_keyword_spelled_with_a_codepoint_escape_is_refused(stand_in, front):
     query = "SELECT * WHERE { \\u0053ERVICE <http://127.0.0.1:1/x> { ?s ?p ?o } }"
     status, _ = _ask(front, "POST", "/query", urllib.parse.urlencode({"query": query}).encode(), FORM)
     assert status == 400 and stand_in.requests == []
+
+
+
+# ---------------------------------------------- re-review fixes (Theo, 2026-12-12, on 3963175bcf)
+
+
+def test_a_request_dribbled_a_byte_at_a_time_is_closed_at_the_deadline_from_accept(stand_in, monkeypatch):
+    """Theo's probe held a slot by sending one byte every 0.5 s: a per-read timeout never fires."""
+    import socket as sockets
+    import time
+    from plugins.blackbox.sync.read_front import server
+    monkeypatch.setattr(server, "REQUEST_READ_SECONDS", 0.5)
+    relay = read_front.ReadFront(0, upstream=lambda: stand_in.url)
+    relay.start()
+    pacing = threading.Event()
+    try:
+        connection = sockets.create_connection(("127.0.0.1", relay.port), timeout=5)
+        started = time.monotonic()
+        closed = False
+        for byte in b"POST /query HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Slow: " + b"a" * 400:
+            try:
+                connection.sendall(bytes([byte]))
+            except OSError:
+                closed = True
+                break
+            pacing.wait(0.05)
+            if time.monotonic() - started > 4:
+                break
+        if not closed:
+            connection.settimeout(1)
+            try:
+                closed = connection.recv(1) == b""
+            except OSError:
+                closed = True
+        assert closed and time.monotonic() - started < 4
+        wait_until(lambda: relay.active() == 0, what="the slot given back")
+    finally:
+        connection.close()
+        relay.stop()
+
+
+def _proving_front(stand_in, home):
+    from plugins.blackbox.kernel.store import node_proof
+    return read_front.ReadFront(0, upstream=lambda: stand_in.url, prove=lambda nonce: node_proof(home, nonce))
+
+
+def test_the_front_answers_a_fresh_challenge_a_recorded_answer_does_not_pass(homes, stand_in):
+    """The proof is an HMAC of the reader's random value keyed on the node token: a value read off
+    the real front once (the old public identity) proves nothing the next time."""
+    from plugins.blackbox.kernel.store import node_identity
+    home = _node_home(homes)
+    real = _proving_front(stand_in, home)
+    replaying = read_front.ReadFront(0, upstream=lambda: stand_in.url, prove=lambda nonce: node_identity(home))
+    real.start()
+    replaying.start()
+    try:
+        read_front.enable(real.port)
+        assert store.reader_endpoint({}).url == store.front_url(real.port)
+        read_front.enable(replaying.port)
+        refused = store.reader_endpoint({})
+        assert refused.url == "" and "not this node" in refused.problem
+    finally:
+        real.stop()
+        replaying.stop()
+
+
+def test_without_the_token_the_listening_sockets_owner_must_be_the_node_user(homes, stand_in, tmp_path, monkeypatch):
+    from plugins.blackbox.kernel.store import endpoints
+    elsewhere = tmp_path / "node-home"
+    elsewhere.mkdir()
+    (elsewhere / "auth.token").write_text("node-token-1", encoding="utf-8")   # the reader cannot read this one
+    relay = _proving_front(stand_in, elsewhere)
+    relay.start()
+    try:
+        read_front.enable(relay.port, node_uid=4242)
+        monkeypatch.setattr(endpoints.platform, "listening_uid", lambda port: 4242)
+        assert store.reader_endpoint({}).url == store.front_url(relay.port)
+        monkeypatch.setattr(endpoints.platform, "listening_uid", lambda port: 1001)
+        assert "not the node's user" in store.reader_endpoint({}).problem
+        monkeypatch.setattr(endpoints.platform, "listening_uid", lambda port: None)
+        assert store.reader_endpoint({}).url == ""                            # could not check: never trusted
+    finally:
+        relay.stop()
+
+
+def test_the_linux_socket_table_names_the_owner_of_a_listening_port():
+    from plugins.blackbox.kernel.store.platform import linux
+    table = ("  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+             "   0: 0100007F:1F2C 00000000:0000 0A 00000000:00000000 00:00000000 00000000   998        0 1 1\n"
+             "   1: 0100007F:1F2D 0100007F:9C40 01 00000000:00000000 00:00000000 00000000  1000        0 2 1\n")
+    assert linux.owner_of(table, 0x1F2C) == 998          # listening on 127.0.0.1:7980
+    assert linux.owner_of(table, 0x1F2D) is None         # established, not listening
+    assert linux.owner_of(table, 7) is None
+
+
+def test_a_health_check_without_a_fresh_nonce_is_refused(front):
+    status, _ = _ask(front, "GET", store.HEALTH_PATH, b"", {})
+    assert status == 400

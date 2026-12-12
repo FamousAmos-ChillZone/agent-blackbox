@@ -13,15 +13,18 @@ Threads, not an executor (LES-PENDING-e2d16b): requests are served on daemon thr
 (``ThreadingHTTPServer``), so a request stuck on a slow store never holds the process's exit.
 
 Limits (review 2026-12-12): at most :data:`MAX_CONNECTIONS` requests at once (one more is answered
-503 at once and closed, never queued); a request must arrive within
-:data:`REQUEST_READ_TIMEOUT_SECONDS`; the store gets :data:`UPSTREAM_TIMEOUT_SECONDS` (504 after);
+503 at once and closed, never queued); the WHOLE request must arrive within
+:data:`REQUEST_READ_SECONDS` of the connection being accepted — a deadline, not a per-read timeout, so
+a client sending a byte at a time cannot hold a slot (re-review 2026-12-12); the store gets :data:`UPSTREAM_TIMEOUT_SECONDS` (504 after);
 the answer is STREAMED to the reader in :data:`CHUNK_BYTES` pieces, never held whole, and cut at
 :data:`MAX_ANSWER_BYTES`. A cut answer must never read as a whole one: it is sent without a
 ``Content-Length`` and ends by closing the connection, so a cut leaves truncated SPARQL-JSON, which
 ``kernel.store.StoreClient`` reads as "malformed results" — could not tell.
 
-``GET /health`` answers ``{"node": <the node identity>}`` (``kernel.store.node_identity``): a
-reader asks it before trusting the port (``kernel.store.reader_endpoint``).
+``GET /health?nonce=<hex>`` answers ``{"proof": <HMAC of the nonce keyed on the node's token>}``
+(*prove*, ``kernel.store.node_proof``): a reader sends a fresh random nonce and checks the answer
+before trusting the port (``kernel.store.reader_endpoint``); a recorded answer proves nothing next
+time.
 
 Where the store is: *upstream* is asked for the store's query URL (the loopback URL the node
 reports in ``GET /api/status``); the answer is kept :data:`UPSTREAM_REFRESH_SECONDS` and asked
@@ -36,8 +39,10 @@ Usage::
 from __future__ import annotations
 
 import http.server
+import io
 import json
 import logging
+import re
 import socket
 import threading
 import time
@@ -62,8 +67,12 @@ CHUNK_BYTES = 64 * 1024
 #: Requests served at once. A lookup asks a few queries side by side per process; several agents
 #: and the refresh together stay well under this.
 MAX_CONNECTIONS = 32
-#: How long a client may take to send its request (a connection that sends nothing is closed).
-REQUEST_READ_TIMEOUT_SECONDS = 10.0
+#: How long a client may take to send its WHOLE request, from the connection's accept.
+REQUEST_READ_SECONDS = 10.0
+#: How long one write of an answer to the reader may wait (a reader that stops reading lets go).
+ANSWER_WRITE_SECONDS = UPSTREAM_TIMEOUT_SECONDS
+#: A challenge's nonce: hex, of a size a reader's ``secrets.token_hex`` gives.
+_NONCE = re.compile(r"[0-9a-f]{32,128}")
 _BUSY = b"HTTP/1.0 503 Service Unavailable\r\nContent-Type: text/plain\r\nContent-Length: 25\r\n\r\nthe read front is busy.\r\n"
 _TEXT = "text/plain; charset=utf-8"
 #: How long the store URL the node reported is reused before asking again.
@@ -144,13 +153,37 @@ class _BoundedServer(http.server.ThreadingHTTPServer):
             self._slots.release()
 
 
+class _DeadlineReader(io.RawIOBase):
+    """The request side of a connection, readable until a deadline: each read may wait only for
+    what is left of it, so the deadline bounds the whole request however it is paced."""
+
+    def __init__(self, connection: socket.socket, deadline: float) -> None:
+        super().__init__()
+        self._connection = connection
+        self._deadline = deadline
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int:
+        left = self._deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("the request did not arrive in time")
+        self._connection.settimeout(left)
+        return self._connection.recv_into(buffer)
+
+
 class _Handler(http.server.BaseHTTPRequestHandler):
     """One connection to the front; :func:`_handler_class` binds :attr:`front`."""
 
     front: ReadFront
     server_version = "blackbox-read-front"
     sys_version = ""
-    timeout = REQUEST_READ_TIMEOUT_SECONDS   # the socket's timeout: a silent client is closed
+
+    def setup(self) -> None:
+        super().setup()
+        # The handler starts as the connection is accepted: the deadline runs from there.
+        self.rfile = io.BufferedReader(_DeadlineReader(self.connection, time.monotonic() + REQUEST_READ_SECONDS))
 
     def do_GET(self) -> None:   # the stdlib's handler names
         if urllib.parse.urlsplit(self.path).path == store.HEALTH_PATH:
@@ -177,13 +210,24 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if not policy.host_allowed(self.headers, self.front.port):
             self.send_plain(403, b"the read front answers only this machine\n")
             return
-        self.send_plain(200, json.dumps({"node": self.front.identity()}).encode("utf-8"), "application/json")
+        nonce = "".join(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("nonce", []))
+        if not _NONCE.fullmatch(nonce):
+            self.send_plain(400, b"a health check carries a nonce\n")
+            return
+        self._replying()
+        self.send_plain(200, json.dumps({"proof": self.front.prove(nonce)}).encode("utf-8"), "application/json")
+
+    def _replying(self) -> None:
+        """The request is read: from here on only writes wait, each for at most
+        :data:`ANSWER_WRITE_SECONDS`."""
+        self.connection.settimeout(ANSWER_WRITE_SECONDS)
 
     def _answer(self, body: bytes) -> None:
         verdict = policy.judge(self.command, self.path, self.headers, body, self.front.port)
         if verdict.refused:
             self.send_plain(verdict.status, (verdict.reason + "\n").encode("utf-8"))
             return
+        self._replying()
         self.front.relay(verdict.query, str(self.headers.get("Accept") or ""), self)
 
     streaming = False   # True once an answer's head is sent: an error can then only close the line
@@ -219,12 +263,12 @@ def _handler_class(front: ReadFront) -> type[http.server.BaseHTTPRequestHandler]
 
 class ReadFront:
     """A query-only relay to the node's store on ``127.0.0.1:<port>`` (port 0: any free one, for
-    tests; :attr:`port` is the bound port once started). *identity* names the node the front
-    serves (``kernel.store.node_identity`` of the node's home), answered on ``GET /health``."""
+    tests; :attr:`port` is the bound port once started). *prove* answers a reader's challenge
+    nonce (``kernel.store.node_proof`` of the node's home) on ``GET /health``; "" by default."""
 
-    def __init__(self, port: int, upstream: Callable[[], str], identity: Callable[[], str] = lambda: "") -> None:
+    def __init__(self, port: int, upstream: Callable[[], str], prove: Callable[[str], str] = lambda nonce: "") -> None:
         self.port = int(port)
-        self.identity = identity
+        self.prove = prove
         self._upstream = _Upstream(upstream, self.port)
         self._server: Optional[_BoundedServer] = None
         self._thread: Optional[threading.Thread] = None
