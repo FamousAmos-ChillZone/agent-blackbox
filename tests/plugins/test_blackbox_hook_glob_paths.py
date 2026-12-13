@@ -72,3 +72,5 @@ def test_a_bare_star_part_of_a_guarded_pattern_spans_folders():
     assert guard_places.overlaps("/Users/x/work/proj/.claud?/settings.json", "/*/.claude/settings.json")
     assert guard_places.overlaps("/Users/x/**/settings.json", "/*/.claude/settings.json")
     assert not guard_places.overlaps("/Users/x/*.yaml", "/Users/x/.hermes/config.yaml")
+    for unrelated in ("/Users/x/*.yaml", "/Users/x/project/build*", "/Users/x/src/*.ts"):
+        assert not guard_places.overlaps(unrelated, "/*/.claude/settings.json"), unrelated

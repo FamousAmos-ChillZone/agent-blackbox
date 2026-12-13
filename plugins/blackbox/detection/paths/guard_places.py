@@ -278,8 +278,8 @@ def _parts_overlap(words: tuple[str, ...], parts: tuple[str, ...]) -> bool:
         return True
     if words[0] == _ANY_DEPTH_WORD:
         return _parts_overlap(words[1:], parts) or _parts_overlap(words, parts[1:])
-    if parts[0] == _ANY_DEPTH_PLACE:
-        return _parts_overlap(words, parts[1:]) or _parts_overlap(words[1:], parts)
+    if parts[0] == _ANY_DEPTH_PLACE:   # it never takes the word's last part: the rest must still match
+        return _parts_overlap(words, parts[1:]) or (len(words) > 1 and _parts_overlap(words[1:], parts))
     word, part = words[0], parts[0]
     same = word == part or fnmatch.fnmatchcase(part, word) or fnmatch.fnmatchcase(word, part)
     return same and _parts_overlap(words[1:], parts[1:])
