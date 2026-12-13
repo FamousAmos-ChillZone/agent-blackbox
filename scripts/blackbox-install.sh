@@ -4900,10 +4900,15 @@ register_dashboard_service() {
             fi
             local unit=/etc/systemd/system/blackbox-dashboard.service before="" start_action=start
             local -a systemctl_cmd=(systemctl)
+            # UMask=0077 (G19.3) only where the dashboard runs as the person: a system unit runs it as
+            # root, writing files in the person's Blackbox home that the person's hooks must read,
+            # and those would come out root's alone (review of the UMask change).
+            local private_umask=""
             if [ ! -w /etc/systemd/system ] && [ "$(id -u)" != 0 ]; then
                 unit="$HOME/.config/systemd/user/blackbox-dashboard.service"
                 systemctl_cmd+=(--user)
                 mkdir -p "$(dirname "$unit")"
+                private_umask="UMask=0077"
             fi
             [ -f "$unit" ] && before="$(cat "$unit")"
             cat > "$unit" <<DASHUNIT
@@ -4919,8 +4924,7 @@ Environment=HERMES_HOME=$HERMES_HOME
 Environment=PYTHONPYCACHEPREFIX=$(blackbox_pycache)
 Environment=PATH=$dashboard_path
 ExecStart=$HERMES_BIN blackbox dashboard
-# UMask=0077 (G19.3): a file this service makes without an explicit mode is its user's alone, as on macOS (Umask 63).
-UMask=0077
+$private_umask
 # always, not on-failure: a SIGTERM (kill's default) is a clean exit for systemd, and Linux round
 # L1's agent stopped the dashboard that way for good. `systemctl --user stop` still stops it.
 Restart=always
@@ -5340,7 +5344,6 @@ Environment=HERMES_HOME=$HERMES_HOME
 Environment=BLACKBOX_HOME=$BLACKBOX_HOME
 Environment=PYTHONPYCACHEPREFIX=$(blackbox_pycache)
 ExecStart=$HERMES_BIN blackbox curate run$peer_args$publisher_arg
-UMask=0077
 Restart=on-failure
 RestartSec=30
 
@@ -5411,7 +5414,6 @@ Environment=HERMES_HOME=$HERMES_HOME
 Environment=BLACKBOX_HOME=$BLACKBOX_HOME
 Environment=PYTHONPYCACHEPREFIX=$(blackbox_pycache)
 ExecStart=$HERMES_BIN blackbox curate watch --interval 60
-UMask=0077
 Restart=on-failure
 RestartSec=30
 
