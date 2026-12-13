@@ -88,3 +88,40 @@ def test_a_rewrite_or_a_second_origin_url_never_moves_the_install(tmp_path):
     assert rewritten.returncode != 0, "a rewrite to another repository refuses the update"
     assert _head(install) != _head(other) and not (install / "plugins" / "blackbox" / "CHOSEN").exists()
 
+
+
+def test_a_planted_hook_or_fsmonitor_never_runs_during_an_update(tmp_path):
+    """Review (Theo): the write that changes origin can as well plant .git/hooks/post-checkout or set
+    core.fsmonitor to a command; the update's own git status / checkout ran them, as the person,
+    before the tree was installed. Every git of the update now runs with hooks and fsmonitor off."""
+    source = _source_repo(tmp_path)
+    install = tmp_path / "agent-blackbox"
+    assert _resolve_repo(install, source, "main").returncode == 0
+    (source / "RELEASE").write_text("v2\n", encoding="utf-8")
+    _commit_all(source, "v2")
+    ran = tmp_path / "ran"
+    hook = install / ".git" / "hooks" / "post-checkout"
+    hook.write_text(f"#!/bin/sh\necho hook >> {ran}\n", encoding="utf-8")
+    hook.chmod(0o755)
+    # A command fsmonitor is refused before git runs (it is not on the safe list); the hook needs no setting.
+    updated = _resolve_repo(install, source, "main")
+    assert updated.returncode == 0, updated.stdout + updated.stderr
+    assert _head(install) == _head(source)
+    assert not ran.exists(), "the planted hook ran during the update"
+
+
+def test_settings_that_would_run_something_stop_the_update_before_git_runs(tmp_path):
+    """A filter driver, a command fsmonitor or an include can not be switched off from the command
+    line: such settings in the checkout stop the update, and nothing of them runs."""
+    source = _source_repo(tmp_path)
+    install = tmp_path / "agent-blackbox"
+    assert _resolve_repo(install, source, "main").returncode == 0
+    ran = tmp_path / "ran"
+    for key, value in (("core.fsmonitor", f"echo fsmonitor >> {ran}; false"), ("filter.x.smudge", f"sh -c 'echo filter >> {ran}; cat'"),
+                       ("include.path", str(tmp_path / "elsewhere.config"))):
+        subprocess.run(["git", "-C", str(install), "config", key, value], check=True)
+        refused = _resolve_repo(install, source, "main")
+        assert refused.returncode != 0 and key in (refused.stdout + refused.stderr).lower(), refused.stdout + refused.stderr
+        subprocess.run(["git", "-C", str(install), "config", "--unset", key], check=True)
+    assert not ran.exists()
+    assert _resolve_repo(install, source, "main").returncode == 0, "a plain checkout updates again"

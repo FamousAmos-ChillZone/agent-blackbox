@@ -1481,10 +1481,10 @@ move_broken_blackbox_repo_aside() {
 BLACKBOX_HISTORY_CHECK_DEPTH=200
 blackbox_head_in_branch() {
     local remote="refs/remotes/origin/$REPO_BRANCH"
-    git -C "$REPO_DIR" merge-base --is-ancestor HEAD "$remote" 2>/dev/null && return 0
-    [ "$(git -C "$REPO_DIR" rev-parse --is-shallow-repository 2>/dev/null)" = true ] || return 1
-    git -C "$REPO_DIR" fetch -q --deepen="$BLACKBOX_HISTORY_CHECK_DEPTH" origin "$REPO_BRANCH" 2>/dev/null || return 1
-    git -C "$REPO_DIR" merge-base --is-ancestor HEAD "$remote" 2>/dev/null
+    blackbox_git -C "$REPO_DIR" merge-base --is-ancestor HEAD "$remote" 2>/dev/null && return 0
+    [ "$(blackbox_git -C "$REPO_DIR" rev-parse --is-shallow-repository 2>/dev/null)" = true ] || return 1
+    blackbox_git -C "$REPO_DIR" fetch -q --deepen="$BLACKBOX_HISTORY_CHECK_DEPTH" origin "$REPO_BRANCH" 2>/dev/null || return 1
+    blackbox_git -C "$REPO_DIR" merge-base --is-ancestor HEAD "$remote" 2>/dev/null
 }
 
 # ── Only what this machine needs: a partial clone with a sparse checkout ────
@@ -1543,13 +1543,13 @@ apply_checkout_layout() {
     patterns="$(checkout_layout_patterns "$repo" "$rev")" && [ -n "$patterns" ] || return 1
     mkdir -p "$repo/.git/info"
     printf '%s\n' "$patterns" >"$repo/.git/info/sparse-checkout"
-    git -C "$repo" config core.sparseCheckout true
-    git -C "$repo" config core.sparseCheckoutCone false
+    blackbox_git -C "$repo" config core.sparseCheckout true
+    blackbox_git -C "$repo" config core.sparseCheckoutCone false
     # An index exists once anything is checked out: re-apply the set to it (`reapply` is git
     # 2.27+; read-tree does the same on older ones). A fresh --no-checkout clone has none yet:
     # its first checkout applies the set.
     if [ -f "$repo/.git/index" ]; then
-        git -C "$repo" sparse-checkout reapply 2>/dev/null || git -C "$repo" read-tree -mu HEAD
+        blackbox_git -C "$repo" sparse-checkout reapply 2>/dev/null || blackbox_git -C "$repo" read-tree -mu HEAD
     fi
 }
 
@@ -1558,13 +1558,13 @@ apply_checkout_layout() {
 # narrowed after Hermes's setup (narrow_checkout_after_setup).
 clone_this_machines_checkout() {
     local url="$1" branch="$2" dir="$3"
-    git clone --depth 1 --filter=blob:none --no-checkout --branch "$branch" "$url" "$dir"
+    blackbox_git clone --depth 1 --filter=blob:none --no-checkout --branch "$branch" "$url" "$dir"
     if apply_checkout_layout "$dir" HEAD; then
         BLACKBOX_CHECKOUT_NARROWED=true
     else
         step "No Python 3.8+ on this machine yet: downloading the whole checkout; it is narrowed to this machine's files after Hermes's setup."
     fi
-    git -C "$dir" checkout -q "$branch"
+    blackbox_git -C "$dir" checkout -q "$branch"
 }
 
 # After Hermes's setup (its Python exists now): narrow a checkout this installer cloned whole —
@@ -1579,6 +1579,43 @@ narrow_checkout_after_setup() {
 
 checkout_file_count() {
     git -C "$1" ls-files -t 2>/dev/null | grep -vc '^S ' || true
+}
+
+# git for the installer's own checkout, with nothing the checkout's settings can make it RUN.
+# WHY (review of the update-origin fix): .git/config and .git/hooks are the person's to write, an
+# agent's too, and the update ran git status / checkout / fetch in them as the person — a planted
+# core.fsmonitor command or .git/hooks/post-checkout ran before the tree was installed. Every git the
+# update runs goes through here: hooks off, fsmonitor off, the ssh, upload-pack, credential and
+# ask-pass programs pinned, the "ext::" transport refused. Settings that can not be switched off from
+# the command line (a filter driver, an include) are refused before any git runs
+# (blackbox_repo_config_is_plain): a known-safe list in front, never alone (LES-238).
+blackbox_git() {
+    git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.sshCommand=ssh \
+        -c remote.origin.uploadpack=git-upload-pack -c remote.origin.receivepack=git-receive-pack \
+        -c credential.helper= -c core.askPass= -c protocol.ext.allow=never "$@"
+}
+
+# The keys the installer's checkout may hold in its own settings files (.git/config and, when
+# present, .git/config.worktree): what `git clone`, the installer's sparse checkout and its fetch
+# rules write, and the person's name. Anything else — a filter driver, an include, an alias, a
+# hook or fsmonitor setting — stops the update before git runs there.
+BLACKBOX_REPO_CONFIG_SAFE='^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|sparsecheckout|sparsecheckoutcone)|remote\.origin\.(url|fetch|promisor|partialclonefilter|tagopt)|branch\.[A-Za-z0-9._/-]+\.(remote|merge)|extensions\.(partialclone|objectformat|worktreeconfig)|user\.(name|email)|gc\.auto)$'
+
+# Prints the keys of the checkout *dir*'s own settings files that are not on the safe list; returns
+# 1 when there are any (or a file can not be read), 0 when every key is known safe.
+blackbox_repo_config_is_plain() {
+    local dir="$1" file keys unsafe=""
+    for file in "$dir/.git/config" "$dir/.git/config.worktree"; do
+        [ -e "$file" ] || continue
+        if [ -L "$file" ] || ! keys="$(git config --file "$file" --no-includes --name-only --list 2>/dev/null)"; then
+            printf '%s\n' "$file"
+            return 1
+        fi
+        unsafe="$unsafe$(printf '%s\n' "$keys" | tr '[:upper:]' '[:lower:]' | grep -Ev "$BLACKBOX_REPO_CONFIG_SAFE" | grep -v '^$' || true)"
+    done
+    [ -z "$unsafe" ] && return 0
+    printf '%s\n' "$unsafe" | sort -u
+    return 1
 }
 
 # A repository URL in the one form two spellings of the same repository share: no trailing "/" or
@@ -1610,6 +1647,13 @@ resolve_repo() {
     fi
     if blackbox_repo_is_valid "$REPO_DIR"; then
         step "Updating existing clone at $REPO_DIR"
+        local unsafe_keys
+        if ! unsafe_keys="$(blackbox_repo_config_is_plain "$REPO_DIR")"; then
+            err "This checkout's git settings hold something that would run during the update; nothing was updated:"
+            printf '    %s\n' $unsafe_keys >&2
+            step "Remove those settings from $REPO_DIR/.git/config (or move the checkout aside), then run the installer again."
+            return 1
+        fi
         # An update installs only from the repository this installer names (REPO_URL), never from
         # whatever the checkout's own config says. WHY (security finding, LOOP-002 cycle 40):
         # remote.origin.url lives in .git/config, a file the person's processes (an agent among
@@ -1622,19 +1666,19 @@ resolve_repo() {
         # (`ls-remote --get-url`, after url.<base>.insteadOf rewrites and included config files) must
         # equal it too. A rewrite can not be undone by resetting origin, so it refuses the update.
         local origin_url origin_count fetch_url
-        origin_url="$(git -C "$REPO_DIR" config --get-all remote.origin.url 2>/dev/null)" || origin_url=""
+        origin_url="$(blackbox_git -C "$REPO_DIR" config --get-all remote.origin.url 2>/dev/null)" || origin_url=""
         origin_count="$(printf '%s' "$origin_url" | grep -c .)" || origin_count=0
         if [ "$origin_count" != 1 ] || [ "$(blackbox_same_repo_url "$origin_url")" != "$(blackbox_same_repo_url "$REPO_URL")" ]; then
             warn "This checkout's origin was ${origin_url:-not set}, not $REPO_URL: it is set back to $REPO_URL before updating."
-            if ! git -C "$REPO_DIR" config --replace-all remote.origin.url "$REPO_URL"; then
+            if ! blackbox_git -C "$REPO_DIR" config --replace-all remote.origin.url "$REPO_URL"; then
                 err "Could not set $REPO_DIR's origin to $REPO_URL; nothing was updated."
                 return 1
             fi
         fi
-        fetch_url="$(git -C "$REPO_DIR" ls-remote --get-url origin 2>/dev/null)" || fetch_url=""
+        fetch_url="$(blackbox_git -C "$REPO_DIR" ls-remote --get-url origin 2>/dev/null)" || fetch_url=""
         if [ "$(blackbox_same_repo_url "$fetch_url")" != "$(blackbox_same_repo_url "$REPO_URL")" ]; then
             err "A git setting makes this checkout fetch from ${fetch_url:-an unknown place}, not $REPO_URL (a url.*.insteadOf rule or an included config file): nothing was updated."
-            step "Remove that setting (git -C $REPO_DIR config --show-origin --get-regexp 'url\..*' shows where it is), then run the installer again."
+            step "Remove that setting (blackbox_git -C $REPO_DIR config --show-origin --get-regexp 'url\..*' shows where it is), then run the installer again."
             return 1
         fi
         # The clone is single-branch and shallow: its fetch rule names only the
@@ -1642,16 +1686,16 @@ resolve_repo() {
         # FETCH_HEAD and could be neither checked out nor tracked (KI-287).
         # Adding the branch to the rule (once) makes it a normal remote branch.
         local branch_rule="+refs/heads/$REPO_BRANCH:refs/remotes/origin/$REPO_BRANCH"
-        if ! git -C "$REPO_DIR" config --get-all remote.origin.fetch | grep -qxF -- "$branch_rule"; then
-            git -C "$REPO_DIR" remote set-branches --add origin "$REPO_BRANCH"
+        if ! blackbox_git -C "$REPO_DIR" config --get-all remote.origin.fetch | grep -qxF -- "$branch_rule"; then
+            blackbox_git -C "$REPO_DIR" remote set-branches --add origin "$REPO_BRANCH"
         fi
         # What this install last fetched: when HEAD still equals it, the install
         # holds no commits of its own (KI-294).
         local fetched_before=""
-        if git -C "$REPO_DIR" rev-parse -q --verify "refs/remotes/origin/$REPO_BRANCH" >/dev/null 2>&1; then
-            fetched_before="$(git -C "$REPO_DIR" rev-parse "refs/remotes/origin/$REPO_BRANCH")"
+        if blackbox_git -C "$REPO_DIR" rev-parse -q --verify "refs/remotes/origin/$REPO_BRANCH" >/dev/null 2>&1; then
+            fetched_before="$(blackbox_git -C "$REPO_DIR" rev-parse "refs/remotes/origin/$REPO_BRANCH")"
         fi
-        if ! git -C "$REPO_DIR" fetch --depth 1 origin "$REPO_BRANCH"; then
+        if ! blackbox_git -C "$REPO_DIR" fetch --depth 1 origin "$REPO_BRANCH"; then
             err "Could not fetch $REPO_BRANCH from $REPO_URL."
             return 1
         fi
@@ -1662,7 +1706,7 @@ resolve_repo() {
         if apply_checkout_layout "$REPO_DIR" "refs/remotes/origin/$REPO_BRANCH"; then
             BLACKBOX_CHECKOUT_NARROWED=true
         fi
-        if ! git -C "$REPO_DIR" checkout "$REPO_BRANCH"; then
+        if ! blackbox_git -C "$REPO_DIR" checkout "$REPO_BRANCH"; then
             err "Could not switch $REPO_DIR to $REPO_BRANCH (git's reason is above)."
             return 1
         fi
@@ -1676,15 +1720,15 @@ resolve_repo() {
         # (the checkout was moved outside the installer): that is still no work of its own, but
         # a depth-1 clone cannot show it (KI-417) — blackbox_head_in_branch fetches a bounded
         # stretch of history to check.
-        if { [ -n "$fetched_before" ] && [ "$(git -C "$REPO_DIR" rev-parse HEAD)" = "$fetched_before" ]; } ||
+        if { [ -n "$fetched_before" ] && [ "$(blackbox_git -C "$REPO_DIR" rev-parse HEAD)" = "$fetched_before" ]; } ||
             blackbox_head_in_branch; then
-            if ! git -C "$REPO_DIR" reset -q --keep "refs/remotes/origin/$REPO_BRANCH"; then
+            if ! blackbox_git -C "$REPO_DIR" reset -q --keep "refs/remotes/origin/$REPO_BRANCH"; then
                 err "Could not update $REPO_DIR to origin/$REPO_BRANCH: it has uncommitted changes (git's reason is above)."
                 return 1
             fi
-        elif ! git -C "$REPO_DIR" pull --ff-only origin "$REPO_BRANCH"; then
+        elif ! blackbox_git -C "$REPO_DIR" pull --ff-only origin "$REPO_BRANCH"; then
             err "Could not fast-forward $REPO_DIR to origin/$REPO_BRANCH: it holds commits that are not on that branch (git's reason is above):"
-            git -C "$REPO_DIR" log --oneline -3 "refs/remotes/origin/$REPO_BRANCH..HEAD" >&2
+            blackbox_git -C "$REPO_DIR" log --oneline -3 "refs/remotes/origin/$REPO_BRANCH..HEAD" >&2
             return 1
         fi
     else
