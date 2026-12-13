@@ -101,6 +101,13 @@ PERMISSIONS: tuple[Permission, ...] = (
                Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW, controllable=MACOS or LINUX, note="" if MACOS or LINUX else INTERNET_ELSEWHERE,
                when_blocked="the agent reaches the internet only through Blackbox's proxy, which refuses known-bad hosts; "
                             "tools that ignore proxy settings can not connect"),
+    Permission("terminal-permissions", "Your terminal's privacy permissions",
+               "the agent uses what you allowed your terminal app: Full Disk Access, ~/Documents, ~/Desktop, ~/Downloads, "
+               "the camera and the others in Privacy & Security, without asking you again",
+               "whatever your terminal may open, the agent opens too, silently",
+               Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW, controllable=MACOS, note="" if MACOS else "macOS only",
+               when_blocked="the first time an agent program opens a protected folder or device, macOS asks you, naming "
+                            "that program; your answer counts for it from then on"),
     Permission("clipboard", "Clipboard", "pbpaste and reading what you last copied",
                "what you last copied may be a password or a key (blocking it also stops copy and paste inside an editor "
                "opened in the sandbox)", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
