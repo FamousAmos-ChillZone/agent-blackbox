@@ -443,8 +443,10 @@ fn a_session_server_in_the_persons_runtime_folder_is_out_of_reach_and_gpg_agent_
     let root = scratch("runtime", &[]);
     let path = policy(&root, "display refuse\n");
     // A short folder for the sockets (BB-LINUX-071): a socket's path may hold at most 108 bytes
-    // (sun_path), and a deep checkout's scratch folder (CI's runner) went past it.
-    let runtime = std::path::PathBuf::from(format!("/tmp/bbt-{}-run", std::process::id()));   // no-tmp: ok — sun_path is 108 bytes; the checkout's scratch is too deep
+    // (sun_path), and a deep checkout's scratch folder (CI's runner) went past it. NOT under /tmp:
+    // the sandbox gives the agent its OWN /tmp before it binds the runtime folder, so a runtime
+    // folder under the host's /tmp does not exist inside (live round: failed under every umask).
+    let runtime = std::path::PathBuf::from(format!("/var/tmp/bbt-{}-run", std::process::id()));
     let _ = fs::remove_dir_all(&runtime);
     fs::create_dir_all(runtime.join("gnupg")).unwrap();
     fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
