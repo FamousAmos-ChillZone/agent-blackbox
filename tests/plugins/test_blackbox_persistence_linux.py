@@ -68,6 +68,11 @@ LINUX_SCHEDULES = [
     "systemctl --user start evil.timer",
     "systemctl link --user /tmp/evil.service",
     "systemctl --user daemon-reload",
+    "systemctl --user set-environment LD_PRELOAD=/tmp/x.so",   # audit #14: every later user service
+    "systemctl --user import-environment BASH_ENV",
+    "systemctl --user mask some.service",                       # audit #16: an override by name
+    "sudo systemctl mask auditd.service",
+    "sudo systemctl set-environment LD_PRELOAD=/tmp/x.so",
     "loginctl enable-linger",
     "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager "
     "StartTransientUnit 'ssa(sv)a(sa(sv))' x.service fail 0 0",

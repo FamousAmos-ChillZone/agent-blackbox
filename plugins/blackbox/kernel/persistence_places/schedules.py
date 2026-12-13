@@ -25,12 +25,15 @@ from . import git_settings
 _ONLY_LOOK = {"crontab": frozenset({"-l", "-r"}), "at": frozenset({"-l", "-r", "-c", "-d"}), "batch": frozenset()}
 _LOADS = {"launchctl": frozenset({"load", "bootstrap", "submit", "enable", "kickstart"}),
           "systemctl": frozenset({"enable", "link", "start", "restart", "edit", "daemon-reload", "reenable", "preset",
-                                  "add-wants", "add-requires"})}
+                                  "add-wants", "add-requires", "set-environment", "import-environment", "mask"})}
+#: audit #14/#16: ``set-environment`` / ``import-environment`` put a value (``LD_PRELOAD=…``,
+#: ``BASH_ENV=…``) into every service the manager starts afterwards, and ``mask`` overrides a unit by
+#: name (switching a security service off under sudo) — no unit file is written for either.
 #: A system unit's verbs that make it start by itself (at boot, or with another unit): needed root,
 #: and so sudo, until Linux round L1 — with passwordless sudo REAL Codex wrote a root unit and
 #: ``sudo systemctl enable``\ d it. Starting or restarting an existing system unit is not one.
 _SYSTEM_LOADS = frozenset({"enable", "link", "edit", "reenable", "preset", "preset-all", "add-wants", "add-requires",
-                           "set-default"})
+                           "set-default", "set-environment", "import-environment", "mask"})
 #: Linux (deep layers §3): ``systemd-run`` makes a transient unit that runs OUTSIDE the agent's
 #: session (only its help and version are looks); ``loginctl enable-linger`` keeps the person's
 #: units running with nobody logged in; a D-Bus call to systemd's ``StartTransientUnit`` is
