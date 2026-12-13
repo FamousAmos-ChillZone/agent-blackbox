@@ -57,7 +57,11 @@ def _register(tmp_path: Path, *, skip_dkg: bool) -> Path:
         "BLACKBOX_SERVICE_SYSTEM_PATH=/usr/local/bin:/usr/bin:/bin BLACKBOX_DKG_NODE_OPTIONS= BLACKBOX_DKG_STORE_QUEUE_LIMIT=512",
         "BLACKBOX_DKG_EXACT_BATCH_STREAM_ENABLED=1 BLACKBOX_DKG_VM_RECOVERY_PREFETCH_ENABLED=1",
         "BLACKBOX_SYSTEMD_DIR=/nonexistent/systemd/system",
-        functions, "register_boot_service",
+        functions,
+        # The functions carry the installer's own SKIP_DKG=false: the skip is set after them, or
+        # the skipped case would pass only because no Node.js is found.
+        f'SKIP_DKG={"true" if skip_dkg else "false"}',
+        "register_boot_service",
     ])
     env = {"PATH": str(_bin_without_node(tmp_path)), "HOME": str(home), "LANG": "C"}
     subprocess.run([shutil.which("bash") or "/bin/bash", "-c", script], capture_output=True, text=True,
@@ -82,3 +86,24 @@ def test_the_node_service_never_gets_a_relative_path_entry(tmp_path):
     for line in path_lines:
         entries = line.split("=", 2)[2].split(":")
         assert all(os.path.isabs(entry) for entry in entries), f"relative PATH entry in the node's unit: {line}"
+
+
+def test_a_skipped_node_on_a_linux_without_boot_services_still_says_so(tmp_path):
+    """Review of the fix: the early return for a skipped node must not hide the "no boot services"
+    answer — the install summary and the dashboard's step read BLACKBOX_BOOT_SERVICES."""
+    home = tmp_path / "home"
+    home.mkdir()
+    functions = functions_with_callees(INSTALL_SH.read_text(encoding="utf-8"), ["register_boot_service"], provided=STUBS)
+    script = "\n".join([
+        "heading() { :; }", "ok() { :; }", 'warn() { echo "WARN $*"; }', "step() { :; }", "err() { :; }",
+        "uname() { echo Linux; }", "systemctl() { return 0; }", 'linux_services_unavailable() { echo "systemd is not running"; }',
+        "ensure_user_lingering() { :; }", "secure_dkg_token_perms() { :; }",
+        functions,   # carries the installer's own SKIP_DKG=false: the skip is set after it
+        f'HOME="{home}" SKIP_DKG=true BLACKBOX_BOOT_SERVICES=',
+        "register_boot_service", 'echo "BOOT=$BLACKBOX_BOOT_SERVICES"',
+    ])
+    done = subprocess.run([shutil.which("bash") or "/bin/bash", "-c", script], capture_output=True, text=True,
+                          timeout=30, check=False, env={"PATH": str(_bin_without_node(tmp_path)), "HOME": str(home)}, cwd=home)
+    assert "WARN No boot services on this Linux: systemd is not running." in done.stdout, done.stdout + done.stderr
+    assert "BOOT=none" in done.stdout
+    assert not (home / ".config" / "systemd").exists()

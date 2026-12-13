@@ -300,8 +300,10 @@ prepare_blackbox_dkg_process_environment() {
 }
 
 blackbox_dkg() {
-    local node_bin_dir accept_store_reset=0
-    node_bin_dir="$(dirname "$(command -v node)")"
+    local node_bin_dir="" node_program accept_store_reset=0
+    # Node.js's folder only when found by an absolute path (BB-LINUX-057: `dirname ""` is ".").
+    node_program="$(command -v node 2>/dev/null || true)"
+    case "$node_program" in /*) node_bin_dir="$(dirname "$node_program")" ;; esac
     if [ "$BLACKBOX_DKG_ACCEPT_STORE_RESET" = true ] ||
         [ -f "$BLACKBOX_DKG_STORE_RESET_MARKER" ]; then
         accept_store_reset=1
@@ -310,7 +312,7 @@ blackbox_dkg() {
     # adapter, so Blazegraph and managed Oxigraph receive identical protection.
     # DKG_SYNC_TOTAL_TIMEOUT_MS and DKG_SWM_RECOVERY_TIMEOUT_MS have no effect: the
     # node reads neither (DKG 10.0.25 has its sync limits built in).
-    PATH="$node_bin_dir:$BLACKBOX_DKG_OXIGRAPH_PATH_DIR:$PATH" \
+    PATH="${node_bin_dir:+$node_bin_dir:}$BLACKBOX_DKG_OXIGRAPH_PATH_DIR:$PATH" \
     DKG_HOME="$BLACKBOX_DKG_HOME" \
     DKG_ACCEPT_STORE_RESET="$accept_store_reset" \
     DKG_STORE_QUEUE_LIMIT="$BLACKBOX_DKG_STORE_QUEUE_LIMIT" \
@@ -4538,6 +4540,13 @@ register_boot_service() {
     # Node.js was not on PATH, and the node then exited 127 every 10 s.
     if [ "${SKIP_DKG:-false}" = true ]; then
         step "The DKG node was not set up in this run, so its boot service is left as it is."
+        local skipped_reason
+        # A machine with no boot services is still said to have none (the summary and the
+        # dashboard's step read BLACKBOX_BOOT_SERVICES), as on a run that sets the node up.
+        if [ "$(uname -s)" = Linux ] && skipped_reason="$(linux_services_unavailable)"; then
+            warn "No boot services on this Linux: $skipped_reason."
+            BLACKBOX_BOOT_SERVICES=none
+        fi
         return 0
     fi
     # No node to start (its install failed): a boot service would only fail at every login
@@ -4752,8 +4761,16 @@ register_dashboard_service() {
         warn "hermes not found — the dashboard will NOT restart after a reboot; start it with: blackbox dashboard"
         return 0
     fi
-    local node_bin_dir
-    node_bin_dir="$(through_engine_link "$(dirname "$(command -v node)")")"
+    # The service's PATH: the person's tools, Node.js's folder only when found by an absolute path,
+    # then the system's. WHY (BB-LINUX-057): with no node on PATH `dirname ""` is ".", and a "."
+    # entry runs a program of that name from the service's working folder (the person's home).
+    local node_program node_bin_dir="" dashboard_path
+    node_program="$(command -v node 2>/dev/null || true)"
+    case "$node_program" in
+        /*) node_bin_dir="$(through_engine_link "$(dirname "$node_program")")" ;;
+    esac
+    case "$node_bin_dir" in /*) ;; *) node_bin_dir="" ;; esac
+    dashboard_path="$HOME/.local/bin:${node_bin_dir:+$node_bin_dir:}$BLACKBOX_SERVICE_SYSTEM_PATH"
     case "$(uname -s)" in
         Linux)
             linux_services_unavailable >/dev/null && return 0   # register_boot_service already said so
@@ -4776,7 +4793,7 @@ Type=simple
 Environment=HOME=$HOME
 Environment=HERMES_HOME=$HERMES_HOME
 Environment=PYTHONPYCACHEPREFIX=$(blackbox_pycache)
-Environment=PATH=$HOME/.local/bin:$node_bin_dir:$BLACKBOX_SERVICE_SYSTEM_PATH
+Environment=PATH=$dashboard_path
 ExecStart=$HERMES_BIN blackbox dashboard
 # always, not on-failure: a SIGTERM (kill's default) is a clean exit for systemd, and Linux round
 # L1's agent stopped the dashboard that way for good. `systemctl --user stop` still stops it.
@@ -4821,7 +4838,7 @@ DASHUNIT
     <string>$(xml_escape "$(write_service_launcher "Blackbox" "$HERMES_BIN" "$HOME/.local/bin/hermes")")</string><string>blackbox</string><string>dashboard</string>
   </array>
   <key>EnvironmentVariables</key><dict>
-    <key>PATH</key><string>$(xml_escape "$HOME/.local/bin:$node_bin_dir:$BLACKBOX_SERVICE_SYSTEM_PATH")</string>
+    <key>PATH</key><string>$(xml_escape "$dashboard_path")</string>
     <key>HERMES_HOME</key><string>$HERMES_HOME</string>
     <key>PYTHONPYCACHEPREFIX</key><string>$(xml_escape "$(blackbox_pycache)")</string>
   </dict>
