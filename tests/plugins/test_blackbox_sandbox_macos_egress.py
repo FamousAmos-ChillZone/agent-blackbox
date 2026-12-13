@@ -296,3 +296,18 @@ def test_a_port_the_helper_could_not_hold_closes_the_internet_and_says_so(tmp_pa
     status.write_text(f"held {other}\n", encoding="utf-8")
     held = subprocess.run(launch(), capture_output=True, text=True, timeout=60, check=False)
     assert held.stdout.split() == ["refused", "open"] and held.stderr == ""
+
+
+@REAL
+def test_the_launcher_records_the_agent_it_starts_on_its_port(tmp_path):
+    """G17.1: ``exec`` keeps the launcher's id, so the id it records is the agent's own."""
+    profiles = tmp_path / "sandbox" / "profiles"
+    profiles.mkdir(parents=True)
+    port = egress_ports.FIRST_PORT
+    limited = profiles / "codex.sb"
+    limited.write_text(open(_profile(tmp_path, Allowances(egress_port=port)), encoding="utf-8").read(), encoding="utf-8")
+    launch = ["/bin/sh", "-c", f'profile="$1"; shift; exec {launchers.runner(ROOTS_VIEW, str(tmp_path / "none"), os.getuid())} "$@"',
+              "launcher", str(limited), sys.executable, "-c", "import os; print(os.getpid())"]
+    started = subprocess.run(launch, capture_output=True, text=True, timeout=60, check=False)
+    record = tmp_path / "sandbox" / egress_ports.LIVE_FOLDER / str(port)
+    assert record.read_text(encoding="utf-8").split() == started.stdout.split(), started.stderr

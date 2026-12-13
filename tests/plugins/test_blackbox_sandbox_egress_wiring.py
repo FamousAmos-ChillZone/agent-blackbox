@@ -10,6 +10,8 @@ plan carried no ``egress`` list, so the limit was on for no agent.
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
 
 import pytest
@@ -85,3 +87,46 @@ def test_ports_of_agents_no_longer_sandboxed_are_released(home):
     egress_ports.release(("claude-code",))
     assert egress_ports.assigned() == {"claude-code": egress_ports.FIRST_PORT + 1}
     assert egress_ports.port_for("cursor") == egress_ports.FIRST_PORT
+
+
+#: A process id no process has (above macOS's and Linux's default limits).
+GONE = 4_000_000
+
+
+def _record(port: int, *ids: int) -> None:
+    egress_ports.live_dir().mkdir(parents=True, exist_ok=True)
+    (egress_ports.live_dir() / str(port)).write_text("".join(f"{each}\n" for each in ids), encoding="utf-8")
+
+
+def test_a_released_agents_port_stays_reserved_while_an_agent_it_started_runs(home):
+    """G17.1: an unchosen agent still running keeps its port (its profile names it); once it stops,
+    the port is freed and its record goes with it."""
+    port = egress_ports.port_for("codex")
+    _record(port, GONE, os.getpid())
+    egress_ports.release(())
+    assert egress_ports.assigned() == {"codex": port}
+    assert (egress_ports.live_dir() / str(port)).read_text(encoding="utf-8") == f"{os.getpid()}\n", "only running ids kept"
+    _record(port, GONE)
+    egress_ports.release(())
+    assert egress_ports.assigned() == {} and not (egress_ports.live_dir() / str(port)).exists()
+
+
+def test_a_live_record_that_can_not_be_read_keeps_its_port(home):
+    port = egress_ports.port_for("codex")
+    egress_ports.live_dir().mkdir(parents=True, exist_ok=True)
+    (egress_ports.live_dir() / str(port)).write_text("1\n" * egress_ports.MAX_LIVE_BYTES, encoding="utf-8")
+    egress_ports.release(())
+    assert egress_ports.assigned() == {"codex": port}
+
+
+ASSIGN = "import sys; from plugins.blackbox.shields.files.sandbox.permissions import egress_ports; print(egress_ports.port_for(sys.argv[1]))"
+
+
+def test_agents_assigned_at_once_by_several_processes_never_share_a_port(home):
+    """G17.1: the store has one writer at a time across processes."""
+    env = {**os.environ, "HOME": str(home), "HERMES_HOME": str(home / ".hermes"), "BLACKBOX_HOME": str(home / ".hermes" / "blackbox")}
+    started = [subprocess.Popen([sys.executable, "-c", ASSIGN, f"agent-{n}"], stdout=subprocess.PIPE, text=True, env=env)
+               for n in range(12)]
+    ports = [int(each.communicate(timeout=120)[0]) for each in started]
+    assert len(set(ports)) == 12 and all(egress_ports.in_range(port) for port in ports)
+    assert sorted(egress_ports.assigned().values()) == sorted(ports)

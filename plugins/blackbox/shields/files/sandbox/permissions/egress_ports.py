@@ -14,11 +14,14 @@ Usage::
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 from pathlib import Path
+from typing import Callable, Iterator
 
 from .....kernel import constants
-from .....kernel.bounded_files import atomic_write, read_small_text
+from .....kernel.bounded_files import atomic_write, file_lock, read_small_text
 
 #: The first port of the range, and how many ports it holds. The macOS helper binds exactly this
 #: range (helper/src/platform/macos/egress_ports.rs FIRST_PORT / PORT_COUNT): change both together.
@@ -26,10 +29,40 @@ FIRST_PORT = 47800
 PORT_COUNT = 64
 #: The most bytes the store may hold (64 short names and numbers fit many times over).
 MAX_STORE_BYTES = 16 * 1024
+#: The most bytes one port's live record may hold (process ids, one per line; each sync keeps only
+#: the running ones). A record past it can not be read and counts as in use (fail safe).
+MAX_LIVE_BYTES = 4 * 1024
+#: The folder, in Blackbox's sandbox folder, of the launcher's live records (:func:`live_dir`);
+#: the macOS launcher finds it beside the profiles it starts from.
+LIVE_FOLDER = "egress-live"
 
 
 def _store() -> Path:
     return constants.blackbox_home() / "sandbox" / "egress-ports.json"
+
+
+def live_dir() -> Path:
+    """Where the launcher records, per port, the process id of each agent it started on it
+    (``<port>``, one id per line): an exec keeps the launcher's id, so it is the agent's. In
+    Blackbox's own folder, which no sandboxed agent may write."""
+    return constants.blackbox_home() / "sandbox" / LIVE_FOLDER
+
+
+@contextlib.contextmanager
+def _one_writer() -> Iterator[None]:
+    """One reader-and-writer of the store at a time across processes (the dashboard's watch plan and
+    a sync can assign at once): without it both could take the same free port (G17.1)."""
+    with file_lock(_store().with_suffix(".lock")):
+        yield
+
+
+def _live_ids(port: int) -> list[int] | None:
+    """The ids recorded for *port*; None when the record is there but can not be read (in use)."""
+    record = live_dir() / str(port)
+    if not record.exists():
+        return []
+    text = read_small_text(str(record), MAX_LIVE_BYTES)
+    return None if text is None else [int(word) for word in text.split() if word.isdigit()]
 
 
 def in_range(port: object) -> bool:
@@ -57,14 +90,48 @@ def ports() -> range:
     return range(FIRST_PORT, FIRST_PORT + PORT_COUNT)
 
 
-def release(keep: tuple[str, ...]) -> None:
+def running(ids: list[int]) -> set[int]:
+    """Which of *ids* still run, as a process or as a process group (an agent's children keep its
+    group, and its profile). Signal 0 only asks; "not permitted" means it exists. A reused id reads
+    as running, which only keeps a port reserved (fail safe). Where there are no process groups
+    (Windows, which has no proxy range) every id reads as running."""
+    if not hasattr(os, "killpg"):
+        return set(ids)
+    found: set[int] = set()
+    for each in ids:
+        for probe in (os.kill, os.killpg):   # windows-footgun: ok (gated by the hasattr above)
+            try:
+                probe(each, 0)   # windows-footgun: ok (signal 0 asks only; POSIX branch)
+            except ProcessLookupError:
+                continue
+            except PermissionError:
+                pass
+            found.add(each)
+            break
+    return found
+
+
+def release(keep: tuple[str, ...], alive: Callable[[list[int]], set[int]] = running) -> None:
     """Frees the port of every stored agent not in *keep* (the agents still sandboxed: the others'
-    profiles go in the same sync), so a range filled by agents since unchosen empties again (BB-048).
-    Writes only when something was freed."""
-    stored = assigned()
-    kept = {agent: port for agent, port in stored.items() if agent in keep}
-    if kept != stored:
-        atomic_write(_store(), json.dumps(kept, sort_keys=True), mode=0o600)
+    profiles go in the same sync), so a range filled by agents since unchosen empties again (BB-048)
+    — but never while an agent the launcher started on that port still runs: its profile, fixed at
+    its start, still names the port, and a new agent's rules there would apply to it (G17.1).
+    *alive*: which of the given process ids still run (:func:`running`). A live record that can not
+    be read keeps its port. Writes the store only when something was freed, and a record only when
+    some of its ids stopped."""
+    with _one_writer():
+        stored = assigned()
+        live = {port: _live_ids(port) for port in stored.values()}
+        still = {port: alive(ids) if ids else set() for port, ids in live.items() if ids is not None}
+        kept = {agent: port for agent, port in stored.items() if agent in keep or live[port] is None or still[port]}
+        if kept != stored:
+            atomic_write(_store(), json.dumps(kept, sort_keys=True), mode=0o600)
+        for port, ids in live.items():   # a record keeps only its running ids, and goes with its port
+            record = live_dir() / str(port)
+            if port not in kept.values():
+                record.unlink(missing_ok=True)
+            elif ids is not None and set(ids) != still[port]:
+                atomic_write(record, "".join(f"{each}\n" for each in sorted(still[port])), mode=0o600)
 
 
 def port_for(agent: str) -> int:
@@ -73,11 +140,15 @@ def port_for(agent: str) -> int:
     stored = assigned()
     if agent in stored:
         return stored[agent]
-    free = next((port for port in ports() if port not in stored.values()), 0)
-    if free:
-        stored[agent] = free
-        atomic_write(_store(), json.dumps(stored, sort_keys=True), mode=0o600)
-    return free
+    with _one_writer():
+        stored = assigned()   # read again under the lock: another process may have just assigned
+        if agent in stored:
+            return stored[agent]
+        free = next((port for port in ports() if port not in stored.values()), 0)
+        if free:
+            stored[agent] = free
+            atomic_write(_store(), json.dumps(stored, sort_keys=True), mode=0o600)
+        return free
 
 
-__all__ = ["FIRST_PORT", "PORT_COUNT", "assigned", "in_range", "port_for", "ports", "release"]
+__all__ = ["FIRST_PORT", "LIVE_FOLDER", "MAX_LIVE_BYTES", "PORT_COUNT", "assigned", "in_range", "live_dir", "port_for", "ports", "release", "running"]
