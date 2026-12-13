@@ -10,6 +10,8 @@
 //! [`places::open_no_links`]: no link anywhere on the path is followed, so `~/.config` or
 //! `~/.config/environment.d` made a link into root's files reads nothing. A stow-style linked
 //! `~/.config` therefore gives no own values (DEC-199's rule for every root read below a home).
+//! The system's folders are root's own and are read following links (review: Debian and Ubuntu
+//! ship `/usr/lib/environment.d/99-environment.conf` as a link to `/etc/environment`).
 //!
 //! A value is [`Own::Set`] only when every variable it uses is known: the passwd entry's HOME, USER
 //! and LOGNAME, the person's XDG_RUNTIME_DIR and what earlier lines set. Anything else (a variable
@@ -49,16 +51,28 @@ pub fn read_no_links(path: &Path) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// Every key environment.d sets for the person (*name*, *uid*, *home*), read by *read*.
+/// A system file's bytes (root's own folders: a link there is the system's), at most [`MAX_FILE`].
+fn read_system(path: &Path) -> Option<Vec<u8>> {
+    crate::safe_read::read_regular(&std::fs::canonicalize(path).ok()?, MAX_FILE)
+}
+
+/// Every key environment.d sets for the person (*name*, *uid*, *home*); the person's own files are
+/// read by *read* ([`read_no_links`]), the system's by [`read_system`].
 pub fn own_values(home: &Path, name: &str, uid: u32, read: &dyn Fn(&Path) -> Option<Vec<u8>>) -> BTreeMap<String, Own> {
-    let mut files: BTreeMap<String, PathBuf> = BTreeMap::new();
-    let folders = SYSTEM_FOLDERS.iter().map(PathBuf::from).chain(std::iter::once(home.join(OWN_FOLDER)));
-    for folder in folders {
+    let system: Vec<PathBuf> = SYSTEM_FOLDERS.iter().map(PathBuf::from).collect();
+    own_values_in(&system, home, name, uid, read)
+}
+
+/// [`own_values`] with the system's folders given (tests).
+pub fn own_values_in(system: &[PathBuf], home: &Path, name: &str, uid: u32, read: &dyn Fn(&Path) -> Option<Vec<u8>>) -> BTreeMap<String, Own> {
+    let mut files: BTreeMap<String, (PathBuf, bool)> = BTreeMap::new();
+    let folders = system.iter().map(|folder| (folder.clone(), false)).chain(std::iter::once((home.join(OWN_FOLDER), true)));
+    for (folder, persons) in folders {
         let Ok(entries) = std::fs::read_dir(&folder) else { continue };
         for entry in entries.flatten().take(MAX_FILES) {
             let file_name = entry.file_name().to_string_lossy().into_owned();
             if file_name.ends_with(".conf") {
-                files.insert(file_name, entry.path());   // a later (higher) folder hides the same name
+                files.insert(file_name, (entry.path(), persons));   // a later (higher) folder hides the same name
             }
         }
     }
@@ -66,8 +80,8 @@ pub fn own_values(home: &Path, name: &str, uid: u32, read: &dyn Fn(&Path) -> Opt
         ("LOGNAME", name.to_string()), ("XDG_RUNTIME_DIR", format!("/run/user/{uid}"))]
         .into_iter().map(|(key, value)| (key.to_string(), value)).collect();
     let mut out = BTreeMap::new();
-    for path in files.values() {
-        let Some(bytes) = read(path) else { continue };
+    for (path, persons) in files.values() {
+        let Some(bytes) = (if *persons { read(path) } else { read_system(path) }) else { continue };
         for line in String::from_utf8_lossy(&bytes).lines() {
             let line = line.trim();
             let Some((key, value)) = line.split_once('=').filter(|_| !line.starts_with('#')) else { continue };
@@ -178,6 +192,26 @@ mod tests {
         std::os::unix::fs::symlink(&elsewhere, home.join(".config")).unwrap();
         let own = own_values(&home, "me", 1000, &read_no_links);
         assert_eq!(own.get("LD_PRELOAD"), None, "the linked ~/.config was read: {own:?}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Verifier (Medium): a system file that is a link (Debian's 99-environment.conf -> /etc/environment)
+    /// is read; only the person's own files go through the no-link reader.
+    #[test]
+    fn a_linked_system_file_is_read_and_a_linked_own_file_is_not() {
+        let base = std::env::temp_dir().join(format!("bb-environment-d-sys-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (system, home) = (base.join("usr-lib-environment.d"), base.join("home"));
+        std::fs::create_dir_all(&system).unwrap();
+        std::fs::create_dir_all(home.join(OWN_FOLDER)).unwrap();
+        std::fs::write(base.join("environment"), "LD_AUDIT=/usr/lib/audit.so\n").unwrap();
+        std::os::unix::fs::symlink(base.join("environment"), system.join("99-environment.conf")).unwrap();
+        std::fs::write(base.join("planted"), "LD_PRELOAD=/planted.so\n").unwrap();
+        std::os::unix::fs::symlink(base.join("planted"), home.join(OWN_FOLDER).join("10-a.conf")).unwrap();
+        let no_links = |path: &Path| std::fs::symlink_metadata(path).ok().filter(|m| m.file_type().is_file()).and_then(|_| std::fs::read(path).ok());
+        let own = own_values_in(&[system], &home, "me", 1000, &no_links);
+        assert_eq!(own.get("LD_AUDIT"), Some(&Own::Set("/usr/lib/audit.so".into())), "the system's linked file: {own:?}");
+        assert_eq!(own.get("LD_PRELOAD"), None, "the person's linked file: {own:?}");
         let _ = std::fs::remove_dir_all(&base);
     }
 }
