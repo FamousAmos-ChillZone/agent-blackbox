@@ -16,8 +16,7 @@ from .. import posix_scripts
 from ...permissions.egress_ports import LIVE_FOLDER
 from ..posix_scripts import ONCE_MINUTES, PROJECT_INDEX, RUN_INFIX, quote_shell, with_tools
 from .profile import EGRESS_BEGIN, EGRESS_END, EGRESS_PORT_MARK, PROFILE_SUFFIX, SANDBOX_EXEC
-from .env_sockets import env_sockets_script
-from .smart_ports import LISTENING, smart_ports_script
+from .launch import LISTENING, env_sockets_script, smart_ports_script
 from .sbpl import REFUSAL_TAG
 
 #: The folder beside the profiles (``<sandbox>/started``) where the launcher records each start by its

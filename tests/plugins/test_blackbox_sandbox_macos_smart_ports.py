@@ -21,7 +21,8 @@ import pytest
 
 from plugins.blackbox.shields.files.sandbox.permissions import Allowances
 from plugins.blackbox.shields.files.sandbox.places import build
-from plugins.blackbox.shields.files.sandbox.platform.macos import launchers, profile as macos_profile, smart_ports
+from plugins.blackbox.shields.files.sandbox.platform.macos import launchers, profile as macos_profile
+from plugins.blackbox.shields.files.sandbox.platform.macos.launch import smart_ports
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK),
                           reason="a real Seatbelt sandbox needs macOS")

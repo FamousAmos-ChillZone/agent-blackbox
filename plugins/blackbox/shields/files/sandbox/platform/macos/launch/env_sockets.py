@@ -30,9 +30,9 @@ Cost: an agent started in such a terminal can not drive that server or its edito
 
 from __future__ import annotations
 
-from .profile import PORTS_MARK
-from .sbpl import REFUSAL_TAG
-from .session_servers import KIND
+from ..profile import PORTS_MARK
+from ..sbpl import REFUSAL_TAG
+from ..session_servers import KIND
 
 #: The environment variables that name a session server's socket, as the launcher reads them.
 ENV_SOCKETS = ("TMUX", "STY", "NVIM", "KITTY_LISTEN_ON", "WEZTERM_UNIX_SOCKET", "VSCODE_IPC_HOOK_CLI", "VSCODE_GIT_IPC_HANDLE")

@@ -36,9 +36,9 @@ Usage::
 
 from __future__ import annotations
 
-from ...permissions import Allowances
-from .profile import PORTS_MARK
-from .sbpl import REFUSAL_TAG
+from ....permissions import Allowances
+from ..profile import PORTS_MARK
+from ..sbpl import REFUSAL_TAG
 
 #: The marker line: the ports kept reachable follow it.
 SMART_MARK = "; smart-local-ports"
