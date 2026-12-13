@@ -52,17 +52,32 @@ def assigned() -> dict[str, int]:
     return kept
 
 
+def ports() -> range:
+    """Every port of the range (each sandboxed profile refuses listening on all of them, BB-047)."""
+    return range(FIRST_PORT, FIRST_PORT + PORT_COUNT)
+
+
+def release(keep: tuple[str, ...]) -> None:
+    """Frees the port of every stored agent not in *keep* (the agents still sandboxed: the others'
+    profiles go in the same sync), so a range filled by agents since unchosen empties again (BB-048).
+    Writes only when something was freed."""
+    stored = assigned()
+    kept = {agent: port for agent, port in stored.items() if agent in keep}
+    if kept != stored:
+        atomic_write(_store(), json.dumps(kept, sort_keys=True), mode=0o600)
+
+
 def port_for(agent: str) -> int:
     """*agent*'s port: the stored one, else the lowest free port of the range, stored now; 0 when
-    every port is taken (the agent then runs without the limit, as with no helper)."""
-    ports = assigned()
-    if agent in ports:
-        return ports[agent]
-    free = next((port for port in range(FIRST_PORT, FIRST_PORT + PORT_COUNT) if port not in ports.values()), 0)
+    every port is taken (the caller then closes the agent's internet: ``Allowances.internet_closed``)."""
+    stored = assigned()
+    if agent in stored:
+        return stored[agent]
+    free = next((port for port in ports() if port not in stored.values()), 0)
     if free:
-        ports[agent] = free
-        atomic_write(_store(), json.dumps(ports, sort_keys=True), mode=0o600)
+        stored[agent] = free
+        atomic_write(_store(), json.dumps(stored, sort_keys=True), mode=0o600)
     return free
 
 
-__all__ = ["FIRST_PORT", "PORT_COUNT", "assigned", "in_range", "port_for"]
+__all__ = ["FIRST_PORT", "PORT_COUNT", "assigned", "in_range", "port_for", "ports", "release"]

@@ -6,6 +6,13 @@
 //! first and relay an agent everywhere (a squatter). Each port's proxy refuses everything until the
 //! plan names the agent it belongs to ([`AgentRules::unassigned`]).
 //!
+//! WHY every address, not 127.0.0.1 (BB-047): Seatbelt's `localhost` also matches ::1 and every
+//! address of this Mac, so an agent allowed `localhost:P` reaches a program on [::1]:P or a LAN
+//! address:P too. Each port is held as ONE dual-stack wildcard ([`hold`], `[::]:P`, which also takes
+//! 0.0.0.0:P): no program can then bind P on an address the wildcard covers without SO_REUSEADDR,
+//! and XNU refuses another user's (the person's) conflicting bind against root's socket even with it.
+//! The proxy answers only connections from this Mac ([`crate::egress::serve::is_this_machine`]).
+//!
 //! * at start: bind every port of the range; a port that can not be bound is FAILED;
 //! * [`STATUS`]: the ports held and failed, one per line (`held 47800`, `failed 47801`), root's and
 //!   readable by everyone: the agent's launcher (run as the person) reads it, and starts an agent
@@ -75,8 +82,32 @@ pub fn status_text(held: impl Iterator<Item = u16>, failed: &[u16]) -> String {
     text
 }
 
-fn loopback(port: u16) -> io::Result<TcpListener> {
-    TcpListener::bind(("127.0.0.1", port))
+/// Holds *port* on every address of this Mac, IPv4 and IPv6, with one dual-stack socket bound
+/// WITHOUT SO_REUSEADDR. WHY not `TcpListener::bind`: std sets SO_REUSEADDR, and with it root's
+/// wildcard binds beside a squatter already on 127.0.0.1:P, which then gets every connection to it;
+/// without it the bind fails while any socket holds P at any address, so the port reads FAILED.
+/// Cost: a port with connections still in TIME_WAIT at a helper restart fails until the retry.
+pub fn hold(port: u16) -> io::Result<TcpListener> {
+    use std::os::fd::FromRawFd;
+    let check = |result: libc::c_int| if result < 0 { Err(io::Error::last_os_error()) } else { Ok(result) };
+    // SAFETY: plain socket calls on a descriptor this function owns; the listener it is handed to
+    // at once closes it on every error path.
+    unsafe {
+        let fd = check(libc::socket(libc::AF_INET6, libc::SOCK_STREAM, 0))?;
+        let listener = TcpListener::from_raw_fd(fd);
+        let off: libc::c_int = 0;
+        let size = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+        check(libc::setsockopt(fd, libc::IPPROTO_IPV6, libc::IPV6_V6ONLY, (&off as *const libc::c_int).cast(), size))?;
+        check(libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC))?;
+        let mut address: libc::sockaddr_in6 = std::mem::zeroed();
+        address.sin6_len = std::mem::size_of::<libc::sockaddr_in6>() as u8;
+        address.sin6_family = libc::AF_INET6 as libc::sa_family_t;
+        address.sin6_port = port.to_be();
+        let length = std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t;
+        check(libc::bind(fd, (&address as *const libc::sockaddr_in6).cast(), length))?;
+        check(libc::listen(fd, 128))?;
+        Ok(listener)
+    }
 }
 
 /// Writes [`STATUS`] whole (temporary file, then rename) as root's, readable by everyone.
@@ -106,13 +137,13 @@ fn serve(port: u16, listener: TcpListener, known_bad: &KnownBad) -> Arc<Proxy> {
 
 /// The loop (see the module doc). Runs until the process ends.
 pub fn run(known_bad: KnownBad) {
-    let (held, mut failed) = bind_all(range(), loopback);
+    let (held, mut failed) = bind_all(range(), hold);
     let mut proxies: BTreeMap<u16, Arc<Proxy>> = held.into_iter().map(|(port, listener)| (port, serve(port, listener, &known_bad))).collect();
     let mut written = String::new();
     let Ok(mut link) = crate::link::Link::new(Path::new(super::HOME)) else { return };
     let mut plan = EgressPlan::default();
     loop {
-        let (again, still) = bind_all(failed.into_iter(), loopback);
+        let (again, still) = bind_all(failed.into_iter(), hold);
         proxies.extend(again.into_iter().map(|(port, listener)| (port, serve(port, listener, &known_bad))));
         failed = still;
         let text = status_text(proxies.keys().copied(), &failed);
@@ -160,9 +191,32 @@ mod tests {
         let squatter = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let taken = squatter.local_addr().unwrap().port();
         let free = { let probe = TcpListener::bind(("127.0.0.1", 0)).unwrap(); probe.local_addr().unwrap().port() };
-        let (held, failed) = bind_all([taken, free].into_iter(), loopback);
+        let (held, failed) = bind_all([taken, free].into_iter(), hold);
         assert_eq!(held.iter().map(|(port, _)| *port).collect::<Vec<_>>(), vec![free]);
         assert_eq!(failed, vec![taken]);
         assert_eq!(status_text(held.iter().map(|(port, _)| *port), &failed), format!("held {free}\nfailed {taken}\n"));
+    }
+
+    #[test]
+    fn a_squatter_on_any_one_address_fails_the_hold() {
+        for address in ["127.0.0.1", "::1"] {
+            let squatter = TcpListener::bind((address, 0)).unwrap();   // std: with SO_REUSEADDR
+            let port = squatter.local_addr().unwrap().port();
+            assert!(hold(port).is_err(), "a program on {address}:{port} must fail the hold, not be shadowed");
+        }
+    }
+
+    #[test]
+    fn a_held_port_is_held_on_every_address_without_address_reuse() {
+        // BB-047: a squatter on 0.0.0.0 or [::] of a held port. (A same-user test could sit beside its
+        // own wildcard with SO_REUSEADDR on one address; XNU refuses the person that against root's
+        // socket: proved on the VM.)
+        let held = hold(0).unwrap();
+        let port = held.local_addr().unwrap().port();
+        for address in ["0.0.0.0", "::"] {
+            assert!(TcpListener::bind((address, port)).is_err(), "{address}:{port} must stay taken");
+        }
+        assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok(), "IPv4 reaches the dual-stack hold");
+        assert!(std::net::TcpStream::connect(("::1", port)).is_ok(), "IPv6 reaches it too");
     }
 }

@@ -84,9 +84,11 @@ def allowances(settings: Settings, agent: str = "", folder: str = "") -> Allowan
     if "tool-folders" not in lifted:
         tools = persistence_places.user_path_folders(os.path.realpath(os.path.expanduser("~")), os.environ.get("PATH", ""),
                                                      getattr(os, "getuid", lambda: -1)(), exclude=(os.path.realpath(constants.blackbox_home()),))
-    # The internet limit needs the agent's own proxy port (DEC-157); 0 (no agent, the range full) leaves it off.
+    # The internet limit needs the agent's own proxy port (DEC-157); with the range full it is closed (BB-048).
     egress = egress_ports.port_for(agent) if agent and "internet" in refused else 0
+    closed = bool(agent) and "internet" in refused and not egress
     return Allowances(lifted=lifted, refused=refused, ports=settings.ports("local-ports", agent, folder), egress_port=egress,
+                      internet_closed=closed,
                       dashboard_port=load_blackbox_config().dashboard_port, hidden=limits.hidden, read_only=limits.read_only,
                       tool_folders=tuple(tools[0]), tool_globs=tuple(tools[1]))
 

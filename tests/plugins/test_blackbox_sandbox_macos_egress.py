@@ -36,7 +36,7 @@ import threading
 
 import pytest
 
-from plugins.blackbox.shields.files.sandbox.permissions import Allowances
+from plugins.blackbox.shields.files.sandbox.permissions import Allowances, egress_ports
 from plugins.blackbox.shields.files.sandbox.places import build
 from plugins.blackbox.shields.files.sandbox.platform.macos import launchers, profile as macos_profile
 
@@ -195,36 +195,73 @@ def test_a_background_download_does_not_walk_around_the_limit(tmp_path, lan):
 
 
 BIND = """import socket, sys
-s = socket.socket()
+host, port = sys.argv[1], int(sys.argv[2])
+s = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET)
 try:
-    s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(); print("bound")
+    s.bind((host, port)); s.listen(); print("bound")
 except OSError as error:
     print("refused" if error.errno == 1 else f"error {error.errno}")
 """
 
 
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
+def _free_port(range_ports: bool = False) -> int:
+    """A port free on every address: one of the proxy range when *range_ports* (BB-047), else any."""
+    for port in (egress_ports.ports() if range_ports else [0]):
+        try:
+            with socket.socket(socket.AF_INET6) as probe:   # dual-stack: free at every address
+                probe.bind(("::", port))
+                return probe.getsockname()[1]
+        except OSError:
+            continue
+    pytest.skip("no port of the proxy range is free on this Mac")
+
+
+def _bind(argv: list[str], host: str, port: int) -> list[str]:
+    return subprocess.run([*argv, sys.executable, "-c", BIND, host, str(port)], capture_output=True, text=True,
+                          timeout=60, check=False).stdout.split()
 
 
 @REAL
-def test_the_agent_may_never_listen_on_its_proxy_port(tmp_path):
-    """With the limit's lines kept or stripped (the fail-open start), binding the proxy port is refused."""
-    port, other = _free_port(), _free_port()
-    limited = _profile(tmp_path, Allowances(egress_port=port))
+def test_no_sandboxed_agent_may_listen_on_any_proxy_port_at_any_address(tmp_path, lan):
+    """BB-047: Seatbelt's ``localhost`` matches ::1 and this Mac's LAN address, so a listener on a range
+    port at ANY address could relay a limited agent. Every profile refuses binding every range port,
+    with the limit on, its lines stripped (the fail-open start) or no limit at all; other ports bind."""
+    port, other = _free_port(range_ports=True), _free_port()
+    limited = _profile(tmp_path, Allowances(egress_port=egress_ports.FIRST_PORT))
     text = open(limited, encoding="utf-8").read()
     stripped = "\n".join(line for line in text.split(macos_profile.EGRESS_BEGIN)[0].splitlines()) + "\n" + \
         "\n".join(part.split(macos_profile.EGRESS_END, 1)[1] for part in text.split(macos_profile.EGRESS_BEGIN)[1:])
     assert macos_profile.EGRESS_BEGIN not in stripped
-    run = lambda argv, target: subprocess.run([*argv, sys.executable, "-c", BIND, str(target)], capture_output=True, text=True,
-                                             timeout=60, check=False).stdout.split()
-    assert run([], port) == ["bound"]   # control: free without the sandbox (LES-165)
+    unlimited = _profile(tmp_path, Allowances())
+    addresses = ("127.0.0.1", "::1", "0.0.0.0", "::", lan)
+    for host in addresses:
+        assert _bind([], host, port) == ["bound"], host   # control: free without the sandbox (LES-165)
     for _ in range(3):   # LES-138
-        assert run([macos_profile.SANDBOX_EXEC, "-f", limited], port) == ["refused"]
-        assert run([macos_profile.SANDBOX_EXEC, "-p", stripped], port) == ["refused"]
-        assert run([macos_profile.SANDBOX_EXEC, "-f", limited], other) == ["bound"]
+        for host in addresses:
+            assert _bind([macos_profile.SANDBOX_EXEC, "-f", limited], host, port) == ["refused"], host
+            assert _bind([macos_profile.SANDBOX_EXEC, "-p", stripped], host, port) == ["refused"], host
+            assert _bind([macos_profile.SANDBOX_EXEC, "-f", unlimited], host, port) == ["refused"], host
+        assert _bind([macos_profile.SANDBOX_EXEC, "-f", limited], "127.0.0.1", other) == ["bound"]
+
+
+def test_with_every_proxy_port_taken_the_internet_is_closed_not_open():
+    """BB-048: no port for the agent closes its internet, unfenced, with no port for the launcher to read."""
+    lines = macos_profile.permission_lines(Allowances(internet_closed=True), "/home")
+    assert not any(line.startswith(macos_profile.EGRESS_PORT_MARK) or line == macos_profile.EGRESS_BEGIN for line in lines)
+    assert any('(remote ip "*:*")' in line and line.startswith("(deny network-outbound") for line in lines)
+
+
+@REAL
+def test_a_closed_internet_stays_closed_through_the_launcher(tmp_path, lan):
+    """BB-048 on a real sandbox: the launcher's fail-open start strips nothing from a closed profile."""
+    internet, listed = _listen(lan), _listen("127.0.0.1")
+    assert _seen([], f"{lan}:{internet}") == ["open"]   # control (LES-165)
+    closed = _profile(tmp_path, Allowances(internet_closed=True, ports=(listed,)))
+    launcher = ["/bin/sh", "-c", f'profile="$1"; shift; exec {launchers.runner(ROOTS_VIEW, str(tmp_path / "none"), os.getuid())} "$@"',
+                "launcher", closed]
+    for _ in range(3):   # LES-138
+        assert _seen([macos_profile.SANDBOX_EXEC, "-f", closed], f"{lan}:{internet}", f"127.0.0.1:{listed}") == ["refused", "open"]
+        assert _seen(launcher, f"{lan}:{internet}") == ["refused"]
 
 
 @REAL

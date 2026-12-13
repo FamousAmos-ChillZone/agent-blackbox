@@ -87,7 +87,7 @@ def test_the_catalogue_defaults_add_only_the_lines_of_what_is_not_allowed(home, 
     camera and microphone are blocked by default (F8, once proven: 2026-12-12) and the internet goes
     only through Blackbox's proxy by default (DEC-142's safer default, DEC-157)."""
     allowances = permissions.allowances(Settings(), "claude-code")
-    egress = [*macos_profile.egress_bind_lines(allowances.egress_port), *macos_profile.egress_lines(allowances.egress_port)]
+    egress = [*macos_profile.egress_bind_lines(), *macos_profile.egress_lines(allowances.egress_port)]
     assert allowances.egress_port and egress
     lines = macos_profile.permission_lines(allowances, str(home))
     assert lines[:len(egress)] == egress

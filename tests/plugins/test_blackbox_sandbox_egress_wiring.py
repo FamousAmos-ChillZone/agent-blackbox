@@ -65,3 +65,23 @@ def test_the_watch_plan_names_each_sandboxed_agents_port():
         (agent, egress_ports.port_for(agent)) for agent in ("codex", "claude-code"))
     assert all(rule["allow"] == [] for rule in rules)
     assert sandbox.egress_rules(files_mode.build(enabled=True, protected=(), sandboxed=())) == []
+
+
+@MAC
+def test_an_agent_past_the_full_range_has_its_internet_closed_never_open(home):
+    """BB-048: with every port taken, a blocked internet renders closed, not unlimited."""
+    store = _store(home)
+    store.parent.mkdir(parents=True)
+    store.write_text(json.dumps({f"agent-{n}": egress_ports.FIRST_PORT + n for n in range(egress_ports.PORT_COUNT)}), encoding="utf-8")
+    allowed = permissions.allowances(permissions.current(), "one-more", "")
+    assert allowed.egress_port == 0 and allowed.internet_closed
+    assert not permissions.allowances(permissions.current(), "agent-0", "").internet_closed
+
+
+def test_ports_of_agents_no_longer_sandboxed_are_released(home):
+    """BB-048: a range filled by agents since unchosen empties again; the kept agents keep their ports."""
+    for agent in ("codex", "claude-code", "gemini"):
+        egress_ports.port_for(agent)
+    egress_ports.release(("claude-code",))
+    assert egress_ports.assigned() == {"claude-code": egress_ports.FIRST_PORT + 1}
+    assert egress_ports.port_for("cursor") == egress_ports.FIRST_PORT
