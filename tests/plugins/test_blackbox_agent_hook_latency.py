@@ -40,6 +40,10 @@ def _fresh(monkeypatch, tmp_path):
     store.reset()
     events._answered.clear()
     monkeypatch.setattr(observe.platform, "process_table", lambda: "")
+    # The runner reads the agent's own launch variable; a test run inside an agent (a developer's or a
+    # release lead's Claude Code session: "cli") must not decide how these hooks' sessions read
+    # (BB-PENDING-24d0ec: "interactive" where the process says headless).
+    monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
     monkeypatch.setattr(agent_hooks, "_home", lambda: tmp_path)
     tracking._seen.update(at=0.0, table={}, running=[], pids=frozenset(), new_profiles=False)
     yield
@@ -69,6 +73,10 @@ def test_the_verdict_never_waits_for_the_bookkeeping(monkeypatch):
         assert answer["decision"] == "allow" and answer["recorded"] is True
         return time.monotonic() - started
 
+    # A dashboard answers hooks warm: its start imports the config, graph and shield code and warms its
+    # caches. One judgement (no record) stands in for that, so the window times the hook path and not
+    # ~570 first imports queued behind 40 calls (BB-PENDING-24d0ec: p95 1.1-1.9 s cold, ~0.25 s warm).
+    events.judge(_event(CALLS))
     try:
         with ThreadPoolExecutor(IN_FLIGHT) as pool:
             took = sorted(pool.map(one, range(CALLS)))
