@@ -80,3 +80,18 @@ def test_where_no_fresh_proc_mounts_no_layer_reads_enforced(monkeypatch, tmp_pat
     sandbox_layers = rows   # the per-agent network rules need the launcher's scope too
     assert sandbox_layers and all(row["enforced"] == "no" for row in sandbox_layers), rows
     assert all(probe_module.NO_FRESH_PROC in row["note"] for row in sandbox_layers), rows
+
+
+@pytest.mark.parametrize("fresh_proc", [False, None])
+def test_where_user_namespaces_are_refused_every_layer_gives_that_reason_not_lxds(monkeypatch, tmp_path, fresh_proc):
+    """Review of DEC-160: below 6.12 with AppArmor refusing unprivileged user namespaces (Ubuntu
+    24.04's default), an older launcher says fresh_proc false and a newer one None. Either way every
+    row is not enforced and names the namespaces' own reason — never LXD's /proc one, and the
+    seccomp row does not read enforced while no agent is sandboxed."""
+    why = "unprivileged user namespaces are refused (AppArmor)"
+    answer = {**BASE, "userns": False, "why": why, "signals": "none", "fresh_proc": fresh_proc}
+    monkeypatch.setattr(probe_module, "probe", lambda sandbox=probe_module.SANDBOX, now=None: answer)
+    rows = probe_module.layers("/nonexistent", runtime=str(tmp_path))
+    assert rows and all(row["enforced"] == "no" and row["note"] == why for row in rows), rows
+    monkeypatch.setattr(probe_module.os, "access", lambda *_args: True)
+    assert why in probe_module.unavailable("/x") and probe_module.NO_FRESH_PROC not in probe_module.unavailable("/x")

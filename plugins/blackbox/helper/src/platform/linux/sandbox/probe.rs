@@ -108,12 +108,14 @@ pub fn signals(scoped: bool, fresh_proc: Option<bool>) -> &'static str {
 }
 
 /// The probe's `fresh_proc`: None where Landlock's scope keeps the agent from programs outside
-/// (none is needed), false where the namespaces themselves fail, else what *mounts* proved.
+/// (none is needed) or where the namespaces themselves fail (nothing was tried: `userns` and its
+/// `why` say so — review: false there made the status page give LXD's /proc reason on a machine
+/// whose AppArmor refuses user namespaces), else what *mounts* proved.
 pub fn fresh_proc(scoped: bool, userns: bool, mounts: impl FnOnce() -> bool) -> Option<bool> {
-    if scoped {
+    if scoped || !userns {
         return None;
     }
-    Some(userns && mounts())
+    Some(mounts())
 }
 
 /// Enters a user + mount namespace in a child and changes a mount there; the child's exit code.
@@ -194,7 +196,7 @@ mod tests {
     #[test]
     fn a_fresh_proc_is_proven_only_where_landlock_has_no_scope() {
         assert_eq!(fresh_proc(true, true, || panic!("not tried where Landlock's scope does the job")), None);
-        assert_eq!(fresh_proc(false, false, || panic!("not tried without namespaces")), Some(false));
+        assert_eq!(fresh_proc(false, false, || panic!("not tried without namespaces")), None, "not tried: userns says why");
         assert_eq!(fresh_proc(false, true, || false), Some(false));
         assert_eq!(fresh_proc(false, true, || true), Some(true));
         assert_eq!(signals(true, None), "landlock-scope");
