@@ -14,6 +14,14 @@ the ``LIMIT`` / ``OFFSET`` numbers (``max_limit`` / ``max_offset``). An IRI in a
 place and a literal in a function call are values too: the store's regex engine is linear time, and
 every shape that reads by a graph without a VALUES list reads one asset, as its reader does.
 
+Some values name WHERE the query reads (Theo's review: a fingerprint's ``VALUES ?g`` naming
+``<graph>/_meta`` or ``_shared_memory``, or a ``STRSTARTS`` prefix of ``""``, read far more than an
+asset). Each value slot keeps the rule its reader's sample shows: a slot that held the sample
+graph's asset IRI must hold an asset IRI under the verified graph's ``_verifiable_memory/`` prefix;
+one that held its ``_meta`` IRI, its memory prefix, its data prefix or a lifecycle prefix must hold
+exactly the verified graph's. The verified graph is the configured one or the active one the last
+refresh read (``ruleset.peek``); with none, such a slot is never satisfied (refused).
+
 This is a filter, not the store's own setting (LES-238): it is exact (a word added, moved or
 dropped is another shape) and fails closed (a query it cannot read is refused).
 
@@ -26,8 +34,9 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from dataclasses import dataclass
-from typing import Optional
+from typing import Callable, Optional
 
 #: One token at a position, in this order: space, a comment, a long string, a short string (each with
 #: an optional language tag or datatype), an IRI, a variable, a number, a name (keyword, prefixed name,
@@ -49,15 +58,21 @@ _VALUE_KINDS = {"string": "S", "iri": "I", "number": "N"}
 _RUN = "V"
 
 
+#: One value in a run: its column (its place in a bracketed group; 0 outside one) and its text.
+Slot = tuple[int, str]
+
+
 @dataclass(frozen=True)
 class Shape:
     """A query's shape: ``text`` (words, with each run of values as ``V``), ``longest_run`` (the most
-    values in one run), ``limit`` / ``offset`` (the numbers after those keywords; 0 when absent)."""
+    values in one run), ``limit`` / ``offset`` (the numbers after those keywords; 0 when absent),
+    ``runs`` (each ``V``'s values, in order, as :data:`Slot`)."""
 
     text: str
     longest_run: int
     limit: int
     offset: int
+    runs: tuple[tuple[Slot, ...], ...] = ()
 
 
 def shape_of(query: str) -> Optional[Shape]:
@@ -79,8 +94,9 @@ def shape_of(query: str) -> Optional[Shape]:
     offset = _number_after(words, "OFFSET")
     if limit is None or offset is None:
         return None
-    text, longest = _collapsed(words)
-    return Shape(text=text, longest_run=longest, limit=limit, offset=offset)
+    text, runs = _collapsed(words)
+    return Shape(text=text, longest_run=max((len(run) for run in runs), default=0), limit=limit, offset=offset,
+                 runs=runs)
 
 
 def _number_after(words: list[tuple[str, str]], keyword: str) -> Optional[int]:
@@ -95,48 +111,130 @@ def _number_after(words: list[tuple[str, str]], keyword: str) -> Optional[int]:
     return found
 
 
-def _collapsed(words: list[tuple[str, str]]) -> tuple[str, int]:
-    """The shape text and its longest run. A run is values, optionally separated by commas, and
-    then consecutive bracketed groups of runs (``(a b) (c d)``) — each becomes one ``V``."""
+def _collapsed(words: list[tuple[str, str]]) -> tuple[str, tuple[tuple[Slot, ...], ...]]:
+    """The shape text and its runs. A run is values, optionally separated by commas, and then
+    consecutive bracketed groups of runs (``(a b) (c d)``) — each becomes one ``V``."""
     out: list[str] = []
-    counts: list[int] = []   # per V in out: how many values it holds
+    values: list[list[str]] = []   # per V in out: its values
     index = 0
     while index < len(words):
         kind, text = words[index]
         if kind == "value":
-            held = 0
+            held: list[str] = []
             while index < len(words) and (words[index][0] == "value"
                                           or (words[index][1] == "," and index + 1 < len(words) and words[index + 1][0] == "value")):
-                held += words[index][0] == "value"
+                if words[index][0] == "value":
+                    held.append(words[index][1])
                 index += 1
             out.append(_RUN)
-            counts.append(held)
+            values.append(held)
             continue
         out.append(text)
         index += 1
-    # ( V ) ( V ) … → ( V ): a VALUES block of tuples, however many rows it carries.
+    # ( V ) ( V ) … → ( V ): a VALUES block of tuples, however many rows it carries; each value keeps
+    # its column (its place in its group).
     merged: list[str] = []
-    merged_counts: list[int] = []
-    run_index = 0
-    position = 0
+    runs: list[tuple[Slot, ...]] = []
+    run_index = position = 0
     while position < len(out):
         if out[position:position + 3] == ["(", _RUN, ")"]:
-            total = counts[run_index]
-            run_index += 1
-            position += 3
+            slots: list[Slot] = []
             while out[position:position + 3] == ["(", _RUN, ")"]:
-                total += counts[run_index]
+                slots += list(enumerate(values[run_index]))
                 run_index += 1
                 position += 3
             merged += ["(", _RUN, ")"]
-            merged_counts.append(total)
+            runs.append(tuple(slots))
             continue
         if out[position] == _RUN:
-            merged_counts.append(counts[run_index])
+            runs.append(tuple((0, value) for value in values[run_index]))
             run_index += 1
         merged.append(out[position])
         position += 1
-    return " ".join(merged), max(merged_counts, default=0)
+    return " ".join(merged), tuple(runs)
+
+
+# -- what a value slot may hold -------------------------------------------------------------------
+
+FREE, ASSET, META, MEMORY_PREFIX, DATA_PREFIX, LIFECYCLE = "free", "asset", "meta", "memory-prefix", "data-prefix", "lifecycle"
+_MEMORY = "_verifiable_memory/"
+_LIFECYCLE_START = "urn:dkg:assertion:"
+#: How long the verified graphs read from the config and the last refresh are kept.
+_GRAPHS_SECONDS = 60.0
+_ESCAPED = re.compile(r"\\(.)")
+
+
+def _plain(value: str) -> tuple[str, str]:
+    """``("iri", text)`` / ``("string", text)`` (a plain literal, escapes read) / ``("other", value)``."""
+    if value.startswith("<") and value.endswith(">"):
+        return "iri", value[1:-1]
+    for quote in ('"', "'"):
+        if len(value) >= 2 and value[0] == quote and value[-1] == quote and not value.startswith(quote * 3):
+            return "string", _ESCAPED.sub(r"\1", value[1:-1])
+    return "other", value
+
+
+def _data_prefix(graph: str) -> str:
+    return f"did:dkg:context-graph:{graph}/"
+
+
+def slot_class(value: str, graph: str) -> str:
+    """What the value *value* of a reader's sample, made for the verified graph *graph*, stands for."""
+    kind, text = _plain(value)
+    data = _data_prefix(graph)
+    if kind == "iri" and text.startswith(data + _MEMORY) and len(text) > len(data + _MEMORY):
+        return ASSET
+    if kind == "iri" and text == data + "_meta":
+        return META
+    if kind == "string" and text == data + _MEMORY:
+        return MEMORY_PREFIX
+    if kind == "string" and text == data:
+        return DATA_PREFIX
+    if kind == "string" and text.startswith(f"{_LIFECYCLE_START}{graph}:".lower()):
+        return LIFECYCLE
+    return FREE
+
+
+def satisfies(rule: str, value: str, graphs: frozenset[str]) -> bool:
+    """True when *value* may stand in a slot of rule *rule* for one of the verified *graphs*."""
+    return rule == FREE or any(slot_class(value, graph) == rule for graph in graphs)
+
+
+def _sample_rules(shape: Shape, graph: str) -> tuple[dict[int, str], ...]:
+    """Per run, per column: the rule the sample's values show (FREE when they disagree)."""
+    rules = []
+    for run in shape.runs:
+        columns: dict[int, str] = {}
+        for column, value in run:
+            found = slot_class(value, graph)
+            columns[column] = found if columns.get(column, found) == found else FREE
+        rules.append(columns)
+    return tuple(rules)
+
+
+def _values_allowed(shape: Shape, rules: tuple[dict[int, str], ...], graphs: frozenset[str]) -> bool:
+    return all(satisfies(columns.get(column, FREE), value, graphs)
+               for run, columns in zip(shape.runs, rules) for column, value in run)
+
+
+_graphs_cache: dict[str, object] = {"at": 0.0, "graphs": frozenset()}
+
+
+def _read_verified_graphs() -> frozenset[str]:
+    """The configured verified graph and the one the last refresh read (a successor, once followed)."""
+    from ... import ruleset
+    from ...kernel.config import load_blackbox_config
+    config = load_blackbox_config()
+    scope = getattr(ruleset.peek(config), "verified_scope", None)
+    return frozenset(filter(None, (config.context_graph_id, getattr(scope, "context_graph_id", ""))))
+
+
+def verified_graphs(read: Callable[[], frozenset[str]] = _read_verified_graphs) -> frozenset[str]:
+    """The verified graphs a graph-bound slot may name (kept :data:`_GRAPHS_SECONDS`)."""
+    now = time.monotonic()
+    if now - float(_graphs_cache["at"]) > _GRAPHS_SECONDS or not _graphs_cache["graphs"]:   # type: ignore[arg-type]
+        _graphs_cache["graphs"], _graphs_cache["at"] = read(), now
+    return _graphs_cache["graphs"]   # type: ignore[return-value]
 
 
 @dataclass(frozen=True)
@@ -144,6 +242,7 @@ class _Caps:
     max_values: int
     max_limit: int
     max_offset: int
+    rules: tuple[tuple[dict[int, str], ...], ...] = ()   # one per sample of this shape: any may match
 
 
 _known: dict[str, _Caps] = {}
@@ -163,7 +262,8 @@ def _known_shapes() -> dict[str, _Caps]:
                 caps = _known.get(shape.text)
                 _known[shape.text] = _Caps(max(query.max_values, shape.longest_run, caps.max_values if caps else 0),
                                            max(query.max_limit, caps.max_limit if caps else 0),
-                                           max(query.max_offset, caps.max_offset if caps else 0))
+                                           max(query.max_offset, caps.max_offset if caps else 0),
+                                           (caps.rules if caps else ()) + (_sample_rules(shape, ruleset.SAMPLE_GRAPH),))
         return _known
 
 
@@ -179,4 +279,8 @@ def refusal_of(query: str) -> str:
         return f"the read front relays at most {caps.max_values} values in one list for this query"
     if shape.limit > caps.max_limit or shape.offset > caps.max_offset:
         return "the read front relays this query only with the LIMIT and OFFSET Blackbox's readers use"
+    bound = any(rule != FREE for rules in caps.rules for columns in rules for rule in columns.values())
+    graphs = verified_graphs() if bound else frozenset()
+    if not any(_values_allowed(shape, rules, graphs) for rules in caps.rules):
+        return "the read front relays this query only for the verified graph's own assets and prefixes"
     return ""

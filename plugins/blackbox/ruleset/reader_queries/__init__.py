@@ -37,10 +37,11 @@ from .. import fetching, graph_queries
 from ..live import asset_facts, asset_integrity, browse, lookup, network_lists, promoted
 from ..live import envelope_tier
 
-#: The verified graph and two of its assets, as the readers name them (the values do not matter: only
-#: the shape is kept).
-_GRAPH = "0x0000000000000000000000000000000000000001/agent-blackbox-vm"
-_VM = f"did:dkg:context-graph:{_GRAPH}/_verifiable_memory/"
+#: The verified graph the samples are made for, and two of its assets. The read front keeps each value
+#: slot's rule from what it held here (an asset of this graph, its ``_meta``, its prefixes), and asks
+#: the same of the real verified graph.
+SAMPLE_GRAPH = "0x0000000000000000000000000000000000000001/agent-blackbox-vm"
+_VM = f"did:dkg:context-graph:{SAMPLE_GRAPH}/_verifiable_memory/"
 _ASSETS = [f"{_VM}0x0000000000000000000000000000000000000002/1", f"{_VM}0x0000000000000000000000000000000000000002/2"]
 _REPORTS = ["urn:guardian:report:0x0000000000000000000000000000000000000003:0000000000000001"]
 _COPY = statement.ReportCopy(subject=_REPORTS[0], text="", layer="_shared_memory", sub_graph="reports",
@@ -109,10 +110,10 @@ def _browse() -> tuple[ReaderQuery, ...]:
 def _reports() -> tuple[ReaderQuery, ...]:
     return tuple(
         ReaderQuery(f"report copies ({'verified' if verified else 'any layer'})",
-                    statement.report_copies_sparql(_GRAPH, _REPORTS, _REPORT_ROWS, verified_only=verified),
+                    statement.report_copies_sparql(SAMPLE_GRAPH, _REPORTS, _REPORT_ROWS, verified_only=verified),
                     2 * _REPORT_SUBJECTS, _REPORT_ROWS)
         for verified in (False, True)
-    ) + (ReaderQuery("sealed names", statement.sealed_names_sparql(_GRAPH, [_COPY], _REPORT_ROWS),
+    ) + (ReaderQuery("sealed names", statement.sealed_names_sparql(SAMPLE_GRAPH, [_COPY], _REPORT_ROWS),
                      _REPORT_SUBJECTS, _REPORT_ROWS),)
 
 
@@ -124,4 +125,4 @@ def _lanes() -> tuple[ReaderQuery, ...]:
                  for text in graph_queries._verified_small_tier_lanes(size, after, _VM))
 
 
-__all__ = ["ReaderQuery", "reader_queries"]
+__all__ = ["SAMPLE_GRAPH", "ReaderQuery", "reader_queries"]

@@ -30,6 +30,12 @@ PORT = 7900
 HEADERS = {"Host": f"127.0.0.1:{PORT}", "Content-Type": policy.SPARQL_QUERY}
 
 
+@pytest.fixture(autouse=True)
+def _verified_graph(monkeypatch):
+    """The verified graph the front checks graph-bound values against: the tests' graph and the samples'."""
+    monkeypatch.setattr(shapes, "verified_graphs", lambda: frozenset({CG, ruleset.SAMPLE_GRAPH}))
+
+
 def _refused(text: str) -> str:
     verdict = policy.judge("POST", "/query", HEADERS, text.encode("utf-8"), PORT)
     return verdict.reason if verdict.refused else ""
@@ -180,3 +186,49 @@ def test_a_shape_is_the_same_whatever_the_values():
     one = shapes.shape_of(lookup._dependency_sparql([("a", "npm")]))
     many = shapes.shape_of(lookup._dependency_sparql([(f"p{n}", "pypi") for n in range(30)]))
     assert one is not None and many is not None and one.text == many.text and many.longest_run == 60
+
+
+# ------------------------------------------------ per-slot value rules (Theo's review of 6ddd8cdeee)
+
+DATA = f"did:dkg:context-graph:{CG}/"
+
+
+@pytest.mark.parametrize("graph", [
+    f"{DATA}_meta", f"{DATA}_shared_memory/0x0000000000000000000000000000000000000002/1", f"{DATA}_verifiable_memory/",
+    "did:dkg:context-graph:0x00000000000000000000000000000000000000ff/other/_verifiable_memory/0xab/1", "urn:x",
+])
+def test_a_fingerprint_over_a_graph_that_is_not_a_verified_asset_is_refused(graph):
+    from plugins.blackbox.ruleset.live import asset_integrity
+    for text in (asset_integrity.count_sparql([PART_A, graph]), asset_integrity.fingerprint_sparql([graph])):
+        assert "verified graph" in _refused(text), text[:120]
+
+
+def test_a_fingerprint_over_verified_assets_is_relayed():
+    from plugins.blackbox.ruleset.live import asset_integrity
+    assert _refused(asset_integrity.count_sparql([PART_A, PART_B])) == ""
+    assert _refused(asset_integrity.fingerprint_sparql([PART_A])) == ""
+
+
+@pytest.mark.parametrize("prefix", ["", "did:", DATA, f"{DATA}_verifiable_memory/0x"])
+def test_a_browse_prefix_other_than_the_verified_memory_is_refused(prefix):
+    pattern = browse.subject_pattern("dependency", "", "", prefix)
+    assert "verified graph" in _refused(browse.window_sparql(pattern, 0, 50))
+
+
+def test_the_browse_prefix_of_the_verified_memory_is_relayed():
+    pattern = browse.subject_pattern("dependency", "", "", f"{DATA}_verifiable_memory/")
+    assert _refused(browse.window_sparql(pattern, 0, 50)) == ""
+
+
+def test_the_meta_read_names_exactly_the_verified_graphs_meta():
+    from plugins.blackbox.ruleset.live import asset_facts
+    good = asset_facts.meta_sparql([PART_A])
+    assert _refused(good) == ""
+    assert "verified graph" in _refused(good.replace(f"<{DATA}_meta>", f"<{DATA}_shared_memory>"))
+
+
+def test_with_no_verified_graph_a_graph_bound_query_is_refused_and_a_plain_one_relayed(monkeypatch):
+    from plugins.blackbox.ruleset.live import asset_integrity
+    monkeypatch.setattr(shapes, "verified_graphs", lambda: frozenset())
+    assert _refused(asset_integrity.count_sparql([PART_A]))
+    assert _refused(network_lists._PROBE_QUERY) == ""

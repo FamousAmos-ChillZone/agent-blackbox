@@ -42,7 +42,7 @@ from . import live
 from .partitions import DownloadTotals, GrowthWatch, verified_download_totals
 from .partitions import progress as verified_progress
 from .pulse_beat import pulse, request_refresh_now
-from .reader_queries import ReaderQuery, reader_queries
+from .reader_queries import SAMPLE_GRAPH, ReaderQuery, reader_queries
 from .refresh_cycle import get, peek, refresh
 
 from .direct.community import refresh as refresh_direct_community
@@ -54,6 +54,7 @@ from .direct.semantic import semantic_candidates, INDEX_SPEC as semantic_index_s
 from .direct.client import local_url as local_graph_url
 
 __all__ = [
+    "SAMPLE_GRAPH",
     "DetectionRead",
     "DownloadTotals",
     "GraphReadUnavailable",
