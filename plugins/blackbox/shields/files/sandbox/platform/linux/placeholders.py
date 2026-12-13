@@ -51,9 +51,9 @@ NOOP_FILES = (".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".bashrc"
 #: holds exactly this.
 EQUIVALENT_FILES = {
     ".bash_profile": "# Blackbox placeholder: does what bash does when there is no ~/.bash_profile.\n"
-                     "if [ -f ~/.bash_login ]; then . ~/.bash_login; elif [ -f ~/.profile ]; then . ~/.profile; fi\n",
+                     "if [ -f ~/.bash_login ] && [ -r ~/.bash_login ]; then . ~/.bash_login; elif [ -f ~/.profile ] && [ -r ~/.profile ]; then . ~/.profile; fi\n",
     ".bash_login": "# Blackbox placeholder: does what bash does when there is no ~/.bash_login.\n"
-                   "if [ -f ~/.profile ]; then . ~/.profile; fi\n",
+                   "if [ -f ~/.profile ] && [ -r ~/.profile ]; then . ~/.profile; fi\n",
     ".ssh/rc": "# Blackbox placeholder: does what sshd does when there is no ~/.ssh/rc.\n"
                "if [ -r /etc/ssh/sshrc ]; then exec /bin/sh /etc/ssh/sshrc; fi\n"
                "if read proto cookie && [ -n \"$DISPLAY\" ]; then\n"
