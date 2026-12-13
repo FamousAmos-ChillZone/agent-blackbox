@@ -3467,7 +3467,7 @@ BLACKBOX_SANDBOX_LAUNCHER="${BLACKBOX_SANDBOX_LAUNCHER:-/usr/local/libexec/black
 linux_sandbox_summary() {
     local probe why
     if [ ! -x "$BLACKBOX_SANDBOX_LAUNCHER" ]; then
-        echo "comes with the system protection helper (not installed)"
+        echo "not installed — your agents run with Blackbox's hooks only (the sandbox comes with the system protection helper)"
         return 0
     fi
     probe="$("$BLACKBOX_SANDBOX_LAUNCHER" probe 2>/dev/null)"
@@ -5789,12 +5789,14 @@ offer_system_protection() {
     if ! want_system_protection; then
         step "Skipped. The dashboard's Network Shield offers system protection whenever you want it."
         BLACKBOX_SYSTEM_PROTECTION_STATE="declined"
+        linux_hooks_only_notice
         return 0
     fi
     if ! helper_release_exists; then
         step "This Blackbox release carries no published system protection helper for $(uname -s) $(uname -m) yet."
         step "Blackbox itself is installed and working; a locally built helper installs with BLACKBOX_HELPER_PATH + BLACKBOX_HELPER_SHA256."
         BLACKBOX_SYSTEM_PROTECTION_STATE="unavailable"
+        linux_hooks_only_notice
         return 0
     fi
     if install_system_protection; then
@@ -5803,9 +5805,19 @@ offer_system_protection() {
         warn "System protection was not installed (Blackbox itself is installed and working)."
         warn "Try again later from the dashboard's Network Shield, or rerun with --system-protection."
         BLACKBOX_SYSTEM_PROTECTION_STATE="failed"
+        linux_hooks_only_notice
     fi
     sandbox_default_after_helper
     return 0
+}
+
+# BB-LINUX-046: on Linux the agent sandbox's launcher comes only with the helper, so an install that
+# ends without one (no published build for this machine, a failed or refused download, or the person
+# said no) leaves every agent with Blackbox's hooks only. Say so in those words: "system protection
+# was not installed" alone reads as a missing extra, not as agents running without their sandbox.
+linux_hooks_only_notice() {
+    [ "$OS" = linux ] || return 0
+    warn "Your agents run with Blackbox's hooks only, without the agent sandbox: its launcher comes with the system protection helper."
 }
 
 # KI-671 (Linux round L2): on Linux the agent sandbox's launcher comes WITH the system protection

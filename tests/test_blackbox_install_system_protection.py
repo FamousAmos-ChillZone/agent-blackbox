@@ -6,6 +6,11 @@ unattended install runs nothing as root, a binary whose checksum does not match 
 root, and a matching one is handed to the helper's own verified ``install`` with the plan-key
 hand-off. Detached from any terminal so nothing can prompt.
 
+Linux release path (BB-LINUX-046, 2026-12-12): a release download whose bytes do not match the
+SHA-256 committed in the manifest is never run as root, and every way an install on Linux ends
+without the helper (no published build, a failed or refused download, a "no") tells the person
+that their agents run with Blackbox's hooks only, without the sandbox the helper brings.
+
 Upgrades (E2E 2026-11-21, KI-PENDING-11e14b): re-running the installer over an installed helper
 upgrades it only when it differs from the one this install carries (the helper's public receipt),
 and a failed upgrade never removes the helper the person already had.
@@ -27,6 +32,7 @@ FUNCTIONS = (
     "sha256_of", "want_system_protection", "fetch_helper_binary", "sudo_with_tty", "helper_as_root_script",
     "install_system_protection", "offer_system_protection", "helper_installed_sha", "helper_expected_sha",
     "upgrade_system_protection", "forget_sudo", "helper_release_exists", "sandbox_default_after_helper",
+    "linux_hooks_only_notice",
 )
 
 
@@ -42,9 +48,11 @@ def _function(name: str) -> str:
 
 def _run(tmp_path: Path, *, choice: str, helper: bytes | None = None, sha: str = "", os_name: str = "macos",
          manifest: str | None = None, installed_sha: str | None = None, root_fails: bool = False,
-         sudo_runs: str = "") -> tuple[str, list[str]]:
+         sudo_runs: str = "", download: bytes | None = None) -> tuple[str, list[str]]:
     """*installed_sha*: a helper is installed (its LaunchDaemon exists) with this receipt ("" = an
-    installed helper from before receipts). *root_fails*: every command run as root fails."""
+    installed helper from before receipts). *root_fails*: every command run as root fails.
+    *download*: the bytes the release server answers with (a fake curl writes them to its -o file
+    and logs the address it was asked for in tmp_path/curl-urls); without it there is no curl."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     calls = tmp_path / "sudo-calls"
@@ -67,6 +75,13 @@ def _run(tmp_path: Path, *, choice: str, helper: bytes | None = None, sha: str =
     uname.write_text(f'#!/bin/sh\ncase "$1" in -s) echo {"Linux" if os_name == "linux" else "Darwin"} ;; '
                      f'-m) echo arm64 ;; *) echo {"Linux" if os_name == "linux" else "Darwin"} ;; esac\n', encoding="utf-8")
     uname.chmod(0o755)
+    if download is not None:
+        (tmp_path / "served").write_bytes(download)
+        curl = bin_dir / "curl"
+        curl.write_text('#!/bin/sh\nout=""; url=""\nwhile [ $# -gt 0 ]; do\n  case "$1" in -o) out="$2"; shift 2 ;; '
+                        '--proto|--max-time) shift 2 ;; -*) shift ;; *) url="$1"; shift ;; esac\ndone\n'
+                        f'printf "%s\\n" "$url" >> "{tmp_path}/curl-urls"\ncat "{tmp_path}/served" > "$out"\n', encoding="utf-8")
+        curl.chmod(0o755)
     for tool in ("awk", "cat", "chmod", "cp", "grep", "id", "mktemp", "rm", "shasum", "tr"):
         for folder in ("/bin", "/usr/bin"):
             if Path(folder, tool).exists():
@@ -94,7 +109,7 @@ def _run(tmp_path: Path, *, choice: str, helper: bytes | None = None, sha: str =
         f'BLACKBOX_HELPER_PATH="{helper_path}"', f'BLACKBOX_HELPER_SHA256="{sha}"',
         f'BLACKBOX_HELPER_DAEMON="{daemon}"', f'BLACKBOX_HELPER_RECEIPT="{receipt}"',
         f'BLACKBOX_HELPER_KEY_DIR="{tmp_path}/keys"',
-        f'REPO_DIR="{repo}"', f'HERMES_HOME="{tmp_path}/hermes"', f'TMPDIR="{tmp_path}"', f'HERMES_BIN="{hermes}"',
+        f'REPO_DIR="{repo}"', 'REPO_URL="https://example.invalid/blackbox.git"', f'HERMES_HOME="{tmp_path}/hermes"', f'TMPDIR="{tmp_path}"', f'HERMES_BIN="{hermes}"',
         *(_function(name) for name in FUNCTIONS),
         'system_sudo() { printf sudo; }',   # the installer names sudo by its fixed place; here the fake on PATH stands in
         'offer_system_protection', 'printf "STATE=%s\\n" "$BLACKBOX_SYSTEM_PROTECTION_STATE"',
@@ -267,3 +282,51 @@ def test_a_helper_swapped_while_sudo_waits_is_never_run(tmp_path):
     out, _ran = _run(tmp_path, choice="yes", helper=binary, sha=hashlib.sha256(binary).hexdigest(), sudo_runs=swap)
     assert not marker.exists(), f"a swapped program ran: {marker.read_text(encoding='utf-8') if marker.exists() else ''}"
     assert "STATE=failed" in out and "changed after it was checked" in out, out
+
+
+# ---------------------------------------------------------------- the Linux release path (BB-LINUX-046)
+
+def _linux_manifest(sha: str) -> str:
+    return f"version 0.2.0\n{sha}  blackbox-netd-linux-arm64\n{'c' * 64}  blackbox-netd-linux-x86_64\n"
+
+
+def test_a_linux_release_download_that_does_not_match_the_manifest_is_never_run_as_root(tmp_path):
+    """The trust anchor is the manifest in the checkout, not the download server: a server that
+    answers with other bytes for the asset installs nothing."""
+    released = b"the released linux helper"
+    out, ran = _run(tmp_path, choice="yes", os_name="linux", manifest=_linux_manifest(hashlib.sha256(released).hexdigest()),
+                    download=b"something else from the server")
+    assert (tmp_path / "curl-urls").read_text(encoding="utf-8").splitlines() == [
+        "https://example.invalid/blackbox/releases/download/blackbox-helper-v0.2.0/blackbox-netd-linux-arm64"]
+    assert ran == [], "nothing ran as root"
+    assert "does not match the manifest" in out and "STATE=failed" in out, out
+    assert _hermes_calls(tmp_path) == [], "no sandbox default without a helper"
+
+
+def test_a_linux_release_download_that_matches_goes_to_the_helpers_own_verified_install(tmp_path):
+    released = b"the released linux helper"
+    sha = hashlib.sha256(released).hexdigest()
+    out, ran = _run(tmp_path, choice="yes", os_name="linux", manifest=_linux_manifest(sha), download=released)
+    assert "STATE=installed" in out and len(ran) == 2 and f" {sha} install --key-for " in ran[0] and ran[1] == "-k", (out, ran)
+    assert "hooks only" not in out, out
+
+
+def test_on_linux_every_end_without_a_helper_says_the_agents_run_hooks_only(tmp_path):
+    """BB-LINUX-046: with no published Linux build a fresh install was told only that there was "no
+    published system protection helper"; nothing said its agents had no sandbox."""
+    released = b"the released linux helper"
+    ends = {
+        "unavailable": {"choice": "yes", "manifest": "version 0.2.0\n"},
+        # the same manifest names this machine's asset on both systems, so each download is refused
+        "failed": {"choice": "yes", "download": b"tampered",
+                   "manifest": _linux_manifest(sha := hashlib.sha256(released).hexdigest()) + f"{sha}  blackbox-netd-darwin-arm64\n"},
+        "declined": {"choice": "no"},
+    }
+    for state, how in ends.items():
+        for os_name in ("linux", "macos"):
+            folder = tmp_path / f"{state}-{os_name}"
+            folder.mkdir()
+            out, ran = _run(folder, os_name=os_name, **how)
+            assert ran == [] and f"STATE={state}" in out, (state, os_name, out)
+            said = "Blackbox's hooks only, without the agent sandbox" in out
+            assert said == (os_name == "linux"), (state, os_name, out)
