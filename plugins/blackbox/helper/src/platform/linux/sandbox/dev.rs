@@ -15,7 +15,9 @@
 //! raw USB and HID, serial adapters, the display GPU and framebuffer, rfkill, disks.
 //!
 //! What it costs inside the sandbox: hardware graphics (apps render in software), devices named
-//! nowhere above. The host's hide lines stay in the policy for an older launcher.
+//! nowhere above, and a device made only after the start: NVIDIA's `/dev/nvidia-uvm` is often made
+//! on first use by nvidia-modprobe, so CUDA inside needs it made once outside first (any CUDA
+//! program, or `nvidia-modprobe -u -c=0`). The host's hide lines stay in the policy for an older launcher.
 //!
 //! Pure here (which nodes, which links); `system::minimal_dev` makes the mounts.
 

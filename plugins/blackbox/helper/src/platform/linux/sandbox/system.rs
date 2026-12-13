@@ -372,8 +372,9 @@ fn close_all(fds: &[libc::c_int]) {
 /// opened FIRST, then a fresh tmpfs covers `/dev` and each is bound into it from its descriptor,
 /// with the fixed links, `pts`, a plain `ptmx` (the fresh devpts's is bound onto it next) and the
 /// agent's own `/dev/shm`; the tmpfs is then made read-only. Returns the kept nodes that could not
-/// be bound (none is an error). Err leaves `/dev` as it was only when the tmpfs itself could not be
-/// mounted; the caller says so and runs on the host's `/dev` with its hide lines.
+/// be bound (none is an error). Err always leaves the host's `/dev` as it was (review: a step that
+/// failed after the tmpfs was mounted left a half-built one): the tmpfs, and everything mounted on
+/// it, is taken away again, and the caller says the agent runs on the host's `/dev` with its hide lines.
 pub fn minimal_dev(kept: &[String]) -> Result<Vec<String>, String> {
     let mut opened = Fds::default();
     let mut sources = Vec::new();
@@ -387,11 +388,25 @@ pub fn minimal_dev(kept: &[String]) -> Result<Vec<String>, String> {
         }
     }
     mount(Some("tmpfs"), "/dev", Some("tmpfs"), libc::MS_NOSUID | libc::MS_NOEXEC, Some("mode=0755,size=64k"))?;
+    let built = fill_dev(sources, &mut opened);
+    if built.is_err() {
+        let dev = c_path("/dev")?;
+        // SAFETY: umount2 on a NUL-terminated path; MNT_DETACH takes the tmpfs and its sub-mounts away.
+        if unsafe { libc::umount2(dev.as_ptr(), libc::MNT_DETACH) } != 0 {
+            unsafe { libc::_exit(126) };   // WHY: a half-built /dev that can not be taken away is neither layer: not started
+        }
+    }
+    built
+}
+
+/// Fills the fresh tmpfs on `/dev` ([`minimal_dev`]): the kept nodes bound from *sources*, the
+/// folders, `ptmx`, the links, the agent's `/dev/shm`, then read-only.
+fn fill_dev(sources: Vec<(String, libc::c_int, bool)>, opened: &mut Fds) -> Result<Vec<String>, String> {
     let dev = opened.keep(open_path("/dev")?);
     let mut lost = Vec::new();
     for (path, source, folder) in sources {
         let flags = if folder { libc::MS_BIND | libc::MS_REC } else { libc::MS_BIND };
-        let bound = placeholder(dev, "/dev", &path, folder, &mut opened)
+        let bound = placeholder(dev, "/dev", &path, folder, opened)
             .and_then(|target| mount(Some(&fd_path(source)), &fd_path(target), None, flags, None));
         if bound.is_err() {
             lost.push(path);
@@ -400,7 +415,7 @@ pub fn minimal_dev(kept: &[String]) -> Result<Vec<String>, String> {
     for folder in super::dev::FOLDERS {
         opened.keep(folder_at(dev, folder)?);
     }
-    placeholder(dev, "/dev", &format!("/dev/{}", super::dev::PTMX), false, &mut opened)?;
+    placeholder(dev, "/dev", &format!("/dev/{}", super::dev::PTMX), false, opened)?;
     let log = std::path::Path::new(super::dev::LOG_SOCKET).exists().then_some(("log", super::dev::LOG_SOCKET));
     for (name, target) in super::dev::LINKS.iter().copied().chain(log) {
         let (name, target) = (c_path(name)?, c_path(target)?);
