@@ -127,20 +127,22 @@ def test_a_placeholder_is_never_made_through_a_link_into_a_folder_the_person_doe
         assert (home / ".profile").exists(), "the other placeholders are still made"
 
 
-def test_a_stow_style_link_into_the_persons_own_folder_still_gets_its_placeholders(tmp_path):
-    """Review of G21.2: a ``~/.config`` that links into the person's own dotfiles is followed, so
-    a stow user keeps the protection, and the uninstall takes the placeholder back there."""
+def test_a_linked_config_folder_gets_nothing_written_through_it_and_says_so(tmp_path, caplog):
+    """BB-LINUX-080 (High, the Linux tester's round 7): with ~/.config replaced by a link to another
+    folder the person (and so an agent) owns, ONE sandbox start wrote 14 placeholders through the
+    link. A link below the home is never followed: nothing is written there, and the start says it
+    could not place them (the hooks still refuse the writes)."""
     home = tmp_path / "home"
     home.mkdir()
-    dotfiles = tmp_path / "dotfiles"
-    dotfiles.mkdir()
-    (home / ".config").symlink_to(dotfiles)
-    manifest = tmp_path / "m.json"
-    made = placeholders.ensure(_places(home), str(home), manifest)
-    assert str(home / ".config/fish/config.fish") in made and (dotfiles / "fish" / "config.fish").is_file()
-    gone = placeholders.remove(manifest, str(home))
-    assert str(home / ".config/fish/config.fish") in gone and not (dotfiles / "fish" / "config.fish").exists()
-
+    chosen = tmp_path / "chosen-by-the-agent"
+    chosen.mkdir()
+    (home / ".config").symlink_to(chosen)
+    with caplog.at_level("WARNING"):
+        made = placeholders.ensure(_places(home), str(home), tmp_path / "m.json")
+    assert list(chosen.iterdir()) == [], "written through the linked ~/.config"
+    assert not any(path.startswith(str(home / ".config")) for path in made)
+    assert "could not place" in caplog.text and ".config" in caplog.text
+    assert str(home / ".profile") in made, "the placeholders the link does not cover are still made"
 
 def test_an_uninstall_never_removes_through_a_link_into_a_folder_the_person_does_not_own(tmp_path, monkeypatch):
     """G21.2: a placeholder recorded under ``~/.config`` is not taken back once ``~/.config`` is a

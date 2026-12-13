@@ -33,6 +33,7 @@ Usage::
 from __future__ import annotations
 
 import errno
+import logging
 import glob
 import json
 import os
@@ -44,6 +45,7 @@ from ......kernel.bounded_files import atomic_write, read_small_text
 from ...places import Places
 from . import agent_placeholders
 
+logger = logging.getLogger(__name__)
 MANIFEST = "placeholders.json"
 #: Startup files, relative to home, whose empty form changes nothing.
 #: ``.config/mimeapps.list`` too (KI-672): an empty one names no default application, and a missing
@@ -143,17 +145,25 @@ def ensure(places: Places, home: str, manifest: Path) -> list[str]:
     Fail-open: one that can not be made is skipped (the hooks and the watch still cover it)."""
     folders, files = wanted(places, home)
     made: list[str] = []
+    could_not_place: list[str] = []
     for folder in folders:
         try:
             os.close(_open_folder(folder, home, made))
-        except OSError:
+        except OSError as exc:
+            if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                could_not_place.append(folder)
             continue
     for path in files:
         try:
             _write_new(path, home, _content(path, home), _mode(path, home), made)
             made.append(path)
-        except OSError:
+        except OSError as exc:
+            if exc.errno in (errno.ELOOP, errno.ENOTDIR):   # a folder on the way is a link: never followed
+                could_not_place.append(path)
             continue
+    if could_not_place:
+        logger.warning("could not place %d sandbox placeholder(s): a folder on the way is a link (%s); the hooks still refuse "
+                       "the writes there", len(could_not_place), ", ".join(could_not_place[:5]))
     if made:
         atomic_write(manifest, json.dumps(list(dict.fromkeys(recorded(manifest) + made))), mode=0o644)
     return made
@@ -205,9 +215,8 @@ def _open_folder(folder: str, home: str, made: list[str] | None) -> int:
     behind a system link), then each part below it with ``O_NOFOLLOW`` (G21.2, CWE-59: a
     ``~/.config`` made a link had placeholders written, and taken back, in the folder it points to).
     A missing part is made (mode 0700) and appended to *made* when *made* is given; with None a
-    missing part raises. A part that is a link is followed only into a folder the person owns
-    (:func:`_own_folder_behind_link`, the helper's ``home_folder`` rule: a stow-style ``~/.config``
-    still gets its placeholders); any other link raises and the caller skips it."""
+    missing part raises. A part that is a link raises (never followed: BB-LINUX-080) and the caller
+    skips that placeholder, saying it could not be placed."""
     base = home.rstrip("/")
     parts = [] if folder.rstrip("/") == base else os.path.relpath(folder, base).split("/")
     if (not _inside(folder, home) and parts) or ".." in parts:
@@ -220,12 +229,10 @@ def _open_folder(folder: str, home: str, made: list[str] | None) -> int:
             if made is not None and not _exists_at(part, fd):
                 os.mkdir(part, 0o700, dir_fd=fd)
                 made.append(here)
-            try:
-                child = os.open(part, _FOLDER_NO_LINK, dir_fd=fd)
-            except OSError as error:
-                if error.errno not in (errno.ELOOP, errno.ENOTDIR):
-                    raise
-                child = _own_folder_behind_link(part, fd)
+            # A link below the home is never followed (BB-LINUX-080, High): an agent runs as the
+            # person, so "a folder the person owns" is any folder it chose; one sandbox start wrote
+            # 14 placeholders through a linked ~/.config. The placeholder is skipped and said.
+            child = os.open(part, _FOLDER_NO_LINK, dir_fd=fd)
             os.close(fd)
             fd = child
     except BaseException:
@@ -233,22 +240,6 @@ def _open_folder(folder: str, home: str, made: list[str] | None) -> int:
         os.close(fd)
         raise
     return fd
-
-
-def _own_folder_behind_link(name: str, folder: int) -> int:
-    """The folder the link *name* in *folder* leads to, if the person running this owns it (never
-    when that is root); else OSError. The descriptor is closed on refusal."""
-    person = os.getuid()  # windows-footgun: ok — Linux-only module (platform/linux, copied only on Linux)
-    child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC, dir_fd=folder)
-    try:
-        owner = os.fstat(child).st_uid
-    except BaseException:
-        os.close(child)
-        raise
-    if person == 0 or owner != person:
-        os.close(child)
-        raise OSError(errno.ELOOP, f"{name} is a link to a folder the person does not own: not followed")
-    return child
 
 
 def _exists_at(name: str, folder: int) -> bool:
