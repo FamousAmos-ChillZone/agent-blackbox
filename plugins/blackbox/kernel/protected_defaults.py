@@ -94,6 +94,35 @@ MACOS_PRIVATE_STORES: tuple[str, ...] = (
 MACOS_PRIVATE_STORE_NAMES: tuple[str, ...] = ("*.photoslibrary",)
 
 
+#: Every browser's saved sign-ins and cookies, on macOS and Linux: a session cookie is the account, and
+#: Firefox's ``cookies.sqlite`` (and Chromium's without a keyring) is plain text. WHY built in, for every
+#: agent (review of the browser-pairing fix, MEDIUM): only Safari's were closed, and an agent read every
+#: site's session with ``sqlite3``, ``cp`` or ``strings``. The ONE list (LES-137): the hooks refuse a read
+#: of any of them (``detection.paths.protected``), and the sandboxes close them from it.
+#: Chromium-family profiles keep them in ``<profile>/Cookies`` (``Network/Cookies`` since Chrome 96),
+#: ``Login Data`` and ``Web Data`` (saved cards and addresses); Firefox in ``<profile>/cookies.sqlite``,
+#: ``logins.json`` and ``key4.db`` (the key that opens them). The ``*`` spans a profile's own folders.
+_CHROMIUM_ROOTS = ("~/Library/Application Support/Google/Chrome", "~/Library/Application Support/Google/Chrome Beta",
+                   "~/Library/Application Support/Google/Chrome Canary", "~/Library/Application Support/Chromium",
+                   "~/Library/Application Support/BraveSoftware/Brave-Browser", "~/Library/Application Support/Microsoft Edge",
+                   "~/Library/Application Support/Arc/User Data", "~/Library/Application Support/Vivaldi",
+                   "~/Library/Application Support/com.operasoftware.Opera",
+                   "~/.config/google-chrome", "~/.config/google-chrome-beta", "~/.config/chromium", "~/.config/BraveSoftware/Brave-Browser",
+                   "~/.config/microsoft-edge", "~/.config/vivaldi", "~/.config/opera", "~/snap/chromium/common/chromium",
+                   "~/.var/app/com.google.Chrome/config/google-chrome", "~/.var/app/org.chromium.Chromium/config/chromium",
+                   "~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser")
+_CHROMIUM_STORES = ("Cookies", "Cookies-journal", "Login Data", "Login Data-journal", "Login Data For Account", "Web Data")
+_FIREFOX_ROOTS = ("~/Library/Application Support/Firefox/Profiles", "~/.mozilla/firefox", "~/snap/firefox/common/.mozilla/firefox",
+                  "~/.var/app/org.mozilla.firefox/.mozilla/firefox")
+_FIREFOX_STORES = ("cookies.sqlite", "cookies.sqlite-wal", "logins.json", "logins-backup.json", "key4.db", "key3.db", "signons.sqlite")
+BROWSER_CREDENTIAL_STORES: tuple[str, ...] = (
+    *(f"{root}/*{store}" if root.endswith("Opera") else f"{root}/*/{store}" for root in _CHROMIUM_ROOTS for store in _CHROMIUM_STORES),
+    *(f"{root}/*/{store}" for root in _FIREFOX_ROOTS for store in _FIREFOX_STORES),
+    # Safari's by name: a pattern ending in ``/*`` would read every home-wide search as reaching it.
+    "~/Library/Cookies/Cookies.binarycookies", "~/Library/Containers/com.apple.Safari/Data/Library/Cookies/Cookies.binarycookies",
+)
+
+
 def sandbox_closed_stores(system: str = "") -> tuple[str, ...]:
     """:data:`MACOS_PRIVATE_STORES` on macOS (*system* defaults to this machine's ``sys.platform``),
     ``()`` elsewhere."""
@@ -134,5 +163,5 @@ def default_protected_paths() -> tuple[str, ...]:
             _from_home(constants.hermes_home() / "plugins" / "blackbox") + "/*")
 
 
-__all__ = ["DEFAULT_PROTECTED_PATHS", "MACOS_PRIVATE_STORES", "MACOS_PRIVATE_STORE_NAMES", "SANDBOX_CLOSED_SECRETS", "SSH_OPEN_NAMES", "default_protected_paths",
+__all__ = ["BROWSER_CREDENTIAL_STORES", "DEFAULT_PROTECTED_PATHS", "MACOS_PRIVATE_STORES", "MACOS_PRIVATE_STORE_NAMES", "SANDBOX_CLOSED_SECRETS", "SSH_OPEN_NAMES", "default_protected_paths",
            "sandbox_closed_secrets", "sandbox_closed_store_names", "sandbox_closed_stores"]
