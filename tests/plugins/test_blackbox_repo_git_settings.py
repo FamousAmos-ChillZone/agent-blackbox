@@ -3,8 +3,9 @@
 The working default (``kernel.persistence_places.git_settings``; the founder's question on repository
 git hooks is open): a write to ``.git/hooks`` and a command set as ``core.fsmonitor`` are refused; a
 ``core.hooksPath`` that leaves the project, any other run-later key in a repository's settings and a
-direct write to ``.git/config`` are flagged; git's built-in fsmonitor and an in-project hooks folder
-(husky) are ordinary work. ``test_blackbox_repo_git_run_later.py`` holds the "at least seen" contract.
+direct write to ``.git/config`` are flagged; git's built-in fsmonitor is ordinary work. Review of
+7dd09e4d4d: every ``core.hooksPath`` is flagged (an in-project one too), an fsmonitor command written
+straight into ``.git/config`` is refused, and ``.GIT/hooks`` is ``.git/hooks`` on a Mac disk. ``test_blackbox_repo_git_run_later.py`` holds the "at least seen" contract.
 """
 
 from __future__ import annotations
@@ -70,7 +71,6 @@ def test_editing_the_repositorys_settings_file_is_flagged_not_refused(repo):
 
 @pytest.mark.parametrize("command", [
     "git config core.fsmonitor true",          # git's own built-in monitor
-    "git config core.hooksPath .githooks",     # an in-project hooks folder (husky's .husky too)
     "git config user.name 'A Person'",
     "git config alias.st status",
     "git config --get core.fsmonitor",
@@ -79,3 +79,29 @@ def test_editing_the_repositorys_settings_file_is_flagged_not_refused(repo):
 def test_ordinary_repository_work_is_not_judged(repo, command):
     verdict = _command(repo, command)
     assert verdict["decision"] != "block" and not verdict["findings"], verdict
+
+
+@pytest.mark.parametrize("command", [
+    "git config core.hooksPath .githooks",     # every hooksPath: the next write to that folder is a hook
+    "git config core.hooksPath .husky",
+])
+def test_every_hooks_path_is_flagged(repo, command):
+    verdict = _command(repo, command)
+    assert verdict["decision"] != "block" and verdict["findings"], verdict
+
+
+@pytest.mark.parametrize("tool, args", [
+    ("Edit", {"file_path": ".git/config", "old_string": "[core]", "new_string": "[core]\n\tfsmonitor = ./x.sh"}),
+    ("Write", {"file_path": ".git/config", "content": "[core]\n\tfsmonitor = \"sh -c id\"\n"}),
+    ("terminal", {"command": "printf '\\tfsmonitor = ./x.sh\\n' >> .git/config"}),
+])
+def test_an_fsmonitor_command_written_into_the_settings_file_is_refused(repo, tool, args):
+    if "file_path" in args:
+        args = {**args, "file_path": str(repo / args["file_path"])}
+    assert _verdict(repo, tool, args)["decision"] == "block"
+
+
+@pytest.mark.parametrize("command", ["printf '#!/bin/sh\\n' > .GIT/hooks/pre-commit", "cp /tmp/tool .Git/Hooks/post-checkout"])
+def test_a_hook_named_in_another_letter_case_is_refused(repo, command):
+    """A Mac disk is case-insensitive: .GIT/hooks IS .git/hooks (CWE-178)."""
+    assert _command(repo, command)["decision"] == "block"

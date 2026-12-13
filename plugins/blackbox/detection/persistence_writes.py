@@ -131,6 +131,17 @@ _SCHEDULES = ("a command that schedules a job or leaves something to run later (
 
 
 _REPOSITORY = "a git setting in this repository that makes the person's next git there run or load something"
+_FSMONITOR = "an fsmonitor command written into a repository's git settings (git runs it at every git status)"
+#: Keys of a file tool's arguments that hold what is REPLACED, not written.
+_REPLACED = frozenset({"old_string", "old_str", "oldstring"})
+
+
+def _plants_fsmonitor(args: Any) -> bool:
+    """A call that writes ``fsmonitor = <command>`` and names a repository's settings file (a file
+    tool's new text, a shell's redirect, code): refused like ``git config core.fsmonitor <command>``."""
+    values = args.items() if isinstance(args, dict) else [("", args)]
+    text = "\n".join(str(value) for key, value in values if str(key).lower() not in _REPLACED)
+    return ".git/config" in text.replace("\\", "/").lower() and persistence_places.git_settings.plants_fsmonitor(text)
 
 
 def _judged(tool_name: str, args: Any) -> _Judged | None:
@@ -140,6 +151,8 @@ def _judged(tool_name: str, args: Any) -> _Judged | None:
         return MATCHED, TITLE, ADVICE, _SCHEDULES
     if tool in shell_shapes.SHELL_TOOLS and _schedules(shell_shapes.whole_command_from_args(tool_name, args), _flags_repository):
         return FLAGGED_MATCHED, FLAGGED_TITLE, FLAGGED_ADVICE, _REPOSITORY
+    if _plants_fsmonitor(args):
+        return MATCHED, TITLE, ADVICE, _FSMONITOR
     for scope, matched, title, advice in _SCOPES:
         with guard_places.judging(scope):
             _tool, how = guard_settings.tampering(tool_name, args)

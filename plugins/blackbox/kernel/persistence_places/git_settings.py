@@ -22,11 +22,11 @@ Readers:
 A repository's run-later places (LOOP-002 cycle 12, Sara's v2 row; githooks(5), git-config(1)):
 git runs an executable in ``.git/hooks/`` at the matching git command, and ``core.fsmonitor`` at
 every ``git status``, in the person's own terminal, outside the agent's session and sandbox
-(CVE-2024-32002 used exactly a planted hook). Working default (the founder's question on repository
-git hooks is open; DEC recorded with this change): a write to ``.git/hooks`` and a command set as
-``core.fsmonitor`` are REFUSED; any other run-later key in a repository's settings, a
-``core.hooksPath`` that leaves the project, and a direct write to ``.git/config`` are FLAGGED.
-Husky's in-project ``core.hooksPath .husky`` stays allowed. The hooks judge these; the OS sandboxes'
+(CVE-2024-32002 used exactly a planted hook). Working default (DEC-167; the founder's question on
+repository git hooks is open): a write to ``.git/hooks`` and a command set as ``core.fsmonitor`` —
+by ``git config`` or written straight into ``.git/config`` (:func:`plants_fsmonitor`) — are REFUSED;
+every ``core.hooksPath`` (an in-project one too: the next write to that folder is a hook), any other
+run-later key in a repository's settings and any other direct write to ``.git/config`` are FLAGGED. The hooks judge these; the OS sandboxes'
 half is the platform folders'.
 
 Usage::
@@ -36,6 +36,8 @@ Usage::
 """
 
 from __future__ import annotations
+
+import re
 
 #: Keys whose value git runs as a command (section.name, any case).
 COMMAND_KEYS = frozenset({
@@ -140,10 +142,19 @@ def repository_setting(rest: list[str]) -> str:
     key, value = positional[0].lower(), positional[1]
     if key == "core.fsmonitor":
         return "" if value.strip().lower() in _BUILT_IN else REFUSE
-    if key == "core.hookspath":
-        leaves = value.startswith(("/", "~")) or ".." in value.replace("\\", "/").split("/")
-        return FLAG if leaves else ""
-    return FLAG if key_runs_later(positional[0], value) else ""
+    return FLAG if key_runs_later(positional[0], value) else ""   # every core.hooksPath too (review of 7dd09e4d4d)
+
+
+#: ``fsmonitor = <value>`` as written into a settings file (``.git/config``'s ``[core]``), anywhere in
+#: the text a tool writes (a file's content, an ``echo … >> .git/config``).
+_FSMONITOR_LINE = re.compile(r"(?i)fsmonitor[ \t]*=[ \t]*[\"']?([^\"'\s#;]*)")   # no \b: printf '\tfsmonitor…'
+
+
+def plants_fsmonitor(text: str) -> bool:
+    """True when *text* (what a tool writes) holds an ``fsmonitor = <command>`` settings line: a direct
+    write of it to ``.git/config`` is refused like ``git config core.fsmonitor <command>`` (review of
+    7dd09e4d4d: it was only flagged). git's built-in monitor (``true`` / ``false``) is not a command."""
+    return any(value.strip().lower() not in _BUILT_IN for value in _FSMONITOR_LINE.findall(text or ""))
 
 
 def runs_later(rest: list[str]) -> bool:
