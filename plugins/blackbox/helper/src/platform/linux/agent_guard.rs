@@ -82,6 +82,18 @@ pub struct AgentRule {
     pub docker_tcp: bool,
     /// The node's writable-store ports (the plugin's `network.store_ports_closed`): refused always.
     pub store_ports: Vec<u16>,
+    /// N3: the agent's own egress proxy port (0: none). With it, nothing off this computer is reached
+    /// but through the proxy, whose allow-list and refusals decide (`crate::egress`).
+    pub egress_port: u16,
+    /// N3: no internet at all (no proxy port was free for it).
+    pub internet_closed: bool,
+}
+
+impl AgentRule {
+    /// Whether this policy confines the agent's internet (to its proxy, or to nothing).
+    pub fn confined(&self) -> bool {
+        self.egress_port > 0 || self.internet_closed
+    }
 }
 
 /// The part of the watch plan this guard reads.
@@ -206,6 +218,8 @@ pub fn ruleset(scopes: &[Scope], rules: &BTreeMap<String, AgentRule>, dashboard:
     }
     text.push_str("\t}\n");
     let store = store_ports(rules);
+    // Every agent's proxy port: an agent may use only its own (another's allow-list is not its policy).
+    let proxies: BTreeSet<u16> = rules.values().map(|rule| rule.egress_port).filter(|port| *port > 0).take(MAX_SCOPES).collect();
     for (index, scope) in scopes.iter().enumerate() {
         let rule = scope::digest_of_unit(&scope.unit).and_then(|digest| rules.get(digest)).cloned().unwrap_or_default();
         text.push_str(&format!("\tchain agent_{index} {{\n"));
@@ -216,10 +230,25 @@ pub fn ruleset(scopes: &[Scope], rules: &BTreeMap<String, AgentRule>, dashboard:
         if rule.docker_tcp {
             text.push_str(&format!("\t\tfib daddr type local tcp dport {} {REFUSE}\n", ports(&DOCKER_PORTS)));
         }
+        let others: Vec<u16> = proxies.iter().copied().filter(|port| *port != rule.egress_port).collect();
+        if !others.is_empty() {
+            text.push_str(&format!("\t\tfib daddr type local tcp dport {} {REFUSE}\n", ports(&others)));
+        }
+        if rule.confined() {
+            // N3: nothing off this computer (TCP, UDP, ICMP alike), and not the local resolver: a
+            // confined agent's names are looked up by its proxy (as on macOS, where it is refused too).
+            text.push_str(&format!("\t\tfib daddr type != local {REFUSE}\n"));
+            text.push_str(&format!("\t\tfib daddr type local meta l4proto {{ tcp, udp }} th dport {DNS_PORT} {REFUSE}\n"));
+        }
         if rule.local_ports {
             let mut open: Vec<u16> = rule.allow.iter().copied().filter(|port| *port != SSH_PORT && !store.contains(port))
                 .take(MAX_ALLOWED_PORTS).collect();
-            open.push(DNS_PORT);
+            if !rule.confined() {
+                open.push(DNS_PORT);
+            }
+            if rule.egress_port > 0 {
+                open.push(rule.egress_port);
+            }
             if dashboard > 0 {
                 open.push(dashboard);
             }
@@ -498,6 +527,35 @@ mod tests {
         assert_eq!(text.matches("accept").count(), 1, "only the hook chain's policy says accept: no rule ever accepts");
     }
 
+    /// N3: an agent confined to its egress proxy reaches nothing off this computer, not the local DNS
+    /// resolver (macOS refuses it too: names would leak through it), and no other agent's proxy; its
+    /// own proxy port stays open even with local ports blocked. Closed internet without a proxy:
+    /// the same, with no port open for it. An unconfined agent gets none of it.
+    #[test]
+    fn a_confined_agent_reaches_only_its_own_egress_proxy() {
+        let plan: Plan = serde_json::from_str(r#"{"agents": [
+            {"digest": "0123456789ab", "local_ports": true, "allow": [5432], "egress_port": 47800},
+            {"digest": "aaaaaaaaaaaa", "egress_port": 47801},
+            {"digest": "bbbbbbbbbbbb", "internet_closed": true},
+            {"digest": "cccccccccccc"}]}"#).unwrap();
+        let scope = |digest: &str| Scope { unit: format!("blackbox-agent-{digest}-1.scope"),
+                                           path: format!("user.slice/u/user@1/blackbox-agents.slice/blackbox-agent-{digest}-1.scope") };
+        let text = ruleset(&[scope("0123456789ab"), scope("aaaaaaaaaaaa"), scope("bbbbbbbbbbbb"), scope("cccccccccccc")], &plan.by_digest(), 9700);
+        let chain = |index: usize| text.split(&format!("chain agent_{index} {{")).nth(1).unwrap().split("\n\t}").next().unwrap().to_string();
+        let off_machine = format!("fib daddr type != local {REFUSE}");
+        let dns = format!("fib daddr type local meta l4proto {{ tcp, udp }} th dport 53 {REFUSE}");
+        let (first, second, closed, open) = (chain(0), chain(1), chain(2), chain(3));
+        for confined in [&first, &second, &closed] {
+            assert!(confined.contains(&off_machine) && confined.contains(&dns), "{confined}");
+        }
+        assert!(first.contains(&format!("fib daddr type local tcp dport {{ 47801 }} {REFUSE}")), "another agent's proxy: {first}");
+        assert!(first.contains(&format!("tcp dport != {{ 5432, 9700, 47800 }} {REFUSE}")), "its own proxy open, DNS not: {first}");
+        assert!(second.contains(&format!("fib daddr type local tcp dport {{ 47800 }} {REFUSE}")) && !second.contains("47801"));
+        assert!(closed.contains(&format!("tcp dport {{ 47800, 47801 }} {REFUSE}")), "closed internet: no proxy at all: {closed}");
+        assert!(!open.contains("!= local") && !open.contains("th dport 53"), "an unconfined agent keeps its internet: {open}");
+        assert_eq!(text.matches("accept").count(), 1, "still only refusals");
+    }
+
     /// BB-039 / DEC-140: the store ports the plan names are refused for EVERY scope — before any
     /// other rule, so a policy's own allowed port never reopens one, and a scope whose policy the
     /// plan does not name yet gets them too. A plan naming none (front not in service) adds nothing.
@@ -604,7 +662,7 @@ mod tests {
         let Ok(cgroup) = fs::read_to_string("/proc/self/cgroup") else { return };
         let Some(path) = cgroup.lines().find_map(|line| line.strip_prefix("0::/")).filter(|path| !path.is_empty()) else { return };
         let me = Scope { unit: UNIT.into(), path: path.to_string() };
-        let rules = Plan { agents: vec![AgentRule { digest: "0123456789ab".into(), local_ports: true, allow: vec![5432], docker_tcp: false, store_ports: vec![] }] };
+        let rules = Plan { agents: vec![AgentRule { digest: "0123456789ab".into(), local_ports: true, allow: vec![5432], docker_tcp: false, store_ports: vec![], ..Default::default() }] };
         let script = ruleset(&[me], &rules.by_digest(), 0);
         let nft = super::super::enforce::nft::NFT_COMMANDS.iter().find(|path| Path::new(path).exists());
         let usable = std::process::Command::new("unshare").args(["-rn", "true"]).output().is_ok_and(|out| out.status.success());

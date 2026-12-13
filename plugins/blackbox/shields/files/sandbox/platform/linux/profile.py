@@ -138,6 +138,12 @@ def permission_lines(allowances: Allowances, home: str = "", runtime: str = "") 
         lines += [f"allow-port {port}" for port in sorted(set(allowances.ports))]
         if allowances.dashboard_port:
             lines.append(f"dashboard-port {allowances.dashboard_port}")
+    # N3: the internet only through the agent's own egress proxy, or none (the helper's agent guard
+    # enforces both). Allowances carry them only where `internet` is controllable on this system.
+    if allowances.egress_port:
+        lines.append(f"egress-port {allowances.egress_port}")
+    elif allowances.internet_closed:
+        lines.append("internet closed")
     if "docker" in refused:
         lines.append("docker refuse")
         lines += _places("hide-socket", DOCKER_SOCKETS + CONTAINER_SOCKETS + DOCKER_SOCKET_GLOBS, home, runtime)
