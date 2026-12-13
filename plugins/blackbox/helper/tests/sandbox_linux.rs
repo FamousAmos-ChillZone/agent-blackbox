@@ -419,3 +419,30 @@ fn folders_made_under_umask_002_are_repaired_and_the_agent_starts() {
     let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o7777;
     assert_eq!((mode(&sandbox), mode(&sandbox.join("tmp"))), (0o755, 0o700));
 }
+
+/// BB-LINUX-061: the agent's runtime folder is its own. A session server's socket in the person's
+/// (an editor's) and the session bus are not there; gpg-agent's folder is; what the agent writes
+/// there never reaches the person's. A server started later can not appear either: the agent's
+/// folder is a different folder, not a filtered view.
+#[test]
+fn a_session_server_in_the_persons_runtime_folder_is_out_of_reach_and_gpg_agent_stays() {
+    use std::os::unix::fs::PermissionsExt;
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("runtime", &[]);
+    let path = policy(&root, "display refuse\n");
+    let runtime = root.join("run-user");
+    fs::create_dir_all(runtime.join("gnupg")).unwrap();
+    fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
+    let _editor = std::os::unix::net::UnixListener::bind(runtime.join("nvim.4242.0")).unwrap();
+    let _bus = std::os::unix::net::UnixListener::bind(runtime.join("bus")).unwrap();
+    let out = Command::new(SANDBOX).arg("run").arg("--policy").arg(&path).arg("--")
+        .args(["/bin/sh", "-c", "ls -A \"$XDG_RUNTIME_DIR\"; touch \"$XDG_RUNTIME_DIR/agent-made\""])
+        .env("XDG_RUNTIME_DIR", &runtime).output().unwrap();
+    let all = text(&out);
+    assert!(out.status.success(), "{all}");
+    assert!(all.contains("gnupg") && !all.contains("nvim") && !all.contains("bus"), "{all}");
+    assert!(!runtime.join("agent-made").exists(), "the agent's runtime folder is its own");
+}
+
