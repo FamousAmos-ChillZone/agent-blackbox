@@ -216,7 +216,9 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     not named stays allowed: the agent works as before, except on what the person (and Blackbox)
     protect. The permission lines come first, then the never-list (:data:`NEVER_MARK`); only the
     ports local-ports keeps reachable follow it (:data:`PORTS_MARK`), never one the never-list closes."""
+    from .smart_ports import smart_lines   # lazy: smart_ports reads PORTS_MARK from here
     lines = ["(version 1)", f"; Blackbox agent sandbox — generated, do not edit. {digest_line}".rstrip(), "(allow default)"]
+    lines += smart_lines(allowances)   # a comment the launcher reads; its refusals go above PORTS_MARK (LES-138)
     lines += permission_lines(allowances)
     lines.append(NEVER_MARK)
     ends = store.store_endpoints()
@@ -228,9 +230,8 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
 def permission_lines(allowances: Allowances, home: str = "") -> list[str]:
     """What the person's permissions refuse for one scope: each profile permission not lifted
     (Docker's sockets, the person's tool folders …) and the folder rules (kept out / read only)."""
-    from .smart_ports import smart_lines   # lazy: smart_ports reads PORTS_MARK from here
     home = home or os.path.realpath(os.path.expanduser("~"))
-    lines = _local_port_lines(allowances) if "local-ports" in allowances.refused else smart_lines(allowances)
+    lines = _local_port_lines(allowances) if "local-ports" in allowances.refused else []
     lines += egress_bind_lines()
     lines += egress_lines(allowances.egress_port) if allowances.egress_port else []
     lines += internet_closed_lines() if allowances.internet_closed else []
