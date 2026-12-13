@@ -16,6 +16,7 @@ from ...places import Places
 from .egress_profile import (EGRESS_BEGIN, EGRESS_END, EGRESS_FETCHERS, EGRESS_PORT_MARK, EGRESS_SOCKETS, egress_bind_lines,
                              egress_lines, internet_closed_lines)
 from .git_hooks import git_hooks_lines
+from .session_servers import session_server_lines
 from .sbpl import glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote, tagged
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
@@ -324,6 +325,7 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
     # (outside the sandbox) reads once the agent exits. Probed on macOS 27.2 (LOOP-001 cycle 7):
     # refused with EPERM; the terminal's other controls still work.
     lines.append("(deny file-ioctl (ioctl-command TIOCSTI))")
+    lines += session_server_lines(os.path.realpath(os.path.expanduser("~")))   # tmux / screen / editor servers run what they are sent outside it
     lines.append(f"(deny network-outbound (remote ip {LOCAL_SSH[0]}))")   # ssh back into this Mac
     lines += store_lines(ends)
     # No signal to a process outside this sandbox (Blackbox's dashboard, its helper, the person's
@@ -378,6 +380,7 @@ __all__ = [
     "permission_lines",
     "port_lines",
     "render",
+    "session_server_lines",
     "store_lines",
     "store_ports_closed",
 ]
