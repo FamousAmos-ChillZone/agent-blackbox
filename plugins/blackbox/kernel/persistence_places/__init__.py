@@ -128,17 +128,17 @@ PERSISTENCE_GLOBS = ("{home}/Library/Preferences/com.apple.loginitems*", "{home}
 #: pattern ``sudoers_mod``) reads the whole path in a plugin's source as "modifies sudoers",
 #: critical; this list only ever REFUSES writes there (and the watch reports changes).
 SUDO_RULES = "/etc/" + "sudoers"
-#: Linux's places (design "Linux deep layers" §3): what systemd, the session, the desktop, cron /
-#: ``at``, sudo, PAM, udev, the dynamic loader and the login shells start or trust.
+#: Linux's places (design "Linux deep layers" §3; user.control, user tmpfiles, Flatpak user apps: L-S-04/05/27).
 LINUX_PERSISTENCE_FOLDERS = (
     "{home}/.config/systemd/user", "{home}/.local/share/systemd/user", "/etc/systemd/system", "/etc/systemd/user",
+    "{home}/.config/systemd/user.control", "{home}/.config/user-tmpfiles.d", "{home}/.local/share/user-tmpfiles.d",
     "{home}/.config/environment.d", "/etc/xdg/autostart", "{home}/.local/share/dbus-1/services",
     "/etc/cron.d", "/etc/cron.hourly", "/etc/cron.daily", "/etc/cron.weekly", "/etc/cron.monthly",
     "/var/spool/cron", "/var/spool/cron/atjobs", "/var/spool/at",
     SUDO_RULES + ".d", "/etc/udev/rules.d", "/etc/ld.so.conf.d", "/etc/pam.d", "/etc/profile.d", "/etc/update-motd.d",
     "/etc/NetworkManager/dispatcher.d", "/etc/apt/apt.conf.d", "/etc/modprobe.d", "/etc/init.d",
     "{home}/.local/share/gnome-shell/extensions", "{home}/.config/plasma-workspace/env",
-    "{home}/.config/plasma-workspace/shutdown", "{home}/.config/autostart-scripts", "{home}/.local/share/applications",
+    "{home}/.config/plasma-workspace/shutdown", "{home}/.config/autostart-scripts", "{home}/.local/share/applications", "{home}/.local/share/flatpak",
 )
 LINUX_PERSISTENCE_FILES = (
     "/etc/anacrontab", SUDO_RULES, "/etc/ld.so.preload", "/etc/environment", "/etc/rc.local", "/etc/security/pam_env.conf",
