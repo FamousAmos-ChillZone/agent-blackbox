@@ -384,7 +384,8 @@ pub fn mount_fresh_proc() -> Result<(), String> {
 /// `tty`, GNU screen and anything calling ttyname failed): its index is read from the device numbers
 /// of fds 0-2 ([`super::plan::pty_index`]); the new instance is filled with placeholder terminals up
 /// to that index (their masters stay open in THIS process, close-on-exec, so the agent never holds
-/// them), and the agent's terminal is bound over the entry of that index.
+/// them; left locked, so their other ends can not be opened), and the agent's terminal is bound over
+/// the entry of that index. Err only when the fresh instance itself could not be mounted.
 pub fn mount_fresh_devpts() -> Result<(), String> {
     let own = own_terminal();
     mount(Some("devpts"), "/dev/pts", Some("devpts"), libc::MS_NOSUID | libc::MS_NOEXEC,
@@ -393,7 +394,11 @@ pub fn mount_fresh_devpts() -> Result<(), String> {
         mount(Some("/dev/pts/ptmx"), "/dev/ptmx", None, libc::MS_BIND, None)?;
     }
     if let Some((fd, index)) = own {
-        keep_terminal_path(fd, index)?;
+        // The fresh instance is in place: a failure here costs only the agent's own terminal path.
+        if let Err(why) = keep_terminal_path(fd, index) {
+            eprintln!("blackbox: the agent's own terminal keeps no /dev/pts path ({why}): `tty` and programs that look it up \
+                       may say it is not a terminal; the person's other terminals stay out of reach");
+        }
     }
     Ok(())
 }
@@ -427,10 +432,10 @@ fn keep_terminal_path(fd: libc::c_int, index: u32) -> Result<(), String> {
         if master < 0 {
             return Err(last_error("/dev/ptmx"));
         }
+        // Left LOCKED (review): the agent can not open a placeholder's other end; its /dev/pts entry
+        // exists all the same, which is all the bind below needs.
         let mut number: libc::c_uint = 0;
-        let unlock: libc::c_int = 0;
-        if unsafe { libc::ioctl(master, libc::TIOCSPTLCK as _, &unlock) } != 0
-            || unsafe { libc::ioctl(master, libc::TIOCGPTN as _, &mut number) } != 0 {
+        if unsafe { libc::ioctl(master, libc::TIOCGPTN as _, &mut number) } != 0 {
             return Err(last_error("a placeholder terminal"));
         }
         if number >= index {
