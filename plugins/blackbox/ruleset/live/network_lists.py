@@ -204,9 +204,12 @@ def indicators_from(assets: dict[str, Rows], scope: VerifiedScope) -> NetworkInd
     """The lists from per-asset *assets*, with the scope's corrections and revocations applied."""
     suppressed = {subject_digest(subject) for subject in scope.suppressed_subjects}
     revoked = scope.revoked_identifiers
+    # Only an asset decided BLOCK from outside the store may put an indicator in a list that blocks:
+    # an undecided one (mainnet today, or forged into _meta) and a FLAG one stay out (LOOP-002/24).
     # A changed asset (asset_integrity) is not believed: its rows are left out and the lists read
     # incomplete, so what was enforced before is kept rather than replaced.
-    trusted = scope.assertion_graphs - scope.changed_assets
+    blockable = scope.blockable_graphs
+    trusted = blockable - scope.changed_assets
     in_scope = [rows for graph, rows in assets.items() if graph in trusted]
     # A source's withdrawals (rare): (source, type, value) -> its newest withdrawal. An active row is
     # dropped only when its own source withdrew the threat LATER (a tie keeps it, LES-159), so a
@@ -232,11 +235,13 @@ def indicators_from(assets: dict[str, Rows], scope: VerifiedScope) -> NetworkInd
     # Each frozenset is built straight from the rows: no second, mutable copy of 1 M names at once.
     domains, ips, endpoints = frozenset(kept("domain")), frozenset(kept("ip")), frozenset(kept("endpoint"))
     read = sum(1 for graph in assets if graph in trusted)
+    # Complete = every BLOCKABLE asset read: a scope with assets but none blockable lists nothing, and
+    # says so completely, so the helper drops entries no longer backed by a proof (never "keep forever").
     # An EMPTY scope is never the whole graph (KI-686, Linux round L4: on a fresh install, before the
     # first sync started, 0 of 0 assets read said complete — the overview and the helper's plan both
     # said "complete", so the helper would have been told to drop the lists it keeps).
     return NetworkIndicators(domains=domains, ips=ips, endpoints=endpoints, assets=len(scope.assertion_graphs),
-                             read=read, complete=bool(scope.assertion_graphs) and read == len(scope.assertion_graphs),
+                             read=read, complete=bool(scope.assertion_graphs) and read == len(blockable),
                              built_at=time.time())
 
 

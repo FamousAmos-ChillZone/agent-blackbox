@@ -109,15 +109,20 @@ class VerifiedScope:
         returned ``(category, key, rule)``) as its asset's tier allows — dict
         lookups only, the hot path's whole cost:
 
-        * undecided, or BLOCK by the legacy list: unchanged;
-        * FLAG: capped at flag (:data:`FLAG_ONLY_SOURCE`);
+        * BLOCK by the legacy list: unchanged;
+        * undecided (no tier yet, or no curator manifest pinned to decide one —
+          mainnet today), or FLAG: capped at flag (:data:`FLAG_ONLY_SOURCE`).
+          WHY (LOOP-002 cycle 24, DEC recorded): the confirmed listing comes from
+          ``_meta`` rows in the writable store, so a forged asset listed there
+          is undecided too; only a proof from outside the store (a pinned
+          curator manifest today; the node's on-chain check later) may block;
         * BLOCK by envelope (R2): served from the SIGNED payload; a row of that
           asset without a quorum envelope is capped at flag;
         * None — never served: a row whose shown rule disagrees with its
           signature (a transplanted envelope)."""
         fact = self.asset_facts.get(graph)
         if fact is None or fact.tier is None:
-            return rule
+            return row_adapters.capped_at_flag(rule)
         subject = rule.get("subject")
         if subject in fact.ignored:
             return None
@@ -129,6 +134,14 @@ class VerifiedScope:
         if signed is None:
             return row_adapters.capped_at_flag(rule)
         return None if rule_disagrees(category, key, rule, signed) else signed.served(rule)
+
+    @property
+    def blockable_graphs(self) -> frozenset[str]:
+        """The in-scope assets whose tier is BLOCK (decided from outside the store: the pinned
+        curator manifest's legacy list or a quorum envelope). Only their indicators may enter Network
+        Shield's lists (``network_lists``); every other asset's rules are flag-only (:meth:`as_tier_allows`)."""
+        return frozenset(graph for graph in self.assertion_graphs
+                         if (fact := self.asset_facts.get(graph)) is not None and fact.tier is AssetTier.BLOCK)
 
     @property
     def refused_envelope_rows(self) -> tuple[str, ...]:

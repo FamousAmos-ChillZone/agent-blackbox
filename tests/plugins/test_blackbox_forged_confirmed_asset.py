@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import pytest
 
+from plugins.blackbox.detection.finding import _rule_source
 from plugins.blackbox.ruleset import live
 from tests.plugins.test_blackbox_live_lookup import CG, GRAPHS, PART_A, PART_B, SCOPE, VM, _dep
 from tests.plugins.test_blackbox_live_lookup_store_tamper import WATCHED, _Node, _quiet_and_fresh, _RealStore
@@ -53,4 +54,32 @@ def test_an_asset_forged_into_the_listing_is_not_served_as_verified():
     confirmed = [PART_A, PART_B, FORGED]       # what the listing reads once a _meta row names it confirmed
     scope = _refresh(node, _refresh(node, None, confirmed), confirmed)
     answer = live.VerifiedLookup(scope, _RealStore(WITH_FORGED)).dependencies([TARGET])
-    assert answer.outcome != live.HIT, "an asset only the local store lists as confirmed blocks as verified"
+    # A HIT says a rule matched; the rule's source decides block or flag (detection.finding._rule_source).
+    # The contract is that the match is never a verified (public) block (fix: LOOP-002/24, flag cap).
+    served = [rule for rule in answer.rules.values() if rule.get("subject") == "urn:defender:signal:forged"]
+    assert all(_rule_source(rule) != "public" for rule in served), \
+        "an asset only the local store lists as confirmed blocks as verified"
+
+
+# ------------------------------------------------ the interim fix (LOOP-002/24): flag-only until a proof from outside the store
+
+def test_an_asset_decided_block_from_outside_the_store_still_blocks():
+    from dataclasses import replace
+    from plugins.blackbox.ruleset.live.asset_facts import AssetTier
+    node = _Node()
+    scope = _refresh(node, _refresh(node, None, [PART_A, PART_B]), [PART_A, PART_B])
+    scope = replace(scope, asset_facts={graph: replace(fact, tier=AssetTier.BLOCK)    # what a pinned manifest decides
+                                        for graph, fact in scope.asset_facts.items()})
+    answer = live.VerifiedLookup(scope, _RealStore(WITH_FORGED)).dependencies([WATCHED])
+    assert answer.outcome == live.HIT and all(_rule_source(rule) == "public" for rule in answer.rules.values())
+
+
+def test_an_undecided_assets_indicators_never_reach_network_shield():
+    from plugins.blackbox.ruleset.live import network_lists
+    node = _Node()
+    confirmed = [PART_A, PART_B, FORGED]
+    scope = _refresh(node, _refresh(node, None, confirmed), confirmed)
+    rows = network_lists.Rows(("45.130.148.102",), bytes([network_lists.IP_KIND]),
+                              network_lists.subject_digest("urn:defender:signal:forged-ip"))
+    lists = network_lists.indicators_from({FORGED: rows}, scope)
+    assert lists.ips == frozenset() and scope.blockable_graphs == frozenset()
