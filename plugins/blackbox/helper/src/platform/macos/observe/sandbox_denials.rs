@@ -32,6 +32,8 @@ const REFUSAL_TAG: &str = "blackbox:";
 const NONCE_LEN: usize = 16;
 /// Most paths one predicate names (the plan's own limit is larger; the rest are the plugin's to drop).
 const MAX_PREDICATE_PATHS: usize = 64;
+/// Longest path or host a refusal event carries.
+const MAX_TARGET_CHARS: usize = 1024;
 
 /// The predicate: the sandbox kext's deny messages naming one of *paths*.
 pub fn predicate(paths: &[String]) -> Option<String> {
@@ -43,6 +45,39 @@ pub fn predicate(paths: &[String]) -> Option<String> {
     }
     Some(format!("senderImagePath == \"{SANDBOX_KEXT}\" AND processID == 0 AND eventMessage BEGINSWITH \"Sandbox: \" \
 AND eventMessage CONTAINS \" deny(\" AND eventMessage CONTAINS \"{REFUSAL_TAG}\" AND ({})", named.join(" OR ")))
+}
+
+/// The predicate for EVERY Blackbox-tagged refusal (no path named): the live refusal events the
+/// plugin reads when it announces `sandbox_refusal` (G21.1). The tag check that it names a recorded
+/// launch is [`from_blackbox_launch`], as for the protected paths.
+pub fn every_refusal_predicate() -> String {
+    format!("senderImagePath == \"{SANDBOX_KEXT}\" AND processID == 0 AND eventMessage BEGINSWITH \"Sandbox: \" \
+AND eventMessage CONTAINS \" deny(\" AND eventMessage CONTAINS \"{REFUSAL_TAG}\"")
+}
+
+/// One Blackbox deny message as a `sandbox_refusal`: the program and pid, the kind label from its
+/// tag (`refused`), and what it named when it named one — a `path` (a file, a unix socket) or a
+/// `host` (`address:port`); a Mach service or an ioctl names neither. None when the line is not a
+/// tagged deny.
+pub fn parse_refusal(message: &str) -> Option<Change> {
+    let (label, _) = tag(message)?;
+    let rest = message.lines().next()?.strip_prefix("Sandbox: ")?;
+    let deny_at = rest.find(") deny(")?;
+    let (program, pid) = rest[..deny_at].rsplit_once('(')?;
+    let after = &rest[deny_at + ") deny(".len()..];
+    let after = &after[after.find(") ")? + 2..];
+    let (operation, target) = after.split_once(' ').unwrap_or((after, ""));
+    let target = target.trim();
+    let named_path = (operation.starts_with("file-") || operation.starts_with("network-")) && target.starts_with('/');
+    let named_host = operation.starts_with("network-") && !target.starts_with('/') && target.contains(':');
+    Some(Change {
+        path: if named_path { target.chars().take(MAX_TARGET_CHARS).collect() } else { String::new() },
+        kind: "sandbox_refusal",
+        program: program.chars().filter(|c| !c.is_control()).take(MAX_PROGRAM_CHARS).collect(),
+        pid: pid.parse().unwrap_or(0),
+        refused: label.to_string(),
+        host: if named_host { target.chars().take(MAX_TARGET_CHARS).collect() } else { String::new() },
+    })
 }
 
 /// One deny message as a change: `Sandbox: <program>(<pid>) deny(<n>) <operation> <path>` for a
@@ -59,7 +94,7 @@ pub fn parse(message: &str) -> Option<Change> {
         return None;
     }
     let program: String = program.chars().filter(|c| !c.is_control()).take(MAX_PROGRAM_CHARS).collect();
-    Some(Change { path: path.to_string(), kind: "denied", program, pid })
+    Some(Change { path: path.to_string(), kind: "denied", program, pid, ..Change::default() })
 }
 
 /// The tag under a deny line, as `(kind, launch nonce)`; None when the line has none or it is malformed.
@@ -98,7 +133,16 @@ impl Denials {
     /// Starts reading denials for *paths*, each sent as a [`Change`] when [`from_blackbox_launch`]
     /// under *started*; None when nothing to watch or `log` could not start (the FSEvents watch still runs).
     pub fn start(paths: &[String], started: PathBuf, sender: Sender<Change>) -> Option<Denials> {
-        let predicate = predicate(paths)?;
+        Self::stream(predicate(paths)?, parse, started, sender)
+    }
+
+    /// Starts reading EVERY Blackbox refusal of a recorded launch, each sent as a `sandbox_refusal`
+    /// ([`parse_refusal`]); started only for a plugin that announced reading that kind (LES-226).
+    pub fn start_every(started: PathBuf, sender: Sender<Change>) -> Option<Denials> {
+        Self::stream(every_refusal_predicate(), parse_refusal, started, sender)
+    }
+
+    fn stream(predicate: String, parse: fn(&str) -> Option<Change>, started: PathBuf, sender: Sender<Change>) -> Option<Denials> {
         let mut child = Command::new(LOG)
             .args(["stream", "--style", "ndjson", "--predicate", &predicate])
             .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
@@ -139,7 +183,7 @@ mod tests {
     #[test]
     fn a_file_denial_names_the_program_and_the_path() {
         let change = parse("Sandbox: python3.14(4242) deny(1) file-read-data /Users/me/Taxes/2025 return.pdf").unwrap();
-        assert_eq!(change, Change { path: "/Users/me/Taxes/2025 return.pdf".into(), kind: "denied", program: "python3.14".into(), pid: 4242 });
+        assert_eq!(change, Change { path: "/Users/me/Taxes/2025 return.pdf".into(), kind: "denied", program: "python3.14".into(), pid: 4242, ..Change::default() });
         let odd = parse("Sandbox: Code Helper (Plugin)(77) deny(1) file-write-unlink /Users/me/Taxes").unwrap();
         assert_eq!((odd.program.as_str(), odd.path.as_str()), ("Code Helper (Plugin)", "/Users/me/Taxes"));
     }
@@ -259,5 +303,53 @@ mod tests {
         let change = seen.expect("the denial was read from the log");
         assert_eq!((change.kind, change.program.as_str()), ("denied", "cat"));
         assert!(change.path.ends_with("secret.txt"), "{change:?}");
+    }
+
+    /// G21.1: every tagged refusal becomes a `sandbox_refusal` naming its kind label, and its path or
+    /// host only when it named one.
+    #[test]
+    fn every_tagged_refusal_parses_with_its_kind_and_what_it_named() {
+        let tagged = |line: &str, kind: &str| format!("{line}\nblackbox:{kind}:0123456789abcdef");
+        let file = parse_refusal(&tagged("Sandbox: cat(41) deny(1) file-read-data /Users/me/Library/Keychains/login.keychain-db", "keychain")).unwrap();
+        assert_eq!((file.kind, file.refused.as_str(), file.pid, file.path.as_str(), file.host.as_str()),
+                   ("sandbox_refusal", "keychain", 41, "/Users/me/Library/Keychains/login.keychain-db", ""));
+        let net = parse_refusal(&tagged("Sandbox: curl(7) deny(1) network-outbound 93.184.216.34:443", "internet")).unwrap();
+        assert_eq!((net.refused.as_str(), net.host.as_str(), net.path.as_str()), ("internet", "93.184.216.34:443", ""));
+        let unix = parse_refusal(&tagged("Sandbox: python3(9) deny(1) network-outbound /private/tmp/tmux-501/default", "session-server")).unwrap();
+        assert_eq!((unix.path.as_str(), unix.host.as_str()), ("/private/tmp/tmux-501/default", ""));
+        let mach = parse_refusal(&tagged("Sandbox: swift(3) deny(1) mach-lookup com.apple.dnssd.service", "internet")).unwrap();
+        assert_eq!((mach.path.as_str(), mach.host.as_str(), mach.refused.as_str()), ("", "", "internet"), "a Mach service names neither");
+        assert!(parse_refusal("Sandbox: cat(41) deny(1) file-read-data /x").is_none(), "untagged: not Blackbox's");
+    }
+
+    /// G21.1 end to end on the real kernel: a refused Mach lookup in a recorded launch arrives as a
+    /// `sandbox_refusal` with its kind; a copied tag (a launch nobody recorded) does not.
+    #[test]
+    fn a_real_refusal_of_any_kind_is_read_from_the_log() {
+        use std::sync::mpsc::channel;
+        use std::time::{Duration, Instant};
+        let folder = std::env::temp_dir().join(format!("bb-every-{}", std::process::id()));
+        let started = folder.join("started");
+        std::fs::create_dir_all(&started).unwrap();
+        std::fs::write(started.join("0011223344556677"), b"1\n").unwrap();
+        let rule = |launch: &str| format!("(version 1)\n(allow default)\n(deny mach-lookup (global-name \"com.apple.pasteboard.1\") \
+(with message \"blackbox:clipboard:{launch}\"))\n");
+        let (sender, receiver) = channel();
+        let every = Denials::start_every(started.clone(), sender).expect("log stream");
+        std::thread::sleep(Duration::from_millis(1500));   // the stream reports from its start onwards
+        for launch in ["8899aabbccddeeff", "0011223344556677"] {
+            let program = if launch.starts_with("88") { "/usr/bin/true" } else { "/usr/bin/pbpaste" };
+            let _ = Command::new("/usr/bin/sandbox-exec").arg("-p").arg(rule(launch)).arg(program)
+                .stdout(Stdio::null()).stderr(Stdio::null()).status();
+        }
+        let begun = Instant::now();
+        let mut seen = None;
+        while begun.elapsed() < Duration::from_secs(15) && seen.is_none() {
+            seen = receiver.recv_timeout(Duration::from_millis(500)).ok();
+        }
+        drop(every);
+        let _ = std::fs::remove_dir_all(&folder);
+        let change = seen.expect("the refusal was read from the log");
+        assert_eq!((change.kind, change.refused.as_str(), change.program.as_str()), ("sandbox_refusal", "clipboard", "pbpaste"));
     }
 }

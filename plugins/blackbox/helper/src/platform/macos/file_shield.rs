@@ -46,6 +46,19 @@ pub struct WatchPlan {
     /// only when it names one of these launches (sandbox_denials::from_blackbox_launch). "" from an
     /// older plugin: no refusal can be tied to a launch, so none is reported.
     pub started: String,
+    /// The event kinds the plugin announces it reads beyond the first ones (`created`, `denied` …).
+    /// `sandbox_refusal` turns on the live refusal events (G21.1); a plugin that announces nothing
+    /// is never sent one (LES-226: never an event kind the receiver does not read).
+    pub event_kinds: Vec<String>,
+}
+
+/// The event kind of a live sandbox refusal, sent only to a plugin that announced it.
+pub const SANDBOX_REFUSAL: &str = "sandbox_refusal";
+
+/// Whether *plan* asks for every Blackbox refusal: the kind announced and the launch records known
+/// (without them no refusal can be tied to a Blackbox launch, DEC-171).
+pub fn refusals_wanted(plan: &WatchPlan) -> bool {
+    plan.watch && !plan.started.is_empty() && plan.event_kinds.iter().any(|kind| kind == SANDBOX_REFUSAL)
 }
 
 /// The plan's paths this helper may watch: absolute, not the whole disk, no NUL, bounded — and,
@@ -78,6 +91,15 @@ pub fn report(changes: &mut Vec<Change>, at: u64) -> Value {
         if c.pid > 0 {
             event["pid"] = json!(c.pid);
         }
+        if !c.refused.is_empty() {
+            event["refused"] = json!(c.refused);
+        }
+        if !c.host.is_empty() {
+            event["host"] = json!(c.host);
+        }
+        if c.path.is_empty() {
+            event.as_object_mut().map(|fields| fields.remove("path"));   // a refusal that named no path
+        }
         event
     }).collect::<Vec<_>>()})
 }
@@ -88,7 +110,8 @@ pub fn run() {
     let mut plan = WatchPlan::default();
     let mut watching: Vec<String> = vec![];
     // The FSEvents watch and the sandbox's denials feed one channel; either may fail to start alone.
-    let mut stream: Option<(Option<Watch>, Option<Denials>, Receiver<Change>)> = None;
+    let mut stream: Option<(Option<Watch>, Option<Denials>, Option<Denials>, Receiver<Change>)> = None;
+    let mut refusals = false;
     let mut pending: Vec<Change> = vec![];
     let mut last_plan: Option<Instant> = None;
     loop {
@@ -98,20 +121,24 @@ pub fn run() {
                 plan = fresh;
             }
             let wanted = watchable(&plan, |p| Path::new(p).exists());
-            if wanted != watching {
-                stream = None;   // stops the old stream first
+            let want_refusals = refusals_wanted(&plan);
+            if wanted != watching || want_refusals != refusals {
+                stream = None;   // stops the old streams first
                 watching = wanted;
-                if !watching.is_empty() {
+                refusals = want_refusals;
+                if !watching.is_empty() || refusals {
                     let (sender, receiver) = channel();
-                    let denials = Denials::start(&watching, PathBuf::from(&plan.started), sender.clone());
-                    let watch = Watch::start(&watching, sender);
-                    if watch.is_some() || denials.is_some() {
-                        stream = Some((watch, denials, receiver));
+                    let started = PathBuf::from(&plan.started);
+                    let every = if refusals { Denials::start_every(started.clone(), sender.clone()) } else { None };
+                    let denials = if watching.is_empty() { None } else { Denials::start(&watching, started, sender.clone()) };
+                    let watch = if watching.is_empty() { None } else { Watch::start(&watching, sender) };
+                    if watch.is_some() || denials.is_some() || every.is_some() {
+                        stream = Some((watch, denials, every, receiver));
                     }
                 }
             }
         }
-        let Some((_, _, receiver)) = &stream else {
+        let Some((_, _, _, receiver)) = &stream else {
             std::thread::sleep(PLAN_EVERY);
             continue;
         };
@@ -154,20 +181,44 @@ mod tests {
     #[test]
     fn only_absolute_existing_bounded_paths_are_watched() {
         let plan = WatchPlan { started: String::new(), watch: true, paths: vec!["/Users/me/Taxes".into(), "relative".into(), "/".into(),
-            "/Users/me/a\0b".into(), "/Users/me/Taxes".into(), "/Users/me/gone".into(), format!("/{}", "x".repeat(1100))] };
+            "/Users/me/a\0b".into(), "/Users/me/Taxes".into(), "/Users/me/gone".into(), format!("/{}", "x".repeat(1100))], ..WatchPlan::default() };
         assert_eq!(watchable(&plan, |p| p != "/Users/me/gone"), vec!["/Users/me/Taxes".to_string()]);
-        let many = WatchPlan { watch: true, paths: (0..400).map(|i| format!("/p/{i}")).collect(), started: String::new() };
+        let many = WatchPlan { watch: true, paths: (0..400).map(|i| format!("/p/{i}")).collect(), ..WatchPlan::default() };
         assert_eq!(watchable(&many, |_| true).len(), MAX_PATHS);
     }
 
     #[test]
     fn a_report_carries_at_most_the_plugins_limit_and_keeps_the_rest() {
-        let mut changes: Vec<Change> = (0..250).map(|i| Change { path: format!("/p/{i}"), kind: "created", program: String::new(), pid: 0 }).collect();
+        let mut changes: Vec<Change> = (0..250).map(|i| Change { path: format!("/p/{i}"), kind: "created", ..Change::default() }).collect();
         let body = report(&mut changes, 7);
         assert_eq!(body["events"].as_array().unwrap().len(), MAX_EVENTS);
         assert_eq!(body["events"][0], json!({"path": "/p/0", "kind": "created", "ts": 7}));
         assert_eq!(changes.len(), 50);
-        let mut denied = vec![Change { path: "/p/x".into(), kind: "denied", program: "cat".into(), pid: 77 }];
+        let mut denied = vec![Change { path: "/p/x".into(), kind: "denied", program: "cat".into(), pid: 77, ..Change::default() }];
         assert_eq!(report(&mut denied, 8)["events"][0], json!({"path": "/p/x", "kind": "denied", "ts": 8, "program": "cat", "pid": 77}));
+    }
+
+    /// G21.1 / LES-226: the live refusal stream runs only for a plugin that announced `sandbox_refusal`
+    /// and named its launch records; an older plugin is never sent the kind.
+    #[test]
+    fn refusals_are_sent_only_to_a_plugin_that_announced_them() {
+        let plan = |kinds: &[&str], started: &str| WatchPlan { watch: true, paths: vec![], started: started.into(),
+                                                             event_kinds: kinds.iter().map(|k| k.to_string()).collect() };
+        assert!(!refusals_wanted(&WatchPlan::default()), "an older plugin: never");
+        assert!(!refusals_wanted(&plan(&[], "/s/started")));
+        assert!(!refusals_wanted(&plan(&["sandbox_refusal"], "")), "no launch records: none can be tied to a launch");
+        assert!(refusals_wanted(&plan(&["sandbox_refusal"], "/s/started")));
+        let off = WatchPlan { watch: false, ..plan(&["sandbox_refusal"], "/s/started") };
+        assert!(!refusals_wanted(&off), "watch off: nothing");
+        let older: WatchPlan = serde_json::from_str(r#"{"watch":true,"paths":["/a"],"started":"/s"}"#).unwrap();
+        assert!(older.event_kinds.is_empty(), "a plan without the field announces nothing");
+    }
+
+    #[test]
+    fn a_refusal_event_carries_its_kind_and_only_what_it_named() {
+        let mut events = vec![Change { kind: "sandbox_refusal", program: "curl".into(), pid: 7, refused: "internet".into(),
+                                       host: "93.184.216.34:443".into(), ..Change::default() }];
+        assert_eq!(report(&mut events, 9)["events"][0],
+                   json!({"kind": "sandbox_refusal", "ts": 9, "program": "curl", "pid": 7, "refused": "internet", "host": "93.184.216.34:443"}));
     }
 }
