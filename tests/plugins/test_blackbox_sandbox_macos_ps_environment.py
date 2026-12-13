@@ -40,8 +40,9 @@ def outside():
     program.wait()
 
 
-def _ps(tools, *words: str) -> subprocess.CompletedProcess:
-    return subprocess.run([str(tools / "ps"), *words], capture_output=True, text=True, timeout=30, check=False)
+def _ps(tools, *words: str, env: dict | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run([str(tools / "ps"), *words], capture_output=True, text=True, timeout=30, check=False,
+                          env={**os.environ, **(env or {})})
 
 
 @REAL
@@ -73,3 +74,14 @@ def test_a_folder_made_by_the_unwrapped_layout_is_rebuilt(tmp_path, monkeypatch)
         pytest.skip("no /bin/ps on this machine")
     assert macos_tools.refresh_tools(str(tmp_path)), "an old layout's folder is rebuilt"
     assert (folder / "ps").read_text(encoding="utf-8") == macos_tools.ps_wrapper()
+
+
+@REAL
+def test_the_legacy_command_mode_does_not_turn_dash_e_into_environments(tools, outside):
+    """Cycle 23 review: ``COMMAND_MODE=legacy ps -e`` is ``-E`` (``man ps``); the agent sets its own
+    environment, so the wrapper runs ps with COMMAND_MODE removed."""
+    legacy = {"COMMAND_MODE": "legacy"}
+    assert MARKER in subprocess.run([macos_tools.PS, "-e", "-p", str(outside)], capture_output=True, text=True, check=False,
+                                    env={**os.environ, **legacy}).stdout, "control: legacy -e shows it (LES-165)"
+    done = _ps(tools, "-e", "-p", str(outside), env=legacy)
+    assert done.returncode == 0 and MARKER not in done.stdout and str(outside) in done.stdout
