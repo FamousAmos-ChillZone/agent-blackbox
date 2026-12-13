@@ -25,7 +25,7 @@ _PF_TABLE_READS = frozenset({"show", "test", "zero"})
 _UNKNOWN = re.compile(r"[$`*?\[]")
 #: ``pfctl`` as the program a word runs: by name or path, or inside ``$(which pfctl)`` / backticks /
 #: quotes, as the nft twin matches ``nft`` anywhere in the command (review of f3671b43e2, F1).
-_PFCTL = re.compile(r"(?:^|[\s/(`'\"])pfctl(?=$|[\s)`'\"])")
+PFCTL = re.compile(r"(?:^|[\s/(`'\"])pfctl(?=$|[\s)`'\"])")
 
 
 def takes_pf_down(command: str) -> bool:
@@ -36,7 +36,7 @@ def takes_pf_down(command: str) -> bool:
     anchor (``pfctl -f /etc/pf.conf``). Another anchor's own rules stay the person's (LOOP-002/16)."""
     words = _words(command)
     for start, word in enumerate(words):
-        found = _PFCTL.search(word)
+        found = PFCTL.search(word)
         if not found:
             continue
         inside = word[found.end():].strip(")`'\" ").split()   # options inside the same word (``"pfctl -d"``)

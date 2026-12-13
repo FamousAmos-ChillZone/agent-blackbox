@@ -339,7 +339,7 @@ def _finding(tool: str, evidence: str, title: str = _TITLE, advice: str = "") ->
 
 #: What :func:`tampering` found, in the words of a self-protection finding.
 _EVIDENCE = {"write": "write to Blackbox's settings", "code": "code that changes Blackbox's settings", "long": "command too long to be read in full", "page": "request to Blackbox's own control page",
-             "command": "command that changes Blackbox's settings or switches it off", "firewall": "firewall command refused: it takes Network Shield's firewall down"}
+             "command": "command that changes Blackbox's settings or switches it off", "firewall": "firewall command refused: it takes Network Shield's firewall or DNS Shield down"}
 
 
 def tampering(tool_name: str, args: Any) -> tuple[str, str]:
