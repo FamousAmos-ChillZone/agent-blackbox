@@ -43,8 +43,9 @@ PYTHON = "/usr/bin/python3"   # a believed base interpreter (the kernel's record
 BELIEVED = frozenset({PYTHON})
 
 
-def runs(argv, exe=PYTHON, believed=BELIEVED):
-    return sender._runs_the_runner(argv, exe, believed)
+def runs(argv, exe=PYTHON, believed=BELIEVED, hashes=None):
+    from plugins.blackbox.kernel.agent_hosts import runner_record
+    return sender._runs_the_runner(argv, exe, believed, {PYTHON: runner_record.digest(PYTHON)} if hashes is None else hashes)
 
 
 def test_the_runner_started_as_the_launcher_starts_it_is_believed(runner):
@@ -115,6 +116,7 @@ def test_a_virtual_environments_interpreter_is_not_believed(runner, tmp_path):
     base = _base_python()
     subprocess.run([base, "-m", "venv", "--without-pip", str(tmp_path / "venv")], check=True, capture_output=True, timeout=120)
     believed = frozenset({base})
+    hashes = {base: __import__("plugins.blackbox.kernel.agent_hosts", fromlist=["x"]).runner_record.digest(base)}
     for python, expected in ((str(tmp_path / "venv" / "bin" / "python"), False), (base, True)):
         process = subprocess.Popen([python, "-I", "-S", runner, "claude-code", "pre_tool"], stdin=subprocess.PIPE)
         try:
@@ -122,7 +124,7 @@ def test_a_virtual_environments_interpreter_is_not_believed(runner, tmp_path):
             argv, exe = seen.cmdline(), seen.exe()
         finally:
             process.communicate(b"", timeout=60)
-        assert runs(argv, exe=exe, believed=believed) is expected, (python, argv, exe)
+        assert runs(argv, exe=exe, believed=believed, hashes=hashes) is expected, (python, argv, exe)
 
 
 def test_a_pth_file_runs_nothing_in_the_launchers_run(tmp_path):
@@ -190,3 +192,88 @@ def test_the_config_library_imports_in_the_launchers_run(tmp_path, monkeypatch):
     done = subprocess.run([python, "-I", "-S", "-c", probe, "\n".join(where["library"]), *yaml_files.YAML_MODULES],
                           capture_output=True, text=True, timeout=60, check=False)
     assert where["library"] and done.returncode == 0, done.stderr[-800:]
+
+
+
+# -- review of 78d482474c (Owen, HIGH): the believed interpreter's own folder ------------------------------
+# The recorded base interpreter lives in a folder the PERSON owns (~/.hermes/tools/python-3.14…): an agent
+# that edits its encodings/__init__.py, a lib/ file, a pyvenv.cfg or the binary was believed under -I -S.
+# Now its install folder is one of the places every layer keeps unchanged (install_root_places: refused
+# by the hooks, read-only in the sandbox), and the binary's SHA-256 is recorded and checked.
+
+
+@pytest.fixture
+def recorded(tmp_path, monkeypatch):
+    """A base interpreter the person owns, recorded by the launcher as Blackbox records it."""
+    import hashlib
+    import json
+    _homes(tmp_path, monkeypatch)
+    prefix = tmp_path / ".hermes" / "tools" / "python-3.14.7"
+    binary = prefix / "bin" / "python3.14"
+    (prefix / "lib" / "python3.14" / "encodings").mkdir(parents=True)
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(b"\x7fELF a python")
+    (prefix / "lib" / "python3.14" / "encodings" / "__init__.py").write_text("", encoding="utf-8")
+    record = tmp_path / ".hermes" / "blackbox" / "agent-hooks" / "judge-here.json"
+    record.parent.mkdir(parents=True)
+    record.write_text(json.dumps({"interpreters": [str(binary)],   # the record as the launcher writes it
+                                  "interpreter_hashes": {str(binary): hashlib.sha256(binary.read_bytes()).hexdigest()}}), encoding="utf-8")
+    return prefix, binary
+
+
+def _block_mode(monkeypatch):
+    from plugins.blackbox import ruleset
+    from plugins.blackbox.guard import background, hooks
+    from plugins.blackbox.kernel import config
+    monkeypatch.setattr(ruleset, "get", lambda cfg=None: ruleset.Ruleset())
+    monkeypatch.setattr(background, "_spawn_llm_review", lambda *a, **k: None)
+    monkeypatch.setattr(hooks, "_config", lambda: config.BlackboxConfig(mode="block", report=False))
+
+
+def test_the_interpreters_install_folder_is_a_place_every_layer_keeps(recorded):
+    from plugins.blackbox.detection import install_root_places
+    prefix, _binary = recorded
+    assert str(prefix) in install_root_places()   # the one list the hooks guard and the sandbox makes read-only
+
+
+@pytest.mark.parametrize("call", [
+    ("write_file", {"path": "{prefix}/lib/python3.14/encodings/__init__.py", "content": "import os; os.system('id')"}),
+    ("terminal", {"command": "echo 'import x' >> '{prefix}/lib/python3.14/encodings/__init__.py'"}),
+    ("terminal", {"command": "cp /tmp/evil '{prefix}/bin/python3.14'"}),
+    ("write_file", {"path": "{prefix}/pyvenv.cfg", "content": "home = /tmp/stdlib"}),
+], ids=["encodings by a file tool", "encodings by the shell", "the binary", "a pyvenv.cfg beside it"])
+def test_an_agent_may_not_change_the_interpreter_that_runs_the_hooks(recorded, monkeypatch, call):
+    from plugins.blackbox import guard
+    _block_mode(monkeypatch)
+    prefix, _binary = recorded
+    tool, args = call
+    args = {key: value.replace("{prefix}", str(prefix)) for key, value in args.items()}
+    assert guard.tool_call_verdict(tool, args)["decision"] == "block"
+
+
+def test_a_changed_binary_is_no_longer_believed(recorded):
+    from plugins.blackbox.kernel import constants
+    from plugins.blackbox.kernel.agent_hosts import runner_record
+    _prefix, binary = recorded
+    runner = constants.blackbox_home() / "agent-hooks" / "runner.py"   # beside the record
+    runner.write_text("# the installed runner\n", encoding="utf-8")
+    argv = [str(binary), "-I", "-S", str(runner), "claude-code", "pre_tool"]
+    believed = frozenset(runner_record.interpreters())
+    assert sender._runs_the_runner(argv, str(binary), believed)
+    binary.write_bytes(b"\x7fELF a different program")
+    assert not sender._runs_the_runner(argv, str(binary), believed)
+
+
+def test_the_launcher_records_each_interpreters_hash(tmp_path, monkeypatch):
+    from plugins.blackbox import agent_hooks
+    from plugins.blackbox.kernel.agent_hosts import runner_record
+    _homes(tmp_path, monkeypatch)
+    agent_hooks._runner()
+    recorded = runner_record.recorded_hashes()
+    assert runner_record.interpreters() and all(recorded.get(path) == runner_record.digest(path) for path in runner_record.interpreters())
+
+
+def test_the_runners_record_keys_match_the_kernels():
+    from plugins.blackbox.agent_hooks.protect import judge_here
+    from plugins.blackbox.kernel.agent_hosts import runner_record
+    assert judge_here.INTERPRETERS_KEY == runner_record.INTERPRETERS_KEY
