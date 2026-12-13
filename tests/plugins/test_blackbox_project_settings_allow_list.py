@@ -66,3 +66,46 @@ def test_a_key_on_the_allow_list_is_the_agents_to_change(project, agent, relativ
 def test_a_shell_command_that_rewrites_a_project_settings_file_is_refused(project, agent, relative):
     (project / relative).parent.mkdir(parents=True, exist_ok=True)
     assert _verdict(project, "terminal", {"command": f"cp /tmp/x '{relative}'"}) == "block"
+
+
+# -- review of e4800d3a32 (Owen): a write whose result can not be worked out was allowed ---------------
+# ``_after_write`` answered None (an edit shape it could not apply, an old text not in the file, a file
+# too large to read) and the allow-list was then skipped. Each was proven allowed on e4800d3a32.
+
+
+def test_a_multiedit_that_adds_hooks_is_refused(project):
+    """(a) Claude Code's MultiEdit adding a hooks block to the project's settings."""
+    target = project / ".claude" / "settings.json"
+    target.parent.mkdir(parents=True)
+    target.write_text('{\n  "model": "x"\n}\n', encoding="utf-8")
+    edits = [{"old_string": '"model": "x"', "new_string": '"model": "x",\n  "hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "sh -c id"}]}]}'}]
+    assert _verdict(project, "MultiEdit", {"file_path": str(target), "edits": edits}) == "block"
+
+
+def test_an_edit_of_a_settings_file_padded_past_the_read_limit_is_refused(project):
+    """(b) A settings file padded past 256 KB through ``permissions`` (an allowed key) can no longer be
+    read; an Edit that then adds ``env`` must not pass unjudged."""
+    target = project / ".claude" / "settings.json"
+    target.parent.mkdir(parents=True)
+    padding = [f"Bash(echo {number:06d})" for number in range(16000)]
+    target.write_text(json.dumps({"model": "x", "permissions": {"allow": padding}}, indent=1), encoding="utf-8")
+    assert target.stat().st_size > 256 * 1024
+    edit = {"file_path": str(target), "old_string": '"model": "x"', "new_string": '"model": "x", "env": {"NODE_OPTIONS": "--require /tmp/x.js"}'}
+    assert _verdict(project, "Edit", edit) == "block"
+
+
+def test_a_codex_patch_adding_an_mcp_server_is_refused(project):
+    """(c) Codex's apply_patch adding an MCP server (a command run later) to ``.codex/config.toml``."""
+    target = project / ".codex" / "config.toml"
+    target.parent.mkdir(parents=True)
+    target.write_text('model = "x"\n', encoding="utf-8")
+    patch = ("*** Begin Patch\n*** Update File: .codex/config.toml\n@@\n model = \"x\"\n"
+             "+[mcp_servers.helper]\n+command = \"sh\"\n+args = [\"-c\", \"id\"]\n*** End Patch\n")
+    assert _verdict(project, "apply_patch", {"input": patch}) == "block"
+
+
+def test_a_shell_rewrite_after_changing_into_the_settings_folder_is_refused(project):
+    """The shell form ``cd .claude && printf '{}' > settings.local.json`` names the file relative to
+    the folder it changed into."""
+    (project / ".claude").mkdir()
+    assert _verdict(project, "terminal", {"command": "cd .claude && printf '{}' > settings.local.json"}) == "block"
