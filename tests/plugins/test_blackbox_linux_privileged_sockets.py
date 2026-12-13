@@ -39,13 +39,16 @@ def test_the_keyrings_own_sockets_are_hidden_and_its_ssh_agent_is_kept_on_purpos
 
 
 def test_systemds_varlink_services_and_cups_are_hidden_and_user_lookups_kept(tmp_path):
-    """Review (N14): systemd's varlink services (/run/systemd/io.systemd.*: Resolve, Machine,
-    Credentials, Hostname, sysext…) answer without the bus, some checking polkit themselves for an
+    """Review (N14): systemd's varlink services (/run/systemd/io.systemd.*: Credentials, Hostname,
+    sysext…; machined's and homed's in their own folders) answer without the bus, some checking polkit themselves for an
     active session's no-password actions; none is something an agent needs. CUPS takes print jobs and
     queue changes. The user database (/run/systemd/userdb) and the journal stay: user lookups and
     logging need them."""
     places = build([], [], [], str(tmp_path / "canary"), is_folder=lambda _path: True)
     lines = profile.render(places, home=str(tmp_path / "home"), runtime=RUNTIME).splitlines()
     assert "hide-socket-glob /run/systemd/io.systemd.*" in lines
+    for folder in ("machine", "home"):   # a glob matches one path part: each folder is named
+        assert f"hide-socket-glob /run/systemd/{folder}/io.systemd.*" in lines, folder
+    assert not any("/run/systemd/resolve" in line for line in lines), "name lookups keep Resolve"
     assert "hide-socket /run/cups/cups.sock" in lines
     assert not any("/run/systemd/userdb" in line or "/run/systemd/journal" in line for line in lines)

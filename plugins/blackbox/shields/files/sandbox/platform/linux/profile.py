@@ -84,10 +84,12 @@ PRIVILEGED_SERVICE_SOCKETS = ("/run/pcscd/pcscd.comm", "/var/run/pcscd/pcscd.com
                               "{runtime}/keyring/control", "{runtime}/keyring/pkcs11",
                               # CUPS: print jobs and queue changes to the LAN's printers.
                               "/run/cups/cups.sock",
-                              # systemd's varlink services (Resolve, Machine, Credentials, Hostname, sysext…):
-                              # some check polkit themselves for an active session, no bus needed. The user
-                              # database (/run/systemd/userdb) and the journal live in their own folders and stay.
-                              "/run/systemd/io.systemd.*")
+                              # systemd's varlink services: some check polkit themselves for an active session,
+                              # no bus needed. A glob matches ONE path part, so each folder is named: the ones
+                              # directly in /run/systemd (Credentials, Hostname, sysext…), machined's and homed's.
+                              # Resolve (/run/systemd/resolve) stays: name lookups use it; the user database
+                              # (/run/systemd/userdb) and the journal stay too.
+                              "/run/systemd/io.systemd.*", "/run/systemd/machine/io.systemd.*", "/run/systemd/home/io.systemd.*")
 #: The person's snap store login, which snapd honours for installs (N14, verifier).
 SNAP_LOGIN_FILES = ("{home}/.snap/auth.json",)
 #: The servers that run what they are sent IN THE PERSON'S SESSION, outside the sandbox: terminal
