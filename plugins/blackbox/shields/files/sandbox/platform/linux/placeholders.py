@@ -9,8 +9,14 @@ Blackbox therefore creates, in the person's home only:
   authorized-keys files), and the run-later settings files DEC-080 refuses
   (``persistence_places.RUN_LATER_SETTINGS``: git's ``~/.gitconfig`` and ``~/.config/git/config`` —
   an empty one sets nothing; round 6, BB-LINUX-PENDING-d27ea0: a missing ``~/.gitconfig`` was
-  CREATED inside with ``core.pager = sh -c id``). Never ``.bash_profile`` / ``.bash_login``: one of them existing stops
-  bash from reading ``.profile``. Those (and the rest) stay hooks + the real-time watch only.
+  CREATED inside with ``core.pager = sh -c id``);
+* the missing startup files whose mere EXISTENCE changes what runs, each with a fixed content that
+  does exactly what its absence does (:data:`EQUIVALENT_FILES`): ``.bash_profile`` reads
+  ``.bash_login`` else ``.profile`` (bash stops at the first of the three that exists),
+  ``.bash_login`` reads ``.profile``, ``.ssh/rc`` runs ``/etc/ssh/sshrc`` else sshd's own xauth step
+  (sshd runs ``~/.ssh/rc`` INSTEAD of them). WHY (security finding, HIGH): an agent could create a
+  missing ``~/.profile``, ``~/.bash_profile``, ``~/.ssh/rc`` or ``config.fish`` inside the sandbox,
+  and it ran outside at the person's next login.
 
 Each placeholder made is recorded (:data:`MANIFEST`) — and every folder above it this created —
 so an uninstall (:func:`remove`) takes back the ones still empty and nothing else: a file the
@@ -38,7 +44,23 @@ MANIFEST = "placeholders.json"
 #: ``.config/mimeapps.list`` too (KI-672): an empty one names no default application, and a missing
 #: one could be CREATED inside to make the desktop open a file type or a link with an agent's program.
 NOOP_FILES = (".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".bashrc", ".bash_logout", ".xprofile",
-              ".xsessionrc", ".pam_environment", ".ssh/authorized_keys", ".ssh/authorized_keys2", ".config/mimeapps.list")
+              ".xsessionrc", ".pam_environment", ".ssh/authorized_keys", ".ssh/authorized_keys2", ".config/mimeapps.list",
+              ".profile", ".ssh/environment", ".ssh/config", ".config/fish/config.fish")
+#: Startup files, relative to home, whose EXISTENCE changes what runs, with the content that does what
+#: their absence does (bash(1) INVOCATION; sshd(8) SSHRC). An uninstall removes one only while it still
+#: holds exactly this.
+EQUIVALENT_FILES = {
+    ".bash_profile": "# Blackbox placeholder: does what bash does when there is no ~/.bash_profile.\n"
+                     "if [ -f ~/.bash_login ]; then . ~/.bash_login; elif [ -f ~/.profile ]; then . ~/.profile; fi\n",
+    ".bash_login": "# Blackbox placeholder: does what bash does when there is no ~/.bash_login.\n"
+                   "if [ -f ~/.profile ]; then . ~/.profile; fi\n",
+    ".ssh/rc": "# Blackbox placeholder: does what sshd does when there is no ~/.ssh/rc.\n"
+               "if [ -r /etc/ssh/sshrc ]; then exec /bin/sh /etc/ssh/sshrc; fi\n"
+               "if read proto cookie && [ -n \"$DISPLAY\" ]; then\n"
+               "  case $DISPLAY in localhost:*) echo add \"unix:${DISPLAY#localhost:}\" \"$proto\" \"$cookie\";;\n"
+               "  *) echo add \"$DISPLAY\" \"$proto\" \"$cookie\";; esac | xauth -q -\n"
+               "fi\n",
+}
 MAX_MANIFEST_BYTES = 256 * 1024
 
 
@@ -49,7 +71,7 @@ def _inside(path: str, home: str) -> bool:
 def wanted(places: Places, home: str) -> tuple[list[str], list[str]]:
     """``(folders, files)`` placeholders *places* needs in *home* (missing ones only)."""
     folders = [path for path in places.startup_folders if _inside(path, home) and not os.path.lexists(path)]
-    noop = {os.path.join(home.rstrip("/"), name) for name in NOOP_FILES} | _refused_settings_files(home)
+    noop = {os.path.join(home.rstrip("/"), name) for name in (*NOOP_FILES, *EQUIVALENT_FILES)} | _refused_settings_files(home)
     files = [path for path in (*places.startup_files, *places.no_write_files) if path in noop and not os.path.lexists(path)]
     return list(dict.fromkeys(folders)), list(dict.fromkeys(files))
 
@@ -85,14 +107,29 @@ def ensure(places: Places, home: str, manifest: Path) -> list[str]:
         try:
             parents = _make_folder(os.path.dirname(path), home)
             made += parents
-            with open(path, "x", encoding="utf-8"):
-                pass
+            with open(path, "x", encoding="utf-8") as placeholder:
+                placeholder.write(_content(path, home))
             made.append(path)
         except OSError:
             continue
     if made:
         atomic_write(manifest, json.dumps(list(dict.fromkeys(recorded(manifest) + made))), mode=0o644)
     return made
+
+
+def _content(path: str, home: str) -> str:
+    """What the placeholder at *path* holds: "" for a no-op one, else its :data:`EQUIVALENT_FILES` text."""
+    return next((text for name, text in EQUIVALENT_FILES.items() if path == os.path.join(home.rstrip("/"), name)), "")
+
+
+def _still_ours(path: str, size: int) -> bool:
+    """*path* (a regular file of *size* bytes) still holds exactly what Blackbox wrote."""
+    if size == 0:
+        return True
+    texts = [text for name, text in EQUIVALENT_FILES.items() if path.endswith("/" + name)]
+    if not texts or size > max(len(text.encode()) for text in texts):
+        return False
+    return read_small_text(path, size, nofollow=True) in texts
 
 
 def _make_folder(folder: str, home: str) -> list[str]:
@@ -110,14 +147,14 @@ def _make_folder(folder: str, home: str) -> list[str]:
 
 def remove(manifest: Path) -> list[str]:
     """Takes back every placeholder *manifest* recorded that is still what Blackbox made — an empty
-    regular file, an empty folder (deepest first, so a folder emptied by the step before goes too) —
+    regular file or one holding exactly its :data:`EQUIVALENT_FILES` text, an empty folder (deepest first, so a folder emptied by the step before goes too) —
     then the manifest; answers what went. Never follows a link, never removes anything with
     content. Fail-open: one that can not be removed is left."""
     gone = []
     for path in sorted(recorded(manifest), key=lambda each: each.count("/"), reverse=True):
         try:
             facts = os.lstat(path)
-            if stat.S_ISREG(facts.st_mode) and facts.st_size == 0:
+            if stat.S_ISREG(facts.st_mode) and _still_ours(path, facts.st_size):
                 os.unlink(path)
             elif stat.S_ISDIR(facts.st_mode) and not os.listdir(path):
                 os.rmdir(path)
@@ -130,4 +167,4 @@ def remove(manifest: Path) -> list[str]:
     return gone
 
 
-__all__ = ["MANIFEST", "NOOP_FILES", "ensure", "recorded", "remove", "wanted"]
+__all__ = ["EQUIVALENT_FILES", "MANIFEST", "NOOP_FILES", "ensure", "recorded", "remove", "wanted"]
