@@ -248,7 +248,10 @@ closed whatever you set.
 **Never unlocked**, whatever you set: Blackbox's own files, Hermes' `config.yaml` and `.env`, every
 agent's hook settings, your shell startup files and the places something starts from by itself
 from inside the sandbox, your protected items, ssh into this Mac (Seatbelt's `localhost` covers every address of this Mac),
-signals to programs outside the sandbox, sudo / setuid programs, and blocking Blackbox's dashboard.
+signals to programs outside the sandbox, sudo / setuid programs, blocking Blackbox's dashboard, and
+writing a repository's git hooks (`.git/hooks`, a submodule's `.git/modules/…/hooks`) on macOS: a hook
+runs at your next `git`, outside the sandbox. The cost: tools that install hooks — `pre-commit
+install`, `git lfs install`, husky v4 — fail inside the sandbox; run them in your own terminal.
 Not controllable at all: setuid tools. Screen capture is partly closed on macOS: the sandbox refuses
 ScreenCaptureKit and the `screencapture` tool, while the older CoreGraphics capture calls stay open;
 both need the Screen Recording permission macOS gives the terminal app itself.
