@@ -12,6 +12,7 @@ nothing without root — such an agent's config home is learned from its first h
 from __future__ import annotations
 
 import ctypes
+import errno
 import ctypes.util
 import os
 import struct
@@ -219,16 +220,20 @@ def _port(raw: bytes, at: int) -> int:
 
 
 class _Truncated(Exception):
-    """A process holds more descriptors than one read can list: its sockets can not all be told."""
+    """A process's sockets can not all be told: more descriptors than one read lists, or the listing
+    failed for a reason other than the process having gone (ESRCH)."""
 
 
 def _tcp_sockets(libc: ctypes.CDLL, pid: int):
     """(state, local port, foreign port) of each TCP socket *pid* holds; nothing when it can not be read;
     raises :class:`_Truncated` when the list filled the whole buffer (a socket past it would be missed)."""
     fds = ctypes.create_string_buffer(_PROC_FDINFO_SIZE * MAX_FDS)
+    ctypes.set_errno(0)
     size = libc.proc_pidinfo(ctypes.c_int(int(pid)), ctypes.c_int(_PROC_PIDLISTFDS), ctypes.c_uint64(0), fds, ctypes.c_int(len(fds)))
     if size >= len(fds):
         raise _Truncated(pid)
+    if size <= 0 and ctypes.get_errno() not in (0, errno.ESRCH):
+        raise _Truncated(pid)   # its sockets could not be read (not "it holds none"); a process gone since is fine
     for at in range(0, max(0, size) - _PROC_FDINFO_SIZE + 1, _PROC_FDINFO_SIZE):
         fd, kind = struct.unpack_from("<iI", fds.raw, at)
         if kind != _PROX_FDTYPE_SOCKET:
@@ -251,6 +256,8 @@ def _socket_owner(wanted) -> int | None:
     count = libc.proc_listpids(_PROC_UID_ONLY, os.getuid(), pids, ctypes.sizeof(pids)) // ctypes.sizeof(ctypes.c_int)   # windows-footgun: ok (macOS module)
     if count <= 0:
         raise OSError("proc_listpids answered nothing")
+    if count >= MAX_PIDS:
+        return None   # the list may be cut: the owner could be past it (could not tell, never a silent cut)
     owners = set()
     for pid in pids[:count]:
         try:

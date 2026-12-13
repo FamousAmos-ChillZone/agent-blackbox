@@ -108,3 +108,62 @@ def test_two_listeners_on_the_same_port_name_no_one(listener):
     finally:
         other.kill()
         other.wait()
+
+
+class _FakeLibc:
+    """libproc as a fake: *pids* this user's processes; *listing(pid)* that pid's PIDLISTFDS answer as
+    (listed bytes, errno); a pid in *holders* holds one listening TCP socket on port 8080 (fd 3)."""
+
+    def __init__(self, pids, listing, holders=()):
+        self.pids, self.listing, self.holders = pids, listing, set(holders)
+
+    def proc_listpids(self, _kind, _uid, buffer, _size):
+        for index, pid in enumerate(self.pids[:len(buffer)]):
+            buffer[index] = pid
+        return len(self.pids[:len(buffer)]) * 4
+
+    def proc_pidinfo(self, pid, _flavor, _arg, buffer, _size):
+        import ctypes
+        import struct
+        number = int(pid.value)
+        if number in self.holders:
+            ctypes.memmove(buffer, struct.pack("<iI", 3, observe_macos._PROX_FDTYPE_SOCKET), observe_macos._PROC_FDINFO_SIZE)
+            return observe_macos._PROC_FDINFO_SIZE
+        size, error = self.listing(number)
+        ctypes.set_errno(error)
+        return size
+
+    def proc_pidfdinfo(self, _pid, _fd, _flavor, buffer, size):
+        import ctypes
+        import struct
+        raw = bytearray(size)
+        struct.pack_into("<i", raw, observe_macos._SOI_KIND_AT, observe_macos._SOCKINFO_TCP)
+        raw[observe_macos._LPORT_AT:observe_macos._LPORT_AT + 2] = (8080).to_bytes(2, "big")
+        struct.pack_into("<i", raw, observe_macos._TCP_STATE_AT, observe_macos._TSI_S_LISTEN)
+        ctypes.memmove(buffer, bytes(raw), size)
+        return size
+
+
+LISTENING_8080 = staticmethod(lambda state, local, _foreign: state == observe_macos._TSI_S_LISTEN and local == 8080)
+
+
+def test_the_fake_holder_is_named_when_everything_reads(monkeypatch):
+    monkeypatch.setattr(observe_macos, "_libc", lambda: _FakeLibc([10, 11], lambda _pid: (0, 0), holders=[10]))
+    assert observe_macos._socket_owner(LISTENING_8080) == 10
+
+
+def test_a_process_list_that_fills_every_slot_is_could_not_tell(monkeypatch):
+    """Owen's follow-up (Linux's rule): the real owner could be past a full list, so a holder found in
+    it is not proof."""
+    full = list(range(1, observe_macos.MAX_PIDS + 1))
+    monkeypatch.setattr(observe_macos, "_libc", lambda: _FakeLibc(full, lambda _pid: (0, 0), holders=[5]))
+    assert observe_macos._socket_owner(LISTENING_8080) is None
+
+
+def test_a_process_whose_sockets_can_not_be_listed_is_could_not_tell_but_a_gone_one_is_not(monkeypatch):
+    """Owen's follow-up: another process failing PIDLISTFDS (not ESRCH) might hold a second listener."""
+    import errno
+    monkeypatch.setattr(observe_macos, "_libc", lambda: _FakeLibc([10, 11], lambda pid: (0, errno.EPERM), holders=[10]))
+    assert observe_macos._socket_owner(LISTENING_8080) is None, "an unreadable process: could not tell"
+    monkeypatch.setattr(observe_macos, "_libc", lambda: _FakeLibc([10, 11], lambda pid: (0, errno.ESRCH), holders=[10]))
+    assert observe_macos._socket_owner(LISTENING_8080) == 10, "a process gone since holds nothing"
