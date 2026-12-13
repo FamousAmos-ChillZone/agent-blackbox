@@ -321,6 +321,9 @@ fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
             unsafe { libc::_exit(126) };
         }
     }
+    if let Err(why) = system::mount_fresh_devpts() {
+        eprintln!("blackbox: a fresh /dev/pts could not be mounted ({why}): the person's other terminals stay reachable to the agent");
+    }
     if let Err(why) = lock_and_restrict(ids, abi) {
         eprintln!("blackbox: the sandbox could not be locked ({why})");
         unsafe { libc::_exit(126) };

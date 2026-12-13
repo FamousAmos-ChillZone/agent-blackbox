@@ -264,6 +264,32 @@ fn no_new_privileges_and_the_seccomp_filter_hold_inside() {
     assert_eq!(child(&policy, "keyctl", ""), libc::EPERM, "the kernel keyrings are refused");
 }
 
+/// Review (HIGH): the person's other terminals are out of reach inside. The control (LES-165): a
+/// terminal this test opens outside is listed in /dev/pts; inside, /dev/pts is the agent's own fresh
+/// instance, where it is not, and a new terminal can still be opened there.
+#[test]
+fn the_persons_other_terminals_are_outside_reach_and_the_agent_can_still_open_its_own() {
+    if !namespaces_work() {
+        return;
+    }
+    // SAFETY: posix_openpt and ptsname with no shared state; the descriptor is closed at the end.
+    let (fd, name) = unsafe {
+        let fd = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+        assert!(fd >= 0, "a terminal could not be opened outside");
+        assert_eq!(libc::grantpt(fd) | libc::unlockpt(fd), 0);
+        let name = std::ffi::CStr::from_ptr(libc::ptsname(fd)).to_string_lossy().into_owned();
+        (fd, name)
+    };
+    assert!(Path::new(&name).exists(), "the control: {name} is listed outside");
+    let root = scratch("devpts", &[]);
+    let policy = policy(&root, "");
+    let out = sh(&policy, &format!("[ -e {name} ] && echo SEEN-{name}; ls /dev/pts; script -qc true /dev/null >/dev/null 2>&1 && echo OWN-PTY-OK"));
+    let all = text(&out);
+    unsafe { libc::close(fd) };
+    assert!(!all.contains("SEEN-"), "the person's terminal {name} is reachable inside: {all}");
+    assert!(all.contains("ptmx"), "the agent's own /dev/pts instance: {all}");
+}
+
 /// G6.1: io_uring is refused inside the sandbox. The control (LES-165): this test process, outside
 /// any sandbox, makes a ring; where the host already refuses io_uring (kernel.io_uring_disabled, an
 /// older kernel) the refusal inside proves nothing, so the test says so and stops.

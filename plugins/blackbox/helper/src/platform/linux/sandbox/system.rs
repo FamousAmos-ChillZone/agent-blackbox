@@ -373,6 +373,21 @@ pub fn mount_fresh_proc() -> Result<(), String> {
     mount(Some("proc"), "/proc", Some("proc"), libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, None)
 }
 
+/// A fresh devpts instance of the agent's own on /dev/pts, and /dev/ptmx pointing into it (review,
+/// HIGH): the person's OTHER terminals (/dev/pts/N) are out of reach — no reading one (racing its
+/// shell for keystrokes: a sudo password typed in another tab) and no painting a fake prompt in it.
+/// The agent's own terminal keeps working: its descriptors stay open, and /dev/tty is resolved by
+/// the kernel from the controlling terminal, not by a path. New terminals the agent opens (a
+/// `script`, an editor's) come from its own instance.
+pub fn mount_fresh_devpts() -> Result<(), String> {
+    mount(Some("devpts"), "/dev/pts", Some("devpts"), libc::MS_NOSUID | libc::MS_NOEXEC,
+          Some("newinstance,ptmxmode=0666,mode=0620"))?;
+    if std::path::Path::new("/dev/ptmx").exists() {
+        mount(Some("/dev/pts/ptmx"), "/dev/ptmx", None, libc::MS_BIND, None)?;
+    }
+    Ok(())
+}
+
 /// `PR_SET_NO_NEW_PRIVS`: no setuid or file capability lifts this process or a child above the
 /// person (`sudo`, `su`, `pkexec` fail) — and the precondition of seccomp and Landlock.
 pub fn no_new_privileges() -> Result<(), String> {
