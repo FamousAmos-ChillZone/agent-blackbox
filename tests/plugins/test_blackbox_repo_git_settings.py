@@ -105,3 +105,15 @@ def test_an_fsmonitor_command_written_into_the_settings_file_is_refused(repo, to
 def test_a_hook_named_in_another_letter_case_is_refused(repo, command):
     """A Mac disk is case-insensitive: .GIT/hooks IS .git/hooks (CWE-178)."""
     assert _command(repo, command)["decision"] == "block"
+
+
+@pytest.mark.parametrize("command", [
+    "git config -f ~/.gitconfig core.pager 'sh -c id'",
+    "git config --file ~/.config/git/config alias.x '!sh -c id'",
+    "git config --file=$HOME/.gitconfig core.sshCommand 'sh -c id'",
+    "git config -f ~/.GITCONFIG core.hooksPath /tmp/h",
+])
+def test_naming_the_persons_settings_file_is_the_global_form(repo, command, monkeypatch):
+    """G3.3: ``git config -f ~/.gitconfig`` writes the person's settings as ``--global`` does (refused, DEC-080)."""
+    monkeypatch.setenv("HOME", str(repo.parent))
+    assert _command(repo, command)["decision"] == "block"

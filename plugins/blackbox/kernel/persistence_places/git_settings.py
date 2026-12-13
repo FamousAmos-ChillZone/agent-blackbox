@@ -37,6 +37,7 @@ Usage::
 
 from __future__ import annotations
 
+import os
 import re
 
 #: Keys whose value git runs as a command (section.name, any case).
@@ -107,23 +108,40 @@ def key_runs_later(key: str, value: str) -> bool:
     return loads or bool(command_in(key, value))
 
 
+#: The person's and the machine's settings files: ``git config -f <one of these>`` writes them as
+#: ``--global`` / ``--system`` does (review of 7dd09e4d4d, G3.3).
+_WIDE_FILES = ("~/.gitconfig", "~/.config/git/config", "/etc/gitconfig", "/private/etc/gitconfig")
+
+
 def _written(rest: list[str]) -> tuple[list[str], list[str]] | None:
     """``(option words, positional words)`` of a ``git [-C dir] config`` that writes (words *rest*,
-    after ``git``); None for any other git command or a read."""
+    after ``git``); None for any other git command or a read. A ``-f`` / ``--file`` naming the
+    person's or the machine's settings file is returned as ``--global``."""
     if "config" not in rest:
         return None
     words = rest[rest.index("config") + 1:]
     if _LOOKS.intersection(words):
         return None
-    positional, skip = [], False
+    positional, options, valued = [], [], ""
     for word in words:
-        if skip:
-            skip = False
+        if valued:
+            options += ["--global"] if valued in ("-f", "--file") and _is_wide_file(word) else []
+            valued = ""
         elif word in _VALUED:
-            skip = True
-        elif not word.startswith("-") and not (not positional and word in _SUBCOMMANDS):
+            valued = word
+        elif word.startswith("--file="):
+            options += ["--global"] if _is_wide_file(word.split("=", 1)[1]) else []
+        elif word.startswith("-"):
+            options.append(word)
+        elif not (not positional and word in _SUBCOMMANDS):
             positional.append(word)
-    return [word for word in words if word.startswith("-")], positional
+    return options, positional
+
+
+def _is_wide_file(path: str) -> bool:
+    """*path* (as written) is the person's or the machine's git settings file, in any letter case."""
+    written = os.path.normpath(os.path.expanduser(os.path.expandvars(path))).lower()
+    return any(written == os.path.normpath(os.path.expanduser(place)).lower() for place in _WIDE_FILES)
 
 
 def repository_setting(rest: list[str]) -> str:
@@ -162,19 +180,10 @@ def runs_later(rest: list[str]) -> bool:
     the machine's settings (``--global`` / ``--system``) with a key from this list, or hands that
     file to an editor or renames a section in it. A repository's own settings (husky's
     ``core.hooksPath .husky``) are that project's and stay allowed; reads stay allowed."""
-    if "config" not in rest:
+    written = _written(rest)
+    if written is None or not _WIDE.intersection(written[0]):
         return False
-    words = rest[rest.index("config") + 1:]
-    if not _WIDE.intersection(words) or _LOOKS.intersection(words):
-        return False
-    if _REWRITES.intersection(words):
+    if _REWRITES.intersection(written[0]):
         return True
-    positional, skip = [], False
-    for word in words:
-        if skip:
-            skip = False
-        elif word in _VALUED:
-            skip = True
-        elif not word.startswith("-") and not (not positional and word in _SUBCOMMANDS):
-            positional.append(word)
+    positional = written[1]
     return len(positional) >= 2 and key_runs_later(positional[0], positional[1])
