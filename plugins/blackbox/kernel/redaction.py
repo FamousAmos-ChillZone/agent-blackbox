@@ -190,6 +190,10 @@ _PROGRAM_SECRET_RES = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
     r"(?P<pre>\b(?:echo|printf)(?:[ \t]+-[neE]+)*(?:[ \t]+'%s(?:\\n)?')?[ \t]+[\"']?)(?!\[REDACTED)(?P<pw>[^\s\"'|;&]{1,256})"
     r"(?=[\"']?[ \t]*\|[^\r\n;&]{0,200}?--(?:with-token|password-stdin|token-stdin)\b)",
     r"(?P<pre>--(?:with-token|password-stdin|token-stdin)\b[^\r\n|;&]{0,100}?<<<[ \t]*[\"']?)(?!\[REDACTED)(?P<pw>[^\s\"'|;&]{1,256})",
+    # a heredoc on the line of such a program (`cat <<EOF | docker login --password-stdin`): its body
+    # (only from a line's start: a lookahead tried at every position of a long line is quadratic)
+    r"(?P<pre>(?<![^\r\n])(?=[^\r\n]*--(?:with-token|password-stdin|token-stdin)\b)[^\r\n]*?<<-?[ \t]*[\"']?(?P<tag>[A-Za-z_]\w{0,31})[\"']?"
+    r"[^\r\n]*\r?\n)(?!\[REDACTED)(?P<pw>[^\r\n]{1,256}(?:\r?\n(?!(?P=tag)\b)[^\r\n]{0,256}){0,8})",
 ))
 _REDACTED = "[REDACTED]"
 _DIGITS = re.compile(r"[0-9]+")

@@ -69,6 +69,8 @@ def test_the_same_flags_and_words_elsewhere_are_kept(command):
 @pytest.mark.parametrize("command, secret", [
     ("printf '%s' FakeStdinPw11 | docker login -u me --password-stdin r.example", "FakeStdinPw11"),
     ("gh auth login --with-token <<< FAKEghHereString22", "FAKEghHereString22"),
+    ("cat <<EOF | docker login -u me --password-stdin r.example\nFakeHeredocPw77\nEOF", "FakeHeredocPw77"),
+    ("docker login --password-stdin <<'END'\nFakeHeredocPw88\nEND\necho done", "FakeHeredocPw88"),
     ("podman login -u me -pFakeGluedPw33 r.example", "FakeGluedPw33"),
     ("security add-internet-password -a me -s h -w 'FakeQuotedPw44'", "FakeQuotedPw44"),
     ("npm config set //registry.example/:_authToken FakeNpmTok55", "FakeNpmTok55"),
@@ -76,3 +78,8 @@ def test_the_same_flags_and_words_elsewhere_are_kept(command):
 ])
 def test_the_other_spellings_of_these_forms_are_redacted(command, secret):
     assert secret not in audit.sanitize_text(command)
+
+
+
+def test_a_heredoc_into_any_other_program_is_kept():
+    assert "nothing secret here" in audit.sanitize_text("cat <<EOF > notes.txt\nnothing secret here\nEOF")
