@@ -187,8 +187,8 @@ def _read_places(places: tuple[str, ...]) -> tuple[tuple[str, ...], tuple[str, .
     """The guarded patterns, the real files they stand for on this machine, and ONE expression
     that matches a path which is a guarded place or lies inside one."""
     within = "|".join(fnmatch.translate(pattern) for place in places for pattern in (place, place.rstrip(os.sep) + os.sep + "*"))
-    # An empty set (no Homebrew on this machine) matches nothing: "" would match every path.
-    return places, tuple(dict.fromkeys(real for place in places for real in _real(place))), re.compile(within or "(?!)")
+    # An empty set matches nothing ("" would match every path). Any case: a Mac disk's ~/.Hermes IS ~/.hermes (CWE-178).
+    return places, tuple(dict.fromkeys(real for place in places for real in _real(place))), re.compile(within or "(?!)", re.IGNORECASE)
 
 
 def _all_places() -> tuple[str, ...]:
@@ -280,7 +280,7 @@ def _parts_overlap(words: tuple[str, ...], parts: tuple[str, ...]) -> bool:
         return _parts_overlap(words[1:], parts) or _parts_overlap(words, parts[1:])
     if parts[0] == _ANY_DEPTH_PLACE:   # it never takes the word's last part: the rest must still match
         return _parts_overlap(words, parts[1:]) or (len(words) > 1 and _parts_overlap(words[1:], parts))
-    word, part = words[0], parts[0]
+    word, part = words[0].lower(), parts[0].lower()   # in any letter case (a Mac disk's)
     same = word == part or fnmatch.fnmatchcase(part, word) or fnmatch.fnmatchcase(word, part)
     return same and _parts_overlap(words[1:], parts[1:])
 
@@ -297,7 +297,7 @@ def reaches(word: str) -> bool:
     parent, wildcard = path.rstrip(os.sep) + os.sep, any(char in path for char in _GLOB_CHARS)
     if wildcard:
         return any(overlaps(path, place) for place in (*places, *real_files))
-    return any(real.startswith(parent) for real in real_files)   # a parent folder of one
+    return any(real.lower().startswith(parent.lower()) for real in real_files)   # a parent folder of one, in any case
 
 
 _PLACES = {OWN: Kept(lambda: _read_places(_all_places())), STARTS: Kept(lambda: _read_places(_starts_places())),
