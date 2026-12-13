@@ -141,6 +141,11 @@ def _wild(path: str) -> bool:
     return "*" in path or "?" in path
 
 
+#: The local name-lookup services' sockets (systemd-resolved's varlink, nscd): hidden from an agent
+#: whose internet is confined, beside the helper's refusal of port 53 (N3, verifier review).
+RESOLVER_SOCKETS = ("/run/systemd/resolve/io.systemd.Resolve", "/run/systemd/resolve/io.systemd.Resolve.Monitor",
+                    "/run/nscd/socket", "/var/run/nscd/socket")
+
 def _places(directive: str, paths: tuple[str, ...] | list[str], home: str, runtime: str) -> list[str]:
     """One line per path (``{home}`` / ``{runtime}`` filled); a glob gets ``<directive>-glob``."""
     lines = []
@@ -161,6 +166,16 @@ def permission_lines(allowances: Allowances, home: str = "", runtime: str = "") 
         lines += [f"allow-port {port}" for port in sorted(set(allowances.ports))]
         if allowances.dashboard_port:
             lines.append(f"dashboard-port {allowances.dashboard_port}")
+    # N3: the internet only through the agent's own egress proxy, or none (the helper's agent guard
+    # enforces both). Allowances carry them only where `internet` is controllable on this system.
+    if allowances.egress_port:
+        lines.append(f"egress-port {allowances.egress_port}")
+    elif allowances.internet_closed:
+        lines.append("internet closed")
+    if allowances.egress_port or allowances.internet_closed:
+        # Names are looked up through these sockets as well as port 53 (nss-resolve, nscd): a
+        # confined agent's lookups are its proxy's, as on macOS, where mDNSResponder is refused.
+        lines += _places("hide-socket", RESOLVER_SOCKETS, home, runtime)
     if "docker" in refused:
         lines.append("docker refuse")
         lines += _places("hide-socket", DOCKER_SOCKETS + CONTAINER_SOCKETS + DOCKER_SOCKET_GLOBS, home, runtime)

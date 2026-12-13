@@ -10,7 +10,19 @@ The helper learns them from File Shield's watch plan (``agents``), keyed by each
 Usage::
 
     network_rules(policy_text)   # NetworkRules(digest="0123…", local_ports=True, allow=(5432,), docker_tcp=True,
-                                 #              store_ports=(7879,))
+                                 #              store_ports=(7879,), egress_port=47800)
+
+N3: a policy whose internet is limited names its egress proxy port (``egress-port N``) or says
+``internet closed`` (no port was free): the helper then refuses that agent everything off this
+computer and the local resolver, so it reaches the internet only through its own proxy.
+
+What it does NOT close (the same class as macOS's limit): a relay this agent may reach on this
+computer — a local proxy, Tor, an ``ssh -D`` tunnel, any service listening locally while
+``local-ports`` is allowed, and Docker's socket while ``docker`` is allowed (a container has its
+own network). Block ``local-ports`` and ``docker`` too for an agent that must not reach the internet
+any other way. Without the root helper's rules in force (no helper, or not in time) a confined
+agent starts in an empty network namespace instead: no internet at all (the launcher's
+``egress_env::confinement``).
 """
 
 from __future__ import annotations
@@ -36,11 +48,14 @@ class NetworkRules:
     allow: tuple[int, ...] = ()
     docker_tcp: bool = False
     store_ports: tuple[int, ...] = ()
+    egress_port: int = 0
+    internet_closed: bool = False
 
     def plan(self) -> dict[str, object]:
         """The watch plan's entry (JSON) for the helper."""
         return {"digest": self.digest[:SCOPE_DIGEST_CHARS], "local_ports": self.local_ports, "allow": list(self.allow),
-                "docker_tcp": self.docker_tcp, "store_ports": list(self.store_ports)}
+                "docker_tcp": self.docker_tcp, "store_ports": list(self.store_ports), "egress_port": self.egress_port,
+                "internet_closed": self.internet_closed}
 
 
 def store_ports_closed(ends: Optional[store.StoreEndpoints] = None) -> tuple[int, ...]:
@@ -79,7 +94,8 @@ def network_rules(text: str, ends: Optional[store.StoreEndpoints] = None) -> Opt
     if not digest:
         return None
     ports: set[int] = set()
-    blocked = docker = False
+    blocked = docker = closed = False
+    egress = 0
     for line in lines[2:]:
         name, _, value = line.partition(" ")
         if name == "local-ports":
@@ -88,7 +104,12 @@ def network_rules(text: str, ends: Optional[store.StoreEndpoints] = None) -> Opt
             ports.add(int(value))
         elif name == "docker":
             docker = value == "refuse"
-    return NetworkRules(digest, blocked, tuple(sorted(ports)) if blocked else (), docker, store_ports_closed(ends))
+        elif name == "egress-port" and value.isdigit() and 0 < int(value) < 65536:
+            egress = int(value)
+        elif name == "internet":
+            closed = value == "closed"
+    return NetworkRules(digest, blocked, tuple(sorted(ports)) if blocked else (), docker, store_ports_closed(ends),
+                        egress_port=egress, internet_closed=closed and not egress)
 
 
 __all__ = ["SCOPE_DIGEST_CHARS", "NetworkRules", "network_rules", "store_ports_closed"]

@@ -34,8 +34,10 @@ from .model import Mode, Never, Permission, Route
 
 LINUX = sys.platform.startswith("linux")
 MACOS = sys.platform == "darwin"
-#: Why ``internet`` is not controllable here: macOS's internet limit is the Seatbelt profile plus
-#: the helper's proxy (DEC-142); Linux limits each agent's network on its own (its agent guard).
+#: Why ``internet`` is not controllable here: the internet limit is the helper's proxy (DEC-142)
+#: plus each OS's own refusal of everything else — macOS's Seatbelt profile, Linux's agent guard
+#: (LOOP-003 N3: shipped with the helper that reads the policy's ``egress-port``). Other systems
+#: have neither.
 INTERNET_ELSEWHERE = "this system limits each agent's network its own way"
 #: "this Mac" / "this computer".
 THIS_MACHINE = machine_words()
@@ -96,7 +98,7 @@ PERMISSIONS: tuple[Permission, ...] = (
     Permission("internet", "Internet without Blackbox's check", "connecting to any address on the internet directly, "
                "not through Blackbox's proxy",
                "the agent can reach any server, known-bad ones too, and send out what it can read",
-               Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW, controllable=MACOS, note="" if MACOS else INTERNET_ELSEWHERE,
+               Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW, controllable=MACOS or LINUX, note="" if MACOS or LINUX else INTERNET_ELSEWHERE,
                when_blocked="the agent reaches the internet only through Blackbox's proxy, which refuses known-bad hosts; "
                             "tools that ignore proxy settings can not connect"),
     Permission("clipboard", "Clipboard", "pbpaste and reading what you last copied",

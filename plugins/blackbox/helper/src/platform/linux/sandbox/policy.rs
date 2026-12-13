@@ -97,6 +97,11 @@ pub struct Policy {
     pub local_ports: Switch,
     pub allow_ports: BTreeSet<u16>,
     pub dashboard_port: Option<u16>,
+    /// N3: the agent reaches the internet only through Blackbox's egress proxy on this port (the
+    /// helper's agent guard refuses everything else off this computer).
+    pub egress_port: Option<u16>,
+    /// N3: no internet at all (no proxy port was free).
+    pub internet_closed: bool,
 }
 
 /// Decodes one escaped path: `\\` → `\`, `\n` → newline; any other escape is refused.
@@ -184,6 +189,11 @@ fn directive(policy: &mut Policy, name: &str, value: &str) -> Result<(), String>
         "local-ports" => return switch(value, "block").map(|on| policy.local_ports = on),
         "allow-port" => return port(value).map(|number| { policy.allow_ports.insert(number); }),
         "dashboard-port" => return port(value).map(|number| policy.dashboard_port = Some(number)),
+        "egress-port" => return port(value).map(|number| policy.egress_port = Some(number)),
+        "internet" if value == "closed" => {
+            policy.internet_closed = true;
+            return Ok(());
+        }
         other => return Err(format!("unknown directive {other:?}")),
     };
     if policy.entries.len() >= MAX_ENTRIES {
@@ -249,6 +259,19 @@ mod tests {
         assert_eq!(read.local_ports, Switch::Refuse);
         assert_eq!(read.allow_ports.iter().copied().collect::<Vec<_>>(), vec![3000, 5432]);
         assert_eq!(read.dashboard_port, Some(9700));
+    }
+
+    /// N3: a policy confined to its egress proxy names the port (or that its internet is closed);
+    /// the launcher reads both, the helper's agent guard enforces them.
+    #[test]
+    fn the_internet_lines_are_read() {
+        let read = policy("egress-port 47800\n").unwrap();
+        assert_eq!((read.egress_port, read.internet_closed), (Some(47800), false));
+        let closed = policy("internet closed\n").unwrap();
+        assert_eq!((closed.egress_port, closed.internet_closed), (None, true));
+        for bad in ["egress-port 0", "egress-port x", "internet open", "internet"] {
+            assert!(policy(&format!("{bad}\n")).is_err(), "{bad}");
+        }
     }
 
     #[test]

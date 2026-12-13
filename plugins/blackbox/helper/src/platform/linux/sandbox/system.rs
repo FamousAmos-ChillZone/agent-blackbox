@@ -373,6 +373,57 @@ pub fn mount_fresh_proc() -> Result<(), String> {
     mount(Some("proc"), "/proc", Some("proc"), libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, None)
 }
 
+/// Marks every descriptor from 3 up close-on-exec (`close_range(3, ~0, CLOSE_RANGE_CLOEXEC)`,
+/// Linux 5.11+; else each one listed in /proc/self/fd), so the program the launcher execs inherits
+/// only stdin, stdout and stderr: a socket made in the host's network namespace can not follow an
+/// agent into its empty one. Cost: an inherited descriptor above stderr the program expected is
+/// lost too (Node's NODE_CHANNEL_FD from an IDE, make's jobserver) — only for an agent started alone.
+pub fn close_inherited_on_exec() -> Result<(), String> {
+    const CLOSE_RANGE_CLOEXEC: libc::c_uint = 1 << 2;
+    // SAFETY: close_range takes integers only; CLOEXEC changes flags and closes nothing now.
+    if unsafe { libc::syscall(libc::SYS_close_range, 3 as libc::c_uint, libc::c_uint::MAX, CLOSE_RANGE_CLOEXEC) } == 0 {
+        return Ok(());
+    }
+    let entries = std::fs::read_dir("/proc/self/fd").map_err(|error| format!("/proc/self/fd: {error}"))?;
+    let fds: Vec<libc::c_int> = entries.flatten().filter_map(|entry| entry.file_name().to_str()?.parse().ok()).filter(|fd| *fd > 2).collect();
+    for fd in fds {
+        // SAFETY: fcntl on a descriptor number; one that closed meanwhile only answers EBADF.
+        unsafe {
+            let flags = libc::fcntl(fd, libc::F_GETFD);
+            if flags >= 0 {
+                libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Brings the loopback interface of a NEW network namespace up (it starts down), so the agent's own
+/// local servers and clients still work inside it. Needs the namespace's CAP_NET_ADMIN, which the
+/// launcher holds in its own user namespace.
+pub fn loopback_up() -> Result<(), String> {
+    // SAFETY: a datagram socket only for the two interface ioctls, closed on every path; the ifreq
+    // is zeroed and its name is "lo" with its terminating zero.
+    unsafe {
+        let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0);
+        if fd < 0 {
+            return Err(last_error("socket"));
+        }
+        let mut request: libc::ifreq = std::mem::zeroed();
+        for (slot, byte) in request.ifr_name.iter_mut().zip(b"lo\0") {
+            *slot = *byte as libc::c_char;
+        }
+        let result = if libc::ioctl(fd, libc::SIOCGIFFLAGS as _, &mut request) < 0 {
+            Err(last_error("SIOCGIFFLAGS lo"))
+        } else {
+            request.ifr_ifru.ifru_flags |= (libc::IFF_UP | libc::IFF_RUNNING) as libc::c_short;
+            if libc::ioctl(fd, libc::SIOCSIFFLAGS as _, &request) < 0 { Err(last_error("SIOCSIFFLAGS lo")) } else { Ok(()) }
+        };
+        libc::close(fd);
+        result
+    }
+}
+
 /// `PR_SET_NO_NEW_PRIVS`: no setuid or file capability lifts this process or a child above the
 /// person (`sudo`, `su`, `pkexec` fail) — and the precondition of seccomp and Landlock.
 pub fn no_new_privileges() -> Result<(), String> {
