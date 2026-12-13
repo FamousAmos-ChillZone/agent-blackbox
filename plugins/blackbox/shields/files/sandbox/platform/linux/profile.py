@@ -73,6 +73,25 @@ USER_MANAGER_FOLDERS = ("{runtime}/systemd", "{runtime}/at-spi")
 #: inside: an agent that could delete a mark turned the status page's warning off.
 OWN_RUNTIME_FOLDER = "{runtime}/blackbox"
 SESSION_SERVICE_SOCKETS = ("{runtime}/snapd-session-agent.socket", "{runtime}/pk-debconf-socket")
+#: Privileged system services an agent would reach by their OWN socket, not the bus (LOOP-003 N14):
+#: pcscd hands any local process the person's smartcard or security key (a PIV key, an OpenPGP card).
+#: Signing through gpg-agent still works (its socket is kept; its scdaemon runs outside). snapd
+#: (root) installs snaps for a caller holding the person's `snap login` token
+#: (:data:`SNAP_LOGIN_FILES`); a snap app can not run inside anyway (snap-confine is setuid).
+PRIVILEGED_SERVICE_SOCKETS = ("/run/pcscd/pcscd.comm", "/var/run/pcscd/pcscd.comm", "/run/snapd.socket", "/run/snapd-snap.socket",
+                              # gnome-keyring outside D-Bus (F4): its control socket and its PKCS#11 slot
+                              # serve the login keyring's items and the person's certificates and keys.
+                              "{runtime}/keyring/control", "{runtime}/keyring/pkcs11",
+                              # CUPS: print jobs and queue changes to the LAN's printers.
+                              "/run/cups/cups.sock",
+                              # systemd's varlink services: some check polkit themselves for an active session,
+                              # no bus needed. A glob matches ONE path part, so each folder is named: the ones
+                              # directly in /run/systemd (Credentials, Hostname, sysext…), machined's and homed's.
+                              # Resolve (/run/systemd/resolve) stays: name lookups use it; the user database
+                              # (/run/systemd/userdb) and the journal stay too.
+                              "/run/systemd/io.systemd.*", "/run/systemd/machine/io.systemd.*", "/run/systemd/home/io.systemd.*")
+#: The person's snap store login, which snapd honours for installs (N14, verifier).
+SNAP_LOGIN_FILES = ("{home}/.snap/auth.json",)
 #: The servers that run what they are sent IN THE PERSON'S SESSION, outside the sandbox: terminal
 #: multiplexers (tmux ``new-window '<cmd>'``, GNU screen ``-X stuff``, zellij), editor servers (VS
 #: Code's IPC and git-askpass sockets, ``emacsclient --eval``, Neovim's default ``--listen`` socket)
@@ -98,6 +117,10 @@ CGROUP_TREE = "/sys/fs/cgroup"
 REACHABLE_ON_PURPOSE = {
     "{runtime}/gnupg": "gpg-agent: signs the agent's git commits and serves ssh keys for git pushes; the key files "
                        "themselves stay hidden, and ssh back into this machine is refused by the helper's rules",
+    "{runtime}/keyring/ssh": "gnome-keyring's ssh agent: the same class as gpg-agent's, kept for git pushes over ssh; "
+                             "the keyring itself (control, pkcs11) is hidden",
+    "{runtime}/gcr/ssh": "gcr's ssh agent (Ubuntu 24.04 GNOME's default SSH_AUTH_SOCK): kept for git pushes over ssh, "
+                         "like gpg-agent's; ssh back into this machine is refused by the helper's rules",
 }
 
 
@@ -172,7 +195,8 @@ def _never(places: Places, home: str, runtime: str) -> list[str]:
     lines += [_line("startup-ro-glob", glob) for glob in places.startup_globs]
     lines += [_line("pin", path) for path in places.no_rename]
     lines.append("bus refuse")
-    lines += _places("hide-socket", BUS_SOCKETS + SESSION_SERVICE_SOCKETS, home, runtime)
+    lines += _places("hide-socket", BUS_SOCKETS + SESSION_SERVICE_SOCKETS + PRIVILEGED_SERVICE_SOCKETS, home, runtime)
+    lines += _places("hide-file", SNAP_LOGIN_FILES, home, runtime)
     lines += _places("hide-dir", USER_MANAGER_FOLDERS, home, runtime)
     lines += [line.replace("hide-dir-glob ", "hide-glob ", 1) for line in _places("hide-dir", SESSION_SERVER_PLACES, home, runtime)]
     lines += _places("ro", (OWN_RUNTIME_FOLDER,), home, runtime)
@@ -206,6 +230,27 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     return "\n".join(dict.fromkeys(lines)) + "\n"
 
 
-__all__ = ["BUS_SOCKETS", "CGROUP_TREE", "CONTAINER_SOCKETS", "DEVICE_GLOBS", "DEVICE_PLACES", "DISPLAY_SOCKET_GLOBS", "DOCKER_SOCKETS", "DOCKER_SOCKET_GLOBS",
-           "HEADER", "NEVER_MARK", "PROFILE_SUFFIX", "REACHABLE_ON_PURPOSE", "SANDBOX", "SESSION_SERVER_PLACES", "SESSION_SERVICE_SOCKETS",
-           "USER_MANAGER_FOLDERS", "hides_socket", "permission_lines", "render", "runtime_dir"]
+__all__ = [
+    "BUS_SOCKETS",
+    "CGROUP_TREE",
+    "CONTAINER_SOCKETS",
+    "DEVICE_GLOBS",
+    "DEVICE_PLACES",
+    "DISPLAY_SOCKET_GLOBS",
+    "DOCKER_SOCKETS",
+    "DOCKER_SOCKET_GLOBS",
+    "HEADER",
+    "NEVER_MARK",
+    "PRIVILEGED_SERVICE_SOCKETS",
+    "PROFILE_SUFFIX",
+    "REACHABLE_ON_PURPOSE",
+    "SANDBOX",
+    "SESSION_SERVER_PLACES",
+    "SESSION_SERVICE_SOCKETS",
+    "SNAP_LOGIN_FILES",
+    "USER_MANAGER_FOLDERS",
+    "hides_socket",
+    "permission_lines",
+    "render",
+    "runtime_dir",
+]

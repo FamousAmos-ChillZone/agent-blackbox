@@ -159,6 +159,10 @@ fn child_probe() {
             }),
             "nested-userns" => in_single_threaded_child(|| if libc::unshare(libc::CLONE_NEWUSER) == 0 { 0 } else { errno() }),
             "kill" => ok(libc::kill(argument.parse().unwrap(), libc::SIGTERM) == 0),
+            "connect" => match std::os::unix::net::UnixStream::connect(&argument) {
+                Ok(_) => 0,
+                Err(error) => error.raw_os_error().unwrap_or(libc::EIO),
+            },
             "unix-socket" => {
                 // A relative path from inside the folder (BB-LINUX-071, review): a socket's path holds
                 // at most 108 bytes (sun_path), and the scratch folder on GitHub's runner made it 119.
@@ -262,6 +266,27 @@ fn no_new_privileges_and_the_seccomp_filter_hold_inside() {
     assert!(all.contains("NoNewPrivs:\t1") && all.contains("Seccomp:\t2"), "{all}");
     assert_eq!(child(&policy, "tiocsti", ""), libc::EPERM, "typing into the terminal is refused");
     assert_eq!(child(&policy, "keyctl", ""), libc::EPERM, "the kernel keyrings are refused");
+}
+
+/// LOOP-003 N14: the system bus (polkit's no-password actions in an active session: udisks2 mounts,
+/// NetworkManager, logind) is unreachable inside. The control (LES-165): this test process connects
+/// to it outside; a host without a system bus proves nothing, so the test says so and stops.
+#[test]
+fn the_system_bus_answers_outside_and_is_unreachable_inside() {
+    if !namespaces_work() {
+        return;
+    }
+    let bus = "/run/dbus/system_bus_socket";
+    if std::os::unix::net::UnixStream::connect(bus).is_err() {
+        eprintln!("no system bus on this host: nothing to prove");
+        return;
+    }
+    let root = scratch("system-bus", &[]);
+    let policy = policy(&root, &format!("bus refuse\nhide-socket {bus}\n"));
+    // The mask's own refusal, never any failure (G23.4): a 0000 placeholder is EACCES, a path not
+    // there ENOENT. ECONNREFUSED or EIO would be a refusal from elsewhere (a dead bus), not the mask.
+    let refused = child(&policy, "connect", bus);
+    assert!(matches!(refused, libc::EACCES | libc::ENOENT), "an agent must not reach the system bus: errno {refused}");
 }
 
 /// G6.1: io_uring is refused inside the sandbox. The control (LES-165): this test process, outside
