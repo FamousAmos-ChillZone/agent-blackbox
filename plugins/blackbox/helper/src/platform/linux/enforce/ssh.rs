@@ -22,7 +22,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use crate::command;
 use crate::platform::linux::inspect::account;
-use crate::platform::linux::observe::ssh_sessions::auth_log_tail;
+use crate::platform::linux::observe::ssh_sessions::{auth_log_tail, system_sshd};
 use crate::platform::linux::procfs;
 use crate::platform::sshd_files::{self, Root, Written};
 use crate::platform::InEffect;
@@ -167,7 +167,9 @@ pub fn reloaded_after(changed: f64) -> Option<bool> {
     let known = confirmed.get_or_insert_with(HashSet::new);
     let mut all = Some(true);
     for pid in procfs::pids(proc) {
-        let Some(stat) = procfs::stat(proc, pid).filter(|stat| stat.comm == "sshd") else { continue };
+        // The system's sshd only (its program and root, never its name: a person's program named
+        // sshd with `-f` made every reload read as refused, security review).
+        let Some(stat) = system_sshd(proc, pid).filter(|stat| stat.comm == "sshd") else { continue };
         let title = procfs::cmdline(proc, pid).join(" ");
         if !is_listener(&title, stat.ppid) {
             continue;
