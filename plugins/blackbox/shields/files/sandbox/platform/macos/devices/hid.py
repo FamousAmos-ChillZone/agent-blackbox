@@ -11,9 +11,11 @@ What is refused, in every profile (measured on macOS 27.2.1, real Seatbelt, 3 ru
 - ``hid-control``: the sandbox operation for posting HID events. The kernel's own sandbox_check says
   refused for a process inside;
 - the HID user clients (:data:`HID_USER_CLIENTS`): reading a HID device (IOHIDLibUserClient, the
-  Input Monitoring route; opened outside, refused inside with kIOReturnNotPermitted), its event
-  services, and creating a virtual HID device (whose driver also refuses an unentitled caller);
-- the HID event system's Mach service (:data:`HID_SERVICES`).
+  Input Monitoring route: refused inside with kIOReturnNotPermitted where such a device exists to
+  open), its event services and creating a virtual HID device. For these last two the driver
+  rejects our probe's arguments before the sandbox is asked, so their denies are defence in depth,
+  not measured;
+- the HID event system's Mach services (:data:`HID_SERVICES`), refused inside under every name.
 
 Command-line work does not use any of them (git, python, ssh, cc, pbcopy and defaults run unchanged).
 Posting through WindowServer (CGEventPost) is judged by WindowServer itself, not by these rules. Whether
@@ -33,8 +35,12 @@ KIND = "input"
 #: IOKit user-client classes that read, inject or create HID input.
 HID_USER_CLIENTS = ("IOHIDLibUserClient", "IOHIDEventServiceUserClient", "IOHIDResourceDeviceUserClient",
                     "IOHIDUserDeviceUserClient")
-#: The HID event system's Mach service: events in and out of the HID stack.
-HID_SERVICES = ("com.apple.iohideventsystem",)
+#: The HID event system's Mach services: events in and out of the HID stack, under each name a stock
+#: macOS 27.2 plist gives it (read from the LaunchDaemons and LaunchAgents plists, LOOP-007 cycle 2).
+HID_SERVICES = ("com.apple.iohideventsystem",          # WindowServer: the HID event system
+                "com.apple.backboard.hid-services.xpc",  # WindowServer: the same system's XPC face
+                "com.apple.hidpreferenceshelper",       # hidd: HID settings
+                "com.apple.accessories.hid")            # accessoryd: HID accessories
 
 
 def hid_lines() -> list[str]:
