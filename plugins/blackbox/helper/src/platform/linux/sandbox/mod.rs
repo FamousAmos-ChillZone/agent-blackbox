@@ -279,7 +279,13 @@ fn enter(policy: &Policy, policy_path: &str, alone: bool) -> Result<Entered, Str
     system::enter_namespaces(ids, libc::CLONE_NEWNS | network | if pid_namespace { libc::CLONE_NEWPID } else { 0 })?;
     if alone {
         eprintln!("blackbox: this agent's internet is closed: Blackbox's network rules for it are not in force \
-                   (no system protection helper, or not in time), so it runs with no network but its own");
+                   (no system protection helper, or not in time), so it runs with no network but its own; \
+                   restart the agent once Blackbox's system protection helper is running to give it its internet limit");
+        // A socket inherited from the host's network namespace would still reach the internet
+        // (review): every descriptor above stderr closes at the agent's exec.
+        if let Err(why) = system::close_inherited_on_exec() {
+            eprintln!("blackbox: inherited descriptors could not be closed for the agent ({why})");
+        }
         if let Err(why) = system::loopback_up() {
             eprintln!("blackbox: the agent's own loopback could not be brought up ({why}); it has no network at all");
         }
