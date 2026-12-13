@@ -13,6 +13,7 @@ helper's Linux watch (``helper/src/platform/linux/observe``) reads exactly the o
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -175,3 +176,16 @@ def test_every_linux_place_in_the_one_list_is_watched_by_the_helper():
     missing = [place for place in places.LINUX_PERSISTENCE_FOLDERS + places.LINUX_PERSISTENCE_FILES
                if place not in watched and place not in NOT_WATCHED]
     assert not missing, "watch these in helper/src/platform/linux/observe (or say why not in NOT_WATCHED):\n" + "\n".join(missing)
+
+
+@pytest.mark.parametrize("place", [".config/systemd/user.control/evil.service",
+                                   ".config/user-tmpfiles.d/evil.conf", ".local/share/user-tmpfiles.d/evil.conf"])
+def test_the_user_managers_own_folders_are_startup_places(home, place):
+    """Sara's inventory L-S-04 (~/.config/systemd/user.control, the user manager's highest-precedence
+    unit folder) and L-S-05 (user-tmpfiles.d: `systemd-tmpfiles --user` writes or links files at
+    login, outside any sandbox): an agent's write there is refused by the hook, and the Linux
+    sandbox closes the folder (it reads the same list)."""
+    path = str(home / place)
+    assert _refused("terminal", {"command": f"echo x > '{path}'"}) and _refused("write_file", {"path": path, "content": "x"})
+    folders, _files, _globs = places.startup_places(str(home), (), system="linux")
+    assert os.path.dirname(path) in folders
