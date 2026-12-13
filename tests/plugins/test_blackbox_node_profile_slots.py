@@ -5,6 +5,7 @@ transfers with a queue of 4 (DEC-124), but the profile written before the node's
 started (``blackbox sync --node-profile-only``) came from the snapshot-mode branch of
 ``node_sync_settings``, which returns the full-size table (10 / 20) before the slots are
 applied. snapshot_sync is on by default, so every default install below 7 GiB ran 10 / 20.
+Regression guard for FIX-0847.
 """
 
 from __future__ import annotations
