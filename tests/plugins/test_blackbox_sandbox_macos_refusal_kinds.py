@@ -120,3 +120,25 @@ def test_a_launch_is_recorded_and_its_refusals_name_it(tmp_path):
                        what="the launch's nonce on its refusal")
     assert lines
     assert nonce not in profile.read_text(encoding="utf-8"), "the nonce never touches the profile file"
+
+
+@REAL
+def test_a_gui_editor_started_inside_the_sandbox_is_a_recorded_launch_too(tmp_path):
+    """Cycle 21 review: editors were started with ``sandbox-exec -f`` and no nonce, so every refusal
+    of a sandboxed editor would have been dropped by the helper."""
+    from plugins.blackbox.shields.files.sandbox.platform.macos import apps as macos_apps
+    bundle = tmp_path / "Fake.app"
+    (bundle / "Contents" / "MacOS").mkdir(parents=True)
+    import plistlib
+    with open(bundle / "Contents" / "Info.plist", "wb") as handle:
+        plistlib.dump({"CFBundleExecutable": "fake"}, handle)
+    program = bundle / "Contents" / "MacOS" / "fake"
+    program.write_text("#!/bin/sh\nexec /bin/sleep 3\n", encoding="utf-8")
+    program.chmod(0o755)
+    profiles = tmp_path / "sandbox" / "profiles"
+    profiles.mkdir(parents=True)
+    profile = profiles / "fake.sb"
+    profile.write_text(macos_profile.render(build([], [], [], str(tmp_path / "canary"))), encoding="utf-8")
+    macos_apps.open_app("fake", str(profile), apps={"fake": ("Fake", str(bundle))}, started_seconds=1.0)
+    started = list((tmp_path / "sandbox" / launchers.STARTED_FOLDER).iterdir())
+    assert len(started) == 1 and re.fullmatch(r"[0-9a-f]{16}", started[0].name), started
