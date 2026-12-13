@@ -21,10 +21,13 @@ def _policy(*lines: str) -> str:
 def test_the_profile_writes_the_agents_internet_limit():
     given = profile.permission_lines(Allowances(egress_port=47800), home="/home/me", runtime="/run/user/1000")
     assert "egress-port 47800" in given and "internet closed" not in given
+    for socket in ("/run/systemd/resolve/io.systemd.Resolve", "/run/nscd/socket"):
+        assert f"hide-socket {socket}" in given, "names leak through the resolver's socket too"
+        assert f"hide-socket {socket}" in profile.permission_lines(Allowances(internet_closed=True), home="/home/me", runtime="/run/user/1000")
     closed = profile.permission_lines(Allowances(internet_closed=True), home="/home/me", runtime="/run/user/1000")
     assert "internet closed" in closed and not any(line.startswith("egress-port") for line in closed)
     free = profile.permission_lines(Allowances(), home="/home/me", runtime="/run/user/1000")
-    assert not any(line.startswith(("egress-port", "internet")) for line in free)
+    assert not any(line.startswith(("egress-port", "internet")) or "resolve" in line for line in free)
 
 
 def test_the_plan_carries_the_limit_to_the_helper(monkeypatch):
