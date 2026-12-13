@@ -159,6 +159,10 @@ fn child_probe() {
             }),
             "nested-userns" => in_single_threaded_child(|| if libc::unshare(libc::CLONE_NEWUSER) == 0 { 0 } else { errno() }),
             "kill" => ok(libc::kill(argument.parse().unwrap(), libc::SIGTERM) == 0),
+            "connect" => match std::os::unix::net::UnixStream::connect(&argument) {
+                Ok(_) => 0,
+                Err(error) => error.raw_os_error().unwrap_or(libc::EIO),
+            },
             "unix-socket" => {
                 let path = Path::new(&argument).join("rpc.sock");
                 let listener = std::os::unix::net::UnixListener::bind(&path);
@@ -252,6 +256,24 @@ fn no_new_privileges_and_the_seccomp_filter_hold_inside() {
     assert!(all.contains("NoNewPrivs:\t1") && all.contains("Seccomp:\t2"), "{all}");
     assert_eq!(child(&policy, "tiocsti", ""), libc::EPERM, "typing into the terminal is refused");
     assert_eq!(child(&policy, "keyctl", ""), libc::EPERM, "the kernel keyrings are refused");
+}
+
+/// LOOP-003 N14: the system bus (polkit's no-password actions in an active session: udisks2 mounts,
+/// NetworkManager, logind) is unreachable inside. The control (LES-165): this test process connects
+/// to it outside; a host without a system bus proves nothing, so the test says so and stops.
+#[test]
+fn the_system_bus_answers_outside_and_is_unreachable_inside() {
+    if !namespaces_work() {
+        return;
+    }
+    let bus = "/run/dbus/system_bus_socket";
+    if std::os::unix::net::UnixStream::connect(bus).is_err() {
+        eprintln!("no system bus on this host: nothing to prove");
+        return;
+    }
+    let root = scratch("system-bus", &[]);
+    let policy = policy(&root, &format!("bus refuse\nhide-socket {bus}\n"));
+    assert_ne!(child(&policy, "connect", bus), 0, "an agent must not reach the system bus");
 }
 
 /// G6.1: io_uring is refused inside the sandbox. The control (LES-165): this test process, outside

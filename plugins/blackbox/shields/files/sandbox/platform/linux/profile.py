@@ -73,6 +73,10 @@ USER_MANAGER_FOLDERS = ("{runtime}/systemd", "{runtime}/at-spi")
 #: inside: an agent that could delete a mark turned the status page's warning off.
 OWN_RUNTIME_FOLDER = "{runtime}/blackbox"
 SESSION_SERVICE_SOCKETS = ("{runtime}/snapd-session-agent.socket", "{runtime}/pk-debconf-socket")
+#: Privileged system services an agent would reach by their OWN socket, not the bus (LOOP-003 N14):
+#: pcscd hands any local process the person's smartcard or security key (a PIV key, an OpenPGP card).
+#: Signing through gpg-agent still works (its socket is kept; its scdaemon runs outside).
+PRIVILEGED_SERVICE_SOCKETS = ("/run/pcscd/pcscd.comm", "/var/run/pcscd/pcscd.comm")
 #: The servers that run what they are sent IN THE PERSON'S SESSION, outside the sandbox: terminal
 #: multiplexers (tmux ``new-window '<cmd>'``, GNU screen ``-X stuff``, zellij), editor servers (VS
 #: Code's IPC and git-askpass sockets, ``emacsclient --eval``, Neovim's default ``--listen`` socket)
@@ -172,7 +176,7 @@ def _never(places: Places, home: str, runtime: str) -> list[str]:
     lines += [_line("startup-ro-glob", glob) for glob in places.startup_globs]
     lines += [_line("pin", path) for path in places.no_rename]
     lines.append("bus refuse")
-    lines += _places("hide-socket", BUS_SOCKETS + SESSION_SERVICE_SOCKETS, home, runtime)
+    lines += _places("hide-socket", BUS_SOCKETS + SESSION_SERVICE_SOCKETS + PRIVILEGED_SERVICE_SOCKETS, home, runtime)
     lines += _places("hide-dir", USER_MANAGER_FOLDERS, home, runtime)
     lines += [line.replace("hide-dir-glob ", "hide-glob ", 1) for line in _places("hide-dir", SESSION_SERVER_PLACES, home, runtime)]
     lines += _places("ro", (OWN_RUNTIME_FOLDER,), home, runtime)
@@ -206,6 +210,26 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     return "\n".join(dict.fromkeys(lines)) + "\n"
 
 
-__all__ = ["BUS_SOCKETS", "CGROUP_TREE", "CONTAINER_SOCKETS", "DEVICE_GLOBS", "DEVICE_PLACES", "DISPLAY_SOCKET_GLOBS", "DOCKER_SOCKETS", "DOCKER_SOCKET_GLOBS",
-           "HEADER", "NEVER_MARK", "PROFILE_SUFFIX", "REACHABLE_ON_PURPOSE", "SANDBOX", "SESSION_SERVER_PLACES", "SESSION_SERVICE_SOCKETS",
-           "USER_MANAGER_FOLDERS", "hides_socket", "permission_lines", "render", "runtime_dir"]
+__all__ = [
+    "BUS_SOCKETS",
+    "CGROUP_TREE",
+    "CONTAINER_SOCKETS",
+    "DEVICE_GLOBS",
+    "DEVICE_PLACES",
+    "DISPLAY_SOCKET_GLOBS",
+    "DOCKER_SOCKETS",
+    "DOCKER_SOCKET_GLOBS",
+    "HEADER",
+    "NEVER_MARK",
+    "PRIVILEGED_SERVICE_SOCKETS",
+    "PROFILE_SUFFIX",
+    "REACHABLE_ON_PURPOSE",
+    "SANDBOX",
+    "SESSION_SERVER_PLACES",
+    "SESSION_SERVICE_SOCKETS",
+    "USER_MANAGER_FOLDERS",
+    "hides_socket",
+    "permission_lines",
+    "render",
+    "runtime_dir",
+]
