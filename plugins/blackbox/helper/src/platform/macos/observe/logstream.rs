@@ -157,16 +157,19 @@ fn source_at_end(words: &[&str]) -> (Option<IpAddr>, Option<u16>) {
     (address, port)
 }
 
-/// True when the user part of a line (from *start* to the last ` from `) carries a second ` from `
-/// or a `::`: a client-chosen name written to look like an address, never believed.
+/// True when the user part of a line (from *start* to the LAST ` from `, which sshd always writes
+/// itself, after anything a client chose) carries ` from `, ` port `, ` ssh2` or `::`: a client-chosen
+/// name written to look like the line's own tail, never believed (Owen's review of 2702912662).
 fn injected(message: &str, start: usize) -> bool {
     let end = message.rfind(" from ").unwrap_or(message.len());
-    message.get(start..end).is_some_and(|part| part.contains(" from ") || part.contains("::"))
+    message.get(start..end).is_some_and(|part| [" from ", " port ", " ssh2", "::"].iter().any(|mark| part.contains(mark)))
 }
 
 /// An SSH server message (OpenSSH's own wording) as an event.
 fn parse_sshd(message: &str, pid: u32) -> Option<LogEvent> {
-    let head = message.split(" ssh2").next().unwrap_or(message);   // the key and options after "ssh2" are not the source
+    // The WHOLE line: sshd writes the real `from <address> port <n>` last (a key's `ssh2: ED25519 …`
+    // tail holds no `from`), so a client-chosen ` ssh2` in the name can not end the line early.
+    let head = message;
     let words: Vec<&str> = head.split_whitespace().collect();
     let (remote_ip, remote_port) = source_at_end(&words);
     let event = |kind, method, user: &str, fingerprint: &str| LogEvent {
@@ -401,6 +404,12 @@ mod tests {
         assert!(line("Invalid user x from 203.0.113.9 port 1 from 127.0.0.1 port 5555").is_none(), "an injected address is refused");
         assert!(line("Failed password for invalid user x from 203.0.113.9 port 1 from 10.0.0.5 port 4000 ssh2").is_none());
         assert!(line("Failed password for invalid user a::b from 10.0.0.5 port 4000 ssh2").is_none(), "a '::' in the name");
+        // Owen's review of 2702912662: a name carrying its own " ssh2" ended the line early.
+        assert!(line("Failed password for invalid user y from 203.0.113.9 port 1 ssh2 from 10.0.0.5 port 4000 ssh2").is_none());
+        assert!(line("Invalid user y from 203.0.113.9 port 1 ssh2 from 10.0.0.5 port 4000").is_none());
+        assert!(line("Invalid user y port 1 ssh2 from 10.0.0.5 port 4000").is_none(), "a name with ' port ' or ' ssh2'");
+        let key = line("Accepted publickey for amos from 10.0.0.5 port 4000 ssh2: ED25519 SHA256:AbC").unwrap();
+        assert_eq!((key.remote_ip.unwrap().to_string(), key.remote_port, key.fingerprint.as_str()), ("10.0.0.5".into(), Some(4000), "SHA256:AbC"));
         let plain = line("Failed password for invalid user bob from 10.0.0.5 port 4000 ssh2").unwrap();
         assert_eq!((plain.remote_ip.unwrap().to_string(), plain.remote_port), ("10.0.0.5".into(), Some(4000)));
         let screen = |message: &str| parse_line(&at(APPLE_SERVERS[3].0, 1, message, Some(0)));
