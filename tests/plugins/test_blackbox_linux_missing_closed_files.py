@@ -15,15 +15,41 @@ the Seatbelt rule names the path whether or not the file exists, so this is Linu
 Contract: for a home where the policy's closed files do not exist yet, ``placeholders.wanted`` returns
 a placeholder for every file the policy closes to writing (``no_write_files``). Red on fcc7e81d31.
 Unit level on any OS; the write itself needs a live Linux run (the OS tester's schedule).
+
+The fix (linux/missing-closed-files): each placeholder holds that file's "no hooks" form
+(``agent_placeholders``), made for the agents ON this machine (an absent agent's folder would make
+it look installed). Further contracts: a drift test over every closed file, the forms read as
+absence, and Blackbox's own hook installer replaces a placeholder and never counts it as installed.
 """
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+from pathlib import Path
+
 import pytest
 
+from plugins.blackbox.kernel import agent_hosts
 from plugins.blackbox.shields.files import mode as files_mode, sandbox
 from plugins.blackbox.shields.files.sandbox import platform
-from plugins.blackbox.shields.files.sandbox.platform.linux import placeholders
+from plugins.blackbox.shields.files.sandbox.platform.linux import agent_placeholders, placeholders
+
+
+def _policy():
+    return sandbox.policy(files_mode.build(enabled=True, protected=(), sandboxed=("claude-code",)))
+
+
+@pytest.fixture
+def every_agent(monkeypatch):
+    """A machine where every agent in the catalogue is installed."""
+    monkeypatch.setattr(agent_hosts.Host, "installed", lambda self, home: True)
+
+
+@pytest.fixture
+def no_agent(monkeypatch):
+    monkeypatch.setattr(agent_hosts.Host, "installed", lambda self, home: False)
 
 
 @pytest.fixture
@@ -39,9 +65,68 @@ def home(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("place", [".hermes/.env", ".hermes/config.yaml", ".claude/settings.json", ".cursor/hooks.json",
                                    ".config/opencode/plugin/blackbox.js", "Documents/Cline/Hooks/PreToolUse"])
-def test_a_closed_file_missing_at_start_is_still_closed(home, place):
+def test_a_closed_file_missing_at_start_is_still_closed(home, every_agent, place):
     places = sandbox.policy(files_mode.build(enabled=True, protected=(), sandboxed=("claude-code",)))
     path = str(home / place)
     assert path in places.no_write_files, f"precondition: the policy closes {place}"
     _folders, made = placeholders.wanted(places, str(home))
     assert path in made, f"{place} is closed only if it exists: a sandboxed agent may create it on Linux"
+
+
+def test_every_closed_file_has_a_placeholder_form_drift(home, every_agent):
+    """DRIFT (LES-137): every file the policy closes to writing — shell startup, every agent's hook
+    and switch files, Hermes' settings — gets a placeholder when missing. A new closed file with no
+    known "no hooks" form fails here instead of staying creatable inside the sandbox."""
+    places = _policy()
+    _folders, made = placeholders.wanted(places, str(home))
+    missing = [path for path in places.no_write_files if not os.path.lexists(path) and path not in made]
+    assert missing == [], f"closed files with no placeholder: {missing}"
+
+
+def test_an_absent_agent_gets_no_placeholder_and_no_folder(home, no_agent, tmp_path):
+    """An agent not on this machine: its folder (its install sign) is never made; Hermes' are."""
+    places = _policy()
+    made = placeholders.ensure(places, str(home), tmp_path / "m.json")
+    assert not (home / ".cursor").exists() and not (home / "Documents").exists() and not (home / ".claude").exists()
+    assert str(home / ".hermes" / ".env") in made and str(home / ".hermes" / "config.yaml") in made
+
+
+def test_each_form_reads_as_the_files_absence(home, every_agent, tmp_path):
+    made = placeholders.ensure(_policy(), str(home), tmp_path / "m.json")
+    json_files = [path for path in made if path.endswith(".json")]
+    assert json_files, "the agents' settings and hooks files"
+    for path in json_files:
+        document = json.loads(Path(path).read_text(encoding="utf-8"))
+        assert document.get("hooks", {}) == {}, path
+    assert json.loads((home / ".cursor" / "hooks.json").read_text(encoding="utf-8")) == {"version": 1, "hooks": {}}
+    script = home / "Documents" / "Cline" / "Hooks" / "PreToolUse"
+    assert script.stat().st_mode & 0o777 == agent_placeholders.RUN_MODE
+    ran = subprocess.run(["/bin/sh", str(script)], input='{"preToolUse": {}}', capture_output=True, text=True, check=True)
+    assert json.loads(ran.stdout) == {"cancel": False}
+    assert (home / ".hermes" / ".env").read_text(encoding="utf-8") == ""
+    for plugin in (".config/opencode/plugin/blackbox.js", ".config/opencode/plugins/blackbox/index.js", "Documents/Cline/Plugins/blackbox.js"):
+        assert agent_hosts.PLACEHOLDER_MARK in (home / plugin).read_text(encoding="utf-8"), plugin
+
+
+def test_blackboxs_hook_installer_replaces_a_placeholder_and_never_counts_it_installed(home, every_agent, tmp_path):
+    """A Cline placeholder script is not "the person's own script": installing Blackbox's hooks
+    replaces it (it would otherwise leave that event unhooked), and until then it is not Blackbox's hook."""
+    from plugins.blackbox.agent_hooks.protect import own_files
+    placeholders.ensure(_policy(), str(home), tmp_path / "m.json")
+    cline = agent_hosts.BY_ID["cline"]
+    assert own_files.installed_commands(cline, home) == [], "a placeholder is never Blackbox's hook installed"
+    invocations = {event: (["/usr/bin/true"], "/usr/bin/true") for event in cline.events}
+    result = own_files.install(cline, home, invocations)
+    assert result.ok and not result.error, result
+    assert all("Blackbox Agent Hooks" in (home / "Documents/Cline/Hooks" / event).read_text(encoding="utf-8") for event in cline.events)
+    assert len(own_files.installed_commands(cline, home)) >= len(cline.events)
+
+
+def test_an_uninstall_takes_back_the_agent_placeholders_still_untouched(home, every_agent, tmp_path):
+    manifest = tmp_path / "m.json"
+    made = placeholders.ensure(_policy(), str(home), manifest)
+    (home / ".claude" / "settings.json").write_text('{"model": "mine"}\n', encoding="utf-8")
+    gone = placeholders.remove(manifest, str(home))
+    assert (home / ".claude" / "settings.json").exists(), "the person's own settings stay"
+    for path in (home / ".cursor" / "hooks.json", home / "Documents" / "Cline" / "Hooks" / "PreToolUse", home / ".hermes" / ".env"):
+        assert str(path) in made and str(path) in gone and not path.exists(), path

@@ -39,6 +39,7 @@ from pathlib import Path
 from ......kernel import persistence_places
 from ......kernel.bounded_files import atomic_write, read_small_text
 from ...places import Places
+from . import agent_placeholders
 
 MANIFEST = "placeholders.json"
 #: Startup files, relative to home, whose empty form changes nothing.
@@ -73,6 +74,9 @@ def wanted(places: Places, home: str) -> tuple[list[str], list[str]]:
     """``(folders, files)`` placeholders *places* needs in *home* (missing ones only)."""
     folders = [path for path in places.startup_folders if _inside(path, home) and not os.path.lexists(path)]
     noop = {os.path.join(home.rstrip("/"), name) for name in (*NOOP_FILES, *EQUIVALENT_FILES)} | _refused_settings_files(home)
+    # Every closed agent hook file and Hermes settings file too, in its "no hooks" form, for the
+    # agents on this machine (security finding, HIGH: :mod:`.agent_placeholders`).
+    noop |= set(agent_placeholders.wanted(home))
     files = [path for path in (*places.startup_files, *places.no_write_files) if path in noop and not os.path.lexists(path)]
     return list(dict.fromkeys(folders)), list(dict.fromkeys(files))
 
@@ -122,6 +126,9 @@ FILE_MODE = 0o644
 
 
 def _mode(path: str, home: str) -> int:
+    form = agent_placeholders.forms(home).get(path)
+    if form and form.mode is not None:
+        return form.mode
     return SSH_MODE if path.startswith(os.path.join(home.rstrip("/"), ".ssh") + "/") else FILE_MODE
 
 
@@ -213,16 +220,22 @@ def _exists_at(name: str, folder: int) -> bool:
 
 
 def _content(path: str, home: str) -> str:
-    """What the placeholder at *path* holds: "" for a no-op one, else its :data:`EQUIVALENT_FILES` text."""
+    """What the placeholder at *path* holds: an agent's or Hermes' "no hooks" form, "" for a no-op
+    one, else its :data:`EQUIVALENT_FILES` text."""
+    form = agent_placeholders.forms(home).get(path)
+    if form:
+        return form.text
     return next((text for name, text in EQUIVALENT_FILES.items() if path == os.path.join(home.rstrip("/"), name)), "")
 
 
-def _still_ours(path: str, size: int, name: str, folder: int) -> bool:
+def _still_ours(path: str, size: int, name: str, folder: int, home: str) -> bool:
     """*path* (a regular file of *size* bytes, the entry *name* of the held *folder*) still holds
     exactly what Blackbox wrote."""
     if size == 0:
         return True
     texts = [text for each, text in EQUIVALENT_FILES.items() if path.endswith("/" + each)]
+    form = agent_placeholders.forms(home).get(path)
+    texts += [form.text] if form and form.text else []
     if not texts or size > max(len(text.encode()) for text in texts):
         return False
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=folder)
@@ -247,7 +260,7 @@ def remove(manifest: Path, home: str | None = None) -> list[str]:
         except OSError:
             continue
         try:
-            if _take_back(os.path.basename(path), folder, path):
+            if _take_back(os.path.basename(path), folder, path, home):
                 gone.append(path)
         except OSError:
             continue
@@ -257,10 +270,10 @@ def remove(manifest: Path, home: str | None = None) -> list[str]:
     return gone
 
 
-def _take_back(name: str, folder: int, path: str) -> bool:
+def _take_back(name: str, folder: int, path: str, home: str) -> bool:
     """Removes the entry *name* of the held *folder* if it is still what Blackbox made."""
     facts = os.stat(name, dir_fd=folder, follow_symlinks=False)
-    if stat.S_ISREG(facts.st_mode) and _still_ours(path, facts.st_size, name, folder):
+    if stat.S_ISREG(facts.st_mode) and _still_ours(path, facts.st_size, name, folder, home):
         os.unlink(name, dir_fd=folder)
     elif stat.S_ISDIR(facts.st_mode) and _is_empty(name, folder):
         os.rmdir(name, dir_fd=folder)
