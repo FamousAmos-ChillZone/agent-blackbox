@@ -4931,7 +4931,14 @@ if os.geteuid() == 0:
     home = constants.blackbox_home()
     owner = os.stat(home)
     for name in (store.READ_FRONT_RECORD, store.FRONT_EXPECTED_MARK):
-        descriptor = os.open(home / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        # The front IS in service by now: a file changed under the step (an agent deleted the mark,
+        # or put a link there) is said on its own, never read as "the front was not proven".
+        try:
+            descriptor = os.open(home / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except OSError as exc:
+            print(f"the read front's {name} could not be handed to the person ({exc.strerror}); "
+                  "re-run the installer", file=sys.stderr)
+            continue
         try:
             found = os.fstat(descriptor)
             if stat.S_ISREG(found.st_mode) and found.st_nlink == 1 and found.st_uid == 0:
