@@ -24,6 +24,7 @@ import os
 
 from ...permissions import Allowances
 from ...places import Places
+from . import sysfs_identity
 
 #: The launcher, installed root-owned beside the system protection helper (no agent can replace it).
 SANDBOX = "/usr/local/libexec/blackbox/blackbox-sandbox"
@@ -212,6 +213,7 @@ def _never(places: Places, home: str, runtime: str) -> list[str]:
     lines.append("bus refuse")
     lines += _places("hide-socket", BUS_SOCKETS + SESSION_SERVICE_SOCKETS + PRIVILEGED_SERVICE_SOCKETS, home, runtime)
     lines += _places("hide-file", SNAP_LOGIN_FILES, home, runtime)
+    lines += [_line(directive, path) for directive, path in sysfs_identity.hidden()]   # the machine's identity (DN-2102)
     lines += _places("hide-dir", USER_MANAGER_FOLDERS, home, runtime)
     lines += [line.replace("hide-dir-glob ", "hide-glob ", 1) for line in _places("hide-dir", SESSION_SERVER_PLACES, home, runtime)]
     lines += _places("ro", (OWN_RUNTIME_FOLDER,), home, runtime)
