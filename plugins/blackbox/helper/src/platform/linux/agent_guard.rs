@@ -17,8 +17,14 @@
 //!   "smart" local ports, DEC-PENDING-89ac18: the agent's own dev server, test database or
 //!   language server answers; every other program's — the node, the person's databases, other
 //!   apps — does not) — while its policy blocks `local-ports`;
-//! * any connection from ANOTHER computer to a program in its scope (L-S-72): a server the agent
-//!   starts on 0.0.0.0 is reachable from this computer only — while its policy blocks `local-ports`.
+//! * any NEW connection from ANOTHER computer to a program in its scope (L-S-72): a server the agent
+//!   starts on 0.0.0.0 is reachable from this computer only; replies to its own outbound connections
+//!   still arrive — while its policy blocks `local-ports`.
+//!
+//! Residual (stated, not closed): the agent's tag lives in conntrack's mark. Software on the machine
+//! that later rewrites the WHOLE mark (an iptables `CONNMARK --save-mark` with no mask, some VPN
+//! clients) clears it, and those connections are then not judged: local ports are open to the agent
+//! again.
 //!
 //! WHY the input hook for those two: the output hook knows only the SENDING socket, never which
 //! program a connection reaches. The agent's chain in the output hook tags its connections in
@@ -320,7 +326,9 @@ fn input_chains(scopes: &[&Scope], rule_of: &dyn Fn(&Scope) -> AgentRule, store:
     for (index, scope, _) in &blocked {
         let level = scope.path.matches('/').count() + 1;
         for refuse in REFUSE_IN {
-            text.push_str(&format!("\t\tiifname != \"lo\" socket cgroupv2 level {level} \"{}\" {refuse}\n", scope.path));
+            // NEW connections only (review): a reply to the agent's own outbound connection arrives
+            // from another interface too, and refusing it cut the agent off the internet.
+            text.push_str(&format!("\t\tiifname != \"lo\" ct state new socket cgroupv2 level {level} \"{}\" {refuse}\n", scope.path));
         }
         text.push_str(&format!("\t\tct mark and 0x{MARK_MASK:08x} == 0x{:08x} jump agent_in_{index}\n", scope_mark(*index)));
     }
@@ -791,7 +799,8 @@ mod tests {
         let text = ruleset(&[Scope { unit: UNIT.into(), path: path.clone() }], &plan.by_digest(), 9700);
         let input = text.split("chain input {").nth(1).unwrap().split("\n\t}").next().unwrap().to_string();
         assert!(input.contains("type filter hook input priority filter - 5; policy accept;"));
-        assert!(input.contains(&format!("iifname != \"lo\" socket cgroupv2 level 5 \"{path}\" {}", REFUSE_IN[0])), "{input}");
+        assert!(input.contains(&format!("iifname != \"lo\" ct state new socket cgroupv2 level 5 \"{path}\" {}", REFUSE_IN[0])),
+                "only a NEW connection from another computer, never a reply to the agent's own: {input}");
         assert!(input.contains(&format!("ct mark and 0x{MARK_MASK:08x} == 0x{:08x} jump agent_in_0", scope_mark(0))), "{input}");
         let judged: Vec<&str> = text.split("chain agent_in_0 {").nth(1).unwrap().split("\n\t}").next().unwrap().lines()
             .map(str::trim).filter(|line| !line.is_empty()).collect();
@@ -825,5 +834,43 @@ mod tests {
         let done = crate::command::output_with_input(std::process::Command::new("unshare").args(["-rn", "bash", "-c", &check]),
                                                      Some(script.as_bytes()), Duration::from_secs(30)).unwrap();
         assert!(done.status.success(), "exit {:?}: {}", done.status.code(), String::from_utf8_lossy(&done.stderr));
+    }
+
+    /// Review of the smart local ports (FIX FIRST): with local ports blocked, the agent's OWN outbound
+    /// connection to another computer still works (its replies arrive from another interface), and a
+    /// NEW connection from that computer to the agent's server is refused. Real kernel (CI's helper
+    /// lane): a private user + network namespace with a veth peer in a namespace of its own; this
+    /// test's cgroup stands in for the agent's scope.
+    #[test]
+    fn the_agents_outbound_works_and_a_peers_inbound_is_refused_over_a_veth_on_a_real_kernel() {
+        let Ok(cgroup) = fs::read_to_string("/proc/self/cgroup") else { return };
+        let Some(path) = cgroup.lines().find_map(|line| line.strip_prefix("0::/")).filter(|path| !path.is_empty()) else { return };
+        let me = Scope { unit: UNIT.into(), path: path.to_string() };
+        let rules = Plan { agents: vec![AgentRule { digest: "0123456789ab".into(), local_ports: true, allow: vec![], docker_tcp: false, store_ports: vec![] }] };
+        let script = ruleset(&[me], &rules.by_digest(), 0);
+        let nft = super::super::enforce::nft::NFT_COMMANDS.iter().find(|path| Path::new(path).exists());
+        let usable = std::process::Command::new("unshare").args(["-rn", "true"]).output().is_ok_and(|out| out.status.success());
+        let python = ["/usr/bin/python3", "/bin/python3"].into_iter().find(|path| Path::new(path).exists());
+        let tools = ["/usr/bin/nsenter", "/usr/sbin/ip", "/usr/bin/ip", "/sbin/ip"].iter().filter(|path| Path::new(path).exists()).count() >= 2;
+        let (Some(nft), true, Some(python), true) = (nft, usable, python, tools) else {
+            assert!(std::env::var("BLACKBOX_REQUIRE_NETNS").as_deref() != Ok("1"), "no unprivileged network namespace, nft, ip, nsenter or python3 here");
+            return;
+        };
+        let serve = |address: &str, port: u16| format!("{python} -c 'import socket,time; s=socket.socket(); \
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind((\"{address}\", {port})); s.listen(); time.sleep(20)'");
+        let check = format!("set -u; ip link set lo up; unshare -n sleep 30 & peer=$!; sleep 0.5; \
+             ip link add v0 type veth peer name v1 netns $peer || exit 7; ip addr add 10.77.0.1/24 dev v0; ip link set v0 up; \
+             nsenter -t $peer -n sh -c 'ip link set lo up; ip addr add 10.77.0.2/24 dev v1; ip link set v1 up' || exit 8; \
+             {nft} -f - || exit 3; \
+             nsenter -t $peer -n {peer_server} & {own_server} & sleep 1; \
+             (timeout 5 bash -c 'echo > /dev/tcp/10.77.0.2/8080') || exit 4; \
+             nsenter -t $peer -n timeout 5 bash -c 'echo > /dev/tcp/10.77.0.1/8081' 2>/dev/null && exit 5; \
+             {nft} list chain inet blackbox_agents input | grep 'iifname' | grep 'tcp reset' | grep -q 'packets [1-9]' || exit 6; \
+             kill %1 %2 %3 2>/dev/null; exit 0",
+             peer_server = serve("10.77.0.2", 8080), own_server = serve("10.77.0.1", 8081));
+        let done = crate::command::output_with_input(std::process::Command::new("unshare").args(["-rn", "bash", "-c", &check]),
+                                                     Some(script.as_bytes()), Duration::from_secs(40)).unwrap();
+        assert!(done.status.success(), "exit {:?} (4: the agent's own outbound cut; 5: the peer reached the agent's server): {}",
+                done.status.code(), String::from_utf8_lossy(&done.stderr));
     }
 }
