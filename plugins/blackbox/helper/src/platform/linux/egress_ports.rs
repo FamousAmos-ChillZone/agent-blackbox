@@ -100,9 +100,18 @@ pub fn held(port: u16) -> bool {
     status(Path::new(STATUS)).is_some_and(|text| ports_marked(&text, "held").contains(&port))
 }
 
-/// The ports the helper could not hold (the agent guard refuses them to every agent).
-pub fn failed() -> Vec<u16> {
-    status(Path::new(STATUS)).map(|text| ports_marked(&text, "failed")).unwrap_or_default()
+/// The ports of the range a [`STATUS`] text (None: missing or not believed) does NOT say are held:
+/// the agent guard refuses them to every agent. WHY every port when there is no believed status
+/// (review): after a helper restart the runtime folder is new, and until the holder writes it a
+/// squatter could take a port the guard still opened.
+pub fn unheld_in(text: Option<&str>) -> Vec<u16> {
+    let held = text.map(|text| ports_marked(text, "held")).unwrap_or_default();
+    range().filter(|port| !held.contains(port)).collect()
+}
+
+/// [`unheld_in`] for the status the helper wrote.
+pub fn unheld() -> Vec<u16> {
+    unheld_in(status(Path::new(STATUS)).as_deref())
 }
 
 /// Holds *port* on every address, IPv4 and IPv6, with one dual-stack socket bound WITHOUT
@@ -114,7 +123,11 @@ pub fn hold(port: u16) -> io::Result<TcpListener> {
     // SAFETY: plain socket calls on a descriptor this function owns; the listener it is handed to
     // closes it on every error path.
     unsafe {
-        let fd = check(libc::socket(libc::AF_INET6, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0))?;
+        let fd = match libc::socket(libc::AF_INET6, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) {
+            // A kernel without IPv6 (ipv6.disable=1): IPv4's every address instead (review).
+            -1 if io::Error::last_os_error().raw_os_error() == Some(libc::EAFNOSUPPORT) => return hold_v4(port),
+            fd => check(fd)?,
+        };
         let listener = TcpListener::from_raw_fd(fd);
         let off: libc::c_int = 0;
         let size = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
@@ -124,6 +137,24 @@ pub fn hold(port: u16) -> io::Result<TcpListener> {
         address.sin6_port = port.to_be();
         let length = std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t;
         check(libc::bind(fd, (&address as *const libc::sockaddr_in6).cast(), length))?;
+        check(libc::listen(fd, 128))?;
+        Ok(listener)
+    }
+}
+
+/// [`hold`] where the kernel has no IPv6: one 0.0.0.0:P socket, still without SO_REUSEADDR.
+fn hold_v4(port: u16) -> io::Result<TcpListener> {
+    use std::os::fd::FromRawFd;
+    let check = |result: libc::c_int| if result < 0 { Err(io::Error::last_os_error()) } else { Ok(result) };
+    // SAFETY: as in `hold`.
+    unsafe {
+        let fd = check(libc::socket(libc::AF_INET, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0))?;
+        let listener = TcpListener::from_raw_fd(fd);
+        let mut address: libc::sockaddr_in = std::mem::zeroed();
+        address.sin_family = libc::AF_INET as libc::sa_family_t;
+        address.sin_port = port.to_be();
+        let length = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+        check(libc::bind(fd, (&address as *const libc::sockaddr_in).cast(), length))?;
         check(libc::listen(fd, 128))?;
         Ok(listener)
     }
@@ -143,29 +174,41 @@ fn write_status(text: &str) {
     }
 }
 
-/// Serves *listener* with a proxy refusing everything until the plan names its agent.
-fn serve(port: u16, listener: TcpListener, known_bad: &KnownBad) -> Arc<Proxy> {
+/// Serves *listener* with a proxy refusing everything until the plan names its agent; None when no
+/// thread could be made for it (the listener is then dropped and the port is counted FAILED, never
+/// held while nothing serves it — review).
+fn serve(port: u16, listener: TcpListener, known_bad: &KnownBad) -> Option<Arc<Proxy>> {
     let proxy = Proxy::new(AgentRules::unassigned(port), known_bad.clone());
     let served = proxy.clone();
-    let _ = std::thread::Builder::new().name(format!("blackbox-egress-{port}")).spawn(move || {
+    std::thread::Builder::new().name(format!("blackbox-egress-{port}")).spawn(move || {
         if let Err(error) = serve_on(served, listener) {
             eprintln!("blackbox-netd: the internet-limit proxy on port {port} stopped: {error}");
         }
-    });
-    proxy
+    }).ok().map(|_| proxy)
+}
+
+/// Serves each of *bound*: the ports served added to *proxies*, the ones not served to *failed*.
+fn serve_all(bound: Vec<(u16, TcpListener)>, known_bad: &KnownBad, proxies: &mut BTreeMap<u16, Arc<Proxy>>, failed: &mut Vec<u16>) {
+    for (port, listener) in bound {
+        match serve(port, listener, known_bad) {
+            Some(proxy) => { proxies.insert(port, proxy); }
+            None => failed.push(port),
+        }
+    }
 }
 
 /// The loop (see the module doc). Runs until the process ends.
 pub fn run(known_bad: KnownBad) {
     let (held, mut failed) = bind_all(range(), hold);
-    let mut proxies: BTreeMap<u16, Arc<Proxy>> = held.into_iter().map(|(port, listener)| (port, serve(port, listener, &known_bad))).collect();
+    let mut proxies: BTreeMap<u16, Arc<Proxy>> = BTreeMap::new();
+    serve_all(held, &known_bad, &mut proxies, &mut failed);
     let mut written = String::new();
     let Ok(mut link) = crate::link::Link::new(Path::new(super::HOME)) else { return };
     let mut plan = EgressPlan::default();
     loop {
         let (again, still) = bind_all(failed.into_iter(), hold);
-        proxies.extend(again.into_iter().map(|(port, listener)| (port, serve(port, listener, &known_bad))));
         failed = still;
+        serve_all(again, &known_bad, &mut proxies, &mut failed);
         let text = status_text(proxies.keys().copied(), &failed);
         if text != written {
             if !failed.is_empty() {
@@ -206,6 +249,16 @@ mod tests {
         let text = status_text([47_800, 47_802].into_iter(), &[47_801]) + "held 22\nfailed 9700\nheld 47803x\n";
         assert_eq!(ports_marked(&text, "held"), vec![47_800, 47_802]);
         assert_eq!(ports_marked(&text, "failed"), vec![47_801], "a port outside the range is never believed");
+    }
+
+    /// Review: with no believed status (a helper just restarted, the file missing or not root's),
+    /// every port of the range is unheld; with one, every port it does not say is held.
+    #[test]
+    fn without_a_believed_status_every_port_is_unheld() {
+        assert_eq!(unheld_in(None).len(), PORT_COUNT as usize);
+        let some = unheld_in(Some("held 47800\nheld 47801\nfailed 47802\n"));
+        assert!(!some.contains(&47_800) && !some.contains(&47_801) && some.contains(&47_802) && some.contains(&47_863));
+        assert_eq!(some.len(), PORT_COUNT as usize - 2);
     }
 
     #[test]

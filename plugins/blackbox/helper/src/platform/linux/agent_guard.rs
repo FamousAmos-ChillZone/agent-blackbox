@@ -207,7 +207,7 @@ pub fn ruleset(scopes: &[Scope], rules: &BTreeMap<String, AgentRule>, dashboard:
     ruleset_held(scopes, rules, dashboard, &[])
 }
 
-/// [`ruleset`], with *unheld*: the proxy ports the helper could not hold (`egress_ports::failed`),
+/// [`ruleset`], with *unheld*: the proxy ports the helper does not hold (`egress_ports::unheld`),
 /// refused to EVERY agent, its own included: whatever holds such a port is not Blackbox's proxy and
 /// would relay the agent everywhere.
 pub fn ruleset_held(scopes: &[Scope], rules: &BTreeMap<String, AgentRule>, dashboard: u16, unheld: &[u16]) -> String {
@@ -329,7 +329,7 @@ pub fn run() {
             rules = fresh;
         }
         let now = scopes(Path::new(CGROUP_ROOT));
-        let unheld = super::egress_ports::failed();
+        let unheld = super::egress_ports::unheld();
         if loaded.as_ref() != Some(&(now.clone(), rules.clone(), unheld.clone())) {
             match super::enforce::nft::load(&ruleset_held(&now, &rules, 0, &unheld)) {
                 Ok(()) => {
