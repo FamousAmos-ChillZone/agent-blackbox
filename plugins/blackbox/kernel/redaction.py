@@ -162,7 +162,7 @@ _COOKIE_HEADER_RE = re.compile(
 #: ``--token-file`` name no secret and are not matched (the name must end at the keyword).
 _SECRET_OPTION_RE = re.compile(
     r"(?P<opt>(?<![^\s\"'])--(?:[a-z0-9]{1,24}-){0,4}(?:password|passwd|passphrase|secret|token|api-?key|cookie)"
-    r"[ \t]+[\"']?)(?!\[REDACTED)(?P<pw>[^\s\"'-][^\s\"']{0,255})", re.IGNORECASE)
+    r"[ \t]+[\"']?)(?!\[REDACTED)(?P<pw>[^\s\"'<-][^\s\"']{0,255})", re.IGNORECASE)   # never a redirect (<<< T, <file)
 #: The password glued to ``-p`` in the MySQL family's clients, and ``sshpass -p`` (glued or
 #: spaced). ``-p`` means something else to most other tools (``mkdir -p``, ``ssh -p 22``), so
 #: the command is named.
@@ -170,6 +170,31 @@ _DB_PASSWORD_RE = re.compile(
     r"(?P<pre>\b(?:mysql|mysqldump|mysqladmin|mysqlsh|mariadb|mariadb-dump|mariadb-admin)\b[^\r\n|;&]{0,200}?"
     r"(?<=[ \t])-p)(?!\[REDACTED)(?P<pw>[^\s\"'|;&]{1,256})")
 _SSHPASS_RE = re.compile(r"(?P<pre>\bsshpass[ \t]+-p[ \t]*[\"']?)(?!\[REDACTED)(?P<pw>[^\s\"']{1,256})")
+#: Secrets given as a SEPARATE argument (security finding, LOOP-002 cycle 56; CWE-532): a per-program
+#: table, because a short flag or a bare word is a secret only to the program that reads it so
+#: (``docker run -p`` is a port, ``docker login -p`` a password). Each pattern's first group is kept;
+#: :data:`_FLAG_SECRET` closes that group, so a pattern ending in a flag leaves it open.
+_FLAG_SECRET = r"[ \t]*[\"']?)(?!\[REDACTED)(?P<pw>[^\s\"'|;&][^\s\"'|;&]{0,255})"
+_PROGRAM_SECRET_RES = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
+    # docker / podman / nerdctl login -p PASSWORD
+    r"(?P<pre>\b(?:docker|podman|nerdctl)[ \t]+(?:[^\r\n|;&]{0,80}?[ \t])?login\b[^\r\n|;&]{0,200}?(?<=[ \t])-p" + _FLAG_SECRET,
+    # macOS security add-/find-/set-(generic|internet)-password … -w PASSWORD (a bare -w prompts instead)
+    r"(?P<pre>\bsecurity[ \t]+(?:add|set)-(?:generic|internet)-password\b[^\r\n|;&]{0,300}?(?<=[ \t])-w(?=[ \t]+[\"']?[^\s\"'-])" + _FLAG_SECRET,
+    # openssl -pass/-passin/-passout pass:SECRET, and openssl enc -k SECRET
+    r"(?P<pre>(?<![^\s\"'])-pass(?:in|out)?[ \t]+[\"']?pass:)(?!\[REDACTED)(?P<pw>[^\s\"']{1,256})",
+    r"(?P<pre>\bopenssl\b[^\r\n|;&]{0,200}?(?<=[ \t])-k" + _FLAG_SECRET,
+    # a config setter given a secret-named key, then its value: aws configure set aws_secret_access_key V
+    r"(?P<pre>\b(?:aws[ \t]+configure[ \t]+set|(?:npm|yarn|pnpm)[ \t]+config[ \t]+set|git[ \t]+config(?:[ \t]+--(?:global|local|system))?)"
+    r"[ \t]+[\w.:/@-]*(?:secret|password|passwd|passphrase|token|auth|access_key|api_?key)[\w.:/@-]*[ \t]+[\"']?)(?!\[REDACTED)(?P<pw>[^\s\"'|;&]{1,256})",
+    # what is echoed into a program that reads its secret from its input: echo T | gh auth login --with-token
+    r"(?P<pre>\b(?:echo|printf)(?:[ \t]+-[neE]+)*(?:[ \t]+'%s(?:\\n)?')?[ \t]+[\"']?)(?!\[REDACTED)(?P<pw>[^\s\"'|;&]{1,256})"
+    r"(?=[\"']?[ \t]*\|[^\r\n;&]{0,200}?--(?:with-token|password-stdin|token-stdin)\b)",
+    r"(?P<pre>--(?:with-token|password-stdin|token-stdin)\b[^\r\n|;&]{0,100}?<<<[ \t]*[\"']?)(?!\[REDACTED)(?P<pw>[^\s\"'|;&]{1,256})",
+    # a heredoc on the line of such a program (`cat <<EOF | docker login --password-stdin`): its body
+    # (only from a line's start: a lookahead tried at every position of a long line is quadratic)
+    r"(?P<pre>(?<![^\r\n])(?=[^\r\n]*--(?:with-token|password-stdin|token-stdin)\b)[^\r\n]*?<<-?[ \t]*[\"']?(?P<tag>[A-Za-z_]\w{0,31})[\"']?"
+    r"[^\r\n]*\r?\n)(?!\[REDACTED)(?P<pw>[^\r\n]{1,256}(?:\r?\n(?!(?P=tag)\b)[^\r\n]{0,256}){0,8})",
+))
 _REDACTED = "[REDACTED]"
 _DIGITS = re.compile(r"[0-9]+")
 
@@ -208,13 +233,16 @@ def redact_credentials(text: str) -> str:
     """*text* with the credential forms of :data:`_AUTH_HEADER_RE` .. :data:`_SHORT_SECRET_RE` dropped
     (a step of :func:`redact_secret_values`): authorization and cookie headers, ``Basic``,
     ``-u user:pw``, a URL's password, a secret given as an option's next word, a database
-    client's ``-pVALUE``, ``sshpass -p``, and quoted or short secret-named values."""
+    client's ``-pVALUE``, ``sshpass -p``, the per-program secret arguments of
+    :data:`_PROGRAM_SECRET_RES` (``docker login -p``, ``security … -w``, openssl's ``pass:``, a
+    config setter's secret-named key, a token echoed into ``--with-token``), and quoted or short
+    secret-named values."""
     out = _AUTH_HEADER_RE.sub(_header_value, text)
     out = _BASIC_RE.sub(_basic_value, out)
     out = _USER_OPTION_RE.sub(_user_option, out)
     out = _URL_PASSWORD_RE.sub(lambda found: f"{found.group('pre')}:{_REDACTED}@", out)
     out = _COOKIE_HEADER_RE.sub(lambda found: found.group("head") + _REDACTED, out)
-    for option in (_SECRET_OPTION_RE, _DB_PASSWORD_RE, _SSHPASS_RE):
+    for option in (*_PROGRAM_SECRET_RES, _SECRET_OPTION_RE, _DB_PASSWORD_RE, _SSHPASS_RE):
         out = option.sub(lambda found: found.group(1) + _REDACTED, out)
     out = _QUOTED_SECRET_RE.sub(lambda found: f"{found.group('key')}{found.group('sep')}{found.group('quote')}{_REDACTED}{found.group('quote')}", out)
     return _SHORT_SECRET_RE.sub(lambda found: f"{found.group('key')}{found.group('sep')}{_REDACTED}", out)

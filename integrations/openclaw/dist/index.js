@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ba1ac2029b34421bfa49f04e857d352d722053cc136a574664f49a3ab256c63d */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:78304adf4f47c7a9bc04756689dc83f7cf67d532f716beaed6ffedfe2885b72d */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3307,9 +3307,19 @@ var BASIC_RE = /\bBasic[ \t]+(?<value>[A-Za-z0-9+/]{4,}={0,2})(?![A-Za-z0-9+/=])
 var USER_OPTION_RE = /(?<opt>(?<![^\s"'])(?:-u|-U|--user|--proxy-user)(?:[ \t]+|=)["']?)(?<user>[^\s"':]{1,128}):(?<pw>[^\s"']{1,256})/g;
 var URL_PASSWORD_RE = /(?<pre>\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s/?#@:'"<>]{1,128}):(?<pw>[^\s/?#@'"<>]{1,256})@/gi;
 var COOKIE_HEADER_RE = /(?<head>\b(?:set-)?cookie(?:\\?["'])?[ \t]*:[ \t]*(?:\\?["'])?)(?!\[REDACTED)(?<rest>[^\s"'\\][^\r\n"']{0,4095})/gi;
-var SECRET_OPTION_RE = /(?<opt>(?<![^\s"'])--(?:[a-z0-9]{1,24}-){0,4}(?:password|passwd|passphrase|secret|token|api-?key|cookie)[ \t]+["']?)(?!\[REDACTED)(?<pw>[^\s"'-][^\s"']{0,255})/gi;
+var SECRET_OPTION_RE = /(?<opt>(?<![^\s"'])--(?:[a-z0-9]{1,24}-){0,4}(?:password|passwd|passphrase|secret|token|api-?key|cookie)[ \t]+["']?)(?!\[REDACTED)(?<pw>[^\s"'<-][^\s"']{0,255})/gi;
 var DB_PASSWORD_RE = /(?<pre>\b(?:mysql|mysqldump|mysqladmin|mysqlsh|mariadb|mariadb-dump|mariadb-admin)\b[^\r\n|;&]{0,200}?(?<=[ \t])-p)(?!\[REDACTED)(?<pw>[^\s"'|;&]{1,256})/g;
 var SSHPASS_RE = /(?<pre>\bsshpass[ \t]+-p[ \t]*["']?)(?!\[REDACTED)(?<pw>[^\s"']{1,256})/g;
+var PROGRAM_SECRET_RES = [
+  new RegExp(String.raw`(?<pre>\b(?:docker|podman|nerdctl)[ \t]+(?:[^\r\n|;&]{0,80}?[ \t])?login\b[^\r\n|;&]{0,200}?(?<=[ \t])-p[ \t]*[\"']?)(?!\[REDACTED)(?<pw>[^\s\"'|;&][^\s\"'|;&]{0,255})`, "gi"),
+  new RegExp(String.raw`(?<pre>\bsecurity[ \t]+(?:add|set)-(?:generic|internet)-password\b[^\r\n|;&]{0,300}?(?<=[ \t])-w(?=[ \t]+[\"']?[^\s\"'-])[ \t]*[\"']?)(?!\[REDACTED)(?<pw>[^\s\"'|;&][^\s\"'|;&]{0,255})`, "gi"),
+  new RegExp(String.raw`(?<pre>(?<![^\s\"'])-pass(?:in|out)?[ \t]+[\"']?pass:)(?!\[REDACTED)(?<pw>[^\s\"']{1,256})`, "gi"),
+  new RegExp(String.raw`(?<pre>\bopenssl\b[^\r\n|;&]{0,200}?(?<=[ \t])-k[ \t]*[\"']?)(?!\[REDACTED)(?<pw>[^\s\"'|;&][^\s\"'|;&]{0,255})`, "gi"),
+  new RegExp(String.raw`(?<pre>\b(?:aws[ \t]+configure[ \t]+set|(?:npm|yarn|pnpm)[ \t]+config[ \t]+set|git[ \t]+config(?:[ \t]+--(?:global|local|system))?)[ \t]+[\w.:/@-]*(?:secret|password|passwd|passphrase|token|auth|access_key|api_?key)[\w.:/@-]*[ \t]+[\"']?)(?!\[REDACTED)(?<pw>[^\s\"'|;&]{1,256})`, "gi"),
+  new RegExp(String.raw`(?<pre>\b(?:echo|printf)(?:[ \t]+-[neE]+)*(?:[ \t]+'%s(?:\\n)?')?[ \t]+[\"']?)(?!\[REDACTED)(?<pw>[^\s\"'|;&]{1,256})(?=[\"']?[ \t]*\|[^\r\n;&]{0,200}?--(?:with-token|password-stdin|token-stdin)\b)`, "gi"),
+  new RegExp(String.raw`(?<pre>--(?:with-token|password-stdin|token-stdin)\b[^\r\n|;&]{0,100}?<<<[ \t]*[\"']?)(?!\[REDACTED)(?<pw>[^\s\"'|;&]{1,256})`, "gi"),
+  new RegExp(String.raw`(?<pre>(?<![^\r\n])(?=[^\r\n]*--(?:with-token|password-stdin|token-stdin)\b)[^\r\n]*?<<-?[ \t]*[\"']?(?<tag>[A-Za-z_]\w{0,31})[\"']?[^\r\n]*\r?\n)(?!\[REDACTED)(?<pw>[^\r\n]{1,256}(?:\r?\n(?!\k<tag>\b)[^\r\n]{0,256}){0,8})`, "gi")
+];
 var REDACTED = "[REDACTED]";
 var DIGITS = /^[0-9]+$/;
 function headerValue(whole, head, rest) {
@@ -3328,7 +3338,7 @@ function redactCredentials(text) {
   out = out.replace(BASIC_RE, (whole, value) => basicValue(whole, value));
   out = out.replace(USER_OPTION_RE, (whole, opt, user, pw) => DIGITS.test(user) && DIGITS.test(pw) ? whole : `${opt}${user}:${REDACTED}`);
   out = out.replace(URL_PASSWORD_RE, (_whole, pre) => `${pre}:${REDACTED}@`);
-  for (const kept of [COOKIE_HEADER_RE, SECRET_OPTION_RE, DB_PASSWORD_RE, SSHPASS_RE]) {
+  for (const kept of [COOKIE_HEADER_RE, ...PROGRAM_SECRET_RES, SECRET_OPTION_RE, DB_PASSWORD_RE, SSHPASS_RE]) {
     out = out.replace(kept, (_whole, first) => first + REDACTED);
   }
   out = out.replace(QUOTED_SECRET_RE, "$<key>$<sep>$<quote>" + REDACTED + "$<quote>");
