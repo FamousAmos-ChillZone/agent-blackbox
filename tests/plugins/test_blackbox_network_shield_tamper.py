@@ -187,6 +187,11 @@ EVERYDAY_SEARCHES_AND_MOVES = (
     "cp README.md docs/nft",
     "cp /sbin/ping* /tmp",
     "cp *.txt /tmp",
+    # Theo's review of ebe19cb1d0: a glob in a project folder (the agent's reported folder) passes.
+    "cp -r build/* dist/",
+    "cp -r ./* /tmp/backup/",
+    "mv * ../old/",
+    "cd /usr/local/lib && cp n* /tmp",
     "ln -s ../shared docs/nft",
 )
 
@@ -208,12 +213,34 @@ NARROWED_FORMS_STILL_REFUSED = (
     "cp /usr/sbin/n?t /tmp",
     "cp /sbin/{pfctl,ls} /tmp",
     "cp /usr/sbin/[n]ft /tmp/z",
+    "cd /sbin && cp pf* /tmp",
+    "cd /usr && cp sbin/n* /tmp",
+    "cd $BIN && cp n* /tmp",
+    "cd - && cp pf* /tmp",
+    "cp $DIR/pf* /tmp",
+    "mv sbin/nft x",
 )
 
 
+@pytest.fixture
+def in_a_project(tmp_path):
+    """The agent reported a project folder as the one its command runs in."""
+    from plugins.blackbox.kernel import action_context
+    with action_context.working_in(str(tmp_path)):
+        yield tmp_path
+
+
 @pytest.mark.parametrize("command", EVERYDAY_SEARCHES_AND_MOVES)
-def test_an_everyday_search_or_move_naming_a_firewall_word_passes(command):
+def test_an_everyday_search_or_move_naming_a_firewall_word_passes(command, in_a_project):
     assert not _firewall_rule.takes_firewall_down(command), command
+
+
+@pytest.mark.parametrize("command", ["cp pf* /tmp", "cp -r ./* /tmp/backup/"])
+def test_a_bare_glob_in_a_system_program_folder_or_an_unknown_one_is_refused(command):
+    from plugins.blackbox.kernel import action_context
+    with action_context.working_in("/sbin"):
+        assert _firewall_rule.takes_firewall_down(command), command
+    assert _firewall_rule.takes_firewall_down(command), "no folder reported: unknown, refused"
 
 
 @pytest.mark.parametrize("command", NARROWED_FORMS_STILL_REFUSED)

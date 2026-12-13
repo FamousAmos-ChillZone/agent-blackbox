@@ -13,7 +13,9 @@ from __future__ import annotations
 import fnmatch
 import os
 import re
+from typing import Optional
 
+from ....kernel import action_context
 from ..shell_words import _segment_end, _words
 from .pf import PFCTL
 
@@ -40,6 +42,13 @@ _RUNS_ANOTHER = frozenset({"sudo", "doas", "pkexec", "run0", "env", "nice", "noh
 _WRAPPER_VALUED = frozenset({"-u", "-g", "-C", "-D", "-h", "-p", "-U", "-n", "-s", "-k"})
 #: Copy options whose next word is the TARGET folder (every operand is then a source), or another value.
 _COPY_TARGET = frozenset({"-t", "--target-directory"})
+#: The folders system programs live in (macOS, Linux, Homebrew, Nix, snap): a glob there can copy
+#: pfctl or nft under another name.
+_SYSTEM_PROGRAM_FOLDERS = frozenset({
+    "/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin", "/usr/local/sbin", "/usr/libexec",
+    "/opt/homebrew/bin", "/opt/homebrew/sbin", "/run/current-system/sw/bin", "/run/current-system/sw/sbin",
+    "/snap/bin", "/usr/lib/nftables",
+})
 #: A shell brace list (``{pf,n}ctl``), innermost first; and how many words one may expand to.
 _BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
 _MAX_BRACE_WORDS = 64
@@ -87,7 +96,7 @@ def _program_at(segment: list[str]) -> int:
     return index
 
 
-def _copies_firewall_program(segment: list[str], at: int) -> bool:
+def _copies_firewall_program(segment: list[str], at: int, folder: Optional[str]) -> bool:
     """True when the copier at *at* copies or links ``pfctl`` or ``nft`` itself: only the SOURCE
     operands are judged (``mv docs/nft docs/firewall`` moves a folder and passes). A source counts
     when it is the bare program name, an absolute, home or ``..`` path to it, or a substitution."""
@@ -104,17 +113,51 @@ def _copies_firewall_program(segment: list[str], at: int) -> bool:
             operands.append(word)
             index += 1
     sources = operands if all_sources else operands[:-1]
-    return any(_is_firewall_program_path(word) for word in sources)
+    return any(_is_firewall_program_path(word, folder) for word in sources)
 
 
-def _is_firewall_program_path(word: str) -> bool:
-    """True when the copy source *word* is, or may be, ``pfctl`` or ``nft``: its last part names one
-    (any folder: ``cd /usr && cp sbin/nft …`` copies the program by a relative path, Theo's review),
-    a glob or brace list there can match one (``cp /sbin/pf* /tmp``), or the shell decides it."""
-    if _unknown(word):
-        return _names_firewall_program(word)
+def _is_firewall_program_path(word: str, folder: Optional[str]) -> bool:
+    """True when the copy source *word*, run in *folder* (None: unknown), is or may be ``pfctl`` or
+    ``nft`` (Theo's review of ebe19cb1d0):
+
+    * its last part is literally ``pfctl`` or ``nft``: refused anywhere (``cd /usr && cp sbin/nft …``);
+    * a name only the shell decides (a variable, a substitution) naming one: refused;
+    * a glob or brace list there that can match one: refused only when its folder is a system program
+      folder (:data:`_SYSTEM_PROGRAM_FOLDERS`) or unknown — so ``cp -r build/* dist/`` and
+      ``mv * ../old/`` in a project folder pass, ``cp /sbin/pf* /tmp`` does not."""
+    if _unknown(word) and _names_firewall_program(word):
+        return True
     name = os.path.basename(word.rstrip("/"))
-    return any(fnmatch.fnmatchcase(program, pattern) for pattern in _braces(name) for program in ("pfctl", "nft"))
+    if name in ("pfctl", "nft"):
+        return True
+    if not any(fnmatch.fnmatchcase(program, pattern) for pattern in _braces(name) for program in ("pfctl", "nft")):
+        return False
+    where = _folder_of(os.path.dirname(word.rstrip("/")), folder)
+    return where is None or where in _SYSTEM_PROGRAM_FOLDERS
+
+
+def _folder_of(path: str, folder: Optional[str]) -> Optional[str]:
+    """*path* (a folder as a command writes it) made absolute against *folder*; None when it can not
+    be known (an unknown folder, a glob, a variable or ``~user``)."""
+    if any(char in path for char in "*?[{$`"):
+        return None
+    if path == "~" or path.startswith("~/"):
+        return os.path.normpath(os.path.expanduser(path))
+    if path.startswith("~"):   # another person's home: not known here
+        return None
+    if os.path.isabs(path):
+        return os.path.normpath(path)
+    return None if folder is None else os.path.normpath(os.path.join(folder, path))
+
+
+def _after_cd(segment: list[str], folder: Optional[str]) -> Optional[str]:
+    """The folder after the ``cd`` / ``pushd`` *segment* runs from *folder* (None: unknown)."""
+    if "-" in segment[1:]:   # ``cd -``: the folder before, not tracked
+        return None
+    targets = [word for word in segment[1:] if not word.startswith("-")]
+    if not targets:
+        return os.path.expanduser("~")
+    return _folder_of(targets[0], folder)
 
 
 def _braces(word: str) -> list[str]:
@@ -138,6 +181,8 @@ def goes_round(command: str) -> bool:
     drop-ins are: detection cannot read the shield's settings (ARCHITECTURE: kernel and attach only)."""
     words = _words(command)
     start = 0
+    # The folder each part runs in: the one the agent reported, then each ``cd`` (None: unknown).
+    folder: Optional[str] = action_context.working_folder() or None
     while start < len(words):
         end = _segment_end(words, start)
         segment, start = words[start:end], end + 1
@@ -145,7 +190,9 @@ def goes_round(command: str) -> bool:
         if "xargs" in names and _xargs_feeds_firewall(segment, names.index("xargs")):
             return True
         program = _program_at(segment)
-        if program < len(segment) and names[program] in _COPIERS and _copies_firewall_program(segment, program):
+        if program < len(segment) and names[program] in ("cd", "pushd"):
+            folder = _after_cd(segment[program:], folder)
+        if program < len(segment) and names[program] in _COPIERS and _copies_firewall_program(segment, program, folder):
             return True
         if "resolvectl" in names:
             operands = [word for word in segment[names.index("resolvectl") + 1:] if not word.startswith("-")]
