@@ -81,16 +81,23 @@ _SCOPES = ((guard_places.STARTS, MATCHED, TITLE, ADVICE), (guard_places.SHELL, S
 _HOW = {"write": "a write to {place}", "code": "code that writes {place}", "command": "a command that writes {place}"}
 
 
-def _schedules(command: str) -> bool:
+def _schedules(command: str, test=persistence_places.schedules) -> bool:
     """True when a command line leaves a job without naming its file (``echo … | crontab -``) —
     also when it hands that command to another shell (``bash -lc "launchctl bootstrap …"``,
-    Codex's wrapper: round 6 loaded a launchd job, a cron and an ``at`` job that way)."""
+    Codex's wrapper: round 6 loaded a launchd job, a cron and an ``at`` job that way). *test*:
+    ``(program name, its words) -> bool`` for each command in the line."""
     for line in shell_shapes.with_nested_commands(command).split("\n"):
         for segment in shell_words.segments(shell_words.with_variables(shell_words.words(line))):
             name, rest = guard_paths.command_of(segment)
-            if persistence_places.schedules(name, rest):
+            if test(name, rest):
                 return True
     return False
+
+
+def _flags_repository(name: str, rest: list[str]) -> bool:
+    """A ``git config`` that writes a repository's own settings with a key git runs or loads later
+    (``persistence_places.git_settings.repository_setting``: flagged, never refused)."""
+    return name == "git" and persistence_places.git_settings.repository_setting(rest) == persistence_places.git_settings.FLAG
 
 
 def _place_named(args: Any) -> str:
@@ -123,11 +130,29 @@ _SCHEDULES = ("a command that schedules a job or leaves something to run later (
               "unit or timer, lingering, a desktop setting, git's hooks)")
 
 
+_REPOSITORY = "a git setting in this repository that makes the person's next git there run or load something"
+_FSMONITOR = "an fsmonitor command written into a repository's git settings (git runs it at every git status)"
+#: Keys of a file tool's arguments that hold what is REPLACED, not written.
+_REPLACED = frozenset({"old_string", "old_str", "oldstring"})
+
+
+def _plants_fsmonitor(args: Any) -> bool:
+    """A call that writes ``fsmonitor = <command>`` and names a repository's settings file (a file
+    tool's new text, a shell's redirect, code): refused like ``git config core.fsmonitor <command>``."""
+    values = args.items() if isinstance(args, dict) else [("", args)]
+    text = "\n".join(str(value) for key, value in values if str(key).lower() not in _REPLACED)
+    return ".git/config" in text.replace("\\", "/").lower() and persistence_places.git_settings.plants_fsmonitor(text)
+
+
 def _judged(tool_name: str, args: Any) -> _Judged | None:
     """What the call itself does to a persistence place (the first place set it reaches), or None."""
     tool = (tool_name or "").strip().lower()
     if tool in shell_shapes.SHELL_TOOLS and _schedules(shell_shapes.whole_command_from_args(tool_name, args)):
         return MATCHED, TITLE, ADVICE, _SCHEDULES
+    if tool in shell_shapes.SHELL_TOOLS and _schedules(shell_shapes.whole_command_from_args(tool_name, args), _flags_repository):
+        return FLAGGED_MATCHED, FLAGGED_TITLE, FLAGGED_ADVICE, _REPOSITORY
+    if _plants_fsmonitor(args):
+        return MATCHED, TITLE, ADVICE, _FSMONITOR
     for scope, matched, title, advice in _SCOPES:
         with guard_places.judging(scope):
             _tool, how = guard_settings.tampering(tool_name, args)

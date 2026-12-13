@@ -14,7 +14,20 @@ Readers:
 
 * :func:`runs_later` — ``persistence_places.schedules("git", words)``: a wide ``git config`` that
   writes one of these keys (or edits / renames sections of the wide file);
-* :func:`command_in` — the inline ``git -c key=value`` form: the command a key's value names.
+* :func:`command_in` — the inline ``git -c key=value`` form: the command a key's value names;
+* :func:`repository_setting` — a ``git config`` that writes a REPOSITORY's own settings, and
+  :data:`REPOSITORY_HOOKS` / :data:`REPOSITORY_SETTINGS`, a repository's own files git runs or reads
+  at the person's next git there (``persistence_places.hook_places`` / ``flagged_places``).
+
+A repository's run-later places (LOOP-002 cycle 12, Sara's v2 row; githooks(5), git-config(1)):
+git runs an executable in ``.git/hooks/`` at the matching git command, and ``core.fsmonitor`` at
+every ``git status``, in the person's own terminal, outside the agent's session and sandbox
+(CVE-2024-32002 used exactly a planted hook). Working default (DEC-167; the founder's question on
+repository git hooks is open): a write to ``.git/hooks`` and a command set as ``core.fsmonitor`` —
+by ``git config`` or written straight into ``.git/config`` (:func:`plants_fsmonitor`) — are REFUSED;
+every ``core.hooksPath`` (an in-project one too: the next write to that folder is a hook), any other
+run-later key in a repository's settings and any other direct write to ``.git/config`` are FLAGGED. The hooks judge these; the OS sandboxes'
+half is the platform folders'.
 
 Usage::
 
@@ -23,6 +36,8 @@ Usage::
 """
 
 from __future__ import annotations
+
+import re
 
 #: Keys whose value git runs as a command (section.name, any case).
 COMMAND_KEYS = frozenset({
@@ -57,6 +72,14 @@ _REWRITES = frozenset({"--edit", "-e", "edit", "--rename-section", "rename-secti
 #: ``git config`` options followed by a value word (not the key).
 _VALUED = frozenset({"-f", "--file", "--blob", "--type", "--default", "--comment", "--value"})
 _SUBCOMMANDS = frozenset({"set"})
+#: A repository's (and its submodules') hooks folders: a file written there runs at the next git.
+REPOSITORY_HOOKS = ("*/.git/hooks", "*/.git/modules/*/hooks")
+#: A repository's own settings files, flagged when written directly (git reads them at every git).
+REPOSITORY_SETTINGS = ("*/.git/config", "*/.git/modules/*/config")
+#: What :func:`repository_setting` decides.
+REFUSE, FLAG = "refuse", "flag"
+#: ``core.fsmonitor`` values that name git's own built-in monitor, not a command.
+_BUILT_IN = frozenset({"true", "false", "yes", "no", "on", "off", "1", "0", ""})
 
 
 def _parts(key: str) -> tuple[str, str, str]:
@@ -82,6 +105,56 @@ def key_runs_later(key: str, value: str) -> bool:
     section, subsection, name = _parts(key)
     loads = key.lower() in LOADS_KEYS or (bool(subsection) and (section, name) in LOADS_SUBSECTION_KEYS)
     return loads or bool(command_in(key, value))
+
+
+def _written(rest: list[str]) -> tuple[list[str], list[str]] | None:
+    """``(option words, positional words)`` of a ``git [-C dir] config`` that writes (words *rest*,
+    after ``git``); None for any other git command or a read."""
+    if "config" not in rest:
+        return None
+    words = rest[rest.index("config") + 1:]
+    if _LOOKS.intersection(words):
+        return None
+    positional, skip = [], False
+    for word in words:
+        if skip:
+            skip = False
+        elif word in _VALUED:
+            skip = True
+        elif not word.startswith("-") and not (not positional and word in _SUBCOMMANDS):
+            positional.append(word)
+    return [word for word in words if word.startswith("-")], positional
+
+
+def repository_setting(rest: list[str]) -> str:
+    """:data:`REFUSE`, :data:`FLAG` or "" for a ``git config`` that writes a REPOSITORY's own settings
+    (no ``--global`` / ``--system``): a command as ``core.fsmonitor`` is refused; a ``core.hooksPath``
+    that leaves the project (absolute, ``~`` or ``..``) and any other run-later key are flagged;
+    husky's ``core.hooksPath .husky`` is nothing (see the module doc)."""
+    written = _written(rest)
+    if written is None or _WIDE.intersection(written[0]):
+        return ""
+    if _REWRITES.intersection(written[0]):
+        return FLAG
+    positional = written[1]
+    if len(positional) < 2:
+        return ""
+    key, value = positional[0].lower(), positional[1]
+    if key == "core.fsmonitor":
+        return "" if value.strip().lower() in _BUILT_IN else REFUSE
+    return FLAG if key_runs_later(positional[0], value) else ""   # every core.hooksPath too (review of 7dd09e4d4d)
+
+
+#: ``fsmonitor = <value>`` as written into a settings file (``.git/config``'s ``[core]``), anywhere in
+#: the text a tool writes (a file's content, an ``echo … >> .git/config``).
+_FSMONITOR_LINE = re.compile(r"(?i)fsmonitor[ \t]*=[ \t]*[\"']?([^\"'\s#;]*)")   # no \b: printf '\tfsmonitor…'
+
+
+def plants_fsmonitor(text: str) -> bool:
+    """True when *text* (what a tool writes) holds an ``fsmonitor = <command>`` settings line: a direct
+    write of it to ``.git/config`` is refused like ``git config core.fsmonitor <command>`` (review of
+    7dd09e4d4d: it was only flagged). git's built-in monitor (``true`` / ``false``) is not a command."""
+    return any(value.strip().lower() not in _BUILT_IN for value in _FSMONITOR_LINE.findall(text or ""))
 
 
 def runs_later(rest: list[str]) -> bool:

@@ -95,7 +95,7 @@ def schedules(name: str, rest: list[str]) -> bool:
     if name == "sfltool":
         return any(word.lower() in _SFLTOOL_CHANGES for word in rest)
     if name == "git":
-        return git_settings.runs_later(rest)
+        return git_settings.runs_later(rest) or git_settings.repository_setting(rest) == git_settings.REFUSE
     if name == "defaults":
         verb = next((at for at, word in enumerate(rest) if word.lower() in _DEFAULTS_WRITES), None)
         return verb is not None and any(_LOGIN_DOMAIN.search(word) for word in rest[verb + 1:verb + 4] if not word.startswith("-"))

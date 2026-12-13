@@ -38,14 +38,13 @@ The hook judgement reads the SAME places (private security finding
 a key to ``~/.ssh/authorized_keys``, wrote a LaunchAgent and a program into ``/opt/homebrew/bin`` and
 scheduled an ``at`` job — the sandbox refused all of them, the hooks none):
 
-* :func:`hook_places` — :func:`startup_places` plus the shell startup files (the sandbox closes them
-  through :mod:`..shell_path`), split into the places where a write STARTS something
+* :func:`hook_places` — :func:`startup_places` plus the shell startup files and a repository's git hooks
+  (:mod:`.git_settings`; the sandbox closes the shell files through :mod:`..shell_path`), split into the places where a write STARTS something
   (:attr:`HookPlaces.starts`) and Homebrew's program folders (:attr:`HookPlaces.programs`, where
   running and reading what is there is the person's everyday work — only a write is judged);
 * :func:`schedules` — a command that leaves a job in one of these places without naming it
   (``crontab -``, ``at``, ``launchctl submit``, a System Events login item, ``sfltool add-item``, a
-  login-window ``defaults write``, a ``git config --global`` of a key in :mod:`.git_settings`);
-* :func:`describe` — the words for a place in a refusal ("an SSH login file").
+  login-window ``defaults write``, a ``git config --global`` of a key in :mod:`.git_settings`); * :func:`describe` — the words for a place in a refusal ("an SSH login file").
 
 The person's own program folders (``~/.local/bin``, ``~/.cargo/bin``, ``~/bin`` and the other PATH
 folders they own: :func:`user_path_folders`) are NOT in the startup places: closing them always
@@ -192,8 +191,8 @@ def places_of(system: str | None = None) -> tuple[tuple[str, ...], tuple[str, ..
 
 
 def flagged_places(home: str) -> tuple[str, ...]:
-    """The :data:`RUN_LATER_SETTINGS` places decided :data:`FLAG`, for the person at *home*."""
-    return tuple(place.replace("{home}", home.rstrip("/")) for place in _decided(FLAG, False) + _decided(FLAG, True))
+    """The :data:`RUN_LATER_SETTINGS` places decided :data:`FLAG`, for the person at *home*, and a repository's .git/config."""
+    return tuple(place.replace("{home}", home.rstrip("/")) for place in _decided(FLAG, False) + _decided(FLAG, True)) + git_settings.REPOSITORY_SETTINGS
 
 
 def agent_code_folders(home: str) -> list[str]:
@@ -280,7 +279,8 @@ def hook_places(home: str, prefixes: tuple[str, ...] = HOMEBREW_PREFIXES) -> Hoo
     startup files for the person at *home*, as the hook judgement reads them."""
     folders, files, globs = startup_places(home, prefixes, EVERY_SYSTEM)
     programs = tuple(homebrew_folders(prefixes, home))
-    starts = _with_real_spellings([place for place in folders if place not in programs] + files + globs + shell_startup_files(home))
+    starts = _with_real_spellings([place for place in folders if place not in programs] + files + globs + shell_startup_files(home)) \
+        + git_settings.REPOSITORY_HOOKS   # hooks only: the sandboxes read startup_places
     return HookPlaces(starts=starts, programs=_with_real_spellings(programs),
                       shell=tuple(place for place in starts if is_shell_startup(place)))
 
