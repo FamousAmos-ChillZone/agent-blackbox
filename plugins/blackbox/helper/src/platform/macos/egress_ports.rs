@@ -342,6 +342,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "listens on every address of this Mac (the macOS firewall asks the person, LES-120): run in the test VM with --include-ignored"]
     fn a_port_another_program_holds_is_failed_and_said_so() {
         let squatter = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let taken = squatter.local_addr().unwrap().port();
@@ -364,6 +365,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "listens on every address of this Mac (the macOS firewall asks the person, LES-120): run in the test VM with --include-ignored"]
     fn a_held_port_is_held_on_every_address_without_address_reuse() {
         // BB-047: a squatter on 0.0.0.0 or [::] of a held port. (A same-user test could sit beside its
         // own wildcard with SO_REUSEADDR on one address; XNU refuses the person that against root's
