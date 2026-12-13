@@ -12,6 +12,7 @@ nothing without root — such an agent's config home is learned from its first h
 from __future__ import annotations
 
 import ctypes
+import functools
 import ctypes.util
 import os
 import struct
@@ -72,7 +73,11 @@ def _procargs(pid: int) -> bytes:
         return b""
 
 
+@functools.cache
 def _libc() -> ctypes.CDLL:
+    """The C library, loaded once. WHY cached (BB-PENDING-24d0ec, the hook latency release blocker):
+    ``find_library`` searches the disk each time and ran about five times per hook event while its
+    ancestry was read: ~6 ms of a call, and 40 hooks in flight queued on it past their 0.6 s budget."""
     return ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
 
 

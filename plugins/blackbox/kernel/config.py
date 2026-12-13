@@ -280,8 +280,8 @@ def agent_activity(entry: Mapping[str, Any] | None = None) -> AgentActivity:
 
 
 def load_blackbox_config(*, entry: dict[str, Any] | None = None) -> BlackboxConfig:
-    """Resolve the saved or proposed entry with the same environment precedence."""
-    entry = _blackbox_entry() if entry is None else entry
+    """Resolve the saved or proposed entry with the same environment precedence (in a hook call, its one read)."""
+    entry = shield_entry() if entry is None else entry   # G4.2: a slow call's mid-call refreshes re-read the file
     _note_retired_community_settings(entry)
     mode = schema.choice(schema.Mode, _env_or(entry, env="BLACKBOX_MODE", key="mode", default="")) or schema.Mode.AUDIT.value
     block_severity = schema.severity(_env_or(entry, env="BLACKBOX_BLOCK_SEVERITY", key="block_severity", default="")) or "critical"
@@ -387,7 +387,10 @@ def one_entry_read() -> Iterator[None]:
 
 def shield_entry() -> dict[str, Any]:
     """The ``plugins.entries.blackbox`` mapping a shield's mode and the node home read
-    (:func:`_blackbox_entry`, looked up at call time); one read per :func:`one_entry_read` block."""
+    (:func:`_blackbox_entry`, looked up at call time); one read per :func:`one_entry_read` block.
+    :func:`load_blackbox_config` reads through it too. WHY (LOOP-004 G4.2): a hook call slow enough to
+    outlive a kept machine reading (``guard_places.Kept``) refreshed it mid-call, and each refresh read
+    the config file again: 8 reads for 2 with every reading stale."""
     memo = _ENTRY_MEMO.get()
     if memo is None:
         return _blackbox_entry()
