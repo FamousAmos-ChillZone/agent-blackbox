@@ -297,17 +297,26 @@ def _meta_graph(graph: str) -> str:
     return graph.split(_VM_SEGMENT, 1)[0] + "/_meta" if _VM_SEGMENT in graph else ""
 
 
+def meta_sparql(batch: list[str]) -> str:
+    """The UAL and day of each asset graph in *batch*, each bound to its own ``_meta`` graph;
+    "" when no graph in *batch* can be written safely."""
+    pairs = " ".join(f"({sparql_text.sparql_iri(graph)} {sparql_text.sparql_iri(meta)})" for graph in batch
+                     if (meta := _meta_graph(graph)) and sparql_text.is_safe_iri(graph) and sparql_text.is_safe_iri(meta))
+    if not pairs:
+        return ""
+    return (f"SELECT ?g ?ual ?at WHERE {{ VALUES (?g ?m) {{ {pairs} }} GRAPH ?m {{ "
+            f"?ka <{_DKG}assertionGraph> ?g ; <{_DKG}kaUal> ?ual . "
+            f"OPTIONAL {{ ?ka <{_DKG}publishedAt> ?at . }} }} }}")
+
+
 def _read_meta(store: StoreClient, batch: list[str]) -> Optional[dict[str, tuple[str, str]]]:
     """Asset graph → (UAL, day) for *batch*, each pair bound to its own ``_meta``
     graph; the day is ``dkg:publishedAt``'s UTC day ("" when absent or not a
     date). None when the store failed."""
-    pairs = " ".join(f"({sparql_text.sparql_iri(graph)} {sparql_text.sparql_iri(meta)})" for graph in batch
-                     if (meta := _meta_graph(graph)) and sparql_text.is_safe_iri(graph) and sparql_text.is_safe_iri(meta))
-    if not pairs:
+    sparql = meta_sparql(batch)
+    if not sparql:
         return {}
-    answer = store.select(f"SELECT ?g ?ual ?at WHERE {{ VALUES (?g ?m) {{ {pairs} }} GRAPH ?m {{ "
-                          f"?ka <{_DKG}assertionGraph> ?g ; <{_DKG}kaUal> ?ual . "
-                          f"OPTIONAL {{ ?ka <{_DKG}publishedAt> ?at . }} }} }}", timeout=QUERY_TIMEOUT_SECONDS)
+    answer = store.select(sparql, timeout=QUERY_TIMEOUT_SECONDS)
     time.sleep(PAUSE_SECONDS)
     if not answer.known:
         logger.warning("blackbox: verified asset UALs not read (%s); retrying next refresh", answer.reason)
