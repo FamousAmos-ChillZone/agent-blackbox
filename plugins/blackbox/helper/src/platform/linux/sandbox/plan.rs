@@ -253,6 +253,53 @@ fn depth_in_tmp(path: &str) -> Option<usize> {
     parts.iter().all(|part| !part.is_empty() && *part != "." && *part != "..").then_some(parts.len())
 }
 
+/// The places of a repository's git folder an agent may never write (DEC-167, sandbox half): the
+/// hook folders git runs at the person's next git command there, in their own terminal, outside
+/// every sandbox (githooks(5); CVE-2024-32002 used a planted hook). Relative to the git folder; a
+/// `*` stands for each submodule. The SAME list as the plugin's
+/// `kernel.persistence_places.git_settings.REPOSITORY_HOOKS` (`*/.git/hooks`,
+/// `*/.git/modules/*/hooks`), proven by `fixtures/repository_hooks.json` from both sides (LES-137).
+pub const REPOSITORY_HOOKS: [&str; 2] = ["hooks", "modules/*/hooks"];
+
+/// The git folder of the repository holding *folder*: the nearest `.git` at or above it — a folder,
+/// or a file saying `gitdir: <path>` (a worktree or a submodule; a relative path is from the file's
+/// folder). *kind* tells what a path is; *read* reads a small file. None when there is none.
+pub fn repository_git_dir(folder: &str, kind: &dyn Fn(&str) -> Option<Kind>, read: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    let mut at = std::path::Path::new(folder);
+    loop {
+        let candidate = at.join(".git");
+        let path = candidate.to_str()?;
+        match kind(path) {
+            Some(Kind::Folder) => return Some(path.to_string()),
+            Some(Kind::Other) => {
+                let named = read(path)?.lines().find_map(|line| line.strip_prefix("gitdir:").map(|rest| rest.trim().to_string()))?;
+                let dir = if named.starts_with('/') { std::path::PathBuf::from(named) } else { at.join(named) };
+                return dir.to_str().map(String::from);
+            }
+            None => at = at.parent()?,
+        }
+    }
+}
+
+/// The hook folders to close for the git folder *git_dir* ([`REPOSITORY_HOOKS`]): `hooks`, and
+/// `modules/<m>/hooks` for each submodule *list* finds in `modules` (one level).
+pub fn repository_hook_places(git_dir: &str, list: &dyn Fn(&str) -> Vec<String>) -> Vec<String> {
+    let mut places = Vec::new();
+    for pattern in REPOSITORY_HOOKS {
+        match pattern.split_once("/*/") {
+            None => places.push(format!("{git_dir}/{pattern}")),
+            Some((above, below)) => {
+                for name in list(&format!("{git_dir}/{above}")) {
+                    if !name.is_empty() && name != "." && name != ".." && !name.contains('/') {
+                        places.push(format!("{git_dir}/{above}/{name}/{below}"));
+                    }
+                }
+            }
+        }
+    }
+    places
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -329,6 +376,33 @@ mod tests {
     /// Security Critical L-B1: the private /tmp shows the person's X11 sockets only while the
     /// display is allowed, and ssh-agent's socket only in its own form; no other /tmp place (a tmux,
     /// kitty or VS Code server) can be kept, whatever the environment names.
+    /// DEC-167 (sandbox half): the repository an agent starts in is found from any folder below it,
+    /// through a `.git` folder or a worktree's / submodule's `gitdir:` file, and its hook folders —
+    /// the main one and each submodule's — are the places closed.
+    #[test]
+    fn the_repository_an_agent_starts_in_has_its_hook_folders_closed() {
+        let kinds = |path: &str| match path {
+            "/home/me/proj/.git" | "/home/me/proj/.git/modules" => Some(Kind::Folder),
+            "/home/me/wt/.git" => Some(Kind::Other),
+            _ => None,
+        };
+        let read = |path: &str| (path == "/home/me/wt/.git").then(|| "gitdir: ../proj/.git/worktrees/wt\n".to_string());
+        assert_eq!(repository_git_dir("/home/me/proj/src/deep", &kinds, &read).as_deref(), Some("/home/me/proj/.git"));
+        assert_eq!(repository_git_dir("/home/me/wt", &kinds, &read).as_deref(), Some("/home/me/wt/../proj/.git/worktrees/wt"));
+        assert_eq!(repository_git_dir("/home/me/elsewhere", &kinds, &read), None);
+        let list = |path: &str| if path == "/home/me/proj/.git/modules" { vec!["lib".into(), "..".into()] } else { vec![] };
+        assert_eq!(repository_hook_places("/home/me/proj/.git", &list),
+                   vec!["/home/me/proj/.git/hooks".to_string(), "/home/me/proj/.git/modules/lib/hooks".to_string()]);
+    }
+
+    /// LES-137: the launcher's list is the plugin's, through the fixture both sides read.
+    #[test]
+    fn the_hook_list_is_the_plugins() {
+        let shared: Vec<String> = serde_json::from_str::<serde_json::Value>(include_str!("../fixtures/repository_hooks.json")).unwrap()
+            ["launcher"].as_array().unwrap().iter().map(|value| value.as_str().unwrap().to_string()).collect();
+        assert_eq!(shared, REPOSITORY_HOOKS.to_vec());
+    }
+
     #[test]
     fn the_private_tmp_keeps_only_the_display_and_ssh_agent_in_their_own_forms() {
         let x11 = ("/tmp/.X11-unix".to_string(), KeepKind::Folder);
