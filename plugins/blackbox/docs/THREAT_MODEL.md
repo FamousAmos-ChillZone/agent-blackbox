@@ -421,7 +421,11 @@ These are known limits, stated plainly. They are not secret; they are why Layer 
   The sandbox closes them for sandboxed agents.
 - **U2. macOS sandbox limits.** Setuid programs cannot run inside the sandbox. Programs the agent
   compiles that drive other apps through the system's own frameworks are not fully closed. The
-  keychain permission is not controllable yet.
+  keychain permission is not controllable yet. A sandboxed agent can still read the arguments and
+  environment of the person's other programs (the `KERN_PROCARGS2` call: Seatbelt never mediates it,
+  and the kernel checks only that both run as the same user), and environments can hold keys and
+  tokens. The sandbox's own `ps` will not show environments, but a program can make the call
+  itself. Only running each agent as its own user id closes it (decision pending, DEC-172).
 - **U3. Linux.** The sandbox's Linux port (`blackbox-sandbox`: namespaces, seccomp, Landlock) is
   newer than macOS's and less proven on real machines. It needs kernel support (Landlock at a
   recent ABI) and falls back to hooks only where that is missing. Some network rules depend on

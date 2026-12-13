@@ -3,7 +3,7 @@ record "An agent in the macOS sandbox reads other programs' arguments and enviro
 
 Proven on macOS 27.2.1 (cycle 23): Seatbelt can not refuse the kernel call behind ``ps -E``
 (KERN_PROCARGS2) — not even a blanket ``(deny sysctl-read)`` stops it, while it refuses every other
-sysctl of the same program; XNU's handler checks only that the target has the same user id (DEC-PENDING-3823fb).
+sysctl of the same program; XNU's handler checks only that the target has the same user id (DEC-172).
 Only another user id per agent closes the call itself (map N1). What the sandbox CAN close is its
 own ``ps``: the setuid-free copy Blackbox puts first on the sandboxed PATH now refuses ``-E`` and the
 old-style ``e`` (``ps eww``), so an agent does not casually paste every program's tokens into its
