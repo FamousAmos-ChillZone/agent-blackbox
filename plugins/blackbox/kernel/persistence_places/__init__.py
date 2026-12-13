@@ -72,6 +72,7 @@ import sys
 from dataclasses import dataclass
 
 from .. import agent_hosts, shell_path
+from . import hermes_plugins
 from .schedules import git_settings, schedules
 
 #: The places every OS has (OpenSSH's login files, the system cron table, XDG autostart, and fish's
@@ -275,12 +276,11 @@ class HookPlaces:
 
 
 def hook_places(home: str, prefixes: tuple[str, ...] = HOMEBREW_PREFIXES) -> HookPlaces:
-    """The places of :func:`startup_places` — EVERY OS's (see the module doc) — and the shell
-    startup files for the person at *home*, as the hook judgement reads them."""
+    """:func:`startup_places` of EVERY OS, the shell startup files and Hermes' plugin folders at *home*, as the hooks read them."""
     folders, files, globs = startup_places(home, prefixes, EVERY_SYSTEM)
     programs = tuple(homebrew_folders(prefixes, home))
-    starts = _with_real_spellings([place for place in folders if place not in programs] + files + globs + shell_startup_files(home)) \
-        + git_settings.REPOSITORY_HOOKS   # hooks only: the sandboxes read startup_places
+    starts = _with_real_spellings([place for place in folders if place not in programs] + files + globs + shell_startup_files(home)
+                                  + hermes_plugins.folders() + hermes_plugins.globs()) + git_settings.REPOSITORY_HOOKS   # hooks only
     return HookPlaces(starts=starts, programs=_with_real_spellings(programs),
                       shell=tuple(place for place in starts if is_shell_startup(place)))
 

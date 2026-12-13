@@ -87,7 +87,7 @@ def _restorations_path() -> Path:
 def policy(mode: ShieldMode) -> Places:
     """The policy for *mode*: the person's items, Blackbox's keys, own and add-on places, the OS's startup places."""
     own = (str(constants.blackbox_home()), *config.node_homes(), str(_PLUGIN), *install_root_places(),
-           *addon_places.of(_PLUGIN.parent))
+           *addon_places.of(_PLUGIN.parent), *persistence_places.hermes_plugins.folders())   # Hermes runs them outside the sandbox
     hooks, settings = own_places.hook_configs(), own_places.settings_files()   # Blackbox's settings live in Hermes' config (P0)
     startup = persistence_places.shell_startup_files(str(Path.home())) + hooks + settings   # the hook judgement reads the same list
     # Every folder above every hook place, not only the one holding it (security finding
@@ -101,7 +101,8 @@ def policy(mode: ShieldMode) -> Places:
     stores = [os.path.expanduser(place) for place in protected_defaults.sandbox_closed_stores()]   # macOS's private app stores
     return build(items, [*blackbox_key_patterns(), *globbed], own, str(canary_path()), is_folder=is_folder,
                  startup_files=startup, keep_in_place=holders,
-                 no_write_globs=[addons.manifest_pattern(str(_PLUGIN.parent)), *own_places.settings_globs()],
+                 no_write_globs=[addons.manifest_pattern(str(_PLUGIN.parent)), *own_places.settings_globs(),
+                                 *persistence_places.hermes_plugins.globs()],
                  startup=platform.startup_places(str(Path.home())),
                  closed_stores=stores, closed_names=protected_defaults.sandbox_closed_store_names())
 
