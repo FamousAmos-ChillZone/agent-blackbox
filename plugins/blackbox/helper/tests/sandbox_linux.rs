@@ -346,6 +346,26 @@ fn the_agents_own_terminal_keeps_its_path_inside() {
     assert!(!all.contains("PY ") || all.contains(&format!("PY {name}")), "os.ttyname(0) must name {name}: {all}");
 }
 
+/// LOOP-003 N13: the kernel's input devices are out of reach inside (keystrokes read or typed
+/// without the display). The control (LES-165): /dev/input lists devices outside; a host without any
+/// proves nothing, so the test says so and stops.
+#[test]
+fn the_input_devices_are_listed_outside_and_hidden_inside() {
+    if !namespaces_work() {
+        return;
+    }
+    let outside = fs::read_dir("/dev/input").map(|entries| entries.count()).unwrap_or(0);
+    if outside == 0 {
+        eprintln!("no input devices on this host: nothing to prove");
+        return;
+    }
+    let root = scratch("input-devices", &[]);
+    let policy = policy(&root, "hide-socket /dev/input\nhide-socket /dev/uinput\nhide-socket-glob /dev/hidraw*\n");
+    let out = sh(&policy, "ls -A /dev/input 2>/dev/null | wc -l; ls /dev/hidraw* 2>/dev/null | wc -l");
+    let counts = String::from_utf8_lossy(&out.stdout).to_string();
+    assert!(counts.lines().all(|line| line.trim() == "0"), "input devices reachable inside: {}", text(&out));
+}
+
 /// G6.1: io_uring is refused inside the sandbox. The control (LES-165): this test process, outside
 /// any sandbox, makes a ring; where the host already refuses io_uring (kernel.io_uring_disabled, an
 /// older kernel) the refusal inside proves nothing, so the test says so and stops.

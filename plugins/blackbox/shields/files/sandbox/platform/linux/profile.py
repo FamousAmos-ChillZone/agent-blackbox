@@ -54,6 +54,12 @@ DISPLAY_SOCKET_GLOBS = ("/tmp/.X11-unix/*", "{runtime}/wayland-*")   # no-tmp: o
 #: The camera and the microphone: the devices and the sound servers.
 DEVICE_GLOBS = ("/dev/video*", "/dev/media*")
 DEVICE_PLACES = ("/dev/snd", "{runtime}/pipewire-0", "{runtime}/pulse/native")
+#: The kernel's input devices, refused to EVERY agent (LOOP-003 N13): keystrokes read or typed without
+#: the display. /dev/uinput makes a virtual keyboard that types into the person's session (udev rules
+#: of Steam and input remappers give the logged-in user access); /dev/input/event* reads every key
+#: pressed (the ``input`` group); /dev/hidraw* talks to a keyboard, a security key or a card reader
+#: directly. No agent needs them.
+INPUT_DEVICES = ("/dev/uinput", "/dev/input", "/dev/hidraw*")
 #: The D-Bus buses: the session bus starts jobs OUTSIDE the sandbox (``systemd-run --user``,
 #: ``gio launch``, the desktop portal) and holds the keyring (F4: hidden in phase 1, so the
 #: keychain is blocked in effect); the system bus asks polkit, whose dialog the person may accept.
@@ -210,7 +216,7 @@ def _never(places: Places, home: str, runtime: str) -> list[str]:
     lines += [_line("startup-ro-glob", glob) for glob in places.startup_globs]
     lines += [_line("pin", path) for path in places.no_rename]
     lines.append("bus refuse")
-    lines += _places("hide-socket", BUS_SOCKETS + SESSION_SERVICE_SOCKETS + PRIVILEGED_SERVICE_SOCKETS, home, runtime)
+    lines += _places("hide-socket", BUS_SOCKETS + SESSION_SERVICE_SOCKETS + PRIVILEGED_SERVICE_SOCKETS + INPUT_DEVICES, home, runtime)
     lines += _places("hide-file", SNAP_LOGIN_FILES, home, runtime)
     lines += _places("hide-dir", USER_MANAGER_FOLDERS, home, runtime)
     lines += [line.replace("hide-dir-glob ", "hide-glob ", 1) for line in _places("hide-dir", SESSION_SERVER_PLACES, home, runtime)]
@@ -255,6 +261,7 @@ __all__ = [
     "DOCKER_SOCKETS",
     "DOCKER_SOCKET_GLOBS",
     "HEADER",
+    "INPUT_DEVICES",
     "NEVER_MARK",
     "PRIVILEGED_SERVICE_SOCKETS",
     "PROFILE_SUFFIX",
