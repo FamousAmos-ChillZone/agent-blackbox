@@ -306,15 +306,23 @@ def sock_diag_request(family: int, sender_port: int, dashboard_port: int, addres
     return _NLMSG_HEADER.pack(_NLMSG_HEADER.size + len(body), SOCK_DIAG_BY_FAMILY, NLM_F_REQUEST, sequence, 0) + body
 
 
+#: TCP_ESTABLISHED (linux/tcp_states.h): the only state a hook runner's live connection is in.
+_TCP_ESTABLISHED = 1
+
+
 def sock_diag_inode(reply: bytes) -> int | None:
-    """The socket inode an inet_diag reply names; None for an error reply (ENOENT: no such
-    socket) or anything that is not a whole answer."""
+    """The socket inode an inet_diag reply names, when it is an ESTABLISHED connection; None for an
+    error reply (ENOENT: no such socket), any other state, or anything that is not a whole answer.
+    WHY established only (review): with no such connection the kernel's lookup can answer with a
+    socket LISTENING on that port, whose inode says nothing about the runner."""
     if len(reply) < _NLMSG_HEADER.size:
         return None
     length, kind, _flags, _sequence, _pid = _NLMSG_HEADER.unpack_from(reply)
     # inet_diag_msg: 4 bytes, the 48-byte sockid, expires, rqueue, wqueue, uid, inode.
     inode_at = _NLMSG_HEADER.size + 4 + 48 + 16
     if kind != SOCK_DIAG_BY_FAMILY or length < inode_at + 4 or len(reply) < inode_at + 4:
+        return None
+    if reply[_NLMSG_HEADER.size + 1] != _TCP_ESTABLISHED:
         return None
     return struct.unpack_from("=I", reply, inode_at)[0]
 
@@ -351,7 +359,9 @@ def holds_connection(pid: int, sender_port: int, dashboard_port: int, proc_root:
         names = os.listdir(folder)
     except OSError:
         return None
-    for name in names[:_MAX_FDS]:
+    if len(names) > _MAX_FDS:
+        return None   # too many to look through here: psutil decides (never a guessed False)
+    for name in names:
         try:
             if os.readlink(os.path.join(folder, name)) == wanted:
                 return True

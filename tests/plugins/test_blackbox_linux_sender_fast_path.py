@@ -52,6 +52,9 @@ def test_a_replys_inode_is_read_and_an_error_reply_is_none():
     error = struct.pack("=IHHII", 36, linux.NLMSG_ERROR, 0, 1, 0) + struct.pack("=i", -2) + b"\0" * 16
     assert linux.sock_diag_inode(error) is None
     assert linux.sock_diag_inode(reply[:40]) is None, "a cut reply is not an answer"
+    listening = struct.pack("=BBBB", socket.AF_INET, 10, 0, 0) + b"\0" * 48 + struct.pack("=IIIII", 0, 0, 0, 1000, inode)
+    reply = struct.pack("=IHHII", 16 + len(listening), linux.SOCK_DIAG_BY_FAMILY, 0, 1, 0) + listening
+    assert linux.sock_diag_inode(reply) is None, "a LISTENING socket on that port says nothing about the runner"
 
 
 def test_bad_input_is_could_not_tell():
