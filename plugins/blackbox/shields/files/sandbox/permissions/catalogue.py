@@ -195,7 +195,8 @@ ALWAYS_ON: tuple[Never, ...] = (
 #: What Blackbox can not control from the sandbox at all (shown for information).
 NOT_CONTROLLABLE: tuple[Never, ...] = (
     Never("screen", "Screen capture", "on X11 any program with the display can read the screen; Wayland asks you through "
-          "the desktop portal" if LINUX else "macOS asks you for the terminal app itself (Privacy & Security), not for the agent"),
+          "the desktop portal" if LINUX else "PARTIAL: the sandbox refuses ScreenCaptureKit and the screencapture tool; the "
+          "older CoreGraphics calls stay open. Both need the Screen Recording grant macOS gives the terminal app itself"),
     Never("setuid", "setuid tools", "they run without their privileges inside the sandbox (sudo, su, pkexec, crontab)" if LINUX
           else "macOS never runs them inside a sandbox (sudo, top, crontab)"),
 )

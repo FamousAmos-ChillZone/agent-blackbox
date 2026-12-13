@@ -33,6 +33,11 @@ CODESIGN = "/usr/bin/codesign"
 SETUID_TOOLS = ("/usr/bin/top", "/usr/bin/crontab", "/usr/bin/sudo", "/usr/bin/su", "/usr/bin/at", "/usr/bin/atq",
                 "/usr/bin/atrm", "/usr/bin/batch", "/usr/bin/login", "/usr/bin/newgrp", "/usr/bin/quota")
 SETUID_NOTE = "macOS doesn't allow setuid programs inside the agent sandbox; run it in your own terminal"
+#: The sandbox refuses ScreenCaptureKit (profile.SCREEN_CAPTURE_SERVICES) and running /usr/sbin/screencapture
+#: itself; this stand-in, first on the sandboxed PATH, answers at once. It says what THIS tool does, never
+#: that screen capture is closed: the older CoreGraphics calls stay open (Owen's review of bf36ec362e).
+SCREEN_TOOLS = ("/usr/sbin/screencapture",)
+SCREEN_NOTE = "screencapture won't run inside Blackbox's agent sandbox; take the screenshot yourself"
 _TOOLS_STAMP = ".macos"
 #: The tools' layout, in the stamp: a folder made by an earlier layout is rebuilt.
 _LAYOUT = "ps-wrapped-2"
@@ -57,7 +62,7 @@ def _stamp() -> str:
         found = os.stat(PS)
     except OSError:
         return ""
-    return f"{mac_ver()[0]} {os.uname().version} {found.st_size} {found.st_mtime_ns} {_LAYOUT}\n"
+    return f"{mac_ver()[0]} {os.uname().version} {found.st_size} {found.st_mtime_ns} {_LAYOUT} screen-1\n"
 
 
 def refresh_tools(launchers: str, wanted: bool = True) -> bool:
@@ -81,6 +86,9 @@ def refresh_tools(launchers: str, wanted: bool = True) -> bool:
             standin = os.path.join(folder, os.path.basename(tool))
             if os.path.exists(tool) and os.stat(tool).st_mode & (stat.S_ISUID | stat.S_ISGID):
                 atomic_write(Path(standin), _standin(os.path.basename(tool)), mode=0o755)
+        for tool in SCREEN_TOOLS:
+            if os.path.exists(tool):
+                atomic_write(Path(os.path.join(folder, os.path.basename(tool))), _standin(os.path.basename(tool), SCREEN_NOTE), mode=0o755)
         atomic_write(Path(marker), stamp, mode=0o644)
     except OSError:
         return False
@@ -115,9 +123,9 @@ exec /usr/bin/env -u COMMAND_MODE "$(/usr/bin/dirname "$0")/{PS_REAL}" "$@"
 """
 
 
-def _standin(name: str) -> str:
-    return standin(name, SETUID_NOTE)
+def _standin(name: str, note: str = SETUID_NOTE) -> str:
+    return standin(name, note)
 
 
-__all__ = ["CODESIGN", "PS", "PS_ENV_NOTE", "PS_REAL", "SETUID_NOTE", "SETUID_TOOLS", "TIMEOUT_SECONDS", "TOOLS_FOLDER", "ps_wrapper",
-           "refresh_tools", "tools_dir"]
+__all__ = ["CODESIGN", "PS", "PS_ENV_NOTE", "PS_REAL", "SCREEN_NOTE", "SCREEN_TOOLS", "SETUID_NOTE", "SETUID_TOOLS", "TIMEOUT_SECONDS",
+           "TOOLS_FOLDER", "ps_wrapper", "refresh_tools", "tools_dir"]

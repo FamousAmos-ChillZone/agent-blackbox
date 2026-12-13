@@ -249,7 +249,9 @@ closed whatever you set.
 agent's hook settings, your shell startup files and the places something starts from by itself
 from inside the sandbox, your protected items, ssh into this Mac (Seatbelt's `localhost` covers every address of this Mac),
 signals to programs outside the sandbox, sudo / setuid programs, and blocking Blackbox's dashboard.
-Not controllable at all: screen capture (macOS asks you for the terminal app itself) and setuid tools.
+Not controllable at all: setuid tools. Screen capture is partly closed on macOS: the sandbox refuses
+ScreenCaptureKit and the `screencapture` tool, while the older CoreGraphics capture calls stay open;
+both need the Screen Recording permission macOS gives the terminal app itself.
 
 ```yaml
 plugins:
