@@ -194,13 +194,12 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let unit = "blackbox-agent-0123456789ab-7.scope";
         let mark = ready_mark(&folder, unit);
-        let writer = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(300));
-            std::fs::write(mark, b"1\n").unwrap();
-        });
+        // Event-based: the helper's mark appears only once the launcher has said it is waiting.
         let mut said = 0;
-        let ready = wait_ready(&folder, unit, true, Duration::ZERO, Duration::from_secs(10), &mut || said += 1);
-        writer.join().unwrap();
+        let ready = wait_ready(&folder, unit, true, Duration::ZERO, Duration::from_secs(10), &mut || {
+            said += 1;
+            std::fs::write(&mark, b"1\n").unwrap();
+        });
         assert_eq!((ready, said), (Ready::Bound, 1), "bound once the live helper wrote its mark; the wait said once");
         std::fs::remove_dir_all(&folder).unwrap();
     }
