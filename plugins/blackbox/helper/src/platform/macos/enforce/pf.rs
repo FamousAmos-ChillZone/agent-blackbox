@@ -318,6 +318,7 @@ mod tests {
     fn no_rule_of_the_anchor_passes_outbound_traffic_before_the_pairs_gate() {
         let all = rules(&Filter { threats: Some(vec![]), cut: Some(vec![]), ssh_allow: Some(vec![]), remote_lock: true,
                                   remote_block: Some(vec![]), ..Default::default() });
-        assert!(!all.lines().any(|line| line.starts_with("pass") && line.contains(" out ")), "{all}");
+        // Any pass that is not an inbound one (a `pass quick` with no direction passes outbound too).
+        assert!(all.lines().filter(|line| line.starts_with("pass")).all(|line| line.starts_with("pass in ")), "{all}");
     }
 }
