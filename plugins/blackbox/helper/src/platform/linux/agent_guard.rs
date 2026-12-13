@@ -22,6 +22,12 @@
 //!   starts on 0.0.0.0 is reachable from this computer only; replies to its own outbound connections
 //!   still arrive — while its policy blocks `local-ports`.
 //!
+//! Residual (stated, audit #2): a socket keeps the cgroup of the process that MADE it, so one made
+//! outside the sandbox and handed in over SCM_RIGHTS is not matched by these rules. The sandbox keeps
+//! every channel that could hand one in closed — the session and system buses, the portals, the
+//! user manager, the person's runtime folder — and abstract sockets are refused only from kernel 6.12
+//! (Landlock's scope); below it an outside program the agent can reach on one could pass a socket in.
+//!
 //! Residual (stated, not closed): the agent's tag lives in conntrack's mark. Software on the machine
 //! that later rewrites the WHOLE mark (an iptables `CONNMARK --save-mark` with no mask, some VPN
 //! clients) clears it, and those connections are then not judged: local ports are open to the agent
