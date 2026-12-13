@@ -45,6 +45,17 @@ def test_raw_usb_and_the_gpus_render_nodes_are_hidden_from_every_agent(tmp_path)
         assert all(line.split(" ", 1)[0] in known for line in lines if "/dev/" in line and line.startswith("hide"))
 
 
+def test_serial_adapters_the_display_and_rfkill_are_hidden_from_every_agent(tmp_path):
+    """DOM-006 DN-2103: USB serial adapters (a modem's AT commands, flashing a board), USB HID through
+    hiddev, the display GPU and framebuffer (the screen) and rfkill (switching the network off) are
+    hidden from every agent, whatever it is allowed; /dev/usb as a FOLDER, so a later device is too."""
+    for lines in (_lines(tmp_path), _lines(tmp_path, Allowances(lifted=frozenset({"camera-mic", "clipboard", "docker"})))):
+        assert "hide-dir /dev/usb" in lines, lines
+        for glob in ("/dev/ttyACM*", "/dev/ttyUSB*", "/dev/dri/card*", "/dev/fb*"):
+            assert f"hide-socket-glob {glob}" in lines, (glob, lines)
+        assert "hide-socket /dev/rfkill" in lines, lines
+
+
 def test_a_virtual_hid_device_is_hidden_and_vm_devices_go_with_docker(tmp_path):
     """Audit #10 (devices.txt): /dev/uhid makes a virtual HID keyboard like /dev/uinput, hidden from
     every agent; KVM, vhost and tun are refused with Docker (containers AND virtual machines) and

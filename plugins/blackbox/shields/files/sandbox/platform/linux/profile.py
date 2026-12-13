@@ -68,16 +68,25 @@ INPUT_DEVICES = ("/dev/uinput", "/dev/uhid", "/dev/input", "/dev/hidraw*")   # u
 #: FOLDER, so a device plugged in after the agent started is hidden too; ``/dev/dri/renderD*`` runs
 #: GPU work and can read memory other programs left on the GPU. What it costs: GPU compute inside the
 #: sandbox (Vulkan, OpenCL, ROCm; NVIDIA's CUDA uses /dev/nvidia* and stays available), a browser's GPU
-#: acceleration inside the sandbox, adb and libusb flashers. Still OPEN (named map nodes): /dev/dri/card*
-#: (the display GPU), /dev/usb/hiddev* and the serial adapters /dev/ttyACM* and /dev/ttyUSB* (a phone, a
-#: board, a modem), and any hidraw plugged in after the start (G24.4).
-RAW_DEVICE_FOLDERS = ("/dev/bus/usb",)
+#: acceleration inside the sandbox, adb and libusb flashers.
+#:
+#: DOM-006 DN-2103 adds the rest of the class: ``/dev/usb`` (USB HID through hiddev, USB printers;
+#: a FOLDER, so a later device is hidden too); the USB serial adapters ``/dev/ttyACM*`` and
+#: ``/dev/ttyUSB*`` (a modem's AT commands send texts and place calls, a board or a phone is
+#: flashed through them; the ``dialout`` group); ``/dev/dri/card*`` and ``/dev/fb*`` (the display
+#: GPU and the framebuffer: what is on screen); ``/dev/rfkill`` (any logged-in person may switch
+#: Wi-Fi and Bluetooth off through it — an agent cutting the machine's network). What it costs
+#: inside the sandbox: serial consoles and flashers (screen, minicom, esptool, arduino-cli),
+#: hardware-accelerated graphics in an app started there (it falls back to software rendering),
+#: and rfkill. Still open: a serial adapter, display node or hidraw plugged in after the start
+#: (only the folders follow hot-plug; G24.4), and the built-in 16550 ports /dev/ttyS*.
+RAW_DEVICE_FOLDERS = ("/dev/bus/usb", "/dev/usb")
 #: A virtual machine's devices (audit #10): KVM, the vhost back ends and tun. Refused with Docker
 #: (``docker`` covers containers AND VMs): a VM is kernel attack surface and a second machine the
 #: file rules do not see into. /dev/fuse stays: a FUSE mount lives only in the agent's own mount
 #: namespace (AppImages need it).
 VM_DEVICES = ("/dev/kvm", "/dev/vhost-net", "/dev/vhost-vsock", "/dev/net/tun")
-RAW_DEVICE_FILES = ("/dev/dri/renderD*",)
+RAW_DEVICE_FILES = ("/dev/dri/renderD*", "/dev/dri/card*", "/dev/fb*", "/dev/ttyACM*", "/dev/ttyUSB*", "/dev/rfkill")
 #: The D-Bus buses: the session bus starts jobs OUTSIDE the sandbox (``systemd-run --user``,
 #: ``gio launch``, the desktop portal) and holds the keyring (F4: hidden in phase 1, so the
 #: keychain is blocked in effect); the system bus asks polkit, whose dialog the person may accept.
