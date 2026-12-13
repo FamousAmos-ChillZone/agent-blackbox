@@ -17,7 +17,7 @@
 
 use std::collections::BTreeMap;
 
-use super::policy::{Action, Policy, Target};
+use super::policy::{Action, Policy, Switch, Target};
 
 /// The most paths one glob may expand to (a bounded start for any policy).
 pub const MAX_GLOB_MATCHES: usize = 4096;
@@ -125,6 +125,66 @@ pub fn build(policy: &Policy, disk: &dyn Disk) -> Vec<Mount> {
     mounts
 }
 
+/// The folder every agent gets its own empty copy of (see [`tmp_keeps`] and `system::private_tmp`).
+pub const TMP: &str = "/tmp";
+
+/// What a place kept in the private `/tmp` must be: anything else at its path is not kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeepKind {
+    Folder,
+    Socket,
+    File,
+}
+
+/// One of the person's places under `/tmp` bound into the agent's private `/tmp`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Keep {
+    pub path: String,
+    pub kind: KeepKind,
+}
+
+/// The person's places under `/tmp` the agent's private `/tmp` still shows: the folder the agent was
+/// started in when it is below `/tmp` (a project there keeps working; started in `/tmp` itself, it
+/// stands in its own empty one), the X11 sockets' folder and an X authority file there while the
+/// display is allowed, and ssh-agent's socket in its own default form (`/tmp/ssh-*/agent.*`, what
+/// `git push` over ssh asks). *env* reads the launcher's environment (the person's, set before any
+/// sandbox); *started_in* is its working folder. The never-list's masks are made AFTER these binds,
+/// so a session server's folder stays hidden even inside a kept folder.
+///
+/// WHY a private `/tmp` (security Critical L-B1, proven live in round 7): the shared `/tmp` holds
+/// the servers that run what they are sent in the person's own session (tmux, screen, zellij, VS
+/// Code, Emacs, kitty), and one the person starts AFTER the agent can not be hidden by name — a
+/// mount needs something to cover. WHY each keep has a kind: an environment value is only a path;
+/// a socket where an authority file should be (or a server's socket named like ssh-agent's) is not
+/// kept, so no variable can reopen a session server.
+pub fn tmp_keeps(display: Switch, env: &dyn Fn(&str) -> Option<String>, started_in: Option<&str>) -> Vec<Keep> {
+    let mut keeps = Vec::new();
+    if let Some(path) = started_in.filter(|path| depth_in_tmp(path).is_some()) {
+        keeps.push(Keep { path: path.trim_end_matches('/').to_string(), kind: KeepKind::Folder });
+    }
+    if display == Switch::Allow {
+        keeps.push(Keep { path: format!("{TMP}/.X11-unix"), kind: KeepKind::Folder });
+        if let Some(path) = env("XAUTHORITY").filter(|path| depth_in_tmp(path) == Some(1)) {
+            keeps.push(Keep { path, kind: KeepKind::File });
+        }
+    }
+    if let Some(path) = env("SSH_AUTH_SOCK").filter(|path| depth_in_tmp(path) == Some(2)) {
+        let parts: Vec<&str> = path[TMP.len() + 1..].split('/').collect();
+        if matches("ssh-*", parts[0]) && matches("agent.*", parts[1]) {
+            keeps.push(Keep { path, kind: KeepKind::Socket });
+        }
+    }
+    keeps
+}
+
+/// How many plain names *path* is below `/tmp` (None when it is not below it, or has a `.`, `..`
+/// or empty part; one trailing `/` is allowed).
+fn depth_in_tmp(path: &str) -> Option<usize> {
+    let rest = path.strip_prefix(TMP)?.strip_prefix('/')?;
+    let parts: Vec<&str> = rest.strip_suffix('/').unwrap_or(rest).split('/').collect();
+    parts.iter().all(|part| !part.is_empty() && *part != "." && *part != "..").then_some(parts.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,5 +251,39 @@ mod tests {
         let policy = parse(format!("{HEADER}\n#\nhide-socket /run/bus\nhide-socket /dev/snd\n").as_bytes()).unwrap();
         let kinds: Vec<Kind> = build(&policy, &disk).into_iter().map(|m| m.kind).collect();
         assert_eq!(kinds, vec![Kind::Folder, Kind::Other], "/dev/snd (a folder), then /run/bus (a socket)");
+    }
+
+    fn keeps(display: Switch, vars: &[(&str, &str)]) -> Vec<(String, KeepKind)> {
+        let env = |name: &str| vars.iter().find(|(key, _)| *key == name).map(|(_, value)| value.to_string());
+        tmp_keeps(display, &env, None).into_iter().map(|keep| (keep.path, keep.kind)).collect()
+    }
+
+    /// Security Critical L-B1: the private /tmp shows the person's X11 sockets only while the
+    /// display is allowed, and ssh-agent's socket only in its own form; no other /tmp place (a tmux,
+    /// kitty or VS Code server) can be kept, whatever the environment names.
+    #[test]
+    fn the_private_tmp_keeps_only_the_display_and_ssh_agent_in_their_own_forms() {
+        let x11 = ("/tmp/.X11-unix".to_string(), KeepKind::Folder);
+        let agent = ("/tmp/ssh-XXXXabcd/agent.4242".to_string(), KeepKind::Socket);
+        let vars = [("XAUTHORITY", "/tmp/xauth_AbCdEf"), ("SSH_AUTH_SOCK", "/tmp/ssh-XXXXabcd/agent.4242")];
+        assert_eq!(keeps(Switch::Allow, &vars), vec![x11, ("/tmp/xauth_AbCdEf".into(), KeepKind::File), agent.clone()]);
+        assert_eq!(keeps(Switch::Refuse, &vars), vec![agent], "a refused display keeps no X11 place");
+        for server in ["/tmp/tmux-1000/default", "/tmp/kitty-4242", "/tmp/ssh-x/../tmux-1000/default", "/tmp/ssh-x/agent.1/x",
+                       "/tmp//agent.1", "/run/user/1000/ssh-x/agent.1", "tmp/ssh-x/agent.1"] {
+            assert!(keeps(Switch::Refuse, &[("SSH_AUTH_SOCK", server)]).is_empty(), "{server} kept as ssh-agent");
+        }
+        for elsewhere in ["/tmp/tmux-1000/default", "/home/me/.Xauthority", "/tmp/../etc/x"] {
+            assert_eq!(keeps(Switch::Allow, &[("XAUTHORITY", elsewhere)]).len(), 1, "{elsewhere} kept as an authority file");
+        }
+    }
+
+    /// A project below /tmp keeps working inside; /tmp itself is never kept whole.
+    #[test]
+    fn the_folder_the_agent_started_in_below_tmp_is_kept_and_tmp_itself_never() {
+        let started = |folder: &str| tmp_keeps(Switch::Refuse, &|_: &str| None, Some(folder)).into_iter().map(|keep| keep.path).collect::<Vec<_>>();
+        assert_eq!(started("/tmp/scratch/project/"), vec!["/tmp/scratch/project".to_string()]);
+        for not_kept in ["/tmp", "/tmp/", "/home/me/project", "/tmp/a/../..", "/tmpx/a"] {
+            assert!(started(not_kept).is_empty(), "{not_kept} kept");
+        }
     }
 }

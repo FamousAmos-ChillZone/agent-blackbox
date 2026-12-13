@@ -31,7 +31,8 @@ fn namespaces_work() -> bool {
 
 /// A fresh folder for one test, with `layout` (paths ending in `/` are folders, others files).
 fn scratch(name: &str, layout: &[&str]) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("bb-sandbox-test-{name}-{}", std::process::id()));
+    // WHY not /tmp: the agent gets its own empty /tmp, so a folder there would vanish inside.
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("bb-sandbox-test-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(&root).unwrap();
     let root = fs::canonicalize(&root).unwrap();
@@ -324,3 +325,39 @@ fn the_persons_own_systemd_can_not_be_reached_and_the_scope_can_not_be_left() {
     }
     assert!(!outside.exists(), "a command ran outside the sandbox: {all}");
 }
+
+/// Security Critical L-B1 (round 7, live): tmux, screen, VS Code, Emacs and kitty servers listen in
+/// the shared /tmp and run what they are sent in the person's session. Inside, /tmp is the agent's
+/// own: a server's socket there — one running before the agent and one started after it — is not
+/// even visible, while the project folder the agent was started in below /tmp still is.
+#[test]
+fn a_session_server_in_the_persons_tmp_is_out_of_reach_and_a_project_below_tmp_still_works() {
+    if !namespaces_work() {
+        return;
+    }
+    let id = std::process::id();
+    let server = PathBuf::from(format!("/tmp/bb-sandbox-tmux-{id}"));
+    let project = PathBuf::from(format!("/tmp/bb-sandbox-project-{id}"));
+    for folder in [&server, &project] {
+        let _ = fs::remove_dir_all(folder);
+        fs::create_dir_all(folder).unwrap();
+    }
+    fs::write(project.join("notes.txt"), "mine").unwrap();
+    let _before = std::os::unix::net::UnixListener::bind(server.join("default")).unwrap();
+    let root = scratch("private-tmp", &[]);
+    let policy = policy(&root, "display refuse\n");
+    let script = format!("sleep 1; test -e {0}/default; echo BEFORE=$?; test -e {0}/late; echo AFTER=$?; cat notes.txt; echo PROJECT=$?",
+                         server.display());
+    let started = Command::new(SANDBOX).arg("run").arg("--policy").arg(&policy).arg("--").args(["/bin/sh", "-c", &script])
+        .current_dir(&project).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().unwrap();
+    let _after = std::os::unix::net::UnixListener::bind(server.join("late")).unwrap();
+    let out = started.wait_with_output().unwrap();
+    let all = text(&out);
+    assert!(server.join("default").exists() && server.join("late").exists(), "both servers listen outside");
+    assert!(all.contains("BEFORE=1") && all.contains("AFTER=1"), "a server in the shared /tmp is visible inside: {all}");
+    assert!(all.contains("mine") && all.contains("PROJECT=0"), "the project below /tmp must stay usable: {all}");
+    for folder in [&server, &project] {
+        let _ = fs::remove_dir_all(folder);
+    }
+}
+

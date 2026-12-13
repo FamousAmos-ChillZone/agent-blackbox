@@ -8,7 +8,10 @@
 //!    under an empty mode-0000 mask (`EACCES`), Blackbox's own places and the startup places bound
 //!    read-only (`EROFS`), the folders above a protected item pinned (rename / remove: `EBUSY`),
 //!    the session bus, Docker's sockets and — when refused — the display and the camera and
-//!    microphone hidden. Root's mounts are slaves of the person's: theirs still appear, ours never leak;
+//!    microphone hidden. Root's mounts are slaves of the person's: theirs still appear, ours never leak.
+//!    Before them the agent gets its OWN empty `/tmp` ([`system::private_tmp`], [`plan::tmp_keeps`]):
+//!    the servers that run commands in the person's session (tmux, screen, VS Code, Emacs…) listen
+//!    in the shared one, and one started after the agent could not be hidden by name;
 //! 3. a second, nested user + mount namespace, which LOCKS every mount above (the kernel refuses to
 //!    unmount or remount a mount inherited from a more privileged namespace) — so nested sandboxes
 //!    (Claude Code's own bubblewrap, Flatpak, an Electron app) still work and none can lift ours;
@@ -243,6 +246,13 @@ fn enter(policy: &Policy) -> Result<Entered, String> {
     system::enter_namespaces(ids, libc::CLONE_NEWNS | if pid_namespace { libc::CLONE_NEWPID } else { 0 })?;
     system::make_root_slave()?;
     let started_in = std::env::current_dir().ok();
+    let keeps = plan::tmp_keeps(policy.display, &|name: &str| std::env::var(name).ok(),
+                                started_in.as_deref().and_then(std::path::Path::to_str));
+    match system::private_tmp(&keeps) {
+        Ok(lost) if lost.is_empty() => {}
+        Ok(lost) => eprintln!("blackbox: {} place(s) of /tmp could not be kept in the agent's own /tmp ({})", lost.len(), lost.join(", ")),
+        Err(why) => eprintln!("blackbox: the agent's own /tmp could not be made ({why}); servers in the shared /tmp stay reachable"),
+    }
     close_places(&mounts)?;
     stand_on_the_new_mounts(started_in.as_deref());
     if !pid_namespace {

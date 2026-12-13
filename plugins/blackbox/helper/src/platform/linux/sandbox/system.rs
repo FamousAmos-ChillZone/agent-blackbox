@@ -13,7 +13,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 use super::filter::Instruction;
-use super::plan::{Disk, Kind};
+use super::plan::{Disk, Keep, KeepKind, Kind, TMP};
 
 fn c_path(path: &str) -> Result<CString, String> {
     CString::new(path).map_err(|_| format!("a path holds a NUL byte: {path:?}"))
@@ -175,6 +175,61 @@ impl Masks {
             }
         }
     }
+}
+
+/// Gives this mount namespace its own empty `/tmp` (a tmpfs, sticky and world-writable like any
+/// `/tmp`), with each of *keeps* bound back from the person's (see [`super::plan::tmp_keeps`]).
+/// Returns the keeps that could not be bound (missing, or not of their kind, is not an error).
+///
+/// WHY each keep is opened first: once the new `/tmp` covers the old one its places can no longer
+/// be named, so each is held by an `O_PATH` descriptor and bound from `/proc/self/fd/<n>`. WHY
+/// `O_NOFOLLOW` and the kind check: a link or a socket where a folder or a file is expected is
+/// never followed into a session server's place.
+pub fn private_tmp(keeps: &[Keep]) -> Result<Vec<String>, String> {
+    let mut held: Vec<(&Keep, libc::c_int)> = Vec::new();
+    for keep in keeps {
+        let Ok(path) = c_path(&keep.path) else { continue };
+        // SAFETY: open on a NUL-terminated path; O_PATH reads nothing from the place itself.
+        let fd = unsafe { libc::open(path.as_ptr(), libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+        if fd < 0 {
+            continue;
+        }
+        // SAFETY: fstat fills the zeroed struct it is handed.
+        let mut stats: libc::stat = unsafe { std::mem::zeroed() };
+        let wanted = match keep.kind {
+            KeepKind::Folder => libc::S_IFDIR,
+            KeepKind::Socket => libc::S_IFSOCK,
+            KeepKind::File => libc::S_IFREG,
+        };
+        if unsafe { libc::fstat(fd, &mut stats) } != 0 || stats.st_mode & libc::S_IFMT != wanted {
+            unsafe { libc::close(fd) };
+            continue;
+        }
+        held.push((keep, fd));
+    }
+    let made = mount(Some("tmpfs"), TMP, Some("tmpfs"), libc::MS_NOSUID | libc::MS_NODEV, Some("mode=1777"));
+    let mut lost = Vec::new();
+    if made.is_ok() {
+        for (keep, fd) in &held {
+            let folder = keep.kind == KeepKind::Folder;
+            let placed = if folder {
+                fs::create_dir_all(&keep.path)
+            } else {
+                Path::new(&keep.path).parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::File::create(&keep.path).map(drop))
+            };
+            let flags = if folder { libc::MS_BIND | libc::MS_REC } else { libc::MS_BIND };
+            let bound = placed.map_err(|error| error.to_string())
+                .and_then(|()| mount(Some(&format!("/proc/self/fd/{fd}")), &keep.path, None, flags, None));
+            if bound.is_err() {
+                lost.push(keep.path.clone());
+            }
+        }
+    }
+    for (_, fd) in &held {
+        // SAFETY: closing a descriptor this function opened.
+        unsafe { libc::close(*fd) };
+    }
+    made.map(|()| lost)
 }
 
 /// A fresh `/proc` for a new PID namespace (process 1 of it calls this): only the namespace's own
