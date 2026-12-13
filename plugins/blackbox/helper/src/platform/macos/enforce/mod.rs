@@ -1,7 +1,7 @@
 //! The helper's ENFORCE side — what it changes on this Mac, every part reversible.
 //!
 //! The local resolver that refuses listed names is OS-neutral ([`crate::dns`]); [`system`]: pointing the Mac's DNS at
-//! it and restoring the saved servers exactly; [`pf`]: the packet-filter anchor (Threat
+//! it and restoring the saved servers exactly; [`pf`]: the packet-filter anchor, its table limits kept large enough by [`pf_limits`] (Threat
 //! Firewall, cutting malicious connections, SSH lockdown, Lock remote access, blocked
 //! addresses), removed when nothing is on; [`sessions`]: ending the one remote session the user
 //! chose, after checking it is still that session; [`posture`]: the safe posture fixes the person
@@ -9,6 +9,7 @@
 //! helper restores DNS and releases pf whenever a protection is switched off or the helper stops.
 
 pub mod pf;
+pub mod pf_limits;
 pub mod posture;
 pub mod restore;
 pub mod sessions;

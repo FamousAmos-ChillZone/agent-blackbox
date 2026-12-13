@@ -24,6 +24,7 @@
 use std::net::IpAddr;
 use std::process::Command;
 
+use super::pf_limits;
 use crate::platform::Filter;
 
 const PFCTL: &str = "/sbin/pfctl";
@@ -94,6 +95,7 @@ pub fn apply(filter: &Filter, token: Option<String>) -> Result<Option<String>, S
         return if errors.is_empty() { Ok(None) } else { Err(errors.join("; ")) };
     }
     run(&["-a", ANCHOR, "-f", "-"], Some(&rules(filter)))?;
+    make_room(filter)?;
     let ips = |list: &Option<Vec<IpAddr>>| list.iter().flatten().map(IpAddr::to_string).collect::<Vec<_>>();
     replace_table(THREATS, &ips(&filter.threats))?;
     replace_table(CUT, &ips(&filter.cut))?;
@@ -111,6 +113,18 @@ pub fn apply(filter: &Filter, token: Option<String>) -> Result<Option<String>, S
         Some(true) => Ok(token),
         Some(false) => Err("pf did not stay enabled: the firewall rules are loaded but not enforced".into()),
         None => Err("pf's status could not be read".into()),
+    }
+}
+
+/// Raises pf's table limits when *filter*'s tables would not fit ([`pf_limits`]): merged as options
+/// only, so the main ruleset and other anchors stay. Limits pf does not show are left alone.
+fn make_room(filter: &Filter) -> Result<(), String> {
+    let shown = run(&["-s", "memory"], None).unwrap_or_default();
+    match pf_limits::raise_text(pf_limits::parse(&shown), pf_limits::entries(filter)) {
+        Some(options) => run(&["-m", "-O", "-f", "-"], Some(&options))
+            .map(|_| ())
+            .map_err(|error| format!("pf's table limits could not be raised for {} addresses: {error}", pf_limits::entries(filter))),
+        None => Ok(()),
     }
 }
 
