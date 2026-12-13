@@ -102,10 +102,13 @@ def _ask(front, method, path, body=b"", headers=None):
 
 FORM = {"Content-Type": "application/x-www-form-urlencoded"}
 WRITE = "INSERT DATA { <urn:x> <urn:y> <urn:z> }"
+#: A query a Blackbox reader sends (the network lists' probe): the front relays only reader shapes
+#: (``sync.read_front.shapes``, LOOP-002 cycle 32).
+READER = "SELECT (1 AS ?ok) WHERE {}"
 
 
 def test_a_read_through_the_front_answers_the_same_as_the_store(stand_in, front):
-    query = "SELECT ?s WHERE { ?s ?p ?o } LIMIT 2"
+    query = READER
     direct = store.StoreClient(stand_in.url).select(query)
     through = store.StoreClient(store.front_url(front.port)).select(query)
     assert direct.known and through.known
@@ -147,7 +150,7 @@ def test_the_front_starts_again_when_its_listener_stops(stand_in):
         wait_until(relay.serving, what="the front listening")
         relay.stop()                                         # the listener dies
         wait_until(relay.serving, what="the front listening again")
-        assert store.StoreClient(store.front_url(relay.port)).select("ASK {}").known
+        assert store.StoreClient(store.front_url(relay.port)).select(READER).known
     finally:
         stopping.set()
         runner.join(5)
@@ -240,7 +243,11 @@ def test_a_federated_query_is_refused_and_never_reaches_the_store(stand_in, fron
     'SELECT (COUNT(DISTINCT ?t) AS ?n) WHERE { ?t ?p "5"^^<http://www.w3.org/2001/XMLSchema#int> FILTER(?n <= 3) }',
     "SELECT ?t WHERE { ?t ?p ?o FILTER(?o < ?t) FILTER EXISTS { ?t <urn:a#b> ?x } }",
 ])
-def test_the_word_service_inside_a_value_a_name_or_a_comment_still_passes(stand_in, front, query):
+def test_the_word_service_inside_a_value_a_name_or_a_comment_still_passes(stand_in, front, query, monkeypatch):
+    # The SERVICE check's own layer: these hand-written queries are no reader's shape, so the shape
+    # check (tested in test_blackbox_read_front_shapes.py) is set aside here.
+    from plugins.blackbox.sync.read_front import shapes
+    monkeypatch.setattr(shapes, "refusal_of", lambda _query: "")
     status, _ = _ask(front, "POST", "/query", urllib.parse.urlencode({"query": query}).encode(), FORM)
     assert status == 200 and len(stand_in.requests) == 1
 
@@ -248,7 +255,7 @@ def test_the_word_service_inside_a_value_a_name_or_a_comment_still_passes(stand_
 def test_an_answer_past_the_cap_is_cut_and_never_reads_as_whole(stand_in, front, monkeypatch):
     from plugins.blackbox.sync.read_front import server
     monkeypatch.setattr(server, "MAX_ANSWER_BYTES", 64)                 # ROWS is larger than this
-    answer = store.StoreClient(store.front_url(front.port)).select("SELECT ?s WHERE { ?s ?p ?o }")
+    answer = store.StoreClient(store.front_url(front.port)).select(READER)
     assert not answer.known
 
 
@@ -267,11 +274,11 @@ def test_requests_past_the_concurrency_cap_are_turned_away_at_once(monkeypatch):
     relay.start()
     try:
         waiting = [threading.Thread(target=store.StoreClient(store.front_url(relay.port), timeout=10).select,
-                                    args=("ASK {}",), daemon=True) for _ in range(2)]
+                                    args=(READER,), daemon=True) for _ in range(2)]
         for thread in waiting:
             thread.start()
         wait_until(lambda: relay.active() == 2, what="two relays in flight")
-        status, _ = _ask(relay, "POST", "/query", urllib.parse.urlencode({"query": "ASK {}"}).encode(), FORM)
+        status, _ = _ask(relay, "POST", "/query", urllib.parse.urlencode({"query": READER}).encode(), FORM)
         assert status == 503
     finally:
         release.set()
@@ -296,7 +303,7 @@ def test_a_store_that_never_answers_is_a_gateway_timeout(stand_in, monkeypatch):
     relay = read_front.ReadFront(0, upstream=lambda: stand_in.url)
     relay.start()
     try:
-        status, _ = _ask(relay, "POST", "/query", urllib.parse.urlencode({"query": "ASK {}"}).encode(), FORM)
+        status, _ = _ask(relay, "POST", "/query", urllib.parse.urlencode({"query": READER}).encode(), FORM)
         assert status in (502, 504)
     finally:
         hung.set()

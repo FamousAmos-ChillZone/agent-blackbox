@@ -12,7 +12,9 @@ runs as its own process under the node's service user (the installer registers i
 Threads, not an executor (LES-PENDING-e2d16b): requests are served on daemon threads
 (``ThreadingHTTPServer``), so a request stuck on a slow store never holds the process's exit.
 
-Limits (review 2026-12-12): at most :data:`MAX_CONNECTIONS` requests at once (one more is answered
+Limits (review 2026-12-12): at most :data:`MAX_STORE_QUERIES` queries at the store at once (one
+that timed out still counts for :data:`ABANDONED_HOLD_SECONDS`: the store keeps running it, LES-186);
+at most :data:`MAX_CONNECTIONS` requests at once (one more is answered
 503 at once and closed, never queued); the WHOLE request must arrive within
 :data:`REQUEST_READ_SECONDS` of the connection being accepted — a deadline, not a per-read timeout, so
 a client sending a byte at a time cannot hold a slot (re-review 2026-12-12); the store gets :data:`UPSTREAM_TIMEOUT_SECONDS` (504 after);
@@ -67,6 +69,14 @@ CHUNK_BYTES = 64 * 1024
 #: Requests served at once. A lookup asks a few queries side by side per process; several agents
 #: and the refresh together stay well under this.
 MAX_CONNECTIONS = 32
+#: Queries sent to the store at once (LOOP-002 cycle 32): the cost the front can put on the node,
+#: whoever asks. A lookup asks up to 4 side by side (``ruleset.live.lookup.PARALLEL_QUERIES``); a
+#: query past this waits up to :data:`STORE_SLOT_WAIT_SECONDS` for a slot, then is answered 503.
+MAX_STORE_QUERIES = 6
+STORE_SLOT_WAIT_SECONDS = 5.0
+#: How long a query the front stopped waiting for still holds its slot: the store does not cancel
+#: it (LES-186), so it is counted as running for one more upstream timeout.
+ABANDONED_HOLD_SECONDS = UPSTREAM_TIMEOUT_SECONDS
 #: How long a client may take to send its WHOLE request, from the connection's accept.
 REQUEST_READ_SECONDS = 10.0
 #: How long one write of an answer to the reader may wait (a reader that stops reading lets go).
@@ -270,6 +280,7 @@ class ReadFront:
         self.port = int(port)
         self.prove = prove
         self._upstream = _Upstream(upstream, self.port)
+        self._store_slots = threading.BoundedSemaphore(MAX_STORE_QUERIES)
         self._server: Optional[_BoundedServer] = None
         self._thread: Optional[threading.Thread] = None
 
@@ -282,6 +293,22 @@ class ReadFront:
         if not url:
             handler.send_plain(502, b"the node reports no local store\n")
             return
+        if not self._store_slots.acquire(timeout=STORE_SLOT_WAIT_SECONDS):
+            handler.send_plain(503, b"the store is busy with other queries; ask again\n")
+            return
+        timed_out = False
+        try:
+            timed_out = self._relay_held(url, query, accept, handler)
+        finally:
+            if timed_out:   # the store is still running it (LES-186): count it a while longer
+                timer = threading.Timer(ABANDONED_HOLD_SECONDS, self._store_slots.release)
+                timer.daemon = True
+                timer.start()
+            else:
+                self._store_slots.release()
+
+    def _relay_held(self, url: str, query: str, accept: str, handler: AnswerSink) -> bool:
+        """:meth:`relay`'s exchange with the store while a slot is held; True when it timed out."""
         request = urllib.request.Request(
             url, data=urllib.parse.urlencode({"query": query}).encode("utf-8"), method="POST",
             headers={"Content-Type": policy.FORM, "Accept": accept or "application/sparql-results+json"})
@@ -298,6 +325,8 @@ class ReadFront:
             if not handler.streaming:   # once the answer has begun, closing the connection is the only signal left
                 handler.send_plain(504 if timed_out else 502,
                                    b"the store did not answer in time\n" if timed_out else b"the store did not answer\n")
+            return timed_out
+        return False
 
     @staticmethod
     def _stream(response: Any, handler: AnswerSink) -> None:
