@@ -869,11 +869,13 @@ mod tests {
             assert!(std::env::var("BLACKBOX_REQUIRE_NETNS").as_deref() != Ok("1"), "no unprivileged network namespace, nft or python3 here");
             return;
         };
+        // Review (LES-PENDING-3a2d3e): the allowed connection must COMPLETE — data sent and its echo
+        // read back — never only a connect (the handshake's last ACK was what the old rule reset).
         let check = format!("ip link set lo up; {nft} -f - || exit 3; \
-                             {python} -c 'import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind((\"127.0.0.1\", 7778)); s.listen(); time.sleep(20)' & sleep 1; \
-                             (timeout 5 bash -c 'echo > /dev/tcp/127.0.0.1/7778') || exit 4; \
+                             {python} -c 'import socket; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind((\"127.0.0.1\", 7778)); s.listen(); c,_=s.accept(); c.sendall(c.recv(64)); c.close()' & sleep 1; \
+                             {python} -c 'import socket; c=socket.create_connection((\"127.0.0.1\", 7778), 5); c.settimeout(5); c.sendall(b\"ping\"); assert c.recv(64) == b\"ping\"' || exit 4; \
                              (timeout 5 bash -c 'echo > /dev/tcp/127.0.0.1/7777') 2>&1 | grep -qi 'refused' || exit 5; \
-                             {nft} list chain inet blackbox_agents agent_in_0 | grep 'tcp reset' | grep -q 'packets [1-9]' || exit 6; kill %1");
+                             {nft} list chain inet blackbox_agents agent_in_0 | grep 'tcp reset' | grep -q 'packets [1-9]' || exit 6; kill %1 2>/dev/null; true");
         let done = crate::command::output_with_input(std::process::Command::new("unshare").args(["-rn", "bash", "-c", &check]),
                                                      Some(script.as_bytes()), Duration::from_secs(30)).unwrap();
         assert!(done.status.success(), "exit {:?}: {}", done.status.code(), String::from_utf8_lossy(&done.stderr));
