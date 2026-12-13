@@ -16,7 +16,9 @@ fails closed). It reports:
   (``169.254.169.254`` is where a cloud machine hands out its credentials, and an IPv4 address
   written inside IPv6 is judged as the IPv4 it is); they need an ``allow`` entry like any host.
   A call naming more hosts than :data:`MAX_HOSTS_PER_CALL` is a lockdown finding too: the ones
-  past the bound were not checked (lockdown fails closed).
+  past the bound were not checked (lockdown fails closed). So is any call the scan does not read
+  whole (``kernel.scan_windows``: ``FULL_READ_CHARS`` (500,000) in windows plus the last window — from
+  532,001 characters today) — a plain 600 KB file write included, host or not: its unread middle could name one.
 
 All are ``critical`` local findings (category ``network``) (``shields.check`` makes every shield finding local-only),
 so Block mode refuses the call and the agent is told which host and why. Fails open: an
