@@ -134,9 +134,25 @@ INSTALL_ROOT_OWN = (("plugins", "blackbox"), ("integrations", "openclaw"), (".dk
 
 
 def install_root_places() -> list[str]:
-    """Every :data:`INSTALL_ROOT_OWN` place in each install root, for the hooks' guarded places and
-    the agent sandbox's own places alike (one list, LES-137)."""
-    return [str(root.joinpath(*parts)) for root in config.source_roots() for parts in INSTALL_ROOT_OWN]
+    """Every :data:`INSTALL_ROOT_OWN` place in each install root, and every INSTALLED root whole,
+    for the hooks' guarded places and the agent sandbox's own places alike (one list, LES-137).
+
+    WHY the whole installed root and not a list of what it runs (BB-045): Blackbox's services run
+    its venv and import from it, and a module, a compiled ``.pyc``/``.so`` or a package folder made
+    or moved in beside the ones that existed when a list was built was missed (a planted ``json.py``
+    ran in the read front). A name pattern can not close it either: the sandbox's ``*`` stops at a
+    ``/`` and the hooks' does not, so one pattern means two things in two layers."""
+    places = [str(root.joinpath(*parts)) for root in config.source_roots() for parts in INSTALL_ROOT_OWN]
+    return places + [str(root) for root in installed_roots()]
+
+
+def installed_roots() -> list[Path]:
+    """The install roots an install recorded: the one whose ``.dkg`` is the node home the config
+    names (the installer writes ``dkg_home = <root>/.dkg``). WHY that record and no mark in the
+    root: the config is Blackbox's own place, a mark in the checkout an agent could delete (LES-154).
+    A developer's clone that no install recorded stays an ordinary workspace (DEC: uv sync there)."""
+    node = os.path.realpath(str(config.dkg_home()))
+    return [root for root in config.source_roots() if os.path.realpath(str(root / ".dkg")) == node]
 
 
 def _machine() -> tuple[object, ...]:
