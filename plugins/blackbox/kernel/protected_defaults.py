@@ -72,6 +72,8 @@ SSH_OPEN_NAMES: tuple[str, ...] = ("config", "known_hosts*", "*.pub", "authorize
 #: The ONE list (LES-137): the sandbox renders it; the hook layer may read it.
 MACOS_PRIVATE_STORES: tuple[str, ...] = (
     "~/Library/Application Support/com.apple.TCC", "/Library/Application Support/com.apple.TCC",
+    # macOS 27 moved the person's TCC.db here (measured on 27.2.1: the folder above no longer exists).
+    "/private/var/containers/Data/ProtectedSystem",
     "~/Library/Mail", "~/Library/Containers/com.apple.mail",
     "~/Library/Messages", "~/Library/Containers/com.apple.MobileSMS", "~/Library/IdentityServices",
     "~/Library/Safari", "~/Library/Containers/com.apple.Safari", "~/Library/Cookies",
