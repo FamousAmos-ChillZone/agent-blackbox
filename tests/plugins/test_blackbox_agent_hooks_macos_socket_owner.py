@@ -86,3 +86,25 @@ def test_the_struct_layout_matches_this_mac_s_sdk(tmp_path):
     measured = [int(word) for word in subprocess.run([str(tmp_path / "probe")], capture_output=True, text=True, check=True).stdout.split()]
     assert measured == [observe_macos._SOCKET_FDINFO_SIZE, observe_macos._PROC_FDINFO_SIZE, observe_macos._SOI_KIND_AT,
                         observe_macos._LPORT_AT, observe_macos._FPORT_AT, observe_macos._TCP_STATE_AT]
+
+
+LISTEN6 = """import socket, sys, time
+s = socket.socket(socket.AF_INET6)
+s.bind(("::1", int(sys.argv[1]))); s.listen(1); print("up", flush=True)
+time.sleep(30)
+"""
+
+
+@MAC
+def test_two_listeners_on_the_same_port_name_no_one(listener):
+    """Cycle 28 review: a second process of this user on [::1] at the dashboard's port was named as its
+    owner. Which one answers can not be told, so neither is."""
+    port = listener.getsockname()[1]
+    other = subprocess.Popen([sys.executable, "-c", LISTEN6, str(port)], stdout=subprocess.PIPE, text=True)
+    try:
+        if other.stdout.readline().strip() != "up":
+            pytest.skip("::1 is not available here")
+        assert observe_macos.listening_owner(port) is None
+    finally:
+        other.kill()
+        other.wait()

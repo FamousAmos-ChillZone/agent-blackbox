@@ -218,10 +218,17 @@ def _port(raw: bytes, at: int) -> int:
     return int.from_bytes(raw[at:at + 2], "big")   # the low 16 bits of the int, stored big-endian
 
 
+class _Truncated(Exception):
+    """A process holds more descriptors than one read can list: its sockets can not all be told."""
+
+
 def _tcp_sockets(libc: ctypes.CDLL, pid: int):
-    """(state, local port, foreign port) of each TCP socket *pid* holds; nothing when it can not be read."""
+    """(state, local port, foreign port) of each TCP socket *pid* holds; nothing when it can not be read;
+    raises :class:`_Truncated` when the list filled the whole buffer (a socket past it would be missed)."""
     fds = ctypes.create_string_buffer(_PROC_FDINFO_SIZE * MAX_FDS)
-    size = libc.proc_pidinfo(int(pid), _PROC_PIDLISTFDS, 0, fds, len(fds))
+    size = libc.proc_pidinfo(ctypes.c_int(int(pid)), ctypes.c_int(_PROC_PIDLISTFDS), ctypes.c_uint64(0), fds, ctypes.c_int(len(fds)))
+    if size >= len(fds):
+        raise _Truncated(pid)
     for at in range(0, max(0, size) - _PROC_FDINFO_SIZE + 1, _PROC_FDINFO_SIZE):
         fd, kind = struct.unpack_from("<iI", fds.raw, at)
         if kind != _PROX_FDTYPE_SOCKET:
@@ -235,17 +242,23 @@ def _tcp_sockets(libc: ctypes.CDLL, pid: int):
 
 
 def _socket_owner(wanted) -> int | None:
-    """The first of this user's processes holding a TCP socket *wanted* (state, local, foreign) accepts;
-    None when none does or libproc can not be read (could not tell — the caller trusts nothing)."""
+    """The ONE process of this user holding a TCP socket *wanted* (state, local, foreign) accepts; None
+    when none does, when more than one does (two listeners on the same port at different addresses,
+    SO_REUSEPORT: which one answers can not be told — cycle 28 review), or when a process's sockets can
+    not all be read. None means could not tell: the caller trusts nothing."""
     libc = _libc()
     pids = (ctypes.c_int * MAX_PIDS)()
     count = libc.proc_listpids(_PROC_UID_ONLY, os.getuid(), pids, ctypes.sizeof(pids)) // ctypes.sizeof(ctypes.c_int)   # windows-footgun: ok (macOS module)
     if count <= 0:
         raise OSError("proc_listpids answered nothing")
+    owners = set()
     for pid in pids[:count]:
-        if pid > 0 and any(wanted(*sock) for sock in _tcp_sockets(libc, pid)):
-            return int(pid)
-    return None
+        try:
+            if pid > 0 and any(wanted(*sock) for sock in _tcp_sockets(libc, pid)):
+                owners.add(int(pid))
+        except _Truncated:
+            return None
+    return owners.pop() if len(owners) == 1 else None
 
 
 def listening_owner(port: int) -> int | None:
@@ -256,8 +269,8 @@ def listening_owner(port: int) -> int | None:
     try:
         return _socket_owner(lambda state, local, _foreign: state == _TSI_S_LISTEN and local == int(port))
     except (OSError, ValueError, AttributeError, TypeError):
-        found = _run([LSOF, "-nP", "-a", "-u", str(os.getuid()), f"-iTCP:{int(port)}", "-sTCP:LISTEN", "-t"]).split()   # windows-footgun: ok (macOS module)
-        return int(found[0]) if found and found[0].isdigit() else None
+        found = set(_run([LSOF, "-nP", "-a", "-u", str(os.getuid()), f"-iTCP:{int(port)}", "-sTCP:LISTEN", "-t"]).split())   # windows-footgun: ok (macOS module)
+        return int(found.pop()) if len(found) == 1 and next(iter(found)).isdigit() else None
 
 
 def connection_owner(client_port: int, server_port: int) -> int | None:
