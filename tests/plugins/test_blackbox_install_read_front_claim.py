@@ -21,7 +21,7 @@ from tests.plugins.test_blackbox_install_read_front_macos import _free_port
 CLAIM = "agents can no longer reach the node's store"
 
 
-def test_a_front_in_service_without_the_store_rule_does_not_claim_agents_are_kept_out(setup):
+def test_a_front_in_service_without_the_store_rule_does_not_claim_agents_are_kept_out(setup):   # health: allow F811 -- pytest passes the imported fixture by this name
     _node(setup, "user")
     result = _proven(setup, _free_port())
     out = result.stdout + result.stderr

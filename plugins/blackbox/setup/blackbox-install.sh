@@ -4947,7 +4947,18 @@ if os.geteuid() == 0:
             os.close(descriptor)
 PYEOF
     ); then
-        ok "store read front registered and in service on port $port — agents can no longer reach the node's store"
+        # What this machine enforces is said, never more (BB-LINUX-072, LES-166): on macOS the sandbox
+        # profile closes the store's ports itself; on Linux that is the root helper's per-agent rule,
+        # which switches on once a front is in service — so it is claimed only while the helper is
+        # installed and running, asked of systemd now.
+        if [ "$os" != Linux ]; then
+            ok "store read front registered and in service on port $port — agents can no longer reach the node's store"
+        elif [ -n "${BLACKBOX_HELPER_RECEIPT:-}" ] && [ -f "$BLACKBOX_HELPER_RECEIPT" ] && systemctl is-active --quiet blackbox-netd 2>/dev/null; then
+            ok "store read front registered and in service on port $port — sandboxed agents are refused the node's store (system protection helper)"
+        else
+            ok "store read front registered and in service on port $port"
+            warn "sandboxed agents can still reach the node's store: refusing it is the system protection helper's, which is not running here"
+        fi
     elif [ -f "$BLACKBOX_HOME/store-read-front.json" ]; then
         # An earlier install put a front in service. It stays in service: once a front is, readers
         # never fall back to the store (DEC-140), and launchd keeps restarting it (KeepAlive).
