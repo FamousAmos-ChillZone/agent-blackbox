@@ -34,6 +34,7 @@ Usage (through the observer's entry, which adds condition 4)::
 from __future__ import annotations
 
 import os
+import re
 import shlex
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -90,9 +91,26 @@ def _holds(runner: Any, sender: Sender) -> bool:
                and conn.raddr.port == sender.dashboard_port for conn in runner.net_connections(kind="tcp"))
 
 
+#: Interpreter flags that take no value and change nothing the runner does; anything else before the
+#: script (``-c``, ``-m``, ``-X opt``, ``-W arg``) means the runner is not the script being run.
+_PLAIN_FLAGS = frozenset({"-I", "-E", "-s", "-S", "-B", "-u", "-O", "-OO", "-q", "-P"})
+#: An interpreter's program name: python, python3, python3.12, Python (macOS' framework app).
+_PYTHON_NAME = re.compile(r"python(?:\d+(?:\.\d+)*)?(?:\.exe)?", re.IGNORECASE)
+
+
 def _runs_the_runner(argv: list[str]) -> bool:
-    installed, mark = runner_path(), "/".join(RUNNER)
-    return any(word.replace("\\", "/").endswith(mark) and os.path.realpath(word) == installed for word in argv)
+    """True when *argv* is a Python interpreter running the installed runner AS ITS SCRIPT
+    (``<python> [plain flags] <runner.py> <agent> <event> <url>``, as every hook command starts it).
+
+    WHY (security finding, LOOP-002 cycle 51): naming the runner's path anywhere was enough, so
+    ``python3 -c '<post a forged event>' ~/.../runner.py`` passed as the runner."""
+    if not argv or not _PYTHON_NAME.fullmatch(os.path.basename(argv[0].replace("\\", "/"))):
+        return False
+    rest = list(argv[1:])
+    while rest and rest[0] in _PLAIN_FLAGS:
+        rest.pop(0)
+    script = rest[0] if rest else ""
+    return script.replace("\\", "/").endswith("/".join(RUNNER)) and os.path.realpath(script) == runner_path()
 
 
 def _chain(psutil: Any, runner: Any, limit: int) -> list[tuple[int, int, float, str, str]]:

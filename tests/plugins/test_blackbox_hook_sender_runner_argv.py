@@ -45,3 +45,25 @@ def test_the_runner_started_as_its_script_is_believed(runner):
 def test_a_program_that_only_names_the_runner_is_not_believed(runner, argv):
     argv = [runner if word == "RUNNER" else word for word in argv]
     assert not sender._runs_the_runner(argv), f"{argv} names the runner without running it"
+
+
+# -- the fix (LOOP-004 cycle 18): the runner is the script a Python interpreter runs ---------------
+
+
+@pytest.mark.parametrize("argv", [
+    ["/usr/bin/python3", "-I", "RUNNER", "claude-code", "pre_tool", "http://127.0.0.1:9700"],
+    ["/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python", "RUNNER", "codex", "pre_tool"],
+    ["/opt/homebrew/bin/python3.13", "-u", "-B", "RUNNER", "gemini-cli", "prompt"],
+], ids=["isolated flag", "macOS framework Python", "plain flags"])
+def test_the_runner_as_real_interpreters_start_it_is_believed(runner, argv):
+    assert sender._runs_the_runner([runner if word == "RUNNER" else word for word in argv])
+
+
+@pytest.mark.parametrize("argv", [
+    ["/usr/bin/python3", "-m", "pdb", "RUNNER"],
+    ["/usr/bin/python3", "-X", "importtime", "RUNNER"],
+    ["/usr/bin/node", "RUNNER", "claude-code", "pre_tool"],
+    ["/usr/bin/python3", "RUNNER.copy"],
+], ids=["python -m", "an option that takes a value", "not a Python interpreter", "another file beside it"])
+def test_anything_else_is_not_the_runner(runner, argv):
+    assert not sender._runs_the_runner([runner if word == "RUNNER" else runner + ".copy" if word == "RUNNER.copy" else word for word in argv])
