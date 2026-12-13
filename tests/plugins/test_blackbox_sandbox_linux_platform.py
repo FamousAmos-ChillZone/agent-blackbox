@@ -363,7 +363,7 @@ def test_an_uninstall_takes_back_every_placeholder_still_empty_and_nothing_the_p
     assert set(folders + files) <= set(made) and str(home / ".config" / "plasma-workspace") in made, "parents are recorded"
     (home / ".zshrc").write_text("export EDITOR=vim\n", encoding="utf-8")             # the person used two of them
     (home / ".config" / "autostart" / "mine.desktop").write_text("[x]\n", encoding="utf-8")
-    gone = placeholders.remove(state / placeholders.MANIFEST)
+    gone = placeholders.remove(state / placeholders.MANIFEST, str(home))
     assert (home / ".zshrc").read_text(encoding="utf-8") == "export EDITOR=vim\n" and (home / ".config" / "autostart" / "mine.desktop").exists()
     for path in made:
         if path not in (str(home / ".zshrc"), str(home / ".config" / "autostart"), str(home / ".config")):

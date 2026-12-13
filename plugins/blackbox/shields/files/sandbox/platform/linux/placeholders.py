@@ -100,14 +100,12 @@ def ensure(places: Places, home: str, manifest: Path) -> list[str]:
     made: list[str] = []
     for folder in folders:
         try:
-            made += _make_folder(folder, home)
+            os.close(_open_folder(folder, home, made))
         except OSError:
             continue
     for path in files:
         try:
-            parents = _make_folder(os.path.dirname(path), home)
-            made += parents
-            _write_new(path, _content(path, home), _mode(path, home))
+            _write_new(path, home, _content(path, home), _mode(path, home), made)
             made.append(path)
         except OSError:
             continue
@@ -126,22 +124,67 @@ def _mode(path: str, home: str) -> int:
     return SSH_MODE if path.startswith(os.path.join(home.rstrip("/"), ".ssh") + "/") else FILE_MODE
 
 
-def _write_new(path: str, text: str, mode: int) -> None:
-    """Creates *path* (never through a link, never over anything there) holding *text* with exactly
-    *mode*: the umask is overridden by fchmod."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0), mode)
+def _write_new(path: str, home: str, text: str, mode: int, made: list[str]) -> None:
+    """Creates *path* (never through a link, in a folder reached with no link followed below
+    *home*, never over anything there) holding *text* with exactly *mode*: the umask is overridden
+    by fchmod. Folders made on the way are appended to *made*."""
+    folder = _open_folder(os.path.dirname(path), home, made)
+    name = os.path.basename(path)
     try:
-        os.fchmod(fd, mode)
-        data = text.encode("utf-8")
-        if os.write(fd, data) != len(data):
-            raise OSError(f"{path}: a short write")
-    except BaseException:
-        # WHY (review): an empty or cut .bash_profile left by a full disk would stop bash reading
-        # .profile, unrecorded. The file this call just made is taken back.
-        os.unlink(path)
-        raise
+        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, mode, dir_fd=folder)
+        try:
+            os.fchmod(fd, mode)
+            data = text.encode("utf-8")
+            if os.write(fd, data) != len(data):
+                raise OSError(f"{path}: a short write")
+        except BaseException:
+            # WHY (review): an empty or cut .bash_profile left by a full disk would stop bash reading
+            # .profile, unrecorded. The file this call just made is taken back.
+            os.unlink(name, dir_fd=folder)
+            raise
+        finally:
+            os.close(fd)
     finally:
+        os.close(folder)
+
+
+#: A folder opened with no link followed (G21.2).
+_FOLDER_NO_LINK = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+
+
+def _open_folder(folder: str, home: str, made: list[str] | None) -> int:
+    """A descriptor of *folder* under *home*: *home* opened as the system names it (a home may sit
+    behind a system link), then each part below it with ``O_NOFOLLOW`` (G21.2, CWE-59: a
+    ``~/.config`` made a link had placeholders written, and taken back, in the folder it points to).
+    A missing part is made (mode 0700) and appended to *made* when *made* is given; with None a
+    missing part raises. A part that is a link raises (ELOOP / ENOTDIR): the caller skips it."""
+    base = home.rstrip("/")
+    parts = [] if folder.rstrip("/") == base else os.path.relpath(folder, base).split("/")
+    if not _inside(folder, home) and parts or ".." in parts:
+        raise OSError(f"{folder} is not under {home}")
+    fd = os.open(base, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    here = base
+    try:
+        for part in parts:
+            here = f"{here}/{part}"
+            if made is not None and not _exists_at(part, fd):
+                os.mkdir(part, 0o700, dir_fd=fd)
+                made.append(here)
+            child = os.open(part, _FOLDER_NO_LINK, dir_fd=fd)
+            os.close(fd)
+            fd = child
+    except BaseException:
         os.close(fd)
+        raise
+    return fd
+
+
+def _exists_at(name: str, folder: int) -> bool:
+    try:
+        os.stat(name, dir_fd=folder, follow_symlinks=False)
+    except FileNotFoundError:
+        return False
+    return True
 
 
 def _content(path: str, home: str) -> str:
@@ -149,49 +192,64 @@ def _content(path: str, home: str) -> str:
     return next((text for name, text in EQUIVALENT_FILES.items() if path == os.path.join(home.rstrip("/"), name)), "")
 
 
-def _still_ours(path: str, size: int) -> bool:
-    """*path* (a regular file of *size* bytes) still holds exactly what Blackbox wrote."""
+def _still_ours(path: str, size: int, name: str, folder: int) -> bool:
+    """*path* (a regular file of *size* bytes, the entry *name* of the held *folder*) still holds
+    exactly what Blackbox wrote."""
     if size == 0:
         return True
-    texts = [text for name, text in EQUIVALENT_FILES.items() if path.endswith("/" + name)]
+    texts = [text for each, text in EQUIVALENT_FILES.items() if path.endswith("/" + each)]
     if not texts or size > max(len(text.encode()) for text in texts):
         return False
-    return read_small_text(path, size, nofollow=True) in texts
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=folder)
+    try:
+        return os.read(fd, size + 1).decode("utf-8", "replace") in texts
+    finally:
+        os.close(fd)
 
 
-def _make_folder(folder: str, home: str) -> list[str]:
-    """Makes *folder* (mode 0700) and every missing folder above it inside *home*; answers the ones
-    made, outermost first (an uninstall takes back each that is still empty)."""
-    missing = []
-    here = folder
-    while _inside(here, home) and not os.path.lexists(here):
-        missing.append(here)
-        here = os.path.dirname(here)
-    for each in reversed(missing):
-        os.mkdir(each, 0o700)
-    return list(reversed(missing))
-
-
-def remove(manifest: Path) -> list[str]:
+def remove(manifest: Path, home: str | None = None) -> list[str]:
     """Takes back every placeholder *manifest* recorded that is still what Blackbox made — an empty
     regular file or one holding exactly its :data:`EQUIVALENT_FILES` text, an empty folder (deepest first, so a folder emptied by the step before goes too) —
     then the manifest; answers what went. Never follows a link, never removes anything with
-    content. Fail-open: one that can not be removed is left."""
+    content, and never anything reached through a link below *home* (the person's, by default):
+    the folder of each is opened as :func:`_open_folder` opens it (G21.2). Fail-open: one that can
+    not be removed is left."""
+    home = home or str(Path.home())
     gone = []
     for path in sorted(recorded(manifest), key=lambda each: each.count("/"), reverse=True):
         try:
-            facts = os.lstat(path)
-            if stat.S_ISREG(facts.st_mode) and _still_ours(path, facts.st_size):
-                os.unlink(path)
-            elif stat.S_ISDIR(facts.st_mode) and not os.listdir(path):
-                os.rmdir(path)
-            else:
-                continue
-            gone.append(path)
+            folder = _open_folder(os.path.dirname(path), home, None)
         except OSError:
             continue
+        try:
+            if _take_back(os.path.basename(path), folder, path):
+                gone.append(path)
+        except OSError:
+            continue
+        finally:
+            os.close(folder)
     manifest.unlink(missing_ok=True)
     return gone
+
+
+def _take_back(name: str, folder: int, path: str) -> bool:
+    """Removes the entry *name* of the held *folder* if it is still what Blackbox made."""
+    facts = os.stat(name, dir_fd=folder, follow_symlinks=False)
+    if stat.S_ISREG(facts.st_mode) and _still_ours(path, facts.st_size, name, folder):
+        os.unlink(name, dir_fd=folder)
+    elif stat.S_ISDIR(facts.st_mode) and _is_empty(name, folder):
+        os.rmdir(name, dir_fd=folder)
+    else:
+        return False
+    return True
+
+
+def _is_empty(name: str, folder: int) -> bool:
+    fd = os.open(name, _FOLDER_NO_LINK, dir_fd=folder)
+    try:
+        return not os.listdir(fd)
+    finally:
+        os.close(fd)
 
 
 __all__ = ["EQUIVALENT_FILES", "MANIFEST", "NOOP_FILES", "ensure", "recorded", "remove", "wanted"]

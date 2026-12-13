@@ -43,7 +43,7 @@ def test_every_plantable_startup_file_gets_a_placeholder_and_an_uninstall_takes_
     assert oct((home / ".ssh").stat().st_mode & 0o777) == "0o700"
     (home / ".profile").write_text("export EDITOR=vim\n", encoding="utf-8")
     (home / ".bash_login").write_text(placeholders.EQUIVALENT_FILES[".bash_login"] + "echo mine\n", encoding="utf-8")
-    gone = placeholders.remove(manifest)
+    gone = placeholders.remove(manifest, str(home))
     assert (home / ".profile").exists() and (home / ".bash_login").exists(), "the person's changes stay"
     for name in (".bash_profile", ".ssh/rc", ".config/fish/config.fish"):
         assert str(home / name) in gone and not (home / name).exists(), name
@@ -108,3 +108,36 @@ def test_a_placeholder_whose_write_fails_is_taken_back(tmp_path, monkeypatch):
     assert not (home / ".bash_profile").exists() and str(home / ".bash_profile") not in made
     assert (home / ".profile").exists(), "an empty one needed no write"
 
+
+
+def test_a_placeholder_is_never_made_through_a_linked_parent_folder(tmp_path):
+    """G21.2 (CWE-59): ``~/.config`` made a link to another folder (a project, a shared folder)
+    gets no placeholder written into that folder: each part below home is opened without following
+    a link, and the placeholder is skipped (the hooks and the watch still cover it)."""
+    home = tmp_path / "home"
+    home.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (home / ".config").symlink_to(elsewhere)
+    made = placeholders.ensure(_places(home), str(home), tmp_path / "m.json")
+    assert list(elsewhere.iterdir()) == [], "written through the linked ~/.config"
+    assert not any(path.startswith(str(home / ".config")) for path in made)
+    assert str(home / ".profile") in made, "the other placeholders are still made"
+
+
+def test_an_uninstall_never_removes_through_a_linked_parent_folder(tmp_path):
+    """G21.2: a placeholder recorded under ``~/.config`` is not taken back once ``~/.config`` is a
+    link to another folder: the empty file there is not Blackbox's."""
+    home = tmp_path / "home"
+    home.mkdir()
+    manifest = tmp_path / "m.json"
+    placeholders.ensure(_places(home), str(home), manifest)
+    assert (home / ".config/fish/config.fish").exists()
+    shutil.rmtree(home / ".config")
+    elsewhere = tmp_path / "elsewhere"
+    (elsewhere / "fish").mkdir(parents=True)
+    (elsewhere / "fish" / "config.fish").write_text("", encoding="utf-8")
+    (home / ".config").symlink_to(elsewhere)
+    gone = placeholders.remove(manifest, str(home))
+    assert (elsewhere / "fish" / "config.fish").exists(), "removed through the linked ~/.config"
+    assert str(home / ".profile") in gone
