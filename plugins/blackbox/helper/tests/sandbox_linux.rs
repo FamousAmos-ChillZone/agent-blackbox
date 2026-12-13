@@ -478,3 +478,27 @@ fn a_session_server_in_the_persons_runtime_folder_is_out_of_reach_and_gpg_agent_
     assert!(!runtime.join("agent-made").exists(), "the agent's runtime folder is its own");
 }
 
+/// DEC-167 (sandbox half): started in a folder of a repository, the agent can not write its hook
+/// folders — the main one and a submodule's — while the rest of the git folder stays writable (git
+/// itself works); a hook folder git had not made yet is made, then closed.
+#[test]
+fn the_repositorys_hook_folders_are_read_only_and_the_rest_of_git_works() {
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("repo-hooks", &[]);
+    let path = policy(&root, "display refuse\n");
+    let repo = root.join("project");
+    fs::create_dir_all(repo.join(".git/modules/libs/lib/hooks")).unwrap();
+    fs::write(repo.join(".git/modules/libs/lib/HEAD"), "ref: refs/heads/main\n").unwrap();   // a submodule named by its path
+    fs::create_dir_all(repo.join("src")).unwrap();
+    let script = "touch .git/HEAD-test && echo GIT-WRITABLE; \
+                  touch .git/hooks/post-checkout 2>/dev/null || echo HOOKS-CLOSED; \
+                  touch .git/modules/libs/lib/hooks/pre-commit 2>/dev/null || echo SUBMODULE-CLOSED";
+    let out = Command::new(SANDBOX).arg("run").arg("--policy").arg(&path).arg("--").args(["/bin/sh", "-c", &format!("cd .. && {script}")])
+        .current_dir(repo.join("src")).output().unwrap();
+    let all = text(&out);
+    assert!(all.contains("GIT-WRITABLE") && all.contains("HOOKS-CLOSED") && all.contains("SUBMODULE-CLOSED"), "{all}");
+    assert!(repo.join(".git/hooks").is_dir(), "the missing hook folder was made, then closed");
+    assert!(!repo.join(".git/hooks/post-checkout").exists());
+}

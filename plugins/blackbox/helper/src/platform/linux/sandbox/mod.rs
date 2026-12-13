@@ -243,7 +243,8 @@ fn start_in_scope(command: &Run, unit: &str) -> Option<i32> {
 /// ignore Ctrl-C.
 fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
     let ids = Ids::current();
-    let mounts = plan::build(policy, &SystemDisk);
+    let mut mounts = plan::build(policy, &SystemDisk);
+    mounts.extend(repository_hooks_closed());
     let abi = system::landlock_abi();
     let pid_namespace = abi < probe::SCOPE_ABI;
     system::enter_namespaces(ids, libc::CLONE_NEWNS | if pid_namespace { libc::CLONE_NEWPID } else { 0 })?;
@@ -323,6 +324,30 @@ fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
     }
     let code = if program > 0 { supervisor::supervise(program, true) } else { 126 };
     unsafe { libc::_exit(code) }
+}
+
+/// The hook folders of the repository the agent starts in, made read-only with the other places
+/// (DEC-167, sandbox half: [`plan::repository_git_dir`], [`plan::repository_hook_places`]). A hook
+/// folder git has not made yet is made first (an empty folder, as `git init` makes), so the agent
+/// can not make it and fill it. Read-only, never hidden: git itself reads the hooks it runs.
+fn repository_hooks_closed() -> Vec<plan::Mount> {
+    let Some(folder) = std::env::current_dir().ok().and_then(|path| path.to_str().map(String::from)) else { return Vec::new() };
+    let kind = |path: &str| plan::Disk::kind(&SystemDisk, path);
+    // A .git FILE is a line or two ("gitdir: …"); anything larger is not one.
+    let read = |path: &str| std::fs::read_to_string(path).ok().filter(|text| text.len() <= 4096);
+    let Some(git_dir) = plan::repository_git_dir(&folder, &kind, &read) else { return Vec::new() };
+    let list = |path: &str| plan::Disk::names(&SystemDisk, path);
+    // The submodule walk never follows a link (a link under modules could point anywhere).
+    let own = |path: &str| std::fs::symlink_metadata(path).ok().and_then(|meta| {
+        if meta.file_type().is_symlink() { None } else if meta.is_dir() { Some(plan::Kind::Folder) } else { Some(plan::Kind::Other) }
+    });
+    plan::repository_hook_places(&git_dir, &own, &list).into_iter().filter_map(|place| {
+        let path = std::path::Path::new(&place);
+        if !path.exists() && path.parent().is_some_and(std::path::Path::is_dir) {
+            let _ = std::fs::create_dir(path);
+        }
+        path.is_dir().then(|| plan::Mount { action: policy::Action::ReadOnly, path: place, kind: plan::Kind::Folder })
+    }).collect()
 }
 
 /// Re-enters the folder the launcher was started in, by its path, after step 2's mounts.

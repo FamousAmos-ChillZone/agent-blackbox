@@ -307,6 +307,88 @@ pub fn runtime_keeps(runtime: &str, names: &[String], display: Switch, devices: 
     keeps
 }
 
+/// The places of a repository's git folder an agent may never write (DEC-167, sandbox half): the
+/// hook folders git runs at the person's next git command there, in their own terminal, outside
+/// every sandbox (githooks(5); CVE-2024-32002 used a planted hook). Relative to the git folder; a
+/// `*` stands for each submodule. The SAME list as the plugin's
+/// `kernel.persistence_places.git_settings.REPOSITORY_HOOKS` (`*/.git/hooks`,
+/// `*/.git/modules/*/hooks`), proven by `fixtures/repository_hooks.json` from both sides (LES-137).
+pub const REPOSITORY_HOOKS: [&str; 2] = ["hooks", "modules/*/hooks"];
+
+/// The git folder whose hooks git runs for the repository holding *folder*: the nearest `.git` at or
+/// above it — a folder, or a file saying `gitdir: <path>` (a worktree or a submodule; a relative path
+/// is from the file's folder) — and then, when that folder names a `commondir` (a worktree's does),
+/// the folder it names: git runs a worktree's hooks from the main repository's shared git folder,
+/// never from `worktrees/<name>` (review). *kind* tells what a path is; *read* reads a small file.
+/// None when there is none.
+pub fn repository_git_dir(folder: &str, kind: &dyn Fn(&str) -> Option<Kind>, read: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    let mut at = std::path::Path::new(folder);
+    let git_dir = loop {
+        let candidate = at.join(".git");
+        let path = candidate.to_str()?;
+        match kind(path) {
+            Some(Kind::Folder) => break candidate,
+            Some(Kind::Other) => {
+                let named = read(path)?.lines().find_map(|line| line.strip_prefix("gitdir:").map(|rest| rest.trim().to_string()))?;
+                break if named.starts_with('/') { std::path::PathBuf::from(named) } else { at.join(named) };
+            }
+            None => at = at.parent()?,
+        }
+    };
+    let common = git_dir.join("commondir");
+    let shared = common.to_str().and_then(|path| read(path)).map(|text| text.trim().to_string()).filter(|text| !text.is_empty());
+    let dir = match shared {
+        Some(named) if named.starts_with('/') => std::path::PathBuf::from(named),
+        Some(named) => git_dir.join(named),
+        None => git_dir,
+    };
+    dir.to_str().map(String::from)
+}
+
+/// The most submodule git folders [`repository_hook_places`] walks, and how deep below `modules`
+/// (a submodule's name is its path, `libs/foo`, and submodules nest: `modules/a/modules/b`).
+pub const MAX_SUBMODULES: usize = 64;
+pub const MAX_SUBMODULE_DEPTH: usize = 8;
+/// The most folders one walk looks at, whatever the tree's shape (review: a wide tree of plain
+/// folders under `modules` was otherwise listed in full at every launch).
+pub const MAX_SUBMODULE_FOLDERS: usize = 512;
+
+/// The hook folders to close for the git folder *git_dir* ([`REPOSITORY_HOOKS`]): its `hooks`, and
+/// the `hooks` of every submodule git folder below its `modules` — a folder holding a `HEAD` file is
+/// one; any other folder is walked for one (a name with a `/`, or a nested `modules`), within
+/// [`MAX_SUBMODULE_DEPTH`], [`MAX_SUBMODULES`] and [`MAX_SUBMODULE_FOLDERS`]. *kind* tells what a
+/// path is WITHOUT following a link (a link is None: never walked into, so no hooks folder is made
+/// outside the repository); *list* names a folder's entries.
+pub fn repository_hook_places(git_dir: &str, kind: &dyn Fn(&str) -> Option<Kind>, list: &dyn Fn(&str) -> Vec<String>) -> Vec<String> {
+    let mut places = vec![format!("{git_dir}/hooks")];
+    let mut pending = vec![(format!("{git_dir}/modules"), 0usize)];
+    let mut looked = 0usize;
+    while let Some((folder, depth)) = pending.pop() {
+        if depth >= MAX_SUBMODULE_DEPTH {
+            continue;
+        }
+        let mut names = list(&folder);
+        names.sort();
+        for name in names.into_iter().filter(|name| !name.is_empty() && name != "." && name != ".." && !name.contains('/')) {
+            looked += 1;
+            if looked > MAX_SUBMODULE_FOLDERS || places.len() > MAX_SUBMODULES {
+                return places;
+            }
+            let below = format!("{folder}/{name}");
+            if kind(&below) != Some(Kind::Folder) {
+                continue;
+            }
+            if kind(&format!("{below}/HEAD")) == Some(Kind::Other) {
+                places.push(format!("{below}/hooks"));
+                pending.push((format!("{below}/modules"), depth + 1));
+            } else {
+                pending.push((below, depth + 1));
+            }
+        }
+    }
+    places
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -378,6 +460,55 @@ mod tests {
     fn keeps(display: Switch, vars: &[(&str, &str)]) -> Vec<(String, KeepKind)> {
         let env = |name: &str| vars.iter().find(|(key, _)| *key == name).map(|(_, value)| value.to_string());
         tmp_keeps(display, &env, None).into_iter().map(|keep| (keep.path, keep.kind)).collect()
+    }
+
+    /// DEC-167 (sandbox half): the repository an agent starts in is found from any folder below it;
+    /// a worktree's hooks are the main repository's (its `commondir`), and every submodule's hook
+    /// folder is found, a submodule named by a path (`libs/foo`) and a nested one too.
+    #[test]
+    fn the_repository_an_agent_starts_in_has_its_hook_folders_closed() {
+        let folders = ["/home/me/proj/.git", "/home/me/proj/.git/worktrees/wt", "/home/me/proj/.git/modules",
+                       "/home/me/proj/.git/modules/libs", "/home/me/proj/.git/modules/libs/foo",
+                       "/home/me/proj/.git/modules/libs/foo/modules", "/home/me/proj/.git/modules/libs/foo/modules/bar"];
+        let files = ["/home/me/wt/.git", "/home/me/proj/.git/worktrees/wt/commondir", "/home/me/proj/.git/modules/libs/foo/HEAD",
+                     "/home/me/proj/.git/modules/libs/foo/modules/bar/HEAD"];
+        let kinds = move |path: &str| if folders.contains(&path) { Some(Kind::Folder) } else if files.contains(&path) { Some(Kind::Other) } else { None };
+        let read = |path: &str| match path {
+            "/home/me/wt/.git" => Some("gitdir: /home/me/proj/.git/worktrees/wt\n".to_string()),
+            "/home/me/proj/.git/worktrees/wt/commondir" => Some("../..\n".to_string()),
+            _ => None,
+        };
+        assert_eq!(repository_git_dir("/home/me/proj/src/deep", &kinds, &read).as_deref(), Some("/home/me/proj/.git"));
+        assert_eq!(repository_git_dir("/home/me/wt", &kinds, &read).as_deref(), Some("/home/me/proj/.git/worktrees/wt/../.."),
+                   "a worktree's hooks are the shared git folder's");
+        assert_eq!(repository_git_dir("/home/me/elsewhere", &kinds, &read), None);
+        let list = |path: &str| -> Vec<String> { match path {
+            "/home/me/proj/.git/modules" => vec!["libs".into()],
+            "/home/me/proj/.git/modules/libs" => vec!["foo".into()],
+            "/home/me/proj/.git/modules/libs/foo/modules" => vec!["bar".into()],
+            _ => vec![],
+        } };
+        assert_eq!(repository_hook_places("/home/me/proj/.git", &kinds, &list), vec![
+            "/home/me/proj/.git/hooks".to_string(),
+            "/home/me/proj/.git/modules/libs/foo/hooks".to_string(),
+            "/home/me/proj/.git/modules/libs/foo/modules/bar/hooks".to_string()]);
+        // Bounded both ways: many submodules side by side, and a wide tree of plain folders.
+        let many = |path: &str| -> Vec<String> { if path.ends_with("/modules") { (0..500).map(|n| format!("m{n}")).collect() } else { vec![] } };
+        let each_a_submodule = |path: &str| if path.ends_with("/HEAD") { Some(Kind::Other) } else { Some(Kind::Folder) };
+        assert!(repository_hook_places("/r/.git", &each_a_submodule, &many).len() <= MAX_SUBMODULES + 1, "bounded by submodules");
+        let looked = std::cell::Cell::new(0usize);
+        let wide = |_: &str| -> Vec<String> { looked.set(looked.get() + 1); (0..50).map(|n| format!("d{n}")).collect() };
+        let plain = |path: &str| if path.ends_with("/HEAD") { None } else { Some(Kind::Folder) };
+        assert_eq!(repository_hook_places("/r/.git", &plain, &wide).len(), 1);
+        assert!(looked.get() <= MAX_SUBMODULE_FOLDERS, "the walk itself is bounded: {} listings", looked.get());
+    }
+
+    /// LES-137: the launcher's list is the plugin's, through the fixture both sides read.
+    #[test]
+    fn the_hook_list_is_the_plugins() {
+        let shared: Vec<String> = serde_json::from_str::<serde_json::Value>(include_str!("../fixtures/repository_hooks.json")).unwrap()
+            ["launcher"].as_array().unwrap().iter().map(|value| value.as_str().unwrap().to_string()).collect();
+        assert_eq!(shared, REPOSITORY_HOOKS.to_vec());
     }
 
     /// Security Critical L-B1: the private /tmp shows the person's X11 sockets only while the
