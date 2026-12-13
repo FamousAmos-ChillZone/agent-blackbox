@@ -258,3 +258,22 @@ def test_a_moved_config_and_data_folder_is_closed_under_both_spellings(home, mon
         assert _refused("write_file", {"path": str(path), "content": "x"}), path
     monkeypatch.setenv("XDG_CONFIG_HOME", "relative/cfg")   # the spec: a relative value is ignored
     assert not any("relative/cfg" in folder for folder in places.startup_places(str(home), (), system="linux")[0])
+
+
+def test_a_config_home_moved_in_environment_d_is_closed_whatever_process_renders_the_policy(tmp_path, monkeypatch):
+    """Round 8 e095d3 (High): with XDG_CONFIG_HOME set in ~/.config/environment.d, the moved folder
+    was closed only when the process rendering the policy had inherited it (the dashboard, a Hermes
+    session from a terminal, …), so live an agent wrote ~/cfg/systemd/user/x.service 6/6. The moved
+    homes are read from environment.d itself too, as systemd reads them ($HOME / ${HOME} expanded;
+    a leading ~/ taken as the home: closing one more folder costs nothing)."""
+    from plugins.blackbox.kernel.persistence_places import xdg_homes
+
+    home = tmp_path / "home"
+    (home / ".config" / "environment.d").mkdir(parents=True)
+    (home / ".config" / "environment.d" / "10-xdg.conf").write_text("XDG_CONFIG_HOME=${HOME}/cfg\nXDG_DATA_HOME=~/data\n", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    out = xdg_homes.moved(("{home}/.config/systemd/user", "{home}/.local/share/dbus-1/services"))
+    assert f"{home}/cfg/systemd/user" in out, out
+    assert f"{home}/data/dbus-1/services" in out, out
