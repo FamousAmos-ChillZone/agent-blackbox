@@ -30,6 +30,7 @@ Usage::
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import stat
@@ -157,10 +158,12 @@ def _open_folder(folder: str, home: str, made: list[str] | None) -> int:
     behind a system link), then each part below it with ``O_NOFOLLOW`` (G21.2, CWE-59: a
     ``~/.config`` made a link had placeholders written, and taken back, in the folder it points to).
     A missing part is made (mode 0700) and appended to *made* when *made* is given; with None a
-    missing part raises. A part that is a link raises (ELOOP / ENOTDIR): the caller skips it."""
+    missing part raises. A part that is a link is followed only into a folder the person owns
+    (:func:`_own_folder_behind_link`, the helper's ``home_folder`` rule: a stow-style ``~/.config``
+    still gets its placeholders); any other link raises and the caller skips it."""
     base = home.rstrip("/")
     parts = [] if folder.rstrip("/") == base else os.path.relpath(folder, base).split("/")
-    if not _inside(folder, home) and parts or ".." in parts:
+    if (not _inside(folder, home) and parts) or ".." in parts:
         raise OSError(f"{folder} is not under {home}")
     fd = os.open(base, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     here = base
@@ -170,13 +173,35 @@ def _open_folder(folder: str, home: str, made: list[str] | None) -> int:
             if made is not None and not _exists_at(part, fd):
                 os.mkdir(part, 0o700, dir_fd=fd)
                 made.append(here)
-            child = os.open(part, _FOLDER_NO_LINK, dir_fd=fd)
+            try:
+                child = os.open(part, _FOLDER_NO_LINK, dir_fd=fd)
+            except OSError as error:
+                if error.errno not in (errno.ELOOP, errno.ENOTDIR):
+                    raise
+                child = _own_folder_behind_link(part, fd)
             os.close(fd)
             fd = child
     except BaseException:
+        # WHY: the dashboard is long-running: a refused link must not leak the held folder.
         os.close(fd)
         raise
     return fd
+
+
+def _own_folder_behind_link(name: str, folder: int) -> int:
+    """The folder the link *name* in *folder* leads to, if the person running this owns it (never
+    when that is root); else OSError. The descriptor is closed on refusal."""
+    person = os.getuid()  # windows-footgun: ok — Linux-only module (platform/linux, copied only on Linux)
+    child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC, dir_fd=folder)
+    try:
+        owner = os.fstat(child).st_uid
+    except BaseException:
+        os.close(child)
+        raise
+    if person == 0 or owner != person:
+        os.close(child)
+        raise OSError(errno.ELOOP, f"{name} is a link to a folder the person does not own: not followed")
+    return child
 
 
 def _exists_at(name: str, folder: int) -> bool:

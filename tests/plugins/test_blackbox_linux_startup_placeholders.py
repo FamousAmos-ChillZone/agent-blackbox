@@ -110,24 +110,41 @@ def test_a_placeholder_whose_write_fails_is_taken_back(tmp_path, monkeypatch):
 
 
 
-def test_a_placeholder_is_never_made_through_a_linked_parent_folder(tmp_path):
-    """G21.2 (CWE-59): ``~/.config`` made a link to another folder (a project, a shared folder)
-    gets no placeholder written into that folder: each part below home is opened without following
-    a link, and the placeholder is skipped (the hooks and the watch still cover it)."""
+def test_a_placeholder_is_never_made_through_a_link_into_a_folder_the_person_does_not_own(tmp_path, monkeypatch):
+    """G21.2 (CWE-59): ``~/.config`` made a link into a folder the person does NOT own gets no
+    placeholder written there; each part below home is opened without following such a link, and
+    the placeholder is skipped (the hooks and the watch still cover it). Root follows no link."""
     home = tmp_path / "home"
     home.mkdir()
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     (home / ".config").symlink_to(elsewhere)
-    made = placeholders.ensure(_places(home), str(home), tmp_path / "m.json")
-    assert list(elsewhere.iterdir()) == [], "written through the linked ~/.config"
-    assert not any(path.startswith(str(home / ".config")) for path in made)
-    assert str(home / ".profile") in made, "the other placeholders are still made"
+    for person in (os.getuid() + 1, 0):
+        monkeypatch.setattr(placeholders.os, "getuid", lambda person=person: person)
+        made = placeholders.ensure(_places(home), str(home), tmp_path / f"m{person}.json")
+        assert list(elsewhere.iterdir()) == [], f"written through the linked ~/.config as uid {person}"
+        assert not any(path.startswith(str(home / ".config")) for path in made)
+        assert (home / ".profile").exists(), "the other placeholders are still made"
 
 
-def test_an_uninstall_never_removes_through_a_linked_parent_folder(tmp_path):
+def test_a_stow_style_link_into_the_persons_own_folder_still_gets_its_placeholders(tmp_path):
+    """Review of G21.2: a ``~/.config`` that links into the person's own dotfiles is followed, so
+    a stow user keeps the protection, and the uninstall takes the placeholder back there."""
+    home = tmp_path / "home"
+    home.mkdir()
+    dotfiles = tmp_path / "dotfiles"
+    dotfiles.mkdir()
+    (home / ".config").symlink_to(dotfiles)
+    manifest = tmp_path / "m.json"
+    made = placeholders.ensure(_places(home), str(home), manifest)
+    assert str(home / ".config/fish/config.fish") in made and (dotfiles / "fish" / "config.fish").is_file()
+    gone = placeholders.remove(manifest, str(home))
+    assert str(home / ".config/fish/config.fish") in gone and not (dotfiles / "fish" / "config.fish").exists()
+
+
+def test_an_uninstall_never_removes_through_a_link_into_a_folder_the_person_does_not_own(tmp_path, monkeypatch):
     """G21.2: a placeholder recorded under ``~/.config`` is not taken back once ``~/.config`` is a
-    link to another folder: the empty file there is not Blackbox's."""
+    link into a folder the person does not own: the empty file there is not Blackbox's."""
     home = tmp_path / "home"
     home.mkdir()
     manifest = tmp_path / "m.json"
@@ -138,6 +155,8 @@ def test_an_uninstall_never_removes_through_a_linked_parent_folder(tmp_path):
     (elsewhere / "fish").mkdir(parents=True)
     (elsewhere / "fish" / "config.fish").write_text("", encoding="utf-8")
     (home / ".config").symlink_to(elsewhere)
+    someone_else = os.getuid() + 1
+    monkeypatch.setattr(placeholders.os, "getuid", lambda: someone_else)
     gone = placeholders.remove(manifest, str(home))
     assert (elsewhere / "fish" / "config.fish").exists(), "removed through the linked ~/.config"
     assert str(home / ".profile") in gone
