@@ -67,7 +67,7 @@ class HealthItem:
 
 #: A ruleset older than this many sync intervals is stale.
 STALE_INTERVALS = 2.0
-#: Curators silent this long → INFO (verified rules still enforce).
+#: No new curator statement this long → ACTION, never INFO (G29.1): quiet curators and a freeze (updates withheld) look alike.
 CURATOR_SILENCE_DAYS = 14
 #: A curator key without a heartbeat this long → INFO (plan §09: >48 h).
 HEARTBEAT_SILENCE_DAYS = 2
@@ -110,8 +110,8 @@ def _trust(inputs: HealthInputs) -> list[HealthItem]:
     items = []
     if inputs.curator_trusted and inputs.curators_last_day and inputs.today \
             and days_between(inputs.curators_last_day, inputs.today) > CURATOR_SILENCE_DAYS:
-        items.append(HealthItem(_OPERATOR, HealthClass.INFO, f"curators have not published since {inputs.curators_last_day}",
-                                "nothing to do — protection unchanged; verified rules still enforce"))
+        items.append(HealthItem(_OPERATOR, HealthClass.ACTION, f"no new verified-graph statement since {inputs.curators_last_day}: the curators may be quiet, "
+                                "or updates are being withheld from this node", "checks keep the verified rules already loaded; run `blackbox sync --wait`, and if this stays check the DKG node reaches its peers"))
     if inputs.heartbeat_missing_keys:
         items.append(HealthItem(_OPERATOR, HealthClass.INFO, f"curator heartbeat missing for {inputs.heartbeat_missing_keys} key(s)",
                                 "nothing to do — new promotions and appeals may pause; flags and blocks unaffected"))
