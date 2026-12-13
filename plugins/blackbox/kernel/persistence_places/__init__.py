@@ -73,6 +73,7 @@ from dataclasses import dataclass
 
 from .. import agent_hosts, shell_path
 from . import hermes_plugins
+from .xdg_homes import moved
 from .schedules import git_settings, schedules
 
 #: The places every OS has (OpenSSH's login files, the system cron table, XDG autostart, and fish's
@@ -183,11 +184,10 @@ def places_of(system: str | None = None) -> tuple[tuple[str, ...], tuple[str, ..
     machine's; :data:`EVERY_SYSTEM` for every OS's together). An OS with no list of its own reads
     macOS's, as before Linux had one."""
     here = sys.platform if system is None else system
-    if here == EVERY_SYSTEM:
-        return (tuple(dict.fromkeys(PERSISTENCE_FOLDERS + LINUX_PERSISTENCE_FOLDERS)),
-                tuple(dict.fromkeys(PERSISTENCE_FILES + LINUX_PERSISTENCE_FILES)), PERSISTENCE_GLOBS)
+    if here == EVERY_SYSTEM:   # a moved $XDG_CONFIG_HOME / $XDG_DATA_HOME too (xdg_homes, audit #1)
+        return moved(PERSISTENCE_FOLDERS + LINUX_PERSISTENCE_FOLDERS), moved(PERSISTENCE_FILES + LINUX_PERSISTENCE_FILES), PERSISTENCE_GLOBS
     if here.startswith("linux"):
-        return LINUX_PERSISTENCE_FOLDERS + SHARED_FOLDERS, SHARED_FILES + LINUX_PERSISTENCE_FILES, ()
+        return moved(LINUX_PERSISTENCE_FOLDERS + SHARED_FOLDERS), moved(SHARED_FILES + LINUX_PERSISTENCE_FILES), ()
     return PERSISTENCE_FOLDERS, PERSISTENCE_FILES, PERSISTENCE_GLOBS
 
 

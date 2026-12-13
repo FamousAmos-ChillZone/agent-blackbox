@@ -203,3 +203,20 @@ def test_the_user_managers_own_settings_file_is_a_startup_place(home):
     assert _refused("write_file", {"path": path, "content": "[Manager]\n"})
     _folders, files, _globs = places.startup_places(str(home), (), system="linux")
     assert path in files
+
+
+def test_a_moved_config_and_data_folder_is_closed_under_both_spellings(home, monkeypatch, tmp_path):
+    """Audit #1 (XDG Base Directory spec): systemd's user units, autostart, environment.d, user
+    tmpfiles and D-Bus services live under $XDG_CONFIG_HOME / $XDG_DATA_HOME when the person moved
+    them; every place is refused and closed there too, and still at the default spelling."""
+    config, data = tmp_path / "cfg", tmp_path / "data"
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(config))
+    monkeypatch.setenv("XDG_DATA_HOME", str(data))
+    folders, _files, _globs = places.startup_places(str(home), (), system="linux")
+    for place in (config / "systemd/user", config / "autostart", config / "environment.d", data / "systemd/user",
+                  data / "dbus-1/services", home / ".config/systemd/user", home / ".local/share/systemd/user"):
+        assert str(place) in folders, place
+    for path in (config / "systemd/user/evil.service", data / "dbus-1/services/evil.service"):
+        assert _refused("write_file", {"path": str(path), "content": "x"}), path
+    monkeypatch.setenv("XDG_CONFIG_HOME", "relative/cfg")   # the spec: a relative value is ignored
+    assert not any("relative/cfg" in folder for folder in places.startup_places(str(home), (), system="linux")[0])
