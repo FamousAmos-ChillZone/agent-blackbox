@@ -144,3 +144,22 @@ def test_a_harmless_key_in_the_persons_settings_file_is_not_refused(repo, comman
     """As ``git config --global user.name`` is ordinary, so is the -f spelling of it."""
     monkeypatch.setenv("HOME", str(repo.parent))
     assert _command(repo, command)["decision"] != "block"
+
+
+@pytest.mark.parametrize("command", [
+    "cd $HOME && git config -f .gitconfig core.pager 'sh -c id'",
+    "cd \"$HOME\" && git config -f .gitconfig core.pager 'sh -c id'",
+    "pushd ~ && git config -f .gitconfig core.pager 'sh -c id'",
+    "cd - && git config -f .gitconfig core.pager 'sh -c id'",                # a folder this reading can not follow
+    "cd $SOMEWHERE_UNKNOWN && git config -f .gitconfig core.pager 'sh -c id'",
+])
+def test_a_cd_to_home_by_any_spelling_or_an_unknown_one_is_followed_or_fails_closed(repo, command, monkeypatch):
+    """Review of d2b09c0a1f: $HOME, "$HOME" and pushd are followed; cd - and an unknown variable fail closed."""
+    monkeypatch.setenv("HOME", str(repo.parent))
+    monkeypatch.delenv("SOMEWHERE_UNKNOWN", raising=False)
+    assert _command(repo, command)["decision"] == "block"
+
+
+def test_a_harmless_key_after_an_unknown_cd_is_still_not_refused(repo, monkeypatch):
+    monkeypatch.setenv("HOME", str(repo.parent))
+    assert _command(repo, "cd - && git config -f .gitconfig user.name 'A Person'")["decision"] != "block"

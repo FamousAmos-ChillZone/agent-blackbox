@@ -142,18 +142,29 @@ def _writes_git_settings_file(command: str) -> str:
     """``git_settings.REFUSE`` / ``HARMLESS`` when *command* is only ``cd`` and ``git config -f`` writes
     of the person's or the machine's settings file (the folder followed through each ``cd``, from the
     call's own); "" for anything else, which the other checks judge."""
-    folder, found = guard_paths.start_folder(), ""
+    folder: str | None = guard_paths.start_folder()
+    found = ""
     for line in shell_shapes.with_nested_commands(command).split("\n"):
         for segment in shell_words.segments(shell_words.with_variables(shell_words.words(line))):
             name, rest = guard_paths.command_of(segment)
-            if name == "cd":
-                folder = os.path.normpath(os.path.join(folder, os.path.expanduser(rest[0] if rest else "~")))
+            if name in ("cd", "pushd"):   # review of d2b09c0a1f: $HOME, "$HOME", pushd ~ followed too
+                folder = _moved(folder, rest[0] if rest else "~")
                 continue
             verdict = git_settings.wide_file_write(rest, folder) if name == "git" else ""
             if not verdict:
                 return ""
             found = git_settings.REFUSE if git_settings.REFUSE in (found, verdict) else verdict
     return found
+
+
+def _moved(folder: str | None, target: str) -> str | None:
+    """The folder after ``cd`` / ``pushd`` *target* from *folder*; None (not known) for one this reading
+    can not follow (``cd -``, an unknown variable): a ``git config -f`` with a relative path after it
+    is then judged as writing the person's settings file (fail closed, LES-159)."""
+    written = os.path.expanduser(os.path.expandvars(target))
+    if folder is None or target in ("-", "+1", "-1") or "$" in written:
+        return None
+    return os.path.normpath(os.path.join(folder, written))
 
 
 def _plants_fsmonitor(args: Any) -> bool:

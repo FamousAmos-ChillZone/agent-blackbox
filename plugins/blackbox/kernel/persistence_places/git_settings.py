@@ -113,7 +113,7 @@ def key_runs_later(key: str, value: str) -> bool:
 _WIDE_FILES = ("~/.gitconfig", "~/.config/git/config", "/etc/gitconfig", "/private/etc/gitconfig")
 
 
-def _written(rest: list[str], folder: str = "") -> tuple[list[str], list[str]] | None:
+def _written(rest: list[str], folder: str | None = "") -> tuple[list[str], list[str]] | None:
     """``(option words, positional words)`` of a ``git [-C dir] config`` that writes (words *rest*,
     after ``git``, run in *folder*); None for any other git command or a read. A ``-f`` naming the
     person's or the machine's settings file (``-f F``, ``-fF``, ``--file F``, ``--file=F``) is
@@ -142,20 +142,23 @@ def _written(rest: list[str], folder: str = "") -> tuple[list[str], list[str]] |
     return options, positional
 
 
-def _git_folder(before: list[str], folder: str) -> str:
-    """The folder git runs in: *folder* (the command's, after any ``cd``), moved by ``-C <dir>``."""
+def _git_folder(before: list[str], folder: str | None) -> str | None:
+    """The folder git runs in: *folder* (the command's, after any ``cd``; None when not known), moved
+    by ``-C <dir>``."""
     for at, word in enumerate(before[:-1]):
-        if word == "-C":
+        if word == "-C" and folder is not None:
             folder = os.path.join(folder or os.getcwd(), os.path.expanduser(before[at + 1]))
     return folder
 
 
-def _is_wide_file(path: str, folder: str = "") -> bool:
+def _is_wide_file(path: str, folder: str | None = "") -> bool:
     """*path* (as written, from *folder*) is the person's or the machine's git settings file: resolved
     as git will open it (``~``, ``$HOME``, relative to the folder, through links), in any letter case.
     WHY (review of f58a57a0bb): ``cd ~ && git config -f .gitconfig``, ``-f ../.gitconfig``, ``-f link``
     and ``-f$HOME/.gitconfig`` all wrote ~/.gitconfig and passed as a repository's write."""
     written = os.path.expanduser(os.path.expandvars(path))
+    if folder is None and not os.path.isabs(written):
+        return True   # a relative -f from a folder that could not be followed: fail closed (LES-159)
     real = os.path.realpath(os.path.join(folder or os.getcwd(), written)).lower()
     return any(real == os.path.realpath(os.path.expanduser(place)).lower() for place in _WIDE_FILES)
 
@@ -164,7 +167,7 @@ def _is_wide_file(path: str, folder: str = "") -> bool:
 HARMLESS = "harmless"
 
 
-def wide_file_write(rest: list[str], folder: str = "") -> str:
+def wide_file_write(rest: list[str], folder: str | None = "") -> str:
     """For a ``git config -f`` that writes the person's or the machine's settings FILE: :data:`REFUSE`
     for a run-later key (as ``--global``), :data:`HARMLESS` for any other key (``user.name``: as
     ``--global user.name``, ordinary); "" when the command is not that."""
