@@ -19,6 +19,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from tests.plugins._blackbox_installer_shell import functions_with_callees
 
 INSTALL_SH = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "setup" / "blackbox-install.sh"
@@ -38,9 +40,14 @@ def _bin_without_node(tmp_path: Path) -> Path:
     return folder
 
 
-def _register(tmp_path: Path, *, skip_dkg: bool) -> Path:
-    """Run register_boot_service with an existing node program; return the user unit's path."""
+def _register(tmp_path: Path, *, skip_dkg: bool, existing: str = "") -> Path:
+    """Run register_boot_service with an existing node program (and *existing* as the node's unit
+    already there, when given); return the user unit's path."""
     home = tmp_path / "home"
+    if existing:
+        unit = home / ".config" / "systemd" / "user" / "blackbox-dkg.service"
+        unit.parent.mkdir(parents=True)
+        unit.write_text(existing, encoding="utf-8")
     dkg_home = home / "agent-blackbox" / ".dkg"
     dkg_home.mkdir(parents=True)
     dkg_bin = home / "agent-blackbox" / "dkg" / "dkg"
@@ -107,3 +114,42 @@ def test_a_skipped_node_on_a_linux_without_boot_services_still_says_so(tmp_path)
     assert "WARN No boot services on this Linux: systemd is not running." in done.stdout, done.stdout + done.stderr
     assert "BOOT=none" in done.stdout
     assert not (home / ".config" / "systemd").exists()
+
+
+def test_a_skipped_node_leaves_its_existing_unit_byte_for_byte(tmp_path):
+    """Review: the unit the node already runs under is the same bytes after the skipped run."""
+    before = "[Unit]\nDescription=the node as it was\n[Service]\nEnvironment=PATH=/opt/node/bin:/usr/bin\nExecStart=/x\n"
+    unit = _register(tmp_path, skip_dkg=True, existing=before)
+    assert unit.read_bytes() == before.encode("utf-8")
+
+
+@pytest.mark.live_system_guard_bypass   # systemctl and hermes are stubs on a throwaway HOME, as the boot tests' own
+def test_the_dashboard_service_never_gets_a_relative_path_entry(tmp_path):
+    """Review: with Node.js not on PATH, the dashboard's unit names no "." (or other relative) folder."""
+    home = tmp_path / "home"
+    home.mkdir()
+    bin_dir = _bin_without_node(tmp_path)
+    for name, body in (("systemctl", "exit 0"), ("hermes", "exit 0")):
+        (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        (bin_dir / name).chmod(0o755)
+    functions = functions_with_callees(INSTALL_SH.read_text(encoding="utf-8"), ["register_dashboard_service"],
+                                       provided=STUBS | {"id"})
+    script = "\n".join([
+        "heading() { :; }", "ok() { :; }", "warn() { :; }", "step() { :; }", "err() { :; }",
+        "uname() { echo Linux; }", "linux_services_unavailable() { return 1; }", "id() { echo 1000; }",
+        "ensure_user_lingering() { :; }", "secure_dkg_token_perms() { :; }",
+        functions,
+        f'HOME="{home}" HERMES_HOME="{home}/.hermes" HERMES_BIN="{bin_dir}/hermes" BLACKBOX_AUTO_DASHBOARD=1',
+        "BLACKBOX_DASHBOARD_RESTART_PENDING=false BLACKBOX_SYSTEMD_DIR=/nonexistent/systemd/system",
+        "register_dashboard_service",
+    ])
+    done = subprocess.run([shutil.which("bash") or "/bin/bash", "-c", script], capture_output=True, text=True,
+                          timeout=30, check=False, env={"PATH": str(bin_dir), "HOME": str(home)}, cwd=home)
+    unit = home / ".config" / "systemd" / "user" / "blackbox-dashboard.service"
+    assert unit.exists(), done.stdout + done.stderr
+    path_lines = [line for line in unit.read_text(encoding="utf-8").splitlines() if line.startswith("Environment=PATH=")]
+    assert path_lines, unit.read_text(encoding="utf-8")
+    for line in path_lines:
+        entries = line.split("=", 2)[2].split(":")
+        assert all(os.path.isabs(entry) for entry in entries), f"relative PATH entry in the dashboard's unit: {line}"
+
