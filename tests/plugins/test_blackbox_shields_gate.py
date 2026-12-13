@@ -21,6 +21,7 @@ from __future__ import annotations
 import dataclasses
 import fnmatch
 import logging
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -34,6 +35,7 @@ from plugins.blackbox.community.sighting import classification
 from plugins.blackbox.detection import Finding
 from plugins.blackbox.guard import background as guard_background
 from plugins.blackbox.guard import hooks
+from plugins.blackbox.guard import report_queue
 from plugins.blackbox.guard import reporting as guard_reporting
 from plugins.blackbox.kernel import config as config_mod
 from plugins.blackbox.kernel.config import BlackboxConfig
@@ -193,10 +195,17 @@ def counted_loads(tmp_path, monkeypatch):
     monkeypatch.setattr(ruleset_mod, "get", lambda cfg=None: Ruleset())
     monkeypatch.setattr(guard_background, "_spawn_osv_discovery", lambda *a, **k: None)
     monkeypatch.setattr(guard_reporting, "_report_and_audit", lambda *a, **k: None)
+    # WHY settle and count one thread (LOOP-004 G4.2: under load a first attempt counted one read more,
+    # 3 for 2 and 4 for 3): the reader is patched for the whole process, so a follow-up an EARLIER test
+    # left on the report queue, or any other background thread, reading the config while this count is
+    # open was counted as this hook call's. The contract is the call's own reads, on its own thread.
+    report_queue.REPORTS.settled(10.0)
+    caller = threading.get_ident()
     loads: list[int] = []
 
     def entry():
-        loads.append(1)
+        if threading.get_ident() == caller:
+            loads.append(1)
         return {"mode": "block", "report": False, "shields": {"trader": {"enabled": True}}}
 
     monkeypatch.setattr(config_mod, "_blackbox_entry", entry)
