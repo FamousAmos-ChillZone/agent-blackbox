@@ -15,6 +15,14 @@ Usage::
 N3: a policy whose internet is limited names its egress proxy port (``egress-port N``) or says
 ``internet closed`` (no port was free): the helper then refuses that agent everything off this
 computer and the local resolver, so it reaches the internet only through its own proxy.
+
+What it does NOT close (the same class as macOS's limit): a relay this agent may reach on this
+computer — a local proxy, Tor, an ``ssh -D`` tunnel, any service listening locally while
+``local-ports`` is allowed, and Docker's socket while ``docker`` is allowed (a container has its
+own network). Block ``local-ports`` and ``docker`` too for an agent that must not reach the internet
+any other way. Without the root helper's rules in force (no helper, or not in time) a confined
+agent starts in an empty network namespace instead: no internet at all (the launcher's
+``egress_env::confinement``).
 """
 
 from __future__ import annotations

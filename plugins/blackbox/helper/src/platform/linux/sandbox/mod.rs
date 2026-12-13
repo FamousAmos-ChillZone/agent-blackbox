@@ -141,6 +141,7 @@ fn run(command: Run) -> i32 {
         Ok(policy) => policy,
         Err(_) => return fail_open(&command.program, ""),
     };
+    let mut guarded = false;
     let unit = if command.in_scope {
         if let Some(fd) = command.ready_fd {
             // SAFETY: one byte to the supervisor's pipe, then closed (it reads "the scope took us").
@@ -154,6 +155,7 @@ fn run(command: Run) -> i32 {
         if ready == scope::Ready::NotBound {
             eprintln!("{}", scope::NOT_BOUND_LINE);
         }
+        guarded = ready == scope::Ready::Bound;
         if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
             scope::record(std::path::Path::new(&runtime), &command.unit, ready);
         }
@@ -166,25 +168,34 @@ fn run(command: Run) -> i32 {
         format!("noscope-{}", system::random_id())
     };
     std::env::set_var(SANDBOX_ID, &unit);
-    set_proxy(policy.egress_port);
-    match enter(&policy, &command.policy) {
+    let held = policy.egress_port.is_some_and(super::egress_ports::held);
+    let confined = egress_env::confinement(policy.egress_port, policy.internet_closed, guarded, held);
+    say_and_set(confined, policy.egress_port);
+    match enter(&policy, &command.policy, confined == egress_env::Confinement::Alone) {
         Ok(Entered::Exec) => exec(&command.program),
         Ok(Entered::Ended(code)) => code,
         Err(why) => fail_open(&command.program, &why),
     }
 }
 
-/// N3: an agent whose internet goes through its proxy gets the variables tools read to use it —
-/// only for a port the helper holds (`egress_ports::held`); otherwise none, and it is said: the
-/// agent guard refuses that agent everything off this computer either way (fail closed).
-fn set_proxy(port: Option<u16>) {
-    let Some(port) = port else { return };
-    if !super::egress_ports::held(port) {
-        eprintln!("blackbox: this agent's internet is closed (its internet-limit proxy on port {port} is not Blackbox's or not running)");
-        return;
-    }
-    for (name, value) in egress_env::variables(port, std::env::var_os("GIT_SSH_COMMAND").is_some()) {
-        std::env::set_var(name, value);
+/// N3: an agent whose internet goes through its proxy gets the variables tools read to use it; an
+/// agent whose internet is closed is told why — and it IS closed: by the bound agent guard, or by
+/// the empty network namespace [`enter`] puts it in (`egress_env::confinement`).
+fn say_and_set(confined: egress_env::Confinement, port: Option<u16>) {
+    use egress_env::Confinement;
+    match confined {
+        Confinement::Free => {}
+        Confinement::Proxy(port) => {
+            for (name, value) in egress_env::variables(port, std::env::var_os("GIT_SSH_COMMAND").is_some()) {
+                std::env::set_var(name, value);
+            }
+        }
+        Confinement::Closed => match port {
+            Some(port) => eprintln!("blackbox: this agent's internet is closed (its internet-limit proxy on port {port} is not Blackbox's or not running{})",
+                                    if super::egress_ports::ipv6_missing() { "; this kernel has no IPv6 and the proxy could not hold its port" } else { "" }),
+            None => eprintln!("blackbox: this agent's internet is closed (no internet-limit port was free for it)"),
+        },
+        Confinement::Alone => {}   // said by `enter` once its network namespace exists (then it is true)
     }
 }
 
@@ -257,12 +268,22 @@ fn start_in_scope(command: &Run, unit: &str) -> Option<i32> {
 /// agent attach to the person's shell). Process 1 of that namespace is a small init (this
 /// launcher, [`supervisor::supervise`] reaping every orphan) — a program run as process 1 would
 /// ignore Ctrl-C.
-fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
+/// *alone*: also a new, empty network namespace (only its own loopback, brought up), for a confined
+/// agent whose network rules are not in force (`egress_env::Confinement::Alone`).
+fn enter(policy: &Policy, policy_path: &str, alone: bool) -> Result<Entered, String> {
     let ids = Ids::current();
     let mounts = plan::build(policy, &SystemDisk);
     let abi = system::landlock_abi();
     let pid_namespace = abi < probe::SCOPE_ABI;
-    system::enter_namespaces(ids, libc::CLONE_NEWNS | if pid_namespace { libc::CLONE_NEWPID } else { 0 })?;
+    let network = if alone { libc::CLONE_NEWNET } else { 0 };
+    system::enter_namespaces(ids, libc::CLONE_NEWNS | network | if pid_namespace { libc::CLONE_NEWPID } else { 0 })?;
+    if alone {
+        eprintln!("blackbox: this agent's internet is closed: Blackbox's network rules for it are not in force \
+                   (no system protection helper, or not in time), so it runs with no network but its own");
+        if let Err(why) = system::loopback_up() {
+            eprintln!("blackbox: the agent's own loopback could not be brought up ({why}); it has no network at all");
+        }
+    }
     system::make_root_slave()?;
     let started_in = std::env::current_dir().ok();
     let keeps = plan::tmp_keeps(policy.display, &|name: &str| std::env::var(name).ok(),

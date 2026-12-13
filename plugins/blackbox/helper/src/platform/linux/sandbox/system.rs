@@ -375,6 +375,32 @@ pub fn mount_fresh_proc() -> Result<(), String> {
 
 /// `PR_SET_NO_NEW_PRIVS`: no setuid or file capability lifts this process or a child above the
 /// person (`sudo`, `su`, `pkexec` fail) — and the precondition of seccomp and Landlock.
+/// Brings the loopback interface of a NEW network namespace up (it starts down), so the agent's own
+/// local servers and clients still work inside it. Needs the namespace's CAP_NET_ADMIN, which the
+/// launcher holds in its own user namespace.
+pub fn loopback_up() -> Result<(), String> {
+    // SAFETY: a datagram socket only for the two interface ioctls, closed on every path; the ifreq
+    // is zeroed and its name is "lo" with its terminating zero.
+    unsafe {
+        let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0);
+        if fd < 0 {
+            return Err(last_error("socket"));
+        }
+        let mut request: libc::ifreq = std::mem::zeroed();
+        for (slot, byte) in request.ifr_name.iter_mut().zip(b"lo\0") {
+            *slot = *byte as libc::c_char;
+        }
+        let result = if libc::ioctl(fd, libc::SIOCGIFFLAGS as _, &mut request) < 0 {
+            Err(last_error("SIOCGIFFLAGS lo"))
+        } else {
+            request.ifr_ifru.ifru_flags |= (libc::IFF_UP | libc::IFF_RUNNING) as libc::c_short;
+            if libc::ioctl(fd, libc::SIOCSIFFLAGS as _, &request) < 0 { Err(last_error("SIOCSIFFLAGS lo")) } else { Ok(()) }
+        };
+        libc::close(fd);
+        result
+    }
+}
+
 pub fn no_new_privileges() -> Result<(), String> {
     // SAFETY: prctl with integer arguments.
     if unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0 {

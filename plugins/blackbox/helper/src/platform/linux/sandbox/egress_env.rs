@@ -2,6 +2,33 @@
 //! curl, git, pip, npm and most HTTP libraries read, and an ssh that goes through the proxy's
 //! CONNECT (as macOS's launcher sets them). Local addresses are never proxied.
 
+/// How an agent's internet is limited at its start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Confinement {
+    /// Not limited.
+    Free,
+    /// Through its proxy on this port; the helper's agent guard refuses everything else.
+    Proxy(u16),
+    /// No internet, and nothing outside enforces it: the agent starts in an empty network namespace.
+    Alone,
+    /// No internet, enforced by the bound agent guard (the proxy port is not held, or closed).
+    Closed,
+}
+
+/// The confinement for a policy naming *egress* (`egress-port`) or *closed* (`internet closed`),
+/// when the agent guard's rules for its scope are *guarded* (bound before the start) and its proxy
+/// port *held*. WHY an empty network namespace when not guarded (review, FIX FIRST): without the
+/// helper, past its wait, or with no scope, nothing refuses the agent's traffic — "internet
+/// closed" must still be true, and an agent that works offline still starts (not refused).
+pub fn confinement(egress: Option<u16>, closed: bool, guarded: bool, held: bool) -> Confinement {
+    match (egress, closed || egress.is_some()) {
+        (_, false) => Confinement::Free,
+        _ if !guarded => Confinement::Alone,
+        (Some(port), _) if held => Confinement::Proxy(port),
+        _ => Confinement::Closed,
+    }
+}
+
 /// What a proxy on 127.0.0.1:*port* needs set; *git_ssh_set*: the person set `GIT_SSH_COMMAND`
 /// themselves (theirs is kept).
 pub fn variables(port: u16, git_ssh_set: bool) -> Vec<(&'static str, String)> {
@@ -21,6 +48,19 @@ pub fn variables(port: u16, git_ssh_set: bool) -> Vec<(&'static str, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_confined_agent_with_no_bound_guard_starts_alone_never_free() {
+        assert_eq!(confinement(None, false, false, false), Confinement::Free);
+        assert_eq!(confinement(Some(47800), false, true, true), Confinement::Proxy(47800));
+        assert_eq!(confinement(Some(47800), false, true, false), Confinement::Closed, "a port not held: the guard refuses it");
+        assert_eq!(confinement(None, true, true, false), Confinement::Closed);
+        for (egress, closed) in [(Some(47800), false), (None, true)] {
+            for held in [true, false] {
+                assert_eq!(confinement(egress, closed, false, held), Confinement::Alone, "no guard: nothing else refuses its traffic");
+            }
+        }
+    }
 
     #[test]
     fn a_confined_agent_is_pointed_at_its_own_proxy_and_never_for_local_addresses() {

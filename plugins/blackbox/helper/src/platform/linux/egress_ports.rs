@@ -160,6 +160,12 @@ fn hold_v4(port: u16) -> io::Result<TcpListener> {
     }
 }
 
+/// Whether this kernel has no IPv6 (`/proc/net/if_inet6` missing): the holder then falls back to
+/// IPv4 alone, and a launcher whose port is not held says so (review).
+pub fn ipv6_missing() -> bool {
+    !Path::new("/proc/net/if_inet6").exists()
+}
+
 /// Writes [`STATUS`] whole (aside, then renamed) as root's, readable by everyone.
 fn write_status(text: &str) {
     use std::os::unix::fs::PermissionsExt;
