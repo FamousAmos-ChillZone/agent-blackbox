@@ -121,8 +121,24 @@ def holds_connection(pid: int, sender_port: int, dashboard_port: int, proc_root:
 MAX_PROCESSES = 4096
 
 
+def _real_uid(folder: str) -> int | None:
+    """The real uid ``/proc/<pid>/status`` names (readable even for an undumpable process, whose
+    ``/proc/<pid>`` folder belongs to root); None when it can not be read."""
+    try:
+        with open(os.path.join(folder, "status"), encoding="ascii", errors="replace") as status:
+            for line in status:
+                if line.startswith("Uid:"):
+                    return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
 def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
-    """Pids of *uid*'s processes with a descriptor naming *wanted*; None past MAX_PROCESSES."""
+    """Pids of *uid*'s processes with a descriptor naming *wanted*; None past MAX_PROCESSES, or when
+    one of *uid*'s processes could not be looked through (review: an undumpable or hidden holder
+    must make the answer "could not tell", never leave a sibling named alone). A process is *uid*'s
+    by the real uid in its status, never by who owns its /proc folder."""
     try:
         folders = [os.path.join(proc_root, name) for name in os.listdir(proc_root) if name.isdigit()]
     except OSError:
@@ -130,15 +146,15 @@ def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
     found: set[int] = set()
     looked = 0
     for folder in folders:
-        try:
-            if os.stat(folder).st_uid != uid:
-                continue
-        except OSError:
-            continue
+        if _real_uid(folder) != uid:
+            continue   # another user's, or gone
         looked += 1
         if looked > MAX_PROCESSES:
             return None
-        if _holds_socket(os.path.join(folder, "fd"), wanted):
+        holds = _holds_socket(os.path.join(folder, "fd"), wanted)
+        if holds is None and os.path.exists(folder):
+            return None   # this user's, but its descriptors could not be read
+        if holds:
             found.add(int(os.path.basename(folder)))
     return found
 

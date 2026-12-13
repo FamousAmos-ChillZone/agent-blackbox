@@ -105,9 +105,10 @@ def test_the_lookup_stays_fast_with_many_sockets_open():
             sock.close()
 
 
-def _proc(root, pid: int, links: list[str]) -> None:
+def _proc(root, pid: int, links: list[str], uid: int | None = None) -> None:
     fd = root / str(pid) / "fd"
     fd.mkdir(parents=True)
+    (root / str(pid) / "status").write_text(f"Name:\tx\nUid:\t{os.getuid() if uid is None else uid}\t0\t0\t0\n", encoding="ascii")
     for number, target in enumerate(links):
         os.symlink(target, fd / str(number))
 
@@ -137,4 +138,19 @@ def test_a_real_connection_s_client_end_belongs_to_this_process():
     finally:
         for sock in (client, accepted, server):
             sock.close()
+
+
+def test_a_holder_of_this_user_that_can_not_be_looked_through_is_could_not_tell(tmp_path, monkeypatch):
+    """Review: an undumpable or hidden process of this user (its /proc folder root's, its fds
+    unreadable) holding the socket left a forked sibling named alone. It is this user's by the real
+    uid in its status, and an unreadable one makes the answer could-not-tell."""
+    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    _proc(tmp_path, 300, ["socket:[555]"])
+    hidden = tmp_path / "301"
+    (hidden).mkdir()
+    (hidden / "status").write_text(f"Uid:\t{os.getuid()}\t0\t0\t0\n", encoding="ascii")   # no fd folder: unreadable
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None
+    _proc(tmp_path, 302, ["socket:[555]"], uid=os.getuid() + 7)
+    (hidden / "status").write_text(f"Uid:\t{os.getuid() + 7}\t0\t0\t0\n", encoding="ascii")
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 300, "another user's processes are not looked at"
 
