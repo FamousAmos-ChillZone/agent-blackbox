@@ -1581,6 +1581,13 @@ checkout_file_count() {
     git -C "$1" ls-files -t 2>/dev/null | grep -vc '^S ' || true
 }
 
+# A repository URL in the one form two spellings of the same repository share: no trailing "/" or
+# ".git" (https://github.com/o/r.git and https://github.com/o/r/ are the same repository).
+blackbox_same_repo_url() {
+    local url="${1%/}"
+    printf '%s\n' "${url%.git}"
+}
+
 resolve_repo() {
     local script_src="${BASH_SOURCE[0]:-}"
     if [ -n "$script_src" ] && [ -f "$script_src" ]; then
@@ -1603,6 +1610,23 @@ resolve_repo() {
     fi
     if blackbox_repo_is_valid "$REPO_DIR"; then
         step "Updating existing clone at $REPO_DIR"
+        # An update installs only from the repository this installer names (REPO_URL), never from
+        # whatever the checkout's own config says. WHY (security finding, LOOP-002 cycle 40):
+        # remote.origin.url lives in .git/config, a file the person's processes (an agent among
+        # them) can write; fetching "origin" then moved the install, and the helper release
+        # manifest root installs from, to another repository's tip with no warning. A different
+        # origin is put back to REPO_URL and said; to install from another repository, name it
+        # with BLACKBOX_REPO_URL.
+        local origin_url
+        origin_url="$(git -C "$REPO_DIR" config --get remote.origin.url 2>/dev/null)" || origin_url=""
+        if [ "$(blackbox_same_repo_url "$origin_url")" != "$(blackbox_same_repo_url "$REPO_URL")" ]; then
+            warn "This checkout's origin was ${origin_url:-not set}, not $REPO_URL: it is set back to $REPO_URL before updating."
+            if ! git -C "$REPO_DIR" remote set-url origin "$REPO_URL" 2>/dev/null &&
+                ! git -C "$REPO_DIR" remote add origin "$REPO_URL"; then
+                err "Could not set $REPO_DIR's origin to $REPO_URL; nothing was updated."
+                return 1
+            fi
+        fi
         # The clone is single-branch and shallow: its fetch rule names only the
         # branch it was cloned from, so a DIFFERENT branch would land only in
         # FETCH_HEAD and could be neither checked out nor tracked (KI-287).
