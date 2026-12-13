@@ -128,25 +128,45 @@ pub fn build(policy: &Policy, disk: &dyn Disk) -> Vec<Mount> {
 /// The folder every agent gets its own copy of (see [`agent_tmp`], [`tmp_keeps`] and `system::private_tmp`).
 pub const TMP: &str = "/tmp";
 
-/// Where an agent's own `/tmp` lives: `/tmp/blackbox-<uid>/<digest>` — one folder per agent policy,
-/// the same at every launch. Returns the person's private parent and the agent's folder in it.
+/// The folder holding every agent's own `/tmp`, under the person's Blackbox home.
+pub const AGENT_TMP_FOLDER: &str = "tmp";
+/// The Blackbox home's sandbox folder's name: every policy file lives below it.
+pub const SANDBOX_FOLDER: &str = "sandbox";
+
+/// Where an agent's own `/tmp` lives: `<BLACKBOX_HOME>/sandbox/tmp/<policy digest>`, the same at
+/// every launch. *policy* is the policy file's CANONICAL path; every policy the plugin writes is
+/// below `<BLACKBOX_HOME>/sandbox/` (the agent's own, its project profiles, an allow-once one), so
+/// the nearest folder above it named `sandbox` is that folder. Returns it and the agent's folder
+/// name in [`AGENT_TMP_FOLDER`]; None for a policy anywhere else (the launcher then refuses).
 ///
 /// WHY the same folder at every launch (review BB-LINUX-062): Hermes starts a new sandboxed process
 /// for each tool call, so a fresh `/tmp` per launch lost a download between `curl -o /tmp/x` and
-/// `tar`. WHY a parent of the person's own (0700, checked by [`private_to`]): another user can
-/// create names in the shared `/tmp` first. The digest is the policy's hex digest (line 2), so a
-/// name is never a path; a policy without one uses `default`.
-pub fn agent_tmp(uid: u32, digest: &str) -> (String, String) {
-    let parent = format!("{TMP}/blackbox-{uid}");
+/// `tar`. WHY in the person's Blackbox home and never the shared `/tmp` (decided by the manager):
+/// another user can create a name in `/tmp` first. WHY from the policy's path: the launcher reads
+/// no new directive or flag an older launcher would refuse. The digest is the policy's hex digest
+/// (line 2), so a name is never a path; a policy without one uses `default`.
+pub fn agent_tmp(policy: &str, digest: &str) -> Option<(String, String)> {
+    let mut sandbox = std::path::Path::new(policy).parent();
+    while let Some(folder) = sandbox {
+        if folder.file_name().is_some_and(|name| name == SANDBOX_FOLDER) {
+            break;
+        }
+        sandbox = folder.parent();
+    }
     let name = if !digest.is_empty() && digest.bytes().all(|b| b.is_ascii_hexdigit()) { digest } else { "default" };
-    let folder = format!("{parent}/{name}");
-    (parent, folder)
+    Some((sandbox?.to_str()?.to_string(), name.to_string()))
 }
 
-/// Whether a folder found with *owner* and *mode* is the person's own and closed to everyone else
-/// (owner *uid*, no group or other bits): the only kind an agent's `/tmp` may live in or be.
+/// Whether a folder with *owner* and *mode* is the person's own and closed to everyone else
+/// (owner *uid*, no group or other bits): what the agent's `/tmp` and the folder above it must be.
 pub fn private_to(uid: u32, owner: u32, mode: u32) -> bool {
     owner == uid && mode & 0o077 == 0
+}
+
+/// Whether a folder with *owner* and *mode* is the person's own and nobody else can change what is
+/// in it (no group or other write): what the Blackbox home's sandbox folder must be.
+pub fn kept_by(uid: u32, owner: u32, mode: u32) -> bool {
+    owner == uid && mode & 0o022 == 0
 }
 
 /// What a place kept in the private `/tmp` must be: anything else at its path is not kept.
@@ -308,15 +328,20 @@ mod tests {
         }
     }
 
-    /// Review BB-LINUX-062: one folder per agent policy, the same at every launch, never a path
-    /// the policy can steer; it is used only when it is the person's own and closed to others.
+    /// Review BB-LINUX-062 and the manager's decision: one folder per agent policy, the same at every
+    /// launch, under the Blackbox home's sandbox folder (never the shared /tmp), never a path the
+    /// policy can steer, and used only when the person's own.
     #[test]
-    fn an_agents_own_tmp_is_one_private_folder_per_policy() {
-        assert_eq!(agent_tmp(1000, "0123abcd"), ("/tmp/blackbox-1000".to_string(), "/tmp/blackbox-1000/0123abcd".to_string()));
-        assert_eq!(agent_tmp(1000, "").1, "/tmp/blackbox-1000/default");
-        assert_eq!(agent_tmp(1000, "../../home/me").1, "/tmp/blackbox-1000/default", "a digest is never a path");
-        assert!(private_to(1000, 1000, 0o700));
-        assert!(!private_to(1000, 1001, 0o700), "another user's folder");
-        assert!(!private_to(1000, 1000, 0o755) && !private_to(1000, 1000, 0o1777), "a folder others can read or write");
+    fn an_agents_own_tmp_is_one_private_folder_per_policy_in_the_blackbox_home() {
+        let home = "/home/me/.hermes/blackbox/sandbox";
+        for policy in [format!("{home}/agents.policy"), format!("{home}/profiles/claude-code.policy"),
+                       format!("{home}/profiles/claude-code/p1.policy"), format!("{home}/profiles/claude-code.run.42.policy")] {
+            assert_eq!(agent_tmp(&policy, "0123abcd"), Some((home.to_string(), "0123abcd".to_string())), "{policy}");
+        }
+        assert_eq!(agent_tmp(&format!("{home}/agents.policy"), "").map(|found| found.1), Some("default".into()));
+        assert_eq!(agent_tmp(&format!("{home}/agents.policy"), "../../x").map(|found| found.1), Some("default".into()), "a digest is never a path");
+        assert_eq!(agent_tmp("/tmp/agents.policy", "0123"), None, "a policy outside a sandbox folder gets no /tmp of its own");
+        assert!(private_to(1000, 1000, 0o700) && !private_to(1000, 1001, 0o700) && !private_to(1000, 1000, 0o755));
+        assert!(kept_by(1000, 1000, 0o755) && !kept_by(1000, 1000, 0o775) && !kept_by(1000, 1000, 0o1777) && !kept_by(1000, 0, 0o755));
     }
 }

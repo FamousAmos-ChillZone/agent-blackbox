@@ -163,7 +163,7 @@ fn run(command: Run) -> i32 {
         format!("noscope-{}", system::random_id())
     };
     std::env::set_var(SANDBOX_ID, &unit);
-    match enter(&policy) {
+    match enter(&policy, &command.policy) {
         Ok(Entered::Exec) => exec(&command.program),
         Ok(Entered::Ended(code)) => code,
         Err(why) => fail_open(&command.program, &why),
@@ -239,7 +239,7 @@ fn start_in_scope(command: &Run, unit: &str) -> Option<i32> {
 /// agent attach to the person's shell). Process 1 of that namespace is a small init (this
 /// launcher, [`supervisor::supervise`] reaping every orphan) — a program run as process 1 would
 /// ignore Ctrl-C.
-fn enter(policy: &Policy) -> Result<Entered, String> {
+fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
     let ids = Ids::current();
     let mounts = plan::build(policy, &SystemDisk);
     let abi = system::landlock_abi();
@@ -249,8 +249,10 @@ fn enter(policy: &Policy) -> Result<Entered, String> {
     let started_in = std::env::current_dir().ok();
     let keeps = plan::tmp_keeps(policy.display, &|name: &str| std::env::var(name).ok(),
                                 started_in.as_deref().and_then(std::path::Path::to_str));
-    let (parent, folder) = plan::agent_tmp(ids.uid, &policy.digest);
-    match system::private_tmp(&parent, &folder, &keeps) {
+    let own_tmp = std::fs::canonicalize(policy_path).ok().and_then(|path| plan::agent_tmp(path.to_str()?, &policy.digest))
+        .ok_or_else(|| format!("{policy_path} is not in a Blackbox sandbox folder"))
+        .and_then(|(sandbox, name)| system::private_tmp(&sandbox, &name, &keeps));
+    match own_tmp {
         Ok(lost) if lost.is_empty() => {}
         Ok(lost) => eprintln!("blackbox: {} place(s) of /tmp could not be kept in the agent's own /tmp ({})", lost.len(), lost.join(", ")),
         // WHY not started (review, fail closed): with the shared /tmp the session servers there

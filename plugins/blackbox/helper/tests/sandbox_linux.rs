@@ -48,8 +48,11 @@ fn scratch(name: &str, layout: &[&str]) -> PathBuf {
     root
 }
 
+/// Writes the policy where the plugin keeps every policy: below a Blackbox home's `sandbox` folder
+/// (the launcher makes the agent's own /tmp beside it, in `sandbox/tmp/`).
 fn policy(root: &Path, body: &str) -> PathBuf {
-    let path = root.join("agent.policy");
+    fs::create_dir_all(root.join("sandbox")).unwrap();
+    let path = root.join("sandbox/agent.policy");
     fs::write(&path, format!("{HEADER}{}", body.replace("{root}", root.to_str().unwrap()))).unwrap();
     path
 }
@@ -378,3 +381,20 @@ fn two_sandboxed_shells_in_a_row_share_their_tmp_and_the_persons_tmp_stays_apart
     assert!(second.contains("downloaded") && second.contains("READ=0"), "the next call lost the first one's /tmp: {second}");
     assert!(!Path::new("/tmp").join(&name).exists(), "the agent's /tmp file reached the person's /tmp");
 }
+
+/// Fail closed (review): where the agent's own /tmp can not be made safely — here a policy outside
+/// any Blackbox sandbox folder — the agent is NOT started (126), never run with the shared /tmp.
+#[test]
+fn without_its_own_tmp_the_agent_is_not_started() {
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("no-own-tmp", &[]);
+    let path = root.join("elsewhere.policy");
+    fs::write(&path, format!("{HEADER}display refuse\n")).unwrap();
+    let ran = root.join("ran");
+    let out = sh(&path, &format!("touch {}", ran.display()));
+    assert_eq!(out.status.code(), Some(126), "{}", text(&out));
+    assert!(!ran.exists() && text(&out).contains("not started"), "{}", text(&out));
+}
+
