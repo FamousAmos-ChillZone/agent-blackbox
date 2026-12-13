@@ -34,3 +34,34 @@ def test_a_generation_that_claims_a_future_compile_time_is_due_soon():
     rules = Ruleset(synced_at=time.time() + 10 * 365 * 86400)   # ten years ahead: an impossible compile time
     assert rules.refresh_due(INTERVAL) <= time.time() + INTERVAL, \
         "a ruleset dated in the future is never refreshed: whatever it holds is frozen"
+
+
+# ------------------------------------------------ the fix: an impossible compile time is due now, said once
+
+def test_a_small_clock_skew_keeps_the_schedule():
+    from plugins.blackbox.ruleset import compiler
+    ahead = time.time() + compiler.CLOCK_SKEW_SECONDS / 2
+    assert Ruleset(synced_at=ahead).refresh_due(INTERVAL) >= ahead + INTERVAL - 1
+
+
+def test_a_future_compile_time_is_due_now_even_with_its_own_later_schedule(caplog):
+    future = time.time() + 86400
+    rules = Ruleset(synced_at=future, refresh_due_at=future + 60)
+    with caplog.at_level("WARNING"):
+        assert rules.refresh_due(INTERVAL) <= time.time()
+        rules.refresh_due(INTERVAL)
+    assert sum("in the future" in record.getMessage() for record in caplog.records) == 1
+
+
+def test_the_hooks_scheduler_starts_a_refresh_for_a_future_dated_cache(monkeypatch, tmp_path):
+    """refresh_cycle.get, the hooks' and dashboard's scheduler, spawns a refresh for it at once."""
+    from plugins.blackbox.kernel.config import BlackboxConfig
+    from plugins.blackbox.ruleset import refresh_cycle
+    started = []
+    monkeypatch.setattr(refresh_cycle, "_current_or_empty", lambda _config: Ruleset(synced_at=time.time() + 10 ** 8))
+    monkeypatch.setattr(refresh_cycle, "_background_refresh", lambda config: started.append(config))
+    monkeypatch.setattr(refresh_cycle, "_refreshing", False)
+    refresh_cycle.get(BlackboxConfig(sync_interval=INTERVAL))
+    from tests.waiting import wait_until
+    wait_until(lambda: started, what="a refresh started")
+    monkeypatch.setattr(refresh_cycle, "_refreshing", False)

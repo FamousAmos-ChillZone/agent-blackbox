@@ -37,6 +37,12 @@ def _copy_community_stats(entry: dict[str, Any], rule: dict[str, Any]) -> None:
 
 
 #: The rule tables of a :class:`Ruleset` — what :meth:`Ruleset.derive` gives a copy of its own.
+#: How far ahead of this machine's clock a generation's compile time may be and still be believed (two
+#: processes' clocks, a just-corrected clock). Past it the compile time is impossible: due now.
+CLOCK_SKEW_SECONDS = 300.0
+#: The impossible compile times already warned about (one WARNING per generation, not per check).
+_warned_future: set[float] = set()
+
 _TABLES = ("injection", "escalation", "dependency", "fileaccess", "skill", "ioc", "graph_threats", "community", "kill_list")
 
 
@@ -142,7 +148,19 @@ class Ruleset(live.LiveAnswering):
     def refresh_due(self, interval: float) -> float:
         """Epoch seconds when this generation should be refreshed: its own early
         schedule (``refresh_due_at``) if it set one, else *interval* after it was
-        compiled. Every scheduler (hooks, dashboard worker) asks this one method."""
+        compiled. Every scheduler (hooks, dashboard worker) asks this one method.
+
+        A generation compiled later than now (past :data:`CLOCK_SKEW_SECONDS`) is due NOW, with one
+        WARNING: no real compile is dated in the future, and trusting it would never refresh the
+        cache, freezing whatever it holds (Ivan, LOOP-002 cycle 58; LES-159: an impossible value
+        takes the protective branch)."""
+        now = time.time()
+        if self.synced_at > now + CLOCK_SKEW_SECONDS:
+            if self.synced_at not in _warned_future:
+                _warned_future.add(self.synced_at)
+                logger.warning("blackbox: the compiled ruleset says it was made %.0f s in the future; "
+                               "refreshing it now", self.synced_at - now)
+            return now
         due = self.synced_at + interval
         return min(due, self.refresh_due_at) if self.refresh_due_at else due
 
