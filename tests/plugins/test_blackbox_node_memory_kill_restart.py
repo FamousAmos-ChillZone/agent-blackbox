@@ -11,7 +11,9 @@ within 2 s, so the gap is only the costliest kill: the one that restarts the who
 The machine is stood in for by a /proc and a cgroup tree in a temp folder holding exactly what the
 droplet showed before and after the kill. The contract is "a main-process kill between two beats is
 counted"; where the count comes from (the parent slice, systemd's restart record, the kernel log) is
-the owner's choice, and this stand-in may grow the file that choice reads.
+the owner's choice, and this stand-in may grow the file that choice reads. The choice made: the
+parent slice's count, used only in the beat where the main process ended. Regression guard for
+FIX-0848.
 """
 
 from __future__ import annotations
