@@ -360,12 +360,12 @@ fn repository_hooks_closed() -> Vec<plan::Mount> {
     }).collect()
 }
 
-/// The session servers the agent's own environment names (`plan::env_session_sockets`), hidden
-/// where they exist.
+/// The session servers the agent's own environment names (`plan::session_socket_mounts`): hidden
+/// only where the path IS a socket or a FIFO (links followed: a socket's own link).
 fn session_sockets_closed() -> Vec<plan::Mount> {
-    plan::env_session_sockets(&|name: &str| std::env::var(name).ok()).into_iter()
-        .filter_map(|path| plan::Disk::kind(&SystemDisk, &path).map(|kind| plan::Mount { action: policy::Action::Hide, path, kind }))
-        .collect()
+    use std::os::unix::fs::FileTypeExt;
+    let is_socket = |path: &str| std::fs::metadata(path).is_ok_and(|meta| meta.file_type().is_socket() || meta.file_type().is_fifo());
+    plan::session_socket_mounts(&|name: &str| std::env::var(name).ok(), &is_socket)
 }
 
 /// Re-enters the folder the launcher was started in, by its path, after step 2's mounts.

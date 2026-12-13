@@ -155,6 +155,14 @@ pub fn env_session_sockets(env: &dyn Fn(&str) -> Option<String>) -> Vec<String> 
     found
 }
 
+/// The hides for [`env_session_sockets`]: only a path that IS a socket (or a FIFO: screen's) per
+/// *is_socket*, never a folder or a file (review: `TMUX='/home/me/project,0,0'` or `NVIM=$HOME` hid
+/// the agent's own workspace or home).
+pub fn session_socket_mounts(env: &dyn Fn(&str) -> Option<String>, is_socket: &dyn Fn(&str) -> bool) -> Vec<Mount> {
+    env_session_sockets(env).into_iter().filter(|path| is_socket(path))
+        .map(|path| Mount { action: Action::Hide, path, kind: Kind::Other }).collect()
+}
+
 /// The folder every agent gets its own copy of (see [`agent_tmp`], [`tmp_keeps`] and `system::private_folder`).
 pub const TMP: &str = "/tmp";
 
@@ -460,6 +468,20 @@ mod tests {
         };
         assert!(env_session_sockets(&odd).is_empty(), "not a plain absolute socket path: nothing to hide by a mount");
         assert!(env_session_sockets(&|_| None).is_empty());
+    }
+
+    #[test]
+    fn only_a_socket_the_environment_names_is_hidden_never_the_agents_folder_or_home() {
+        let env = |name: &str| match name {
+            "TMUX" => Some("/home/me/project,0,0".to_string()),
+            "NVIM" => Some("/home/me".to_string()),
+            "WEZTERM_UNIX_SOCKET" => Some("/home/me/.local/share/wezterm/sock".to_string()),
+            _ => None,
+        };
+        let sockets = |path: &str| path == "/home/me/.local/share/wezterm/sock";
+        let mounts = session_socket_mounts(&env, &sockets);
+        assert_eq!(mounts.iter().map(|mount| mount.path.as_str()).collect::<Vec<_>>(), vec!["/home/me/.local/share/wezterm/sock"]);
+        assert!(mounts.iter().all(|mount| mount.action == Action::Hide && mount.kind == Kind::Other));
     }
 
     /// A disk of folders (ending in `/`) and files.
