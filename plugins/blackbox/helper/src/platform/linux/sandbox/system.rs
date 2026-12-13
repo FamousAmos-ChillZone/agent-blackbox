@@ -408,7 +408,9 @@ pub fn mount_fresh_devpts() -> Result<(), String> {
 }
 
 /// `/dev/pts/<index>` opened by path in THIS mount namespace (`O_PATH`), kept only when it is the
-/// same device as the agent's *fd* (never a different terminal of that number); None otherwise.
+/// SAME terminal as the agent's *fd*: device number, devpts instance (`st_dev`) and inode. The
+/// device number alone repeats in every devpts instance (review: an agent started from a container's
+/// or a toolbox's terminal would have had the host's terminal of that number bound in); None otherwise.
 fn here(fd: libc::c_int, index: u32) -> Option<std::fs::File> {
     use std::os::fd::FromRawFd;
     let path = c_path(&format!("/dev/pts/{index}")).ok()?;
@@ -422,7 +424,7 @@ fn here(fd: libc::c_int, index: u32) -> Option<std::fs::File> {
     let rdev = |descriptor: libc::c_int| {
         // SAFETY: fstat into a zeroed buffer owned here.
         let mut facts: libc::stat = unsafe { std::mem::zeroed() };
-        (unsafe { libc::fstat(descriptor, &mut facts) } == 0).then_some(facts.st_rdev)
+        (unsafe { libc::fstat(descriptor, &mut facts) } == 0).then_some((facts.st_rdev, facts.st_dev, facts.st_ino))
     };
     (rdev(fd).is_some() && rdev(fd) == rdev(held.as_raw_fd())).then_some(held)
 }
