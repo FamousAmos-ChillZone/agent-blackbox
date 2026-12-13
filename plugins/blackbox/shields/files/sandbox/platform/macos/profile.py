@@ -15,6 +15,7 @@ from ...permissions import Allowances
 from ...places import Places
 from .egress_profile import (EGRESS_BEGIN, EGRESS_END, EGRESS_FETCHERS, EGRESS_PORT_MARK, EGRESS_SOCKETS, egress_bind_lines,
                              egress_lines, internet_closed_lines)
+from .git_hooks import git_hooks_lines
 from .sbpl import glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote, tagged
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
@@ -318,6 +319,7 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in SCREEN_CAPTURE_SERVICES) + ")",
                      f"(deny process-exec (literal {_quote(SCREENCAPTURE)}))"], "screen")   # fails at once, never hangs
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in AUTH_DIALOG_SERVICES) + ")"], "auth-dialog")
+    lines += git_hooks_lines()
     # No typing into the terminal: TIOCSTI pushes bytes into its input, which the person's shell
     # (outside the sandbox) reads once the agent exits. Probed on macOS 27.2 (LOOP-001 cycle 7):
     # refused with EPERM; the terminal's other controls still work.
@@ -369,6 +371,7 @@ __all__ = [
     "cfprefsd_lines",
     "egress_lines",
     "front_port_closed",
+    "git_hooks_lines",
     "hides_socket",
     "internet_closed_lines",
     "keychain_lines",
