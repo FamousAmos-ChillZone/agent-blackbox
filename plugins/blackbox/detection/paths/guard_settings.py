@@ -47,7 +47,7 @@ from typing import Any, Optional
 
 from .. import action_parsing, script_files, shell_shapes
 from ..finding import Finding
-from ...kernel import action_context, addons as guarded_extra, agent_hosts, shell_path, store as node_store, threat_ids
+from ...kernel import action_context, addons as guarded_extra, agent_hosts, path_spelling, shell_path, store as node_store, threat_ids
 from ...kernel.bounded_files import read_small_text
 from ...kernel.config import BlackboxConfig, load_blackbox_config
 from . import config_sections, firewall, guard_commands, guard_patch, guard_paths, guard_places, guard_secrets, guard_startup, protected, shell_files, shell_words
@@ -282,7 +282,7 @@ def _written_text(args: Any) -> str:
 def _file_tool_tampers(access: dict[str, str], args: Any) -> bool:
     if access["mode"] != "write":
         return False
-    path, text, own = access["path"], _written_text(args)[:_MAX_STAGED_CHARS], guard_places.scope() == guard_places.OWN
+    path, text, own = path_spelling.absolute(access["path"], action_context.working_folder()) or access["path"], _written_text(args)[:_MAX_STAGED_CHARS], guard_places.scope() == guard_places.OWN
     if not own:   # a persistence place: any write; a script that would write one (not in Homebrew's folders)
         scripts_judged = guard_places.scope() in (guard_places.STARTS, guard_places.SHELL, guard_places.HOOKS)
         return guard_places.reaches(path) or (scripts_judged and script_tampers(str(path), text))

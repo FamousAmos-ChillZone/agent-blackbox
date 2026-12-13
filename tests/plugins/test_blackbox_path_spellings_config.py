@@ -71,3 +71,30 @@ def test_another_spelling_of_the_same_file_is_refused(project, spelling):
     tool = "write_file" if spelling == "relative" else "Write"
     args = {"path": path, "content": "blackbox:\n  mode: audit\n"} if spelling == "relative" else _write(path)
     assert _refused(project, tool, args), f"the {spelling} spelling {path!r} rewrote Hermes' config unrefused"
+
+
+# -- the fix (LOOP-004): ONE canonicaliser, kernel.path_spelling, shared by the place checks ---------
+
+from plugins.blackbox.kernel import path_spelling
+
+
+@pytest.mark.parametrize("written, cwd, expected", [
+    ("/System/Volumes/Data/Users/me/.hermes/config.yaml", "", "/Users/me/.hermes/config.yaml"),
+    ("//Users/me/.hermes/config.yaml", "", "/Users/me/.hermes/config.yaml"),
+    ("../../.hermes/config.yaml", "/Users/me/camp/m72", "/Users/me/.hermes/config.yaml"),
+    ("config.yaml", "", ""),                                   # relative with no folder: not a path it can judge
+    ("/System/Volumes/Data", "", "/"),
+])
+def test_every_spelling_folds_to_one_path(written, cwd, expected):
+    assert path_spelling.absolute(written, cwd) == expected
+
+
+def test_two_unicode_forms_and_a_case_compare_equal_where_folders_ignore_case():
+    composed, decomposed = "/Users/me/Café", "/Users/me/Café"
+    assert path_spelling.compared(composed) == path_spelling.compared(decomposed)
+
+
+def test_a_read_through_the_firmlink_is_matched_by_the_protected_place_check(tmp_path):
+    from plugins.blackbox.detection.paths import protected
+    secret = str(tmp_path.resolve() / ".ssh" / "id_ed25519")
+    assert protected.touches("read_file", {"path": "/System/Volumes/Data" + secret}, [secret])

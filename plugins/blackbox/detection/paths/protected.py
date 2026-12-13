@@ -35,13 +35,12 @@ import fnmatch
 import glob
 import os
 import re
-import sys
-import unicodedata
+
 from typing import Any, Iterable, NamedTuple
 
 from .. import action_parsing, shell_shapes
 from ..finding import Finding
-from ...kernel import action_context, threat_ids
+from ...kernel import action_context, path_spelling, threat_ids
 from . import shell_files, shell_words
 
 #: Tools that run code directly, with the code in ``args["code"]`` (Hermes's ``execute_code`` runs Python).
@@ -51,13 +50,11 @@ CODE_TOOLS = frozenset({"execute_code", "code_execution", "run_code", "run_pytho
 _MAX_GLOB_FILES = 64
 _GLOB_CHARS = "*?["
 
-#: Folders on these systems ignore case: ``~/.SSH/id_rsa`` is ``~/.ssh/id_rsa``.
-_FOLDS_CASE = sys.platform in ("darwin", "win32")
 
 
 def _spelling(path: str) -> str:
-    """*path* compared as Unicode NFC (macOS opens ``café`` with é or e + U+0301 as one file; FIX-0567), case-folded where folders ignore case."""
-    return unicodedata.normalize("NFC", path).casefold() if _FOLDS_CASE else unicodedata.normalize("NFC", path)
+    """*path* compared as one file is (``kernel.path_spelling.compared``: NFC, case-folded where folders ignore case)."""
+    return path_spelling.compared(path)
 #: Argument names any tool carries a command to run under (a shell by another name).
 _COMMAND_ARG = re.compile(r"^(?:command|cmd|script|shell|argv|args|exec)$", re.IGNORECASE)
 
@@ -76,7 +73,7 @@ def _protected_path_match(path: str, pattern: str) -> bool:
     if path == action_parsing.NOT_READ:
         return True   # a path the call names that could not be read is NOT checked: refused (fail closed)
     try:
-        norm_path = _spelling(os.path.normpath(os.path.expanduser(str(path or ""))))
+        norm_path = _spelling(path_spelling.absolute(str(path or "")) or os.path.normpath(os.path.expanduser(str(path or ""))))
         norm_pat = _spelling(os.path.normpath(os.path.expanduser(str(pattern or ""))))
         if not norm_path or not norm_pat:
             return False
