@@ -37,7 +37,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Generic, Hashable, Iterator, TypeVar
 
-from ...kernel import addons as guarded_extra, agent_hosts, config, constants, path_spelling, persistence_places, shell_path, system_helper
+from ...kernel import addons as guarded_extra, agent_hosts, config, constants, path_spelling, persistence_places, protected_defaults, shell_path, system_helper
 from .shell_words import _home_as_tilde
 
 #: The plugin folder this code runs from: an installed copy, or a source checkout.
@@ -62,8 +62,8 @@ _HOOKS_IN_PIECES = re.compile("|".join(
 #: (``kernel.persistence_places.ROOT_PLACES``), judged only for a privileged command; HOOKS every
 #: file an agent reads a hooks-off switch from, user-level and in any project folder
 #: (``kernel.agent_hosts.hook_switches``, judged by ``detection.hook_switches``). STARTS holds every
-#: startup place but the shell startup files, which are SHELL (``HookPlaces.shell``).
-OWN, STARTS, SHELL, PROGRAMS, ROOT, HOOKS = "own", "starts", "shell", "programs", "root", "hooks"
+#: startup place but the shell startup files, which are SHELL (``HookPlaces.shell``). CREDENTIALS: the keychain settings, from the kernel definition the sandbox renders too (LES-137, DOM-007 N8.2).
+OWN, STARTS, SHELL, PROGRAMS, ROOT, HOOKS, CREDENTIALS = "own", "starts", "shell", "programs", "root", "hooks", "credentials"
 FLAGGED = "flagged"   #: the run-later settings DEC-080 flags (``persistence_places.flagged_places``)
 _SCOPE: contextvars.ContextVar[str] = contextvars.ContextVar("blackbox_guard_scope", default=OWN)
 
@@ -72,7 +72,7 @@ _SCOPE: contextvars.ContextVar[str] = contextvars.ContextVar("blackbox_guard_sco
 def judging(scope: str) -> Iterator[None]:
     """Within the block, :func:`reaches`, :func:`holds`, :func:`inside` and :func:`guarded_places`
     answer for the place set *scope* (:data:`OWN`, :data:`STARTS`, :data:`SHELL`, :data:`PROGRAMS`,
-    :data:`ROOT`, :data:`HOOKS` or :data:`FLAGGED`)."""
+    :data:`ROOT`, :data:`HOOKS`, :data:`FLAGGED` or :data:`CREDENTIALS`)."""
     token = _SCOPE.set(scope)
     try:
         yield
@@ -304,7 +304,7 @@ _PLACES = {OWN: Kept(lambda: _read_places(_all_places())), STARTS: Kept(lambda: 
            SHELL: Kept(lambda: _read_places(_shell_places())),
            PROGRAMS: Kept(lambda: _read_places(_program_places())),
            ROOT: Kept(lambda: _read_places(persistence_places.ROOT_PLACES)), HOOKS: Kept(lambda: _read_places(_hook_switch_places())),
-           FLAGGED: Kept(lambda: _read_places(persistence_places.flagged_places(os.path.expanduser("~"))))}
+           FLAGGED: Kept(lambda: _read_places(persistence_places.flagged_places(os.path.expanduser("~")))), CREDENTIALS: Kept(lambda: _read_places((os.path.expanduser(protected_defaults.KEYCHAIN_SETTINGS_FILE),)))}
 
 
 def holds(word: str) -> bool:

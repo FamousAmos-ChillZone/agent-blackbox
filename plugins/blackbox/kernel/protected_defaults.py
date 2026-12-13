@@ -43,6 +43,16 @@ SANDBOX_CLOSED_SECRETS: tuple[str, ...] = ("~/.ssh/identity", "~/.aws/credential
 SSH_OPEN_NAMES: tuple[str, ...] = ("config", "known_hosts*", "*.pub", "authorized_keys*", "environment", "rc")
 
 
+#: The keychain's search list and default and login keychains, and its ``defaults`` domain (DOM-007 N8.2):
+#: an agent that changes them makes the person's apps save every NEW password in a keychain it chose.
+#: Closed to WRITES by every route (reads stay open: tools read the search list), by BOTH layers from
+#: these two names (LES-137): the sandbox refuses writes to the file, the hook judgement refuses a
+#: write to the file by any tool and ``defaults write`` / ``import`` / ``delete`` / ``rename`` of the
+#: domain (``detection/paths/keychain.py``).
+KEYCHAIN_SETTINGS_FILE = "~/Library/Preferences/com.apple.security.plist"
+KEYCHAIN_SETTINGS_DOMAIN = "com.apple.security"
+
+
 #: macOS's private app stores EVERY agent sandbox closes to reads and writes, whatever File Shield's
 #: list says: the privacy databases (TCC: the person's and the system's) and the stores Full Disk
 #: Access opens — Mail, Messages, Safari and its cookies, Contacts, Calendars, Notes, Reminders,
@@ -134,5 +144,5 @@ def default_protected_paths() -> tuple[str, ...]:
             _from_home(constants.hermes_home() / "plugins" / "blackbox") + "/*")
 
 
-__all__ = ["DEFAULT_PROTECTED_PATHS", "MACOS_PRIVATE_STORES", "MACOS_PRIVATE_STORE_NAMES", "SANDBOX_CLOSED_SECRETS", "SSH_OPEN_NAMES", "default_protected_paths",
+__all__ = ["DEFAULT_PROTECTED_PATHS", "KEYCHAIN_SETTINGS_DOMAIN", "KEYCHAIN_SETTINGS_FILE", "MACOS_PRIVATE_STORES", "MACOS_PRIVATE_STORE_NAMES", "SANDBOX_CLOSED_SECRETS", "SSH_OPEN_NAMES", "default_protected_paths",
            "sandbox_closed_secrets", "sandbox_closed_store_names", "sandbox_closed_stores"]
