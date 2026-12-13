@@ -14,6 +14,11 @@
 //!
 //! Refused with `return`, as the rest of the anchor (LES-156): a listed pair fails at once.
 //!
+//! What the gate can not see: pf evaluates `/etc/pf.conf` and every anchor before Blackbox's
+//! (`com.apple/250.BlackboxFirewall`) first. A `pass out quick` there (the person's own rules, a VPN's
+//! or another tool's anchor) ends evaluation before the gate, and that traffic is never checked
+//! against the pairs. Blackbox's own anchor holds no outbound pass (pinned by a test in `pf.rs`).
+//!
 //! NOT wired into [`super::pf::apply`] yet. The kernel load time at full size is not measured (it
 //! needs root pf, a bench VM). A failed pairs load must also not fail the threat firewall or read
 //! as applied, which is a report part of its own in the shared daemon.

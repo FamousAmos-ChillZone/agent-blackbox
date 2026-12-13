@@ -94,7 +94,8 @@ pub fn apply(filter: &Filter, token: Option<String>) -> Result<Option<String>, S
         }
         return if errors.is_empty() { Ok(None) } else { Err(errors.join("; ")) };
     }
-    pf_limits::within_ceiling(filter)?;   // before anything is loaded: never a part of an outsized list
+    // The address-and-port pairs are not loaded yet (DEC-184): None until they are.
+    pf_limits::within_ceiling(pf_limits::Load::of(filter, None))?;   // before anything is loaded: never a part of an outsized list
     run(&["-a", ANCHOR, "-f", "-"], Some(&rules(filter)))?;
     make_room(filter)?;
     let ips = |list: &Option<Vec<IpAddr>>| list.iter().flatten().map(IpAddr::to_string).collect::<Vec<_>>();
@@ -121,10 +122,11 @@ pub fn apply(filter: &Filter, token: Option<String>) -> Result<Option<String>, S
 /// only, so the main ruleset and other anchors stay. Limits pf does not show are left alone.
 fn make_room(filter: &Filter) -> Result<(), String> {
     let shown = run(&["-s", "memory"], None).unwrap_or_default();
-    match pf_limits::raise_text(pf_limits::parse(&shown), pf_limits::entries(filter)) {
+    let load = pf_limits::Load::of(filter, None);
+    match pf_limits::raise_text(pf_limits::parse(&shown), load) {
         Some(options) => run(&["-m", "-O", "-f", "-"], Some(&options))
             .map(|_| ())
-            .map_err(|error| format!("pf's table limits could not be raised for {} addresses: {error}", pf_limits::entries(filter))),
+            .map_err(|error| format!("pf's table limits could not be raised for {} addresses: {error}", load.entries)),
         None => Ok(()),
     }
 }
@@ -306,5 +308,17 @@ mod tests {
         assert_eq!(parse_dropped(rules), 7);
         assert_eq!(parse_killed("killed 2 states from 1 sources and 0 destinations\n"), 2);
         assert_eq!(parse_killed("no states\n"), 0);
+    }
+
+    /// DEC-184 / G32.2 (Owen's must-do for wiring the address-and-port pairs): their gate
+    /// (`anchor "endpoints" out to <bb_ep_hosts>`) is reached only if no earlier rule passes the
+    /// traffic with `quick`. With every protection on, the anchor holds no outbound pass at all, so
+    /// the gate, appended last, sees every outbound connection.
+    #[test]
+    fn no_rule_of_the_anchor_passes_outbound_traffic_before_the_pairs_gate() {
+        let all = rules(&Filter { threats: Some(vec![]), cut: Some(vec![]), ssh_allow: Some(vec![]), remote_lock: true,
+                                  remote_block: Some(vec![]), ..Default::default() });
+        // Any pass that is not an inbound one (a `pass quick` with no direction passes outbound too).
+        assert!(all.lines().filter(|line| line.starts_with("pass")).all(|line| line.starts_with("pass in ")), "{all}");
     }
 }
