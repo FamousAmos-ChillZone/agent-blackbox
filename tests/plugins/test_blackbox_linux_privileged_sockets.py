@@ -20,4 +20,6 @@ def test_every_agent_is_refused_the_smartcard_service_and_the_system_bus(tmp_pat
     places = build([], [], [], str(tmp_path / "canary"), is_folder=lambda _path: True)
     lines = profile.render(places, home=str(tmp_path / "home"), runtime=RUNTIME).splitlines()
     assert "hide-socket /run/pcscd/pcscd.comm" in lines, "the person's smartcard and security key"
+    assert "hide-socket /run/snapd.socket" in lines, "snapd installs snaps as root for a logged-in caller"
+    assert f"hide-file {tmp_path}/home/.snap/auth.json" in lines, "the person's snap store login"
     assert "hide-socket /run/dbus/system_bus_socket" in lines and "bus refuse" in lines
