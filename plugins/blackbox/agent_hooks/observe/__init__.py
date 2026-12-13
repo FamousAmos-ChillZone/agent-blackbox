@@ -30,8 +30,7 @@ from functools import lru_cache
 from pathlib import Path, PurePath
 from typing import Mapping, Optional
 
-from ...kernel.agent_hosts import HOSTS, Host, is_installed_program
-from ...kernel import constants
+from ...kernel.agent_hosts import HOSTS, Host, is_agents_program
 from .. import permission_risks
 from ..instances.model import Running
 from .. import profiles
@@ -330,7 +329,7 @@ def sent_by_runner(sender: Sender, runner_pid: int, parent_pid: int, agent: str)
     executable = next(exe for pid, *_rest, exe in chain if pid == found)
     script, _args = _split(_words(table[found].command))
     program = script if _RUNTIME.match(PurePath(executable).name) else executable   # node cli.js: the script
-    return is_installed_program(program, Path.home(), constants.hermes_root())
+    return is_agents_program(program, Path.home(), agent)
 
 
 MAX_DESCENDANTS = 2000

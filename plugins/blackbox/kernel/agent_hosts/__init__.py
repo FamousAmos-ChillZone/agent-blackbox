@@ -326,9 +326,10 @@ def hook_callers(home: Path, hermes_root: Path) -> tuple[str, ...]:
     return installs.hook_callers(home, hermes_root, _PACKAGES, _COMMANDS)
 
 
-def is_installed_program(path: str, home: Path, hermes_root: Path) -> bool:
-    """*path* lies where an agent can not plant a program (:func:`.installs.is_installed_program`)."""
-    return installs.is_installed_program(path, home, hermes_root, _PACKAGES)
+def is_agents_program(path: str, home: Path, agent: str) -> bool:
+    """*path* is *agent*'s own installed program (:func:`.installs.is_agents_program`); False for an unknown agent."""
+    one = BY_ID.get(agent)
+    return one is not None and installs.is_agents_program(path, home, agent, one.programs, one.packages)
 
 
 _PACKAGES = tuple(package for one in HOSTS for package in one.packages)
@@ -336,4 +337,4 @@ _COMMANDS = tuple(program for one in HOSTS for program in one.programs if progra
 
 
 __all__ = ["BY_ID", "DECISION_TOO_LATE", "EVENTS", "HERMES_ID", "HERMES_NAME", "HOOK_WAIT_FLOOR_SECONDS", "HOOK_WAIT_SECONDS", "HOSTS", "PROTECTION_HOOKS", "PROTECTION_SANDBOXED", "PROTECTION_SHELLS",
-           "TOOL_KINDS", "USER_BIN_DIRS", "HookTimeout", "Host", "hook_callers", "hook_switches", "host", "installs", "is_installed_program", "other_homes", "product_name"]
+           "TOOL_KINDS", "USER_BIN_DIRS", "HookTimeout", "Host", "hook_callers", "hook_switches", "host", "installs", "is_agents_program", "other_homes", "product_name"]

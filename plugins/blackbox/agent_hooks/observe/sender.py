@@ -12,8 +12,9 @@ connection, what it runs, who its parents are — a program does not choose. So 
 2. that process runs the installed runner (``$BLACKBOX_HOME/agent-hooks/runner.py``);
 3. its parent is the process the event names (``pid``, the hook's parent); and
 4. one of those parents is the agent the event names (:func:`.agent_of`), and that agent's real
-   program — its executable, or the script a runtime such as node runs — lies where an agent can not
-   plant one (``kernel.agent_hosts.is_installed_program``: the guarded installs or the system's own).
+   program — its executable, or the script a runtime such as node runs — is THAT agent's own install
+   (``kernel.agent_hosts.is_agents_program``: its native install or npm package, or a system or
+   Homebrew file named as its program; never another system program such as /bin/bash).
 
 Anything else is answered (the verdict stays fail-open) but not recorded as the agent's activity.
 What this does NOT stop: a process the real agent started (a tool call's shell) can run the installed

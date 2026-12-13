@@ -74,17 +74,24 @@ SYSTEM_PROGRAM_ROOTS = ("/usr", "/bin", "/sbin", "/opt/homebrew", "/home/linuxbr
                         "/Applications")
 
 
-def is_installed_program(path: str, home: Path, hermes_root: Path, packages: tuple[str, ...]) -> bool:
-    """True when the real file *path* lies where an agent can not plant a program: inside one of
-    :func:`hook_callers` (guarded) or :data:`SYSTEM_PROGRAM_ROOTS`. WHY (review of DEC-144's build): a
-    hook event's agent was recognised by its command line, so ``python3 /tmp/x/claude`` started the
-    installed runner and was taken for Claude Code; a program file an agent can write is not one."""
+def is_agents_program(path: str, home: Path, agent: str, programs: tuple[str, ...], packages: tuple[str, ...]) -> bool:
+    """True when the real file *path* is *agent*'s OWN installed program: inside its native install
+    (:data:`NATIVE_INSTALLS`) or its npm package under a per-user prefix, or — in
+    :data:`SYSTEM_PROGRAM_ROOTS` — a file named as the agent's program (*programs*) or inside its
+    package's ``node_modules`` folder. WHY (review of DEC-144's build, twice): recognised by its command
+    line, ``python3 /tmp/x/claude`` passed; recognised by any system path, ``exec -a claude /bin/bash``
+    passed (the kernel shows /bin/bash). A program file an agent can write, or another program, is not
+    that agent."""
     real = os.path.realpath(path) if path else ""
     if not real or not os.path.isabs(real):
         return False
-    places = [*SYSTEM_PROGRAM_ROOTS, *hook_callers(home, hermes_root, packages)]
-    return any(real == place or real.startswith(place.rstrip("/") + "/") or fnmatch.fnmatch(real, place.rstrip("/") + "/*")
-               for place in places)
+    folders = [f"{prefix}/lib/node_modules" for prefix in NODE_PREFIXES] + list(PACKAGE_FOLDERS)
+    own = [str(home / folder) for folder in NATIVE_INSTALLS.get(agent, ())]
+    own += [str(home / folder / package) for folder in folders for package in packages]
+    if any(fnmatch.fnmatch(real, place) or fnmatch.fnmatch(real, place + "/*") for place in own):
+        return True
+    in_system = any(real == root or real.startswith(root + "/") for root in SYSTEM_PROGRAM_ROOTS)
+    return in_system and (os.path.basename(real) in programs or any(f"/node_modules/{package}/" in real for package in packages))
 
 
 def hook_callers(home: Path, hermes_root: Path, packages: tuple[str, ...], commands: tuple[str, ...] = ()) -> tuple[str, ...]:

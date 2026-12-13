@@ -60,12 +60,15 @@ def home(tmp_path, monkeypatch):
     return home
 
 
-def _sent(*launch: str):
-    """Start *launch* (with the listening port appended), accept its connection and return
-    ``(Sender as the dashboard sees it, the sender's pid, its parent's pid, the connection, process)``."""
+def _sent(*launch: str, shell: str = ""):
+    """Start *launch* with Python (with the listening port appended) — or the *shell* line, ``{port}``
+    filled in — accept its connection and return ``(Sender as the dashboard sees it, the sender's pid,
+    its parent's pid, the connection, process)``."""
     server = socket.create_server(("127.0.0.1", 0))
     server.settimeout(20)
-    process = subprocess.Popen([sys.executable, *launch, str(server.getsockname()[1])])
+    port = str(server.getsockname()[1])
+    argv = ["/bin/bash", "-c", shell.replace("{port}", port)] if shell else [sys.executable, *launch, port]
+    process = subprocess.Popen(argv)
     connection, address = server.accept()
     connection.settimeout(20)
     runner_pid, parent_pid = (int(word) for word in connection.makefile().readline().split())
@@ -91,6 +94,17 @@ def test_the_agents_own_runner_is_proven(home):
 def test_a_program_named_like_the_agent_outside_its_install_is_not(home):
     """``python3 /tmp/x/claude`` starting the installed runner (the reviewer's probe)."""
     sender, runner_pid, parent_pid, connection, process = _sent(str(home / "bin" / "claude"), str(home / "blackbox" / "agent-hooks" / "runner.py"))
+    try:
+        assert not sent_by_runner(sender, runner_pid, parent_pid, "claude-code")
+    finally:
+        _done(connection, process)
+
+
+def test_a_system_program_renamed_as_the_agent_is_not(home):
+    """``exec -a claude /bin/bash -c '<runner>; true'`` (the reviewer's second probe): the command line
+    says claude, the kernel says /bin/bash, a system program that is not Claude Code's install."""
+    runner = home / "blackbox" / "agent-hooks" / "runner.py"
+    sender, runner_pid, parent_pid, connection, process = _sent(shell=f"exec -a claude /bin/bash -c '{sys.executable} {runner} {{port}}; true'")
     try:
         assert not sent_by_runner(sender, runner_pid, parent_pid, "claude-code")
     finally:
