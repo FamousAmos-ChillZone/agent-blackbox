@@ -282,7 +282,7 @@ def test_the_status_page_says_when_an_agent_started_without_the_helpers_rules(tm
     marks.mkdir(parents=True)
     (marks / "blackbox-agent-0123456789ab-1.scope").write_text("", encoding="utf-8")
     row = rules()
-    assert row["enforced"] == "no" and "1 agent start(s)" in row["note"] and "NOT refused" in row["note"]
+    assert row["enforced"] == "no" and "1 agent start(s)" in row["note"] and "restart those agents" in row["note"]
 
 
 def test_marks_that_can_not_be_read_are_not_read_as_no_marks(tmp_path, places):

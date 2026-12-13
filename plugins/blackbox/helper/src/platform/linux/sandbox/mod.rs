@@ -142,6 +142,7 @@ fn run(command: Run) -> i32 {
         Err(_) => return fail_open(&command.program, ""),
     };
     let mut guarded = false;
+    let helper = std::path::Path::new(scope::HELPER).exists();
     let unit = if command.in_scope {
         if let Some(fd) = command.ready_fd {
             // SAFETY: one byte to the supervisor's pipe, then closed (it reads "the scope took us").
@@ -150,7 +151,6 @@ fn run(command: Run) -> i32 {
                 libc::close(fd);
             }
         }
-        let helper = std::path::Path::new(scope::HELPER).exists();
         let ready = scope::wait_ready(std::path::Path::new(scope::READY_FOLDER), &command.unit, helper, scope::READY_WAIT);
         if ready == scope::Ready::NotBound {
             eprintln!("{}", scope::NOT_BOUND_LINE);
@@ -169,7 +169,7 @@ fn run(command: Run) -> i32 {
     };
     std::env::set_var(SANDBOX_ID, &unit);
     let held = policy.egress_port.is_some_and(super::egress_ports::held);
-    let confined = egress_env::confinement(policy.egress_port, policy.internet_closed, guarded, held);
+    let confined = egress_env::confinement(policy.egress_port, policy.internet_closed, guarded, held, helper);
     say_and_set(confined, policy.egress_port);
     match enter(&policy, &command.policy, confined == egress_env::Confinement::Alone) {
         Ok(Entered::Exec) => exec(&command.program),
@@ -278,9 +278,9 @@ fn enter(policy: &Policy, policy_path: &str, alone: bool) -> Result<Entered, Str
     let network = if alone { libc::CLONE_NEWNET } else { 0 };
     system::enter_namespaces(ids, libc::CLONE_NEWNS | network | if pid_namespace { libc::CLONE_NEWPID } else { 0 })?;
     if alone {
-        eprintln!("blackbox: this agent's internet is closed: Blackbox's network rules for it are not in force \
-                   (no system protection helper, or not in time), so it runs with no network but its own; \
-                   restart the agent once Blackbox's system protection helper is running to give it its internet limit");
+        eprintln!("blackbox: this agent runs with no network but its own: Blackbox's network rules for it are not in force \
+                   (no system protection helper, not in time, or no scope); restart the agent once Blackbox's system \
+                   protection helper is running to give it its network back under its rules");
         // A socket inherited from the host's network namespace would still reach the internet
         // (review): every descriptor above stderr closes at the agent's exec.
         if let Err(why) = system::close_inherited_on_exec() {

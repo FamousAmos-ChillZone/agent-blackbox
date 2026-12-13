@@ -114,8 +114,8 @@ pub fn wait_ready(folder: &Path, unit: &str, helper_installed: bool, wait: Durat
 
 /// What the launcher says on stderr when an agent starts without its rules.
 pub const NOT_BOUND_LINE: &str = "blackbox: WARNING — the system protection helper did not apply this agent's network rules \
-                                  in time, so ssh back into this computer, its local ports and Docker's TCP port are NOT refused for \
-                                  it. Restart the agent; if this stays, run `blackbox status`.";
+                                  in time, so it starts with no network but its own (nothing it should be refused is reachable). \
+                                  Restart the agent; if this stays, run `blackbox status`.";
 
 /// Records *outcome* for *unit* in *runtime*'s [`UNBOUND_FOLDER`]: a mark for a start without its
 /// rules; every mark cleared by one with them. Best effort: a mark that can not be written only

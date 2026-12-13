@@ -20,8 +20,15 @@ pub enum Confinement {
 /// port *held*. WHY an empty network namespace when not guarded (review, FIX FIRST): without the
 /// helper, past its wait, or with no scope, nothing refuses the agent's traffic — "internet
 /// closed" must still be true, and an agent that works offline still starts (not refused).
-pub fn confinement(egress: Option<u16>, closed: bool, guarded: bool, held: bool) -> Confinement {
+///
+/// *helper*: the root helper is installed, so the agent HAS network rules (ssh back into this
+/// computer, the store's ports, Docker's, blocked local ports). When they are not in force (not
+/// bound in time, or no scope) every agent starts alone, not only a confined one (review of G18.4:
+/// an unconfined agent started without its rules otherwise). With no helper there are no rules
+/// to wait for, and only a confined agent starts alone.
+pub fn confinement(egress: Option<u16>, closed: bool, guarded: bool, held: bool, helper: bool) -> Confinement {
     match (egress, closed || egress.is_some()) {
+        _ if helper && !guarded => Confinement::Alone,
         (_, false) => Confinement::Free,
         _ if !guarded => Confinement::Alone,
         (Some(port), _) if held => Confinement::Proxy(port),
@@ -51,15 +58,26 @@ mod tests {
 
     #[test]
     fn a_confined_agent_with_no_bound_guard_starts_alone_never_free() {
-        assert_eq!(confinement(None, false, false, false), Confinement::Free);
-        assert_eq!(confinement(Some(47800), false, true, true), Confinement::Proxy(47800));
-        assert_eq!(confinement(Some(47800), false, true, false), Confinement::Closed, "a port not held: the guard refuses it");
-        assert_eq!(confinement(None, true, true, false), Confinement::Closed);
+        assert_eq!(confinement(None, false, false, false, false), Confinement::Free, "no helper, no limit: nothing to wait for");
+        assert_eq!(confinement(Some(47800), false, true, true, true), Confinement::Proxy(47800));
+        assert_eq!(confinement(Some(47800), false, true, false, true), Confinement::Closed, "a port not held: the guard refuses it");
+        assert_eq!(confinement(None, true, true, false, true), Confinement::Closed);
+        assert_eq!(confinement(None, false, true, false, true), Confinement::Free, "rules in force, internet allowed");
         for (egress, closed) in [(Some(47800), false), (None, true)] {
             for held in [true, false] {
-                assert_eq!(confinement(egress, closed, false, held), Confinement::Alone, "no guard: nothing else refuses its traffic");
+                for helper in [true, false] {
+                    assert_eq!(confinement(egress, closed, false, held, helper), Confinement::Alone, "no guard: nothing else refuses its traffic");
+                }
             }
         }
+    }
+
+    /// Review of G18.4: with the helper installed, an agent whose rules are not in force (not bound
+    /// in time, or no scope) starts alone even when its internet is allowed: its ssh, store-port,
+    /// Docker and local-port refusals would otherwise not hold.
+    #[test]
+    fn with_the_helper_any_agent_whose_rules_are_not_in_force_starts_alone() {
+        assert_eq!(confinement(None, false, false, false, true), Confinement::Alone);
     }
 
     #[test]

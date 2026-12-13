@@ -112,8 +112,9 @@ def layers(sandbox: str = SANDBOX, runtime: str = "") -> list[dict[str, str]]:
         rules_note = ("Blackbox could not read the launcher's marks, so it can not tell whether every agent started with "
                       "its network rules — restart the agents; if this stays, run `blackbox status`")
     elif unbound:
-        rules_note = (f"the system protection helper did not apply its rules for {unbound} agent start(s): ssh back into "
-                      "this computer and its local ports were NOT refused for them — restart those agents")
+        rules_note = (f"the system protection helper did not apply its rules for {unbound} agent start(s): restart those "
+                      "agents (this version starts them with no network; an older one did not refuse ssh back into this "
+                      "computer or its local ports)")
     rows = [
         ("files", found.get("userns") is True, "protected items hidden, Blackbox's and the startup places read-only",
          str(found.get("why") or "")),
