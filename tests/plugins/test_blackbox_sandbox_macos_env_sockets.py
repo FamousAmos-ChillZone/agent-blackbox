@@ -132,20 +132,43 @@ def test_a_quote_reached_through_a_link_is_said_and_never_written_into_the_profi
 
 
 @REAL
-def test_a_socket_in_a_folder_that_can_not_be_read_is_refused_by_its_name_and_said(tmp_path):
-    """Cycle 33 review (Low): a mode-000 folder was skipped silently. The agent could open it again
-    (it is the person's own) and connect. Now it is refused by the name given, and the terminal says so."""
+@pytest.mark.parametrize("through_link", [False, True], ids=["direct", "through-a-link"])
+def test_a_socket_in_a_folder_that_can_not_be_entered_is_still_refused(tmp_path, through_link):
+    """Cycle 33 review (Low): a mode-000 folder was skipped silently. Theo's review (Low): refused by a
+    LINK's name, it would not hold, because Seatbelt matches the resolved path. The folder is now
+    resolved with ``readlink -f``, which needs no entry. The agent opens it again inside the sandbox
+    and is still refused, through the link too, 3 runs."""
     folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="bbz", dir="/private/tmp")))   # no-tmp: ok — a socket path must be short
+    link = Path(tempfile.mkdtemp(prefix="bbl", dir="/private/tmp")) / "l"   # no-tmp: ok — a socket path must be short
+    link.symlink_to(folder)
     server = _serve(folder / "s")
+    named = (link if through_link else folder) / "s"
     try:
         folder.chmod(0o000)
         reopen_then_connect = f"import os; os.chmod({str(folder)!r}, 0o755)\n" + CONNECT
         for _ in range(3):
-            done = _launch(_profile(tmp_path), {**os.environ, "NVIM": str(folder / "s")}, sys.executable, "-c", reopen_then_connect, str(folder / "s"))
-            assert f"blackbox: {env_sockets.UNRESOLVED}" in done.stderr
+            done = _launch(_profile(tmp_path), {**os.environ, "NVIM": str(named)}, sys.executable, "-c", reopen_then_connect, str(named))
             assert done.stdout.split() == ["refused"], (done.stdout, done.stderr)
             folder.chmod(0o000)
     finally:
         folder.chmod(0o755)
         server.close()
         shutil.rmtree(folder, ignore_errors=True)
+        shutil.rmtree(link.parent, ignore_errors=True)
+
+
+@REAL
+def test_a_variable_naming_a_folder_never_closes_the_folder(tmp_path):
+    """Theo's review (Low): TMUX=<project folder>,1,0 refused the folder itself. Only a socket, a FIFO
+    or a path not there yet is refused."""
+    project = Path(os.path.realpath(tmp_path)) / "project"
+    project.mkdir()
+    (project / "README").write_text("x", encoding="utf-8")
+    done = _launch(_profile(tmp_path), {**os.environ, "TMUX": f"{project},1,0", "NVIM": str(project / "README")}, "/bin/ls", str(project))
+    assert done.returncode == 0 and "README" in done.stdout, done.stderr
+
+
+@REAL
+def test_kitty_on_tcp_is_left_to_the_local_ports_permission(tmp_path):
+    done = _launch(_profile(tmp_path), {**os.environ, "KITTY_LISTEN_ON": "tcp:localhost:9999"}, "/usr/bin/true")
+    assert done.returncode == 0 and "blackbox:" not in done.stderr
