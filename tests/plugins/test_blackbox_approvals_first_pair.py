@@ -27,6 +27,7 @@ from fastapi import Body, FastAPI
 from fastapi.testclient import TestClient
 
 from plugins.blackbox.approvals import store as store_mod, weakening
+from plugins.blackbox.approvals import system_prompt as approvals_system_prompt
 from plugins.blackbox.approvals import terminal as approvals_terminal
 from plugins.blackbox.approvals.store import Approvals, answer_message, sign
 from plugins.blackbox.dashboard import approval_routes as gate
@@ -85,3 +86,28 @@ def test_an_unconfirmed_first_pair_is_not_accepted(dashboard):
     client, _applied, approvals = dashboard
     answer = client.post("/api/companion/approvals/pair", json={"key": PROGRAMS_KEY.hex()})
     assert answer.status_code != 200 and not approvals.paired()
+
+
+def test_the_persons_prompt_names_the_key_it_pairs():
+    """Review of FIX-0853: one prompt for every held pairing could not tell the person's app from a
+    program's key; each names its key's fingerprint, which the app shows too."""
+    approvals = Approvals()
+    held = approvals.hold_pair(PROGRAMS_KEY.hex())
+    assert store_mod.fingerprint(PROGRAMS_KEY) in " ".join(held.reasons)
+    assert len(store_mod.fingerprint(PROGRAMS_KEY).replace("-", "")) * 4 >= 64   # too long to grind a match
+
+
+def test_two_different_first_pairings_waiting_confirm_neither(dashboard, monkeypatch):
+    client, _applied, approvals = dashboard
+    # The person WOULD type their password: no real dialog is ever shown by a test (LES-120).
+    monkeypatch.setattr(approvals_system_prompt, "ask", lambda reasons: approvals_system_prompt.CONFIRMED)
+    monkeypatch.setattr(approvals_terminal, "proved", lambda *args: True)
+    apps_key = bytes(range(32))
+    programs = client.post("/api/companion/approvals/pair", json={"key": PROGRAMS_KEY.hex()}).json()["approval"]
+    apps = client.post("/api/companion/approvals/pair", json={"key": apps_key.hex()}).json()["approval"]
+    for item in (programs, apps):
+        answer = client.post("/api/approvals/confirm", json={"id": item["id"]})
+        assert answer.status_code == 409 and "neither" in answer.json()["error"]
+        assert not approvals.approve_confirmed(item["id"])          # nor by any other path (blackbox approve)
+    assert client.post("/api/approvals/terminal-challenge", json={"id": apps["id"]}).status_code == 409
+    assert not approvals.paired()

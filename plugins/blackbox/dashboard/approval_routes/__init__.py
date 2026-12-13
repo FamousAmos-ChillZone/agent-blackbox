@@ -49,6 +49,9 @@ def not_paired() -> str:
     return NOT_PAIRED
 
 
+#: Two different keys ask to be the first paired app: neither is confirmed (``Approvals.contested``).
+CONTESTED = ("Two different apps ask to pair: neither can be confirmed. Close the one you do not know; "
+             "its request expires, then confirm the other, checking its key fingerprint matches the app's.")
 ASK = "Waiting for your confirmation in your companion app (or confirm it with your password)."
 #: The page script (served at ``/approvals.js``; it lives with the dashboard's other static files).
 SCRIPT = Path(__file__).resolve().parents[1] / "static" / "approvals.js"
@@ -183,6 +186,8 @@ def _register_confirm(app: Any, store: Approvals) -> None:
         """The page's "Confirm with your password": the system prompt, once per held request."""
         body = await _small_json(request)
         held = next((item for item in store.waiting() if item.id == str(body.get("id") or "")), None)
+        if held is not None and store.contested(held.id):
+            return JSONResponse({"ok": False, "error": CONTESTED}, status_code=409)
         if held is None or not store.mark_prompted(held.id):
             return JSONResponse({"ok": False, "error": "nothing to confirm (unknown, expired or already asked)"}, status_code=409)
         outcome = await run_in_threadpool(approvals.system_prompt.ask, held.reasons)
@@ -215,6 +220,8 @@ def _register_terminal(app: Any, store: Approvals) -> None:
     async def approvals_terminal_challenge(request: Request) -> Any:
         """``blackbox approve``'s first step: a one-time challenge for one held request (KI-659)."""
         body = await _small_json(request)
+        if store.contested(str(body.get("id") or "")):
+            return JSONResponse({"ok": False, "error": CONTESTED}, status_code=409)
         nonce = store.challenge(str(body.get("id") or ""))
         if nonce is None:
             return JSONResponse({"ok": False, "error": "nothing to confirm (unknown, expired or already asked)"}, status_code=409)

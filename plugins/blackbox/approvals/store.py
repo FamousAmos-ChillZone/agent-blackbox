@@ -54,6 +54,8 @@ KEY_BYTES = 32
 PAIRING_ROUTE = "/api/companion/approvals/pair"
 #: What the person is asked to confirm for a first pairing.
 PAIR_REASON = "Pair a companion app: it will be able to approve changes that turn protection down"
+#: Hex digits of a key's fingerprint the person compares (64 bits: no key can be ground to match).
+FINGERPRINT_HEX = 16
 #: Where a held request is (:meth:`Approvals.state`).
 WAITING, APPROVED, GONE = "waiting", "approved", "gone"
 
@@ -119,6 +121,14 @@ def pair_message(new_key_hex: str) -> str:
     return f"pair:{new_key_hex}"
 
 
+def fingerprint(key: bytes) -> str:
+    """A key's short fingerprint as the person reads it (``ab12-cd34-ef56-7890``): the first
+    :data:`FINGERPRINT_HEX` hex digits of its SHA-256. The companion app shows the same one, so the
+    person confirms the pairing of THEIR app's key."""
+    digits = hashlib.sha256(key).hexdigest()[:FINGERPRINT_HEX]
+    return "-".join(digits[index:index + 4] for index in range(0, FINGERPRINT_HEX, 4))
+
+
 def _key(key_hex: str) -> Optional[bytes]:
     """*key_hex* decoded, or None when it is not a :data:`KEY_BYTES`-byte key in hex."""
     try:
@@ -175,7 +185,18 @@ class Approvals:
         key = _key(key_hex)
         if key is None or self.paired():
             return None
-        return self.hold(PAIRING_ROUTE, key.hex().encode(), [PAIR_REASON])
+        return self.hold(PAIRING_ROUTE, key.hex().encode(), [f"{PAIR_REASON} (key {fingerprint(key)})"])
+
+    def contested(self, request_id: str) -> bool:
+        """True when *request_id* is a first pairing and ANOTHER key's first pairing waits beside it.
+        WHY none is confirmed then: one password prompt can not tell the person's app from a program's
+        key held next to it (review of FIX-0853); the person closes the app they do not know and the
+        other's request expires. Each prompt names its key's :func:`fingerprint` too."""
+        with self._lock:
+            self._expire()
+            held = self._held.get(str(request_id))
+            return held is not None and held.route == PAIRING_ROUTE and any(
+                other.route == PAIRING_ROUTE and other.body_sha256 != held.body_sha256 for other in self._held.values())
 
     # ------------------------------------------------------------------ requests
 
@@ -232,6 +253,8 @@ class Approvals:
         """Approve *request_id* after the system's password prompt was passed (:mod:`.system_prompt`;
         claim the prompt first with :meth:`mark_prompted`). False for an unknown, expired or
         already-approved request."""
+        if self.contested(request_id):
+            return False
         with self._lock:
             self._expire()
             held = self._held.get(str(request_id))
