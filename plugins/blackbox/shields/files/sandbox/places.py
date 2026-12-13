@@ -59,10 +59,6 @@ class Places:
     #: part (``*.photoslibrary``: every Photos library, on any disk) — macOS's private stores.
     denied_names: tuple[str, ...] = ()
 
-    def watched(self) -> tuple[str, ...]:
-        """Every refused place (a denial naming one of these is a File Shield hit)."""
-        return self.denied_folders + self.denied_files
-
 
 def canonical(path: str) -> str:
     """*path* as the kernel sees it: ``~`` expanded, links resolved, ``..`` folded."""
