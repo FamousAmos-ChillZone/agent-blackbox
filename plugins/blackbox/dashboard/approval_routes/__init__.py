@@ -11,7 +11,9 @@ refused by the boundary and raises no dialog). For a gated route (``approvals.ga
 
 Routes (the POSTs behind the boundary's token):
 ``GET  /api/companion/approvals``           ``{"paired": bool, "confirm_here": bool, "waiting": [held …]}``
-``POST /api/companion/approvals/pair``      ``{"key": hex, "proof": hex?}`` — the companion app's key
+``POST /api/companion/approvals/pair``      ``{"key": hex, "proof": hex?}`` — the companion app's key; a
+                                          FIRST key is held (428, like a weakening change) until the
+                                          person confirms it, then the same POST pairs it
 ``POST /api/companion/approvals/answer``    ``{"id", "approve": bool, "proof": hex}`` — the app's native dialog
 ``GET  /api/approvals/{id}``              ``{"id", "state": "waiting" | "approved" | "gone"}`` — a page that held
                                           a change sends it again once approved (owner decision 7)
@@ -153,8 +155,14 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
     @app.post("/api/companion/approvals/pair")
     async def approvals_pair(request: Request) -> Any:
         body = await _small_json(request)
-        ok = store.pair(str(body.get("key") or ""), str(body.get("proof") or ""))
-        return JSONResponse({"ok": ok}, status_code=200 if ok else 403)
+        key, proof = str(body.get("key") or ""), str(body.get("proof") or "")
+        if store.pair(key, proof):
+            return JSONResponse({"ok": True})
+        held = None if proof else store.hold_pair(key)   # a first key waits for the person (M-A7)
+        if held is None:
+            return JSONResponse({"ok": False}, status_code=403)
+        return JSONResponse({"ok": False, "approval": held.as_json(), "errors": [not_paired(), *held.reasons]},
+                            status_code=HELD_STATUS)
 
     @app.post("/api/companion/approvals/answer")
     async def approvals_answer(request: Request) -> Any:

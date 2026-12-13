@@ -7,10 +7,15 @@ key only it holds — an HMAC-SHA256 over the answer, the request id, the route 
 its own request. An approved request is applied when the same body is sent again to the same
 route, once, within :data:`USE_WINDOW_SECONDS`.
 
-The key is paired once per dashboard run: the first ``pair`` is accepted; a later one (the app
-relaunched with a fresh per-launch key) only with a proof made with the key held now — and the
-requests already waiting keep waiting for the new app to show them. The app
-keeps its current key where only it can read it.
+The key is paired once per dashboard run. The FIRST key is itself a change that turns protection
+down (it can approve every later weakening), so it is held like one: :meth:`Approvals.hold_pair`
+holds it and :meth:`Approvals.pair` accepts it only once the person confirmed that held request
+with the system's password prompt or ``blackbox approve`` (root-written proof). WHY: the dashboard
+token is handed to any loopback client, so an agent's own program holds it too; trust-on-first-use
+let that program pair a key of its own and approve its own Block → Audit (scorecard M-A7). A later
+key (the app relaunched with a fresh per-launch key) is accepted with a proof made with the key held
+now — and the requests already waiting keep waiting for the new app to show them. The app keeps its
+current key where only it can read it.
 
 Pattern: **State** — each held request is ``pending`` → ``approved`` → used (gone), or denied /
 expired (gone).
@@ -18,7 +23,9 @@ expired (gone).
 Usage::
 
     store = Approvals()
-    store.pair(key_hex)                                   # the app, at launch
+    first = store.hold_pair(key_hex)                      # the app, at launch: held for the person
+    store.approve_confirmed(first.id)                     # the person's password (or blackbox approve)
+    store.pair(key_hex)                                   # now accepted
     held = store.hold("/api/settings", body, ["Switch from Block to Audit mode"])
     store.answer(held.id, approve=True, proof=sign(key, answer_message("approve", held)))
     store.consume("/api/settings", body)                  # True once: the change may be applied
@@ -43,6 +50,10 @@ USE_WINDOW_SECONDS = 120
 MAX_HELD = 20
 #: The companion app's key length, in bytes.
 KEY_BYTES = 32
+#: The route a first pairing is held under (the dashboard's pairing route), with its key as the body.
+PAIRING_ROUTE = "/api/companion/approvals/pair"
+#: What the person is asked to confirm for a first pairing.
+PAIR_REASON = "Pair a companion app: it will be able to approve changes that turn protection down"
 #: Where a held request is (:meth:`Approvals.state`).
 WAITING, APPROVED, GONE = "waiting", "approved", "gone"
 
@@ -108,6 +119,15 @@ def pair_message(new_key_hex: str) -> str:
     return f"pair:{new_key_hex}"
 
 
+def _key(key_hex: str) -> Optional[bytes]:
+    """*key_hex* decoded, or None when it is not a :data:`KEY_BYTES`-byte key in hex."""
+    try:
+        key = bytes.fromhex(key_hex)
+    except (TypeError, ValueError):
+        return None
+    return key if len(key) == KEY_BYTES else None
+
+
 class Approvals:
     """The held requests and the paired key, for one dashboard run (memory only, thread-safe)."""
 
@@ -126,25 +146,36 @@ class Approvals:
         return self._key is not None
 
     def pair(self, key_hex: str, proof: str = "") -> bool:
-        """Accept *key_hex* as the app's key: the first one, or a new one signed with the current
+        """Accept *key_hex* as the app's key: the first one once the person confirmed it
+        (:meth:`hold_pair`, then a confirmation; used once), or a new one signed with the current
         key (``sign(current, pair_message(key_hex))``). Held requests KEEP waiting across a new key:
         the app relaunched (a fresh per-launch key, proven by the old one) shows them again and its
         answers are checked against the new key. WHY: dropping them (until 2026-11-21) silently
         cancelled a weakening request the person had not yet answered whenever the app restarted
         while the dashboard kept running — the requester was never told. An APPROVED request also
         stays usable within its window: the person's answer was already given."""
-        try:
-            key = bytes.fromhex(key_hex)
-        except (TypeError, ValueError):
-            return False
-        if len(key) != KEY_BYTES:
+        key = _key(key_hex)
+        if key is None:
             return False
         with self._lock:
-            if self._key is not None and not hmac.compare_digest(str(proof), sign(self._key, pair_message(key_hex))):
+            if self._key is None:
+                self._expire()
+                if not self._take_approved(PAIRING_ROUTE, key.hex().encode()):
+                    return False
+            elif not hmac.compare_digest(str(proof), sign(self._key, pair_message(key_hex))):
                 return False
             self._key = key
             self._prompted.clear()   # the new app may raise each request's prompt again
             return True
+
+    def hold_pair(self, key_hex: str) -> Optional[Held]:
+        """Hold a FIRST pairing of *key_hex* for the person's confirmation (None: not a key, or a key
+        is already paired — a new one then needs the current key's proof instead). Keyed on the
+        decoded key, so two spellings of one key are one request (LES-105)."""
+        key = _key(key_hex)
+        if key is None or self.paired():
+            return None
+        return self.hold(PAIRING_ROUTE, key.hex().encode(), [PAIR_REASON])
 
     # ------------------------------------------------------------------ requests
 
@@ -253,14 +284,18 @@ class Approvals:
 
     def consume(self, route: str, body: bytes) -> bool:
         """True ONCE for an approved request with this route and exact body (then it is gone)."""
-        digest = body_digest(body)
         with self._lock:
             self._expire()
-            for held in list(self._held.values()):
-                if held.approved_at is not None and held.route == route and held.body_sha256 == digest:
-                    del self._held[held.id]
-                    return True
-            return False
+            return self._take_approved(route, body)
+
+    def _take_approved(self, route: str, body: bytes) -> bool:
+        """Remove and report the approved request for *route* + *body* (hold the lock)."""
+        digest = body_digest(body)
+        for held in list(self._held.values()):
+            if held.approved_at is not None and held.route == route and held.body_sha256 == digest:
+                del self._held[held.id]
+                return True
+        return False
 
     def _expire(self) -> None:
         now = self._clock()
