@@ -180,6 +180,7 @@ def watch_plan(_context: ShieldContext, params: Mapping[str, str]) -> Any:
     if agents:
         plan["agents"] = agents
     plan["egress"] = sandbox.egress_rules(current)   # each sandboxed agent's own proxy port (DEC-157)
+    plan["started"] = str(sandbox.started_dir())   # the launches a reported refusal must name (DEC-171)
     return helper_link.signed(plan, params)
 
 

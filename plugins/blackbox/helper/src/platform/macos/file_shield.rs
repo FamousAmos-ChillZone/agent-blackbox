@@ -15,7 +15,7 @@
 //! explicit `"watch": false` stops it. The plugin checks every path again and keeps only those
 //! inside its current items and folders: the helper reports, the plugin decides.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -42,6 +42,10 @@ const MAX_PATH_CHARS: usize = 1024;
 pub struct WatchPlan {
     pub watch: bool,
     pub paths: Vec<String>,
+    /// Where the plugin's launchers record each start (`<sandbox>/started`): a refusal is reported
+    /// only when it names one of these launches (sandbox_denials::from_blackbox_launch). "" from an
+    /// older plugin: no refusal can be tied to a launch, so none is reported.
+    pub started: String,
 }
 
 /// The plan's paths this helper may watch: absolute, not the whole disk, no NUL, bounded — and,
@@ -99,7 +103,7 @@ pub fn run() {
                 watching = wanted;
                 if !watching.is_empty() {
                     let (sender, receiver) = channel();
-                    let denials = Denials::start(&watching, sender.clone());
+                    let denials = Denials::start(&watching, PathBuf::from(&plan.started), sender.clone());
                     let watch = Watch::start(&watching, sender);
                     if watch.is_some() || denials.is_some() {
                         stream = Some((watch, denials, receiver));
@@ -149,10 +153,10 @@ mod tests {
 
     #[test]
     fn only_absolute_existing_bounded_paths_are_watched() {
-        let plan = WatchPlan { watch: true, paths: vec!["/Users/me/Taxes".into(), "relative".into(), "/".into(),
+        let plan = WatchPlan { started: String::new(), watch: true, paths: vec!["/Users/me/Taxes".into(), "relative".into(), "/".into(),
             "/Users/me/a\0b".into(), "/Users/me/Taxes".into(), "/Users/me/gone".into(), format!("/{}", "x".repeat(1100))] };
         assert_eq!(watchable(&plan, |p| p != "/Users/me/gone"), vec!["/Users/me/Taxes".to_string()]);
-        let many = WatchPlan { watch: true, paths: (0..400).map(|i| format!("/p/{i}")).collect() };
+        let many = WatchPlan { watch: true, paths: (0..400).map(|i| format!("/p/{i}")).collect(), started: String::new() };
         assert_eq!(watchable(&many, |_| true).len(), MAX_PATHS);
     }
 

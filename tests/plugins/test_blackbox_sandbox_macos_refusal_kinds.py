@@ -7,6 +7,12 @@ every one of Apple's own sandboxed services alike, and for a refused connection 
 "blackbox:<kind>")``, which Seatbelt writes on the line below the deny (probed on macOS 27.2.1): the
 helper can tell its agents' refusals from the system's and say what was refused (internet,
 clipboard, a protected place …), live. The canary's no-report rule stays silent (KI-600).
+
+The kind is a LABEL, never evidence: any program may sandbox itself with a profile carrying the same
+text, and the kernel then writes the same line (Theo's review of 8e01139343). What ties a line to a
+Blackbox launch is the launch's nonce: the launcher adds ``:<nonce>`` to every tag of the profile it
+starts (``sandbox-exec -p``) and records ``<sandbox>/started/<nonce>``; the helper reports a refusal
+only when its tag names a recorded launch (DEC-171).
 """
 
 from __future__ import annotations
@@ -19,9 +25,10 @@ import sys
 
 import pytest
 
+from plugins.blackbox.shields.files import sandbox
 from plugins.blackbox.shields.files.sandbox.permissions import Allowances
 from plugins.blackbox.shields.files.sandbox.places import build
-from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
+from plugins.blackbox.shields.files.sandbox.platform.macos import launchers, profile as macos_profile
 from plugins.blackbox.shields.files.sandbox.platform.macos.egress_profile import INTERNET
 from plugins.blackbox.shields.files.sandbox.platform.macos.sbpl import REFUSAL_TAG, tagged
 from tests.waiting import wait_until
@@ -82,3 +89,34 @@ def test_each_kind_of_refusal_reaches_the_log_with_its_kind(tmp_path):
     for kind in (macos_profile.PROTECTED, "clipboard", INTERNET):
         lines = wait_until(lambda kind=kind: _logged(since, REFUSAL_TAG + kind), timeout=30, what=f"a {kind} refusal in the log")
         assert lines, kind
+
+
+def test_the_launcher_records_launches_where_the_plan_tells_the_helper_to_look(tmp_path, monkeypatch):
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    assert sandbox.started_dir() == sandbox.home() / launchers.STARTED_FOLDER
+
+
+@REAL
+def test_a_launch_is_recorded_and_its_refusals_name_it(tmp_path):
+    """The launcher draws a nonce, records ``<sandbox>/started/<nonce>`` and starts the profile with
+    every tag naming it: a refused read logs ``blackbox:protected:<nonce>``, a recorded launch."""
+    vault = tmp_path / "Vault"
+    vault.mkdir()
+    (vault / "secret.txt").write_text("x", encoding="utf-8")
+    profiles = tmp_path / "sandbox" / "profiles"
+    profiles.mkdir(parents=True)
+    profile = profiles / "codex.sb"
+    profile.write_text(macos_profile.render(build([str(vault)], [], [], str(tmp_path / "canary"))), encoding="utf-8")
+    since = (datetime.datetime.now() - datetime.timedelta(seconds=2)).strftime("%Y-%m-%d %H:%M:%S")
+    launch = ["/bin/sh", "-c", f'profile="$1"; shift; exec {launchers.RUNNER} "$@"', "launcher", str(profile),
+              "/bin/cat", str(vault / "secret.txt")]
+    done = subprocess.run(launch, capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode != 0 and "x" not in done.stdout
+    started = sorted((tmp_path / "sandbox" / launchers.STARTED_FOLDER).iterdir())
+    assert len(started) == 1 and re.fullmatch(r"[0-9a-f]{16}", started[0].name), started
+    nonce = started[0].name
+    assert oct(started[0].parent.stat().st_mode & 0o777) == "0o700"
+    lines = wait_until(lambda: _logged(since, f"{REFUSAL_TAG}{macos_profile.PROTECTED}:{nonce}"), timeout=30,
+                       what="the launch's nonce on its refusal")
+    assert lines
+    assert nonce not in profile.read_text(encoding="utf-8"), "the nonce never touches the profile file"

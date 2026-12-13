@@ -15,6 +15,12 @@ from __future__ import annotations
 from .. import posix_scripts
 from ..posix_scripts import ONCE_MINUTES, PROJECT_INDEX, RUN_INFIX, quote_shell, with_tools
 from .profile import EGRESS_BEGIN, EGRESS_END, EGRESS_PORT_MARK, PROFILE_SUFFIX, SANDBOX_EXEC
+from .sbpl import REFUSAL_TAG
+
+#: The folder beside the profiles (``<sandbox>/started``) where the launcher records each start by its
+#: nonce: the helper reports a sandbox refusal only when its tag names one (DEC-171). The plugin's
+#: plan names the same folder (``sandbox.layout.started_dir``; a drift test holds them together).
+STARTED_FOLDER = "started"
 from .tools import tools_dir
 
 #: Allow once for a profile's permission: ``<profile>.once.sb`` beside the profile the launch picks
@@ -45,6 +51,10 @@ EGRESS_WAIT_SECONDS = 1
 #: (fail-open: an agent always starts) and the terminal says so. WHY ``sandbox-exec -p`` and not a
 #: second profile file: the text never touches a folder a sandboxed agent can write, so no other
 #: agent can swap it between the check and the start. Run as ``/bin/sh -c`` with the profile as ``$1``.
+#: WHY the nonce: every start draws one and runs the profile with its tags as ``blackbox:<kind>:<nonce>``
+#: (``-p``: the text with the nonce never touches a file), recorded in ``<sandbox>/started/<nonce>``.
+#: Every child inherits the profile and so the nonce: a refusal line names the launch it came from,
+#: which a program's own sandbox with a copied tag can not (Theo's review of 8e01139343).
 #: WHY the owner check: the port is the limit's only way out, and the root helper's proxy is the only
 #: program meant to hold it. While the helper is not listening, any program of the person's (another
 #: agent with no limit) could take the port and relay the agent everywhere with the limit reading "on".
@@ -55,8 +65,12 @@ def egress_run(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0) ->
     and root's file, which a test can not take). WHY fail closed on a port the helper failed to hold:
     another program had it at the helper's start, and that program is not Blackbox's proxy."""
     return f"""p=$1; shift
+n=$(/usr/bin/od -An -N8 -tx1 /dev/urandom | /usr/bin/tr -d ' \\n')
+d="${{p%/profiles/*}}"; [ "$d" = "$p" ] && d="${{p%/*}}"
+{{ /bin/mkdir -p "$d/{STARTED_FOLDER}" && /bin/chmod 700 "$d/{STARTED_FOLDER}" && echo "$$" >"$d/{STARTED_FOLDER}/$n"; }} 2>/dev/null
+t=$(/usr/bin/sed 's/(with message "{REFUSAL_TAG}\\([a-z-]*\\)"))/(with message "{REFUSAL_TAG}\\1:'"$n"'"))/' "$p")
 port=$(/usr/bin/sed -n 's/^{EGRESS_PORT_MARK}\\([0-9][0-9]*\\)$/\\1/p' "$p" | /usr/bin/head -n 1)
-if [ -z "$port" ]; then exec {SANDBOX_EXEC} -f "$p" "$@"; fi
+if [ -z "$port" ]; then exec {SANDBOX_EXEC} -p "$t" "$@"; fi
 closed=""
 if {lsof} -nP -a -u "$(/usr/bin/id -u)" -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then closed="{EGRESS_TAKEN}"
 elif s={quote_shell(status)}; [ -f "$s" ] && [ "$(/usr/bin/stat -f %u "$s")" = {owner} ] && /usr/bin/grep -qx "failed $port" "$s"; then
@@ -64,17 +78,17 @@ elif s={quote_shell(status)}; [ -f "$s" ] && [ "$(/usr/bin/stat -f %u "$s")" = {
 fi
 if [ -n "$closed" ]; then
   echo "blackbox: $closed" >&2
-  exec {SANDBOX_EXEC} -p "$(/usr/bin/sed "/^(allow network-outbound (remote ip \\"localhost:$port\\"))$/d" "$p")" "$@"
+  exec {SANDBOX_EXEC} -p "$(printf '%s\\n' "$t" | /usr/bin/sed "/^(allow network-outbound (remote ip \\"localhost:$port\\"))$/d")" "$@"
 fi
 if /usr/bin/nc -z -G {EGRESS_WAIT_SECONDS} 127.0.0.1 "$port" >/dev/null 2>&1; then
   u="http://127.0.0.1:$port"; local_hosts="localhost,127.0.0.1,::1"
   export HTTPS_PROXY="$u" https_proxy="$u" HTTP_PROXY="$u" http_proxy="$u" ALL_PROXY="$u" all_proxy="$u"
   export NO_PROXY="$local_hosts" no_proxy="$local_hosts"
   [ -n "$GIT_SSH_COMMAND" ] || export GIT_SSH_COMMAND="ssh -o \\"ProxyCommand=/usr/bin/nc -X connect -x 127.0.0.1:$port %h %p\\""
-  exec {SANDBOX_EXEC} -f "$p" "$@"
+  exec {SANDBOX_EXEC} -p "$t" "$@"
 fi
 echo "blackbox: {EGRESS_OFF}" >&2
-exec {SANDBOX_EXEC} -p "$(/usr/bin/sed '/^{EGRESS_BEGIN}$/,/^{EGRESS_END}$/d' "$p")" "$@"
+exec {SANDBOX_EXEC} -p "$(printf '%s\\n' "$t" | /usr/bin/sed '/^{EGRESS_BEGIN}$/,/^{EGRESS_END}$/d')" "$@"
 """
 
 
@@ -125,6 +139,7 @@ __all__ = [
     "PROJECT_INDEX",
     "RUNNER",
     "RUN_INFIX",
+    "STARTED_FOLDER",
     "SUFFIXES",
     "command_shim",
     "egress_run",
