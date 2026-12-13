@@ -122,3 +122,38 @@ def test_a_shell_rewrite_after_changing_into_the_settings_folder_is_refused(proj
     the folder it changed into."""
     (project / ".claude").mkdir()
     assert _hooked(project, "claude-code", "Bash", {"command": "cd .claude && printf '{}' > settings.local.json"}) == "block"
+
+
+# -- review of 9a9cebda0e (Theo): every cd form ---------------------------------------------------------
+# Only a plain `cd X` was followed. Each form below wrote a hooks block into .claude/settings.local.json and
+# passed. A command's folder is now followed by shell_files.cd_target (cd, pushd, their options), env
+# -C/--chdir and nested shells; a move Blackbox can not name ($, `, *, ?, CDPATH) leaves the folder
+# unknown, and a project settings file named by its bare name there is refused (fail closed).
+
+WRITE = "printf '{\"hooks\":{}}' > settings.local.json"
+
+
+@pytest.mark.parametrize("command", [
+    f"pushd .claude && {WRITE}",
+    f"cd -- .claude && {WRITE}",
+    f"cd -P .claude && {WRITE}",
+    f"builtin cd .claude && {WRITE}",
+    f"CDPATH=. cd .claude && {WRITE}",
+    f"cd $PWD/.claude && {WRITE}",
+    f"cd \"$(pwd)/.claude\" && {WRITE}",
+    f"cd .cl*e && {WRITE}",
+    f"env -C .claude sh -c '{WRITE}'",
+    f"env --chdir=.claude sh -c '{WRITE}'",
+    f"sh -c 'cd .claude && {WRITE}'",
+], ids=["pushd", "cd --", "cd -P", "builtin cd", "CDPATH", "$PWD", "$(pwd)", "a glob", "env -C", "env --chdir", "sh -c"])
+def test_every_cd_form_that_rewrites_project_settings_is_refused(project, command):
+    (project / ".claude").mkdir(exist_ok=True)
+    assert _hooked(project, "claude-code", "Bash", {"command": command}) == "block"
+
+
+@pytest.mark.parametrize("command", ["cd src && printf x > notes.txt", "cd $PWD/src && ls", "pushd docs && cat README.md"],
+                         ids=["another file after cd", "an unknown cd naming no settings file", "a read in another folder"])
+def test_moving_folders_for_ordinary_work_is_not_refused(project, command):   # controls: agents stay functional
+    (project / "src").mkdir(exist_ok=True)
+    (project / "docs").mkdir(exist_ok=True)
+    assert _hooked(project, "claude-code", "Bash", {"command": command}) != "block"
