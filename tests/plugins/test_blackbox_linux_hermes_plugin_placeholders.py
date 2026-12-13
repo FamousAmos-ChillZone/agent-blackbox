@@ -33,7 +33,7 @@ def test_every_missing_hermes_plugins_folder_is_made_empty_and_closed(tmp_path, 
     for folder in (root / "plugins", root / "profiles" / "work" / "plugins"):
         assert str(folder) in made and folder.is_dir() and not any(folder.iterdir()), folder
     assert not (root / "profiles" / "ghost").exists(), "no profile is made"
-    gone = placeholders.remove(tmp_path / "m.json")
+    gone = placeholders.remove(tmp_path / "m.json", str(home))   # taken back only below the person's home (G21.2)
     assert str(root / "plugins") in gone and (root / "profiles" / "play" / "plugins").is_dir(), "the person's own stays"
 
 
