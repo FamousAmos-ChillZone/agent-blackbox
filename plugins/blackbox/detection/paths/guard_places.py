@@ -47,8 +47,6 @@ from .shell_words import _home_as_tilde
 
 #: The plugin folder this code runs from: an installed copy, or a source checkout.
 _PLUGIN_DIR = Path(__file__).resolve().parents[2]
-#: The file an installed copy keeps to say which checkout it was copied from.
-_SOURCE_ROOT_MARKER = ".blackbox-source-root"
 #: At most this many real files a guarded pattern is expanded to when a wildcard is compared.
 _MAX_EXPANDED = 200
 _GLOB_CHARS = "*?["
@@ -127,21 +125,6 @@ class Kept(Generic[Value]):
             self._value, self._key, self._until = value, key, time.monotonic() + _KEEP_SECONDS
 
 
-def _source_roots() -> list[Path]:
-    """The checkouts whose files an install loads or copies from: the one this plugin folder sits
-    in, and the one an installed copy says it came from."""
-    roots = []
-    if (_PLUGIN_DIR.parents[1] / "integrations" / "openclaw").is_dir():
-        roots.append(_PLUGIN_DIR.parents[1])
-    try:
-        marked = (_PLUGIN_DIR / _SOURCE_ROOT_MARKER).read_text(encoding="utf-8-sig").strip()
-        if marked:
-            roots.append(Path(marked))
-    except OSError:
-        pass
-    return roots
-
-
 #: What of an install root (the checkout an install loads or copies from) is Blackbox's own: its
 #: plugin, the OpenClaw bridge, the node beside it and the installers the person later runs with sudo.
 #: WHY the installers: an agent that edits one gets its code run as root at the next install or
@@ -153,7 +136,7 @@ INSTALL_ROOT_OWN = (("plugins", "blackbox"), ("integrations", "openclaw"), (".dk
 def install_root_places() -> list[str]:
     """Every :data:`INSTALL_ROOT_OWN` place in each install root, for the hooks' guarded places and
     the agent sandbox's own places alike (one list, LES-137)."""
-    return [str(root.joinpath(*parts)) for root in _source_roots() for parts in INSTALL_ROOT_OWN]
+    return [str(root.joinpath(*parts)) for root in config.source_roots() for parts in INSTALL_ROOT_OWN]
 
 
 def _machine() -> tuple[object, ...]:
@@ -337,7 +320,7 @@ def is_source_checkout(folder: str) -> bool:
     if _SCOPE.get() != OWN:
         return False
     path = _expanded(folder)
-    return bool(path) and any(path == str(root) or path.startswith(str(root) + os.sep) for root in _source_roots())
+    return bool(path) and any(path == str(root) or path.startswith(str(root) + os.sep) for root in config.source_roots())
 
 
 def names_in_pieces(text: str) -> bool:

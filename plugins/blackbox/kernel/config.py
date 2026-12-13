@@ -19,7 +19,8 @@ from dataclasses import dataclass, field
 from typing import Any, Iterator, Mapping, Optional
 
 from . import constants, yaml_files
-from .config_values import saved_entry, schema
+from .config_values import node_home, saved_entry, schema
+from .config_values.install_roots import source_roots  # re-exported: the one install-root rule
 from .config_values import (_as_bool, _as_int, _as_float, _env_or, _first_env,
                             _default_dkg_url, _is_default_dkg_home, _fallback_mode)
 from .config_values.semantic import SemanticConfig, semantic_config
@@ -229,18 +230,14 @@ def dkg_home() -> Path:
     fallback when nothing was recorded (E2E recheck 2026-11-21: the node's own port was rated high
     because its pid file was looked for in the fallback folder).
     """
-    return Path(_resolve_dkg_home(_blackbox_entry())).expanduser()
+    return Path(_resolve_dkg_home(shield_entry())).expanduser()   # a hook call's one read (one_entry_read)
 
 
 def node_homes() -> tuple[str, ...]:
     """Every folder the node's state may be in, for the lists that keep it Blackbox's own (the hooks'
-    places and secrets, the agent sandbox): :func:`dkg_home` (the one the install recorded,
-    ``<install root>/.dkg``) and the fallback :func:`constants.blackbox_dkg_home`, once each.
-
-    WHY both, and why here: a list that read only the fallback left the installed node's API token
-    readable and its store writable (LOOP-002 cycle 13); every such list reads THIS (LES-137: one
-    protection, several layers, one definition)."""
-    return tuple(dict.fromkeys((str(dkg_home()), str(constants.blackbox_dkg_home()))))
+    places and secrets, the agent sandbox; LES-137: one definition): :func:`dkg_home` when it is safe
+    to guard, and the fallback (:mod:`.config_values.node_home`, which says why and what stands in)."""
+    return node_home.node_homes(str(dkg_home()))
 
 
 def hook_payload_limit_mb() -> int:
@@ -389,8 +386,8 @@ def one_entry_read() -> Iterator[None]:
 
 
 def shield_entry() -> dict[str, Any]:
-    """The ``plugins.entries.blackbox`` mapping a shield's mode reads (:func:`_blackbox_entry`,
-    looked up at call time); one read per :func:`one_entry_read` block."""
+    """The ``plugins.entries.blackbox`` mapping a shield's mode and the node home read
+    (:func:`_blackbox_entry`, looked up at call time); one read per :func:`one_entry_read` block."""
     memo = _ENTRY_MEMO.get()
     if memo is None:
         return _blackbox_entry()
