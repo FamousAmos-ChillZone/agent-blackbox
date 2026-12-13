@@ -141,6 +141,11 @@ def layers(sandbox: str = SANDBOX, runtime: str = "") -> list[dict[str, str]]:
          "kernel below 6.12 and the launcher did not prove a fresh /proc mounts here (update the system protection helper)"),
         ("abstract-sockets", found.get("abstract_sockets") == "landlock-scope", "abstract sockets outside refused (X11's among them)",
          "kernel below 6.12: an X11 display stays reachable through its abstract socket"),
+        ("devices", found.get("minimal_dev") is True,
+         "each agent has its own /dev with only the basic devices (and sound and the camera when allowed): every other "
+         "device, and one plugged in after the start, is not there",
+         "an older launcher hides a list of device classes: a device plugged in after the agent started stays reachable "
+         "(update the system protection helper)"),
         ("network-rules", found.get("helper_rules") is True and found.get("scope") is True and unbound == 0,
          "local ports, ssh to this machine and Docker's TCP port refused per agent", rules_note),
     ]

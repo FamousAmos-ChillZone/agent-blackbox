@@ -11,6 +11,8 @@ None is something an agent needs, so every agent is refused all three, whatever 
 
 from __future__ import annotations
 
+import os
+
 from plugins.blackbox.shields.files.sandbox.permissions.model import Allowances
 from plugins.blackbox.shields.files.sandbox.places import build
 from plugins.blackbox.shields.files.sandbox.platform.linux import profile
@@ -66,3 +68,19 @@ def test_a_virtual_hid_device_is_hidden_and_vm_devices_go_with_docker(tmp_path):
     allowed = _lines(tmp_path, Allowances(lifted=frozenset({"docker"})))
     assert "hide-socket /dev/kvm" in allowed, "KVM stays hidden when Docker is allowed"
     assert "hide-socket /dev/net/tun" not in allowed, "rootless containers keep tun when Docker is allowed"
+
+
+def test_the_status_page_says_whether_the_agents_have_their_own_minimal_dev(tmp_path):
+    """DOM-006 DN-2103: a launcher that gives each agent its own minimal /dev says so ("devices" yes);
+    an older one that hides a list says a device plugged in later stays reachable."""
+    from plugins.blackbox.shields.files.sandbox.platform.linux import probe
+
+    fake = tmp_path / "blackbox-sandbox"
+    for version, (said, enforced) in enumerate(((',"minimal_dev":true', "yes"), ("", "no")), start=1):
+        fake.write_text('#!/bin/sh\necho \'{"format":1,"userns":true,"seccomp":true,"signals":"none","helper_rules":false'
+                        + said + '}\'\n', encoding="utf-8")
+        fake.chmod(0o755)
+        os.utime(fake, ns=(version, version))   # another file version: probed again
+        row = {row["layer"]: row for row in probe.layers(str(fake))}["devices"]
+        assert row["enforced"] == enforced, row
+        assert ("plugged in after" in row["note"]), row

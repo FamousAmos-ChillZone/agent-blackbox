@@ -368,6 +368,31 @@ fn the_input_devices_are_listed_outside_and_hidden_inside() {
     assert!(all.contains("DONE") && !all.contains("OPEN "), "an input device is readable or writable inside: {all}");
 }
 
+/// DOM-006 DN-2103: the agent's /dev is its own minimal one: the basic devices work, and a host
+/// device no agent needs (memory, loop control, KVM, input, a disk) is simply not there — nor would
+/// one plugged in later be. The control (LES-165): at least one of them exists outside.
+#[test]
+fn the_agents_dev_holds_only_the_basic_devices() {
+    if !namespaces_work() {
+        return;
+    }
+    const NEVER: [&str; 8] = ["mem", "loop-control", "kvm", "input", "uinput", "sda", "vda", "nvme0n1"];
+    let outside: Vec<&str> = NEVER.iter().copied().filter(|name| Path::new("/dev").join(name).exists()).collect();
+    assert!(!outside.is_empty(), "the control: none of {NEVER:?} exists outside");
+    let root = scratch("minimal-dev", &[]);
+    let policy = policy(&root, "");
+    let out = sh(&policy, "ls -A /dev; echo x > /dev/null && echo NULL-OK; head -c 4 /dev/urandom | wc -c; \
+                           touch /dev/planted 2>/dev/null && echo WRITABLE; echo OUT > /dev/stdout");
+    let all = text(&out);
+    let listed: Vec<&str> = all.lines().map(str::trim).collect();
+    for name in &outside {
+        assert!(!listed.contains(name), "{name} is reachable inside: {all}");
+    }
+    assert!(all.contains("NULL-OK") && listed.contains(&"4") && all.contains("OUT"), "the basic devices work inside: {all}");
+    assert!(listed.contains(&"pts") && listed.contains(&"shm") && listed.contains(&"tty"), "pts, shm and tty: {all}");
+    assert!(!all.contains("WRITABLE"), "the agent must not add to its /dev: {all}");
+}
+
 /// G6.1: io_uring is refused inside the sandbox. The control (LES-165): this test process, outside
 /// any sandbox, makes a ring; where the host already refuses io_uring (kernel.io_uring_disabled, an
 /// older kernel) the refusal inside proves nothing, so the test says so and stops.

@@ -368,6 +368,54 @@ fn close_all(fds: &[libc::c_int]) {
     }
 }
 
+/// The agent's own minimal `/dev` ([`super::dev`]): the host nodes *kept* (paths below `/dev`) are
+/// opened FIRST, then a fresh tmpfs covers `/dev` and each is bound into it from its descriptor,
+/// with the fixed links, `pts`, a plain `ptmx` (the fresh devpts's is bound onto it next) and the
+/// agent's own `/dev/shm`; the tmpfs is then made read-only. Returns the kept nodes that could not
+/// be bound (none is an error). Err leaves `/dev` as it was only when the tmpfs itself could not be
+/// mounted; the caller says so and runs on the host's `/dev` with its hide lines.
+pub fn minimal_dev(kept: &[String]) -> Result<Vec<String>, String> {
+    let mut opened = Fds::default();
+    let mut sources = Vec::new();
+    for path in kept.iter().map(|below| format!("/dev/{below}")) {
+        let Ok(fd) = open_path(&path) else { continue };
+        let fd = opened.keep(fd);
+        match file_type(fd) {
+            Some(libc::S_IFCHR) => sources.push((path, fd, false)),
+            Some(libc::S_IFDIR) => sources.push((path, fd, true)),
+            _ => {}   // a link or anything else is never bound
+        }
+    }
+    mount(Some("tmpfs"), "/dev", Some("tmpfs"), libc::MS_NOSUID | libc::MS_NOEXEC, Some("mode=0755,size=64k"))?;
+    let dev = opened.keep(open_path("/dev")?);
+    let mut lost = Vec::new();
+    for (path, source, folder) in sources {
+        let flags = if folder { libc::MS_BIND | libc::MS_REC } else { libc::MS_BIND };
+        let bound = placeholder(dev, "/dev", &path, folder, &mut opened)
+            .and_then(|target| mount(Some(&fd_path(source)), &fd_path(target), None, flags, None));
+        if bound.is_err() {
+            lost.push(path);
+        }
+    }
+    for folder in super::dev::FOLDERS {
+        opened.keep(folder_at(dev, folder)?);
+    }
+    placeholder(dev, "/dev", &format!("/dev/{}", super::dev::PTMX), false, &mut opened)?;
+    let log = std::path::Path::new(super::dev::LOG_SOCKET).exists().then_some(("log", super::dev::LOG_SOCKET));
+    for (name, target) in super::dev::LINKS.iter().copied().chain(log) {
+        let (name, target) = (c_path(name)?, c_path(target)?);
+        // SAFETY: symlinkat with NUL-terminated strings and a descriptor this function opened.
+        if unsafe { libc::symlinkat(target.as_ptr(), dev, name.as_ptr()) } != 0 {
+            return Err(last_error("a link in the agent's /dev"));
+        }
+    }
+    // pts and shm (made 0700 above) are covered by their own mounts: the fresh devpts next, the
+    // agent's own tmpfs here.
+    mount(Some("tmpfs"), "/dev/shm", Some("tmpfs"), libc::MS_NOSUID | libc::MS_NODEV, Some("mode=1777,size=25%"))?;
+    mount(None, "/dev", None, libc::MS_REMOUNT | libc::MS_BIND | libc::MS_RDONLY | libc::MS_NOSUID | libc::MS_NOEXEC, None)?;
+    Ok(lost)
+}
+
 /// A fresh `/proc` for a new PID namespace (process 1 of it calls this): only the namespace's own
 /// processes are listed.
 pub fn mount_fresh_proc() -> Result<(), String> {
