@@ -3,7 +3,8 @@
 
 ``com.apple.authd`` and ``com.apple.security.authhost`` answer a bootstrap lookup from anywhere on
 macOS 27.2.1, the sandbox included: a program an agent builds could raise a GENUINE macOS password
-dialog (Authorization Services) and read what the person types. Every profile refuses both, labelled
+dialog (Authorization Services), and a person who approves it gives that program administrator rights
+(the password goes to authd, never to the program). Every profile refuses both, labelled
 "auth-dialog" in the log. The Security server itself stays reachable (the keychain and TLS need it).
 Proof without a dialog: the lookup succeeds outside (the control, LES-165) and is refused inside.
 """

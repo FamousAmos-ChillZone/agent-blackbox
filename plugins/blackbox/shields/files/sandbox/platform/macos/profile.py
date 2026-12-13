@@ -112,7 +112,8 @@ NEVER_PORTS = (22,)
 KERNEL_DEVICES = r'#"^/dev/bpf[0-9]*$"'
 #: The services behind macOS's own administrator-password dialog (Authorization Services: authd decides,
 #: authhost draws the dialog). Refused in every profile: a program the agent builds could otherwise raise
-#: a GENUINE system password dialog and read what the person types (Ivan's G46.1, phishing). Not the
+#: a GENUINE system password dialog, and a person who approves it hands that program administrator
+#: rights (the password itself goes to authd, never to the asker; Ivan's G46.1). Not the
 #: Security server (com.apple.SecurityServer): the keychain and TLS need it. Probed on macOS 27.2.1:
 #: both answer a bootstrap lookup outside the sandbox. Mira's VM proves agents and tools still work.
 AUTH_DIALOG_SERVICES = ("com.apple.authd", "com.apple.security.authhost")
