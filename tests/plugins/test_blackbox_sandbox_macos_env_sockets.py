@@ -171,4 +171,4 @@ def test_a_variable_naming_a_folder_never_closes_the_folder(tmp_path):
 @REAL
 def test_kitty_on_tcp_is_left_to_the_local_ports_permission(tmp_path):
     done = _launch(_profile(tmp_path), {**os.environ, "KITTY_LISTEN_ON": "tcp:localhost:9999"}, "/usr/bin/true")
-    assert done.returncode == 0 and "blackbox:" not in done.stderr
+    assert done.returncode == 0 and env_sockets.UNCLOSED not in done.stderr and env_sockets.UNRESOLVED not in done.stderr

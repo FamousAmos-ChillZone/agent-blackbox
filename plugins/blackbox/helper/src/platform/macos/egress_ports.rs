@@ -41,6 +41,12 @@ pub const PORT_COUNT: u16 = 64;
 /// The ports held and failed, for the launcher. Beside the helper's private folder, not in it: the
 /// person must read it, and only root may write here.
 pub const STATUS: &str = "/Library/Application Support/Blackbox/egress-ports";
+/// Every port something on this Mac listens on (TCP) or is bound to (UDP), one per line, sorted,
+/// root's and 0644: the snapshot the launcher reads when an agent starts, so it can refuse every
+/// service that was already there while letting through the ports the agent opens itself (smart
+/// local ports, the founder's safer default). WHY the helper: macOS 27 shows a non-root user no
+/// other program's sockets (net.inet.tcp.pcblist_n answers empty), so only root can list them.
+pub const LISTENING: &str = "/Library/Application Support/Blackbox/listening-ports";
 const PLAN_PATH: &str = "/api/shields/file-shield/api/watch-plan";
 pub const PLAN_EVERY: Duration = Duration::from_secs(2);
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -110,6 +116,50 @@ pub fn hold(port: u16) -> io::Result<TcpListener> {
     }
 }
 
+/// The made-up Mach service names the sandbox launcher refuses in every agent's sandbox: [`AGENT_MARK`]
+/// always, and `<AGENT_MARK>.<bit>` for each set bit of the profile's 16-bit id (smart_ports.py, the
+/// same names). Root asks the kernel which of them a listener's sandbox refuses: the agent's id.
+pub const AGENT_MARK: &str = "com.blackbox.sandbox.agent";
+/// Bits of a profile's id.
+pub const AGENT_ID_BITS: u32 = 16;
+
+/// The profile id stamped on process *pid*'s sandbox (see [`AGENT_MARK`]); `None` when it is not an agent's.
+pub fn agent_id(pid: u32, refuses: impl Fn(u32, &str) -> bool) -> Option<u16> {
+    if !refuses(pid, AGENT_MARK) {
+        return None;
+    }
+    Some((0..AGENT_ID_BITS).filter(|bit| refuses(pid, &format!("{AGENT_MARK}.{bit}"))).fold(0u16, |id, bit| id | (1 << bit)))
+}
+
+/// At most this many ports in [`LISTENING`] (each is one refusal in every agent's profile; Seatbelt
+/// fails on ~20,000): past it the text ends `cut <total>` and the launcher says so.
+pub const LISTENING_CAP: usize = 2000;
+/// [`LISTENING`] is rewritten at least this often, even unchanged, so the launcher can tell a live
+/// snapshot from one a stopped helper left behind (it says so past 60 s, BB-068).
+pub const LISTENING_REFRESH: Duration = Duration::from_secs(20);
+
+/// The [`LISTENING`] text for *sockets*: one line per TCP listener's or bound UDP socket's port and
+/// holder — `<port>` for a program that is not an agent, `<port> <id>` for an agent's process
+/// (*agent_of* answers its profile id, [`agent_id`]: the agent's own earlier launches, which the
+/// launcher keeps reachable). Ports past [`LISTENING_CAP`] are left out and the text ends `cut <total>`.
+pub fn listening_text(sockets: &[crate::platform::sockets::Socket], agent_of: impl Fn(u32) -> Option<u16>) -> String {
+    let mut lines: std::collections::BTreeMap<u16, std::collections::BTreeSet<String>> = std::collections::BTreeMap::new();
+    let mut ids: std::collections::HashMap<u32, Option<u16>> = std::collections::HashMap::new();   // each pid asked once
+    for socket in sockets {
+        if socket.local_port > 0 && (socket.listening() || (socket.protocol.starts_with("udp") && socket.remote_port == 0)) {
+            let holder = ids.entry(socket.pid).or_insert_with(|| agent_of(socket.pid)).map(|id| format!(" {id}")).unwrap_or_default();
+            lines.entry(socket.local_port).or_default().insert(holder);
+        }
+    }
+    let total = lines.len();
+    let mut text: String = lines.iter().take(LISTENING_CAP)
+        .flat_map(|(port, holders)| holders.iter().map(move |holder| format!("{port}{holder}\n"))).collect();
+    if total > LISTENING_CAP {
+        text.push_str(&format!("cut {total}\n"));
+    }
+    text
+}
+
 /// Writes [`STATUS`] whole (temporary file, then rename) as root's, readable by everyone.
 fn write_status(text: &str) {
     if let Err(error) = write_status_into(Path::new(STATUS), text) {
@@ -157,6 +207,9 @@ pub fn run(known_bad: KnownBad) {
     let mut written = String::new();
     let Ok(mut link) = crate::link::Link::new(Path::new(super::HOME)) else { return };
     let mut plan = EgressPlan::default();
+    let mut reader = super::sockets::Reader::default();
+    let mut listening = String::new();
+    let mut refreshed = std::time::Instant::now();
     loop {
         let (again, still) = bind_all(failed.into_iter(), hold);
         proxies.extend(again.into_iter().map(|(port, listener)| (port, serve(port, listener, &known_bad))));
@@ -168,6 +221,14 @@ pub fn run(known_bad: KnownBad) {
             }
             write_status(&text);
             written = text;
+        }
+        let ports = listening_text(&reader.sockets(), |pid| agent_id(pid, super::sockets::sandbox_refuses_name));
+        if ports != listening || refreshed.elapsed() >= LISTENING_REFRESH {
+            refreshed = std::time::Instant::now();
+            if let Err(error) = write_status_into(Path::new(LISTENING), &ports) {
+                eprintln!("blackbox-netd: {LISTENING}: {error}");
+            }
+            listening = ports;
         }
         if let crate::link::Fetched::Plan(fresh) = link.plan::<EgressPlan>(PLAN_PATH, "", TIMEOUT) {
             plan = fresh;   // an unreachable plugin keeps the last plan
@@ -181,6 +242,64 @@ pub fn run(known_bad: KnownBad) {
 
 #[cfg(test)]
 mod tests {
+    fn socket(protocol: &str, port: u16, state: &'static str, remote: u16, pid: u32) -> crate::platform::sockets::Socket {
+        crate::platform::sockets::Socket { pid, protocol: protocol.into(), local_ip: "127.0.0.1".parse().unwrap(), local_port: port,
+                                           remote_ip: "0.0.0.0".parse().unwrap(), remote_port: remote, state }
+    }
+
+    #[test]
+    fn the_listening_snapshot_names_each_listener_and_bound_udp_port_once_with_its_agent() {
+        let agents = |pid: u32| match pid { 7 => Some(4242), 8 => Some(0), _ => None };
+        let text = listening_text(&[socket("tcp4", 5432, "Listen", 0, 1), socket("tcp6", 5432, "Listen", 0, 1), socket("tcp4", 51000, "Established", 443, 1),
+                                    socket("udp4", 5353, "", 0, 1), socket("udp4", 60000, "", 53, 1), socket("tcp4", 3000, "Listen", 0, 7),
+                                    socket("tcp6", 3000, "Listen", 0, 1), socket("tcp4", 4000, "Listen", 0, 8)], agents);
+        assert_eq!(text, "3000\n3000 4242\n4000 0\n5353\n5432\n", "listeners and bound udp with their agent's id; never a client's port");
+    }
+
+    #[test]
+    fn the_listening_snapshot_is_cut_at_its_cap_and_says_so() {
+        let many: Vec<_> = (1..=(LISTENING_CAP as u16 + 5)).map(|port| socket("tcp4", port, "Listen", 0, 1)).collect();
+        let text = listening_text(&many, |_| None);
+        assert_eq!(text.lines().count(), LISTENING_CAP + 1);
+        assert!(text.ends_with(&format!("cut {}\n", LISTENING_CAP + 5)));
+    }
+
+    /// The id is read from a real sandbox stamped as the launcher stamps it (id 5: bits 0 and 2);
+    /// an unsandboxed process and a sandbox without the stamp read as no agent.
+    #[test]
+    fn the_agent_id_is_read_from_a_real_sandbox() {
+        let stamp = format!("(version 1)(allow default)(deny mach-lookup (global-name \"{AGENT_MARK}\") (global-name \"{AGENT_MARK}.0\") (global-name \"{AGENT_MARK}.2\"))");
+        let start = |profile: Option<&str>| match profile {
+            Some(text) => std::process::Command::new("/usr/bin/sandbox-exec").args(["-p", text, "/bin/sleep", "5"]).spawn().unwrap(),
+            None => std::process::Command::new("/bin/sleep").arg("5").spawn().unwrap(),
+        };
+        let mut children = [start(Some(&stamp)), start(Some("(version 1)(allow default)")), start(None)];
+        let read = |child: &std::process::Child| {
+            // sandbox-exec applies the profile and then execs: wait (bounded) until the stamp is in place
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
+            loop {
+                let id = agent_id(child.id(), crate::platform::macos::sockets::sandbox_refuses_name);
+                if id.is_some() || std::time::Instant::now() > until { return id; }
+                std::thread::yield_now();
+            }
+        };
+        let stamped = read(&children[0]);
+        let others = (agent_id(children[1].id(), crate::platform::macos::sockets::sandbox_refuses_name),
+                      agent_id(children[2].id(), crate::platform::macos::sockets::sandbox_refuses_name));
+        for child in &mut children { child.kill().ok(); child.wait().ok(); }
+        assert_eq!((stamped, others), (Some(5), (None, None)));
+    }
+
+    /// The snapshot sees other programs' listeners (root reads every process; this test sees at
+    /// least its own process's listener as this user).
+    #[test]
+    fn the_listening_snapshot_sees_a_real_listener() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let text = listening_text(&super::super::sockets::Reader::default().sockets(), |_| None);
+        assert!(text.lines().any(|line| line == port.to_string()), "{port} not in {text}");
+    }
+
     #[test]
     fn the_status_and_its_folder_stay_readable_under_a_private_umask() {
         use std::os::unix::fs::PermissionsExt;

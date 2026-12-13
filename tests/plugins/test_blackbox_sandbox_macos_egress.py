@@ -87,6 +87,14 @@ def _profile(tmp_path, allowances: Allowances) -> str:
     return str(path)
 
 
+def _snapshot(tmp_path) -> str:
+    """A trusted, empty stand-in for the helper's listening-ports snapshot (smart local ports): as on an
+    installed Mac where nothing else listens, so these tests see only what they check."""
+    path = tmp_path / "listening-ports"
+    path.write_text("", encoding="utf-8")
+    return str(path)
+
+
 def _seen(argv: list[str], *targets: str) -> list[str]:
     done = subprocess.run([*argv, sys.executable, "-c", CONNECT, *targets], capture_output=True, text=True, timeout=60, check=False)
     return done.stdout.split()
@@ -115,7 +123,8 @@ def test_the_limit_leaves_only_the_proxy_and_the_listed_ports(tmp_path, lan):
 def test_the_launcher_points_tools_at_an_answering_proxy(tmp_path, lan):
     proxy = _listen("127.0.0.1")
     limited = _profile(tmp_path, Allowances(egress_port=proxy))
-    shown = subprocess.run(["/bin/sh", "-c", f'profile="$1"; shift; exec {launchers.runner(ROOTS_VIEW)} "$@"', "launcher", limited,
+    runner = launchers.runner(ROOTS_VIEW, owner=os.getuid(), listening=_snapshot(tmp_path))
+    shown = subprocess.run(["/bin/sh", "-c", f'profile="$1"; shift; exec {runner} "$@"', "launcher", limited,
                             "/usr/bin/env"], capture_output=True, text=True, timeout=60, check=False, env={"PATH": "/usr/bin:/bin"})
     assert f"HTTPS_PROXY=http://127.0.0.1:{proxy}" in shown.stdout and "NO_PROXY=localhost,127.0.0.1,::1" in shown.stdout
     assert f"-x 127.0.0.1:{proxy} %h %p" in shown.stdout and shown.stderr == ""
@@ -139,7 +148,8 @@ def test_with_the_proxy_down_the_agent_starts_without_the_limit_and_is_told(tmp_
 def test_a_profile_without_a_limit_starts_as_before(tmp_path, lan):
     internet = _listen(lan)
     plain = _profile(tmp_path, Allowances())
-    started = subprocess.run(["/bin/sh", "-c", f'profile="$1"; shift; exec {launchers.RUNNER} "$@"', "launcher", plain,
+    runner = launchers.runner(owner=os.getuid(), listening=_snapshot(tmp_path))
+    started = subprocess.run(["/bin/sh", "-c", f'profile="$1"; shift; exec {runner} "$@"', "launcher", plain,
                               sys.executable, "-c", CONNECT, f"{lan}:{internet}"], capture_output=True, text=True, timeout=60, check=False)
     assert (started.stdout.split(), started.stderr) == (["open"], "")
 
@@ -287,7 +297,8 @@ def test_a_port_the_helper_could_not_hold_closes_the_internet_and_says_so(tmp_pa
     internet, other = _listen(lan), _listen("127.0.0.1")
     status = tmp_path / "egress-ports"
     limited = _profile(tmp_path, Allowances(egress_port=other))
-    launch = lambda: ["/bin/sh", "-c", f'profile="$1"; shift; exec {launchers.runner(ROOTS_VIEW, str(status), os.getuid())} "$@"',
+    snapshot = _snapshot(tmp_path)
+    launch = lambda: ["/bin/sh", "-c", f'profile="$1"; shift; exec {launchers.runner(ROOTS_VIEW, str(status), os.getuid(), snapshot)} "$@"',
                       "launcher", limited, sys.executable, "-c", CONNECT, f"{lan}:{internet}", f"127.0.0.1:{other}"]
     status.write_text(f"held 47800\nfailed {other}\n", encoding="utf-8")
     for _ in range(3):   # LES-138

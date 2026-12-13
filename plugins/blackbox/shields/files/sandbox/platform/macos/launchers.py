@@ -17,6 +17,7 @@ from ...permissions.egress_ports import LIVE_FOLDER
 from ..posix_scripts import ONCE_MINUTES, PROJECT_INDEX, RUN_INFIX, quote_shell, with_tools
 from .profile import EGRESS_BEGIN, EGRESS_END, EGRESS_PORT_MARK, PROFILE_SUFFIX, SANDBOX_EXEC
 from .env_sockets import env_sockets_script
+from .smart_ports import LISTENING, smart_ports_script
 from .sbpl import REFUSAL_TAG
 
 #: The folder beside the profiles (``<sandbox>/started``) where the launcher records each start by its
@@ -76,7 +77,7 @@ EGRESS_WAIT_SECONDS = 1
 #: Such a squatter is an attack, not a failure: the agent starts with its own port closed too.
 #: WHY the live record: ``exec`` keeps this script's process id, so ``$$`` IS the agent; the port is
 #: never given to another agent while it (or its group) runs (``egress_ports.release``, G17.1).
-def egress_run(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0) -> str:
+def egress_run(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0, listening: str = LISTENING) -> str:
     """The launcher's start script (above), asking *lsof* who holds the port and reading the helper's
     *status* file, trusted only when *owner* (root) owns it (a test passes stand-ins for root's view
     and root's file, which a test can not take). WHY fail closed on a port the helper failed to hold:
@@ -91,7 +92,7 @@ d="${{p%/profiles/*}}"; [ "$d" = "$p" ] && d="${{p%/*}}"
 /bin/mkdir -p "$d/{GIT_TEMPLATE_FOLDER}" 2>/dev/null; export GIT_TEMPLATE_DIR="$d/{GIT_TEMPLATE_FOLDER}"
 t=$(/usr/bin/sed 's/(with message "{REFUSAL_TAG}\\([a-z-]*\\)"))/(with message "{REFUSAL_TAG}\\1:'"$n"'"))/' "$p")
 {env_sockets_script()}port=$(/usr/bin/sed -n 's/^{EGRESS_PORT_MARK}\\([0-9][0-9]*\\)$/\\1/p' "$p" | /usr/bin/head -n 1)
-if [ -z "$port" ]; then exec {SANDBOX_EXEC} -p "$t" "$@"; fi
+{smart_ports_script(listening, owner)}if [ -z "$port" ]; then exec {SANDBOX_EXEC} -p "$t" "$@"; fi
 case $p in */profiles/*) l="${{p%/profiles/*}}/{LIVE_FOLDER}"; {{ /bin/mkdir -p "$l" && echo "$$" >>"$l/$port"; }} 2>/dev/null;; esac
 closed=""
 if {lsof} -nP -a -u "$(/usr/bin/id -u)" -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then closed="{EGRESS_TAKEN}"
@@ -117,9 +118,9 @@ exec {SANDBOX_EXEC} -p "$(printf '%s\\n' "$t" | /usr/bin/sed '/^{EGRESS_BEGIN}$/
 EGRESS_RUN = egress_run()
 
 
-def runner(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0) -> str:
+def runner(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0, listening: str = LISTENING) -> str:
     """How a launcher starts a program inside the profile (:data:`RUNNER`); see :func:`egress_run`."""
-    return "/bin/sh -c " + posix_scripts.quote_shell(egress_run(lsof, status, owner)) + ' blackbox-sandbox "$profile"'
+    return "/bin/sh -c " + posix_scripts.quote_shell(egress_run(lsof, status, owner, listening)) + ' blackbox-sandbox "$profile"'
 
 
 #: How a launcher starts a program inside the profile.
