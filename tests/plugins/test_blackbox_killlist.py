@@ -207,6 +207,24 @@ def test_the_refresh_admits_the_newest_list_and_keeps_last_good_on_a_refusal(mon
     assert killlist.KillList.from_cache(rs3.kill_list).version == 1
 
 
+def test_a_kill_list_under_a_manifest_for_another_network_is_never_applied(monkeypatch, request):
+    """Roots are the NODE's network's, never the manifest's claim (review of a018bfda8f): a node on
+    another network keeps its last-good list and says why."""
+    keys = request.getfixturevalue("curators")   # by name: the imported fixture is not shadowed
+    manifest = keys["manifest"]
+    import plugins.blackbox.community.statements.curator_view as cv
+    monkeypatch.setattr(curator_tier.community, "read_curator_view", lambda client, cfg: cv.CuratorView(manifest=manifest))
+    good, _ = _signed([_entry(version="1.0.0")], [keys["a"], keys["b"]], manifest, version=1)
+
+    class _OtherNetwork(_VmNode):
+        def status(self):
+            return {"networkId": "base:8453", "networkConfig": "mainnet-base"}
+
+    rs = compiler.Ruleset(synced_at=NOW)
+    curator_tier.apply_curator_tier(rs, _OtherNetwork([_row(good)]), BlackboxConfig(context_graph_id=VM_GRAPH))
+    assert rs.kill_list == {} and "another network" in rs.kill_list_refused
+
+
 def test_curators_propose_and_publish_a_kill_list_to_the_verified_graph(monkeypatch, tmp_path, curators):
     node = FakeNode()
     _machine(monkeypatch, tmp_path, "A", curators["a"])
