@@ -43,3 +43,14 @@ def test_raw_usb_and_the_gpus_render_nodes_are_hidden_from_every_agent(tmp_path)
     for lines in (_lines(tmp_path), _lines(tmp_path, Allowances(lifted=frozenset({"camera-mic", "clipboard"})))):
         assert "hide-dir /dev/bus/usb" in lines and "hide-socket-glob /dev/dri/renderD*" in lines, lines
         assert all(line.split(" ", 1)[0] in known for line in lines if "/dev/" in line and line.startswith("hide"))
+
+
+def test_a_virtual_hid_device_is_hidden_and_vm_devices_go_with_docker(tmp_path):
+    """Audit #10 (devices.txt): /dev/uhid makes a virtual HID keyboard like /dev/uinput, hidden from
+    every agent; KVM, vhost and tun are refused with Docker (containers AND virtual machines) and
+    open where the person allowed Docker."""
+    refused = _lines(tmp_path, Allowances(refused=frozenset({"docker"})))
+    assert "hide-socket /dev/uhid" in refused
+    assert all(f"hide-socket {device}" in refused for device in ("/dev/kvm", "/dev/vhost-net", "/dev/vhost-vsock", "/dev/net/tun"))
+    allowed = profile.permission_lines(Allowances(lifted=frozenset({"docker"})), home=str(tmp_path / "home"), runtime=RUNTIME)
+    assert not any("/dev/kvm" in line for line in allowed)

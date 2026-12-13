@@ -62,7 +62,7 @@ DEVICE_PLACES = ("/dev/snd", "{runtime}/pipewire-0", "{runtime}/pulse/native")
 #: hidraw, so inside the sandbox `ssh` with an `-sk` key and no agent, `ssh-keygen -Y sign` with one,
 #: and `fido2-token` do not work; signing through an agent that holds the key (gpg-agent, ssh-agent,
 #: gcr) still does, because the agent runs outside.
-INPUT_DEVICES = ("/dev/uinput", "/dev/input", "/dev/hidraw*")
+INPUT_DEVICES = ("/dev/uinput", "/dev/uhid", "/dev/input", "/dev/hidraw*")   # uhid: a virtual HID keyboard, as uinput (audit #10)
 #: Raw USB and the GPU's render nodes (Sara's inventory L-S-85, L-S-86): ``/dev/bus/usb`` talks to any
 #: USB device directly through libusb — a FIDO key, a phone, a hardware wallet — and is hidden as a
 #: FOLDER, so a device plugged in after the agent started is hidden too; ``/dev/dri/renderD*`` runs
@@ -72,6 +72,11 @@ INPUT_DEVICES = ("/dev/uinput", "/dev/input", "/dev/hidraw*")
 #: (the display GPU), /dev/usb/hiddev* and the serial adapters /dev/ttyACM* and /dev/ttyUSB* (a phone, a
 #: board, a modem), and any hidraw plugged in after the start (G24.4).
 RAW_DEVICE_FOLDERS = ("/dev/bus/usb",)
+#: A virtual machine's devices (audit #10): KVM, the vhost back ends and tun. Refused with Docker
+#: (``docker`` covers containers AND VMs): a VM is kernel attack surface and a second machine the
+#: file rules do not see into. /dev/fuse stays: a FUSE mount lives only in the agent's own mount
+#: namespace (AppImages need it).
+VM_DEVICES = ("/dev/kvm", "/dev/vhost-net", "/dev/vhost-vsock", "/dev/net/tun")
 RAW_DEVICE_FILES = ("/dev/dri/renderD*",)
 #: The D-Bus buses: the session bus starts jobs OUTSIDE the sandbox (``systemd-run --user``,
 #: ``gio launch``, the desktop portal) and holds the keyring (F4: hidden in phase 1, so the
@@ -197,7 +202,7 @@ def permission_lines(allowances: Allowances, home: str = "", runtime: str = "") 
         lines += _places("hide-socket", RESOLVER_SOCKETS, home, runtime)
     if "docker" in refused:
         lines.append("docker refuse")
-        lines += _places("hide-socket", DOCKER_SOCKETS + CONTAINER_SOCKETS + DOCKER_SOCKET_GLOBS, home, runtime)
+        lines += _places("hide-socket", DOCKER_SOCKETS + CONTAINER_SOCKETS + DOCKER_SOCKET_GLOBS + VM_DEVICES, home, runtime)
     if "clipboard" in refused:   # on Linux the clipboard IS the display server
         lines.append("display refuse")
         lines += _places("hide-socket", DISPLAY_SOCKET_GLOBS, home, runtime)
@@ -287,6 +292,7 @@ __all__ = [
     "SESSION_SERVICE_SOCKETS",
     "SNAP_LOGIN_FILES",
     "USER_MANAGER_FOLDERS",
+    "VM_DEVICES",
     "hides_socket",
     "permission_lines",
     "render",
