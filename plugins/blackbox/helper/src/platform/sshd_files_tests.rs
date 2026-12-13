@@ -120,3 +120,35 @@ fn sshd_s_effective_configuration_proves_it_in_force() {
     assert!(in_effect(&root, "port 22\nauthorizedkeysfile /etc/blackbox/ssh/authorized/%u\npasswordauthentication no\nkbdinteractiveauthentication no\n"));
     assert!(!in_effect(&root, "authorizedkeysfile .ssh/authorized_keys\npasswordauthentication no\n"));
 }
+
+/// Runs *body* in a child copy of this test binary whose umask is 077 (the helper's systemd unit's
+/// UMask=0077), so the process-wide umask never reaches the tests running beside it. *test* is the
+/// test's full name; the child runs only that test, and *body* there.
+pub(crate) fn under_private_umask(test: &str, body: impl FnOnce()) {
+    const CHILD: &str = "BLACKBOX_TEST_PRIVATE_UMASK";
+    if std::env::var_os(CHILD).is_some() {
+        // SAFETY: umask has no failure mode; this child process runs this one test only.
+        unsafe { libc::umask(0o077) };
+        return body();
+    }
+    let done = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", test, "--test-threads=1", "--nocapture"]).env(CHILD, "1").output().unwrap();
+    let said = String::from_utf8_lossy(&done.stdout).into_owned() + &String::from_utf8_lossy(&done.stderr);
+    assert!(done.status.success() && said.contains("1 passed"), "{test} under umask 077:\n{said}");
+}
+
+/// G19.3: under the helper unit's UMask=0077, every file sshd reads as the logging-in account (its
+/// keys file under the base) is still 0644, and its folders 0755: a 0600 file locked every account out.
+#[test]
+fn files_sshd_reads_as_the_account_stay_readable_under_a_private_umask() {
+    under_private_umask("platform::sshd_files::tests::files_sshd_reads_as_the_account_stay_readable_under_a_private_umask", || {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("bb-sshd-umask-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let keys = dir.join("authorized/ops");
+        put(&keys, Some(b"ssh-ed25519 AAAA ops\n")).unwrap();
+        assert_eq!(fs::metadata(&keys).unwrap().permissions().mode() & 0o777, FILE_MODE);
+        assert_eq!(fs::metadata(dir.join("authorized")).unwrap().permissions().mode() & 0o777, DIR_MODE);
+        let _ = fs::remove_dir_all(&dir);
+    });
+}

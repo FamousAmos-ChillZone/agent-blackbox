@@ -38,6 +38,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -248,6 +249,9 @@ pub fn ready_scopes(scopes: &[Scope], rules: &BTreeMap<String, AgentRule>) -> Ve
 /// Writes a readiness mark in *folder* for each of *scopes* and removes every other one.
 pub fn mark_ready(folder: &Path, scopes: &[Scope]) -> std::io::Result<()> {
     fs::create_dir_all(folder)?;
+    // WHY an explicit mode: the helper's unit runs with UMask=0077 (G19.3), and the launcher, run
+    // as the person, must enter this folder to see its mark: a 0700 one left every agent waiting.
+    fs::set_permissions(folder, fs::Permissions::from_mode(0o755))?;
     let wanted: BTreeSet<String> = scopes.iter().map(|scope| format!("{}.ready", scope.unit)).collect();
     for (name, path) in fs::read_dir(folder)?.filter_map(Result::ok).filter_map(|e| e.file_name().to_str().map(|n| (n.to_string(), e.path()))) {
         if name.ends_with(".ready") && !wanted.contains(&name) {
@@ -618,5 +622,18 @@ mod tests {
         let done = crate::command::output_with_input(std::process::Command::new("unshare").args(["-rn", "bash", "-c", &check]),
                                                      Some(script.as_bytes()), Duration::from_secs(30)).unwrap();
         assert!(done.status.success(), "exit {:?}: {}", done.status.code(), String::from_utf8_lossy(&done.stderr));
+    }
+
+    /// G19.3: under the unit's UMask=0077 the marks' folder is still 0755, so the launcher (run as
+    /// the person) can see a mark; a 0700 folder left every agent "network rules NOT applied".
+    #[test]
+    fn the_ready_folder_stays_reachable_under_a_private_umask() {
+        crate::platform::linux::under_private_umask("platform::linux::agent_guard::tests::the_ready_folder_stays_reachable_under_a_private_umask", || {
+            let folder = std::env::temp_dir().join(format!("bb-agents-umask-{}", std::process::id())).join("agents");
+            let _ = fs::remove_dir_all(folder.parent().unwrap());
+            mark_ready(&folder, &[]).unwrap();
+            assert_eq!(fs::metadata(&folder).unwrap().permissions().mode() & 0o777, 0o755);
+            let _ = fs::remove_dir_all(folder.parent().unwrap());
+        });
     }
 }
