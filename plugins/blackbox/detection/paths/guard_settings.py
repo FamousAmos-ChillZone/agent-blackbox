@@ -50,7 +50,7 @@ from ..finding import Finding
 from ...kernel import action_context, addons as guarded_extra, agent_hosts, shell_path, store as node_store, threat_ids
 from ...kernel.bounded_files import read_small_text
 from ...kernel.config import BlackboxConfig, load_blackbox_config
-from . import config_sections, guard_commands, guard_patch, guard_paths, guard_places, guard_secrets, guard_startup, protected, shell_files, shell_words
+from . import config_sections, firewall, guard_commands, guard_patch, guard_paths, guard_places, guard_secrets, guard_startup, protected, shell_files, shell_words
 from .shell_scripts import _LITERAL
 
 MATCHED = threat_ids.SELF_PROTECTION
@@ -393,7 +393,7 @@ def detect_guard_tamper(tool_name: str, args: Any, cfg: Optional[BlackboxConfig]
         if secret:
             return [_finding((tool_name or "").strip().lower(), secret, guard_secrets.TITLE, guard_secrets.ADVICE)]
         tool, how = tampering(tool_name, args)
-        how = "firewall" if how == "command" and guard_commands.takes_firewall_down(shell_shapes.whole_command_from_args(tool_name, args)) else how
+        how = "firewall" if how == "command" and firewall.takes_firewall_down(shell_shapes.whole_command_from_args(tool_name, args)) else how
         evidence = _EVIDENCE[how] if how else _script_tampering(tool, args)
         return [_finding(tool, evidence)] if evidence else []
     except Exception:  # pragma: no cover  # health: allow BLE001 -- fail open: a detector fault never breaks the agent's tool call
