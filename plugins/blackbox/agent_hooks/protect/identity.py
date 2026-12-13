@@ -237,13 +237,25 @@ def _lookup():
     return getattr(module, "listening_owner", None)
 
 
-def _recorded_pid(port: int) -> int | None:
-    """The pid the dashboard recorded for *port* (None: no record, unreadable, another port)."""
+def _recorded(port: int) -> tuple | None:
+    """``(pid, start)`` the dashboard recorded for *port* (start None where the OS keeps none); None:
+    no record, unreadable, or another port."""
     try:
         with open(Path(__file__).with_name(DASHBOARD_RECORD), encoding="utf-8-sig") as handle:
             record = json.loads(handle.read(4096))
-        return int(record["pid"]) if int(record["port"]) == port else None
-    except (OSError, ValueError, KeyError, TypeError):
+        start = record.get("start")
+        return (int(record["pid"]), None if start is None else int(start)) if int(record["port"]) == port else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def _started(pid: int) -> int | None:
+    """When *pid* started (``/proc/<pid>/stat`` field 22), as the dashboard recorded its own
+    (``dashboard.command.started_ticks``); None where it can not be read."""
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as handle:
+            return int(handle.read(4096).rsplit(b")", 1)[1].split()[19])
+    except (OSError, ValueError, IndexError):
         return None
 
 
@@ -261,8 +273,10 @@ def prove_dashboard(url: str, lookup=None) -> None:
     port = urlsplit(url).port
     if port is None:
         raise UnprovenDashboard(COULD_NOT_TELL)
-    owner, recorded = lookup(port), _recorded_pid(port)
+    owner, recorded = lookup(port), _recorded(port)
     if owner is None or recorded is None:
         raise UnprovenDashboard(COULD_NOT_TELL)
-    if owner != recorded:
+    if owner != recorded[0]:
+        raise UnprovenDashboard(NOT_OURS)
+    if recorded[1] is not None and _started(owner) != recorded[1]:   # the pid reused by another program
         raise UnprovenDashboard(NOT_OURS)

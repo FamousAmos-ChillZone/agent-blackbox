@@ -1633,13 +1633,11 @@ def create_app(*, manage_blackbox: bool = False):
     return app
 
 
-def start_dashboard(port: int = constants.DEFAULT_DASHBOARD_PORT) -> None:
-    """Run the dashboard with uvicorn on ``127.0.0.1:{port}`` (blocking)."""
+def start_dashboard(port: int = constants.DEFAULT_DASHBOARD_PORT, prepare: Any = None) -> None:
+    """Run the dashboard with uvicorn on ``127.0.0.1:{port}`` (blocking); *prepare* gets the server first."""
     import uvicorn
 
-    uvicorn.run(
-        create_app(manage_blackbox=True),
-        host="127.0.0.1",
-        port=int(port),
-        log_level="warning",
-    )
+    server = uvicorn.Server(uvicorn.Config(create_app(manage_blackbox=True), host="127.0.0.1", port=int(port), log_level="warning"))
+    if prepare is not None:
+        prepare(server)   # e.g. ``command.record_when_serving``: something to do once the port is bound
+    server.run()

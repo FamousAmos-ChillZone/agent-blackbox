@@ -74,7 +74,7 @@ def test_the_command_exits_without_binding_when_the_port_is_a_strangers(monkeypa
     monkeypatch.setattr(command, "_replace_existing_dashboard", lambda port: False)
     monkeypatch.setattr(command, "load_blackbox_config", lambda: SimpleNamespace(dashboard_port=9700))
     from plugins.blackbox.dashboard import server
-    monkeypatch.setattr(server, "start_dashboard", lambda port: bound.append(port))
+    monkeypatch.setattr(server, "start_dashboard", lambda port, prepare=None: bound.append(port))
 
     assert command.cmd_dashboard(SimpleNamespace(port=None)) == 1
     assert bound == []
