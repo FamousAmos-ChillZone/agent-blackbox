@@ -8,7 +8,11 @@
 //!    under an empty mode-0000 mask (`EACCES`), Blackbox's own places and the startup places bound
 //!    read-only (`EROFS`), the folders above a protected item pinned (rename / remove: `EBUSY`),
 //!    the session bus, Docker's sockets and — when refused — the display and the camera and
-//!    microphone hidden. Root's mounts are slaves of the person's: theirs still appear, ours never leak;
+//!    microphone hidden. Root's mounts are slaves of the person's: theirs still appear, ours never leak.
+//!    Before them the agent gets its OWN `/tmp`, the same at every launch ([`system::private_tmp`],
+//!    [`plan::agent_tmp`], [`plan::tmp_keeps`]; not started when it can not be made):
+//!    the servers that run commands in the person's session (tmux, screen, VS Code, Emacs…) listen
+//!    in the shared one, and one started after the agent could not be hidden by name;
 //! 3. a second, nested user + mount namespace, which LOCKS every mount above (the kernel refuses to
 //!    unmount or remount a mount inherited from a more privileged namespace) — so nested sandboxes
 //!    (Claude Code's own bubblewrap, Flatpak, an Electron app) still work and none can lift ours;
@@ -160,7 +164,7 @@ fn run(command: Run) -> i32 {
         format!("noscope-{}", system::random_id())
     };
     std::env::set_var(SANDBOX_ID, &unit);
-    match enter(&policy) {
+    match enter(&policy, &command.policy) {
         Ok(Entered::Exec) => exec(&command.program),
         Ok(Entered::Ended(code)) => code,
         Err(why) => fail_open(&command.program, &why),
@@ -236,7 +240,7 @@ fn start_in_scope(command: &Run, unit: &str) -> Option<i32> {
 /// agent attach to the person's shell). Process 1 of that namespace is a small init (this
 /// launcher, [`supervisor::supervise`] reaping every orphan) — a program run as process 1 would
 /// ignore Ctrl-C.
-fn enter(policy: &Policy) -> Result<Entered, String> {
+fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
     let ids = Ids::current();
     let mounts = plan::build(policy, &SystemDisk);
     let abi = system::landlock_abi();
@@ -244,6 +248,22 @@ fn enter(policy: &Policy) -> Result<Entered, String> {
     system::enter_namespaces(ids, libc::CLONE_NEWNS | if pid_namespace { libc::CLONE_NEWPID } else { 0 })?;
     system::make_root_slave()?;
     let started_in = std::env::current_dir().ok();
+    let keeps = plan::tmp_keeps(policy.display, &|name: &str| std::env::var(name).ok(),
+                                started_in.as_deref().and_then(std::path::Path::to_str));
+    let own_tmp = std::fs::canonicalize(policy_path).ok().and_then(|path| plan::agent_tmp(path.to_str()?, &policy.digest))
+        .ok_or_else(|| format!("{policy_path} is not in a Blackbox sandbox folder"))
+        .and_then(|(sandbox, name)| system::private_tmp(&sandbox, &name, &keeps));
+    match own_tmp {
+        Ok(lost) if lost.is_empty() => {}
+        Ok(lost) => eprintln!("blackbox: {} place(s) of /tmp could not be kept in the agent's own /tmp ({})", lost.len(), lost.join(", ")),
+        // WHY not started (review, fail closed): with the shared /tmp the session servers there
+        // (tmux, screen, VS Code…) run what the agent sends them, outside every rule.
+        Err(why) => {
+            eprintln!("blackbox: the agent was not started: its own /tmp could not be made ({why}), and the shared one holds \
+                       servers that run commands outside the sandbox");
+            return Ok(Entered::Ended(126));
+        }
+    }
     close_places(&mounts)?;
     stand_on_the_new_mounts(started_in.as_deref());
     if !pid_namespace {

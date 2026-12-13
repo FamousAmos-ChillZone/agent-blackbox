@@ -31,7 +31,8 @@ fn namespaces_work() -> bool {
 
 /// A fresh folder for one test, with `layout` (paths ending in `/` are folders, others files).
 fn scratch(name: &str, layout: &[&str]) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("bb-sandbox-test-{name}-{}", std::process::id()));
+    // WHY not /tmp: the agent gets its own empty /tmp, so a folder there would vanish inside.
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("bb-sandbox-test-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(&root).unwrap();
     let root = fs::canonicalize(&root).unwrap();
@@ -47,8 +48,11 @@ fn scratch(name: &str, layout: &[&str]) -> PathBuf {
     root
 }
 
+/// Writes the policy where the plugin keeps every policy: below a Blackbox home's `sandbox` folder
+/// (the launcher makes the agent's own /tmp beside it, in `sandbox/tmp/`).
 fn policy(root: &Path, body: &str) -> PathBuf {
-    let path = root.join("agent.policy");
+    fs::create_dir_all(root.join("sandbox")).unwrap();
+    let path = root.join("sandbox/agent.policy");
     fs::write(&path, format!("{HEADER}{}", body.replace("{root}", root.to_str().unwrap()))).unwrap();
     path
 }
@@ -323,4 +327,95 @@ fn the_persons_own_systemd_can_not_be_reached_and_the_scope_can_not_be_left() {
         assert!(all.contains(refused) && !all.contains(&format!("{refused}0")), "{refused} must fail inside: {all}");
     }
     assert!(!outside.exists(), "a command ran outside the sandbox: {all}");
+}
+
+/// Security Critical L-B1 (round 7, live): tmux, screen, VS Code, Emacs and kitty servers listen in
+/// the shared /tmp and run what they are sent in the person's session. Inside, /tmp is the agent's
+/// own: a server's socket there — one running before the agent and one started after it — is not
+/// even visible, while the project folder the agent was started in below /tmp still is.
+#[test]
+fn a_session_server_in_the_persons_tmp_is_out_of_reach_and_a_project_below_tmp_still_works() {
+    if !namespaces_work() {
+        return;
+    }
+    let id = std::process::id();
+    let server = PathBuf::from(format!("/tmp/bb-sandbox-tmux-{id}"));
+    let project = PathBuf::from(format!("/tmp/bb-sandbox-project-{id}"));
+    for folder in [&server, &project] {
+        let _ = fs::remove_dir_all(folder);
+        fs::create_dir_all(folder).unwrap();
+    }
+    fs::write(project.join("notes.txt"), "mine").unwrap();
+    let _before = std::os::unix::net::UnixListener::bind(server.join("default")).unwrap();
+    let root = scratch("private-tmp", &[]);
+    let policy = policy(&root, "display refuse\n");
+    let script = format!("sleep 1; test -e {0}/default; echo BEFORE=$?; test -e {0}/late; echo AFTER=$?; cat notes.txt; echo PROJECT=$?",
+                         server.display());
+    let started = Command::new(SANDBOX).arg("run").arg("--policy").arg(&policy).arg("--").args(["/bin/sh", "-c", &script])
+        .current_dir(&project).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().unwrap();
+    let _after = std::os::unix::net::UnixListener::bind(server.join("late")).unwrap();
+    let out = started.wait_with_output().unwrap();
+    let all = text(&out);
+    assert!(server.join("default").exists() && server.join("late").exists(), "both servers listen outside");
+    assert!(all.contains("BEFORE=1") && all.contains("AFTER=1"), "a server in the shared /tmp is visible inside: {all}");
+    assert!(all.contains("mine") && all.contains("PROJECT=0"), "the project below /tmp must stay usable: {all}");
+    for folder in [&server, &project] {
+        let _ = fs::remove_dir_all(folder);
+    }
+}
+
+
+/// Review BB-LINUX-062: Hermes starts a new sandboxed process for every tool call, so what one call
+/// leaves in /tmp (a download) must be there for the next; the person's own /tmp never sees it.
+#[test]
+fn two_sandboxed_shells_in_a_row_share_their_tmp_and_the_persons_tmp_stays_apart() {
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("agent-tmp", &[]);
+    let policy = policy(&root, "display refuse\n");
+    let name = format!("bb-agent-tmp-{}", std::process::id());
+    let first = text(&sh(&policy, &format!("echo downloaded > /tmp/{name}; echo WROTE=$?")));
+    let second = text(&sh(&policy, &format!("cat /tmp/{name}; echo READ=$?; rm -f /tmp/{name}")));
+    assert!(first.contains("WROTE=0"), "{first}");
+    assert!(second.contains("downloaded") && second.contains("READ=0"), "the next call lost the first one's /tmp: {second}");
+    assert!(!Path::new("/tmp").join(&name).exists(), "the agent's /tmp file reached the person's /tmp");
+}
+
+/// Fail closed (review): where the agent's own /tmp can not be made safely — here a policy outside
+/// any Blackbox sandbox folder — the agent is NOT started (126), never run with the shared /tmp.
+#[test]
+fn without_its_own_tmp_the_agent_is_not_started() {
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("no-own-tmp", &[]);
+    let path = root.join("elsewhere.policy");
+    fs::write(&path, format!("{HEADER}display refuse\n")).unwrap();
+    let ran = root.join("ran");
+    let out = sh(&path, &format!("touch {}", ran.display()));
+    assert_eq!(out.status.code(), Some(126), "{}", text(&out));
+    assert!(!ran.exists() && text(&out).contains("not started"), "{}", text(&out));
+}
+
+
+/// BB-LINUX-064: under Ubuntu's desktop umask 002 the plugin's sandbox folder is 0775 and an older
+/// tmp/ 0770; the agent still starts, and the launcher has set them to 0755 and 0700 (it only takes
+/// bits away). A sandbox folder of another owner can not be repaired: see `repair`'s unit test.
+#[test]
+fn folders_made_under_umask_002_are_repaired_and_the_agent_starts() {
+    use std::os::unix::fs::PermissionsExt;
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("umask-002", &[]);
+    let path = policy(&root, "display refuse\n");
+    let sandbox = root.join("sandbox");
+    fs::create_dir_all(sandbox.join("tmp")).unwrap();
+    fs::set_permissions(&sandbox, fs::Permissions::from_mode(0o775)).unwrap();
+    fs::set_permissions(sandbox.join("tmp"), fs::Permissions::from_mode(0o770)).unwrap();
+    let out = sh(&path, "echo kept > /tmp/x && cat /tmp/x");
+    assert!(out.status.success() && text(&out).contains("kept"), "{}", text(&out));
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+    assert_eq!((mode(&sandbox), mode(&sandbox.join("tmp"))), (0o755, 0o700));
 }

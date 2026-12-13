@@ -73,6 +73,20 @@ USER_MANAGER_FOLDERS = ("{runtime}/systemd", "{runtime}/at-spi")
 #: inside: an agent that could delete a mark turned the status page's warning off.
 OWN_RUNTIME_FOLDER = "{runtime}/blackbox"
 SESSION_SERVICE_SOCKETS = ("{runtime}/snapd-session-agent.socket", "{runtime}/pk-debconf-socket")
+#: The servers that run what they are sent IN THE PERSON'S SESSION, outside the sandbox: terminal
+#: multiplexers (tmux ``new-window '<cmd>'``, GNU screen ``-X stuff``, zellij), editor servers (VS
+#: Code's IPC and git-askpass sockets, ``emacsclient --eval``, Neovim's default ``--listen`` socket)
+#: and terminals' remote control (kitty, WezTerm). Security Critical L-B1, proven live in round 7: a
+#: sandboxed agent drove the person's tmux server. Each is its server's own default place, by glob
+#: where the name carries a uid, user, pid or id. The launcher ALSO gives the agent a private /tmp
+#: (``helper/src/platform/linux/sandbox/system.rs`` ``private_tmp``), which hides a /tmp server the
+#: person starts after the agent; a name here hides what exists when the agent starts, whatever the
+#: launcher's version. The runtime folder's servers started later stay a known gap (LOOP-003 G2.x).
+#: A glob is matched by the launcher one path part at a time (``plan::matches``).
+SESSION_SERVER_PLACES = ("/tmp/tmux-*", "/run/screen/S-*", "/tmp/screens/S-*", "/tmp/zellij-*",   # no-tmp: ok — servers' own places
+                         "/tmp/vscode-ipc-*.sock", "/tmp/vscode-git-*.sock", "{runtime}/vscode-ipc-*.sock",   # no-tmp: ok — servers' own places
+                         "{runtime}/vscode-git-*.sock", "/tmp/emacs*", "{runtime}/emacs", "{runtime}/nvim.*",   # no-tmp: ok — servers' own places
+                         "/tmp/nvim*", "/tmp/kitty*", "{runtime}/wezterm", "{runtime}/tmux-*", "{runtime}/zellij")   # no-tmp: ok — each server's own default place
 #: The cgroup tree, read-only: every cgroup of the person's own systemd is theirs to write, so an
 #: agent could move itself out of its scope (``echo $$ > …/app.slice/x.scope/cgroup.procs``, proven
 #: on kernel 7.0 in fix wave L-W1) — out of reach of the helper's per-agent network rules, which
@@ -144,7 +158,8 @@ def permission_lines(allowances: Allowances, home: str = "", runtime: str = "") 
 def _never(places: Places, home: str, runtime: str) -> list[str]:
     """The never-list: protected items and keys hidden, the canary hidden, Blackbox's own places,
     the startup files and places read-only, the folders above an item pinned, the buses, the user
-    manager and the session services hidden, the cgroup tree read-only."""
+    manager, the session services and the session servers (:data:`SESSION_SERVER_PLACES`) hidden,
+    the cgroup tree read-only."""
     lines = [_line("hide-dir", path) for path in places.denied_folders]
     lines += [_line("hide-file", path) for path in places.denied_files if path != places.canary]
     lines += [_line("hide-glob", glob) for glob in places.denied_globs]
@@ -159,6 +174,7 @@ def _never(places: Places, home: str, runtime: str) -> list[str]:
     lines.append("bus refuse")
     lines += _places("hide-socket", BUS_SOCKETS + SESSION_SERVICE_SOCKETS, home, runtime)
     lines += _places("hide-dir", USER_MANAGER_FOLDERS, home, runtime)
+    lines += [line.replace("hide-dir-glob ", "hide-glob ", 1) for line in _places("hide-dir", SESSION_SERVER_PLACES, home, runtime)]
     lines += _places("ro", (OWN_RUNTIME_FOLDER,), home, runtime)
     lines.append(_line("ro", CGROUP_TREE))
     return lines
@@ -191,5 +207,5 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
 
 
 __all__ = ["BUS_SOCKETS", "CGROUP_TREE", "CONTAINER_SOCKETS", "DEVICE_GLOBS", "DEVICE_PLACES", "DISPLAY_SOCKET_GLOBS", "DOCKER_SOCKETS", "DOCKER_SOCKET_GLOBS",
-           "HEADER", "NEVER_MARK", "PROFILE_SUFFIX", "REACHABLE_ON_PURPOSE", "SANDBOX", "SESSION_SERVICE_SOCKETS",
+           "HEADER", "NEVER_MARK", "PROFILE_SUFFIX", "REACHABLE_ON_PURPOSE", "SANDBOX", "SESSION_SERVER_PLACES", "SESSION_SERVICE_SOCKETS",
            "USER_MANAGER_FOLDERS", "hides_socket", "permission_lines", "render", "runtime_dir"]

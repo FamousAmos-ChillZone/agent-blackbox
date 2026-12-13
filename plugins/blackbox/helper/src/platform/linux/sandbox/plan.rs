@@ -17,7 +17,7 @@
 
 use std::collections::BTreeMap;
 
-use super::policy::{Action, Policy, Target};
+use super::policy::{Action, Policy, Switch, Target};
 
 /// The most paths one glob may expand to (a bounded start for any policy).
 pub const MAX_GLOB_MATCHES: usize = 4096;
@@ -125,6 +125,134 @@ pub fn build(policy: &Policy, disk: &dyn Disk) -> Vec<Mount> {
     mounts
 }
 
+/// The folder every agent gets its own copy of (see [`agent_tmp`], [`tmp_keeps`] and `system::private_tmp`).
+pub const TMP: &str = "/tmp";
+
+/// The folder holding every agent's own `/tmp`, under the person's Blackbox home.
+pub const AGENT_TMP_FOLDER: &str = "tmp";
+/// The Blackbox home's sandbox folder's name: every policy file lives below it.
+pub const SANDBOX_FOLDER: &str = "sandbox";
+
+/// Where an agent's own `/tmp` lives: `<BLACKBOX_HOME>/sandbox/tmp/<policy digest>`, the same at
+/// every launch. *policy* is the policy file's CANONICAL path; every policy the plugin writes is
+/// below `<BLACKBOX_HOME>/sandbox/` (the agent's own, its project profiles, an allow-once one), so
+/// the nearest folder above it named `sandbox` is that folder. Returns it and the agent's folder
+/// name in [`AGENT_TMP_FOLDER`]; None for a policy anywhere else (the launcher then refuses).
+///
+/// WHY the same folder at every launch (review BB-LINUX-062): Hermes starts a new sandboxed process
+/// for each tool call, so a fresh `/tmp` per launch lost a download between `curl -o /tmp/x` and
+/// `tar`. WHY in the person's Blackbox home and never the shared `/tmp` (decided by the manager):
+/// another user can create a name in `/tmp` first. WHY from the policy's path: the launcher reads
+/// no new directive or flag an older launcher would refuse. The digest is the policy's hex digest
+/// (line 2), so a name is never a path; a policy without one uses `default`.
+pub fn agent_tmp(policy: &str, digest: &str) -> Option<(String, String)> {
+    let mut sandbox = std::path::Path::new(policy).parent();
+    while let Some(folder) = sandbox {
+        if folder.file_name().is_some_and(|name| name == SANDBOX_FOLDER) {
+            break;
+        }
+        sandbox = folder.parent();
+    }
+    let name = if !digest.is_empty() && digest.bytes().all(|b| b.is_ascii_hexdigit()) { digest } else { "default" };
+    Some((sandbox?.to_str()?.to_string(), name.to_string()))
+}
+
+/// Whether a folder with *owner* and *mode* is the person's own and closed to everyone else
+/// (owner *uid*, no group or other bits): what the agent's `/tmp` and the folder above it must be.
+pub fn private_to(uid: u32, owner: u32, mode: u32) -> bool {
+    owner == uid && mode & 0o077 == 0
+}
+
+/// Whether a folder with *owner* and *mode* is the person's own and nobody else can change what is
+/// in it (no group or other write): what the Blackbox home's sandbox folder must be.
+pub fn kept_by(uid: u32, owner: u32, mode: u32) -> bool {
+    owner == uid && mode & 0o022 == 0
+}
+
+/// What one folder on the way to the agent's `/tmp` must be: [`Level::Kept`] — the Blackbox home's
+/// sandbox folder (nobody else may change what is in it, [`kept_by`]); [`Level::Private`] — `tmp/`
+/// and the agent's own folder (closed to everyone else, [`private_to`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Kept,
+    Private,
+}
+
+/// The mode the launcher sets on a folder with *owner* and *mode* so it is what *level* needs: None
+/// when it already is; Err when it is not the person's own (*uid*) — that can not be repaired, so
+/// the agent is not started. WHY repair rather than refuse (review BB-LINUX-064): Ubuntu's desktop
+/// umask is 002, so the plugin's own `sandbox/` folder is made group-writable (0775) and a refusal
+/// refused EVERY agent; the person's own folder is theirs to set right. Only the write bits (Kept)
+/// or the group and other bits (Private) are taken away: nothing is ever opened up.
+pub fn repair(uid: u32, owner: u32, mode: u32, level: Level) -> Result<Option<u32>, String> {
+    if owner != uid {
+        return Err(format!("owned by user {owner}, not the person ({uid})"));
+    }
+    let fine = match level {
+        Level::Kept => kept_by(uid, owner, mode),
+        Level::Private => private_to(uid, owner, mode),
+    };
+    let taken = if level == Level::Kept { 0o022 } else { 0o077 };
+    Ok((!fine).then_some(mode & !taken & 0o7777))
+}
+
+/// What a place kept in the private `/tmp` must be: anything else at its path is not kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeepKind {
+    Folder,
+    Socket,
+    File,
+}
+
+/// One of the person's places under `/tmp` bound into the agent's private `/tmp`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Keep {
+    pub path: String,
+    pub kind: KeepKind,
+}
+
+/// The person's places under `/tmp` the agent's private `/tmp` still shows: the folder the agent was
+/// started in when it is below `/tmp` (a project there keeps working; started in `/tmp` itself, it
+/// stands in its own empty one), the X11 sockets' folder and an X authority file there while the
+/// display is allowed, and ssh-agent's socket in its own default form (`/tmp/ssh-*/agent.*`, what
+/// `git push` over ssh asks). *env* reads the launcher's environment (the person's, set before any
+/// sandbox); *started_in* is its working folder. The never-list's masks are made AFTER these binds,
+/// so a session server's folder stays hidden even inside a kept folder.
+///
+/// WHY a private `/tmp` (security Critical L-B1, proven live in round 7): the shared `/tmp` holds
+/// the servers that run what they are sent in the person's own session (tmux, screen, zellij, VS
+/// Code, Emacs, kitty), and one the person starts AFTER the agent can not be hidden by name — a
+/// mount needs something to cover. WHY each keep has a kind: an environment value is only a path;
+/// a socket where an authority file should be (or a server's socket named like ssh-agent's) is not
+/// kept, so no variable can reopen a session server.
+pub fn tmp_keeps(display: Switch, env: &dyn Fn(&str) -> Option<String>, started_in: Option<&str>) -> Vec<Keep> {
+    let mut keeps = Vec::new();
+    if let Some(path) = started_in.filter(|path| depth_in_tmp(path).is_some()) {
+        keeps.push(Keep { path: path.trim_end_matches('/').to_string(), kind: KeepKind::Folder });
+    }
+    if display == Switch::Allow {
+        keeps.push(Keep { path: format!("{TMP}/.X11-unix"), kind: KeepKind::Folder });
+        if let Some(path) = env("XAUTHORITY").filter(|path| depth_in_tmp(path) == Some(1)) {
+            keeps.push(Keep { path, kind: KeepKind::File });
+        }
+    }
+    if let Some(path) = env("SSH_AUTH_SOCK").filter(|path| depth_in_tmp(path) == Some(2)) {
+        let parts: Vec<&str> = path[TMP.len() + 1..].split('/').collect();
+        if matches("ssh-*", parts[0]) && matches("agent.*", parts[1]) {
+            keeps.push(Keep { path, kind: KeepKind::Socket });
+        }
+    }
+    keeps
+}
+
+/// How many plain names *path* is below `/tmp` (None when it is not below it, or has a `.`, `..`
+/// or empty part; one trailing `/` is allowed).
+fn depth_in_tmp(path: &str) -> Option<usize> {
+    let rest = path.strip_prefix(TMP)?.strip_prefix('/')?;
+    let parts: Vec<&str> = rest.strip_suffix('/').unwrap_or(rest).split('/').collect();
+    parts.iter().all(|part| !part.is_empty() && *part != "." && *part != "..").then_some(parts.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,5 +319,74 @@ mod tests {
         let policy = parse(format!("{HEADER}\n#\nhide-socket /run/bus\nhide-socket /dev/snd\n").as_bytes()).unwrap();
         let kinds: Vec<Kind> = build(&policy, &disk).into_iter().map(|m| m.kind).collect();
         assert_eq!(kinds, vec![Kind::Folder, Kind::Other], "/dev/snd (a folder), then /run/bus (a socket)");
+    }
+
+    fn keeps(display: Switch, vars: &[(&str, &str)]) -> Vec<(String, KeepKind)> {
+        let env = |name: &str| vars.iter().find(|(key, _)| *key == name).map(|(_, value)| value.to_string());
+        tmp_keeps(display, &env, None).into_iter().map(|keep| (keep.path, keep.kind)).collect()
+    }
+
+    /// Security Critical L-B1: the private /tmp shows the person's X11 sockets only while the
+    /// display is allowed, and ssh-agent's socket only in its own form; no other /tmp place (a tmux,
+    /// kitty or VS Code server) can be kept, whatever the environment names.
+    #[test]
+    fn the_private_tmp_keeps_only_the_display_and_ssh_agent_in_their_own_forms() {
+        let x11 = ("/tmp/.X11-unix".to_string(), KeepKind::Folder);
+        let agent = ("/tmp/ssh-XXXXabcd/agent.4242".to_string(), KeepKind::Socket);
+        let vars = [("XAUTHORITY", "/tmp/xauth_AbCdEf"), ("SSH_AUTH_SOCK", "/tmp/ssh-XXXXabcd/agent.4242")];
+        assert_eq!(keeps(Switch::Allow, &vars), vec![x11, ("/tmp/xauth_AbCdEf".into(), KeepKind::File), agent.clone()]);
+        assert_eq!(keeps(Switch::Refuse, &vars), vec![agent], "a refused display keeps no X11 place");
+        for server in ["/tmp/tmux-1000/default", "/tmp/kitty-4242", "/tmp/ssh-x/../tmux-1000/default", "/tmp/ssh-x/agent.1/x",
+                       "/tmp//agent.1", "/run/user/1000/ssh-x/agent.1", "tmp/ssh-x/agent.1"] {
+            assert!(keeps(Switch::Refuse, &[("SSH_AUTH_SOCK", server)]).is_empty(), "{server} kept as ssh-agent");
+        }
+        for elsewhere in ["/tmp/tmux-1000/default", "/home/me/.Xauthority", "/tmp/../etc/x"] {
+            assert_eq!(keeps(Switch::Allow, &[("XAUTHORITY", elsewhere)]).len(), 1, "{elsewhere} kept as an authority file");
+        }
+    }
+
+    /// A project below /tmp keeps working inside; /tmp itself is never kept whole.
+    #[test]
+    fn the_folder_the_agent_started_in_below_tmp_is_kept_and_tmp_itself_never() {
+        let started = |folder: &str| tmp_keeps(Switch::Refuse, &|_: &str| None, Some(folder)).into_iter().map(|keep| keep.path).collect::<Vec<_>>();
+        assert_eq!(started("/tmp/scratch/project/"), vec!["/tmp/scratch/project".to_string()]);
+        for not_kept in ["/tmp", "/tmp/", "/home/me/project", "/tmp/a/../..", "/tmpx/a"] {
+            assert!(started(not_kept).is_empty(), "{not_kept} kept");
+        }
+    }
+
+    /// Review BB-LINUX-062 and the manager's decision: one folder per agent policy, the same at every
+    /// launch, under the Blackbox home's sandbox folder (never the shared /tmp), never a path the
+    /// policy can steer, and used only when the person's own.
+    #[test]
+    fn an_agents_own_tmp_is_one_private_folder_per_policy_in_the_blackbox_home() {
+        let home = "/home/me/.hermes/blackbox/sandbox";
+        for policy in [format!("{home}/agents.policy"), format!("{home}/profiles/claude-code.policy"),
+                       format!("{home}/profiles/claude-code/p1.policy"), format!("{home}/profiles/claude-code.run.42.policy")] {
+            assert_eq!(agent_tmp(&policy, "0123abcd"), Some((home.to_string(), "0123abcd".to_string())), "{policy}");
+        }
+        assert_eq!(agent_tmp(&format!("{home}/agents.policy"), "").map(|found| found.1), Some("default".into()));
+        assert_eq!(agent_tmp(&format!("{home}/agents.policy"), "../../x").map(|found| found.1), Some("default".into()), "a digest is never a path");
+        assert_eq!(agent_tmp("/tmp/agents.policy", "0123"), None, "a policy outside a sandbox folder gets no /tmp of its own");
+        assert!(private_to(1000, 1000, 0o700) && !private_to(1000, 1001, 0o700) && !private_to(1000, 1000, 0o755));
+        assert!(kept_by(1000, 1000, 0o755) && !kept_by(1000, 1000, 0o775) && !kept_by(1000, 1000, 0o1777) && !kept_by(1000, 0, 0o755));
+    }
+
+    /// BB-LINUX-064: under Ubuntu's desktop umask 002 the plugin's folders are made 0775 / 0770; the
+    /// launcher repairs them (only ever taking bits away) instead of refusing every agent, and under
+    /// umask 022 (0755 / 0700) there is nothing to repair. A folder of another owner is refused.
+    #[test]
+    fn folders_made_under_umask_002_or_022_are_repaired_never_refused() {
+        for umask in [0o002, 0o022] {
+            let made = 0o777 & !umask;
+            let sandbox = repair(1000, 1000, made, Level::Kept).unwrap().unwrap_or(made);
+            assert!(kept_by(1000, 1000, sandbox) && sandbox == 0o755, "umask {umask:o}: {sandbox:o}");
+            let private = repair(1000, 1000, made, Level::Private).unwrap().unwrap_or(made);
+            assert!(private_to(1000, 1000, private) && private == 0o700, "umask {umask:o}: {private:o}");
+        }
+        assert_eq!(repair(1000, 1000, 0o755, Level::Kept), Ok(None));
+        assert_eq!(repair(1000, 1000, 0o700, Level::Private), Ok(None));
+        assert_eq!(repair(1000, 1000, 0o1777, Level::Kept), Ok(Some(0o1755)), "only write bits are taken away");
+        assert!(repair(1000, 0, 0o755, Level::Kept).is_err() && repair(1000, 1001, 0o700, Level::Private).is_err());
     }
 }

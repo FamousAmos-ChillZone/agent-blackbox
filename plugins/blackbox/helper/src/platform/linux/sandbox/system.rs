@@ -13,7 +13,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 use super::filter::Instruction;
-use super::plan::{Disk, Kind};
+use super::plan::{Disk, Keep, KeepKind, Kind, TMP};
 
 fn c_path(path: &str) -> Result<CString, String> {
     CString::new(path).map_err(|_| format!("a path holds a NUL byte: {path:?}"))
@@ -174,6 +174,191 @@ impl Masks {
                 libc::rmdir(root.as_ptr());
             }
         }
+    }
+}
+
+/// Gives this mount namespace its own `/tmp`: the agent's folder *name* in `<sandbox>/tmp/`
+/// ([`super::plan::agent_tmp`]: *sandbox* is the Blackbox home's sandbox folder), bound onto `/tmp`,
+/// with each of *keeps* bound into it from the person's `/tmp` ([`super::plan::tmp_keeps`]).
+/// Returns the keeps that could not be bound (missing, of another kind, or a link on the way: none
+/// is an error). Err when the agent's own `/tmp` can not be made safely: the caller then does NOT
+/// start the agent (the shared `/tmp` is the escape).
+///
+/// WHY descriptors all the way (review): every level from *sandbox* down is opened `O_NOFOLLOW`,
+/// checked to be the person's own and, when its mode is looser than it must be (a umask of 002),
+/// set right through that same descriptor ([`super::plan::repair`], BB-LINUX-064); a folder of
+/// another owner or a link is refused. Every
+/// every bind is made FROM and ONTO `/proc/self/fd/<n>` of what was checked — never a path looked
+/// up twice. The agent writes its `/tmp` between launches (and a process of an earlier launch may
+/// still run), so a link it leaves where a keep goes must never steer a bind.
+pub fn private_tmp(sandbox: &str, name: &str, keeps: &[Keep]) -> Result<Vec<String>, String> {
+    let uid = unsafe { libc::getuid() };
+    let mut opened = Fds::default();
+    let top = opened.keep(open_folder(libc::AT_FDCWD, sandbox, false)?);
+    made_right(top, uid, super::plan::Level::Kept).map_err(|why| format!("{sandbox}: {why}"))?;
+    let mut at = top;
+    for level in [super::plan::AGENT_TMP_FOLDER, name] {
+        let folder = opened.keep(open_folder(at, level, true)?);
+        made_right(folder, uid, super::plan::Level::Private).map_err(|why| format!("{sandbox}/…/{level}: {why}"))?;
+        at = folder;
+    }
+    let mut sources = Vec::new();
+    for keep in keeps {
+        let Ok(fd) = open_path(&keep.path) else { continue };
+        let fd = opened.keep(fd);
+        let wanted = match keep.kind {
+            KeepKind::Folder => libc::S_IFDIR,
+            KeepKind::Socket => libc::S_IFSOCK,
+            KeepKind::File => libc::S_IFREG,
+        };
+        if file_type(fd) == Some(wanted) {
+            sources.push((keep, fd));
+        }
+    }
+    mount(Some(&fd_path(at)), TMP, None, libc::MS_BIND, None)?;
+    let tmp = opened.keep(open_path(TMP)?);
+    let mut lost = Vec::new();
+    for (keep, source) in sources {
+        let folder = keep.kind == KeepKind::Folder;
+        let flags = if folder { libc::MS_BIND | libc::MS_REC } else { libc::MS_BIND };
+        let bound = placeholder(tmp, &keep.path, folder, &mut opened)
+            .and_then(|target| mount(Some(&fd_path(source)), &fd_path(target), None, flags, None));
+        if bound.is_err() {
+            lost.push(keep.path.clone());
+        }
+    }
+    Ok(lost)
+}
+
+/// Descriptors opened for one [`private_tmp`], closed together when it returns.
+#[derive(Default)]
+struct Fds(Vec<libc::c_int>);
+
+impl Fds {
+    fn keep(&mut self, fd: libc::c_int) -> libc::c_int {
+        self.0.push(fd);
+        fd
+    }
+}
+
+impl Drop for Fds {
+    fn drop(&mut self) {
+        close_all(&self.0);
+    }
+}
+
+fn fd_path(fd: libc::c_int) -> String {
+    format!("/proc/self/fd/{fd}")
+}
+
+/// Opens *path* itself (`O_PATH | O_NOFOLLOW`: a link is opened as the link, never followed).
+fn open_path(path: &str) -> Result<libc::c_int, String> {
+    let target = c_path(path)?;
+    // SAFETY: open on a NUL-terminated path; O_PATH reads nothing from the place itself.
+    let fd = unsafe { libc::open(target.as_ptr(), libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+    if fd < 0 {
+        return Err(last_error(path));
+    }
+    Ok(fd)
+}
+
+/// Opens the real folder *name* in the folder *at* (`AT_FDCWD`: a path) for reading, so its mode can
+/// be set through the descriptor; with *make*, made first (mode 0700) when missing. A link or
+/// anything but a folder is refused (`O_NOFOLLOW | O_DIRECTORY`).
+fn open_folder(at: libc::c_int, name: &str, make: bool) -> Result<libc::c_int, String> {
+    let part = c_path(name)?;
+    // SAFETY: *at() calls on a descriptor this file opened (or AT_FDCWD) and a NUL-terminated name.
+    if make {
+        unsafe { libc::mkdirat(at, part.as_ptr(), 0o700) };
+    }
+    let fd = unsafe { libc::openat(at, part.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+    if fd < 0 {
+        return Err(last_error(&format!("folder {name}")));
+    }
+    Ok(fd)
+}
+
+/// Makes the open folder *fd* what *level* needs ([`super::plan::repair`]): its mode set through the
+/// descriptor when looser, then read again to prove it. Err when it is not the person's own.
+fn made_right(fd: libc::c_int, uid: u32, level: super::plan::Level) -> Result<(), String> {
+    let (owner, mode) = owner_mode(fd).ok_or("its owner can not be read")?;
+    if let Some(wanted) = super::plan::repair(uid, owner, mode, level)? {
+        // SAFETY: fchmod on a descriptor this file opened for reading.
+        if unsafe { libc::fchmod(fd, wanted as libc::mode_t) } != 0 {
+            return Err(last_error("its mode could not be set"));
+        }
+        let (owner, mode) = owner_mode(fd).ok_or("its owner can not be read")?;
+        if super::plan::repair(uid, owner, mode, level)?.is_some() {
+            return Err(format!("its mode is still {mode:o}"));
+        }
+    }
+    Ok(())
+}
+
+/// Opens (making it, mode 0700, when missing) the real folder *name* in the folder *at*: a link
+/// or anything else there is refused (`O_NOFOLLOW | O_DIRECTORY`).
+fn folder_at(at: libc::c_int, name: &str) -> Result<libc::c_int, String> {
+    let part = c_path(name)?;
+    // SAFETY: *at() calls on a descriptor this file opened and a NUL-terminated name.
+    unsafe { libc::mkdirat(at, part.as_ptr(), 0o700) };
+    let fd = unsafe { libc::openat(at, part.as_ptr(), libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+    if fd < 0 {
+        return Err(last_error(&format!("folder {name}")));
+    }
+    Ok(fd)
+}
+
+/// The owner and permission bits of the open *fd*.
+fn owner_mode(fd: libc::c_int) -> Option<(u32, u32)> {
+    // SAFETY: fstat fills the zeroed struct it is handed.
+    let mut stats: libc::stat = unsafe { std::mem::zeroed() };
+    (unsafe { libc::fstat(fd, &mut stats) } == 0).then_some((stats.st_uid, stats.st_mode & 0o7777))
+}
+
+/// The file type bits (`S_IFMT`) of the open *fd*, None when it can not be read.
+fn file_type(fd: libc::c_int) -> Option<libc::mode_t> {
+    // SAFETY: fstat fills the zeroed struct it is handed.
+    let mut stats: libc::stat = unsafe { std::mem::zeroed() };
+    (unsafe { libc::fstat(fd, &mut stats) } == 0).then_some(stats.st_mode & libc::S_IFMT)
+}
+
+/// The mount point for a keep at *path* inside the agent's `/tmp` (open as *tmp*), walked one name
+/// at a time from *tmp* with `O_NOFOLLOW`: every folder on the way made when missing (0700), then
+/// the folder or an empty file itself. Returns the descriptor to mount ONTO. A link anywhere, or a
+/// place of the other kind, refuses the keep.
+fn placeholder(tmp: libc::c_int, path: &str, folder: bool, opened: &mut Fds) -> Result<libc::c_int, String> {
+    let parts: Vec<&str> = path.strip_prefix(TMP).unwrap_or(path).split('/').filter(|part| !part.is_empty()).collect();
+    let Some((last, above)) = parts.split_last() else { return Err(format!("{path}: nothing to keep")) };
+    let mut at = tmp;
+    for part in above {
+        at = opened.keep(folder_at(at, part)?);
+    }
+    if folder {
+        return Ok(opened.keep(folder_at(at, last)?));
+    }
+    let name = c_path(last)?;
+    // SAFETY: *at() calls on a descriptor this file opened and a NUL-terminated name. O_EXCL makes
+    // a new empty file or fails; an existing place is then opened as itself and its kind checked.
+    let made = unsafe { libc::openat(at, name.as_ptr(), libc::O_CREAT | libc::O_EXCL | libc::O_WRONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC, 0o600) };
+    if made >= 0 {
+        close_all(&[made]);
+    }
+    let fd = unsafe { libc::openat(at, name.as_ptr(), libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+    if fd < 0 {
+        return Err(last_error(path));
+    }
+    let fd = opened.keep(fd);
+    match file_type(fd) {
+        Some(kind) if kind != libc::S_IFDIR && kind != libc::S_IFLNK => Ok(fd),
+        _ => Err(format!("{path}: a link or a folder where a kept file goes")),
+    }
+}
+
+/// Closes each descriptor (failure only leaks one into a process that execs soon after).
+fn close_all(fds: &[libc::c_int]) {
+    for fd in fds {
+        // SAFETY: each is a descriptor this file opened and closes once.
+        unsafe { libc::close(*fd) };
     }
 }
 
