@@ -58,3 +58,42 @@ def test_the_candidate_reader_says_which_budget_ran_out():
 
 def test_a_short_call_with_no_host_still_passes_lockdown():   # control: nothing over-refused
     assert NETWORK.detect("terminal", {"command": "cat f1.py f2.py notes.md"}, _mode()) == []
+
+
+# -- review (Owen): the size bound itself is part of the contract ---------------------------------------
+# Under lockdown a call the scan does not read whole is refused, whatever it holds: its unread middle may
+# name a host. The scan reads ``kernel.scan_windows.FULL_READ_CHARS`` (500,000 characters) in windows
+# and always the text's last window, so with today's windows the first length not read whole is
+# 532,001; a longer call — a plain 600 KB file write with no host at all included — is refused, the
+# price of failing closed, stated here. A call up to that length is read whole, so it is judged on what it names.
+
+from plugins.blackbox.kernel import scan_windows
+
+
+def _first_length_not_read_whole() -> int:
+    low, high = scan_windows.FULL_READ_CHARS, scan_windows.FULL_READ_CHARS + 4 * scan_windows.WINDOW_CHARS
+    while low < high:
+        middle = (low + high) // 2
+        low, high = (low, middle) if scan_windows.unread_chars("x" * middle) else (middle + 1, high)
+    return low
+
+
+def _plain(size: int) -> dict:
+    return {"path": "/tmp/notes.txt", "content": ("plain words, no host at all\n" * (size // 28 + 1))[:size]}
+
+
+def test_the_scan_reads_half_a_million_characters_and_the_end():
+    assert scan_windows.FULL_READ_CHARS == 500_000
+    assert _first_length_not_read_whole() == 532_001
+
+
+@pytest.mark.parametrize("size", ["first", 600 * 1024], ids=["the first length not read whole", "a 600 KB plain write"])
+def test_a_call_the_scan_does_not_read_whole_is_refused_under_lockdown(size):
+    size = _first_length_not_read_whole() if size == "first" else size
+    assert [f.identifier for f in NETWORK.detect("write_file", _plain(size), _mode())] == [lockdown.LOCKDOWN_ID]
+
+
+def test_a_call_read_whole_with_no_host_passes_lockdown():   # control: the bound, not the content
+    """The text scanned is the call's whole argument text (its path and keys too): 1,000 characters
+    leave room for them."""
+    assert NETWORK.detect("write_file", _plain(_first_length_not_read_whole() - 1_000), _mode()) == []
