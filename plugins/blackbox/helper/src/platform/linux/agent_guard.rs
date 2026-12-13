@@ -204,6 +204,13 @@ fn ports(list: &[u16]) -> String {
 /// The whole table for *scopes* under *rules*, as one `nft -f` script (see the module doc);
 /// *dashboard*: the dashboard's port, always reachable.
 pub fn ruleset(scopes: &[Scope], rules: &BTreeMap<String, AgentRule>, dashboard: u16) -> String {
+    ruleset_held(scopes, rules, dashboard, &[])
+}
+
+/// [`ruleset`], with *unheld*: the proxy ports the helper could not hold (`egress_ports::failed`),
+/// refused to EVERY agent, its own included: whatever holds such a port is not Blackbox's proxy and
+/// would relay the agent everywhere.
+pub fn ruleset_held(scopes: &[Scope], rules: &BTreeMap<String, AgentRule>, dashboard: u16, unheld: &[u16]) -> String {
     let mut text = format!("table {TABLE}\ndelete table {TABLE}\n");
     // Belt and braces: a path that could close the quote never reaches the script, wherever it came from.
     let scopes: Vec<&Scope> = scopes.iter().filter(|scope| scope.path.split('/').all(safe_name)).collect();
@@ -230,7 +237,8 @@ pub fn ruleset(scopes: &[Scope], rules: &BTreeMap<String, AgentRule>, dashboard:
         if rule.docker_tcp {
             text.push_str(&format!("\t\tfib daddr type local tcp dport {} {REFUSE}\n", ports(&DOCKER_PORTS)));
         }
-        let others: Vec<u16> = proxies.iter().copied().filter(|port| *port != rule.egress_port).collect();
+        let others: Vec<u16> = proxies.iter().copied().filter(|port| *port != rule.egress_port)
+            .chain(unheld.iter().copied().filter(|port| *port > 0)).take(MAX_SCOPES).collect();
         if !others.is_empty() {
             text.push_str(&format!("\t\tfib daddr type local tcp dport {} {REFUSE}\n", ports(&others)));
         }
@@ -246,7 +254,7 @@ pub fn ruleset(scopes: &[Scope], rules: &BTreeMap<String, AgentRule>, dashboard:
             if !rule.confined() {
                 open.push(DNS_PORT);
             }
-            if rule.egress_port > 0 {
+            if rule.egress_port > 0 && !unheld.contains(&rule.egress_port) {
                 open.push(rule.egress_port);
             }
             if dashboard > 0 {
@@ -308,7 +316,7 @@ pub fn run() {
     let mut inline = spawn_plan_fetch(link, Arc::clone(&latest)).err();
     let mut rules: BTreeMap<String, AgentRule> = BTreeMap::new();
     let mut last_plan: Option<Instant> = None;
-    let mut loaded: Option<(Vec<Scope>, BTreeMap<String, AgentRule>)> = None;
+    let mut loaded: Option<(Vec<Scope>, BTreeMap<String, AgentRule>, Vec<u16>)> = None;
     loop {
         if let Some(link) = inline.as_mut() {   // no thread could be made: fetched here, as before
             if last_plan.is_none_or(|at| at.elapsed() >= PLAN_EVERY) {
@@ -321,11 +329,12 @@ pub fn run() {
             rules = fresh;
         }
         let now = scopes(Path::new(CGROUP_ROOT));
-        if loaded.as_ref() != Some(&(now.clone(), rules.clone())) {
-            match super::enforce::nft::load(&ruleset(&now, &rules, 0)) {
+        let unheld = super::egress_ports::failed();
+        if loaded.as_ref() != Some(&(now.clone(), rules.clone(), unheld.clone())) {
+            match super::enforce::nft::load(&ruleset_held(&now, &rules, 0, &unheld)) {
                 Ok(()) => {
                     let _ = mark_ready(Path::new(scope::READY_FOLDER), &ready_scopes(&now, &rules));
-                    loaded = Some((now, rules.clone()));
+                    loaded = Some((now, rules.clone(), unheld));
                 }
                 Err(_) => {
                     let _ = mark_ready(Path::new(scope::READY_FOLDER), &[]);
@@ -554,6 +563,23 @@ mod tests {
         assert!(closed.contains(&format!("tcp dport {{ 47800, 47801 }} {REFUSE}")), "closed internet: no proxy at all: {closed}");
         assert!(!open.contains("!= local") && !open.contains("th dport 53"), "an unconfined agent keeps its internet: {open}");
         assert_eq!(text.matches("accept").count(), 1, "still only refusals");
+    }
+
+    /// N3: a proxy port the helper could not hold is refused to every agent, its own included (a
+    /// squatter holding it would relay the agent everywhere); its own port is then not opened either.
+    #[test]
+    fn a_proxy_port_the_helper_could_not_hold_is_refused_to_every_agent() {
+        let plan: Plan = serde_json::from_str(r#"{"agents": [
+            {"digest": "0123456789ab", "local_ports": true, "egress_port": 47800},
+            {"digest": "cccccccccccc"}]}"#).unwrap();
+        let scope = |digest: &str| Scope { unit: format!("blackbox-agent-{digest}-1.scope"),
+                                           path: format!("user.slice/u/user@1/blackbox-agents.slice/blackbox-agent-{digest}-1.scope") };
+        let text = ruleset_held(&[scope("0123456789ab"), scope("cccccccccccc")], &plan.by_digest(), 9700, &[47800]);
+        let chain = |index: usize| text.split(&format!("chain agent_{index} {{")).nth(1).unwrap().split("\n\t}").next().unwrap().to_string();
+        assert!(chain(0).contains(&format!("fib daddr type local tcp dport {{ 47800 }} {REFUSE}")), "its own unheld port: {}", chain(0));
+        assert!(chain(0).contains(&format!("tcp dport != {{ 9700 }} {REFUSE}")), "not opened under local ports: {}", chain(0));
+        assert!(chain(1).contains(&format!("fib daddr type local tcp dport {{ 47800 }} {REFUSE}")), "an unconfined agent too");
+        assert_eq!(ruleset(&[scope("cccccccccccc")], &plan.by_digest(), 9700), ruleset_held(&[scope("cccccccccccc")], &plan.by_digest(), 9700, &[]));
     }
 
     /// BB-039 / DEC-140: the store ports the plan names are refused for EVERY scope — before any

@@ -42,6 +42,7 @@
 //! [`system`] (the kernel calls) fed by the pure planners.
 
 pub mod apparmor;
+mod egress_env;
 pub mod filter;
 pub mod plan;
 pub mod policy;
@@ -165,10 +166,25 @@ fn run(command: Run) -> i32 {
         format!("noscope-{}", system::random_id())
     };
     std::env::set_var(SANDBOX_ID, &unit);
+    set_proxy(policy.egress_port);
     match enter(&policy, &command.policy) {
         Ok(Entered::Exec) => exec(&command.program),
         Ok(Entered::Ended(code)) => code,
         Err(why) => fail_open(&command.program, &why),
+    }
+}
+
+/// N3: an agent whose internet goes through its proxy gets the variables tools read to use it —
+/// only for a port the helper holds (`egress_ports::held`); otherwise none, and it is said: the
+/// agent guard refuses that agent everything off this computer either way (fail closed).
+fn set_proxy(port: Option<u16>) {
+    let Some(port) = port else { return };
+    if !super::egress_ports::held(port) {
+        eprintln!("blackbox: this agent's internet is closed (its internet-limit proxy on port {port} is not Blackbox's or not running)");
+        return;
+    }
+    for (name, value) in egress_env::variables(port, std::env::var_os("GIT_SSH_COMMAND").is_some()) {
+        std::env::set_var(name, value);
     }
 }
 

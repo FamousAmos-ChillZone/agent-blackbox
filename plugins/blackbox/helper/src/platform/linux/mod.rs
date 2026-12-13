@@ -7,6 +7,7 @@
 //! Compiled only for Linux (`super`'s `#[cfg(target_os)]`).
 
 pub mod agent_guard;
+pub mod egress_ports;
 pub mod enforce;
 mod enforcer;
 pub mod inspect;
