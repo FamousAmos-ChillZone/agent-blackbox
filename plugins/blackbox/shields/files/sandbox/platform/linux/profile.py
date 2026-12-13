@@ -63,6 +63,13 @@ DEVICE_PLACES = ("/dev/snd", "{runtime}/pipewire-0", "{runtime}/pulse/native")
 #: and `fido2-token` do not work; signing through an agent that holds the key (gpg-agent, ssh-agent,
 #: gcr) still does, because the agent runs outside.
 INPUT_DEVICES = ("/dev/uinput", "/dev/input", "/dev/hidraw*")
+#: Raw USB and the GPU's render nodes (Sara's inventory L-S-85, L-S-86): ``/dev/bus/usb`` talks to any
+#: USB device directly through libusb — a FIDO key, a phone, a hardware wallet — and is hidden as a
+#: FOLDER, so a device plugged in after the agent started is hidden too; ``/dev/dri/renderD*`` runs
+#: GPU work and can read memory other programs left on the GPU. What it costs: GPU compute inside the
+#: sandbox (Vulkan, OpenCL, ROCm; NVIDIA's CUDA uses /dev/nvidia* and is not touched here).
+RAW_DEVICE_FOLDERS = ("/dev/bus/usb",)
+RAW_DEVICE_FILES = ("/dev/dri/renderD*",)
 #: The D-Bus buses: the session bus starts jobs OUTSIDE the sandbox (``systemd-run --user``,
 #: ``gio launch``, the desktop portal) and holds the keyring (F4: hidden in phase 1, so the
 #: keychain is blocked in effect); the system bus asks polkit, whose dialog the person may accept.
@@ -221,6 +228,7 @@ def _never(places: Places, home: str, runtime: str) -> list[str]:
     lines.append("bus refuse")
     lines += _places("hide-socket", BUS_SOCKETS + SESSION_SERVICE_SOCKETS + PRIVILEGED_SERVICE_SOCKETS + INPUT_DEVICES, home, runtime)
     lines += _places("hide-file", SNAP_LOGIN_FILES, home, runtime)
+    lines += _places("hide-dir", RAW_DEVICE_FOLDERS, home, runtime) + _places("hide-socket", RAW_DEVICE_FILES, home, runtime)
     lines += _places("hide-dir", USER_MANAGER_FOLDERS, home, runtime)
     lines += [line.replace("hide-dir-glob ", "hide-glob ", 1) for line in _places("hide-dir", SESSION_SERVER_PLACES, home, runtime)]
     lines += _places("ro", (OWN_RUNTIME_FOLDER,), home, runtime)
@@ -268,6 +276,8 @@ __all__ = [
     "NEVER_MARK",
     "PRIVILEGED_SERVICE_SOCKETS",
     "PROFILE_SUFFIX",
+    "RAW_DEVICE_FILES",
+    "RAW_DEVICE_FOLDERS",
     "REACHABLE_ON_PURPOSE",
     "SANDBOX",
     "SESSION_SERVER_PLACES",

@@ -32,3 +32,14 @@ def test_every_agent_is_refused_the_input_devices_whatever_its_permissions(tmp_p
         assert "hide-socket /dev/uinput" in lines, "a virtual keyboard types into the person's session"
         assert "hide-socket /dev/input" in lines, "every key pressed"
         assert "hide-socket-glob /dev/hidraw*" in lines, "keyboards and security keys, directly"
+
+
+def test_raw_usb_and_the_gpus_render_nodes_are_hidden_from_every_agent(tmp_path):
+    """Sara's inventory L-S-85 (raw USB through libusb: a FIDO key, a phone, a hardware wallet; G24.3)
+    and L-S-86 (GPU render nodes: GPU work and memory other programs left on the GPU). /dev/bus/usb
+    is hidden as a FOLDER, so a device plugged in after the start is hidden too; every line is a
+    directive the launcher reads (an unknown one refuses the whole policy)."""
+    known = {"hide-dir", "hide-file", "hide-socket", "hide-glob", "hide-socket-glob"}
+    for lines in (_lines(tmp_path), _lines(tmp_path, Allowances(lifted=frozenset({"camera-mic", "clipboard"})))):
+        assert "hide-dir /dev/bus/usb" in lines and "hide-socket-glob /dev/dri/renderD*" in lines, lines
+        assert all(line.split(" ", 1)[0] in known for line in lines if "/dev/" in line and line.startswith("hide"))
