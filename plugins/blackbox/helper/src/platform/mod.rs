@@ -308,3 +308,20 @@ mod tests {
         }
     }
 }
+
+/// Runs *body* in a child copy of this test binary whose umask is 077 (the helper's systemd unit's
+/// UMask=0077), so the process-wide umask never reaches the tests running beside it. *test* is the
+/// test's full name; the child runs only that test, and *body* there.
+#[cfg(test)]
+pub(crate) fn under_private_umask(test: &str, body: impl FnOnce()) {
+    const CHILD: &str = "BLACKBOX_TEST_PRIVATE_UMASK";
+    if std::env::var_os(CHILD).is_some() {
+        // SAFETY: umask has no failure mode; this child process runs this one test only.
+        unsafe { libc::umask(0o077) };
+        return body();
+    }
+    let done = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", test, "--test-threads=1", "--nocapture"]).env(CHILD, "1").output().unwrap();
+    let said = String::from_utf8_lossy(&done.stdout).into_owned() + &String::from_utf8_lossy(&done.stderr);
+    assert!(done.status.success() && said.contains("1 passed"), "{test} under umask 077:\n{said}");
+}

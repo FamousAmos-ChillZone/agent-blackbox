@@ -91,6 +91,7 @@ RestartSec=2
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=read-only
+UMask=0077
 RuntimeDirectory=blackbox-netd
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_NET_RAW CAP_SYS_ADMIN CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_KILL CAP_AUDIT_READ CAP_SYS_PTRACE CAP_CHOWN CAP_FOWNER
 StandardOutput=append:{home}/netd.log
@@ -512,5 +513,12 @@ mod tests {
         assert!(install_into(&args, &layout, &FakeSystemd::default(), &no_put_back).unwrap_err().contains("macOS"));
         assert!(subcommand(&["uninstall".into(), "--all".into()]).unwrap().is_err() && subcommand(&[]).is_none());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// G19.3: the helper runs with UMask=0077, the floor under every file it makes without a mode.
+    #[test]
+    fn the_unit_runs_with_a_private_umask() {
+        let unit = unit_text(Path::new("/usr/local/lib/blackbox/blackbox-netd"), Path::new("/var/lib/blackbox-netd"));
+        assert!(unit.split("[Install]").next().unwrap().lines().any(|line| line == "UMask=0077"), "{unit}");
     }
 }
