@@ -9,11 +9,13 @@ Usage::
 from __future__ import annotations
 
 import os
-import re
 
 from ......kernel import store
-from ...permissions import Allowances, egress_ports
+from ...permissions import Allowances
 from ...places import Places
+from .egress_profile import (EGRESS_BEGIN, EGRESS_END, EGRESS_FETCHERS, EGRESS_PORT_MARK, EGRESS_SOCKETS, egress_bind_lines,
+                             egress_lines, internet_closed_lines)
+from .sbpl import glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 PROFILE_SUFFIX = ".sb"
@@ -23,27 +25,6 @@ PROFILE_SUFFIX = ".sb"
 APP_DRIVERS = ("/usr/bin/osascript", "/usr/bin/automator", "/usr/bin/shortcuts")
 #: The SSH port on this Mac: an agent may not log back into the Mac outside its sandbox.
 LOCAL_SSH = ('"localhost:22"',)
-
-
-def _quote(path: str) -> str:
-    return '"' + path.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
-def _glob_body(glob: str) -> str:
-    """*glob* as the body of a Seatbelt regex: ``*`` and ``?`` never cross a ``/``, quotes escaped."""
-    body = "".join("[^/]*" if char == "*" else "[^/]" if char == "?" else re.escape(char) for char in glob)
-    return body.replace('"', '\\"')
-
-
-def _glob_regex(glob: str) -> str:
-    """``/dir/*.pem`` (or ``/plugins/*/blackbox-addon.json``: a wildcard in any part) as a Seatbelt regex."""
-    return "#\"^" + _glob_body(glob) + "$\""
-
-
-def _name_regex(name: str) -> str:
-    """A folder name pattern (``*.photoslibrary``) as a Seatbelt regex matching that folder ANYWHERE
-    and everything inside it (one whole path part)."""
-    return "#\"/" + _glob_body(name) + "(/|$)\""
 
 
 #: The container engines' sockets on macOS (Docker Desktop, colima, OrbStack, Rancher's socket in ~/.rd,
@@ -123,25 +104,12 @@ def camera_mic_lines() -> list[str]:
 PORTS_MARK = "; reachable ports while local-ports is blocked — after the never-list, never one it closes"
 #: The ports the never-list closes on this Mac (ssh back into it).
 NEVER_PORTS = (22,)
-
-
-#: The internet limit (DEC-142): the agent reaches the internet only through its own port on the
-#: root helper's egress proxy (``helper/src/egress``). Probed on macOS 27.2 (2026-12-12, LOOP-001):
-#: refusing ``(remote ip "*:*")`` refuses TCP over IPv4 and IPv6, UDP, ICMP and Network.framework,
-#: 20 of 20 runs, with the proxy port allowed last; name lookups still answered until
-#: mDNSResponder's socket was refused (LES-235). The lines are fenced (:data:`EGRESS_BEGIN` /
-#: :data:`EGRESS_END`) so the launcher can start an agent without them while the proxy does not answer
-#: (fail-open). Cost: a refused ``*:*`` closes this Mac's own services too, and no rule order reopens
-#: them all while keeping ssh refused (probed 2026-12-12): local services on the listed ports only.
-EGRESS_SOCKETS = ("/var/run/mDNSResponder", "/private/var/run/mDNSResponder")
-#: System services that fetch on the agent's behalf from OUTSIDE its sandbox, so the refused
-#: ``*:*`` does not bind them. Probed on macOS 27.2 (LOOP-001 cycle 4): a background URLSession is
-#: downloaded by nsurlsessiond and walked through the limit until these lookups were refused; a
-#: WebKit view and an AVPlayer stream were already refused by the limit. Each refusal is proven by
-#: a real download in ``test_blackbox_sandbox_macos_egress.py``.
-EGRESS_FETCHERS = ("com.apple.nsurlsessiond", "com.apple.nsurlsessiond-launchondemand")
-EGRESS_PORT_MARK = "; egress-port "
-EGRESS_BEGIN, EGRESS_END = "; egress-begin", "; egress-end"
+#: The packet-capture devices (N6, the macOS side of Linux's seccomp row for bpf): root's alone by
+#: default, but Wireshark's ChmodBPF gives the person's group read and write, and with them an agent
+#: reads every packet on the Mac and writes raw frames that go out past every network rule here.
+#: No coding agent needs them. Kernel keyrings and userfaultfd have no XNU counterpart, and DTrace and
+#: kperf refuse an unprivileged caller in the kernel (the agent cannot gain root: privilege row).
+KERNEL_DEVICES = r'#"^/dev/bpf[0-9]*$"'
 
 
 def keychain_lines(home: str) -> list[str]:
@@ -149,29 +117,6 @@ def keychain_lines(home: str) -> list[str]:
     folder = KEYCHAIN_FOLDER.replace("~", home, 1)
     return ["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in KEYCHAIN_SERVICES) + ")",
             f"(deny file-read* file-write* (subpath {_quote(folder)}))"]
-
-
-def internet_closed_lines() -> list[str]:
-    """Every connection off this Mac, name lookups and the services that fetch for the agent
-    (:data:`EGRESS_FETCHERS`) refused, unfenced: alone when every proxy port is taken (BB-048: nothing
-    for the launcher to strip, so the internet stays closed), and inside :func:`egress_lines`."""
-    sockets = "".join(f"\n  (remote unix-socket (path-literal {_quote(path)}))" for path in EGRESS_SOCKETS)
-    fetchers = "".join(f'\n  (global-name "{name}")' for name in EGRESS_FETCHERS)
-    return [f'(deny network-outbound\n  (remote ip "*:*"){sockets})', f"(deny mach-lookup{fetchers})"]
-
-
-def egress_lines(port: int) -> list[str]:
-    """:func:`internet_closed_lines` fenced, with the proxy *port* named for the launcher (its allow
-    comes last, :func:`port_lines`)."""
-    return [f"{EGRESS_PORT_MARK}{port}", EGRESS_BEGIN, *internet_closed_lines(), EGRESS_END]
-
-
-def egress_bind_lines() -> list[str]:
-    """No sandboxed agent may listen on ANY port of the proxy range (DEC-142, BB-047): a port is how
-    a limit knows its proxy, so a program on one (at any address: Seatbelt's ``localhost`` also
-    matches this Mac's other addresses) could relay an agent to the internet. In every profile,
-    outside the fence, so it holds whether the limit's lines are kept or stripped."""
-    return ["(deny network-bind" + "".join(f'\n  (local ip "*:{port}")' for port in egress_ports.ports()) + ")"]
 
 
 def _local_port_lines(allowances: Allowances) -> list[str]:
@@ -307,6 +252,25 @@ def store_lines(ends: store.StoreEndpoints) -> list[str]:
     return lines
 
 
+def _write_closed(places: Places) -> list[str]:
+    """The never-list's write refusals: Blackbox's own folders, every add-on's manifest, the shell
+    startup files, the startup places and the files that may not be renamed away."""
+    lines = []
+    if places.no_write:
+        lines.append("(deny file-write*\n  " + "\n  ".join(f"(subpath {_quote(p)})" for p in places.no_write) + ")")
+    if places.no_write_globs:   # every add-on's manifest, existing or not: no add-on is planted or removed
+        lines.append("(deny file-write*\n  " + "\n  ".join(f"(regex {_glob_regex(g)})" for g in places.no_write_globs) + ")")
+    if places.no_write_files:   # the shell startup files: the PATH block that keeps later agents inside (KI-535)
+        lines.append("(deny file-write*\n  " + "\n  ".join(f"(literal {_quote(p)})" for p in places.no_write_files) + ")")
+    startup = [f"(subpath {_quote(p)})" for p in places.startup_folders] + [f"(literal {_quote(p)})" for p in places.startup_files]
+    startup += [f"(regex {_glob_regex(g)})" for g in places.startup_globs]
+    if startup:   # launchd jobs, login items, cron, OpenSSH's login files, Homebrew's prefix (startup_places)
+        lines.append("(deny file-write*\n  " + "\n  ".join(startup) + ")")
+    if places.no_rename:
+        lines.append("(deny file-write-unlink\n  " + "\n  ".join(f"(literal {_quote(p)})" for p in places.no_rename) + ")")
+    return lines
+
+
 def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str]:
     """The never-list: the person's protected items, Blackbox's own places, the startup places, app
     drivers, ssh to this Mac, the store's ports (*ends*, read from the kernel when not given) and
@@ -323,20 +287,10 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
         # The canary is refused WITHOUT a report: every hook call probes it, and a log line per probe
         # buried the refusals the helper reads (KI-600: ~30 canary lines, then no line for a real read).
         lines.append(f"(deny file-read* file-write* file-link (literal {_quote(places.canary)}) (with no-report))")
-    if places.no_write:
-        lines.append("(deny file-write*\n  " + "\n  ".join(f"(subpath {_quote(p)})" for p in places.no_write) + ")")
-    if places.no_write_globs:   # every add-on's manifest, existing or not: no add-on is planted or removed
-        lines.append("(deny file-write*\n  " + "\n  ".join(f"(regex {_glob_regex(g)})" for g in places.no_write_globs) + ")")
-    if places.no_write_files:   # the shell startup files: the PATH block that keeps later agents inside (KI-535)
-        lines.append("(deny file-write*\n  " + "\n  ".join(f"(literal {_quote(p)})" for p in places.no_write_files) + ")")
-    startup = [f"(subpath {_quote(p)})" for p in places.startup_folders] + [f"(literal {_quote(p)})" for p in places.startup_files]
-    startup += [f"(regex {_glob_regex(g)})" for g in places.startup_globs]
-    if startup:   # launchd jobs, login items, cron, OpenSSH's login files, Homebrew's prefix (startup_places)
-        lines.append("(deny file-write*\n  " + "\n  ".join(startup) + ")")
-    if places.no_rename:
-        lines.append("(deny file-write-unlink\n  " + "\n  ".join(f"(literal {_quote(p)})" for p in places.no_rename) + ")")
+    lines += _write_closed(places)
     if CLOSE_PREFERENCES_THROUGH_CFPREFSD:
         lines += cfprefsd_lines()
+    lines.append(f"(deny file-read* file-write* (regex {KERNEL_DEVICES}))")   # packet capture (N6)
     lines.append("(deny lsopen)")   # `open -a OtherApp file`: another app would read it outside the sandbox
     lines.append("(deny process-exec " + " ".join(f"(literal {_quote(p)})" for p in APP_DRIVERS) + ")")
     # The driver programs are only the easy way: any compiled program sends the same Apple Events
@@ -376,6 +330,7 @@ __all__ = [
     "EGRESS_FETCHERS",
     "EGRESS_PORT_MARK",
     "EGRESS_SOCKETS",
+    "KERNEL_DEVICES",
     "KEYCHAIN_FOLDER",
     "KEYCHAIN_SERVICES",
     "LOCAL_SSH",
