@@ -4531,6 +4531,23 @@ xml_escape() {
     printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
 }
 
+# Every value the installer writes into a systemd unit must be plain: letters, digits, space and
+# _ . / + : @ , = -. Prints the first value that is not and returns 1; returns 0 when all are.
+# WHY refuse, never escape (G5.4): a unit file reads a "%" as a specifier, a "$" in an Exec line as a
+# variable, quotes and backslashes as syntax, and a newline starts a NEW directive — a home or
+# install path holding one (made by anything that can create a folder there) would put its own
+# ExecStartPre= into a unit root runs at boot. Each directive escapes differently; a path that needs
+# escaping is not one the installer made, so it stops instead.
+blackbox_unit_values_plain() {
+    local value
+    for value in "$@"; do
+        case "$value" in
+            *[!A-Za-z0-9\ _./+:@,=-]*) printf '%s\n' "$value"; return 1 ;;
+        esac
+    done
+    return 0
+}
+
 register_boot_service() {
     heading "Registering the DKG node to start on boot"
     # The node was not set up this run (--skip-dkg, or DEC-127's run below the memory floor on a
@@ -4590,6 +4607,14 @@ register_boot_service() {
                 return 0
             fi
             [ -n "$node_bin_dir" ] || { warn "$no_node"; return 0; }
+            local unplain
+            if ! unplain="$(blackbox_unit_values_plain "$node_bin_dir" "$BLACKBOX_DKG_OXIGRAPH_PATH_DIR" "$BLACKBOX_SERVICE_SYSTEM_PATH" \
+                    "$BLACKBOX_DKG_HOME" "$BLACKBOX_DKG_BIN" "$BLACKBOX_DKG_NODE_OPTIONS" "$BLACKBOX_DKG_STORE_QUEUE_LIMIT" \
+                    "$BLACKBOX_DKG_EXACT_BATCH_STREAM_ENABLED" "$BLACKBOX_DKG_VM_RECOVERY_PREFETCH_ENABLED" \
+                    "${BLACKBOX_DKG_MEMORY_HIGH_MB:-}" "${BLACKBOX_DKG_MEMORY_MAX_MB:-}")"; then
+                warn "The DKG node's boot service was not written: a value it needs holds a character a systemd unit would read as syntax ($(printf '%q' "$unplain")). Install from a folder whose path is letters, digits and - _ . / only."
+                return 0
+            fi
             local unit=/etc/systemd/system/blackbox-dkg.service
             if [ ! -w /etc/systemd/system ] && [ "$(id -u)" != 0 ]; then
                 unit="$HOME/.config/systemd/user/blackbox-dkg.service"
@@ -4774,6 +4799,11 @@ register_dashboard_service() {
     case "$(uname -s)" in
         Linux)
             linux_services_unavailable >/dev/null && return 0   # register_boot_service already said so
+            local unplain
+            if ! unplain="$(blackbox_unit_values_plain "$HOME" "$HERMES_HOME" "$(blackbox_pycache)" "$dashboard_path" "$HERMES_BIN")"; then
+                warn "The dashboard's boot service was not written: a value it needs holds a character a systemd unit would read as syntax ($(printf '%q' "$unplain")); start it with: blackbox dashboard"
+                return 0
+            fi
             local unit=/etc/systemd/system/blackbox-dashboard.service before="" start_action=start
             local -a systemctl_cmd=(systemctl)
             if [ ! -w /etc/systemd/system ] && [ "$(id -u)" != 0 ]; then
