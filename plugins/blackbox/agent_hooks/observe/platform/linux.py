@@ -11,7 +11,8 @@ answer "" — such an agent's config home is learned from its first hook event i
 
 Every function takes ``proc_root`` (default ``/proc``) so a test hands it a fake tree.
 
-An agent sandboxed on a kernel older than 6.12 runs in its own PID namespace, so its hooks report
+An agent sandboxed by Blackbox's launcher runs in its own PID namespace on every kernel (a fresh
+/proc hides the other programs' arguments, which Landlock does not), so its hooks report
 namespace pids; :func:`host_pid` turns one back into the host's, from the launcher's
 ``BLACKBOX_SANDBOX_ID`` (its cgroup scope's name) and each process's ``NSpid``.
 """
