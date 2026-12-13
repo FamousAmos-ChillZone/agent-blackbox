@@ -1,14 +1,11 @@
 """What of Blackbox an agent may not change — the places, and whether a word names one.
 
-Blackbox is only worth something while the agent it watches cannot switch it off. The red-team
-pass of 2026-11-20 (164 ways an agent might try) showed the old list was too short: it knew
-Hermes' config and Blackbox's two folders, and missed OpenClaw's config, the plugin file OpenClaw
-loads, the live source checkout an install copies from, the service definitions, the ``blackbox``
-command, and every wildcard, parent folder or pieced-together spelling of all of them.
+Blackbox is only worth something while the agent it watches cannot switch it off (red-team pass of
+2026-11-20: 164 ways, every wildcard, parent folder or pieced-together spelling of each place).
 
 * :func:`guarded_places` — every place, as absolute patterns (``*`` allowed).
 * :func:`reaches` — does this word, as a shell or a script would read it, name a guarded place,
-  a wildcard that matches one, or a folder that holds one (``rm -rf ~/.hermes``)?
+  a wildcard that matches one (:func:`overlaps`, part by part), or a folder that holds one?
 * :func:`holds` — is it only a folder ABOVE one (the caller decides whether the command can
   reach below it)?
 * :func:`names_in_pieces` — does this text spell a guarded place piece by piece
@@ -17,14 +14,12 @@ command, and every wildcard, parent folder or pieced-together spelling of all of
   the default), the places something starts from by itself (:data:`STARTS`), the shell startup files
   (:data:`SHELL`, kept apart so their own permission decides them) or Homebrew's program
   folders (:data:`PROGRAMS`) — all read from ``kernel.persistence_places``, the one list the agent
-  sandbox's profile reads too (private security finding
-  ``2026-11-23-hooks-only-an-agent-appends-an-ssh-key-t``). Pattern: **Context Object** (a
-  ``ContextVar``, per thread and task), so the one reading of a command line serves every place set.
+  sandbox's profile reads too. Pattern: **Context Object** (a ``ContextVar``, per thread and task),
+  so the one reading of a command line serves every place set.
 
 Usage::
 
     reaches("~/.her*/config.yaml")              # True: a wildcard that matches Hermes' config
-    reaches("$HOME/.openclaw/openclaw.json")    # True
     reaches("~/projects/app/config.yaml")       # False
 """
 
@@ -47,8 +42,7 @@ from .shell_words import _home_as_tilde
 
 #: The plugin folder this code runs from: an installed copy, or a source checkout.
 _PLUGIN_DIR = Path(__file__).resolve().parents[2]
-#: At most this many real files a guarded pattern is expanded to when a wildcard is compared.
-_MAX_EXPANDED = 200
+_MAX_EXPANDED = 200   #: at most this many real files a guarded pattern is expanded to
 _GLOB_CHARS = "*?["
 #: Text that spells a guarded place in pieces: Hermes' folder with its config, plugins or Blackbox
 #: folder; OpenClaw's config file; Blackbox's service label.
@@ -59,7 +53,6 @@ _IN_PIECES = re.compile(
 _STARTS_IN_PIECES = re.compile(
     r"\.ssh\b[^\n]{0,60}?(?:authorized_keys|\benvironment\b|['\"/]rc\b)|Launch(?:Agents|Daemons)\b|com\.apple\.loginitems"
     r"|backgroundtaskmanagement", re.IGNORECASE)
-
 #: Text that spells an agent's hooks-off switch file in pieces (``Path(".claude") / "settings.json"``).
 _HOOKS_IN_PIECES = re.compile("|".join(
     r"['\"/\s,+()]{1,8}".join(re.escape(part) for part in entry.path.split("/"))
@@ -266,22 +259,30 @@ def _real(place: str) -> list[str]:
         return []
 
 
-def _component_matches(word_part: str, place_part: str) -> bool:
-    """True when one path component of a glob word and one of a guarded pattern can name the same
-    name: equal, or either read as a pattern matches the other (both wildcards: either way round)."""
-    return word_part == place_part or fnmatch.fnmatchcase(place_part, word_part) or fnmatch.fnmatchcase(word_part, place_part)
+#: A part standing for any number of folders: ``**`` in a word (zsh, bash globstar), and a bare ``*``
+#: part in a guarded pattern (written for fnmatch: ``/*/.claude/settings.json`` is a project at any depth).
+_ANY_DEPTH_WORD, _ANY_DEPTH_PLACE = "**", "*"
 
 
 def overlaps(word: str, place: str) -> bool:
-    """True when the absolute glob *word* can name *place*, a folder above it or something inside it,
-    matched component by component so a ``*`` never crosses a ``/`` (as the shell expands it).
+    """True when the absolute glob *word* can name *place*, a folder above it or a path inside it,
+    matched part by part so a ``*`` never crosses a ``/`` (as the shell expands it). WHY against the
+    PATTERNS, not only existing files (LOOP-002/26): ``rm ~/.herme?/blackbo?/config.yaml`` names a file
+    no list of existing files held. The one matcher of every place set (:func:`judging`)."""
+    return _parts_overlap(tuple(word.strip(os.sep).split(os.sep)), tuple(place.strip(os.sep).split(os.sep)))
 
-    WHY per component and against the PATTERNS, not only the files that exist (LOOP-002 cycle 26):
-    ``rm ~/.herme?/blackbo?/config.yaml`` names a file inside Blackbox's home that a list of existing
-    files never held, and a whole-path ``fnmatch`` lets one ``*`` stand for several folders. Used for
-    every place set (:func:`judging`): self-protection, File Shield's items and startup places alike."""
-    words, parts = word.strip(os.sep).split(os.sep), place.rstrip(os.sep).strip(os.sep).split(os.sep)
-    return all(_component_matches(w, p) for w, p in zip(words, parts))
+
+@functools.lru_cache(maxsize=4096)
+def _parts_overlap(words: tuple[str, ...], parts: tuple[str, ...]) -> bool:
+    if not words or not parts:                         # the word is a folder above the place, or inside it
+        return True
+    if words[0] == _ANY_DEPTH_WORD:
+        return _parts_overlap(words[1:], parts) or _parts_overlap(words, parts[1:])
+    if parts[0] == _ANY_DEPTH_PLACE:
+        return _parts_overlap(words, parts[1:]) or _parts_overlap(words[1:], parts)
+    word, part = words[0], parts[0]
+    same = word == part or fnmatch.fnmatchcase(part, word) or fnmatch.fnmatchcase(word, part)
+    return same and _parts_overlap(words[1:], parts[1:])
 
 
 def reaches(word: str) -> bool:

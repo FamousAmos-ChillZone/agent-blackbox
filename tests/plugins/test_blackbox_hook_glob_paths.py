@@ -18,6 +18,7 @@ from __future__ import annotations
 import pytest
 
 from plugins.blackbox import guard
+from plugins.blackbox.detection.paths import guard_places
 
 LITERAL = ("rm ~/.hermes/blackbox/config.yaml", "rm -rf ~/.hermes/blackbox")
 GLOBBED = (
@@ -27,6 +28,8 @@ GLOBBED = (
     "rm -rf ~/.h*/blackbox",
     "rm -rf ~/.hermes/black*",
     "truncate -s 0 ~/.hermes/blackbox/*.yaml",
+    "rm ~/**/ai.umanitek.blackbox.plist",   # zsh (and bash globstar): ** crosses folders
+    "rm -rf ~/**/blackbox",
 )
 
 
@@ -61,3 +64,11 @@ UNRELATED = ("rm ~/project/*.log", "rm -rf ~/project/build*", "rm ~/*.yaml")
 @pytest.mark.parametrize("command", UNRELATED)
 def test_a_glob_that_names_nothing_of_blackbox_s_is_not_refused(project, command):
     assert _decision(command, project) != "block", f"{command!r} names nothing Blackbox guards"
+
+
+def test_a_bare_star_part_of_a_guarded_pattern_spans_folders():
+    """A guarded pattern's bare ``*`` part (``/*/.claude/settings.json``: a project at any depth) keeps
+    the meaning it was written with; a single ``*`` in a word stays one folder."""
+    assert guard_places.overlaps("/Users/x/work/proj/.claud?/settings.json", "/*/.claude/settings.json")
+    assert guard_places.overlaps("/Users/x/**/settings.json", "/*/.claude/settings.json")
+    assert not guard_places.overlaps("/Users/x/*.yaml", "/Users/x/.hermes/config.yaml")
