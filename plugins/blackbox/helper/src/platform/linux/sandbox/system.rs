@@ -9,6 +9,7 @@
 use std::ffi::{CString, OsStr};
 use std::fs;
 use std::io;
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
@@ -387,7 +388,10 @@ pub fn mount_fresh_proc() -> Result<(), String> {
 /// them; left locked, so their other ends can not be opened), and the agent's terminal is bound over
 /// the entry of that index. Err only when the fresh instance itself could not be mounted.
 pub fn mount_fresh_devpts() -> Result<(), String> {
-    let own = own_terminal();
+    // The agent's terminal is reached by PATH in this mount namespace, before the fresh instance
+    // covers it (BB-LINUX-075, Ubuntu 24.04): its fds 0-2 were opened in the namespace the launcher
+    // left, and the kernel refuses a bind from a mount outside the caller's namespace (EINVAL).
+    let own = own_terminal().and_then(|(fd, index)| here(fd, index).map(|held| (held, index)));
     mount(Some("devpts"), "/dev/pts", Some("devpts"), libc::MS_NOSUID | libc::MS_NOEXEC,
           Some("newinstance,ptmxmode=0666,mode=0620"))?;
     if std::path::Path::new("/dev/ptmx").exists() {
@@ -395,12 +399,32 @@ pub fn mount_fresh_devpts() -> Result<(), String> {
     }
     if let Some((fd, index)) = own {
         // The fresh instance is in place: a failure here costs only the agent's own terminal path.
-        if let Err(why) = keep_terminal_path(fd, index) {
+        if let Err(why) = keep_terminal_path(fd.as_raw_fd(), index) {
             eprintln!("blackbox: the agent's own terminal keeps no /dev/pts path ({why}): `tty` and programs that look it up \
                        may say it is not a terminal; the person's other terminals stay out of reach");
         }
     }
     Ok(())
+}
+
+/// `/dev/pts/<index>` opened by path in THIS mount namespace (`O_PATH`), kept only when it is the
+/// same device as the agent's *fd* (never a different terminal of that number); None otherwise.
+fn here(fd: libc::c_int, index: u32) -> Option<std::fs::File> {
+    use std::os::fd::FromRawFd;
+    let path = c_path(&format!("/dev/pts/{index}")).ok()?;
+    // SAFETY: open with a valid C string; the descriptor is owned by the File below.
+    let raw = unsafe { libc::open(path.as_ptr(), libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+    if raw < 0 {
+        return None;
+    }
+    // SAFETY: raw is ours.
+    let held = unsafe { std::fs::File::from_raw_fd(raw) };
+    let rdev = |descriptor: libc::c_int| {
+        // SAFETY: fstat into a zeroed buffer owned here.
+        let mut facts: libc::stat = unsafe { std::mem::zeroed() };
+        (unsafe { libc::fstat(descriptor, &mut facts) } == 0).then_some(facts.st_rdev)
+    };
+    (rdev(fd).is_some() && rdev(fd) == rdev(held.as_raw_fd())).then_some(held)
 }
 
 /// The first of fds 0-2 that is a pty slave, with its index.
