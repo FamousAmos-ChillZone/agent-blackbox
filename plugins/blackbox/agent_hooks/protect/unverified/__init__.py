@@ -4,8 +4,10 @@
 token. So the route records an event only when ``observe.sent_by_runner`` proves the agent's own
 hook runner holds the connection it came in on. Any other event still gets its verdict — a
 refusal still refuses, and answering stays fail-open — but nothing of it is kept as the agent's
-activity: no state, session, sandboxed mark, audit row, instance or remembered answer, so it can
-never make an agent read connected, sandboxed or done (LES-142). It is counted per agent in
+activity: no state, session, sandboxed mark, audit row, instance or remembered answer, so such an
+event does not make an agent read connected, sandboxed or done (LES-142). The limit of the proof
+(a process the real agent started can still run the installed runner) is in ``observe/sender.py``.
+It is counted per agent in
 :data:`FILE`, and logged, so a program posting in an agent's name is seen (LES-226).
 
 Usage::

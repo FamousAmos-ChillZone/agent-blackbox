@@ -5,6 +5,9 @@ process holding the connection must be the installed hook runner, its parent the
 event names, and that agent's program among its parents. These tests run REAL processes over a
 REAL loopback connection: a Python script named ``claude`` (Claude Code, as the observer
 classifies it) starts a sender at the installed runner's path, which connects and says its pids.
+The "agent" is proven only when its program lies where an agent can not plant one — here Claude
+Code's native install folder, which self-protection guards (review of DEC-144's build: a script
+named ``claude`` in any folder was taken for Claude Code).
 The forged-sender contract on the route itself is ``test_blackbox_agent_hook_events_sender.py``.
 """
 
@@ -13,6 +16,7 @@ from __future__ import annotations
 import os
 import socket
 import subprocess
+from pathlib import Path
 import sys
 
 import pytest
@@ -37,15 +41,23 @@ subprocess.run([sys.executable, *sys.argv[1:]], check=False)
 """
 
 
+#: Claude Code's native install, relative to the home (``kernel.agent_hosts.installs.NATIVE_INSTALLS``).
+INSTALLED_CLAUDE = Path(".local/share/claude/versions/9.9.9/claude")
+
+
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "blackbox"))
-    runner = tmp_path / "blackbox" / "agent-hooks" / "runner.py"
+    home = tmp_path.resolve()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("HERMES_HOME", str(home / ".hermes"))
+    monkeypatch.setenv("BLACKBOX_HOME", str(home / "blackbox"))
+    runner = home / "blackbox" / "agent-hooks" / "runner.py"
     runner.parent.mkdir(parents=True)
     runner.write_text(SENDER, encoding="utf-8")
-    (tmp_path / "bin").mkdir()
-    (tmp_path / "bin" / "claude").write_text(AGENT, encoding="utf-8")
-    return tmp_path
+    for program in (home / "bin" / "claude", home / INSTALLED_CLAUDE):   # a planted one, and the installed one
+        program.parent.mkdir(parents=True)
+        program.write_text(AGENT, encoding="utf-8")
+    return home
 
 
 def _sent(*launch: str):
@@ -68,7 +80,7 @@ def _done(connection, process) -> None:
 
 
 def test_the_agents_own_runner_is_proven(home):
-    sender, runner_pid, parent_pid, connection, process = _sent(str(home / "bin" / "claude"), str(home / "blackbox" / "agent-hooks" / "runner.py"))
+    sender, runner_pid, parent_pid, connection, process = _sent(str(home / INSTALLED_CLAUDE), str(home / "blackbox" / "agent-hooks" / "runner.py"))
     try:
         assert sent_by_runner(sender, runner_pid, parent_pid, "claude-code")
         assert not sent_by_runner(sender, runner_pid, parent_pid, OTHER_AGENT)   # not the agent the event names
@@ -76,10 +88,19 @@ def test_the_agents_own_runner_is_proven(home):
         _done(connection, process)
 
 
+def test_a_program_named_like_the_agent_outside_its_install_is_not(home):
+    """``python3 /tmp/x/claude`` starting the installed runner (the reviewer's probe)."""
+    sender, runner_pid, parent_pid, connection, process = _sent(str(home / "bin" / "claude"), str(home / "blackbox" / "agent-hooks" / "runner.py"))
+    try:
+        assert not sent_by_runner(sender, runner_pid, parent_pid, "claude-code")
+    finally:
+        _done(connection, process)
+
+
 def test_a_program_that_is_not_the_installed_runner_is_not(home):
     elsewhere = home / "runner.py"
     elsewhere.write_text(SENDER, encoding="utf-8")
-    sender, runner_pid, parent_pid, connection, process = _sent(str(home / "bin" / "claude"), str(elsewhere))
+    sender, runner_pid, parent_pid, connection, process = _sent(str(home / INSTALLED_CLAUDE), str(elsewhere))
     try:
         assert not sent_by_runner(sender, runner_pid, parent_pid, "claude-code")
     finally:
@@ -95,7 +116,7 @@ def test_the_runner_started_by_a_program_that_is_not_the_agent_is_not(home):
 
 
 def test_a_pid_that_does_not_hold_the_connection_is_not(home):
-    sender, runner_pid, parent_pid, connection, process = _sent(str(home / "bin" / "claude"), str(home / "blackbox" / "agent-hooks" / "runner.py"))
+    sender, runner_pid, parent_pid, connection, process = _sent(str(home / INSTALLED_CLAUDE), str(home / "blackbox" / "agent-hooks" / "runner.py"))
     try:
         assert not sent_by_runner(Sender(sender.sender_port + 1, sender.dashboard_port), runner_pid, parent_pid, "claude-code")
         assert not sent_by_runner(sender, parent_pid, parent_pid, "claude-code")   # the agent itself holds no such connection

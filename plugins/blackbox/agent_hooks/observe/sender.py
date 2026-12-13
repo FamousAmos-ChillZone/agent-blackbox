@@ -4,16 +4,21 @@ WHY: ``POST /api/agent-hooks/event`` is guarded only by the dashboard's token, a
 hands that token to any local program. Whatever an event says was believed: a program could make
 an agent read "connected", mark a session sandboxed, or write an allowed and completed call that
 never ran (scorecard M-A7, gap G2.2; LES-142). A secret in the runner would not help — the runner
-is a file any program of the person's can read. What a program cannot fake is the kernel's own
-record of which process holds the connection. So an event counts only when:
+is a file any program of the person's can read. What the kernel records — which process holds the
+connection, what it runs, who its parents are — a program does not choose. So an event counts only when:
 
 1. the process the runner says it is (``runner_pid``) holds the very TCP connection the event came
    in on (the sender's port and the dashboard's port, as the dashboard saw them);
 2. that process runs the installed runner (``$BLACKBOX_HOME/agent-hooks/runner.py``);
 3. its parent is the process the event names (``pid``, the hook's parent); and
-4. one of those parents is the agent the event names (:func:`.agent_of`).
+4. one of those parents is the agent the event names (:func:`.agent_of`), and that agent's real
+   program — its executable, or the script a runtime such as node runs — lies where an agent can not
+   plant one (``kernel.agent_hosts.is_installed_program``: the guarded installs or the system's own).
 
-Anything else is answered (the verdict stays fail-open) but never recorded as the agent's activity.
+Anything else is answered (the verdict stays fail-open) but not recorded as the agent's activity.
+What this does NOT stop: a process the real agent started (a tool call's shell) can run the installed
+runner with a payload of its own, and that event is the agent's — the hook judges such a call before it
+runs, and the event can only describe that same session.
 
 Read through psutil, which asks each OS's kernel the same questions (macOS libproc, Linux
 ``/proc``, Windows' process and TCP tables): no OS code here. A question it cannot answer — psutil
@@ -52,9 +57,9 @@ def runner_path() -> str:
     return os.path.realpath(constants.blackbox_home().joinpath(*RUNNER))
 
 
-def runner_chain(sender: Sender, runner_pid: int, parent_pid: int, limit: int) -> Optional[list[tuple[int, int, float, str]]]:
+def runner_chain(sender: Sender, runner_pid: int, parent_pid: int, limit: int) -> Optional[list[tuple[int, int, float, str, str]]]:
     """Conditions 1-3 of the module doc: when they hold, *runner_pid* and its parents (at most
-    *limit*) as ``(pid, ppid, started, command)``, for the observer to find the agent in
+    *limit*) as ``(pid, ppid, started, command, real executable)``, for the observer to find the agent in
     (``observe.sent_by_runner``, condition 4). None when any does not hold or can not be read."""
     if sender.sender_port <= 0 or sender.dashboard_port <= 0 or runner_pid <= 1 or parent_pid <= 1:
         return None
@@ -82,14 +87,14 @@ def _runs_the_runner(argv: list[str]) -> bool:
     return any(word.replace("\\", "/").endswith(mark) and os.path.realpath(word) == installed for word in argv)
 
 
-def _chain(psutil: Any, runner: Any, limit: int) -> list[tuple[int, int, float, str]]:
+def _chain(psutil: Any, runner: Any, limit: int) -> list[tuple[int, int, float, str, str]]:
     """*runner* and its parents, at most *limit*; a parent that cannot be read (another user's,
     gone) ends the chain there."""
-    chain: list[tuple[int, int, float, str]] = []
+    chain: list[tuple[int, int, float, str, str]] = []
     current = runner
     for _ in range(limit):
         try:
-            chain.append((current.pid, current.ppid(), current.create_time(), shlex.join(current.cmdline())[:4000]))
+            chain.append((current.pid, current.ppid(), current.create_time(), shlex.join(current.cmdline())[:4000], current.exe()))
             current = current.parent()
         except (psutil.Error, OSError):
             break

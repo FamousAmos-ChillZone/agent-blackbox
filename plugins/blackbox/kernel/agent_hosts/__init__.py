@@ -323,9 +323,17 @@ def host(agent_id: str) -> Optional[Host]:
 
 def hook_callers(home: Path, hermes_root: Path) -> tuple[str, ...]:
     """The installed code that calls the hooks (:mod:`.installs`), with every catalogued agent's npm package."""
-    return installs.hook_callers(home, hermes_root, tuple(package for one in HOSTS for package in one.packages),
-                                 tuple(program for one in HOSTS for program in one.programs if program.islower()))
+    return installs.hook_callers(home, hermes_root, _PACKAGES, _COMMANDS)
+
+
+def is_installed_program(path: str, home: Path, hermes_root: Path) -> bool:
+    """*path* lies where an agent can not plant a program (:func:`.installs.is_installed_program`)."""
+    return installs.is_installed_program(path, home, hermes_root, _PACKAGES)
+
+
+_PACKAGES = tuple(package for one in HOSTS for package in one.packages)
+_COMMANDS = tuple(program for one in HOSTS for program in one.programs if program.islower())
 
 
 __all__ = ["BY_ID", "DECISION_TOO_LATE", "EVENTS", "HERMES_ID", "HERMES_NAME", "HOOK_WAIT_FLOOR_SECONDS", "HOOK_WAIT_SECONDS", "HOSTS", "PROTECTION_HOOKS", "PROTECTION_SANDBOXED", "PROTECTION_SHELLS",
-           "TOOL_KINDS", "USER_BIN_DIRS", "HookTimeout", "Host", "hook_callers", "hook_switches", "host", "installs", "other_homes", "product_name"]
+           "TOOL_KINDS", "USER_BIN_DIRS", "HookTimeout", "Host", "hook_callers", "hook_switches", "host", "installs", "is_installed_program", "other_homes", "product_name"]

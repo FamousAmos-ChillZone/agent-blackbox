@@ -34,6 +34,8 @@ Usage::
 
 from __future__ import annotations
 
+import fnmatch
+import os
 from pathlib import Path
 
 #: The Hermes launchers its installer links into ``~/.local/bin`` (``hermes_cli._launchers``).
@@ -63,6 +65,26 @@ PACKAGE_FOLDERS = (".volta/tools/image/packages/*/lib/node_modules", ".local/sha
 #: Folders that hold the command the person types (a link or a shim to the install).
 COMMAND_FOLDERS = (".local/bin", ".volta/bin", ".asdf/shims", ".local/share/mise/shims", ".bun/bin",
                    ".local/share/pnpm", "Library/pnpm")
+
+
+#: Folders a program is installed in that an agent can not write: the system's own, Homebrew's (its
+#: program places are refused, ``persistence_places.HOMEBREW_OWNED``), Nix's and snap's stores, and
+#: the apps folder IDE agents (Cursor, Windsurf) are installed in.
+SYSTEM_PROGRAM_ROOTS = ("/usr", "/bin", "/sbin", "/opt/homebrew", "/home/linuxbrew/.linuxbrew", "/nix/store", "/snap",
+                        "/Applications")
+
+
+def is_installed_program(path: str, home: Path, hermes_root: Path, packages: tuple[str, ...]) -> bool:
+    """True when the real file *path* lies where an agent can not plant a program: inside one of
+    :func:`hook_callers` (guarded) or :data:`SYSTEM_PROGRAM_ROOTS`. WHY (review of DEC-144's build): a
+    hook event's agent was recognised by its command line, so ``python3 /tmp/x/claude`` started the
+    installed runner and was taken for Claude Code; a program file an agent can write is not one."""
+    real = os.path.realpath(path) if path else ""
+    if not real or not os.path.isabs(real):
+        return False
+    places = [*SYSTEM_PROGRAM_ROOTS, *hook_callers(home, hermes_root, packages)]
+    return any(real == place or real.startswith(place.rstrip("/") + "/") or fnmatch.fnmatch(real, place.rstrip("/") + "/*")
+               for place in places)
 
 
 def hook_callers(home: Path, hermes_root: Path, packages: tuple[str, ...], commands: tuple[str, ...] = ()) -> tuple[str, ...]:
