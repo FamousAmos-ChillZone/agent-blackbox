@@ -11,13 +11,15 @@ Usage::
     from plugins.blackbox.kernel import system_helper
     system_helper.SERVICE.is_file()      # the helper is installed
     system_helper.user_key_folder()      # the person's copy of its plan key
+    system_helper.shield_places.PF_ANCHOR  # what the helper puts into the system (``shield_places``)
 """
 
 from __future__ import annotations
 
+from . import shield_places
 from .platform import BINARY, HOME, INSTALL_HOW, LABEL, RECEIPT, SERVICE, SERVICE_KIND, user_key_folder
 
-__all__ = ["BINARY", "HOME", "INSTALL_HOW", "KEY_FILE_NAME", "LABEL", "RECEIPT", "SERVICE", "SERVICE_KIND", "installed", "user_key_folder"]
+__all__ = ["BINARY", "HOME", "INSTALL_HOW", "KEY_FILE_NAME", "LABEL", "RECEIPT", "SERVICE", "SERVICE_KIND", "installed", "shield_places", "user_key_folder"]
 
 #: The key file in the person's key folder (the helper keeps its own root-only copy).
 KEY_FILE_NAME = "plan.key"
