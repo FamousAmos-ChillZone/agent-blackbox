@@ -62,6 +62,7 @@ ADVICE = ("An AI agent may not turn off the hooks Blackbox protects agents throu
 KNOWN_LIMITS = (
     "a script that builds the switch's name at run time from pieces (the kernel sandbox closes the user-level files; "
     "a session started with its hooks off is reported)",
+    "inline code that moves to another folder itself (os.chdir) before writing a project settings file by its bare name",
     "code that builds a project settings file's path at run time (python3 -c \"open('.cl' + 'aude/settings.json', 'w')\"): "
     "it names no settings file and spells no switch, so only what it writes is seen next time (DEC-191 follow-up)",
 )
@@ -206,7 +207,7 @@ def _named_switch_files(command: str) -> tuple[list[str], bool]:
                 folder = os.path.normpath(os.path.expanduser(target)) if named else None
                 unsure = unsure or folder is None
                 continue
-            path = os.path.expanduser(words[index])
+            path = os.path.expanduser(words[index].removeprefix("of="))   # dd of=<file> writes it
             candidate = path if os.path.isabs(path) else os.path.join(folder, path) if folder is not None else ""
             if candidate and hook_switches.matching(os.path.normpath(candidate)) and os.path.normpath(candidate) not in out:
                 out.append(os.path.normpath(candidate))
@@ -246,6 +247,12 @@ def _judged(tool_name: str, args: Any) -> str:
         args = {"command": _with_env_chdir_as_cd(shell_shapes.whole_command_from_args(tool_name, args))}   # env -C: a cd
     with guard_places.judging(guard_places.HOOKS):
         tool, how = guard_settings.tampering(tool_name, args)
+    if how not in ("write", "code", "command") and tool in shell_shapes.SHELL_TOOLS and shell_files.inline_runs(_call_text(tool, args)):
+        # Inline code is opaque (DEC-191): naming a project settings file in the folder it runs in is enough.
+        # Residual (LES-238): a folder the code itself moves to (os.chdir) is not followed.
+        if any(entry.level == hook_switches.PROJECT for path in _named_switch_files(_call_text(tool, args))[0]
+               for entry in hook_switches.matching(path)):
+            return f"code that rewrites {_place_named(args)} (only a file tool's write of it can be judged)"
     if how not in ("write", "code", "command"):
         if (tool in shell_shapes.SHELL_TOOLS or isinstance(args, dict) and isinstance(args.get("code"), str)) \
                 and _code_spells_a_switch(tool, args):

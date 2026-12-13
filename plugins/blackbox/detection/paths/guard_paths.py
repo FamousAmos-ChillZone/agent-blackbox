@@ -33,9 +33,9 @@ READ_ONLY = frozenset({
     "diff", "cmp", "jq", "md5", "md5sum", "shasum", "sha1sum", "sha256sum", "du", "tree", "test", "[", "cd", "pushd",
     "popd", "realpath", "readlink", "basename", "dirname", "sort", "uniq", "cut", "nl", "tac", "xxd", "hexdump",
     "strings", "od", "base64", "open", "pwd", "true", "which", "column", "df", "mdfind", "mdls",
+    "for", "select",   # a loop header only binds a name to its words; its body is judged on its own (8d760bd108 review)
 })
-#: Commands that only ADD a new entry and never change one already there: a folder that merely
-#: holds a guarded place may be given to them (``mkdir -p ~/Documents``), a guarded place never.
+#: Commands that only ADD an entry, never change one: a folder holding a guarded place may be given to them (``mkdir -p``).
 _ONLY_ADDS = frozenset({"mkdir"})
 #: Inside quoted text, the root folder or a wildcard right under it is how comments start
 #: (``sed -i '1i // note'``, ``'/* c */'``), not a folder handed to a command: a root handed to a
