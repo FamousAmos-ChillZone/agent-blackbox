@@ -960,4 +960,58 @@ mod tests {
         assert!(done.status.success(), "exit {:?} (4: launch 2 refused its own launch 1's server; 5: another agent's server answered): {}",
                 done.status.code(), String::from_utf8_lossy(&done.stderr));
     }
+
+    /// Smart local ports WITH agent egress (round 7c): a CONFINED agent whose local ports are blocked
+    /// (a) is refused the local DNS resolver, (b) reaches its OWN proxy port — the helper's socket, in
+    /// another cgroup than the agent's scope — and (c) is refused a proxy port the helper does not
+    /// hold. Real kernel (CI's helper lane): two cgroups under the test's own, the agent's scope and
+    /// the "helper"; skipped (said) where the test's cgroup is not writable.
+    #[test]
+    fn a_confined_agent_with_smart_ports_reaches_only_its_own_proxy_on_a_real_kernel() {
+        let Ok(cgroup) = fs::read_to_string("/proc/self/cgroup") else { return };
+        let Some(path) = cgroup.lines().find_map(|line| line.strip_prefix("0::/")).filter(|path| !path.is_empty()) else { return };
+        let root = Path::new(CGROUP_ROOT).join(path);
+        let (agent, helper) = ("blackbox-agent-0123456789ab-7.scope", "bb-test-helper");
+        if [agent, helper].iter().any(|name| fs::create_dir(root.join(name)).is_err() && !root.join(name).is_dir()) {
+            eprintln!("this test's cgroup is not writable here: nothing to prove");
+            return;
+        }
+        let scopes = vec![Scope { unit: agent.into(), path: format!("{path}/{agent}") }];
+        let rules = Plan { agents: vec![AgentRule { digest: "0123456789ab".into(), local_ports: true, egress_port: 47800, ..Default::default() }] };
+        let script = ruleset_held(&scopes, &rules.by_digest(), 0, &[47801]);
+        let nft = super::super::enforce::nft::NFT_COMMANDS.iter().find(|path| Path::new(path).exists());
+        let usable = std::process::Command::new("unshare").args(["-rn", "true"]).output().is_ok_and(|out| out.status.success());
+        let python = ["/usr/bin/python3", "/bin/python3"].into_iter().find(|path| Path::new(path).exists());
+        let (Some(nft), true, Some(python)) = (nft, usable, python) else {
+            for name in [agent, helper] { let _ = fs::remove_dir(root.join(name)); }
+            assert!(std::env::var("BLACKBOX_REQUIRE_NETNS").as_deref() != Ok("1"), "no unprivileged network namespace, nft or python3 here");
+            return;
+        };
+        let into = |name: &str| format!("echo $$ > {}/cgroup.procs", root.join(name).display());
+        let serve = |port: u16| format!("{python} -c 'import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); \
+            s.bind((\"127.0.0.1\", {port})); s.listen(); time.sleep(20)'");
+        let reach = |port: u16| format!("sh -c '{}; timeout 5 bash -c \"echo > /dev/tcp/127.0.0.1/{port}\"' 2>/dev/null", into(agent));
+        let check = format!("ip link set lo up; {nft} -f - || exit 3; \
+             (sh -c '{h}; exec {p}') & (sh -c '{h}; exec {u}') & (sh -c '{h}; exec {d}') & sleep 1; \
+             {own} || exit 4; {unheld} && exit 5; {dns} && exit 6; kill %1 %2 %3 2>/dev/null; exit 0",
+             h = into(helper), p = serve(47800), u = serve(47801), d = serve(53), own = reach(47800), unheld = reach(47801), dns = reach(53));
+        let done = crate::command::output_with_input(std::process::Command::new("unshare").args(["-rn", "bash", "-c", &check]),
+                                                     Some(script.as_bytes()), Duration::from_secs(40)).unwrap();
+        for name in [agent, helper] { let _ = fs::remove_dir(root.join(name)); }
+        assert!(done.status.success(), "exit {:?} (4: its own proxy refused; 5: an unheld proxy port reached; 6: the local DNS reached): {}",
+                done.status.code(), String::from_utf8_lossy(&done.stderr));
+    }
+
+    /// The same, as rule text: the confined agent's input chain opens its own proxy port, never DNS.
+    #[test]
+    fn a_confined_agents_input_chain_opens_its_own_proxy_and_never_dns() {
+        let plan: Plan = serde_json::from_str(r#"{"agents": [{"digest": "0123456789ab", "local_ports": true, "egress_port": 47800}]}"#).unwrap();
+        let mine = Scope { unit: UNIT.into(), path: format!("user.slice/u/user@1/blackbox-agents.slice/{UNIT}") };
+        let text = ruleset_held(&[mine.clone()], &plan.by_digest(), 9700, &[]);
+        let judged = text.split("chain agent_in_0 {").nth(1).unwrap().split("\n\t}").next().unwrap().to_string();
+        assert!(judged.contains(&format!("tcp dport != {{ 9700, 47800 }} {}", REFUSE_IN[0])), "{judged}");
+        let unheld = ruleset_held(&[mine], &plan.by_digest(), 9700, &[47800]);
+        let judged = unheld.split("chain agent_in_0 {").nth(1).unwrap().split("\n\t}").next().unwrap().to_string();
+        assert!(judged.contains(&format!("tcp dport != {{ 9700 }} {}", REFUSE_IN[0])), "an unheld own port is not opened: {judged}");
+    }
 }
