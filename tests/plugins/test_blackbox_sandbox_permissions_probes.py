@@ -108,7 +108,11 @@ def _own_addresses() -> list[tuple[str, int]]:
 
 @REAL
 def test_a_localhost_rule_covers_every_address_of_this_mac(home):
-    """KI-621: why ``ssh <this Mac's LAN IP>`` is refused by the never-list's ``localhost:22``."""
+    """KI-621: why ``ssh <this Mac's LAN IP>`` is refused by the never-list's ``localhost:22``. VM only:
+    a server on every address makes the macOS firewall ask the person (it asked the founder,
+    2026-12-13; LES-120), so it runs only where BLACKBOX_LIVE_PROBES=1 (the test VMs)."""
+    if os.environ.get("BLACKBOX_LIVE_PROBES") != "1":
+        pytest.skip("listens on every address of this Mac (the firewall asks): runs in the test VM (BLACKBOX_LIVE_PROBES=1)")
     server = _listen("::", socket.AF_INET6)
     try:
         port = server.getsockname()[1]
