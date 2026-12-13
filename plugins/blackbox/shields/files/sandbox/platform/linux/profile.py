@@ -58,7 +58,10 @@ DEVICE_PLACES = ("/dev/snd", "{runtime}/pipewire-0", "{runtime}/pulse/native")
 #: the display. /dev/uinput makes a virtual keyboard that types into the person's session (udev rules
 #: of Steam and input remappers give the logged-in user access); /dev/input/event* reads every key
 #: pressed (the ``input`` group); /dev/hidraw* talks to a keyboard, a security key or a card reader
-#: directly. No agent needs them.
+#: directly. No agent needs them. What it costs: a FIDO2 security key is reached only through
+#: hidraw, so inside the sandbox `ssh` with an `-sk` key and no agent, `ssh-keygen -Y sign` with one,
+#: and `fido2-token` do not work; signing through an agent that holds the key (gpg-agent, ssh-agent,
+#: gcr) still does, because the agent runs outside.
 INPUT_DEVICES = ("/dev/uinput", "/dev/input", "/dev/hidraw*")
 #: The D-Bus buses: the session bus starts jobs OUTSIDE the sandbox (``systemd-run --user``,
 #: ``gio launch``, the desktop portal) and holds the keyring (F4: hidden in phase 1, so the
