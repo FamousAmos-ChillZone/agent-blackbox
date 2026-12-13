@@ -18,6 +18,11 @@ use super::file_watch::Change;
 const LOG: &str = "/usr/bin/log";
 /// The longest program name passed on (the plugin's own limit).
 const MAX_PROGRAM_CHARS: usize = 64;
+/// Who writes a real refusal: the sandbox kext, in the kernel (pid 0). WHY both and the whole path: a
+/// program named `Sandbox` (any agent can build one) writing the same text through os_log matched the
+/// old `senderImagePath ENDSWITH "/Sandbox"` and forged refusals into the person's report (LOOP-001
+/// cycle 21 review). Measured on macOS 27.2.1: every real deny line has this sender and pid 0.
+const SANDBOX_KEXT: &str = "/System/Library/Extensions/Sandbox.kext/Contents/MacOS/Sandbox";
 /// Most paths one predicate names (the plan's own limit is larger; the rest are the plugin's to drop).
 const MAX_PREDICATE_PATHS: usize = 64;
 
@@ -29,7 +34,7 @@ pub fn predicate(paths: &[String]) -> Option<String> {
     if named.is_empty() {
         return None;
     }
-    Some(format!("senderImagePath ENDSWITH \"/Sandbox\" AND eventMessage BEGINSWITH \"Sandbox: \" \
+    Some(format!("senderImagePath == \"{SANDBOX_KEXT}\" AND processID == 0 AND eventMessage BEGINSWITH \"Sandbox: \" \
 AND eventMessage CONTAINS \" deny(\" AND ({})", named.join(" OR ")))
 }
 
@@ -110,7 +115,44 @@ mod tests {
         assert_eq!(predicate(&[]), None);
         let text = predicate(&["/Users/me/a \"b\"".into()]).unwrap();
         assert!(text.contains("eventMessage CONTAINS \"/Users/me/a \\\"b\\\"\""), "{text}");
-        assert!(text.starts_with("senderImagePath ENDSWITH \"/Sandbox\""));
+        assert!(text.starts_with(&format!("senderImagePath == \"{SANDBOX_KEXT}\" AND processID == 0 ")), "{text}");
+    }
+
+    #[test]
+    fn a_program_named_sandbox_can_not_forge_a_denial() {
+        // A refusal line any program can write (os_log from a binary named `Sandbox`) must never be
+        // read as the kernel's: the reader keys on the kext's full path AND the kernel (pid 0).
+        use std::sync::mpsc::channel;
+        use std::time::{Duration, Instant};
+        if !std::path::Path::new("/usr/bin/cc").exists() {
+            return;   // no compiler on this Mac: the predicate test below still pins the keys
+        }
+        let folder = std::env::temp_dir().join(format!("bb-forge-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let folder = folder.canonicalize().unwrap();
+        let target = folder.join("forged.txt");
+        let source = folder.join("forge.c");
+        std::fs::write(&source, format!("#include <os/log.h>\nint main(void) {{ os_log_error(OS_LOG_DEFAULT, \
+\"Sandbox: python3(4242) deny(1) file-read-data {}\"); return 0; }}\n", target.display())).unwrap();
+        let forger = folder.join("Sandbox");
+        let built = Command::new("/usr/bin/cc").arg("-o").arg(&forger).arg(&source).status().map(|s| s.success()).unwrap_or(false);
+        if !built {
+            let _ = std::fs::remove_dir_all(&folder);
+            return;
+        }
+        let (sender, receiver) = channel();
+        let watched = vec![target.to_string_lossy().into_owned()];
+        let denials = Denials::start(&watched, sender).expect("log stream");
+        std::thread::sleep(Duration::from_millis(1500));   // the stream reports from its start onwards
+        let _ = Command::new(&forger).status();
+        let started = Instant::now();
+        let mut seen = None;
+        while started.elapsed() < Duration::from_secs(5) && seen.is_none() {
+            seen = receiver.recv_timeout(Duration::from_millis(500)).ok();
+        }
+        drop(denials);
+        let _ = std::fs::remove_dir_all(&folder);
+        assert_eq!(seen, None, "a forged line was read as the kernel's refusal");
     }
 
     #[test]

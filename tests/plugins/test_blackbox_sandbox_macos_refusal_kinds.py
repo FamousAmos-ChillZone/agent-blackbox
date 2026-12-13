@@ -32,8 +32,10 @@ REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profil
 EVERYTHING = Allowances(refused=frozenset({"local-ports", "docker", "clipboard", "camera-mic", "keychain", "internet"}),
                         internet_closed=True, hidden=("/Users/me/clients",), read_only=("/Users/me/Documents",),
                         tool_folders=("/Users/me/.local/bin",))
-#: The deny lines the helper reads (sandbox_denials.rs predicate): the sandbox kext is the sender.
-DENIALS = 'senderImagePath ENDSWITH "/Sandbox" AND eventMessage CONTAINS " deny(" AND eventMessage CONTAINS "{tag}"'
+#: The deny lines the helper reads (sandbox_denials.rs predicate): the sandbox kext, in the kernel
+#: (pid 0) — a program named ``Sandbox`` writing the same text never matches.
+DENIALS = ('senderImagePath == "/System/Library/Extensions/Sandbox.kext/Contents/MacOS/Sandbox" AND processID == 0 '
+           'AND eventMessage CONTAINS " deny(" AND eventMessage CONTAINS "{tag}"')
 
 
 def _rules(text: str) -> list[str]:
