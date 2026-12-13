@@ -23,7 +23,8 @@ import pytest
 
 from plugins.blackbox.shields.files.sandbox.permissions import Allowances
 from plugins.blackbox.shields.files.sandbox.places import build
-from plugins.blackbox.shields.files.sandbox.platform.macos import env_sockets, launchers, profile as macos_profile
+from plugins.blackbox.shields.files.sandbox.platform.macos import launchers, profile as macos_profile
+from plugins.blackbox.shields.files.sandbox.platform.macos.launch import env_sockets
 from tests.waiting import wait_until
 
 SCREEN = "/usr/bin/screen"

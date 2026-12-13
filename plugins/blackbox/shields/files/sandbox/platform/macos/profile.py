@@ -216,9 +216,9 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     not named stays allowed: the agent works as before, except on what the person (and Blackbox)
     protect. The permission lines come first, then the never-list (:data:`NEVER_MARK`); only the
     ports local-ports keeps reachable follow it (:data:`PORTS_MARK`), never one the never-list closes."""
-    from .smart_ports import smart_lines   # lazy: smart_ports reads PORTS_MARK from here
+    from .launch import disclaim_lines, smart_lines   # lazy: the launch add-ons read PORTS_MARK from here
     lines = ["(version 1)", f"; Blackbox agent sandbox — generated, do not edit. {digest_line}".rstrip(), "(allow default)"]
-    lines += smart_lines(allowances)   # a comment the launcher reads; its refusals go above PORTS_MARK (LES-138)
+    lines += smart_lines(allowances) + disclaim_lines(allowances)   # comments the launcher reads (launch/)
     lines += permission_lines(allowances)
     lines.append(NEVER_MARK)
     ends = store.store_endpoints()

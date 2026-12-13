@@ -35,7 +35,7 @@ TMPDIR = "/private/var/folders/*/*/T"
 #: and Windsurf run INSIDE this profile (``apps.py``) and make those sockets for their own terminal
 #: and git prompts, and a path does not say whether the editor that made one is sandboxed. Closing
 #: them would break the sandboxed editors. An agent started from an unsandboxed VS Code's terminal
-#: has that editor's sockets refused by the launcher, read from its own environment (:mod:`.env_sockets`).
+#: has that editor's sockets refused by the launcher, read from its own environment (:mod:`.launch.env_sockets`).
 SESSION_SERVER_PLACES = (
     "{tmpdir}/.screen", "/private/tmp/screens", "/private/tmp/uscreens", "{home}/.screen",   # no-tmp: ok — servers' own places
     "/private/tmp/tmux-*", "{tmpdir}/tmux-*", "/private/tmp/zellij-*", "{tmpdir}/zellij-*",   # no-tmp: ok — servers' own places

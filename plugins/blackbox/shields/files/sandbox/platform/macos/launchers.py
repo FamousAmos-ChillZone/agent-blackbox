@@ -12,12 +12,15 @@ Usage::
 
 from __future__ import annotations
 
+import sys
+
+from ......kernel import engine_link
+
 from .. import posix_scripts
 from ...permissions.egress_ports import LIVE_FOLDER
 from ..posix_scripts import ONCE_MINUTES, PROJECT_INDEX, RUN_INFIX, quote_shell, with_tools
 from .profile import EGRESS_BEGIN, EGRESS_END, EGRESS_PORT_MARK, PROFILE_SUFFIX, SANDBOX_EXEC
-from .env_sockets import env_sockets_script
-from .smart_ports import LISTENING, smart_ports_script
+from .launch import LISTENING, env_sockets_script, exec_function, smart_ports_script
 from .sbpl import REFUSAL_TAG
 
 #: The folder beside the profiles (``<sandbox>/started``) where the launcher records each start by its
@@ -77,11 +80,19 @@ EGRESS_WAIT_SECONDS = 1
 #: Such a squatter is an attack, not a failure: the agent starts with its own port closed too.
 #: WHY the live record: ``exec`` keeps this script's process id, so ``$$`` IS the agent; the port is
 #: never given to another agent while it (or its group) runs (``egress_ports.release``, G17.1).
-def egress_run(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0, listening: str = LISTENING) -> str:
+#: The interpreter the launcher starts a disclaimed agent through: the engine's own, through its
+#: stable link when it has one (LES-179: never the resolved path, which moves on an upgrade).
+ENGINE_PYTHON = engine_link.stable(sys.executable)
+
+
+def egress_run(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0, listening: str = LISTENING,
+               python: str = "") -> str:
     """The launcher's start script (above), asking *lsof* who holds the port and reading the helper's
     *status* file, trusted only when *owner* (root) owns it (a test passes stand-ins for root's view
     and root's file, which a test can not take). WHY fail closed on a port the helper failed to hold:
-    another program had it at the helper's start, and that program is not Blackbox's proxy."""
+    another program had it at the helper's start, and that program is not Blackbox's proxy. *python*:
+    the interpreter that starts the agent disclaimed (:mod:`.disclaim`); the engine's own by default."""
+    python = python or ENGINE_PYTHON
     return f"""p=$1; shift
 n=$(/usr/bin/od -An -N8 -tx1 /dev/urandom | /usr/bin/tr -d ' \\n')
 d="${{p%/profiles/*}}"; [ "$d" = "$p" ] && d="${{p%/*}}"
@@ -92,7 +103,7 @@ d="${{p%/profiles/*}}"; [ "$d" = "$p" ] && d="${{p%/*}}"
 /bin/mkdir -p "$d/{GIT_TEMPLATE_FOLDER}" 2>/dev/null; export GIT_TEMPLATE_DIR="$d/{GIT_TEMPLATE_FOLDER}"
 t=$(/usr/bin/sed 's/(with message "{REFUSAL_TAG}\\([a-z-]*\\)"))/(with message "{REFUSAL_TAG}\\1:'"$n"'"))/' "$p")
 {env_sockets_script()}port=$(/usr/bin/sed -n 's/^{EGRESS_PORT_MARK}\\([0-9][0-9]*\\)$/\\1/p' "$p" | /usr/bin/head -n 1)
-{smart_ports_script(listening, owner)}if [ -z "$port" ]; then exec {SANDBOX_EXEC} -p "$t" "$@"; fi
+{smart_ports_script(listening, owner)}{exec_function(python)}if [ -z "$port" ]; then bb_exec {SANDBOX_EXEC} -p "$t" "$@"; fi
 case $p in */profiles/*) l="${{p%/profiles/*}}/{LIVE_FOLDER}"; {{ /bin/mkdir -p "$l" && echo "$$" >>"$l/$port"; }} 2>/dev/null;; esac
 closed=""
 if {lsof} -nP -a -u "$(/usr/bin/id -u)" -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then closed="{EGRESS_TAKEN}"
@@ -101,26 +112,26 @@ elif s={quote_shell(status)}; [ -f "$s" ] && [ "$(/usr/bin/stat -f %u "$s")" = {
 fi
 if [ -n "$closed" ]; then
   echo "blackbox: $closed" >&2
-  exec {SANDBOX_EXEC} -p "$(printf '%s\\n' "$t" | /usr/bin/sed "/^(allow network-outbound (remote ip \\"localhost:$port\\"))$/d")" "$@"
+  bb_exec {SANDBOX_EXEC} -p "$(printf '%s\\n' "$t" | /usr/bin/sed "/^(allow network-outbound (remote ip \\"localhost:$port\\"))$/d")" "$@"
 fi
 if /usr/bin/nc -z -G {EGRESS_WAIT_SECONDS} 127.0.0.1 "$port" >/dev/null 2>&1; then
   u="http://127.0.0.1:$port"; local_hosts="localhost,127.0.0.1,::1"
   export HTTPS_PROXY="$u" https_proxy="$u" HTTP_PROXY="$u" http_proxy="$u" ALL_PROXY="$u" all_proxy="$u"
   export NO_PROXY="$local_hosts" no_proxy="$local_hosts"
   [ -n "$GIT_SSH_COMMAND" ] || export GIT_SSH_COMMAND="ssh -o \\"ProxyCommand=/usr/bin/nc -X connect -x 127.0.0.1:$port %h %p\\""
-  exec {SANDBOX_EXEC} -p "$t" "$@"
+  bb_exec {SANDBOX_EXEC} -p "$t" "$@"
 fi
 echo "blackbox: {EGRESS_OFF}" >&2
-exec {SANDBOX_EXEC} -p "$(printf '%s\\n' "$t" | /usr/bin/sed '/^{EGRESS_BEGIN}$/,/^{EGRESS_END}$/d')" "$@"
+bb_exec {SANDBOX_EXEC} -p "$(printf '%s\\n' "$t" | /usr/bin/sed '/^{EGRESS_BEGIN}$/,/^{EGRESS_END}$/d')" "$@"
 """
 
 
 EGRESS_RUN = egress_run()
 
 
-def runner(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0, listening: str = LISTENING) -> str:
+def runner(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0, listening: str = LISTENING, python: str = "") -> str:
     """How a launcher starts a program inside the profile (:data:`RUNNER`); see :func:`egress_run`."""
-    return "/bin/sh -c " + posix_scripts.quote_shell(egress_run(lsof, status, owner, listening)) + ' blackbox-sandbox "$profile"'
+    return "/bin/sh -c " + posix_scripts.quote_shell(egress_run(lsof, status, owner, listening, python)) + ' blackbox-sandbox "$profile"'
 
 
 #: How a launcher starts a program inside the profile.

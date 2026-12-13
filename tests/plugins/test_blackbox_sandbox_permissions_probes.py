@@ -155,7 +155,8 @@ def test_unproven_permissions_are_neither_accepted_nor_rendered(home):
         permissions.validate_section({"permissions": [{"permission": each.id, "mode": "block"}]}, errors)
         assert errors, each.id
     allowed = permissions.allowances(Settings(rules=(Rule("docker", Mode.ALLOW), Rule("tool-folders", Mode.ALLOW),
-                                                     Rule("camera-mic", Mode.ALLOW), Rule("internet", Mode.ALLOW))))
+                                                     Rule("camera-mic", Mode.ALLOW), Rule("internet", Mode.ALLOW),
+                                                     Rule("terminal-permissions", Mode.ALLOW))))
     # Only the proxy range's bind refusal stays: every sandboxed profile carries it (BB-047).
     assert allowed.refused == frozenset() and macos_profile.permission_lines(allowed, str(home)) == macos_profile.egress_bind_lines()
 
