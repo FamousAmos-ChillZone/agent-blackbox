@@ -217,7 +217,6 @@ _SOI_KIND_AT, _LPORT_AT, _FPORT_AT, _TCP_STATE_AT = 256, 268, 264, 344
 _PROC_UID_ONLY, _PROC_PIDLISTFDS, _PROC_PIDFDSOCKETINFO = 4, 1, 3
 _PROX_FDTYPE_SOCKET, _SOCKINFO_TCP, _TSI_S_LISTEN, _TSI_S_ESTABLISHED = 2, 2, 1, 4
 MAX_PIDS, MAX_FDS = 8192, 4096
-LSOF = "/usr/sbin/lsof"
 
 
 def _port(raw: bytes, at: int) -> int:
@@ -274,15 +273,15 @@ def _socket_owner(wanted) -> int | None:
 
 
 def listening_owner(port: int) -> int | None:
-    """The process of THIS user listening on TCP *port* (libproc over this user's processes, lsof
-    bounded as the fallback when libproc can not be called); None when none of this user's processes
-    does, or it can not be told (DEC-176: the hook runner takes a verdict only from Blackbox's own
-    dashboard, so None means trust nothing). Another user's listener is never seen: never trusted."""
+    """The process of THIS user listening on TCP *port* (libproc over this user's processes); None when
+    none of this user's processes does, or it can not be told (DEC-176: the hook runner takes a verdict
+    only from Blackbox's own dashboard, so None means trust nothing). Another user's listener is never
+    seen: never trusted. WHY no lsof fallback: the observer is a pure reader that starts no program but
+    the process list (test_blackbox_agent_instances), so a libproc failure is could-not-tell."""
     try:
         return _socket_owner(lambda state, local, _foreign: state == _TSI_S_LISTEN and local == int(port))
     except (OSError, ValueError, AttributeError, TypeError):
-        found = set(_run([LSOF, "-nP", "-a", "-u", str(os.getuid()), f"-iTCP:{int(port)}", "-sTCP:LISTEN", "-t"]).split())   # windows-footgun: ok (macOS module)
-        return int(found.pop()) if len(found) == 1 and next(iter(found)).isdigit() else None
+        return None
 
 
 def connection_owner(client_port: int, server_port: int) -> int | None:
