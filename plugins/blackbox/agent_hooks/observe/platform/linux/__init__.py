@@ -255,9 +255,17 @@ def journal_marks(tag: str, cursor_file: str) -> list[dict[str, str]] | None:
     """The person's journal entries tagged *tag* written since the last call that used *cursor_file*
     (``journalctl --cursor-file`` keeps the place), oldest first, each as its ``BLACKBOX_*`` fields
     and the journal's own trusted ones (``_PID``, the unit, the time); None when the journal can
-    not be read here. At most :data:`MAX_JOURNAL_MARKS` per call."""
+    not be read here. At most :data:`MAX_JOURNAL_MARKS` per call: a call that returns that many may
+    have left more after them (could-not-tell, DOM-006 N12.12); the next call goes on from the cursor.
+
+    Only marks written over journald's native protocol (``_TRANSPORT=journal``) are asked for: the
+    runner writes nothing else, so ``logger -t blackbox-hook`` and ``systemd-cat`` lines (any process
+    of the person can send them) are never read and never fill the window. WHY no stricter filter:
+    no trusted field proves the runner wrote a mark — ``_CMDLINE`` is the writer's own argv and
+    ``_EXE`` is the shared Python — so dropping marks on them could lose a real refusal (LES-154);
+    a flood can only push a real mark to a later call, never past the cursor."""
     try:
-        done = subprocess.run(["journalctl", "--user", "--quiet", "--no-pager", "--output=json", f"--identifier={tag}",
+        done = subprocess.run(["journalctl", "--user", "--quiet", "--no-pager", "--output=json", f"--identifier={tag}", "_TRANSPORT=journal",
                                f"--cursor-file={cursor_file}", f"--lines={MAX_JOURNAL_MARKS}"],
                               capture_output=True, text=True, timeout=JOURNAL_SECONDS, check=False)
     except (OSError, subprocess.SubprocessError):
