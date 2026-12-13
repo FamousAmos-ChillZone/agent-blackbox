@@ -36,3 +36,16 @@ def test_the_keyrings_own_sockets_are_hidden_and_its_ssh_agent_is_kept_on_purpos
         assert f"hide-socket {RUNTIME}/{socket}" in lines, socket
     for socket in ("keyring/ssh", "gcr/ssh"):
         assert f"{{runtime}}/{socket}" in profile.REACHABLE_ON_PURPOSE and f"hide-socket {RUNTIME}/{socket}" not in lines, socket
+
+
+def test_systemds_varlink_services_and_cups_are_hidden_and_user_lookups_kept(tmp_path):
+    """Review (N14): systemd's varlink services (/run/systemd/io.systemd.*: Resolve, Machine,
+    Credentials, Hostname, sysext…) answer without the bus, some checking polkit themselves for an
+    active session's no-password actions; none is something an agent needs. CUPS takes print jobs and
+    queue changes. The user database (/run/systemd/userdb) and the journal stay: user lookups and
+    logging need them."""
+    places = build([], [], [], str(tmp_path / "canary"), is_folder=lambda _path: True)
+    lines = profile.render(places, home=str(tmp_path / "home"), runtime=RUNTIME).splitlines()
+    assert "hide-socket-glob /run/systemd/io.systemd.*" in lines
+    assert "hide-socket /run/cups/cups.sock" in lines
+    assert not any("/run/systemd/userdb" in line or "/run/systemd/journal" in line for line in lines)

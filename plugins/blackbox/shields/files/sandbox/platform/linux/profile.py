@@ -81,7 +81,13 @@ SESSION_SERVICE_SOCKETS = ("{runtime}/snapd-session-agent.socket", "{runtime}/pk
 PRIVILEGED_SERVICE_SOCKETS = ("/run/pcscd/pcscd.comm", "/var/run/pcscd/pcscd.comm", "/run/snapd.socket", "/run/snapd-snap.socket",
                               # gnome-keyring outside D-Bus (F4): its control socket and its PKCS#11 slot
                               # serve the login keyring's items and the person's certificates and keys.
-                              "{runtime}/keyring/control", "{runtime}/keyring/pkcs11")
+                              "{runtime}/keyring/control", "{runtime}/keyring/pkcs11",
+                              # CUPS: print jobs and queue changes to the LAN's printers.
+                              "/run/cups/cups.sock",
+                              # systemd's varlink services (Resolve, Machine, Credentials, Hostname, sysext…):
+                              # some check polkit themselves for an active session, no bus needed. The user
+                              # database (/run/systemd/userdb) and the journal live in their own folders and stay.
+                              "/run/systemd/io.systemd.*")
 #: The person's snap store login, which snapd honours for installs (N14, verifier).
 SNAP_LOGIN_FILES = ("{home}/.snap/auth.json",)
 #: The servers that run what they are sent IN THE PERSON'S SESSION, outside the sandbox: terminal
