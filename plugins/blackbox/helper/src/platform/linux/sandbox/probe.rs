@@ -45,8 +45,9 @@ pub struct Probe {
     /// What keeps an agent from the programs outside, only where it holds: `landlock-scope`,
     /// `pid-namespace` (a fresh `/proc` proven) or `none` ([`signals`]).
     pub signals: String,
-    /// Whether a fresh `/proc` mounts in a new PID namespace here (None where `signals` is
-    /// `landlock-scope`, which needs none). False: the launcher refuses to start an agent.
+    /// Whether a fresh `/proc` mounts in a new PID namespace here, tried on every kernel (None only
+    /// where the namespaces themselves fail). False below 6.12: the launcher refuses to start an
+    /// agent; false on 6.12+: the agent runs with the host's /proc and the status claims no /proc.
     pub fresh_proc: Option<bool>,
     /// `landlock-scope` or `reachable`.
     pub abstract_sockets: String,
@@ -107,12 +108,16 @@ pub fn signals(scoped: bool, fresh_proc: Option<bool>) -> &'static str {
     }
 }
 
-/// The probe's `fresh_proc`: None where Landlock's scope keeps the agent from programs outside
-/// (none is needed) or where the namespaces themselves fail (nothing was tried: `userns` and its
-/// `why` say so — review: false there made the status page give LXD's /proc reason on a machine
-/// whose AppArmor refuses user namespaces), else what *mounts* proved.
-pub fn fresh_proc(scoped: bool, userns: bool, mounts: impl FnOnce() -> bool) -> Option<bool> {
-    if scoped || !userns {
+/// The probe's `fresh_proc`: None where the namespaces themselves fail (nothing was tried: `userns`
+/// and its `why` say so — review: false there made the status page give LXD's /proc reason on a
+/// machine whose AppArmor refuses user namespaces), else what *mounts* proved — on every kernel.
+/// WHY on 6.12+ too (security finding, Linux /proc cmdline): Landlock's scope refuses signals and
+/// ptrace to programs outside but not a read of their /proc/<pid>/cmdline (world-readable, not
+/// ptrace-gated), which can hold tokens; only a fresh /proc hides them, so the launcher mounts one
+/// on every kernel and the status page claims /proc only where it was proven. *scoped* no longer
+/// changes the answer; it is kept so callers read the same.
+pub fn fresh_proc(_scoped: bool, userns: bool, mounts: impl FnOnce() -> bool) -> Option<bool> {
+    if !userns {
         return None;
     }
     Some(mounts())
@@ -194,8 +199,9 @@ mod tests {
     /// kernel version alone. It now says whether a fresh /proc really mounted, and asks only where
     /// it is needed.
     #[test]
-    fn a_fresh_proc_is_proven_only_where_landlock_has_no_scope() {
-        assert_eq!(fresh_proc(true, true, || panic!("not tried where Landlock's scope does the job")), None);
+    fn a_fresh_proc_is_proven_on_every_kernel_where_the_namespaces_work() {
+        assert_eq!(fresh_proc(true, true, || true), Some(true), "tried on 6.12+ too: Landlock does not hide /proc/<pid>/cmdline");
+        assert_eq!(fresh_proc(true, true, || false), Some(false));
         assert_eq!(fresh_proc(false, false, || panic!("not tried without namespaces")), None, "not tried: userns says why");
         assert_eq!(fresh_proc(false, true, || false), Some(false));
         assert_eq!(fresh_proc(false, true, || true), Some(true));

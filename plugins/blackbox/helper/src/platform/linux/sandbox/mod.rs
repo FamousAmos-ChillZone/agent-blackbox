@@ -21,8 +21,10 @@
 //!    ([`filter`]: terminal injection, the kernel keyrings, bpf, perf, userfaultfd, io_uring);
 //! 5. on Landlock ABI 6+ (kernel 6.12), Landlock's scopes: no signal to, no ptrace of and no
 //!    abstract unix socket of any process outside (Blackbox's dashboard and helper among them);
-//!    below 6.12, a PID namespace with a fresh `/proc` instead (no process outside is visible); where
-//!    the kernel refuses that `/proc` (an overmounted one: LXD's lxcfs), the agent is not started.
+//!    and on EVERY kernel a PID namespace with a fresh `/proc` (no process outside is visible, nor its
+//!    arguments: Landlock does not hide /proc/<pid>/cmdline). Where the kernel refuses that `/proc`
+//!    (an overmounted one: LXD's lxcfs) the agent is not started below 6.12, and runs on 6.12+ with
+//!    the host's /proc (Landlock's scope still holds; the status page then claims no /proc).
 //!    The hooks then see namespace pids: the launcher exports [`SANDBOX_ID`] (the scope's name)
 //!    and the plugin's Linux observer maps (id, pid) back to the host pid.
 //!
@@ -235,9 +237,9 @@ fn start_in_scope(command: &Run, unit: &str) -> Option<i32> {
 /// starts with the hooks only); a place that could not be closed is said on stderr and the rest
 /// still holds — a partial sandbox is always more than none.
 ///
-/// Kernels below 6.12 have no Landlock signal scope, so the agent gets its own PID namespace
-/// instead, with a fresh `/proc`: no process outside is visible, so none can be signalled, traced
-/// or read through `/proc/<pid>` (Debian's and Fedora's `ptrace_scope=0` would otherwise let an
+/// The agent gets its own PID namespace on every kernel, with a fresh `/proc`: no process outside is
+/// visible, so none can be signalled, traced or read through `/proc/<pid>` — its arguments included,
+/// which Landlock's scope (6.12+) does not hide (Debian's and Fedora's `ptrace_scope=0` would otherwise let an
 /// agent attach to the person's shell). Process 1 of that namespace is a small init (this
 /// launcher, [`supervisor::supervise`] reaping every orphan) — a program run as process 1 would
 /// ignore Ctrl-C.
@@ -246,8 +248,11 @@ fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
     let mut mounts = plan::build(policy, &SystemDisk);
     mounts.extend(repository_hooks_closed());
     let abi = system::landlock_abi();
-    let pid_namespace = abi < probe::SCOPE_ABI;
-    system::enter_namespaces(ids, libc::CLONE_NEWNS | if pid_namespace { libc::CLONE_NEWPID } else { 0 })?;
+    // A PID namespace with a fresh /proc on EVERY kernel (security finding, Linux /proc cmdline):
+    // Landlock's scope (6.12+) refuses signals and ptrace outside but not a read of another
+    // program's /proc/<pid>/cmdline, which can hold tokens. Below 6.12 it is the only guard.
+    let scoped = abi >= probe::SCOPE_ABI;
+    system::enter_namespaces(ids, libc::CLONE_NEWNS | libc::CLONE_NEWPID)?;
     system::make_root_slave()?;
     let started_in = std::env::current_dir().ok();
     let keeps = plan::tmp_keeps(policy.display, &|name: &str| std::env::var(name).ok(),
@@ -287,10 +292,6 @@ fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
     }
     close_places(&mounts)?;
     stand_on_the_new_mounts(started_in.as_deref());
-    if !pid_namespace {
-        lock_and_restrict(ids, abi)?;
-        return Ok(Entered::Exec);
-    }
     let blocked = supervisor::block();
     // SAFETY: single-threaded; each side only makes the calls below.
     let init = unsafe { libc::fork() };
@@ -302,15 +303,23 @@ fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
         return Ok(Entered::Ended(supervisor::supervise(init, false)));
     }
     // Process 1 of the new PID namespace.
-    // WHY refuse rather than run on (security finding, fresh /proc below 6.12): without a fresh
-    // /proc the agent still sees every program outside, and `/proc/<pid>/root` of any of the
-    // person's own shows every hidden file unmasked — the whole file layer would be a show. The
-    // plugin reads the probe's `fresh_proc` and does not start agents through the launcher where
-    // it is false, so this exit only meets a machine that changed since its last probe.
+    // Below 6.12, WHY refuse rather than run on (security finding, fresh /proc below 6.12): without
+    // a fresh /proc the agent still sees every program outside, and `/proc/<pid>/root` of any of the
+    // person's own shows every hidden file unmasked (no Landlock scope stops the reads). The plugin
+    // reads the probe's `fresh_proc` and does not start agents there where it is false, so this exit
+    // only meets a machine that changed since its last probe. On 6.12+ Landlock's scope still
+    // refuses signals and ptrace outside, so a /proc that can not be mounted (LXD) leaves only the
+    // other programs' arguments readable: said, and the agent runs. (In that case the agent's own
+    // pids are its namespace's while /proc is the host's: a read of /proc/<own pid> names another
+    // process; signals and ptrace stay refused.)
     if let Err(why) = system::mount_fresh_proc() {
-        eprintln!("blackbox: the agent was not started: a fresh /proc could not be mounted ({why}), so it would still reach \
-                   every program outside the sandbox");
-        unsafe { libc::_exit(126) };
+        if scoped {
+            eprintln!("blackbox: a fresh /proc could not be mounted ({why}): other programs' arguments stay readable to the agent");
+        } else {
+            eprintln!("blackbox: the agent was not started: a fresh /proc could not be mounted ({why}), so it would still reach \
+                       every program outside the sandbox");
+            unsafe { libc::_exit(126) };
+        }
     }
     if let Err(why) = lock_and_restrict(ids, abi) {
         eprintln!("blackbox: the sandbox could not be locked ({why})");
