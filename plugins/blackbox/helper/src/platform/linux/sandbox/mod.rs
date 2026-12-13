@@ -151,7 +151,8 @@ fn run(command: Run) -> i32 {
                 libc::close(fd);
             }
         }
-        let ready = scope::wait_ready(std::path::Path::new(scope::READY_FOLDER), &command.unit, helper, scope::READY_WAIT);
+        let ready = scope::wait_ready(std::path::Path::new(scope::READY_FOLDER), &command.unit, helper, scope::READY_WAIT,
+                                      scope::ALIVE_WAIT, &mut || eprintln!("{}", scope::WAITING_LINE));
         if ready == scope::Ready::NotBound {
             eprintln!("{}", scope::NOT_BOUND_LINE);
         }
