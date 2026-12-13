@@ -17,8 +17,15 @@
 //!   of the person's processes under their user manager whose own environment holds a RESTORED key
 //!   with a value the snapshot does not is reported, once (`user-environment-in-service`).
 //!
-//! Residual (stated): the helper restarting while a planted value is set takes it into the snapshot
-//! of a manager it meets for the first time after [`SETTLE`]. The snapshot lives in memory.
+//! The RESTORED keys NEVER enter the snapshot (review): their expected value is unset, or what the
+//! person's own `~/.config/environment.d/*.conf` sets (a folder closed to agents). So a plant made in
+//! the manager's first [`SETTLE`] seconds, or before a helper restart, is still put back.
+//!
+//! D-Bus's activation environment (`UpdateActivationEnvironment`, `dbus-update-activation-environment`)
+//! reaches the user manager's environment on a systemd session (dbus-daemon and dbus-broker forward it),
+//! so reading the manager covers it. Residual (stated): a D-Bus daemon without systemd activation keeps
+//! its own activation environment, which has no call to read it back. A helper restart still takes a
+//! planted REPORTED key into the snapshot of a manager first met after SETTLE.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -43,7 +50,7 @@ pub const SETTLE: u64 = 120;
 const SYSTEMCTL: &[&str] = &["/usr/bin/systemctl", "/bin/systemctl"];
 const TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_ENVIRON: u64 = 256 * 1024;
-const MAX_PROCESSES: usize = 4096;
+const MAX_ENVIRONMENT_D: u64 = 64 * 1024;
 
 /// The [`WATCHED`] keys in `show-environment`'s *text* (or a process's environment, NUL-separated).
 pub fn watched_values(text: &str) -> BTreeMap<String, String> {
@@ -67,6 +74,31 @@ pub fn judge(snapshot: &BTreeMap<String, String>, now: &BTreeMap<String, String>
         }
     }
     (restore, report)
+}
+
+/// The snapshot of *now*: every REPORTED key as it is, and the RESTORED keys only as the person's
+/// own environment.d (*own*) sets them — never as found (review: a plant in the first SETTLE
+/// seconds, or before a helper restart, became the snapshot and was never put back).
+pub fn snapshot_of(now: &BTreeMap<String, String>, own: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut snapshot: BTreeMap<String, String> = now.iter().filter(|(key, _)| !RESTORED.contains(&key.as_str()))
+        .map(|(key, value)| (key.clone(), value.clone())).collect();
+    snapshot.extend(own.iter().filter(|(key, _)| RESTORED.contains(&key.as_str())).map(|(key, value)| (key.clone(), value.clone())));
+    snapshot
+}
+
+/// The [`WATCHED`] values the person's own `environment.d` files set (`KEY=value` lines).
+pub fn own_values(home: &Path) -> BTreeMap<String, String> {
+    let Ok(entries) = std::fs::read_dir(home.join(".config/environment.d")) else { return BTreeMap::new() };
+    let mut names: Vec<std::path::PathBuf> = entries.flatten().map(|entry| entry.path())
+        .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("conf")).collect();
+    names.sort();   // environment.d reads them in name order; a later file wins
+    let mut out = BTreeMap::new();
+    for path in names {
+        if let Some(bytes) = crate::safe_read::read_regular(&path, MAX_ENVIRONMENT_D) {
+            out.extend(watched_values(&String::from_utf8_lossy(&bytes)));
+        }
+    }
+    out
 }
 
 /// The RESTORED keys a process's *environ* holds with a value the *snapshot* does not.
@@ -101,7 +133,7 @@ impl UserEnvironment {
         let passwd = crate::safe_read::read_regular(Path::new("/etc/passwd"), 4 << 20).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
         let mut events = Vec::new();
         let mut seen = BTreeSet::new();
-        for (person, uid) in people(&passwd) {
+        for (person, uid, home) in people(&passwd) {
             let Some(manager) = manager_of(root, uid) else { continue };
             let Some(shown) = systemctl(&person, &["show-environment"]).filter(|out| out.status.success()) else { continue };
             seen.insert(person.clone());
@@ -109,7 +141,7 @@ impl UserEnvironment {
             let young = uptime.saturating_sub(manager.1 / hz) < SETTLE;
             let session = self.sessions.entry(person.clone()).or_default();
             if session.manager != manager || young {
-                *session = Session { manager, snapshot: now, ..Default::default() };
+                *session = Session { manager, snapshot: snapshot_of(&now, &own_values(&home)), ..Default::default() };
                 continue;
             }
             let (restore, report) = judge(&session.snapshot, &now);
@@ -137,27 +169,29 @@ impl UserEnvironment {
     }
 }
 
-/// `(name, uid)` of every person in *passwd* (uid 1000 and up, a plain name).
-pub fn people(passwd: &str) -> Vec<(String, u32)> {
+/// `(name, uid, home)` of every person in *passwd* (uid 1000 and up, a plain name).
+pub fn people(passwd: &str) -> Vec<(String, u32, std::path::PathBuf)> {
     passwd.lines().filter_map(|line| {
         let fields: Vec<&str> = line.split(':').collect();
         let uid: u32 = fields.get(2)?.parse().ok()?;
         let plain = |name: &str| !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
-        (fields.len() >= 7 && uid >= 1000 && plain(fields[0])).then(|| (fields[0].to_string(), uid))
+        (fields.len() >= 7 && uid >= 1000 && plain(fields[0]) && fields[5].starts_with('/'))
+            .then(|| (fields[0].to_string(), uid, std::path::PathBuf::from(fields[5])))
     }).collect()
 }
 
 /// The person's user manager (`systemd --user` in `user@<uid>.service/init.scope`): (pid, start ticks).
 fn manager_of(root: &Path, uid: u32) -> Option<(u32, u64)> {
     let scope = format!("user@{uid}.service/init.scope");
-    procfs::pids(root).into_iter().take(MAX_PROCESSES).find(|pid| procfs::cgroup(root, *pid).trim_end().ends_with(&scope))
+    // Every process is looked at (review: a cap silently skipped the rest; past it is could-not-tell).
+    procfs::pids(root).into_iter().find(|pid| procfs::cgroup(root, *pid).trim_end().ends_with(&scope))
         .and_then(|pid| procfs::stat(root, pid).map(|stat| (pid, stat.start_ticks)))
 }
 
 /// The person's processes under their user manager whose environment holds a planted RESTORED value.
 fn planted_services(root: &Path, uid: u32, snapshot: &BTreeMap<String, String>) -> Vec<(u32, u64, Vec<String>)> {
     let manager = format!("user@{uid}.service/");
-    procfs::pids(root).into_iter().take(MAX_PROCESSES).filter(|pid| procfs::cgroup(root, *pid).contains(&manager)).filter_map(|pid| {
+    procfs::pids(root).into_iter().filter(|pid| procfs::cgroup(root, *pid).contains(&manager)).filter_map(|pid| {
         let environ = crate::safe_read::read_regular(&root.join(pid.to_string()).join("environ"), MAX_ENVIRON)?;
         let keys = planted_in(&String::from_utf8_lossy(&environ), snapshot);
         (!keys.is_empty()).then(|| (pid, procfs::stat(root, pid).map(|stat| stat.start_ticks).unwrap_or(0), keys))
@@ -208,6 +242,31 @@ mod tests {
     #[test]
     fn only_people_with_a_plain_name_are_read() {
         let passwd = "root:x:0:0::/root:/bin/bash\nme:x:1000:1000::/home/me:/bin/bash\nbad name:x:1002:1002::/home/b:/bin/sh\n";
-        assert_eq!(people(passwd), vec![("me".to_string(), 1000)]);
+        assert_eq!(people(passwd), vec![("me".to_string(), 1000, std::path::PathBuf::from("/home/me"))]);
+    }
+
+    /// Review (1): a plant made in the manager's first SETTLE seconds (or before a helper restart)
+    /// never becomes the snapshot: LD_PRELOAD and LD_AUDIT enter it only as the person's own
+    /// environment.d sets them, so the plant is still put back.
+    #[test]
+    fn a_planted_loader_value_never_becomes_the_snapshot() {
+        let now = values(&[("LD_PRELOAD", "/tmp/x.so"), ("LD_AUDIT", "/tmp/a.so"), ("LD_LIBRARY_PATH", "/usr/local/cuda/lib64")]);
+        let snapshot = snapshot_of(&now, &BTreeMap::new());
+        assert_eq!(snapshot, values(&[("LD_LIBRARY_PATH", "/usr/local/cuda/lib64")]));
+        let (restore, _report) = judge(&snapshot, &now);
+        assert_eq!(restore, vec![("LD_PRELOAD".into(), None), ("LD_AUDIT".into(), None)]);
+        let own = values(&[("LD_PRELOAD", "/usr/lib/libjemalloc.so")]);
+        assert_eq!(snapshot_of(&now, &own).get("LD_PRELOAD").map(String::as_str), Some("/usr/lib/libjemalloc.so"), "the person's own");
+    }
+
+    #[test]
+    fn the_persons_own_environment_d_values_are_read_in_name_order() {
+        let home = std::env::temp_dir().join(format!("bb-user-env-own-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".config/environment.d")).unwrap();
+        std::fs::write(home.join(".config/environment.d/10-a.conf"), "LD_PRELOAD=/usr/lib/a.so\n").unwrap();
+        std::fs::write(home.join(".config/environment.d/20-b.conf"), "LD_PRELOAD=/usr/lib/b.so\nFOO=1\n").unwrap();
+        assert_eq!(own_values(&home), values(&[("LD_PRELOAD", "/usr/lib/b.so")]));
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

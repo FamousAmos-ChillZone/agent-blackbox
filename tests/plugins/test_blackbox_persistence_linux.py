@@ -84,6 +84,14 @@ LINUX_SCHEDULES = [
     "qdbus6 org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager.MaskUnitFiles x.service",
     # Review (the race): a unit started right after a plant keeps the planted value.
     "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager StartUnit ss app.service replace",
+    "systemctl --user try-restart app.service", "systemctl --user reload-or-restart app.service",
+    "systemctl --user try-reload-or-restart app.service", "systemctl --user condrestart app.service",
+    "systemctl --user isolate default.target", "sudo systemctl isolate rescue.target",
+    "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager EnqueueUnitJob sss app.service restart replace",
+    "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1/unit/app_2eservice org.freedesktop.systemd1.Unit Restart s replace",
+    "python3 -c \"import dbus; dbus.Interface(dbus.SessionBus().get_object('org.freedesktop.DBus', '/org/freedesktop/DBus'), "
+    "'org.freedesktop.DBus').UpdateActivationEnvironment({'LD_PRELOAD': '/tmp/x.so'})\"",
+    "dbus-send --session --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.UpdateActivationEnvironment dict:string:string:LD_PRELOAD,/x",
     "python3 -c \"import dbus; dbus.Interface(dbus.SessionBus().get_object('org.freedesktop.systemd1', '/org/freedesktop/systemd1'), "
     "'org.freedesktop.systemd1.Manager').RestartUnit('app.service', 'replace')\"",
     "python3 -c \"import dbus; m = dbus.Interface(dbus.SessionBus().get_object('org.freedesktop.systemd1', '/org/freedesktop/systemd1'), "

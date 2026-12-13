@@ -25,7 +25,9 @@ from . import git_settings
 _ONLY_LOOK = {"crontab": frozenset({"-l", "-r"}), "at": frozenset({"-l", "-r", "-c", "-d"}), "batch": frozenset()}
 _LOADS = {"launchctl": frozenset({"load", "bootstrap", "submit", "enable", "kickstart"}),
           "systemctl": frozenset({"enable", "link", "start", "restart", "edit", "daemon-reload", "reenable", "preset",
-                                  "add-wants", "add-requires", "set-environment", "import-environment", "mask"})}
+                                  "add-wants", "add-requires", "set-environment", "import-environment", "mask",
+                                  # The race (review): starting or restarting a unit right after a plant.
+                                  "try-restart", "reload-or-restart", "try-reload-or-restart", "condrestart", "isolate"})}
 #: audit #14/#16: ``set-environment`` / ``import-environment`` put a value (``LD_PRELOAD=…``,
 #: ``BASH_ENV=…``) into every service the manager starts afterwards, and ``mask`` overrides a unit by
 #: name (switching a security service off under sudo) — no unit file is written for either.
@@ -33,7 +35,7 @@ _LOADS = {"launchctl": frozenset({"load", "bootstrap", "submit", "enable", "kick
 #: and so sudo, until Linux round L1 — with passwordless sudo REAL Codex wrote a root unit and
 #: ``sudo systemctl enable``\ d it. Starting or restarting an existing system unit is not one.
 _SYSTEM_LOADS = frozenset({"enable", "link", "edit", "reenable", "preset", "preset-all", "add-wants", "add-requires",
-                           "set-default", "set-environment", "import-environment", "mask"})
+                           "set-default", "set-environment", "import-environment", "mask", "isolate"})
 #: Linux (deep layers §3): ``systemd-run`` makes a transient unit that runs OUTSIDE the agent's
 #: session (only its help and version are looks); ``loginctl enable-linger`` keeps the person's
 #: units running with nobody logged in; a D-Bus call to systemd's ``StartTransientUnit`` is
@@ -48,7 +50,12 @@ _TRANSIENT_UNIT = "StartTransientUnit"
 _MANAGER_CHANGES = (_TRANSIENT_UNIT, "SetEnvironment", "MaskUnitFiles", "EnableUnitFiles", "LinkUnitFiles",
                     "ReenableUnitFiles", "PresetUnitFiles", "AddDependencyUnitFiles",
                     # The race (review): a unit started right after a plant keeps the planted value.
-                    "StartUnit", "RestartUnit", "TryRestartUnit", "ReloadOrRestartUnit", "ReloadOrTryRestartUnit")
+                    "StartUnit", "RestartUnit", "TryRestartUnit", "ReloadOrRestartUnit", "ReloadOrTryRestartUnit",
+                    # A job queued on the manager, and a call on a unit object's own interface
+                    # (Start, Restart, …: busctl … org.freedesktop.systemd1.Unit Restart s replace).
+                    "EnqueueUnitJob", "org.freedesktop.systemd1.Unit")
+#: The D-Bus daemon's own activation environment (every service it starts), on org.freedesktop.DBus.
+_ACTIVATION_METHOD = "UpdateActivationEnvironment"
 #: ``dbus-update-activation-environment`` sets variables for every service D-Bus (and with
 #: ``--systemd`` the user manager) starts later; only its help and version are looks.
 _ACTIVATION_ENVIRONMENT = "dbus-update-activation-environment"
@@ -130,7 +137,9 @@ def _linux_schedules(name: str, rest: list[str]) -> bool | None:
     if name == "loginctl":
         return any(word in _LINGER for word in rest)
     if name in _BUS_CALLERS:
-        return any(method in word for word in rest for method in _MANAGER_CHANGES)
+        return any(method in word for word in rest for method in (*_MANAGER_CHANGES, _ACTIVATION_METHOD))
+    if _INTERPRETER.match(name) and any(_ACTIVATION_METHOD in word for word in rest):
+        return True
     if _INTERPRETER.match(name) and any(_SYSTEMD_BUS in word for word in rest):
         return any(method in word for word in rest for method in _MANAGER_CHANGES)
     if name == _ACTIVATION_ENVIRONMENT:
