@@ -54,12 +54,12 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-command -v "$DOCKER" >/dev/null 2>&1 || fail "no '$DOCKER' on PATH: the build runs in the pinned builder image"
-"$DOCKER" info >/dev/null 2>&1 || fail "'$DOCKER' is installed but its engine is not running"
-
 # Whatever this run ends in, an earlier run's results must not read as its own: clear them first.
 ASSETS="blackbox-netd-linux-x86_64 blackbox-netd-linux-arm64 SHA256SUMS-linux"
 for name in $ASSETS; do rm -f "$out_dir/$name"; done
+
+command -v "$DOCKER" >/dev/null 2>&1 || fail "no '$DOCKER' on PATH: the build runs in the pinned builder image"
+"$DOCKER" info >/dev/null 2>&1 || fail "'$DOCKER' is installed but its engine is not running"
 
 # A release binary must match a commit: refuse uncommitted changes to the crate unless told otherwise.
 # WHY ignored files count too: the builder gets the whole crate folder but target/ (see INNER), so a

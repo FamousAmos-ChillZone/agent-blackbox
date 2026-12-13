@@ -141,6 +141,10 @@ def test_without_a_running_docker_engine_nothing_is_built(tmp_path):
     done, out, runs = _run(tmp_path, FAKE_INFO_RC="1")
     assert done.returncode != 0 and "engine is not running" in done.stderr, done.stderr
     assert runs == [] and done.stdout == "" and not out.exists()
+    out.mkdir()
+    (out / "SHA256SUMS-linux").write_text("from an earlier run", encoding="utf-8")
+    done, out, runs = _run(tmp_path, FAKE_INFO_RC="1")
+    assert done.returncode != 0 and not (out / "SHA256SUMS-linux").exists(), "a refused run leaves no old sums either"
 
 
 def test_one_architecture_failing_leaves_no_binary_of_the_other_in_the_output(tmp_path):
