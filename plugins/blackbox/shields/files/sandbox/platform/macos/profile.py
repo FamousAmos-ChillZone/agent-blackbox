@@ -18,6 +18,7 @@ from .egress_profile import (EGRESS_BEGIN, EGRESS_END, EGRESS_FETCHERS, EGRESS_P
                              egress_lines, internet_closed_lines)
 from .credentials import keychain_settings_lines
 from .git_hooks import git_hooks_lines
+from .devices import hid_lines
 from .on_request_agents import on_request_lines
 from .session_servers import session_server_lines
 from .strict import strict_lines
@@ -329,13 +330,12 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
     lines.append(f"(deny file-read* file-write* (regex {KERNEL_DEVICES}))")   # packet capture (N6)
     lines.append("(deny lsopen)")   # `open -a OtherApp file`: another app would read it outside the sandbox
     lines.append("(deny process-exec " + " ".join(f"(literal {_quote(p)})" for p in APP_DRIVERS) + ")")
-    # The driver programs are only the easy way: any compiled program sends the same Apple Events
-    # (Finder, which a terminal may automate, received one from a sandboxed probe — LOOP-001
-    # cycle 5). Refused at the send, an event fails with -600 as if the app were not running.
+    # The driver programs are only the easy way: any compiled program sends the same Apple Events (Finder, which a
+    # terminal may automate, received one from a sandboxed probe, LOOP-001 cycle 5). Refused at the send: -600, as if not running.
     lines.append("(deny appleevent-send)")
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in SCREEN_CAPTURE_SERVICES) + ")", f"(deny process-exec (literal {_quote(SCREENCAPTURE)}))"], "screen")   # fails at once, never hangs
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in AUTH_DIALOG_SERVICES) + ")"], "auth-dialog")
-    lines += git_hooks_lines() + on_request_lines() + keychain_settings_lines(os.path.realpath(os.path.expanduser("~")))   # launch agents that run work outside; the keychain search list
+    lines += git_hooks_lines() + on_request_lines() + keychain_settings_lines(os.path.realpath(os.path.expanduser("~"))) + hid_lines()   # launch agents that run work outside; the keychain search list; HID input
     # No typing into the terminal: TIOCSTI pushes bytes into its input, which the person's shell (outside the sandbox)
     # reads once the agent exits. Probed on macOS 27.2 (LOOP-001 cycle 7): refused with EPERM; its other controls work.
     lines.append("(deny file-ioctl (ioctl-command TIOCSTI))")
