@@ -17,6 +17,7 @@ from ...places import Places
 from .egress_profile import (EGRESS_BEGIN, EGRESS_END, EGRESS_FETCHERS, EGRESS_PORT_MARK, EGRESS_SOCKETS, egress_bind_lines,
                              egress_lines, internet_closed_lines)
 from .git_hooks import git_hooks_lines
+from .on_request_agents import on_request_lines
 from .session_servers import session_server_lines
 from .sbpl import glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote, tagged
 
@@ -331,10 +332,9 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
     # (Finder, which a terminal may automate, received one from a sandboxed probe — LOOP-001
     # cycle 5). Refused at the send, an event fails with -600 as if the app were not running.
     lines.append("(deny appleevent-send)")
-    lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in SCREEN_CAPTURE_SERVICES) + ")",
-                     f"(deny process-exec (literal {_quote(SCREENCAPTURE)}))"], "screen")   # fails at once, never hangs
+    lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in SCREEN_CAPTURE_SERVICES) + ")", f"(deny process-exec (literal {_quote(SCREENCAPTURE)}))"], "screen")   # fails at once, never hangs
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in AUTH_DIALOG_SERVICES) + ")"], "auth-dialog")
-    lines += git_hooks_lines()
+    lines += git_hooks_lines() + on_request_lines()   # launch agents that run work for a caller outside the sandbox
     # No typing into the terminal: TIOCSTI pushes bytes into its input, which the person's shell
     # (outside the sandbox) reads once the agent exits. Probed on macOS 27.2 (LOOP-001 cycle 7):
     # refused with EPERM; the terminal's other controls still work.
