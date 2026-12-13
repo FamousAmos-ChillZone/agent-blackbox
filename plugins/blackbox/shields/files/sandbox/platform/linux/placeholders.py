@@ -38,7 +38,10 @@ MANIFEST = "placeholders.json"
 #: ``.config/mimeapps.list`` too (KI-672): an empty one names no default application, and a missing
 #: one could be CREATED inside to make the desktop open a file type or a link with an agent's program.
 NOOP_FILES = (".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".bashrc", ".bash_logout", ".xprofile",
-              ".xsessionrc", ".pam_environment", ".ssh/authorized_keys", ".ssh/authorized_keys2", ".config/mimeapps.list")
+              ".xsessionrc", ".pam_environment", ".ssh/authorized_keys", ".ssh/authorized_keys2", ".config/mimeapps.list",
+              # Round 8 2c058e: a missing user.conf could be created with DefaultEnvironment=LD_PRELOAD=…;
+              # an empty one sets nothing (its drop-in folder user.conf.d is a startup folder).
+              ".config/systemd/user.conf")
 MAX_MANIFEST_BYTES = 256 * 1024
 
 

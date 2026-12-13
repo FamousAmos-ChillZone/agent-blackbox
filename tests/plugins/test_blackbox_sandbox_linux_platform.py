@@ -379,3 +379,22 @@ def test_the_uninstall_plan_names_the_password_prompt_this_os_shows(tmp_path):
                                        system_helper=tmp_path / "helper")
         text = "\n".join(uninstall.describe(plan))
         assert words in text and ("macOS" in text) == (system == "Darwin"), (system, text)
+
+
+def test_a_missing_user_conf_gets_a_placeholder_so_an_agent_can_not_create_it(tmp_path):
+    """Round 8 2c058e (High): ~/.config/systemd/user.conf MISSING at the start could be created by an
+    agent with DefaultEnvironment=LD_PRELOAD=… (every service the user manager starts afterwards).
+    A missing file can not be mounted read-only, so it gets an empty placeholder (an empty user.conf
+    sets nothing), from the ONE Linux place list, as user.conf.d gets its folder."""
+    from plugins.blackbox.kernel import persistence_places
+
+    home = tmp_path / "home"
+    home.mkdir()
+    folders, files, globs = persistence_places.startup_places(str(home), system="linux")
+    assert f"{home}/.config/systemd/user.conf" in files
+    places = build([], [], [], str(home / "canary"), is_folder=lambda _path: True, startup=(folders, files, globs))
+    manifest = tmp_path / "state" / placeholders.MANIFEST
+    manifest.parent.mkdir()
+    made = placeholders.ensure(places, str(home), manifest)
+    conf = home / ".config" / "systemd" / "user.conf"
+    assert str(conf) in made and conf.is_file() and conf.read_text(encoding="utf-8") == "", made
