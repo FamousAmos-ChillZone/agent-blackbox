@@ -117,9 +117,9 @@ impl Restorer {
 }
 
 /// What one pass of the loop runs for *plan*: (the restorer, the rest of the watch). The restorer
-/// always; the watch only when the plan asks.
+/// as `user_environment` says (on unless the plugin says otherwise); the watch as `watch` says.
 fn cycle_parts(plan: &SystemPlan) -> (bool, bool) {
-    (true, plan.watch)
+    (plan.user_environment, plan.watch)
 }
 
 /// The report of a pass while the watch is off: only events (the plugin keeps no snapshot from it).
@@ -180,6 +180,8 @@ mod tests {
     #[test]
     fn the_environment_restorer_runs_whatever_the_watch_plan_says() {
         assert_eq!(cycle_parts(&SystemPlan::default()), (true, false), "the default plan: the restorer alone");
+        let old_plugin: SystemPlan = serde_json::from_str(r#"{"watch": false}"#).unwrap();
+        assert!(old_plugin.user_environment, "a plugin that does not name it keeps the restorer on");
         let watching = SystemPlan { watch: true, ..SystemPlan::default() };
         assert_eq!(cycle_parts(&watching), (true, true));
         let quiet = quiet_report(vec![json!({"kind": "user-environment-restored"})]);

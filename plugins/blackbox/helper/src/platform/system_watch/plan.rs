@@ -22,14 +22,24 @@ pub const STACK_BYTES: usize = 8 * 1024 * 1024;
 /// The most run-later items kept (every PATH folder entry on a machine).
 pub const RUN_LATER_CAP: usize = 20_000;
 
-/// The small plan the loop follows (all off by default: an old plugin or none means off).
-#[derive(Debug, Default, Deserialize, PartialEq)]
+/// The small plan the loop follows (all off by default: an old plugin or none means off — except
+/// `user_environment`, the helper's own protection, which an old plugin that does not name it keeps on).
+#[derive(Debug, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct SystemPlan {
     pub watch: bool,
     pub posture_fixes: Vec<String>,
     pub tamper_guard: bool,
     pub posture_refresh: u64,
+    /// Linux: keep every user manager's environment clean (round 8 cce30e). Not tied to `watch`,
+    /// which follows Network Shield: the restorer is in force wherever the helper is installed.
+    pub user_environment: bool,
+}
+
+impl Default for SystemPlan {
+    fn default() -> SystemPlan {
+        SystemPlan { watch: false, posture_fixes: Vec::new(), tamper_guard: false, posture_refresh: 0, user_environment: true }
+    }
 }
 
 /// The plugin, as the loop reaches it.
@@ -115,7 +125,7 @@ mod tests {
         let plan: SystemPlan = serde_json::from_str("{}").unwrap();
         assert!(!plan.watch && plan.posture_fixes.is_empty() && !plan.tamper_guard);
         let plan: SystemPlan = serde_json::from_str(r#"{"watch":true,"posture_fixes":["firewall-on"],"tamper_guard":true,"posture_refresh":3}"#).unwrap();
-        assert_eq!(plan, SystemPlan { watch: true, posture_fixes: vec!["firewall-on".into()], tamper_guard: true, posture_refresh: 3 });
+        assert_eq!(plan, SystemPlan { watch: true, posture_fixes: vec!["firewall-on".into()], tamper_guard: true, posture_refresh: 3, user_environment: true });
     }
 
     #[test]
