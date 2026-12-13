@@ -58,10 +58,11 @@ def test_serial_adapters_the_display_and_rfkill_are_hidden_from_every_agent(tmp_
 
 def test_a_virtual_hid_device_is_hidden_and_vm_devices_go_with_docker(tmp_path):
     """Audit #10 (devices.txt): /dev/uhid makes a virtual HID keyboard like /dev/uinput, hidden from
-    every agent; KVM, vhost and tun are refused with Docker (containers AND virtual machines) and
-    open where the person allowed Docker."""
+    every agent; vhost and tun are refused with Docker and open where the person allowed Docker;
+    /dev/kvm is hidden whatever is allowed (DOM-006 N1.9.2)."""
     refused = _lines(tmp_path, Allowances(refused=frozenset({"docker"})))
     assert "hide-socket /dev/uhid" in refused
     assert all(f"hide-socket {device}" in refused for device in ("/dev/kvm", "/dev/vhost-net", "/dev/vhost-vsock", "/dev/net/tun"))
-    allowed = profile.permission_lines(Allowances(lifted=frozenset({"docker"})), home=str(tmp_path / "home"), runtime=RUNTIME)
-    assert not any("/dev/kvm" in line for line in allowed)
+    allowed = _lines(tmp_path, Allowances(lifted=frozenset({"docker"})))
+    assert "hide-socket /dev/kvm" in allowed, "KVM stays hidden when Docker is allowed"
+    assert "hide-socket /dev/net/tun" not in allowed, "rootless containers keep tun when Docker is allowed"

@@ -81,12 +81,15 @@ INPUT_DEVICES = ("/dev/uinput", "/dev/uhid", "/dev/input", "/dev/hidraw*")   # u
 #: and rfkill. Still open: a serial adapter, display node or hidraw plugged in after the start
 #: (only the folders follow hot-plug; G24.4), and the built-in 16550 ports /dev/ttyS*.
 RAW_DEVICE_FOLDERS = ("/dev/bus/usb", "/dev/usb")
-#: A virtual machine's devices (audit #10): KVM, the vhost back ends and tun. Refused with Docker
-#: (``docker`` covers containers AND VMs): a VM is kernel attack surface and a second machine the
-#: file rules do not see into. /dev/fuse stays: a FUSE mount lives only in the agent's own mount
-#: namespace (AppImages need it).
-VM_DEVICES = ("/dev/kvm", "/dev/vhost-net", "/dev/vhost-vsock", "/dev/net/tun")
-RAW_DEVICE_FILES = ("/dev/dri/renderD*", "/dev/dri/card*", "/dev/fb*", "/dev/ttyACM*", "/dev/ttyUSB*", "/dev/rfkill")
+#: The vhost back ends and tun (audit #10): refused with Docker (``docker`` covers containers: rootless
+#: Podman and its network helpers need /dev/net/tun). /dev/fuse stays: a FUSE mount lives only in the
+#: agent's own mount namespace (AppImages and fuse-overlayfs need it).
+VM_DEVICES = ("/dev/vhost-net", "/dev/vhost-vsock", "/dev/net/tun")
+#: ``/dev/kvm`` is hidden from every agent whatever it is allowed (DOM-006 N1.9.2, red test a10b8be518):
+#: a virtual machine is kernel attack surface and a second machine the file rules do not see into, and
+#: no container engine an agent uses through its permission needs it inside the sandbox (the Docker
+#: daemon runs outside). What it costs: running a VM (qemu, firecracker) inside the sandbox.
+RAW_DEVICE_FILES = ("/dev/dri/renderD*", "/dev/dri/card*", "/dev/fb*", "/dev/ttyACM*", "/dev/ttyUSB*", "/dev/rfkill", "/dev/kvm")
 #: The D-Bus buses: the session bus starts jobs OUTSIDE the sandbox (``systemd-run --user``,
 #: ``gio launch``, the desktop portal) and holds the keyring (F4: hidden in phase 1, so the
 #: keychain is blocked in effect); the system bus asks polkit, whose dialog the person may accept.
