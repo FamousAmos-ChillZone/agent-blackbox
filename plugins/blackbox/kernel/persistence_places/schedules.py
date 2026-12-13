@@ -51,9 +51,14 @@ _MANAGER_CHANGES = (_TRANSIENT_UNIT, "SetEnvironment", "MaskUnitFiles", "EnableU
                     "ReenableUnitFiles", "PresetUnitFiles", "AddDependencyUnitFiles",
                     # The race (review): a unit started right after a plant keeps the planted value.
                     "StartUnit", "RestartUnit", "TryRestartUnit", "ReloadOrRestartUnit", "ReloadOrTryRestartUnit",
-                    # A job queued on the manager, and a call on a unit object's own interface
-                    # (Start, Restart, …: busctl … org.freedesktop.systemd1.Unit Restart s replace).
-                    "EnqueueUnitJob", "org.freedesktop.systemd1.Unit")
+                    # A job queued on the manager.
+                    "EnqueueUnitJob")
+#: A call on a unit object's own interface that starts or changes it (``busctl … org.freedesktop.systemd1.Unit
+#: Restart s replace``): refused only with one of these methods — reading a unit's properties through
+#: the same interface name is a look (review: ``get-property … org.freedesktop.systemd1.Unit ActiveState``).
+_UNIT_INTERFACE = "org.freedesktop.systemd1.Unit"
+_UNIT_CHANGES = frozenset({"Start", "Stop", "Restart", "TryRestart", "ReloadOrRestart", "ReloadOrTryRestart", "Reload",
+                           "Kill", "EnqueueJob", "Clean", "Freeze", "Thaw", "SetProperties"})
 #: The D-Bus daemon's own activation environment (every service it starts), on org.freedesktop.DBus.
 _ACTIVATION_METHOD = "UpdateActivationEnvironment"
 #: ``dbus-update-activation-environment`` sets variables for every service D-Bus (and with
@@ -130,6 +135,14 @@ def schedules(name: str, rest: list[str]) -> bool:
     return False
 
 
+def _unit_change(rest: list[str]) -> bool:
+    """A unit object's own interface called with a method that starts or changes it (a word naming
+    ``org.freedesktop.systemd1.Unit.Restart``, or the interface and the method as separate words)."""
+    if not any(_UNIT_INTERFACE in word for word in rest):
+        return False
+    return any(re.search(rf"(?:^|[.\s'\"(]){method}(?:$|[\s'\"(])", word) for word in rest for method in _UNIT_CHANGES)
+
+
 def _linux_schedules(name: str, rest: list[str]) -> bool | None:
     """:func:`schedules` for Linux's schedulers; None for a program that is not one of them."""
     if name == "systemd-run":
@@ -137,11 +150,11 @@ def _linux_schedules(name: str, rest: list[str]) -> bool | None:
     if name == "loginctl":
         return any(word in _LINGER for word in rest)
     if name in _BUS_CALLERS:
-        return any(method in word for word in rest for method in (*_MANAGER_CHANGES, _ACTIVATION_METHOD))
+        return any(method in word for word in rest for method in (*_MANAGER_CHANGES, _ACTIVATION_METHOD)) or _unit_change(rest)
     if _INTERPRETER.match(name) and any(_ACTIVATION_METHOD in word for word in rest):
         return True
     if _INTERPRETER.match(name) and any(_SYSTEMD_BUS in word for word in rest):
-        return any(method in word for word in rest for method in _MANAGER_CHANGES)
+        return any(method in word for word in rest for method in _MANAGER_CHANGES) or _unit_change(rest)
     if name == _ACTIVATION_ENVIRONMENT:
         return not (rest and all(word in _ONLY_HELP for word in rest))
     if name == "gnome-extensions":

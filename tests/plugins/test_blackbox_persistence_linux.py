@@ -113,6 +113,12 @@ LINUX_LOOKS = [
     "ls /etc/systemd/system", "cat ~/.config/autostart/x.desktop", "journalctl --user -n 20", "crontab -l",
     "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager GetUnit s x.service",
     "dbus-update-activation-environment --help",
+    # Review: reading a unit's properties through its interface name is a look, never refused.
+    "busctl --user get-property org.freedesktop.systemd1 /org/freedesktop/systemd1/unit/foo_2eservice org.freedesktop.systemd1.Unit ActiveState",
+    "gdbus call --session --dest org.freedesktop.systemd1 --object-path /org/freedesktop/systemd1/unit/foo_2eservice "
+    "--method org.freedesktop.DBus.Properties.GetAll org.freedesktop.systemd1.Unit",
+    "python3 -c \"import dbus; o = dbus.SessionBus().get_object('org.freedesktop.systemd1', '/org/freedesktop/systemd1/unit/foo_2eservice'); "
+    "print(o.Get('org.freedesktop.systemd1.Unit', 'ActiveState', dbus_interface='org.freedesktop.DBus.Properties'))\"",
     "python3 -c \"import dbus; print(dbus.SessionBus().get_object('org.freedesktop.systemd1', '/org/freedesktop/systemd1'))\"",
 ]
 
