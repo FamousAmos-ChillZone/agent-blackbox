@@ -660,14 +660,21 @@ explain_dkg_not_ready() {
 # progress, not a bigger number. Up to BLACKBOX_DKG_RUNTIME_WAIT_SECONDS it waits as before; past
 # that it keeps waiting only while the node is ALIVE under the same pid and its daemon.log keeps
 # advancing (a line within BLACKBOX_DKG_STALL_SECONDS), never past BLACKBOX_DKG_LOAD_CEILING_SECONDS.
-# A node that died, or was restarted by its service (a crash loop), fails at once — with its
-# cause (explain_dkg_not_ready). An update is NOT committed while the node is still loading: the
+# A node restarted by its service is waited through (said) and only BLACKBOX_DKG_RESTART_LIMIT
+# restarts without an answer are a crash loop; a node with no live process fails once
+# BLACKBOX_DKG_RUNTIME_WAIT_SECONDS have passed (a restart has a moment with no pid, so "gone"
+# alone is never failed at once: BB-LINUX-070). Either way with its cause (explain_dkg_not_ready). An update is NOT committed while the node is still loading: the
 # install is kept only once the new build is proven running; reopening the existing store is
 # local work, not the network sync "no sync wait" is about, and Network Shield keeps its last
 # lists meanwhile (keep_verified).
 BLACKBOX_DKG_STALL_SECONDS="${BLACKBOX_DKG_STALL_SECONDS:-180}"
 BLACKBOX_DKG_LOAD_CEILING_SECONDS="${BLACKBOX_DKG_LOAD_CEILING_SECONDS:-1800}"
 BLACKBOX_DKG_WAIT_SLICE_SECONDS="${BLACKBOX_DKG_WAIT_SLICE_SECONDS:-15}"
+# How many times the node may be started again (a new pid) during one wait before it is a crash
+# loop. WHY not the first change (BB-LINUX-070, Linux round: 2 of 6 root re-installs rolled back):
+# a re-install's own restart, or one service restart while the node reopens a big store, changes the
+# pid once and the node then answers; the wait keys on the node's own answer, within the same ceilings.
+BLACKBOX_DKG_RESTART_LIMIT="${BLACKBOX_DKG_RESTART_LIMIT:-3}"
 
 # The pid in the node's daemon.pid when that process is alive, else nothing.
 blackbox_dkg_live_pid() {
@@ -684,7 +691,7 @@ blackbox_dkg_log_size() {
 }
 wait_for_blackbox_dkg_runtime() {
     local verifier="$(blackbox_helper blackbox-dkg-runtime-fingerprint.py)"
-    local expected_commit started now pid first_pid="" size last_size progress why=""
+    local expected_commit started now pid last_pid="" restarts=0 size last_size progress why=""
     if ! expected_commit="$("$VENV_DIR/bin/python" "$verifier" commit \
         "$BLACKBOX_DKG_CLI_DIR")"; then
         BLACKBOX_INSTALL_INCOMPLETE=true
@@ -700,10 +707,15 @@ wait_for_blackbox_dkg_runtime() {
         pid="$(blackbox_dkg_live_pid)"
         size="$(blackbox_dkg_log_size)"
         [ "$size" != "$last_size" ] && { progress="$now"; last_size="$size"; }
-        if [ -n "$pid" ] && [ -z "$first_pid" ]; then
-            first_pid="$pid"
-        elif [ -n "$first_pid" ] && [ "$pid" != "$first_pid" ]; then
-            why="the node stopped${pid:+ and its service started it again (pid $first_pid → $pid)}"
+        if [ -n "$pid" ]; then
+            if [ -n "$last_pid" ] && [ "$pid" != "$last_pid" ]; then
+                restarts=$((restarts + 1)); progress="$now"
+                step "  … the node was restarted (pid $last_pid → $pid); waiting for it to answer"
+                if [ "$restarts" -ge "${BLACKBOX_DKG_RESTART_LIMIT:-3}" ]; then
+                    why="the node was restarted $restarts times without answering (a crash loop)"
+                fi
+            fi
+            last_pid="$pid"
         fi
         if [ -z "$why" ] && [ $((now - started)) -ge "$BLACKBOX_DKG_RUNTIME_WAIT_SECONDS" ]; then
             if [ -z "$pid" ]; then
