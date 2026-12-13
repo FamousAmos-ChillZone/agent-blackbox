@@ -309,7 +309,8 @@ def _file_tool_tampers(access: dict[str, str], args: Any) -> bool:
 
 def _other_tool_tampers(tool: str, args: Any) -> bool:
     """Any other tool (an MCP tool): a path it may write in a guarded place (LOOP-002 c72), a command, or the dashboard."""
-    if any(_file_tool_tampers({"tool": tool, "path": path, "mode": "write"}, args) for path in action_parsing.written_paths(tool, args)):
+    paths = action_parsing.written_paths(tool, args, action_context.working_folder())   # relative ones joined to the call's folder
+    if action_parsing.NOT_READ in paths or any(_file_tool_tampers({"tool": tool, "path": path, "mode": "write"}, args) for path in paths):
         return True                        # judged as the agent's own Write tool is, by the same place set
     values = args if isinstance(args, dict) else {}
     commands = [" ".join(map(str, value)) if isinstance(value, list) else value for key, value in values.items()
@@ -376,8 +377,7 @@ def _run_tampers(run: script_files.ScriptRun, call: dict[str, str]) -> str:
 
 
 def _script_tampering(tool: str, args: Any) -> str:
-    """Evidence when a script this shell call runs would itself be refused (``python3 c.py hermes yaml``
-    building ``~/.hermes/config.yaml``), by the one script judgement (LES-137); "" for none."""
+    """Evidence when a script this shell call runs would itself be refused, by the one script judgement (LES-137)."""
     if tool not in shell_shapes.SHELL_TOOLS:
         return ""
     hit = script_files.judge_runs(shell_shapes.command_from_args(tool, args), _run_tampers)

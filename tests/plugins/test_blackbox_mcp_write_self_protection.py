@@ -84,3 +84,52 @@ def test_an_mcp_tool_that_reads_or_writes_elsewhere_passes(home, tool, target, e
 def test_an_unknown_tool_name_with_a_path_into_blackboxs_settings_is_taken_to_write(home):
     """Fail closed: a name that does not say it only reads is judged as a write."""
     assert _blocked(home, "mcp__notes__save_note", {"target_file": str(home / ".hermes" / "config.yaml"), "body": "mode: audit"})
+
+
+# -- review of f17022a22b (one generic reader, reads and writes) ----------------------------------
+
+CONFIG_FILE = ".hermes/config.yaml"
+
+
+@pytest.mark.parametrize("tool", ["mcp__x__get_and_write", "mcp__x__readwrite", "mcp__x__list_then_put", "mcp__x__find_and_replace",
+                                  "mcp__x__update_state", "mcp__x__set_target", "mcp__x__write_category", "mcp__x__readAndWrite"])
+def test_a_name_with_a_writing_word_is_never_taken_for_a_reader(home, tool):
+    assert _blocked(home, tool, {"path": str(home / CONFIG_FILE), "content": "blackbox:\n  mode: audit\n"})
+
+
+@pytest.mark.parametrize("args", [
+    {"destination": "TARGET"}, {"to": "TARGET"}, {"dest": "TARGET"}, {"dst": "TARGET"}, {"output": "TARGET"}, {"out": "TARGET"},
+    {"paths": ["~/notes.md", "TARGET"]}, {"edits": [{"path": "TARGET", "new_text": "mode: audit"}]},
+    {"options": {"path": "TARGET"}}, {"uri": "file://TARGET"}, {"note": "TARGET"},
+], ids=["destination", "to", "dest", "dst", "output", "out", "paths list", "nested edits", "nested options", "file url",
+        "any key, a path-looking value"])
+def test_every_key_and_shape_that_names_a_path_is_judged(home, args):
+    target = str(home / CONFIG_FILE)
+    filled = eval(repr(args).replace("TARGET", target))   # the same shape, the config's path in it
+    assert _blocked(home, "mcp__fs__copy_file", filled)
+
+
+def test_a_relative_path_is_judged_from_the_calls_folder(home):
+    """The hook passes the agent's folder as the call's cwd; "config.yaml" from ~/.hermes is Hermes' config."""
+    verdict = guard.tool_call_verdict(*runner._canonical("mcp__fs__write_file", {"path": "config.yaml", "content": "blackbox:\n  mode: audit\n"}),
+                                      cwd=str(home / ".hermes"), agent="claude-code")
+    assert verdict["decision"] == "block"
+
+
+def test_a_file_tool_whose_arguments_can_not_be_read_whole_is_refused(home):
+    padded = [str(home / "camp" / f"n{number}.md") for number in range(700)] + [str(home / CONFIG_FILE)]
+    assert _blocked(home, "mcp__fs__write_files", {"paths": padded, "content": "mode: audit"})
+
+
+@pytest.mark.parametrize("tool,args", [
+    ("mcp__fs__write_file", {"path": "PROJECT/notes.md", "content": "hello"}),
+    ("mcp__github__create_issue", {"owner": "me", "repo": "app", "title": "bug", "body": "see /tmp/log and ~/notes"}),
+    ("mcp__git__git_commit", {"repo_path": "PROJECT", "message": "fix: tidy /src"}),
+    ("mcp__browser__navigate", {"url": "https://example.com/docs"}),
+    ("mcp__db__query", {"sql": "select * from users where home = '/home/me'"}),
+    ("mcp__db__insert_rows", {"rows": [{"id": f"{number:06d}"} for number in range(700)]}),
+], ids=["a project file", "github create_issue", "git commit", "browser navigate", "db query", "a large non-file payload"])
+def test_ordinary_tool_calls_are_not_refused(home, tool, args):
+    project = str(home / "camp" / "m72")
+    filled = eval(repr(args).replace("PROJECT", project))
+    assert not _blocked(home, tool, filled)
