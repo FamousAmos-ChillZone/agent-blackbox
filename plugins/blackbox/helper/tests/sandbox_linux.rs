@@ -289,7 +289,7 @@ fn the_system_bus_answers_outside_and_is_unreachable_inside() {
     assert!(matches!(refused, libc::EACCES | libc::ENOENT), "an agent must not reach the system bus: errno {refused}");
 }
 
-/// L-S-64: the agent has its own /dev/shm, and with the display refused its own SysV IPC. The
+/// L-S-64 and design step 1: the agent has its own /dev/shm and its own SysV IPC, always. The
 /// control (LES-165): this test process, outside, writes a shared-memory file and a SysV segment
 /// first and reads them back; inside, the file is not there, a file the agent writes never appears
 /// outside, and the segment's key is not in the agent's IPC namespace.
@@ -307,7 +307,8 @@ fn the_agent_has_its_own_shared_memory() {
     // SAFETY: a plain System V call; the segment is removed below.
     let segment = unsafe { libc::shmget(key, 4096, libc::IPC_CREAT | 0o600) };
     let root = scratch("shared-memory", &[]);
-    let policy = policy(&root, "display refuse\n");
+    // Every agent, the display allowed too (design step 1): no `display refuse` line.
+    let policy = policy(&root, "");
     let out = sh(&policy, &format!("cat {person}; echo READ=$?; echo poison > {agent}; \
                                      grep -c ' {key} ' /proc/sysvipc/shm; echo SEGMENTS"));
     let said = text(&out);

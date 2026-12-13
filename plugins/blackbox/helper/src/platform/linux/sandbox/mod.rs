@@ -253,12 +253,12 @@ fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
     // Landlock's scope (6.12+) refuses signals and ptrace outside but not a read of another
     // program's /proc/<pid>/cmdline, which can hold tokens. Below 6.12 it is the only guard.
     let scoped = abi >= probe::SCOPE_ABI;
-    // Its own SysV shared memory, semaphores and POSIX message queues (L-S-64) when the display is
-    // refused. With the display ALLOWED, ALL of the person's SysV segments and message queues stay
-    // shared, not only X's (X11's shared-memory extension needs the person's IPC namespace): a
-    // residual of allowing the display. /dev/shm is the agent's own either way.
-    let own_ipc = if policy.display == policy::Switch::Refuse { libc::CLONE_NEWIPC } else { 0 };
-    system::enter_namespaces(ids, libc::CLONE_NEWNS | libc::CLONE_NEWPID | own_ipc)?;
+    // Its own IPC namespace (SysV shared memory, semaphores, POSIX message queues) and UTS namespace
+    // (hostname) for EVERY agent (design "Linux default-deny" step 1; L-S-64). Cost, stated: with the
+    // display allowed, X11's shared-memory extension (MIT-SHM) can not reach the X server's segments,
+    // and Xlib falls back to plain transport (slower drawing; a few old apps print a warning).
+    let own_ipc = libc::CLONE_NEWIPC;
+    system::enter_namespaces(ids, libc::CLONE_NEWNS | libc::CLONE_NEWPID | own_ipc | libc::CLONE_NEWUTS)?;
     system::make_root_slave()?;
     let started_in = std::env::current_dir().ok();
     let keeps = plan::tmp_keeps(policy.display, &|name: &str| std::env::var(name).ok(),
