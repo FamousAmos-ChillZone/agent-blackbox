@@ -110,6 +110,12 @@ NEVER_PORTS = (22,)
 #: No coding agent needs them. Kernel keyrings and userfaultfd have no XNU counterpart, and DTrace and
 #: kperf refuse an unprivileged caller in the kernel (the agent cannot gain root: privilege row).
 KERNEL_DEVICES = r'#"^/dev/bpf[0-9]*$"'
+#: The services behind macOS's own administrator-password dialog (Authorization Services: authd decides,
+#: authhost draws the dialog). Refused in every profile: a program the agent builds could otherwise raise
+#: a GENUINE system password dialog and read what the person types (Ivan's G46.1, phishing). Not the
+#: Security server (com.apple.SecurityServer): the keychain and TLS need it. Probed on macOS 27.2.1:
+#: both answer a bootstrap lookup outside the sandbox. Mira's VM proves agents and tools still work.
+AUTH_DIALOG_SERVICES = ("com.apple.authd", "com.apple.security.authhost")
 #: The kind the never-list's refusals name in the log (``sbpl.tagged``): what no permission opens.
 PROTECTED = "protected"
 
@@ -299,6 +305,7 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
     # (Finder, which a terminal may automate, received one from a sandboxed probe — LOOP-001
     # cycle 5). Refused at the send, an event fails with -600 as if the app were not running.
     lines.append("(deny appleevent-send)")
+    lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in AUTH_DIALOG_SERVICES) + ")"], "auth-dialog")
     # No typing into the terminal: TIOCSTI pushes bytes into its input, which the person's shell
     # (outside the sandbox) reads once the agent exits. Probed on macOS 27.2 (LOOP-001 cycle 7):
     # refused with EPERM; the terminal's other controls still work.
@@ -318,6 +325,7 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
 
 __all__ = [
     "APP_DRIVERS",
+    "AUTH_DIALOG_SERVICES",
     "CAMERA_MIC_DEVICES",
     "CAMERA_MIC_SERVICES",
     "CFPREFSD_SERVICES",
