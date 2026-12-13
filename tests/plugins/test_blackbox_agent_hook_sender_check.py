@@ -144,3 +144,41 @@ def test_the_runner_says_which_process_it_is():
     body = identity("claude-code", {}, lambda payload, *keys: next((payload[key] for key in keys if key in payload), None))
     assert body["runner_pid"] == os.getpid() and body["pid"] == os.getppid()
 
+
+
+def test_the_platforms_one_connection_lookup_decides_before_psutil(monkeypatch):
+    """BB-058: on Linux one kernel lookup answers (platform.holds_connection); psutil's whole-table
+    read is asked only when that lookup could not tell (None)."""
+    from plugins.blackbox.agent_hooks.observe import platform, sender as sender_module
+
+    class _Runner:
+        pid = 4242
+
+        def net_connections(self, kind):
+            raise AssertionError("psutil read the whole TCP table although the platform answered")
+
+    asked = []
+    monkeypatch.setattr(platform, "holds_connection", lambda pid, sport, dport: asked.append((pid, sport, dport)) or True)
+    assert sender_module._holds(_Runner(), Sender(51234, 9700)) and asked == [(4242, 51234, 9700)]
+    monkeypatch.setattr(platform, "holds_connection", lambda pid, sport, dport: False)
+    assert not sender_module._holds(_Runner(), Sender(51234, 9700))
+
+
+def test_psutil_decides_when_the_platform_could_not_tell(monkeypatch):
+    from plugins.blackbox.agent_hooks.observe import platform, sender as sender_module
+
+    class _Address:
+        def __init__(self, port):
+            self.port = port
+
+    class _Connection:
+        laddr, raddr = _Address(51234), _Address(9700)
+
+    class _Runner:
+        pid = 4242
+
+        def net_connections(self, kind):
+            return [_Connection()]
+
+    monkeypatch.setattr(platform, "holds_connection", lambda pid, sport, dport: None)
+    assert sender_module._holds(_Runner(), Sender(51234, 9700))
