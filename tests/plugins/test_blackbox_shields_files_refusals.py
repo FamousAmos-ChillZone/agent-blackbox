@@ -29,6 +29,7 @@ def home(tmp_path, monkeypatch):
     changes.reset()
     for state in (refusals._seen, refusals._held_said, refusals.held_back):
         state.clear()
+    refusals._held_state["loaded"] = False
     return tmp_path
 
 
@@ -97,14 +98,24 @@ def test_the_same_refusal_again_within_a_minute_is_a_repeat_not_a_new_record(hom
     assert len(recorded) == 3, "the first, another process's, and the same one a minute later"
 
 
-def test_held_back_counts_add_up_per_label(home, recorded):
-    """Theo's review: a flood reads "312 internet refusals held back", never silence."""
+def test_held_back_counts_reach_the_person_once_a_minute_and_on_the_card(home, recorded):
+    """Theo's review: the counts only reached a log line and were lost on a restart. Now one summary
+    record per label a minute, kept across a restart, shown on File Shield's card."""
+    from plugins.blackbox.shields.files import status
     mode = files_mode.build(True)
-    changes.record([{"kind": "sandbox_refusal_held", "ts": 50, "refused": "internet", "count": 300},
-                    {"kind": "sandbox_refusal_held", "ts": 51, "refused": "keychain", "count": 2}], mode, now=100)
-    changes.record([{"kind": "sandbox_refusal_held", "ts": 52, "refused": "internet", "count": 12}], mode, now=101)
-    assert refusals.held_back == {"internet": 312, "keychain": 2}
-    assert recorded == [], "a count, not a refusal"
+    held = lambda label, count, ts: {"kind": "sandbox_refusal_held", "ts": ts, "refused": label, "count": count}
+    changes.record([held("internet", 300, 50), held("keychain", 2, 51)], mode, now=100)
+    changes.record([held("internet", 12, 52)], mode, now=110)   # within the minute: counted, no new record
+    changes.record([held("internet", 5, 53)], mode, now=100 + refusals.HELD_EVERY_SECONDS)
+    titles = [f["title"] for _r, _e, findings, _d in recorded for f in findings]
+    assert titles[0].startswith("Blackbox's sandbox held back 300 internet") and len(titles) == 3, titles
+    assert "317 internet" in titles[2]
+    refusals.held_back.clear()
+    refusals._held_state["loaded"] = False   # a dashboard restart
+    assert refusals.held_counts() == {"internet": 317, "keychain": 2}
+    card = status.build(mode).as_json()
+    rows = [row for section in card["sections"] for row in section["rows"]]
+    assert any("held back" in row["text"] and "317 internet" in row["sub"] for row in rows), rows
 
 
 def test_the_agent_timeline_names_the_kind_not_a_protected_item():

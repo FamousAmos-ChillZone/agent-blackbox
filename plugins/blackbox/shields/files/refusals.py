@@ -23,6 +23,7 @@ Usage::
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import threading
@@ -41,7 +42,7 @@ KINDS = (SANDBOX_REFUSAL, SANDBOX_REFUSAL_HELD)
 REPEAT_SECONDS = 60
 #: Most repeats remembered at once (the oldest are forgotten first).
 MAX_REMEMBERED = 512
-#: How often one label's held-back count becomes an audit record.
+#: How often, at most, one label's held-back count becomes an audit record (a summary of the total).
 HELD_EVERY_SECONDS = 60
 #: A refusal's kind label, as the profile tags it (``sbpl.tagged``): lowercase words and dashes.
 _LABEL = re.compile(r"[a-z][a-z-]{0,31}")
@@ -55,6 +56,7 @@ repeats = 0
 held_back: dict[str, int] = {}
 _seen: dict[tuple[int, str, str], float] = {}
 _held_said: dict[str, float] = {}
+_held_state = {"loaded": False}
 _lock = threading.Lock()   # file reports may arrive on more than one request thread
 
 
@@ -123,20 +125,60 @@ def record(events: Sequence[Any], mode: ShieldMode, now: Optional[float] = None,
 
 
 def _take_held(event: Mapping[str, Any], now: float) -> None:
-    """Adds a held-back count to :data:`held_back`; at most once a minute per label it is logged as a
-    warning, so a flood reads "312 internet refusals held back", never silence."""
+    """Adds a held-back count to :data:`held_back` (kept across restarts, File Shield's card shows it)
+    and, at most once a minute per label, writes ONE ``sandbox_deny`` summary record ("312 internet
+    refusals held back"), so a flood reaches the person, never only a log line (Theo's review)."""
     global dropped
+    from ... import audit
+    from .protect import SANDBOX_AGENT, sandbox_held_hit
     label, count = event.get("refused"), event.get("count")
     if not isinstance(label, str) or not _LABEL.fullmatch(label) or type(count) is not int or not 0 < count <= 10**9:
-        dropped += 1
+        with _lock:
+            dropped += 1
         return
     with _lock:
+        _load_held()
         held_back[label] = held_back.get(label, 0) + count
         total, say = held_back[label], now - _held_said.get(label, -HELD_EVERY_SECONDS) >= HELD_EVERY_SECONDS
         if say:
             _held_said[label] = now
+        _save_held()
     if say:
         logger.warning("the helper held back %d %s sandbox refusal(s) over its budget so far", total, label)
+        audit.record_for(SANDBOX_AGENT, event="sandbox_deny", findings=[sandbox_held_hit(label, total).to_dict()],
+                         detail={"decision": "block", "tool_name": "sandbox", "tool_call_id": f"sandbox-held:{now:.0f}:{label}"})
 
 
-__all__ = ["KINDS", "SANDBOX_REFUSAL", "SANDBOX_REFUSAL_HELD", "held_back", "record"]
+def _held_path() -> Any:
+    from ...kernel import constants
+    return constants.blackbox_home() / "file-shield" / "refusals-held.json"
+
+
+def _load_held() -> None:
+    """Reads the saved counts once (a damaged or missing file starts at zero, never refuses)."""
+    if _held_state["loaded"]:
+        return
+    _held_state["loaded"] = True
+    from ...kernel.bounded_files import read_small_text
+    try:
+        saved = json.loads(read_small_text(str(_held_path()), 64 * 1024, nofollow=True) or "{}")
+    except ValueError:
+        saved = {}
+    for label, count in (saved.items() if isinstance(saved, dict) else ()):
+        if isinstance(label, str) and _LABEL.fullmatch(label) and type(count) is int and count > 0:
+            held_back[label] = held_back.get(label, 0) + count
+
+
+def _save_held() -> None:
+    from ...kernel.bounded_files import atomic_write
+    atomic_write(_held_path(), json.dumps(dict(sorted(held_back.items())[:64]), separators=(",", ":")), mode=0o600)
+
+
+def held_counts() -> dict[str, int]:
+    """The refusals held back per label so far (File Shield's card)."""
+    with _lock:
+        _load_held()
+        return dict(held_back)
+
+
+__all__ = ["KINDS", "SANDBOX_REFUSAL", "SANDBOX_REFUSAL_HELD", "held_back", "held_counts", "record"]

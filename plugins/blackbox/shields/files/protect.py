@@ -297,6 +297,16 @@ def sandbox_refusal_hit(refused: str, target: str, program: str) -> Finding:
         fields={"path": target[:400], "route": "sandbox", "refused": refused, "program": program[:64]})
 
 
+def sandbox_held_hit(refused: str, count: int) -> Finding:
+    """The summary finding for refusals of one kind the helper held back over its per-kind budget: how
+    many so far, never each one (a flood reaches the person as one line a minute)."""
+    return Finding(
+        identifier=f"files:sandbox-{refused}", category=CATEGORY, severity="medium",
+        title=f"Blackbox's sandbox held back {count} {refused} refusal(s) over its budget (an agent kept retrying)",
+        tool_name="sandbox", matched=refused, evidence=f"sandbox {refused} held back {count}", confirmed=False, source="custom",
+        fields={"route": "sandbox", "refused": refused, "held_back": str(count), "path": ""})
+
+
 def sandbox_self_hit(path: str, program: str) -> Finding:
     """The finding for a refusal the OS sandbox made of a write to a file it keeps closed for
     Blackbox (an agent's hook config, a shell startup file): Blackbox's self-protection, worded as
