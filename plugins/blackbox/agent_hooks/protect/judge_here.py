@@ -1,16 +1,13 @@
 """The hook runner's answer IN TIME: the dashboard first, then the installed plugin's own
 judgement made here, inside one deadline — and the recording of a locally judged event after the answer.
 
-Copied beside ``runner.py`` into Blackbox's data folder (``agent_hooks.RUNNER_FILES``; standard
-library only until it loads the plugin). Private security finding
-``2026-11-24-linux-an-agent-stops-blackbox-s-dashboar`` (Linux round L1, High): an agent killed
-the dashboard and the hooks then let everything through. :func:`judge_here` loads the plugin
-folder ``agent_hooks`` named in :data:`JUDGE_HERE_FILE` and answers with its ``events.judge`` —
-the same guard, ruleset file, verified-graph lookup and local checks, offline.
+Copied beside ``runner.py`` into Blackbox's data folder (``agent_hooks.RUNNER_FILES``; standard library only until it loads
+the plugin). Private security finding ``2026-11-24-linux-an-agent-stops-blackbox-s-dashboar`` (Linux round L1, High): an agent
+killed the dashboard and the hooks then let everything through. :func:`judge_here` loads the plugin folder ``agent_hooks``
+named in :data:`JUDGE_HERE_FILE` and answers with its ``events.judge`` — the same guard, ruleset, graph lookup and checks, offline.
 
-Linux round L7 (BB-LINUX-PENDING-7582d0, Medium): on the busy VM the dashboard did not answer,
-that judgement then took 15 s — and Gemini CLI, told to wait 10 s, stopped waiting and RAN the
-call: a graph-listed package installed. Now (:func:`answer_in_time`):
+Linux round L7 (BB-LINUX-PENDING-7582d0, Medium): on the busy VM the dashboard did not answer, that judgement then took 15 s —
+and Gemini CLI, told to wait 10 s, stopped waiting and RAN the call: a graph-listed package installed. Now (:func:`answer_in_time`):
 
 * the dashboard has :data:`TIMEOUT_SECONDS` for both of its requests;
 * the local judgement runs on its own thread and is waited for until :data:`BUDGET_SECONDS`
@@ -173,6 +170,11 @@ def ask(url: str, body: dict, deadline: float = 0.0) -> dict:
     """POST *body* to the dashboard with its session token, both requests inside *deadline*
     (epoch seconds; :data:`TIMEOUT_SECONDS` from now when 0); {} when it cannot answer."""
     deadline = deadline or time.time() + TIMEOUT_SECONDS
+    if __package__:   # DEC-176: a verdict only from Blackbox's own dashboard (raises: judged here)
+        from .identity import prove_dashboard
+    else:   # the copied runner's sibling
+        from identity import prove_dashboard
+    prove_dashboard(url)
     with urllib.request.urlopen(f"{url}/api/session", timeout=_left(deadline)) as response:
         token = json.loads(response.read(65536)).get("token", "")
     # When this hook stops waiting for the dashboard: an answer after it reaches nobody, and the

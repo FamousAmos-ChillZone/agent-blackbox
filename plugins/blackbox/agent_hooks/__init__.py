@@ -92,15 +92,17 @@ def _home() -> Path:
     return Path.home()
 
 
-#: The runner and the modules it imports, copied together.
+#: The runner and the modules it imports, copied together; per OS (``sys.platform``), the lookup it proves the dashboard
+#: with (DEC-176), copied beside it as ``identity.LOOKUP_FILE`` (an OS not named is not checked; the status page says so).
 RUNNER_FILES = ("runner.py", "answers.py", "identity.py", "judge_here.py", "tool_shapes.py")
+RUNNER_LOOKUPS = {"linux": "platform/linux.py"}
 
 
 def _runner() -> Path:
-    """The runner every hook names: a copy in Blackbox's data folder (with its sibling module),
-    refreshed when it changes, so a moved plugin folder never breaks an agent's hook."""
-    for name in RUNNER_FILES:
-        source = Path(__file__).with_name("protect") / name
+    """The runner every hook names, copied with its siblings and this OS's lookup into Blackbox's data folder when it changes."""
+    lookup = RUNNER_LOOKUPS.get(sys.platform)
+    for source_name, name in [(name, name) for name in RUNNER_FILES] + ([(lookup, "dashboard_lookup.py")] if lookup else []):
+        source = Path(__file__).with_name("protect") / source_name
         target = constants.blackbox_home() / "agent-hooks" / name
         text = source.read_text(encoding="utf-8-sig")
         if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
@@ -111,9 +113,8 @@ def _runner() -> Path:
 
 
 def _write_judge_here() -> None:
-    """Tell the runner where this plugin and its homes are, so it can judge a call itself while
-    the dashboard does not answer (``protect.runner.judge_here``), and the payload limit the person
-    chose (``hook_payload_limit_mb``: the runner reads no config of its own)."""
+    """Tell the runner where this plugin and its homes are, so it can judge a call itself while the dashboard does not
+    answer (``protect.runner.judge_here``), and the payload limit the person chose (``hook_payload_limit_mb``)."""
     target = constants.blackbox_home() / "agent-hooks" / JUDGE_HERE_FILE
     text = json.dumps({"plugin": engine_link.stable(str(Path(__file__).resolve().parent.parent)), "hermes_home": str(constants.hermes_root()),
                        "blackbox_home": str(constants.blackbox_home()), SPOOL_KEY: str(spool.folder()),

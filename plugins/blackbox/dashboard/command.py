@@ -3,12 +3,61 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
+import threading
+from typing import Any
 from .. import attach
+from ..kernel import constants
+from ..kernel.bounded_files import atomic_write
 from ..kernel.config import load_blackbox_config
 
 logger = logging.getLogger(__name__)
+
+#: The dashboard's record of the process serving it, ``{pid, port}``, in ``blackbox_home()/agent-hooks``:
+#: the hook runner takes a verdict only from that process (DEC-176). Inside Blackbox's home, a place
+#: every agent is refused a write to (hooks and sandbox), so no agent writes its own pid into it.
+DASHBOARD_RECORD_FILE = "dashboard.json"
+
+
+#: How often the record's watcher looks whether the server holds its port yet.
+SERVING_LOOK_SECONDS = 0.05
+
+
+def started_ticks(pid: str = "self") -> int | None:
+    """When the process *pid* started, as the kernel keeps it (``/proc/<pid>/stat`` field 22, clock
+    ticks since boot; None where there is no such file). The runner reads the same field
+    (``protect.identity``, which imports nothing of the plugin): a pid reused by another program
+    after the dashboard ended has another start time (review of DEC-176)."""
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as handle:
+            return int(handle.read(4096).rsplit(b")", 1)[1].split()[19])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def record_dashboard(port: int) -> None:
+    """Record this process as the dashboard on *port* (:data:`DASHBOARD_RECORD_FILE`): its pid and its
+    start time — the hook runner takes a verdict only from the process this names (DEC-176)."""
+    record = constants.blackbox_home() / "agent-hooks" / DASHBOARD_RECORD_FILE
+    record.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(record, json.dumps({"pid": os.getpid(), "port": port, "start": started_ticks()}) + "\n")
+
+
+def record_when_serving(server: Any) -> None:
+    """Record this process as the dashboard once *server* (a ``uvicorn.Server``) holds its port, never
+    before. WHY (review of DEC-176): a second ``blackbox dashboard`` that fails to bind (the port is
+    taken) wrote its own pid over the running dashboard's record and then exited, so every hook call
+    was judged here; until the record names the server that is listening the runner does the same."""
+    def watch() -> None:
+        pause = threading.Event()
+        while not server.started and not server.should_exit:
+            pause.wait(SERVING_LOOK_SECONDS)
+        if server.started:
+            record_dashboard(int(server.config.port))
+    threading.Thread(target=watch, name="blackbox-dashboard-record", daemon=True).start()   # health: allow HX012 -- writes one file under Blackbox's home, no profile scope
+
 
 def cmd_dashboard(args: argparse.Namespace) -> int:
     cfg = load_blackbox_config()
@@ -34,7 +83,7 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     except Exception as exc:
         logger.debug("dashboard auto-attach skipped: %s", exc)
     print(f"Starting Blackbox dashboard on http://127.0.0.1:{port} (Ctrl-C to stop)")
-    start_dashboard(port)
+    start_dashboard(port, prepare=record_when_serving)
     return 0
 
 

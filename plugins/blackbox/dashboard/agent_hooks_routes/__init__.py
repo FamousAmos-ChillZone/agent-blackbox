@@ -25,6 +25,7 @@ instance, profiles) are in :mod:`.instances`.
 import asyncio
 import json
 import logging
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
@@ -155,6 +156,19 @@ def _agent_rows() -> list[dict[str, Any]]:
     return [{**asdict(row), "sandboxed": row.id in sandboxed} for row in agent_hooks.rows()]
 
 
+#: What the status page says where this OS has no lookup to prove the dashboard to the hooks with (DEC-176).
+IDENTITY_NOT_CHECKED = "dashboard identity not checked on this system"
+
+
+def dashboard_identity() -> dict[str, Any]:
+    """Whether the hooks prove that what answers on the dashboard's port is this dashboard (DEC-176):
+    ``{"checked": bool, "note": str}`` — checked only where the OS has a lookup (Linux today)."""
+    from ... import agent_hooks
+
+    checked = sys.platform in agent_hooks.RUNNER_LOOKUPS
+    return {"checked": checked, "note": "" if checked else IDENTITY_NOT_CHECKED}
+
+
 def register(app: Any, swr: Cache) -> None:
     """Add the agent-hooks routes to *app* and start the sweep (once per process)."""
     from fastapi import Request
@@ -165,7 +179,8 @@ def register(app: Any, swr: Cache) -> None:
 
     @app.get("/api/agent-hooks")
     def agent_hooks_list() -> Any:
-        return JSONResponse({"agents": _agent_rows(), "kinds": list(agent_hooks.KINDS)}, headers=NO_CACHE)
+        return JSONResponse({"agents": _agent_rows(), "kinds": list(agent_hooks.KINDS),
+                             "dashboard_identity": dashboard_identity()}, headers=NO_CACHE)
 
     async def _body(request: Request, limit: int = MAX_BODY_BYTES) -> Any:
         raw = await request.body()
