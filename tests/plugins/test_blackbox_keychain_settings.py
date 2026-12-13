@@ -38,6 +38,35 @@ def test_every_spelling_of_a_re_plumb_is_found(command):
     assert _settings(command) == ["fileaccess:terminal:macos-keychain-settings"]
 
 
+#: The spellings the verifier's attack on 269395cf96 got past the old word-splitter (one-word changes an
+#: agent makes anyway). Each must still be read as running ``security``.
+EVASIONS = [
+    '"security" create-keychain -p x e', "security 'create-keychain' -p x e", "\\security create-keychain -p x e",
+    "secu\\rity create-keychain -p x e", "V=create-keychain; security $V -p x e", "S=security; $S create-keychain -p x e",
+    "env -i security create-keychain -p x e", "/usr/bin/env security create-keychain -p x e", "nice -n 5 security create-keychain x",
+    "timeout 5 security create-keychain x", "sudo -u root security create-keychain x", "caffeinate security create-keychain x",
+    "true\nsecurity create-keychain x", "(security create-keychain x)", "{ security create-keychain x; }",
+    "if true; then security create-keychain x; fi", "true&&security create-keychain x", "echo|security create-keychain x",
+    "security -q create-keychain x", "security -v create-keychain x", "security -i < cmds.txt", "echo create-keychain | xargs security",
+    "xargs security create-keychain -p x e </dev/null", "find . -exec security create-keychain x \\;", "bash -c 'security create-keychain x'",
+    "python3 -c 'import subprocess; subprocess.run([\"security\", \"create-keychain\", \"x\"])'", ">/dev/null security create-keychain x",
+    "2>/dev/null security create-keychain x", "SECURITY create-keychain x", "/usr/bin/secur?ty create-keychain x",
+]
+
+
+@pytest.mark.parametrize("command", EVASIONS)
+def test_every_evasion_of_the_word_splitter_is_still_read_as_security(command):
+    assert _settings(command) == ["fileaccess:terminal:macos-keychain-settings"]
+
+
+@pytest.mark.parametrize("command", ['"security" find-generic-password -wa Chrome', "nice security find-generic-password -wa Chrome",
+                                     "bash -c 'security dump-keychain -d'", "security -q find-internet-password -g -s x"])
+def test_the_secret_reading_rule_reads_the_same_way(command):
+    """The secret-reading rule shares the parser: the same evasions no longer pass it either."""
+    assert [f.matched for f in detect_all("terminal", {"command": command}, Ruleset())
+            if f.matched == keychain.KEYCHAIN_CATEGORY] == [keychain.KEYCHAIN_CATEGORY]
+
+
 def test_no_shield_claims_it_so_it_holds_whatever_trader_shield_is():
     """Trader Shield's mode gates only what it claims (``*:macos-keychain``); this one is every app's."""
     finding = next(f for f in detect_all("terminal", {"command": "security default-keychain -s x"}, Ruleset())
