@@ -47,3 +47,17 @@ def test_the_signals_row_is_still_on_for_the_landlock_path(tmp_path):
     fake = _launcher(tmp_path, {"format": 1, "userns": True, "seccomp": True, "landlock_abi": 6,
                                 "signals": "landlock-scope"}, 22)
     assert _signals(fake)["enforced"] == "yes"
+
+
+def test_a_proven_fresh_proc_on_6_12_brings_the_full_promise_back_and_starts_agents(tmp_path):
+    """The launcher now mounts a fresh /proc on every kernel: where the probe proves it, the row
+    promises /proc again; where it does not mount on 6.12+ (LXD), agents still start (Landlock's
+    scope holds signals and ptrace) and the row says their process entries stay readable."""
+    proven = _launcher(tmp_path, {"format": 1, "userns": True, "seccomp": True, "landlock_abi": 6, "signals": "landlock-scope",
+                                  "fresh_proc": True}, 23)
+    assert "/proc access" in _signals(proven)["note"]
+    refused = _launcher(tmp_path, {"format": 1, "userns": True, "seccomp": True, "landlock_abi": 6, "signals": "landlock-scope",
+                                   "fresh_proc": False}, 24)
+    row = _signals(refused)
+    assert row["enforced"] == "yes" and "readable" in row["note"], row
+    assert probe.unavailable(refused) is None, "on 6.12+ a /proc that will not mount never stops agents from starting"

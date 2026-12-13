@@ -79,6 +79,17 @@ def _outside_programs_kept_out(found: dict[str, object]) -> bool:
     return found.get("signals") == "landlock-scope" or (found.get("signals") == "pid-namespace" and found.get("fresh_proc") is True)
 
 
+def _signals_note(found: dict[str, object], signals: str) -> str:
+    """What the signals row promises: /proc only where a fresh /proc was PROVEN to mount (security
+    finding, Linux /proc cmdline). On 6.12+ without one, Landlock's scope refuses signals and ptrace
+    outside, but another program's /proc/<pid>/cmdline — its arguments, which can hold tokens — stays
+    readable: the row says so instead of promising /proc."""
+    if found.get("fresh_proc") is True:
+        return f"no signal, ptrace or /proc access to programs outside ({signals})"
+    return (f"no signal or ptrace to programs outside ({signals}); their process entries, arguments included, "
+            "stay readable to agents (update the system protection helper)")
+
+
 def unavailable(sandbox: str = SANDBOX) -> Optional[str]:
     """Why agents can not be sandboxed here, or None. A launcher that proved no fresh /proc mounts
     (``fresh_proc`` false) refuses to start an agent, so agents are not started through it."""
@@ -97,6 +108,10 @@ def _not_started_because(found: dict[str, object]) -> str:
     Ubuntu 24.04 machine whose AppArmor default was the cause."""
     if found.get("userns") is not True:
         return str(found.get("why") or "the launcher's probe failed")
+    # On 6.12+ Landlock's scope still keeps signals and ptrace in: a /proc that will not mount there
+    # costs only the other programs' arguments (said on the signals row), never the whole sandbox.
+    if found.get("signals") == "landlock-scope":
+        return ""
     return NO_FRESH_PROC if found.get("fresh_proc") is False else ""
 
 
@@ -120,7 +135,7 @@ def layers(sandbox: str = SANDBOX, runtime: str = "") -> list[dict[str, str]]:
         ("privileges", found.get("userns") is True, "no new privileges: sudo, su and setuid programs can not raise them", ""),
         ("terminal-and-keyrings", found.get("seccomp") is True, "typing into your terminal and the kernel keyrings refused",
          "this kernel has no seccomp"),
-        ("signals", _outside_programs_kept_out(found), f"no signal, ptrace or /proc access to programs outside ({signals})",
+        ("signals", _outside_programs_kept_out(found), _signals_note(found, signals),
          "kernel below 6.12 and the launcher did not prove a fresh /proc mounts here (update the system protection helper)"),
         ("abstract-sockets", found.get("abstract_sockets") == "landlock-scope", "abstract sockets outside refused (X11's among them)",
          "kernel below 6.12: an X11 display stays reachable through its abstract socket"),
