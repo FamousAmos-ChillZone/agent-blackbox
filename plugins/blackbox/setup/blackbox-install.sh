@@ -1617,15 +1617,25 @@ resolve_repo() {
         # manifest root installs from, to another repository's tip with no warning. A different
         # origin is put back to REPO_URL and said; to install from another repository, name it
         # with BLACKBOX_REPO_URL.
-        local origin_url
-        origin_url="$(git -C "$REPO_DIR" config --get remote.origin.url 2>/dev/null)" || origin_url=""
-        if [ "$(blackbox_same_repo_url "$origin_url")" != "$(blackbox_same_repo_url "$REPO_URL")" ]; then
+        # Checked twice (review): the stored value must be ONE line equal to REPO_URL (fetch uses the
+        # first of several, `config --get` reads the last), and the URL git will really fetch from
+        # (`ls-remote --get-url`, after url.<base>.insteadOf rewrites and included config files) must
+        # equal it too. A rewrite can not be undone by resetting origin, so it refuses the update.
+        local origin_url origin_count fetch_url
+        origin_url="$(git -C "$REPO_DIR" config --get-all remote.origin.url 2>/dev/null)" || origin_url=""
+        origin_count="$(printf '%s' "$origin_url" | grep -c .)" || origin_count=0
+        if [ "$origin_count" != 1 ] || [ "$(blackbox_same_repo_url "$origin_url")" != "$(blackbox_same_repo_url "$REPO_URL")" ]; then
             warn "This checkout's origin was ${origin_url:-not set}, not $REPO_URL: it is set back to $REPO_URL before updating."
-            if ! git -C "$REPO_DIR" remote set-url origin "$REPO_URL" 2>/dev/null &&
-                ! git -C "$REPO_DIR" remote add origin "$REPO_URL"; then
+            if ! git -C "$REPO_DIR" config --replace-all remote.origin.url "$REPO_URL"; then
                 err "Could not set $REPO_DIR's origin to $REPO_URL; nothing was updated."
                 return 1
             fi
+        fi
+        fetch_url="$(git -C "$REPO_DIR" ls-remote --get-url origin 2>/dev/null)" || fetch_url=""
+        if [ "$(blackbox_same_repo_url "$fetch_url")" != "$(blackbox_same_repo_url "$REPO_URL")" ]; then
+            err "A git setting makes this checkout fetch from ${fetch_url:-an unknown place}, not $REPO_URL (a url.*.insteadOf rule or an included config file): nothing was updated."
+            step "Remove that setting (git -C $REPO_DIR config --show-origin --get-regexp 'url\..*' shows where it is), then run the installer again."
+            return 1
         fi
         # The clone is single-branch and shallow: its fetch rule names only the
         # branch it was cloned from, so a DIFFERENT branch would land only in
