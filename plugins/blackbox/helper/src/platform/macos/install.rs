@@ -121,13 +121,33 @@ pub fn install(args: &InstallArgs) -> Result<(), String> {
 pub fn install_into(args: &InstallArgs, layout: &Layout, launchd: &dyn Launchd,
                     put_back: &dyn Fn() -> Vec<String>) -> Result<(), String> {
     let parent = layout.home.parent().ok_or("the helper's folder has no parent")?;
-    fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+    create_crossable(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
     let staging = parent.join(format!(".netd-staging-{}", std::process::id()));
     let _ = fs::remove_dir_all(&staging);
     private_files::ensure_dir(&staging).map_err(|error| format!("{}: {error}", staging.display()))?;
     let result = install_from_staging(args, &staging, layout, launchd, put_back);
     let _ = fs::remove_dir_all(&staging);
     result
+}
+
+/// Makes *dir* and every missing folder above it 0755, set explicitly on each level it creates (a
+/// level that already exists is left as it is). WHY (LES-206, Owen's review): `create_dir_all` under
+/// a 077 umask makes every new level 0700. The helper's parent folder also holds the egress status
+/// file every launcher reads as the person, so a level they can not cross closes every agent's
+/// internet.
+fn create_crossable(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    if dir.is_dir() {
+        return Ok(());
+    }
+    if let Some(above) = dir.parent() {
+        create_crossable(above)?;
+    }
+    match fs::create_dir(dir) {
+        Ok(()) => fs::set_permissions(dir, fs::Permissions::from_mode(0o755)),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && dir.is_dir() => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 /// The helper that was installed before this one, set aside so a failed upgrade can put it back.
@@ -258,6 +278,39 @@ pub fn subcommand(args: &[String]) -> Option<Result<(), String>> {
 
 #[cfg(test)]
 mod tests {
+    /// LES-206 on macOS: every level the install creates is 0755 under a 077 umask, and a level that
+    /// was already there keeps its mode. The umask is the whole process's, so the check runs in a
+    /// child copy of this test binary.
+    #[test]
+    fn every_level_the_install_creates_is_crossable_under_a_private_umask() {
+        let done = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "platform::macos::install::tests::levels_under_umask_077", "--ignored", "--nocapture"])
+            .env("BB_UMASK_CHILD", "1").output().unwrap();
+        assert!(done.status.success() && String::from_utf8_lossy(&done.stdout).contains("1 passed"),
+                "{}{}", String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
+    }
+
+    #[test]
+    #[ignore = "run by every_level_the_install_creates_is_crossable_under_a_private_umask in a child process"]
+    fn levels_under_umask_077() {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::env::var("BB_UMASK_CHILD").as_deref(), Ok("1"), "only in the child");
+        // SAFETY: umask only changes this child process's creation mask.
+        unsafe { libc::umask(0o077) };
+        let root = std::env::temp_dir().join(format!("bb-levels-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o711)).unwrap();
+        let deep = root.join("Application Support").join("Blackbox");
+        create_crossable(&deep).unwrap();
+        let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&root.join("Application Support")), 0o755);
+        assert_eq!(mode(&deep), 0o755);
+        assert_eq!(mode(&root), 0o711, "a level that was there keeps its mode");
+        create_crossable(&deep).unwrap();
+        let _ = fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn the_helper_runs_with_a_private_umask_as_launchd_reads_it() {
         let file = std::env::temp_dir().join(format!("bb-netd-plist-{}.plist", std::process::id()));
