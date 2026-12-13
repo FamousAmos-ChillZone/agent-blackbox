@@ -338,9 +338,8 @@ def _finding(tool: str, evidence: str, title: str = _TITLE, advice: str = "") ->
 
 
 #: What :func:`tampering` found, in the words of a self-protection finding.
-_EVIDENCE = {"write": "write to Blackbox's settings", "code": "code that changes Blackbox's settings",
-             "long": "command too long to be read in full", "page": "request to Blackbox's own control page",
-             "command": "command that changes Blackbox's settings or switches it off"}
+_EVIDENCE = {"write": "write to Blackbox's settings", "code": "code that changes Blackbox's settings", "long": "command too long to be read in full", "page": "request to Blackbox's own control page",
+             "command": "command that changes Blackbox's settings or switches it off", "firewall": "firewall command refused: it takes Network Shield's firewall down"}
 
 
 def tampering(tool_name: str, args: Any) -> tuple[str, str]:
@@ -394,6 +393,7 @@ def detect_guard_tamper(tool_name: str, args: Any, cfg: Optional[BlackboxConfig]
         if secret:
             return [_finding((tool_name or "").strip().lower(), secret, guard_secrets.TITLE, guard_secrets.ADVICE)]
         tool, how = tampering(tool_name, args)
+        how = "firewall" if how == "command" and guard_commands.takes_firewall_down(shell_shapes.whole_command_from_args(tool_name, args)) else how
         evidence = _EVIDENCE[how] if how else _script_tampering(tool, args)
         return [_finding(tool, evidence)] if evidence else []
     except Exception:  # pragma: no cover  # health: allow BLE001 -- fail open: a detector fault never breaks the agent's tool call

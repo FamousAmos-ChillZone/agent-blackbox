@@ -112,3 +112,42 @@ def test_every_listed_nft_table_taken_down_is_refused(project, table):
     from plugins.blackbox.kernel.system_helper import shield_places
     assert table in shield_places.NFT_TABLES
     assert _decision(f"sudo nft delete table {table}", project) == "block"
+
+
+# ------------------------------------------------ Owen's review of f3671b43e2 (F1, F2 and the wording)
+
+#: F1: pfctl run through a substitution or a quoted word is still pfctl, as ``$(which nft)`` is nft.
+PFCTL_SPELLINGS = (
+    "sudo $(which pfctl) -d",
+    "sudo `which pfctl` -d",
+    "sudo $(command -v pfctl) -a com.apple/250.BlackboxFirewall -F all",
+    "sudo sh -c 'pfctl -d'",
+    'sudo "/sbin/pfctl" -f /etc/pf.conf',
+)
+#: F2: a table command that changes the table is a change; one that reads it is not.
+TABLE_CHANGES = ("add 203.0.113.7", "delete 203.0.113.7", "flush", "replace -f /dev/null", "expire 0",
+                 "load", "kill", "fl", "$CMD")
+TABLE_READS = ("show", "test 203.0.113.7", "zero")
+
+
+@pytest.mark.parametrize("command", PFCTL_SPELLINGS)
+def test_pfctl_named_through_a_substitution_is_refused(project, command):
+    assert _decision(command, project) == "block", f"{command!r} runs pfctl and takes the firewall down"
+
+
+@pytest.mark.parametrize("table_command", TABLE_CHANGES)
+def test_a_table_change_in_blackboxs_anchor_is_refused(project, table_command):
+    command = f"sudo pfctl -a com.apple/250.BlackboxFirewall -t bb_threats -T {table_command}"
+    assert _decision(command, project) == "block"
+
+
+@pytest.mark.parametrize("table_command", TABLE_READS)
+def test_reading_a_table_is_left_alone(project, table_command):
+    assert _decision(f"sudo pfctl -a com.apple/250.BlackboxFirewall -t bb_threats -T {table_command}", project) != "block"
+    assert _decision(f"pfctl -t bb_threats -T {table_command}", project) != "block"
+
+
+@pytest.mark.parametrize("command", ("sudo pfctl -d", "sudo $(which pfctl) -d", "sudo nft flush ruleset"))
+def test_the_refusal_says_a_firewall_command_was_refused(project, command):
+    verdict = guard.tool_call_verdict("terminal", {"command": command}, cwd=str(project))
+    assert verdict.get("decision") == "block" and "firewall command refused" in str(verdict)
