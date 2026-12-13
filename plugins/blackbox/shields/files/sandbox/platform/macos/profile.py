@@ -9,6 +9,7 @@ Usage::
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from ......kernel import store
 from ...permissions import Allowances
@@ -133,10 +134,15 @@ PROTECTED = "protected"
 
 
 def keychain_lines(home: str) -> list[str]:
-    """The keychain refused (:data:`KEYCHAIN_SERVICES`, :data:`KEYCHAIN_FOLDER` under *home*)."""
+    """The keychain refused (:data:`KEYCHAIN_SERVICES`, :data:`KEYCHAIN_FOLDER` under *home*), and every
+    folder from its parent up to *home* kept in place. WHY: the rule names the path, so renaming
+    ``~/Library`` walked the files out from under it (LOOP-001 cycle 34). The private stores' closed
+    folders happened to pin ``~/Library`` too, but the keychain must not depend on that."""
     folder = KEYCHAIN_FOLDER.replace("~", home, 1)
+    above = [str(level) for level in Path(folder).parents if str(level).startswith(home)]
     return tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in KEYCHAIN_SERVICES) + ")",
-                   f"(deny file-read* file-write* (subpath {_quote(folder)}))"], "keychain")
+                   f"(deny file-read* file-write* (subpath {_quote(folder)}))",
+                   "(deny file-write-unlink " + " ".join(f"(literal {_quote(level)})" for level in above) + ")"], "keychain")
 
 
 def _local_port_lines(allowances: Allowances) -> list[str]:

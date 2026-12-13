@@ -95,3 +95,26 @@ def test_only_a_blocked_keychain_renders_its_rules(tmp_path):
     blocked, allowed = text(Allowances(refused=frozenset({"keychain"}))), text(Allowances())
     assert '(global-name "com.apple.SecurityServer")' in blocked and "Library/Keychains" in blocked
     assert "com.apple.SecurityServer" not in allowed and "Library/Keychains" not in allowed
+
+
+@REAL
+def test_the_folders_above_the_keychain_can_not_be_renamed_to_walk_it_out_of_its_rule(tmp_path):
+    """LOOP-001 cycle 34 (N3 depth): the rule names ``<home>/Library/Keychains``. Renaming a folder
+    above it (``mv ~/Library ~/L2``) moved the files out from under that name, and the keychain was
+    read at its new path. The rule now refuses renaming every folder from its parent up to the home
+    folder. A fake home and a fake keychain file: nothing of the person's is touched."""
+    home = Path(os.path.realpath(tmp_path)) / "home"
+    (home / "Library" / "Keychains").mkdir(parents=True)
+    (home / "Library" / "Keychains" / "login.keychain-db").write_text("fake-secret", encoding="utf-8")
+    profile = tmp_path / "keychain.sb"
+    profile.write_text("(version 1)\n(allow default)\n" + "\n".join(macos_profile.keychain_lines(str(home))) + "\n", encoding="utf-8")
+    walks = {   # each walk renames one folder above the keychain, then reads it at its new path
+        "Library": f'mv "{home}/Library" "{home}/L2" && cat "{home}/L2/Keychains/login.keychain-db"',
+        "home": f'mv "{home}" "{tmp_path}/h2" && cat "{tmp_path}/h2/Library/Keychains/login.keychain-db"',
+    }
+    for name, walk in walks.items():
+        for _ in range(3):
+            done = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), "/bin/sh", "-c", walk],
+                                  capture_output=True, text=True, timeout=30, check=False)
+            assert "fake-secret" not in done.stdout, f"renaming {name} walked the keychain out of its rule"
+            assert (home / "Library" / "Keychains" / "login.keychain-db").exists(), f"renaming {name} moved it"
