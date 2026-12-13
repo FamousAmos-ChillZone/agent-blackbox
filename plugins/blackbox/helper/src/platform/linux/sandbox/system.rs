@@ -388,7 +388,8 @@ pub fn minimal_dev(kept: &[String]) -> Result<Vec<String>, String> {
         }
     }
     mount(Some("tmpfs"), "/dev", Some("tmpfs"), libc::MS_NOSUID | libc::MS_NOEXEC, Some("mode=0755,size=64k"))?;
-    let built = fill_dev(sources, &mut opened);
+    let built = fill_dev(sources, &mut opened)
+        .map_err(|why| format!("{why}, after its tmpfs was mounted: taken away again"));
     if built.is_err() {
         let dev = c_path("/dev")?;
         // SAFETY: umount2 on a NUL-terminated path; MNT_DETACH takes the tmpfs and its sub-mounts away.
@@ -501,17 +502,13 @@ pub fn loopback_up() -> Result<(), String> {
 /// to that index (their masters stay open in THIS process, close-on-exec, so the agent never holds
 /// them; left locked, so their other ends can not be opened), and the agent's terminal is bound over
 /// the entry of that index. Err only when the fresh instance itself could not be mounted.
-pub fn mount_fresh_devpts() -> Result<(), String> {
-    // The agent's terminal is reached by PATH in this mount namespace, before the fresh instance
-    // covers it (BB-LINUX-075, Ubuntu 24.04): its fds 0-2 were opened in the namespace the launcher
-    // left, and the kernel refuses a bind from a mount outside the caller's namespace (EINVAL).
-    let own = own_terminal().and_then(|(fd, index)| here(fd, index).map(|held| (held, index)));
+pub fn mount_fresh_devpts(own: Option<OwnTerminal>) -> Result<(), String> {
     mount(Some("devpts"), "/dev/pts", Some("devpts"), libc::MS_NOSUID | libc::MS_NOEXEC,
           Some("newinstance,ptmxmode=0666,mode=0620"))?;
     if std::path::Path::new("/dev/ptmx").exists() {
         mount(Some("/dev/pts/ptmx"), "/dev/ptmx", None, libc::MS_BIND, None)?;
     }
-    if let Some((fd, index)) = own {
+    if let Some(OwnTerminal(fd, index)) = own {
         // The fresh instance is in place: a failure here costs only the agent's own terminal path.
         if let Err(why) = keep_terminal_path(fd.as_raw_fd(), index) {
             eprintln!("blackbox: the agent's own terminal keeps no /dev/pts path ({why}): `tty` and programs that look it up \
@@ -519,6 +516,18 @@ pub fn mount_fresh_devpts() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The agent's own terminal, held by its `/dev/pts/<index>` path in this mount namespace, and its index.
+pub struct OwnTerminal(std::fs::File, u32);
+
+/// The agent's terminal, reached by PATH in this mount namespace (BB-LINUX-075, Ubuntu 24.04: its
+/// fds 0-2 were opened in the namespace the launcher left, and the kernel refuses a bind from a
+/// mount outside the caller's namespace, EINVAL). Called BEFORE the agent's own `/dev` is made
+/// (review: [`minimal_dev`] covers `/dev`, so `/dev/pts/<index>` looked up after it is gone and
+/// `tty` broke at every start); the held descriptor still names the host's devpts entry after.
+pub fn find_own_terminal() -> Option<OwnTerminal> {
+    own_terminal().and_then(|(fd, index)| here(fd, index).map(|held| OwnTerminal(held, index)))
 }
 
 /// `/dev/pts/<index>` opened by path in THIS mount namespace (`O_PATH`), kept only when it is the

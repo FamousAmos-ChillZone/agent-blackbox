@@ -391,6 +391,16 @@ fn the_agents_dev_holds_only_the_basic_devices() {
     assert!(all.contains("NULL-OK") && listed.contains(&"4") && all.contains("OUT"), "the basic devices work inside: {all}");
     assert!(listed.contains(&"pts") && listed.contains(&"shm") && listed.contains(&"tty"), "pts, shm and tty: {all}");
     assert!(!all.contains("WRITABLE"), "the agent must not add to its /dev: {all}");
+    // Review: what ordinary programs use from /dev still works: a new terminal (ptmx), a
+    // multiprocessing lock (/dev/shm) and bash's process substitution (/dev/fd). The agent's own
+    // terminal keeping its path is the_agents_own_terminal_keeps_its_path_inside.
+    let work = sh(&policy, "python3 -c 'import pty; pty.openpty(); print(\"PTY-OK\")' 2>&1; \
+                            python3 -c 'import multiprocessing as m; m.Lock(); print(\"SHM-OK\")' 2>&1; \
+                            bash -c 'cat <(echo FD-OK)' 2>&1");
+    let done = text(&work);
+    for said in ["PTY-OK", "SHM-OK", "FD-OK"] {
+        assert!(done.contains(said), "{said} missing inside the agent's /dev: {done}");
+    }
 }
 
 /// G6.1: io_uring is refused inside the sandbox. The control (LES-165): this test process, outside
