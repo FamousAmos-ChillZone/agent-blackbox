@@ -45,8 +45,9 @@ pub struct Probe {
     /// What keeps an agent from the programs outside, only where it holds: `landlock-scope`,
     /// `pid-namespace` (a fresh `/proc` proven) or `none` ([`signals`]).
     pub signals: String,
-    /// Whether a fresh `/proc` mounts in a new PID namespace here (None where `signals` is
-    /// `landlock-scope`, which needs none). False: the launcher refuses to start an agent.
+    /// Whether a fresh `/proc` mounts in a new PID namespace here, tried on every kernel (None only
+    /// where the namespaces themselves fail). False below 6.12: the launcher refuses to start an
+    /// agent; false on 6.12+: the agent runs with the host's /proc and the status claims no /proc.
     pub fresh_proc: Option<bool>,
     /// `landlock-scope` or `reachable`.
     pub abstract_sockets: String,
@@ -198,7 +199,7 @@ mod tests {
     /// kernel version alone. It now says whether a fresh /proc really mounted, and asks only where
     /// it is needed.
     #[test]
-    fn a_fresh_proc_is_proven_only_where_landlock_has_no_scope() {
+    fn a_fresh_proc_is_proven_on_every_kernel_where_the_namespaces_work() {
         assert_eq!(fresh_proc(true, true, || true), Some(true), "tried on 6.12+ too: Landlock does not hide /proc/<pid>/cmdline");
         assert_eq!(fresh_proc(true, true, || false), Some(false));
         assert_eq!(fresh_proc(false, false, || panic!("not tried without namespaces")), None, "not tried: userns says why");

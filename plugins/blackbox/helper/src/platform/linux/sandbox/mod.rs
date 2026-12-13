@@ -302,13 +302,15 @@ fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
         return Ok(Entered::Ended(supervisor::supervise(init, false)));
     }
     // Process 1 of the new PID namespace.
-    // WHY refuse rather than run on (security finding, fresh /proc below 6.12): without a fresh
-    // /proc the agent still sees every program outside, and `/proc/<pid>/root` of any of the
-    // person's own shows every hidden file unmasked — the whole file layer would be a show. The
-    // plugin reads the probe's `fresh_proc` and does not start agents through the launcher where
-    // it is false, so this exit only meets a machine that changed since its last probe.
-    // On 6.12+ Landlock's scope still refuses signals and ptrace outside, so a /proc that can not be
-    // mounted (LXD) leaves only the other programs' arguments readable: said, and the agent runs.
+    // Below 6.12, WHY refuse rather than run on (security finding, fresh /proc below 6.12): without
+    // a fresh /proc the agent still sees every program outside, and `/proc/<pid>/root` of any of the
+    // person's own shows every hidden file unmasked (no Landlock scope stops the reads). The plugin
+    // reads the probe's `fresh_proc` and does not start agents there where it is false, so this exit
+    // only meets a machine that changed since its last probe. On 6.12+ Landlock's scope still
+    // refuses signals and ptrace outside, so a /proc that can not be mounted (LXD) leaves only the
+    // other programs' arguments readable: said, and the agent runs. (In that case the agent's own
+    // pids are its namespace's while /proc is the host's: a read of /proc/<own pid> names another
+    // process; signals and ptrace stay refused.)
     if let Err(why) = system::mount_fresh_proc() {
         if scoped {
             eprintln!("blackbox: a fresh /proc could not be mounted ({why}): other programs' arguments stay readable to the agent");

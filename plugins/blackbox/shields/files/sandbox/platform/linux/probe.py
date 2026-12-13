@@ -91,8 +91,9 @@ def _signals_note(found: dict[str, object], signals: str) -> str:
 
 
 def unavailable(sandbox: str = SANDBOX) -> Optional[str]:
-    """Why agents can not be sandboxed here, or None. A launcher that proved no fresh /proc mounts
-    (``fresh_proc`` false) refuses to start an agent, so agents are not started through it."""
+    """Why agents can not be sandboxed here, or None. Below 6.12 a launcher that proved no fresh
+    /proc mounts (``fresh_proc`` false) refuses to start an agent, so agents are not started through
+    it; on 6.12+ (Landlock's scope) they are, and the signals row says what stays readable."""
     if not os.access(sandbox, os.X_OK):
         return NOT_INSTALLED
     found = probe(sandbox)
