@@ -66,15 +66,38 @@ def probe(sandbox: str = SANDBOX, now: Optional[float] = None) -> dict[str, obje
     return answer
 
 
+#: Why agents are not sandboxed where the launcher proved no fresh /proc mounts (below kernel 6.12).
+NO_FRESH_PROC = ("below Linux 6.12 the sandbox keeps an agent away from your other programs with its own /proc, and this "
+                 "machine refuses one (an overmounted /proc, as in an LXD or LXC container), so a sandboxed agent could "
+                 "still read every hidden file through them")
+
+
+def _outside_programs_kept_out(found: dict[str, object]) -> bool:
+    """Whether the probe PROVED agents are kept from the programs outside: Landlock's scope (6.12+),
+    or a PID namespace whose fresh /proc really mounted here. WHY proven (security finding, fresh
+    /proc below 6.12): an older launcher reported "pid-namespace" from the kernel version alone."""
+    return found.get("signals") == "landlock-scope" or (found.get("signals") == "pid-namespace" and found.get("fresh_proc") is True)
+
+
 def unavailable(sandbox: str = SANDBOX) -> Optional[str]:
-    """Why agents can not be sandboxed here, or None."""
+    """Why agents can not be sandboxed here, or None. A launcher that proved no fresh /proc mounts
+    (``fresh_proc`` false) refuses to start an agent, so agents are not started through it."""
     if not os.access(sandbox, os.X_OK):
         return NOT_INSTALLED
     found = probe(sandbox)
-    if found.get("userns") is True:
-        return None
-    why = str(found.get("why") or "the launcher's probe failed")
-    return f"Agents can not be sandboxed here: {why}. Blackbox's hooks still protect your files."
+    why = _not_started_because(found)
+    return f"Agents can not be sandboxed here: {why}. Blackbox's hooks still protect your files." if why else None
+
+
+def _not_started_because(found: dict[str, object]) -> str:
+    """Why no agent is started through the launcher here ("" = they are): the namespaces fail (the
+    probe's own reason, e.g. AppArmor refusing unprivileged user namespaces) or, with them working,
+    no fresh /proc mounts. WHY the namespaces first (review): an older launcher reports fresh_proc
+    false whenever the namespaces fail, and the status page then gave LXD's /proc reason on an
+    Ubuntu 24.04 machine whose AppArmor default was the cause."""
+    if found.get("userns") is not True:
+        return str(found.get("why") or "the launcher's probe failed")
+    return NO_FRESH_PROC if found.get("fresh_proc") is False else ""
 
 
 def layers(sandbox: str = SANDBOX, runtime: str = "") -> list[dict[str, str]]:
@@ -97,14 +120,19 @@ def layers(sandbox: str = SANDBOX, runtime: str = "") -> list[dict[str, str]]:
         ("privileges", found.get("userns") is True, "no new privileges: sudo, su and setuid programs can not raise them", ""),
         ("terminal-and-keyrings", found.get("seccomp") is True, "typing into your terminal and the kernel keyrings refused",
          "this kernel has no seccomp"),
-        ("signals", signals != "none", f"no signal, ptrace or /proc access to programs outside ({signals})",
-         "kernel below 6.12: Landlock has no signal scope here"),
+        ("signals", _outside_programs_kept_out(found), f"no signal, ptrace or /proc access to programs outside ({signals})",
+         "kernel below 6.12 and the launcher did not prove a fresh /proc mounts here (update the system protection helper)"),
         ("abstract-sockets", found.get("abstract_sockets") == "landlock-scope", "abstract sockets outside refused (X11's among them)",
          "kernel below 6.12: an X11 display stays reachable through its abstract socket"),
         ("network-rules", found.get("helper_rules") is True and found.get("scope") is True and unbound == 0,
          "local ports, ssh to this machine and Docker's TCP port refused per agent", rules_note),
     ]
+    why = _not_started_because(found)
+    if why:
+        # DEC-160: agents are not started through the launcher here (hooks only), so no layer holds —
+        # not even the ones this kernel could do (seccomp), each row with the one real reason.
+        return [{"layer": layer, "enforced": "no", "note": why} for layer, _on, _yes, _no in rows]
     return [{"layer": layer, "enforced": "yes" if on else "no", "note": yes if on else no} for layer, on, yes, no in rows]
 
 
-__all__ = ["CACHE_SECONDS", "NOT_INSTALLED", "UNBOUND_FOLDER", "layers", "probe", "unavailable", "unbound_starts"]
+__all__ = ["CACHE_SECONDS", "NOT_INSTALLED", "NO_FRESH_PROC", "UNBOUND_FOLDER", "layers", "probe", "unavailable", "unbound_starts"]

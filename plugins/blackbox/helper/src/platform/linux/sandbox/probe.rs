@@ -5,8 +5,15 @@
 //! ```json
 //! {"format": 1, "kernel": "6.8.0-49-generic", "userns": true, "why": "",
 //!  "apparmor_userns_restricted": false, "landlock_abi": 4, "signals": "pid-namespace",
-//!  "abstract_sockets": "reachable", "seccomp": true, "scope": true, "helper_rules": false}
+//!  "fresh_proc": true, "abstract_sockets": "reachable", "seccomp": true, "scope": true,
+//!  "helper_rules": false}
 //! ```
+//!
+//! `fresh_proc` is proven too (below kernel 6.12 only; `null` where Landlock's scope does the job):
+//! a child enters a user, mount AND PID namespace and its first child mounts a fresh `/proc` there,
+//! as the launcher's process 1 does. The kernel refuses one wherever the existing `/proc` has
+//! overmounts (LXD and LXC's lxcfs, hardened setups) — and there the launcher refuses to start an
+//! agent, which would otherwise still reach every program outside through `/proc/<pid>/root`.
 //!
 //! `userns` is proven, not guessed: a child process really enters a user and mount namespace and
 //! changes a mount there (Ubuntu 24.04's AppArmor restriction lets `unshare` succeed and refuses
@@ -35,8 +42,12 @@ pub struct Probe {
     pub why: String,
     pub apparmor_userns_restricted: Option<bool>,
     pub landlock_abi: i64,
-    /// What keeps an agent's signals inside: `landlock-scope`, `pid-namespace` or `none`.
+    /// What keeps an agent from the programs outside, only where it holds: `landlock-scope`,
+    /// `pid-namespace` (a fresh `/proc` proven) or `none` ([`signals`]).
     pub signals: String,
+    /// Whether a fresh `/proc` mounts in a new PID namespace here (None where `signals` is
+    /// `landlock-scope`, which needs none). False: the launcher refuses to start an agent.
+    pub fresh_proc: Option<bool>,
     /// `landlock-scope` or `reachable`.
     pub abstract_sockets: String,
     pub seccomp: bool,
@@ -54,6 +65,58 @@ fn apparmor_restricted() -> Option<bool> {
 const USERNS_OK: i32 = 0;
 const USERNS_REFUSED: i32 = 1;
 const USERNS_MOUNT_REFUSED: i32 = 3;
+const FRESH_PROC_REFUSED: i32 = 4;
+
+/// Waits for *child*; its exit code, or *otherwise* when it did not exit normally.
+fn exit_code(child: libc::pid_t, otherwise: i32) -> i32 {
+    let mut status = 0;
+    // SAFETY: waitpid on a child of this process, into a local.
+    unsafe { libc::waitpid(child, &mut status, 0) };
+    if libc::WIFEXITED(status) { libc::WEXITSTATUS(status) } else { otherwise }
+}
+
+/// Mounts a fresh `/proc` the way the launcher's process 1 does (user + mount + PID namespace,
+/// then in the namespace's first process); the exit code of that process (0: it mounted).
+fn try_fresh_proc() -> i32 {
+    let ids = Ids::current();
+    // SAFETY: each child only makes the calls below and exits; the probe is single-threaded.
+    match unsafe { libc::fork() } {
+        0 => {
+            if system::enter_namespaces(ids, libc::CLONE_NEWNS | libc::CLONE_NEWPID).is_err() || system::make_root_slave().is_err() {
+                unsafe { libc::_exit(USERNS_REFUSED) }
+            }
+            let code = match unsafe { libc::fork() } {
+                0 => unsafe { libc::_exit(if system::mount_fresh_proc().is_ok() { USERNS_OK } else { FRESH_PROC_REFUSED }) },
+                first if first > 0 => exit_code(first, FRESH_PROC_REFUSED),
+                _ => FRESH_PROC_REFUSED,
+            };
+            unsafe { libc::_exit(code) }
+        }
+        child if child > 0 => exit_code(child, FRESH_PROC_REFUSED),
+        _ => FRESH_PROC_REFUSED,
+    }
+}
+
+/// The probe's `signals`: what keeps an agent from the programs outside, only where it holds —
+/// `none` where no fresh `/proc` mounts (DEC-160: the launcher then starts no agent at all).
+pub fn signals(scoped: bool, fresh_proc: Option<bool>) -> &'static str {
+    match (scoped, fresh_proc) {
+        (true, _) => "landlock-scope",
+        (false, Some(true)) => "pid-namespace",
+        _ => "none",
+    }
+}
+
+/// The probe's `fresh_proc`: None where Landlock's scope keeps the agent from programs outside
+/// (none is needed) or where the namespaces themselves fail (nothing was tried: `userns` and its
+/// `why` say so — review: false there made the status page give LXD's /proc reason on a machine
+/// whose AppArmor refuses user namespaces), else what *mounts* proved.
+pub fn fresh_proc(scoped: bool, userns: bool, mounts: impl FnOnce() -> bool) -> Option<bool> {
+    if scoped || !userns {
+        return None;
+    }
+    Some(mounts())
+}
 
 /// Enters a user + mount namespace in a child and changes a mount there; the child's exit code.
 fn try_namespaces() -> i32 {
@@ -67,11 +130,7 @@ fn try_namespaces() -> i32 {
             };
             unsafe { libc::_exit(code) }
         }
-        child if child > 0 => {
-            let mut status = 0;
-            unsafe { libc::waitpid(child, &mut status, 0) };
-            if libc::WIFEXITED(status) { libc::WEXITSTATUS(status) } else { USERNS_REFUSED }
-        }
+        child if child > 0 => exit_code(child, USERNS_REFUSED),
         _ => USERNS_REFUSED,
     }
 }
@@ -96,6 +155,7 @@ pub fn probe() -> Probe {
     let scoped = abi >= SCOPE_ABI;
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from);
     let user_manager = runtime.is_some_and(|dir| dir.join("systemd/private").exists() || dir.join("bus").exists());
+    let fresh_proc = fresh_proc(scoped, code == USERNS_OK, || try_fresh_proc() == USERNS_OK);
     Probe {
         format: 1,
         kernel: system::kernel_release(),
@@ -103,7 +163,8 @@ pub fn probe() -> Probe {
         why: reason(code, apparmor),
         apparmor_userns_restricted: apparmor,
         landlock_abi: abi,
-        signals: if scoped { "landlock-scope" } else { "pid-namespace" }.into(),
+        signals: signals(scoped, fresh_proc).into(),
+        fresh_proc,
         abstract_sockets: if scoped { "landlock-scope" } else { "reachable" }.into(),
         seccomp: system::seccomp_available(),
         scope: user_manager && scope::SYSTEMD_RUN.iter().any(|path| Path::new(path).exists()),
@@ -127,5 +188,19 @@ mod tests {
         assert!(reason(USERNS_MOUNT_REFUSED, Some(true)).contains("AppArmor"));
         assert!(reason(USERNS_REFUSED, Some(false)).contains("does not allow"));
         assert!(reason(USERNS_MOUNT_REFUSED, None).contains("refuses mounts"));
+    }
+
+    /// Security finding (fresh /proc below 6.12): the probe reported "pid-namespace" from the
+    /// kernel version alone. It now says whether a fresh /proc really mounted, and asks only where
+    /// it is needed.
+    #[test]
+    fn a_fresh_proc_is_proven_only_where_landlock_has_no_scope() {
+        assert_eq!(fresh_proc(true, true, || panic!("not tried where Landlock's scope does the job")), None);
+        assert_eq!(fresh_proc(false, false, || panic!("not tried without namespaces")), None, "not tried: userns says why");
+        assert_eq!(fresh_proc(false, true, || false), Some(false));
+        assert_eq!(fresh_proc(false, true, || true), Some(true));
+        assert_eq!(signals(true, None), "landlock-scope");
+        assert_eq!(signals(false, Some(true)), "pid-namespace");
+        assert_eq!(signals(false, Some(false)), "none", "never a mechanism that does not hold here");
     }
 }

@@ -16,7 +16,8 @@
 //!    ([`filter`]: terminal injection, the kernel keyrings, bpf, perf, userfaultfd);
 //! 5. on Landlock ABI 6+ (kernel 6.12), Landlock's scopes: no signal to, no ptrace of and no
 //!    abstract unix socket of any process outside (Blackbox's dashboard and helper among them);
-//!    below 6.12, a PID namespace with a fresh `/proc` instead (no process outside is visible).
+//!    below 6.12, a PID namespace with a fresh `/proc` instead (no process outside is visible); where
+//!    the kernel refuses that `/proc` (an overmounted one: LXD's lxcfs), the agent is not started.
 //!    The hooks then see namespace pids: the launcher exports [`SANDBOX_ID`] (the scope's name)
 //!    and the plugin's Linux observer maps (id, pid) back to the host pid.
 //!
@@ -260,8 +261,15 @@ fn enter(policy: &Policy) -> Result<Entered, String> {
         return Ok(Entered::Ended(supervisor::supervise(init, false)));
     }
     // Process 1 of the new PID namespace.
+    // WHY refuse rather than run on (security finding, fresh /proc below 6.12): without a fresh
+    // /proc the agent still sees every program outside, and `/proc/<pid>/root` of any of the
+    // person's own shows every hidden file unmasked — the whole file layer would be a show. The
+    // plugin reads the probe's `fresh_proc` and does not start agents through the launcher where
+    // it is false, so this exit only meets a machine that changed since its last probe.
     if let Err(why) = system::mount_fresh_proc() {
-        eprintln!("blackbox: a fresh /proc could not be mounted ({why}); other programs stay visible to the agent");
+        eprintln!("blackbox: the agent was not started: a fresh /proc could not be mounted ({why}), so it would still reach \
+                   every program outside the sandbox");
+        unsafe { libc::_exit(126) };
     }
     if let Err(why) = lock_and_restrict(ids, abi) {
         eprintln!("blackbox: the sandbox could not be locked ({why})");
