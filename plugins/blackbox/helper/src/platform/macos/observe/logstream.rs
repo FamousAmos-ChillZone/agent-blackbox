@@ -12,13 +12,11 @@
 //! hands over what was parsed, [`Stream::stop`] ends it (waited for); a child that exits on its
 //! own is restarted with a growing back-off. Observing only — nothing here changes the system.
 
-use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::net::IpAddr;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
-use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -41,11 +39,13 @@ const APPLE_SERVERS: [(&str, Server); 5] = [
     ("/System/Library/CoreServices/RemoteManagement/screensharingd.bundle/Contents/MacOS/screensharingd", Server::ScreenSharing),
     ("/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/MacOS/ARDAgent", Server::RemoteDesktop),
 ];
-/// Tailscale's programs live outside SIP (the app, a system extension, a Homebrew `tailscaled`): one
-/// counts only when its code signature is valid and made by Tailscale Inc.'s Apple team.
+/// Tailscale's programs live outside SIP (a Homebrew or hand-built `tailscaled`, ad-hoc signed; the
+/// app's extension): one counts only while the process that logged the line runs as root. WHY root
+/// and not a code signature: the SSH-serving `tailscaled` is open source and carries no team
+/// signature, and `codesign` per line could stall this watch (cycle 22 review); a forger running as
+/// the person can never be uid 0, and `tailscaled` is a long-running daemon, so its pid is still
+/// there when its line is read. Tailscale lines only ever report accepted logins (never an auto-block).
 const TAILSCALE_NAMES: [&str; 2] = ["tailscaled", "IPNExtension"];
-const TAILSCALE_TEAM: &str = "W5364U7YZB";
-const CODESIGN: &str = "/usr/bin/codesign";
 
 /// Which server a line came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,37 +56,26 @@ enum Server {
     Tailscale,
 }
 
-/// The server *path* is, when it is one this watch believes (see [`APPLE_SERVERS`]); *tailscale_signed*
-/// answers whether a Tailscale-named binary carries Tailscale's valid signature.
-fn server(path: &str, tailscale_signed: &dyn Fn(&str) -> bool) -> Option<Server> {
+/// The server *path* is, when it is one this watch believes; *runs_as_root* answers whether the
+/// logging process (its pid) runs as root now (only asked of a Tailscale-named program).
+fn server(path: &str, pid: u32, runs_as_root: &dyn Fn(u32) -> bool) -> Option<Server> {
     if let Some((_, server)) = APPLE_SERVERS.iter().find(|(known, _)| *known == path) {
         return Some(*server);
     }
     let name = path.rsplit('/').next().unwrap_or("");
-    (path.starts_with('/') && TAILSCALE_NAMES.contains(&name) && tailscale_signed(path)).then_some(Server::Tailscale)
+    (path.starts_with('/') && TAILSCALE_NAMES.contains(&name) && pid > 1 && runs_as_root(pid)).then_some(Server::Tailscale)
 }
 
-/// True when *path*'s code signature is valid (strict) and its team is Tailscale's. Asked once per
-/// binary version (path, size, modification time), then remembered: `codesign` takes ~50 ms.
-fn signed_by_tailscale(path: &str) -> bool {
-    static SEEN: OnceLock<Mutex<HashMap<String, (u64, Option<SystemTime>, bool)>>> = OnceLock::new();
-    let Ok(meta) = std::fs::metadata(path) else { return false };
-    let version = (meta.len(), meta.modified().ok());
-    let seen = SEEN.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some((len, modified, answer)) = seen.lock().ok().and_then(|map| map.get(path).copied()) {
-        if (len, modified) == version {
-            return answer;
-        }
-    }
-    let valid = Command::new(CODESIGN).args(["--verify", "--strict", path]).stdout(Stdio::null()).stderr(Stdio::null())
-        .status().is_ok_and(|status| status.success());
-    let team = valid && Command::new(CODESIGN).args(["-dv", "--verbose=2", path]).output().is_ok_and(|done| {
-        String::from_utf8_lossy(&done.stderr).lines().any(|line| line == format!("TeamIdentifier={TAILSCALE_TEAM}"))
-    });
-    if let Ok(mut map) = seen.lock() {
-        map.insert(path.to_string(), (version.0, version.1, team));
-    }
-    team
+/// True when process *pid* runs with real and effective user root (the kernel's own answer, no child
+/// program: proc_pidinfo); false when it is gone or can not be read.
+fn runs_as_root(pid: u32) -> bool {
+    let Ok(pid) = libc::c_int::try_from(pid) else { return false };
+    // The short BSD info: readable for any process (the full one only for one's own or as root).
+    // SAFETY: proc_pidinfo writes at most `size` bytes into the zeroed struct it is given.
+    let mut info: libc::proc_bsdshortinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdshortinfo>() as libc::c_int;
+    let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDT_SHORTBSDINFO, 0, (&mut info as *mut libc::proc_bsdshortinfo).cast(), size) };
+    read == size && info.pbsi_uid == 0 && info.pbsi_ruid == 0
 }
 
 /// The most events buffered between two drains (the oldest are dropped past it).
@@ -203,15 +192,15 @@ fn parse_tailscale(message: &str, pid: u32) -> Option<LogEvent> {
 /// One ndjson line of `log stream` as an event; None for anything that is not a login event, or that
 /// a program other than a believed server wrote ([`server`]).
 pub fn parse_line(line: &str) -> Option<LogEvent> {
-    parse_line_from(line, &signed_by_tailscale)
+    parse_line_from(line, &runs_as_root)
 }
 
-fn parse_line_from(line: &str, tailscale_signed: &dyn Fn(&str) -> bool) -> Option<LogEvent> {
+fn parse_line_from(line: &str, runs_as_root: &dyn Fn(u32) -> bool) -> Option<LogEvent> {
     let value: Value = serde_json::from_str(line.trim()).ok()?;
     let message = value.get("eventMessage")?.as_str()?;
     let path = value.get("processImagePath").and_then(Value::as_str).unwrap_or("");
     let pid = value.get("processID").and_then(Value::as_u64).unwrap_or(0) as u32;
-    match server(path, tailscale_signed)? {
+    match server(path, pid, runs_as_root)? {
         Server::Ssh => parse_sshd(message.trim_start_matches("error: ").trim_start_matches("PAM: "), pid)
             .or_else(|| parse_sshd(message, pid)),
         Server::ScreenSharing => parse_screen_sharing(message, pid, "screen-sharing"),
@@ -341,18 +330,16 @@ mod tests {
             assert!(parse_line_from(&at(path, 1, forged), &|_| true).is_none(), "{path}");
         }
         let tailnet = "ssh-session(s): handling new SSH connection from a@b.c (100.101.102.103) to ssh-user \"admin\"";
-        assert!(parse_line_from(&at("/tmp/x/tailscaled", 1, tailnet), &|_| false).is_none(), "an unsigned tailscaled");
-        assert!(parse_line_from(&at("/opt/homebrew/bin/tailscaled", 1, tailnet), &|_| true).is_some(), "a Tailscale-signed one");
+        assert!(parse_line_from(&at("/tmp/x/tailscaled", 4242, tailnet), &|_| false).is_none(), "a tailscaled not running as root");
+        assert!(parse_line_from(&at("/opt/homebrew/bin/tailscaled", 4242, tailnet), &|_| true).is_some(), "the root daemon");
+        assert!(parse_line_from(&at("/opt/homebrew/bin/tailscaled", 0, tailnet), &|_| true).is_none(), "no pid: not believed");
     }
 
     #[test]
-    fn only_tailscale_s_own_signature_is_believed() {
-        assert!(!signed_by_tailscale("/usr/bin/true"), "Apple's signature is not Tailscale's");
-        assert!(!signed_by_tailscale("/nonexistent/tailscaled"));
-        let app = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
-        if std::path::Path::new(app).exists() {
-            assert!(signed_by_tailscale(app), "the installed Tailscale app is Tailscale's");
-        }
+    fn root_is_read_from_the_kernel_for_a_running_process() {
+        assert!(runs_as_root(1), "launchd runs as root");
+        assert!(!runs_as_root(std::process::id()) || unsafe { libc::geteuid() } == 0, "this test runs as the person");
+        assert!(!runs_as_root(4_000_000), "no such process");
     }
 
     #[test]
@@ -413,7 +400,7 @@ mod tests {
         assert_eq!((screen.how, screen.kind, screen.user.as_str()), ("screen-sharing", LogKind::Accepted, "admin"));
         let refused = parse_line(&line("screensharingd", 77, "Authentication: FAILED :: User Name: eve :: Viewer Address: 203.0.113.4 :: Type: DH")).unwrap();
         assert_eq!(refused.kind, LogKind::Failed);
-        let tailnet = parse_line_from(&line("tailscaled", 50, "ssh-session(sess-1): handling new SSH connection from amos@example.com (100.101.102.103) to ssh-user \"admin\""), &|_| true).unwrap();
+        let tailnet = parse_line_from(&line("tailscaled", 50, "ssh-session(sess-1): handling new SSH connection from amos@example.com (100.101.102.103) to ssh-user \"admin\""), &|pid| pid == 50).unwrap();
         assert_eq!((tailnet.how, tailnet.user.as_str(), tailnet.remote_ip.unwrap().to_string()), ("tailscale-ssh", "admin", "100.101.102.103".into()));
     }
 
