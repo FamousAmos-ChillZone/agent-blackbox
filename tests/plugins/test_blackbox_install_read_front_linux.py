@@ -80,7 +80,6 @@ BLACKBOX_DKG_HOME={shlex.quote(str(setup['dkg']))}
 VENV_DIR={shlex.quote(str(setup['venv']))}
 REPO_DIR={shlex.quote(str(REPO))}
 {_function("register_read_front_unit")}
-{_function("read_front_record_to_the_person")}
 {_function("register_read_front_service")}
 register_read_front_service
 """

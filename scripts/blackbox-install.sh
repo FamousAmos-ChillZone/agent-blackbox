@@ -4904,10 +4904,12 @@ FRONTPLIST
     fi
     if (cd "$root" && HERMES_HOME="$HERMES_HOME" BLACKBOX_HOME="$BLACKBOX_HOME" BLACKBOX_DKG_HOME="$BLACKBOX_DKG_HOME" \
         "$python" -P - "$port" "$BLACKBOX_DKG_HOME" "$BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS" "$node_uid" <<'PYEOF'
+import os
+import stat
 import sys
 import time
 
-from plugins.blackbox.kernel import store
+from plugins.blackbox.kernel import constants, store
 from plugins.blackbox.sync import read_front
 
 port, dkg_home, wait = int(sys.argv[1]), sys.argv[2], float(sys.argv[3])
@@ -4921,9 +4923,23 @@ if why:
     print(why, file=sys.stderr)
     sys.exit(1)
 read_front.enable(port, node_uid)
+if os.geteuid() == 0:
+    # A root install wrote the record and mark root-owned, owner-only: the person's readers must read
+    # them, so they go to the Blackbox home's owner. Through a descriptor opened without following a
+    # link, and never a file with a second hard link: the folder is the person's (and an agent's) to
+    # write, and a path swapped between a check and a root chown would hand them any file (review).
+    home = constants.blackbox_home()
+    owner = os.stat(home)
+    for name in (store.READ_FRONT_RECORD, store.FRONT_EXPECTED_MARK):
+        descriptor = os.open(home / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            found = os.fstat(descriptor)
+            if stat.S_ISREG(found.st_mode) and found.st_nlink == 1 and found.st_uid == 0:
+                os.fchown(descriptor, owner.st_uid, owner.st_gid)
+        finally:
+            os.close(descriptor)
 PYEOF
     ); then
-        [ "$os" != Linux ] || read_front_record_to_the_person
         ok "store read front registered and in service on port $port — agents can no longer reach the node's store"
     elif [ -f "$BLACKBOX_HOME/store-read-front.json" ]; then
         # An earlier install put a front in service. It stays in service: once a front is, readers
@@ -5003,20 +5019,6 @@ FRONTUNIT
         fi
     fi
     printf '%s\n' "$uid"
-}
-
-# A root install writes the front's record and mark as root, owner-only; the person's readers must
-# read them, so they go to the Blackbox home's owner (the record is believed only from this user or
-# root, never group- or other-writable: endpoints._record). Nothing to do when the installer is the
-# person.
-read_front_record_to_the_person() {
-    [ "$(id -u)" = 0 ] || return 0
-    local owner file
-    owner="$(stat -c '%u:%g' "$BLACKBOX_HOME" 2>/dev/null)" || return 0
-    for file in "$BLACKBOX_HOME/store-read-front.json" "$BLACKBOX_HOME/store-read-front.expected"; do
-        [ -f "$file" ] && [ ! -L "$file" ] && chown "$owner" "$file"
-    done
-    return 0
 }
 
 # KI-032: any local process that can read the DKG auth token can bypass every
