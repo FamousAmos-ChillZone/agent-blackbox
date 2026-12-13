@@ -300,8 +300,10 @@ prepare_blackbox_dkg_process_environment() {
 }
 
 blackbox_dkg() {
-    local node_bin_dir accept_store_reset=0
-    node_bin_dir="$(dirname "$(command -v node)")"
+    local node_bin_dir="" node_program accept_store_reset=0
+    # Node.js's folder only when found by an absolute path (BB-LINUX-057: `dirname ""` is ".").
+    node_program="$(command -v node 2>/dev/null || true)"
+    case "$node_program" in /*) node_bin_dir="$(dirname "$node_program")" ;; esac
     if [ "$BLACKBOX_DKG_ACCEPT_STORE_RESET" = true ] ||
         [ -f "$BLACKBOX_DKG_STORE_RESET_MARKER" ]; then
         accept_store_reset=1
@@ -310,7 +312,7 @@ blackbox_dkg() {
     # adapter, so Blazegraph and managed Oxigraph receive identical protection.
     # DKG_SYNC_TOTAL_TIMEOUT_MS and DKG_SWM_RECOVERY_TIMEOUT_MS have no effect: the
     # node reads neither (DKG 10.0.25 has its sync limits built in).
-    PATH="$node_bin_dir:$BLACKBOX_DKG_OXIGRAPH_PATH_DIR:$PATH" \
+    PATH="${node_bin_dir:+$node_bin_dir:}$BLACKBOX_DKG_OXIGRAPH_PATH_DIR:$PATH" \
     DKG_HOME="$BLACKBOX_DKG_HOME" \
     DKG_ACCEPT_STORE_RESET="$accept_store_reset" \
     DKG_STORE_QUEUE_LIMIT="$BLACKBOX_DKG_STORE_QUEUE_LIMIT" \
@@ -4613,16 +4615,65 @@ xml_escape() {
     printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
 }
 
+# Every value the installer writes into a systemd unit must be plain: ASCII letters, digits and
+# _ . / + : @ , = -. Prints the first value that is not and returns 1; returns 0 when all are.
+# No space (review): Environment= and the Exec lines split on spaces, so a folder named
+# "x LD_PRELOAD=/tmp/e.so" added its own variable. The letters are spelled out, not ranges: in a
+# UTF-8 locale an older bash's [A-Z] also matched accented letters.
+# WHY refuse, never escape (G5.4): a unit file reads a "%" as a specifier, a "$" in an Exec line as a
+# variable, quotes and backslashes as syntax, and a newline starts a NEW directive — a home or
+# install path holding one (made by anything that can create a folder there) would put its own
+# ExecStartPre= into a unit root runs at boot. Each directive escapes differently; a path that needs
+# escaping is not one the installer made, so it stops instead.
+blackbox_unit_values_plain() {
+    local value
+    for value in "$@"; do
+        case "$value" in
+            *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./+:@,=-]*) printf '%s\n' "$value"; return 1 ;;
+        esac
+    done
+    return 0
+}
+
 register_boot_service() {
     heading "Registering the DKG node to start on boot"
-    # No node to start (--skip-dkg, or its install failed): a boot service would
-    # only fail at every login (launchd exit 78) or restart-loop under systemd.
+    # The node was not set up this run (--skip-dkg, or DEC-127's run below the memory floor on a
+    # machine that already has its node, which promises "the node is left as it is"): its boot
+    # service is left exactly as it is too.
+    # WHY (BB-LINUX-057, Linux live round 7): the unit was rewritten anyway on a machine whose
+    # Node.js was not on PATH, and the node then exited 127 every 10 s.
+    if [ "${SKIP_DKG:-false}" = true ]; then
+        step "The DKG node was not set up in this run, so its boot service is left as it is."
+        local skipped_reason
+        # A machine with no boot services is still said to have none (the summary and the
+        # dashboard's step read BLACKBOX_BOOT_SERVICES), as on a run that sets the node up.
+        if [ "$(uname -s)" = Linux ] && skipped_reason="$(linux_services_unavailable)"; then
+            warn "No boot services on this Linux: $skipped_reason."
+            BLACKBOX_BOOT_SERVICES=none
+        fi
+        return 0
+    fi
+    # No node to start (its install failed): a boot service would only fail at every login
+    # (launchd exit 78) or restart-loop under systemd.
     if [ ! -x "$BLACKBOX_DKG_BIN" ]; then
         warn "No DKG node at $BLACKBOX_DKG_BIN — not registering a boot service."
         return 0
     fi
-    local node_bin_dir
-    node_bin_dir="$(through_engine_link "$(dirname "$(command -v node)")")"
+    # Node.js must be found by an absolute path, or no unit is written (checked in each OS branch,
+    # after the "no boot services" answer). WHY (BB-LINUX-057, a private security record of
+    # 2026-12-12): with no node on PATH, `dirname ""` is ".", the unit's PATH began with ".", and
+    # systemd ran a file named node from the unit's working folder (the person's home) — any file
+    # put there ran as the node's service.
+    local node_program node_bin_dir=""
+    node_program="$(command -v node 2>/dev/null || true)"
+    case "$node_program" in
+        /*) node_bin_dir="$(through_engine_link "$(dirname "$node_program")")" ;;
+    esac
+    case "$node_bin_dir" in
+        /*) ;;
+        *) node_bin_dir="" ;;
+    esac
+    local no_node="Node.js was not found on PATH by an absolute path, so the DKG node's boot service was not written (it would not start). Install Node.js and run the installer again."
     secure_dkg_token_perms
     # One profile, written once (KI-541, E2E full5 2026-11-22): the node's sync switches in its
     # config.json are written by the plugin's own profile code — the same code every later sync
@@ -4640,6 +4691,17 @@ register_boot_service() {
                 step "After a restart, start them yourself:"
                 echo "    DKG_HOME=\"$BLACKBOX_DKG_HOME\" \"$BLACKBOX_DKG_BIN\" start && blackbox dashboard"
                 BLACKBOX_BOOT_SERVICES=none
+                return 0
+            fi
+            [ -n "$node_bin_dir" ] || { warn "$no_node"; return 0; }
+            # NODE_OPTIONS holds spaces between its options and is written quoted
+            # (Environment="NODE_OPTIONS=…"), where a space is no syntax: it is checked without them.
+            local unplain
+            if ! unplain="$(blackbox_unit_values_plain "$node_bin_dir" "$BLACKBOX_DKG_OXIGRAPH_PATH_DIR" "$BLACKBOX_SERVICE_SYSTEM_PATH" \
+                    "$BLACKBOX_DKG_HOME" "$BLACKBOX_DKG_BIN" "${BLACKBOX_DKG_NODE_OPTIONS// /}" "$BLACKBOX_DKG_STORE_QUEUE_LIMIT" \
+                    "$BLACKBOX_DKG_EXACT_BATCH_STREAM_ENABLED" "$BLACKBOX_DKG_VM_RECOVERY_PREFETCH_ENABLED" \
+                    "${BLACKBOX_DKG_MEMORY_HIGH_MB:-}" "${BLACKBOX_DKG_MEMORY_MAX_MB:-}")"; then
+                warn "The DKG node's boot service was not written: a value it needs holds a character a systemd unit would read as syntax ($(printf '%q' "$unplain")). Install from a folder whose path is ASCII letters, digits and - _ . / only (no space)."
                 return 0
             fi
             local unit=/etc/systemd/system/blackbox-dkg.service
@@ -4709,6 +4771,7 @@ UNIT
             fi
             ;;
         Darwin)
+            [ -n "$node_bin_dir" ] || { warn "$no_node"; return 0; }
             # Every Blackbox LaunchAgent runs with Umask 63 (0o077): a file its program makes is the
             # person's alone unless the program sets the mode itself (the audit log, the store, keys).
             local plist="$HOME/Library/LaunchAgents/$BLACKBOX_DKG_LAUNCHD_LABEL.plist"
@@ -4815,11 +4878,24 @@ register_dashboard_service() {
         warn "hermes not found — the dashboard will NOT restart after a reboot; start it with: blackbox dashboard"
         return 0
     fi
-    local node_bin_dir
-    node_bin_dir="$(through_engine_link "$(dirname "$(command -v node)")")"
+    # The service's PATH: the person's tools, Node.js's folder only when found by an absolute path,
+    # then the system's. WHY (BB-LINUX-057): with no node on PATH `dirname ""` is ".", and a "."
+    # entry runs a program of that name from the service's working folder (the person's home).
+    local node_program node_bin_dir="" dashboard_path
+    node_program="$(command -v node 2>/dev/null || true)"
+    case "$node_program" in
+        /*) node_bin_dir="$(through_engine_link "$(dirname "$node_program")")" ;;
+    esac
+    case "$node_bin_dir" in /*) ;; *) node_bin_dir="" ;; esac
+    dashboard_path="$HOME/.local/bin:${node_bin_dir:+$node_bin_dir:}$BLACKBOX_SERVICE_SYSTEM_PATH"
     case "$(uname -s)" in
         Linux)
             linux_services_unavailable >/dev/null && return 0   # register_boot_service already said so
+            local unplain
+            if ! unplain="$(blackbox_unit_values_plain "$HOME" "$HERMES_HOME" "$(blackbox_pycache)" "$dashboard_path" "$HERMES_BIN")"; then
+                warn "The dashboard's boot service was not written: a value it needs holds a character a systemd unit would read as syntax ($(printf '%q' "$unplain")); start it with: blackbox dashboard"
+                return 0
+            fi
             local unit=/etc/systemd/system/blackbox-dashboard.service before="" start_action=start
             local -a systemctl_cmd=(systemctl)
             if [ ! -w /etc/systemd/system ] && [ "$(id -u)" != 0 ]; then
@@ -4839,7 +4915,7 @@ Type=simple
 Environment=HOME=$HOME
 Environment=HERMES_HOME=$HERMES_HOME
 Environment=PYTHONPYCACHEPREFIX=$(blackbox_pycache)
-Environment=PATH=$HOME/.local/bin:$node_bin_dir:$BLACKBOX_SERVICE_SYSTEM_PATH
+Environment=PATH=$dashboard_path
 ExecStart=$HERMES_BIN blackbox dashboard
 # always, not on-failure: a SIGTERM (kill's default) is a clean exit for systemd, and Linux round
 # L1's agent stopped the dashboard that way for good. `systemctl --user stop` still stops it.
@@ -4884,7 +4960,7 @@ DASHUNIT
     <string>$(xml_escape "$(write_service_launcher "Blackbox" "$HERMES_BIN" "$HOME/.local/bin/hermes")")</string><string>blackbox</string><string>dashboard</string>
   </array>
   <key>EnvironmentVariables</key><dict>
-    <key>PATH</key><string>$(xml_escape "$HOME/.local/bin:$node_bin_dir:$BLACKBOX_SERVICE_SYSTEM_PATH")</string>
+    <key>PATH</key><string>$(xml_escape "$dashboard_path")</string>
     <key>HERMES_HOME</key><string>$HERMES_HOME</string>
     <key>PYTHONPYCACHEPREFIX</key><string>$(xml_escape "$(blackbox_pycache)")</string>
   </dict>

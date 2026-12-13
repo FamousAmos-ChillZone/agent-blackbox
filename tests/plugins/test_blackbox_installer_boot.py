@@ -153,7 +153,7 @@ def _register_dashboard_as_a_user(tmp_path):
         f"HOME={tmp_path}", f"HERMES_HOME={tmp_path}/.hermes", f"HERMES_BIN={stubs}/hermes",
         "BLACKBOX_AUTO_DASHBOARD=1", "BLACKBOX_DASHBOARD_RESTART_PENDING=false",
         _installer_constant("BLACKBOX_SERVICE_SYSTEM_PATH"),
-        _top_level_function("through_engine_link"), _dashboard_function(),
+        _top_level_function("through_engine_link"), _top_level_function("blackbox_unit_values_plain"), _dashboard_function(),
         "register_dashboard_service",
     ])
     result = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
@@ -313,7 +313,7 @@ def _register_boot_service(tmp_path, os_name: str, launchctl: str = "exit 0", ex
         _installer_constant("BLACKBOX_DKG_LAUNCHD_LABEL"),   # the script's own top-level value
         _installer_constant("BLACKBOX_SERVICE_SYSTEM_PATH"),
         _installer_constant("BLACKBOX_LAUNCHD_GONE_TRIES"),
-        _top_level_function("xml_escape"), _top_level_function("through_engine_link"),
+        _top_level_function("xml_escape"), _top_level_function("through_engine_link"), _top_level_function("blackbox_unit_values_plain"),
         _top_level_function("blackbox_dkg_launchd_error_log"), _top_level_function("register_boot_service"),
         _top_level_function("blackbox_launchd_wait_gone"), _top_level_function("blackbox_launchd_reload"),
         "register_boot_service",
@@ -389,7 +389,7 @@ def test_a_plist_value_is_escaped_as_xml_text(tmp_path):
         f"BLACKBOX_DKG_OXIGRAPH_PATH_DIR='{tmp_path}/.dkg/oxigraph-on-path'",
         _installer_constant("BLACKBOX_DKG_LAUNCHD_LABEL"),   # the script's own top-level value
         _installer_constant("BLACKBOX_SERVICE_SYSTEM_PATH"),
-        _top_level_function("xml_escape"), _top_level_function("through_engine_link"), _top_level_function("blackbox_dkg_launchd_error_log"), _top_level_function("register_boot_service"), "register_boot_service",
+        _top_level_function("xml_escape"), _top_level_function("through_engine_link"), _top_level_function("blackbox_unit_values_plain"), _top_level_function("blackbox_dkg_launchd_error_log"), _top_level_function("register_boot_service"), "register_boot_service",
     ])
     subprocess.run(["bash", "-c", script], check=True, env={"PATH": f"{stubs}:/usr/bin:/bin"})
 
