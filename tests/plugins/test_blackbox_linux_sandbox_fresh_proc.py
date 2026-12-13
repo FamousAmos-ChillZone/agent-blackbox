@@ -45,3 +45,27 @@ def test_landlock_scope_is_enforced(monkeypatch, tmp_path):
 def test_a_pid_namespace_without_a_proven_fresh_proc_is_not_shown_enforced(monkeypatch, tmp_path, answer):
     assert _signals_layer(monkeypatch, tmp_path, {**BASE, **answer}) == "no", \
         "the layer reads enforced although nothing proved a fresh /proc mounts here"
+
+
+def test_a_pid_namespace_whose_fresh_proc_mounted_is_enforced(monkeypatch, tmp_path):
+    assert _signals_layer(monkeypatch, tmp_path, {**BASE, "signals": "pid-namespace", "fresh_proc": True}) == "yes"
+
+
+def test_where_no_fresh_proc_mounts_agents_are_not_started_through_the_launcher(monkeypatch, tmp_path):
+    """The launcher refuses to start an agent there (exit 126), so the plugin must not wrap agents in
+    it: they run with the hooks only and the person is told why. An older launcher that does not
+    report ``fresh_proc`` keeps being used (it runs on, as before)."""
+    launcher = tmp_path / "blackbox-sandbox"
+    launcher.write_text("#!/bin/sh\n", encoding="utf-8")
+    launcher.chmod(0o755)
+    answers = {"refused": {**BASE, "signals": "pid-namespace", "fresh_proc": False},
+               "older": {**BASE, "signals": "pid-namespace"},
+               "proven": {**BASE, "signals": "pid-namespace", "fresh_proc": True},
+               "scoped": {**BASE, "signals": "landlock-scope", "fresh_proc": None}}
+    found = {}
+    for name, answer in answers.items():
+        monkeypatch.setattr(probe_module, "probe", lambda sandbox=probe_module.SANDBOX, now=None, answer=answer: answer)
+        found[name] = probe_module.unavailable(str(launcher))
+    assert found["refused"] and "/proc" in found["refused"] and "hooks still protect" in found["refused"], found
+    assert found["older"] is None and found["proven"] is None and found["scoped"] is None, found
+
