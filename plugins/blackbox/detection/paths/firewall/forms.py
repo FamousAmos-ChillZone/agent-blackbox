@@ -26,8 +26,89 @@ _NMCLI_DNS = re.compile(r"^[+-]?ipv[46]\.(?:dns(?:-search|-options|-priority)?|i
 _LEGACY_RESOLVE = re.compile(r"\bsystemd-resolve\b[^|;&\n]*--(?:set-dns|set-domain|revert)\b")
 
 
+#: xargs options that take the next word as their value (GNU and BSD spellings).
+_XARGS_VALUED = frozenset({"-I", "-L", "-n", "-P", "-s", "-E", "-e", "-d", "-a", "-J", "-R", "-S",
+                           "--arg-file", "--delimiter", "--max-args", "--max-lines", "--max-procs", "--max-chars",
+                           "--process-slot-var"})
+#: Programs that run another command given after them: what they run decides, so a firewall
+#: program named anywhere after one is refused. WHY a local list: detection.hidden_commands has the
+#: full wrapper table, but it imports this package (a cycle).
+_RUNS_ANOTHER = frozenset({"sudo", "doas", "pkexec", "run0", "env", "nice", "nohup", "time", "timeout", "command",
+                           "exec", "stdbuf", "script", "flock", "busybox", "xargs", "sh", "bash", "zsh", "dash", "ksh"})
+#: Wrapper options that take the next word as their value (``sudo -u root cp …``).
+_WRAPPER_VALUED = frozenset({"-u", "-g", "-C", "-D", "-h", "-p", "-U", "-n", "-s", "-k"})
+#: Copy options whose next word is the TARGET folder (every operand is then a source), or another value.
+_COPY_TARGET = frozenset({"-t", "--target-directory"})
+_COPY_VALUED = frozenset({"-m", "-o", "-g", "-S", "--suffix", "--mode", "--owner", "--group", "-e", "--rsh"})
+
+
 def _names_firewall_program(word: str) -> bool:
     return bool(PFCTL.search(word) or _NFT.search(word))
+
+
+def _unknown(word: str) -> bool:
+    """A program name only the shell decides (a variable or a substitution): fail closed."""
+    return "$" in word or "`" in word
+
+
+def _xargs_feeds_firewall(segment: list[str], at: int) -> bool:
+    """True when the ``xargs`` at *at* runs ``pfctl`` or ``nft``, a program only the shell names,
+    or a program that runs another command where a firewall program is named after it. Only the
+    program xargs RUNS is judged: ``xargs grep -l nft`` searches for a word and passes."""
+    index = at + 1
+    while index < len(segment) and segment[index].startswith("-"):
+        index += 2 if segment[index] in _XARGS_VALUED else 1
+    if index >= len(segment):
+        return False   # xargs alone runs echo
+    program = segment[index]
+    if _names_firewall_program(program) or os.path.basename(program) in ("pfctl", "nft") or _unknown(program):
+        return True
+    return (os.path.basename(program) in _RUNS_ANOTHER
+            and any(_names_firewall_program(word) or _unknown(word) for word in segment[index + 1:]))
+
+
+def _program_at(segment: list[str]) -> int:
+    """Where the program of *segment* stands, past ``NAME=value`` words and simple wrappers."""
+    index = 0
+    while index < len(segment):
+        word = segment[index]
+        if "=" in word.split("/", 1)[0] and not word.startswith("-"):
+            index += 1
+        elif os.path.basename(word) in ("sudo", "doas", "env", "nice", "nohup", "command", "exec", "time"):
+            index += 1
+            while index < len(segment) and (segment[index].startswith("-") or "=" in segment[index]):
+                index += 2 if segment[index] in _WRAPPER_VALUED else 1
+        else:
+            return index
+    return index
+
+
+def _copies_firewall_program(segment: list[str], at: int) -> bool:
+    """True when the copier at *at* copies or links ``pfctl`` or ``nft`` itself: only the SOURCE
+    operands are judged (``mv docs/nft docs/firewall`` moves a folder and passes). A source counts
+    when it is the bare program name, an absolute, home or ``..`` path to it, or a substitution."""
+    operands, all_sources, index = [], False, at + 1
+    while index < len(segment):
+        word = segment[index]
+        if word in _COPY_TARGET:
+            all_sources, index = True, index + 2
+        elif word.startswith("--target-directory="):
+            all_sources, index = True, index + 1
+        elif word.startswith("-"):
+            index += 2 if word in _COPY_VALUED else 1
+        else:
+            operands.append(word)
+            index += 1
+    sources = operands if all_sources else operands[:-1]
+    return any(_is_firewall_program_path(word) for word in sources)
+
+
+def _is_firewall_program_path(word: str) -> bool:
+    if _unknown(word):
+        return _names_firewall_program(word)
+    if os.path.basename(word.rstrip("/")) not in ("pfctl", "nft"):
+        return False
+    return "/" not in word or word.startswith(("/", "~")) or ".." in word.split("/")
 
 
 def goes_round(command: str) -> bool:
@@ -44,10 +125,10 @@ def goes_round(command: str) -> bool:
         end = _segment_end(words, start)
         segment, start = words[start:end], end + 1
         names = [os.path.basename(word) for word in segment]
-        if "xargs" in names and any(_names_firewall_program(word) for word in segment[names.index("xargs") + 1:]):
+        if "xargs" in names and _xargs_feeds_firewall(segment, names.index("xargs")):
             return True
-        if _COPIERS & set(names) and any(name in ("pfctl", "nft") or _names_firewall_program(word)
-                                         for name, word in zip(names, segment) if name not in _COPIERS):
+        program = _program_at(segment)
+        if program < len(segment) and names[program] in _COPIERS and _copies_firewall_program(segment, program):
             return True
         if "resolvectl" in names:
             operands = [word for word in segment[names.index("resolvectl") + 1:] if not word.startswith("-")]

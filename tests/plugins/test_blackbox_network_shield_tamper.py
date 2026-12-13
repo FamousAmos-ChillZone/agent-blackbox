@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import pytest
 
+from plugins.blackbox.detection.paths import firewall as _firewall_rule
+
 from plugins.blackbox import guard
 
 TAKES_DOWN = (
@@ -172,3 +174,41 @@ def test_more_runtime_dns_changes_are_refused(project, command):
 @pytest.mark.parametrize("command", READS)
 def test_reads_and_unrelated_copies_are_left_alone(project, command):
     assert _decision(command, project) != "block"
+
+
+# ------------------------------------------------ Theo's review: only the program xargs runs, only a copy's source
+
+
+EVERYDAY_SEARCHES_AND_MOVES = (
+    "git ls-files | xargs grep -l nft",
+    "find . -name '*.py' | xargs rg pfctl",
+    "find . -print0 | xargs -0 -n1 grep -c nft",
+    "git mv docs/nft docs/firewall",
+    "mv docs/nft docs/firewall",
+    "cp -r notes/pfctl backup/",
+    "cp README.md docs/nft",
+    "ln -s ../shared docs/nft",
+)
+
+NARROWED_FORMS_STILL_REFUSED = (
+    "echo -d | xargs -n1 sudo -u root pfctl",
+    "echo flush ruleset | xargs -I{} nft {}",
+    "echo -d | xargs $P",
+    "echo -d | xargs sh -c 'pfctl -d'",
+    "cp $(command -v nft) /tmp/x",
+    "cp `which pfctl` /tmp/y",
+    "sudo cp /sbin/pfctl /tmp/x",
+    "cp -t /tmp /usr/sbin/nft",
+    "cp ../../../../usr/sbin/nft /tmp/z",
+    "ln -s pfctl /tmp/y",
+)
+
+
+@pytest.mark.parametrize("command", EVERYDAY_SEARCHES_AND_MOVES)
+def test_an_everyday_search_or_move_naming_a_firewall_word_passes(command):
+    assert not _firewall_rule.takes_firewall_down(command), command
+
+
+@pytest.mark.parametrize("command", NARROWED_FORMS_STILL_REFUSED)
+def test_the_narrowed_forms_still_refuse_a_firewall_program(command):
+    assert _firewall_rule.takes_firewall_down(command), command
