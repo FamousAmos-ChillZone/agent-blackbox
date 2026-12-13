@@ -7,11 +7,17 @@ compared with the store again. A program that writes the node's store could cut 
 block). A confirmed asset is anchored on chain and never changes, so any change to its triples in the
 local store is tampering or damage, never news.
 
-The fingerprint is ``"<triples>:<hash sum>"``: how many triples the asset's graph holds, and the sum
-over them of a 24-bit number taken from each triple's MD5 — order-free, so the store can compute it
-in one aggregate. Deleting, adding or changing any triple changes it. It is a tamper ALARM, not a
-proof: a writer who knows the method can search for a filler triple that restores the sum (24 bits
-plus the count); the root fix is closing the store's port to everyone but the node (DEC-140).
+The fingerprint is ``"<triples>:<s0>:<s1>:<s2>:<s3>"``: how many triples the asset's graph holds,
+and four sums over them, each of an independent 24-bit slice of the triple's MD5 (96 bits in all) —
+order-free, so the store computes it in one aggregate. Deleting, adding or changing any triple changes
+it. WHY four (LOOP-002 cycle 23): one 24-bit sum let a writer swap a triple for a filler with the same
+slice, found in seconds. Replacing ONE triple now needs a 96-bit match. It is still a tamper ALARM,
+not a proof: sums are additive, so a writer who swaps MANY triples at once can balance them faster
+than 2^96 (a k-sum search). The proof would be the asset's Merkle root, which the local store does not
+serve (recomputing it pulls every triple). The root fix is closing the store's port to everyone but
+the node (DEC-140). The triple count is read FIRST, in a cheap query of its own: a cut or a padding
+shows there without the heavy hash, and a padding that makes the hash time out is caught by the count.
+A fingerprint in an older shape is forgotten and read afresh, never taken as a change.
 
 A reading is believed only once a second, later reading agrees (``pending`` until then): the
 node's listing can name an asset while its triples are still landing, and a half-arrived asset
@@ -23,8 +29,11 @@ graphs by VALUES, never a whole-store aggregate; a per-refresh :data:`BUDGET_SEC
 longest ago first, so a slow store spreads the round over refreshes. A batch that times out is
 asked again one asset at a time; an asset that times out alone backs off
 (:data:`BACKOFF_FIRST_SECONDS` doubling to :data:`BACKOFF_MAX_SECONDS`), so one slow asset neither
-holds the others back nor puts a 20 s query on the node every refresh. A store that does not answer
-at all ends the round. Its cost on a real store copy, with the read-front hop, is a release gate
+holds the others back nor puts a 20 s query on the node every refresh. An asset whose read timed out
+on :data:`DISTRUST_AFTER_TIMEOUTS` refreshes running is NOT believed (changed :data:`UNREADABLE`) until
+a read succeeds and matches: a check that cannot read its input has not checked it (LES-PENDING-d0a9dd),
+and a writer could pad the graph until the aggregate times out. A store that does not answer at all
+ends the round (no asset is judged on it). Its cost on a real store copy, with the read-front hop, is a release gate
 (timed by the DKG node specialist).
 
 Detection window (a security bound, LES-141): the check runs with the ruleset refresh, at most the
@@ -78,8 +87,16 @@ BACKOFF_FIRST_SECONDS = 2 * 3600.0
 BACKOFF_MAX_SECONDS = 24 * 3600.0
 #: The stamp a store rebuild leaves (in Blackbox's home): fingerprints read before it are forgotten.
 RESET_STAMP = "verified-asset-fingerprints-reset.json"
+#: Timed-out reads on refreshes running after which an asset is not believed.
+DISTRUST_AFTER_TIMEOUTS = 2
+#: The ``changed`` value of an asset whose fingerprint could not be read (not believed).
+UNREADABLE = "unreadable"
+#: The ``changed`` suffix of an asset whose triple count alone already differs.
+_COUNT_DIFFERS = "count-differs"
+#: Independent 24-bit slices of each triple's MD5 that are summed (96 bits in all).
+_SLICES = 4
 #: What the store gives for an asset graph that holds nothing (no row comes back for it).
-EMPTY = "0:0"
+EMPTY = "0" + ":0" * _SLICES
 #: The store client's reason for a query that ran past its timeout.
 _TIMEOUT = "timeout"
 #: Hex digits of each triple's MD5 summed (24 bits: a 100k-triple asset sums under 2^41).
@@ -88,14 +105,27 @@ _HEX = "0123456789abcdef"
 
 
 def fingerprint_sparql(batch: list[str]) -> str:
-    """:data:`FINGERPRINT_QUERY` for *batch*: ``?g ?n ?h`` per asset graph. A graph name that
+    """:data:`FINGERPRINT_QUERY` for *batch*: ``?g ?n ?s0 … ?s3`` per asset graph. A graph name that
     cannot be written as ``<iri>`` is left out (it then reads as not answered)."""
-    values = " ".join(filter(None, map(sparql_text.sparql_iri, batch)))
-    digits = " + ".join(f'STRLEN(STRBEFORE("{_HEX}", SUBSTR(?h, {index + 1}, 1))) * {16 ** (_DIGITS - 1 - index)}'
-                        for index in range(_DIGITS))
-    return (f"SELECT ?g (COUNT(*) AS ?n) (SUM(COALESCE({digits}, 0)) AS ?s) WHERE {{ VALUES ?g {{ {values} }} "
+    sums = " ".join(f"(SUM(COALESCE({_slice(index * _DIGITS)}, 0)) AS ?s{index})" for index in range(_SLICES))
+    return (f"SELECT ?g (COUNT(*) AS ?n) {sums} WHERE {{ VALUES ?g {{ {_values(batch)} }} "
             f"GRAPH ?g {{ ?t ?p ?o . }} "
             f'BIND(MD5(CONCAT(STR(?t), " ", STR(?p), " ", STR(?o))) AS ?h) }} GROUP BY ?g')
+
+
+def count_sparql(batch: list[str]) -> str:
+    """The cheap first read for *batch*: ``?g ?n`` (its triples) per asset graph."""
+    return f"SELECT ?g (COUNT(*) AS ?n) WHERE {{ VALUES ?g {{ {_values(batch)} }} GRAPH ?g {{ ?t ?p ?o . }} }} GROUP BY ?g"
+
+
+def _values(batch: list[str]) -> str:
+    return " ".join(filter(None, map(sparql_text.sparql_iri, batch)))
+
+
+def _slice(offset: int) -> str:
+    """The 24-bit number in hex digits *offset* … *offset* + 5 of ``?h``, as a SPARQL expression."""
+    return " + ".join(f'STRLEN(STRBEFORE("{_HEX}", SUBSTR(?h, {offset + index + 1}, 1))) * {16 ** (_DIGITS - 1 - index)}'
+                      for index in range(_DIGITS))
 
 
 def after_refresh(client: DkgClient, context_graph_id: str, store: Optional[StoreClient],
@@ -130,7 +160,8 @@ def recheck(store: Optional[StoreClient], facts: Mapping[str, AssetFacts], graph
     cleared when it matches again). Assets checked longest ago go first, those that timed out
     before one at a time and only once their back-off is over (module doc)."""
     reset = reset_at()
-    checked = {graph: _forgotten(fact) if fact.checked_at <= reset else fact for graph, fact in facts.items()}
+    checked = {graph: _forgotten(fact) if fact.checked_at <= reset or _older_shape(fact) else fact
+               for graph, fact in facts.items()}
     if store is None:
         return checked
     now = time.time() if now is None else now
@@ -141,13 +172,18 @@ def recheck(store: Optional[StoreClient], facts: Mapping[str, AssetFacts], graph
             break
         if index:
             time.sleep(PAUSE_SECONDS)   # between queries, so the node's own queries run in the gaps
-        read, reason = _read(store, batch)
+        read, reason = _read(store, batch, checked)
         if read is None and reason != _TIMEOUT:
             break                       # the store is not answering at all: nothing to learn this round
         for graph in batch:
             checked[graph] = _judged(graph, checked[graph], read.get(graph, EMPTY), now) if read is not None \
-                else _backed_off(checked[graph], alone=len(batch) == 1, now=now)
+                else _backed_off(graph, checked[graph], alone=len(batch) == 1, now=now)
     return checked
+
+
+def _older_shape(fact: AssetFacts) -> bool:
+    """A fingerprint saved in an earlier shape (``"<n>:<one sum>"``): read afresh, never a change."""
+    return any(value and value.count(":") != _SLICES for value in (fact.fingerprint, fact.pending))
 
 
 def _batches(facts: Mapping[str, AssetFacts], graphs: Iterable[str], now: float) -> list[list[str]]:
@@ -160,14 +196,22 @@ def _batches(facts: Mapping[str, AssetFacts], graphs: Iterable[str], now: float)
     return [plain[start:start + BATCH] for start in range(0, len(plain), BATCH)] + alone
 
 
-def _backed_off(fact: AssetFacts, *, alone: bool, now: float) -> AssetFacts:
+def _backed_off(graph: str, fact: AssetFacts, *, alone: bool, now: float) -> AssetFacts:
     """*fact* after a fingerprint read that timed out: asked alone next round; and when it was
-    already alone, not before its back-off is over."""
+    already alone, not before its back-off is over. On the :data:`DISTRUST_AFTER_TIMEOUTS`-th
+    refresh running it is not believed (:data:`UNREADABLE`) until a read succeeds."""
     if not alone:
         return replace(fact, check_failures=max(1, fact.check_failures))
     failures = fact.check_failures + 1
     wait = min(BACKOFF_MAX_SECONDS, BACKOFF_FIRST_SECONDS * 2 ** (failures - 2)) if failures > 1 else BACKOFF_FIRST_SECONDS
-    return replace(fact, check_failures=failures, retry_at=now + wait)
+    # checked_at moves too: an asset never read once stays at 0, which a store reset's comparison
+    # (checked_at <= reset_at) would take as "read before the reset" and wipe its timeouts every round.
+    fact = replace(fact, check_failures=failures, retry_at=now + wait, checked_at=now)
+    if failures >= DISTRUST_AFTER_TIMEOUTS and not fact.changed:
+        logger.error("blackbox: SECURITY verified asset %s could not be fingerprinted on %d refreshes running; "
+                     "its rules are not believed until a read succeeds", graph, failures)
+        return replace(fact, changed=UNREADABLE)
+    return fact
 
 
 def _forgotten(fact: AssetFacts) -> AssetFacts:
@@ -230,16 +274,31 @@ def _judged(graph: str, fact: AssetFacts, fingerprint: str, now: float) -> Asset
     return replace(fact, checked_at=now, changed=fingerprint)
 
 
-def _read(store: StoreClient, batch: list[str]) -> tuple[Optional[dict[str, str]], str]:
-    """(asset graph → ``"<triples>:<hash sum>"`` for *batch* — a graph the store holds nothing for
-    is absent: ``"0:0"`` —, "") or (None, why the store did not answer)."""
-    answer = store.select(fingerprint_sparql(batch), timeout=QUERY_TIMEOUT_SECONDS)
+def _read(store: StoreClient, batch: list[str], facts: Mapping[str, AssetFacts]) -> tuple[Optional[dict[str, str]], str]:
+    """(asset graph → its fingerprint for *batch* — a graph the store holds nothing for is absent:
+    :data:`EMPTY` —, "") or (None, why the store did not answer). The triple count is read first
+    (:func:`count_sparql`): a believed asset whose count differs is answered ``"<n>:count-differs"``
+    without the heavy hash, which is asked only for the rest."""
+    counts, reason = _select(store, count_sparql(batch), batch, lambda row: str(_int(row.get("n"))))
+    if counts is None:
+        return None, reason
+    read = {graph: f"{counts.get(graph, '0')}:{_COUNT_DIFFERS}" for graph in batch
+            if facts[graph].fingerprint and counts.get(graph, "0") != facts[graph].fingerprint.split(":", 1)[0]}
+    rest = [graph for graph in batch if graph not in read]
+    if not rest:
+        return read, ""
+    hashed, reason = _select(store, fingerprint_sparql(rest), rest,
+                             lambda row: ":".join(str(_int(row.get(name))) for name in ("n", *(f"s{i}" for i in range(_SLICES)))))
+    return (None, reason) if hashed is None else ({**read, **hashed}, "")
+
+
+def _select(store: StoreClient, sparql: str, batch: list[str], value) -> tuple[Optional[dict[str, str]], str]:
+    answer = store.select(sparql, timeout=QUERY_TIMEOUT_SECONDS)
     if not answer.known:
         logger.warning("blackbox: verified asset fingerprints not read for %d asset(s) (%s)", len(batch), answer.reason)
         return None, answer.reason
     wanted = set(batch)
-    return {graph: f"{_int(row.get('n'))}:{_int(row.get('s'))}" for row in answer.rows or []
-            if (graph := extract_binding(row.get("g"))) in wanted}, ""
+    return {graph: value(row) for row in answer.rows or [] if (graph := extract_binding(row.get("g"))) in wanted}, ""
 
 
 def _int(cell: object) -> int:

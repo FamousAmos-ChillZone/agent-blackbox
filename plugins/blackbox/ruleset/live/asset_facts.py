@@ -150,9 +150,11 @@ class AssetFacts:
                 **({"signed": {subject: rule.to_json() for subject, rule in sorted(self.signed.items())}}
                    if self.signed else {}),
                 **({"ignored": sorted(self.ignored)} if self.ignored else {}),
-                **({"fingerprint": self.fingerprint, "checked_at": self.checked_at} if self.fingerprint else {}),
+                **({"fingerprint": self.fingerprint} if self.fingerprint else {}),
                 **({"changed": self.changed} if self.changed else {}),
-                **({"pending": self.pending, "checked_at": self.checked_at} if self.pending else {}),
+                **({"pending": self.pending} if self.pending else {}),
+                # checked_at whenever set: a timed-out read stamps it too (asset_integrity._backed_off)
+                **({"checked_at": self.checked_at} if self.checked_at else {}),
                 **({"check_failures": self.check_failures, "retry_at": self.retry_at} if self.check_failures else {})}
 
     @classmethod

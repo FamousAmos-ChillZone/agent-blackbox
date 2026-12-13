@@ -103,3 +103,85 @@ def test_a_cut_hidden_by_a_colliding_filler_is_caught(believed):
     facts = asset_integrity.recheck(store, facts, [ASSET], now=3000.0)
     assert ASSET in asset_integrity.changed_assets(facts, [ASSET]), \
         "a rule cut and a 6-second filler added keep the asset's fingerprint"
+
+
+# ------------------------------------------------ the fix: count first, four slices, distrust on timeouts
+
+class _HashSlowStore(_Store):
+    """The count query answers; the hash aggregate times out (a graph padded until it does)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.asked: list[str] = []
+
+    def select(self, sparql: str, *, timeout=None) -> StoreAnswer:
+        self.asked.append("hash" if "MD5" in sparql else "count")
+        if "MD5" in sparql and self.slow:
+            return StoreAnswer(None, "timeout")
+        return _parse_results(self.dataset.query(sparql).serialize(format="json"))
+
+
+@pytest.fixture
+def believed_hash_slow(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / ".hermes" / "blackbox"))
+    monkeypatch.setattr(asset_integrity, "PAUSE_SECONDS", 0.0)
+    store = _HashSlowStore()
+    facts = {ASSET: AssetFacts(counts={"npm": 1})}
+    for now in (1000.0, 2000.0):
+        facts = asset_integrity.recheck(store, facts, [ASSET], now=now)
+    return store, facts
+
+
+def test_a_padding_that_makes_the_hash_time_out_is_caught_by_the_count_at_once(believed_hash_slow):
+    store, facts = believed_hash_slow
+    store.add(FILLER)
+    store.slow = True
+    store.asked.clear()
+    facts = asset_integrity.recheck(store, facts, [ASSET], now=3000.0)
+    assert ASSET in asset_integrity.changed_assets(facts, [ASSET])
+    assert store.asked == ["count"], "a count that differs answers without the heavy hash"
+
+
+def test_an_unreadable_asset_is_trusted_again_once_it_reads_and_matches(believed):
+    store, facts = believed
+    store.slow = True
+    now = 3000.0
+    for _ in range(asset_integrity.DISTRUST_AFTER_TIMEOUTS):
+        facts = asset_integrity.recheck(store, facts, [ASSET], now=now)
+        now += asset_integrity.BACKOFF_MAX_SECONDS + 1
+    assert facts[ASSET].changed == asset_integrity.UNREADABLE
+    store.slow = False
+    facts = asset_integrity.recheck(store, facts, [ASSET], now=now)
+    assert ASSET not in asset_integrity.changed_assets(facts, [ASSET])
+
+
+def test_one_timed_out_refresh_alone_does_not_distrust(believed):
+    store, facts = believed
+    store.slow = True
+    facts = asset_integrity.recheck(store, facts, [ASSET], now=3000.0)
+    assert ASSET not in asset_integrity.changed_assets(facts, [ASSET])
+
+
+def test_an_asset_never_believed_whose_reads_time_out_is_not_served(tmp_path, monkeypatch):
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    store = _Store()
+    store.slow = True
+    facts = {ASSET: AssetFacts(counts={"npm": 1})}
+    now = 1000.0
+    for _ in range(asset_integrity.DISTRUST_AFTER_TIMEOUTS):
+        facts = asset_integrity.recheck(store, facts, [ASSET], now=now)
+        now += asset_integrity.BACKOFF_MAX_SECONDS + 1
+    assert ASSET in asset_integrity.changed_assets(facts, [ASSET])
+
+
+def test_a_fingerprint_saved_in_the_older_shape_is_read_afresh_never_a_change(tmp_path, monkeypatch):
+    from dataclasses import replace
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    monkeypatch.setattr(asset_integrity, "PAUSE_SECONDS", 0.0)
+    store = _Store()
+    facts = {ASSET: replace(AssetFacts(counts={"npm": 1}), fingerprint="3:12345678", checked_at=500.0)}
+    facts = asset_integrity.recheck(store, facts, [ASSET], now=1000.0)
+    assert ASSET not in asset_integrity.changed_assets(facts, [ASSET])
+    assert facts[ASSET].pending.count(":") == 4 and not facts[ASSET].fingerprint

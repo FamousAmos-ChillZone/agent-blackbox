@@ -50,7 +50,7 @@ class TierStore(StoreClient):
         return [query for query in self.queries if "kaUal" in query]
 
     def select(self, sparql, *, timeout=None):
-        if "MD5(" in sparql:
+        if "MD5(" in sparql or "{ ?t ?p ?o . } } GROUP BY ?g" in sparql:   # the fingerprint reads (count first, then the hash)
             self.fingerprints.append(sparql)
             return StoreAnswer([])
         self.queries.append(sparql)
@@ -394,7 +394,7 @@ class SignedStore(StoreClient):
         return [query for query in self.queries if "signedStatement" in query]
 
     def select(self, sparql, *, timeout=None):
-        if "MD5(" in sparql:
+        if "MD5(" in sparql or "{ ?t ?p ?o . } } GROUP BY ?g" in sparql:   # the fingerprint reads (count first, then the hash)
             self.fingerprints.append(sparql)
             return StoreAnswer([])
         self.queries.append(sparql)
