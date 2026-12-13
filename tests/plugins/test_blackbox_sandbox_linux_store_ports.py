@@ -77,3 +77,32 @@ def test_both_layers_refuse_every_store_port_from_the_one_definition():
     rules = network.network_rules(POLICY, ends)
     assert rules is not None and set(rules.store_ports) == set(ends.store_ports)
     assert {"agents": [rules.plan()]} == json.loads(PLAN_FIXTURE.read_text(encoding="utf-8"))
+
+
+def test_a_record_that_is_there_but_not_believed_keeps_the_ports_closed(tmp_path, monkeypatch):
+    """Security finding (Linux store ports reopen): readers get no endpoint while the record has a
+    problem, so the ports stay closed then too; only a machine with neither mark nor record leaves
+    them open (DEC-141)."""
+    home = tmp_path / "bb"
+    home.mkdir()
+    monkeypatch.setenv("BLACKBOX_HOME", str(home))
+    (home / store.READ_FRONT_RECORD).symlink_to(tmp_path / "elsewhere.json")   # a link is never believed
+    assert network.store_ports_closed(NOT_YET) == (7879,)
+    (home / store.READ_FRONT_RECORD).unlink()
+    assert network.store_ports_closed(NOT_YET) == ()
+
+
+def test_a_node_config_that_is_there_but_unreadable_names_the_default_store_port(tmp_path, monkeypatch):
+    """Fail closed (LES-159): "no port" from a spoilt config.json reopened the store; a config that is
+    there but can not be read names the default store port, and only a missing one names none."""
+    from plugins.blackbox.kernel.store import node_config
+    dkg = tmp_path / "dkg"
+    dkg.mkdir()
+    monkeypatch.setattr(node_config.config, "dkg_home", lambda: dkg)
+    assert node_config.configured_ports() == ()
+    (dkg / "config.json").write_text("{not json", encoding="utf-8")
+    assert node_config.configured_ports() == (node_config.DEFAULT_OXIGRAPH_PORT,)
+    (dkg / "config.json").write_text("[1, 2]", encoding="utf-8")   # JSON, but the wrong shape
+    assert node_config.configured_ports() == (node_config.DEFAULT_OXIGRAPH_PORT,)
+    (dkg / "config.json").write_text('{"store": {"backend": "oxigraph", "options": {"port": 7999}}}', encoding="utf-8")
+    assert node_config.configured_ports() == (7999,)

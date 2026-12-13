@@ -15,10 +15,11 @@ Usage::
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Optional
 
-from ......kernel import store
+from ......kernel import constants, store
 
 #: How many digest characters a scope's name carries (the launcher's ``scope::DIGEST_CHARS``).
 SCOPE_DIGEST_CHARS = 12
@@ -49,13 +50,19 @@ def store_ports_closed(ends: Optional[store.StoreEndpoints] = None) -> tuple[int
     feature can not be switched off (DEC-161), so reaching it is the boundary. No local-ports entry
     reopens them: the helper refuses them before any other rule.
 
-    () while the read front is NOT in service. WHY (unlike macOS, which closes them always): on
-    Linux the hooks run inside the agent's own cgroup scope, so the helper's refusal reaches them
-    too, and until the front is in service their verified-graph lookup asks the store itself
-    (DEC-141) — closing it then would turn every lookup into "could not tell". Once the front is in
-    service no Blackbox reader asks the store, and the ports close."""
+    () ONLY on a machine with no front at all: no install mark and no record. WHY (unlike macOS,
+    which closes them always): on Linux the hooks run inside the agent's own cgroup scope, so the
+    helper's refusal reaches them too, and on such a machine their verified-graph lookup asks the
+    store itself (DEC-141) — closing it would blind every lookup. Closed whenever a front is in
+    service, OR expected (its install mark is there), OR its record is there but not believed (a
+    link, writable by others, a wrong port): readers then get NO endpoint at all, never the store
+    (``reader_endpoint``), so an open port would serve only the agent. WHY not "only while in
+    service" (security finding, Linux store ports reopen): a spoilt or missing record reopened the
+    unauthenticated store to every sandboxed agent within one plan poll (fail closed, LES-159)."""
     ends = ends or store.store_endpoints()
-    return tuple(sorted(set(ends.store_ports))) if ends.front_port else ()
+    record = constants.blackbox_home() / store.READ_FRONT_RECORD
+    no_front_at_all = ends.front_port is None and not store.front_expected() and not os.path.lexists(record)
+    return () if no_front_at_all else tuple(sorted(set(ends.store_ports)))
 
 
 def _digest(line: str) -> str:
