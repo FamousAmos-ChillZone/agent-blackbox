@@ -277,7 +277,7 @@ def test_uninstall_and_the_node_service_name_the_same_services():
     assert f"{node_service.SYSTEMD_UNIT}.service" in uninstall.SYSTEMD_UNITS
     # The values the installers register (scripts/blackbox-install.sh): changing one here is a change there.
     assert uninstall.LAUNCHD_LABELS == ("ai.umanitek.blackbox-dashboard", "ai.umanitek.blackbox-dkg", "ai.umanitek.blackbox-read-front")
-    assert uninstall.SYSTEMD_UNITS == ("blackbox-dashboard.service", "blackbox-dkg.service")
+    assert uninstall.SYSTEMD_UNITS == ("blackbox-dashboard.service", "blackbox-dkg.service", "blackbox-read-front.service")
     assert uninstall.WINDOWS_TASKS == ("Agent Blackbox dashboard", "Agent Blackbox DKG node")
 
 

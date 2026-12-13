@@ -194,7 +194,8 @@ def test_a_front_that_does_not_prove_itself_is_never_put_in_service(setup, prove
 
 
 def test_on_another_os_the_macos_step_changes_nothing(setup):
-    result = _run(setup, _free_port(), uname="Linux")
+    # Linux registers its own unit (test_blackbox_install_read_front_linux.py); any other OS: nothing.
+    result = _run(setup, _free_port(), uname="FreeBSD")
     assert result.returncode == 0 and result.stdout == ""
     assert not (setup["home"] / "Library").exists() and not setup["calls"].exists() and _record(setup) == {}
 

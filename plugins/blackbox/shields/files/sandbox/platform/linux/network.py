@@ -3,18 +3,23 @@
 unprivileged launcher, so the helper's nftables table refuses it for each agent's cgroup scope —
 ssh back into this computer always (the never-list), Docker's TCP ports while ``docker`` is
 refused, every local port but the listed ones, DNS and the dashboard's while ``local-ports`` is
-blocked. The helper learns them from File Shield's watch plan (``agents``), keyed by each policy's
-digest (the scope's name carries it).
+blocked, and the node's store ports always once the read front is in service ([`store_ports_closed`]).
+The helper learns them from File Shield's watch plan (``agents``), keyed by each policy's digest
+(the scope's name carries it).
 
 Usage::
 
-    network_rules(policy_text)   # NetworkRules(digest="0123…", local_ports=True, allow=(5432,), docker_tcp=True)
+    network_rules(policy_text)   # NetworkRules(digest="0123…", local_ports=True, allow=(5432,), docker_tcp=True,
+                                 #              store_ports=(7879,))
 """
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Optional
+
+from ......kernel import constants, store
 
 #: How many digest characters a scope's name carries (the launcher's ``scope::DIGEST_CHARS``).
 SCOPE_DIGEST_CHARS = 12
@@ -23,17 +28,41 @@ SCOPE_DIGEST_CHARS = 12
 @dataclass(frozen=True)
 class NetworkRules:
     """What one policy refuses on the network: ``local_ports`` (every local TCP port but ``allow``),
-    ``docker_tcp`` (Docker's TCP ports). ssh back into this computer is refused for every agent."""
+    ``docker_tcp`` (Docker's TCP ports), ``store_ports`` (the node's writable store,
+    :func:`store_ports_closed`). ssh back into this computer is refused for every agent."""
 
     digest: str
     local_ports: bool = False
     allow: tuple[int, ...] = ()
     docker_tcp: bool = False
+    store_ports: tuple[int, ...] = ()
 
     def plan(self) -> dict[str, object]:
         """The watch plan's entry (JSON) for the helper."""
         return {"digest": self.digest[:SCOPE_DIGEST_CHARS], "local_ports": self.local_ports, "allow": list(self.allow),
-                "docker_tcp": self.docker_tcp}
+                "docker_tcp": self.docker_tcp, "store_ports": list(self.store_ports)}
+
+
+def store_ports_closed(ends: Optional[store.StoreEndpoints] = None) -> tuple[int, ...]:
+    """The node's writable-store ports every sandboxed agent is refused (DEC-140, BB-039), read from
+    the ONE definition every layer reads (:func:`kernel.store.store_endpoints`, LES-137; *ends* is
+    read when not given): the store takes SPARQL updates with no authentication, and its SERVICE
+    feature can not be switched off (DEC-161), so reaching it is the boundary. No local-ports entry
+    reopens them: the helper refuses them before any other rule.
+
+    () ONLY on a machine with no front at all: no install mark and no record. WHY (unlike macOS,
+    which closes them always): on Linux the hooks run inside the agent's own cgroup scope, so the
+    helper's refusal reaches them too, and on such a machine their verified-graph lookup asks the
+    store itself (DEC-141) — closing it would blind every lookup. Closed whenever a front is in
+    service, OR expected (its install mark is there), OR its record is there but not believed (a
+    link, writable by others, a wrong port): readers then get NO endpoint at all, never the store
+    (``reader_endpoint``), so an open port would serve only the agent. WHY not "only while in
+    service" (security finding, Linux store ports reopen): a spoilt or missing record reopened the
+    unauthenticated store to every sandboxed agent within one plan poll (fail closed, LES-159)."""
+    ends = ends or store.store_endpoints()
+    record = constants.blackbox_home() / store.READ_FRONT_RECORD
+    no_front_at_all = ends.front_port is None and not store.front_expected() and not os.path.lexists(record)
+    return () if no_front_at_all else tuple(sorted(set(ends.store_ports)))
 
 
 def _digest(line: str) -> str:
@@ -42,8 +71,9 @@ def _digest(line: str) -> str:
     return hexes if hexes and all(char in "0123456789abcdef" for char in hexes) else ""
 
 
-def network_rules(text: str) -> Optional[NetworkRules]:
-    """The rules in a rendered policy *text*, None when it carries no digest (an unsigned render)."""
+def network_rules(text: str, ends: Optional[store.StoreEndpoints] = None) -> Optional[NetworkRules]:
+    """The rules in a rendered policy *text*, None when it carries no digest (an unsigned render);
+    *ends*: the store's endpoints (:func:`store_ports_closed`, read when not given)."""
     lines = text.splitlines()
     digest = _digest(lines[1]) if len(lines) > 1 else ""
     if not digest:
@@ -58,7 +88,7 @@ def network_rules(text: str) -> Optional[NetworkRules]:
             ports.add(int(value))
         elif name == "docker":
             docker = value == "refuse"
-    return NetworkRules(digest, blocked, tuple(sorted(ports)) if blocked else (), docker)
+    return NetworkRules(digest, blocked, tuple(sorted(ports)) if blocked else (), docker, store_ports_closed(ends))
 
 
-__all__ = ["SCOPE_DIGEST_CHARS", "NetworkRules", "network_rules"]
+__all__ = ["SCOPE_DIGEST_CHARS", "NetworkRules", "network_rules", "store_ports_closed"]
