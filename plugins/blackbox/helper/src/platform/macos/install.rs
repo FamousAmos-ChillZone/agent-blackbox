@@ -100,6 +100,7 @@ pub fn plist_for(home: &Path) -> String {
   <array><string>{home}/{BINARY}</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
+  <key>Umask</key><integer>63</integer>
   <key>StandardOutPath</key><string>{home}/netd.log</string>
   <key>StandardErrorPath</key><string>{home}/netd.log</string>
 </dict>
@@ -257,6 +258,15 @@ pub fn subcommand(args: &[String]) -> Option<Result<(), String>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_helper_runs_with_a_private_umask_as_launchd_reads_it() {
+        let file = std::env::temp_dir().join(format!("bb-netd-plist-{}.plist", std::process::id()));
+        fs::write(&file, plist_for(Path::new("/Library/Application Support/Blackbox/netd"))).unwrap();
+        let read = std::process::Command::new("/usr/bin/plutil").args(["-extract", "Umask", "raw"]).arg(&file).output().unwrap();
+        let _ = fs::remove_file(&file);
+        assert_eq!(String::from_utf8_lossy(&read.stdout).trim().parse::<u32>().ok(), Some(0o077));
+    }
+
     use super::*;
     use crate::link;
     use sha2::{Digest, Sha256};

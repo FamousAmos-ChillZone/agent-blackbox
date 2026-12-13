@@ -112,18 +112,33 @@ pub fn hold(port: u16) -> io::Result<TcpListener> {
 
 /// Writes [`STATUS`] whole (temporary file, then rename) as root's, readable by everyone.
 fn write_status(text: &str) {
-    use std::os::unix::fs::PermissionsExt;
-    let path = Path::new(STATUS);
-    let temporary = path.with_extension("new");
-    let written = std::fs::write(&temporary, text)
-        .and_then(|()| std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o644)))
-        .and_then(|()| std::fs::rename(&temporary, path));
-    if let Err(error) = written {
+    if let Err(error) = write_status_into(Path::new(STATUS), text) {
         eprintln!("blackbox-netd: {STATUS}: {error}");
     }
 }
 
-/// Serves *listener* with a proxy refusing everything until the plan names its agent.
+/// [`write_status`] at *path*. WHY the folder's mode too: the daemon runs with Umask 077 (its
+/// LaunchDaemon), so a folder over the file it had to make again (deleted since the install) would be
+/// 0700, root's alone, and every launcher would read "no status" and close its agent's internet.
+/// The folder is made traversable (0755) whenever it can not be crossed by everyone; its own symlink is
+/// refused.
+fn write_status_into(path: &Path, text: &str) -> io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let folder = path.parent().ok_or_else(|| io::Error::other("the status has no folder"))?;
+    std::fs::create_dir_all(folder)?;
+    let meta = std::fs::symlink_metadata(folder)?;
+    if !meta.is_dir() {
+        return Err(io::Error::other("the status folder is not a folder"));
+    }
+    if meta.mode() & 0o055 != 0o055 {
+        std::fs::set_permissions(folder, std::fs::Permissions::from_mode((meta.mode() & 0o7777) | 0o755))?;
+    }
+    let temporary = path.with_extension("new");
+    std::fs::write(&temporary, text)?;
+    std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o644))?;
+    std::fs::rename(&temporary, path)
+}
+
 fn serve(port: u16, listener: TcpListener, known_bad: &KnownBad) -> Arc<Proxy> {
     let proxy = Proxy::new(AgentRules::unassigned(port), known_bad.clone());
     let served = proxy.clone();
@@ -166,6 +181,27 @@ pub fn run(known_bad: KnownBad) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_status_and_its_folder_stay_readable_under_a_private_umask() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("bb-egress-status-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let folder = root.join("Blackbox");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();   // as Umask 077 would make it
+        let path = folder.join("egress-ports");
+        write_status_into(&path, "held 47800\n").unwrap();
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&folder), 0o755, "every launcher crosses the folder");
+        assert_eq!(mode(&path), 0o644);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "held 47800\n");
+        let linked = root.join("linked");
+        std::os::unix::fs::symlink(&folder, &linked).unwrap();
+        assert!(write_status_into(&linked.join("egress-ports"), "x").is_err(), "a symlinked folder is refused");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     use super::*;
 
     #[test]
