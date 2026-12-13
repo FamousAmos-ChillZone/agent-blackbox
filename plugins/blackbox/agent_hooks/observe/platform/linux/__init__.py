@@ -26,7 +26,7 @@ import time
 
 # The hook sender's connection, found by the kernel (BB-058): its own module, re-exported here.
 from .connections import (INET_DIAG_NOCOOKIE, NETLINK_SOCK_DIAG, NLM_F_REQUEST, NLMSG_ERROR, SOCK_DIAG_BY_FAMILY,
-                          holds_connection, sock_diag_inode, sock_diag_request)
+                          connection_owner, holds_connection, sock_diag_inode, sock_diag_request)
 
 PROC_ROOT = "/proc"
 #: ``environ`` and ``cmdline`` can be large; more than this is never needed.

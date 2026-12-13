@@ -26,6 +26,7 @@ import time
 import pytest
 
 from plugins.blackbox.agent_hooks.observe.platform import linux
+from plugins.blackbox.agent_hooks.observe.platform.linux import connections
 
 linux_only = pytest.mark.skipif(not sys.platform.startswith("linux"), reason="NETLINK_SOCK_DIAG is Linux's")
 
@@ -102,3 +103,38 @@ def test_the_lookup_stays_fast_with_many_sockets_open():
     finally:
         for sock in clients + accepted + [server]:
             sock.close()
+
+
+def _proc(root, pid: int, links: list[str]) -> None:
+    fd = root / str(pid) / "fd"
+    fd.mkdir(parents=True)
+    for number, target in enumerate(links):
+        os.symlink(target, fd / str(number))
+
+
+def test_the_one_holder_of_this_user_is_the_owner_and_two_is_could_not_tell(tmp_path, monkeypatch):
+    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    _proc(tmp_path, 300, ["/dev/null", "socket:[555]"])
+    _proc(tmp_path, 301, ["socket:[556]"])
+    assert linux.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 300
+    assert linux.connection_owner(40001, 9700, proc_root=str(tmp_path), uid=os.getuid() + 1) is None, "another user's: could not tell"
+    _proc(tmp_path, 302, ["socket:[555]"])
+    assert linux.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None, "shared across a fork: could not tell"
+    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: None)
+    assert linux.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None, "no such connection"
+    assert linux.connection_owner(0, 9700) is None
+
+
+@linux_only
+def test_a_real_connection_s_client_end_belongs_to_this_process():
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    client = socket.create_connection(server.getsockname())
+    accepted, _ = server.accept()
+    try:
+        assert linux.connection_owner(client.getsockname()[1], server.getsockname()[1]) == os.getpid()
+    finally:
+        for sock in (client, accepted, server):
+            sock.close()
+

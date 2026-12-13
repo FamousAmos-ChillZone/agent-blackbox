@@ -10,6 +10,7 @@ inode, and the runner's own /proc/<pid>/fd names it or not: constant work, whate
 Usage::
 
     holds_connection(pid, sender_port, 9700)   # True / False, None when it can not tell
+    connection_owner(client_port, 9700)        # the one pid of this user holding it, or None
 """
 
 from __future__ import annotations
@@ -79,32 +80,73 @@ def _connection_inode(sender_port: int, dashboard_port: int) -> int | None:
     return None
 
 
-def holds_connection(pid: int, sender_port: int, dashboard_port: int, proc_root: str = PROC_ROOT) -> bool | None:
-    """Whether process *pid* holds the loopback TCP connection from *sender_port* to
-    *dashboard_port*: True or False when the kernel named the connection and *pid*'s descriptors
-    could be read; None when it could not tell (no such connection in any loopback form, netlink
-    refused, the descriptors unreadable) — the caller then asks psutil, as before."""
-    if not (0 < sender_port < 65536 and 0 < dashboard_port < 65536) or pid <= 0:
+def _loopback_inode(client_port: int, server_port: int) -> int | None:
+    """The client end's inode of the loopback connection *client_port* -> *server_port*, or None."""
+    if not (0 < client_port < 65536 and 0 < server_port < 65536):
         return None
     try:
-        inode = _connection_inode(sender_port, dashboard_port)
+        return _connection_inode(client_port, server_port) or None
     except (OSError, AttributeError, ValueError):
         return None
-    if not inode:
-        return None
-    wanted = f"socket:[{inode}]"
-    folder = os.path.join(proc_root, str(pid), "fd")
+
+
+def _holds_socket(fd_folder: str, wanted: str) -> bool | None:
+    """Whether a descriptor in *fd_folder* names *wanted*; None when unreadable or past _MAX_FDS
+    (never a guessed False)."""
     try:
-        names = os.listdir(folder)
+        names = os.listdir(fd_folder)
     except OSError:
         return None
     if len(names) > _MAX_FDS:
-        return None   # too many to look through here: psutil decides (never a guessed False)
+        return None
     for name in names:
         try:
-            if os.readlink(os.path.join(folder, name)) == wanted:
+            if os.readlink(os.path.join(fd_folder, name)) == wanted:
                 return True
         except OSError:
             continue
     return False
 
+
+def holds_connection(pid: int, sender_port: int, dashboard_port: int, proc_root: str = PROC_ROOT) -> bool | None:
+    """Whether process *pid* holds the loopback TCP connection from *sender_port* to
+    *dashboard_port*: True or False when the kernel named the connection and *pid*'s descriptors
+    could be read; None when it could not tell (no such connection in any loopback form, netlink
+    refused, the descriptors unreadable) — the caller then asks psutil, as before."""
+    inode = _loopback_inode(sender_port, dashboard_port) if pid > 0 else None
+    return _holds_socket(os.path.join(proc_root, str(pid), "fd"), f"socket:[{inode}]") if inode else None
+
+
+#: The most of this user's processes looked through for a connection's holder.
+MAX_PROCESSES = 4096
+
+
+def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
+    """Pids of *uid*'s processes with a descriptor naming *wanted*; None past MAX_PROCESSES."""
+    try:
+        folders = [os.path.join(proc_root, name) for name in os.listdir(proc_root) if name.isdigit()]
+    except OSError:
+        return None
+    found: set[int] = set()
+    looked = 0
+    for folder in folders:
+        try:
+            if os.stat(folder).st_uid != uid:
+                continue
+        except OSError:
+            continue
+        looked += 1
+        if looked > MAX_PROCESSES:
+            return None
+        if _holds_socket(os.path.join(folder, "fd"), wanted):
+            found.add(int(os.path.basename(folder)))
+    return found
+
+
+def connection_owner(client_port: int, server_port: int, proc_root: str = PROC_ROOT, uid: int | None = None) -> int | None:
+    """The pid of the ONE process of *uid* (this user) holding the client end of the ESTABLISHED
+    loopback connection *client_port* -> *server_port*. None is could-not-tell: no such connection,
+    netlink refused, two holders (a fork), another user's process, or the cap reached."""
+    inode = _loopback_inode(client_port, server_port)
+    holders = _holders(f"socket:[{inode}]", proc_root, os.getuid() if uid is None else uid) if inode else None  # windows-footgun: ok (Linux only)
+    return next(iter(holders)) if holders is not None and len(holders) == 1 else None
