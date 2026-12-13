@@ -48,3 +48,21 @@ def test_the_linux_policy_closes_the_hermes_plugins_folders(tmp_path, monkeypatc
     lines = profile.render(places, home=str(tmp_path / "home"), runtime=RUNTIME).splitlines()
     assert f"ro {root}/plugins" in lines, lines
     assert any(line == f"ro-glob {root}/profiles/*/plugins" for line in lines), lines
+
+
+def test_the_folders_above_a_plugins_folder_are_pinned_so_it_can_not_be_moved_aside(tmp_path, monkeypatch):
+    """Reviewer: a bind mount moves with its parent, so `mv ~/.hermes/profiles/work aside` and a new
+    plugins/ inside would escape. Every folder above a closed place is pinned (a mount of its own:
+    a rename fails with EBUSY), as the sandbox builds its places (own_places.holders)."""
+    from plugins.blackbox.kernel.persistence_places import hermes_plugins
+    from plugins.blackbox.shields.files.sandbox import own_places
+    home = tmp_path / "home"
+    root = home / ".hermes"
+    (root / "profiles" / "work" / "plugins").mkdir(parents=True)
+    monkeypatch.setattr(constants, "hermes_root", lambda: root)
+    monkeypatch.setattr(constants, "hermes_home", lambda: root / "profiles" / "work")
+    folders = hermes_plugins.folders()
+    places = build([], [], folders, str(tmp_path / "canary"), is_folder=lambda _path: True, keep_in_place=own_places.holders(folders))
+    lines = profile.render(places, home=str(home), runtime=RUNTIME).splitlines()
+    for folder in (root / "profiles" / "work", root / "profiles", root):
+        assert f"pin {folder}" in lines, (folder, [line for line in lines if line.startswith("pin")])
