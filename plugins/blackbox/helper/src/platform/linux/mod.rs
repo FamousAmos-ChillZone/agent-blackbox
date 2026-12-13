@@ -11,7 +11,6 @@ pub mod egress_ports;
 pub mod enforce;
 mod enforcer;
 pub mod inspect;
-pub mod no_links;
 pub mod install;
 pub mod observe;
 mod observer;

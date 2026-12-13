@@ -103,11 +103,17 @@ fn user_folder_items(kind: &'static str, home: &str, relative: &str, known: &BTr
     let folder = folder.as_str();
     // A dot entry is a tool's own bookkeeping (an editor's swap file), never what runs. Past the cap
     // the newest entries are the ones read (`newest_entries`), never whichever the folder lists first.
-    // Opened part by part with no link followed, and listed and read through that held folder
-    // (N16, CWE-59): a person's `~/.config` made a link to /root/.config had root read and report
-    // root's own units as theirs. A folder behind a link is not looked at.
-    let Ok(pinned) = super::super::no_links::open_below(home, relative) else { return };
-    let held = pinned.path();
+    // Opened part by part (`crate::home_folder`: a link followed only into the person's own
+    // folder) and listed and read through that held folder (N16, CWE-59): a person's `~/.config`
+    // made a link to /root/.config had root read and report root's own units as theirs. The person
+    // is the home's owner: a root-owned home (an SFTP chroot) follows no link at all.
+    use std::os::unix::fs::MetadataExt;
+    let Ok(person) = fs::metadata(home).map(|meta| meta.uid()) else { return };
+    let Ok(held_folder) = crate::home_folder::open_below(Path::new(home), relative, person) else { return };
+    // WHY /proc/self/fd: the shared listing and mark readers take paths; this one names the held
+    // folder, so they reach the folder that was checked, never one swapped for a link since.
+    use std::os::fd::AsRawFd;
+    let held = std::path::PathBuf::from(format!("/proc/self/fd/{}", held_folder.as_raw_fd()));
     items.extend(newest_entries(&held.to_string_lossy(), MAX_ITEMS, false).iter().filter_map(|path| {
         let real = Path::new(folder).join(path.file_name()?);
         entry_item_at(kind, &real, path, known)
