@@ -266,22 +266,37 @@ def _real(place: str) -> list[str]:
         return []
 
 
+def _component_matches(word_part: str, place_part: str) -> bool:
+    """True when one path component of a glob word and one of a guarded pattern can name the same
+    name: equal, or either read as a pattern matches the other (both wildcards: either way round)."""
+    return word_part == place_part or fnmatch.fnmatchcase(place_part, word_part) or fnmatch.fnmatchcase(word_part, place_part)
+
+
+def overlaps(word: str, place: str) -> bool:
+    """True when the absolute glob *word* can name *place*, a folder above it or something inside it,
+    matched component by component so a ``*`` never crosses a ``/`` (as the shell expands it).
+
+    WHY per component and against the PATTERNS, not only the files that exist (LOOP-002 cycle 26):
+    ``rm ~/.herme?/blackbo?/config.yaml`` names a file inside Blackbox's home that a list of existing
+    files never held, and a whole-path ``fnmatch`` lets one ``*`` stand for several folders. Used for
+    every place set (:func:`judging`): self-protection, File Shield's items and startup places alike."""
+    words, parts = word.strip(os.sep).split(os.sep), place.rstrip(os.sep).strip(os.sep).split(os.sep)
+    return all(_component_matches(w, p) for w, p in zip(words, parts))
+
+
 def reaches(word: str) -> bool:
     """True when *word* names a guarded place, is a wildcard that matches one, or is a folder
     that holds one. A relative word is not judged here — the caller joins it onto a folder first."""
     path = _expanded(word)
     if not path:
         return False
-    _, real_files, within = _current()
+    places, real_files, within = _current()
     if within.match(path):
         return True
     parent, wildcard = path.rstrip(os.sep) + os.sep, any(char in path for char in _GLOB_CHARS)
-    for real in real_files:
-        if real.startswith(parent):                                    # a parent folder of it
-            return True
-        if wildcard and (fnmatch.fnmatch(real, path) or fnmatch.fnmatch(real, parent + "*") or fnmatch.fnmatch(path, real)):
-            return True
-    return False
+    if wildcard:
+        return any(overlaps(path, place) for place in (*places, *real_files))
+    return any(real.startswith(parent) for real in real_files)   # a parent folder of one
 
 
 _PLACES = {OWN: Kept(lambda: _read_places(_all_places())), STARTS: Kept(lambda: _read_places(_starts_places())),

@@ -52,3 +52,12 @@ def test_the_literal_path_is_refused(project, command):
 @pytest.mark.parametrize("command", GLOBBED)
 def test_a_glob_matching_blackbox_s_home_is_refused(project, command):
     assert _decision(command, project) == "block", f"{command!r} expands to Blackbox's own place and is not refused"
+
+
+#: Globs that name nothing of Blackbox's: a ``*`` never stands for more than one folder (LOOP-002/26 fix).
+UNRELATED = ("rm ~/project/*.log", "rm -rf ~/project/build*", "rm ~/*.yaml")
+
+
+@pytest.mark.parametrize("command", UNRELATED)
+def test_a_glob_that_names_nothing_of_blackbox_s_is_not_refused(project, command):
+    assert _decision(command, project) != "block", f"{command!r} names nothing Blackbox guards"
