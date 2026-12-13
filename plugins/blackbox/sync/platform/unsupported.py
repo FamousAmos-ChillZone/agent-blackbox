@@ -24,4 +24,9 @@ def memory_kills(_pid: int) -> Optional[tuple[str, int]]:
     return None
 
 
-__all__ = ["memory_kills", "registered", "service_for_unit"]
+def cgroup_kills(_folder: str) -> Optional[int]:
+    """Not supported here: there is no cgroup to read, so the answer is None ("can not tell")."""
+    return None
+
+
+__all__ = ["cgroup_kills", "memory_kills", "registered", "service_for_unit"]

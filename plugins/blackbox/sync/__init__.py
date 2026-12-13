@@ -71,15 +71,22 @@ def disk_floor_check(cfg) -> str:
 
 def memory_kill_check(cfg) -> int:
     """How many processes the system killed for want of memory inside the node's cgroup (the node or
-    its store) since the last check — 0 when none, no node runs, or this OS can not tell
-    (``platform.memory_kills``). The running count is kept by ``kernel.memory_kills`` (BB-028)."""
+    its store) since the last check — 0 when none or this OS can not tell (``platform.memory_kills``).
+    A kill that took the node's main process is counted from the parent cgroup, also while the node
+    is not back yet (BB-044). The running count is kept by ``kernel.memory_kills`` (BB-028)."""
     from . import platform
     from ..kernel import memory_kills
     from .node_process import managed_daemon_pid
 
     pid = managed_daemon_pid(cfg)
-    seen = platform.memory_kills(pid) if pid is not None else None
-    return memory_kills.note(*seen) if seen is not None else 0
+    if pid is None:
+        parent = memory_kills.parent_on_record()
+        return memory_kills.note_stopped(platform.cgroup_kills(parent) if parent else None)
+    seen = platform.memory_kills(pid)
+    if seen is None:
+        return 0
+    parent = str(Path(seen[0]).parent)
+    return memory_kills.note(*seen, process=pid, parent=parent, around=platform.cgroup_kills(parent))
 
 
 def store_damage(cfg) -> str:
