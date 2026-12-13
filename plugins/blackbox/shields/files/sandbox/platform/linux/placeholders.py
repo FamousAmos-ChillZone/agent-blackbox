@@ -57,8 +57,8 @@ EQUIVALENT_FILES = {
     ".ssh/rc": "# Blackbox placeholder: does what sshd does when there is no ~/.ssh/rc.\n"
                "if [ -r /etc/ssh/sshrc ]; then exec /bin/sh /etc/ssh/sshrc; fi\n"
                "if read proto cookie && [ -n \"$DISPLAY\" ]; then\n"
-               "  case $DISPLAY in localhost:*) echo add \"unix:${DISPLAY#localhost:}\" \"$proto\" \"$cookie\";;\n"
-               "  *) echo add \"$DISPLAY\" \"$proto\" \"$cookie\";; esac | xauth -q -\n"
+               "  case $DISPLAY in localhost:*) d=\"unix:${DISPLAY#localhost:}\";; *) d=$DISPLAY;; esac\n"
+               "  printf 'remove %s\\nadd %s %s %s\\n' \"$d\" \"$d\" \"$proto\" \"$cookie\" | xauth -q -\n"
                "fi\n",
 }
 MAX_MANIFEST_BYTES = 256 * 1024
@@ -107,14 +107,34 @@ def ensure(places: Places, home: str, manifest: Path) -> list[str]:
         try:
             parents = _make_folder(os.path.dirname(path), home)
             made += parents
-            with open(path, "x", encoding="utf-8") as placeholder:
-                placeholder.write(_content(path, home))
+            _write_new(path, _content(path, home), _mode(path, home))
             made.append(path)
         except OSError:
             continue
     if made:
         atomic_write(manifest, json.dumps(list(dict.fromkeys(recorded(manifest) + made))), mode=0o644)
     return made
+
+
+#: A placeholder's mode, whatever the umask: ssh(1) refuses a group-writable ~/.ssh/config, and under
+#: Fedora's and RHEL's umask 002 a plain create came out 0664 (review).
+SSH_MODE = 0o600
+FILE_MODE = 0o644
+
+
+def _mode(path: str, home: str) -> int:
+    return SSH_MODE if path.startswith(os.path.join(home.rstrip("/"), ".ssh") + "/") else FILE_MODE
+
+
+def _write_new(path: str, text: str, mode: int) -> None:
+    """Creates *path* (never through a link, never over anything there) holding *text* with exactly
+    *mode*: the umask is overridden by fchmod."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0), mode)
+    try:
+        os.fchmod(fd, mode)
+        os.write(fd, text.encode("utf-8"))
+    finally:
+        os.close(fd)
 
 
 def _content(path: str, home: str) -> str:

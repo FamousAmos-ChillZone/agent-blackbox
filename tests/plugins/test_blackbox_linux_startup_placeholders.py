@@ -64,3 +64,30 @@ def test_a_login_shell_reads_profile_through_the_placeholders_as_it_does_without
     placeholders.ensure(_places(held), str(held), tmp_path / "m.json")
     assert (held / ".bash_profile").exists() and (held / ".bash_login").exists()
     assert login(held) == "profile-read", "through the placeholders, exactly as without them"
+
+
+def test_placeholders_have_their_own_mode_whatever_the_umask(tmp_path):
+    """Review (LES-206 class): under Fedora's and RHEL's umask 002 the placeholders came out 0664,
+    and ssh(1) refuses a group-writable ~/.ssh/config: a person who had none found ssh stopped."""
+    home = tmp_path / "home"
+    home.mkdir()
+    places = build([], [], [], str(home / "canary"), is_folder=lambda _path: True,
+                   startup=([], [str(home / name) for name in (*PLANTABLE, ".ssh/config", ".ssh/environment")], []))
+    old = os.umask(0o002)
+    try:
+        placeholders.ensure(places, str(home), tmp_path / "m.json")
+    finally:
+        os.umask(old)
+    for name in (".ssh/config", ".ssh/environment", ".ssh/rc"):
+        assert (home / name).stat().st_mode & 0o777 == 0o600, name
+    for name in (".profile", ".bash_profile", ".config/fish/config.fish"):
+        assert (home / name).stat().st_mode & 0o777 == 0o644, name
+
+
+def test_a_placeholder_is_never_made_through_a_link(tmp_path):
+    home = tmp_path / "home"
+    (home / ".ssh").mkdir(parents=True)
+    target = tmp_path / "elsewhere"
+    (home / ".ssh" / "rc").symlink_to(target)   # dangling: lexists says present, so it is left alone
+    placeholders.ensure(_places(home), str(home), tmp_path / "m.json")
+    assert not target.exists() and (home / ".ssh" / "rc").is_symlink()
