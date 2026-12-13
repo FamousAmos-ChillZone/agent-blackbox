@@ -10,6 +10,7 @@ Usage::
 
 from __future__ import annotations
 
+import fnmatch
 import os
 import re
 
@@ -39,6 +40,9 @@ _RUNS_ANOTHER = frozenset({"sudo", "doas", "pkexec", "run0", "env", "nice", "noh
 _WRAPPER_VALUED = frozenset({"-u", "-g", "-C", "-D", "-h", "-p", "-U", "-n", "-s", "-k"})
 #: Copy options whose next word is the TARGET folder (every operand is then a source), or another value.
 _COPY_TARGET = frozenset({"-t", "--target-directory"})
+#: A shell brace list (``{pf,n}ctl``), innermost first; and how many words one may expand to.
+_BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
+_MAX_BRACE_WORDS = 64
 _COPY_VALUED = frozenset({"-m", "-o", "-g", "-S", "--suffix", "--mode", "--owner", "--group", "-e", "--rsh"})
 
 
@@ -104,11 +108,24 @@ def _copies_firewall_program(segment: list[str], at: int) -> bool:
 
 
 def _is_firewall_program_path(word: str) -> bool:
+    """True when the copy source *word* is, or may be, ``pfctl`` or ``nft``: its last part names one
+    (any folder: ``cd /usr && cp sbin/nft …`` copies the program by a relative path, Theo's review),
+    a glob or brace list there can match one (``cp /sbin/pf* /tmp``), or the shell decides it."""
     if _unknown(word):
         return _names_firewall_program(word)
-    if os.path.basename(word.rstrip("/")) not in ("pfctl", "nft"):
-        return False
-    return "/" not in word or word.startswith(("/", "~")) or ".." in word.split("/")
+    name = os.path.basename(word.rstrip("/"))
+    return any(fnmatch.fnmatchcase(program, pattern) for pattern in _braces(name) for program in ("pfctl", "nft"))
+
+
+def _braces(word: str) -> list[str]:
+    """*word* with its ``{a,b}`` lists expanded as the shell does; past :data:`_MAX_BRACE_WORDS` words,
+    ``*`` (a list too wide to read matches anything: fail closed)."""
+    match = _BRACE.search(word)
+    if match is None:
+        return [word]
+    head, tail = word[:match.start()], word[match.end():]
+    words = [expanded for option in match.group(1).split(",") for expanded in _braces(head + option + tail)]
+    return words[:_MAX_BRACE_WORDS] if len(words) <= _MAX_BRACE_WORDS else ["*"]
 
 
 def goes_round(command: str) -> bool:

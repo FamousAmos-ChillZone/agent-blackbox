@@ -184,9 +184,9 @@ EVERYDAY_SEARCHES_AND_MOVES = (
     "find . -name '*.py' | xargs rg pfctl",
     "find . -print0 | xargs -0 -n1 grep -c nft",
     "git mv docs/nft docs/firewall",
-    "mv docs/nft docs/firewall",
-    "cp -r notes/pfctl backup/",
     "cp README.md docs/nft",
+    "cp /sbin/ping* /tmp",
+    "cp *.txt /tmp",
     "ln -s ../shared docs/nft",
 )
 
@@ -201,6 +201,13 @@ NARROWED_FORMS_STILL_REFUSED = (
     "cp -t /tmp /usr/sbin/nft",
     "cp ../../../../usr/sbin/nft /tmp/z",
     "ln -s pfctl /tmp/y",
+    # Theo's review of 9b7331740d: a relative source, and a glob or brace list that can match.
+    "cd /usr && cp sbin/nft /tmp/n",
+    "cd /sbin && cp ./pfctl /tmp/x",
+    "cp /sbin/pf* /tmp",
+    "cp /usr/sbin/n?t /tmp",
+    "cp /sbin/{pfctl,ls} /tmp",
+    "cp /usr/sbin/[n]ft /tmp/z",
 )
 
 
