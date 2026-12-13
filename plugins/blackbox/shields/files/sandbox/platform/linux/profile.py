@@ -258,8 +258,15 @@ def placeholder_lines(places: Places, home: str) -> list[str]:
     lines = [_line("placeholder-dir", folder) for folder in folders]
     for path in files:
         text, mode = placeholders.form(path, home)
-        lines.append(f"placeholder {mode:o} {text.encode('utf-8').hex()} {_escape(path)}")
+        contents = text.encode("utf-8")
+        # The launcher refuses the WHOLE policy past its bound: a form that long is left to the sync.
+        if len(contents) <= MAX_PLACEHOLDER_BYTES:
+            lines.append(f"placeholder {mode:o} {contents.hex()} {_escape(path)}")
     return lines
+
+
+#: The launcher's bound on one placeholder's contents (``policy.rs`` ``MAX_PLACEHOLDER_BYTES``).
+MAX_PLACEHOLDER_BYTES = 4096
 
 
 __all__ = [
