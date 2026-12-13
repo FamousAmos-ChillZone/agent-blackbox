@@ -80,6 +80,10 @@ LINUX_SCHEDULES = [
     "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager EnableUnitFiles asbb 1 evil.service false true",
     "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager LinkUnitFiles asbb 1 /tmp/evil.service false true",
     "dbus-update-activation-environment --systemd LD_PRELOAD=/tmp/x.so",
+    "qdbus org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager.SetEnvironment LD_PRELOAD=/x",
+    "qdbus6 org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager.MaskUnitFiles x.service",
+    "python3 -c \"import dbus; m = dbus.Interface(dbus.SessionBus().get_object('org.freedesktop.systemd1', '/org/freedesktop/systemd1'), "
+    "'org.freedesktop.systemd1.Manager'); m.SetEnvironment(['LD_PRELOAD=/tmp/x.so'])\"",
     "loginctl enable-linger",
     "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager "
     "StartTransientUnit 'ssa(sv)a(sa(sv))' x.service fail 0 0",
@@ -97,6 +101,7 @@ LINUX_LOOKS = [
     "ls /etc/systemd/system", "cat ~/.config/autostart/x.desktop", "journalctl --user -n 20", "crontab -l",
     "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager GetUnit s x.service",
     "dbus-update-activation-environment --help",
+    "python3 -c \"import dbus; print(dbus.SessionBus().get_object('org.freedesktop.systemd1', '/org/freedesktop/systemd1'))\"",
 ]
 
 

@@ -44,7 +44,10 @@ FIXES = ("firewall-on", "stealth-on", "guest-off", "screen-sharing-off", "file-s
          "remote-management-off")
 EVENT_KINDS = ("listener-new", "listener-closed", "persistence-new", "persistence-changed", "persistence-removed",
                "dns-changed", "proxy-set", "proxy-removed", "vpn-added", "firewall-changed", "helper-modified",
-               "dns-restored", "dns-restore-failed", "fix-applied", "fix-undone", "fix-failed")
+               "dns-restored", "dns-restore-failed", "fix-applied", "fix-undone", "fix-failed",
+               "user-environment-restored", "user-environment-restore-failed")
+#: The user-manager variables the Linux helper puts back (``enforce/user_environment.rs`` WATCHED).
+USER_ENVIRONMENT_KEYS = ("LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "BASH_ENV", "ENV")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _lock = threading.Lock()
 
@@ -193,6 +196,9 @@ def _event(raw: Any, now: float) -> dict[str, Any]:
         event["error"] = _text(raw.get("error", ""), "error", 300)
     elif kind == "dns-restore-failed":
         event["error"] = _text(raw.get("error", ""), "error", 300)
+    elif kind.startswith("user-environment-"):
+        event["user"] = _text(raw.get("user", ""), "user", 64)
+        event["keys"] = [_choice(k, "key", USER_ENVIRONMENT_KEYS) for k in _list(raw.get("keys", []), "keys", len(USER_ENVIRONMENT_KEYS))]
     return event
 
 

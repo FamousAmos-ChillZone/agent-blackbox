@@ -50,6 +50,10 @@ def text_of(event: Mapping[str, Any]) -> str:
         return "DNS was changed away from Blackbox — the tamper guard put it back."
     if kind == "dns-restore-failed":
         return "DNS was changed away from Blackbox and could not be put back."
+    if kind.startswith("user-environment-"):
+        what = f"{', '.join(map(str, event.get('keys') or []))} in {event.get('user')}'s user services"
+        return (f"Something set {what} — Blackbox took it out." if kind == "user-environment-restored"
+                else f"Something set {what} and Blackbox could not take it out.")
     if kind.startswith("fix-"):
         fix = str(event.get("fix"))
         name = _FIX_NAMES.get(fix, fix)
@@ -69,7 +73,8 @@ def severity(event: Mapping[str, Any]) -> str:
     if kind == "firewall-changed":
         return "high" if event.get("state") == "off" else "info"
     return {"helper-modified": "critical", "dns-changed": "high", "proxy-set": "high", "vpn-added": "medium",
-            "dns-restored": "medium", "dns-restore-failed": "high", "fix-failed": "medium"}.get(kind, "info")
+            "dns-restored": "medium", "dns-restore-failed": "high", "fix-failed": "medium",
+            "user-environment-restored": "high", "user-environment-restore-failed": "high"}.get(kind, "info")
 
 
 def alerts(limit: int = 20) -> list[dict[str, Any]]:

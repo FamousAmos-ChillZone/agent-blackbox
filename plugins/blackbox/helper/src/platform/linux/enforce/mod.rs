@@ -9,3 +9,4 @@ pub mod freeze;
 pub mod nft;
 pub mod set_lookup;
 pub mod ssh;
+pub mod user_environment;

@@ -40,7 +40,7 @@ _SYSTEM_LOADS = frozenset({"enable", "link", "edit", "reenable", "preset", "pres
 #: ``systemd-run`` by hand; ``gnome-extensions install|enable`` loads code into the desktop shell.
 _ONLY_HELP = frozenset({"-h", "--help", "--version"})
 _LINGER = frozenset({"enable-linger"})
-_BUS_CALLERS = frozenset({"busctl", "gdbus", "dbus-send"})
+_BUS_CALLERS = frozenset({"busctl", "gdbus", "dbus-send", "qdbus", "qdbus6", "qdbus-qt5", "qdbus-qt6"})
 _TRANSIENT_UNIT = "StartTransientUnit"
 #: systemd's Manager methods that make something run later or change what every later service gets,
 #: by a bus call with no unit file written (review of audit #14/#16: busctl / gdbus / dbus-send
@@ -50,6 +50,14 @@ _MANAGER_CHANGES = (_TRANSIENT_UNIT, "SetEnvironment", "MaskUnitFiles", "EnableU
 #: ``dbus-update-activation-environment`` sets variables for every service D-Bus (and with
 #: ``--systemd`` the user manager) starts later; only its help and version are looks.
 _ACTIVATION_ENVIRONMENT = "dbus-update-activation-environment"
+#: Interpreters whose inline code can call the bus (dbus-python, GLib's Gio, dbus-next, Net::DBus).
+#: Code naming systemd's bus name AND a manager-changing method is refused. RESIDUAL (stated,
+#: LES-238): a text check in front of a parser can never be proven equal to it. A name built up at
+#: run time, a script file, or another D-Bus library still reaches the manager for an agent OUTSIDE
+#: the sandbox (inside it the bus is hidden). The lasting control is the helper's check of the user
+#: manager's environment on every cycle (platform/linux/observe/user_environment.rs).
+_INTERPRETER = re.compile(r"^(?:python[0-9.]*|perl|ruby|node|nodejs|gjs|lua[0-9.]*|php[0-9.]*)$")
+_SYSTEMD_BUS = "org.freedesktop.systemd1"
 _EXTENSION_CHANGES = frozenset({"install", "enable"})
 #: A desktop setting that runs something: a custom keyboard shortcut's command, an autostart
 #: entry, the shell's enabled extensions (``gsettings set …`` / ``dconf write|load …``).
@@ -120,6 +128,8 @@ def _linux_schedules(name: str, rest: list[str]) -> bool | None:
     if name == "loginctl":
         return any(word in _LINGER for word in rest)
     if name in _BUS_CALLERS:
+        return any(method in word for word in rest for method in _MANAGER_CHANGES)
+    if _INTERPRETER.match(name) and any(_SYSTEMD_BUS in word for word in rest):
         return any(method in word for word in rest for method in _MANAGER_CHANGES)
     if name == _ACTIVATION_ENVIRONMENT:
         return not (rest and all(word in _ONLY_HELP for word in rest))
