@@ -179,11 +179,13 @@ def test_every_linux_place_in_the_one_list_is_watched_by_the_helper():
 
 
 @pytest.mark.parametrize("place", [".config/systemd/user.control/evil.service",
-                                   ".config/user-tmpfiles.d/evil.conf", ".local/share/user-tmpfiles.d/evil.conf"])
+                                   ".config/user-tmpfiles.d/evil.conf", ".local/share/user-tmpfiles.d/evil.conf",
+                                   ".local/share/flatpak/evil"])
 def test_the_user_managers_own_folders_are_startup_places(home, place):
     """Sara's inventory L-S-04 (~/.config/systemd/user.control, the user manager's highest-precedence
     unit folder) and L-S-05 (user-tmpfiles.d: `systemd-tmpfiles --user` writes or links files at
-    login, outside any sandbox): an agent's write there is refused by the hook, and the Linux
+    login, outside any sandbox) and L-S-27 (~/.local/share/flatpak: a user app or its exported .desktop file
+    the person starts later): an agent's write there is refused by the hook, and the Linux
     sandbox closes the folder (it reads the same list)."""
     path = str(home / place)
     assert _refused("terminal", {"command": f"echo x > '{path}'"}) and _refused("write_file", {"path": path, "content": "x"})

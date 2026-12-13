@@ -49,6 +49,7 @@ pub const SYSTEM_FILES: &[(&str, &str)] = &[
 pub const USER_FOLDERS: &[(&str, &str)] = &[
     ("user-unit", ".config/systemd/user"), ("user-unit", ".local/share/systemd/user"), ("user-unit", ".config/systemd/user.control"),
     ("session-start", ".config/user-tmpfiles.d"), ("session-start", ".local/share/user-tmpfiles.d"), ("autostart", ".config/autostart"),
+    ("autostart", ".local/share/flatpak"),
     ("autostart", ".config/autostart-scripts"), ("autostart", ".config/plasma-workspace/env"),
     ("autostart", ".config/plasma-workspace/shutdown"), ("autostart", ".local/share/gnome-shell/extensions"),
     ("dbus-service", ".local/share/dbus-1/services"), ("session-start", ".config/environment.d"),
