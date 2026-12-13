@@ -35,6 +35,10 @@ MAX_LIVE_BYTES = 4 * 1024
 #: The folder, in Blackbox's sandbox folder, of the launcher's live records (:func:`live_dir`);
 #: the macOS launcher finds it beside the profiles it starts from.
 LIVE_FOLDER = "egress-live"
+#: How long an assignment or a release waits for the store's lock. WHY a bound: the lock file is
+#: readable inside the sandbox, and flock takes a read-only handle, so an agent could hold it forever;
+#: past this the caller fails safe (no new port: the agent's internet is closed; nothing freed).
+LOCK_SECONDS = 2.0
 
 
 def _store() -> Path:
@@ -49,11 +53,12 @@ def live_dir() -> Path:
 
 
 @contextlib.contextmanager
-def _one_writer() -> Iterator[None]:
+def _one_writer() -> Iterator[bool]:
     """One reader-and-writer of the store at a time across processes (the dashboard's watch plan and
-    a sync can assign at once): without it both could take the same free port (G17.1)."""
-    with file_lock(_store().with_suffix(".lock")):
-        yield
+    a sync can assign at once): without it both could take the same free port (G17.1). Yields
+    whether the lock is held within :data:`LOCK_SECONDS`."""
+    with file_lock(_store().with_suffix(".lock"), timeout_s=LOCK_SECONDS) as held:
+        yield held
 
 
 def _live_ids(port: int) -> list[int] | None:
@@ -119,7 +124,9 @@ def release(keep: tuple[str, ...], alive: Callable[[list[int]], set[int]] = runn
     *alive*: which of the given process ids still run (:func:`running`). A live record that can not
     be read keeps its port. Writes the store only when something was freed, and a record only when
     some of its ids stopped."""
-    with _one_writer():
+    with _one_writer() as held:
+        if not held:
+            return   # could not tell who else writes: free nothing
         stored = assigned()
         live = {port: _live_ids(port) for port in stored.values()}
         still = {port: alive(ids) if ids else set() for port, ids in live.items() if ids is not None}
@@ -140,7 +147,9 @@ def port_for(agent: str) -> int:
     stored = assigned()
     if agent in stored:
         return stored[agent]
-    with _one_writer():
+    with _one_writer() as held:
+        if not held:
+            return 0   # could not take the store: no port, so the caller closes the agent's internet
         stored = assigned()   # read again under the lock: another process may have just assigned
         if agent in stored:
             return stored[agent]
@@ -151,4 +160,4 @@ def port_for(agent: str) -> int:
         return free
 
 
-__all__ = ["FIRST_PORT", "LIVE_FOLDER", "MAX_LIVE_BYTES", "PORT_COUNT", "assigned", "in_range", "live_dir", "port_for", "ports", "release", "running"]
+__all__ = ["FIRST_PORT", "LIVE_FOLDER", "LOCK_SECONDS", "MAX_LIVE_BYTES", "PORT_COUNT", "assigned", "in_range", "live_dir", "port_for", "ports", "release", "running"]

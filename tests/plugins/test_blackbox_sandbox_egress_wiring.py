@@ -130,3 +130,27 @@ def test_agents_assigned_at_once_by_several_processes_never_share_a_port(home):
     ports = [int(each.communicate(timeout=120)[0]) for each in started]
     assert len(set(ports)) == 12 and all(egress_ports.in_range(port) for port in ports)
     assert sorted(egress_ports.assigned().values()) == sorted(ports)
+
+
+HOLD = """import fcntl, sys, time
+handle = open(sys.argv[1], "rb")   # read-only, as an agent inside the sandbox can open it
+fcntl.flock(handle, fcntl.LOCK_EX); print("held", flush=True); time.sleep(60)"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX flock")
+def test_a_held_store_lock_never_hangs_an_assignment_or_a_release(home, monkeypatch):
+    """Cycle 19 review: the lock file is readable in the sandbox and flock takes a read-only handle.
+    A held lock gives no new port (the agent's internet closes) and frees nothing, within the bound."""
+    monkeypatch.setattr(egress_ports, "LOCK_SECONDS", 0.2)
+    port = egress_ports.port_for("codex")
+    lock = egress_ports._store().with_suffix(".lock")
+    holder = subprocess.Popen([sys.executable, "-c", HOLD, str(lock)], stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        assert egress_ports.port_for("claude-code") == 0
+        assert egress_ports.port_for("codex") == port, "a stored port needs no lock"
+        egress_ports.release(())
+        assert egress_ports.assigned() == {"codex": port}
+    finally:
+        holder.kill()
+        holder.wait()
