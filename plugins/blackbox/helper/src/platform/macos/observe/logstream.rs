@@ -146,15 +146,22 @@ fn method_of(word: &str) -> &'static str {
     }
 }
 
-/// The address and port an OpenSSH line ends with: the LAST `from <address>` (and the `port <n>`
-/// after it). WHY the last: the user name before it is the client's to choose (`Invalid user x from
-/// 203.0.113.9 port 1 from 127.0.0.1 port 5555`), so the first `from` can be any address (BB-055).
-fn source_at_end(words: &[&str]) -> (Option<IpAddr>, Option<u16>) {
-    let Some(at) = words.iter().rposition(|word| *word == "from") else { return (None, None) };
-    let address = words.get(at + 1).copied().and_then(ip);
-    let port = (words.get(at + 2) == Some(&"port")).then(|| words.get(at + 3)).flatten()
-        .and_then(|p| p.trim_end_matches(':').parse().ok());
-    (address, port)
+/// The source an OpenSSH line names: its ONE `from <address> port <n>` (or, for the PAM form that names
+/// no port, its last `from <address>`). None when the line holds more than one `from <address> port
+/// <n>`: the user name before the real one and a certificate's ID after `ssh2:` are both the client's
+/// to choose, so either can carry a fake one and no reading of the text can tell which is sshd's
+/// (BB-055; Owen's review: a certificate ID `… from 203.0.113.9 port 1 ssh2`). Refused, never guessed.
+fn source(words: &[&str]) -> Option<(Option<IpAddr>, Option<u16>)> {
+    let with_port: Vec<(IpAddr, u16)> = words.windows(4).filter(|w| w[0] == "from" && w[2] == "port")
+        .filter_map(|w| Some((ip(w[1])?, w[3].trim_end_matches(':').parse().ok()?))).collect();
+    match with_port.as_slice() {
+        [(address, port)] => Some((Some(*address), Some(*port))),
+        [] => {
+            let at = words.iter().rposition(|word| *word == "from");
+            Some((at.and_then(|at| words.get(at + 1)).copied().and_then(ip), None))
+        }
+        _ => None,
+    }
 }
 
 /// True when the user part of a line (from *start* to the LAST ` from `, which sshd always writes
@@ -171,7 +178,7 @@ fn parse_sshd(message: &str, pid: u32) -> Option<LogEvent> {
     // tail holds no `from`), so a client-chosen ` ssh2` in the name can not end the line early.
     let head = message;
     let words: Vec<&str> = head.split_whitespace().collect();
-    let (remote_ip, remote_port) = source_at_end(&words);
+    let (remote_ip, remote_port) = source(&words)?;
     let event = |kind, method, user: &str, fingerprint: &str| LogEvent {
         kind, how: "ssh", method, user: clean_user(user), remote_ip, remote_port, fingerprint: fingerprint.to_string(), pid,
     };
@@ -408,6 +415,11 @@ mod tests {
         assert!(line("Failed password for invalid user y from 203.0.113.9 port 1 ssh2 from 10.0.0.5 port 4000 ssh2").is_none());
         assert!(line("Invalid user y from 203.0.113.9 port 1 ssh2 from 10.0.0.5 port 4000").is_none());
         assert!(line("Invalid user y port 1 ssh2 from 10.0.0.5 port 4000").is_none(), "a name with ' port ' or ' ssh2'");
+        // A certificate's ID (after "ssh2:") is the client's too (Owen's review of the Linux watch).
+        assert!(line("Failed publickey for amos from 10.0.0.5 port 4000 ssh2: ED25519-CERT SHA256:x ID evil from 203.0.113.9 port 1 ssh2 (serial 1) CA ED25519 SHA256:y").is_none());
+        assert!(line("Accepted publickey for amos from 10.0.0.5 port 4000 ssh2: ED25519-CERT SHA256:x ID x from 203.0.113.9 port 1 ssh2").is_none());
+        let cert = line("Accepted publickey for amos from 10.0.0.5 port 4000 ssh2: ED25519-CERT SHA256:x ID amos@laptop (serial 1) CA ED25519 SHA256:y").unwrap();
+        assert_eq!(cert.remote_ip.unwrap().to_string(), "10.0.0.5");
         let key = line("Accepted publickey for amos from 10.0.0.5 port 4000 ssh2: ED25519 SHA256:AbC").unwrap();
         assert_eq!((key.remote_ip.unwrap().to_string(), key.remote_port, key.fingerprint.as_str()), ("10.0.0.5".into(), Some(4000), "SHA256:AbC"));
         let plain = line("Failed password for invalid user bob from 10.0.0.5 port 4000 ssh2").unwrap();
