@@ -261,19 +261,40 @@ def test_a_moved_config_and_data_folder_is_closed_under_both_spellings(home, mon
 
 
 def test_a_config_home_moved_in_environment_d_is_closed_whatever_process_renders_the_policy(tmp_path, monkeypatch):
-    """Round 8 e095d3 (High): with XDG_CONFIG_HOME set in ~/.config/environment.d, the moved folder
-    was closed only when the process rendering the policy had inherited it (the dashboard, a Hermes
-    session from a terminal, …), so live an agent wrote ~/cfg/systemd/user/x.service 6/6. The moved
-    homes are read from environment.d itself too, as systemd reads them ($HOME / ${HOME} expanded;
-    a leading ~/ taken as the home: closing one more folder costs nothing)."""
+    """Round 8 e095d3 (High), review of 25c09587bb: with XDG_CONFIG_HOME / XDG_DATA_HOME set in
+    environment.d, the moved folders are closed whatever process renders the policy, worked out as
+    systemd does — earlier lines, the manager's base variables, ${A:-d}. A value using a variable
+    environment.d never sets is could-not-tell: reported, and the folder it names with that variable
+    empty is closed too (what systemd itself reads)."""
     from plugins.blackbox.kernel.persistence_places import xdg_homes
 
     home = tmp_path / "home"
     (home / ".config" / "environment.d").mkdir(parents=True)
-    (home / ".config" / "environment.d" / "10-xdg.conf").write_text("XDG_CONFIG_HOME=${HOME}/cfg\nXDG_DATA_HOME=~/data\n", encoding="utf-8")
+    (home / ".config" / "environment.d" / "10-xdg.conf").write_text(
+        "BASE=/srv/alt\nXDG_CONFIG_HOME=/srv/${USER}/cfg\nXDG_DATA_HOME=${BASE}/share\n", encoding="utf-8")
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USER", "me")
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setattr(xdg_homes, "SYSTEM_ENVIRONMENT_D", ())
     out = xdg_homes.moved(("{home}/.config/systemd/user", "{home}/.local/share/dbus-1/services"))
-    assert f"{home}/cfg/systemd/user" in out, out
-    assert f"{home}/data/dbus-1/services" in out, out
+    assert "/srv/me/cfg/systemd/user" in out and "/srv/alt/share/dbus-1/services" in out, out
+    assert xdg_homes.could_not_tell(str(home)) == []
+    (home / ".config" / "environment.d" / "10-xdg.conf").write_text("XDG_CONFIG_HOME=${X:-/opt/cfgroot}/conf\n", encoding="utf-8")
+    out = xdg_homes.moved(("{home}/.config/systemd/user",))
+    assert "/opt/cfgroot/conf/systemd/user" in out, out
+    assert [variable for variable, _why in xdg_homes.could_not_tell(str(home))] == ["XDG_CONFIG_HOME"]
+
+
+def test_environment_d_is_worked_out_as_the_helper_works_it_out():
+    """ONE shared test vector (review of 25c09587bb): the helper's Rust reader reads the same file."""
+    import json
+    from pathlib import Path as _Path
+
+    from plugins.blackbox.kernel.persistence_places import xdg_homes
+
+    vectors = json.loads((_Path(__file__).resolve().parents[2] / "plugins/blackbox/helper/tests/environment_d_vectors.json")
+                         .read_text(encoding="utf-8"))
+    for case in vectors["cases"]:
+        assert xdg_homes.expand(case["value"], case["known"]) == case["expected"], case
+        assert xdg_homes.expand(case["value"], case["known"], unknown_as_empty=True) == case["empty_unknown"], case

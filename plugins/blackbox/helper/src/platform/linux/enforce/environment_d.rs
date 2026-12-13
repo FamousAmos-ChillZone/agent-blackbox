@@ -214,4 +214,17 @@ mod tests {
         assert_eq!(own.get("LD_PRELOAD"), None, "the person's linked file: {own:?}");
         let _ = std::fs::remove_dir_all(&base);
     }
+
+    /// ONE shared test vector (review of 25c09587bb): the plugin's kernel/persistence_places/xdg_homes
+    /// reads the same file, so the two readers work environment.d out alike.
+    #[test]
+    fn environment_d_is_worked_out_as_the_plugin_works_it_out() {
+        let vectors: serde_json::Value = serde_json::from_str(include_str!("../../../../tests/environment_d_vectors.json")).unwrap();
+        for case in vectors["cases"].as_array().unwrap() {
+            let known: BTreeMap<String, String> = case["known"].as_object().unwrap().iter()
+                .map(|(key, value)| (key.clone(), value.as_str().unwrap().to_string())).collect();
+            let expected = case["expected"].as_str().map(String::from);
+            assert_eq!(expand(case["value"].as_str().unwrap(), &known), expected, "{case}");
+        }
+    }
 }
