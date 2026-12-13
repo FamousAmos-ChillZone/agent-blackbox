@@ -21,6 +21,7 @@ import pytest
 
 from plugins.blackbox.shields.files.sandbox.places import build
 from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
+from plugins.blackbox.shields.files.sandbox.platform.macos.sbpl import tagged
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK),
                           reason="a real Seatbelt sandbox needs macOS")
@@ -47,7 +48,7 @@ def _opened(argv: list[str], *paths: str) -> list[str]:
 
 def test_every_profile_refuses_the_packet_capture_devices(tmp_path):
     text = open(_profile(tmp_path), encoding="utf-8").read()
-    assert f"(deny file-read* file-write* (regex {macos_profile.KERNEL_DEVICES}))" in text
+    assert tagged([f"(deny file-read* file-write* (regex {macos_profile.KERNEL_DEVICES}))"], macos_profile.PROTECTED)[0] in text
 
 
 @REAL

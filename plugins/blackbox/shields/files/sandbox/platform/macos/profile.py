@@ -15,7 +15,7 @@ from ...permissions import Allowances
 from ...places import Places
 from .egress_profile import (EGRESS_BEGIN, EGRESS_END, EGRESS_FETCHERS, EGRESS_PORT_MARK, EGRESS_SOCKETS, egress_bind_lines,
                              egress_lines, internet_closed_lines)
-from .sbpl import glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote
+from .sbpl import glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote, tagged
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 PROFILE_SUFFIX = ".sb"
@@ -92,8 +92,8 @@ CAMERA_MIC_SERVICES = ("com.apple.applecamerad", "com.apple.appleh13camerad", "c
 
 def camera_mic_lines() -> list[str]:
     """The rules that hide the camera and the microphone (:data:`CAMERA_MIC_SERVICES`)."""
-    return [f"(deny {' '.join(CAMERA_MIC_DEVICES)})",
-            "(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in CAMERA_MIC_SERVICES) + ")"]
+    return tagged([f"(deny {' '.join(CAMERA_MIC_DEVICES)})",
+                   "(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in CAMERA_MIC_SERVICES) + ")"], "camera-mic")
 
 
 #: Opens the reachable-ports block, the ONLY lines after the never-list. WHY there: probed on macOS
@@ -110,20 +110,22 @@ NEVER_PORTS = (22,)
 #: No coding agent needs them. Kernel keyrings and userfaultfd have no XNU counterpart, and DTrace and
 #: kperf refuse an unprivileged caller in the kernel (the agent cannot gain root: privilege row).
 KERNEL_DEVICES = r'#"^/dev/bpf[0-9]*$"'
+#: The kind the never-list's refusals name in the log (``sbpl.tagged``): what no permission opens.
+PROTECTED = "protected"
 
 
 def keychain_lines(home: str) -> list[str]:
     """The keychain refused (:data:`KEYCHAIN_SERVICES`, :data:`KEYCHAIN_FOLDER` under *home*)."""
     folder = KEYCHAIN_FOLDER.replace("~", home, 1)
-    return ["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in KEYCHAIN_SERVICES) + ")",
-            f"(deny file-read* file-write* (subpath {_quote(folder)}))"]
+    return tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in KEYCHAIN_SERVICES) + ")",
+                   f"(deny file-read* file-write* (subpath {_quote(folder)}))"], "keychain")
 
 
 def _local_port_lines(allowances: Allowances) -> list[str]:
     """Every service on this Mac refused (the listed ports are reopened at the very end, :func:`port_lines`).
     Probed on macOS 27.2 (2026-11-23): ``localhost`` here also matches every address of this Mac
     (en0, link-local, Tailscale), so "this Mac" is covered whatever address an agent dials."""
-    return ['(deny network-outbound (remote ip "localhost:*"))']
+    return tagged(['(deny network-outbound (remote ip "localhost:*"))'], "local-ports")
 
 
 def port_lines(allowances: Allowances, store_ports: tuple[int, ...] = ()) -> list[str]:
@@ -154,7 +156,7 @@ def _docker_lines(home: str) -> list[str]:
     sockets += [f"(remote unix-socket (regex {_glob_regex(glob.format(home=home))}))"
                 for glob in DOCKER_SOCKET_GLOBS + CONTAINER_SOCKET_GLOBS]
     sockets += [f'(remote ip "localhost:{port}")' for port in DOCKER_PORTS]
-    return ["(deny network-outbound\n  " + "\n  ".join(sockets) + ")"]
+    return tagged(["(deny network-outbound\n  " + "\n  ".join(sockets) + ")"], "docker")
 
 
 #: The comment that opens the never-list: everything after it is rendered LAST in every profile,
@@ -182,7 +184,7 @@ CLOSE_PREFERENCES_THROUGH_CFPREFSD = True
 
 def cfprefsd_lines() -> list[str]:
     """The rule that puts a sandboxed process's preferences in direct mode (:data:`CFPREFSD_SERVICES`)."""
-    return ["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in CFPREFSD_SERVICES) + ")"]
+    return tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in CFPREFSD_SERVICES) + ")"], "preferences")
 
 
 def render(places: Places, digest_line: str = "", allowances: Allowances = Allowances()) -> str:
@@ -209,19 +211,19 @@ def permission_lines(allowances: Allowances, home: str = "") -> list[str]:
     lines += internet_closed_lines() if allowances.internet_closed else []
     lines += _docker_lines(home) if "docker" in allowances.refused else []
     if "clipboard" in allowances.refused:   # probed 2026-11-23: pbpaste fails at once, no hang
-        lines.append(f'(deny mach-lookup (global-name "{PASTEBOARD}"))')
+        lines += tagged([f'(deny mach-lookup (global-name "{PASTEBOARD}"))'], "clipboard")
     if "camera-mic" in allowances.refused:
         lines += camera_mic_lines()
     if "keychain" in allowances.refused:
         lines += keychain_lines(home)
     tools = [f"(subpath {_quote(p)})" for p in allowances.tool_folders] + [f"(regex {_glob_regex(g)})" for g in allowances.tool_globs]
     if tools:   # tool-folders blocked: a program left there would run outside the sandbox later
-        lines.append("(deny file-write*\n  " + "\n  ".join(tools) + ")")
+        lines += tagged(["(deny file-write*\n  " + "\n  ".join(tools) + ")"], "tool-folders")
     if allowances.hidden:
         lines.append("(deny file-read* file-write* file-link\n  " + "\n  ".join(f"(subpath {_quote(p)})" for p in allowances.hidden) + ")")
     if allowances.read_only:
         lines.append("(deny file-write*\n  " + "\n  ".join(f"(subpath {_quote(p)})" for p in allowances.read_only) + ")")
-    return lines
+    return tagged(lines, "folder-rules")   # the kept-out and read-only folders; the rest named above
 
 
 def store_ports_closed(ends: store.StoreEndpoints) -> tuple[int, ...]:
@@ -249,7 +251,7 @@ def store_lines(ends: store.StoreEndpoints) -> list[str]:
     lines = ["(deny network-bind\n  " + "\n  ".join(f'(local ip "*:{port}")' for port in taken) + ")"]
     if ends.store_ports:
         lines.append("(deny network-outbound\n  " + "\n  ".join(f'(remote ip "localhost:{port}")' for port in ends.store_ports) + ")")
-    return lines
+    return tagged(lines, "store")
 
 
 def _write_closed(places: Places) -> list[str]:
@@ -310,7 +312,7 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
     # alone does NOT stop a signal; deny-all then allow ``same-sandbox`` does.
     lines.append("(deny signal)")
     lines.append("(allow signal (target same-sandbox))")
-    return lines
+    return tagged(lines, PROTECTED)   # every rule above not already naming its own kind
 
 
 
@@ -339,6 +341,7 @@ __all__ = [
     "PASTEBOARD",
     "PORTS_MARK",
     "PROFILE_SUFFIX",
+    "PROTECTED",
     "SANDBOX_EXEC",
     "camera_mic_lines",
     "cfprefsd_lines",

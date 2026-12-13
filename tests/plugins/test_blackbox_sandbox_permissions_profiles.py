@@ -26,6 +26,7 @@ from plugins.blackbox.shields.files import mode as files_mode, sandbox
 from plugins.blackbox.shields.files.sandbox import permissions, profiles
 from plugins.blackbox.shields.files.sandbox.permissions import Access, FolderRule, Scope, Settings
 from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
+from plugins.blackbox.shields.files.sandbox.platform.macos.sbpl import tagged
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK),
                           reason="a real Seatbelt sandbox needs macOS")
@@ -102,8 +103,8 @@ def test_each_folder_rule_adds_exactly_its_lines(home):
     keep_out = permissions.allowances(Settings(folders=(FolderRule("~/clients", Access.NONE),)))
     read_only = permissions.allowances(Settings(folders=(FolderRule("~/clients", Access.READ),)))
     base = macos_profile.permission_lines(permissions.allowances(Settings()), str(home))
-    assert macos_profile.permission_lines(keep_out, str(home)) == base + [f'(deny file-read* file-write* file-link\n  (subpath "{home}/clients"))']
-    assert macos_profile.permission_lines(read_only, str(home)) == base + [f'(deny file-write*\n  (subpath "{home}/clients"))']
+    assert macos_profile.permission_lines(keep_out, str(home)) == base + tagged([f'(deny file-read* file-write* file-link\n  (subpath "{home}/clients"))'], "folder-rules")
+    assert macos_profile.permission_lines(read_only, str(home)) == base + tagged([f'(deny file-write*\n  (subpath "{home}/clients"))'], "folder-rules")
 
 
 @MAC

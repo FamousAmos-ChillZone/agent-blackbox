@@ -32,6 +32,7 @@ from plugins.blackbox.kernel import shell_path
 from plugins.blackbox.shields.files import api, changes, events, mode as files_mode, sandbox
 from plugins.blackbox.shields.files.sandbox import places as places_mod
 from plugins.blackbox.shields.files.sandbox.platform import macos
+from plugins.blackbox.shields.files.sandbox.platform.macos.sbpl import tagged
 from plugins.blackbox.shields.shield_api import ShieldApiError
 
 VAULT = "~/Documents/Vault"
@@ -91,9 +92,10 @@ def test_the_profile_refuses_what_the_policy_names_and_allows_the_rest():
     assert text.startswith("(version 1)") and "(allow default)" in text
     assert '(subpath "/Users/me/Vault")' in text and '(literal "/Users/me/a \\"b\\".txt")' in text
     assert '(regex #"^/Users/me/bb/[^/]*\\.pem$")' in text
-    assert "(deny file-write*\n  (subpath \"/Users/me/bb\"))" in text
-    assert "(deny file-write-unlink\n  (literal \"/Users/me\"))" in text
-    assert "(deny lsopen)" in text and '"localhost:22"' in text
+    never = macos.profile.PROTECTED   # the never-list's rules name their kind in the log (N8)
+    assert tagged(["(deny file-write*\n  (subpath \"/Users/me/bb\"))"], never)[0] in text
+    assert tagged(["(deny file-write-unlink\n  (literal \"/Users/me\"))"], never)[0] in text
+    assert tagged(["(deny lsopen)"], never)[0] in text and '"localhost:22"' in text
 
 
 # -- a REAL sandbox on this Mac ---------------------------------------------------------------
@@ -251,7 +253,7 @@ def test_inside_the_sandbox_another_app_can_not_be_driven_and_agent_tools_still_
     # would prove nothing (LES-165); the rendered profile's (deny lsopen) is checked everywhere instead.
     live = os.environ.get("BLACKBOX_LIVE_PROBES") == "1"
     open_leg = f"open -a TextEdit '{secret}' >/dev/null 2>&1; echo open=$?\n" if live else ""
-    assert "(deny lsopen)" in sandbox.profile_path().read_text(encoding="utf-8").split("; never-list", 1)[1]
+    assert tagged(["(deny lsopen)"], macos.profile.PROTECTED)[0] in sandbox.profile_path().read_text(encoding="utf-8").split("; never-list", 1)[1]
     script = f"""
 osascript -e 'tell application "Finder" to get name' >/dev/null 2>&1; echo osascript=$?
 osascript -l JavaScript -e '1' >/dev/null 2>&1; echo jxa=$?

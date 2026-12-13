@@ -31,6 +31,7 @@ import pytest
 from plugins.blackbox.shields.files.sandbox.permissions import Allowances
 from plugins.blackbox.shields.files.sandbox.places import build
 from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
+from plugins.blackbox.shields.files.sandbox.platform.macos.sbpl import tagged
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK)
                           or not shutil.which("swiftc"), reason="a real Seatbelt run and a compiled probe need macOS + swiftc")
@@ -85,4 +86,4 @@ def test_every_rendered_profile_refuses_apple_events_after_the_never_mark(tmp_pa
     """Runs on every OS (CI included), where the real send above can not: the rule is in the
     never-list, below every permission line, whatever the permissions."""
     text = macos_profile.render(build([], [], [], str(tmp_path / "canary")), "sha256:" + "0" * 64, allowances)
-    assert text.index("(deny appleevent-send)") > text.index(macos_profile.NEVER_MARK)
+    assert text.index(tagged(["(deny appleevent-send)"], macos_profile.PROTECTED)[0]) > text.index(macos_profile.NEVER_MARK)

@@ -51,15 +51,16 @@ from .. import mode as mode_module
 from ..protect import is_folder
 from . import addon_places, brokered, defaults, layout, own_places, packages, permissions, platform, profiles
 from .hermes import HERMES_CODE_LAUNCHER, HERMES_LAUNCHER_ENV, HERMES_SHELLS, HermesCover, enter_hermes_process, sync_shells
-from .layout import CLI_AGENTS, agent_profile, canary_path, chosen, hermes_shell_dir, home, launcher_dir, profile_path, write_if_changed
+from .layout import CLI_AGENTS, agent_profile, canary_path, chosen, hermes_shell_dir, home, launcher_dir, profile_path, started_dir, write_if_changed
 from .places import Places, build, canonical
 from .status import HOOKS_ONLY, NOT_INSTALLED_NOTE, SANDBOXED, SHELLS_ONLY, offer, protection, status
 
-__all__ = ["CLI_AGENTS", "HELPER_REPORTS_REFUSALS", "HERMES_CODE_LAUNCHER", "HERMES_LAUNCHER_ENV", "HERMES_SHELLS", "HOOKS_ONLY",
-           "NOT_INSTALLED_NOTE", "SANDBOXED", "SHELLS_ONLY", "HermesCover", "Places", "act_on", "brokered",
-           "canary_path", "chosen", "egress_rules", "enter_hermes_process", "enter_hermes_session", "hermes_shell_dir", "home",
-           "launcher_dir", "network_rules", "offer", "on_refusal", "open_app", "policy", "profile_path", "protection", "proven",
-           "remove_placeholders", "restorations", "run_closes", "run_hides_socket", "self_protected_files", "status", "sync", "unavailable"]
+__all__ = ["CLI_AGENTS", "HELPER_REPORTS_REFUSALS", "HERMES_CODE_LAUNCHER", "HERMES_LAUNCHER_ENV", "HERMES_SHELLS",
+           "HOOKS_ONLY", "NOT_INSTALLED_NOTE", "SANDBOXED", "SHELLS_ONLY", "HermesCover", "Places", "act_on",
+           "brokered", "canary_path", "chosen", "egress_rules", "enter_hermes_process", "enter_hermes_session",
+           "hermes_shell_dir", "home", "launcher_dir", "network_rules", "offer", "on_refusal", "open_app", "policy",
+           "profile_path", "protection", "proven", "remove_placeholders", "restorations", "run_closes",
+           "run_hides_socket", "self_protected_files", "started_dir", "status", "sync", "unavailable"]
 
 
 def unavailable() -> Optional[str]:

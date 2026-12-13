@@ -12,7 +12,10 @@ Usage::
 from __future__ import annotations
 
 from ...permissions import egress_ports
-from .sbpl import quote as _quote
+from .sbpl import quote as _quote, tagged
+
+#: The kind the internet limit's refusals name in the log (the catalogue permission's id).
+INTERNET = "internet"
 
 #: The internet limit (DEC-142): the agent reaches the internet only through its own port on the
 #: root helper's egress proxy (``helper/src/egress``). Probed on macOS 27.2 (2026-12-12, LOOP-001):
@@ -39,7 +42,7 @@ def internet_closed_lines() -> list[str]:
     for the launcher to strip, so the internet stays closed), and inside :func:`egress_lines`."""
     sockets = "".join(f"\n  (remote unix-socket (path-literal {_quote(path)}))" for path in EGRESS_SOCKETS)
     fetchers = "".join(f'\n  (global-name "{name}")' for name in EGRESS_FETCHERS)
-    return [f'(deny network-outbound\n  (remote ip "*:*"){sockets})', f"(deny mach-lookup{fetchers})"]
+    return tagged([f'(deny network-outbound\n  (remote ip "*:*"){sockets})', f"(deny mach-lookup{fetchers})"], INTERNET)
 
 
 def egress_lines(port: int) -> list[str]:
@@ -53,7 +56,7 @@ def egress_bind_lines() -> list[str]:
     a limit knows its proxy, so a program on one (at any address: Seatbelt's ``localhost`` also
     matches this Mac's other addresses) could relay an agent to the internet. In every profile,
     outside the fence, so it holds whether the limit's lines are kept or stripped."""
-    return ["(deny network-bind" + "".join(f'\n  (local ip "*:{port}")' for port in egress_ports.ports()) + ")"]
+    return tagged(["(deny network-bind" + "".join(f'\n  (local ip "*:{port}")' for port in egress_ports.ports()) + ")"], INTERNET)
 
 
 __all__ = ["EGRESS_BEGIN", "EGRESS_END", "EGRESS_FETCHERS", "EGRESS_PORT_MARK", "EGRESS_SOCKETS", "egress_bind_lines", "egress_lines",
