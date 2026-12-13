@@ -11,7 +11,17 @@
 //!   read, write) are not system calls, so this filter would never see them (LWN 1054225: allowing
 //!   io_uring under seccomp "almost certainly" escapes the sandbox); io_uring was also behind most
 //!   of the kernel exploits Google's kCTF received, and Google turns it off in production. No coding
-//!   agent's tools need it: Node, Python and git fall back to ordinary calls when it is refused.
+//!   agent's tools need it: Node, Python and git fall back to ordinary calls when it is refused;
+//! * `socket` / `socketpair` of any family but [`SOCKET_FAMILIES`] (unix, IPv4, IPv6, netlink) —
+//!   answered `EAFNOSUPPORT`, as if the kernel had no such family, so a program falls back as it
+//!   would there. AF_ALG (the kernel's crypto API, a long exploit history), AF_VSOCK (a VM guest's
+//!   line to its host's services), AF_BLUETOOTH (paired devices; L2CAP and RFCOMM need no
+//!   privilege), AF_PACKET (raw frames; namespace root inside the sandbox's own network) and the
+//!   rarely loaded families (TIPC, RDS, CAN, X.25, …) whose `socket` call makes the kernel LOAD
+//!   their module, a common way into old kernel code (DOM-006 DN-2104, DN-1342, DN-1344). On i386
+//!   the multiplexed `socketcall(SYS_SOCKET | SYS_SOCKETPAIR)` hides the family behind a pointer
+//!   the filter can not read, so those two are refused whole (32-bit x86 programs that create
+//!   sockets through it lose them inside the sandbox; the direct calls stay judged);
 //!
 //! Every architecture a Linux build of the launcher can meet is covered: x86-64 and its 32-bit
 //! i386 calls, arm64 and its 32-bit arm calls; x32 calls (the x86-64 ABI with 32-bit pointers,
@@ -46,6 +56,7 @@ pub const EPERM: u32 = 1;
 /// `struct seccomp_data` offsets: the call number, the architecture, the low word of argument 1.
 const NR_AT: u32 = 0;
 const ARCH_AT: u32 = 4;
+const ARG0_LOW_AT: u32 = 16;
 const ARG1_LOW_AT: u32 = 16 + 8;
 
 pub const AUDIT_ARCH_X86_64: u32 = 0xC000_003E;
@@ -58,6 +69,13 @@ pub const X32_BIT: u32 = 0x4000_0000;
 pub const TIOCSTI: u32 = 0x5412;
 pub const TIOCLINUX: u32 = 0x541C;
 
+/// The socket families an agent may create: unix, IPv4, IPv6 and netlink (`ip`, `getifaddrs`).
+pub const SOCKET_FAMILIES: [u32; 4] = [1, 2, 10, 16];
+/// What a refused family answers: `EAFNOSUPPORT`, the kernel's own "no such family".
+pub const EAFNOSUPPORT: u32 = 97;
+/// i386's `socketcall` operations that create a socket (`SYS_SOCKET`, `SYS_SOCKETPAIR`).
+pub const SOCKETCALL_CREATES: [u32; 2] = [1, 8];
+
 /// io_uring's three calls (`io_uring_setup`, `io_uring_enter`, `io_uring_register`): the same
 /// numbers on every architecture, from the shared range all of them took in Linux 5.1.
 pub const IO_URING: [u32; 3] = [425, 426, 427];
@@ -68,13 +86,22 @@ pub struct Numbers {
     pub arch: u32,
     pub ioctl: u32,
     pub refused: [u32; 9],
+    /// `socket` and `socketpair`, their family judged.
+    pub sockets: [u32; 2],
+    /// i386's multiplexed `socketcall`, where the architecture has one.
+    pub socketcall: Option<u32>,
 }
 
 pub const ARCHES: [Numbers; 4] = [
-    Numbers { arch: AUDIT_ARCH_X86_64, ioctl: 16, refused: [250, 248, 249, 321, 298, 323, IO_URING[0], IO_URING[1], IO_URING[2]] },
-    Numbers { arch: AUDIT_ARCH_I386, ioctl: 54, refused: [288, 286, 287, 357, 336, 374, IO_URING[0], IO_URING[1], IO_URING[2]] },
-    Numbers { arch: AUDIT_ARCH_AARCH64, ioctl: 29, refused: [219, 217, 218, 280, 241, 282, IO_URING[0], IO_URING[1], IO_URING[2]] },
-    Numbers { arch: AUDIT_ARCH_ARM, ioctl: 54, refused: [311, 309, 310, 386, 364, 388, IO_URING[0], IO_URING[1], IO_URING[2]] },
+    Numbers { arch: AUDIT_ARCH_X86_64, ioctl: 16, refused: [250, 248, 249, 321, 298, 323, IO_URING[0], IO_URING[1], IO_URING[2]],
+              sockets: [41, 53], socketcall: None },
+    Numbers { arch: AUDIT_ARCH_I386, ioctl: 54, refused: [288, 286, 287, 357, 336, 374, IO_URING[0], IO_URING[1], IO_URING[2]],
+              sockets: [359, 360], socketcall: Some(102) },
+    Numbers { arch: AUDIT_ARCH_AARCH64, ioctl: 29, refused: [219, 217, 218, 280, 241, 282, IO_URING[0], IO_URING[1], IO_URING[2]],
+              sockets: [198, 199], socketcall: None },
+    // ARM EABI has no socketcall (its 102 is not wired): only the direct calls exist.
+    Numbers { arch: AUDIT_ARCH_ARM, ioctl: 54, refused: [311, 309, 310, 386, 364, 388, IO_URING[0], IO_URING[1], IO_URING[2]],
+              sockets: [281, 288], socketcall: None },
 ];
 
 /// A tiny assembler: jumps name labels, resolved once every block is placed.
@@ -155,7 +182,7 @@ pub fn program_with(census: bool) -> Vec<Instruction> {
     // Each architecture's block keeps its own refusal and puts its allow-list LAST, so every jump
     // stays within the filter's 8-bit offsets however long the list is.
     for (numbers, block) in ARCHES.iter().zip(&blocks) {
-        let (refuse, ioctl, rest) = (asm.label(), asm.label(), asm.label());
+        let (refuse, ioctl, rest, family, no_family) = (asm.label(), asm.label(), asm.label(), asm.label(), asm.label());
         asm.place(*block);
         asm.load(NR_AT);
         if numbers.arch == AUDIT_ARCH_X86_64 {
@@ -164,7 +191,33 @@ pub fn program_with(census: bool) -> Vec<Instruction> {
         for number in numbers.refused {
             asm.jump_if(JEQ_K, number, refuse);
         }
+        for number in numbers.sockets {
+            asm.jump_if(JEQ_K, number, family);
+        }
+        if let Some(socketcall) = numbers.socketcall {
+            let (multiplexed, other) = (asm.label(), asm.label());
+            asm.jump_if_else(JEQ_K, socketcall, multiplexed, other);
+            asm.place(multiplexed);
+            asm.load(ARG0_LOW_AT);
+            for operation in SOCKETCALL_CREATES {
+                asm.jump_if(JEQ_K, operation, no_family);
+            }
+            asm.ret(RET_ALLOW);
+            asm.place(other);
+            asm.load(NR_AT);
+        }
         asm.jump_if_else(JEQ_K, numbers.ioctl, ioctl, rest);
+        asm.place(family);
+        asm.load(ARG0_LOW_AT);
+        for allowed in SOCKET_FAMILIES {
+            let (yes, next) = (asm.label(), asm.label());
+            asm.jump_if_else(JEQ_K, allowed, yes, next);
+            asm.place(yes);
+            asm.ret(RET_ALLOW);
+            asm.place(next);
+        }
+        asm.place(no_family);
+        asm.ret(RET_ERRNO | EAFNOSUPPORT);
         asm.place(ioctl);
         asm.load(ARG1_LOW_AT);
         asm.jump_if(JEQ_K, TIOCSTI, refuse);
@@ -199,7 +252,14 @@ pub fn program() -> Vec<Instruction> {
 /// Runs *program* on one call (a test's interpreter of the instructions [`program`] uses).
 #[cfg(test)]
 fn run(program: &[Instruction], arch: u32, nr: u32, arg1: u64) -> u32 {
+    run_with(program, arch, nr, 0, arg1)
+}
+
+/// [`run`] with the first argument too.
+#[cfg(test)]
+fn run_with(program: &[Instruction], arch: u32, nr: u32, arg0: u64, arg1: u64) -> u32 {
     let mut data = [0u8; 64];
+    data[16..24].copy_from_slice(&arg0.to_le_bytes());
     data[0..4].copy_from_slice(&nr.to_le_bytes());
     data[4..8].copy_from_slice(&arch.to_le_bytes());
     data[24..32].copy_from_slice(&arg1.to_le_bytes());
@@ -301,5 +361,37 @@ mod tests {
             assert_eq!(run(&census, arch, numbers.ioctl, u64::from(TIOCSTI)), REFUSED);
         }
         assert_eq!(run(&census, AUDIT_ARCH_I386, 21, 0), RET_ALLOW, "no list for the 32-bit calls: unchanged");
+    }
+
+    /// DOM-006 DN-2104 / DN-1342 / DN-1344: socket families other than unix, IPv4, IPv6 and netlink
+    /// are answered EAFNOSUPPORT on every architecture, with and without the census; i386's
+    /// multiplexed socketcall can not show its family, so its socket-creating operations are refused.
+    #[test]
+    fn only_unix_ip_and_netlink_sockets_can_be_made() {
+        const AF_PACKET: u64 = 17;
+        const AF_BLUETOOTH: u64 = 31;
+        const AF_TIPC: u64 = 30;
+        const AF_ALG: u64 = 38;
+        const AF_VSOCK: u64 = 40;
+        const NO_FAMILY: u32 = RET_ERRNO | EAFNOSUPPORT;
+        for filter in [program(), program_with(true)] {
+            for numbers in &ARCHES {
+                for call in numbers.sockets {
+                    for family in [AF_PACKET, AF_BLUETOOTH, AF_TIPC, AF_ALG, AF_VSOCK, 0x1_0000_0000 | AF_ALG] {
+                        assert_eq!(run_with(&filter, numbers.arch, call, family, 0), NO_FAMILY, "arch {:#x} call {call} family {family:#x}", numbers.arch);
+                    }
+                    for family in [1u64, 2, 10, 16] {
+                        assert_eq!(run_with(&filter, numbers.arch, call, family, 0), RET_ALLOW, "arch {:#x} call {call} family {family}", numbers.arch);
+                    }
+                }
+            }
+            // i386: socketcall(SYS_SOCKET / SYS_SOCKETPAIR) refused; its other operations (connect, send) pass.
+            assert_eq!(run_with(&filter, AUDIT_ARCH_I386, 102, 1, 0), NO_FAMILY);
+            assert_eq!(run_with(&filter, AUDIT_ARCH_I386, 102, 8, 0), NO_FAMILY);
+            assert_eq!(run_with(&filter, AUDIT_ARCH_I386, 102, 3, 0), RET_ALLOW, "SYS_CONNECT");
+            // ioctl and the refused calls are unchanged.
+            assert_eq!(run(&filter, AUDIT_ARCH_X86_64, 16, u64::from(TIOCSTI)), RET_ERRNO | EPERM);
+            assert_eq!(run(&filter, AUDIT_ARCH_X86_64, 321, 0), RET_ERRNO | EPERM);
+        }
     }
 }

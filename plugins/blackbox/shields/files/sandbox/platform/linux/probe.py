@@ -135,7 +135,7 @@ def layers(sandbox: str = SANDBOX, runtime: str = "") -> list[dict[str, str]]:
         ("files", found.get("userns") is True, "protected items hidden, Blackbox's and the startup places read-only",
          str(found.get("why") or "")),
         ("privileges", found.get("userns") is True, "no new privileges: sudo, su and setuid programs can not raise them", ""),
-        ("terminal-and-keyrings", found.get("seccomp") is True, "typing into your terminal and the kernel keyrings refused",
+        ("terminal-and-keyrings", found.get("seccomp") is True, "typing into your terminal, the kernel keyrings, io_uring and uncommon socket families (the kernel's crypto API, a virtual machine's line to its host, Bluetooth, raw frames) refused",
          "this kernel has no seccomp"),
         ("signals", _outside_programs_kept_out(found), _signals_note(found, signals),
          "kernel below 6.12 and the launcher did not prove a fresh /proc mounts here (update the system protection helper)"),

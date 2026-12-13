@@ -117,6 +117,18 @@ fn c(text: &str) -> std::ffi::CString {
     std::ffi::CString::new(text).unwrap()
 }
 
+/// Makes one socket of *family* (and closes it): 0 when the kernel gave one, else the errno.
+fn socket_of(family: i32) -> i32 {
+    // SAFETY: socket with plain arguments; the descriptor is closed at once.
+    let fd = unsafe { libc::socket(family, libc::SOCK_SEQPACKET | libc::SOCK_CLOEXEC, 0) };
+    let fd = if fd < 0 && family != libc::AF_ALG { unsafe { libc::socket(family, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) } } else { fd };
+    if fd < 0 {
+        return errno();
+    }
+    unsafe { libc::close(fd) };
+    0
+}
+
 /// Makes one io_uring ring (and closes it): 0 when the kernel gave one, else the errno.
 fn io_uring_setup() -> i32 {
     let mut params = [0u8; 120];   // struct io_uring_params, zeroed: the kernel fills it
@@ -145,6 +157,7 @@ fn child_probe() {
             }
             "keyctl" => ok(libc::syscall(libc::SYS_keyctl, 0, -3i64, 0) >= 0),
             "io-uring" => io_uring_setup(),
+            "socket" => socket_of(argument.parse().unwrap_or(-1)),
             "umount" => ok(libc::umount2(c(&argument).as_ptr(), libc::MNT_DETACH) == 0),
             "nested-umount" => in_single_threaded_child(|| {
                 let uid = libc::getuid();
@@ -399,6 +412,26 @@ fn io_uring_is_refused_inside_and_works_outside() {
     let root = scratch("io-uring", &[]);
     let policy = policy(&root, "");
     assert_eq!(child(&policy, "io-uring", ""), libc::EPERM, "a ring is refused inside the sandbox");
+}
+
+/// DOM-006 DN-2104 / DN-1342: a family outside unix, IPv4, IPv6 and netlink is refused inside
+/// with EAFNOSUPPORT. The control (LES-165): this test process, outside any sandbox, makes an AF_ALG
+/// socket; where the host has no AF_ALG (a kernel built without it) the refusal proves nothing and
+/// the test stops. IPv4 still works inside.
+#[test]
+fn an_af_alg_socket_is_refused_inside_and_works_outside() {
+    if !namespaces_work() {
+        return;
+    }
+    let outside = socket_of(libc::AF_ALG);
+    if outside != 0 {
+        assert!(std::env::var("BLACKBOX_REQUIRE_AF_ALG").as_deref() != Ok("1"), "the host has no AF_ALG ({outside})");
+        return;
+    }
+    let root = scratch("socket-family", &[]);
+    let policy = policy(&root, "");
+    assert_eq!(child(&policy, "socket", &libc::AF_ALG.to_string()), libc::EAFNOSUPPORT, "AF_ALG is refused inside the sandbox");
+    assert_eq!(child(&policy, "socket", &libc::AF_INET.to_string()), 0, "IPv4 still works inside");
 }
 
 #[test]
