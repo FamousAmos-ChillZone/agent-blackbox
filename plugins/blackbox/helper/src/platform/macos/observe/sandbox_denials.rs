@@ -71,13 +71,18 @@ pub fn parse_refusal(message: &str) -> Option<Change> {
     let named_path = (operation.starts_with("file-") || operation.starts_with("network-")) && target.starts_with('/');
     let named_host = operation.starts_with("network-") && !target.starts_with('/') && target.contains(':');
     Some(Change {
-        path: if named_path { target.chars().take(MAX_TARGET_CHARS).collect() } else { String::new() },
+        path: if named_path { clean(target) } else { String::new() },
         kind: "sandbox_refusal",
         program: program.chars().filter(|c| !c.is_control()).take(MAX_PROGRAM_CHARS).collect(),
         pid: pid.parse().unwrap_or(0),
         refused: label.to_string(),
-        host: if named_host { target.chars().take(MAX_TARGET_CHARS).collect() } else { String::new() },
+        host: if named_host { clean(target) } else { String::new() },
     })
+}
+
+/// *text* without control characters, at most [`MAX_TARGET_CHARS`] (as the program name is cleaned).
+fn clean(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control()).take(MAX_TARGET_CHARS).collect()
 }
 
 /// One deny message as a change: `Sandbox: <program>(<pid>) deny(<n>) <operation> <path>` for a
@@ -123,6 +128,36 @@ pub fn from_blackbox_launch(message: &str, started: &Path) -> bool {
 
 /// Refusal lines dropped because no Blackbox launch is named (counted; the first and every 100th logged).
 static NOT_OURS: AtomicU64 = AtomicU64::new(0);
+/// Refusals the live stream held back over its budget, counted and logged (never dropped silently).
+static OVER_BUDGET: AtomicU64 = AtomicU64::new(0);
+/// How many `sandbox_refusal` events the live stream sends a minute. WHY a bound (cycle 39 review): an
+/// agent retrying a refused action in a loop would otherwise stream every refusal into the report;
+/// past the budget they are counted and logged, and the next minute starts afresh.
+pub const MAX_REFUSALS_PER_MINUTE: u32 = 120;
+
+/// A per-minute budget: [`Budget::allow`] says whether one more event fits the current minute.
+#[derive(Debug)]
+pub struct Budget {
+    per_minute: u32,
+    window: Option<std::time::Instant>,
+    used: u32,
+}
+
+impl Budget {
+    pub fn new(per_minute: u32) -> Budget {
+        Budget { per_minute, window: None, used: 0 }
+    }
+
+    /// Whether an event at *now* fits: at most `per_minute` in each minute counted from the first.
+    pub fn allow(&mut self, now: std::time::Instant) -> bool {
+        if self.window.is_none_or(|start| now.duration_since(start) >= std::time::Duration::from_secs(60)) {
+            self.window = Some(now);
+            self.used = 0;
+        }
+        self.used += 1;
+        self.used <= self.per_minute
+    }
+}
 
 /// A running `log stream` over the sandbox's denials; ends (killed and waited for) when dropped.
 pub struct Denials {
@@ -133,16 +168,17 @@ impl Denials {
     /// Starts reading denials for *paths*, each sent as a [`Change`] when [`from_blackbox_launch`]
     /// under *started*; None when nothing to watch or `log` could not start (the FSEvents watch still runs).
     pub fn start(paths: &[String], started: PathBuf, sender: Sender<Change>) -> Option<Denials> {
-        Self::stream(predicate(paths)?, parse, started, sender)
+        Self::stream(predicate(paths)?, parse, started, sender, None)
     }
 
     /// Starts reading EVERY Blackbox refusal of a recorded launch, each sent as a `sandbox_refusal`
     /// ([`parse_refusal`]); started only for a plugin that announced reading that kind (LES-226).
     pub fn start_every(started: PathBuf, sender: Sender<Change>) -> Option<Denials> {
-        Self::stream(every_refusal_predicate(), parse_refusal, started, sender)
+        Self::stream(every_refusal_predicate(), parse_refusal, started, sender, Some(Budget::new(MAX_REFUSALS_PER_MINUTE)))
     }
 
-    fn stream(predicate: String, parse: fn(&str) -> Option<Change>, started: PathBuf, sender: Sender<Change>) -> Option<Denials> {
+    fn stream(predicate: String, parse: fn(&str) -> Option<Change>, started: PathBuf, sender: Sender<Change>,
+              mut budget: Option<Budget>) -> Option<Denials> {
         let mut child = Command::new(LOG)
             .args(["stream", "--style", "ndjson", "--predicate", &predicate])
             .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
@@ -159,6 +195,13 @@ impl Denials {
                     continue;
                 }
                 if let Some(change) = parse(message) {
+                    if budget.as_mut().is_some_and(|budget| !budget.allow(std::time::Instant::now())) {
+                        let held = OVER_BUDGET.fetch_add(1, Ordering::Relaxed) + 1;
+                        if held == 1 || held % 100 == 0 {
+                            eprintln!("blackbox-netd: {held} sandbox refusal(s) over {MAX_REFUSALS_PER_MINUTE} a minute: counted, not sent");
+                        }
+                        continue;
+                    }
                     if sender.send(change).is_err() {
                         break;
                     }
@@ -351,5 +394,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
         let change = seen.expect("the refusal was read from the log");
         assert_eq!((change.kind, change.refused.as_str(), change.program.as_str()), ("sandbox_refusal", "clipboard", "pbpaste"));
+    }
+
+    /// Cycle 39 review (Medium): the live stream is bounded; past the minute's budget events are
+    /// held back (counted), and a new minute starts afresh.
+    #[test]
+    fn the_live_refusal_stream_keeps_to_its_budget_a_minute() {
+        use std::time::{Duration, Instant};
+        let mut budget = Budget::new(3);
+        let start = Instant::now();
+        let sent: Vec<bool> = (0..5).map(|n| budget.allow(start + Duration::from_millis(n))).collect();
+        assert_eq!(sent, [true, true, true, false, false]);
+        assert!(budget.allow(start + Duration::from_secs(61)), "the next minute starts afresh");
+    }
+
+    #[test]
+    fn a_refusal_target_carries_no_control_characters() {
+        let line = "Sandbox: cat(4) deny(1) file-read-data /tmp/a\u{1b}[31mb\nblackbox:protected:0123456789abcdef";   // no-tmp: ok — a parsed string
+        assert_eq!(parse_refusal(line).unwrap().path, "/tmp/a[31mb");   // no-tmp: ok — a parsed string
     }
 }
