@@ -40,7 +40,7 @@ def _rendered(tmp_path) -> str:
 def test_every_profile_refuses_synthetic_input(tmp_path):
     text = _rendered(tmp_path)
     missing = [rule for rule, present in (
-        ("(deny hid-control)", "(deny hid-control)" in text),
+        ("(deny hid-control)", "(deny hid-control)" in text or "(deny hid-control (with message" in text),   # tagged for live reports
         ("virtual-HID user clients", "IOHIDUserDeviceUserClient" in text and "IOHIDResourceDeviceUserClient" in text),
         ("the HID event system's service", "com.apple.iohideventsystem" in text),
     ) if not present]
