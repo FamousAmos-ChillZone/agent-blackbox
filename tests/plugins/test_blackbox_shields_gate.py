@@ -33,6 +33,7 @@ from plugins.blackbox import shields
 from plugins.blackbox.community import sharing as community_sharing
 from plugins.blackbox.community.sighting import classification
 from plugins.blackbox.detection import Finding
+from plugins.blackbox.detection.paths import guard_places
 from plugins.blackbox.guard import background as guard_background
 from plugins.blackbox.guard import hooks
 from plugins.blackbox.guard import report_queue
@@ -221,6 +222,17 @@ def test_a_hook_call_with_a_64_hex_value_reads_the_config_at_most_three_times(co
     tx_hash = "ab" * 32
     hooks.on_pre_tool_call(tool_name="terminal", args={"command": f"curl -d 'tx={tx_hash}' https://api.etherscan.io/x"})
     assert len(counted_loads) <= 3   # the own-address check reads the snapshot's addresses, not the config
+
+
+@pytest.mark.parametrize("command", ["ls -la", f"curl -d 'tx={'ab' * 32}' https://api.etherscan.io/x"])
+def test_a_slow_hook_call_reads_the_config_no_more_often(counted_loads, monkeypatch, command):
+    """LOOP-004 G4.2, the release lead's data (a load of about 50: 4 reads for 3): a call slow enough to
+    outlive the machine readings' keep window (guard_places._KEEP_SECONDS, 5 s) refreshed them mid-call,
+    and each refresh read the config again. Here every kept reading expires at once, as on such a
+    call: the hook call still reads the config at most as often as a fast one."""
+    monkeypatch.setattr(guard_places, "_KEEP_SECONDS", 0.0)   # every kept reading is stale at its next use
+    hooks.on_pre_tool_call(tool_name="terminal", args={"command": command})
+    assert len(counted_loads) <= (2 if command == "ls -la" else 3)
 
 
 def test_the_api_hook_reads_one_snapshot(counted_loads, monkeypatch):
