@@ -262,24 +262,38 @@ def test_an_answer_past_the_cap_is_cut_and_never_reads_as_whole(stand_in, front,
 def test_requests_past_the_concurrency_cap_are_turned_away_at_once(monkeypatch):
     from plugins.blackbox.sync.read_front import server
     monkeypatch.setattr(server, "MAX_CONNECTIONS", 2)
-    release = threading.Event()
+    monkeypatch.setattr(server, "UPSTREAM_TIMEOUT_SECONDS", 120.0)   # the front's own wait frees no slot either
+    # Event-based (Rhea saw a flake in a loaded run): the two held requests stay held until the test
+    # lets them go — no timer on either side can free a slot before the third request is judged.
+    release, both_held = threading.Event(), threading.Event()
+    held_count, count_lock = [0], threading.Lock()
     slow = _Store()
     original = slow.server.RequestHandlerClass._any
 
     def held(handler):
-        release.wait(10)
+        with count_lock:
+            held_count[0] += 1
+            if held_count[0] == 2:
+                both_held.set()
+        release.wait(120)
         original(handler)
     slow.server.RequestHandlerClass.do_POST = held
     relay = read_front.ReadFront(0, upstream=lambda: slow.url)
     relay.start()
     try:
-        waiting = [threading.Thread(target=store.StoreClient(store.front_url(relay.port), timeout=10).select,
+        waiting = [threading.Thread(target=store.StoreClient(store.front_url(relay.port), timeout=120).select,
                                     args=(READER,), daemon=True) for _ in range(2)]
         for thread in waiting:
             thread.start()
-        wait_until(lambda: relay.active() == 2, what="two relays in flight")
-        status, _ = _ask(relay, "POST", "/query", urllib.parse.urlencode({"query": READER}).encode(), FORM)
-        assert status == 503
+        wait_until(both_held.is_set, timeout=60, what="both requests held at the store")
+        assert relay.active() == 2
+        # Turned away = a 503, or the connection closed under a client still sending (the front answers
+        # and closes without reading the request: the client may see a broken pipe or a reset first).
+        try:
+            status, _ = _ask(relay, "POST", "/query", urllib.parse.urlencode({"query": READER}).encode(), FORM)
+        except (BrokenPipeError, ConnectionResetError):
+            status = 503
+        assert status == 503 and held_count[0] == 2, "the third request reached the store"
     finally:
         release.set()
         relay.stop()
