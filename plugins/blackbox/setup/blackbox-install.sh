@@ -4853,6 +4853,9 @@ register_read_front_service() {
         return 0
     fi
     root="$(cd "$plugin_dir/../.." && pwd)"   # the folder that holds plugins/blackbox: `-m plugins.blackbox…` runs from it
+    # WHY -P (BB-045): without it the working folder comes first on the import path, so a json.py or
+    # a package folder made in the root shadows the standard library inside the front. With it the
+    # root's code comes only through the venv's editable install, by the names the install mapped.
     plist="$HOME/Library/LaunchAgents/$label.plist"
     written="$plist.new.$$"
     mkdir -p "$HOME/Library/LaunchAgents"
@@ -4862,7 +4865,7 @@ register_read_front_service() {
 <plist version="1.0"><dict>
   <key>Label</key><string>$label</string>
   <key>ProgramArguments</key><array>
-    <string>$(xml_escape "$python")</string><string>-m</string><string>plugins.blackbox.sync.read_front</string><string>$port</string>
+    <string>$(xml_escape "$python")</string><string>-P</string><string>-m</string><string>plugins.blackbox.sync.read_front</string><string>$port</string>
   </array>
   <key>WorkingDirectory</key><string>$(xml_escape "$root")</string>
   <key>EnvironmentVariables</key><dict>
@@ -4887,7 +4890,7 @@ FRONTPLIST
         fi
     fi
     if (cd "$root" && HERMES_HOME="$HERMES_HOME" BLACKBOX_HOME="$BLACKBOX_HOME" BLACKBOX_DKG_HOME="$BLACKBOX_DKG_HOME" \
-        "$python" - "$port" "$BLACKBOX_DKG_HOME" "$BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS" <<'PYEOF'
+        "$python" -P - "$port" "$BLACKBOX_DKG_HOME" "$BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS" <<'PYEOF'
 import sys
 import time
 

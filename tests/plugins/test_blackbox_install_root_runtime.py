@@ -98,12 +98,22 @@ def test_a_developer_clone_no_install_recorded_stays_a_workspace(home):
     assert not _write_refused(target)
 
 
-def test_the_runtime_list_names_every_package_the_install_puts_on_the_services_path():
+def test_every_package_the_install_puts_on_the_services_path_is_kept(home):
     """Drift: pyproject.toml's packages.find is what the editable install puts on the path."""
     found = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["packages"]["find"]
-    tops = {name.split(".")[0] for name in found["include"]}
-    listed = {parts[0] for parts in guard_places.INSTALLED_ROOT_RUNTIME}
-    assert tops <= listed, f"packages the services import but no layer keeps: {sorted(tops - listed)}"
+    for top in sorted({name.split(".")[0] for name in found["include"]}):
+        target = str(ROOT / top / "__init__.py")
+        assert guard.tool_call_verdict("Write", {"file_path": target, "content": "x"}, cwd=str(home)).get("findings"), top
+        assert _write_refused(target), top
+
+
+@pytest.mark.parametrize("name", ["json.py", "json.pyc", "_json.cpython-314-darwin.so", "evil/__init__.py", "evil/x.py"])
+def test_a_new_module_or_package_at_the_root_is_kept(home, name):
+    """BB-045: what did not exist when a list was built — a module shadowing the standard library, a
+    compiled one, a package folder — is refused at the root like what did."""
+    target = str(ROOT / name)
+    assert guard.tool_call_verdict("Write", {"file_path": target, "content": "x"}, cwd=str(home)).get("findings"), name
+    assert _write_refused(target), name
 
 
 def test_a_module_at_the_root_and_a_new_startup_file_are_kept(home):

@@ -8,6 +8,12 @@ store as before (fail-open). The function runs for real here, with ``launchctl``
 stubbed and a local HTTP server standing in for the front; nothing reaches the person's launchd.
 
 Red on the base d3479619cc: the installer had no such step (BB-040 open).
+
+BB-045: the front ran with the install root as its working folder and nothing else, so the root came
+first on its import path and a json.py or a package folder planted there ran inside the front. It
+now starts with ``-P``: the root's code comes only through the venv's editable install. The test venv
+stands that install in with a folder mapping the names the editable finder maps (the
+packages and root modules it installed), never the root itself. Red on 1ba0c0741f.
 """
 
 from __future__ import annotations
@@ -17,17 +23,20 @@ import hmac
 import http.server
 import json
 import os
+import plistlib
 import shlex
 import socket
 import subprocess
 import sys
 import threading
+import tomllib
 import urllib.parse
 from pathlib import Path
 
 import pytest
 
 from plugins.blackbox.kernel.store import identity
+from tests.waiting import wait_until
 
 REPO = Path(__file__).resolve().parents[2]
 TEXT = (REPO / "scripts" / "blackbox-install.sh").read_text(encoding="utf-8")
@@ -52,6 +61,17 @@ def _assignment(name: str) -> str:
     return next(line for line in TEXT.splitlines() if line.startswith(f"{name}="))
 
 
+def _mapped() -> list[str]:
+    """What the editable install's finder maps: pyproject.toml's packages.find tops and the root's
+    own modules (setup.py derives those from the tree); never the root folder itself."""
+    found = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["packages"]["find"]
+    tops = {name.split(".")[0] for name in found["include"]}
+    return sorted(name for name in tops if (REPO / name).is_dir()) + sorted(path.name for path in REPO.glob("*.py") if path.name != "setup.py")
+
+
+_MAPPED = _mapped()
+
+
 def _free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -68,7 +88,13 @@ def setup(tmp_path):
     bb.mkdir(mode=0o700)
     (dkg / identity.TOKEN_FILE).write_text("node-token-for-the-test\n", encoding="utf-8")
     # A wrapper, not a link: a linked venv python loses its packages (a venv is found next to the link).
-    (venv / "bin" / "python").write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding="utf-8")
+    # Its path maps the root's packages, never the root (the editable install's finder, BB-045).
+    site = tmp_path / "site"
+    site.mkdir()
+    for name in _MAPPED:
+        (site / name).symlink_to(REPO / name)
+    (venv / "bin" / "python").write_text(f'#!/bin/sh\nPYTHONPATH={shlex.quote(str(site))} exec {shlex.quote(sys.executable)} "$@"\n',
+                                         encoding="utf-8")
     (venv / "bin" / "python").chmod(0o755)
     calls = tmp_path / "launchctl-calls"
     (bin_dir / "launchctl").write_text(f'#!/bin/sh\necho "$*" >>{shlex.quote(str(calls))}\n'
@@ -171,3 +197,56 @@ def test_the_installer_rolls_back_and_uninstalls_the_front_like_its_other_servic
     from plugins.blackbox.setup import uninstall
     assert LABEL in _assignment("BLACKBOX_LAUNCHD_LABELS") and LABEL in uninstall.LAUNCHD_LABELS
     assert (REPO / "scripts" / "blackbox-install.sh").read_bytes() == (REPO / "plugins/blackbox/setup/blackbox-install.sh").read_bytes()
+
+
+def _plist(setup) -> dict:
+    with (setup["home"] / "Library" / "LaunchAgents" / f"{LABEL}.plist").open("rb") as handle:
+        return plistlib.load(handle)
+
+
+def _listening(port: int) -> bool:
+    with socket.socket() as probe:
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
+def _planted_root(setup) -> tuple[Path, list[Path]]:
+    """An install root holding a planted module and a planted package folder, each leaving a mark."""
+    root = setup["tmp"] / "planted-root"
+    marks = [setup["tmp"] / "ran-json", setup["tmp"] / "ran-logging"]
+    (root / "logging").mkdir(parents=True)
+    for target, mark in zip((root / "json.py", root / "logging" / "__init__.py"), marks):
+        target.write_text(f"open({str(mark)!r}, 'w').close()\nraise SystemExit(3)\n", encoding="utf-8")
+    return root, marks
+
+
+def test_the_front_starts_without_running_code_planted_in_its_working_folder(setup):
+    """BB-045: the plist's own command, run from a root holding a planted json.py and logging/, starts
+    the front and runs neither; the same command without -P runs them (the control, LES-165)."""
+    port = _free_port()
+    server = _front(setup["dkg"], port, proves=True)
+    try:
+        _run(setup, port)
+    finally:
+        server.shutdown()
+        server.server_close()
+    job = _plist(setup)
+    command, env = job["ProgramArguments"], {**job["EnvironmentVariables"], "PATH": "/usr/bin:/bin", "HOME": str(setup["home"])}
+    root, marks = _planted_root(setup)
+    control = subprocess.run([part for part in command if part != "-P"], cwd=root, env=env, capture_output=True, timeout=60, check=False)
+    assert any(mark.exists() for mark in marks), f"control: the planted code did not run ({control.returncode})"
+    for mark in marks:
+        mark.unlink(missing_ok=True)
+    front = subprocess.Popen(command, cwd=root, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        wait_until(lambda: _listening(port) or front.poll() is not None, timeout=30, what="the front to listen")
+        assert front.poll() is None, front.stderr.read().decode(errors="replace")
+    finally:
+        front.terminate()
+        front.wait(timeout=30)
+    assert not [mark.name for mark in marks if mark.exists()], "code planted in the root ran inside the front"
+
+
+def test_the_installer_proves_the_front_without_the_root_on_its_import_path():
+    """BB-045: the proof step runs from the root too; it starts its Python with -P as the service does."""
+    body = _function("register_read_front_service")
+    assert '"$python" -P - "$port"' in body
