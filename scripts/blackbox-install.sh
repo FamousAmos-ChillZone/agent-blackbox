@@ -3895,7 +3895,7 @@ BLACKBOX_OPENED_DOCKER_DESKTOP=false   # set when this run opened Docker Desktop
 # The user's command folder: Hermes's setup can add tools there (uv, launchers) besides hermes.
 BLACKBOX_USER_BIN_DIR="$HOME/.local/bin"
 BLACKBOX_LAUNCHD_LABELS="ai.umanitek.blackbox-dkg ai.umanitek.blackbox-dashboard ai.umanitek.blackbox-read-front"
-BLACKBOX_SERVICE_NAMES="blackbox-dkg blackbox-dashboard blackbox-curator blackbox-curate-watch blackbox-lab-tunnel blackbox-console"
+BLACKBOX_SERVICE_NAMES="blackbox-dkg blackbox-dashboard blackbox-read-front blackbox-curator blackbox-curate-watch blackbox-lab-tunnel blackbox-console"
 BLACKBOX_STORE_CONTAINER_PREFIX="dkg-blazegraph-"
 # Top-level folders no rollback may ever remove, whatever a variable expanded to.
 # no-tmp: ok — a list of folders the rollback refuses to delete, not scratch space
@@ -4839,15 +4839,22 @@ DASHPLIST
 # run as the same user (so readers prove it with the node's token: no node_uid). The front is put
 # IN SERVICE (read_front.enable writes its record and install mark) only once it answers and proves
 # it serves this node — once in service there is no fallback to the store, so a front that never
-# came up must leave readers asking the store as before (fail-open). Linux and Windows register
-# their own (BB-040's other parts); this step changes nothing there.
+# came up must leave readers asking the store as before (fail-open). Linux (BB-040's Linux part): a
+# systemd unit beside the node's own, system or user as the node's is, run as the node's user; a
+# system unit's front runs as another user than the person's readers, so its record names that
+# user (node_uid: readers that can not read the token prove the front by the port's owner, DEC-147).
+# Windows registers its own; this step changes nothing there.
 BLACKBOX_READ_FRONT_LAUNCHD_LABEL=ai.umanitek.blackbox-read-front
+BLACKBOX_READ_FRONT_UNIT=blackbox-read-front
 BLACKBOX_READ_FRONT_PORT="${BLACKBOX_READ_FRONT_PORT:-7980}"
 BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS="${BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS:-30}"
 register_read_front_service() {
-    [ "$(uname -s 2>/dev/null)" = Darwin ] || return 0
+    local os
+    os="$(uname -s 2>/dev/null)"
+    [ "$os" = Darwin ] || [ "$os" = Linux ] || return 0
     local python="${VENV_DIR:-}/bin/python" plugin_dir="${BLACKBOX_PLUGIN_DIR:-$REPO_DIR/plugins/blackbox}" root
     local label="$BLACKBOX_READ_FRONT_LAUNCHD_LABEL" port="$BLACKBOX_READ_FRONT_PORT" plist written
+    local node_uid="" check="launchctl print gui/$(id -u)/$BLACKBOX_READ_FRONT_LAUNCHD_LABEL"
     if [ ! -x "$python" ] || [ ! -f "$plugin_dir/sync/read_front/__main__.py" ]; then
         warn "store read front not registered (no Blackbox Python or plugin here); lookups keep asking the node's store"
         return 0
@@ -4856,10 +4863,15 @@ register_read_front_service() {
     # WHY -P (BB-045): without it the working folder comes first on the import path, so a json.py or
     # a package folder made in the root shadows the standard library inside the front. With it the
     # root's code comes only through the venv's editable install, by the names the install mapped.
-    plist="$HOME/Library/LaunchAgents/$label.plist"
-    written="$plist.new.$$"
-    mkdir -p "$HOME/Library/LaunchAgents"
-    cat > "$written" <<FRONTPLIST
+    if [ "$os" = Linux ]; then
+        node_uid="$(register_read_front_unit "$python" "$root" "$port")" || return 0
+        check="systemctl --user status $BLACKBOX_READ_FRONT_UNIT"
+        [ -z "$node_uid" ] || check="systemctl status $BLACKBOX_READ_FRONT_UNIT"
+    else
+        plist="$HOME/Library/LaunchAgents/$label.plist"
+        written="$plist.new.$$"
+        mkdir -p "$HOME/Library/LaunchAgents"
+        cat > "$written" <<FRONTPLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -4878,19 +4890,20 @@ register_read_front_service() {
   <key>KeepAlive</key><true/>
 </dict></plist>
 FRONTPLIST
-    # An unchanged definition launchd already holds is left alone (as the node's, KI-533); a new or
-    # changed one is (re)loaded through blackbox_launchd_reload, which waits for the old job to go.
-    if [ -f "$plist" ] && cmp -s "$written" "$plist" && launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
-        rm -f "$written"
-    else
-        mv -f "$written" "$plist"
-        if ! blackbox_launchd_reload "$label" >/dev/null 2>&1; then
-            warn "could not load the store read front's LaunchAgent; lookups keep asking the node's store (load it: launchctl bootstrap gui/$(id -u) $plist)"
-            return 0
+        # An unchanged definition launchd already holds is left alone (as the node's, KI-533); a new or
+        # changed one is (re)loaded through blackbox_launchd_reload, which waits for the old job to go.
+        if [ -f "$plist" ] && cmp -s "$written" "$plist" && launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then
+            rm -f "$written"
+        else
+            mv -f "$written" "$plist"
+            if ! blackbox_launchd_reload "$label" >/dev/null 2>&1; then
+                warn "could not load the store read front's LaunchAgent; lookups keep asking the node's store (load it: launchctl bootstrap gui/$(id -u) $plist)"
+                return 0
+            fi
         fi
     fi
     if (cd "$root" && HERMES_HOME="$HERMES_HOME" BLACKBOX_HOME="$BLACKBOX_HOME" BLACKBOX_DKG_HOME="$BLACKBOX_DKG_HOME" \
-        "$python" -P - "$port" "$BLACKBOX_DKG_HOME" "$BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS" <<'PYEOF'
+        "$python" -P - "$port" "$BLACKBOX_DKG_HOME" "$BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS" "$node_uid" <<'PYEOF'
 import sys
 import time
 
@@ -4898,6 +4911,7 @@ from plugins.blackbox.kernel import store
 from plugins.blackbox.sync import read_front
 
 port, dkg_home, wait = int(sys.argv[1]), sys.argv[2], float(sys.argv[3])
+node_uid = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4] else None
 deadline = time.monotonic() + wait
 why = store.prove_front(port, dkg_home)
 while why and time.monotonic() < deadline:   # launchd starts it in the background: give it its first seconds
@@ -4906,18 +4920,103 @@ while why and time.monotonic() < deadline:   # launchd starts it in the backgrou
 if why:
     print(why, file=sys.stderr)
     sys.exit(1)
-read_front.enable(port)
+read_front.enable(port, node_uid)
 PYEOF
     ); then
+        [ "$os" != Linux ] || read_front_record_to_the_person
         ok "store read front registered and in service on port $port — agents can no longer reach the node's store"
     elif [ -f "$BLACKBOX_HOME/store-read-front.json" ]; then
         # An earlier install put a front in service. It stays in service: once a front is, readers
         # never fall back to the store (DEC-140), and launchd keeps restarting it (KeepAlive).
         # Taking the record out here would send readers back to the store the sandbox closes.
-        warn "store read front not proven after this update; it stays in service and lookups show the read-front alarm until it answers (check: launchctl print gui/$(id -u)/$label)"
+        warn "store read front not proven after this update; it stays in service and lookups show the read-front alarm until it answers (check: $check)"
     else
-        warn "store read front registered but not proven yet; lookups keep asking the node's store (check: launchctl print gui/$(id -u)/$label)"
+        warn "store read front registered but not proven yet; lookups keep asking the node's store (check: $check)"
     fi
+}
+
+# Linux (BB-040): writes and starts the front's systemd unit beside the node's — a system unit when
+# the node's is one (as the node's user: its User= line, root when it names none), else a user unit
+# — and prints the user id the front runs as for its record (nothing for a user unit: the front
+# then runs as the person, whose readers prove it by the token). Returns 1, having said why, when
+# there is nothing to register beside or the unit can not be started; readers then keep asking the
+# store. An unchanged unit that is running is left alone (as the node's, KI-533).
+# WHY the hardening only in a system unit: in a per-user service, systemd's namespacing (PrivateTmp,
+# ProtectSystem, ProtectHome) "requires unprivileged user namespaces support" (systemd.exec(5)),
+# which AppArmor refuses on Ubuntu 23.10+ unless a profile allows it — the unit could fail to
+# start at all; NoNewPrivileges needs no namespace.
+register_read_front_unit() {
+    local python="$1" root="$2" port="$3" unit_dir user uid="" hardening
+    local name="$BLACKBOX_READ_FRONT_UNIT" written
+    local -a ctl
+    if [ -f "$BLACKBOX_SYSTEMD_DIR/blackbox-dkg.service" ]; then
+        unit_dir="$BLACKBOX_SYSTEMD_DIR"; ctl=(systemctl)
+        user="$(sed -n 's/^User=//p' "$unit_dir/blackbox-dkg.service" | tail -n 1)"
+        uid="$(id -u "${user:-root}" 2>/dev/null)" || { warn "store read front not registered: the node's user ${user:-root} is unknown here" >&2; return 1; }
+        if [ ! -w "$unit_dir" ]; then
+            warn "store read front not registered: the node's service is a system one, so its front needs the installer run as root" >&2
+            return 1
+        fi
+        hardening="NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077"
+    elif [ -f "$HOME/.config/systemd/user/blackbox-dkg.service" ]; then
+        unit_dir="$HOME/.config/systemd/user"; ctl=(systemctl --user)
+        hardening="NoNewPrivileges=yes"
+    else
+        warn "store read front not registered: the node has no boot service here; lookups keep asking the node's store" >&2
+        return 1
+    fi
+    written="$unit_dir/$name.service.new.$$"
+    cat > "$written" <<FRONTUNIT
+[Unit]
+Description=Agent Blackbox store read front (a query-only relay to the node's store)
+After=blackbox-dkg.service
+
+[Service]
+Type=simple
+${user:+User=$user}
+WorkingDirectory=$root
+Environment="HERMES_HOME=$HERMES_HOME"
+Environment="BLACKBOX_HOME=$BLACKBOX_HOME"
+Environment="BLACKBOX_DKG_HOME=$BLACKBOX_DKG_HOME"
+Environment="PYTHONPYCACHEPREFIX=$(blackbox_pycache)"
+ExecStart="$python" -P -m plugins.blackbox.sync.read_front $port
+$hardening
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target default.target
+FRONTUNIT
+    if [ -f "$unit_dir/$name.service" ] && cmp -s "$written" "$unit_dir/$name.service" \
+            && "${ctl[@]}" is-active --quiet "$name" 2>/dev/null; then
+        rm -f "$written"
+    else
+        mv -f "$written" "$unit_dir/$name.service"
+        if ! { "${ctl[@]}" daemon-reload && "${ctl[@]}" enable "$name" && "${ctl[@]}" restart "$name"; } >/dev/null 2>&1; then
+            warn "could not start the store read front's service; lookups keep asking the node's store (check: ${ctl[*]} status $name)" >&2
+            return 1
+        fi
+    fi
+    printf '%s\n' "$uid"
+}
+
+# A root install writes the front's record and mark as root, owner-only; the person's readers must
+# read them, so they go to the Blackbox home's owner (the record is believed only from this user or
+# root, never group- or other-writable: endpoints._record). Nothing to do when the installer is the
+# person.
+read_front_record_to_the_person() {
+    [ "$(id -u)" = 0 ] || return 0
+    local owner file
+    owner="$(stat -c '%u:%g' "$BLACKBOX_HOME" 2>/dev/null)" || return 0
+    for file in "$BLACKBOX_HOME/store-read-front.json" "$BLACKBOX_HOME/store-read-front.expected"; do
+        [ -f "$file" ] && [ ! -L "$file" ] && chown "$owner" "$file"
+    done
+    return 0
 }
 
 # KI-032: any local process that can read the DKG auth token can bypass every
