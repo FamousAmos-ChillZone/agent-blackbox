@@ -121,7 +121,7 @@ pub fn install(args: &InstallArgs) -> Result<(), String> {
 pub fn install_into(args: &InstallArgs, layout: &Layout, launchd: &dyn Launchd,
                     put_back: &dyn Fn() -> Vec<String>) -> Result<(), String> {
     let parent = layout.home.parent().ok_or("the helper's folder has no parent")?;
-    create_crossable(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+    create_crossable(parent).and_then(|()| widen_own(parent)).map_err(|error| format!("{}: {error}", parent.display()))?;
     let staging = parent.join(format!(".netd-staging-{}", std::process::id()));
     let _ = fs::remove_dir_all(&staging);
     private_files::ensure_dir(&staging).map_err(|error| format!("{}: {error}", staging.display()))?;
@@ -148,6 +148,22 @@ fn create_crossable(dir: &Path) -> std::io::Result<()> {
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && dir.is_dir() => Ok(()),
         Err(error) => Err(error),
     }
+}
+
+/// Makes Blackbox's own folder *dir* (the helper's parent) crossable by everyone when an older
+/// install left it closed: an upgrade fixes what a 077 umask made before [`create_crossable`] existed
+/// (LES-206 asks for every install AND upgrade, Theo's review). Only this folder, never the system
+/// folders above it; a symlink there is refused.
+fn widen_own(dir: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let meta = fs::symlink_metadata(dir)?;
+    if !meta.is_dir() {
+        return Err(std::io::Error::other("Blackbox's folder is not a folder"));
+    }
+    if meta.mode() & 0o055 != 0o055 {
+        fs::set_permissions(dir, fs::Permissions::from_mode((meta.mode() & 0o7777) | 0o755))?;
+    }
+    Ok(())
 }
 
 /// The helper that was installed before this one, set aside so a failed upgrade can put it back.
@@ -288,6 +304,25 @@ mod tests {
             .env("BB_UMASK_CHILD", "1").output().unwrap();
         assert!(done.status.success() && String::from_utf8_lossy(&done.stdout).contains("1 passed"),
                 "{}{}", String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
+    }
+
+    #[test]
+    fn an_upgrade_widens_blackboxs_own_folder_an_older_install_left_closed() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("bb-widen-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let own = root.join("Blackbox");
+        fs::create_dir_all(&own).unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o711)).unwrap();
+        fs::set_permissions(&own, fs::Permissions::from_mode(0o700)).unwrap();   // as an older install under umask 077
+        create_crossable(&own).and_then(|()| widen_own(&own)).unwrap();
+        let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&own), 0o755);
+        assert_eq!(mode(&root), 0o711, "never a folder above Blackbox's own");
+        let link = root.join("linked");
+        std::os::unix::fs::symlink(&own, &link).unwrap();
+        assert!(widen_own(&link).is_err(), "a symlink in its place is refused");
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
