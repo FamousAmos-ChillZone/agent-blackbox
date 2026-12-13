@@ -9,6 +9,6 @@ Usage::
 
 from __future__ import annotations
 
-from .hid import HID_SERVICES, HID_USER_CLIENTS, hid_lines
+from .hid import HID_SERVICES, HID_USER_CLIENT_PATTERN, hid_lines
 
-__all__ = ["HID_SERVICES", "HID_USER_CLIENTS", "hid_lines"]
+__all__ = ["HID_SERVICES", "HID_USER_CLIENT_PATTERN", "hid_lines"]

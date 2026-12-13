@@ -10,11 +10,9 @@ for the input system itself, and by default the agent keeps its terminal's Acces
 What is refused, in every profile (measured on macOS 27.2.1, real Seatbelt, 3 runs):
 - ``hid-control``: the sandbox operation for posting HID events. The kernel's own sandbox_check says
   refused for a process inside;
-- the HID user clients (:data:`HID_USER_CLIENTS`): reading a HID device (IOHIDLibUserClient, the
-  Input Monitoring route: refused inside with kIOReturnNotPermitted where such a device exists to
-  open), its event services and creating a virtual HID device. For these last two the driver
-  rejects our probe's arguments before the sandbox is asked, so their denies are defence in depth,
-  not measured;
+- every HID user client, by pattern (:data:`HID_USER_CLIENT_PATTERN`): an event service's client opens
+  outside (type 2 on a vendor-page service) and is refused inside with kIOReturnNotPermitted; reading
+  a HID device (IOHIDLibUserClient, the Input Monitoring route) is refused the same way;
 - the HID event system's Mach services (:data:`HID_SERVICES`), refused inside under every name.
 
 Command-line work does not use any of them (git, python, ssh, cc, pbcopy and defaults run unchanged).
@@ -32,9 +30,13 @@ from __future__ import annotations
 from ..sbpl import tagged
 
 KIND = "input"
-#: IOKit user-client classes that read, inject or create HID input.
-HID_USER_CLIENTS = ("IOHIDLibUserClient", "IOHIDEventServiceUserClient", "IOHIDResourceDeviceUserClient",
-                    "IOHIDUserDeviceUserClient")
+#: Every IOKit user-client class of the HID family, by pattern (Seatbelt's
+#: ``iokit-user-client-class-regex``, the filter Apple's own profiles use): reading a HID device
+#: (IOHIDLibUserClient), its event services (IOHIDEventServiceUserClient), creating a virtual device
+#: (IOHIDResourceDeviceUserClient) and the HID transport's own (AppleHIDTransport…UserClient), and any
+#: later class with HID in its name. WHY a pattern: a named list missed the transport classes, and a
+#: new class would pass. The drift test reads this Mac's IOUserClientClass values for the family.
+HID_USER_CLIENT_PATTERN = "HID"
 #: The HID event system's Mach services: events in and out of the HID stack, under each name a stock
 #: macOS 27.2 plist gives it (read from the LaunchDaemons and LaunchAgents plists, LOOP-007 cycle 2).
 HID_SERVICES = ("com.apple.iohideventsystem",          # WindowServer: the HID event system
@@ -45,10 +47,9 @@ HID_SERVICES = ("com.apple.iohideventsystem",          # WindowServer: the HID e
 
 def hid_lines() -> list[str]:
     """The refusals, tagged ``blackbox:input``."""
-    clients = " ".join(f'"{name}"' for name in HID_USER_CLIENTS)
     services = " ".join(f'(global-name "{name}")' for name in HID_SERVICES)
-    return tagged(["(deny hid-control)", f"(deny iokit-open (iokit-user-client-class {clients}))",
+    return tagged(["(deny hid-control)", f'(deny iokit-open (iokit-user-client-class-regex #"{HID_USER_CLIENT_PATTERN}"))',
                    f"(deny mach-lookup {services})"], KIND)
 
 
-__all__ = ["HID_SERVICES", "HID_USER_CLIENTS", "KIND", "hid_lines"]
+__all__ = ["HID_SERVICES", "HID_USER_CLIENT_PATTERN", "KIND", "hid_lines"]

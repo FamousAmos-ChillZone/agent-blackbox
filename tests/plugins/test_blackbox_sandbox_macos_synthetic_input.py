@@ -41,7 +41,8 @@ def test_every_profile_refuses_synthetic_input(tmp_path):
     text = _rendered(tmp_path)
     missing = [rule for rule, present in (
         ("(deny hid-control)", "(deny hid-control)" in text or "(deny hid-control (with message" in text),   # tagged for live reports
-        ("virtual-HID user clients", "IOHIDUserDeviceUserClient" in text and "IOHIDResourceDeviceUserClient" in text),
+        ("virtual-HID user clients", ("IOHIDUserDeviceUserClient" in text and "IOHIDResourceDeviceUserClient" in text)
+         or '(iokit-user-client-class-regex #"HID")' in text),   # the whole HID family, by pattern
         ("the HID event system's service", "com.apple.iohideventsystem" in text),
     ) if not present]
     assert not missing, f"the agent profile leaves synthetic input open: {missing}"
