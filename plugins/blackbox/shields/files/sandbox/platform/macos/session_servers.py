@@ -27,15 +27,18 @@ from .sbpl import glob_body, tagged
 TMPDIR = "/private/var/folders/*/*/T"
 #: Each server's default place on macOS (``{home}``: the person's home; ``{tmpdir}``: :data:`TMPDIR`).
 #: GNU screen: Apple's in ``$TMPDIR/.screen`` (FIFOs), Homebrew's in ``/tmp/screens`` or
-#: ``/tmp/uscreens``. tmux: ``/tmp/tmux-<uid>``, or ``$TMUX_TMPDIR``, usually ``$TMPDIR``. zellij,
-#: Neovim, Emacs and VS Code's IPC and git sockets in ``$TMPDIR``. kitty's remote control in
-#: ``/tmp``, WezTerm's in ``~/.local/share/wezterm``, iTerm2's Python API in its Application Support
-#: folder.
+#: ``/tmp/uscreens``. tmux: ``/tmp/tmux-<uid>``, or ``$TMUX_TMPDIR``, usually ``$TMPDIR``. zellij:
+#: ``/tmp/zellij-<uid>`` (macOS has no runtime folder), or ``$TMPDIR``. Neovim and Emacs in
+#: ``$TMPDIR``. kitty's remote control in ``/tmp``, WezTerm's in ``~/.local/share/wezterm``,
+#: iTerm2's Python API in its Application Support folder.
+#: WHY NOT VS Code's IPC and git sockets (``$TMPDIR/vscode-ipc-*.sock``, which Linux closes): Cursor
+#: and Windsurf run INSIDE this profile (``apps.py``) and make those sockets for their own terminal
+#: and git prompts, and a path does not say whether the editor that made one is sandboxed. Closing
+#: them would break the sandboxed editors. An unsandboxed VS Code's sockets stay a named gap (cycle 30).
 SESSION_SERVER_PLACES = (
     "{tmpdir}/.screen", "/private/tmp/screens", "/private/tmp/uscreens", "{home}/.screen",   # no-tmp: ok — servers' own places
-    "/private/tmp/tmux-*", "{tmpdir}/tmux-*", "{tmpdir}/zellij-*",   # no-tmp: ok — servers' own places
+    "/private/tmp/tmux-*", "{tmpdir}/tmux-*", "/private/tmp/zellij-*", "{tmpdir}/zellij-*",   # no-tmp: ok — servers' own places
     "{tmpdir}/nvim.*", "{tmpdir}/emacs*", "/private/tmp/emacs*",   # no-tmp: ok — servers' own places
-    "{tmpdir}/vscode-ipc-*.sock", "{tmpdir}/vscode-git-*.sock",
     "/private/tmp/kitty*", "{tmpdir}/kitty*", "{home}/.local/share/wezterm",   # no-tmp: ok — servers' own places
     "{home}/Library/Application Support/iTerm2/private",
 )

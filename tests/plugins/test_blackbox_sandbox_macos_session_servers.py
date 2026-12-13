@@ -85,3 +85,14 @@ def test_every_place_is_closed_to_files_and_connects_in_the_never_list():
         assert line in never
         assert line.count("(regex ") == len(session_servers.SESSION_SERVER_PLACES)
         assert f"blackbox:{session_servers.KIND}" in line
+
+
+def test_a_sandboxed_editor_keeps_its_own_vscode_sockets():
+    """Cursor and Windsurf run inside this profile and make ``$TMPDIR/vscode-ipc-*.sock`` and
+    ``vscode-git-*.sock`` for their own terminal and git prompts. The place list must not close them
+    (cycle 30 review)."""
+    lines = session_servers.session_server_lines("/Users/me")
+    patterns = [re.compile(body.replace('\\"', '"')) for body in re.findall(r'\(regex #"(.*?)"\)', lines[0])]
+    for own in ("vscode-ipc-0a1b.sock", "vscode-git-0a1b.sock"):
+        assert not any(pattern.search(f"/private/var/folders/ab/cd/T/{own}") for pattern in patterns), own
+    assert any(pattern.search("/private/tmp/zellij-501/0.1/session") for pattern in patterns), "zellij's macOS default"   # no-tmp: ok — zellij's own place
