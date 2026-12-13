@@ -154,3 +154,14 @@ def test_a_holder_of_this_user_that_can_not_be_looked_through_is_could_not_tell(
     (hidden / "status").write_text(f"Uid:\t{os.getuid() + 7}\t0\t0\t0\n", encoding="ascii")
     assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 300, "another user's processes are not looked at"
 
+
+def test_one_known_process_with_many_descriptors_still_gets_an_answer(tmp_path, monkeypatch):
+    """BB-065 (live round): a runner past 4,096 descriptors that does not hold the connection read as
+    could-not-tell, so the slow path ran on every event. One known process is looked through up to a
+    much larger bound; past it, still could-not-tell, never a guessed answer."""
+    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    _proc(tmp_path, 400, ["/dev/null"] * 5000)
+    assert connections.holds_connection(400, 40001, 9700, proc_root=str(tmp_path)) is False
+    monkeypatch.setattr(connections, "_MAX_FDS_ONE", 100)
+    assert connections.holds_connection(400, 40001, 9700, proc_root=str(tmp_path)) is None
+

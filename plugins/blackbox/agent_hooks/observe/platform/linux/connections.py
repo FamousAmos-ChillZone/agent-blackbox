@@ -34,6 +34,10 @@ _NLMSG_HEADER = struct.Struct("=IHHII")
 #: The loopback forms a hook runner's connection to the dashboard can take.
 _LOOPBACK = ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1"), (socket.AF_INET6, "::ffff:127.0.0.1"))
 _MAX_FDS = 4096
+#: The most descriptors looked through for ONE known process (holds_connection). WHY larger (BB-065,
+#: live round): a busy runner or editor past 4,096 descriptors read as could-not-tell, so the slow
+#: path ran on every event; one process's list is still bounded work (one readlink each).
+_MAX_FDS_ONE = 65536
 
 
 def sock_diag_request(family: int, sender_port: int, dashboard_port: int, address: str, sequence: int = 1) -> bytes:
@@ -90,14 +94,14 @@ def _loopback_inode(client_port: int, server_port: int) -> int | None:
         return None
 
 
-def _holds_socket(fd_folder: str, wanted: str) -> bool | None:
-    """Whether a descriptor in *fd_folder* names *wanted*; None when unreadable or past _MAX_FDS
+def _holds_socket(fd_folder: str, wanted: str, cap: int = _MAX_FDS) -> bool | None:
+    """Whether a descriptor in *fd_folder* names *wanted*; None when unreadable or past *cap*
     (never a guessed False)."""
     try:
         names = os.listdir(fd_folder)
     except OSError:
         return None
-    if len(names) > _MAX_FDS:
+    if len(names) > cap:
         return None
     for name in names:
         try:
@@ -114,7 +118,7 @@ def holds_connection(pid: int, sender_port: int, dashboard_port: int, proc_root:
     could be read; None when it could not tell (no such connection in any loopback form, netlink
     refused, the descriptors unreadable) — the caller then asks psutil, as before."""
     inode = _loopback_inode(sender_port, dashboard_port) if pid > 0 else None
-    return _holds_socket(os.path.join(proc_root, str(pid), "fd"), f"socket:[{inode}]") if inode else None
+    return _holds_socket(os.path.join(proc_root, str(pid), "fd"), f"socket:[{inode}]", _MAX_FDS_ONE) if inode else None
 
 
 #: The most of this user's processes looked through for a connection's holder.
