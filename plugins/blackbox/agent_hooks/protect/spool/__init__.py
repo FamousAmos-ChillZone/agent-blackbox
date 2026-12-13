@@ -61,6 +61,8 @@ REMOVED_EVENT = "hook_record_removed"
 #: The finding for a look whose journal read came back full: more refusal marks may wait unread
 #: (a flood of forged marks; DOM-006 N12.12). The next look reads on from the cursor.
 NOT_READ_ID = "agent:hook-marks-not-read"
+#: The audit event of that finding.
+NOT_READ_EVENT = "hook_marks_not_read"
 #: How many replayed names are remembered (a journal mark may be read after its file was replayed).
 MAX_REMEMBERED = 4 * MAX_SPOOLED
 #: What a refusal made while the dashboard was away says when its own message is not known.
@@ -178,7 +180,7 @@ def _record_removed(mark: dict[str, str]) -> None:
 def _record_not_read(count: int) -> None:
     """A full journal window is could-not-tell, never a complete read (LES-PENDING-6de9d4)."""
     from .... import audit   # late: only the observer's look asks
-    audit.record_for("agent-sandbox", event=REMOVED_EVENT, findings=[{
+    audit.record_for("agent-sandbox", event=NOT_READ_EVENT, findings=[{
         "identifier": NOT_READ_ID, "category": "escalation", "severity": "high", "source": "custom", "kind": "flag-only",
         "title": "Blackbox could not read every refused-action mark in the system journal",
         "matched": "hook-marks-not-read", "confirmed": False, "evidence": f"{count} marks in one look",
@@ -239,4 +241,4 @@ def _replay() -> int:
     return recorded
 
 
-__all__ = ["AWAY_MESSAGE", "NOT_READ_ID", "REMOVED_EVENT", "REMOVED_ID", "folder", "replay"]
+__all__ = ["AWAY_MESSAGE", "NOT_READ_EVENT", "NOT_READ_ID", "REMOVED_EVENT", "REMOVED_ID", "folder", "replay"]
