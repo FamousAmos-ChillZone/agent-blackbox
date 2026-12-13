@@ -36,6 +36,8 @@ DISCLAIM_MARK = "; disclaim-responsibility"
 PERMISSION = "terminal-permissions"
 #: What the terminal is told when the agent could not be started on its own responsibility.
 NOT_DISCLAIMED = "this agent keeps your terminal's privacy permissions (Blackbox could not start it on its own)"
+#: Tells the Python step which of LC_CTYPE (L) and __CF_USER_TEXT_ENCODING (C) the launcher had.
+HAD_ENV = "BLACKBOX_DISCLAIM_HAD"
 #: POSIX_SPAWN_SETEXEC (Apple's spawn.h): replace the calling process instead of making a child.
 SPAWN_SETEXEC = 0x40
 #: Run by the engine's Python as ``python -I -S -c CODE program args...``: replaces itself with the
@@ -45,6 +47,13 @@ SPAWN_SETEXEC = 0x40
 CODE = f"""import ctypes, os, signal, sys
 for name in ("SIGPIPE", "SIGXFSZ"):
     signal.signal(getattr(signal, name), signal.SIG_DFL)
+# Python itself adds LC_CTYPE (PEP 538) and __CF_USER_TEXT_ENCODING when they were unset: drop what
+# the launcher did not have, so the agent's environment is exactly its caller's.
+had = os.environ.pop("{HAD_ENV}", "LC")
+if "L" not in had:
+    os.environ.pop("LC_CTYPE", None)
+if "C" not in had:
+    os.environ.pop("__CF_USER_TEXT_ENCODING", None)
 program = [os.fsencode(arg) for arg in sys.argv[1:]]
 try:
     libc = ctypes.CDLL(None, use_errno=True)
@@ -74,7 +83,9 @@ def exec_function(python: str) -> str:
     disclaimed through *python*; otherwise plainly, saying so when it was asked for."""
     return f"""bb_exec() {{
   if printf '%s\\n' "$t" | /usr/bin/grep -qx '{DISCLAIM_MARK}'; then
-    if [ -x {quote_shell(python)} ]; then exec {quote_shell(python)} -I -S -c {quote_shell(CODE)} "$@"; fi
+    if [ -x {quote_shell(python)} ]; then
+      {HAD_ENV}="${{LC_CTYPE+L}}${{__CF_USER_TEXT_ENCODING+C}}" exec {quote_shell(python)} -I -S -c {quote_shell(CODE)} "$@"
+    fi
     echo "blackbox: {NOT_DISCLAIMED}" >&2
   fi
   exec "$@"
@@ -82,4 +93,4 @@ def exec_function(python: str) -> str:
 """
 
 
-__all__ = ["CODE", "DISCLAIM_MARK", "NOT_DISCLAIMED", "PERMISSION", "disclaim_lines", "exec_function"]
+__all__ = ["CODE", "DISCLAIM_MARK", "HAD_ENV", "NOT_DISCLAIMED", "PERMISSION", "disclaim_lines", "exec_function"]

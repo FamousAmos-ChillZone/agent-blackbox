@@ -32,7 +32,7 @@ print(os.getpid(), libc.responsibility_get_pid_responsible_for_pid(os.getpid()),
 """
 
 
-def _launch(tmp_path, allowances: Allowances, *argv: str, python: str = sys.executable) -> subprocess.CompletedProcess:
+def _launch(tmp_path, allowances: Allowances, *argv: str, python: str = sys.executable, env=None) -> subprocess.CompletedProcess:
     profiles = tmp_path / "sandbox" / "profiles"
     profiles.mkdir(parents=True, exist_ok=True)
     profile = profiles / "codex.sb"
@@ -41,7 +41,7 @@ def _launch(tmp_path, allowances: Allowances, *argv: str, python: str = sys.exec
     snapshot.write_text("", encoding="utf-8")
     runner = launchers.runner(owner=os.getuid(), listening=str(snapshot), python=python)
     return subprocess.run(["/bin/sh", "-c", f'profile="$1"; shift; exec {runner} "$@"', "launcher", str(profile), *argv],
-                          capture_output=True, text=True, timeout=60, check=False)
+                          capture_output=True, text=True, timeout=60, check=False, env=env)
 
 
 def _started(tmp_path) -> list[int]:
@@ -85,3 +85,17 @@ def test_the_permission_is_refused_by_default_on_macos():
     from plugins.blackbox.shields.files.sandbox import permissions
     allowances = permissions.allowances(permissions.Settings(), "claude-code")
     assert (disclaim.PERMISSION in allowances.refused) == (sys.platform == "darwin")
+
+
+@REAL
+@pytest.mark.parametrize("locale", [{}, {"LANG": "en_US.UTF-8", "LC_CTYPE": "UTF-8"}])
+def test_the_disclaimed_agent_gets_exactly_its_callers_environment(tmp_path, locale):
+    """Verifier's Low on 3cc194367c: Python added LC_CTYPE and __CF_USER_TEXT_ENCODING when unset."""
+    caller = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "EQ": "a=b=c", "EMPTY": "", **locale}
+    seen = {}
+    for name, refused in (("plain", frozenset()), ("disclaimed", frozenset({disclaim.PERMISSION}))):
+        done = _launch(tmp_path / name, Allowances(refused=refused), "/usr/bin/env", "-0", env=caller)
+        seen[name] = {entry.split("=", 1)[0]: entry.split("=", 1)[1] for entry in done.stdout.split("\0") if entry}
+        seen[name].pop("GIT_TEMPLATE_DIR")   # the launcher's own: a folder of each launch's sandbox
+    assert seen["disclaimed"] == seen["plain"]
+    assert disclaim.HAD_ENV not in seen["disclaimed"]
