@@ -11,6 +11,10 @@
 # DIR/SHA256SUMS-linux. It never uploads anything and never edits the manifest: the release does
 # both, assets first (see the manifest's own header).
 #
+# What a run leaves: an earlier run's binaries and SHA256SUMS-linux are removed first, and the new
+# binaries reach DIR only once EVERY architecture asked for passed, so a failed run leaves none.
+# --once and --allow-dirty keep their binaries but print no manifest line and write no sums.
+#
 # How it is reproducible: every build runs in ONE builder image pinned by digest (the Rust toolchain,
 # gcc for ring's C code and musl all come from it), from a copy of the crate at a fixed path, with
 # `--locked` dependencies. Each architecture is built TWICE, each time in a fresh container from a
@@ -44,7 +48,7 @@ while [ $# -gt 0 ]; do
             shift 2 ;;
         --out) [ $# -ge 2 ] || usage; out_dir="$2"; shift 2 ;;
         --once) builds_per_arch=1; shift ;;   # a quick look; prints no manifest line (not proven reproducible)
-        --allow-dirty) allow_dirty=1; shift ;;
+        --allow-dirty) allow_dirty=1; shift ;;   # a test build; prints no manifest line (matches no commit)
         -h|--help) usage ;;
         *) usage ;;
     esac
@@ -53,12 +57,21 @@ done
 command -v "$DOCKER" >/dev/null 2>&1 || fail "no '$DOCKER' on PATH: the build runs in the pinned builder image"
 "$DOCKER" info >/dev/null 2>&1 || fail "'$DOCKER' is installed but its engine is not running"
 
+# Whatever this run ends in, an earlier run's results must not read as its own: clear them first.
+ASSETS="blackbox-netd-linux-x86_64 blackbox-netd-linux-arm64 SHA256SUMS-linux"
+for name in $ASSETS; do rm -f "$out_dir/$name"; done
+
 # A release binary must match a commit: refuse uncommitted changes to the crate unless told otherwise.
+# WHY ignored files count too: the builder gets the whole crate folder but target/ (see INNER), so a
+# gitignored file is built from like any other while `git status` calls the crate clean.
 commit="unknown"
 if git -C "$HELPER_DIR" rev-parse --git-dir >/dev/null 2>&1; then
     commit="$(git -C "$HELPER_DIR" rev-parse --short=10 HEAD)"
-    if [ "$allow_dirty" = 0 ] && [ -n "$(git -C "$HELPER_DIR" status --porcelain -- .)" ]; then
-        fail "the helper crate has uncommitted changes (commit them, or --allow-dirty for a test build)"
+    changed="$(git -C "$HELPER_DIR" status --porcelain -- .
+               git -C "$HELPER_DIR" ls-files --others --ignored --exclude-standard -- . ':(exclude)target')"
+    if [ "$allow_dirty" = 0 ] && [ -n "$changed" ]; then
+        fail "the helper crate has uncommitted changes (commit them, or --allow-dirty for a test build):
+$changed"
     fi
 fi
 
@@ -103,7 +116,6 @@ build_once() {   # build_once ARCH DEST_DIR
     [ -f "$dest/blackbox-netd" ] || fail "the $arch build left no program"
 }
 
-mkdir -p "$out_dir"
 work="$(mktemp -d "${TMPDIR:-/tmp}/blackbox-helper-release.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 lines=""
@@ -122,13 +134,21 @@ for arch in $arches; do
             fail "the $arch build is not reproducible: $first then $sha from the same source and image (nothing was written)"
         fi
     done
-    cp "$work/$arch-1/blackbox-netd" "$out_dir/$asset"
-    chmod 755 "$out_dir/$asset"
     lines="$lines$first  $asset"$'\n'
+done
+
+# Every architecture passed: only now does anything reach the output folder (a failed run leaves none).
+mkdir -p "$out_dir"
+for arch in $arches; do
+    install -m 755 "$work/$arch-1/blackbox-netd" "$out_dir/blackbox-netd-linux-$arch"
 done
 
 if [ "$builds_per_arch" -lt 2 ]; then
     printf 'Built with --once: not proven reproducible, so no manifest line is printed. Binaries in %s\n' "$out_dir" >&2
+    exit 0
+fi
+if [ "$allow_dirty" = 1 ]; then
+    printf 'Built with --allow-dirty: the source may not match commit %s, so no manifest line is printed. Binaries in %s\n' "$commit" "$out_dir" >&2
     exit 0
 fi
 printf '%s' "$lines" > "$out_dir/SHA256SUMS-linux"

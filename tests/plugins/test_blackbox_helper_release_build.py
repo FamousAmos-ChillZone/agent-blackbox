@@ -10,7 +10,11 @@ so the contract is checked without Docker, a network or a Linux machine:
   asset names the installer asks for, and a SHA256SUMS-linux file;
 * two builds that differ, or a program for the wrong architecture, give no line at all;
 * every build runs the digest-pinned image for its own platform, with the crate mounted read-only;
-* no Docker engine is a clear refusal, never an empty manifest line.
+* no Docker engine is a clear refusal, never an empty manifest line;
+* (review F1) an earlier run's binaries and SHA256SUMS-linux are cleared before building, and the
+  output folder receives binaries only once EVERY architecture passed: a failed run leaves nothing
+  a release could pick up; --allow-dirty prints no manifest line; a gitignored file in the crate
+  (it is mounted into the builder like any other) counts as an uncommitted change.
 """
 
 from __future__ import annotations
@@ -52,19 +56,39 @@ esac
 """
 
 
-def _run(tmp_path: Path, *args: str, **fake: str) -> tuple[subprocess.CompletedProcess[str], Path, list[str]]:
-    """Runs a copy of the script from a crate folder outside git (so no commit check applies)."""
+GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+def _crate_in_git(tmp_path: Path) -> Path:
+    """A crate folder committed to its own git repository, ignoring target/ as the real crate does."""
     crate = tmp_path / "helper"
     crate.mkdir()
     shutil.copy(SCRIPT, crate / SCRIPT.name)
+    (crate / ".gitignore").write_text("target/\nnotes.local\n", encoding="utf-8")
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), **GIT_ENV}
+    for command in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "crate"]):
+        subprocess.run(["git", *command], cwd=crate, env=env, check=True, capture_output=True)
+    (crate / "target").mkdir()
+    (crate / "target" / "old-object").write_text("ignored build output", encoding="utf-8")
+    return crate
+
+
+def _run(tmp_path: Path, *args: str, **fake: str) -> tuple[subprocess.CompletedProcess[str], Path, list[str]]:
+    """Runs a copy of the script from the crate folder: outside git (no commit check applies) unless
+    a test made it with :func:`_crate_in_git` first."""
+    crate = tmp_path / "helper"
+    if not crate.exists():
+        crate.mkdir()
+        shutil.copy(SCRIPT, crate / SCRIPT.name)
     bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
+    bin_dir.mkdir(exist_ok=True)
     docker = bin_dir / "docker"
     docker.write_text(FAKE_DOCKER, encoding="utf-8")
     docker.chmod(0o755)
     log = tmp_path / "docker-runs"
     out = tmp_path / "out"
-    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "TMPDIR": str(tmp_path),
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "TMPDIR": str(tmp_path), **GIT_ENV,
            "FAKE_LOG": str(log), "FAKE_COUNTER": str(tmp_path / "count"), **fake}
     done = subprocess.run(["/bin/bash", str(crate / SCRIPT.name), "--out", str(out), *args], capture_output=True,
                           text=True, timeout=60, env=env, stdin=subprocess.DEVNULL, check=False)
@@ -117,3 +141,52 @@ def test_without_a_running_docker_engine_nothing_is_built(tmp_path):
     done, out, runs = _run(tmp_path, FAKE_INFO_RC="1")
     assert done.returncode != 0 and "engine is not running" in done.stderr, done.stderr
     assert runs == [] and done.stdout == "" and not out.exists()
+
+
+def test_one_architecture_failing_leaves_no_binary_of_the_other_in_the_output(tmp_path):
+    """Review F1: x86_64 built and was copied out before arm64 failed, so a failed run left a release
+    asset behind. Nothing reaches the output folder until every architecture passed."""
+    done, out, _runs = _run(tmp_path, FAKE_MACHINE="x86_64")   # x86_64 passes, arm64 is the wrong machine
+    assert done.returncode != 0 and "is not a 64-bit ELF for arm64" in done.stderr, done.stderr
+    assert not (out / "blackbox-netd-linux-x86_64").exists(), "a failed run leaves no asset"
+    assert done.stdout == ""
+
+
+def test_an_earlier_runs_binaries_and_sums_are_cleared_before_building(tmp_path):
+    """Review F1: a failed (or --once) run left the previous run's binaries and SHA256SUMS-linux in
+    place, where they read as this run's result."""
+    out = tmp_path / "out"
+    out.mkdir()
+    for name in ("blackbox-netd-linux-x86_64", "blackbox-netd-linux-arm64", "SHA256SUMS-linux"):
+        (out / name).write_text("from an earlier run", encoding="utf-8")
+    (out / "kept.txt").write_text("not ours", encoding="utf-8")
+    done, _out, _runs = _run(tmp_path, FAKE_VARY="1")
+    assert done.returncode != 0 and "not reproducible" in done.stderr, done.stderr
+    assert sorted(path.name for path in out.iterdir()) == ["kept.txt"], "only the script's own files are cleared"
+    done, _out, _runs = _run(tmp_path, "--arch", "arm64", "--once")
+    assert done.returncode == 0, done.stderr
+    assert sorted(path.name for path in out.iterdir()) == ["blackbox-netd-linux-arm64", "kept.txt"]
+
+
+def test_a_build_allowed_dirty_prints_no_manifest_line(tmp_path):
+    """Review F1: --allow-dirty builds from uncommitted source, so its hashes match no commit."""
+    crate = _crate_in_git(tmp_path)
+    (crate / "build.rs").write_text("// uncommitted", encoding="utf-8")
+    refused, _out, runs = _run(tmp_path)
+    assert refused.returncode != 0 and "uncommitted changes" in refused.stderr and runs == [], refused.stderr
+    done, out, runs = _run(tmp_path, "--allow-dirty")
+    assert done.returncode == 0 and len(runs) == 4, done.stderr
+    assert done.stdout == "" and not (out / "SHA256SUMS-linux").exists()
+    assert (out / "blackbox-netd-linux-x86_64").exists() and "--allow-dirty" in done.stderr
+
+
+def test_a_gitignored_file_mounted_into_the_builder_counts_as_uncommitted(tmp_path):
+    """Review F1: the whole crate folder but target/ is mounted, ignored files included, so one could
+    change the build (a build script reading it) while git status called the crate clean."""
+    crate = _crate_in_git(tmp_path)
+    clean, _out, runs = _run(tmp_path)
+    assert clean.returncode == 0 and len(runs) == 4, "target/ is not mounted, so it never counts: " + clean.stderr
+    (crate / "notes.local").write_text("ignored, but mounted", encoding="utf-8")
+    (tmp_path / "docker-runs").unlink()
+    refused, _out, runs = _run(tmp_path)
+    assert refused.returncode != 0 and "notes.local" in refused.stderr and runs == [], refused.stderr
