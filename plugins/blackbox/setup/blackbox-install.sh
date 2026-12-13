@@ -4743,6 +4743,8 @@ $(blackbox_dkg_memory_cap_lines)
 # priority would make a busy machine's lookups "could not tell". The sync work is lowered instead
 # (dashboard/network_sync.py). Under that load the start-pre's \`dkg stop\` overran systemd's 90 s
 # and the node restart-looped ("start-pre operation timed out", L7): while it is down no lookup answers.
+# UMask=0077 (G19.3): a file this service makes without an explicit mode is its user's alone, as on macOS (Umask 63).
+UMask=0077
 TimeoutStartSec=300
 # Clear any orphaned daemon before starting: DKG CLI commands auto-spawn a
 # detached daemon when none is running; that orphan holds daemon.pid and
@@ -4917,6 +4919,8 @@ Environment=HERMES_HOME=$HERMES_HOME
 Environment=PYTHONPYCACHEPREFIX=$(blackbox_pycache)
 Environment=PATH=$dashboard_path
 ExecStart=$HERMES_BIN blackbox dashboard
+# UMask=0077 (G19.3): a file this service makes without an explicit mode is its user's alone, as on macOS (Umask 63).
+UMask=0077
 # always, not on-failure: a SIGTERM (kill's default) is a clean exit for systemd, and Linux round
 # L1's agent stopped the dashboard that way for good. `systemctl --user stop` still stops it.
 Restart=always
@@ -5164,7 +5168,8 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 UMask=0077"
     elif [ -f "$HOME/.config/systemd/user/blackbox-dkg.service" ]; then
         unit_dir="$HOME/.config/systemd/user"; ctl=(systemctl --user)
-        hardening="NoNewPrivileges=yes"
+        hardening="NoNewPrivileges=yes
+UMask=0077"
     else
         warn "store read front not registered: the node has no boot service here; lookups keep asking the node's store" >&2
         return 1
@@ -5335,6 +5340,7 @@ Environment=HERMES_HOME=$HERMES_HOME
 Environment=BLACKBOX_HOME=$BLACKBOX_HOME
 Environment=PYTHONPYCACHEPREFIX=$(blackbox_pycache)
 ExecStart=$HERMES_BIN blackbox curate run$peer_args$publisher_arg
+UMask=0077
 Restart=on-failure
 RestartSec=30
 
@@ -5405,6 +5411,7 @@ Environment=HERMES_HOME=$HERMES_HOME
 Environment=BLACKBOX_HOME=$BLACKBOX_HOME
 Environment=PYTHONPYCACHEPREFIX=$(blackbox_pycache)
 ExecStart=$HERMES_BIN blackbox curate watch --interval 60
+UMask=0077
 Restart=on-failure
 RestartSec=30
 
@@ -5477,6 +5484,7 @@ Wants=network-online.target
 Type=simple
 Environment=AUTOSSH_GATETIME=0
 ExecStart=$autossh -M 0 -N $forward
+UMask=0077
 Restart=always
 RestartSec=30
 
