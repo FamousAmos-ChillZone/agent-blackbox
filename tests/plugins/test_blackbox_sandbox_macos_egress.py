@@ -74,6 +74,11 @@ def _lan_address() -> str:
 
 @pytest.fixture
 def lan():
+    """This Mac's network address, standing in for the internet. VM only: a server on it makes the
+    macOS firewall ask the person whether python may accept connections (it asked the founder,
+    2026-12-13; LES-120), so it runs only where BLACKBOX_LIVE_PROBES=1 (the test VMs)."""
+    if os.environ.get("BLACKBOX_LIVE_PROBES") != "1":
+        pytest.skip("listens on this Mac's network address (the firewall asks): runs in the test VM (BLACKBOX_LIVE_PROBES=1)")
     address = _lan_address()
     if address.startswith("127."):
         pytest.skip("this Mac has no network address to stand in for the internet")
