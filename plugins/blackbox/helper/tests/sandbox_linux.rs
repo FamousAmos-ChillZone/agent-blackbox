@@ -432,7 +432,10 @@ fn a_session_server_in_the_persons_runtime_folder_is_out_of_reach_and_gpg_agent_
     }
     let root = scratch("runtime", &[]);
     let path = policy(&root, "display refuse\n");
-    let runtime = root.join("run-user");
+    // A short folder for the sockets (BB-LINUX-071): a socket's path may hold at most 108 bytes
+    // (sun_path), and a deep checkout's scratch folder (CI's runner) went past it.
+    let runtime = std::path::PathBuf::from(format!("/tmp/bbt-{}-run", std::process::id()));   // no-tmp: ok — sun_path is 108 bytes; the checkout's scratch is too deep
+    let _ = fs::remove_dir_all(&runtime);
     fs::create_dir_all(runtime.join("gnupg")).unwrap();
     fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700)).unwrap();
     let _gpg = std::os::unix::net::UnixListener::bind(runtime.join("gnupg/S.gpg-agent")).unwrap();
@@ -446,6 +449,7 @@ fn a_session_server_in_the_persons_runtime_folder_is_out_of_reach_and_gpg_agent_
     assert!(out.status.success(), "{all}");
     assert!(all.contains("S.gpg-agent") && !all.contains("nvim") && !all.contains("bus"), "{all}");
     assert!(all.contains("SOCKET-KEPT") && runtime.join("gnupg/S.gpg-agent").exists(), "gpg-agent's socket can not be removed or swapped: {all}");
+    let _ = fs::remove_dir_all(&runtime);
     assert!(!runtime.join("agent-made").exists(), "the agent's runtime folder is its own");
 }
 
