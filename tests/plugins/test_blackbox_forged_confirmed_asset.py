@@ -27,7 +27,7 @@ import pytest
 
 from plugins.blackbox.ruleset import live
 from tests.plugins.test_blackbox_live_lookup import CG, GRAPHS, PART_A, PART_B, SCOPE, VM, _dep
-from tests.plugins.test_blackbox_live_lookup_store_tamper import WATCHED, _Node, _quiet_and_fresh, _RealStore  # noqa: F401
+from tests.plugins.test_blackbox_live_lookup_store_tamper import WATCHED, _Node, _quiet_and_fresh, _RealStore
 
 pytest.importorskip("rdflib")
 
