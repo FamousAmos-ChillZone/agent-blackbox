@@ -17,6 +17,7 @@ Usage::
     observe.read_users()                    # {pid: (real uid, effective uid)}
     observe.descendants(table, pid)         # every process started (at any depth) by *pid*
     observe.host_pid(sandbox_id, pid)       # a sandboxed hook's pid as the host's (Linux PID namespace)
+    observe.sent_by_runner(Sender(port, 9700), runner_pid, pid, agent)   # an event's sender is that agent's runner (DEC-144)
 """
 
 from __future__ import annotations
@@ -36,9 +37,10 @@ from .. import profiles
 from . import hook_trust, platform
 from .hooks_off import hooks_switched_off
 from .launched import launched_by_blackbox
+from .sender import Sender, runner_chain
 
-__all__ = ["Proc", "agent_of", "ancestry", "classify", "descendants", "hooks_switched_off", "host_pid", "launch_of", "read_table",
-           "read_users", "running"]
+__all__ = ["Proc", "Sender", "agent_of", "ancestry", "classify", "descendants", "hooks_switched_off", "host_pid", "launch_of", "read_table",
+           "read_users", "running", "sent_by_runner"]
 
 _LINE = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\w{3} +\w{3} +\d+ +[\d:]+ +\d{4})\s+(.*)$")
 #: argv words that say an agent runs without a person at the keyboard, per agent.
@@ -312,6 +314,16 @@ def agent_of(table: Mapping[int, Proc], pid: int, agent: str) -> int:
             break   # the chain of this agent's processes ended
         current = table.get(current.ppid)
     return top
+
+
+def sent_by_runner(sender: Sender, runner_pid: int, parent_pid: int, agent: str) -> bool:
+    """True when the hook event that came in on *sender*'s connection was sent by the installed
+    hook runner, child of *parent_pid*, run by *agent* (DEC-144; :mod:`.sender`)."""
+    chain = runner_chain(sender, runner_pid, parent_pid, MAX_ANCESTORS)
+    if not chain:
+        return False
+    table = {pid: Proc(pid, ppid, started, command) for pid, ppid, started, command in chain}
+    return agent_of(table, parent_pid, agent) != 0
 
 
 MAX_DESCENDANTS = 2000

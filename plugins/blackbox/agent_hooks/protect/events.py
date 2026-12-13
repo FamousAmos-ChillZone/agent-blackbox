@@ -40,8 +40,8 @@ from ... import audit, guard
 from ...kernel import action_context, constants
 from ...kernel.bounded_files import read_json_object, write_json_object
 from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, EVENTS
-from ..observe import host_pid
-from . import recorder, sandbox_errors
+from ..observe import Sender, host_pid, sent_by_runner
+from . import recorder, sandbox_errors, unverified
 from .own_prompt import persons_words
 from .runner import patch_files
 
@@ -159,16 +159,15 @@ def _answer_by(value: Any) -> float:
 
 def _identity(body: Mapping[str, Any]) -> dict[str, Any]:
     """Which instance the event belongs to (the runner's ``identity``), as bounded fields."""
-    pid = body.get("pid")
-    pid = pid if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0 else 0
-    sandbox_id = _text(body.get("sandbox_id"), 120)
-    reported = pid
-    if pid and sandbox_id and body.get("sandboxed") is True:
-        pid = host_pid(sandbox_id, pid)   # Linux below 6.12: the sandbox's own PID namespace
+    pid, runner_pid = (value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+                       for value in (body.get("pid"), body.get("runner_pid")))
+    sandbox_id, reported = _text(body.get("sandbox_id"), 120), pid
+    if sandbox_id and body.get("sandboxed") is True:   # Linux below 6.12: the sandbox's own PID namespace
+        pid, runner_pid = (host_pid(sandbox_id, value) if value else 0 for value in (pid, runner_pid))
     return {"sub": _text(body.get("sub"), 200), "sub_type": _text(body.get("sub_type"), 80), "task": _text(body.get("task"), 200),
             "parents_named": body.get("parents_named") is True, "parent": _text(body.get("parent"), 200),
             "model": _text(body.get("model"), 80), "why": _text(body.get("why"), 40), "background": body.get("background") is True,
-            "profile": _text(body.get("profile")), "entry": _text(body.get("entry"), 40), "pid": pid,
+            "profile": _text(body.get("profile")), "entry": _text(body.get("entry"), 40), "pid": pid, "runner_pid": runner_pid,
             "pid_namespace": pid != reported,   # NSpid mapped the hook's pid to another: KI-687's "No such process"
             "prompt_id": _text(body.get("prompt_id"), 80), "agent_turn": body.get("agent_turn") is True}
 
@@ -274,15 +273,17 @@ class Judged:
     notes: tuple[str, ...] = ()               # what could not be checked ("dependencies not checked: …")
 
 
-def judge(body: Any) -> tuple[dict[str, Any], Optional[Judged]]:
-    """The answer to one hook event — and what is left to record (None: nothing). Only what the
-    answer needs runs here: the checks, the guard's verdict, and reading the hook's ancestry
-    while the hook still exists (``tracking.capture``, microseconds). Raises ValueError for a
-    malformed event."""
+def judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], Optional[Judged]]:
+    """The answer to one hook event — and what is left to record (None: nothing); a ValueError for a
+    malformed one. Only what the answer needs runs here: the checks, the verdict, the hook's ancestry
+    (``tracking.capture``, microseconds). *sender*: its HTTP connection, recorded only when that agent's
+    runner sent it (DEC-144, :mod:`.unverified`); None for in-process callers (the runner itself)."""
     event = validate(body)
     state = read_state()["agents"].get(event["agent"], {})
     if state.get("disabled"):
         return {"decision": "allow", "message": "", "recorded": False}, None   # a stale hook after "Stop protecting"
+    if sender is not None and not sent_by_runner(sender, event["runner_pid"], event["pid"], event["agent"]):
+        return unverified.answer(event["agent"], _verdict(event)), None
     session = session_key(event["agent"], event["session"], event["cwd"])
     call_key = (event["tool_call_id"], event["event"])
     if event["tool_call_id"] and event["event"] in ("pre_tool", "post_tool"):
@@ -390,11 +391,10 @@ def record_event(body: Any) -> dict[str, Any]:
     return answer
 
 
-def answer_event(body: Any) -> dict[str, Any]:
-    """Answer one hook event now and record it right after, on the recorder thread
-    (:mod:`.recorder`) — what ``POST /api/agent-hooks/event`` calls, so an agent waits only for
-    the verdict (KI-552). Raises ValueError for a malformed event."""
-    answer, judged = judge(body)
+def answer_event(body: Any, sender: Optional[Sender] = None) -> dict[str, Any]:
+    """Answer one hook event now and record it right after, on the recorder thread (:mod:`.recorder`) —
+    what ``POST /api/agent-hooks/event`` calls with its *sender*; a ValueError for a malformed event (KI-552)."""
+    answer, judged = judge(body, sender)
     if judged is not None:
         recorder.submit(lambda: bookkeep(judged))
     return answer

@@ -44,6 +44,9 @@ def identity(agent: str, payload: dict, _first) -> dict:
         "profile": os.environ.get(HOME_ENV.get(agent, ""), "")[:500] if agent in HOME_ENV else "",
         "entry": os.environ.get("CLAUDE_CODE_ENTRYPOINT", "")[:40] if agent == "claude-code" else "",
         "pid": os.getppid(),
+        # The runner itself: the dashboard checks that THIS process holds the connection the event
+        # came in on, before it records anything (DEC-144).
+        "runner_pid": os.getpid(),
     }
 
 

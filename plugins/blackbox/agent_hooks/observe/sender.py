@@ -1,0 +1,98 @@
+"""Whether a hook event reaching the dashboard was sent by Blackbox's hook runner, run by that agent (DEC-144).
+
+WHY: ``POST /api/agent-hooks/event`` is guarded only by the dashboard's token, and ``/api/session``
+hands that token to any local program. Whatever an event says was believed: a program could make
+an agent read "connected", mark a session sandboxed, or write an allowed and completed call that
+never ran (scorecard M-A7, gap G2.2; LES-142). A secret in the runner would not help — the runner
+is a file any program of the person's can read. What a program cannot fake is the kernel's own
+record of which process holds the connection. So an event counts only when:
+
+1. the process the runner says it is (``runner_pid``) holds the very TCP connection the event came
+   in on (the sender's port and the dashboard's port, as the dashboard saw them);
+2. that process runs the installed runner (``$BLACKBOX_HOME/agent-hooks/runner.py``);
+3. its parent is the process the event names (``pid``, the hook's parent); and
+4. one of those parents is the agent the event names (:func:`.agent_of`).
+
+Anything else is answered (the verdict stays fail-open) but never recorded as the agent's activity.
+
+Read through psutil, which asks each OS's kernel the same questions (macOS libproc, Linux
+``/proc``, Windows' process and TCP tables): no OS code here. A question it cannot answer — psutil
+missing, a process gone or not readable — is "not proven", the protective branch (LES-159).
+
+Usage (through the observer's entry, which adds condition 4)::
+
+    from . import observe
+    observe.sent_by_runner(Sender(sender_port=51234, dashboard_port=9700), runner_pid, parent_pid, "claude-code")
+"""
+
+from __future__ import annotations
+
+import os
+import shlex
+from dataclasses import dataclass
+from typing import Any, Optional
+
+from ...kernel import constants
+
+#: The installed runner every hook command names (``agent_hooks._runner`` copies it there).
+RUNNER = ("agent-hooks", "runner.py")
+
+
+@dataclass(frozen=True)
+class Sender:
+    """The TCP connection an event came in on, as the dashboard saw it (its ASGI ``client`` and
+    ``server`` ports). A port of 0 (not known) never proves anything."""
+
+    sender_port: int
+    dashboard_port: int
+
+
+def runner_path() -> str:
+    """The installed runner's real path."""
+    return os.path.realpath(constants.blackbox_home().joinpath(*RUNNER))
+
+
+def runner_chain(sender: Sender, runner_pid: int, parent_pid: int, limit: int) -> Optional[list[tuple[int, int, float, str]]]:
+    """Conditions 1-3 of the module doc: when they hold, *runner_pid* and its parents (at most
+    *limit*) as ``(pid, ppid, started, command)``, for the observer to find the agent in
+    (``observe.sent_by_runner``, condition 4). None when any does not hold or can not be read."""
+    if sender.sender_port <= 0 or sender.dashboard_port <= 0 or runner_pid <= 1 or parent_pid <= 1:
+        return None
+    try:
+        import psutil
+    except ImportError:
+        return None
+    try:
+        runner = psutil.Process(runner_pid)
+        if not _holds(runner, sender) or runner.ppid() != parent_pid or not _runs_the_runner(runner.cmdline()):
+            return None
+    except (psutil.Error, OSError):
+        return None
+    return _chain(psutil, runner, limit)
+
+
+def _holds(runner: Any, sender: Sender) -> bool:
+    """*runner* holds the connection from *sender*'s port to the dashboard's port."""
+    return any(conn.laddr and conn.raddr and conn.laddr.port == sender.sender_port
+               and conn.raddr.port == sender.dashboard_port for conn in runner.net_connections(kind="tcp"))
+
+
+def _runs_the_runner(argv: list[str]) -> bool:
+    installed, mark = runner_path(), "/".join(RUNNER)
+    return any(word.replace("\\", "/").endswith(mark) and os.path.realpath(word) == installed for word in argv)
+
+
+def _chain(psutil: Any, runner: Any, limit: int) -> list[tuple[int, int, float, str]]:
+    """*runner* and its parents, at most *limit*; a parent that cannot be read (another user's,
+    gone) ends the chain there."""
+    chain: list[tuple[int, int, float, str]] = []
+    current = runner
+    for _ in range(limit):
+        try:
+            chain.append((current.pid, current.ppid(), current.create_time(), shlex.join(current.cmdline())[:4000]))
+            current = current.parent()
+        except (psutil.Error, OSError):
+            break
+        if current is None:
+            break
+    return chain
