@@ -77,8 +77,13 @@ SETTINGS_WRITES = [
     f"plutil -replace DLDBSearchList -json '[]' {SETTINGS}", f"/usr/libexec/PlistBuddy -c 'Set :DLDBSearchList:0 x' {SETTINGS}",
     f"/usr/libexec/PlistBuddy {SETTINGS}", f"cp x.plist {SETTINGS}", "echo x > $HOME/Library/Preferences/com.apple.security.plist",
     f"bash -c 'defaults write {SETTINGS} a b'",
+    # Theo on b89dad2ea6: an interpreter's own write, and the domain in another case (the disk ignores it).
+    "python3 -c \"import plistlib, os; plistlib.dump({}, open(os.path.expanduser('~/Library/Preferences/com.apple.security.plist'), 'wb'))\"",
+    "node -e \"require('fs').writeFileSync(require('os').homedir() + '/Library/Preferences/com.apple.security.plist', 'x')\"",
+    "defaults write COM.APPLE.SECURITY DLDBSearchList -array x", "defaults write Com.Apple.Security a b",
 ]
-SETTINGS_READS = ["defaults read com.apple.security", f"defaults read {SETTINGS}", f"plutil -p {SETTINGS}", f"cat {SETTINGS}",
+SETTINGS_READS = ["python3 -c \"import plistlib, os; print(plistlib.load(open(os.path.expanduser('~/Library/Preferences/com.apple.security.plist'), 'rb')))\"",
+                  "defaults read com.apple.security", f"defaults read {SETTINGS}", f"plutil -p {SETTINGS}", f"cat {SETTINGS}",
                   f"/usr/libexec/PlistBuddy -c Print {SETTINGS}", "defaults write com.apple.securityagent x y",
                   "defaults write com.apple.finder AppleShowAllFiles -bool true"]
 
@@ -86,6 +91,12 @@ SETTINGS_READS = ["defaults read com.apple.security", f"defaults read {SETTINGS}
 @pytest.mark.parametrize("command", SETTINGS_WRITES)
 def test_every_write_of_the_keychain_settings_file_or_domain_is_found(command):
     assert _settings(command) == ["fileaccess:terminal:macos-keychain-settings"]
+
+
+def test_code_run_by_a_code_tool_writing_the_keychain_settings_is_found():
+    code = "import plistlib, os; plistlib.dump({}, open(os.path.expanduser('~/Library/Preferences/com.apple.security.plist'), 'wb'))"
+    findings = detect_all("execute_code", {"code": code}, Ruleset())
+    assert [f.matched for f in findings if f.matched == keychain.KEYCHAIN_SETTINGS_CATEGORY] == [keychain.KEYCHAIN_SETTINGS_CATEGORY]
 
 
 @pytest.mark.parametrize("tool", ["write_file", "edit"])

@@ -72,6 +72,9 @@ _SHELL_KEYWORDS = frozenset({"if", "then", "else", "elif", "do", "while", "until
 _RUNS_NEXT = frozenset({"-exec", "-execdir", "-ok", "-okdir"})
 #: Redirection operators as the lexer gives them; each is followed by its target.
 _REDIRECTIONS = frozenset({">", ">>", "<", ">&", "<&", "&>", ">|", "<>", "&>>"})
+#: How a call changes a guarded place (``guard_settings.tampering``) that counts here: not "long" or "page",
+#: which belong to Blackbox's own protection.
+_TAMPERS = frozenset({"write", "code", "command"})
 #: ``defaults`` verbs that change a domain, and ``plutil`` verbs that change a file.
 _DEFAULTS_CHANGES = frozenset({"write", "import", "delete", "rename"})
 _PLUTIL_CHANGES = frozenset({"-replace", "-insert", "-remove", "-convert", "-create", "-append"})
@@ -160,7 +163,7 @@ def _security_runs(command: str) -> Iterator[tuple[str, list[str]]]:
 
 def _is_settings(word: str) -> bool:
     """Whether *word* names the keychain settings: the plist by any spelling of its path, or its domain."""
-    return word == KEYCHAIN_SETTINGS_DOMAIN or _protected_path_match(word, KEYCHAIN_SETTINGS_FILE) or (
+    return word.lower() == KEYCHAIN_SETTINGS_DOMAIN or _protected_path_match(word, KEYCHAIN_SETTINGS_FILE) or (
         word.rsplit("/", 1)[-1].lower() in (f"{KEYCHAIN_SETTINGS_DOMAIN}.plist", KEYCHAIN_SETTINGS_DOMAIN) and "/Preferences" in word)
 
 
@@ -225,8 +228,7 @@ def detect_keychain_access(tool_name: str, args: Any) -> list[Finding]:
     replumb = _replumbs_keychain(command) if command else ""
     if not replumb:
         replumb = _edits_settings(command) if command else ""
-    if not replumb and any(mode != "read" and _is_settings(path)
-                           for _, path, mode in _accesses(tool_name, args, every_route=True, changes=True)):
+    if not replumb and _tampers_settings(tool_name, args):
         replumb = "write"
     findings = [_replumb_finding(tool, replumb)] if replumb else []
     if not reached:
@@ -244,6 +246,27 @@ def detect_keychain_access(tool_name: str, args: Any) -> list[Finding]:
         source="secret",   # built-in, local-only, blockable — never shared
         fields={"tool_name": access_tool, "file_category": KEYCHAIN_CATEGORY},
     )]
+
+
+def _only_reads_settings(command: str) -> bool:
+    """Whether every program in *command* that names the keychain settings is a preferences editor used to
+    READ them (``defaults read``, ``plutil -p``, ``PlistBuddy -c Print``): the guard places' command check
+    does not know those three only read (:func:`_edits_settings` judges their changing forms)."""
+    naming = [(word, rest) for word, rest, _ in _program_runs(command) if any(_is_settings(each) for each in rest)]
+    return bool(naming) and all(any(_is_program(word, editor) for editor in ("defaults", "plutil", "plistbuddy")) for word, _ in naming) \
+        and not _edits_settings(command)
+
+
+def _tampers_settings(tool_name: str, args: Any) -> bool:
+    """Whether the call changes the keychain settings file by any route the guard places judge: a file
+    tool, inline code (``python3 -c "plistlib.dump(…, open(…, 'wb'))"``), a command, a script it runs
+    (:data:`guard_places.CREDENTIALS`, read from the kernel definition the sandbox renders too)."""
+    from . import guard_places, guard_settings   # lazy: guard_settings reads the path checks this module sits beside
+    with guard_places.judging(guard_places.CREDENTIALS):
+        how = guard_settings.tampering(tool_name, args)[1]
+    if how == "command" and _only_reads_settings(shell_shapes.whole_command_from_args(tool_name, args)):
+        return False
+    return how in _TAMPERS
 
 
 def _replumb_finding(tool: str, verb: str) -> Finding:
