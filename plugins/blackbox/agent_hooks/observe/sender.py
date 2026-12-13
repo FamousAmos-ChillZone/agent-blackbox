@@ -39,6 +39,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from ...kernel import constants
+from . import platform
 
 #: The installed runner every hook command names (``agent_hooks._runner`` copies it there).
 RUNNER = ("agent-hooks", "runner.py")
@@ -78,7 +79,13 @@ def runner_chain(sender: Sender, runner_pid: int, parent_pid: int, limit: int) -
 
 
 def _holds(runner: Any, sender: Sender) -> bool:
-    """*runner* holds the connection from *sender*'s port to the dashboard's port."""
+    """*runner* holds the connection from *sender*'s port to the dashboard's port: the platform's
+    one-connection lookup first (``platform.holds_connection``; on Linux one kernel lookup, BB-058),
+    psutil when it could not tell. WHY: psutil reads the WHOLE TCP table per hook event on Linux,
+    about 6 ms per 1,000 connections (124-138 ms at 22,000, measured on a Linux bench)."""
+    told = platform.holds_connection(runner.pid, sender.sender_port, sender.dashboard_port)
+    if told is not None:
+        return told
     return any(conn.laddr and conn.raddr and conn.laddr.port == sender.sender_port
                and conn.raddr.port == sender.dashboard_port for conn in runner.net_connections(kind="tcp"))
 

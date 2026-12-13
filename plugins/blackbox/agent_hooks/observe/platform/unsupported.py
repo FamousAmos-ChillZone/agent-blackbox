@@ -47,3 +47,8 @@ def host_pid(_sandbox_id: str, pid: int) -> int:
 def journal_marks(_tag: str, _cursor_file: str) -> list[dict[str, str]] | None:
     """No system journal of that kind here: None (the caller's spool files are the record)."""
     return None
+
+
+def holds_connection(_pid: int, _sender_port: int, _dashboard_port: int) -> bool | None:
+    """Not answered on this system: None (could not tell), so the hook-sender check asks psutil (LES-160)."""
+    return None
