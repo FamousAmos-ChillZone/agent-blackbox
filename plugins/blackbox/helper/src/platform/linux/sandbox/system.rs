@@ -373,12 +373,11 @@ pub fn mount_fresh_proc() -> Result<(), String> {
     mount(Some("proc"), "/proc", Some("proc"), libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, None)
 }
 
-/// `PR_SET_NO_NEW_PRIVS`: no setuid or file capability lifts this process or a child above the
-/// person (`sudo`, `su`, `pkexec` fail) — and the precondition of seccomp and Landlock.
 /// Marks every descriptor from 3 up close-on-exec (`close_range(3, ~0, CLOSE_RANGE_CLOEXEC)`,
 /// Linux 5.11+; else each one listed in /proc/self/fd), so the program the launcher execs inherits
 /// only stdin, stdout and stderr: a socket made in the host's network namespace can not follow an
-/// agent into its empty one.
+/// agent into its empty one. Cost: an inherited descriptor above stderr the program expected is
+/// lost too (Node's NODE_CHANNEL_FD from an IDE, make's jobserver) — only for an agent started alone.
 pub fn close_inherited_on_exec() -> Result<(), String> {
     const CLOSE_RANGE_CLOEXEC: libc::c_uint = 1 << 2;
     // SAFETY: close_range takes integers only; CLOEXEC changes flags and closes nothing now.
@@ -425,6 +424,8 @@ pub fn loopback_up() -> Result<(), String> {
     }
 }
 
+/// `PR_SET_NO_NEW_PRIVS`: no setuid or file capability lifts this process or a child above the
+/// person (`sudo`, `su`, `pkexec` fail) — and the precondition of seccomp and Landlock.
 pub fn no_new_privileges() -> Result<(), String> {
     // SAFETY: prctl with integer arguments.
     if unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0 {
