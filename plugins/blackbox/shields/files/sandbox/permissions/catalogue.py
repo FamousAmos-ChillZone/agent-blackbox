@@ -108,6 +108,13 @@ PERMISSIONS: tuple[Permission, ...] = (
                Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW, controllable=MACOS, note="" if MACOS else "macOS only",
                when_blocked="the first time an agent program opens a protected folder or device, macOS asks you, naming "
                             "that program; your answer counts for it from then on"),
+    Permission("unlisted-system-services", "System services Blackbox has not listed",
+               "every macOS system service, device driver and shared-memory channel beyond the few that git, python, "
+               "npm, curl, ssh and compilers need (STRICT sandbox while blocked)",
+               "the agent can reach any system service on this Mac that Blackbox does not refuse by name",
+               Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW, controllable=MACOS, note="" if MACOS else "macOS only",
+               when_blocked="the agent runs in the strict sandbox: a tool that needs an unlisted system service fails, "
+                            "and the refusal names the service"),
     Permission("clipboard", "Clipboard", "pbpaste and reading what you last copied",
                "what you last copied may be a password or a key (blocking it also stops copy and paste inside an editor "
                "opened in the sandbox)", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,

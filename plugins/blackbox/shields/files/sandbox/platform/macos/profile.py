@@ -19,6 +19,7 @@ from .egress_profile import (EGRESS_BEGIN, EGRESS_END, EGRESS_FETCHERS, EGRESS_P
 from .git_hooks import git_hooks_lines
 from .on_request_agents import on_request_lines
 from .session_servers import session_server_lines
+from .strict import strict_lines
 from .sbpl import glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote, tagged
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
@@ -213,12 +214,11 @@ def cfprefsd_lines() -> list[str]:
 
 
 def render(places: Places, digest_line: str = "", allowances: Allowances = Allowances()) -> str:
-    """The Seatbelt profile for *places* with the permissions *allowances* lets through. Everything
-    not named stays allowed: the agent works as before, except on what the person (and Blackbox)
-    protect. The permission lines come first, then the never-list (:data:`NEVER_MARK`); only the
-    ports local-ports keeps reachable follow it (:data:`PORTS_MARK`), never one the never-list closes."""
+    """The Seatbelt profile for *places* with the permissions *allowances* lets through: allow-default, or
+    the strict base (:mod:`.strict`). The permission lines come first, then the never-list (:data:`NEVER_MARK`);
+    only the ports local-ports keeps reachable follow it (:data:`PORTS_MARK`), never one it closes."""
     from .launch import disclaim_lines, smart_lines   # lazy: the launch add-ons read PORTS_MARK from here
-    lines = ["(version 1)", f"; Blackbox agent sandbox — generated, do not edit. {digest_line}".rstrip(), "(allow default)"]
+    lines = ["(version 1)", f"; Blackbox agent sandbox — generated, do not edit. {digest_line}".rstrip(), *strict_lines(allowances)]
     lines += smart_lines(allowances) + disclaim_lines(allowances)   # comments the launcher reads (launch/)
     lines += permission_lines(allowances)
     lines.append(NEVER_MARK)
