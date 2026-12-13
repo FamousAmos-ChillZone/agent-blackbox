@@ -10,7 +10,7 @@ import threading
 import time
 from typing import Any
 from .. import attach, audit
-from ..kernel import constants
+from ..kernel import constants, process_guard
 from ..kernel.bounded_files import atomic_write, read_json_object
 from ..kernel.config import load_blackbox_config
 
@@ -84,6 +84,11 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     except Exception as exc:
         logger.debug("dashboard auto-attach skipped: %s", exc)
     print(f"Starting Blackbox dashboard on http://127.0.0.1:{port} (Ctrl-C to stop)")
+    # Before the app (and its change token) exists (L-S-52, L-S-51): an agent of the same user
+    # outside the sandbox must not read this process's memory or make it dump core.
+    guarded = process_guard.make_private()
+    if guarded != process_guard.PRIVATE:
+        logger.warning("the dashboard's memory is not kept from other programs of this user: %s", guarded)
     start_dashboard(port, prepare=record_when_serving)
     return 0
 
