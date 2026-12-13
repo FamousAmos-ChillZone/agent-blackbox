@@ -162,11 +162,12 @@ IDENTITY_NOT_CHECKED = "dashboard identity not checked on this system"
 
 def dashboard_identity() -> dict[str, Any]:
     """Whether the hooks prove that what answers on the dashboard's port is this dashboard (DEC-176):
-    ``{"checked": bool, "note": str}`` — checked only where the OS has a lookup (Linux today)."""
+    ``{"checked": bool, "note": str, "judged_here": {reason: {count, last}}}`` — checked only where the
+    OS has a lookup (Linux today); *judged_here* counts the calls the hooks judged themselves, and why."""
     from ... import agent_hooks
 
     checked = sys.platform in agent_hooks.RUNNER_LOOKUPS
-    return {"checked": checked, "note": "" if checked else IDENTITY_NOT_CHECKED}
+    return {"checked": checked, "note": "" if checked else IDENTITY_NOT_CHECKED, "judged_here": agent_hooks.unverified.dashboard_counts()}
 
 
 def register(app: Any, swr: Cache) -> None:

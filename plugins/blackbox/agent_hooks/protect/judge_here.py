@@ -174,7 +174,7 @@ def ask(url: str, body: dict, deadline: float = 0.0) -> dict:
         from .identity import prove_dashboard
     else:   # the copied runner's sibling
         from identity import prove_dashboard
-    prove_dashboard(url)
+    prove_dashboard(url, body=body)
     with urllib.request.urlopen(f"{url}/api/session", timeout=_left(deadline)) as response:
         token = json.loads(response.read(65536)).get("token", "")
     # When this hook stops waiting for the dashboard: an answer after it reaches nobody, and the

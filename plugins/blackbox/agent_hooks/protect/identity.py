@@ -216,6 +216,8 @@ LOOKUP_FILE = "dashboard_lookup.py"
 #: Why a listener was not taken as the dashboard: another of this user's processes holds the port,
 #: or the lookup could not tell (another user's listener, two holders, no record of the dashboard).
 NOT_OURS, COULD_NOT_TELL = "not-ours", "could-not-tell"
+#: The event field that carries why the runner judged it here (one of the two above).
+UNPROVEN_KEY = "dashboard_unproven"
 
 
 class UnprovenDashboard(Exception):
@@ -259,24 +261,28 @@ def _started(pid: int) -> int | None:
         return None
 
 
-def prove_dashboard(url: str, lookup=None) -> None:
+def prove_dashboard(url: str, lookup=None, body: dict | None = None) -> None:
     """Return when the ONE process listening on *url*'s port is the one the dashboard recorded, or when
     this OS has no lookup (today's behaviour); raise :class:`UnprovenDashboard` otherwise.
 
     WHY (LOOP-004 N1, CWE-940): any local program that binds the dashboard's port first — before
     the dashboard starts or after it stopped — answered ``allow`` to every agent's every call. A
     lookup that can not tell is unproven too (DEC-176): judging here is the safe side, and it is
-    said as could-not-tell, never as a finding."""
+    said as could-not-tell, never as a finding. *body* (the event) is marked with why
+    (:data:`UNPROVEN_KEY`), so the plugin that records it counts it (``protect.unverified``)."""
     lookup = lookup or _lookup()
     if lookup is None:
         return
     port = urlsplit(url).port
     if port is None:
-        raise UnprovenDashboard(COULD_NOT_TELL)
+        port = -1   # no port: the lookup can not tell
     owner, recorded = lookup(port), _recorded(port)
     if owner is None or recorded is None:
-        raise UnprovenDashboard(COULD_NOT_TELL)
-    if owner != recorded[0]:
-        raise UnprovenDashboard(NOT_OURS)
-    if recorded[1] is not None and _started(owner) != recorded[1]:   # the pid reused by another program
-        raise UnprovenDashboard(NOT_OURS)
+        reason = COULD_NOT_TELL
+    elif owner != recorded[0] or (recorded[1] is not None and _started(owner) != recorded[1]):   # or the pid reused
+        reason = NOT_OURS
+    else:
+        return
+    if body is not None:
+        body[UNPROVEN_KEY] = reason
+    raise UnprovenDashboard(reason)

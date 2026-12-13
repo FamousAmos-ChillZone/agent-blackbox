@@ -7,10 +7,11 @@ import json
 import logging
 import os
 import threading
+import time
 from typing import Any
-from .. import attach
+from .. import attach, audit
 from ..kernel import constants
-from ..kernel.bounded_files import atomic_write
+from ..kernel.bounded_files import atomic_write, read_json_object
 from ..kernel.config import load_blackbox_config
 
 logger = logging.getLogger(__name__)
@@ -103,12 +104,44 @@ def _replace_existing_dashboard(port: int) -> bool:
     ours = {pid for pid in pids if _is_blackbox_dashboard(pid)}
     strangers = pids - ours
     if strangers:
+        port_held(port, strangers)   # the dashboard's own observation: a HIGH finding, once per episode
         named = ", ".join(f"{pid} ({_process_name(pid)})" for pid in sorted(strangers))
         print(f"error: port {port} is held by pid {named}, which is not a Blackbox dashboard — "
               f"Blackbox will not stop it. Start on another port: blackbox dashboard --port {port + 1}")
         return False
     print(f"restarting: found existing dashboard on port {port} (pid {', '.join(str(p) for p in sorted(ours))}) — stopping it...")
     _stop(ours)
+    return True
+
+
+#: Where the dashboard keeps the last port-held episode it reported, and how long one lasts.
+PORT_HELD_FILE = ("agent-hooks", "port-held.json")
+PORT_HELD_EPISODE_SECONDS = 30 * 60
+#: The finding a program holding the dashboard's port raises.
+PORT_HELD_ID = "blackbox:dashboard-port-held"
+
+
+def port_held(port: int, strangers: set[int]) -> bool:
+    """Record a HIGH finding that *strangers* hold the dashboard's *port*, once per episode: the same
+    holders inside :data:`PORT_HELD_EPISODE_SECONDS` are the same episode (a service restarting every
+    few seconds raises one finding, not hundreds). True when a finding was recorded.
+
+    WHY here (review of 0147ed3d6d): the dashboard SAW the port held, by its own lookup at start; a
+    reason inside a hook event can come through the sandbox-writable hook spool and is never evidence."""
+    mark = constants.blackbox_home().joinpath(*PORT_HELD_FILE)
+    holders, now = sorted(strangers), time.time()
+    last = read_json_object(mark) or {}
+    if last.get("holders") == holders and now - float(last.get("at") or 0) < PORT_HELD_EPISODE_SECONDS:
+        return False
+    atomic_write(mark, json.dumps({"holders": holders, "port": port, "at": now}) + "\n")
+    audit.record(event="dashboard_port_held", findings=[{
+        "identifier": PORT_HELD_ID, "category": "self-protection", "severity": "high",
+        "title": "Another program holds Blackbox's dashboard port", "tool_name": "dashboard", "matched": f"port {port}",
+        "evidence": f"pid {', '.join(str(pid) for pid in holders)} listens on {port}; the dashboard did not start"[:300],
+        "confirmed": True, "source": "custom", "kind": "flag-only",
+        "advice": ("Agents' hooks judge every call themselves while it does (slower, still checked). Find and stop "
+                   f"that program, or start the dashboard on another port: blackbox dashboard --port {port + 1}"),
+        "fields": {"port": port}}])
     return True
 
 

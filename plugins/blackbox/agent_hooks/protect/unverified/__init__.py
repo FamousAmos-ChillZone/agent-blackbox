@@ -10,10 +10,18 @@ event does not make an agent read connected, sandboxed or done (LES-142). The li
 It is counted per agent in
 :data:`FILE`, and logged, so a program posting in an agent's name is seen (LES-226).
 
+The mirror case (DEC-176): an event the hook runner judged itself because what answered on the
+dashboard's port was not proven to be Blackbox's dashboard. Its record carries the runner's reason
+(:func:`dashboard_reason`), which :func:`note_dashboard` only COUNTS, as unconfirmed, in
+:data:`DASHBOARD_FILE`: the record can come through the hook spool, which a sandboxed agent can
+write, so it is never evidence (review of 0147ed3d6d). The finding that a program holds the
+dashboard's port is raised by the dashboard from its own observation (``dashboard.command``).
+
 Usage::
 
     answer = unverified.answer("claude-code", verdict)   # the answer; the count follows on the recorder
     unverified.counts()                                  # {"claude-code": {"count": 3, "last": 1765...}}
+    unverified.dashboard_counts()                        # {"not-ours": {"count": 1, "last": …}, …}: runner reports, unconfirmed
 """
 
 from __future__ import annotations
@@ -55,3 +63,32 @@ def _count(agent: str) -> None:
         data[agent] = {"count": int(row.get("count", 0)) + 1, "last": time.time()}
         write_json_object(constants.blackbox_home().joinpath(*FILE), data, what="the count of unproven hook senders")
     logger.warning("blackbox agent hooks: an event in %s's name came from a process that is not its hook runner; not recorded", agent)
+
+
+#: Why the runner judged events itself, as the runner reported it: counted per reason, unconfirmed (DEC-176).
+DASHBOARD_FILE = ("agent-hooks", "unproven-dashboard.json")
+#: The reasons an event can carry (``protect.identity``: NOT_OURS, COULD_NOT_TELL; repeated there, stdlib-only).
+NOT_OURS, COULD_NOT_TELL = "not-ours", "could-not-tell"
+
+
+def dashboard_reason(body: Mapping[str, Any]) -> str:
+    """The reason an event's body carries for being judged by the runner itself ("" for none)."""
+    reason = body.get("dashboard_unproven")
+    return reason if reason in (NOT_OURS, COULD_NOT_TELL) else ""
+
+
+def dashboard_counts() -> dict[str, Any]:
+    """Per reason, how many events the runner REPORTED judging itself and when the last one came (unconfirmed)."""
+    return read_json_object(constants.blackbox_home().joinpath(*DASHBOARD_FILE)) or {}
+
+
+def note_dashboard(agent: str, reason: str) -> None:
+    """Count one event the runner reported judging itself for *reason*: a count only, never a finding."""
+    if not reason:
+        return
+    with _lock:
+        data = dashboard_counts()
+        row = data.get(reason) if isinstance(data.get(reason), dict) else {}
+        data[reason] = {"count": int(row.get("count", 0)) + 1, "last": time.time()}
+        write_json_object(constants.blackbox_home().joinpath(*DASHBOARD_FILE), data, what="the count of unproven dashboards")
+    logger.info("blackbox agent hooks: %s's hook runner reports judging a call itself (%s)", agent, reason)
