@@ -199,6 +199,17 @@ mod tests {
         assert!(!found.complete && found.reason.contains(".ssh"), "read through a linked ~/.ssh: {found:?}");
     }
 
+    /// Round 7 (the Linux tester): a `~/.ssh` that is a link the reader can not follow (here dangling)
+    /// reads no keys AND says the inventory is incomplete, never "complete, no keys".
+    #[test]
+    fn a_linked_ssh_folder_that_can_not_be_followed_is_incomplete_not_empty() {
+        let dir = home("dangling");
+        fs::remove_dir_all(dir.join(".ssh")).unwrap();
+        std::os::unix::fs::symlink(dir.join("nowhere"), dir.join(".ssh")).unwrap();
+        let found = read(&[ops(&dir)], &patterns_from(""), 5);
+        assert!(found.keys.is_empty() && !found.complete && found.reason.contains(".ssh"), "{found:?}");
+    }
+
     /// N16 (CWE-59): a key removal never rewrites a keys file reached through a linked `~/.ssh`
     /// into a folder its account does not own.
     #[test]

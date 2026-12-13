@@ -71,7 +71,11 @@ pub fn open_below(base: &Path, relative: &str, person: u32) -> Result<HomeFolder
             Ok(fd) => fd,
             // ELOOP: a link; ENOTDIR: a link to a non-folder, or a file. Followed only into the person's own folder.
             Err(error) if matches!(error.raw_os_error(), Some(libc::ELOOP) | Some(libc::ENOTDIR)) => {
-                let fd = open_dir_at(held.as_raw_fd(), part, false).map_err(not_opened)?;
+                // A link whose target can not be opened (dangling, or unreadable) is REFUSED, never
+                // "missing" (review, the Linux tester's round 7): read as missing, a linked ~/.ssh read
+                // no keys and the inventory still said it was complete.
+                let fd = open_dir_at(held.as_raw_fd(), part, false)
+                    .map_err(|error| NotOpened::Refused(format!("{part} is a link that could not be followed: {error}")))?;
                 // SAFETY: fd is ours; dropping the File closes it.
                 let reached = unsafe { File::from_raw_fd(fd) };
                 if person == 0 || owner(&reached) != Some(person) {
@@ -214,6 +218,9 @@ mod tests {
             assert!(matches!(open_below(&home, ".ssh", me()), Err(NotOpened::Refused(_))), "a link into /etc");
         }
         assert_eq!(open_below(&home, ".config/systemd/user", me()).unwrap_err(), NotOpened::Missing);
+        // A DANGLING link is refused, never missing: a reader must say it could not tell.
+        symlink(root.join("nowhere"), home.join(".gnupg")).unwrap();
+        assert!(matches!(open_below(&home, ".gnupg", me()), Err(NotOpened::Refused(_))), "a dangling link");
         assert!(matches!(open_below(&home, "../home", me()), Err(NotOpened::Refused(_))));
         assert!(matches!(open_below(Path::new("relative"), "x", me()), Err(NotOpened::Refused(_))));
         std::fs::remove_dir_all(&root).unwrap();
