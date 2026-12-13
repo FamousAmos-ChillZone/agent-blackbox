@@ -11,7 +11,9 @@ refused by the boundary and raises no dialog). For a gated route (``approvals.ga
 
 Routes (the POSTs behind the boundary's token):
 ``GET  /api/companion/approvals``           ``{"paired": bool, "confirm_here": bool, "waiting": [held …]}``
-``POST /api/companion/approvals/pair``      ``{"key": hex, "proof": hex?}`` — the companion app's key
+``POST /api/companion/approvals/pair``      ``{"key": hex, "proof": hex?}`` — the companion app's key; a
+                                          FIRST key is held (428, like a weakening change) until the
+                                          person confirms it, then the same POST pairs it
 ``POST /api/companion/approvals/answer``    ``{"id", "approve": bool, "proof": hex}`` — the app's native dialog
 ``GET  /api/approvals/{id}``              ``{"id", "state": "waiting" | "approved" | "gone"}`` — a page that held
                                           a change sends it again once approved (owner decision 7)
@@ -47,6 +49,9 @@ def not_paired() -> str:
     return NOT_PAIRED
 
 
+#: Two different keys ask to be the first paired app: neither is confirmed (``Approvals.contested``).
+CONTESTED = ("Two different apps ask to pair: neither can be confirmed. Close the one you do not know; "
+             "its request expires, then confirm the other, checking its key fingerprint matches the app's.")
 ASK = "Waiting for your confirmation in your companion app (or confirm it with your password)."
 #: The page script (served at ``/approvals.js``; it lives with the dashboard's other static files).
 SCRIPT = Path(__file__).resolve().parents[1] / "static" / "approvals.js"
@@ -153,8 +158,14 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
     @app.post("/api/companion/approvals/pair")
     async def approvals_pair(request: Request) -> Any:
         body = await _small_json(request)
-        ok = store.pair(str(body.get("key") or ""), str(body.get("proof") or ""))
-        return JSONResponse({"ok": ok}, status_code=200 if ok else 403)
+        key, proof = str(body.get("key") or ""), str(body.get("proof") or "")
+        if store.pair(key, proof):
+            return JSONResponse({"ok": True})
+        held = None if proof else store.hold_pair(key)   # a first key waits for the person (M-A7)
+        if held is None:
+            return JSONResponse({"ok": False}, status_code=403)
+        return JSONResponse({"ok": False, "approval": held.as_json(), "errors": [not_paired(), *held.reasons]},
+                            status_code=HELD_STATUS)
 
     @app.post("/api/companion/approvals/answer")
     async def approvals_answer(request: Request) -> Any:
@@ -175,6 +186,8 @@ def _register_confirm(app: Any, store: Approvals) -> None:
         """The page's "Confirm with your password": the system prompt, once per held request."""
         body = await _small_json(request)
         held = next((item for item in store.waiting() if item.id == str(body.get("id") or "")), None)
+        if held is not None and store.contested(held.id):
+            return JSONResponse({"ok": False, "error": CONTESTED}, status_code=409)
         if held is None or not store.mark_prompted(held.id):
             return JSONResponse({"ok": False, "error": "nothing to confirm (unknown, expired or already asked)"}, status_code=409)
         outcome = await run_in_threadpool(approvals.system_prompt.ask, held.reasons)
@@ -207,6 +220,8 @@ def _register_terminal(app: Any, store: Approvals) -> None:
     async def approvals_terminal_challenge(request: Request) -> Any:
         """``blackbox approve``'s first step: a one-time challenge for one held request (KI-659)."""
         body = await _small_json(request)
+        if store.contested(str(body.get("id") or "")):
+            return JSONResponse({"ok": False, "error": CONTESTED}, status_code=409)
         nonce = store.challenge(str(body.get("id") or ""))
         if nonce is None:
             return JSONResponse({"ok": False, "error": "nothing to confirm (unknown, expired or already asked)"}, status_code=409)

@@ -22,6 +22,7 @@ from plugins.blackbox.approvals import store as store_mod, system_prompt, weaken
 from plugins.blackbox.approvals import terminal as approvals_terminal
 from plugins.blackbox.approvals.store import Approvals, answer_message, pair_message, sign
 from plugins.blackbox.dashboard import approval_routes as gate
+from tests.plugins._approvals import pair_confirmed
 
 #: ``terminal.needed`` as the product has it (the dashboard fixture replaces it).
 REAL_TERMINAL_NEEDED = approvals_terminal.needed
@@ -71,7 +72,7 @@ def _approve(client, approvals, held_json, verb="approve", key=KEY):
 
 def test_a_weakening_change_waits_for_the_person(dashboard):
     client, applied, approvals = dashboard
-    approvals.pair(KEY.hex())
+    pair_confirmed(approvals, KEY)
     answer = _post(client, {"mode": "audit"})
     assert answer.status_code == gate.HELD_STATUS and applied == []
     assert answer.json()["approval"]["reasons"] and "Audit" in answer.json()["approval"]["reasons"][0]
@@ -79,7 +80,7 @@ def test_a_weakening_change_waits_for_the_person(dashboard):
 
 def test_approved_it_applies_exactly_that_change_once(dashboard):
     client, applied, approvals = dashboard
-    approvals.pair(KEY.hex())
+    pair_confirmed(approvals, KEY)
     held = _post(client, {"mode": "audit"}).json()["approval"]
     assert _approve(client, approvals, held).status_code == 200
     assert _post(client, {"mode": "audit", "discover": False}).status_code == gate.HELD_STATUS   # another body: not approved
@@ -89,7 +90,7 @@ def test_approved_it_applies_exactly_that_change_once(dashboard):
 
 def test_denied_it_is_dropped(dashboard):
     client, applied, approvals = dashboard
-    approvals.pair(KEY.hex())
+    pair_confirmed(approvals, KEY)
     held = _post(client, {"mode": "audit"}).json()["approval"]
     assert _approve(client, approvals, held, verb="deny").status_code == 200
     assert approvals.waiting() == [] and _post(client, {"mode": "audit"}).status_code == gate.HELD_STATUS and applied == []
@@ -97,7 +98,7 @@ def test_denied_it_is_dropped(dashboard):
 
 def test_without_the_apps_key_nobody_can_approve(dashboard):
     client, applied, approvals = dashboard
-    approvals.pair(KEY.hex())
+    pair_confirmed(approvals, KEY)
     held = _post(client, {"mode": "audit"}).json()["approval"]
     assert _approve(client, approvals, held, key=b"\x01" * 32).status_code == 403
     assert client.post("/api/companion/approvals/answer", json={"id": held["id"], "approve": True}).status_code == 403
@@ -126,6 +127,9 @@ def test_a_request_without_the_dashboards_token_raises_no_dialog(dashboard):
 
 def test_only_the_paired_app_can_pair_a_new_key(dashboard):
     client, _applied, _approvals = dashboard
+    first = client.post("/api/companion/approvals/pair", json={"key": KEY.hex()})
+    assert first.status_code == gate.HELD_STATUS                           # a first key waits for the person
+    assert _approvals.approve_confirmed(first.json()["approval"]["id"])   # their password (or blackbox approve)
     assert client.post("/api/companion/approvals/pair", json={"key": KEY.hex()}).status_code == 200
     other = ("ab" * 32)
     assert client.post("/api/companion/approvals/pair", json={"key": other}).status_code == 403          # an impostor
@@ -136,7 +140,7 @@ def test_only_the_paired_app_can_pair_a_new_key(dashboard):
 def test_an_unanswered_request_expires():
     clock = {"now": 1000.0}
     approvals = Approvals(clock=lambda: clock["now"])
-    approvals.pair(KEY.hex())
+    pair_confirmed(approvals, KEY)
     approvals.hold("/api/settings", b"{}", ["x"])
     clock["now"] += store_mod.APPROVAL_TTL_SECONDS + 1
     assert approvals.waiting() == []
@@ -260,7 +264,7 @@ def test_a_held_request_survives_the_companion_app_relaunching_with_a_new_key():
     waiting request silently. It keeps waiting, and the new key answers it."""
     store = Approvals()
     old_key, new_key = bytes([1] * 32), bytes([2] * 32)
-    assert store.pair(old_key.hex())
+    assert pair_confirmed(store, old_key)
     held = store.hold("/api/settings", b'{"mode":"audit"}', ["Switch from Block to Audit mode"])
     assert store.pair(new_key.hex(), sign(old_key, pair_message(new_key.hex())))
     assert [waiting.id for waiting in store.waiting()] == [held.id]
@@ -271,7 +275,7 @@ def test_a_held_request_survives_the_companion_app_relaunching_with_a_new_key():
 
 def test_a_stranger_cannot_re_pair_to_answer_the_waiting_requests():
     store = Approvals()
-    store.pair(bytes([1] * 32).hex())
+    pair_confirmed(store, bytes([1] * 32))
     held = store.hold("/api/settings", b"{}", ["x"])
     assert not store.pair(bytes([9] * 32).hex(), "00")
     assert [waiting.id for waiting in store.waiting()] == [held.id]
