@@ -163,3 +163,22 @@ def test_a_cd_to_home_by_any_spelling_or_an_unknown_one_is_followed_or_fails_clo
 def test_a_harmless_key_after_an_unknown_cd_is_still_not_refused(repo, monkeypatch):
     monkeypatch.setenv("HOME", str(repo.parent))
     assert _command(repo, "cd - && git config -f .gitconfig user.name 'A Person'")["decision"] != "block"
+
+
+@pytest.mark.parametrize("command", [
+    "cd -P ~ && git config -f .gitconfig core.hooksPath /tmp/x",
+    "cd -L ~ && git config -f .gitconfig core.hooksPath /tmp/x",
+    "cd -- ~ && git config -f .gitconfig core.hooksPath /tmp/x",
+    "pushd -n ~ && git config -f .gitconfig core.hooksPath /tmp/x",
+])
+def test_an_option_on_cd_or_pushd_is_never_taken_as_the_folder(repo, command, monkeypatch):
+    """Review of d20071275c: an option word (-P, -L, --, -n) is not the target; the folder is then not
+    known and the relative -f write of the person's settings file fails closed (LES-159)."""
+    monkeypatch.setenv("HOME", str(repo.parent))
+    assert _command(repo, command)["decision"] == "block"
+
+
+def test_a_plain_cd_into_the_project_keeps_its_result(repo, monkeypatch):
+    """Control: a cd without an option is still followed; a harmless key there is not refused."""
+    monkeypatch.setenv("HOME", str(repo.parent))
+    assert _command(repo, "cd ~/project && git config -f .gitconfig user.name X")["decision"] != "block"

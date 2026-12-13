@@ -159,10 +159,11 @@ def _writes_git_settings_file(command: str) -> str:
 
 def _moved(folder: str | None, target: str) -> str | None:
     """The folder after ``cd`` / ``pushd`` *target* from *folder*; None (not known) for one this reading
-    can not follow (``cd -``, an unknown variable): a ``git config -f`` with a relative path after it
-    is then judged as writing the person's settings file (fail closed, LES-159)."""
+    can not follow (``cd -``, ``+1``, any option such as ``-P`` / ``--`` / ``pushd -n``, an unknown
+    variable): a ``git config -f`` with a relative path after it is then judged as writing the
+    person's settings file (fail closed, LES-159; review of d20071275c: an option is never the folder)."""
     written = os.path.expanduser(os.path.expandvars(target))
-    if folder is None or target in ("-", "+1", "-1") or "$" in written:
+    if folder is None or target.startswith(("-", "+")) or "$" in written:
         return None
     return os.path.normpath(os.path.join(folder, written))
 
