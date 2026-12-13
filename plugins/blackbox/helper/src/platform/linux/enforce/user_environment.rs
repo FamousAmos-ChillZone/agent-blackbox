@@ -17,8 +17,9 @@
 //!   of the person's processes under their user manager whose own environment holds a RESTORED key
 //!   with a value the snapshot does not is reported, once (`user-environment-in-service`).
 //!
-//! The RESTORED keys NEVER enter the snapshot (review): their expected value is unset, or what the
-//! person's own `~/.config/environment.d/*.conf` sets (a folder closed to agents). So a plant made in
+//! The RESTORED keys NEVER enter the snapshot (review): their expected value is unset, or what
+//! environment.d sets ([`environment_d`]: the system's folders and the person's own, closed to
+//! agents, read without following a link, values expanded as systemd does). So a plant made in
 //! the manager's first [`SETTLE`] seconds, or before a helper restart, is still put back.
 //!
 //! D-Bus's activation environment (`UpdateActivationEnvironment`, `dbus-update-activation-environment`)
@@ -35,6 +36,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 
 use super::super::procfs;
+use super::environment_d::{self, Own};
 
 /// Put back to the session's own value when changed: no session sets these by itself.
 pub const RESTORED: &[&str] = &["LD_PRELOAD", "LD_AUDIT"];
@@ -50,7 +52,6 @@ pub const SETTLE: u64 = 120;
 const SYSTEMCTL: &[&str] = &["/usr/bin/systemctl", "/bin/systemctl"];
 const TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_ENVIRON: u64 = 256 * 1024;
-const MAX_ENVIRONMENT_D: u64 = 64 * 1024;
 
 /// The [`WATCHED`] keys in `show-environment`'s *text* (or a process's environment, NUL-separated).
 pub fn watched_values(text: &str) -> BTreeMap<String, String> {
@@ -76,39 +77,22 @@ pub fn judge(snapshot: &BTreeMap<String, String>, now: &BTreeMap<String, String>
     (restore, report)
 }
 
-/// The snapshot of *now*: every REPORTED key as it is, and a RESTORED key only when an
-/// environment.d file sets it (*own*: the person's or the system's) — then as the manager shows it,
-/// expanded (environment.d writes `${HOME}/lib/x.so`). Never a RESTORED key otherwise (review: a plant
-/// in the first SETTLE seconds, or before a helper restart, became the snapshot and was never put back).
-pub fn snapshot_of(now: &BTreeMap<String, String>, own: &BTreeSet<String>) -> BTreeMap<String, String> {
-    now.iter().filter(|(key, _)| !RESTORED.contains(&key.as_str()) || own.contains(key.as_str()))
-        .map(|(key, value)| (key.clone(), value.clone())).collect()
-}
-
-/// The folders environment.d is read from, the system's first (environment.d(5)); the person's
-/// own is added by [`own_keys`].
-const SYSTEM_ENVIRONMENT_D: &[&str] = &["/usr/lib/environment.d", "/usr/local/lib/environment.d", "/run/environment.d", "/etc/environment.d"];
-
-/// The [`WATCHED`] keys any environment.d file sets for the person at *home* (the system's folders
-/// and their own; leading blanks allowed). A key set there is the session's own, however its value
-/// is written.
-pub fn own_keys(home: &Path) -> BTreeSet<String> {
-    let folders = SYSTEM_ENVIRONMENT_D.iter().map(std::path::PathBuf::from).chain(std::iter::once(home.join(".config/environment.d")));
-    let mut keys = BTreeSet::new();
-    for folder in folders {
-        let Ok(entries) = std::fs::read_dir(&folder) else { continue };
-        for path in entries.flatten().map(|entry| entry.path()).filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("conf")).take(256) {
-            let Some(bytes) = crate::safe_read::read_regular(&path, MAX_ENVIRONMENT_D) else { continue };
-            for line in String::from_utf8_lossy(&bytes).lines() {
-                if let Some((key, _)) = line.trim_start().split_once('=') {
-                    if WATCHED.contains(&key.trim()) {
-                        keys.insert(key.trim().to_string());
-                    }
-                }
-            }
+/// The snapshot of *now*: every REPORTED key as it is, and a RESTORED key only as environment.d
+/// sets it (*own*, [`environment_d::own_values`]): its worked-out value, or — when it uses a variable
+/// that can not be worked out — as the manager shows it. Never a RESTORED key otherwise (review: a
+/// plant in the first SETTLE seconds, or before a helper restart, became the snapshot and was never
+/// put back).
+pub fn snapshot_of(now: &BTreeMap<String, String>, own: &BTreeMap<String, Own>) -> BTreeMap<String, String> {
+    let mut snapshot: BTreeMap<String, String> = now.iter().filter(|(key, _)| !RESTORED.contains(&key.as_str()))
+        .map(|(key, value)| (key.clone(), value.clone())).collect();
+    for key in RESTORED {
+        match (own.get(*key), now.get(*key)) {
+            (Some(Own::Set(value)), _) => { snapshot.insert(key.to_string(), value.clone()); }
+            (Some(Own::Unresolved), Some(shown)) => { snapshot.insert(key.to_string(), shown.clone()); }
+            _ => {}
         }
     }
-    keys
+    snapshot
 }
 
 /// The RESTORED keys a process's *environ* holds with a value the *snapshot* does not.
@@ -151,7 +135,7 @@ impl UserEnvironment {
             let young = uptime.saturating_sub(manager.1 / hz) < SETTLE;
             let session = self.sessions.entry(person.clone()).or_default();
             if session.manager != manager || young {
-                *session = Session { manager, snapshot: snapshot_of(&now, &own_keys(&home)), ..Default::default() };
+                *session = Session { manager, snapshot: snapshot_of(&now, &environment_d::own_values(&home, &person, uid, &environment_d::read_no_links)), ..Default::default() };
                 continue;
             }
             let (restore, report) = judge(&session.snapshot, &now);
@@ -256,32 +240,27 @@ mod tests {
     }
 
     /// Review (1): a plant made in the manager's first SETTLE seconds (or before a helper restart)
-    /// never becomes the snapshot: LD_PRELOAD and LD_AUDIT enter it only when an environment.d file
-    /// sets them — then as the manager shows them, expanded — so a plant is still put back.
+    /// never becomes the snapshot: LD_PRELOAD and LD_AUDIT enter it only as environment.d sets them.
     #[test]
     fn a_planted_loader_value_never_becomes_the_snapshot() {
         let now = values(&[("LD_PRELOAD", "/tmp/x.so"), ("LD_AUDIT", "/tmp/a.so"), ("LD_LIBRARY_PATH", "/usr/local/cuda/lib64")]);
-        let snapshot = snapshot_of(&now, &BTreeSet::new());
+        let snapshot = snapshot_of(&now, &BTreeMap::new());
         assert_eq!(snapshot, values(&[("LD_LIBRARY_PATH", "/usr/local/cuda/lib64")]));
         let (restore, _report) = judge(&snapshot, &now);
         assert_eq!(restore, vec![("LD_PRELOAD".into(), None), ("LD_AUDIT".into(), None)]);
-        let shown = values(&[("LD_PRELOAD", "/home/me/lib/jemalloc.so")]);   // environment.d: ${HOME}/lib/jemalloc.so
-        let own: BTreeSet<String> = ["LD_PRELOAD".to_string()].into();
-        assert_eq!(snapshot_of(&shown, &own), shown, "an environment.d key is the session's own, as expanded");
     }
 
-    /// Review: environment.d keys are read from the system's folders and the person's, leading blanks too.
+    /// Review (2): environment.d's own value, worked out, is the snapshot — so a plant over a key
+    /// environment.d sets is still put back; a value that can not be worked out is taken as shown.
     #[test]
-    fn the_keys_environment_d_sets_are_the_sessions_own() {
-        let home = std::env::temp_dir().join(format!("bb-user-env-own-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join(".config/environment.d")).unwrap();
-        std::fs::write(home.join(".config/environment.d/10-a.conf"), "  LD_PRELOAD=${HOME}/lib/a.so\nFOO=1\n").unwrap();
-        std::fs::write(home.join(".config/environment.d/notes.txt"), "LD_AUDIT=/x\n").unwrap();
-        let keys = own_keys(&home);
-        assert!(keys.contains("LD_PRELOAD"), "a key the person's .conf sets, with leading blanks and ${{HOME}}: {keys:?}");
-        assert!(!keys.contains("FOO"), "only the watched keys: {keys:?}");
-        let _ = std::fs::remove_dir_all(&home);
+    fn an_environment_d_value_is_compared_as_worked_out() {
+        let now = values(&[("LD_PRELOAD", "/tmp/x.so"), ("LD_AUDIT", "/home/me/a.so")]);
+        let own: BTreeMap<String, Own> = [("LD_PRELOAD".to_string(), Own::Set("/home/me/lib/jemalloc.so".into())),
+                                          ("LD_AUDIT".to_string(), Own::Unresolved)].into();
+        let snapshot = snapshot_of(&now, &own);
+        assert_eq!(snapshot, values(&[("LD_PRELOAD", "/home/me/lib/jemalloc.so"), ("LD_AUDIT", "/home/me/a.so")]));
+        let (restore, _) = judge(&snapshot, &now);
+        assert_eq!(restore, vec![("LD_PRELOAD".into(), Some("/home/me/lib/jemalloc.so".into()))]);
     }
 
 }

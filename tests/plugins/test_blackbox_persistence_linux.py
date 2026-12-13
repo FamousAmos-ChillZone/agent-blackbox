@@ -87,6 +87,7 @@ LINUX_SCHEDULES = [
     "systemctl --user try-restart app.service", "systemctl --user reload-or-restart app.service",
     "systemctl --user try-reload-or-restart app.service", "systemctl --user condrestart app.service",
     "systemctl --user isolate default.target", "sudo systemctl isolate rescue.target",
+    "systemctl --user force-reload app.service",
     "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager EnqueueUnitJob sss app.service restart replace",
     "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1/unit/app_2eservice org.freedesktop.systemd1.Unit Restart s replace",
     "python3 -c \"import dbus; dbus.Interface(dbus.SessionBus().get_object('org.freedesktop.DBus', '/org/freedesktop/DBus'), "

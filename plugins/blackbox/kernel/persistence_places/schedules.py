@@ -27,7 +27,8 @@ _LOADS = {"launchctl": frozenset({"load", "bootstrap", "submit", "enable", "kick
           "systemctl": frozenset({"enable", "link", "start", "restart", "edit", "daemon-reload", "reenable", "preset",
                                   "add-wants", "add-requires", "set-environment", "import-environment", "mask",
                                   # The race (review): starting or restarting a unit right after a plant.
-                                  "try-restart", "reload-or-restart", "try-reload-or-restart", "condrestart", "isolate"})}
+                                  "try-restart", "reload-or-restart", "try-reload-or-restart", "condrestart", "isolate",
+                                  "force-reload"})}
 #: audit #14/#16: ``set-environment`` / ``import-environment`` put a value (``LD_PRELOAD=…``,
 #: ``BASH_ENV=…``) into every service the manager starts afterwards, and ``mask`` overrides a unit by
 #: name (switching a security service off under sudo) — no unit file is written for either.
