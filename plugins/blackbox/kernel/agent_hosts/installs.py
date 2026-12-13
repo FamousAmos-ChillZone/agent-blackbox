@@ -15,9 +15,14 @@ What is listed, per person (``home``):
   the rest of that folder is the person's own programs and stays theirs (``kernel.persistence_places
   .user_path_folders`` judges it apart);
 * each agent's own install that its vendor's installer puts in the home (:data:`NATIVE_INSTALLS`);
-* each catalogued agent's npm package (``Host.packages``) in every per-user global package folder
-  (:data:`NPM_GLOBAL_FOLDERS`). A system prefix (Homebrew's ``lib``) is judged with the other
-  program places (``persistence_places.HOMEBREW_OWNED``).
+* each catalogued agent's npm package (``Host.packages``) and the command the person types
+  (``Host.programs``: ``claude``, ``codex``, ``cursor-agent``…) under every per-user Node prefix
+  (:data:`NODE_PREFIXES`: ``lib/node_modules/<package>`` and ``bin/<command>`` — npm's own, nvm, fnm,
+  asdf, mise, Volta) and in every shim folder (:data:`COMMAND_FOLDERS`: ``~/.local/bin``, Volta's,
+  asdf's and mise's shims, bun's, pnpm's), plus pnpm's and bun's global package folders. WHY the
+  commands too (review of 2f84bcae4c): the person RUNS ``~/.local/bin/claude``; an agent that
+  rewrote it, or pointed the link at its own file, owned the next session. A system prefix
+  (Homebrew's ``lib``, ``bin``) is judged with the other program places (``persistence_places.HOMEBREW_OWNED``).
 
 A source checkout of Hermes a developer works in is NOT listed: only the copy the person runs.
 
@@ -43,21 +48,32 @@ NATIVE_INSTALLS = {
     # a place one level under the home is overlapped by any "*/<x>" word (a cron schedule) read as a path.
     "opencode": (".opencode/bin",),
 }
-#: Per-user global npm package folders (relative to the home): a custom ``npm prefix`` the npm docs
-#: suggest, ``~/.local``, nvm's per-version prefixes, Volta's images, and pnpm's and bun's globals.
-NPM_GLOBAL_FOLDERS = (
-    ".npm-global/lib/node_modules", ".npm-packages/lib/node_modules", ".local/lib/node_modules",
-    ".nvm/versions/node/*/lib/node_modules", ".volta/tools/image/packages/*/lib/node_modules",
-    ".local/share/pnpm/global/*/node_modules", "Library/pnpm/global/*/node_modules",
-    ".bun/install/global/node_modules",
+#: Per-user Node prefixes (relative to the home), each with ``lib/node_modules`` and ``bin``: a custom
+#: ``npm prefix`` the npm docs suggest, ``~/.local``, and the version managers' per-version installs
+#: (nvm, fnm on Linux and macOS, asdf, mise, Volta's node images).
+NODE_PREFIXES = (
+    ".npm-global", ".npm-packages", ".local", ".nvm/versions/node/*",
+    ".local/share/fnm/node-versions/*/installation", "Library/Application Support/fnm/node-versions/*/installation",
+    ".asdf/installs/nodejs/*", ".local/share/mise/installs/node/*", ".volta/tools/image/node/*",
 )
+#: Package folders that are not under a prefix's ``lib/node_modules``: Volta's package images,
+#: pnpm's and bun's globals.
+PACKAGE_FOLDERS = (".volta/tools/image/packages/*/lib/node_modules", ".local/share/pnpm/global/*/node_modules",
+                   "Library/pnpm/global/*/node_modules", ".bun/install/global/node_modules")
+#: Folders that hold the command the person types (a link or a shim to the install).
+COMMAND_FOLDERS = (".local/bin", ".volta/bin", ".asdf/shims", ".local/share/mise/shims", ".bun/bin",
+                   ".local/share/pnpm", "Library/pnpm")
 
 
-def hook_callers(home: Path, hermes_root: Path, packages: tuple[str, ...]) -> tuple[str, ...]:
-    """Every place of installed code that calls the hooks, as absolute patterns. *packages*: the npm
-    package names to list (``agent_hosts.hook_callers`` passes every catalogued agent's)."""
+def hook_callers(home: Path, hermes_root: Path, packages: tuple[str, ...], commands: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """Every place of installed code that calls the hooks, as absolute patterns. *packages* and
+    *commands*: the npm package names and the commands to list (``agent_hosts.hook_callers`` passes
+    every catalogued agent's)."""
     places = [str(hermes_root / HERMES_INSTALL)]
     places += [str(home / ".local" / "bin" / name) for name in HERMES_LAUNCHERS]
     places += [str(home / folder) for folders in NATIVE_INSTALLS.values() for folder in folders]
-    places += [str(home / folder / package) for folder in NPM_GLOBAL_FOLDERS for package in packages]
+    package_folders = [f"{prefix}/lib/node_modules" for prefix in NODE_PREFIXES] + list(PACKAGE_FOLDERS)
+    places += [str(home / folder / package) for folder in package_folders for package in packages]
+    command_folders = [f"{prefix}/bin" for prefix in NODE_PREFIXES] + list(COMMAND_FOLDERS)
+    places += [str(home / folder / command) for folder in command_folders for command in commands]
     return tuple(dict.fromkeys(places))
