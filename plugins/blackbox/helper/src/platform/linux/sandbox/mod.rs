@@ -317,7 +317,11 @@ fn repository_hooks_closed() -> Vec<plan::Mount> {
     let read = |path: &str| std::fs::read_to_string(path).ok().filter(|text| text.len() <= 4096);
     let Some(git_dir) = plan::repository_git_dir(&folder, &kind, &read) else { return Vec::new() };
     let list = |path: &str| plan::Disk::names(&SystemDisk, path);
-    plan::repository_hook_places(&git_dir, &kind, &list).into_iter().filter_map(|place| {
+    // The submodule walk never follows a link (a link under modules could point anywhere).
+    let own = |path: &str| std::fs::symlink_metadata(path).ok().and_then(|meta| {
+        if meta.file_type().is_symlink() { None } else if meta.is_dir() { Some(plan::Kind::Folder) } else { Some(plan::Kind::Other) }
+    });
+    plan::repository_hook_places(&git_dir, &own, &list).into_iter().filter_map(|place| {
         let path = std::path::Path::new(&place);
         if !path.exists() && path.parent().is_some_and(std::path::Path::is_dir) {
             let _ = std::fs::create_dir(path);

@@ -295,22 +295,31 @@ pub fn repository_git_dir(folder: &str, kind: &dyn Fn(&str) -> Option<Kind>, rea
 /// (a submodule's name is its path, `libs/foo`, and submodules nest: `modules/a/modules/b`).
 pub const MAX_SUBMODULES: usize = 64;
 pub const MAX_SUBMODULE_DEPTH: usize = 8;
+/// The most folders one walk looks at, whatever the tree's shape (review: a wide tree of plain
+/// folders under `modules` was otherwise listed in full at every launch).
+pub const MAX_SUBMODULE_FOLDERS: usize = 512;
 
 /// The hook folders to close for the git folder *git_dir* ([`REPOSITORY_HOOKS`]): its `hooks`, and
 /// the `hooks` of every submodule git folder below its `modules` — a folder holding a `HEAD` file is
 /// one; any other folder is walked for one (a name with a `/`, or a nested `modules`), within
-/// [`MAX_SUBMODULE_DEPTH`] and [`MAX_SUBMODULES`]. *kind* tells what a path is, *list* names a
-/// folder's entries.
+/// [`MAX_SUBMODULE_DEPTH`], [`MAX_SUBMODULES`] and [`MAX_SUBMODULE_FOLDERS`]. *kind* tells what a
+/// path is WITHOUT following a link (a link is None: never walked into, so no hooks folder is made
+/// outside the repository); *list* names a folder's entries.
 pub fn repository_hook_places(git_dir: &str, kind: &dyn Fn(&str) -> Option<Kind>, list: &dyn Fn(&str) -> Vec<String>) -> Vec<String> {
     let mut places = vec![format!("{git_dir}/hooks")];
     let mut pending = vec![(format!("{git_dir}/modules"), 0usize)];
+    let mut looked = 0usize;
     while let Some((folder, depth)) = pending.pop() {
-        if depth >= MAX_SUBMODULE_DEPTH || places.len() > MAX_SUBMODULES {
+        if depth >= MAX_SUBMODULE_DEPTH {
             continue;
         }
         let mut names = list(&folder);
         names.sort();
         for name in names.into_iter().filter(|name| !name.is_empty() && name != "." && name != ".." && !name.contains('/')) {
+            looked += 1;
+            if looked > MAX_SUBMODULE_FOLDERS || places.len() > MAX_SUBMODULES {
+                return places;
+            }
             let below = format!("{folder}/{name}");
             if kind(&below) != Some(Kind::Folder) {
                 continue;
@@ -429,9 +438,15 @@ mod tests {
             "/home/me/proj/.git/hooks".to_string(),
             "/home/me/proj/.git/modules/libs/foo/hooks".to_string(),
             "/home/me/proj/.git/modules/libs/foo/modules/bar/hooks".to_string()]);
-        let endless = |path: &str| vec![format!("d{}", path.len())];
-        let anything = |_: &str| Some(Kind::Folder);
-        assert!(repository_hook_places("/r/.git", &anything, &endless).len() <= MAX_SUBMODULES + 1, "bounded");
+        // Bounded both ways: many submodules side by side, and a wide tree of plain folders.
+        let many = |path: &str| -> Vec<String> { if path.ends_with("/modules") { (0..500).map(|n| format!("m{n}")).collect() } else { vec![] } };
+        let each_a_submodule = |path: &str| if path.ends_with("/HEAD") { Some(Kind::Other) } else { Some(Kind::Folder) };
+        assert!(repository_hook_places("/r/.git", &each_a_submodule, &many).len() <= MAX_SUBMODULES + 1, "bounded by submodules");
+        let looked = std::cell::Cell::new(0usize);
+        let wide = |_: &str| -> Vec<String> { looked.set(looked.get() + 1); (0..50).map(|n| format!("d{n}")).collect() };
+        let plain = |path: &str| if path.ends_with("/HEAD") { None } else { Some(Kind::Folder) };
+        assert_eq!(repository_hook_places("/r/.git", &plain, &wide).len(), 1);
+        assert!(looked.get() <= MAX_SUBMODULE_FOLDERS, "the walk itself is bounded: {} listings", looked.get());
     }
 
     /// LES-137: the launcher's list is the plugin's, through the fixture both sides read.
