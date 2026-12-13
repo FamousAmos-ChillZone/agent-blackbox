@@ -59,14 +59,17 @@ def dump_request(family: int, sequence: int = 1) -> bytes:
 
 def listeners_in_reply(data: bytes, port: int) -> tuple[set[int], bool]:
     """The inodes of LISTEN sockets on *port* in one batch of inet_diag messages, and whether the
-    batch ended the dump (NLMSG_DONE). An error message ends it too, with what was read so far."""
+    batch ended the dump (NLMSG_DONE). Raises OSError on an error message or a cut batch: a dump
+    that stopped part way may have dropped a second listener, so it is never taken as whole."""
     inodes: set[int] = set()
     offset = 0
     while offset + _HEADER.size <= len(data):
         length, kind, _flags, _sequence, _pid = _HEADER.unpack_from(data, offset)
         if length < _HEADER.size or offset + length > len(data):
-            return inodes, True
-        if kind in (NLMSG_DONE, NLMSG_ERROR):
+            raise OSError("a cut sock_diag batch")
+        if kind == NLMSG_ERROR:
+            raise OSError("sock_diag answered an error")
+        if kind == NLMSG_DONE:
             return inodes, True
         message = offset + _HEADER.size
         if kind == SOCK_DIAG_BY_FAMILY and length >= _HEADER.size + 72:
@@ -122,12 +125,13 @@ def _table_listeners(port: int, proc_root: str) -> set[int]:
     return found
 
 
-def owners(inodes: set[int], proc_root: str = PROC_ROOT, uid: int | None = None) -> set[int] | None:
-    """The pids among *uid*'s processes (this user's by default) holding any of *inodes*; None when
-    more processes than MAX_PROCESSES had to be looked through."""
-    wanted = {f"socket:[{inode}]" for inode in inodes}
+def owners(inodes: set[int], proc_root: str = PROC_ROOT, uid: int | None = None) -> dict[int, set[int]] | None:
+    """Each of *inodes* with the pids among *uid*'s processes (this user's by default) holding it
+    (an empty set: no holder visible); None when more processes than MAX_PROCESSES had to be looked
+    through."""
+    wanted = {f"socket:[{inode}]": inode for inode in inodes}
     uid = os.getuid() if uid is None else uid  # windows-footgun: ok (a Linux-only file)
-    found: set[int] = set()
+    found: dict[int, set[int]] = {inode: set() for inode in inodes}
     try:
         names = [name for name in os.listdir(proc_root) if name.isdigit()]
     except OSError:
@@ -142,9 +146,9 @@ def owners(inodes: set[int], proc_root: str = PROC_ROOT, uid: int | None = None)
             if looked > MAX_PROCESSES:
                 return None
             for fd in os.listdir(os.path.join(folder, "fd")):
-                if os.readlink(os.path.join(folder, "fd", fd)) in wanted:
-                    found.add(int(name))
-                    break
+                inode = wanted.get(os.readlink(os.path.join(folder, "fd", fd)))
+                if inode is not None:
+                    found[inode].add(int(name))
         except OSError:
             continue
     return found
@@ -161,5 +165,11 @@ def listening_owner(port: int, proc_root: str = PROC_ROOT) -> int | None:
         inodes = _table_listeners(port, proc_root)
     if not inodes:
         return None
-    pids = owners(inodes, proc_root)
-    return next(iter(pids)) if pids is not None and len(pids) == 1 else None
+    holders = owners(inodes, proc_root)
+    # WHY every listener needs a visible holder (review): a second listener whose holder is hidden
+    # (another user's, or a process that made itself undumpable) would otherwise leave the one
+    # visible holder named, though either may answer the runner.
+    if holders is None or any(not pids for pids in holders.values()):
+        return None
+    pids = set().union(*holders.values())
+    return next(iter(pids)) if len(pids) == 1 else None

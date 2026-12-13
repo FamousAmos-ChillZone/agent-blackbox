@@ -46,6 +46,11 @@ def test_only_a_loopback_or_any_listener_on_the_port_counts():
     assert linux.listeners_in_reply(batch, 9700) == ({11, 12}, False)
     done = struct.pack("=IHHII", 20, linux.NLMSG_DONE, 2, 1, 0) + b"\0" * 4
     assert linux.listeners_in_reply(done, 9700) == (set(), True)
+    error = struct.pack("=IHHII", 36, linux.NLMSG_ERROR, 0, 1, 0) + struct.pack("=i", -4) + b"\0" * 16
+    with pytest.raises(OSError):
+        linux.listeners_in_reply(batch[:92] + error, 9700)
+    with pytest.raises(OSError):
+        linux.listeners_in_reply(batch[:120], 9700)  # the second message started, then cut
     table = ("  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
              "   0: 0100007F:25E4 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 21 1\n"
              "   1: 0500000A:25E4 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 22 1\n"
@@ -70,7 +75,16 @@ def test_one_owner_is_named_and_two_or_none_is_could_not_tell(tmp_path):
     assert linux.listening_owner(9701, proc_root=str(tmp_path)) is None, "nobody listening: could not tell"
     _proc(tmp_path, 402, ["socket:[77]"])
     assert linux.listening_owner(9700, proc_root=str(tmp_path)) is None, "two holders: could not tell"
-    assert linux.owners({77}, str(tmp_path), uid=os.getuid() + 1) == set(), "another user's processes are not looked at"
+    assert linux.owners({77}, str(tmp_path), uid=os.getuid() + 1) == {77: set()}, "another user's processes are not looked at"
+
+
+def test_a_second_listener_with_no_visible_holder_is_could_not_tell(tmp_path):
+    (tmp_path / "net").mkdir()
+    header = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+    (tmp_path / "net" / "tcp").write_text(header + "   0: 0100007F:25E4 00000000:0000 0A 0:0 00:0 0 1000 0 77 1\n", encoding="ascii")
+    (tmp_path / "net" / "tcp6").write_text(header + "   0: 00000000000000000000000001000000:25E4 00000000000000000000000000000000:0000 0A 0:0 00:0 0 1001 0 88 1\n", encoding="ascii")
+    _proc(tmp_path, 400, ["socket:[77]"])
+    assert linux.listening_owner(9700, proc_root=str(tmp_path)) is None, "the ::1 listener's holder is not visible: either may answer"
 
 
 @linux_only
