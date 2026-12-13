@@ -291,6 +291,61 @@ fn the_system_bus_answers_outside_and_is_unreachable_inside() {
     assert!(matches!(refused, libc::EACCES | libc::ENOENT | libc::EROFS), "an agent must not reach the system bus: errno {refused}");
 }
 
+/// Review (HIGH): the person's other terminals are out of reach inside. The control (LES-165): a
+/// terminal this test opens outside is listed in /dev/pts; inside, /dev/pts is the agent's own fresh
+/// instance, where it is not, and a new terminal can still be opened there.
+#[test]
+fn the_persons_other_terminals_are_outside_reach_and_the_agent_can_still_open_its_own() {
+    if !namespaces_work() {
+        return;
+    }
+    // SAFETY: posix_openpt and ptsname with no shared state; the descriptor is closed at the end.
+    let (fd, name) = unsafe {
+        let fd = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+        assert!(fd >= 0, "a terminal could not be opened outside");
+        assert_eq!(libc::grantpt(fd) | libc::unlockpt(fd), 0);
+        let name = std::ffi::CStr::from_ptr(libc::ptsname(fd)).to_string_lossy().into_owned();
+        (fd, name)
+    };
+    assert!(Path::new(&name).exists(), "the control: {name} is listed outside");
+    let root = scratch("devpts", &[]);
+    let policy = policy(&root, "");
+    // No terminal on stdin: the agent's own-terminal placeholders (the next test) do not apply here.
+    let out = Command::new(SANDBOX).arg("run").arg("--policy").arg(&policy).arg("--")
+        .args(["/bin/sh", "-c", &format!("[ -e {name} ] && echo SEEN-{name}; ls /dev/pts")])
+        .stdin(std::process::Stdio::null()).output().unwrap();
+    let all = text(&out);
+    unsafe { libc::close(fd) };
+    assert!(!all.contains("SEEN-"), "the person's terminal {name} is reachable inside: {all}");
+    assert!(all.contains("ptmx"), "the agent's own /dev/pts instance: {all}");
+}
+
+/// Review: the agent's OWN terminal keeps its path in its fresh /dev/pts (glibc's ttyname()
+/// resolves /dev/pts/N), so `tty` and os.ttyname(0) name it inside as outside.
+#[test]
+fn the_agents_own_terminal_keeps_its_path_inside() {
+    if !namespaces_work() {
+        return;
+    }
+    // SAFETY: as in the test above; both descriptors are owned here.
+    let (master, name) = unsafe {
+        let fd = libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY);
+        assert!(fd >= 0);
+        assert_eq!(libc::grantpt(fd) | libc::unlockpt(fd), 0);
+        (fd, std::ffi::CStr::from_ptr(libc::ptsname(fd)).to_string_lossy().into_owned())
+    };
+    let slave = fs::OpenOptions::new().read(true).write(true).open(&name).unwrap();
+    let root = scratch("own-tty", &[]);
+    let policy = policy(&root, "");
+    let out = Command::new(SANDBOX).arg("run").arg("--policy").arg(&policy).arg("--")
+        .args(["/bin/sh", "-c", "tty; python3 -c 'import os; print(\"PY\", os.ttyname(0))' 2>/dev/null || true"])
+        .stdin(std::process::Stdio::from(slave)).output().unwrap();
+    unsafe { libc::close(master) };
+    let all = text(&out);
+    assert!(all.lines().next().is_some_and(|line| line.trim() == name), "tty inside must name {name}: {all}");
+    assert!(!all.contains("PY ") || all.contains(&format!("PY {name}")), "os.ttyname(0) must name {name}: {all}");
+}
+
 /// G6.1: io_uring is refused inside the sandbox. The control (LES-165): this test process, outside
 /// any sandbox, makes a ring; where the host already refuses io_uring (kernel.io_uring_disabled, an
 /// older kernel) the refusal inside proves nothing, so the test says so and stops.

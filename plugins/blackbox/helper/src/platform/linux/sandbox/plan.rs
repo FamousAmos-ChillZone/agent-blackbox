@@ -163,6 +163,12 @@ pub fn session_socket_mounts(env: &dyn Fn(&str) -> Option<String>, is_socket: &d
         .map(|path| Mount { action: Action::Hide, path, kind: Kind::Other }).collect()
 }
 
+/// The index of a Unix98 pseudo-terminal slave (`/dev/pts/<index>`) from its device numbers: majors
+/// 136-143 hold the slaves, 256 a major (devices.txt). None for any other device.
+pub fn pty_index(major: u32, minor: u32) -> Option<u32> {
+    (136..=143).contains(&major).then(|| (major - 136) * 256 + minor)
+}
+
 /// The folder every agent gets its own copy of (see [`agent_tmp`], [`tmp_keeps`] and `system::private_folder`).
 pub const TMP: &str = "/tmp";
 
@@ -482,6 +488,13 @@ mod tests {
         let mounts = session_socket_mounts(&env, &sockets);
         assert_eq!(mounts.iter().map(|mount| mount.path.as_str()).collect::<Vec<_>>(), vec!["/home/me/.local/share/wezterm/sock"]);
         assert!(mounts.iter().all(|mount| mount.action == Action::Hide && mount.kind == Kind::Other));
+    }
+
+    fn a_pty_slaves_index_is_read_from_its_device_numbers() {
+        assert_eq!(pty_index(136, 3), Some(3));
+        assert_eq!(pty_index(137, 2), Some(258));
+        assert_eq!(pty_index(4, 1), None, "a virtual console is not a pty slave");
+        assert_eq!(pty_index(5, 2), None, "/dev/ptmx itself");
     }
 
     /// A disk of folders (ending in `/`) and files.

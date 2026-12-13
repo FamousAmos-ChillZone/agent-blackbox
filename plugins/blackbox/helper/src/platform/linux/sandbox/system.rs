@@ -9,6 +9,7 @@
 use std::ffi::{CString, OsStr};
 use std::fs;
 use std::io;
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
@@ -422,6 +423,104 @@ pub fn loopback_up() -> Result<(), String> {
         libc::close(fd);
         result
     }
+}
+
+/// A fresh devpts instance of the agent's own on /dev/pts, and /dev/ptmx pointing into it (review,
+/// HIGH): the person's OTHER terminals (/dev/pts/N) are out of reach — no reading one (racing its
+/// shell for keystrokes: a sudo password typed in another tab) and no painting a fake prompt in it.
+/// The agent's own terminal keeps working: its descriptors stay open, and /dev/tty is resolved by
+/// the kernel from the controlling terminal, not by a path. New terminals the agent opens (a
+/// `script`, an editor's) come from its own instance.
+///
+/// The agent's OWN terminal keeps its path (review: glibc's ttyname() resolves /dev/pts/N, so
+/// `tty`, GNU screen and anything calling ttyname failed): its index is read from the device numbers
+/// of fds 0-2 ([`super::plan::pty_index`]); the new instance is filled with placeholder terminals up
+/// to that index (their masters stay open in THIS process, close-on-exec, so the agent never holds
+/// them; left locked, so their other ends can not be opened), and the agent's terminal is bound over
+/// the entry of that index. Err only when the fresh instance itself could not be mounted.
+pub fn mount_fresh_devpts() -> Result<(), String> {
+    // The agent's terminal is reached by PATH in this mount namespace, before the fresh instance
+    // covers it (BB-LINUX-075, Ubuntu 24.04): its fds 0-2 were opened in the namespace the launcher
+    // left, and the kernel refuses a bind from a mount outside the caller's namespace (EINVAL).
+    let own = own_terminal().and_then(|(fd, index)| here(fd, index).map(|held| (held, index)));
+    mount(Some("devpts"), "/dev/pts", Some("devpts"), libc::MS_NOSUID | libc::MS_NOEXEC,
+          Some("newinstance,ptmxmode=0666,mode=0620"))?;
+    if std::path::Path::new("/dev/ptmx").exists() {
+        mount(Some("/dev/pts/ptmx"), "/dev/ptmx", None, libc::MS_BIND, None)?;
+    }
+    if let Some((fd, index)) = own {
+        // The fresh instance is in place: a failure here costs only the agent's own terminal path.
+        if let Err(why) = keep_terminal_path(fd.as_raw_fd(), index) {
+            eprintln!("blackbox: the agent's own terminal keeps no /dev/pts path ({why}): `tty` and programs that look it up \
+                       may say it is not a terminal; the person's other terminals stay out of reach");
+        }
+    }
+    Ok(())
+}
+
+/// `/dev/pts/<index>` opened by path in THIS mount namespace (`O_PATH`), kept only when it is the
+/// SAME terminal as the agent's *fd*: device number, devpts instance (`st_dev`) and inode. The
+/// device number alone repeats in every devpts instance (review: an agent started from a container's
+/// or a toolbox's terminal would have had the host's terminal of that number bound in); None otherwise.
+fn here(fd: libc::c_int, index: u32) -> Option<std::fs::File> {
+    use std::os::fd::FromRawFd;
+    let path = c_path(&format!("/dev/pts/{index}")).ok()?;
+    // SAFETY: open with a valid C string; the descriptor is owned by the File below.
+    let raw = unsafe { libc::open(path.as_ptr(), libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+    if raw < 0 {
+        return None;
+    }
+    // SAFETY: raw is ours.
+    let held = unsafe { std::fs::File::from_raw_fd(raw) };
+    let rdev = |descriptor: libc::c_int| {
+        // SAFETY: fstat into a zeroed buffer owned here.
+        let mut facts: libc::stat = unsafe { std::mem::zeroed() };
+        (unsafe { libc::fstat(descriptor, &mut facts) } == 0).then_some((facts.st_rdev, facts.st_dev, facts.st_ino))
+    };
+    (rdev(fd).is_some() && rdev(fd) == rdev(held.as_raw_fd())).then_some(held)
+}
+
+/// The first of fds 0-2 that is a pty slave, with its index.
+fn own_terminal() -> Option<(libc::c_int, u32)> {
+    (0..3).find_map(|fd| {
+        // SAFETY: fstat into a zeroed stat buffer owned here.
+        let mut facts: libc::stat = unsafe { std::mem::zeroed() };
+        if unsafe { libc::fstat(fd, &mut facts) } != 0 || facts.st_mode & libc::S_IFMT != libc::S_IFCHR {
+            return None;
+        }
+        let (major, minor) = (libc::major(facts.st_rdev), libc::minor(facts.st_rdev));
+        super::plan::pty_index(major as u32, minor as u32).map(|index| (fd, index))
+    })
+}
+
+/// The most placeholder terminals made to reach an index (a person rarely has hundreds open).
+const MAX_PLACEHOLDER_TERMINALS: u32 = 512;
+
+/// Makes /dev/pts/<index> exist in the new instance, then binds the terminal behind *fd* over it.
+fn keep_terminal_path(fd: libc::c_int, index: u32) -> Result<(), String> {
+    if index >= MAX_PLACEHOLDER_TERMINALS {
+        return Err(format!("the agent's terminal /dev/pts/{index} is past {MAX_PLACEHOLDER_TERMINALS} placeholders"));
+    }
+    let ptmx = c_path("/dev/ptmx")?;
+    loop {
+        // SAFETY: open and ioctl on a descriptor this function owns; it is deliberately kept open
+        // (close-on-exec) for the life of this process, the sandbox's first one.
+        let master = unsafe { libc::open(ptmx.as_ptr(), libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC) };
+        if master < 0 {
+            return Err(last_error("/dev/ptmx"));
+        }
+        // Left LOCKED (review): the agent can not open a placeholder's other end; its /dev/pts entry
+        // exists all the same, which is all the bind below needs.
+        let mut number: libc::c_uint = 0;
+        if unsafe { libc::ioctl(master, libc::TIOCGPTN as _, &mut number) } != 0 {
+            return Err(last_error("a placeholder terminal"));
+        }
+        if number >= index {
+            break;
+        }
+    }
+    let path = format!("/dev/pts/{index}");
+    mount(Some(&format!("/proc/self/fd/{fd}")), &path, None, libc::MS_BIND, None)
 }
 
 /// `PR_SET_NO_NEW_PRIVS`: no setuid or file capability lifts this process or a child above the
