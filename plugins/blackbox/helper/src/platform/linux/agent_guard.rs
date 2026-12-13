@@ -13,7 +13,8 @@
 //!   them too (they are the machine's, not a policy's: [`store_ports`]);
 //! * Docker's TCP ports (2375, 2376) to this computer — while its policy refuses Docker;
 //! * every other local TCP and UDP port but the ones its policy lists, DNS (53), the dashboard's (the
-//!   agent's own hook runner reports there) AND ANY PORT A PROGRAM IN ITS OWN SCOPE LISTENS ON (the
+//!   agent's own hook runner reports there) AND ANY PORT A PROGRAM OF THE SAME AGENT LISTENS ON, in
+//!   any of its launches' scopes (the
 //!   "smart" local ports, DEC-PENDING-89ac18: the agent's own dev server, test database or
 //!   language server answers; every other program's — the node, the person's databases, other
 //!   apps — does not) — while its policy blocks `local-ports`;
@@ -334,16 +335,31 @@ fn input_chains(scopes: &[&Scope], rule_of: &dyn Fn(&Scope) -> AgentRule, store:
     }
     text.push_str("\t}\n");
     for (index, scope, rule) in &blocked {
-        let level = scope.path.matches('/').count() + 1;
         let open = ports(&open_ports(rule, store, dashboard, unheld));
         text.push_str(&format!("\tchain agent_in_{index} {{\n"));
-        // Its own scope's socket (a server it started, or its own end of a reply): not ours to refuse.
-        text.push_str(&format!("\t\tsocket cgroupv2 level {level} \"{}\" return\n", scope.path));
+        // A socket of the SAME agent (a server it started, or its own end of a reply) is not ours to
+        // refuse — in ANY of its scopes (review: Hermes starts a fresh shell, so a new launch and
+        // scope, for every tool call; a dev server started in one call is in another scope at the next).
+        for same in same_agent(scopes, scope) {
+            let level = same.path.matches('/').count() + 1;
+            text.push_str(&format!("\t\tsocket cgroupv2 level {level} \"{}\" return\n", same.path));
+        }
         text.push_str(&format!("\t\tfib daddr type local tcp dport != {open} {}\n", REFUSE_IN[0]));
         text.push_str(&format!("\t\tfib daddr type local udp dport != {open} {}\n", REFUSE_IN[1]));
         text.push_str("\t}\n");
     }
     text
+}
+
+/// Every scope of the agent *scope* belongs to: the ones whose unit carries the same policy digest
+/// (one per launch), itself first; only itself when its name carries none.
+fn same_agent<'a>(scopes: &[&'a Scope], scope: &'a Scope) -> Vec<&'a Scope> {
+    let digest = scope::digest_of_unit(&scope.unit);
+    let mut found = vec![scope];
+    if digest.is_some() {
+        found.extend(scopes.iter().copied().filter(|other| other.path != scope.path && scope::digest_of_unit(&other.unit) == digest));
+    }
+    found
 }
 
 /// The scopes whose OWN policy's rules are in *rules*: only these are marked ready. WHY (review
@@ -846,7 +862,7 @@ mod tests {
         let Ok(cgroup) = fs::read_to_string("/proc/self/cgroup") else { return };
         let Some(path) = cgroup.lines().find_map(|line| line.strip_prefix("0::/")).filter(|path| !path.is_empty()) else { return };
         let me = Scope { unit: UNIT.into(), path: path.to_string() };
-        let rules = Plan { agents: vec![AgentRule { digest: "0123456789ab".into(), local_ports: true, allow: vec![], docker_tcp: false, store_ports: vec![] }] };
+        let rules = Plan { agents: vec![AgentRule { digest: "0123456789ab".into(), local_ports: true, ..Default::default() }] };
         let script = ruleset(&[me], &rules.by_digest(), 0);
         let nft = super::super::enforce::nft::NFT_COMMANDS.iter().find(|path| Path::new(path).exists());
         let usable = std::process::Command::new("unshare").args(["-rn", "true"]).output().is_ok_and(|out| out.status.success());
@@ -871,6 +887,69 @@ mod tests {
         let done = crate::command::output_with_input(std::process::Command::new("unshare").args(["-rn", "bash", "-c", &check]),
                                                      Some(script.as_bytes()), Duration::from_secs(40)).unwrap();
         assert!(done.status.success(), "exit {:?} (4: the agent's own outbound cut; 5: the peer reached the agent's server): {}",
+                done.status.code(), String::from_utf8_lossy(&done.stderr));
+    }
+
+    /// Review (the cross-launch trap): Hermes starts a fresh shell per tool call, so each call is a
+    /// new launch in a new scope. A server the agent started in call 1 must answer call 2: every
+    /// scope of the SAME agent (the same policy digest in its unit name) counts as its own, and an
+    /// other agent's scope never does.
+    #[test]
+    fn a_server_from_one_launch_answers_the_same_agents_next_launch_and_no_other_agent() {
+        let plan: Plan = serde_json::from_str(r#"{"agents": [{"digest": "0123456789ab", "local_ports": true},
+                                                    {"digest": "ffffffffffff", "local_ports": true}]}"#).unwrap();
+        let base = "user.slice/u/user@1/blackbox-agents.slice";
+        let launch = |digest: &str, id: &str| Scope { unit: format!("blackbox-agent-{digest}-{id}.scope"), path: format!("{base}/blackbox-agent-{digest}-{id}.scope") };
+        let (first, second, other) = (launch("0123456789ab", "1"), launch("0123456789ab", "2"), launch("ffffffffffff", "3"));
+        let text = ruleset(&[first.clone(), second.clone(), other.clone()], &plan.by_digest(), 9700);
+        let judged = |index: usize| text.split(&format!("chain agent_in_{index} {{")).nth(1).unwrap().split("\n\t}").next().unwrap().to_string();
+        for index in [0, 1] {
+            for same in [&first, &second] {
+                assert!(judged(index).contains(&format!("socket cgroupv2 level 5 \"{}\" return", same.path)), "{}", judged(index));
+            }
+            assert!(!judged(index).contains(&other.path), "another agent's server is never its own: {}", judged(index));
+        }
+        assert!(!judged(2).contains(&first.path) && judged(2).contains(&other.path));
+    }
+
+    /// The same on a real kernel (CI's helper lane), where this test may make cgroups under its own
+    /// (a delegated user subtree): two launches of one agent and one of another, each its own
+    /// cgroup; the first launch serves, the second launch reaches it, the other agent's server is
+    /// refused. Skipped (said) where the test's cgroup is not writable.
+    #[test]
+    fn a_server_from_launch_one_answers_launch_two_on_a_real_kernel() {
+        let Ok(cgroup) = fs::read_to_string("/proc/self/cgroup") else { return };
+        let Some(path) = cgroup.lines().find_map(|line| line.strip_prefix("0::/")).filter(|path| !path.is_empty()) else { return };
+        let root = Path::new(CGROUP_ROOT).join(path);
+        let units = ["blackbox-agent-0123456789ab-1.scope", "blackbox-agent-0123456789ab-2.scope", "blackbox-agent-ffffffffffff-3.scope"];
+        if units.iter().any(|unit| fs::create_dir(root.join(unit)).is_err() && !root.join(unit).is_dir()) {
+            eprintln!("this test's cgroup is not writable here: nothing to prove");
+            return;
+        }
+        let scopes: Vec<Scope> = units.iter().map(|unit| Scope { unit: (*unit).into(), path: format!("{path}/{unit}") }).collect();
+        let rules = Plan { agents: ["0123456789ab", "ffffffffffff"].iter().map(|digest| AgentRule { digest: (*digest).into(), local_ports: true, ..Default::default() }).collect() };
+        let script = ruleset(&scopes, &rules.by_digest(), 0);
+        let nft = super::super::enforce::nft::NFT_COMMANDS.iter().find(|path| Path::new(path).exists());
+        let usable = std::process::Command::new("unshare").args(["-rn", "true"]).output().is_ok_and(|out| out.status.success());
+        let python = ["/usr/bin/python3", "/bin/python3"].into_iter().find(|path| Path::new(path).exists());
+        let (Some(nft), true, Some(python)) = (nft, usable, python) else {
+            for unit in units { let _ = fs::remove_dir(root.join(unit)); }
+            assert!(std::env::var("BLACKBOX_REQUIRE_NETNS").as_deref() != Ok("1"), "no unprivileged network namespace, nft or python3 here");
+            return;
+        };
+        let into = |unit: &str| format!("echo $$ > {}/cgroup.procs", root.join(unit).display());
+        let serve = |port: u16| format!("{python} -c 'import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); \
+            s.bind((\"127.0.0.1\", {port})); s.listen(); time.sleep(20)'");
+        let check = format!("ip link set lo up; {nft} -f - || exit 3; \
+             (sh -c '{a}; exec {sa}') & (sh -c '{c}; exec {sc}') & sleep 1; \
+             sh -c '{b}; timeout 5 bash -c \"echo > /dev/tcp/127.0.0.1/7781\"' || exit 4; \
+             sh -c '{b}; timeout 5 bash -c \"echo > /dev/tcp/127.0.0.1/7783\"' 2>/dev/null && exit 5; \
+             kill %1 %2 2>/dev/null; exit 0",
+             a = into(units[0]), b = into(units[1]), c = into(units[2]), sa = serve(7781), sc = serve(7783));
+        let done = crate::command::output_with_input(std::process::Command::new("unshare").args(["-rn", "bash", "-c", &check]),
+                                                     Some(script.as_bytes()), Duration::from_secs(40)).unwrap();
+        for unit in units { let _ = fs::remove_dir(root.join(unit)); }
+        assert!(done.status.success(), "exit {:?} (4: launch 2 refused its own launch 1's server; 5: another agent's server answered): {}",
                 done.status.code(), String::from_utf8_lossy(&done.stderr));
     }
 }
