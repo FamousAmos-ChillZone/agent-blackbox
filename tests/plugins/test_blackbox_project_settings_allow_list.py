@@ -182,3 +182,11 @@ def test_an_ordinary_monorepo_loop_is_not_refused(project, command):   # agents 
     for name in ("api", "web"):
         (project / name / ".git").mkdir(parents=True, exist_ok=True)
     assert _hooked(project, "claude-code", "Bash", {"command": command}) != "block"
+
+
+def test_a_loop_over_a_protected_folder_is_still_refused(project):
+    """The loop header changes nothing, but a list that names a protected folder still reads it."""
+    ssh = project.parent.parent / ".ssh"
+    ssh.mkdir(exist_ok=True)
+    (ssh / "id_ed25519").write_text("key", encoding="utf-8")
+    assert _hooked(project, "claude-code", "Bash", {"command": 'for f in ~/.ssh/*; do cat "$f"; done'}) == "block"
