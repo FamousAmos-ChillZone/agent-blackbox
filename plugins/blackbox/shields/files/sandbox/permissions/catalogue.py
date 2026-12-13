@@ -105,7 +105,7 @@ PERMISSIONS: tuple[Permission, ...] = (
                "the agent uses what you allowed your terminal app: Full Disk Access, ~/Documents, ~/Desktop, ~/Downloads, "
                "the camera and the others in Privacy & Security, without asking you again",
                "whatever your terminal may open, the agent opens too, silently",
-               Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW, controllable=MACOS, note="" if MACOS else "macOS only",
+               Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW, controllable=MACOS, note="" if MACOS else "macOS only",
                when_blocked="the first time an agent program opens a protected folder or device, macOS asks you, naming "
                             "that program; your answer counts for it from then on"),
     Permission("clipboard", "Clipboard", "pbpaste and reading what you last copied",

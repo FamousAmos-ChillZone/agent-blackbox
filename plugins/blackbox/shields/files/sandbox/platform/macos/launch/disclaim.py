@@ -9,6 +9,11 @@ launchers) makes the started program responsible for itself. From then on macOS 
 naming the agent's program, before that program opens a protected folder or device. Its children
 stay its responsibility, so it is one answer per agent program, not one per tool.
 
+Opt-in (the founder, superseding DEC-200): ``terminal-permissions`` is ALLOWED by default, so agents
+keep the terminal's grants and can do document work and manage the system; Blackbox's
+protected-places and secrets rules still guard those folders. A person who wants it refuses the
+permission per agent, a STRICT setting beside the strict profile (DEC-198).
+
 How: while ``terminal-permissions`` is refused, the profile carries :data:`DISCLAIM_MARK`. The
 launcher's ``bb_exec`` then replaces itself, through the engine's own Python, with a
 ``posix_spawn`` that has ``POSIX_SPAWN_SETEXEC`` (exec in place: the agent keeps the launcher's

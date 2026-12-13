@@ -81,10 +81,14 @@ def test_without_the_engines_python_the_agent_starts_and_it_is_said(tmp_path):
     assert responsible != pid and f"blackbox: {disclaim.NOT_DISCLAIMED}" in done.stderr
 
 
-def test_the_permission_is_refused_by_default_on_macos():
+def test_the_terminals_permissions_are_kept_by_default_and_disclaim_is_opt_in():
+    """The founder superseded DEC-200: agents keep the terminal's grants by default (document work,
+    managing the system); disclaiming is an opt-in strict setting per agent."""
     from plugins.blackbox.shields.files.sandbox import permissions
+    from plugins.blackbox.shields.files.sandbox.places import build
     allowances = permissions.allowances(permissions.Settings(), "claude-code")
-    assert (disclaim.PERMISSION in allowances.refused) == (sys.platform == "darwin")
+    assert disclaim.PERMISSION not in allowances.refused
+    assert disclaim.DISCLAIM_MARK not in macos_profile.render(build([], [], [], "/x/canary"), "", allowances).splitlines()
 
 
 @REAL
