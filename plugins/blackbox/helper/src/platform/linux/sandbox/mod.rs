@@ -18,7 +18,7 @@
 //!    unmount or remount a mount inherited from a more privileged namespace) — so nested sandboxes
 //!    (Claude Code's own bubblewrap, Flatpak, an Electron app) still work and none can lift ours;
 //! 4. `PR_SET_NO_NEW_PRIVS` (no setuid: `sudo`, `su`, `pkexec` fail) and a seccomp filter
-//!    ([`filter`]: terminal injection, the kernel keyrings, bpf, perf, userfaultfd);
+//!    ([`filter`]: terminal injection, the kernel keyrings, bpf, perf, userfaultfd, io_uring);
 //! 5. on Landlock ABI 6+ (kernel 6.12), Landlock's scopes: no signal to, no ptrace of and no
 //!    abstract unix socket of any process outside (Blackbox's dashboard and helper among them);
 //!    below 6.12, a PID namespace with a fresh `/proc` instead (no process outside is visible); where
