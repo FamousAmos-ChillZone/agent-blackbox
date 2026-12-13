@@ -5,6 +5,12 @@
 //! with a chain per running scope that refuses, for that agent only:
 //!
 //! * ssh back into this computer (TCP 22 to any local address) — always: the never-list;
+//! * the node's writable-store ports on this computer — always, once the plan names them (DEC-140,
+//!   BB-039): the store takes SPARQL updates with no authentication and its SERVICE feature can not
+//!   be switched off (DEC-161), so reaching it is the boundary. The plan names them only while the
+//!   read front is in service (no Blackbox reader asks the store then); they are refused before any
+//!   other rule, so no allowed local port reopens them, and a scope the plan does not name yet gets
+//!   them too (they are the machine's, not a policy's: [`store_ports`]);
 //! * Docker's TCP ports (2375, 2376) to this computer — while its policy refuses Docker;
 //! * every other local TCP port but the ones its policy lists, DNS (53) and the dashboard's — while
 //!   its policy blocks `local-ports`.
@@ -61,6 +67,8 @@ pub const MAX_FOLDERS: usize = 4096;
 pub const REFUSE: &str = "counter reject with icmpx admin-prohibited";
 /// Docker's TCP ports (plain and TLS).
 pub const DOCKER_PORTS: [u16; 2] = [2375, 2376];
+/// The most store ports one plan names (a node has one or two; the bound keeps any plan's rule small).
+pub const MAX_STORE_PORTS: usize = 16;
 const SSH_PORT: u16 = 22;
 const DNS_PORT: u16 = 53;
 
@@ -72,6 +80,8 @@ pub struct AgentRule {
     pub local_ports: bool,
     pub allow: Vec<u16>,
     pub docker_tcp: bool,
+    /// The node's writable-store ports (the plugin's `network.store_ports_closed`): refused always.
+    pub store_ports: Vec<u16>,
 }
 
 /// The part of the watch plan this guard reads.
@@ -93,6 +103,15 @@ impl Plan {
         }
         found
     }
+}
+
+/// The store ports every scope is refused: those any of *rules* names, at most [`MAX_STORE_PORTS`]
+/// (port 0 is no port). WHY the union, not each policy's own: they are the machine's node, the same
+/// for every policy, and a scope whose policy the plan does not name yet must not reach the store
+/// meanwhile.
+pub fn store_ports(rules: &BTreeMap<String, AgentRule>) -> Vec<u16> {
+    let all: BTreeSet<u16> = rules.values().flat_map(|rule| rule.store_ports.iter().copied()).filter(|port| *port > 0).collect();
+    all.into_iter().take(MAX_STORE_PORTS).collect()
 }
 
 /// One running agent's scope: its unit name and its path below the cgroup root.
@@ -186,15 +205,20 @@ pub fn ruleset(scopes: &[Scope], rules: &BTreeMap<String, AgentRule>, dashboard:
         text.push_str(&format!("\t\tsocket cgroupv2 level {level} \"{}\" jump agent_{index}\n", scope.path));
     }
     text.push_str("\t}\n");
+    let store = store_ports(rules);
     for (index, scope) in scopes.iter().enumerate() {
         let rule = scope::digest_of_unit(&scope.unit).and_then(|digest| rules.get(digest)).cloned().unwrap_or_default();
         text.push_str(&format!("\tchain agent_{index} {{\n"));
         text.push_str(&format!("\t\tfib daddr type local tcp dport {SSH_PORT} {REFUSE}\n"));
+        if !store.is_empty() {
+            text.push_str(&format!("\t\tfib daddr type local tcp dport {} {REFUSE}\n", ports(&store)));
+        }
         if rule.docker_tcp {
             text.push_str(&format!("\t\tfib daddr type local tcp dport {} {REFUSE}\n", ports(&DOCKER_PORTS)));
         }
         if rule.local_ports {
-            let mut open: Vec<u16> = rule.allow.iter().copied().filter(|port| *port != SSH_PORT).take(MAX_ALLOWED_PORTS).collect();
+            let mut open: Vec<u16> = rule.allow.iter().copied().filter(|port| *port != SSH_PORT && !store.contains(port))
+                .take(MAX_ALLOWED_PORTS).collect();
             open.push(DNS_PORT);
             if dashboard > 0 {
                 open.push(dashboard);
@@ -474,6 +498,29 @@ mod tests {
         assert_eq!(text.matches("accept").count(), 1, "only the hook chain's policy says accept: no rule ever accepts");
     }
 
+    /// BB-039 / DEC-140: the store ports the plan names are refused for EVERY scope — before any
+    /// other rule, so a policy's own allowed port never reopens one, and a scope whose policy the
+    /// plan does not name yet gets them too. A plan naming none (front not in service) adds nothing.
+    #[test]
+    fn every_scope_is_refused_the_stores_ports_and_no_allowed_port_reopens_them() {
+        let plan: Plan = serde_json::from_str(r#"{"agents": [
+            {"digest": "0123456789ab", "local_ports": true, "allow": [5432, 7879], "store_ports": [7879, 0, 7879]}]}"#).unwrap();
+        let other = Scope { unit: "blackbox-agent-ffffffffffff-1.scope".into(), path: "user.slice/u/user@1/blackbox-agents.slice/blackbox-agent-ffffffffffff-1.scope".into() };
+        let mine = Scope { unit: UNIT.into(), path: format!("user.slice/u/user@1/blackbox-agents.slice/{UNIT}") };
+        let text = ruleset(&[mine.clone(), other.clone()], &plan.by_digest(), 9700);
+        let chain = |index: usize| text.split(&format!("chain agent_{index} {{")).nth(1).unwrap().split("\n\t}").next().unwrap().to_string();
+        for index in [0, 1] {
+            let lines: Vec<String> = chain(index).lines().map(str::trim).filter(|line| !line.is_empty()).map(String::from).collect();
+            assert_eq!(lines[1], format!("fib daddr type local tcp dport {{ 7879 }} {REFUSE}"), "chain {index}: {lines:?}");
+        }
+        assert!(chain(0).contains(&format!("tcp dport != {{ 53, 5432, 9700 }} {REFUSE}")), "7879 is never an open port: {}", chain(0));
+        let none: Plan = serde_json::from_str(r#"{"agents": [{"digest": "0123456789ab", "store_ports": []}]}"#).unwrap();
+        assert!(!ruleset(&[mine, other], &none.by_digest(), 9700).contains("7879"));
+        let many: Plan = serde_json::from_str(&format!(r#"{{"agents": [{{"digest": "0123456789ab", "store_ports": [{}]}}]}}"#,
+                                                       (1..=40).map(|port: u16| port.to_string()).collect::<Vec<_>>().join(", "))).unwrap();
+        assert_eq!(store_ports(&many.by_digest()).len(), MAX_STORE_PORTS);
+    }
+
     #[test]
     fn no_scope_removes_the_table() {
         assert_eq!(ruleset(&[], &BTreeMap::new(), 9700), "table inet blackbox_agents\ndelete table inet blackbox_agents\n");
@@ -505,6 +552,31 @@ mod tests {
         let _ = fs::remove_dir_all(folder);
     }
 
+    /// BB-039 on a real kernel (CI's helper lane, Linux only): this process's cgroup stands in for an
+    /// agent's scope with NO local-ports block; the store port is refused, another local port is not.
+    #[test]
+    fn the_stores_port_is_refused_on_a_real_kernel_while_another_port_answers() {
+        let Ok(cgroup) = fs::read_to_string("/proc/self/cgroup") else { return };
+        let Some(path) = cgroup.lines().find_map(|line| line.strip_prefix("0::/")).filter(|path| !path.is_empty()) else { return };
+        let me = Scope { unit: UNIT.into(), path: path.to_string() };
+        let rules = Plan { agents: vec![AgentRule { digest: "0123456789ab".into(), store_ports: vec![7879], ..Default::default() }] };
+        let script = ruleset(&[me], &rules.by_digest(), 0);
+        let nft = super::super::enforce::nft::NFT_COMMANDS.iter().find(|path| Path::new(path).exists());
+        let usable = std::process::Command::new("unshare").args(["-rn", "true"]).output().is_ok_and(|out| out.status.success());
+        let (Some(nft), true) = (nft, usable) else {
+            assert!(std::env::var("BLACKBOX_REQUIRE_NETNS").as_deref() != Ok("1"), "no unprivileged network namespace or nft here");
+            return;
+        };
+        // Nothing listens on either port: without the rule both answer "refused" (a reset from the
+        // kernel); with it the store's answers "no route to host" — the rule, not an empty port.
+        let check = format!("ip link set lo up; {nft} -f - || exit 3; \
+                             (timeout 5 bash -c 'echo > /dev/tcp/127.0.0.1/7879') 2>&1 | grep -qi 'no route to host' || exit 4; \
+                             (echo > /dev/tcp/127.0.0.1/7878) 2>&1 | grep -qi 'refused' || exit 5");
+        let done = crate::command::output_with_input(std::process::Command::new("unshare").args(["-rn", "bash", "-c", &check]),
+                                                     Some(script.as_bytes()), Duration::from_secs(30)).unwrap();
+        assert!(done.status.success(), "exit {:?}: {}", done.status.code(), String::from_utf8_lossy(&done.stderr));
+    }
+
     /// The rules on a real kernel, inside a private user + network namespace (CI's helper lane):
     /// this test process's own cgroup stands in for an agent's scope.
     #[test]
@@ -512,7 +584,7 @@ mod tests {
         let Ok(cgroup) = fs::read_to_string("/proc/self/cgroup") else { return };
         let Some(path) = cgroup.lines().find_map(|line| line.strip_prefix("0::/")).filter(|path| !path.is_empty()) else { return };
         let me = Scope { unit: UNIT.into(), path: path.to_string() };
-        let rules = Plan { agents: vec![AgentRule { digest: "0123456789ab".into(), local_ports: true, allow: vec![5432], docker_tcp: false }] };
+        let rules = Plan { agents: vec![AgentRule { digest: "0123456789ab".into(), local_ports: true, allow: vec![5432], docker_tcp: false, store_ports: vec![] }] };
         let script = ruleset(&[me], &rules.by_digest(), 0);
         let nft = super::super::enforce::nft::NFT_COMMANDS.iter().find(|path| Path::new(path).exists());
         let usable = std::process::Command::new("unshare").args(["-rn", "true"]).output().is_ok_and(|out| out.status.success());
