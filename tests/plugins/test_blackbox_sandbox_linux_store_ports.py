@@ -14,6 +14,9 @@ The helper's side (refused before any other rule, for every scope, on a real ker
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from plugins.blackbox.kernel import store
 from plugins.blackbox.shields.files.sandbox import profiles
 from plugins.blackbox.shields.files.sandbox.permissions import Allowances
@@ -58,3 +61,19 @@ def test_the_watch_plan_carries_the_store_ports_to_the_helper(tmp_path, monkeypa
     monkeypatch.setattr(profiles.platform, "network_rules", lambda text: network.network_rules(text, IN_SERVICE))
     [rule] = profiles.network_rules()
     assert rule["store_ports"] == [7879]
+
+
+#: The plan the helper's Rust test reads (agent_guard.rs, include_str!): the two layers meet on it.
+PLAN_FIXTURE = Path(__file__).resolve().parents[2] / "plugins/blackbox/helper/src/platform/linux/fixtures/store_ports_plan.json"
+POLICY = "# blackbox-sandbox policy 1\n# generated sha256:0123456789abcdef\nlocal-ports block\nallow-port 7879\nallow-port 9999\n"
+
+
+def test_both_layers_refuse_every_store_port_from_the_one_definition():
+    """LES-137 drift guard (Ivan, BB-040 Linux): the plugin's plan for a policy that even LISTS the
+    store ports as allowed is exactly the fixture the helper's own test proves its nft table refuses
+    every one of (agent_guard.rs every_store_port_in_the_plugins_plan_is_refused): a field renamed or
+    dropped on either side fails one of the two."""
+    ends = store.StoreEndpoints(store_ports=(9999, 7879), front_port=7980)
+    rules = network.network_rules(POLICY, ends)
+    assert rules is not None and set(rules.store_ports) == set(ends.store_ports)
+    assert {"agents": [rules.plan()]} == json.loads(PLAN_FIXTURE.read_text(encoding="utf-8"))

@@ -521,6 +521,26 @@ mod tests {
         assert_eq!(store_ports(&many.by_digest()).len(), MAX_STORE_PORTS);
     }
 
+    /// LES-137 drift guard (BB-040 Linux): the plan the PLUGIN writes (its test checks the fixture is
+    /// exactly its output for a policy that lists the store ports as allowed) gets every one of its
+    /// store ports refused, before the local-ports rule, and none of them in the open list.
+    #[test]
+    fn every_store_port_in_the_plugins_plan_is_refused() {
+        let plan: Plan = serde_json::from_str(include_str!("fixtures/store_ports_plan.json")).unwrap();
+        let wanted: Vec<u16> = plan.agents.iter().flat_map(|rule| rule.store_ports.clone()).collect();
+        assert!(!wanted.is_empty());
+        let mine = Scope { unit: UNIT.into(), path: format!("user.slice/u/user@1/blackbox-agents.slice/{UNIT}") };
+        let text = ruleset(&[mine], &plan.by_digest(), 9700);
+        let refused = text.lines().find(|line| line.contains("tcp dport {") && line.ends_with(REFUSE) && !line.contains("!=")
+                                        && !line.contains("2375")).unwrap_or_default().to_string();
+        let open = text.lines().find(|line| line.contains("tcp dport != {")).unwrap_or_default().to_string();
+        for port in wanted {
+            assert!(refused.contains(&format!(" {port}")), "{port} not refused: {text}");
+            assert!(!open.contains(&format!(" {port},")) && !open.contains(&format!(" {port} ")), "{port} left open: {open}");
+        }
+        assert!(text.find(&refused).unwrap() < text.find(&open).unwrap(), "the store rule comes first");
+    }
+
     #[test]
     fn no_scope_removes_the_table() {
         assert_eq!(ruleset(&[], &BTreeMap::new(), 9700), "table inet blackbox_agents\ndelete table inet blackbox_agents\n");
