@@ -401,6 +401,15 @@ pub fn no_new_privileges() -> Result<(), String> {
     Ok(())
 }
 
+/// Whether the kernel takes `SECCOMP_RET_LOG` (4.14+). An action it does not know KILLS the
+/// process, so the census is left out where it can not be logged.
+pub fn log_action_available() -> bool {
+    const SECCOMP_GET_ACTION_AVAIL: libc::c_ulong = 2;
+    let action: u32 = super::filter::RET_LOG;
+    // SAFETY: the seccomp syscall reads one u32 at the pointer, alive for the call.
+    unsafe { libc::syscall(libc::SYS_seccomp, SECCOMP_GET_ACTION_AVAIL, 0, &action as *const u32) == 0 }
+}
+
 /// Installs *program* as this process's seccomp filter (inherited by every child, never lifted).
 pub fn install_filter(program: &[Instruction]) -> Result<(), String> {
     let mut filters: Vec<libc::sock_filter> = program.iter()

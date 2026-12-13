@@ -43,6 +43,7 @@
 //! Pattern: **Template Method** — [`run`] is the fixed order of steps; each step is a function of
 //! [`system`] (the kernel calls) fed by the pure planners.
 
+pub mod allow_list;
 pub mod apparmor;
 pub mod filter;
 pub mod plan;
@@ -428,7 +429,8 @@ fn lock_and_restrict(ids: Ids, abi: i64) -> Result<(), String> {
         system::landlock_scope(abi)?;
     }
     if system::seccomp_available() {
-        system::install_filter(&filter::program())?;
+        // The census (design step 2): calls off the allow-list are logged, never refused.
+        system::install_filter(&filter::program_with(system::log_action_available()))?;
     }
     system::drop_capabilities()
 }
