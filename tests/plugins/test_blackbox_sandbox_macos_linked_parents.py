@@ -65,6 +65,8 @@ def test_a_link_renamed_onto_a_missing_parent_is_refused(home, place, run):
 def test_a_direct_link_at_a_missing_parent_is_refused_and_a_real_folder_still_made(home, run):
     target = home / ".cursor" / "hooks.json"
     owned = home / "work" / f"direct{run}"
+    if target.parent.is_dir():   # made by the sync (kept_folders): taken away, as if the person deleted it,
+        os.rmdir(target.parent)  # so this proves the symlink rule on its own
     assert _run(f"mkdir -p '{owned}'; ln -s '{owned}' '{target.parent}' 2>/dev/null; echo $?") == "1"
     assert not target.parent.is_symlink()
     assert _run(f"mkdir '{target.parent}' 2>/dev/null; echo $?") == "0", "a real folder is still made (the agent's own setup)"
@@ -79,3 +81,32 @@ def test_every_folder_kept_in_place_also_refuses_a_link(home):
     literals = lambda rule: set(re.findall(r'\(literal "([^"]+)"\)', rule))
     assert literals(link_rule) == literals(unlink_rule) and literals(link_rule)
     assert str(home / ".cursor") in literals(link_rule) and str(home / ".config/opencode/plugin") in literals(link_rule)
+
+
+@REAL
+@pytest.mark.parametrize("rename", [
+    ("work/prep/.cursor", ".cursor", ".cursor/hooks.json"),
+    ("work/prep/.config", ".config", ".config/opencode/plugin/blackbox.js"),
+    ("work/prep/plugin", ".config/opencode/plugin", ".config/opencode/plugin/blackbox.js"),
+], ids=["cursor-folder", "whole-config", "opencode-plugin-folder"])
+def test_a_real_folder_holding_a_closed_file_can_not_be_renamed_into_place(home, rename):
+    """Verifier's attack on b466034860 (HIGH): a real folder built elsewhere with the closed file inside,
+    then renamed onto the missing parent. Seatbelt can not tell that from mkdir; the folder now exists
+    (made by the sandbox's sync), so the rename would have to replace it, which is refused."""
+    prepared, onto, closed = (home / part for part in rename)
+    script = (f"mkdir -p '{(prepared / closed.relative_to(onto) if closed != onto else prepared).parent}' 2>/dev/null; "
+              f"echo x > '{prepared / closed.relative_to(onto)}' 2>/dev/null; mv '{prepared}' '{onto}' 2>/dev/null; "
+              f"cat '{closed}' 2>/dev/null; echo $?")
+    for _ in range(3):
+        assert _run(script).splitlines()[-1] != "0" and not closed.exists(), f"{closed} was planted by renaming a folder into place"
+
+
+def test_the_kept_folders_made_are_taken_back_on_uninstall_only_when_still_empty(home):
+    from plugins.blackbox.shields.files.sandbox.platform.macos import kept_folders
+    manifest = sandbox.home() / kept_folders.MANIFEST
+    made = kept_folders.recorded(manifest)
+    assert str(home / ".cursor") in made, "the missing kept folders were made by the sync"
+    (home / ".cursor" / "mine.txt").write_text("the person's", encoding="utf-8")
+    gone = kept_folders.remove(manifest)
+    assert str(home / ".cursor") not in gone and (home / ".cursor" / "mine.txt").exists(), "a folder with content stays"
+    assert str(home / ".config/opencode/plugin") in gone, "an empty one is taken back"
