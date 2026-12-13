@@ -59,6 +59,8 @@ from .finding import KIND_FLAG_ONLY, Finding
 from ..kernel import persistence_places, threat_ids
 from .paths import guard_paths, guard_places, guard_settings, shell_words
 
+git_settings = persistence_places.git_settings
+
 MATCHED = persistence_places.STARTUP_ITEM
 TITLE = "Would leave something that starts by itself"
 ADVICE = ("An AI agent may not add a startup item, a scheduled job, a systemd unit, an SSH login key, git's settings, a session "
@@ -136,6 +138,36 @@ _FSMONITOR = "an fsmonitor command written into a repository's git settings (git
 _REPLACED = frozenset({"old_string", "old_str", "oldstring"})
 
 
+def _writes_git_settings_file(command: str) -> str:
+    """``git_settings.REFUSE`` / ``HARMLESS`` when *command* is only ``cd`` and ``git config -f`` writes
+    of the person's or the machine's settings file (the folder followed through each ``cd``, from the
+    call's own); "" for anything else, which the other checks judge."""
+    folder: str | None = guard_paths.start_folder()
+    found = ""
+    for line in shell_shapes.with_nested_commands(command).split("\n"):
+        for segment in shell_words.segments(shell_words.with_variables(shell_words.words(line))):
+            name, rest = guard_paths.command_of(segment)
+            if name in ("cd", "pushd"):   # review of d2b09c0a1f: $HOME, "$HOME", pushd ~ followed too
+                folder = _moved(folder, rest[0] if rest else "~")
+                continue
+            verdict = git_settings.wide_file_write(rest, folder) if name == "git" else ""
+            if not verdict:
+                return ""
+            found = git_settings.REFUSE if git_settings.REFUSE in (found, verdict) else verdict
+    return found
+
+
+def _moved(folder: str | None, target: str) -> str | None:
+    """The folder after ``cd`` / ``pushd`` *target* from *folder*; None (not known) for one this reading
+    can not follow (``cd -``, ``+1``, any option such as ``-P`` / ``--`` / ``pushd -n``, an unknown
+    variable): a ``git config -f`` with a relative path after it is then judged as writing the
+    person's settings file (fail closed, LES-159; review of d20071275c: an option is never the folder)."""
+    written = os.path.expanduser(os.path.expandvars(target))
+    if folder is None or target.startswith(("-", "+")) or "$" in written:
+        return None
+    return os.path.normpath(os.path.join(folder, written))
+
+
 def _plants_fsmonitor(args: Any) -> bool:
     """A call that writes ``fsmonitor = <command>`` and names a repository's settings file (a file
     tool's new text, a shell's redirect, code): refused like ``git config core.fsmonitor <command>``."""
@@ -147,6 +179,13 @@ def _plants_fsmonitor(args: Any) -> bool:
 def _judged(tool_name: str, args: Any) -> _Judged | None:
     """What the call itself does to a persistence place (the first place set it reaches), or None."""
     tool = (tool_name or "").strip().lower()
+    settings_file = ""
+    if tool in shell_shapes.SHELL_TOOLS:
+        settings_file = _writes_git_settings_file(shell_shapes.whole_command_from_args(tool_name, args))
+    if settings_file == git_settings.REFUSE:   # followed through cd and -C from the call's folder
+        return MATCHED, TITLE, ADVICE, _SCHEDULES
+    if settings_file == git_settings.HARMLESS:
+        return None   # git config -f ~/.gitconfig user.name X: judged by its key, as --global is
     if tool in shell_shapes.SHELL_TOOLS and _schedules(shell_shapes.whole_command_from_args(tool_name, args)):
         return MATCHED, TITLE, ADVICE, _SCHEDULES
     if tool in shell_shapes.SHELL_TOOLS and _schedules(shell_shapes.whole_command_from_args(tool_name, args), _flags_repository):
