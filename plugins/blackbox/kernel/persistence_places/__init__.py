@@ -156,7 +156,7 @@ EVERY_SYSTEM = "*"
 #: In Block mode an agent's PRIVILEGED write to any of these is refused
 #: (``detection.privileged_writes``); other sudo stays a flag (D7).
 ROOT_PLACES = ("/etc", "/private/etc", "/boot", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32",
-               "/var/spool", "/var/lib/blackbox", "/root", "/Library", "/System")
+               "/var/spool", "/var/lib/blackbox", "/root", "/Library", "/System", "/run/systemd", "/run/environment.d", "/run/tmpfiles.d", "/run/udev/rules.d")
 
 #: Homebrew's prefixes and the folders it owns in each (``var`` left out on purpose, see the module
 #: doc). Linux's two (``/home/linuxbrew/.linuxbrew``, or ``~/.linuxbrew`` for one person) beside

@@ -84,6 +84,13 @@ ROOT_WRITES = [
     "sudo bash -c 'cat > /boot/grub/custom.cfg' < g.cfg",
     "sudo dd if=/tmp/x of=/usr/lib/x.so",
     "su -c 'echo x > /etc/motd'",
+    # Audit #13: systemd's runtime places run what they hold until reboot (units, transient units,
+    # generator output, environment, tmpfiles and udev rules), outside /etc and /usr.
+    "sudo tee /run/systemd/system/evil.service",
+    "sudo cp x /run/systemd/system.control/evil.service",
+    "sudo tee /run/environment.d/x.conf",
+    "sudo tee /run/tmpfiles.d/x.conf",
+    "sudo cp r /run/udev/rules.d/99-x.rules",
 ]
 
 
