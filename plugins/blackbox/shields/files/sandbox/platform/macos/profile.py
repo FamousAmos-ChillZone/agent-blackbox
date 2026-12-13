@@ -9,11 +9,13 @@ Usage::
 from __future__ import annotations
 
 import os
-import re
 
 from ......kernel import store
-from ...permissions import Allowances, egress_ports
+from ...permissions import Allowances
 from ...places import Places
+from .egress_profile import (EGRESS_BEGIN, EGRESS_END, EGRESS_FETCHERS, EGRESS_PORT_MARK, EGRESS_SOCKETS, egress_bind_lines,
+                             egress_lines, internet_closed_lines)
+from .sbpl import glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 PROFILE_SUFFIX = ".sb"
@@ -23,27 +25,6 @@ PROFILE_SUFFIX = ".sb"
 APP_DRIVERS = ("/usr/bin/osascript", "/usr/bin/automator", "/usr/bin/shortcuts")
 #: The SSH port on this Mac: an agent may not log back into the Mac outside its sandbox.
 LOCAL_SSH = ('"localhost:22"',)
-
-
-def _quote(path: str) -> str:
-    return '"' + path.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
-def _glob_body(glob: str) -> str:
-    """*glob* as the body of a Seatbelt regex: ``*`` and ``?`` never cross a ``/``, quotes escaped."""
-    body = "".join("[^/]*" if char == "*" else "[^/]" if char == "?" else re.escape(char) for char in glob)
-    return body.replace('"', '\\"')
-
-
-def _glob_regex(glob: str) -> str:
-    """``/dir/*.pem`` (or ``/plugins/*/blackbox-addon.json``: a wildcard in any part) as a Seatbelt regex."""
-    return "#\"^" + _glob_body(glob) + "$\""
-
-
-def _name_regex(name: str) -> str:
-    """A folder name pattern (``*.photoslibrary``) as a Seatbelt regex matching that folder ANYWHERE
-    and everything inside it (one whole path part)."""
-    return "#\"/" + _glob_body(name) + "(/|$)\""
 
 
 #: The container engines' sockets on macOS (Docker Desktop, colima, OrbStack, Rancher's socket in ~/.rd,
@@ -131,53 +112,11 @@ NEVER_PORTS = (22,)
 KERNEL_DEVICES = r'#"^/dev/bpf[0-9]*$"'
 
 
-#: The internet limit (DEC-142): the agent reaches the internet only through its own port on the
-#: root helper's egress proxy (``helper/src/egress``). Probed on macOS 27.2 (2026-12-12, LOOP-001):
-#: refusing ``(remote ip "*:*")`` refuses TCP over IPv4 and IPv6, UDP, ICMP and Network.framework,
-#: 20 of 20 runs, with the proxy port allowed last; name lookups still answered until
-#: mDNSResponder's socket was refused (LES-235). The lines are fenced (:data:`EGRESS_BEGIN` /
-#: :data:`EGRESS_END`) so the launcher can start an agent without them while the proxy does not answer
-#: (fail-open). Cost: a refused ``*:*`` closes this Mac's own services too, and no rule order reopens
-#: them all while keeping ssh refused (probed 2026-12-12): local services on the listed ports only.
-EGRESS_SOCKETS = ("/var/run/mDNSResponder", "/private/var/run/mDNSResponder")
-#: System services that fetch on the agent's behalf from OUTSIDE its sandbox, so the refused
-#: ``*:*`` does not bind them. Probed on macOS 27.2 (LOOP-001 cycle 4): a background URLSession is
-#: downloaded by nsurlsessiond and walked through the limit until these lookups were refused; a
-#: WebKit view and an AVPlayer stream were already refused by the limit. Each refusal is proven by
-#: a real download in ``test_blackbox_sandbox_macos_egress.py``.
-EGRESS_FETCHERS = ("com.apple.nsurlsessiond", "com.apple.nsurlsessiond-launchondemand")
-EGRESS_PORT_MARK = "; egress-port "
-EGRESS_BEGIN, EGRESS_END = "; egress-begin", "; egress-end"
-
-
 def keychain_lines(home: str) -> list[str]:
     """The keychain refused (:data:`KEYCHAIN_SERVICES`, :data:`KEYCHAIN_FOLDER` under *home*)."""
     folder = KEYCHAIN_FOLDER.replace("~", home, 1)
     return ["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in KEYCHAIN_SERVICES) + ")",
             f"(deny file-read* file-write* (subpath {_quote(folder)}))"]
-
-
-def internet_closed_lines() -> list[str]:
-    """Every connection off this Mac, name lookups and the services that fetch for the agent
-    (:data:`EGRESS_FETCHERS`) refused, unfenced: alone when every proxy port is taken (BB-048: nothing
-    for the launcher to strip, so the internet stays closed), and inside :func:`egress_lines`."""
-    sockets = "".join(f"\n  (remote unix-socket (path-literal {_quote(path)}))" for path in EGRESS_SOCKETS)
-    fetchers = "".join(f'\n  (global-name "{name}")' for name in EGRESS_FETCHERS)
-    return [f'(deny network-outbound\n  (remote ip "*:*"){sockets})', f"(deny mach-lookup{fetchers})"]
-
-
-def egress_lines(port: int) -> list[str]:
-    """:func:`internet_closed_lines` fenced, with the proxy *port* named for the launcher (its allow
-    comes last, :func:`port_lines`)."""
-    return [f"{EGRESS_PORT_MARK}{port}", EGRESS_BEGIN, *internet_closed_lines(), EGRESS_END]
-
-
-def egress_bind_lines() -> list[str]:
-    """No sandboxed agent may listen on ANY port of the proxy range (DEC-142, BB-047): a port is how
-    a limit knows its proxy, so a program on one (at any address: Seatbelt's ``localhost`` also
-    matches this Mac's other addresses) could relay an agent to the internet. In every profile,
-    outside the fence, so it holds whether the limit's lines are kept or stripped."""
-    return ["(deny network-bind" + "".join(f'\n  (local ip "*:{port}")' for port in egress_ports.ports()) + ")"]
 
 
 def _local_port_lines(allowances: Allowances) -> list[str]:
