@@ -69,3 +69,14 @@ def test_where_no_fresh_proc_mounts_agents_are_not_started_through_the_launcher(
     assert found["refused"] and "/proc" in found["refused"] and "hooks still protect" in found["refused"], found
     assert found["older"] is None and found["proven"] is None and found["scoped"] is None, found
 
+
+
+def test_where_no_fresh_proc_mounts_no_layer_reads_enforced(monkeypatch, tmp_path):
+    """DEC-160 (manager): agents there run with the hooks only, so the status page must not show any
+    sandbox layer as enforced, and the probe itself names no mechanism for the programs outside."""
+    answer = {**BASE, "signals": "none", "fresh_proc": False}
+    monkeypatch.setattr(probe_module, "probe", lambda sandbox=probe_module.SANDBOX, now=None: answer)
+    rows = probe_module.layers("/nonexistent", runtime=str(tmp_path))
+    sandbox_layers = rows   # the per-agent network rules need the launcher's scope too
+    assert sandbox_layers and all(row["enforced"] == "no" for row in sandbox_layers), rows
+    assert all(probe_module.NO_FRESH_PROC in row["note"] for row in sandbox_layers), rows

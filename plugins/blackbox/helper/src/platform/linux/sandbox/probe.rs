@@ -42,7 +42,8 @@ pub struct Probe {
     pub why: String,
     pub apparmor_userns_restricted: Option<bool>,
     pub landlock_abi: i64,
-    /// What keeps an agent's signals inside: `landlock-scope`, `pid-namespace` or `none`.
+    /// What keeps an agent from the programs outside, only where it holds: `landlock-scope`,
+    /// `pid-namespace` (a fresh `/proc` proven) or `none` ([`signals`]).
     pub signals: String,
     /// Whether a fresh `/proc` mounts in a new PID namespace here (None where `signals` is
     /// `landlock-scope`, which needs none). False: the launcher refuses to start an agent.
@@ -96,6 +97,16 @@ fn try_fresh_proc() -> i32 {
     }
 }
 
+/// The probe's `signals`: what keeps an agent from the programs outside, only where it holds —
+/// `none` where no fresh `/proc` mounts (DEC-160: the launcher then starts no agent at all).
+pub fn signals(scoped: bool, fresh_proc: Option<bool>) -> &'static str {
+    match (scoped, fresh_proc) {
+        (true, _) => "landlock-scope",
+        (false, Some(true)) => "pid-namespace",
+        _ => "none",
+    }
+}
+
 /// The probe's `fresh_proc`: None where Landlock's scope keeps the agent from programs outside
 /// (none is needed), false where the namespaces themselves fail, else what *mounts* proved.
 pub fn fresh_proc(scoped: bool, userns: bool, mounts: impl FnOnce() -> bool) -> Option<bool> {
@@ -142,6 +153,7 @@ pub fn probe() -> Probe {
     let scoped = abi >= SCOPE_ABI;
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from);
     let user_manager = runtime.is_some_and(|dir| dir.join("systemd/private").exists() || dir.join("bus").exists());
+    let fresh_proc = fresh_proc(scoped, code == USERNS_OK, || try_fresh_proc() == USERNS_OK);
     Probe {
         format: 1,
         kernel: system::kernel_release(),
@@ -149,8 +161,8 @@ pub fn probe() -> Probe {
         why: reason(code, apparmor),
         apparmor_userns_restricted: apparmor,
         landlock_abi: abi,
-        signals: if scoped { "landlock-scope" } else { "pid-namespace" }.into(),
-        fresh_proc: fresh_proc(scoped, code == USERNS_OK, || try_fresh_proc() == USERNS_OK),
+        signals: signals(scoped, fresh_proc).into(),
+        fresh_proc,
         abstract_sockets: if scoped { "landlock-scope" } else { "reachable" }.into(),
         seccomp: system::seccomp_available(),
         scope: user_manager && scope::SYSTEMD_RUN.iter().any(|path| Path::new(path).exists()),
@@ -185,5 +197,8 @@ mod tests {
         assert_eq!(fresh_proc(false, false, || panic!("not tried without namespaces")), Some(false));
         assert_eq!(fresh_proc(false, true, || false), Some(false));
         assert_eq!(fresh_proc(false, true, || true), Some(true));
+        assert_eq!(signals(true, None), "landlock-scope");
+        assert_eq!(signals(false, Some(true)), "pid-namespace");
+        assert_eq!(signals(false, Some(false)), "none", "never a mechanism that does not hold here");
     }
 }

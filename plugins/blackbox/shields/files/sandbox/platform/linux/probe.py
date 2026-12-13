@@ -119,6 +119,9 @@ def layers(sandbox: str = SANDBOX, runtime: str = "") -> list[dict[str, str]]:
         ("network-rules", found.get("helper_rules") is True and found.get("scope") is True and unbound == 0,
          "local ports, ssh to this machine and Docker's TCP port refused per agent", rules_note),
     ]
+    if found.get("fresh_proc") is False:
+        # DEC-160: agents are not started through the launcher here (hooks only), so no layer holds.
+        return [{"layer": layer, "enforced": "no", "note": NO_FRESH_PROC} for layer, _on, _yes, _no in rows]
     return [{"layer": layer, "enforced": "yes" if on else "no", "note": yes if on else no} for layer, on, yes, no in rows]
 
 
