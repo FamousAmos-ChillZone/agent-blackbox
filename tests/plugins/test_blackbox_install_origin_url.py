@@ -1,0 +1,63 @@
+"""An update installs only from the repository the installer names, never from the checkout's own origin.
+
+Security finding (LOOP-002 cycle 40, map N10 depth 2: the installer and update path). Re-running
+the installer updates an existing install by ``git fetch origin`` in the checkout
+(``resolve_repo`` in the shell installer). ``origin`` is whatever ``remote.origin.url`` in the
+checkout's ``.git/config`` says, a file the person's own processes, an agent among them, can
+write. ``REPO_URL`` is used only for a fresh clone and never compared. After the fetch, the
+checkout's "no work of its own" test still passes (HEAD equals what it last fetched), so the update
+moves the whole install to the other repository's tip with no warning. That commit chooses every
+Python file of the plugin and the helper's ``release-manifest.txt``, the version and SHA-256 that
+root installs next. Self-protection guards the installed root, but the update must not rely on a
+hook for its own trust anchor.
+
+Contract: with origin pointed at another repository, an update ends on the named repository's tip
+(origin reset to ``REPO_URL``) or refuses. It never ends on the other repository's commit. Red on
+fcc7e81d31.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+
+import pytest
+
+from tests.test_blackbox_install_repo_resolution import _commit_all, _resolve_repo, _source_repo
+
+#: Real git and bash against throwaway file:// repositories in tmp_path only (as the installer's own
+#: repo-resolution tests do), never the real checkout.
+pytestmark = [pytest.mark.skipif(shutil.which("git") is None or shutil.which("bash") is None, reason="requires git and bash"),
+              pytest.mark.live_system_guard_bypass]
+
+
+def _head(repo) -> str:
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def test_an_update_never_installs_from_an_origin_the_checkout_was_pointed_at(tmp_path):
+    source = _source_repo(tmp_path)
+    install = tmp_path / "agent-blackbox"
+    assert _resolve_repo(install, source, "main").returncode == 0
+    other = tmp_path / "other"
+    subprocess.run(["git", "clone", "-q", source.as_uri(), str(other)], check=True)
+    (other / "plugins" / "blackbox" / "CHOSEN").write_text("chosen by another repository\n", encoding="utf-8")
+    _commit_all(other, "another repository's commit")
+    subprocess.run(["git", "-C", str(install), "remote", "set-url", "origin", other.as_uri()], check=True)
+
+    updated = _resolve_repo(install, source, "main")
+
+    assert _head(install) != _head(other), "the update moved the install to the other repository's commit"
+    assert not (install / "plugins" / "blackbox" / "CHOSEN").exists()
+    if updated.returncode == 0:
+        assert _head(install) == _head(source)
+
+
+def test_an_untouched_install_still_updates_from_its_repository(tmp_path):
+    source = _source_repo(tmp_path)
+    install = tmp_path / "agent-blackbox"
+    assert _resolve_repo(install, source, "main").returncode == 0
+    (source / "RELEASE").write_text("v2\n", encoding="utf-8")
+    _commit_all(source, "v2")
+    assert _resolve_repo(install, source, "main").returncode == 0
+    assert _head(install) == _head(source)
