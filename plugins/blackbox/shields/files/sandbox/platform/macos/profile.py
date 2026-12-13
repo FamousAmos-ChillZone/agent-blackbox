@@ -164,6 +164,13 @@ def egress_lines(port: int) -> list[str]:
             f"(deny mach-lookup{fetchers})", EGRESS_END]
 
 
+def egress_bind_lines(port: int) -> list[str]:
+    """The agent may never listen on its own proxy *port* (DEC-142): the port is how the limit knows
+    its proxy, so a program there could relay the agent to the internet. Outside the fence, so it
+    holds whether the limit's lines are kept or stripped (the launcher's fail-open start)."""
+    return [f'(deny network-bind (local ip "*:{port}"))']
+
+
 def _local_port_lines(allowances: Allowances) -> list[str]:
     """Every service on this Mac refused (the listed ports are reopened at the very end, :func:`port_lines`).
     Probed on macOS 27.2 (2026-11-23): ``localhost`` here also matches every address of this Mac
@@ -249,7 +256,7 @@ def permission_lines(allowances: Allowances, home: str = "") -> list[str]:
     (Docker's sockets, the person's tool folders …) and the folder rules (kept out / read only)."""
     home = home or os.path.realpath(os.path.expanduser("~"))
     lines = _local_port_lines(allowances) if "local-ports" in allowances.refused else []
-    lines += egress_lines(allowances.egress_port) if allowances.egress_port else []
+    lines += [*egress_bind_lines(allowances.egress_port), *egress_lines(allowances.egress_port)] if allowances.egress_port else []
     lines += _docker_lines(home) if "docker" in allowances.refused else []
     if "clipboard" in allowances.refused:   # probed 2026-11-23: pbpaste fails at once, no hang
         lines.append(f'(deny mach-lookup (global-name "{PASTEBOARD}"))')
