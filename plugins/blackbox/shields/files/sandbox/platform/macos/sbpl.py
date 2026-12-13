@@ -1,5 +1,5 @@
 """Seatbelt profile language (SBPL) text primitives: a quoted path, and a glob or a folder name as a
-Seatbelt regex. Pure; shared by the profile (:mod:`.profile`) and its internet-limit lines
+Seatbelt regex, and a refusal's kind named in the log (:func:`tagged`). Pure; shared by the profile (:mod:`.profile`) and its internet-limit lines
 (:mod:`.egress_profile`).
 
 Usage::
@@ -34,4 +34,18 @@ def name_regex(name: str) -> str:
     return "#\"/" + glob_body(name) + "(/|$)\""
 
 
-__all__ = ["glob_body", "glob_regex", "name_regex", "quote"]
+#: What starts the kind every Blackbox refusal names in the system log: Seatbelt appends a rule's
+#: ``(with message …)`` to its ``Sandbox: <program>(<pid>) deny(1) <operation> <target>`` line, so the
+#: helper tells this sandbox's refusals from Apple's own sandboxed services (which write the same
+#: line) and names what was refused (N8; probed on macOS 27.2.1: one line below the deny).
+REFUSAL_TAG = "blackbox:"
+
+
+def tagged(rules: list[str], kind: str) -> list[str]:
+    """*rules* with every ``deny`` naming *kind* in the log (``blackbox:<kind>``). A rule that already
+    says how it is reported (``(with no-report)``: the canary every hook call probes) is left as is."""
+    return [rule[:-1] + f' (with message "{REFUSAL_TAG}{kind}"))' if rule.startswith("(deny") and "(with " not in rule else rule
+            for rule in rules]
+
+
+__all__ = ["REFUSAL_TAG", "glob_body", "glob_regex", "name_regex", "quote", "tagged"]

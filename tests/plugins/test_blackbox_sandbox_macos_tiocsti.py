@@ -26,6 +26,7 @@ import pytest
 from plugins.blackbox.shields.files.sandbox.permissions import Allowances
 from plugins.blackbox.shields.files.sandbox.places import build
 from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
+from plugins.blackbox.shields.files.sandbox.platform.macos.sbpl import tagged
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK),
                           reason="a real Seatbelt sandbox needs macOS")
@@ -74,4 +75,4 @@ def test_a_sandboxed_program_can_not_type_into_its_terminal(tmp_path):
 def test_every_rendered_profile_refuses_tiocsti_after_the_never_mark(tmp_path, allowances):
     """Runs on every OS (CI included): the rule is in the never-list, whatever the permissions."""
     text = macos_profile.render(build([], [], [], str(tmp_path / "canary")), "sha256:" + "0" * 64, allowances)
-    assert text.index("(deny file-ioctl (ioctl-command TIOCSTI))") > text.index(macos_profile.NEVER_MARK)
+    assert text.index(tagged(["(deny file-ioctl (ioctl-command TIOCSTI))"], macos_profile.PROTECTED)[0]) > text.index(macos_profile.NEVER_MARK)
