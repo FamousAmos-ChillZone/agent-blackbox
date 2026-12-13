@@ -256,12 +256,42 @@ def _findings() -> list[dict]:
     return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()] if log.exists() else []
 
 
-def test_a_port_held_by_another_program_is_counted_and_a_high_finding(home):
+def _held_findings(name: str = "findings.jsonl") -> list[dict]:
+    from plugins.blackbox.dashboard import command
+    from plugins.blackbox.kernel import constants
+    log = constants.blackbox_home() / name
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()] if log.exists() else []
+    return [f for row in rows for f in row.get("findings", []) if f.get("identifier") == command.PORT_HELD_ID]
+
+
+def test_a_runner_reported_not_ours_is_counted_never_a_finding(home):
+    """Review of 0147ed3d6d: the reason rides the event, which the sandbox-writable hook spool can carry
+    (a sandboxed agent could raise HIGHs with no squatter): it is an unconfirmed count only."""
     from plugins.blackbox.agent_hooks.protect import unverified
     _record(identity.NOT_OURS)
     assert unverified.dashboard_counts()[identity.NOT_OURS]["count"] == 1
-    held = [finding for row in _findings() for finding in row.get("findings", []) if finding.get("identifier") == unverified.DASHBOARD_SQUAT_ID]
-    assert held and held[0]["severity"] == "high"
+    assert _held_findings("findings.claude-code.jsonl") == [] and _held_findings() == []
+
+
+def test_the_dashboard_that_finds_its_port_held_raises_one_high_finding_per_episode(home, monkeypatch):
+    from plugins.blackbox.dashboard import command
+    monkeypatch.setattr(command, "_listening_pids", lambda port: {4243})
+    monkeypatch.setattr(command, "_is_blackbox_dashboard", lambda pid: False)
+    monkeypatch.setattr(command, "_process_name", lambda pid: "squatter")
+    for _ in range(5):   # a service restarting every few seconds
+        assert command._replace_existing_dashboard(9700) is False
+    (held,) = _held_findings()
+    assert held["severity"] == "high" and held["confirmed"] is True
+    monkeypatch.setattr(command, "_listening_pids", lambda port: {4250})   # another holder: a new episode
+    command._replace_existing_dashboard(9700)
+    assert len(_held_findings()) == 2
+
+
+def test_the_same_holder_after_the_episode_window_is_reported_again(home, monkeypatch):
+    from plugins.blackbox.dashboard import command
+    assert command.port_held(9700, {4243}) is True and command.port_held(9700, {4243}) is False
+    monkeypatch.setattr(command, "PORT_HELD_EPISODE_SECONDS", 0)
+    assert command.port_held(9700, {4243}) is True
 
 
 def test_a_lookup_that_could_not_tell_is_counted_never_a_finding(home):
@@ -270,7 +300,7 @@ def test_a_lookup_that_could_not_tell_is_counted_never_a_finding(home):
     _record(identity.COULD_NOT_TELL)
     _record(identity.COULD_NOT_TELL)
     assert unverified.dashboard_counts()[identity.COULD_NOT_TELL]["count"] == 2
-    assert not [f for row in _findings() for f in row.get("findings", []) if f.get("identifier") == unverified.DASHBOARD_SQUAT_ID]
+    assert _held_findings("findings.claude-code.jsonl") == [] and _held_findings() == []
     assert agent_hooks_routes.dashboard_identity()["judged_here"][identity.COULD_NOT_TELL]["count"] == 2
 
 
