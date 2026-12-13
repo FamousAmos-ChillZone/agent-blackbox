@@ -42,6 +42,15 @@ def absolute(path: str, cwd: str = "") -> str:
     return os.path.normpath(text)
 
 
+def resolved(path: str) -> str:
+    """Absolute *path* with the links of its EXISTING leading part resolved (``os.path.realpath``, not
+    strict: the part that does not exist yet is kept as written): ``~/proj/h/config.yaml`` with
+    ``~/proj/h`` → ``~/.hermes`` is ``~/.hermes/config.yaml``. WHY (review of 9da7156c96): a cloned repo or
+    an unpacked archive can carry such a link, and a write through it reached Blackbox's settings.
+    *path* itself when it is not absolute. Bounded by the OS (a link loop ends ``realpath``)."""
+    return os.path.realpath(path) if path and os.path.isabs(path) else path
+
+
 def compared(path: str) -> str:
     """*path* as two spellings of one file compare equal: Unicode NFC (macOS opens ``café`` with é
     or e + U+0301 as one file; FIX-0567), case-folded where folders ignore case."""
@@ -49,4 +58,4 @@ def compared(path: str) -> str:
     return normal.casefold() if FOLDS_CASE else normal
 
 
-__all__ = ["FIRMLINK", "FOLDS_CASE", "absolute", "compared"]
+__all__ = ["FIRMLINK", "FOLDS_CASE", "absolute", "compared", "resolved"]

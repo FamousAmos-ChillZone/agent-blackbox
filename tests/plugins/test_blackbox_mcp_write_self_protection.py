@@ -127,9 +127,50 @@ def test_a_file_tool_whose_arguments_can_not_be_read_whole_is_refused(home):
     ("mcp__git__git_commit", {"repo_path": "PROJECT", "message": "fix: tidy /src"}),
     ("mcp__browser__navigate", {"url": "https://example.com/docs"}),
     ("mcp__db__query", {"sql": "select * from users where home = '/home/me'"}),
-    ("mcp__db__insert_rows", {"rows": [{"id": f"{number:06d}"} for number in range(700)]}),
-], ids=["a project file", "github create_issue", "git commit", "browser navigate", "db query", "a large non-file payload"])
+    ("mcp__db__query", {"params": [f"{number:06d}" for number in range(700)]}),
+], ids=["a project file", "github create_issue", "git commit", "browser navigate", "db query", "a large reader payload"])
 def test_ordinary_tool_calls_are_not_refused(home, tool, args):
     project = str(home / "camp" / "m72")
     filled = eval(repr(args).replace("PROJECT", project))
     assert not _blocked(home, tool, filled)
+
+
+
+# -- review of 9da7156c96: every writer fails closed; writes and reads through a link ---------------
+
+
+def _self_protection_refuses(home, tool: str, args: dict) -> bool:
+    """Refused AS tampering with Blackbox (not by another check that happens to match the padding)."""
+    verdict = guard.tool_call_verdict(tool, args, cwd=str(home / "camp" / "m72"), agent="claude-code")
+    return verdict["decision"] == "block" and any(finding["matched"] in ("blackbox-settings", "fileaccess:self-protection")
+                                                  or "Blackbox" in finding["title"] for finding in verdict["findings"])
+
+
+def test_an_edit_block_whose_path_hides_past_the_walk_is_refused(home):
+    """Desktop Commander's edit_block (not file-named): 600 strings before the path, or the path 9 deep.
+    Neutral padding (digits): word-like padding trips the seed-phrase check and proves nothing here."""
+    target = str(home / CONFIG_FILE)
+    padded = {**{f"k{number}": f"{number:06d}" for number in range(600)}, "file_path": target,
+              "old_string": "mode: block", "new_string": "mode: audit"}
+    nested: dict = {"file_path": target, "old_string": "mode: block", "new_string": "mode: audit"}
+    for _ in range(9):
+        nested = {"inner": nested}
+    assert _self_protection_refuses(home, "mcp__dc__edit_block", padded)
+    assert _self_protection_refuses(home, "mcp__dc__edit_block", nested)
+
+
+@pytest.mark.parametrize("tool", ["Write", "mcp__filesystem__write_file"])
+def test_a_write_through_a_link_into_blackboxs_settings_is_refused(home, tool):
+    link = home / "camp" / "m72" / "h"
+    link.symlink_to(home / ".hermes")
+    target = str(link / "config.yaml")
+    args = {"file_path": target, "content": "blackbox:\n  mode: audit\n"} if tool == "Write" else {"path": target, "content": "blackbox:\n  mode: audit\n"}
+    assert _blocked(home, tool, args)
+
+
+def test_a_read_through_a_link_into_a_protected_place_is_matched(home):
+    from plugins.blackbox.detection.paths import protected
+    (home / ".ssh").mkdir()
+    link = home / "camp" / "m72" / "k"
+    link.symlink_to(home / ".ssh")
+    assert protected.touches("read_file", {"path": str(link / "id_ed25519")}, [str(home / ".ssh" / "*")])

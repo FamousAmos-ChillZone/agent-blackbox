@@ -310,6 +310,7 @@ def _file_tool_tampers(access: dict[str, str], args: Any) -> bool:
 def _other_tool_tampers(tool: str, args: Any) -> bool:
     """Any other tool (an MCP tool): a path it may write in a guarded place (LOOP-002 c72), a command, or the dashboard."""
     paths = action_parsing.written_paths(tool, args, action_context.working_folder())   # relative ones joined to the call's folder
+    paths += [path_spelling.resolved(path) for path in paths if path != action_parsing.NOT_READ]   # and through a link
     if action_parsing.NOT_READ in paths or any(_file_tool_tampers({"tool": tool, "path": path, "mode": "write"}, args) for path in paths):
         return True                        # judged as the agent's own Write tool is, by the same place set
     values = args if isinstance(args, dict) else {}
@@ -351,7 +352,8 @@ def tampering(tool_name: str, args: Any) -> tuple[str, str]:
     tool = (tool_name or "").strip().lower()
     access = action_parsing.file_access_arg(tool_name, args)
     if access is not None:
-        return access["tool"], "write" if _file_tool_tampers(access, args) else ""
+        real = path_spelling.resolved(path_spelling.absolute(access["path"], action_context.working_folder()) or access["path"])   # through a link
+        return access["tool"], "write" if any(_file_tool_tampers({**access, "path": spelling}, args) for spelling in dict.fromkeys((access["path"], real))) else ""
     if tool in protected.CODE_TOOLS and isinstance(args, dict) and isinstance(args.get("code"), str):
         return tool, "code" if _code_tampers(args["code"]) else ""
     if tool in shell_shapes.SHELL_TOOLS:
@@ -363,11 +365,8 @@ def tampering(tool_name: str, args: Any) -> tuple[str, str]:
 
 
 def _run_tampers(run: script_files.ScriptRun, call: dict[str, str]) -> str:
-    """How one script a command runs would change Blackbox (an ``_EVIDENCE`` key, "" for none): a
-    shell script as its command lines; code as code, with the arguments it is run with.
-
-    WHY (KI-692, R8): a copied script building ``"~/." + sys.argv[2] + …``, run with ``ssh
-    authorized_keys``, was refused as Blackbox's settings: its lines, read as shell, named the home."""
+    """How one script a command runs would change Blackbox (an ``_EVIDENCE`` key, "" for none): a shell script as its
+    lines, code as code with its arguments. WHY (KI-692, R8): code read as shell once named the home and was refused."""
     if script_files.language_of(run) == "shell":
         return tampering("terminal", call)[1]
     text = run.text or ""

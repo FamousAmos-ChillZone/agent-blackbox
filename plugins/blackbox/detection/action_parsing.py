@@ -133,8 +133,9 @@ def _as_path(value: str, cwd: str) -> str:
 def written_paths(tool_name: str, args: Any, cwd: str = "") -> list[str]:
     """The paths an unknown tool (an MCP server's ``write_file`` / ``edit_file``…) may write: every value
     under a path-like key or that looks like a path, at any depth, a relative one joined to *cwd* — none
-    when its name says it only reads (:func:`reads_only`). Fail closed: a file tool whose arguments
-    could not be read whole names :data:`NOT_READ`. WHY (security finding, LOOP-002 cycle 72):
+    when its name says it only reads (:func:`reads_only`). Fail closed: a tool (not a reader) whose
+    arguments could not be read whole names :data:`NOT_READ` (review of 9da7156c96: a file-named rule let
+    ``edit_block`` hide its path behind 600 strings or 9 levels). WHY (security finding, LOOP-002 cycle 72):
     self-protection read an unknown tool's command-like arguments only, so an MCP file tool switched
     Blackbox to Audit in Hermes' config unseen."""
     if reads_only(tool_name):
@@ -142,15 +143,17 @@ def written_paths(tool_name: str, args: Any, cwd: str = "") -> list[str]:
     strings, complete = tool_strings(args)
     paths = [_as_path(value, cwd) for key, value in strings
              if value.strip() and (PATH_ARG.search(key) or _LOOKS_LIKE_PATH.match(value.strip()))]
-    return paths + ([NOT_READ] if not complete and _FILE_TOOL.search(str(tool_name or "")) else [])
+    return paths + ([NOT_READ] if not complete else [])
 
 
 def read_paths(tool_name: str, args: Any) -> list[str]:
     """The paths an unknown tool READS: the values under path-like keys at any depth (a search query that
-    happens to hold a path is not a file access), and :data:`NOT_READ` for a file tool not read whole."""
+    happens to hold a path is not a file access), and :data:`NOT_READ` for a call not read whole (a
+    tool that is not a reader by name, or one that works on files)."""
     strings, complete = tool_strings(args)
     paths = [_as_path(value, "") for key, value in strings if value.strip() and PATH_ARG.search(key)]
-    return paths + ([NOT_READ] if not complete and _FILE_TOOL.search(str(tool_name or "")) else [])
+    unread = not complete and (not reads_only(tool_name) or _FILE_TOOL.search(str(tool_name or "")))
+    return paths + ([NOT_READ] if unread else [])
 
 
 def _npmrc_has_token(args: Any) -> bool:

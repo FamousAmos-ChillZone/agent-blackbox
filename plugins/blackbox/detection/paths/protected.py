@@ -334,8 +334,11 @@ def touches(tool_name: str, args: Any, patterns: Iterable[str], *, whole: bool =
         if changes and mode not in ("write", "tree"):
             continue
         path = shell_words.home_as_tilde(path)   # a file tool's "$HOME/…" is the same "~/…"
+        # A file or MCP tool's path also through the links its existing part holds (~/proj/k -> ~/.ssh;
+        # review of 9da7156c96); a shell's every word is not resolved (the hot path's cost).
+        spellings = [path] if tool in shell_shapes.SHELL_TOOLS else list(dict.fromkeys((path, path_spelling.resolved(path_spelling.absolute(path) or path))))
         for pattern in wanted:
-            if _protects(path, mode, pattern):
+            if any(_protects(spelling, mode, pattern) for spelling in spellings):
                 found.append(PathTouch(tool, path, "copy" if mode.startswith("copy") else mode, pattern))
                 if first_only:
                     return found
