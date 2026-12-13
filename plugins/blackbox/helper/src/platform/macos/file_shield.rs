@@ -54,6 +54,26 @@ pub struct WatchPlan {
 
 /// The event kind of a live sandbox refusal, sent only to a plugin that announced it.
 pub const SANDBOX_REFUSAL: &str = "sandbox_refusal";
+/// The event kind of how many refusals of one label the stream held back over its budget
+/// ({"refused": label, "count": n}), sent only to a plugin that announced it.
+pub const SANDBOX_REFUSAL_HELD: &str = "sandbox_refusal_held";
+
+/// Whether *plan* reads the held-back counts.
+pub fn held_wanted(plan: &WatchPlan) -> bool {
+    plan.event_kinds.iter().any(|kind| kind == SANDBOX_REFUSAL_HELD)
+}
+
+/// The held-back *counts* as events for a plugin that reads them; logged per label otherwise (LES-226:
+/// never an unannounced kind on the line, and never a silent loss).
+pub fn held_events(counts: Vec<(String, u64)>, wanted: bool) -> Vec<Change> {
+    if !wanted {
+        for (label, count) in &counts {
+            eprintln!("blackbox-netd: {count} {label} sandbox refusal(s) held back over the budget: the plugin does not read the count");
+        }
+        return vec![];
+    }
+    counts.into_iter().map(|(refused, count)| Change { kind: SANDBOX_REFUSAL_HELD, refused, count, ..Change::default() }).collect()
+}
 
 /// Whether *plan* asks for every Blackbox refusal: the kind announced and the launch records known
 /// (without them no refusal can be tied to a Blackbox launch, DEC-171).
@@ -96,6 +116,9 @@ pub fn report(changes: &mut Vec<Change>, at: u64) -> Value {
         }
         if !c.host.is_empty() {
             event["host"] = json!(c.host);
+        }
+        if c.count > 0 {
+            event["count"] = json!(c.count);
         }
         if c.path.is_empty() {
             event.as_object_mut().map(|fields| fields.remove("path"));   // a refusal that named no path
@@ -163,6 +186,17 @@ pub fn run() {
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => stream = None,
         }
+        // What the live stream held back over a label's budget goes out on every pass, even when no
+        // new refusal arrived (a flood that stopped still says how much it was).
+        if let Some((_, _, Some(every), _)) = &stream {
+            let mut held = held_events(every.held.take(), held_wanted(&plan));
+            while !held.is_empty() {
+                let body = report(&mut held, now());
+                if !link.post(REPORT_PATH, &body, TIMEOUT) {
+                    break;
+                }
+            }
+        }
     }
 }
 
@@ -220,5 +254,18 @@ mod tests {
                                        host: "93.184.216.34:443".into(), ..Change::default() }];
         assert_eq!(report(&mut events, 9)["events"][0],
                    json!({"kind": "sandbox_refusal", "ts": 9, "program": "curl", "pid": 7, "refused": "internet", "host": "93.184.216.34:443"}));
+    }
+
+    /// Theo's review: held-back counts go out per label, as their own announced kind.
+    #[test]
+    fn held_back_counts_are_sent_per_label_only_to_a_plugin_that_reads_them() {
+        let counts = vec![("internet".to_string(), 312), ("keychain".to_string(), 2)];
+        assert!(held_events(counts.clone(), false).is_empty(), "not announced: logged, never sent");
+        let mut events = held_events(counts, true);
+        let body = report(&mut events, 9);
+        assert_eq!(body["events"][0], json!({"kind": "sandbox_refusal_held", "ts": 9, "refused": "internet", "count": 312}));
+        assert_eq!(body["events"][1]["refused"], "keychain");
+        let plan = WatchPlan { event_kinds: vec!["sandbox_refusal".into(), "sandbox_refusal_held".into()], ..WatchPlan::default() };
+        assert!(held_wanted(&plan) && !held_wanted(&WatchPlan::default()));
     }
 }

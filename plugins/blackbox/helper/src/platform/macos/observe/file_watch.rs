@@ -39,6 +39,8 @@ pub struct Change {
     pub refused: String,
     /// A `sandbox_refusal`'s network address (`host:port`) when it named one instead of a path.
     pub host: String,
+    /// A `sandbox_refusal_held` event's count: how many refusals of its label the stream held back.
+    pub count: u64,
 }
 
 /// What a set of FSEvents flags says happened (the most telling first).

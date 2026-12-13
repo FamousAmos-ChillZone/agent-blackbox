@@ -27,6 +27,8 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
     changes.reset()
+    for state in (refusals._seen, refusals._held_said, refusals.held_back):
+        state.clear()
     return tmp_path
 
 
@@ -45,7 +47,7 @@ def test_the_watch_plan_announces_the_refusal_kind(monkeypatch):
     monkeypatch.setattr(api, "_sync_sandbox", lambda: None)
     monkeypatch.setattr(helper_link, "signed", lambda plan, params: plan)
     plan = api.watch_plan(None, {})
-    assert plan["event_kinds"] == ["sandbox_refusal"]
+    assert plan["event_kinds"] == ["sandbox_refusal", "sandbox_refusal_held"]
 
 
 def test_a_refusal_outside_protected_items_is_recorded_on_the_agent_its_pid_belongs_to(home, recorded):
@@ -73,3 +75,38 @@ def test_an_unknown_kind_or_a_malformed_refusal_never_fails_the_batch(home, reco
     assert [c.kind for c in kept] == ["created"], "the real change is kept"
     assert changes.unknown_kinds.get("exploded") == 1
     assert refusals.dropped >= 2 and recorded == []
+
+
+def test_a_refusal_of_a_file_kept_closed_for_blackbox_is_left_to_denied(home, recorded):
+    """Cycle 39 review (Medium): a refused write to a hook config was recorded twice (self-protection
+    tamper through denied, and again here)."""
+    hook = str(home / ".claude/settings.json")
+    changes.record([_refusal(refused="protected", path=hook)], files_mode.build(True), now=100, self_protected=(hook,))
+    assert recorded == []
+
+
+def test_the_same_refusal_again_within_a_minute_is_a_repeat_not_a_new_record(home, recorded):
+    """Cycle 39 review (Medium): every refusal became an audit and protection-log entry."""
+    mode = files_mode.build(True)
+    for n in range(5):
+        changes.record([_refusal(host="93.184.216.34:443")], mode, now=100 + n)
+    changes.record([_refusal(host="93.184.216.34:443", pid=99)], mode, now=105)
+    changes.record([_refusal(host="93.184.216.34:443")], mode, now=100 + refusals.REPEAT_SECONDS + 1)
+    assert len(recorded) == 3, "the first, another process's, and the same one a minute later"
+
+
+def test_held_back_counts_add_up_per_label(home, recorded):
+    """Theo's review: a flood reads "312 internet refusals held back", never silence."""
+    mode = files_mode.build(True)
+    changes.record([{"kind": "sandbox_refusal_held", "ts": 50, "refused": "internet", "count": 300},
+                    {"kind": "sandbox_refusal_held", "ts": 51, "refused": "keychain", "count": 2}], mode, now=100)
+    changes.record([{"kind": "sandbox_refusal_held", "ts": 52, "refused": "internet", "count": 12}], mode, now=101)
+    assert refusals.held_back == {"internet": 312, "keychain": 2}
+    assert recorded == [], "a count, not a refusal"
+
+
+def test_the_agent_timeline_names_the_kind_not_a_protected_item():
+    """Cycle 39 review (Low-Medium): every sandbox_deny was worded as a protected-item hit."""
+    from plugins.blackbox.agent_hooks.instances import kernel_refusals
+    said = kernel_refusals._reason({"route": "sandbox", "refused": "internet", "path": "93.184.216.34:443"}, "93.184.216.34:443", "curl")
+    assert "internet" in said and "protected" not in said

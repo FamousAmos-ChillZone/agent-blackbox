@@ -23,18 +23,34 @@ from __future__ import annotations
 import logging
 import re
 import time
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Mapping, Optional, Sequence
 
 from ..contract import ShieldMode
 
-#: The event kind the helper sends, and the plan announces.
+#: The event kinds the helper sends, and the plan announces: a refusal, and how many refusals of one
+#: label it held back over its per-label budget (``{"refused": label, "count": n}``).
 SANDBOX_REFUSAL = "sandbox_refusal"
+SANDBOX_REFUSAL_HELD = "sandbox_refusal_held"
+KINDS = (SANDBOX_REFUSAL, SANDBOX_REFUSAL_HELD)
+#: The same refusal (pid, kind, target) again within this many seconds is a repeat: counted, not
+#: recorded again (cycle 39 review: each refusal was an audit and protection-log entry).
+REPEAT_SECONDS = 60
+#: Most repeats remembered at once (the oldest are forgotten first).
+MAX_REMEMBERED = 512
+#: How often one label's held-back count becomes an audit record.
+HELD_EVERY_SECONDS = 60
 #: A refusal's kind label, as the profile tags it (``sbpl.tagged``): lowercase words and dashes.
 _LABEL = re.compile(r"[a-z][a-z-]{0,31}")
 MAX_TARGET_CHARS = 1024
 logger = logging.getLogger(__name__)
 #: Refusals dropped as malformed, counted for the log (never silently).
 dropped = 0
+#: Repeats of a recorded refusal within :data:`REPEAT_SECONDS`, counted.
+repeats = 0
+#: Held-back refusals per label, as the helper reported them (running totals).
+held_back: dict[str, int] = {}
+_seen: dict[tuple[int, str, str], float] = {}
+_held_said: dict[str, float] = {}
 
 
 def _checked(event: Any, now: float) -> Optional[tuple[str, str, str, str, int, float]]:
@@ -58,15 +74,21 @@ def _checked(event: Any, now: float) -> Optional[tuple[str, str, str, str, int, 
 
 
 def record(events: Sequence[Any], mode: ShieldMode, now: Optional[float] = None,
-           owner_of_pid: Optional[Callable[[int], Any]] = None) -> int:
-    """Records each well-formed refusal of *events* not inside a protected item (answers how many)."""
-    global dropped
+           owner_of_pid: Optional[Callable[[int], Any]] = None, self_protected: Sequence[str] = ()) -> int:
+    """Records each well-formed refusal of *events* that no other stream reports and that is not a
+    repeat (answers how many); takes the held-back counts. Skipped: a refusal inside a protected item
+    or a file kept closed for Blackbox (*self_protected*): the ``denied`` stream reports those
+    (a protected hit, a self-protection hit), never twice."""
+    global dropped, repeats
     from ... import audit
-    from .changes import PROTECTED, _owned, _owner, _scope
+    from .changes import PROTECTED, _inside_any, _owned, _owner, _scope
     from .protect import SANDBOX_AGENT, sandbox_refusal_hit
     now = time.time() if now is None else now
     recorded = 0
     for event in events:
+        if isinstance(event, dict) and event.get("kind") == SANDBOX_REFUSAL_HELD:
+            _take_held(event, now)
+            continue
         checked = _checked(event, now)
         if checked is None:
             dropped += 1
@@ -74,8 +96,15 @@ def record(events: Sequence[Any], mode: ShieldMode, now: Optional[float] = None,
             continue
         refused, path, host, program, pid, ts = checked
         scope = _scope(path, mode) if path else None
-        if scope is not None and scope[1] == PROTECTED:
-            continue   # the denied stream reports a refusal inside a protected item (never twice)
+        if (scope is not None and scope[1] == PROTECTED) or (path and _inside_any(path, self_protected)):
+            continue   # the denied stream reports it (a protected or a self-protection hit): never twice
+        key = (pid, refused, path or host)
+        if now - _seen.get(key, -REPEAT_SECONDS) < REPEAT_SECONDS:
+            repeats += 1
+            continue
+        _seen[key] = now
+        while len(_seen) > MAX_REMEMBERED:
+            _seen.pop(next(iter(_seen)))
         finding = sandbox_refusal_hit(refused, path or host, program)
         audit.record_for(SANDBOX_AGENT, event="sandbox_deny", findings=[finding.to_dict()],
                          detail={"decision": "block", "tool_name": program or "program",
@@ -84,4 +113,18 @@ def record(events: Sequence[Any], mode: ShieldMode, now: Optional[float] = None,
     return recorded
 
 
-__all__ = ["SANDBOX_REFUSAL", "record"]
+def _take_held(event: Mapping[str, Any], now: float) -> None:
+    """Adds a held-back count to :data:`held_back`; at most once a minute per label it is logged as a
+    warning, so a flood reads "312 internet refusals held back", never silence."""
+    global dropped
+    label, count = event.get("refused"), event.get("count")
+    if not isinstance(label, str) or not _LABEL.fullmatch(label) or type(count) is not int or not 0 < count <= 10**9:
+        dropped += 1
+        return
+    held_back[label] = held_back.get(label, 0) + count
+    if now - _held_said.get(label, -HELD_EVERY_SECONDS) >= HELD_EVERY_SECONDS:
+        _held_said[label] = now
+        logger.warning("the helper held back %d %s sandbox refusal(s) over its budget so far", held_back[label], label)
+
+
+__all__ = ["KINDS", "SANDBOX_REFUSAL", "SANDBOX_REFUSAL_HELD", "held_back", "record"]

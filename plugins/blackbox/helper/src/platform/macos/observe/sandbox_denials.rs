@@ -77,6 +77,7 @@ pub fn parse_refusal(message: &str) -> Option<Change> {
         pid: pid.parse().unwrap_or(0),
         refused: label.to_string(),
         host: if named_host { clean(target) } else { String::new() },
+        count: 0,
     })
 }
 
@@ -128,12 +129,35 @@ pub fn from_blackbox_launch(message: &str, started: &Path) -> bool {
 
 /// Refusal lines dropped because no Blackbox launch is named (counted; the first and every 100th logged).
 static NOT_OURS: AtomicU64 = AtomicU64::new(0);
-/// Refusals the live stream held back over its budget, counted and logged (never dropped silently).
-static OVER_BUDGET: AtomicU64 = AtomicU64::new(0);
-/// How many `sandbox_refusal` events the live stream sends a minute. WHY a bound (cycle 39 review): an
-/// agent retrying a refused action in a loop would otherwise stream every refusal into the report;
-/// past the budget they are counted and logged, and the next minute starts afresh.
-pub const MAX_REFUSALS_PER_MINUTE: u32 = 120;
+/// How many `sandbox_refusal` events of ONE kind label the live stream sends a minute. WHY a bound per
+/// label (cycle 39 reviews): an agent retrying a refused action in a loop would otherwise stream every
+/// refusal into the report, and one budget shared by every kind let a flood of a harmless kind
+/// (internet, a session server) hide the keychain, protected and self-protection refusals for that
+/// minute. Past it a label's refusals are held back and COUNTED per label ([`Held`]); the counts are
+/// sent with the report as `sandbox_refusal_held` events, so a flood reads "312 internet refusals held
+/// back", never silence.
+pub const MAX_REFUSALS_PER_MINUTE: u32 = 60;
+/// Most distinct labels budgeted (the profile's kinds are a dozen; a label past this shares "other").
+const MAX_LABELS: usize = 32;
+
+/// The held-back counts per kind label, shared by the stream (which adds) and the report loop
+/// (which takes them, [`Held::take`]).
+#[derive(Clone, Debug, Default)]
+pub struct Held(std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, u64>>>);
+
+impl Held {
+    fn add(&self, label: &str) {
+        if let Ok(mut counts) = self.0.lock() {
+            let key = if counts.len() >= MAX_LABELS && !counts.contains_key(label) { "other" } else { label };
+            *counts.entry(key.to_string()).or_insert(0) += 1;
+        }
+    }
+
+    /// The counts held back since the last take, and zero again.
+    pub fn take(&self) -> Vec<(String, u64)> {
+        self.0.lock().map(|mut counts| std::mem::take(&mut *counts).into_iter().collect()).unwrap_or_default()
+    }
+}
 
 /// A per-minute budget: [`Budget::allow`] says whether one more event fits the current minute.
 #[derive(Debug)]
@@ -161,6 +185,8 @@ impl Budget {
 
 /// A running `log stream` over the sandbox's denials; ends (killed and waited for) when dropped.
 pub struct Denials {
+    /// What the live stream held back over its per-label budget (empty for the protected-paths stream).
+    pub held: Held,
     child: Child,
 }
 
@@ -174,16 +200,19 @@ impl Denials {
     /// Starts reading EVERY Blackbox refusal of a recorded launch, each sent as a `sandbox_refusal`
     /// ([`parse_refusal`]); started only for a plugin that announced reading that kind (LES-226).
     pub fn start_every(started: PathBuf, sender: Sender<Change>) -> Option<Denials> {
-        Self::stream(every_refusal_predicate(), parse_refusal, started, sender, Some(Budget::new(MAX_REFUSALS_PER_MINUTE)))
+        Self::stream(every_refusal_predicate(), parse_refusal, started, sender, Some(MAX_REFUSALS_PER_MINUTE))
     }
 
     fn stream(predicate: String, parse: fn(&str) -> Option<Change>, started: PathBuf, sender: Sender<Change>,
-              mut budget: Option<Budget>) -> Option<Denials> {
+              per_label: Option<u32>) -> Option<Denials> {
         let mut child = Command::new(LOG)
             .args(["stream", "--style", "ndjson", "--predicate", &predicate])
             .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
         let stdout = child.stdout.take()?;
+        let held = Held::default();
+        let held_by_stream = held.clone();
         std::thread::Builder::new().name("blackbox-sandbox-denials".into()).spawn(move || {
+            let mut budgets: std::collections::HashMap<String, Budget> = std::collections::HashMap::new();
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                 let Ok(value) = serde_json::from_str::<Value>(&line) else { continue };
                 let Some(message) = value.get("eventMessage").and_then(Value::as_str) else { continue };
@@ -195,12 +224,12 @@ impl Denials {
                     continue;
                 }
                 if let Some(change) = parse(message) {
-                    if budget.as_mut().is_some_and(|budget| !budget.allow(std::time::Instant::now())) {
-                        let held = OVER_BUDGET.fetch_add(1, Ordering::Relaxed) + 1;
-                        if held == 1 || held % 100 == 0 {
-                            eprintln!("blackbox-netd: {held} sandbox refusal(s) over {MAX_REFUSALS_PER_MINUTE} a minute: counted, not sent");
+                    if let Some(limit) = per_label {
+                        let label = if budgets.len() >= MAX_LABELS && !budgets.contains_key(&change.refused) { "other".to_string() } else { change.refused.clone() };
+                        if !budgets.entry(label).or_insert_with(|| Budget::new(limit)).allow(std::time::Instant::now()) {
+                            held_by_stream.add(&change.refused);
+                            continue;
                         }
-                        continue;
                     }
                     if sender.send(change).is_err() {
                         break;
@@ -208,7 +237,7 @@ impl Denials {
                 }
             }
         }).ok()?;
-        Some(Denials { child })
+        Some(Denials { held, child })
     }
 }
 
@@ -412,5 +441,22 @@ mod tests {
     fn a_refusal_target_carries_no_control_characters() {
         let line = "Sandbox: cat(4) deny(1) file-read-data /tmp/a\u{1b}[31mb\nblackbox:protected:0123456789abcdef";   // no-tmp: ok — a parsed string
         assert_eq!(parse_refusal(line).unwrap().path, "/tmp/a[31mb");   // no-tmp: ok — a parsed string
+    }
+
+    /// Theo's review: one kind's flood never hides another kind, and what was held back is counted
+    /// per label (taken by the report loop, then zero).
+    #[test]
+    fn each_kind_has_its_own_budget_and_its_held_back_count() {
+        let held = Held::default();
+        held.add("internet");
+        held.add("internet");
+        held.add("keychain");
+        assert_eq!(held.take(), vec![("internet".to_string(), 2), ("keychain".to_string(), 1)]);
+        assert!(held.take().is_empty(), "taken: zero again");
+        for n in 0..40 {
+            held.add(&format!("kind-{n}"));
+        }
+        let labels = held.take();
+        assert!(labels.len() <= MAX_LABELS + 1 && labels.iter().any(|(label, _)| label == "other"), "bounded labels");
     }
 }

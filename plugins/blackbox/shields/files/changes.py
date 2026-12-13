@@ -154,7 +154,7 @@ def record(events: Sequence[Any], mode: ShieldMode, now: Optional[float] = None,
     now = time.time() if now is None else now
     if len(events) > MAX_PER_REPORT:
         raise ShieldApiError(400, f"a file report carries at most {MAX_PER_REPORT} events")
-    events = _known(events, mode, now, owner_of_pid)
+    events = _known(events, mode, now, owner_of_pid, self_protected)
     checked = [_checked(event, now) for event in events]
     owners = {index: _owner(owner_of_pid, _pid_of(event)) for index, event in enumerate(events)
               if checked[index][1] == DENIED and _pid_of(event)}
@@ -186,14 +186,15 @@ def record(events: Sequence[Any], mode: ShieldMode, now: Optional[float] = None,
 unknown_kinds: dict[str, int] = {}
 
 
-def _known(events: Sequence[Any], mode: ShieldMode, now: float, owner_of_pid: Optional[Callable[[int], Any]]) -> list[Any]:
+def _known(events: Sequence[Any], mode: ShieldMode, now: float, owner_of_pid: Optional[Callable[[int], Any]],
+           self_protected: Sequence[str] = ()) -> list[Any]:
     """*events* without the live sandbox refusals (recorded by :mod:`.refusals`) and without kinds
     this plugin does not read (dropped, counted, logged)."""
     from . import refusals
     kept, refused = [], []
     for event in events:
         kind = event.get("kind") if isinstance(event, dict) else None
-        if kind == refusals.SANDBOX_REFUSAL:
+        if kind in refusals.KINDS:
             refused.append(event)
         elif isinstance(kind, str) and kind not in KINDS:
             unknown_kinds[kind[:32]] = unknown_kinds.get(kind[:32], 0) + 1
@@ -201,7 +202,7 @@ def _known(events: Sequence[Any], mode: ShieldMode, now: float, owner_of_pid: Op
         else:
             kept.append(event)
     if refused:
-        refusals.record(refused, mode, now, owner_of_pid)
+        refusals.record(refused, mode, now, owner_of_pid, self_protected)
     return kept
 
 
