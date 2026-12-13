@@ -1390,9 +1390,9 @@ Usage: blackbox-install.sh [OPTIONS]
 Options:
   --skip-dkg     Skip local DKG node setup; exits incomplete
   --store MODE   Store backend: auto, blazegraph, or oxigraph (default: auto; fallback asks first)
-  --system-protection     macOS: install the system protection helper (DNS Shield + Threat
-                          Firewall) at the end without asking (needs your admin password)
-  --no-system-protection  macOS: do not install or offer it (the dashboard offers it later)
+  --system-protection     install the system protection helper (DNS Shield + Threat Firewall)
+                          without asking (needs your admin password); on macOS this is the default
+  --no-system-protection  do not install or offer it (the dashboard offers it later)
   --remove-system-protection [--undo-hardening]
                           Only remove the helper: DNS and the firewall go back exactly as they
                           were; posture hardening stays unless --undo-hardening
@@ -5854,14 +5854,31 @@ helper_expected_sha() {
     return 0
 }
 
-# Answers yes (0) or no (1) for system protection: the flag / env first, else a prompt on a real
-# terminal (no terminal, or no answer in time: no — a root install never happens unattended).
+# Whether a person's terminal is here to type the admin password into (/dev/tty opens).
+blackbox_terminal_here() {
+    { exec 9<>/dev/tty; } 2>/dev/null || return 1
+    exec 9>&-
+}
+
+# Answers yes (0) or no (1) for system protection: the flag / env first. On macOS it is installed BY
+# DEFAULT (founder decision, safer defaults): with a terminal for the one admin password and no
+# --no-system-protection, yes. Elsewhere a prompt on a real terminal. No terminal, or no answer in
+# time: no (a root install never happens unattended).
 want_system_protection() {
     local answer=""
     case "$(printf '%s' "$BLACKBOX_SYSTEM_PROTECTION" | tr '[:upper:]' '[:lower:]')" in
         yes|y|1|true|on) return 0 ;;
         no|n|0|false|off) return 1 ;;
     esac
+    if [ "$OS" = "macos" ]; then
+        if blackbox_terminal_here; then
+            step "Turning on system protection (DNS Shield + Threat Firewall): $BLACKBOX_ADMIN_PROMPT."
+            step "To install without it, rerun with --no-system-protection; turn it off any time from the dashboard."
+            return 0
+        fi
+        step "No terminal here for the admin password: the dashboard's Network Shield offers system protection."
+        return 1
+    fi
     if ! { exec 9<>/dev/tty; } 2>/dev/null; then
         return 1
     fi
@@ -6064,7 +6081,7 @@ offer_system_protection() {
         BLACKBOX_SYSTEM_PROTECTION_STATE="unsupported"
         return 0
     fi
-    heading "System protection (optional)"
+    heading "System protection"
     if [ -f "$BLACKBOX_HELPER_DAEMON" ]; then
         upgrade_system_protection
         sandbox_default_after_helper
