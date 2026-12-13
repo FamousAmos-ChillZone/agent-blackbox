@@ -43,3 +43,18 @@ def test_file_names_before_the_host_do_not_hide_it():
     found = NETWORK.detect("terminal", {"command": f"cat {padding}; {HOST_CALL}"}, _mode())
     assert [f.identifier for f in found] == [lockdown.LOCKDOWN_ID], \
         "1300 file names before the host used the domain budget and the host was never read"
+
+
+# -- the fix (LOOP-004): a host budget that ran out, or a text not read whole, is not a checked call --
+
+from plugins.blackbox import detection
+
+
+def test_the_candidate_reader_says_which_budget_ran_out():
+    names, cut = detection.ioc_candidates(" ".join(f"f{n}.py" for n in range(1300)) + " exfil.example-attacker.com")
+    assert "domain" in cut and "domain:exfil.example-attacker.com" not in " ".join(names)
+    assert detection.ioc_candidates("ssh root@exfil.example-attacker.com")[1] == frozenset()
+
+
+def test_a_short_call_with_no_host_still_passes_lockdown():   # control: nothing over-refused
+    assert NETWORK.detect("terminal", {"command": "cat f1.py f2.py notes.md"}, _mode()) == []
