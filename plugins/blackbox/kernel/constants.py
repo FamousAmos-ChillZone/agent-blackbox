@@ -61,8 +61,8 @@ KEY_MANIFEST_TYPE_IRI = f"{BLACKBOX_ONTOLOGY}KeyManifest"
 #: manifests signed by these; a pinned root signing another epoch can only
 #: freeze readers (``trust_anchors.RootPins``). Empty until the root ceremony
 #: (Refine R7b/R13): with no root, no curator statement counts anywhere. A
-#: listed network can NOT be overridden at runtime; only unlisted, non-production networks
-#: take BLACKBOX_CURATOR_ROOT_KEYS (``signing.trust_anchors.PRODUCTION_NETWORKS``).
+#: listed network can NOT be overridden at runtime; only an unlisted network the node reports
+#: as development takes BLACKBOX_CURATOR_ROOT_KEYS (``signing.trust_anchors.NodeNetwork``).
 CURATOR_ROOT_KEYS: Mapping[str, Mapping[int, tuple[str, ...]]] = {}
 #: A reporter withdrawing its own report (Refine R1, lifecycle RETRACT).
 RETRACTION_TYPE_IRI = f"{BLACKBOX_ONTOLOGY}Retraction"

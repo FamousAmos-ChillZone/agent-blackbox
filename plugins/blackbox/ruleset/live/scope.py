@@ -25,7 +25,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, FrozenSet, Iterable, Mapping, Optional, Sequence, Tuple
 
-from ...kernel import threat_ids
+from ...kernel import signing, threat_ids
 from ...kernel.config import BlackboxConfig
 from ...kernel.dkg_client import DkgClient, DkgError
 from ...kernel.signing import GraphMigration
@@ -314,11 +314,12 @@ def _tier_new_assets(client: DkgClient, context_graph_id: str, store: StoreClien
 def _manifest_history(client: DkgClient, context_graph_id: str) -> Optional[tuple[Any, ...]]:
     """The verified graph's root-signed manifests (None = unreadable or none)."""
     try:
-        environment = community.network_environment(client.status(timeout=5.0))
+        node = signing.NodeNetwork.from_status(client.status(timeout=5.0))
     except DkgError as exc:
         logger.debug("blackbox: node status unavailable for the asset tiers: %s", exc)
         return None
-    return community.verified_manifest_history(client, context_graph_id, environment) or None
+    return community.verified_manifest_history(client, context_graph_id, node.environment,
+                                               development=node.development) or None
 
 
 def _store_url(client: DkgClient, previous: VerifiedScope) -> str:

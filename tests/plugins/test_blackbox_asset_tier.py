@@ -469,11 +469,11 @@ def test_the_manifest_in_force_on_the_assets_day_decides():
 def test_a_later_rotation_never_re_tiers_a_decided_asset(monkeypatch, tmp_path):
     triples = _promoted(EVIL)
     store = SignedStore({PART_A: triples}, {PART_A: (UAL_A, "2026-09-10")})
-    monkeypatch.setattr(scope_mod.community, "verified_manifest_history", lambda client, graph, env: (V1,))
+    monkeypatch.setattr(scope_mod.community, "verified_manifest_history", lambda client, graph, env, **_: (V1,))
     pin = anchors.legacy_list_hash(())
     first = _refresh(monkeypatch, _list_file(tmp_path, []), pin, confirmed=[PART_A], store=store)
     assert first.tier_of(PART_A) is AssetTier.BLOCK
-    monkeypatch.setattr(scope_mod.community, "verified_manifest_history", lambda client, graph, env: HISTORY)
+    monkeypatch.setattr(scope_mod.community, "verified_manifest_history", lambda client, graph, env, **_: HISTORY)
     again = SignedStore({PART_A: triples}, {PART_A: (UAL_A, "2026-09-10")})
     later = _refresh(monkeypatch, _list_file(tmp_path, []), pin, previous=first, confirmed=[PART_A], store=again)
     assert later.tier_of(PART_A) is AssetTier.BLOCK and again.queries == []   # decided once; zero recurring cost
@@ -576,7 +576,7 @@ def test_the_hot_path_drops_a_rule_that_disagrees_with_its_recorded_signature():
 def test_without_a_manifest_history_nothing_is_decided_by_envelope(monkeypatch, tmp_path):
     store = SignedStore({PART_A: _promoted(EVIL)}, {PART_A: (UAL_A, "2026-09-10")})
     for history in (None, ()):
-        monkeypatch.setattr(scope_mod.community, "verified_manifest_history", lambda c, g, e, h=history: h)
+        monkeypatch.setattr(scope_mod.community, "verified_manifest_history", lambda c, g, e, h=history, **_: h)
         scope = _refresh(monkeypatch, _list_file(tmp_path, []), anchors.legacy_list_hash(()), confirmed=[PART_A],
                          store=store)
         assert scope.tier_of(PART_A) is None and store.signed_queries() == []
@@ -605,7 +605,7 @@ def test_an_asset_whose_meta_was_not_read_is_never_decided_by_envelope():
 
 def test_a_legacy_asset_is_block_without_reading_envelopes(monkeypatch, tmp_path):
     store = SignedStore({PART_A: []}, {PART_A: (UAL_A, "2026-09-10")})
-    monkeypatch.setattr(scope_mod.community, "verified_manifest_history", lambda client, graph, env: HISTORY)
+    monkeypatch.setattr(scope_mod.community, "verified_manifest_history", lambda client, graph, env, **_: HISTORY)
     scope = _refresh(monkeypatch, _list_file(tmp_path, [UAL_A]), anchors.legacy_list_hash([UAL_A]),
                      confirmed=[PART_A], store=store)
     assert scope.tier_of(PART_A) is AssetTier.BLOCK and store.signed_queries() == []
@@ -670,7 +670,7 @@ def test_a_later_narrowing_list_never_reaches_back_and_a_conflict_trusts_neither
 def test_the_history_read_needs_a_pinned_root_and_reports_could_not_tell(monkeypatch):
     from plugins.blackbox.community.trust import manifest_history as mh
     assert mh.verified_manifest_history(object(), CG, "") == ()
-    monkeypatch.setattr(mh.RootPins, "for_environment", classmethod(lambda cls, env: cls.unbound(("ab" * 32,))))
+    monkeypatch.setattr(mh.RootPins, "for_environment", classmethod(lambda cls, env, **_: cls.unbound(("ab" * 32,))))
     monkeypatch.setattr(mh, "page_rows", lambda *args: None)
     assert mh.verified_manifest_history(object(), CG, NETWORK) is None
 
@@ -717,7 +717,7 @@ CUT_META = {PART_A: (UAL_A, "2026-09-10"), PART_B: (UAL_B, "2026-10-25"), PART_C
 
 def _cut_refresh(monkeypatch, tmp_path, *, migration=MIGRATION, assets=None, meta=None, previous=None,
                  confirmed=(PART_A, PART_B, PART_C, PART_D), successor=(PART_S,), store=None):
-    monkeypatch.setattr(scope_mod.community, "verified_manifest_history", lambda client, graph, env: HISTORY)
+    monkeypatch.setattr(scope_mod.community, "verified_manifest_history", lambda client, graph, env, **_: HISTORY)
     monkeypatch.setattr(scope_mod.community, "curator_today", lambda: TODAY)
     monkeypatch.setattr(anchors, "LEGACY_ASSETS_FILE", _list_file(tmp_path, [UAL_C]))
     store = store or SignedStore(assets or CUT_ASSETS, meta if meta is not None else CUT_META)

@@ -157,6 +157,9 @@ class CurateContext:
     authority: Authority = Authority.VERIFIED
     signing_log: Optional[SigningLog] = field(default=None, compare=False)
     dkg_version: str = ""
+    #: The node reported a development network (``signing.NodeNetwork``); False = production or
+    #: unknown; None = not read here (the curator view asks the node itself).
+    development: Optional[bool] = None
 
     @property
     def manifest(self) -> Optional[KeyManifest]:
@@ -267,11 +270,11 @@ def acting_authority(cfg: BlackboxConfig, environment: str, view: community.Cura
     return Authority.VERIFIED
 
 
-def is_sandbox(authority: Authority, cfg: BlackboxConfig, environment: str) -> bool:
+def is_sandbox(authority: Authority, cfg: BlackboxConfig, environment: str, development: bool = False) -> bool:
     """True when *authority* has no pinned root here (a development setup)."""
     if authority is Authority.COMMUNITY:
         return not trust_anchors.community_root_pinned(cfg.context_graph_id)
-    return trust_anchors.environment_roots_allowed(environment)   # never on a production network
+    return trust_anchors.environment_roots_allowed(environment, development)   # only a known development network
 
 
 def build_context(compiled_ruleset: Optional[CompiledRuleset], *, authority: Optional[str] = None,
@@ -281,13 +284,15 @@ def build_context(compiled_ruleset: Optional[CompiledRuleset], *, authority: Opt
     cfg = load_blackbox_config()
     client = DkgClient.for_config(cfg)
     status = client.status()
-    environment = community.network_environment(status)
-    view = community.read_curator_view(client, cfg, environment, interest=interest)
+    network = signing.NodeNetwork.from_status(status)
+    environment = network.environment
+    view = community.read_curator_view(client, cfg, environment, interest=interest, development=network.development)
     acting = acting_authority(cfg, environment, view, authority)
     compiled = compiled_ruleset(cfg) if compiled_ruleset is not None else None
     return CurateContext(cfg=cfg, client=client, environment=environment, view=view,
-                         sandbox=is_sandbox(acting, cfg, environment), compiled=compiled, authority=acting,
-                         dkg_version=str((status or {}).get("version") or ""))
+                         sandbox=is_sandbox(acting, cfg, environment, network.development), compiled=compiled,
+                         authority=acting, dkg_version=str((status or {}).get("version") or ""),
+                         development=network.development)
 
 
 def verified_identifiers(compiled: Any, among: Iterable[str]) -> set:
