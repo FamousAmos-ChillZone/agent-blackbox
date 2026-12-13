@@ -277,11 +277,17 @@ pub fn runtime_folder(env: &dyn Fn(&str) -> Option<String>) -> Option<String> {
 ///   the key files stay hidden: the plugin's `REACHABLE_ON_PURPOSE`);
 /// * `wayland-*` sockets — while the display is allowed (X11's live in `/tmp`, [`tmp_keeps`]);
 /// * `pipewire-0`, `pulse` — while the camera, microphone and speakers are allowed;
-/// * `$SSH_AUTH_SOCK` — when it is a socket within three names below the runtime folder (gpg's,
-///   gnome-keyring's `keyring/ssh`, gcr's `gcr/ssh`): the ssh agent the person runs for git pushes.
+/// * `$SSH_AUTH_SOCK` — when it is within three names below the runtime folder AND named as an ssh
+///   agent's socket is ([`SSH_AGENT_SOCKETS`]: gnome-keyring's `keyring/ssh`, gcr's `gcr/ssh`,
+///   OpenSSH's own `ssh-agent*`, gpg's `S.gpg-agent.ssh`): the ssh agent the person runs for git
+///   pushes. WHY the names (review): a value naming another socket there (the user manager's
+///   `systemd/private`, the keyring's `control`) would otherwise be kept as "the ssh agent".
 ///
 /// Everything else — the D-Bus session bus, the user manager, the keyring's control socket,
 /// Docker, Podman, dconf, every editor or multiplexer — is simply not there.
+/// The names an ssh agent's socket has in the runtime folder (see [`runtime_keeps`]).
+pub const SSH_AGENT_SOCKETS: [&str; 4] = ["ssh", "ssh-agent*", "S.gpg-agent.ssh", "openssh_agent"];
+
 pub fn runtime_keeps(runtime: &str, names: &[String], display: Switch, devices: Switch,
                      env: &dyn Fn(&str) -> Option<String>) -> Vec<Keep> {
     let mut keeps = vec![Keep { path: format!("{runtime}/gnupg"), kind: KeepKind::Folder }];
@@ -294,7 +300,8 @@ pub fn runtime_keeps(runtime: &str, names: &[String], display: Switch, devices: 
         keeps.push(Keep { path: format!("{runtime}/pipewire-0"), kind: KeepKind::Socket });
         keeps.push(Keep { path: format!("{runtime}/pulse"), kind: KeepKind::Folder });
     }
-    if let Some(path) = env("SSH_AUTH_SOCK").filter(|path| depth_below(runtime, path).is_some_and(|depth| depth <= 3)) {
+    let ssh_agent = |path: &str| path.rsplit('/').next().is_some_and(|name| SSH_AGENT_SOCKETS.iter().any(|pattern| matches(pattern, name)));
+    if let Some(path) = env("SSH_AUTH_SOCK").filter(|path| depth_below(runtime, path).is_some_and(|depth| depth <= 3) && ssh_agent(path)) {
         keeps.push(Keep { path: path.trim_end_matches('/').to_string(), kind: KeepKind::Socket });
     }
     keeps
@@ -392,6 +399,14 @@ mod tests {
         assert_eq!(kept(Switch::Allow, Switch::Allow), vec!["/gnupg", "/wayland-0", "/pipewire-0", "/pulse", "/keyring/ssh"]);
         let far = |name: &str| (name == "SSH_AUTH_SOCK").then(|| "/tmp/ssh-x/agent.1".to_string());
         assert_eq!(runtime_keeps(run, &[], Switch::Refuse, Switch::Refuse, &far).len(), 1, "an ssh agent elsewhere is not the runtime folder's");
+        for other in ["systemd/private", "keyring/control", "at-spi/bus", "bus"] {
+            let named = move |name: &str| (name == "SSH_AUTH_SOCK").then(|| format!("{run}/{other}"));
+            assert_eq!(runtime_keeps(run, &[], Switch::Refuse, Switch::Refuse, &named).len(), 1, "{other} is no ssh agent");
+        }
+        for agent in ["gcr/ssh", "ssh-agent.socket", "openssh_agent"] {
+            let named = move |name: &str| (name == "SSH_AUTH_SOCK").then(|| format!("{run}/{agent}"));
+            assert_eq!(runtime_keeps(run, &[], Switch::Refuse, Switch::Refuse, &named).len(), 2, "{agent}");
+        }
         let at = |value: &'static str| move |name: &str| (name == "XDG_RUNTIME_DIR").then(|| value.to_string());
         assert_eq!(runtime_folder(&at("/run/user/1000/")), Some(run.to_string()));
         for bad in ["", "run/user/1000", "/run/../tmp", "/"] {
