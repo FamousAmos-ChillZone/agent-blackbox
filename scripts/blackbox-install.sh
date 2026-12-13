@@ -4531,14 +4531,36 @@ xml_escape() {
 
 register_boot_service() {
     heading "Registering the DKG node to start on boot"
-    # No node to start (--skip-dkg, or its install failed): a boot service would
-    # only fail at every login (launchd exit 78) or restart-loop under systemd.
+    # The node was not set up this run (--skip-dkg, or DEC-127's run below the memory floor on a
+    # machine that already has its node, which promises "the node is left as it is"): its boot
+    # service is left exactly as it is too.
+    # WHY (BB-LINUX-057, Linux live round 7): the unit was rewritten anyway on a machine whose
+    # Node.js was not on PATH, and the node then exited 127 every 10 s.
+    if [ "${SKIP_DKG:-false}" = true ]; then
+        step "The DKG node was not set up in this run, so its boot service is left as it is."
+        return 0
+    fi
+    # No node to start (its install failed): a boot service would only fail at every login
+    # (launchd exit 78) or restart-loop under systemd.
     if [ ! -x "$BLACKBOX_DKG_BIN" ]; then
         warn "No DKG node at $BLACKBOX_DKG_BIN — not registering a boot service."
         return 0
     fi
-    local node_bin_dir
-    node_bin_dir="$(through_engine_link "$(dirname "$(command -v node)")")"
+    # Node.js must be found by an absolute path, or no unit is written (checked in each OS branch,
+    # after the "no boot services" answer). WHY (BB-LINUX-057, a private security record of
+    # 2026-12-12): with no node on PATH, `dirname ""` is ".", the unit's PATH began with ".", and
+    # systemd ran a file named node from the unit's working folder (the person's home) — any file
+    # put there ran as the node's service.
+    local node_program node_bin_dir=""
+    node_program="$(command -v node 2>/dev/null || true)"
+    case "$node_program" in
+        /*) node_bin_dir="$(through_engine_link "$(dirname "$node_program")")" ;;
+    esac
+    case "$node_bin_dir" in
+        /*) ;;
+        *) node_bin_dir="" ;;
+    esac
+    local no_node="Node.js was not found on PATH by an absolute path, so the DKG node's boot service was not written (it would not start). Install Node.js and run the installer again."
     secure_dkg_token_perms
     # One profile, written once (KI-541, E2E full5 2026-11-22): the node's sync switches in its
     # config.json are written by the plugin's own profile code — the same code every later sync
@@ -4558,6 +4580,7 @@ register_boot_service() {
                 BLACKBOX_BOOT_SERVICES=none
                 return 0
             fi
+            [ -n "$node_bin_dir" ] || { warn "$no_node"; return 0; }
             local unit=/etc/systemd/system/blackbox-dkg.service
             if [ ! -w /etc/systemd/system ] && [ "$(id -u)" != 0 ]; then
                 unit="$HOME/.config/systemd/user/blackbox-dkg.service"
@@ -4625,6 +4648,7 @@ UNIT
             fi
             ;;
         Darwin)
+            [ -n "$node_bin_dir" ] || { warn "$no_node"; return 0; }
             local plist="$HOME/Library/LaunchAgents/$BLACKBOX_DKG_LAUNCHD_LABEL.plist"
             local written="$plist.new.$$"
             mkdir -p "$HOME/Library/LaunchAgents"
