@@ -16,8 +16,9 @@ Read from the environment: ``$TMUX`` (``<socket>,<pid>,<session>``), ``$STY`` un
 ``$NVIM``, ``$KITTY_LISTEN_ON`` (``unix:<path>``), ``$WEZTERM_UNIX_SOCKET``, ``$VSCODE_IPC_HOOK_CLI``
 and ``$VSCODE_GIT_IPC_HANDLE`` (an editor's git credential prompt: an agent must not ask the
 person's editor for their git credentials). Each path is made canonical (``pwd -P`` of its folder),
-as Seatbelt sees it. A path holding ``"`` or ``\\`` can not be written into the profile safely: it
-is left open, and the terminal says so.
+as Seatbelt sees it; a folder that can not be read is refused by the name given, and the terminal
+says so. The RESOLVED path is what is checked: one holding ``"`` or ``\\`` (through a link, too) can
+not be written into the profile safely, so it is left open and the terminal says so.
 
 Cost: an agent started in such a terminal can not drive that server or its editor's ``code`` CLI.
 """
@@ -32,6 +33,9 @@ from .session_servers import KIND
 ENV_SOCKETS = ("TMUX", "STY", "NVIM", "KITTY_LISTEN_ON", "WEZTERM_UNIX_SOCKET", "VSCODE_IPC_HOOK_CLI", "VSCODE_GIT_IPC_HANDLE")
 #: What the terminal is told when a named socket's path can not be written into the profile.
 UNCLOSED = "a session server this agent's terminal names could not be closed (its path has a quote or backslash)"
+#: What the terminal is told when the named socket's folder can not be read to make its path canonical:
+#: it is refused by the name given (LES-160: never silently dropped).
+UNRESOLVED = "a session server this agent's terminal names is in a folder Blackbox could not read: it is refused by the name given"
 
 
 def env_sockets_script() -> str:
@@ -42,9 +46,10 @@ def env_sockets_script() -> str:
     return f"""bb_x=""
 bb_close() {{
   case $1 in /*) ;; *) return 0;; esac
-  case $1 in *\\"*|*\\\\*) echo "blackbox: {UNCLOSED}" >&2; return 0;; esac
-  bb_d=$(cd "${{1%/*}}" 2>/dev/null && /bin/pwd -P) || return 0
-  bb_q="$bb_d/${{1##*/}}"
+  if bb_d=$(cd "${{1%/*}}" 2>/dev/null && /bin/pwd -P); then bb_q="$bb_d/${{1##*/}}"
+  else bb_q=$1; echo "blackbox: {UNRESOLVED}" >&2
+  fi
+  case $bb_q in *\\"*|*\\\\*) echo "blackbox: {UNCLOSED}" >&2; return 0;; esac
   bb_x="$bb_x(deny file-read* file-write* (literal \\"$bb_q\\") {tag})
 (deny network-outbound (remote unix-socket (path-literal \\"$bb_q\\")) {tag})
 "
@@ -62,4 +67,4 @@ fi
 """
 
 
-__all__ = ["ENV_SOCKETS", "UNCLOSED", "env_sockets_script"]
+__all__ = ["ENV_SOCKETS", "UNCLOSED", "UNRESOLVED", "env_sockets_script"]

@@ -113,3 +113,39 @@ def test_a_named_path_that_can_not_be_written_safely_is_said_and_the_agent_still
     done = _launch(_profile(tmp_path), {**os.environ, "NVIM": '/tmp/x"y'}, "/usr/bin/true")   # no-tmp: ok — never created, only named
     assert done.returncode == 0, done.stderr
     assert f"blackbox: {env_sockets.UNCLOSED}" in done.stderr
+
+
+@REAL
+def test_a_quote_reached_through_a_link_is_said_and_never_written_into_the_profile(tmp_path):
+    """Cycle 33 review (Medium): the check ran on the name given, the profile was built from the
+    resolved path, and a link to a folder named ``real"x`` put a quote into the profile, which then
+    failed to load. The RESOLVED path is what is checked."""
+    folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="bbq", dir="/private/tmp")))   # no-tmp: ok — a socket path must be short
+    try:
+        (folder / 'real"x').mkdir()
+        (folder / "link").symlink_to(folder / 'real"x')
+        done = _launch(_profile(tmp_path), {**os.environ, "TMUX": f"{folder}/link/s,1,0"}, "/usr/bin/true")
+        assert done.returncode == 0, done.stderr
+        assert f"blackbox: {env_sockets.UNCLOSED}" in done.stderr
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+@REAL
+def test_a_socket_in_a_folder_that_can_not_be_read_is_refused_by_its_name_and_said(tmp_path):
+    """Cycle 33 review (Low): a mode-000 folder was skipped silently. The agent could open it again
+    (it is the person's own) and connect. Now it is refused by the name given, and the terminal says so."""
+    folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="bbz", dir="/private/tmp")))   # no-tmp: ok — a socket path must be short
+    server = _serve(folder / "s")
+    try:
+        folder.chmod(0o000)
+        reopen_then_connect = f"import os; os.chmod({str(folder)!r}, 0o755)\n" + CONNECT
+        for _ in range(3):
+            done = _launch(_profile(tmp_path), {**os.environ, "NVIM": str(folder / "s")}, sys.executable, "-c", reopen_then_connect, str(folder / "s"))
+            assert f"blackbox: {env_sockets.UNRESOLVED}" in done.stderr
+            assert done.stdout.split() == ["refused"], (done.stdout, done.stderr)
+            folder.chmod(0o000)
+    finally:
+        folder.chmod(0o755)
+        server.close()
+        shutil.rmtree(folder, ignore_errors=True)
