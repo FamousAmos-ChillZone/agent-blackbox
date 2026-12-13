@@ -241,3 +241,21 @@ def test_a_program_of_the_person_holding_the_proxy_port_closes_the_internet_and_
         assert launchers.EGRESS_TAKEN in started.stderr
     shown = subprocess.run([*launch, "/usr/bin/env"], capture_output=True, text=True, timeout=60, check=False, env={"PATH": "/usr/bin:/bin"})
     assert "HTTPS_PROXY" not in shown.stdout
+
+
+@REAL
+def test_a_port_the_helper_could_not_hold_closes_the_internet_and_says_so(tmp_path, lan):
+    """DEC-157: the helper's status names the agent's port failed (another program had it at the
+    helper's start): fail closed, even though something answers there. A held port starts as before."""
+    internet, other = _listen(lan), _listen("127.0.0.1")
+    status = tmp_path / "egress-ports"
+    limited = _profile(tmp_path, Allowances(egress_port=other))
+    launch = lambda: ["/bin/sh", "-c", f'profile="$1"; shift; exec {launchers.runner(ROOTS_VIEW, str(status), os.getuid())} "$@"',
+                      "launcher", limited, sys.executable, "-c", CONNECT, f"{lan}:{internet}", f"127.0.0.1:{other}"]
+    status.write_text(f"held 47800\nfailed {other}\n", encoding="utf-8")
+    for _ in range(3):   # LES-138
+        started = subprocess.run(launch(), capture_output=True, text=True, timeout=60, check=False)
+        assert started.stdout.split() == ["refused", "refused"] and launchers.EGRESS_UNHELD in started.stderr, started.stderr
+    status.write_text(f"held {other}\n", encoding="utf-8")
+    held = subprocess.run(launch(), capture_output=True, text=True, timeout=60, check=False)
+    assert held.stdout.split() == ["refused", "open"] and held.stderr == ""

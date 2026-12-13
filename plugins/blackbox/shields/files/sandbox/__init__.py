@@ -57,7 +57,7 @@ from .status import HOOKS_ONLY, NOT_INSTALLED_NOTE, SANDBOXED, SHELLS_ONLY, offe
 
 __all__ = ["CLI_AGENTS", "HELPER_REPORTS_REFUSALS", "HERMES_CODE_LAUNCHER", "HERMES_LAUNCHER_ENV", "HERMES_SHELLS", "HOOKS_ONLY",
            "NOT_INSTALLED_NOTE", "SANDBOXED", "SHELLS_ONLY", "HermesCover", "Places", "act_on", "brokered",
-           "canary_path", "chosen", "enter_hermes_process", "enter_hermes_session", "hermes_shell_dir", "home",
+           "canary_path", "chosen", "egress_rules", "enter_hermes_process", "enter_hermes_session", "hermes_shell_dir", "home",
            "launcher_dir", "network_rules", "offer", "on_refusal", "open_app", "policy", "profile_path", "protection", "proven",
            "remove_placeholders", "restorations", "run_closes", "run_hides_socket", "self_protected_files", "status", "sync", "unavailable"]
 
@@ -208,6 +208,19 @@ def network_rules() -> list[dict[str, Any]]:
     """The per-agent network rules the root helper enforces for sandboxed agents (Linux), for the
     watch plan (``profiles.network_rules``)."""
     return profiles.network_rules()
+
+
+def egress_rules(mode: ShieldMode) -> list[dict[str, Any]]:
+    """Each sandboxed agent's internet rules for the helper's proxy on its own port (DEC-142,
+    DEC-157), for the watch plan's ``egress``: ``{"digest": <agent>, "port": N, "allow": []}`` (an
+    empty allow-list: every host but known-bad ones). Every sandboxed agent is listed while the
+    ``internet`` permission can be enforced here, whatever its setting: a project rule may block it
+    where the agent's own rule allows it, and the port must then answer with this agent's rules.
+    [] where the permission is not controllable (another system limits the network its own way)."""
+    if not permissions.BY_ID["internet"].controllable:
+        return []
+    ports = ((agent, permissions.egress_ports.port_for(agent)) for agent in chosen(mode))
+    return [{"digest": agent, "port": port, "allow": []} for agent, port in ports if port]
 
 
 def act_on(request: permissions.PermissionRequest) -> None:

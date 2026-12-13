@@ -58,9 +58,18 @@ pub struct AgentRules {
     pub port: u16,
     /// Hosts (and their sub-domains) the agent may reach; empty: every host but known-bad.
     pub allow: Vec<String>,
+    /// No agent has this port (the helper holds its whole range from start, DEC-157): every request
+    /// is refused. Never read from a plan: only [`AgentRules::unassigned`] sets it.
+    #[serde(skip)]
+    pub unassigned: bool,
 }
 
 impl AgentRules {
+    /// The rules of a port no agent has: everything refused.
+    pub fn unassigned(port: u16) -> AgentRules {
+        AgentRules { port, unassigned: true, ..AgentRules::default() }
+    }
+
     /// The hosts a tunnel to port 22 may reach: the allow-list when there is one, else
     /// [`DEFAULT_SSH_HOSTS`].
     pub fn ssh_hosts(&self) -> Vec<&str> {
@@ -95,6 +104,8 @@ pub enum Refusal {
     Unreachable,
     /// Too many open connections for this agent.
     Busy,
+    /// No agent has this port.
+    Unassigned,
 }
 
 impl Refusal {
@@ -110,6 +121,7 @@ impl Refusal {
             Refusal::Private => "the destination is on a private network and not on this agent's allow-list",
             Refusal::Unreachable => "the destination did not resolve or answer",
             Refusal::Busy => "this agent has too many connections open",
+            Refusal::Unassigned => "this port of Blackbox's internet limit belongs to no agent",
         }
     }
 
@@ -138,6 +150,9 @@ fn allow_listed(rules: &AgentRules, host: &str) -> bool {
 /// The decision on *host*:*port* before anything is resolved. *known_bad* answers for a name or an
 /// address written as text.
 pub fn decide(rules: &AgentRules, known_bad: &dyn Fn(&str) -> bool, host: &str, port: u16) -> Result<(), Refusal> {
+    if rules.unassigned {
+        return Err(Refusal::Unassigned);
+    }
     let host = host.trim_end_matches('.');
     if let Ok(address) = host.parse::<IpAddr>() {
         address_verdict(rules, host, address)?;

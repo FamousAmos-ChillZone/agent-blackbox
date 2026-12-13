@@ -12,11 +12,21 @@ use super::serve::{serve_on, Limits, Proxy};
 use super::*;
 
 fn rules(allow: &[&str]) -> AgentRules {
-    AgentRules { digest: "0123456789ab".into(), port: 0, allow: allow.iter().map(|host| host.to_string()).collect() }
+    AgentRules { digest: "0123456789ab".into(), port: 0, allow: allow.iter().map(|host| host.to_string()).collect(), ..AgentRules::default() }
 }
 
 fn bad(host: &str) -> bool {
     host == "evil.test" || host.ends_with(".evil.test") || host == "203.0.113.66"
+}
+
+#[test]
+fn a_port_no_agent_has_refuses_everything() {
+    let none = AgentRules::unassigned(47_801);
+    for host in ["registry.npmjs.org", "github.com", "8.8.8.8"] {
+        assert_eq!(decide(&none, &bad, host, 443), Err(Refusal::Unassigned), "{host}");
+    }
+    let planned: AgentRules = serde_json::from_str(r#"{"digest": "codex", "port": 47801, "allow": [], "unassigned": true}"#).unwrap();
+    assert!(!planned.unassigned, "a plan can never mark rules unassigned (or lift it)");
 }
 
 #[test]

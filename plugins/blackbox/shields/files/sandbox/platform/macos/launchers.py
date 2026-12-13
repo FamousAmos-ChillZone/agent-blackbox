@@ -27,6 +27,12 @@ EGRESS_OFF = "Internet limit is off: the proxy is not answering"
 #: What the terminal is told when a program of the person's own user holds the agent's proxy port:
 #: the agent starts with the internet closed, the port included (the dashboard's words too).
 EGRESS_TAKEN = "Internet is closed: another program holds the proxy port"
+#: What the terminal is told when the helper could not hold the agent's port (another program had it
+#: at the helper's start): the agent starts with the internet closed, the port included.
+EGRESS_UNHELD = "Internet is closed: Blackbox could not hold this agent's proxy port"
+#: The ports the helper holds and failed to hold, one per line (``held N`` / ``failed N``), root's
+#: (helper/src/platform/macos/egress_ports.rs STATUS).
+EGRESS_STATUS = "/Library/Application Support/Blackbox/egress-ports"
 #: Lists who listens on a port (``-t``: process ids only). Run as the person, it sees the person's own
 #: programs and never root's: the helper's proxy is invisible to it, a squatter is not.
 LSOF = "/usr/sbin/lsof"
@@ -43,14 +49,21 @@ EGRESS_WAIT_SECONDS = 1
 #: program meant to hold it. While the helper is not listening, any program of the person's (another
 #: agent with no limit) could take the port and relay the agent everywhere with the limit reading "on".
 #: Such a squatter is an attack, not a failure: the agent starts with its own port closed too.
-def egress_run(lsof: str = LSOF) -> str:
-    """The launcher's start script (above), asking *lsof* who holds the port (a test passes a stand-in
-    for root's view, which a test can not take)."""
+def egress_run(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0) -> str:
+    """The launcher's start script (above), asking *lsof* who holds the port and reading the helper's
+    *status* file, trusted only when *owner* (root) owns it (a test passes stand-ins for root's view
+    and root's file, which a test can not take). WHY fail closed on a port the helper failed to hold:
+    another program had it at the helper's start, and that program is not Blackbox's proxy."""
     return f"""p=$1; shift
 port=$(/usr/bin/sed -n 's/^{EGRESS_PORT_MARK}\\([0-9][0-9]*\\)$/\\1/p' "$p" | /usr/bin/head -n 1)
 if [ -z "$port" ]; then exec {SANDBOX_EXEC} -f "$p" "$@"; fi
-if {lsof} -nP -a -u "$(/usr/bin/id -u)" -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then
-  echo "blackbox: {EGRESS_TAKEN}" >&2
+closed=""
+if {lsof} -nP -a -u "$(/usr/bin/id -u)" -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then closed="{EGRESS_TAKEN}"
+elif s={quote_shell(status)}; [ -f "$s" ] && [ "$(/usr/bin/stat -f %u "$s")" = {owner} ] && /usr/bin/grep -qx "failed $port" "$s"; then
+  closed="{EGRESS_UNHELD}"
+fi
+if [ -n "$closed" ]; then
+  echo "blackbox: $closed" >&2
   exec {SANDBOX_EXEC} -p "$(/usr/bin/sed "/^(allow network-outbound (remote ip \\"localhost:$port\\"))$/d" "$p")" "$@"
 fi
 if /usr/bin/nc -z -G {EGRESS_WAIT_SECONDS} 127.0.0.1 "$port" >/dev/null 2>&1; then
@@ -68,9 +81,9 @@ exec {SANDBOX_EXEC} -p "$(/usr/bin/sed '/^{EGRESS_BEGIN}$/,/^{EGRESS_END}$/d' "$
 EGRESS_RUN = egress_run()
 
 
-def runner(lsof: str = LSOF) -> str:
-    """How a launcher starts a program inside the profile (:data:`RUNNER`), asking *lsof*."""
-    return "/bin/sh -c " + posix_scripts.quote_shell(egress_run(lsof)) + ' blackbox-sandbox "$profile"'
+def runner(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0) -> str:
+    """How a launcher starts a program inside the profile (:data:`RUNNER`); see :func:`egress_run`."""
+    return "/bin/sh -c " + posix_scripts.quote_shell(egress_run(lsof, status, owner)) + ' blackbox-sandbox "$profile"'
 
 
 #: How a launcher starts a program inside the profile.
@@ -102,7 +115,9 @@ def command_shim(profile: str, canary: str, launchers: str = "") -> str:
 __all__ = [
     "EGRESS_OFF",
     "EGRESS_RUN",
+    "EGRESS_STATUS",
     "EGRESS_TAKEN",
+    "EGRESS_UNHELD",
     "EGRESS_WAIT_SECONDS",
     "LSOF",
     "ONCE_MINUTES",

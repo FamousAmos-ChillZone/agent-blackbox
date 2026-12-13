@@ -272,6 +272,12 @@ pub trait Observer: Send + Sync {
     /// File Shield's real-time watch — changes inside protected items and watched folders, as the
     /// operating system reports them — with its own small plan and report. Runs until the process ends.
     fn run_file_watch(&self);
+    /// The agents' internet-limit proxies (DEC-142, DEC-157), each refusing what *known_bad* names,
+    /// with their own small plan. Runs until the process ends. By default nothing runs: Linux limits
+    /// each agent's network with its own agent guard, and other systems have no internet limit.
+    fn run_egress(&self, known_bad: crate::egress::serve::KnownBad) {
+        let _ = known_bad;
+    }
 }
 
 #[cfg(test)]

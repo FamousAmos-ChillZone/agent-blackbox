@@ -83,9 +83,15 @@ def test_only_the_reachable_ports_follow_the_never_list(home, entry):
 
 @MAC
 def test_the_catalogue_defaults_add_only_the_lines_of_what_is_not_allowed(home, entry):
-    """Docker asks by default (F4, step 10), the tool folders are blocked by default (F2, step 12) and
-    the camera and microphone are blocked by default (F8, once proven: 2026-12-12)."""
-    lines = macos_profile.permission_lines(permissions.allowances(Settings(), "claude-code"), str(home))
+    """Docker asks by default (F4, step 10), the tool folders are blocked by default (F2, step 12), the
+    camera and microphone are blocked by default (F8, once proven: 2026-12-12) and the internet goes
+    only through Blackbox's proxy by default (DEC-142's safer default, DEC-157)."""
+    allowances = permissions.allowances(Settings(), "claude-code")
+    egress = [*macos_profile.egress_bind_lines(allowances.egress_port), *macos_profile.egress_lines(allowances.egress_port)]
+    assert allowances.egress_port and egress
+    lines = macos_profile.permission_lines(allowances, str(home))
+    assert lines[:len(egress)] == egress
+    lines = lines[len(egress):]
     assert lines[0] == macos_profile._docker_lines(str(home))[0]
     assert lines[1:3] == macos_profile.camera_mic_lines()
     assert len(lines) == 4 and f'(subpath "{home}/.local/bin")' in lines[3]

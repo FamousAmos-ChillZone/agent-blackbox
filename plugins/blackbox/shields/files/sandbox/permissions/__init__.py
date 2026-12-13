@@ -32,7 +32,7 @@ from typing import Any
 from .....kernel import constants, persistence_places, settings as kernel_settings
 from .....kernel.config import load_blackbox_config
 from ... import mode as mode_module
-from . import answers, catalogue, grants, requests
+from . import answers, catalogue, egress_ports, grants, requests
 from .api import API_WEAKENING, API_WRITES, not_here, view
 from .catalogue import BY_ID, NEVER, NOT_CONTROLLABLE, PERMISSIONS, profile_permissions
 from .judge import loosened
@@ -84,7 +84,9 @@ def allowances(settings: Settings, agent: str = "", folder: str = "") -> Allowan
     if "tool-folders" not in lifted:
         tools = persistence_places.user_path_folders(os.path.realpath(os.path.expanduser("~")), os.environ.get("PATH", ""),
                                                      getattr(os, "getuid", lambda: -1)(), exclude=(os.path.realpath(constants.blackbox_home()),))
-    return Allowances(lifted=lifted, refused=refused, ports=settings.ports("local-ports", agent, folder),
+    # The internet limit needs the agent's own proxy port (DEC-157); 0 (no agent, the range full) leaves it off.
+    egress = egress_ports.port_for(agent) if agent and "internet" in refused else 0
+    return Allowances(lifted=lifted, refused=refused, ports=settings.ports("local-ports", agent, folder), egress_port=egress,
                       dashboard_port=load_blackbox_config().dashboard_port, hidden=limits.hidden, read_only=limits.read_only,
                       tool_folders=tuple(tools[0]), tool_globs=tuple(tools[1]))
 
@@ -198,6 +200,7 @@ __all__ = [
     "catalogue",
     "current",
     "decide",
+    "egress_ports",
     "folder_limits",
     "grants",
     "hook_permissions",
