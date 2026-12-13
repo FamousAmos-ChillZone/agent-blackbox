@@ -106,3 +106,36 @@ def test_a_carried_refusal_still_reads_as_refused(home):
 def json_text(entries: list[dict]) -> str:
     import json
     return json.dumps(entries)
+
+
+# ------------------------------------------------ an unwritable protection log never costs a tamper count (Theo, FIX FIRST)
+
+def test_an_unreadable_protection_log_still_counts_every_tamper_and_keeps_the_refusal(home):
+    from plugins.blackbox.audit import tamper
+    from plugins.blackbox.kernel import constants, threat_ids
+    (constants.blackbox_home() / "protection-log.jsonl").mkdir()   # a log that can not be read or written
+    tamper_finding = {**_finding("self-protection:hook-switch", "high", "blocked"), "matched": threat_ids.SELF_PROTECTION}
+    other = _finding(REFUSED, "medium", "blocked")
+    audit.record(event="pre_tool_call", findings=[other, tamper_finding],
+                 detail={"tool_name": "terminal", "blocked": [REFUSED, "self-protection:hook-switch"]})
+    assert tamper.tamper_counts()[tamper.SELF_PROTECTION]["count"] == 1, "a failed log append lost the tamper count"
+    assert REFUSED in _identifiers()
+
+
+def test_one_failed_append_does_not_stop_the_next(home, monkeypatch):
+    from plugins.blackbox.audit import protection_log, tamper
+    from plugins.blackbox.kernel import threat_ids
+    real, calls = protection_log.append, []
+
+    def first_fails(kind, what, *, agent=""):
+        calls.append((kind, what))
+        if len(calls) == 1:
+            raise OSError("the protection log is busy")
+        return real(kind, what, agent=agent)
+
+    monkeypatch.setattr(protection_log, "append", first_fails)
+    tamper_finding = {**_finding("self-protection:hook-switch", "high", "blocked"), "matched": threat_ids.SELF_PROTECTION}
+    tamper.note("pre_tool_call", [tamper_finding, _finding(REFUSED, "medium", "blocked")],
+                {"blocked": ["self-protection:hook-switch", REFUSED]}, "codex")
+    assert calls == [("tamper", tamper.SELF_PROTECTION), ("refusal", "ioc")]
+    assert [(e["kind"], e["what"]) for e in _protection_entries()] == [("refusal", "ioc")]

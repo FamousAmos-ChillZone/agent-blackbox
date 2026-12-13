@@ -36,6 +36,7 @@ Usage::
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 from pathlib import Path
@@ -45,6 +46,8 @@ from ..kernel import constants, threat_ids
 from ..kernel.bounded_files import file_lock, read_json_object, write_json_object
 from ..kernel.persistence_places import SHELL_STARTUP, STARTUP_ITEM
 from . import protection_log
+
+logger = logging.getLogger(__name__)
 
 #: The record of a refusal the operating system's sandbox made (its findings are refusals by nature).
 KERNEL_REFUSAL_EVENT = "sandbox_deny"
@@ -104,19 +107,24 @@ def note(event: str, findings: Optional[list[dict[str, Any]]], detail: Optional[
     refused = [f for f in findings or () if is_refused(event, f, detail)]
     hits = [c for c in (category(f, event) for f in refused) if c]
     others = [_category_word(f) for f in refused if not category(f, event)]
-    for word in others:   # tamper refusals are logged below, with their counts
-        protection_log.append(REFUSAL_KIND, word, agent=agent or "hermes")
-    if not hits:
-        return
-    with file_lock(_path().with_suffix(".lock"), timeout_s=LOCK_TIMEOUT_S):
-        counts = _read()
-        now = time.time()
-        for name in hits:
-            entry = counts.get(name) or {"count": 0, "last_at": 0.0, "last_agent": ""}
-            counts[name] = {"count": int(entry["count"]) + 1, "last_at": now, "last_agent": agent or "hermes"}
-        write_json_object(_path(), counts, what="Blackbox's tamper counts")
-    for name in hits:   # each refusal also goes into the hash-chained log (audit.protection_log)
-        protection_log.append(TAMPER_KIND, name, agent=agent or "hermes")
+    agent = agent or "hermes"
+    # The counts FIRST: a protection log that can not be written (unreadable, full, locked) must never
+    # cost a tamper count (LES-PENDING-d0a9dd: a failed bookkeeping step never drops a finding).
+    if hits:
+        with file_lock(_path().with_suffix(".lock"), timeout_s=LOCK_TIMEOUT_S):
+            counts = _read()
+            now = time.time()
+            for name in hits:
+                entry = counts.get(name) or {"count": 0, "last_at": 0.0, "last_agent": ""}
+                counts[name] = {"count": int(entry["count"]) + 1, "last_at": now, "last_agent": agent}
+            write_json_object(_path(), counts, what="Blackbox's tamper counts")
+    # Then every refusal into the hash-chained log (audit.protection_log), each append its own
+    # fail-open step: one that fails is logged and the rest are still tried.
+    for kind, what in [(TAMPER_KIND, name) for name in hits] + [(REFUSAL_KIND, word) for word in others]:
+        try:
+            protection_log.append(kind, what, agent=agent)
+        except OSError as exc:
+            logger.warning("blackbox: a %s refusal (%s) could not enter the protection log: %s", kind, what, exc)
 
 
 def _category_word(finding: dict[str, Any]) -> str:
