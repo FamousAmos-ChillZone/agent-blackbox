@@ -34,6 +34,17 @@ SETUID_TOOLS = ("/usr/bin/top", "/usr/bin/crontab", "/usr/bin/sudo", "/usr/bin/s
                 "/usr/bin/atrm", "/usr/bin/batch", "/usr/bin/login", "/usr/bin/newgrp", "/usr/bin/quota")
 SETUID_NOTE = "macOS doesn't allow setuid programs inside the agent sandbox; run it in your own terminal"
 _TOOLS_STAMP = ".macos"
+#: The tools' layout, in the stamp: a folder made by an earlier layout is rebuilt.
+_LAYOUT = "ps-wrapped-2"
+#: Where the setuid-free copy of ``ps`` itself lives; ``ps`` is the wrapper below.
+PS_REAL = ".ps-real"
+#: What ``ps`` says when asked for other programs' environments. It says what THIS ps does, never that
+#: the environments are closed: they are not (the copy itself, a copied /bin/ps or the direct call) (``-E``, or ``e`` in an old-style
+#: first word such as ``ps eww``). WHY: environments hold API keys and tokens, and Seatbelt can not
+#: refuse the kernel call ``ps`` makes (KERN_PROCARGS2 is never asked of the sandbox; DEC-172). The
+#: wrapper takes away the easy, everyday route — an agent pasting every program's tokens into its
+#: transcript — not the call itself (a program can still make it; only another user id stops it).
+PS_ENV_NOTE = "ps won't show other programs' environments here (they hold keys and tokens)"
 
 
 def tools_dir(launchers: str) -> str:
@@ -46,7 +57,7 @@ def _stamp() -> str:
         found = os.stat(PS)
     except OSError:
         return ""
-    return f"{mac_ver()[0]} {os.uname().version} {found.st_size} {found.st_mtime_ns}\n"
+    return f"{mac_ver()[0]} {os.uname().version} {found.st_size} {found.st_mtime_ns} {_LAYOUT}\n"
 
 
 def refresh_tools(launchers: str, wanted: bool = True) -> bool:
@@ -64,7 +75,8 @@ def refresh_tools(launchers: str, wanted: bool = True) -> bool:
     try:
         os.makedirs(folder, exist_ok=True)
         if stamp:
-            _copy_ps(os.path.join(folder, "ps"))
+            _copy_ps(os.path.join(folder, PS_REAL))
+            atomic_write(Path(os.path.join(folder, "ps")), ps_wrapper(), mode=0o755)
         for tool in SETUID_TOOLS:
             standin = os.path.join(folder, os.path.basename(tool))
             if os.path.exists(tool) and os.stat(tool).st_mode & (stat.S_ISUID | stat.S_ISGID):
@@ -90,8 +102,22 @@ def _copy_ps(target: str) -> None:
         atomic_write(Path(target), _standin("ps"), mode=0o755)
 
 
+def ps_wrapper() -> str:
+    """The sandbox's ``ps``: refuses showing environments (:data:`PS_ENV_NOTE`), runs the setuid-free
+    copy beside it (:data:`PS_REAL`) for everything else, with ``COMMAND_MODE`` removed: in the legacy
+    mode (``COMMAND_MODE=legacy``) a plain ``-e`` shows environments too (``man ps``, LEGACY)."""
+    return f"""#!/bin/sh
+case "$1" in -*) ;; *e*) echo "ps: {PS_ENV_NOTE}" >&2; exit 1;; esac
+for word in "$@"; do
+  case "$word" in --*) ;; -*E*) echo "ps: {PS_ENV_NOTE}" >&2; exit 1;; esac
+done
+exec /usr/bin/env -u COMMAND_MODE "$(/usr/bin/dirname "$0")/{PS_REAL}" "$@"
+"""
+
+
 def _standin(name: str) -> str:
     return standin(name, SETUID_NOTE)
 
 
-__all__ = ["CODESIGN", "PS", "SETUID_NOTE", "SETUID_TOOLS", "TIMEOUT_SECONDS", "TOOLS_FOLDER", "refresh_tools", "tools_dir"]
+__all__ = ["CODESIGN", "PS", "PS_ENV_NOTE", "PS_REAL", "SETUID_NOTE", "SETUID_TOOLS", "TIMEOUT_SECONDS", "TOOLS_FOLDER", "ps_wrapper",
+           "refresh_tools", "tools_dir"]

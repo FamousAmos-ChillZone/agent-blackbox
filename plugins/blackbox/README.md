@@ -447,7 +447,10 @@ compiled, Python, a shell — can open, copy, list, change, move or delete:
 - the Docker socket (a container runs outside the sandbox), unless you allow Docker for that agent.
 
 The sandbox also refuses `sudo` and other setuid programs, signals to programs outside it, and
-`ssh` into this machine. A refusal is shown to the agent ("Blackbox's sandbox refused this (…)")
+`ssh` into this machine. On macOS it does **not** stop an agent reading the arguments and
+environment of your other programs, which can hold keys and tokens: the sandbox's own `ps` won't
+show them, but a program the agent runs can still read them, until each agent runs as its own
+user (being decided). A refusal is shown to the agent ("Blackbox's sandbox refused this (…)")
 and counted on its session. A running agent keeps the protection it started with: restart it after
 you change the protected list or a permission.
 
