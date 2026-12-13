@@ -119,6 +119,12 @@ SCREEN_CAPTURE_SERVICES = ("com.apple.replayd",)
 #: The system's screenshot tool: refused to run (EPERM at once). Started with ScreenCaptureKit refused
 #: it waits forever, and called by its full path it would hang the agent's tool call until its timeout.
 SCREENCAPTURE = "/usr/sbin/screencapture"
+#: The services behind macOS's own administrator-password dialog (Authorization Services: authd decides,
+#: authhost draws the dialog). Refused in every profile: a program the agent builds could otherwise raise
+#: a GENUINE system password dialog and read what the person types (Ivan's G46.1, phishing). Not the
+#: Security server (com.apple.SecurityServer): the keychain and TLS need it. Probed on macOS 27.2.1:
+#: both answer a bootstrap lookup outside the sandbox. Mira's VM proves agents and tools still work.
+AUTH_DIALOG_SERVICES = ("com.apple.authd", "com.apple.security.authhost")
 #: The kind the never-list's refusals name in the log (``sbpl.tagged``): what no permission opens.
 PROTECTED = "protected"
 
@@ -310,6 +316,7 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
     lines.append("(deny appleevent-send)")
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in SCREEN_CAPTURE_SERVICES) + ")",
                      f"(deny process-exec (literal {_quote(SCREENCAPTURE)}))"], "screen")   # fails at once, never hangs
+    lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in AUTH_DIALOG_SERVICES) + ")"], "auth-dialog")
     # No typing into the terminal: TIOCSTI pushes bytes into its input, which the person's shell
     # (outside the sandbox) reads once the agent exits. Probed on macOS 27.2 (LOOP-001 cycle 7):
     # refused with EPERM; the terminal's other controls still work.
@@ -329,6 +336,7 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
 
 __all__ = [
     "APP_DRIVERS",
+    "AUTH_DIALOG_SERVICES",
     "CAMERA_MIC_DEVICES",
     "CAMERA_MIC_SERVICES",
     "CFPREFSD_SERVICES",
