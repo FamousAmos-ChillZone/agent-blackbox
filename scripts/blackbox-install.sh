@@ -4954,7 +4954,7 @@ PYEOF
         if [ "$os" != Linux ]; then
             ok "store read front registered and in service on port $port — agents can no longer reach the node's store"
         elif [ -n "${BLACKBOX_HELPER_RECEIPT:-}" ] && [ -f "$BLACKBOX_HELPER_RECEIPT" ] && systemctl is-active --quiet blackbox-netd 2>/dev/null; then
-            ok "store read front registered and in service on port $port — sandboxed agents are refused the node's store (system protection helper)"
+            ok "store read front registered and in service on port $port — the system protection helper refuses the node's store to sandboxed agents once its plan names the store's ports"
         else
             ok "store read front registered and in service on port $port"
             warn "sandboxed agents can still reach the node's store: refusing it is the system protection helper's, which is not running here"
