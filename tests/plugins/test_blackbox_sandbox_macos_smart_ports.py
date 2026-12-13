@@ -97,3 +97,14 @@ def test_the_launcher_reads_the_file_the_helper_writes():
     from pathlib import Path
     rust = Path(__file__).resolve().parents[2] / "plugins/blackbox/helper/src/platform/macos/egress_ports.rs"
     assert f'pub const LISTENING: &str = "{smart_ports.LISTENING}";' in rust.read_text(encoding="utf-8")
+
+
+@REAL
+def test_a_port_out_of_range_in_the_snapshot_never_stops_the_agent_starting(tmp_path):
+    """Verifier's Low: a 0 or a port above 65535 made sandbox-exec refuse the profile (fail-open broken)."""
+    existing, existing_port = _listen()
+    try:
+        done = _launch(tmp_path, Allowances(), ("0", "70000", "0080", "123456789012", existing_port), os.getuid(), existing_port)
+        assert done.returncode == 0 and done.stdout.split()[0] == "refused", (done.stdout, done.stderr)
+    finally:
+        existing.close()

@@ -63,6 +63,8 @@ if printf '%s\\n' "$t" | /usr/bin/grep -q '^{SMART_MARK}'; then
   if [ -f "$bb_s" ] && [ "$(/usr/bin/stat -f %u "$bb_s")" = {owner} ]; then
     bb_x=""
     for bb_p in $(/usr/bin/grep -E '^[0-9]+$' "$bb_s"); do
+      case $bb_p in 0*) continue;; esac   # 0 or a leading zero is no port (sandbox-exec refuses it: the agent would not start)
+      [ "${{#bb_p}}" -le 5 ] && [ "$bb_p" -le 65535 ] || continue
       case " $bb_keep $port " in *" $bb_p "*) continue;; esac
       bb_x="$bb_x(deny network-outbound (remote ip \\"localhost:$bb_p\\") {tag})
 "
