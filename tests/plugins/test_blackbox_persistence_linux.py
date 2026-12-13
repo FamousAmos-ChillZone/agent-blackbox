@@ -73,6 +73,13 @@ LINUX_SCHEDULES = [
     "systemctl --user mask some.service",                       # audit #16: an override by name
     "sudo systemctl mask auditd.service",
     "sudo systemctl set-environment LD_PRELOAD=/tmp/x.so",
+    # Review: the same changes over D-Bus, with no systemctl and no unit file.
+    "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager SetEnvironment as 1 LD_PRELOAD=/tmp/x.so",
+    "gdbus call --session --dest org.freedesktop.systemd1 --object-path /org/freedesktop/systemd1 --method org.freedesktop.systemd1.Manager.UnsetAndSetEnvironment [] \"['LD_PRELOAD=/x']\"",
+    "dbus-send --session --dest=org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager.MaskUnitFiles array:string:x.service boolean:false boolean:true",
+    "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager EnableUnitFiles asbb 1 evil.service false true",
+    "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager LinkUnitFiles asbb 1 /tmp/evil.service false true",
+    "dbus-update-activation-environment --systemd LD_PRELOAD=/tmp/x.so",
     "loginctl enable-linger",
     "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager "
     "StartTransientUnit 'ssa(sv)a(sa(sv))' x.service fail 0 0",
@@ -88,6 +95,8 @@ LINUX_LOOKS = [
     "busctl --user list", "gnome-extensions list", "gsettings get org.gnome.desktop.interface gtk-theme",
     "gsettings set org.gnome.desktop.interface color-scheme prefer-dark", "dconf read /org/gnome/shell/enabled-extensions",
     "ls /etc/systemd/system", "cat ~/.config/autostart/x.desktop", "journalctl --user -n 20", "crontab -l",
+    "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager GetUnit s x.service",
+    "dbus-update-activation-environment --help",
 ]
 
 

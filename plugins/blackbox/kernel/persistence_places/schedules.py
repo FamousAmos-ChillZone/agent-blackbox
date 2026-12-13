@@ -42,6 +42,14 @@ _ONLY_HELP = frozenset({"-h", "--help", "--version"})
 _LINGER = frozenset({"enable-linger"})
 _BUS_CALLERS = frozenset({"busctl", "gdbus", "dbus-send"})
 _TRANSIENT_UNIT = "StartTransientUnit"
+#: systemd's Manager methods that make something run later or change what every later service gets,
+#: by a bus call with no unit file written (review of audit #14/#16: busctl / gdbus / dbus-send
+#: calling them passed). A word naming one refuses the call (UnsetAndSetEnvironment names SetEnvironment).
+_MANAGER_CHANGES = (_TRANSIENT_UNIT, "SetEnvironment", "MaskUnitFiles", "EnableUnitFiles", "LinkUnitFiles",
+                    "ReenableUnitFiles", "PresetUnitFiles", "AddDependencyUnitFiles")
+#: ``dbus-update-activation-environment`` sets variables for every service D-Bus (and with
+#: ``--systemd`` the user manager) starts later; only its help and version are looks.
+_ACTIVATION_ENVIRONMENT = "dbus-update-activation-environment"
 _EXTENSION_CHANGES = frozenset({"install", "enable"})
 #: A desktop setting that runs something: a custom keyboard shortcut's command, an autostart
 #: entry, the shell's enabled extensions (``gsettings set …`` / ``dconf write|load …``).
@@ -61,7 +69,7 @@ _LOGIN_DOMAIN = re.compile(r"(?:^|[/.])(?:loginwindow|loginitems)(?:\.plist)?$",
 _RUNS_ANOTHER = frozenset({"xargs", "parallel", "watch"})
 #: Every program :func:`schedules` judges.
 _SCHEDULERS = frozenset({*_ONLY_LOOK, *_LOADS, "osascript", "sfltool", "defaults", "systemd-run", "loginctl",
-                         *_BUS_CALLERS, "gnome-extensions", *_SETTING_WRITES, "git"})
+                         *_BUS_CALLERS, _ACTIVATION_ENVIRONMENT, "gnome-extensions", *_SETTING_WRITES, "git"})
 
 
 def _program(word: str) -> str:
@@ -112,7 +120,9 @@ def _linux_schedules(name: str, rest: list[str]) -> bool | None:
     if name == "loginctl":
         return any(word in _LINGER for word in rest)
     if name in _BUS_CALLERS:
-        return any(_TRANSIENT_UNIT in word for word in rest)
+        return any(method in word for word in rest for method in _MANAGER_CHANGES)
+    if name == _ACTIVATION_ENVIRONMENT:
+        return not (rest and all(word in _ONLY_HELP for word in rest))
     if name == "gnome-extensions":
         return bool(rest) and rest[0] in _EXTENSION_CHANGES
     if name in _SETTING_WRITES:
