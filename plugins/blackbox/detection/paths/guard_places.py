@@ -198,7 +198,7 @@ def _all_places() -> tuple[str, ...]:
     folders, OpenClaw's config in every profile, the plugin files a running install loads (this
     plugin folder, its OpenClaw plugin, the checkout they are copied from), the node's folder,
     the service definitions, the ``blackbox`` command, each coding agent's hook config that
-    Blackbox writes into (``kernel.agent_hosts``), every add-on's folder
+    Blackbox writes into and the installed code that calls the hooks (``kernel.agent_hosts``), every add-on's folder
     (the folders that carry ``kernel.addons.MANIFEST``), the places an installed add-on declared, and a shell startup
     file that holds the agent sandbox's PATH block (KI-535)."""
     hermes = str(constants.hermes_root())
@@ -236,7 +236,7 @@ def _all_places() -> tuple[str, ...]:
     for plugin_dir in plugin_dirs:
         places += [guarded_extra.manifest_pattern(plugin_dir), *guarded_extra.folders(plugin_dir)]
     places += list(guarded_extra.places())   # places an installed add-on declared for itself
-    places += install_root_places()
+    places += install_root_places() + list(agent_hosts.hook_callers(Path(home), constants.hermes_root()))   # the code that runs the hooks (M-A9)
     custom_openclaw = os.environ.get("OPENCLAW_CONFIG_PATH", "").strip()
     if custom_openclaw:
         places.append(os.path.expanduser(custom_openclaw))

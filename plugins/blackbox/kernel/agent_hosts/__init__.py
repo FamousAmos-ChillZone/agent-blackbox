@@ -314,11 +314,17 @@ BY_ID = {host.id: host for host in HOSTS}
 
 from . import other_homes  # an agent's other config homes
 from . import hook_switches  # last: it reads HOSTS: the one list of hooks-off switch files (LES-137)
+from . import installs  # the installed code that calls the hooks (LES-137)
 
 
 def host(agent_id: str) -> Optional[Host]:
     return BY_ID.get(agent_id)
 
 
+def hook_callers(home: Path, hermes_root: Path) -> tuple[str, ...]:
+    """The installed code that calls the hooks (:mod:`.installs`), with every catalogued agent's npm package."""
+    return installs.hook_callers(home, hermes_root, tuple(package for one in HOSTS for package in one.packages))
+
+
 __all__ = ["BY_ID", "DECISION_TOO_LATE", "EVENTS", "HERMES_ID", "HERMES_NAME", "HOOK_WAIT_FLOOR_SECONDS", "HOOK_WAIT_SECONDS", "HOSTS", "PROTECTION_HOOKS", "PROTECTION_SANDBOXED", "PROTECTION_SHELLS",
-           "TOOL_KINDS", "USER_BIN_DIRS", "HookTimeout", "Host", "hook_switches", "host", "other_homes", "product_name"]
+           "TOOL_KINDS", "USER_BIN_DIRS", "HookTimeout", "Host", "hook_callers", "hook_switches", "host", "installs", "other_homes", "product_name"]
