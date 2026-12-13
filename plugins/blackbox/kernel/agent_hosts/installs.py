@@ -34,6 +34,8 @@ Usage::
 
 from __future__ import annotations
 
+import fnmatch
+import os
 from pathlib import Path
 
 #: The Hermes launchers its installer links into ``~/.local/bin`` (``hermes_cli._launchers``).
@@ -63,6 +65,33 @@ PACKAGE_FOLDERS = (".volta/tools/image/packages/*/lib/node_modules", ".local/sha
 #: Folders that hold the command the person types (a link or a shim to the install).
 COMMAND_FOLDERS = (".local/bin", ".volta/bin", ".asdf/shims", ".local/share/mise/shims", ".bun/bin",
                    ".local/share/pnpm", "Library/pnpm")
+
+
+#: Folders a program is installed in that an agent can not write: the system's own, Homebrew's (its
+#: program places are refused, ``persistence_places.HOMEBREW_OWNED``), Nix's and snap's stores, and
+#: the apps folder IDE agents (Cursor, Windsurf) are installed in.
+SYSTEM_PROGRAM_ROOTS = ("/usr", "/bin", "/sbin", "/opt/homebrew", "/home/linuxbrew/.linuxbrew", "/nix/store", "/snap",
+                        "/Applications")
+
+
+def is_agents_program(path: str, home: Path, agent: str, programs: tuple[str, ...], packages: tuple[str, ...]) -> bool:
+    """True when the real file *path* is *agent*'s OWN installed program: inside its native install
+    (:data:`NATIVE_INSTALLS`) or its npm package under a per-user prefix, or — in
+    :data:`SYSTEM_PROGRAM_ROOTS` — a file named as the agent's program (*programs*) or inside its
+    package's ``node_modules`` folder. WHY (review of DEC-144's build, twice): recognised by its command
+    line, ``python3 /tmp/x/claude`` passed; recognised by any system path, ``exec -a claude /bin/bash``
+    passed (the kernel shows /bin/bash). A program file an agent can write, or another program, is not
+    that agent."""
+    real = os.path.realpath(path) if path else ""
+    if not real or not os.path.isabs(real):
+        return False
+    folders = [f"{prefix}/lib/node_modules" for prefix in NODE_PREFIXES] + list(PACKAGE_FOLDERS)
+    own = [str(home / folder) for folder in NATIVE_INSTALLS.get(agent, ())]
+    own += [str(home / folder / package) for folder in folders for package in packages]
+    if any(fnmatch.fnmatch(real, place) or fnmatch.fnmatch(real, place + "/*") for place in own):
+        return True
+    in_system = any(real == root or real.startswith(root + "/") for root in SYSTEM_PROGRAM_ROOTS)
+    return in_system and (os.path.basename(real) in programs or any(f"/node_modules/{package}/" in real for package in packages))
 
 
 def hook_callers(home: Path, hermes_root: Path, packages: tuple[str, ...], commands: tuple[str, ...] = ()) -> tuple[str, ...]:

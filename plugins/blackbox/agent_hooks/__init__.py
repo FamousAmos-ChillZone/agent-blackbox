@@ -19,7 +19,8 @@ Usage::
     agent_hooks.rows()                           # what /api/agent-hooks lists
     agent_hooks.set_protection("cursor", True)   # install (False: remove and keep it off)
     agent_hooks.sweep()                          # hook every agent found, unless switched off
-    agent_hooks.answer_event(body)               # one event from the runner: answered now, recorded after
+    agent_hooks.answer_event(body, Sender(port, 9700))   # one event over HTTP: answered now, recorded after
+                                                 # only when that agent's runner sent it (DEC-144)
     agent_hooks.record_event(body)               # …or answered and recorded before returning
 """
 
@@ -43,6 +44,7 @@ from ..kernel.config import hook_payload_limit_mb, load_blackbox_config
 from . import judge_python, owners, process_facts, profiles, prompt_text, tracking, versions
 from .observe import hook_trust
 from .observe.launched import SandboxedProcess, still_sandboxed
+from .observe.sender import Sender
 from .protect import config_edit, foreign_hooks, hook_watch, own_files
 from .protect import recorder
 from .protect import spool
@@ -52,7 +54,7 @@ from .protect.sandbox_run import answer_hidden_sockets_with
 from .protect.events import answer_event, note_error, read_state, record_event, write_state
 from ..kernel.agent_hosts import BY_ID, HOSTS, Host
 
-__all__ = ["KINDS", "AgentRow", "RefusalSeen", "SandboxedProcess", "answer_event", "answer_hidden_sockets_with", "hooked_agents", "keep_hooks", "note_error", "on_sandbox_refusal",
+__all__ = ["KINDS", "AgentRow", "RefusalSeen", "SandboxedProcess", "Sender", "answer_event", "answer_hidden_sockets_with", "hooked_agents", "keep_hooks", "note_error", "on_sandbox_refusal",
            "owners", "present", "process_facts", "prompt_text", "record_event", "remove_all", "rows", "set_protection",
            "settle", "spool_folder", "still_sandboxed", "sweep", "tracking", "versions"]
 
