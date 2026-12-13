@@ -45,3 +45,34 @@ def test_the_forms_already_redacted_stay_redacted(name):
 def test_a_secret_given_as_a_separate_argument_is_redacted(name):
     command, secret = LEAKS[name]
     assert secret not in audit.sanitize_text(command), f"{name}: the audit log would keep the secret"
+
+
+# -- what the per-program table must leave alone (the fix, LOOP-004 cycle 12) ---------------------
+
+UNCHANGED = (
+    "docker run -p 8080:80 nginx",
+    "mkdir -p build/out",
+    "security find-generic-password -s svc -w",
+    "security add-generic-password -a me -s svc -w",
+    "echo hello | grep hello",
+    "git config user.name Someone",
+    "aws configure set region eu-west-1",
+    "openssl enc -aes256 -pass env:MYVAR -in f",
+)
+
+
+@pytest.mark.parametrize("command", UNCHANGED)
+def test_the_same_flags_and_words_elsewhere_are_kept(command):
+    assert audit.sanitize_text(command) == command
+
+
+@pytest.mark.parametrize("command, secret", [
+    ("printf '%s' FakeStdinPw11 | docker login -u me --password-stdin r.example", "FakeStdinPw11"),
+    ("gh auth login --with-token <<< FAKEghHereString22", "FAKEghHereString22"),
+    ("podman login -u me -pFakeGluedPw33 r.example", "FakeGluedPw33"),
+    ("security add-internet-password -a me -s h -w 'FakeQuotedPw44'", "FakeQuotedPw44"),
+    ("npm config set //registry.example/:_authToken FakeNpmTok55", "FakeNpmTok55"),
+    ("openssl enc -aes256 -k FakeKeyArg66 -in f", "FakeKeyArg66"),
+])
+def test_the_other_spellings_of_these_forms_are_redacted(command, secret):
+    assert secret not in audit.sanitize_text(command)
