@@ -33,6 +33,10 @@ CODESIGN = "/usr/bin/codesign"
 SETUID_TOOLS = ("/usr/bin/top", "/usr/bin/crontab", "/usr/bin/sudo", "/usr/bin/su", "/usr/bin/at", "/usr/bin/atq",
                 "/usr/bin/atrm", "/usr/bin/batch", "/usr/bin/login", "/usr/bin/newgrp", "/usr/bin/quota")
 SETUID_NOTE = "macOS doesn't allow setuid programs inside the agent sandbox; run it in your own terminal"
+#: Screen capture is closed in the sandbox (profile.SCREEN_CAPTURE_SERVICES); refused, `screencapture`
+#: waits forever for the service (probed on macOS 27.2.1), so its stand-in answers at once instead.
+SCREEN_TOOLS = ("/usr/sbin/screencapture",)
+SCREEN_NOTE = "screen capture is closed inside Blackbox's agent sandbox; take the screenshot yourself"
 _TOOLS_STAMP = ".macos"
 
 
@@ -46,7 +50,7 @@ def _stamp() -> str:
         found = os.stat(PS)
     except OSError:
         return ""
-    return f"{mac_ver()[0]} {os.uname().version} {found.st_size} {found.st_mtime_ns}\n"
+    return f"{mac_ver()[0]} {os.uname().version} {found.st_size} {found.st_mtime_ns} screen-1\n"
 
 
 def refresh_tools(launchers: str, wanted: bool = True) -> bool:
@@ -69,6 +73,9 @@ def refresh_tools(launchers: str, wanted: bool = True) -> bool:
             standin = os.path.join(folder, os.path.basename(tool))
             if os.path.exists(tool) and os.stat(tool).st_mode & (stat.S_ISUID | stat.S_ISGID):
                 atomic_write(Path(standin), _standin(os.path.basename(tool)), mode=0o755)
+        for tool in SCREEN_TOOLS:
+            if os.path.exists(tool):
+                atomic_write(Path(os.path.join(folder, os.path.basename(tool))), _standin(os.path.basename(tool), SCREEN_NOTE), mode=0o755)
         atomic_write(Path(marker), stamp, mode=0o644)
     except OSError:
         return False
@@ -90,8 +97,8 @@ def _copy_ps(target: str) -> None:
         atomic_write(Path(target), _standin("ps"), mode=0o755)
 
 
-def _standin(name: str) -> str:
-    return standin(name, SETUID_NOTE)
+def _standin(name: str, note: str = SETUID_NOTE) -> str:
+    return standin(name, note)
 
 
-__all__ = ["CODESIGN", "PS", "SETUID_NOTE", "SETUID_TOOLS", "TIMEOUT_SECONDS", "TOOLS_FOLDER", "refresh_tools", "tools_dir"]
+__all__ = ["CODESIGN", "PS", "SCREEN_NOTE", "SCREEN_TOOLS", "SETUID_NOTE", "SETUID_TOOLS", "TIMEOUT_SECONDS", "TOOLS_FOLDER", "refresh_tools", "tools_dir"]
