@@ -13,6 +13,7 @@ The forged-sender contract on the route itself is ``test_blackbox_agent_hook_eve
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import socket
@@ -56,7 +57,9 @@ def home(tmp_path, monkeypatch):
     runner.parent.mkdir(parents=True)
     runner.write_text(SENDER, encoding="utf-8")
     # The base interpreter the launcher was written with (agent_hooks._write_judge_here): the only one believed.
-    runner.with_name("judge-here.json").write_text(json.dumps({"interpreters": [os.path.realpath(sys.executable)]}), encoding="utf-8")
+    base = os.path.realpath(sys.executable)
+    runner.with_name("judge-here.json").write_text(json.dumps({"interpreters": [base], "interpreter_hashes": {
+        base: hashlib.sha256(Path(base).read_bytes()).hexdigest()}}), encoding="utf-8")
     for program in (home / "bin" / "claude", home / INSTALLED_CLAUDE):   # a planted one, and the installed one
         program.parent.mkdir(parents=True)
         program.write_text(AGENT, encoding="utf-8")

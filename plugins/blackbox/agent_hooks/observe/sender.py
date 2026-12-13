@@ -39,8 +39,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from ...kernel import constants
-from ...kernel.bounded_files import read_json_object
-from ..protect.judge_here import INTERPRETERS_KEY, JUDGE_HERE_FILE
+from ...kernel.agent_hosts import runner_record
 from . import platform
 
 #: The installed runner every hook command names (``agent_hooks._runner`` copies it there).
@@ -98,14 +97,12 @@ _PLAIN_FLAGS = frozenset({"-I", "-E", "-s", "-S", "-B", "-u", "-O", "-OO", "-q",
 
 
 def believed_interpreters() -> frozenset[str]:
-    """The base interpreters the hook launcher was written with (``judge-here.json``, in Blackbox's
-    home, a self-protection place): the only programs believed to run the runner. Empty = none."""
-    where = read_json_object(constants.blackbox_home().joinpath(RUNNER[0], JUDGE_HERE_FILE)) or {}
-    listed = where.get(INTERPRETERS_KEY)
-    return frozenset(str(item) for item in listed if isinstance(item, str) and os.path.isabs(item)) if isinstance(listed, list) else frozenset()
+    """The base interpreters the hook launcher was written with (``kernel.agent_hosts.runner_record``, in
+    Blackbox's home, a self-protection place): the only programs believed to run the runner. Empty = none."""
+    return frozenset(runner_record.interpreters())
 
 
-def _runs_the_runner(argv: list[str], exe: str, believed: frozenset[str]) -> bool:
+def _runs_the_runner(argv: list[str], exe: str, believed: frozenset[str], hashes: Optional[dict[str, str]] = None) -> bool:
     """True when the process is one of the *believed* interpreters running the installed runner AS ITS
     SCRIPT, as the hook launcher starts it: ``<interpreter> -I -S [plain flags] <runner.py> …``, where
     ``argv[0]`` is the believed interpreter's path EXACTLY and *exe* — the KERNEL's record of the
@@ -118,10 +115,14 @@ def _runs_the_runner(argv: list[str], exe: str, believed: frozenset[str]) -> boo
     kernel record is its base interpreter — ran its ``.pth`` files under ``-I`` and can take its
     standard library from ``pyvenv.cfg``. Run as the believed base interpreter's own path with ``-S``,
     Python looks for no environment and runs no ``.pth`` (measured on macOS: argv[0] decides it).
+    The binary must still hash as recorded, and its install folder is guarded and read-only
+    (``kernel.agent_hosts.runner_record``: an agent that edited its ``encodings`` or ``lib`` was believed).
     What this can NOT see (a residual, same user): a library injected into the real interpreter
     (``LD_PRELOAD``, ``DYLD_INSERT_LIBRARIES``)."""
     if not argv or argv[0] not in believed or not exe or os.path.realpath(exe) != os.path.realpath(argv[0]):
         return False
+    if not runner_record.matches(argv[0], runner_record.recorded_hashes() if hashes is None else hashes):
+        return False   # the binary is not the one recorded (its install folder is guarded; this catches the rest)
     rest, flags = list(argv[1:]), set()
     while rest and rest[0] in _PLAIN_FLAGS:
         flags.add(rest.pop(0))
