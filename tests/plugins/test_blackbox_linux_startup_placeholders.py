@@ -91,3 +91,20 @@ def test_a_placeholder_is_never_made_through_a_link(tmp_path):
     (home / ".ssh" / "rc").symlink_to(target)   # dangling: lexists says present, so it is left alone
     placeholders.ensure(_places(home), str(home), tmp_path / "m.json")
     assert not target.exists() and (home / ".ssh" / "rc").is_symlink()
+
+
+def test_a_placeholder_whose_write_fails_is_taken_back(tmp_path, monkeypatch):
+    """Review: a full disk after the create left an empty .bash_profile (bash then stops reading
+    .profile), unrecorded. The file is removed and nothing is recorded."""
+    home = tmp_path / "home"
+    home.mkdir()
+    real_write = os.write
+    def full_disk(fd, data):
+        if data:
+            raise OSError(28, "No space left on device")
+        return real_write(fd, data)
+    monkeypatch.setattr(placeholders.os, "write", full_disk)
+    made = placeholders.ensure(_places(home), str(home), tmp_path / "m.json")
+    assert not (home / ".bash_profile").exists() and str(home / ".bash_profile") not in made
+    assert (home / ".profile").exists(), "an empty one needed no write"
+
