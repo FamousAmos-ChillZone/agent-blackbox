@@ -343,6 +343,11 @@ fn input_chains(scopes: &[&Scope], rule_of: &dyn Fn(&Scope) -> AgentRule, store:
     for (index, scope, rule) in &blocked {
         let open = ports(&open_ports(rule, store, dashboard, unheld));
         text.push_str(&format!("\tchain agent_in_{index} {{\n"));
+        // Only a connection's FIRST packet is judged (round 8, functional regression): the
+        // handshake's last ACK finds the half-open request socket, which `socket cgroupv2` never
+        // matches (not a full socket), so judging it reset the agent's connection to its own server.
+        // Nothing is established here unless its first packet passed this chain.
+        text.push_str("\t\tct state { established, related } return\n");
         // A socket of the SAME agent (a server it started, or its own end of a reply) is not ours to
         // refuse — in ANY of its scopes (review: Hermes starts a fresh shell, so a new launch and
         // scope, for every tool call; a dev server started in one call is in another scope at the next).
@@ -828,7 +833,7 @@ mod tests {
         assert!(input.contains(&format!("ct mark and 0x{MARK_MASK:08x} == 0x{:08x} jump agent_in_0", scope_mark(0))), "{input}");
         let judged: Vec<&str> = text.split("chain agent_in_0 {").nth(1).unwrap().split("\n\t}").next().unwrap().lines()
             .map(str::trim).filter(|line| !line.is_empty()).collect();
-        assert_eq!(judged[0], format!("socket cgroupv2 level 5 \"{path}\" return"), "its own scope's socket comes first: {judged:?}");
+        assert_eq!(judged[1], format!("socket cgroupv2 level 5 \"{path}\" return"), "its own scope's socket comes first after an established connection's: {judged:?}");
         assert!(scope_mark(MAX_SCOPES - 1) != 0 && scope_mark(MAX_SCOPES - 1) & !MARK_MASK == 0, "every scope has its own mark in the mask");
     }
 
@@ -836,6 +841,20 @@ mod tests {
     /// namespace: this test's own cgroup stands in for the agent's scope, so a server it starts is
     /// the agent's own: it answers on a port no policy lists (red before: every unlisted local port
     /// was refused), and an unlisted port with nothing of its own behind it is refused at once.
+    /// Round 8 (functional regression, 4/4 "Connection reset"): only a connection's FIRST packet
+    /// is judged in the input hook. The handshake's last ACK is looked up as the half-open request
+    /// socket, which `socket cgroupv2` never matches (not a full socket), so judging every packet
+    /// reset the agent's connection to its OWN server.
+    #[test]
+    fn only_a_connections_first_packet_is_judged_in_the_input_hook() {
+        let me = Scope { unit: UNIT.into(), path: format!("user.slice/u/user@1/blackbox-agents.slice/{UNIT}") };
+        let rules = Plan { agents: vec![AgentRule { digest: "0123456789ab".into(), local_ports: true, ..Default::default() }] };
+        let text = ruleset(&[me], &rules.by_digest(), 0);
+        let judged: Vec<&str> = text.split("chain agent_in_0 {").nth(1).unwrap().split("\n\t}").next().unwrap().lines()
+            .map(str::trim).filter(|line| !line.is_empty()).collect();
+        assert_eq!(judged[0], "ct state { established, related } return", "{judged:?}");
+    }
+
     #[test]
     fn the_agents_own_server_answers_on_an_unlisted_port_on_a_real_kernel() {
         let Ok(cgroup) = fs::read_to_string("/proc/self/cgroup") else { return };
