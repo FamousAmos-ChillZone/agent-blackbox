@@ -5036,7 +5036,7 @@ PYEOF
         # which switches on once a front is in service — so it is claimed only while the helper is
         # installed and running, asked of systemd now.
         if [ "$os" != Linux ]; then
-            ok "store read front registered and in service on port $port — agents can no longer reach the node's store"
+            ok "store read front registered and in service on port $port — sandboxed agents can no longer reach the node's store"
         elif [ -n "${BLACKBOX_HELPER_RECEIPT:-}" ] && [ -f "$BLACKBOX_HELPER_RECEIPT" ] && systemctl is-active --quiet blackbox-netd 2>/dev/null; then
             ok "store read front registered and in service on port $port — the system protection helper refuses the node's store to sandboxed agents once its plan names the store's ports"
         else
