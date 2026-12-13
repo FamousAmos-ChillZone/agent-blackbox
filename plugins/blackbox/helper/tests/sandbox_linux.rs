@@ -449,7 +449,7 @@ fn a_session_server_in_the_persons_runtime_folder_is_out_of_reach_and_gpg_agent_
     assert!(out.status.success(), "{all}");
     assert!(all.contains("S.gpg-agent") && !all.contains("nvim") && !all.contains("bus"), "{all}");
     assert!(all.contains("SOCKET-KEPT") && runtime.join("gnupg/S.gpg-agent").exists(), "gpg-agent's socket can not be removed or swapped: {all}");
-    let _ = fs::remove_dir_all(&runtime);
     assert!(!runtime.join("agent-made").exists(), "the agent's runtime folder is its own");
+    let _ = fs::remove_dir_all(&runtime);
 }
 
