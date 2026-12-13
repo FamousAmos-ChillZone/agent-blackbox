@@ -31,14 +31,14 @@ from __future__ import annotations
 import sys
 
 if sys.platform == "darwin":
-    from .macos import (holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
+    from .macos import (connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
                         process_table, process_users, process_variable)
 elif sys.platform.startswith("linux"):
-    from .linux import (holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
+    from .linux import (connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
                         process_table, process_users, process_variable)
 else:
-    from .unsupported import (holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
+    from .unsupported import (connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
                               process_table, process_users, process_variable)
 
-__all__ = ["host_pid", "journal_marks", "process_ancestry", "process_argv", "process_cwd", "process_environment", "process_path", "process_sandboxed",
+__all__ = ["connection_owner", "holds_connection", "host_pid", "journal_marks", "process_ancestry", "process_argv", "process_cwd", "process_environment", "process_path", "process_sandboxed",
            "process_table", "process_users", "process_variable"]

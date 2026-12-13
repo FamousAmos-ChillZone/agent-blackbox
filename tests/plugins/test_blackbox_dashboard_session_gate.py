@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import stat
+import sys
 
 import pytest
 
@@ -256,3 +257,22 @@ def test_a_web_page_still_can_not_reach_the_broker(bare_client, endpoint):
     answer = bare_client.post(f"/api/shields/file-shield/api/{endpoint}", json={"argv": ["--version"]},
                               headers={"Origin": "https://attacker.example"})
     assert answer.status_code == 403 and answer.json().get("error") == "forbidden origin"
+
+
+@pytest.mark.skipif(not (sys.platform == "darwin" or sys.platform.startswith("linux")), reason="the connection-owner lookup is macOS's and Linux's")
+def test_a_real_connection_names_the_process_that_holds_it():
+    """No fake: the kernel says THIS process holds a real loopback connection, and it may not pair."""
+    import os
+    import socket
+    from plugins.blackbox.agent_hooks import who_asks
+    server = socket.create_server(("127.0.0.1", 0))
+    client = socket.create_connection(server.getsockname())
+    accepted, _address = server.accept()
+    try:
+        asker = who_asks(client.getsockname()[1], server.getsockname()[1])
+        assert asker.pid == os.getpid() and not asker.browser and not asker.may_pair
+        assert f"(pid {os.getpid()})" in asker.label
+    finally:
+        accepted.close()
+        client.close()
+        server.close()

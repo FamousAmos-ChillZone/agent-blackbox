@@ -16,8 +16,9 @@ the person granted, behind their password:
   hooks refuse a read, the sandbox denies it; a hooks-only agent's script that builds the path at
   run time is the residual every Blackbox key shares);
 * the changes whose handler proves its caller itself pass without the token (:data:`OPEN_CHANGES`):
-  the pairing steps (the person's password), a hook event (its sending process, DEC-144) and the
-  system protection helper's reports (their signature, ``shields.helper_link``).
+  the pairing steps (the person's password), a hook event (its sending process, DEC-144), the
+  system protection helper's reports (their signature, ``shields.helper_link``) and the sandbox
+  broker's requests (decided per asking agent, ``permissions.broker_decision``).
 
 Usage (``dashboard.server``)::
 
@@ -28,10 +29,12 @@ Usage (``dashboard.server``)::
 import hashlib
 import json
 import secrets
+import time
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
-from ... import approvals
+from ... import agent_hooks, approvals
 from ...kernel import constants, session_token
 from ...kernel.bounded_files import atomic_write, read_json_object
 from ...kernel.browser_boundary import LOOPBACK_HOSTS, BrowserBoundary
@@ -40,8 +43,9 @@ from ...kernel.browser_boundary import LOOPBACK_HOSTS, BrowserBoundary
 BROWSERS_FILE = "dashboard-browsers.key"
 #: The cookie a paired browser carries, and how long it lasts (a year: one password per browser).
 BROWSER_COOKIE, COOKIE_SECONDS = "blackbox_browser", 365 * 24 * 3600
-#: The held change a pairing is, in the approvals store, and how many pairings may wait at once.
-PAIR_ROUTE, MAX_PENDING = "/api/browser-pair", 16
+#: The held change a pairing is, in the approvals store; how many may wait at once, and the pause after
+#: one closes unconfirmed (a refused password, an expiry) before the next may ask.
+PAIR_ROUTE, MAX_OPEN, COOL_DOWN_SECONDS = "/api/browser-pair", 1, 60.0
 #: The pairing card every page loads first (``browser_pair.js``).
 SCRIPT_PATH = "/browser-pair.js"
 _SCRIPT = Path(__file__).with_name("browser_pair.js")
@@ -51,6 +55,9 @@ OPEN_CHANGES = frozenset({
     "/api/agent-hooks/event",
     "/api/shields/network-shield/api/enforcer-report", "/api/shields/network-shield/api/system-report",
     "/api/shields/network-shield/api/incident-collection", "/api/shields/file-shield/api/file-report",
+    # The sandbox broker (shields/files/sandbox: packages + brokered): each handler decides per asking agent
+    # (permissions.broker_decision — allowed, held for the person, or refused); its client holds no token.
+    *(f"/api/shields/file-shield/api/{name}" for name in ("brew", "install", "open-link", "open-app", "applescript")),
 })
 
 
@@ -106,55 +113,115 @@ def install(app: Any) -> str:
     return token
 
 
+def asker_of(request: Any) -> agent_hooks.Asker:
+    """The process holding the client end of *request*'s connection (``agent_hooks.who_asks``)."""
+    client, server = request.client, request.scope.get("server") or ("", 0)
+    return agent_hooks.who_asks(int(client.port) if client else 0, int(server[1] or 0))
+
+
+def _now() -> float:
+    return time.monotonic()
+
+
+@dataclass
+class _Pairing:
+    code: str
+    pid: int
+    label: str
+
+
+class _Pairings:
+    """The pairings waiting for the person (State): at most :data:`MAX_OPEN` at once, each tied to the
+    browser process that asked, and a :data:`COOL_DOWN_SECONDS` pause after one closes unconfirmed
+    (review of the pairing fix: 40 pairings raised 40 prompts)."""
+
+    def __init__(self) -> None:
+        self.open: dict[str, _Pairing] = {}
+        self.quiet_until = 0.0
+
+    def _tidy(self) -> None:
+        for held_id in [held_id for held_id in self.open if approvals.STORE.state(held_id) == approvals.GONE]:
+            self.open.pop(held_id)
+            self.quiet_until = _now() + COOL_DOWN_SECONDS   # expired or refused: the next one waits
+
+    def refusal(self, asker: agent_hooks.Asker) -> str:
+        """Why *asker* may not start a pairing now ("" when it may)."""
+        self._tidy()
+        if not asker.may_pair:
+            return asker.why_not
+        if len(self.open) >= MAX_OPEN:
+            return "a pairing is already waiting for your confirmation"
+        return "please wait a minute before asking again" if _now() < self.quiet_until else ""
+
+    def start(self, asker: agent_hooks.Asker) -> tuple[str, str]:
+        code = "SHA256:" + secrets.token_urlsafe(32)[:43]
+        held = approvals.STORE.hold(PAIR_ROUTE, code.encode("utf-8"), [_reason(asker.label, code)])
+        self.open[held.id] = _Pairing(code, asker.pid, asker.label)
+        return held.id, code[:19]
+
+    def of(self, held_id: str, asker: agent_hooks.Asker) -> Optional[_Pairing]:
+        """The pairing *held_id* when *asker* is the very process that started it, else None."""
+        pairing = self.open.get(held_id)
+        return pairing if pairing is not None and asker.pid and asker.pid == pairing.pid else None
+
+    def failed(self, held_id: str) -> None:
+        self.quiet_until = _now() + COOL_DOWN_SECONDS
+
+
+def _reason(label: str, code: str) -> str:
+    """What the person is shown, in the prompt and in ``blackbox approve``: WHO asks, and the code."""
+    return f"Pair the web browser {label} with Blackbox's dashboard (code {code[:19]}) - only if you opened it just now"
+
+
 def _install_pairing(app: Any) -> None:
-    """The pairing routes: hold a pairing, confirm it with the person's password, or claim one the
-    person confirmed in a terminal; each yes sets the paired-browser cookie once."""
+    """The pairing routes: hold a pairing for the asking browser, confirm it with the person's password,
+    or claim one the person confirmed in a terminal; each yes sets the paired-browser cookie once, and only
+    for the process that asked."""
     from fastapi import Request
     from fastapi.concurrency import run_in_threadpool
     from fastapi.responses import JSONResponse
 
-    pending: dict[str, str] = {}   # held pairing id -> its code (the held change's body)
+    pairings = _Pairings()
 
     @app.post(PAIR_ROUTE)
-    async def pair_start() -> Any:
-        """Hold a pairing of the asking browser (no token); the page shows its code and asks the person."""
-        code = "SHA256:" + secrets.token_urlsafe(32)[:43]
-        held = approvals.STORE.hold(PAIR_ROUTE, code.encode("utf-8"), [f"Pair a web browser with Blackbox's dashboard (code {code[:19]})"])
-        for stale in list(pending)[:-MAX_PENDING + 1]:
-            pending.pop(stale, None)
-        pending[held.id] = code
-        return {"id": held.id, "code": code[:19]}
+    async def pair_start(request: Request) -> Any:
+        """Hold a pairing of the asking browser (no token); refused for anything but a browser no agent started."""
+        asker = await run_in_threadpool(asker_of, request)
+        why = pairings.refusal(asker)
+        if why:
+            return JSONResponse({"paired": False, "error": why}, status_code=403 if not asker.may_pair else 429)
+        held_id, code = pairings.start(asker)
+        return {"id": held_id, "code": code, "asker": asker.label}
 
-    async def _id_of(request: Request) -> str:
+    async def _pairing(request: Request) -> tuple[str, Optional[_Pairing]]:
         body = await request.json()
         held_id = str(body.get("id") or "") if isinstance(body, dict) else ""
-        return held_id if held_id in pending else ""
+        return held_id, pairings.of(held_id, await run_in_threadpool(asker_of, request))
 
     @app.post(PAIR_ROUTE + "/confirm")
     async def pair_confirm(request: Request) -> Any:
         """Ask the person, with their password, to confirm the held pairing; the cookie on yes."""
-        held_id = await _id_of(request)
-        if not held_id or not approvals.STORE.mark_prompted(held_id):
-            return JSONResponse({"error": "no such pairing waits"}, status_code=404)
-        reasons = [f"Pair a web browser with Blackbox's dashboard (code {pending[held_id][:19]})"]
-        outcome = await run_in_threadpool(approvals.system_prompt.ask, reasons)
+        held_id, pairing = await _pairing(request)
+        if pairing is None or not approvals.STORE.mark_prompted(held_id):
+            return JSONResponse({"error": "no pairing of this browser waits"}, status_code=404)
+        outcome = await run_in_threadpool(approvals.system_prompt.ask, [_reason(pairing.label, pairing.code)])
         if outcome != approvals.system_prompt.CONFIRMED:
             approvals.STORE.release_prompt(held_id)
+            pairings.failed(held_id)
             return JSONResponse({"paired": False, "outcome": outcome, "how": "or run `blackbox approve` in a terminal, then try again"},
                                 status_code=403)
         approvals.STORE.approve_confirmed(held_id)
-        return _claimed(held_id)
+        return _claimed(held_id, pairing)
 
     @app.post(PAIR_ROUTE + "/claim")
     async def pair_claim(request: Request) -> Any:
         """The cookie for a pairing the person confirmed in a terminal (``blackbox approve``); 403 before."""
-        return _claimed(await _id_of(request))
+        return _claimed(*await _pairing(request))
 
-    def _claimed(held_id: str) -> Any:
-        if not held_id or not approvals.STORE.consume(PAIR_ROUTE, pending.get(held_id, "").encode("utf-8")):
+    def _claimed(held_id: str, pairing: Optional[_Pairing]) -> Any:
+        if pairing is None or not approvals.STORE.consume(PAIR_ROUTE, pairing.code.encode("utf-8")):
             return JSONResponse({"paired": False}, status_code=403)   # not confirmed yet: the code stays, try again
-        pending.pop(held_id, None)
+        pairings.open.pop(held_id, None)
         return _with_cookie(JSONResponse({"paired": True}), _pair_new_browser())
-
 
 __all__ = ["BROWSERS_FILE", "BROWSER_COOKIE", "OPEN_CHANGES", "PAIR_ROUTE", "SCRIPT_PATH", "install", "paired_browser"]

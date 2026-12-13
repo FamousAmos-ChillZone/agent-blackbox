@@ -32,8 +32,10 @@
     document.body.append(shade);
     button.addEventListener("click", async () => {
       button.disabled = true;
-      const held = await (await post("/api/browser-pair")).json();
-      code.textContent = "Code: " + held.code + " (the password dialog shows the same code)";
+      const started = await post("/api/browser-pair");
+      const held = await started.json();
+      if (!started.ok) { status.textContent = held.error || "Blackbox did not start a pairing."; button.disabled = false; return; }
+      code.textContent = "Code: " + held.code + " for " + held.asker + " (the password dialog names the same browser and code)";
       status.textContent = "Waiting for your password…";
       const answer = await post("/api/browser-pair/confirm", { id: held.id });
       if (answer.ok) { location.reload(); return; }
