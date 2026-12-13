@@ -431,11 +431,12 @@ fn the_repositorys_hook_folders_are_read_only_and_the_rest_of_git_works() {
     let root = scratch("repo-hooks", &[]);
     let path = policy(&root, "display refuse\n");
     let repo = root.join("project");
-    fs::create_dir_all(repo.join(".git/modules/lib/hooks")).unwrap();
+    fs::create_dir_all(repo.join(".git/modules/libs/lib/hooks")).unwrap();
+    fs::write(repo.join(".git/modules/libs/lib/HEAD"), "ref: refs/heads/main\n").unwrap();   // a submodule named by its path
     fs::create_dir_all(repo.join("src")).unwrap();
     let script = "touch .git/HEAD-test && echo GIT-WRITABLE; \
                   touch .git/hooks/post-checkout 2>/dev/null || echo HOOKS-CLOSED; \
-                  touch .git/modules/lib/hooks/pre-commit 2>/dev/null || echo SUBMODULE-CLOSED";
+                  touch .git/modules/libs/lib/hooks/pre-commit 2>/dev/null || echo SUBMODULE-CLOSED";
     let out = Command::new(SANDBOX).arg("run").arg("--policy").arg(&path).arg("--").args(["/bin/sh", "-c", &format!("cd .. && {script}")])
         .current_dir(repo.join("src")).output().unwrap();
     let all = text(&out);
