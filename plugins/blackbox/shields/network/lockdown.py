@@ -30,8 +30,8 @@ import re
 from typing import Any, Iterable, NamedTuple, Optional
 from urllib.parse import urlsplit
 
-from ...detection import Finding, injection_scan_text, iter_ioc_candidates
-from ...kernel import public_suffix
+from ...detection import Finding, injection_scan_text, ioc_candidates
+from ...kernel import public_suffix, scan_windows
 from ..contract import FindingKind, ShieldMode
 from . import mode as mode_module
 
@@ -132,10 +132,13 @@ def read_hosts(args: Any) -> CallHosts:
         host, readable = _url_host(match.group(0))
         if host:
             (url_hosts if readable else unreadable).append(host)
+    candidates, cut = ioc_candidates(text)
     bare = [value for kind, value in (identifier.partition(":")[2].partition(":")[::2]
-                                      for identifier in iter_ioc_candidates(text)) if kind in ("domain", "ip")]
+                                      for identifier in candidates) if kind in ("domain", "ip")]
     hosts: list[str] = []
-    truncated = False
+    # Not read whole is not checked (LOOP-002 c74, LES-PENDING-d0a9dd): a spent host budget, or a middle the
+    # scan windows skip, may hide a host; lockdown refuses a truncated call.
+    truncated = bool(cut & {"domain", "ip", "url"}) or scan_windows.unread_chars(text) > 0
     for raw, from_url in [(host, True) for host in url_hosts] + [(host, False) for host in bare]:
         host = mode_module.normalise_entry(raw) or ""
         if not host or host in hosts or not (from_url or host in url_hosts or _bare_name_is_host(host)):

@@ -101,7 +101,7 @@ from .paths.shell_files import shell_file_args
 from .shell_shapes import ESCALATION_SHAPES, SHELL_TOOLS, command_from_args
 from .hidden_commands import undecidable as builds_hidden_command
 
-from .content_scanners import iter_ioc_candidates
+from .content_scanners import ioc_candidates, iter_ioc_candidates
 from .manifests import DependencyCheck, check_dependency_write, check_install_files, check_landed
 
 __all__ = [
@@ -158,6 +158,7 @@ __all__ = [
     'file_access_arg',
     'injection_scan_text',
     'install_root_places',
+    'ioc_candidates',
     'iter_ioc_candidates',
     'only_reads_sweep',
     'osv',

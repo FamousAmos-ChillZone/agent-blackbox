@@ -330,8 +330,16 @@ def _network_candidates(text: str) -> Iterator[tuple[str, str]]:
 
 
 def iter_ioc_candidates(text: str) -> list[str]:
-    """Candidate ``ioc:`` identifiers to look up for *text* (deduped, capped per kind: :data:`_IOC_BUDGETS`;
-    a long text read window by window, ``kernel.scan_windows``).
+    """:func:`ioc_candidates` without saying whether a budget ran out (lookups: a best-effort read)."""
+    return ioc_candidates(text)[0]
+
+
+def ioc_candidates(text: str) -> tuple[list[str], frozenset[str]]:
+    """``(identifiers, kinds_cut)``: candidate ``ioc:`` identifiers to look up for *text* (deduped, capped per
+    kind: :data:`_IOC_BUDGETS`; a long text read window by window, ``kernel.scan_windows``) and the kinds
+    whose budget ran out, so a candidate of that kind may be missing. WHY (LOOP-002 cycle 74): 1200 file
+    names spent the domain budget and a host after them was never read, silently; a check that can not
+    read its input has not checked it (LES-PENDING-d0a9dd), so a caller that must see every host asks.
 
     Extracts URLs (+ their hosts and the ip:port they connect to), bare domains, IPv4s, endpoints
     (:func:`_network_candidates`), sha256/md5 hashes, and EVM/BTC/Solana crypto addresses. An EVM/base58 address is emitted as BOTH a
@@ -339,14 +347,17 @@ def iter_ioc_candidates(text: str) -> list[str]:
     which), so either representation matches.
     """
     if not text:
-        return []
+        return [], frozenset()
     out: list[str] = []
     seen: set = set()
     used = dict.fromkeys(_IOC_BUDGETS, 0)
+    cut: set[str] = set()
 
     def add(ioc_type: str, value: str) -> None:
         kind = "wallet" if ioc_type == "contract" else ioc_type
         if used[kind] >= _IOC_BUDGETS[kind]:
+            if threat_ids.ioc_identifier(ioc_type, value) not in seen:
+                cut.add(kind)
             return
         ident = threat_ids.ioc_identifier(ioc_type, value)
         if ident not in seen:
@@ -366,4 +377,4 @@ def iter_ioc_candidates(text: str) -> list[str]:
         for addr in threat_ids.EVM_ADDRESS_RE.findall(part) + _BTC_RE.findall(part) + _SOL_RE.findall(part):
             add("wallet", addr)
             add("contract", addr)
-    return out
+    return out, frozenset(cut)
