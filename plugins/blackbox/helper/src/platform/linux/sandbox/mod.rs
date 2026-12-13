@@ -247,6 +247,7 @@ fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
     let ids = Ids::current();
     let mut mounts = plan::build(policy, &SystemDisk);
     mounts.extend(repository_hooks_closed());
+    mounts.extend(session_sockets_closed());
     let abi = system::landlock_abi();
     // A PID namespace with a fresh /proc on EVERY kernel (security finding, Linux /proc cmdline):
     // Landlock's scope (6.12+) refuses signals and ptrace outside but not a read of another
@@ -357,6 +358,14 @@ fn repository_hooks_closed() -> Vec<plan::Mount> {
         }
         path.is_dir().then(|| plan::Mount { action: policy::Action::ReadOnly, path: place, kind: plan::Kind::Folder })
     }).collect()
+}
+
+/// The session servers the agent's own environment names (`plan::env_session_sockets`), hidden
+/// where they exist.
+fn session_sockets_closed() -> Vec<plan::Mount> {
+    plan::env_session_sockets(&|name: &str| std::env::var(name).ok()).into_iter()
+        .filter_map(|path| plan::Disk::kind(&SystemDisk, &path).map(|kind| plan::Mount { action: policy::Action::Hide, path, kind }))
+        .collect()
 }
 
 /// Re-enters the folder the launcher was started in, by its path, after step 2's mounts.

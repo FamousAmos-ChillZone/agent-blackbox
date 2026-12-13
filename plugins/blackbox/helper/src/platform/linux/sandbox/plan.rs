@@ -125,6 +125,36 @@ pub fn build(policy: &Policy, disk: &dyn Disk) -> Vec<Mount> {
     mounts
 }
 
+/// The session servers the agent's OWN environment names, at whatever place (review, from macOS):
+/// an agent started inside a tmux, screen, Neovim, kitty or WezTerm session inherits the variable
+/// that points at its server, which may live outside the fixed places hidden by default
+/// (`TMUX_TMPDIR`, `tmux -S`, `SCREENDIR`, `--listen`, `listen_on`). Each is hidden: through it the
+/// agent could type into another pane or run a command outside the sandbox.
+///
+/// * `TMUX` = `<socket>,<pid>,<session>`; `STY` = `<pid>.<tty>.<host>` inside `SCREENDIR` (the
+///   default screen folder is hidden already); `NVIM` = a socket path; `KITTY_LISTEN_ON` =
+///   `unix:<path>`; `WEZTERM_UNIX_SOCKET` = a path.
+/// * Only an absolute path with no `..` is taken; an abstract (`unix:@…`) or TCP address can not
+///   be hidden by a mount and is left to the other layers.
+pub fn env_session_sockets(env: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+    let plain = |path: &str| path.starts_with('/') && !path.split('/').any(|part| part == "..") && path.len() < 4096;
+    let mut found = Vec::new();
+    if let Some(value) = env("TMUX") {
+        found.push(value.split(',').next().unwrap_or_default().to_string());
+    }
+    if let (Some(name), Some(folder)) = (env("STY"), env("SCREENDIR")) {
+        if !name.contains('/') {
+            found.push(format!("{}/{name}", folder.trim_end_matches('/')));
+        }
+    }
+    found.extend(env("NVIM"));
+    found.extend(env("KITTY_LISTEN_ON").and_then(|value| value.strip_prefix("unix:").map(str::to_string)));
+    found.extend(env("WEZTERM_UNIX_SOCKET"));
+    found.retain(|path| plain(path));
+    found.dedup();
+    found
+}
+
 /// The folder every agent gets its own copy of (see [`agent_tmp`], [`tmp_keeps`] and `system::private_folder`).
 pub const TMP: &str = "/tmp";
 
@@ -406,6 +436,31 @@ mod tests {
     use super::*;
     use crate::platform::linux::sandbox::policy::{parse, HEADER};
     use std::collections::BTreeSet;
+
+    #[test]
+    fn the_session_servers_the_agents_own_environment_names_are_found_wherever_they_live() {
+        let env = |name: &str| match name {
+            "TMUX" => Some("/srv/me/tmux-sock,4242,0".to_string()),
+            "STY" => Some("1234.pts-0.box".to_string()),
+            "SCREENDIR" => Some("/home/me/.screen/".to_string()),
+            "NVIM" => Some("/home/me/.cache/nvim.sock".to_string()),
+            "KITTY_LISTEN_ON" => Some("unix:/home/me/.kitty-sock".to_string()),
+            "WEZTERM_UNIX_SOCKET" => Some("/home/me/.local/share/wezterm/sock".to_string()),
+            _ => None,
+        };
+        assert_eq!(env_session_sockets(&env), vec!["/srv/me/tmux-sock", "/home/me/.screen/1234.pts-0.box", "/home/me/.cache/nvim.sock",
+                                                   "/home/me/.kitty-sock", "/home/me/.local/share/wezterm/sock"]);
+        let odd = |name: &str| match name {
+            "TMUX" => Some("relative/sock,1,0".to_string()),
+            "STY" => Some("1.pts.box".to_string()),   // no SCREENDIR: the default folder is hidden already
+            "NVIM" => Some("127.0.0.1:6666".to_string()),
+            "KITTY_LISTEN_ON" => Some("unix:@kitty".to_string()),
+            "WEZTERM_UNIX_SOCKET" => Some("/a/../etc/passwd".to_string()),
+            _ => None,
+        };
+        assert!(env_session_sockets(&odd).is_empty(), "not a plain absolute socket path: nothing to hide by a mount");
+        assert!(env_session_sockets(&|_| None).is_empty());
+    }
 
     /// A disk of folders (ending in `/`) and files.
     struct Fake(BTreeSet<String>);
