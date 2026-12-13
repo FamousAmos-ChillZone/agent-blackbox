@@ -33,10 +33,11 @@ CODESIGN = "/usr/bin/codesign"
 SETUID_TOOLS = ("/usr/bin/top", "/usr/bin/crontab", "/usr/bin/sudo", "/usr/bin/su", "/usr/bin/at", "/usr/bin/atq",
                 "/usr/bin/atrm", "/usr/bin/batch", "/usr/bin/login", "/usr/bin/newgrp", "/usr/bin/quota")
 SETUID_NOTE = "macOS doesn't allow setuid programs inside the agent sandbox; run it in your own terminal"
-#: Screen capture is closed in the sandbox (profile.SCREEN_CAPTURE_SERVICES); refused, `screencapture`
-#: waits forever for the service (probed on macOS 27.2.1), so its stand-in answers at once instead.
+#: The sandbox refuses ScreenCaptureKit (profile.SCREEN_CAPTURE_SERVICES) and running /usr/sbin/screencapture
+#: itself; this stand-in, first on the sandboxed PATH, answers at once. It says what THIS tool does, never
+#: that screen capture is closed: the older CoreGraphics calls stay open (Owen's review of bf36ec362e).
 SCREEN_TOOLS = ("/usr/sbin/screencapture",)
-SCREEN_NOTE = "screen capture is closed inside Blackbox's agent sandbox; take the screenshot yourself"
+SCREEN_NOTE = "screencapture won't run inside Blackbox's agent sandbox; take the screenshot yourself"
 _TOOLS_STAMP = ".macos"
 
 

@@ -44,9 +44,10 @@ def _lookup(argv: list[str], service: str) -> str:
 
 
 def test_every_profile_refuses_the_screen_capture_service_in_its_never_list(tmp_path):
-    rule = tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in macos_profile.SCREEN_CAPTURE_SERVICES) + ")"],
-                  "screen")[0]
-    assert rule in macos_profile._never(build([], [], [], str(tmp_path / "canary")))
+    rules = tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in macos_profile.SCREEN_CAPTURE_SERVICES) + ")",
+                    f'(deny process-exec (literal "{macos_profile.SCREENCAPTURE}"))'], "screen")
+    never = macos_profile._never(build([], [], [], str(tmp_path / "canary")))
+    assert all(rule in never for rule in rules)
 
 
 @REAL
@@ -64,5 +65,15 @@ def test_the_sandbox_screencapture_answers_at_once_instead_of_waiting(tmp_path):
     if not os.path.exists(macos_tools.SCREEN_TOOLS[0]):
         pytest.skip("no screencapture on this Mac")
     done = subprocess.run([str(standin), "-x", str(tmp_path / "shot.png")], capture_output=True, text=True, timeout=10, check=False)
-    assert done.returncode != 0 and "screen capture is closed" in done.stderr + done.stdout
+    assert done.returncode != 0 and macos_tools.SCREEN_NOTE in done.stderr + done.stdout
     assert not (tmp_path / "shot.png").exists()
+
+
+@REAL
+def test_screencapture_by_its_full_path_fails_at_once_inside(tmp_path):
+    """Owen's nit: a direct /usr/sbin/screencapture hung the tool call; now it is refused to run."""
+    if not os.path.exists(macos_profile.SCREENCAPTURE):
+        pytest.skip("no screencapture on this Mac")
+    done = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", _profile(tmp_path), macos_profile.SCREENCAPTURE, "-x", str(tmp_path / "s.png")],
+                          capture_output=True, text=True, timeout=10, check=False)
+    assert done.returncode != 0 and not (tmp_path / "s.png").exists()

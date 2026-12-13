@@ -116,6 +116,9 @@ KERNEL_DEVICES = r'#"^/dev/bpf[0-9]*$"'
 #: reached. Not closed by it: the older CoreGraphics capture calls, which go to WindowServer itself
 #: (GUI editors in the sandbox need WindowServer); both need the terminal's Screen Recording grant.
 SCREEN_CAPTURE_SERVICES = ("com.apple.replayd",)
+#: The system's screenshot tool: refused to run (EPERM at once). Started with ScreenCaptureKit refused
+#: it waits forever, and called by its full path it would hang the agent's tool call until its timeout.
+SCREENCAPTURE = "/usr/sbin/screencapture"
 #: The kind the never-list's refusals name in the log (``sbpl.tagged``): what no permission opens.
 PROTECTED = "protected"
 
@@ -305,7 +308,8 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
     # (Finder, which a terminal may automate, received one from a sandboxed probe — LOOP-001
     # cycle 5). Refused at the send, an event fails with -600 as if the app were not running.
     lines.append("(deny appleevent-send)")
-    lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in SCREEN_CAPTURE_SERVICES) + ")"], "screen")
+    lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in SCREEN_CAPTURE_SERVICES) + ")",
+                     f"(deny process-exec (literal {_quote(SCREENCAPTURE)}))"], "screen")   # fails at once, never hangs
     # No typing into the terminal: TIOCSTI pushes bytes into its input, which the person's shell
     # (outside the sandbox) reads once the agent exits. Probed on macOS 27.2 (LOOP-001 cycle 7):
     # refused with EPERM; the terminal's other controls still work.
@@ -350,6 +354,7 @@ __all__ = [
     "PROFILE_SUFFIX",
     "PROTECTED",
     "SANDBOX_EXEC",
+    "SCREENCAPTURE",
     "SCREEN_CAPTURE_SERVICES",
     "camera_mic_lines",
     "cfprefsd_lines",
