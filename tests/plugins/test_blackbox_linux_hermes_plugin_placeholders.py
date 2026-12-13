@@ -100,3 +100,20 @@ def test_a_missing_profiles_folder_is_made_so_it_can_be_closed(tmp_path, monkeyp
     places = build([], [], [], str(home / "canary"), is_folder=lambda _path: True)
     made = placeholders.ensure(places, str(home), tmp_path / "m.json")
     assert str(root / "profiles") in made and (root / "profiles").is_dir() and not any((root / "profiles").iterdir())
+
+
+def test_the_launcher_remakes_the_hermes_profiles_folders_at_every_start(tmp_path, monkeypatch):
+    """The merge of the placeholder and Hermes-plugins lines: profiles/ and each existing profile's
+    plugins folder reach the launcher's every-start placeholders, so one deleted after the last sync
+    is made again before the agent runs (BB-LINUX-PENDING-7649fb, for Hermes' code folders)."""
+    from plugins.blackbox.shields.files.sandbox.platform.linux import probe as launcher_probe
+    home = tmp_path / "home"
+    root = home / ".hermes"
+    (root / "profiles" / "work" / "plugins").mkdir(parents=True)
+    monkeypatch.setattr(constants, "hermes_root", lambda: root)
+    monkeypatch.setattr(constants, "hermes_home", lambda: root / "profiles" / "work")
+    monkeypatch.setattr(launcher_probe, "probe", lambda *args, **kwargs: {"placeholders": True, "pin_writable": True})
+    places = build([], [], [], str(home / "canary"), is_folder=lambda _path: True)
+    lines = profile.render(places, home=str(home), runtime=RUNTIME).splitlines()
+    for folder in (root / "profiles", root / "profiles" / "work" / "plugins", root / "plugins"):
+        assert f"placeholder-dir {folder}" in lines, folder
