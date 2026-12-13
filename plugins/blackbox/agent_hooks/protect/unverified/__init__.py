@@ -10,10 +10,18 @@ event does not make an agent read connected, sandboxed or done (LES-142). The li
 It is counted per agent in
 :data:`FILE`, and logged, so a program posting in an agent's name is seen (LES-226).
 
+The mirror case (DEC-176): an event the hook runner judged itself because what answered on the
+dashboard's port was not proven to be Blackbox's dashboard. Its record carries why
+(:func:`dashboard_reason`); :func:`note_dashboard` counts it in :data:`DASHBOARD_FILE`, and a port
+held by another of this user's programs (``not-ours``) is also a HIGH finding — a program that
+answers in the dashboard's place decides what every agent may do. A lookup that could not tell is
+counted only (the PM's DEC-176 default).
+
 Usage::
 
     answer = unverified.answer("claude-code", verdict)   # the answer; the count follows on the recorder
     unverified.counts()                                  # {"claude-code": {"count": 3, "last": 1765...}}
+    unverified.dashboard_counts()                        # {"not-ours": {"count": 1, "last": …}, "could-not-tell": …}
 """
 
 from __future__ import annotations
@@ -23,6 +31,7 @@ import threading
 import time
 from typing import Any, Mapping
 
+from .... import audit
 from ....kernel import constants
 from ....kernel.bounded_files import read_json_object, write_json_object
 from .. import recorder
@@ -55,3 +64,46 @@ def _count(agent: str) -> None:
         data[agent] = {"count": int(row.get("count", 0)) + 1, "last": time.time()}
         write_json_object(constants.blackbox_home().joinpath(*FILE), data, what="the count of unproven hook senders")
     logger.warning("blackbox agent hooks: an event in %s's name came from a process that is not its hook runner; not recorded", agent)
+
+
+#: Why the runner judged events itself, counted per reason (DEC-176).
+DASHBOARD_FILE = ("agent-hooks", "unproven-dashboard.json")
+#: The reasons an event can carry (``protect.identity``: NOT_OURS, COULD_NOT_TELL; repeated there, stdlib-only).
+NOT_OURS, COULD_NOT_TELL = "not-ours", "could-not-tell"
+#: The finding a port held by another of this user's programs raises.
+DASHBOARD_SQUAT_ID = "blackbox:dashboard-port-held"
+
+
+def dashboard_reason(body: Mapping[str, Any]) -> str:
+    """The reason an event's body carries for being judged by the runner itself ("" for none)."""
+    reason = body.get("dashboard_unproven")
+    return reason if reason in (NOT_OURS, COULD_NOT_TELL) else ""
+
+
+def dashboard_counts() -> dict[str, Any]:
+    """Per reason, how many events the runner judged itself and when the last one was."""
+    return read_json_object(constants.blackbox_home().joinpath(*DASHBOARD_FILE)) or {}
+
+
+def note_dashboard(agent: str, reason: str) -> None:
+    """Count one event judged by the runner for *reason*; a ``not-ours`` one is a HIGH finding too."""
+    if not reason:
+        return
+    with _lock:
+        data = dashboard_counts()
+        row = data.get(reason) if isinstance(data.get(reason), dict) else {}
+        data[reason] = {"count": int(row.get("count", 0)) + 1, "last": time.time()}
+        write_json_object(constants.blackbox_home().joinpath(*DASHBOARD_FILE), data, what="the count of unproven dashboards")
+    if reason == NOT_OURS:
+        audit.record_for(agent, event="dashboard_port_held", findings=[_squat_finding(agent)])
+        logger.warning("blackbox agent hooks: another program held the dashboard's port; %s's call was judged here", agent)
+
+
+def _squat_finding(agent: str) -> dict[str, Any]:
+    return {"identifier": DASHBOARD_SQUAT_ID, "category": "self-protection", "severity": "high",
+            "title": "Another program answered in place of Blackbox's dashboard", "tool_name": agent,
+            "matched": "dashboard port", "evidence": "the program listening on the dashboard's port is not the dashboard Blackbox started",
+            "confirmed": False, "source": "custom", "kind": "flag-only",
+            "advice": ("Blackbox's hooks judged the call themselves, so it was still checked. Restart the dashboard "
+                       "(`blackbox dashboard`) and find which program holds its port."),
+            "fields": {"agent": agent}}

@@ -116,9 +116,10 @@ def test_where_the_os_has_no_lookup_the_dashboard_is_asked_as_before(squatter, m
 def test_the_status_says_where_the_dashboard_identity_is_not_checked(monkeypatch):
     from plugins.blackbox.dashboard import agent_hooks_routes
     monkeypatch.setattr(agent_hooks_routes.sys, "platform", "darwin")   # os-marker: ok — dashboard_identity reads only the platform name
-    assert agent_hooks_routes.dashboard_identity() == {"checked": False, "note": "dashboard identity not checked on this system"}
+    identity_now = agent_hooks_routes.dashboard_identity()
+    assert (identity_now["checked"], identity_now["note"]) == (False, "dashboard identity not checked on this system")
     monkeypatch.setattr(agent_hooks_routes.sys, "platform", "linux")
-    assert agent_hooks_routes.dashboard_identity() == {"checked": True, "note": ""}
+    assert agent_hooks_routes.dashboard_identity()["checked"] is True
 
 
 @pytest.fixture
@@ -227,3 +228,53 @@ def test_a_dashboard_that_failed_to_bind_leaves_the_running_ones_record(home):
     for thread in finished:
         thread.join(5)
     assert json.loads(record.read_text(encoding="utf-8"))["pid"] == 4242
+
+
+
+# -- G11.1 (LOOP-004 cycle 15): the calls judged here are counted, and a port held by another program is a finding --
+
+
+@pytest.mark.parametrize("owner, recorded, reason", [(4243, 4242, identity.NOT_OURS), (None, 4242, identity.COULD_NOT_TELL)])
+def test_the_runner_marks_the_event_it_judged_itself_with_why(squatter, lookup, monkeypatch, owner, recorded, reason):
+    seen: list[dict] = []
+    monkeypatch.setattr(judge_here, "_judge_in_time",
+                        lambda event, body, deadline: seen.append(body) or judge_here.Verdict(JUDGED_HERE, unrecorded=True))
+    lookup.update(owner=owner, recorded=recorded)
+    judge_here.answer_in_time(squatter, "pre_tool", dict(BODY))
+    assert seen[0][identity.UNPROVEN_KEY] == reason
+
+
+def _record(reason: str) -> None:
+    from plugins.blackbox.agent_hooks.protect import events
+    events.record_event({"agent": "claude-code", "event": "pre_tool", "session": "s-1", "cwd": "/w",
+                         "tool_name": "Bash", "args": {"command": "ls"}, identity.UNPROVEN_KEY: reason})
+
+
+def _findings() -> list[dict]:
+    from plugins.blackbox.kernel import constants
+    log = constants.blackbox_home() / "findings.claude-code.jsonl"
+    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()] if log.exists() else []
+
+
+def test_a_port_held_by_another_program_is_counted_and_a_high_finding(home):
+    from plugins.blackbox.agent_hooks.protect import unverified
+    _record(identity.NOT_OURS)
+    assert unverified.dashboard_counts()[identity.NOT_OURS]["count"] == 1
+    held = [finding for row in _findings() for finding in row.get("findings", []) if finding.get("identifier") == unverified.DASHBOARD_SQUAT_ID]
+    assert held and held[0]["severity"] == "high"
+
+
+def test_a_lookup_that_could_not_tell_is_counted_never_a_finding(home):
+    from plugins.blackbox.agent_hooks.protect import unverified
+    from plugins.blackbox.dashboard import agent_hooks_routes
+    _record(identity.COULD_NOT_TELL)
+    _record(identity.COULD_NOT_TELL)
+    assert unverified.dashboard_counts()[identity.COULD_NOT_TELL]["count"] == 2
+    assert not [f for row in _findings() for f in row.get("findings", []) if f.get("identifier") == unverified.DASHBOARD_SQUAT_ID]
+    assert agent_hooks_routes.dashboard_identity()["judged_here"][identity.COULD_NOT_TELL]["count"] == 2
+
+
+def test_an_event_naming_any_other_reason_counts_nothing(home):
+    from plugins.blackbox.agent_hooks.protect import unverified
+    _record("made-up")
+    assert unverified.dashboard_counts() == {}

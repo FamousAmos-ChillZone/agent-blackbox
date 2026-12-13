@@ -149,7 +149,7 @@ def validate(body: Any) -> dict[str, Any]:
             "tool_name": tool_name, "args": body.get("args"), "tool_call_id": _text(body.get("tool_call_id"), 200),
             "prompt_chars": chars if isinstance(chars, int) and chars >= 0 else 0, "text": text[:MAX_CHECK_TEXT],
             "sandboxed": body.get("sandboxed") is True, "sandbox_profile": _text(body.get("sandbox_profile"), 600),
-            "answer_by": _answer_by(body.get("answer_by")), **_identity(body)}
+            "answer_by": _answer_by(body.get("answer_by")), "unproven": unverified.dashboard_reason(body), **_identity(body)}
 
 
 def _answer_by(value: Any) -> float:
@@ -337,8 +337,8 @@ def bookkeep(judged: Judged) -> None:
     if event["sub"] or event["event"] in ("subagent_start", "subagent_stop"):
         detail["sub_agent"] = hashlib.sha256(event["sub"].encode("utf-8")).hexdigest()[:12] if event["sub"] else ""
         detail["sub_agent_type"] = event["sub_type"]
-    audit.record_for(event["agent"], event=AUDIT_EVENT[event["event"]], workspace=event["cwd"],
-                     findings=judged.findings or None, detail=detail)
+    audit.record_for(event["agent"], event=AUDIT_EVENT[event["event"]], workspace=event["cwd"], findings=judged.findings or None, detail=detail)
+    unverified.note_dashboard(event["agent"], event["unproven"])   # judged here: the dashboard was not proven (DEC-176)
     _record_dependency_results(judged)
     _remember(event, session, decision)
     from .. import tracking   # late: tracking imports this package's editors
