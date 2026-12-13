@@ -119,7 +119,8 @@ fn connection_of(pid: u32, sockets: &HashMap<u64, &DiagSocket>) -> Option<(IpAdd
 }
 
 /// Where the system's sshd programs live: the daemon, and OpenSSH 9.8+'s per-connection
-/// `sshd-session` / 10.0's `sshd-auth` (upstream, Debian/Ubuntu, Fedora/RHEL, Arch). The kernel names
+/// `sshd-session` / 10.0's `sshd-auth` (upstream, Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE, built from source;
+/// not NixOS's store paths: there sessions are missed, never forged). The kernel names
 /// a running program by its resolved path, so `/sbin/sshd` on a merged /usr reads `/usr/sbin/sshd`.
 pub const SYSTEM_SSHD_PROGRAMS: &[&str] = &[
     "/usr/sbin/sshd", "/usr/bin/sshd", "/sbin/sshd",
@@ -127,6 +128,9 @@ pub const SYSTEM_SSHD_PROGRAMS: &[&str] = &[
     "/usr/lib/openssh/sshd-session", "/usr/lib/openssh/sshd-auth",
     "/usr/libexec/openssh/sshd-session", "/usr/libexec/openssh/sshd-auth",
     "/usr/lib/ssh/sshd-session", "/usr/lib/ssh/sshd-auth",
+    // openSUSE, and OpenSSH built from source (/usr/local is root's to write by default).
+    "/usr/libexec/ssh/sshd-session", "/usr/libexec/ssh/sshd-auth",
+    "/usr/local/sbin/sshd", "/usr/local/libexec/sshd-session", "/usr/local/libexec/sshd-auth",
 ];
 
 /// *pid* is the system's sshd: its program (`/proc/<pid>/exe`, set by the kernel at exec) is one of
