@@ -146,10 +146,20 @@ fn child_probe() {
             "nested-userns" => in_single_threaded_child(|| if libc::unshare(libc::CLONE_NEWUSER) == 0 { 0 } else { errno() }),
             "kill" => ok(libc::kill(argument.parse().unwrap(), libc::SIGTERM) == 0),
             "unix-socket" => {
-                let path = Path::new(&argument).join("rpc.sock");
-                let listener = std::os::unix::net::UnixListener::bind(&path);
-                let connected = listener.is_ok() && std::os::unix::net::UnixStream::connect(&path).is_ok();
-                if connected { 0 } else { libc::EACCES }
+                // A relative path from inside the folder (BB-LINUX-071, review): a socket's path holds
+                // at most 108 bytes (sun_path), and the scratch folder on GitHub's runner made it 119.
+                // The real errno is returned, so a refusal is told apart from a path that is too long.
+                if std::env::set_current_dir(&argument).is_err() {
+                    errno()
+                } else {
+                    match std::os::unix::net::UnixListener::bind("rpc.sock") {
+                        Err(error) => error.raw_os_error().unwrap_or(libc::EIO),
+                        Ok(_listener) => match std::os::unix::net::UnixStream::connect("rpc.sock") {
+                            Ok(_) => 0,
+                            Err(error) => error.raw_os_error().unwrap_or(libc::EIO),
+                        },
+                    }
+                }
             }
             other => panic!("unknown action {other}"),
         }
@@ -442,13 +452,14 @@ fn a_session_server_in_the_persons_runtime_folder_is_out_of_reach_and_gpg_agent_
     let _editor = std::os::unix::net::UnixListener::bind(runtime.join("nvim.4242.0")).unwrap();
     let _bus = std::os::unix::net::UnixListener::bind(runtime.join("bus")).unwrap();
     let out = Command::new(SANDBOX).arg("run").arg("--policy").arg(&path).arg("--")
-        .args(["/bin/sh", "-c", "ls -A \"$XDG_RUNTIME_DIR\" \"$XDG_RUNTIME_DIR/gnupg\"; touch \"$XDG_RUNTIME_DIR/agent-made\"; \
+        .args(["/bin/sh", "-c", "ls -A \"$XDG_RUNTIME_DIR\" \"$XDG_RUNTIME_DIR/gnupg\"; touch \"$XDG_RUNTIME_DIR/agent-made\" && echo AGENT-WROTE; \
                 rm -f \"$XDG_RUNTIME_DIR/gnupg/S.gpg-agent\" 2>/dev/null || echo SOCKET-KEPT"])
         .env("XDG_RUNTIME_DIR", &runtime).output().unwrap();
     let all = text(&out);
     assert!(out.status.success(), "{all}");
     assert!(all.contains("S.gpg-agent") && !all.contains("nvim") && !all.contains("bus"), "{all}");
     assert!(all.contains("SOCKET-KEPT") && runtime.join("gnupg/S.gpg-agent").exists(), "gpg-agent's socket can not be removed or swapped: {all}");
+    assert!(all.contains("AGENT-WROTE"), "the agent could write its own runtime folder (else the next check proves nothing): {all}");
     assert!(!runtime.join("agent-made").exists(), "the agent's runtime folder is its own");
     let _ = fs::remove_dir_all(&runtime);
 }
