@@ -37,7 +37,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Generic, Hashable, Iterator, TypeVar
 
-from ...kernel import addons as guarded_extra, agent_hosts, config, constants, persistence_places, shell_path, system_helper
+from ...kernel import addons as guarded_extra, agent_hosts, config, constants, path_spelling, persistence_places, shell_path, system_helper
 from .shell_words import _home_as_tilde
 
 #: The plugin folder this code runs from: an installed copy, or a source checkout.
@@ -244,9 +244,9 @@ def _all_places() -> tuple[str, ...]:
 
 
 def _expanded(word: str) -> str:
-    """*word* as an absolute path, or "" when it is not one (``~``, ``$HOME`` and variables expanded)."""
-    path = os.path.expanduser(os.path.expandvars(_home_as_tilde(str(word or "").strip())))
-    return os.path.normpath(path) if os.path.isabs(path) else ""
+    """*word* as an absolute path in one spelling (``kernel.path_spelling``: ``~``, variables, ``//``, the
+    macOS firmlink), or "" when it is not one."""
+    return path_spelling.absolute(_home_as_tilde(str(word or "").strip()))
 
 
 def _real(place: str) -> list[str]:

@@ -35,13 +35,12 @@ import fnmatch
 import glob
 import os
 import re
-import sys
-import unicodedata
+
 from typing import Any, Iterable, NamedTuple
 
 from .. import action_parsing, shell_shapes
 from ..finding import Finding
-from ...kernel import action_context, threat_ids
+from ...kernel import action_context, path_spelling, threat_ids
 from . import shell_files, shell_words
 
 #: Tools that run code directly, with the code in ``args["code"]`` (Hermes's ``execute_code`` runs Python).
@@ -51,15 +50,11 @@ CODE_TOOLS = frozenset({"execute_code", "code_execution", "run_code", "run_pytho
 _MAX_GLOB_FILES = 64
 _GLOB_CHARS = "*?["
 
-#: Folders on these systems ignore case: ``~/.SSH/id_rsa`` is ``~/.ssh/id_rsa``.
-_FOLDS_CASE = sys.platform in ("darwin", "win32")
 
 
 def _spelling(path: str) -> str:
-    """*path* compared as Unicode NFC (macOS opens ``café`` with é or e + U+0301 as one file; FIX-0567), case-folded where folders ignore case."""
-    return unicodedata.normalize("NFC", path).casefold() if _FOLDS_CASE else unicodedata.normalize("NFC", path)
-#: Argument names a non-shell tool (an MCP tool, a search tool) carries a path under.
-_PATH_ARG = re.compile(r"path|file|dir|folder|target|source|cwd|root|location|uri", re.IGNORECASE)
+    """*path* compared as one file is (``kernel.path_spelling.compared``: NFC, case-folded where folders ignore case)."""
+    return path_spelling.compared(path)
 #: Argument names any tool carries a command to run under (a shell by another name).
 _COMMAND_ARG = re.compile(r"^(?:command|cmd|script|shell|argv|args|exec)$", re.IGNORECASE)
 
@@ -75,8 +70,10 @@ def _protected_path_match(path: str, pattern: str) -> bool:
     on the basename (``*.pem``), and prefix match when the pattern names a
     directory (``~/secrets`` protects everything under it).
     """
+    if path == action_parsing.NOT_READ:
+        return True   # a path the call names that could not be read is NOT checked: refused (fail closed)
     try:
-        norm_path = _spelling(os.path.normpath(os.path.expanduser(str(path or ""))))
+        norm_path = _spelling(path_spelling.absolute(str(path or "")) or os.path.normpath(os.path.expanduser(str(path or ""))))
         norm_pat = _spelling(os.path.normpath(os.path.expanduser(str(pattern or ""))))
         if not norm_path or not norm_pat:
             return False
@@ -138,17 +135,13 @@ def _accesses(tool_name: str, args: Any, *, whole: bool = False, every_route: bo
     if not isinstance(args, dict):
         return []
     found: list[tuple[str, str, str]] = []
-    for key, value in args.items():
-        if not isinstance(value, str) or not value.strip():
-            continue
-        if _COMMAND_ARG.search(str(key)):
+    for key, value in action_parsing.tool_strings(args)[0]:   # any depth, lists too (LOOP-002 c73), bounded
+        if value.strip() and _COMMAND_ARG.search(key):
             found += _command_accesses(tool, shell_shapes.with_nested_commands(value[:_MAX_ARG_CHARS]),
                                        every_route=every_route, changes=changes)
-        elif _PATH_ARG.search(str(key)):   # a search query that happens to hold a path is not a file access
-            mode = ("write" if changes and _WRITING_TOOL.search(tool) else
-                    "copy" if re.search(r"grep|search|find|copy|archive|zip|sync", tool) else "read")
-            found.append((tool, value.strip(), mode))
-    return found
+    mode = ("write" if changes and _WRITING_TOOL.search(tool) else
+            "copy" if re.search(r"grep|search|find|copy|archive|zip|sync", tool) else "read")
+    return found + [(tool, path, mode) for path in action_parsing.read_paths(tool_name, args)]   # NOT_READ: fail closed
 
 
 #: The most of one non-shell argument read as a command.
@@ -341,8 +334,11 @@ def touches(tool_name: str, args: Any, patterns: Iterable[str], *, whole: bool =
         if changes and mode not in ("write", "tree"):
             continue
         path = shell_words.home_as_tilde(path)   # a file tool's "$HOME/…" is the same "~/…"
+        # A file or MCP tool's path also through the links its existing part holds (~/proj/k -> ~/.ssh;
+        # review of 9da7156c96); a shell's every word is not resolved (the hot path's cost).
+        spellings = [path] if tool in shell_shapes.SHELL_TOOLS else list(dict.fromkeys((path, path_spelling.resolved(path_spelling.absolute(path) or path))))
         for pattern in wanted:
-            if _protects(path, mode, pattern):
+            if any(_protects(spelling, mode, pattern) for spelling in spellings):
                 found.append(PathTouch(tool, path, "copy" if mode.startswith("copy") else mode, pattern))
                 if first_only:
                     return found
