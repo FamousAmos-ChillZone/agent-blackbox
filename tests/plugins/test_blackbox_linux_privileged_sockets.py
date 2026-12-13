@@ -23,3 +23,16 @@ def test_every_agent_is_refused_the_smartcard_service_and_the_system_bus(tmp_pat
     assert "hide-socket /run/snapd.socket" in lines, "snapd installs snaps as root for a logged-in caller"
     assert f"hide-file {tmp_path}/home/.snap/auth.json" in lines, "the person's snap store login"
     assert "hide-socket /run/dbus/system_bus_socket" in lines and "bus refuse" in lines
+
+
+def test_the_keyrings_own_sockets_are_hidden_and_its_ssh_agent_is_kept_on_purpose(tmp_path):
+    """Review (F4): gnome-keyring serves the login keyring's items and the person's certificates and
+    keys outside D-Bus too, through {runtime}/keyring/control and its PKCS#11 slot
+    {runtime}/keyring/pkcs11. Both are hidden. Its ssh agent ({runtime}/keyring/ssh, gcr's
+    {runtime}/gcr/ssh) is the same class as gpg-agent's, kept so git pushes over ssh work, and named."""
+    places = build([], [], [], str(tmp_path / "canary"), is_folder=lambda _path: True)
+    lines = profile.render(places, home=str(tmp_path / "home"), runtime=RUNTIME).splitlines()
+    for socket in ("keyring/control", "keyring/pkcs11"):
+        assert f"hide-socket {RUNTIME}/{socket}" in lines, socket
+    for socket in ("keyring/ssh", "gcr/ssh"):
+        assert f"{{runtime}}/{socket}" in profile.REACHABLE_ON_PURPOSE and f"hide-socket {RUNTIME}/{socket}" not in lines, socket

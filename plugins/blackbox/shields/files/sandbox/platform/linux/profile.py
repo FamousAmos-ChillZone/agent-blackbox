@@ -78,7 +78,10 @@ SESSION_SERVICE_SOCKETS = ("{runtime}/snapd-session-agent.socket", "{runtime}/pk
 #: Signing through gpg-agent still works (its socket is kept; its scdaemon runs outside). snapd
 #: (root) installs snaps for a caller holding the person's `snap login` token
 #: (:data:`SNAP_LOGIN_FILES`); a snap app can not run inside anyway (snap-confine is setuid).
-PRIVILEGED_SERVICE_SOCKETS = ("/run/pcscd/pcscd.comm", "/var/run/pcscd/pcscd.comm", "/run/snapd.socket", "/run/snapd-snap.socket")
+PRIVILEGED_SERVICE_SOCKETS = ("/run/pcscd/pcscd.comm", "/var/run/pcscd/pcscd.comm", "/run/snapd.socket", "/run/snapd-snap.socket",
+                              # gnome-keyring outside D-Bus (F4): its control socket and its PKCS#11 slot
+                              # serve the login keyring's items and the person's certificates and keys.
+                              "{runtime}/keyring/control", "{runtime}/keyring/pkcs11")
 #: The person's snap store login, which snapd honours for installs (N14, verifier).
 SNAP_LOGIN_FILES = ("{home}/.snap/auth.json",)
 #: The servers that run what they are sent IN THE PERSON'S SESSION, outside the sandbox: terminal
@@ -106,6 +109,10 @@ CGROUP_TREE = "/sys/fs/cgroup"
 REACHABLE_ON_PURPOSE = {
     "{runtime}/gnupg": "gpg-agent: signs the agent's git commits and serves ssh keys for git pushes; the key files "
                        "themselves stay hidden, and ssh back into this machine is refused by the helper's rules",
+    "{runtime}/keyring/ssh": "gnome-keyring's ssh agent: the same class as gpg-agent's, kept for git pushes over ssh; "
+                             "the keyring itself (control, pkcs11) is hidden",
+    "{runtime}/gcr/ssh": "gcr's ssh agent (Ubuntu 24.04 GNOME's default SSH_AUTH_SOCK): kept for git pushes over ssh, "
+                         "like gpg-agent's; ssh back into this machine is refused by the helper's rules",
 }
 
 
