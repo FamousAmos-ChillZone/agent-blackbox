@@ -56,6 +56,9 @@ pub struct Probe {
     pub scope: bool,
     /// Whether the root helper's per-agent network rules are there.
     pub helper_rules: bool,
+    /// This launcher reads the policy's `nested allow|refuse` line (DEC-165): the plugin writes it
+    /// only then (an older launcher refuses a policy with a line it does not know).
+    pub nested_switch: bool,
 }
 
 fn apparmor_restricted() -> Option<bool> {
@@ -174,6 +177,7 @@ pub fn probe() -> Probe {
         seccomp: system::seccomp_available(),
         scope: user_manager && scope::SYSTEMD_RUN.iter().any(|path| Path::new(path).exists()),
         helper_rules: Path::new(scope::READY_FOLDER).is_dir(),
+        nested_switch: true,
     }
 }
 

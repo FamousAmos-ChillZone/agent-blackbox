@@ -57,7 +57,7 @@ mod system;
 use std::ffi::{CString, OsString};
 use std::os::unix::ffi::OsStringExt;
 
-use policy::Policy;
+use policy::{Policy, Switch};
 use system::{Ids, Masks, SystemDisk};
 
 /// What the launcher exports for the session's records: the scope (or launch) id.
@@ -382,7 +382,7 @@ fn enter(policy: &Policy, policy_path: &str, alone: bool) -> Result<Entered, Str
     if let Err(why) = system::mount_fresh_devpts() {
         eprintln!("blackbox: a fresh /dev/pts could not be mounted ({why}): the person's other terminals stay reachable to the agent");
     }
-    if let Err(why) = lock_and_restrict(ids, abi) {
+    if let Err(why) = lock_and_restrict(ids, abi, policy.nested) {
         eprintln!("blackbox: the sandbox could not be locked ({why})");
         unsafe { libc::_exit(126) };
     }
@@ -469,15 +469,16 @@ fn close_places(mounts: &[plan::Mount]) -> Result<(), String> {
 
 /// Steps 3–5: the nested namespace that locks the mounts, no new privileges, Landlock's scopes
 /// (ABI 6+), the seccomp filter, no capabilities.
-fn lock_and_restrict(ids: Ids, abi: i64) -> Result<(), String> {
+fn lock_and_restrict(ids: Ids, abi: i64, nested: Switch) -> Result<(), String> {
     system::enter_namespaces(ids, libc::CLONE_NEWNS)?;
     system::no_new_privileges()?;
     if abi >= probe::SCOPE_ABI {
         system::landlock_scope(abi)?;
     }
     if system::seccomp_available() {
-        // The census (design step 2): calls off the allow-list are logged, never refused.
-        system::install_filter(&filter::program_with(system::log_action_available()))?;
+        // Design step 3 (the founder's decision after the census, 2026-12-13): calls off the
+        // allow-list are refused (EPERM), clone3 answers ENOSYS, compat and unknown arches refused.
+        system::install_filter(&filter::program_for(filter::OffList::Refuse, nested))?;
     }
     system::drop_capabilities()
 }

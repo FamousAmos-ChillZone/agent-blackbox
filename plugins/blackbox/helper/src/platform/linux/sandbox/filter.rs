@@ -28,8 +28,14 @@
 //! which nothing ships) are refused whole. An unknown architecture passes untouched (fail-open:
 //! the namespaces still hold).
 //!
+//! Default-deny (design step 3, enforcing since the founder's decision after the census): the
+//! launcher installs [`program_for`] with [`OffList::Refuse`], so a call off its architecture's
+//! allow-list ([`super::allow_list`], Docker's default profile) is refused too; see [`OffList`].
+//!
 //! Pure: [`program`] returns the instructions; `system.rs` installs them. The tests run the
 //! program in a small BPF interpreter, so they prove behaviour, not text.
+
+use super::policy::Switch;
 
 /// One classic BPF instruction (`struct sock_filter`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,20 +94,24 @@ pub struct Numbers {
     pub refused: [u32; 9],
     /// `socket` and `socketpair`, their family judged.
     pub sockets: [u32; 2],
+    /// `clone` and `unshare`, their namespace flags judged (DEC-165), and `personality`, its value.
+    pub clone: u32,
+    pub unshare: u32,
+    pub personality: u32,
     /// i386's multiplexed `socketcall`, where the architecture has one.
     pub socketcall: Option<u32>,
 }
 
 pub const ARCHES: [Numbers; 4] = [
     Numbers { arch: AUDIT_ARCH_X86_64, ioctl: 16, refused: [250, 248, 249, 321, 298, 323, IO_URING[0], IO_URING[1], IO_URING[2]],
-              sockets: [41, 53], socketcall: None },
+              sockets: [41, 53], socketcall: None, clone: 56, unshare: 272, personality: 135 },
     Numbers { arch: AUDIT_ARCH_I386, ioctl: 54, refused: [288, 286, 287, 357, 336, 374, IO_URING[0], IO_URING[1], IO_URING[2]],
-              sockets: [359, 360], socketcall: Some(102) },
+              sockets: [359, 360], socketcall: Some(102), clone: 120, unshare: 310, personality: 136 },
     Numbers { arch: AUDIT_ARCH_AARCH64, ioctl: 29, refused: [219, 217, 218, 280, 241, 282, IO_URING[0], IO_URING[1], IO_URING[2]],
-              sockets: [198, 199], socketcall: None },
+              sockets: [198, 199], socketcall: None, clone: 220, unshare: 97, personality: 92 },
     // ARM EABI has no socketcall (its 102 is not wired): only the direct calls exist.
     Numbers { arch: AUDIT_ARCH_ARM, ioctl: 54, refused: [311, 309, 310, 386, 364, 388, IO_URING[0], IO_URING[1], IO_URING[2]],
-              sockets: [281, 288], socketcall: None },
+              sockets: [281, 288], socketcall: None, clone: 120, unshare: 337, personality: 136 },
 ];
 
 /// A tiny assembler: jumps name labels, resolved once every block is placed.
@@ -162,10 +172,41 @@ pub fn allow_list(arch: u32) -> Option<&'static [u32]> {
     }
 }
 
-/// The whole filter (see the module doc). With *census*, a call off its architecture's allow-list
-/// is allowed AND logged (RET_LOG; the kernel must support it: [`super::system::log_action_available`]);
-/// without, it is allowed as before. Never refused here: enforcement waits for the founder's yes.
+/// What a call off its architecture's allow-list gets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OffList {
+    /// Allowed (the filter before design step 2).
+    Allow,
+    /// Allowed and logged: the census (step 2; RET_LOG needs kernel 4.14+, where an unknown action kills).
+    Log,
+    /// Refused (design step 3, the founder's decision after the census, 2026-12-13): `EPERM`, as
+    /// Docker's default profile answers; `clone3` answers `ENOSYS` so glibc falls back to `clone`
+    /// (the one call the census found off the list, as Docker does); an architecture with no
+    /// allow-list — the 32-bit compat ones, i386 on x86-64 and arm on arm64 — and an unknown
+    /// architecture are refused whole (a 32-bit program would otherwise skip default-deny).
+    Refuse,
+}
+
+/// Every namespace flag of `clone` / `unshare`: mount, cgroup, UTS, IPC, user, PID, network, time.
+pub const NAMESPACE_FLAGS: u32 = 0x0002_0000 | 0x0200_0000 | 0x0400_0000 | 0x0800_0000 | 0x1000_0000 | 0x2000_0000 | 0x4000_0000 | 0x80;
+/// The `personality` values Docker's default profile allows: Linux, `UNAME26`, `PER_LINUX32`, both,
+/// and the query `0xffffffff`. Any other turns on an execution domain or `READ_IMPLIES_EXEC`.
+pub const PERSONALITIES: [u32; 5] = [0x0, 0x0008, 0x0002_0000, 0x0002_0008, 0xffff_ffff];
+const JSET_K: u16 = 0x45; // BPF_JMP | BPF_JSET | BPF_K
+
+/// `clone3`, the same number on x86-64 and arm64 (the shared range from Linux 5.3).
+pub const CLONE3: u32 = 435;
+/// What `clone3` answers while calls off the list are refused: "not implemented", so glibc uses `clone`.
+pub const ENOSYS: u32 = 38;
+
+/// The census filter (*census* true) or the one before it: [`program_for`] with [`OffList::Log`] / [`OffList::Allow`].
 pub fn program_with(census: bool) -> Vec<Instruction> {
+    program_for(if census { OffList::Log } else { OffList::Allow }, Switch::Allow)
+}
+
+/// The whole filter (see the module doc), calls off the allow-list answered as *off_list* says;
+/// with *nested* refused, `clone` and `unshare` asking for any namespace answer EPERM (DEC-165).
+pub fn program_for(off_list: OffList, nested: Switch) -> Vec<Instruction> {
     let mut asm = Assembler::default();
     let blocks: Vec<usize> = ARCHES.iter().map(|_| asm.label()).collect();
     let hops: Vec<usize> = ARCHES.iter().map(|_| asm.label()).collect();
@@ -173,7 +214,8 @@ pub fn program_with(census: bool) -> Vec<Instruction> {
     for (numbers, hop) in ARCHES.iter().zip(&hops) {
         asm.jump_if(JEQ_K, numbers.arch, *hop);
     }
-    asm.ret(RET_ALLOW);
+    // An architecture this filter does not know: refused once calls off the list are (Theo's note).
+    asm.ret(if off_list == OffList::Refuse { RET_ERRNO | EPERM } else { RET_ALLOW });
     // A hop per architecture: its block may be further than a conditional jump reaches.
     for (hop, block) in hops.iter().zip(&blocks) {
         asm.place(*hop);
@@ -183,6 +225,7 @@ pub fn program_with(census: bool) -> Vec<Instruction> {
     // stays within the filter's 8-bit offsets however long the list is.
     for (numbers, block) in ARCHES.iter().zip(&blocks) {
         let (refuse, ioctl, rest, family, no_family) = (asm.label(), asm.label(), asm.label(), asm.label(), asm.label());
+        let (namespaces, persona) = (asm.label(), asm.label());
         asm.place(*block);
         asm.load(NR_AT);
         if numbers.arch == AUDIT_ARCH_X86_64 {
@@ -193,6 +236,16 @@ pub fn program_with(census: bool) -> Vec<Instruction> {
         }
         for number in numbers.sockets {
             asm.jump_if(JEQ_K, number, family);
+        }
+        // clone and unshare are decided by the nested-sandboxes switch alone (DEC-165), before the
+        // allow-list: Docker's lists unshare only for a privileged container, so with the person's
+        // allowance the agent must still be able to make its own sandbox.
+        if nested == Switch::Refuse || off_list == OffList::Refuse {
+            asm.jump_if(JEQ_K, numbers.clone, namespaces);
+            asm.jump_if(JEQ_K, numbers.unshare, namespaces);
+        }
+        if off_list == OffList::Refuse {
+            asm.jump_if(JEQ_K, numbers.personality, persona);
         }
         if let Some(socketcall) = numbers.socketcall {
             let (multiplexed, other) = (asm.label(), asm.label());
@@ -218,6 +271,28 @@ pub fn program_with(census: bool) -> Vec<Instruction> {
         }
         asm.place(no_family);
         asm.ret(RET_ERRNO | EAFNOSUPPORT);
+        // clone / unshare: allowed whole with nested sandboxes; refused, any namespace flag answers EPERM.
+        asm.place(namespaces);
+        if nested == Switch::Refuse {
+            asm.load(ARG0_LOW_AT);
+            let (any_namespace, no_namespace) = (asm.label(), asm.label());
+            asm.jump_if_else(JSET_K, NAMESPACE_FLAGS, any_namespace, no_namespace);
+            asm.place(any_namespace);
+            asm.ret(RET_ERRNO | EPERM);
+            asm.place(no_namespace);
+        }
+        asm.ret(RET_ALLOW);
+        // personality: only Docker's values.
+        asm.place(persona);
+        asm.load(ARG0_LOW_AT);
+        for value in PERSONALITIES {
+            let (yes, next) = (asm.label(), asm.label());
+            asm.jump_if_else(JEQ_K, value, yes, next);
+            asm.place(yes);
+            asm.ret(RET_ALLOW);
+            asm.place(next);
+        }
+        asm.ret(RET_ERRNO | EPERM);
         asm.place(ioctl);
         asm.load(ARG1_LOW_AT);
         asm.jump_if(JEQ_K, TIOCSTI, refuse);
@@ -226,9 +301,16 @@ pub fn program_with(census: bool) -> Vec<Instruction> {
         asm.place(refuse);
         asm.ret(RET_ERRNO | EPERM);
         asm.place(rest);   // the call number is still loaded
-        match allow_list(numbers.arch).filter(|_| census) {
-            // One short jump per listed call: listed → allowed; anything else → logged.
-            Some(listed) => {
+        match (allow_list(numbers.arch), off_list) {
+            // One short jump per listed call: listed → allowed; anything else → logged or refused.
+            (Some(listed), OffList::Log | OffList::Refuse) => {
+                if off_list == OffList::Refuse {
+                    let (enosys, list) = (asm.label(), asm.label());
+                    asm.jump_if_else(JEQ_K, CLONE3, enosys, list);
+                    asm.place(enosys);
+                    asm.ret(RET_ERRNO | ENOSYS);
+                    asm.place(list);
+                }
                 for number in listed {
                     let (allow, next) = (asm.label(), asm.label());
                     asm.jump_if_else(JEQ_K, *number, allow, next);
@@ -236,9 +318,10 @@ pub fn program_with(census: bool) -> Vec<Instruction> {
                     asm.ret(RET_ALLOW);
                     asm.place(next);
                 }
-                asm.ret(RET_LOG);
+                asm.ret(if off_list == OffList::Refuse { RET_ERRNO | EPERM } else { RET_LOG });
             }
-            None => asm.ret(RET_ALLOW),
+            (None, OffList::Refuse) => asm.ret(RET_ERRNO | EPERM),   // a compat architecture: refused whole
+            _ => asm.ret(RET_ALLOW),
         }
     }
     asm.finish()
@@ -274,6 +357,7 @@ fn run_with(program: &[Instruction], arch: u32, nr: u32, arg0: u64, arg1: u64) -
             }
             JEQ_K => pc += usize::from(if acc == op.k { op.jt } else { op.jf }),
             JGE_K => pc += usize::from(if acc >= op.k { op.jt } else { op.jf }),
+            JSET_K => pc += usize::from(if acc & op.k != 0 { op.jt } else { op.jf }),
             JA => pc += op.k as usize,
             RET_K => return op.k,
             other => panic!("unexpected instruction {other:#x}"),
@@ -393,5 +477,63 @@ mod tests {
             assert_eq!(run(&filter, AUDIT_ARCH_X86_64, 16, u64::from(TIOCSTI)), RET_ERRNO | EPERM);
             assert_eq!(run(&filter, AUDIT_ARCH_X86_64, 321, 0), RET_ERRNO | EPERM);
         }
+    }
+
+    /// Design step 3, ENFORCING (the founder's decision after the census): a call off the
+    /// allow-list is refused with EPERM; clone3 answers ENOSYS (glibc falls back to clone); a listed
+    /// call passes; the 32-bit compat architectures and an unknown one are refused whole; every
+    /// earlier refusal stays; the filter fits the kernel's limit.
+    #[test]
+    fn calls_off_the_allow_list_are_refused_and_clone3_answers_enosys() {
+        let enforcing = program_for(OffList::Refuse, Switch::Allow);
+        assert!(enforcing.len() < 4096, "BPF_MAXINSNS: {}", enforcing.len());
+        for (arch, unlisted) in [(AUDIT_ARCH_X86_64, 165 /* mount */), (AUDIT_ARCH_AARCH64, 40 /* mount */)] {
+            let numbers = ARCHES.iter().find(|n| n.arch == arch).unwrap();
+            assert_eq!(run(&enforcing, arch, unlisted, 0), REFUSED, "unlisted is refused");
+            assert_eq!(run(&enforcing, arch, CLONE3, 0), RET_ERRNO | ENOSYS, "clone3: ENOSYS");
+            let judged = [numbers.ioctl, CLONE3, numbers.sockets[0], numbers.sockets[1], numbers.personality, numbers.clone, numbers.unshare];
+            for listed in allow_list(arch).unwrap().iter().filter(|n| !judged.contains(n)) {
+                assert_eq!(run(&enforcing, arch, *listed, 0), RET_ALLOW, "arch {arch:#x} call {listed}");
+            }
+            for refused in numbers.refused {
+                assert_eq!(run(&enforcing, arch, refused, 0), REFUSED, "still refused: {refused}");
+            }
+            assert_eq!(run(&enforcing, arch, numbers.ioctl, u64::from(TIOCSTI)), REFUSED);
+        }
+        for compat in [AUDIT_ARCH_I386, AUDIT_ARCH_ARM] {
+            assert_eq!(run(&enforcing, compat, 1, 0), REFUSED, "a 32-bit program skips default-deny otherwise");
+        }
+        assert_eq!(run(&enforcing, 0xC000_00F3, 1, 0), REFUSED, "riscv64: an unknown architecture is refused");
+        assert_eq!(run(&program_with(true), AUDIT_ARCH_X86_64, 165, 0), RET_LOG, "the census filter is unchanged");
+    }
+
+    /// Review (HIGH) of the enforcing step: with nested sandboxes refused (DEC-165), clone and unshare
+    /// asking for ANY namespace answer EPERM on every architecture, while a plain clone (a thread, a
+    /// fork) passes; allowed, they pass. personality takes only Docker's values once calls off the
+    /// list are refused.
+    #[test]
+    fn new_namespaces_are_refused_unless_allowed_and_personality_is_held_to_dockers_values() {
+        const CLONE_NEWUSER: u64 = 0x1000_0000;
+        const CLONE_NEWNET: u64 = 0x4000_0000;
+        const THREAD: u64 = 0x0003_d0f00;   // CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND | CLONE_THREAD | …
+        let refused = program_for(OffList::Refuse, Switch::Refuse);
+        let allowed = program_for(OffList::Refuse, Switch::Allow);
+        for arch in [AUDIT_ARCH_X86_64, AUDIT_ARCH_AARCH64] {
+            let numbers = ARCHES.iter().find(|n| n.arch == arch).unwrap();
+            for call in [numbers.clone, numbers.unshare] {
+                for flags in [CLONE_NEWUSER, CLONE_NEWNET, CLONE_NEWUSER | CLONE_NEWNET | 0x11, 0x8_0000_0000 | CLONE_NEWUSER] {
+                    assert_eq!(run_with(&refused, arch, call, flags, 0), REFUSED, "arch {arch:#x} call {call} flags {flags:#x}");
+                    assert_eq!(run_with(&allowed, arch, call, flags, 0), RET_ALLOW, "allowed: arch {arch:#x} call {call}");
+                }
+            }
+            assert_eq!(run_with(&refused, arch, numbers.clone, THREAD, 0), RET_ALLOW, "a thread or a fork still passes");
+            assert_eq!(run_with(&refused, arch, numbers.clone, 0x11 /* SIGCHLD */, 0), RET_ALLOW);
+            for value in PERSONALITIES {
+                assert_eq!(run_with(&refused, arch, numbers.personality, u64::from(value), 0), RET_ALLOW, "{value:#x}");
+            }
+            assert_eq!(run_with(&refused, arch, numbers.personality, 0x0040_0000 /* READ_IMPLIES_EXEC */, 0), REFUSED);
+        }
+        assert!(refused.len() < 4096, "BPF_MAXINSNS: {}", refused.len());
+        assert_eq!(run_with(&program(), AUDIT_ARCH_X86_64, 56, CLONE_NEWUSER, 0), RET_ALLOW, "the filter before it: unchanged");
     }
 }

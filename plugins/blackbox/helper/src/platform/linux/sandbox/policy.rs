@@ -93,6 +93,10 @@ pub struct Policy {
     pub bus: Switch,
     pub docker: Switch,
     pub devices: Switch,
+    /// New namespaces (user, network, …) the agent makes itself: Claude Code's bubblewrap,
+    /// Chromium's sandbox, rootless Podman (DEC-165: refused unless the person allows it for that
+    /// agent). A policy that does not name it allows them, as every launcher before it.
+    pub nested: Switch,
     /// Local ports refused but [`Policy::allow_ports`] and the dashboard's (the helper enforces it).
     pub local_ports: Switch,
     pub allow_ports: BTreeSet<u16>,
@@ -186,6 +190,7 @@ fn directive(policy: &mut Policy, name: &str, value: &str) -> Result<(), String>
         "bus" => return switch(value, "refuse").map(|on| policy.bus = on),
         "docker" => return switch(value, "refuse").map(|on| policy.docker = on),
         "devices" => return switch(value, "refuse").map(|on| policy.devices = on),
+        "nested" => return switch(value, "refuse").map(|on| policy.nested = on),
         "local-ports" => return switch(value, "block").map(|on| policy.local_ports = on),
         "allow-port" => return port(value).map(|number| { policy.allow_ports.insert(number); }),
         "dashboard-port" => return port(value).map(|number| policy.dashboard_port = Some(number)),

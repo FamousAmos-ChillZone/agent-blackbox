@@ -1,0 +1,28 @@
+"""New namespaces an agent makes itself are refused on Linux unless allowed for that agent (DEC-165).
+
+Review (HIGH) of the enforcing seccomp step: clone and unshare were allowed with any flags, so an agent
+could still make new user and network namespaces. The launcher now refuses any namespace flag unless
+the policy says ``nested allow``; the plugin writes ``nested refuse`` unless the person allowed the
+``nested-sandboxes`` permission for the agent (Claude Code's bubblewrap, Chromium's sandbox, rootless
+Podman), and writes the line only to a launcher whose probe names it (an older one refuses a whole
+policy with a line it does not know).
+"""
+
+from __future__ import annotations
+
+from plugins.blackbox.shields.files.sandbox.permissions.model import Allowances
+from plugins.blackbox.shields.files.sandbox.platform.linux import probe, profile
+
+
+def _lines(monkeypatch, knows: bool, allowances: Allowances) -> list[str]:
+    monkeypatch.setattr(probe, "probe", lambda *_a, **_k: {"nested_switch": True} if knows else {})
+    return profile.permission_lines(allowances, home="/home/me", runtime="/run/user/1000")
+
+
+def test_new_namespaces_are_refused_unless_allowed_for_the_agent(monkeypatch):
+    assert "nested refuse" in _lines(monkeypatch, True, Allowances())
+    assert "nested allow" in _lines(monkeypatch, True, Allowances(lifted=frozenset({profile.NESTED_PERMISSION})))
+
+
+def test_an_older_launcher_never_gets_the_line(monkeypatch):
+    assert not any(line.startswith("nested ") for line in _lines(monkeypatch, False, Allowances()))
