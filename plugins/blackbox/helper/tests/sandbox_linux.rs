@@ -113,6 +113,19 @@ fn c(text: &str) -> std::ffi::CString {
     std::ffi::CString::new(text).unwrap()
 }
 
+/// Makes one io_uring ring (and closes it): 0 when the kernel gave one, else the errno.
+fn io_uring_setup() -> i32 {
+    let mut params = [0u8; 120];   // struct io_uring_params, zeroed: the kernel fills it
+    // SAFETY: io_uring_setup with one entry and a buffer the size of struct io_uring_params.
+    let fd = unsafe { libc::syscall(libc::SYS_io_uring_setup, 1u32, params.as_mut_ptr()) };
+    if fd < 0 {
+        return errno();
+    }
+    // SAFETY: closes the descriptor this call just made.
+    unsafe { libc::close(fd as i32) };
+    0
+}
+
 /// The inside half of [`child`]: does nothing unless `BB_SANDBOX_CHILD` names an action.
 #[test]
 fn child_probe() {
@@ -127,6 +140,7 @@ fn child_probe() {
                 ok(libc::ioctl(0, libc::TIOCSTI, &byte) == 0)
             }
             "keyctl" => ok(libc::syscall(libc::SYS_keyctl, 0, -3i64, 0) >= 0),
+            "io-uring" => io_uring_setup(),
             "umount" => ok(libc::umount2(c(&argument).as_ptr(), libc::MNT_DETACH) == 0),
             "nested-umount" => in_single_threaded_child(|| {
                 let uid = libc::getuid();
@@ -234,6 +248,24 @@ fn no_new_privileges_and_the_seccomp_filter_hold_inside() {
     assert!(all.contains("NoNewPrivs:\t1") && all.contains("Seccomp:\t2"), "{all}");
     assert_eq!(child(&policy, "tiocsti", ""), libc::EPERM, "typing into the terminal is refused");
     assert_eq!(child(&policy, "keyctl", ""), libc::EPERM, "the kernel keyrings are refused");
+}
+
+/// G6.1: io_uring is refused inside the sandbox. The control (LES-165): this test process, outside
+/// any sandbox, makes a ring; where the host already refuses io_uring (kernel.io_uring_disabled, an
+/// older kernel) the refusal inside proves nothing, so the test says so and stops.
+#[test]
+fn io_uring_is_refused_inside_and_works_outside() {
+    if !namespaces_work() {
+        return;
+    }
+    let outside = io_uring_setup();
+    if outside != 0 {
+        assert!(std::env::var("BLACKBOX_REQUIRE_IO_URING").as_deref() != Ok("1"), "the host refuses io_uring itself ({outside})");
+        return;
+    }
+    let root = scratch("io-uring", &[]);
+    let policy = policy(&root, "");
+    assert_eq!(child(&policy, "io-uring", ""), libc::EPERM, "a ring is refused inside the sandbox");
 }
 
 #[test]

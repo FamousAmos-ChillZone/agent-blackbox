@@ -6,7 +6,12 @@
 //!   request are compared: the kernel ignores the rest, so setting high bits gains nothing;
 //! * `keyctl`, `add_key`, `request_key` — the kernel keyrings are not namespaced (the person's
 //!   session keyring holds tokens);
-//! * `bpf`, `perf_event_open`, `userfaultfd` — kernel attack surface no coding agent uses.
+//! * `bpf`, `perf_event_open`, `userfaultfd` — kernel attack surface no coding agent uses;
+//! * `io_uring_setup`, `io_uring_enter`, `io_uring_register` — a ring's operations (open, connect,
+//!   read, write) are not system calls, so this filter would never see them (LWN 1054225: allowing
+//!   io_uring under seccomp "almost certainly" escapes the sandbox); io_uring was also behind most
+//!   of the kernel exploits Google's kCTF received, and Google turns it off in production. No coding
+//!   agent's tools need it: Node, Python and git fall back to ordinary calls when it is refused.
 //!
 //! Every architecture a Linux build of the launcher can meet is covered: x86-64 and its 32-bit
 //! i386 calls, arm64 and its 32-bit arm calls; x32 calls (the x86-64 ABI with 32-bit pointers,
@@ -49,19 +54,23 @@ pub const X32_BIT: u32 = 0x4000_0000;
 pub const TIOCSTI: u32 = 0x5412;
 pub const TIOCLINUX: u32 = 0x541C;
 
+/// io_uring's three calls (`io_uring_setup`, `io_uring_enter`, `io_uring_register`): the same
+/// numbers on every architecture, from the shared range all of them took in Linux 5.1.
+pub const IO_URING: [u32; 3] = [425, 426, 427];
+
 /// One architecture's numbers: `ioctl`, then the calls refused outright
-/// (`keyctl`, `add_key`, `request_key`, `bpf`, `perf_event_open`, `userfaultfd`).
+/// (`keyctl`, `add_key`, `request_key`, `bpf`, `perf_event_open`, `userfaultfd`, then [`IO_URING`]).
 pub struct Numbers {
     pub arch: u32,
     pub ioctl: u32,
-    pub refused: [u32; 6],
+    pub refused: [u32; 9],
 }
 
 pub const ARCHES: [Numbers; 4] = [
-    Numbers { arch: AUDIT_ARCH_X86_64, ioctl: 16, refused: [250, 248, 249, 321, 298, 323] },
-    Numbers { arch: AUDIT_ARCH_I386, ioctl: 54, refused: [288, 286, 287, 357, 336, 374] },
-    Numbers { arch: AUDIT_ARCH_AARCH64, ioctl: 29, refused: [219, 217, 218, 280, 241, 282] },
-    Numbers { arch: AUDIT_ARCH_ARM, ioctl: 54, refused: [311, 309, 310, 386, 364, 388] },
+    Numbers { arch: AUDIT_ARCH_X86_64, ioctl: 16, refused: [250, 248, 249, 321, 298, 323, IO_URING[0], IO_URING[1], IO_URING[2]] },
+    Numbers { arch: AUDIT_ARCH_I386, ioctl: 54, refused: [288, 286, 287, 357, 336, 374, IO_URING[0], IO_URING[1], IO_URING[2]] },
+    Numbers { arch: AUDIT_ARCH_AARCH64, ioctl: 29, refused: [219, 217, 218, 280, 241, 282, IO_URING[0], IO_URING[1], IO_URING[2]] },
+    Numbers { arch: AUDIT_ARCH_ARM, ioctl: 54, refused: [311, 309, 310, 386, 364, 388, IO_URING[0], IO_URING[1], IO_URING[2]] },
 ];
 
 /// A tiny assembler: jumps name labels, resolved once every block is placed.
@@ -186,6 +195,21 @@ mod tests {
             }
             assert_eq!(run(&filter, numbers.arch, 1, 0), RET_ALLOW);
             assert_eq!(run(&filter, numbers.arch, 59, 0), RET_ALLOW);
+        }
+    }
+
+    /// G6.1 / BB-LINUX-PENDING-541bd5: io_uring is refused on every architecture. seccomp can not
+    /// see what a ring does (an openat or connect queued on it is never a system call the filter
+    /// judges: LWN 1054225), so the only safe answer is to refuse the ring itself. 425-427 are the
+    /// shared numbers every architecture took in 5.1 (libc's tables agree on all four).
+    #[test]
+    fn io_uring_is_refused_on_every_architecture() {
+        let filter = program();
+        for numbers in &ARCHES {
+            for number in [425, 426, 427] {
+                assert_eq!(run(&filter, numbers.arch, number, 0), REFUSED, "arch {:#x} call {number}", numbers.arch);
+            }
+            assert_eq!(run(&filter, numbers.arch, 424, 0), RET_ALLOW, "pidfd_send_signal, just below, passes");
         }
     }
 
