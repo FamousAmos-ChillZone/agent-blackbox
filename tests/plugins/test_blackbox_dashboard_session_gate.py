@@ -19,6 +19,14 @@ import pytest
 pytestmark = pytest.mark.browser_pairing
 
 
+CHROME = "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper"
+
+
+def _asker(pid, program, agent="", read=True):
+    from _blackbox_loader import load_blackbox
+    return load_blackbox("agent_hooks").Asker(pid, program, load_blackbox("agent_hooks.observe.asker").is_browser(program), agent, read)
+
+
 def _prompt(answer):
     """No real password dialog ever (LES-120): the prompt on the copy the app loaded answers *answer*."""
     def fake(reasons, *args, **kwargs):
@@ -27,7 +35,8 @@ def _prompt(answer):
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
+def bare_client(tmp_path, monkeypatch):
+    """The real app, asked by THIS test process: a local program, not a browser."""
     pytest.importorskip("fastapi")
     from fastapi.testclient import TestClient
     from _blackbox_loader import load_blackbox
@@ -38,6 +47,19 @@ def client(tmp_path, monkeypatch):
     server = load_blackbox("dashboard.server")
     # Not ``with TestClient``: that runs the start-up loops (a graph sync, the runtime) on this machine.
     return TestClient(server.create_app(), base_url="http://127.0.0.1:9700")
+
+
+@pytest.fixture
+def client(bare_client, monkeypatch):
+    """The real app, asked by a real web browser no agent started (``asker_of`` faked: a test has no browser)."""
+    _as(monkeypatch, _browser())
+    return bare_client
+
+
+def test_a_local_program_that_is_not_a_browser_can_not_start_a_pairing(bare_client):
+    """The red one, with nothing faked: this test process is a local program, as an agent's script is."""
+    answer = bare_client.post("/api/browser-pair")
+    assert answer.status_code == 403 and "id" not in answer.json()
 
 
 SPOOFED = {"Origin": "http://127.0.0.1:9700", "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors"}
@@ -123,3 +145,90 @@ def test_no_test_can_show_the_person_a_real_password_dialog():
         for system in ("Darwin", "Linux"):
             with pytest.raises(OSError, match="LES-120"):
                 prompt.PROMPTERS[system]("test")   # ask() reads the OSError as "refused"
+
+
+
+# -- review of 313eec5957 (Theo, HIGH): an agent paired ITSELF ---------------------------------------------
+# POST /api/browser-pair was open to any local program, and the prompt said only "Pair a web browser",
+# not who asked: a person who typed their password gave the agent the cookie, then the token. A pairing
+# is now tied to the process holding the connection (agent_hooks.who_asks), only a browser no agent
+# started may pair, the prompt and `blackbox approve` name it, and one pairing waits at a time.
+
+def _browser():
+    return _asker(812, CHROME)
+
+
+def _as(monkeypatch, asker):
+    from _blackbox_loader import load_blackbox
+    monkeypatch.setattr(load_blackbox("dashboard.session_gate"), "asker_of", lambda _request: asker, raising=False)
+
+
+@pytest.mark.parametrize("spec", [
+    (4410, "/usr/bin/python3", "claude-code", True),
+    (812, CHROME, "codex", True),
+    (4410, "/usr/bin/curl", "", True),
+    (0, "", "", True),
+    (812, CHROME, "", False),
+], ids=["an agent's own program", "a browser an agent started", "a program that is not a browser", "an unknown asker",
+        "a browser whose parents can not be read"])
+def test_only_a_browser_no_agent_started_may_start_a_pairing(client, monkeypatch, spec):
+    from plugins.blackbox import approvals
+    _as(monkeypatch, _asker(*spec))
+    answer = client.post("/api/browser-pair")
+    assert answer.status_code == 403 and answer.json()["paired"] is False
+    assert not [held for held in approvals.STORE.waiting() if held.route == "/api/browser-pair"]
+
+
+def test_the_prompt_and_blackbox_approve_name_the_browser_that_asks(client, monkeypatch):
+    from _blackbox_loader import load_blackbox
+    shown = []
+    prompt = load_blackbox("approvals.system_prompt")
+    monkeypatch.setattr(prompt, "ask", lambda reasons, *a, **k: shown.extend(reasons) or prompt.REFUSED)
+    held = client.post("/api/browser-pair").json()
+    waiting = [reason for item in load_blackbox("approvals").STORE.waiting() if item.id == held["id"] for reason in item.reasons]
+    client.post("/api/browser-pair/confirm", json={"id": held["id"]})
+    assert "Google Chrome (pid 812)" in held["asker"]
+    assert any("Google Chrome (pid 812)" in reason for reason in waiting)     # what `blackbox approve` lists
+    assert any("Google Chrome (pid 812)" in reason for reason in shown)       # what the password prompt says
+
+
+def test_one_pairing_waits_at_a_time_and_a_refusal_cools_down(client, monkeypatch):
+    from _blackbox_loader import load_blackbox
+    gate = load_blackbox("dashboard.session_gate")
+    clock = [1000.0]
+    monkeypatch.setattr(gate, "_now", lambda: clock[0])
+    first = client.post("/api/browser-pair")
+    assert first.status_code == 200 and client.post("/api/browser-pair").status_code == 429
+    client.post("/api/browser-pair/confirm", json={"id": first.json()["id"]})   # NOT_SHOWN: closed unconfirmed
+    gate_pairings_expire(monkeypatch)
+    assert client.post("/api/browser-pair").status_code == 429                  # cooling down
+    clock[0] += gate.COOL_DOWN_SECONDS + 1
+    assert client.post("/api/browser-pair").status_code == 200
+
+
+def gate_pairings_expire(monkeypatch):
+    """Every held pairing reads as gone (expired), as after the approvals store's window."""
+    from _blackbox_loader import load_blackbox
+    approvals = load_blackbox("approvals")
+    monkeypatch.setattr(approvals.STORE, "state", lambda _held_id: approvals.GONE)
+
+
+def test_only_the_process_that_asked_can_confirm_or_claim(client, monkeypatch):
+    from _blackbox_loader import load_blackbox
+    held = client.post("/api/browser-pair").json()
+    load_blackbox("approvals").STORE.approve_confirmed(held["id"])           # the person confirmed in a terminal
+    _as(monkeypatch, _asker(4410, "/usr/bin/python3"))                          # another program tries to take it
+    assert client.post("/api/browser-pair/claim", json={"id": held["id"]}).status_code == 403
+    assert client.post("/api/browser-pair/confirm", json={"id": held["id"]}).status_code == 404
+    _as(monkeypatch, _browser())
+    assert client.post("/api/browser-pair/claim", json={"id": held["id"]}).status_code == 200
+
+
+@pytest.mark.parametrize("program,browser", [
+    (CHROME, True), ("/Applications/Safari.app/Contents/MacOS/Safari", True),
+    ("/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking", True),
+    ("/usr/lib/firefox/firefox", True), ("/usr/bin/python3", False), ("/tmp/Google Chrome", False),
+])
+def test_which_programs_are_browsers(program, browser):
+    from plugins.blackbox.agent_hooks.observe import asker
+    assert asker.is_browser(program) is browser
