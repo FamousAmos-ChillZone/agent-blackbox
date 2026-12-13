@@ -270,7 +270,7 @@ fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
     // keep of the person's ([`plan::runtime_keeps`]), so a session server started there AFTER the
     // agent is never reachable. Not started when it can not be made, as for /tmp.
     let env = |name: &str| std::env::var(name).ok();
-    if let Some(runtime) = plan::runtime_folder(&env).filter(|path| std::path::Path::new(path).is_dir()) {
+    if let Some(runtime) = plan::runtime_folder(&env, ids.uid).filter(|path| std::path::Path::new(path).is_dir()) {
         let names: Vec<String> = std::fs::read_dir(&runtime).map(|entries| {
             entries.filter_map(Result::ok).filter_map(|entry| entry.file_name().to_str().map(String::from)).collect()
         }).unwrap_or_default();

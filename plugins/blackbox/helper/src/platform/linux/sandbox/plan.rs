@@ -260,10 +260,12 @@ fn depth_below(top: &str, path: &str) -> Option<usize> {
     parts.iter().all(|part| !part.is_empty() && *part != "." && *part != "..").then_some(parts.len())
 }
 
-/// The person's runtime folder the agent gets its own copy of: `$XDG_RUNTIME_DIR` (from *env*)
-/// when it is an absolute path of plain names below `/`, else None (nothing to stand in for).
-pub fn runtime_folder(env: &dyn Fn(&str) -> Option<String>) -> Option<String> {
-    let path = env("XDG_RUNTIME_DIR")?;
+/// The person's runtime folder the agent gets its own copy of: `$XDG_RUNTIME_DIR` (from *env*), or
+/// systemd's usual `/run/user/<uid>` when it is not set (the plugin's profile reads the same,
+/// LES-137: an agent started with the variable cleared must not keep the shared folder), when it is
+/// an absolute path of plain names below `/`, else None (nothing to stand in for).
+pub fn runtime_folder(env: &dyn Fn(&str) -> Option<String>, uid: u32) -> Option<String> {
+    let path = env("XDG_RUNTIME_DIR").filter(|path| !path.is_empty()).unwrap_or_else(|| format!("/run/user/{uid}"));
     let path = path.trim_end_matches('/').to_string();
     depth_below("", &path).is_some_and(|depth| depth >= 1).then_some(path)
 }
@@ -288,9 +290,19 @@ pub fn runtime_folder(env: &dyn Fn(&str) -> Option<String>) -> Option<String> {
 /// The names an ssh agent's socket has in the runtime folder (see [`runtime_keeps`]).
 pub const SSH_AGENT_SOCKETS: [&str; 4] = ["ssh", "ssh-agent*", "S.gpg-agent.ssh", "openssh_agent"];
 
+/// gpg-agent's and its helpers' sockets in `<runtime>/gnupg/` (gpg-agent(1), "--supervised" and the
+/// standard socket names): each is kept as a socket of its own, never the folder (review).
+pub const GPG_SOCKETS: [&str; 7] = ["S.gpg-agent", "S.gpg-agent.ssh", "S.gpg-agent.extra", "S.gpg-agent.browser",
+                                   "S.keyboxd", "S.dirmngr", "S.scdaemon"];
+
 pub fn runtime_keeps(runtime: &str, names: &[String], display: Switch, devices: Switch,
                      env: &dyn Fn(&str) -> Option<String>) -> Vec<Keep> {
-    let mut keeps = vec![Keep { path: format!("{runtime}/gnupg"), kind: KeepKind::Folder }];
+    // WHY each socket, never its folder (review): a folder kept by a bind is the person's own folder
+    // inside the agent's, so the agent could remove the real S.gpg-agent there and put a socket of
+    // its own in its place, and every gpg the person runs would then talk to the agent. A socket
+    // bound on its own is a mount point: it can be neither removed nor replaced (EBUSY). A socket
+    // that does not exist is simply not kept.
+    let mut keeps: Vec<Keep> = GPG_SOCKETS.iter().map(|name| Keep { path: format!("{runtime}/gnupg/{name}"), kind: KeepKind::Socket }).collect();
     if display == Switch::Allow {
         for name in names.iter().filter(|name| matches("wayland-*", name) && !name.ends_with(".lock")) {
             keeps.push(Keep { path: format!("{runtime}/{name}"), kind: KeepKind::Socket });
@@ -298,7 +310,7 @@ pub fn runtime_keeps(runtime: &str, names: &[String], display: Switch, devices: 
     }
     if devices == Switch::Allow {
         keeps.push(Keep { path: format!("{runtime}/pipewire-0"), kind: KeepKind::Socket });
-        keeps.push(Keep { path: format!("{runtime}/pulse"), kind: KeepKind::Folder });
+        keeps.push(Keep { path: format!("{runtime}/pulse/native"), kind: KeepKind::Socket });
     }
     let ssh_agent = |path: &str| path.rsplit('/').next().is_some_and(|name| SSH_AGENT_SOCKETS.iter().any(|pattern| matches(pattern, name)));
     if let Some(path) = env("SSH_AUTH_SOCK").filter(|path| depth_below(runtime, path).is_some_and(|depth| depth <= 3) && ssh_agent(path)) {
@@ -526,23 +538,30 @@ mod tests {
         let kept = |display, devices| -> Vec<String> {
             runtime_keeps(run, &names, display, devices, &env).into_iter().map(|keep| keep.path.trim_start_matches(run).to_string()).collect()
         };
-        assert_eq!(kept(Switch::Refuse, Switch::Refuse), vec!["/gnupg", "/keyring/ssh"]);
-        assert_eq!(kept(Switch::Allow, Switch::Allow), vec!["/gnupg", "/wayland-0", "/pipewire-0", "/pulse", "/keyring/ssh"]);
+        let gpg: Vec<String> = GPG_SOCKETS.iter().map(|name| format!("/gnupg/{name}")).collect();
+        let with = |rest: &[&str]| -> Vec<String> { gpg.iter().cloned().chain(rest.iter().map(|s| s.to_string())).collect() };
+        assert_eq!(kept(Switch::Refuse, Switch::Refuse), with(&["/keyring/ssh"]));
+        assert_eq!(kept(Switch::Allow, Switch::Allow), with(&["/wayland-0", "/pipewire-0", "/pulse/native", "/keyring/ssh"]));
+        assert!(runtime_keeps(run, &names, Switch::Allow, Switch::Allow, &env).iter().all(|keep| keep.kind == KeepKind::Socket),
+                "never a folder: a kept folder's sockets could be swapped by the agent");
         let far = |name: &str| (name == "SSH_AUTH_SOCK").then(|| "/tmp/ssh-x/agent.1".to_string());
-        assert_eq!(runtime_keeps(run, &[], Switch::Refuse, Switch::Refuse, &far).len(), 1, "an ssh agent elsewhere is not the runtime folder's");
+        assert_eq!(runtime_keeps(run, &[], Switch::Refuse, Switch::Refuse, &far).len(), GPG_SOCKETS.len(), "an ssh agent elsewhere is not the runtime folder's");
         for other in ["systemd/private", "keyring/control", "at-spi/bus", "bus"] {
             let named = move |name: &str| (name == "SSH_AUTH_SOCK").then(|| format!("{run}/{other}"));
-            assert_eq!(runtime_keeps(run, &[], Switch::Refuse, Switch::Refuse, &named).len(), 1, "{other} is no ssh agent");
+            assert_eq!(runtime_keeps(run, &[], Switch::Refuse, Switch::Refuse, &named).len(), GPG_SOCKETS.len(), "{other} is no ssh agent");
         }
         for agent in ["gcr/ssh", "ssh-agent.socket", "openssh_agent"] {
             let named = move |name: &str| (name == "SSH_AUTH_SOCK").then(|| format!("{run}/{agent}"));
-            assert_eq!(runtime_keeps(run, &[], Switch::Refuse, Switch::Refuse, &named).len(), 2, "{agent}");
+            assert_eq!(runtime_keeps(run, &[], Switch::Refuse, Switch::Refuse, &named).len(), GPG_SOCKETS.len() + 1, "{agent}");
         }
         let at = |value: &'static str| move |name: &str| (name == "XDG_RUNTIME_DIR").then(|| value.to_string());
-        assert_eq!(runtime_folder(&at("/run/user/1000/")), Some(run.to_string()));
-        for bad in ["", "run/user/1000", "/run/../tmp", "/"] {
-            assert_eq!(runtime_folder(&at(bad)), None, "{bad:?}");
+        assert_eq!(runtime_folder(&at("/run/user/1000/"), 1000), Some(run.to_string()));
+        for bad in ["run/user/1000", "/run/../tmp", "/"] {
+            assert_eq!(runtime_folder(&at(bad), 1000), None, "{bad:?}");
         }
+        let unset = |_: &str| None;
+        assert_eq!(runtime_folder(&unset, 1000), Some(run.to_string()), "unset: systemd's own runtime folder, as the profile reads");
+        assert_eq!(runtime_folder(&at(""), 1000), Some(run.to_string()), "set but empty: the same");
     }
 
     #[test]
