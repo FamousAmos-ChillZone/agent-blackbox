@@ -379,13 +379,66 @@ pub fn mount_fresh_proc() -> Result<(), String> {
 /// The agent's own terminal keeps working: its descriptors stay open, and /dev/tty is resolved by
 /// the kernel from the controlling terminal, not by a path. New terminals the agent opens (a
 /// `script`, an editor's) come from its own instance.
+///
+/// The agent's OWN terminal keeps its path (review: glibc's ttyname() resolves /dev/pts/N, so
+/// `tty`, GNU screen and anything calling ttyname failed): its index is read from the device numbers
+/// of fds 0-2 ([`super::plan::pty_index`]); the new instance is filled with placeholder terminals up
+/// to that index (their masters stay open in THIS process, close-on-exec, so the agent never holds
+/// them), and the agent's terminal is bound over the entry of that index.
 pub fn mount_fresh_devpts() -> Result<(), String> {
+    let own = own_terminal();
     mount(Some("devpts"), "/dev/pts", Some("devpts"), libc::MS_NOSUID | libc::MS_NOEXEC,
           Some("newinstance,ptmxmode=0666,mode=0620"))?;
     if std::path::Path::new("/dev/ptmx").exists() {
         mount(Some("/dev/pts/ptmx"), "/dev/ptmx", None, libc::MS_BIND, None)?;
     }
+    if let Some((fd, index)) = own {
+        keep_terminal_path(fd, index)?;
+    }
     Ok(())
+}
+
+/// The first of fds 0-2 that is a pty slave, with its index.
+fn own_terminal() -> Option<(libc::c_int, u32)> {
+    (0..3).find_map(|fd| {
+        // SAFETY: fstat into a zeroed stat buffer owned here.
+        let mut facts: libc::stat = unsafe { std::mem::zeroed() };
+        if unsafe { libc::fstat(fd, &mut facts) } != 0 || facts.st_mode & libc::S_IFMT != libc::S_IFCHR {
+            return None;
+        }
+        let (major, minor) = (libc::major(facts.st_rdev), libc::minor(facts.st_rdev));
+        super::plan::pty_index(major as u32, minor as u32).map(|index| (fd, index))
+    })
+}
+
+/// The most placeholder terminals made to reach an index (a person rarely has hundreds open).
+const MAX_PLACEHOLDER_TERMINALS: u32 = 512;
+
+/// Makes /dev/pts/<index> exist in the new instance, then binds the terminal behind *fd* over it.
+fn keep_terminal_path(fd: libc::c_int, index: u32) -> Result<(), String> {
+    if index >= MAX_PLACEHOLDER_TERMINALS {
+        return Err(format!("the agent's terminal /dev/pts/{index} is past {MAX_PLACEHOLDER_TERMINALS} placeholders"));
+    }
+    let ptmx = c_path("/dev/ptmx")?;
+    loop {
+        // SAFETY: open and ioctl on a descriptor this function owns; it is deliberately kept open
+        // (close-on-exec) for the life of this process, the sandbox's first one.
+        let master = unsafe { libc::open(ptmx.as_ptr(), libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC) };
+        if master < 0 {
+            return Err(last_error("/dev/ptmx"));
+        }
+        let mut number: libc::c_uint = 0;
+        let unlock: libc::c_int = 0;
+        if unsafe { libc::ioctl(master, libc::TIOCSPTLCK as _, &unlock) } != 0
+            || unsafe { libc::ioctl(master, libc::TIOCGPTN as _, &mut number) } != 0 {
+            return Err(last_error("a placeholder terminal"));
+        }
+        if number >= index {
+            break;
+        }
+    }
+    let path = format!("/dev/pts/{index}");
+    mount(Some(&format!("/proc/self/fd/{fd}")), &path, None, libc::MS_BIND, None)
 }
 
 /// `PR_SET_NO_NEW_PRIVS`: no setuid or file capability lifts this process or a child above the

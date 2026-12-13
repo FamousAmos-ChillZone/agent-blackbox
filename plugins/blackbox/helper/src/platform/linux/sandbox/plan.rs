@@ -125,6 +125,12 @@ pub fn build(policy: &Policy, disk: &dyn Disk) -> Vec<Mount> {
     mounts
 }
 
+/// The index of a Unix98 pseudo-terminal slave (`/dev/pts/<index>`) from its device numbers: majors
+/// 136-143 hold the slaves, 256 a major (devices.txt). None for any other device.
+pub fn pty_index(major: u32, minor: u32) -> Option<u32> {
+    (136..=143).contains(&major).then(|| (major - 136) * 256 + minor)
+}
+
 /// The folder every agent gets its own copy of (see [`agent_tmp`], [`tmp_keeps`] and `system::private_folder`).
 pub const TMP: &str = "/tmp";
 
@@ -406,6 +412,14 @@ mod tests {
     use super::*;
     use crate::platform::linux::sandbox::policy::{parse, HEADER};
     use std::collections::BTreeSet;
+
+    #[test]
+    fn a_pty_slaves_index_is_read_from_its_device_numbers() {
+        assert_eq!(pty_index(136, 3), Some(3));
+        assert_eq!(pty_index(137, 2), Some(258));
+        assert_eq!(pty_index(4, 1), None, "a virtual console is not a pty slave");
+        assert_eq!(pty_index(5, 2), None, "/dev/ptmx itself");
+    }
 
     /// A disk of folders (ending in `/`) and files.
     struct Fake(BTreeSet<String>);
