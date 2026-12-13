@@ -61,10 +61,12 @@ def test_a_refusal_outside_protected_items_is_recorded_on_the_agent_its_pid_belo
     assert findings[0]["matched"] == "internet" and "93.184.216.34:443" in findings[0]["title"]
 
 
-def test_a_refusal_inside_a_protected_item_is_left_to_denied(home, recorded):
+def test_a_protected_items_refusal_that_arrives_is_recorded_as_file_shields_hit(home, recorded):
+    """The helper sends one only when its protected-paths stream does not read that path (a file
+    created later, past its first 64): recorded as File Shield's hit, never lost."""
     inside = str(home / "Documents/BlackboxVault/notes.txt")
     changes.record([_refusal(refused="protected", path=inside)], files_mode.build(True, protected=(VAULT,)), now=100)
-    assert recorded == [], "never twice: the denied stream reports it"
+    assert [f["identifier"] for _r, _e, findings, _d in recorded for f in findings] == ["files:folder-hit"]   # the vault is a folder
 
 
 def test_an_unknown_kind_or_a_malformed_refusal_never_fails_the_batch(home, recorded):
@@ -77,12 +79,12 @@ def test_an_unknown_kind_or_a_malformed_refusal_never_fails_the_batch(home, reco
     assert refusals.dropped >= 2 and recorded == []
 
 
-def test_a_refusal_of_a_file_kept_closed_for_blackbox_is_left_to_denied(home, recorded):
-    """Cycle 39 review (Medium): a refused write to a hook config was recorded twice (self-protection
-    tamper through denied, and again here)."""
+def test_a_refusal_of_a_file_kept_closed_for_blackbox_is_self_protection_tamper(home, recorded):
+    """Review of 6993d0b426 (Medium): skipping it lost the self-protection hit whenever the denied
+    stream did not read the path. Now it is recorded as the self-protection hit it is."""
     hook = str(home / ".claude/settings.json")
     changes.record([_refusal(refused="protected", path=hook)], files_mode.build(True), now=100, self_protected=(hook,))
-    assert recorded == []
+    assert [f["fields"]["route"] for _r, _e, findings, _d in recorded for f in findings] == ["self"]
 
 
 def test_the_same_refusal_again_within_a_minute_is_a_repeat_not_a_new_record(home, recorded):

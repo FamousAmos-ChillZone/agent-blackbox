@@ -152,8 +152,10 @@ pub fn run() {
                 if !watching.is_empty() || refusals {
                     let (sender, receiver) = channel();
                     let started = PathBuf::from(&plan.started);
-                    let every = if refusals { Denials::start_every(started.clone(), sender.clone()) } else { None };
-                    let denials = if watching.is_empty() { None } else { Denials::start(&watching, started, sender.clone()) };
+                    let denials = if watching.is_empty() { None } else { Denials::start(&watching, started.clone(), sender.clone()) };
+                    // The live stream leaves to the protected-paths stream exactly what it reads.
+                    let covered = if denials.is_some() { watching.clone() } else { vec![] };
+                    let every = if refusals { Denials::start_every(started, covered, sender.clone()) } else { None };
                     let watch = if watching.is_empty() { None } else { Watch::start(&watching, sender) };
                     if watch.is_some() || denials.is_some() || every.is_some() {
                         stream = Some((watch, denials, every, receiver));
@@ -193,6 +195,7 @@ pub fn run() {
             while !held.is_empty() {
                 let body = report(&mut held, now());
                 if !link.post(REPORT_PATH, &body, TIMEOUT) {
+                    eprintln!("blackbox-netd: held-back refusal counts not delivered: {}", body["events"]);   // never silent
                     break;
                 }
             }

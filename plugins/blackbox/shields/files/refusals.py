@@ -8,10 +8,13 @@ LES-226), posts it in the signed file-report as
 Before, only a refusal inside a protected item reached the dashboard (``denied``). A refused internet
 connection, keychain lookup, session socket or clipboard read was seen only in the log afterwards.
 
-Each is checked (a bad one is dropped and counted, never failing the batch), recorded as a
-``sandbox_deny`` audit record on the agent its pid belongs to now (as ``denied`` is, KI-598), and
-skipped when it falls inside a protected item: the ``denied`` stream reports that one already
-(never twice).
+Each is checked (a bad one is dropped and counted, never failing the batch) and recorded as a
+``sandbox_deny`` audit record on the agent its pid belongs to now (as ``denied`` is, KI-598). The
+HELPER leaves out every refusal its protected-paths stream reads (it alone knows which paths that
+is: watching on, the path existing, within its first 64), so one that arrives here is reported by
+nothing else: inside a protected item it is recorded as File Shield's hit, of a file kept closed
+for Blackbox as self-protection tamper, otherwise by its kind. The same refusal again within a
+minute is a repeat, counted.
 
 Usage::
 
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import time
 from typing import Any, Callable, Mapping, Optional, Sequence
 
@@ -51,6 +55,7 @@ repeats = 0
 held_back: dict[str, int] = {}
 _seen: dict[tuple[int, str, str], float] = {}
 _held_said: dict[str, float] = {}
+_lock = threading.Lock()   # file reports may arrive on more than one request thread
 
 
 def _checked(event: Any, now: float) -> Optional[tuple[str, str, str, str, int, float]]:
@@ -75,14 +80,14 @@ def _checked(event: Any, now: float) -> Optional[tuple[str, str, str, str, int, 
 
 def record(events: Sequence[Any], mode: ShieldMode, now: Optional[float] = None,
            owner_of_pid: Optional[Callable[[int], Any]] = None, self_protected: Sequence[str] = ()) -> int:
-    """Records each well-formed refusal of *events* that no other stream reports and that is not a
-    repeat (answers how many); takes the held-back counts. Skipped: a refusal inside a protected item
-    or a file kept closed for Blackbox (*self_protected*): the ``denied`` stream reports those
-    (a protected hit, a self-protection hit), never twice."""
+    """Records each well-formed refusal of *events* that is not a repeat (answers how many); takes the
+    held-back counts. One inside a protected item, or of a file kept closed for Blackbox
+    (*self_protected*), is recorded as that hit: the helper sends it here only when its own
+    protected-paths stream does not read that path."""
     global dropped, repeats
     from ... import audit
     from .changes import PROTECTED, _inside_any, _owned, _owner, _scope
-    from .protect import SANDBOX_AGENT, sandbox_refusal_hit
+    from .protect import SANDBOX_AGENT, sandbox_hit, sandbox_refusal_hit, sandbox_self_hit
     now = time.time() if now is None else now
     recorded = 0
     for event in events:
@@ -90,22 +95,26 @@ def record(events: Sequence[Any], mode: ShieldMode, now: Optional[float] = None,
             _take_held(event, now)
             continue
         checked = _checked(event, now)
-        if checked is None:
-            dropped += 1
-            logger.warning("a sandbox refusal from the helper was malformed and dropped (%d so far)", dropped)
-            continue
-        refused, path, host, program, pid, ts = checked
+        with _lock:
+            if checked is None:
+                dropped += 1
+                logger.warning("a sandbox refusal from the helper was malformed and dropped (%d so far)", dropped)
+                continue
+            refused, path, host, program, pid, ts = checked
+            key = (pid, refused, path or host)
+            if now - _seen.get(key, -REPEAT_SECONDS) < REPEAT_SECONDS:
+                repeats += 1
+                continue
+            _seen[key] = now
+            while len(_seen) > MAX_REMEMBERED:
+                _seen.pop(next(iter(_seen)))
         scope = _scope(path, mode) if path else None
-        if (scope is not None and scope[1] == PROTECTED) or (path and _inside_any(path, self_protected)):
-            continue   # the denied stream reports it (a protected or a self-protection hit): never twice
-        key = (pid, refused, path or host)
-        if now - _seen.get(key, -REPEAT_SECONDS) < REPEAT_SECONDS:
-            repeats += 1
-            continue
-        _seen[key] = now
-        while len(_seen) > MAX_REMEMBERED:
-            _seen.pop(next(iter(_seen)))
-        finding = sandbox_refusal_hit(refused, path or host, program)
+        if path and _inside_any(path, self_protected):
+            finding = sandbox_self_hit(path, program)   # self-protection tamper, as the denied stream records it
+        elif scope is not None and scope[1] == PROTECTED:
+            finding = sandbox_hit(scope[0], path, program)   # File Shield's hit, as the denied stream records it
+        else:
+            finding = sandbox_refusal_hit(refused, path or host, program)
         audit.record_for(SANDBOX_AGENT, event="sandbox_deny", findings=[finding.to_dict()],
                          detail={"decision": "block", "tool_name": program or "program",
                                  "tool_call_id": f"sandbox-refusal:{ts:.0f}:{pid}:{refused}", **_owned(_owner(owner_of_pid, pid))})
@@ -121,10 +130,13 @@ def _take_held(event: Mapping[str, Any], now: float) -> None:
     if not isinstance(label, str) or not _LABEL.fullmatch(label) or type(count) is not int or not 0 < count <= 10**9:
         dropped += 1
         return
-    held_back[label] = held_back.get(label, 0) + count
-    if now - _held_said.get(label, -HELD_EVERY_SECONDS) >= HELD_EVERY_SECONDS:
-        _held_said[label] = now
-        logger.warning("the helper held back %d %s sandbox refusal(s) over its budget so far", held_back[label], label)
+    with _lock:
+        held_back[label] = held_back.get(label, 0) + count
+        total, say = held_back[label], now - _held_said.get(label, -HELD_EVERY_SECONDS) >= HELD_EVERY_SECONDS
+        if say:
+            _held_said[label] = now
+    if say:
+        logger.warning("the helper held back %d %s sandbox refusal(s) over its budget so far", total, label)
 
 
 __all__ = ["KINDS", "SANDBOX_REFUSAL", "SANDBOX_REFUSAL_HELD", "held_back", "record"]

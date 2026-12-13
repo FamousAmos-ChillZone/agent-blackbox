@@ -81,6 +81,11 @@ pub fn parse_refusal(message: &str) -> Option<Change> {
     })
 }
 
+/// Whether *path* is *place* or inside it.
+pub fn under(path: &str, place: &str) -> bool {
+    path == place || path.strip_prefix(place).is_some_and(|rest| rest.starts_with('/') || place.ends_with('/'))
+}
+
 /// *text* without control characters, at most [`MAX_TARGET_CHARS`] (as the program name is cleaned).
 fn clean(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).take(MAX_TARGET_CHARS).collect()
@@ -199,12 +204,15 @@ impl Denials {
 
     /// Starts reading EVERY Blackbox refusal of a recorded launch, each sent as a `sandbox_refusal`
     /// ([`parse_refusal`]); started only for a plugin that announced reading that kind (LES-226).
-    pub fn start_every(started: PathBuf, sender: Sender<Change>) -> Option<Denials> {
-        Self::stream(every_refusal_predicate(), parse_refusal, started, sender, Some(MAX_REFUSALS_PER_MINUTE))
+    /// *covered*: the paths the protected-paths stream ([`Denials::start`]) is reading right now; a
+    /// refusal under one is left to it (reported once, as `denied`), every other one is sent here.
+    pub fn start_every(started: PathBuf, covered: Vec<String>, sender: Sender<Change>) -> Option<Denials> {
+        let covered: Vec<String> = covered.into_iter().take(MAX_PREDICATE_PATHS).collect();
+        Self::stream(every_refusal_predicate(), parse_refusal, started, sender, Some((MAX_REFUSALS_PER_MINUTE, covered)))
     }
 
     fn stream(predicate: String, parse: fn(&str) -> Option<Change>, started: PathBuf, sender: Sender<Change>,
-              per_label: Option<u32>) -> Option<Denials> {
+              every: Option<(u32, Vec<String>)>) -> Option<Denials> {
         let mut child = Command::new(LOG)
             .args(["stream", "--style", "ndjson", "--predicate", &predicate])
             .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
@@ -224,7 +232,11 @@ impl Denials {
                     continue;
                 }
                 if let Some(change) = parse(message) {
-                    if let Some(limit) = per_label {
+                    if let Some((limit, covered)) = &every {
+                        if !change.path.is_empty() && covered.iter().any(|place| under(&change.path, place)) {
+                            continue;   // the protected-paths stream reports it, as denied
+                        }
+                        let limit = *limit;
                         let label = if budgets.len() >= MAX_LABELS && !budgets.contains_key(&change.refused) { "other".to_string() } else { change.refused.clone() };
                         if !budgets.entry(label).or_insert_with(|| Budget::new(limit)).allow(std::time::Instant::now()) {
                             held_by_stream.add(&change.refused);
@@ -407,7 +419,7 @@ mod tests {
         let rule = |launch: &str| format!("(version 1)\n(allow default)\n(deny mach-lookup (global-name \"com.apple.pasteboard.1\") \
 (with message \"blackbox:clipboard:{launch}\"))\n");
         let (sender, receiver) = channel();
-        let every = Denials::start_every(started.clone(), sender).expect("log stream");
+        let every = Denials::start_every(started.clone(), vec![], sender).expect("log stream");
         std::thread::sleep(Duration::from_millis(1500));   // the stream reports from its start onwards
         for launch in ["8899aabbccddeeff", "0011223344556677"] {
             let program = if launch.starts_with("88") { "/usr/bin/true" } else { "/usr/bin/pbpaste" };
@@ -458,5 +470,13 @@ mod tests {
         }
         let labels = held.take();
         assert!(labels.len() <= MAX_LABELS + 1 && labels.iter().any(|(label, _)| label == "other"), "bounded labels");
+    }
+
+    /// Review of 6993d0b426 (Medium): only the helper knows which paths its protected-paths stream
+    /// reads; a refusal under one is left to it, every other one is sent, so none is lost.
+    #[test]
+    fn a_refusal_is_left_to_the_protected_paths_stream_only_when_it_reads_that_path() {
+        assert!(under("/Users/me/Taxes/2025.pdf", "/Users/me/Taxes") && under("/Users/me/Taxes", "/Users/me/Taxes"));
+        assert!(!under("/Users/me/TaxesOld/x", "/Users/me/Taxes"), "a sibling with the same start is not inside");
     }
 }
