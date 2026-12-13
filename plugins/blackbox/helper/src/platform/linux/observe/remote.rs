@@ -60,8 +60,14 @@ fn method_of(word: &str) -> String {
 pub fn parse_failure(message: &str, pid: u32) -> Option<(Failed, bool)> {
     let words: Vec<&str> = message.split_whitespace().collect();
     let ip_after = |position: usize| words.get(position).and_then(|word| word.parse::<IpAddr>().ok());
+    // WHY the LAST "from … port" and the LAST "port" (review: the macOS parser's finding): the user
+    // name comes before the address and is the client's to choose, so "x from 203.0.113.9 port 1"
+    // as a name put another address first and steered the auto-block onto it. The line still
+    // counts, at the address sshd wrote at its end: refusing such lines would let an attacker dodge
+    // the block by its choice of name.
     if words.first() == Some(&"Failed") && words.get(2) == Some(&"for") {
-        let from = words.iter().position(|word| *word == "from")?;
+        let from = (3..words.len()).rev().find(|&at| words[at] == "from" && words.get(at + 2) == Some(&"port")
+            && words.get(at + 4).is_some_and(|word| word.starts_with("ssh2")))?;
         let user = words[3..from].iter().copied().filter(|word| !matches!(*word, "invalid" | "user")).collect::<Vec<_>>().join(" ");
         return Some((Failed { method: method_of(words[1]), user, remote_ip: ip_after(from + 1)?, pid }, true));
     }
@@ -71,7 +77,7 @@ pub fn parse_failure(message: &str, pid: u32) -> Option<(Failed, bool)> {
     if !closing || words.get(who + 1) != Some(&"user") {
         return None;
     }
-    let port = words.iter().position(|word| *word == "port")?;
+    let port = words.iter().rposition(|word| *word == "port")?;
     let ip = ip_after(port.checked_sub(1)?)?;
     let user = words[who + 2..port - 1].join(" ");
     Some((Failed { method: String::new(), user, remote_ip: ip, pid }, false))
@@ -99,6 +105,10 @@ pub fn journal_entries(output: &str) -> (Vec<(String, u32)>, Option<String>) {
         let Ok(entry) = serde_json::from_str::<Value>(line) else { continue };
         cursor = entry["__CURSOR"].as_str().map(str::to_string).or(cursor);
         let pid = entry["_PID"].as_str().and_then(|pid| pid.parse().ok()).unwrap_or(0);
+        // Belt and braces for the query's own `_UID=0`: an entry not from root is never counted.
+        if entry["_UID"].as_str() != Some("0") {
+            continue;
+        }
         if let Some(message) = entry["MESSAGE"].as_str() {
             entries.push((message.to_string(), pid));
         }
@@ -117,6 +127,24 @@ pub fn log_entries(text: &str) -> Vec<(String, u32)> {
     }).collect()
 }
 
+/// The auth log's lines whose process is, right now, root's sshd (*is_root_sshd*). WHY (review): the
+/// auth log is text anyone can write a line into (`logger -t 'sshd[1]'` makes "sshd[1]: Failed
+/// password … from <address>"), so its tag proves nothing; the pid it names must be a live process
+/// of root's whose name is sshd's. A line whose process has already gone is not counted (the
+/// journal, which proves its sender, is the source that keeps those).
+pub fn from_root_sshd(entries: Vec<(String, u32)>, is_root_sshd: &dyn Fn(u32) -> bool) -> Vec<(String, u32)> {
+    entries.into_iter().filter(|(_, pid)| *pid > 0 && is_root_sshd(*pid)).collect()
+}
+
+/// Whether *pid* under *proc* is a process of root's (real uid 0) named sshd or sshd-session.
+pub fn root_sshd(proc: &Path, pid: u32) -> bool {
+    let Ok(status) = std::fs::read_to_string(proc.join(pid.to_string()).join("status")) else { return false };
+    let field = |name: &str| status.lines().find_map(|line| line.strip_prefix(name)).map(str::trim);
+    let name_ok = field("Name:").is_some_and(|name| name == "sshd" || name == "sshd-session");
+    let root = field("Uid:").and_then(|uids| uids.split_whitespace().next()) == Some("0");
+    name_ok && root
+}
+
 /// Which source's new lines to count this read: the journal's when it has any, else the auth
 /// log's. Both are followed every read (the auth log's offset always moves on, so no line is
 /// counted twice: journald hands sshd's lines to syslog, never the other way round). WHY: a
@@ -133,7 +161,12 @@ impl Failures {
     fn journal(&mut self) -> Option<Vec<(String, u32)>> {
         // The first read asks only for the newest entry: its cursor is where "now" is.
         let count = if self.cursor.is_some() { MAX_ENTRIES } else { "1" };
-        let mut args: Vec<String> = ["--no-pager", "-o", "json", "-n", count, "_COMM=sshd", "_COMM=sshd-session"].map(String::from).to_vec();
+        // `_UID=0` (journald sets it from the sender's credentials, never the sender): only root's
+        // sshd counts. WHY (review: macOS BB-055's class): `_COMM` is a process NAME, and any user can
+        // run a program named sshd that logs "Failed password … from <address>" to steer the
+        // auto-block onto an address of its choice. Fields of one name are ORed, of two names ANDed.
+        let mut args: Vec<String> = ["--no-pager", "-o", "json", "-n", count, "_COMM=sshd", "_COMM=sshd-session", "_UID=0"]
+            .map(String::from).to_vec();
         if let Some(cursor) = &self.cursor {
             args.push(format!("--after-cursor={cursor}"));
         }
@@ -177,7 +210,8 @@ impl Failures {
 
     /// The failed logins since the last read (none on the first: the baseline).
     pub fn read(&mut self) -> Vec<Failed> {
-        let (journal, auth_log) = (self.journal(), self.auth_log());
+        let auth_log = from_root_sshd(self.auth_log(), &|pid| root_sshd(Path::new("/proc"), pid));
+        let journal = self.journal();
         let entries = self.unseen(newest(journal, auth_log));
         let first = !self.started;
         self.started = true;
@@ -330,8 +364,8 @@ mod tests {
 
     #[test]
     fn journal_and_auth_log_lines_are_read() {
-        let json = r#"{"__CURSOR":"s=1;i=2","_PID":"812","MESSAGE":"Failed password for ops from 10.0.0.9 port 1 ssh2"}
-{"__CURSOR":"s=1;i=3","_PID":"813","MESSAGE":"Server listening on :: port 22."}"#;
+        let json = r#"{"__CURSOR":"s=1;i=2","_PID":"812","_UID":"0","MESSAGE":"Failed password for ops from 10.0.0.9 port 1 ssh2"}
+{"__CURSOR":"s=1;i=3","_PID":"813","_UID":"0","MESSAGE":"Server listening on :: port 22."}"#;
         let (entries, cursor) = journal_entries(json);
         assert_eq!((entries.len(), entries[0].1, cursor.as_deref()), (2, 812, Some("s=1;i=3")));
         let log = "2026-12-10T14:13:12.809250+00:00 bb sshd[812]: Failed password for ops from 10.0.0.9 port 1 ssh2\nnot sshd\n";
@@ -394,6 +428,32 @@ mod tests {
         assert_eq!(snapshot["sessions"].as_array().unwrap().len(), 1, "an id without an address would refuse the whole report");
         assert_eq!(snapshot["sessions"][0]["method"], "");
         assert!(snapshot["services"].as_object().unwrap().is_empty(), "could not tell: not reported as off");
+    }
+
+    /// Review (macOS BB-055's class and its parser finding): a client-chosen user name holding
+    /// "from <address> port" never moves the count onto that address; the journal counts only root's
+    /// entries; the auth log only lines whose pid is root's sshd now.
+    #[test]
+    fn a_crafted_name_never_steers_the_address_and_only_roots_sshd_counts() {
+        let crafted = "Failed password for invalid user x from 203.0.113.9 port 1 from 192.168.64.112 port 40114 ssh2";
+        let (failed, _) = parse_failure(crafted, 11).unwrap();
+        assert_eq!(failed.remote_ip, "192.168.64.112".parse::<IpAddr>().unwrap(), "the address sshd wrote last");
+        let closing = "Connection closed by invalid user y port 1 192.168.64.112 port 40118 [preauth]";
+        assert_eq!(parse_failure(closing, 12).unwrap().0.remote_ip, "192.168.64.112".parse::<IpAddr>().unwrap());
+        let json = concat!(r#"{"__CURSOR":"a","_PID":"5","_UID":"1000","MESSAGE":"Failed password for ops from 10.0.0.9 port 1 ssh2"}"#, "\n",
+                           r#"{"__CURSOR":"b","_PID":"6","_UID":"0","MESSAGE":"Failed password for ops from 10.0.0.8 port 1 ssh2"}"#);
+        let (entries, cursor) = journal_entries(json);
+        assert_eq!(entries, [("Failed password for ops from 10.0.0.8 port 1 ssh2".to_string(), 6)], "a non-root sender never counts");
+        assert_eq!(cursor.as_deref(), Some("b"));
+        let lines = vec![("Failed password for ops from 10.0.0.7 port 1 ssh2".to_string(), 812), ("forged".to_string(), 999)];
+        assert_eq!(from_root_sshd(lines, &|pid| pid == 812).len(), 1);
+        let proc = std::env::temp_dir().join(format!("bb-root-sshd-{}", std::process::id()));
+        for (pid, name, uid) in [(812u32, "sshd", "0"), (813, "sshd", "1000"), (814, "bash", "0")] {
+            std::fs::create_dir_all(proc.join(pid.to_string())).unwrap();
+            std::fs::write(proc.join(pid.to_string()).join("status"), format!("Name:\t{name}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n")).unwrap();
+        }
+        assert!(root_sshd(&proc, 812) && !root_sshd(&proc, 813) && !root_sshd(&proc, 814) && !root_sshd(&proc, 815));
+        let _ = std::fs::remove_dir_all(&proc);
     }
 
     /// Live round 1: journald set to keep nothing still answered from its old files, and the auth

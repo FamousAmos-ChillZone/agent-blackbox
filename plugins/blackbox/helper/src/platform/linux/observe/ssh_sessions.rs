@@ -51,7 +51,8 @@ pub fn parse_accepted(line: &str) -> Option<Accepted> {
     let words: Vec<&str> = rest.split_whitespace().collect();
     let method = words.first()?.split('/').next()?.to_string();
     (words.get(1) == Some(&"for")).then_some(())?;
-    let from = words.iter().position(|word| *word == "from")?;
+    // The LAST "from … port": the user name before it is the client's to choose (review).
+    let from = (2..words.len()).rev().find(|&at| words[at] == "from" && words.get(at + 2) == Some(&"port"))?;
     let user = words[2..from].join(" ");
     let remote_ip = words.get(from + 1)?.to_string();
     let remote_port = words.get(from + 3)?.parse().ok()?;
