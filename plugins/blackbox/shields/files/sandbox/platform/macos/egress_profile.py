@@ -32,16 +32,23 @@ EGRESS_SOCKETS = ("/var/run/mDNSResponder", "/private/var/run/mDNSResponder")
 #: WebKit view and an AVPlayer stream were already refused by the limit. Each refusal is proven by
 #: a real download in ``test_blackbox_sandbox_macos_egress.py``.
 EGRESS_FETCHERS = ("com.apple.nsurlsessiond", "com.apple.nsurlsessiond-launchondemand")
+#: mDNSResponder's own Mach service, the name-lookup door besides its socket (:data:`EGRESS_SOCKETS`).
+#: Probed on macOS 27.2.1 (LOOP-001 cycle 31): with the socket refused, a Network.framework connect
+#: inside the limit still resolved a random ``<r>.127.0.0.2.nip.io`` through this service. Only the
+#: connect was refused, so a name, and what is smuggled in it, still left the Mac (LES-235's leak,
+#: by another door). Refused, the lookup fails at once (-65563, service not running). Proxied traffic
+#: needs no lookup by the agent: the proxy resolves.
+EGRESS_RESOLVERS = ("com.apple.dnssd.service",)
 EGRESS_PORT_MARK = "; egress-port "
 EGRESS_BEGIN, EGRESS_END = "; egress-begin", "; egress-end"
 
 
 def internet_closed_lines() -> list[str]:
-    """Every connection off this Mac, name lookups and the services that fetch for the agent
-    (:data:`EGRESS_FETCHERS`) refused, unfenced: alone when every proxy port is taken (BB-048: nothing
+    """Every connection off this Mac, name lookups (:data:`EGRESS_SOCKETS`, :data:`EGRESS_RESOLVERS`)
+    and the services that fetch for the agent (:data:`EGRESS_FETCHERS`) refused, unfenced: alone when every proxy port is taken (BB-048: nothing
     for the launcher to strip, so the internet stays closed), and inside :func:`egress_lines`."""
     sockets = "".join(f"\n  (remote unix-socket (path-literal {_quote(path)}))" for path in EGRESS_SOCKETS)
-    fetchers = "".join(f'\n  (global-name "{name}")' for name in EGRESS_FETCHERS)
+    fetchers = "".join(f'\n  (global-name "{name}")' for name in EGRESS_FETCHERS + EGRESS_RESOLVERS)
     return tagged([f'(deny network-outbound\n  (remote ip "*:*"){sockets})', f"(deny mach-lookup{fetchers})"], INTERNET)
 
 
@@ -59,5 +66,5 @@ def egress_bind_lines() -> list[str]:
     return tagged(["(deny network-bind" + "".join(f'\n  (local ip "*:{port}")' for port in egress_ports.ports()) + ")"], INTERNET)
 
 
-__all__ = ["EGRESS_BEGIN", "EGRESS_END", "EGRESS_FETCHERS", "EGRESS_PORT_MARK", "EGRESS_SOCKETS", "egress_bind_lines", "egress_lines",
+__all__ = ["EGRESS_BEGIN", "EGRESS_END", "EGRESS_FETCHERS", "EGRESS_PORT_MARK", "EGRESS_RESOLVERS", "EGRESS_SOCKETS", "egress_bind_lines", "egress_lines",
            "internet_closed_lines"]
