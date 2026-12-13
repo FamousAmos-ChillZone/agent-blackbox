@@ -660,8 +660,10 @@ explain_dkg_not_ready() {
 # progress, not a bigger number. Up to BLACKBOX_DKG_RUNTIME_WAIT_SECONDS it waits as before; past
 # that it keeps waiting only while the node is ALIVE under the same pid and its daemon.log keeps
 # advancing (a line within BLACKBOX_DKG_STALL_SECONDS), never past BLACKBOX_DKG_LOAD_CEILING_SECONDS.
-# A node that died, or was restarted by its service (a crash loop), fails at once — with its
-# cause (explain_dkg_not_ready). An update is NOT committed while the node is still loading: the
+# A node restarted by its service is waited through (said) and only BLACKBOX_DKG_RESTART_LIMIT
+# restarts without an answer are a crash loop; a node with no live process fails once
+# BLACKBOX_DKG_RUNTIME_WAIT_SECONDS have passed (a restart has a moment with no pid, so "gone"
+# alone is never failed at once: BB-LINUX-070). Either way with its cause (explain_dkg_not_ready). An update is NOT committed while the node is still loading: the
 # install is kept only once the new build is proven running; reopening the existing store is
 # local work, not the network sync "no sync wait" is about, and Network Shield keeps its last
 # lists meanwhile (keep_verified).
