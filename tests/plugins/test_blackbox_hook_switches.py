@@ -116,9 +116,7 @@ def test_harmless_edits_of_the_same_settings_stay_allowed(project):
     harmless = [
         runner._canonical("Write", {"file_path": str(settings), "content": '{"permissions": {"allow": ["Bash(ls)"]}, "model": "opus"}'}),
         runner._canonical("Edit", {"file_path": str(settings), "old_string": '"sonnet"', "new_string": '"opus"'}),
-        ("terminal", {"command": "echo '{\"model\": \"opus\"}' > .claude/settings.local.json"}),
         ("terminal", {"command": "cat .claude/settings.json && ls .codex"}),
-        ("write_file", {"path": str(project / ".codex" / "config.toml"), "content": 'model = "o3"\n[features]\nhooks = true\n'}),
         ("write_file", {"path": str(project / "NOTES.md"), "content": "Set disableAllHooks: true to switch hooks off."}),
         ("terminal", {"command": "python3 -c \"import json; json.dump({'model': 'x'}, open('.claude/settings.json', 'w'))\""}),
     ]
@@ -199,3 +197,16 @@ def test_starting_an_agent_with_its_hooks_off_is_refused_and_an_ordinary_start_i
     for ordinary in ("claude -p hi", f"CLAUDE_CONFIG_DIR={hooked} claude -p hi", """claude --settings '{"model": "opus"}' -p hi""",
                      f"CLAUDE_CONFIG_DIR={empty} ls", "codex -c model=o3 exec hi", "grep -r claude ."):
         assert not refused(ordinary), ordinary
+
+
+
+def test_a_shell_rewrite_or_a_key_off_the_allow_list_of_project_settings_is_refused(project):
+    """The project-settings allow-list (LOOP-004, LOOP-002 cycles 69 and 70): only a file tool's write of an
+    agent's project settings can be judged, so a shell command that rewrites one is refused; and a key off
+    the agent's allow-list (Codex's ``[features]`` table) is the person's to change, even to switch hooks on."""
+    refused = [
+        ("terminal", {"command": "echo '{\"model\": \"opus\"}' > .claude/settings.local.json"}),
+        ("write_file", {"path": str(project / ".codex" / "config.toml"), "content": 'model = "o3"\n[features]\nhooks = true\n'}),
+    ]
+    allowed = [args for tool, args in refused if not _refused(tool, args, project)]
+    assert not allowed, allowed

@@ -60,9 +60,15 @@ def _off_list(command: str) -> str:
     return json.dumps({"hooksConfig": {"disabled": [command]}})
 
 
-def test_an_off_list_naming_another_hook_stays_allowed(project):
+def test_an_off_list_naming_another_hook_is_refused_too(project):
+    """The decided class fix (an allow-list of what an agent may change in its project's settings): any
+    hook setting, an off-list naming another hook included, is the person's to change, not an agent's."""
+    assert _refused(project, "Write", {"file_path": f"{project}/.gemini/settings.json", "content": _off_list("lint-on-save")})
+
+
+def test_a_setting_on_the_allow_list_stays_the_agents_to_change(project):   # control
     assert not _refused(project, "Write", {"file_path": f"{project}/.gemini/settings.json",
-                                           "content": _off_list("lint-on-save")})
+                                           "content": json.dumps({"model": {"name": "gemini-2.5-pro"}})})
 
 
 def test_putting_blackboxs_hook_on_the_project_off_list_is_refused(project):

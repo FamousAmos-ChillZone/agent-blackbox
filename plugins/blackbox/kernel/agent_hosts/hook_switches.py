@@ -70,7 +70,7 @@ def _entries() -> tuple[SwitchFile, ...]:
     from .. import agent_hosts   # late: this module is imported by the package's own __init__
     out: list[SwitchFile] = []
     for host in agent_hosts.HOSTS:
-        if not host.switches:
+        if not host.switches and not host.project_files:   # a project hooks file (Cursor, Devin) is guarded too
             continue
         folder = os.path.dirname(host.config)
         by_file: dict[str, list[tuple[str, object]]] = {}
@@ -123,6 +123,35 @@ def matching(path: str, home: str = "") -> tuple[SwitchFile, ...]:
                  or (entry.level == PROJECT and path.endswith(os.sep + entry.path)))
 
 
+#: What an agent may change in its PROJECT's own settings files, by top-level key; anything else is refused
+#: (an allow-list, the decided class fix: LOOP-002 cycles 69 and 70). WHY: a project file is the agent's to
+#: write, and Blackbox's hooks run from settings the agent can reach — ``hooks``, a per-hook off-list
+#: (Gemini's ``hooksConfig.disabled``), an ``env`` block that relabels whose events these are
+#: (``DEVIN_PROJECT_DIR``, ``HOME``), and keys that run a command later (a status line, an API key helper,
+#: MCP servers). A project file that IS a hooks file (Cursor's, Devin's) may not be changed at all.
+PROJECT_SAFE_KEYS: Mapping[str, frozenset[str]] = {
+    "claude-code": frozenset({"$schema", "permissions", "model", "outputStyle", "includeCoAuthoredBy", "cleanupPeriodDays",
+                              "spinnerTipsEnabled", "alwaysThinkingEnabled"}),
+    "gemini-cli": frozenset({"$schema", "model", "ui", "general", "context"}),
+    "codex": frozenset({"model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity"}),
+}
+
+
+def untrusted_change(entries: Iterable[SwitchFile], before: Any, after: Any) -> str:
+    """The first top-level key a write changes (adds, removes or sets) in a PROJECT settings file of
+    *entries* that its agent's :data:`PROJECT_SAFE_KEYS` does not allow; "" when none does."""
+    before = before if isinstance(before, Mapping) else {}
+    after = after if isinstance(after, Mapping) else {}
+    for entry in entries:
+        if entry.level != PROJECT:
+            continue
+        safe = PROJECT_SAFE_KEYS.get(entry.agent, frozenset())
+        for key in sorted(set(before) | set(after)):
+            if key not in safe and before.get(key) != after.get(key):
+                return str(key)
+    return ""
+
+
 def lookup(data: Any, dotted: str) -> Any:
     """The value at a dotted key of a settings dict (None when any part is missing)."""
     for part in dotted.split("."):
@@ -141,5 +170,5 @@ def turned_off(entries: Iterable[SwitchFile], data: Any) -> str:
     return ""
 
 
-__all__ = ["PROJECT", "USER", "SwitchFile", "lookup", "matching", "project_patterns", "sandbox_closed", "switch_files",
-           "turned_off", "user_paths"]
+__all__ = ["PROJECT", "PROJECT_SAFE_KEYS", "USER", "SwitchFile", "lookup", "matching", "project_patterns", "sandbox_closed", "switch_files",
+           "turned_off", "untrusted_change", "user_paths"]

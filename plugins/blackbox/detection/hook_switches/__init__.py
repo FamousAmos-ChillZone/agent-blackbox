@@ -124,10 +124,16 @@ def _file_write_turns_off(path: str, args: Any) -> str:
         written = guard_settings._written_text(args)
         return "a switch set off" if _SWITCH_OFF.search(written) and not _SWITCH_OFF.search(current) else ""
     before_data, after_data = _parsed(path, current), _parsed(path, after)
-    if after_data is None:   # not parsable (yet): its text
+    project = any(entry.level == hook_switches.PROJECT for entry in entries)
+    if after_data is None:   # not parsable (yet): its text; a project settings file Blackbox can not read is refused
+        if project and after.strip():
+            return "a project settings file Blackbox can not read after the write"
         return "a switch set off" if _SWITCH_OFF.search(after) and not _SWITCH_OFF.search(current) else ""
     found = hook_switches.turned_off(entries, after_data)
-    return found if found and not hook_switches.turned_off(entries, before_data) else ""
+    if found and not hook_switches.turned_off(entries, before_data):
+        return found
+    changed = hook_switches.untrusted_change(entries, before_data, after_data)   # the allow-list (LOOP-002 c69, c70)
+    return f"{changed} (an agent may not change it in a project's settings)" if changed else ""
 
 
 def _copied_texts(command: str) -> list[str]:
@@ -223,6 +229,8 @@ def _judged(tool_name: str, args: Any) -> str:
     # leaves can not be worked out here, and only this file's switch could change.
     if how == "command":
         for path in _named_switch_files(text):
+            if any(entry.level == hook_switches.PROJECT for entry in hook_switches.matching(path)):
+                return f"a command that rewrites {_place_named(args)} (only a file tool's write of it can be judged)"
             current = read_small_text(path, _MAX_FILE_BYTES) or ""
             if any(key.split(".")[-1] in current for entry in hook_switches.matching(path) for key, _off in entry.switches):
                 return f"a command that rewrites {_place_named(args)}, where a hooks switch is set"

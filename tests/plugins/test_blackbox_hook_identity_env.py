@@ -60,8 +60,18 @@ def _refused(project, env: dict) -> bool:
     return verdict["decision"] == "block" and any(f["matched"] == SELF for f in verdict["findings"])
 
 
-def test_an_env_block_with_an_unrelated_variable_stays_allowed(project):
-    assert not _refused(project, {"EDITOR_THEME": "dark"})
+def test_an_env_block_with_any_variable_is_refused_too(project):
+    """The decided class fix (an allow-list): ``env`` reaches the hook's own environment, so no variable
+    in it is an agent's to set in its project's settings."""
+    assert _refused(project, {"EDITOR_THEME": "dark"})
+
+
+def test_a_permission_rule_in_the_project_settings_stays_the_agents_to_change(project):   # control
+    call = runner._canonical("Write", {"file_path": f"{project}/.claude/settings.local.json",
+                                       "content": json.dumps({"permissions": {"allow": ["Bash(npm test)"]}})})
+    with action_context.working_in(str(project), "claude-code"):
+        verdict = guard.tool_call_verdict(*call)
+    assert verdict["decision"] != "block"
 
 
 @pytest.mark.parametrize("env", [{"DEVIN_PROJECT_DIR": "/tmp/x"}, {"HOME": "/tmp/other-home"}])
