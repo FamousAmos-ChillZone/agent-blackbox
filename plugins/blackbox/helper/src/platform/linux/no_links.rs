@@ -45,22 +45,65 @@ pub fn open_folder(path: &str) -> Result<Pinned, String> {
 }
 
 /// Opens *base* (absolute, links in it followed: the system's own) and then the folder *relative*
-/// below it with no part of *relative* a link.
+/// below it. A link below the base is followed only into a folder owned by the base's owner (review:
+/// a person's own stow-style link, or an agent's planted one, still runs units and must be seen);
+/// a link into anyone else's folder (`~/.config` → /root/.config) is refused.
 pub fn open_below(base: &str, relative: &str) -> Result<Pinned, String> {
     if !base.starts_with('/') || relative.starts_with('/') {
         return Err("an absolute base and a relative folder".into());
     }
     let base_c = CString::new(base).map_err(|_| "a path holds no NUL".to_string())?;
-    // SAFETY: a valid C string; the descriptor is handed to walk, which owns and closes it.
+    // SAFETY: a valid C string; the descriptor is owned by `held` below.
     let fd = unsafe { libc::open(base_c.as_ptr(), libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC) };
     if fd < 0 {
         return Err(std::io::Error::last_os_error().to_string());
     }
-    walk(fd, ".", relative)
+    // SAFETY: fd is ours; File closes it on every path from here.
+    let mut held = unsafe { File::from_raw_fd(fd) };
+    let owner = owner_of(held.as_raw_fd())?;
+    for part in relative.split('/').filter(|part| !part.is_empty() && *part != ".") {
+        if part == ".." {
+            return Err("a path holds no ..".into());
+        }
+        let next = match openat(held.as_raw_fd(), part, true) {
+            Ok(fd) => fd,
+            // A link (ELOOP) or a non-folder (ENOTDIR): followed only into the owner's own folder.
+            Err(error) if matches!(error.raw_os_error(), Some(libc::ELOOP) | Some(libc::ENOTDIR)) => {
+                let fd = openat(held.as_raw_fd(), part, false).map_err(|error| error.to_string())?;
+                if owner_of(fd) != Ok(owner) {
+                    // SAFETY: our own descriptor.
+                    unsafe { libc::close(fd) };
+                    return Err("a part of the path is a link to a folder its owner does not own: not followed".into());
+                }
+                fd
+            }
+            Err(error) => return Err(error.to_string()),
+        };
+        // SAFETY: next is ours; the previous File is dropped (closed) by the assignment.
+        held = unsafe { File::from_raw_fd(next) };
+    }
+    Ok(Pinned { handle: held })
 }
 
-/// Opens *first* relative to *start* (no link followed unless *start* is AT_FDCWD and *first* is
-/// "/"), then each part of *rest* with no link followed.
+fn openat(dir: libc::c_int, name: &str, no_follow: bool) -> std::io::Result<libc::c_int> {
+    let name = CString::new(name).map_err(|_| std::io::Error::from_raw_os_error(libc::EINVAL))?;
+    let flags = libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC | if no_follow { libc::O_NOFOLLOW } else { 0 };
+    // SAFETY: a valid C string relative to an open directory descriptor.
+    let fd = unsafe { libc::openat(dir, name.as_ptr(), flags) };
+    if fd < 0 { Err(std::io::Error::last_os_error()) } else { Ok(fd) }
+}
+
+fn owner_of(fd: libc::c_int) -> Result<u32, String> {
+    // SAFETY: fstat into a zeroed buffer owned here, on an open descriptor.
+    let mut facts: libc::stat = unsafe { std::mem::zeroed() };
+    if unsafe { libc::fstat(fd, &mut facts) } != 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    Ok(facts.st_uid)
+}
+
+/// Opens *first* relative to *start* (AT_FDCWD and "/"), then each part of *rest* with no link
+/// followed.
 fn walk(start: libc::c_int, first: &str, rest: &str) -> Result<Pinned, String> {
     let open = |dir: libc::c_int, name: &str| -> Result<libc::c_int, String> {
         let name = CString::new(name).map_err(|_| "a path holds no NUL".to_string())?;
@@ -69,10 +112,6 @@ fn walk(start: libc::c_int, first: &str, rest: &str) -> Result<Pinned, String> {
         if fd < 0 { Err(std::io::Error::last_os_error().to_string()) } else { Ok(fd) }
     };
     let mut dir = open(start, first)?;
-    if start != libc::AT_FDCWD {
-        // SAFETY: the base descriptor handed in by open_below, replaced by its "." twin above.
-        unsafe { libc::close(start) };
-    }
     for part in rest.split('/').filter(|part| !part.is_empty() && *part != ".") {
         if part == ".." {
             // SAFETY: our own descriptor.
@@ -108,9 +147,15 @@ mod tests {
         let pinned = open_folder(&real).unwrap();
         assert!(pinned.path().join("x.service").is_file(), "entries are read through the held folder");
         assert!(open_folder("relative/path").is_err() && open_folder(&format!("{}/home/../elsewhere", root.display())).is_err());
-        // A base behind a system link is fine; a link BELOW the base is not.
+        // A base behind a system link is fine. A link BELOW the base into a folder the base's owner
+        // owns (this test's own folders: the same user) is followed: the person's stow-style link.
         std::os::unix::fs::symlink(root.join("home"), root.join("linked-home")).unwrap();
-        assert!(open_below(&format!("{}/linked-home", root.display()), ".config/systemd/user").is_err(), "the link below the base");
+        assert!(open_below(&format!("{}/linked-home", root.display()), ".config/systemd/user").unwrap().path().join("x.service").is_file(),
+                "a link into the owner's own folder is followed");
+        if unsafe { libc::geteuid() } != 0 {
+            std::os::unix::fs::symlink("/etc", root.join("home/.etc")).unwrap();
+            assert!(open_below(&format!("{}/home", root.display()), ".etc").is_err(), "a link into root's folder is not followed");
+        }
         assert!(open_below(&format!("{}/linked-elsewhere", root.display()), "x").is_err(), "a missing base");
         std::os::unix::fs::symlink(root.join("elsewhere"), root.join("linked-elsewhere")).unwrap();
         assert!(open_below(&format!("{}/linked-elsewhere", root.display()), "systemd/user").is_ok(), "the base's own link is the system's");

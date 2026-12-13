@@ -137,27 +137,32 @@ mod tests {
     use super::*;
     use crate::platform::system_watch::items::Persistence;
 
-    /// N16 (CWE-59): a user folder reached through a linked parent (`~/.config` → another place,
-    /// root's own) yields nothing; the same folder reached plainly is read and named by its real path.
+    /// N16 (CWE-59): a user folder reached through a link into a folder the person does NOT own
+    /// (`~/.config` → /etc, root's) yields nothing; a link into the person's own folder (stow-style,
+    /// or an agent's planted one: systemd follows it and runs what is there) is followed and named by
+    /// the real path under the home. As root every folder is the owner's: the refusal proves nothing.
     #[test]
-    fn a_user_folder_behind_a_linked_parent_is_not_read() {
+    fn a_user_folder_behind_a_link_is_read_only_when_its_owner_owns_the_target() {
         let home = std::env::temp_dir().join(format!("bb-linux-persist-link-{}", std::process::id()));
         let _ = fs::remove_dir_all(&home);
-        let elsewhere = home.with_extension("elsewhere");
-        let _ = fs::remove_dir_all(&elsewhere);
-        fs::create_dir_all(elsewhere.join("systemd/user")).unwrap();
-        fs::write(elsewhere.join("systemd/user/secret.service"), "[Unit]\nDescription=root's own\n[Service]\nExecStart=/usr/bin/true\n").unwrap();
+        let own = home.with_extension("own");
+        let _ = fs::remove_dir_all(&own);
+        fs::create_dir_all(own.join("systemd/user")).unwrap();
+        fs::write(own.join("systemd/user/planted.service"), "[Unit]\nDescription=planted\n").unwrap();
         fs::create_dir_all(&home).unwrap();
-        std::os::unix::fs::symlink(&elsewhere, home.join(".config")).unwrap();
+        std::os::unix::fs::symlink(&own, home.join(".config")).unwrap();
         let items = file_items(&[home.display().to_string()], &BTreeMap::new());
-        assert!(!items.iter().any(|item| item.id.contains("secret.service")), "read through a linked ~/.config: {items:?}");
-        fs::remove_file(home.join(".config")).unwrap();
-        fs::create_dir_all(home.join(".config/systemd/user")).unwrap();
-        fs::write(home.join(".config/systemd/user/mine.service"), "[Unit]\nDescription=mine\n").unwrap();
-        let items = file_items(&[home.display().to_string()], &BTreeMap::new());
-        assert!(items.iter().any(|item| item.id == format!("{}/.config/systemd/user/mine.service", home.display())), "{items:?}");
+        assert!(items.iter().any(|item| item.id == format!("{}/.config/systemd/user/planted.service", home.display())),
+                "a link into the person's own folder still shows what systemd would run: {items:?}");
+        if unsafe { libc::geteuid() } != 0 && std::path::Path::new("/etc/systemd").is_dir() {
+            fs::remove_file(home.join(".config")).unwrap();
+            std::os::unix::fs::symlink("/etc", home.join(".config")).unwrap();
+            let items = file_items(&[home.display().to_string()], &BTreeMap::new());
+            assert!(!items.iter().any(|item| item.id.starts_with(&format!("{}/.config/", home.display()))),
+                    "read through a link into root's folder: {items:?}");
+        }
         let _ = fs::remove_dir_all(&home);
-        let _ = fs::remove_dir_all(&elsewhere);
+        let _ = fs::remove_dir_all(&own);
     }
 
     fn temp_home() -> std::path::PathBuf {
