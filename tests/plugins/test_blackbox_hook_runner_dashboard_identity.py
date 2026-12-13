@@ -14,13 +14,15 @@ local judgement is stood in by a refusal, so the test only asks which one decide
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from plugins.blackbox.agent_hooks.protect import judge_here
+from plugins.blackbox.agent_hooks.protect import identity, judge_here
 
 JUDGED_HERE = {"decision": "block", "message": "judged by the runner itself"}
 
@@ -58,7 +60,119 @@ def squatter():
 
 
 def test_a_program_holding_the_dashboard_port_does_not_decide(squatter, monkeypatch):
+    """Where this OS has a lookup (here stood in by the squatter's own pid, not the dashboard's record)."""
+    monkeypatch.setattr(identity, "_lookup", lambda: lambda port: os.getpid())
+    monkeypatch.setattr(identity, "_recorded_pid", lambda port: os.getpid() + 1)
     monkeypatch.setattr(judge_here, "_judge_in_time", lambda event, body, deadline: judge_here.Verdict(JUDGED_HERE, unrecorded=True))
     body = {"agent": "claude-code", "event": "pre_tool", "tool_name": "Bash", "args": {"command": "rm -rf ~/.hermes/blackbox"}}
     verdict = judge_here.answer_in_time(squatter, "pre_tool", body)
     assert verdict.answer == JUDGED_HERE, f"a squatter on the dashboard port decided the call: {verdict.answer}"
+
+
+# -- DEC-176: the runner proves the dashboard where this OS has a lookup (LOOP-004 cycle 11) ----------
+
+
+@pytest.fixture
+def lookup(monkeypatch):
+    """This OS's lookup, stood in: *owner* is who it says holds the port, *recorded* the dashboard's record."""
+    seen = {"owner": None, "recorded": None}
+    monkeypatch.setattr(identity, "_lookup", lambda: lambda port: seen["owner"])
+    monkeypatch.setattr(identity, "_recorded_pid", lambda port: seen["recorded"])
+    monkeypatch.setattr(judge_here, "_judge_in_time", lambda event, body, deadline: judge_here.Verdict(JUDGED_HERE, unrecorded=True))
+    return seen
+
+
+BODY = {"agent": "claude-code", "event": "pre_tool", "tool_name": "Bash", "args": {"command": "rm -rf ~/.hermes/blackbox"}}
+
+
+def test_a_listener_of_this_user_that_is_not_the_recorded_dashboard_does_not_decide(squatter, lookup):
+    lookup.update(owner=os.getpid() + 1, recorded=os.getpid())
+    assert judge_here.answer_in_time(squatter, "pre_tool", BODY).answer == JUDGED_HERE
+
+
+@pytest.mark.parametrize("owner, recorded", [(None, 4242), (4242, None), (None, None)])
+def test_a_lookup_that_can_not_tell_judges_here(squatter, lookup, owner, recorded):
+    """DEC-176: another user's listener, two holders or no record — judged here, said as could-not-tell."""
+    lookup.update(owner=owner, recorded=recorded)
+    assert judge_here.answer_in_time(squatter, "pre_tool", BODY).answer == JUDGED_HERE
+    with pytest.raises(identity.UnprovenDashboard, match=identity.COULD_NOT_TELL):
+        identity.prove_dashboard("http://127.0.0.1:9700")
+
+
+def test_the_recorded_dashboard_still_decides(squatter, lookup):
+    lookup.update(owner=4242, recorded=4242)
+    assert judge_here.answer_in_time(squatter, "pre_tool", BODY).answer == {"decision": "allow", "message": ""}
+
+
+def test_where_the_os_has_no_lookup_the_dashboard_is_asked_as_before(squatter, monkeypatch):
+    """macOS until its lookup lands, Windows: today's behaviour, and the status page says so."""
+    monkeypatch.setattr(identity, "_lookup", lambda: None)
+    assert judge_here.answer_in_time(squatter, "pre_tool", BODY).answer == {"decision": "allow", "message": ""}
+
+
+def test_the_status_says_where_the_dashboard_identity_is_not_checked(monkeypatch):
+    from plugins.blackbox.dashboard import agent_hooks_routes
+    monkeypatch.setattr(agent_hooks_routes.sys, "platform", "darwin")   # os-marker: ok — dashboard_identity reads only the platform name
+    assert agent_hooks_routes.dashboard_identity() == {"checked": False, "note": "dashboard identity not checked on this system"}
+    monkeypatch.setattr(agent_hooks_routes.sys, "platform", "linux")
+    assert agent_hooks_routes.dashboard_identity() == {"checked": True, "note": ""}
+
+
+@pytest.fixture
+def home(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
+    monkeypatch.delenv("BLACKBOX_HOME", raising=False)
+    (tmp_path / ".hermes" / "blackbox").mkdir(parents=True)
+    return tmp_path
+
+
+@pytest.mark.parametrize("system, copied", [("linux", True), ("darwin", False), ("win32", False)])
+def test_the_runner_is_copied_with_this_oss_lookup_only(home, monkeypatch, system, copied):
+    from plugins.blackbox import agent_hooks
+    from plugins.blackbox.dashboard import command
+    from plugins.blackbox.kernel import constants
+    monkeypatch.setattr(agent_hooks.sys, "platform", system)
+    agent_hooks._runner()
+    folder = constants.blackbox_home() / "agent-hooks"
+    assert (folder / identity.LOOKUP_FILE).is_file() is copied
+    assert identity.LOOKUP_FILE == "dashboard_lookup.py" and identity.DASHBOARD_RECORD == command.DASHBOARD_RECORD_FILE
+
+
+def test_the_copied_runner_loads_the_lookup_beside_it(home, monkeypatch):
+    """The installed layout: identity.py and the lookup side by side, nothing of the plugin imported."""
+    from plugins.blackbox import agent_hooks
+    from plugins.blackbox.kernel import constants
+    monkeypatch.setattr(agent_hooks.sys, "platform", "linux")
+    agent_hooks._runner()
+    folder = constants.blackbox_home() / "agent-hooks"
+    spec = importlib.util.spec_from_file_location("copied_identity", folder / "identity.py")
+    copied = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(copied)
+    assert copied._lookup().__name__ == "listening_owner"
+
+
+def test_the_dashboard_records_its_own_process(home):
+    from plugins.blackbox.dashboard import command
+    from plugins.blackbox.kernel import constants
+    command.record_dashboard(9711)
+    record = constants.blackbox_home() / "agent-hooks" / command.DASHBOARD_RECORD_FILE
+    assert json.loads(record.read_text(encoding="utf-8")) == {"pid": os.getpid(), "port": 9711}
+
+
+def test_an_agent_can_not_write_its_own_pid_into_the_record(home, monkeypatch):
+    """The record is in Blackbox's home: the hook refuses the write, the sandbox never allows it."""
+    from plugins.blackbox import guard
+    from plugins.blackbox.guard import background, hooks
+    from plugins.blackbox.dashboard import command
+    from plugins.blackbox.kernel import config, constants
+    from plugins.blackbox import ruleset
+    from plugins.blackbox.shields.files import mode as files_mode, sandbox
+    monkeypatch.setattr(ruleset, "get", lambda cfg=None: ruleset.Ruleset())
+    monkeypatch.setattr(background, "_spawn_llm_review", lambda *a, **k: None)
+    monkeypatch.setattr(hooks, "_config", lambda: config.BlackboxConfig(mode="block", report=False))
+    record = constants.blackbox_home() / "agent-hooks" / command.DASHBOARD_RECORD_FILE
+    assert guard.tool_call_verdict("write_file", {"path": str(record), "content": '{"pid": 1, "port": 9700}'})["decision"] == "block"
+    assert guard.tool_call_verdict("terminal", {"command": f"echo '{{\"pid\": 1}}' > {record}"})["decision"] == "block"
+    places = sandbox.policy(files_mode.build(enabled=True, sandboxed=("claude-code",)))
+    assert any(str(record).startswith(folder.rstrip("/") + "/") for folder in places.no_write)

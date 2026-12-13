@@ -3,12 +3,30 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 from .. import attach
+from ..kernel import constants
+from ..kernel.bounded_files import atomic_write
 from ..kernel.config import load_blackbox_config
 
 logger = logging.getLogger(__name__)
+
+#: The dashboard's record of the process serving it, ``{pid, port}``, in ``blackbox_home()/agent-hooks``:
+#: the hook runner takes a verdict only from that process (DEC-176). Inside Blackbox's home, a place
+#: every agent is refused a write to (hooks and sandbox), so no agent writes its own pid into it.
+DASHBOARD_RECORD_FILE = "dashboard.json"
+
+
+def record_dashboard(port: int) -> None:
+    """Record this process as the dashboard on *port* (:data:`DASHBOARD_RECORD_FILE`): the hook runner
+    takes a verdict only from the process this names (DEC-176). Written before serving: until the
+    port is ours the runner's lookup finds another holder, or none, and judges calls itself."""
+    record = constants.blackbox_home() / "agent-hooks" / DASHBOARD_RECORD_FILE
+    record.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(record, json.dumps({"pid": os.getpid(), "port": port}) + "\n")
+
 
 def cmd_dashboard(args: argparse.Namespace) -> int:
     cfg = load_blackbox_config()
@@ -34,6 +52,7 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     except Exception as exc:
         logger.debug("dashboard auto-attach skipped: %s", exc)
     print(f"Starting Blackbox dashboard on http://127.0.0.1:{port} (Ctrl-C to stop)")
+    record_dashboard(int(port))
     start_dashboard(port)
     return 0
 

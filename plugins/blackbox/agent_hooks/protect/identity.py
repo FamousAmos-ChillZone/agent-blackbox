@@ -2,7 +2,9 @@
 library only; copied beside ``runner.py`` into Blackbox's data folder).
 
 ``identity`` reads the fields each agent's documented payload names an instance by;
-``effective_agent`` tells a Devin session that runs Claude Code's hook file from Claude Code.
+``effective_agent`` tells a Devin session that runs Claude Code's hook file from Claude Code;
+``prove_dashboard`` tells the runner whether what answers on the dashboard's port is Blackbox's own
+dashboard (DEC-176), before it takes a verdict from it.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import os
 import re
 import stat
 from pathlib import Path
+from urllib.parse import urlsplit
 
 #: The environment variable that moves each agent's config home — its PROFILE (the catalogue's
 #: ``Host.home_env``, repeated here because the runner imports nothing of the plugin).
@@ -202,3 +205,64 @@ def inside_sandbox(canary: Path) -> bool:
             refused.errno == errno.EPERM or (refused.errno == errno.EACCES and facts.st_dev != folder.st_dev))
     except OSError:
         return False
+
+
+#: The dashboard's record of its own process (``dashboard.command.DASHBOARD_RECORD_FILE``, repeated
+#: here because the runner imports nothing of the plugin), beside the runner.
+DASHBOARD_RECORD = "dashboard.json"
+#: This OS's lookup of who listens on a port, copied beside the runner where the OS has one
+#: (``agent_hooks.RUNNER_LOOKUPS``; its ``listening_owner(port)`` answers a pid or None).
+LOOKUP_FILE = "dashboard_lookup.py"
+#: Why a listener was not taken as the dashboard: another of this user's processes holds the port,
+#: or the lookup could not tell (another user's listener, two holders, no record of the dashboard).
+NOT_OURS, COULD_NOT_TELL = "not-ours", "could-not-tell"
+
+
+class UnprovenDashboard(Exception):
+    """The listener on the dashboard's port is not proven to be Blackbox's dashboard; its ``args[0]``
+    is :data:`NOT_OURS` or :data:`COULD_NOT_TELL`. The runner then judges the call itself."""
+
+
+def _lookup():
+    """This OS's ``listening_owner``, loaded from :data:`LOOKUP_FILE` beside this file; None where
+    there is none (macOS until its lookup lands, Windows): the dashboard is then not checked, as
+    the status page says ("dashboard identity not checked on this system")."""
+    path = Path(__file__).with_name(LOOKUP_FILE)
+    if not path.is_file():
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("blackbox_dashboard_lookup", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return getattr(module, "listening_owner", None)
+
+
+def _recorded_pid(port: int) -> int | None:
+    """The pid the dashboard recorded for *port* (None: no record, unreadable, another port)."""
+    try:
+        with open(Path(__file__).with_name(DASHBOARD_RECORD), encoding="utf-8-sig") as handle:
+            record = json.loads(handle.read(4096))
+        return int(record["pid"]) if int(record["port"]) == port else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def prove_dashboard(url: str, lookup=None) -> None:
+    """Return when the ONE process listening on *url*'s port is the one the dashboard recorded, or when
+    this OS has no lookup (today's behaviour); raise :class:`UnprovenDashboard` otherwise.
+
+    WHY (LOOP-004 N1, CWE-940): any local program that binds the dashboard's port first — before
+    the dashboard starts or after it stopped — answered ``allow`` to every agent's every call. A
+    lookup that can not tell is unproven too (DEC-176): judging here is the safe side, and it is
+    said as could-not-tell, never as a finding."""
+    lookup = lookup or _lookup()
+    if lookup is None:
+        return
+    port = urlsplit(url).port
+    if port is None:
+        raise UnprovenDashboard(COULD_NOT_TELL)
+    owner, recorded = lookup(port), _recorded_pid(port)
+    if owner is None or recorded is None:
+        raise UnprovenDashboard(COULD_NOT_TELL)
+    if owner != recorded:
+        raise UnprovenDashboard(NOT_OURS)
