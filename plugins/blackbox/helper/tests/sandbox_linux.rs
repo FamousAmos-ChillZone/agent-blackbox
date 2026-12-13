@@ -284,9 +284,11 @@ fn the_system_bus_answers_outside_and_is_unreachable_inside() {
     let root = scratch("system-bus", &[]);
     let policy = policy(&root, &format!("bus refuse\nhide-socket {bus}\n"));
     // The mask's own refusal, never any failure (G23.4): a 0000 placeholder is EACCES, a path not
-    // there ENOENT. ECONNREFUSED or EIO would be a refusal from elsewhere (a dead bus), not the mask.
+    // there ENOENT, and a socket under a read-only mount EROFS (the live kernel's answer: connect
+    // needs write access to the socket file; BB-LINUX-PENDING-6d476b). ECONNREFUSED or EIO would be a
+    // refusal from elsewhere (a dead bus), not the sandbox's.
     let refused = child(&policy, "connect", bus);
-    assert!(matches!(refused, libc::EACCES | libc::ENOENT), "an agent must not reach the system bus: errno {refused}");
+    assert!(matches!(refused, libc::EACCES | libc::ENOENT | libc::EROFS), "an agent must not reach the system bus: errno {refused}");
 }
 
 /// G6.1: io_uring is refused inside the sandbox. The control (LES-165): this test process, outside
