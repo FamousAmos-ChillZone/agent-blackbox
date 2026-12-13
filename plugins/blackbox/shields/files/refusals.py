@@ -170,8 +170,15 @@ def _load_held() -> None:
 
 
 def _save_held() -> None:
+    """Saves the 64 largest counts. A failed write (a full disk, a folder that can not be written) is
+    logged and the in-memory total kept: bookkeeping never fails the batch that carries real refusals
+    and changes (LES-PENDING-d0a9dd, Theo's review)."""
     from ...kernel.bounded_files import atomic_write
-    atomic_write(_held_path(), json.dumps(dict(sorted(held_back.items())[:64]), separators=(",", ":")), mode=0o600)
+    largest = dict(sorted(held_back.items(), key=lambda pair: -pair[1])[:64])
+    try:
+        atomic_write(_held_path(), json.dumps(largest, separators=(",", ":")), mode=0o600)
+    except OSError as error:
+        logger.warning("the held-back refusal counts could not be saved (%s); kept in memory", error)
 
 
 def held_counts() -> dict[str, int]:

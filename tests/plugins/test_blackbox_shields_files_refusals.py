@@ -123,3 +123,14 @@ def test_the_agent_timeline_names_the_kind_not_a_protected_item():
     from plugins.blackbox.agent_hooks.instances import kernel_refusals
     said = kernel_refusals._reason({"route": "sandbox", "refused": "internet", "path": "93.184.216.34:443"}, "93.184.216.34:443", "curl")
     assert "internet" in said and "protected" not in said
+
+
+def test_a_held_count_that_can_not_be_saved_never_fails_the_batch(home, recorded):
+    """Theo's review / LES-PENDING-d0a9dd: saving the held-back counts raised through changes.record,
+    and the whole batch failed, a real change with it. A folder where the file goes makes the save fail."""
+    (home / "bb" / "file-shield" / "refusals-held.json").mkdir(parents=True)
+    kept = changes.record([{"kind": "sandbox_refusal_held", "ts": 50, "refused": "internet", "count": 7},
+                           {"path": str(home / "Downloads/new.dmg"), "kind": "created", "ts": 51}], files_mode.build(True), now=100)
+    assert refusals.held_back == {"internet": 7}, "kept in memory"
+    assert len(recorded) == 1, "the summary record is still written"
+    assert [c.kind for c in kept] == ["created"], "the batch's real change is kept"
