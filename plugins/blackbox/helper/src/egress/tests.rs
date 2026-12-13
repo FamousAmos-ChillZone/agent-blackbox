@@ -238,6 +238,7 @@ fn own_lan_address() -> Option<IpAddr> {
 }
 
 #[test]
+#[ignore = "listens on this Mac's network address (the macOS firewall asks the person, LES-120): run in the test VM with --include-ignored"]
 fn a_tunnel_to_this_machines_own_network_address_is_refused_once_connected() {
     let Some(own) = own_lan_address() else { return };   // a machine with no network interface: nothing to name
     let service = TcpListener::bind((own, 0)).unwrap();   // a service on this machine, reachable at its LAN address
