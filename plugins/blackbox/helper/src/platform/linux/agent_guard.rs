@@ -352,7 +352,9 @@ fn input_chains(scopes: &[&Scope], rule_of: &dyn Fn(&Scope) -> AgentRule, store:
 }
 
 /// Every scope of the agent *scope* belongs to: the ones whose unit carries the same policy digest
-/// (one per launch), itself first; only itself when its name carries none.
+/// (one per launch), itself first; only itself when its name carries none. The digest names ONE
+/// agent: the plugin folds the agent's id into each agent's profile digest (`profiles.render_signed`),
+/// so two agents on identical settings never share it (review: Claude Code's server answered Codex).
 fn same_agent<'a>(scopes: &[&'a Scope], scope: &'a Scope) -> Vec<&'a Scope> {
     let digest = scope::digest_of_unit(&scope.unit);
     let mut found = vec![scope];
