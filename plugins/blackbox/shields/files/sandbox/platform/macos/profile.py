@@ -295,9 +295,11 @@ def _write_closed(places: Places) -> list[str]:
     if places.no_rename:
         kept = "\n    ".join(f"(literal {_quote(p)})" for p in places.no_rename)
         lines.append("(deny file-write-unlink\n  " + "\n  ".join(f"(literal {_quote(p)})" for p in places.no_rename) + ")")
-        # Nor CREATED as a link (Ivan's HIGH, c76's macOS form): Seatbelt matches the resolved path, so a
-        # missing parent made a symlink to the agent's own folder put a closed file at a path no rule names.
-        lines.append(f"(deny file-write-create (require-all (vnode-type SYMLINK) (require-any\n    {kept})))")
+        # Nor CREATED, of any type, while missing (Ivan's HIGH, c76's macOS form; Theo's option 2): Seatbelt
+        # matches the resolved path, so a missing parent made a symlink to the agent's own folder, or a
+        # prepared folder renamed into place (a rename-in is a create at that path), put a closed file
+        # where no rule names it. An existing folder is unaffected; a missing one is not made for the agent.
+        lines.append(f"(deny file-write-create (require-any\n    {kept}))")
     return lines
 
 

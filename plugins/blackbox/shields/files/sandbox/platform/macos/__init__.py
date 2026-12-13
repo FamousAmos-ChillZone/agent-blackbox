@@ -50,8 +50,6 @@ from pathlib import Path
 from typing import Optional
 
 from ......kernel.persistence_places import startup_places
-from ...places import Places
-from . import kept_folders
 from .apps import APPS, ELECTRON_FLAGS, open_app
 from .launchers import ONCE_MINUTES, ONCE_SUFFIX, PROJECT_INDEX, RUN_INFIX, command_shim, launcher_script, shell_shim
 from .applescript import run_script
@@ -77,15 +75,16 @@ def layers() -> list[dict[str, str]]:
     return []
 
 
-def prepare(places: Places, home: str, state: Path) -> list[str]:
-    """Makes the folders kept in place above a closed file that are missing (:mod:`.kept_folders`):
-    one renamed into place could carry a closed file past its rule (Ivan's HIGH, rename form)."""
-    return kept_folders.ensure(places, home, state / kept_folders.MANIFEST)
+def prepare(_places: object, _home: str, _state: Path) -> list[str]:
+    """Nothing to prepare: a Seatbelt rule covers a place that does not exist yet (a missing folder
+    kept in place refuses being created at all, so nothing is made in the person's home: a made folder
+    would read as an installed agent, DEC-189)."""
+    return []
 
 
-def unprepare(state: Path) -> list[str]:
-    """Uninstall: takes back the kept folders :func:`prepare` made that are still empty."""
-    return kept_folders.remove(state / kept_folders.MANIFEST)
+def unprepare(_state: Path) -> list[str]:
+    """Nothing was prepared (see :func:`prepare`)."""
+    return []
 
 
 #: Whether this machine's helper reports the sandbox's refusals itself: the helper reads the kernel's denial log and reports each refusal (``changes.record``) (KI-693).

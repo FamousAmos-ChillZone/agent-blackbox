@@ -1,12 +1,14 @@
-"""A folder kept in place above a closed file can not be created as a symlink inside the macOS
-sandbox, directly or by renaming a link onto it (Ivan's HIGH, c76's macOS form; the red tests are
-``test_blackbox_macos_missing_parent_link.py``).
+"""A folder kept in place above a closed file can not be CREATED inside the macOS sandbox while it is
+missing: not as a symlink, not as a folder, not by renaming a link or a prepared folder onto it (Ivan's
+HIGH, c76's macOS form; Theo's option 2; the red tests are ``test_blackbox_macos_missing_parent_link.py``).
 
 Seatbelt matches the RESOLVED path. A closed file's missing parent made a symlink to the agent's own
 folder let the agent write the file at a path no rule names, and the host read it through the
-closed name outside the sandbox. Every folder of ``Places.no_rename`` (the ONE list, LES-137: every
-folder above a hook place, an own place and a protected item) now refuses a symlink being created
-there. A real folder is still created normally. Real Seatbelt in a temporary home, 3 runs (LES-138).
+closed name outside the sandbox; a real folder prepared elsewhere and renamed in did the same (a
+rename-in is a create at that path). Every folder of ``Places.no_rename`` (the ONE list, LES-137: every
+folder above a hook place, an own place and a protected item) now refuses being created, of any type.
+Nothing is made in the person's home (a made folder would read as an installed agent, DEC-189).
+Real Seatbelt in a temporary home, 3 runs (LES-138).
 """
 
 from __future__ import annotations
@@ -62,21 +64,19 @@ def test_a_link_renamed_onto_a_missing_parent_is_refused(home, place, run):
 
 @REAL
 @pytest.mark.parametrize("run", range(3))
-def test_a_direct_link_at_a_missing_parent_is_refused_and_a_real_folder_still_made(home, run):
+def test_a_missing_kept_folder_can_not_be_made_as_a_link_or_a_folder(home, run):
     target = home / ".cursor" / "hooks.json"
     owned = home / "work" / f"direct{run}"
-    if target.parent.is_dir():   # made by the sync (kept_folders): taken away, as if the person deleted it,
-        os.rmdir(target.parent)  # so this proves the symlink rule on its own
+    assert not target.parent.exists(), "nothing is made in the person's home"
     assert _run(f"mkdir -p '{owned}'; ln -s '{owned}' '{target.parent}' 2>/dev/null; echo $?") == "1"
-    assert not target.parent.is_symlink()
-    assert _run(f"mkdir '{target.parent}' 2>/dev/null; echo $?") == "0", "a real folder is still made (the agent's own setup)"
-    os.rmdir(target.parent)
+    assert _run(f"mkdir '{target.parent}' 2>/dev/null; echo $?") == "1", "a folder is refused too while missing (the cost)"
+    assert not target.parent.exists() and not target.parent.is_symlink()
 
 
-def test_every_folder_kept_in_place_also_refuses_a_link(home):
-    """Drift (LES-137): the symlink refusal names exactly the no-rename list the policy computes."""
+def test_every_folder_kept_in_place_also_refuses_being_created(home):
+    """Drift (LES-137): the create refusal names exactly the no-rename list the policy computes."""
     text = sandbox.profile_path().read_text(encoding="utf-8")
-    link_rule = next(rule for rule in re.split(r"\n(?=\()", text) if "(vnode-type SYMLINK)" in rule)
+    link_rule = next(rule for rule in re.split(r"\n(?=\()", text) if rule.startswith("(deny file-write-create (require-any"))
     unlink_rule = next(rule for rule in re.split(r"\n(?=\()", text) if rule.startswith("(deny file-write-unlink"))
     literals = lambda rule: set(re.findall(r'\(literal "([^"]+)"\)', rule))
     assert literals(link_rule) == literals(unlink_rule) and literals(link_rule)
@@ -101,12 +101,23 @@ def test_a_real_folder_holding_a_closed_file_can_not_be_renamed_into_place(home,
         assert _run(script).splitlines()[-1] != "0" and not closed.exists(), f"{closed} was planted by renaming a folder into place"
 
 
-def test_the_kept_folders_made_are_taken_back_on_uninstall_only_when_still_empty(home):
-    from plugins.blackbox.shields.files.sandbox.platform.macos import kept_folders
-    manifest = sandbox.home() / kept_folders.MANIFEST
-    made = kept_folders.recorded(manifest)
-    assert str(home / ".cursor") in made, "the missing kept folders were made by the sync"
-    (home / ".cursor" / "mine.txt").write_text("the person's", encoding="utf-8")
-    gone = kept_folders.remove(manifest)
-    assert str(home / ".cursor") not in gone and (home / ".cursor" / "mine.txt").exists(), "a folder with content stays"
-    assert str(home / ".config/opencode/plugin") in gone, "an empty one is taken back"
+def test_a_sync_in_an_empty_home_makes_no_agent_read_as_installed(tmp_path, monkeypatch):
+    """Theo's FIX FIRST (DEC-189): the folders the sync used to make (26 in an empty home) made seven
+    agents read as installed, so hooks would be swept into them. Nothing is made now."""
+    from plugins.blackbox.kernel import agent_hosts
+    real = tmp_path.resolve()
+    (real / ".hermes" / "blackbox").mkdir(parents=True)
+    (real / ".hermes" / "config.yaml").write_text("blackbox:\n  mode: block\n", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(real))
+    monkeypatch.setenv("HERMES_HOME", str(real / ".hermes"))
+    monkeypatch.delenv("BLACKBOX_HOME", raising=False)
+    monkeypatch.setattr(platform, "startup_places", lambda folder: ([], [], []))
+    before = {host.id for host in agent_hosts.HOSTS if host.installed(real)}
+    entries = sorted(path.relative_to(real) for path in real.iterdir())
+    changes.reset()
+    sandbox.sync(files_mode.build(enabled=True, protected=(), sandboxed=("claude-code",)))
+    changes.reset()
+    assert {host.id for host in agent_hosts.HOSTS if host.installed(real)} == before
+    assert not (real / ".cursor").exists() and not (real / ".config").exists()
+    made = {path.name for path in real.iterdir() if path.is_dir()} - {entry.name for entry in entries}
+    assert made <= {"hermes_test"}, f"no folder is made in the person's home: {made}"
