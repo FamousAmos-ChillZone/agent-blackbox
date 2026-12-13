@@ -232,3 +232,27 @@ def test_only_the_process_that_asked_can_confirm_or_claim(client, monkeypatch):
 def test_which_programs_are_browsers(program, browser):
     from plugins.blackbox.agent_hooks.observe import asker
     assert asker.is_browser(program) is browser
+
+
+# -- review of 313eec5957 (Theo, HIGH regression): the sandbox broker lost its token -------------------
+# The sandbox's broker client (shields/files/sandbox/packages/client.py) took its token from /api/session,
+# now gets "", and every POST to …/brew, /install and the brokered actions was the boundary's 403: brew,
+# npm, pip, cargo, gem, uv, open and osascript inside the sandbox all failed. Their handlers decide the
+# permission per asking agent (permissions.broker_decision: allowed, held for the person, or refused), so
+# they pass the boundary without the token; a web page is still refused by Origin.
+
+BROKER_WRITES = ["brew", "install", "open-link", "open-app", "applescript"]
+
+
+@pytest.mark.parametrize("endpoint", BROKER_WRITES)
+def test_the_sandbox_broker_reaches_its_handlers_without_the_token(bare_client, endpoint):
+    answer = bare_client.post(f"/api/shields/file-shield/api/{endpoint}", json={"argv": ["--version"], "pid": 1},
+                              headers={"X-Blackbox-Token": ""})   # what the client sends now
+    assert answer.json().get("error") != "missing or invalid session token", answer.text[:300]
+
+
+@pytest.mark.parametrize("endpoint", BROKER_WRITES)
+def test_a_web_page_still_can_not_reach_the_broker(bare_client, endpoint):
+    answer = bare_client.post(f"/api/shields/file-shield/api/{endpoint}", json={"argv": ["--version"]},
+                              headers={"Origin": "https://attacker.example"})
+    assert answer.status_code == 403 and answer.json().get("error") == "forbidden origin"
