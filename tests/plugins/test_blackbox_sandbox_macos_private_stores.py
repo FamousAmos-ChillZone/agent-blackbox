@@ -27,6 +27,7 @@ Red on the base 24ba76d582: the sandboxed reader read every store.
 from __future__ import annotations
 
 import os
+import platform
 import subprocess
 import sys
 
@@ -140,3 +141,26 @@ def test_a_store_made_after_the_sandbox_started_is_closed_too(home):
     assert not messages.exists()
     made = _sandboxed("/bin/sh", "-c", f'/bin/mkdir -p "{messages}" && echo made')
     assert "made" not in made.stdout
+
+
+#: Every OS-owned (absolute) store in the list, with the first macOS major release that has it. LES-244:
+#: a store macOS moves leaves its old entry guarding nothing, so a release whose own folder is missing
+#: fails here (G20.2) — add the new place, or this map's release, in the same change.
+OS_STORES_SINCE = {"/Library/Application Support/com.apple.TCC": 10, "/private/var/containers/Data/ProtectedSystem": 27}
+
+
+def _macos_major() -> int:
+    return int((platform.mac_ver()[0] or "0").split(".")[0])
+
+
+def test_every_os_owned_store_names_the_release_it_exists_from():
+    absolute = {store for store in protected_defaults.sandbox_closed_stores("darwin") if store.startswith("/")}
+    assert absolute == set(OS_STORES_SINCE), "a new OS-owned store needs its first macOS release here"
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the running macOS's own folders")
+def test_every_os_owned_store_exists_on_the_running_macos():
+    """G20.2: a listed system store that is gone on this release protects nothing (the macOS 27 TCC move)."""
+    major = _macos_major()
+    missing = [store for store, since in OS_STORES_SINCE.items() if major >= since and not os.path.lexists(store)]
+    assert not missing, f"macOS {platform.mac_ver()[0]} has none of {missing}: find where it moved (LES-244)"
