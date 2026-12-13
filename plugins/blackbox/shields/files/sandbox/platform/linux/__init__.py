@@ -29,7 +29,9 @@ Usage::
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Optional
 
+from ......kernel import constants
 from ......kernel.persistence_places import startup_places
 from ...places import Places
 from . import placeholders
@@ -37,7 +39,8 @@ from .apps import APPS, ELECTRON_FLAGS, open_app
 from .network import NetworkRules, network_rules
 from .launchers import ONCE_MINUTES, ONCE_SUFFIX, PROJECT_INDEX, RUN_INFIX, command_shim, launcher_script, shell_shim
 from .opener import FOLDER_OPENER, find_app, find_person_app, is_driver, open_folder, open_url, open_with
-from .probe import layers, unavailable
+from . import probe
+from .probe import unavailable
 from .processes import SYSTEM_NAME, ProcessFacts, describe, is_system, terminate
 from .profile import PROFILE_SUFFIX, SANDBOX, hides_socket, render
 from .shims import BREW_PATHS, BREW_READ_ONLY, MANAGER_FOLDERS, brew_shim, broker_shims, manager_shims, open_shim, osascript_shim, spawn_brew, stop_group
@@ -52,6 +55,30 @@ def prepare(places: Places, home: str, state: Path) -> list[str]:
     """Creates the startup places' placeholders (:mod:`.placeholders`) and records them in *state*'s
     manifest; answers the ones made now."""
     return placeholders.ensure(places, home, state / placeholders.MANIFEST)
+
+
+#: How many unplaced places the status row names before "and N more".
+NAMED_UNPLACED = 3
+
+
+def layers(state: Optional[Path] = None) -> list[dict[str, str]]:
+    """Each sandbox layer, enforced here or why not (:func:`.probe.layers`), plus whether every
+    missing startup place got its placeholder (review of DEC-199: one :func:`prepare` could not place
+    under a linked folder and said so only in the log). *state* defaults to the sandbox's folder."""
+    rows = probe.layers()
+    if not rows or rows[0].get("enforced") != "yes":   # no layer holds: the files row already says why
+        return rows
+    home = str(Path.home())
+    missed = placeholders.unplaced(state or constants.blackbox_home() / "sandbox")
+    if not missed:
+        return [*rows, {"layer": "startup-placeholders", "enforced": "yes",
+                        "note": "every missing startup place holds an empty placeholder, so an agent can not create one"}]
+    shown = ", ".join(path.replace(home, "~", 1) for path in missed[:NAMED_UNPLACED])
+    more = f" and {len(missed) - NAMED_UNPLACED} more" if len(missed) > NAMED_UNPLACED else ""
+    return [*rows, {"layer": "startup-placeholders", "enforced": "no",
+                    "note": f"{len(missed)} missing startup place(s) got no placeholder because a folder on the way is a link "
+                            f"({shown}{more}): an agent in the sandbox can create them; Blackbox's hooks still refuse that "
+                            "write. Make the linked folder a real folder to close them"}]
 
 
 def unprepare(state: Path) -> list[str]:

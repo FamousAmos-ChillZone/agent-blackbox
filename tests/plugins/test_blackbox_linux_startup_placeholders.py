@@ -144,6 +144,29 @@ def test_a_linked_config_folder_gets_nothing_written_through_it_and_says_so(tmp_
     assert "could not place" in caplog.text and ".config" in caplog.text
     assert str(home / ".profile") in made, "the placeholders the link does not cover are still made"
 
+def test_places_left_without_a_placeholder_are_on_the_status_page(tmp_path, monkeypatch):
+    """Review of DEC-199: a place the start could not give a placeholder (a linked ~/.config) is
+    named on the sandbox's status rows, not only in the log; a later start that places them clears it."""
+    from plugins.blackbox.shields.files.sandbox.platform import linux as linux_platform
+    from plugins.blackbox.shields.files.sandbox.platform.linux import probe
+
+    monkeypatch.setattr(probe, "layers", lambda *_a, **_k: [{"layer": "files", "enforced": "yes", "note": "ok"}])
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    chosen = tmp_path / "chosen-by-the-agent"
+    chosen.mkdir()
+    (home / ".config").symlink_to(chosen)
+    state = tmp_path / "state"
+    state.mkdir()
+    placeholders.ensure(_places(home), str(home), state / placeholders.MANIFEST)
+    row = {r["layer"]: r for r in linux_platform.layers(state)}["startup-placeholders"]
+    assert row["enforced"] == "no" and "~/.config" in row["note"], row
+    (home / ".config").unlink()
+    placeholders.ensure(_places(home), str(home), state / placeholders.MANIFEST)
+    assert {r["layer"]: r for r in linux_platform.layers(state)}["startup-placeholders"]["enforced"] == "yes"
+
+
 def test_an_uninstall_never_removes_through_a_link_into_a_folder_the_person_does_not_own(tmp_path, monkeypatch):
     """G21.2: a placeholder recorded under ``~/.config`` is not taken back once ``~/.config`` is a
     link into a folder the person does not own: the empty file there is not Blackbox's."""

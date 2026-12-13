@@ -47,6 +47,9 @@ from . import agent_placeholders
 
 logger = logging.getLogger(__name__)
 MANIFEST = "placeholders.json"
+#: The places the last start could not give a placeholder (a folder on the way is a link), for the
+#: status page (:func:`unplaced`; review: a log line alone is never seen).
+UNPLACED = "placeholders-unplaced.json"
 #: Startup files, relative to home, whose empty form changes nothing.
 #: ``.config/mimeapps.list`` too (KI-672): an empty one names no default application, and a missing
 #: one could be CREATED inside to make the desktop open a file type or a link with an agent's program.
@@ -166,7 +169,14 @@ def ensure(places: Places, home: str, manifest: Path) -> list[str]:
                        "the writes there", len(could_not_place), ", ".join(could_not_place[:5]))
     if made:
         atomic_write(manifest, json.dumps(list(dict.fromkeys(recorded(manifest) + made))), mode=0o644)
+    if could_not_place != unplaced(manifest.parent):   # written only when it changed (sync writes only what changed)
+        atomic_write(manifest.parent / UNPLACED, json.dumps(could_not_place), mode=0o644)
     return made
+
+
+def unplaced(state: Path) -> list[str]:
+    """The places the last :func:`ensure` in *state* could not give a placeholder ([] when none)."""
+    return recorded(state / UNPLACED)
 
 
 #: A placeholder's mode, whatever the umask: ssh(1) refuses a group-writable ~/.ssh/config, and under
