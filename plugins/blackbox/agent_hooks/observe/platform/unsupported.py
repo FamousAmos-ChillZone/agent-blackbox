@@ -57,3 +57,12 @@ def holds_connection(_pid: int, _sender_port: int, _dashboard_port: int) -> bool
 def connection_owner(_client_port: int, _server_port: int) -> int | None:
     """Not answered on this system: None (could not tell), so nothing is trusted (LES-160)."""
     return None
+
+
+def browser_signer(_pid: int) -> str:
+    """Not answered on this system: "" (no browser is believed, LES-160)."""
+    return ""
+
+
+def responsible_pid(pid: int) -> int:
+    return int(pid)

@@ -169,6 +169,12 @@ class Settings:
         rule = self.rule(permission.id, agent, folder)
         return rule.mode if rule is not None else permission.default
 
+    def strictest_mode(self, permission: Permission, folder: str = "") -> Mode:
+        """The most protective mode any agent gets for *permission* in *folder*: what an asker that can not
+        be named gets (LES-159), so a detached helper never escapes a stricter per-agent rule."""
+        agents = {"", *(rule.scope.agent for rule in self.rules if rule.permission == permission.id)}
+        return min((self.mode(permission, agent, folder) for agent in agents), key=lambda mode: mode.rank)
+
     def ports(self, permission: str, agent: str = "", folder: str = "") -> tuple[int, ...]:
         rule = self.rule(permission, agent, folder)
         return rule.ports if rule is not None else ()

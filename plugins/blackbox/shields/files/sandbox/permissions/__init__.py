@@ -128,7 +128,8 @@ def broker_decision(permission: str, agent: str, instance: str, folder: str, wha
     bounds are reached) or :data:`WAITING` (a request is open: ask again shortly). *show_whole*: the
     person reads all of *what* before answering (an AppleScript), not only its first words."""
     settings = current()
-    mode = settings.mode(BY_ID[permission], agent, folder)
+    # An asker Blackbox could not name takes the protective branch (review of the broker fix, LES-159).
+    mode = settings.mode(BY_ID[permission], agent, folder) if agent else settings.strictest_mode(BY_ID[permission], folder)
     if mode is not Mode.ASK:
         return ALLOWED if mode is Mode.ALLOW else REFUSED
     scope = _scope_of(settings, permission, agent, folder)

@@ -23,9 +23,11 @@ pytestmark = pytest.mark.browser_pairing
 CHROME = "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper"
 
 
-def _asker(pid, program, agent="", read=True):
+def _asker(pid, program, agent="", read=True, signer=None):
+    """An asker as ``who_asks`` builds it; *signer* defaults to Google Chrome for the Chrome path."""
     from _blackbox_loader import load_blackbox
-    return load_blackbox("agent_hooks").Asker(pid, program, load_blackbox("agent_hooks.observe.asker").is_browser(program), agent, read)
+    signer = ("Google Chrome" if program == CHROME else "") if signer is None else signer
+    return load_blackbox("agent_hooks").Asker(pid, program, signer, agent, read)
 
 
 def _prompt(answer):
@@ -225,14 +227,64 @@ def test_only_the_process_that_asked_can_confirm_or_claim(client, monkeypatch):
     assert client.post("/api/browser-pair/claim", json={"id": held["id"]}).status_code == 200
 
 
-@pytest.mark.parametrize("program,browser", [
-    (CHROME, True), ("/Applications/Safari.app/Contents/MacOS/Safari", True),
-    ("/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking", True),
-    ("/usr/lib/firefox/firefox", True), ("/usr/bin/python3", False), ("/tmp/Google Chrome", False),
-])
-def test_which_programs_are_browsers(program, browser):
+# -- review of 7388e6377b (Theo, HIGH): a FAKE browser paired ------------------------------------------
+# A binary an agent built and NAMED firefox (…/Firefox.app/Contents/MacOS/firefox, or just …/firefox),
+# started detached, was a "browser": the name and path were the whole check. And WebKit's network
+# process serves every app's web view, an agent's own included. A browser is now judged by what an
+# agent can not make: the running code's signature (macOS) or a root-only system install (Linux), and
+# WebKit only for the app the system holds responsible for it.
+
+
+@pytest.mark.skipif(not (sys.platform == "darwin" or sys.platform.startswith("linux")), reason="macOS's and Linux's own checks")
+@pytest.mark.parametrize("where", ["Firefox.app/Contents/MacOS/firefox", "bin/firefox"], ids=["in a browser-named bundle", "a bare firefox"])
+def test_a_detached_program_named_like_a_browser_is_not_one(tmp_path, where):
+    """No fake: a real process, started detached, running a copy of a system program renamed firefox."""
+    import shutil
+    import subprocess
     from plugins.blackbox.agent_hooks.observe import asker
-    assert asker.is_browser(program) is browser
+    fake = tmp_path / where
+    fake.parent.mkdir(parents=True)
+    shutil.copy("/bin/sleep", fake)
+    process = subprocess.Popen([str(fake), "30"], start_new_session=True)
+    try:
+        assert asker.signer_of(process.pid) == ""
+    finally:
+        process.kill()
+        process.wait(timeout=10)
+
+
+@pytest.mark.parametrize("responsible,expected", [("", ""), ("WebKit", ""), ("Safari", "Safari")],
+                         ids=["an agent's own web view", "a web view answering for itself", "Safari's web view"])
+def test_webkits_network_process_counts_only_for_the_browser_it_serves(monkeypatch, responsible, expected):
+    from plugins.blackbox.agent_hooks.observe import asker
+    signers = {700: "WebKit", 701: responsible}
+    monkeypatch.setattr(asker.platform, "browser_signer", lambda pid: signers.get(pid, ""))
+    monkeypatch.setattr(asker.platform, "responsible_pid", lambda pid: 701)
+    assert asker.signer_of(700) == expected
+
+
+def test_the_prompt_names_the_signer_not_the_file_name():
+    asker = _asker(812, "/tmp/x/firefox", signer="Firefox")
+    assert asker.label == "Firefox (pid 812)" and not _asker(813, "/tmp/x/firefox").may_pair
+
+
+@pytest.mark.skipif(not (sys.platform == "darwin" or sys.platform.startswith("linux")), reason="the connection-owner lookup is macOS's and Linux's")
+def test_a_real_connection_names_the_process_that_holds_it():
+    """No fake: the kernel says THIS process holds a real loopback connection, and it may not pair."""
+    import os
+    import socket
+    from plugins.blackbox.agent_hooks import who_asks
+    server = socket.create_server(("127.0.0.1", 0))
+    client = socket.create_connection(server.getsockname())
+    accepted, _address = server.accept()
+    try:
+        asker = who_asks(client.getsockname()[1], server.getsockname()[1])
+        assert asker.pid == os.getpid() and not asker.browser and not asker.may_pair
+        assert f"(pid {os.getpid()})" in asker.label
+    finally:
+        accepted.close()
+        client.close()
+        server.close()
 
 
 # -- review of 313eec5957 (Theo, HIGH regression): the sandbox broker lost its token -------------------
@@ -259,20 +311,31 @@ def test_a_web_page_still_can_not_reach_the_broker(bare_client, endpoint):
     assert answer.status_code == 403 and answer.json().get("error") == "forbidden origin"
 
 
-@pytest.mark.skipif(not (sys.platform == "darwin" or sys.platform.startswith("linux")), reason="the connection-owner lookup is macOS's and Linux's")
-def test_a_real_connection_names_the_process_that_holds_it():
-    """No fake: the kernel says THIS process holds a real loopback connection, and it may not pair."""
-    import os
-    import socket
-    from plugins.blackbox.agent_hooks import who_asks
-    server = socket.create_server(("127.0.0.1", 0))
-    client = socket.create_connection(server.getsockname())
-    accepted, _address = server.accept()
-    try:
-        asker = who_asks(client.getsockname()[1], server.getsockname()[1])
-        assert asker.pid == os.getpid() and not asker.browser and not asker.may_pair
-        assert f"(pid {os.getpid()})" in asker.label
-    finally:
-        accepted.close()
-        client.close()
-        server.close()
+# -- review of 7388e6377b (Theo, MEDIUM): an asker the broker can not name took the GLOBAL mode ----------
+# permissions.broker_decision decided an unnamed asker (agent "") by the everywhere rule, so a detached
+# helper escaped a stricter per-agent rule. An unnamed asker now gets the most protective mode any agent
+# gets (LES-159), and a named one its own.
+
+
+def _settings(*rules):
+    from plugins.blackbox.shields.files.sandbox.permissions import model
+    return model.Settings(rules=tuple(model.Rule(permission, model.Mode(mode), model.Scope(agent=agent)) for permission, mode, agent in rules))
+
+
+@pytest.mark.parametrize("rules,unnamed", [
+    ((("homebrew", "allow", ""), ("homebrew", "block", "claude-code")), "block"),
+    ((("homebrew", "allow", ""), ("homebrew", "ask", "codex")), "ask"),
+    ((("homebrew", "allow", ""),), "allow"),
+], ids=["a stricter agent rule blocks", "a stricter agent rule asks", "all allowed stays allowed"])
+def test_an_unnamed_asker_gets_the_strictest_mode_any_agent_gets(rules, unnamed):
+    from plugins.blackbox.shields.files.sandbox.permissions import catalogue
+    settings = _settings(*rules)
+    assert settings.strictest_mode(catalogue.BY_ID["homebrew"]).value == unnamed
+    assert settings.mode(catalogue.BY_ID["homebrew"], "gemini-cli").value == "allow"   # a named agent: its own rule
+
+
+def test_the_broker_refuses_an_unnamed_asker_a_stricter_agent_rule_blocks(monkeypatch):
+    from plugins.blackbox.shields.files.sandbox import permissions
+    monkeypatch.setattr(permissions, "current", lambda: _settings(("homebrew", "allow", ""), ("homebrew", "block", "claude-code")))
+    assert permissions.broker_decision("homebrew", "", "", "", "brew install tree") == permissions.REFUSED
+    assert permissions.broker_decision("homebrew", "codex", "", "", "brew install tree") == permissions.ALLOWED

@@ -4,8 +4,8 @@ Review of the browser-pairing fix (MEDIUM, cookie theft): Firefox's ``cookies.sq
 macOS and Linux) and Chromium's cookie store without a keyring were readable — the hooks allowed
 ``sqlite3``, ``cp`` and ``strings``, ``read_file`` only flagged, and the built-in lists named only
 Safari's. A session cookie is the account, for every site. Contract: a read of any browser's cookie,
-login or key store (``kernel.protected_defaults.BROWSER_CREDENTIAL_STORES``, the ONE list the sandboxes
-close too) by any reader is refused in Block mode; the browser's other files and a project file that
+login or key store (``kernel.protected_defaults.BROWSER_CREDENTIAL_STORES``, the ONE list the agent sandboxes
+are to close too) by any reader is refused in Block mode; the browser's other files and a project file that
 happens to be named ``Cookies`` are not.
 """
 
