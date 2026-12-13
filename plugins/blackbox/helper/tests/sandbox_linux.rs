@@ -361,9 +361,11 @@ fn the_input_devices_are_listed_outside_and_hidden_inside() {
     }
     let root = scratch("input-devices", &[]);
     let policy = policy(&root, "hide-socket /dev/input\nhide-socket /dev/uinput\nhide-socket-glob /dev/hidraw*\n");
-    let out = sh(&policy, "ls -A /dev/input 2>/dev/null | wc -l; ls /dev/hidraw* 2>/dev/null | wc -l");
-    let counts = String::from_utf8_lossy(&out.stdout).to_string();
-    assert!(counts.lines().all(|line| line.trim() == "0"), "input devices reachable inside: {}", text(&out));
+    // A hidden device keeps its NAME (a mode-0000 mask covers it): what must fail is opening it.
+    let out = sh(&policy, "for d in /dev/uinput /dev/input/* /dev/hidraw*; do [ -e \"$d\" ] || continue; \
+                          { [ -r \"$d\" ] || [ -w \"$d\" ]; } && echo \"OPEN $d\"; done; echo DONE");
+    let all = text(&out);
+    assert!(all.contains("DONE") && !all.contains("OPEN "), "an input device is readable or writable inside: {all}");
 }
 
 /// G6.1: io_uring is refused inside the sandbox. The control (LES-165): this test process, outside
