@@ -398,3 +398,24 @@ fn without_its_own_tmp_the_agent_is_not_started() {
     assert!(!ran.exists() && text(&out).contains("not started"), "{}", text(&out));
 }
 
+
+/// BB-LINUX-064: under Ubuntu's desktop umask 002 the plugin's sandbox folder is 0775 and an older
+/// tmp/ 0770; the agent still starts, and the launcher has set them to 0755 and 0700 (it only takes
+/// bits away). A sandbox folder of another owner can not be repaired: see `repair`'s unit test.
+#[test]
+fn folders_made_under_umask_002_are_repaired_and_the_agent_starts() {
+    use std::os::unix::fs::PermissionsExt;
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("umask-002", &[]);
+    let path = policy(&root, "display refuse\n");
+    let sandbox = root.join("sandbox");
+    fs::create_dir_all(sandbox.join("tmp")).unwrap();
+    fs::set_permissions(&sandbox, fs::Permissions::from_mode(0o775)).unwrap();
+    fs::set_permissions(sandbox.join("tmp"), fs::Permissions::from_mode(0o770)).unwrap();
+    let out = sh(&path, "echo kept > /tmp/x && cat /tmp/x");
+    assert!(out.status.success() && text(&out).contains("kept"), "{}", text(&out));
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+    assert_eq!((mode(&sandbox), mode(&sandbox.join("tmp"))), (0o755, 0o700));
+}

@@ -169,6 +169,33 @@ pub fn kept_by(uid: u32, owner: u32, mode: u32) -> bool {
     owner == uid && mode & 0o022 == 0
 }
 
+/// What one folder on the way to the agent's `/tmp` must be: [`Level::Kept`] — the Blackbox home's
+/// sandbox folder (nobody else may change what is in it, [`kept_by`]); [`Level::Private`] — `tmp/`
+/// and the agent's own folder (closed to everyone else, [`private_to`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Kept,
+    Private,
+}
+
+/// The mode the launcher sets on a folder with *owner* and *mode* so it is what *level* needs: None
+/// when it already is; Err when it is not the person's own (*uid*) — that can not be repaired, so
+/// the agent is not started. WHY repair rather than refuse (review BB-LINUX-064): Ubuntu's desktop
+/// umask is 002, so the plugin's own `sandbox/` folder is made group-writable (0775) and a refusal
+/// refused EVERY agent; the person's own folder is theirs to set right. Only the write bits (Kept)
+/// or the group and other bits (Private) are taken away: nothing is ever opened up.
+pub fn repair(uid: u32, owner: u32, mode: u32, level: Level) -> Result<Option<u32>, String> {
+    if owner != uid {
+        return Err(format!("owned by user {owner}, not the person ({uid})"));
+    }
+    let fine = match level {
+        Level::Kept => kept_by(uid, owner, mode),
+        Level::Private => private_to(uid, owner, mode),
+    };
+    let taken = if level == Level::Kept { 0o022 } else { 0o077 };
+    Ok((!fine).then_some(mode & !taken & 0o7777))
+}
+
 /// What a place kept in the private `/tmp` must be: anything else at its path is not kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeepKind {
@@ -343,5 +370,23 @@ mod tests {
         assert_eq!(agent_tmp("/tmp/agents.policy", "0123"), None, "a policy outside a sandbox folder gets no /tmp of its own");
         assert!(private_to(1000, 1000, 0o700) && !private_to(1000, 1001, 0o700) && !private_to(1000, 1000, 0o755));
         assert!(kept_by(1000, 1000, 0o755) && !kept_by(1000, 1000, 0o775) && !kept_by(1000, 1000, 0o1777) && !kept_by(1000, 0, 0o755));
+    }
+
+    /// BB-LINUX-064: under Ubuntu's desktop umask 002 the plugin's folders are made 0775 / 0770; the
+    /// launcher repairs them (only ever taking bits away) instead of refusing every agent, and under
+    /// umask 022 (0755 / 0700) there is nothing to repair. A folder of another owner is refused.
+    #[test]
+    fn folders_made_under_umask_002_or_022_are_repaired_never_refused() {
+        for umask in [0o002, 0o022] {
+            let made = 0o777 & !umask;
+            let sandbox = repair(1000, 1000, made, Level::Kept).unwrap().unwrap_or(made);
+            assert!(kept_by(1000, 1000, sandbox) && sandbox == 0o755, "umask {umask:o}: {sandbox:o}");
+            let private = repair(1000, 1000, made, Level::Private).unwrap().unwrap_or(made);
+            assert!(private_to(1000, 1000, private) && private == 0o700, "umask {umask:o}: {private:o}");
+        }
+        assert_eq!(repair(1000, 1000, 0o755, Level::Kept), Ok(None));
+        assert_eq!(repair(1000, 1000, 0o700, Level::Private), Ok(None));
+        assert_eq!(repair(1000, 1000, 0o1777, Level::Kept), Ok(Some(0o1755)), "only write bits are taken away");
+        assert!(repair(1000, 0, 0o755, Level::Kept).is_err() && repair(1000, 1001, 0o700, Level::Private).is_err());
     }
 }

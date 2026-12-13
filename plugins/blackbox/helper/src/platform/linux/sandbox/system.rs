@@ -184,24 +184,22 @@ impl Masks {
 /// is an error). Err when the agent's own `/tmp` can not be made safely: the caller then does NOT
 /// start the agent (the shared `/tmp` is the escape).
 ///
-/// WHY descriptors all the way (review): every level from *sandbox* down is opened `O_NOFOLLOW`
-/// and checked to be the person's own ([`super::plan::kept_by`], [`super::plan::private_to`]), and
+/// WHY descriptors all the way (review): every level from *sandbox* down is opened `O_NOFOLLOW`,
+/// checked to be the person's own and, when its mode is looser than it must be (a umask of 002),
+/// set right through that same descriptor ([`super::plan::repair`], BB-LINUX-064); a folder of
+/// another owner or a link is refused. Every
 /// every bind is made FROM and ONTO `/proc/self/fd/<n>` of what was checked — never a path looked
 /// up twice. The agent writes its `/tmp` between launches (and a process of an earlier launch may
 /// still run), so a link it leaves where a keep goes must never steer a bind.
 pub fn private_tmp(sandbox: &str, name: &str, keeps: &[Keep]) -> Result<Vec<String>, String> {
     let uid = unsafe { libc::getuid() };
     let mut opened = Fds::default();
-    let top = opened.keep(open_path(sandbox)?);
-    if !owner_mode(top).is_some_and(|(owner, mode)| super::plan::kept_by(uid, owner, mode)) {
-        return Err(format!("{sandbox} is not the person's own (or others can write in it)"));
-    }
+    let top = opened.keep(open_folder(libc::AT_FDCWD, sandbox, false)?);
+    made_right(top, uid, super::plan::Level::Kept).map_err(|why| format!("{sandbox}: {why}"))?;
     let mut at = top;
     for level in [super::plan::AGENT_TMP_FOLDER, name] {
-        let folder = opened.keep(folder_at(at, level)?);
-        if !owner_mode(folder).is_some_and(|(owner, mode)| super::plan::private_to(uid, owner, mode)) {
-            return Err(format!("{sandbox}/…/{level} is not the person's own private folder"));
-        }
+        let folder = opened.keep(open_folder(at, level, true)?);
+        made_right(folder, uid, super::plan::Level::Private).map_err(|why| format!("{sandbox}/…/{level}: {why}"))?;
         at = folder;
     }
     let mut sources = Vec::new();
@@ -262,6 +260,39 @@ fn open_path(path: &str) -> Result<libc::c_int, String> {
         return Err(last_error(path));
     }
     Ok(fd)
+}
+
+/// Opens the real folder *name* in the folder *at* (`AT_FDCWD`: a path) for reading, so its mode can
+/// be set through the descriptor; with *make*, made first (mode 0700) when missing. A link or
+/// anything but a folder is refused (`O_NOFOLLOW | O_DIRECTORY`).
+fn open_folder(at: libc::c_int, name: &str, make: bool) -> Result<libc::c_int, String> {
+    let part = c_path(name)?;
+    // SAFETY: *at() calls on a descriptor this file opened (or AT_FDCWD) and a NUL-terminated name.
+    if make {
+        unsafe { libc::mkdirat(at, part.as_ptr(), 0o700) };
+    }
+    let fd = unsafe { libc::openat(at, part.as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+    if fd < 0 {
+        return Err(last_error(&format!("folder {name}")));
+    }
+    Ok(fd)
+}
+
+/// Makes the open folder *fd* what *level* needs ([`super::plan::repair`]): its mode set through the
+/// descriptor when looser, then read again to prove it. Err when it is not the person's own.
+fn made_right(fd: libc::c_int, uid: u32, level: super::plan::Level) -> Result<(), String> {
+    let (owner, mode) = owner_mode(fd).ok_or("its owner can not be read")?;
+    if let Some(wanted) = super::plan::repair(uid, owner, mode, level)? {
+        // SAFETY: fchmod on a descriptor this file opened for reading.
+        if unsafe { libc::fchmod(fd, wanted as libc::mode_t) } != 0 {
+            return Err(last_error("its mode could not be set"));
+        }
+        let (owner, mode) = owner_mode(fd).ok_or("its owner can not be read")?;
+        if super::plan::repair(uid, owner, mode, level)?.is_some() {
+            return Err(format!("its mode is still {mode:o}"));
+        }
+    }
+    Ok(())
 }
 
 /// Opens (making it, mode 0700, when missing) the real folder *name* in the folder *at*: a link
