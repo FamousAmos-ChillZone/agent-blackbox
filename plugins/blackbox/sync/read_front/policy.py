@@ -17,7 +17,8 @@ Refused: any other path (``/update``, ``/store``, ``/``), any other method, any 
 ``Host`` that is not this machine (a web page that renamed a hostname to 127.0.0.1 must not reach
 the front — DNS rebinding), and a federated query: the ``SERVICE`` keyword makes the store itself
 fetch a URL of the asker's choosing (another loopback service, the internet), and no Blackbox reader
-uses it. The keyword is looked for outside string literals, IRIs and comments (:mod:`.keywords`, a
+uses it. Refused too: any query whose shape no Blackbox reader sends, or past that reader's caps
+(:mod:`.shapes`, LOOP-002 cycle 32: a read can cost the whole store). The keyword is looked for outside string literals, IRIs and comments (:mod:`.keywords`, a
 small lexer), and not as part of a name (``?service``, ``ex:service``), so a package called
 "service" is still looked up. Refused with it: a query that can be read two ways (a ``<`` that
 could be less-than or an IRI's start), unbalanced brackets, and any codepoint escape.
@@ -40,6 +41,7 @@ from dataclasses import dataclass
 from typing import Mapping, Optional
 
 from ...kernel import store
+from . import shapes
 from .keywords import Ambiguous, keyword_text
 
 #: The largest request the front reads. A live lookup asks for at most 4,000 values in one query
@@ -133,4 +135,8 @@ def _query_text(text: str) -> Verdict:
         return _refuse(400, f"the read front cannot read this query one way only ({exc})")
     if _SERVICE.search(keywords):
         return _refuse(400, "the read front does not relay federated queries (SERVICE)")
+    # Only a reader's own query shape, within that reader's caps: never a whole-store read (:mod:`.shapes`).
+    refusal = shapes.refusal_of(text)
+    if refusal:
+        return _refuse(400, refusal)
     return Verdict(query=text)

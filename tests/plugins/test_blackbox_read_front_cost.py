@@ -43,6 +43,6 @@ def test_a_whole_store_query_is_not_relayed(name):
 
 
 def test_a_bounded_lookup_is_still_relayed():
-    lookup = ('SELECT ?s ?p ?o WHERE { VALUES ?s { <urn:blackbox:package:npm:left-pad> } '
-              'GRAPH ?g { ?s ?p ?o } } LIMIT 100')
-    assert not _judge(lookup).refused
+    # The live lookup's own query (a hand-written bounded query is not a reader's shape: refused too).
+    from plugins.blackbox.ruleset.live import lookup
+    assert not _judge(lookup._dependency_sparql([("left-pad", "npm")])).refused
