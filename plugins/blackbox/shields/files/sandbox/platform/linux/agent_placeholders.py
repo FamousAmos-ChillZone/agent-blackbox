@@ -110,7 +110,7 @@ def _current_config_stamp() -> str | None:
     try:
         from hermes_cli.config import DEFAULT_CONFIG   # lazy: the host's own module
         version = int(DEFAULT_CONFIG.get("_config_version", 1))
-    except Exception:   # any import or shape failure: no placeholder, never a broken one
+    except (ImportError, AttributeError, TypeError, ValueError):   # no placeholder, never a broken one
         return None
     return f"_config_version: {version}\n" if version > 0 else None
 

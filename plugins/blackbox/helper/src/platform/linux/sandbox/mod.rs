@@ -47,6 +47,7 @@ pub mod allow_list;
 pub mod apparmor;
 mod egress_env;
 pub mod filter;
+pub mod placeholders;
 pub mod plan;
 pub mod policy;
 pub mod probe;
@@ -276,6 +277,11 @@ fn start_in_scope(command: &Run, unit: &str) -> Option<i32> {
 /// agent whose network rules are not in force (`egress_env::Confinement::Alone`).
 fn enter(policy: &Policy, policy_path: &str, alone: bool) -> Result<Entered, String> {
     let ids = Ids::current();
+    // Every start, before the plan drops missing places (BB-LINUX-PENDING-7649fb): a closed file the
+    // person deleted since the last sync is made again, so its mount has something to cover.
+    if let Some(home) = system::passwd_home(ids.uid) {
+        placeholders::make(&home, &policy.placeholders, &policy.placeholder_folders);
+    }
     let mut mounts = plan::build(policy, &SystemDisk);
     mounts.extend(repository_hooks_closed());
     mounts.extend(session_sockets_closed());

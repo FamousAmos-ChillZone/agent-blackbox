@@ -368,6 +368,22 @@ fn close_all(fds: &[libc::c_int]) {
     }
 }
 
+/// The home folder passwd names for *uid* (never `$HOME`: the environment is the caller's to set).
+pub fn passwd_home(uid: libc::uid_t) -> Option<String> {
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut found: *mut libc::passwd = std::ptr::null_mut();
+    let mut buffer = vec![0 as libc::c_char; 16 * 1024];
+    // SAFETY: getpwuid_r writes into entry and buffer, both owned here and alive for the call.
+    let code = unsafe { libc::getpwuid_r(uid, &mut entry, buffer.as_mut_ptr(), buffer.len(), &mut found) };
+    if code != 0 || found.is_null() || entry.pw_dir.is_null() {
+        return None;
+    }
+    // SAFETY: pw_dir points into buffer, a NUL-terminated string.
+    let home = unsafe { std::ffi::CStr::from_ptr(entry.pw_dir) }.to_str().ok()?.to_string();
+    home.starts_with('/').then_some(home).filter(|home| home != "/")
+}
+
+
 /// A fresh `/proc` for a new PID namespace (process 1 of it calls this): only the namespace's own
 /// processes are listed.
 pub fn mount_fresh_proc() -> Result<(), String> {

@@ -24,6 +24,7 @@ import os
 
 from ...permissions import Allowances
 from ...places import Places
+from . import placeholders
 
 #: The launcher, installed root-owned beside the system protection helper (no agent can replace it).
 SANDBOX = "/usr/local/libexec/blackbox/blackbox-sandbox"
@@ -242,7 +243,23 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     lines += permission_lines(allowances, home, runtime)
     lines.append(NEVER_MARK)
     lines += _never(places, home, runtime)
+    from .probe import probe   # lazy: probe reads this module's SANDBOX
+    if probe().get("placeholders") is True:   # an older launcher refuses a line it does not know
+        lines += placeholder_lines(places, home)
     return "\n".join(dict.fromkeys(lines)) + "\n"
+
+
+def placeholder_lines(places: Places, home: str) -> list[str]:
+    """``placeholder-dir <path>`` and ``placeholder <mode> <hex contents> <path>`` for every
+    placeholder: the launcher makes each missing one at EVERY start, before its mounts
+    (BB-LINUX-PENDING-7649fb, HIGH: one the person deleted after install was creatable by the next
+    agent, and ran at their next login)."""
+    folders, files = placeholders.every(places, home)
+    lines = [_line("placeholder-dir", folder) for folder in folders]
+    for path in files:
+        text, mode = placeholders.form(path, home)
+        lines.append(f"placeholder {mode:o} {text.encode('utf-8').hex()} {_escape(path)}")
+    return lines
 
 
 __all__ = [

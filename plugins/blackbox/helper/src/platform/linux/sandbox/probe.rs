@@ -56,6 +56,9 @@ pub struct Probe {
     pub scope: bool,
     /// Whether the root helper's per-agent network rules are there.
     pub helper_rules: bool,
+    /// This launcher makes missing placeholders at every start (`placeholder` lines): the plugin
+    /// writes them only when this is true, so an older launcher is never handed a line it refuses.
+    pub placeholders: bool,
 }
 
 fn apparmor_restricted() -> Option<bool> {
@@ -174,6 +177,7 @@ pub fn probe() -> Probe {
         seccomp: system::seccomp_available(),
         scope: user_manager && scope::SYSTEMD_RUN.iter().any(|path| Path::new(path).exists()),
         helper_rules: Path::new(scope::READY_FOLDER).is_dir(),
+        placeholders: true,
     }
 }
 

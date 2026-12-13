@@ -136,3 +136,24 @@ def test_an_uninstall_takes_back_the_agent_placeholders_still_untouched(home, ev
     assert (home / ".claude" / "settings.json").exists(), "the person's own settings stay"
     for path in (home / ".cursor" / "hooks.json", home / "Documents" / "Cline" / "Hooks" / "PreToolUse", home / ".hermes" / ".env"):
         assert str(path) in made and str(path) in gone and not path.exists(), path
+
+
+def test_the_launcher_is_handed_every_placeholder_to_make_at_each_start(home, every_agent, monkeypatch):
+    """BB-LINUX-PENDING-7649fb (HIGH, Linux tester's cycle 5): a placeholder the person deleted after
+    the last sync (~/.bash_profile, ~/.ssh/rc) was creatable by the next agent, and their next ssh
+    login ran it. The policy now names EVERY placeholder with its contents and mode, so the launcher
+    makes the missing ones at each start; only for a launcher whose probe says it reads the lines."""
+    from plugins.blackbox.shields.files.sandbox.platform.linux import probe as launcher_probe, profile
+    places = _policy()
+    monkeypatch.setattr(launcher_probe, "probe", lambda *args, **kwargs: {"placeholders": True})
+    lines = profile.render(places, home=str(home)).splitlines()
+    files = {line.rsplit(" ", 1)[1]: line.split(" ")[1:3] for line in lines if line.startswith("placeholder ")}
+    _folders, wanted = placeholders.wanted(places, str(home))
+    assert set(wanted) <= set(files), "every placeholder, made or not, reaches the launcher"
+    rc_mode, rc_hex = files[str(home / ".hermes" / ".env")]
+    assert rc_mode == "644" and bytes.fromhex(rc_hex) == b""
+    cline_mode, cline_hex = files[str(home / "Documents/Cline/Hooks/PreToolUse")]
+    assert cline_mode == "755" and agent_hosts.PLACEHOLDER_MARK.encode() in bytes.fromhex(cline_hex)
+    monkeypatch.setattr(launcher_probe, "probe", lambda *args, **kwargs: {})
+    assert not any(line.startswith("placeholder") for line in profile.render(places, home=str(home)).splitlines()), \
+        "an older launcher is never handed a line it refuses"

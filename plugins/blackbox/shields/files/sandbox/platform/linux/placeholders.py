@@ -72,13 +72,27 @@ def _inside(path: str, home: str) -> bool:
 
 def wanted(places: Places, home: str) -> tuple[list[str], list[str]]:
     """``(folders, files)`` placeholders *places* needs in *home* (missing ones only)."""
-    folders = [path for path in places.startup_folders if _inside(path, home) and not os.path.lexists(path)]
+    folders, files = every(places, home)
+    return [path for path in folders if not os.path.lexists(path)], [path for path in files if not os.path.lexists(path)]
+
+
+def every(places: Places, home: str) -> tuple[list[str], list[str]]:
+    """``(folders, files)``: every placeholder *places* can need in *home*, there or not. The
+    launcher is handed them all and makes the missing ones at EVERY agent start
+    (BB-LINUX-PENDING-7649fb: one the person deleted after this sync was creatable by the next
+    agent); :func:`form` gives each file's contents and mode."""
+    folders = [path for path in places.startup_folders if _inside(path, home)]
     noop = {os.path.join(home.rstrip("/"), name) for name in (*NOOP_FILES, *EQUIVALENT_FILES)} | _refused_settings_files(home)
     # Every closed agent hook file and Hermes settings file too, in its "no hooks" form, for the
     # agents on this machine (security finding, HIGH: :mod:`.agent_placeholders`).
     noop |= set(agent_placeholders.wanted(home))
-    files = [path for path in (*places.startup_files, *places.no_write_files) if path in noop and not os.path.lexists(path)]
+    files = [path for path in (*places.startup_files, *places.no_write_files) if path in noop]
     return list(dict.fromkeys(folders)), list(dict.fromkeys(files))
+
+
+def form(path: str, home: str) -> tuple[str, int]:
+    """``(contents, mode)`` of the placeholder file at *path*."""
+    return _content(path, home), _mode(path, home)
 
 
 def _refused_settings_files(home: str) -> set[str]:
@@ -290,4 +304,4 @@ def _is_empty(name: str, folder: int) -> bool:
         os.close(fd)
 
 
-__all__ = ["EQUIVALENT_FILES", "MANIFEST", "NOOP_FILES", "ensure", "recorded", "remove", "wanted"]
+__all__ = ["EQUIVALENT_FILES", "MANIFEST", "NOOP_FILES", "ensure", "every", "form", "recorded", "remove", "wanted"]
