@@ -41,6 +41,12 @@ pub const PORT_COUNT: u16 = 64;
 /// The ports held and failed, for the launcher. Beside the helper's private folder, not in it: the
 /// person must read it, and only root may write here.
 pub const STATUS: &str = "/Library/Application Support/Blackbox/egress-ports";
+/// Every port something on this Mac listens on (TCP) or is bound to (UDP), one per line, sorted,
+/// root's and 0644: the snapshot the launcher reads when an agent starts, so it can refuse every
+/// service that was already there while letting through the ports the agent opens itself (smart
+/// local ports, the founder's safer default). WHY the helper: macOS 27 shows a non-root user no
+/// other program's sockets (net.inet.tcp.pcblist_n answers empty), so only root can list them.
+pub const LISTENING: &str = "/Library/Application Support/Blackbox/listening-ports";
 const PLAN_PATH: &str = "/api/shields/file-shield/api/watch-plan";
 pub const PLAN_EVERY: Duration = Duration::from_secs(2);
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -110,6 +116,14 @@ pub fn hold(port: u16) -> io::Result<TcpListener> {
     }
 }
 
+/// The [`LISTENING`] text for *sockets*: every TCP listener's and bound UDP socket's local port, once.
+pub fn listening_text(sockets: &[crate::platform::sockets::Socket]) -> String {
+    let ports: std::collections::BTreeSet<u16> = sockets.iter()
+        .filter(|socket| socket.local_port > 0 && (socket.listening() || (socket.protocol.starts_with("udp") && socket.remote_port == 0)))
+        .map(|socket| socket.local_port).collect();
+    ports.iter().map(|port| format!("{port}\n")).collect()
+}
+
 /// Writes [`STATUS`] whole (temporary file, then rename) as root's, readable by everyone.
 fn write_status(text: &str) {
     if let Err(error) = write_status_into(Path::new(STATUS), text) {
@@ -157,6 +171,8 @@ pub fn run(known_bad: KnownBad) {
     let mut written = String::new();
     let Ok(mut link) = crate::link::Link::new(Path::new(super::HOME)) else { return };
     let mut plan = EgressPlan::default();
+    let mut reader = super::sockets::Reader::default();
+    let mut listening = String::new();
     loop {
         let (again, still) = bind_all(failed.into_iter(), hold);
         proxies.extend(again.into_iter().map(|(port, listener)| (port, serve(port, listener, &known_bad))));
@@ -168,6 +184,13 @@ pub fn run(known_bad: KnownBad) {
             }
             write_status(&text);
             written = text;
+        }
+        let ports = listening_text(&reader.sockets());
+        if ports != listening {
+            if let Err(error) = write_status_into(Path::new(LISTENING), &ports) {
+                eprintln!("blackbox-netd: {LISTENING}: {error}");
+            }
+            listening = ports;
         }
         if let crate::link::Fetched::Plan(fresh) = link.plan::<EgressPlan>(PLAN_PATH, "", TIMEOUT) {
             plan = fresh;   // an unreachable plugin keeps the last plan
@@ -181,6 +204,27 @@ pub fn run(known_bad: KnownBad) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_listening_snapshot_names_each_listener_and_bound_udp_port_once() {
+        use crate::platform::sockets::Socket;
+        let socket = |protocol: &str, port: u16, state: &'static str, remote: u16| Socket {
+            pid: 1, protocol: protocol.into(), local_ip: "127.0.0.1".parse().unwrap(), local_port: port,
+            remote_ip: "0.0.0.0".parse().unwrap(), remote_port: remote, state };
+        let text = listening_text(&[socket("tcp4", 5432, "Listen", 0), socket("tcp6", 5432, "Listen", 0), socket("tcp4", 51000, "Established", 443),
+                                    socket("udp4", 5353, "", 0), socket("udp4", 60000, "", 53), socket("tcp4", 9700, "Listen", 0)]);
+        assert_eq!(text, "5353\n5432\n9700\n", "listeners and bound udp, never a client's port");
+    }
+
+    /// The snapshot sees other programs' listeners (root reads every process; this test sees at
+    /// least its own process's listener as this user).
+    #[test]
+    fn the_listening_snapshot_sees_a_real_listener() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let text = listening_text(&super::super::sockets::Reader::default().sockets());
+        assert!(text.lines().any(|line| line == port.to_string()), "{port} not in {text}");
+    }
+
     #[test]
     fn the_status_and_its_folder_stay_readable_under_a_private_umask() {
         use std::os::unix::fs::PermissionsExt;

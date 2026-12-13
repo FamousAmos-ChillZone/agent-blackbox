@@ -228,8 +228,9 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
 def permission_lines(allowances: Allowances, home: str = "") -> list[str]:
     """What the person's permissions refuse for one scope: each profile permission not lifted
     (Docker's sockets, the person's tool folders …) and the folder rules (kept out / read only)."""
+    from .smart_ports import smart_lines   # lazy: smart_ports reads PORTS_MARK from here
     home = home or os.path.realpath(os.path.expanduser("~"))
-    lines = _local_port_lines(allowances) if "local-ports" in allowances.refused else []
+    lines = _local_port_lines(allowances) if "local-ports" in allowances.refused else smart_lines(allowances)
     lines += egress_bind_lines()
     lines += egress_lines(allowances.egress_port) if allowances.egress_port else []
     lines += internet_closed_lines() if allowances.internet_closed else []
