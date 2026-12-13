@@ -4531,8 +4531,11 @@ xml_escape() {
     printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
 }
 
-# Every value the installer writes into a systemd unit must be plain: letters, digits, space and
+# Every value the installer writes into a systemd unit must be plain: ASCII letters, digits and
 # _ . / + : @ , = -. Prints the first value that is not and returns 1; returns 0 when all are.
+# No space (review): Environment= and the Exec lines split on spaces, so a folder named
+# "x LD_PRELOAD=/tmp/e.so" added its own variable. The letters are spelled out, not ranges: in a
+# UTF-8 locale an older bash's [A-Z] also matched accented letters.
 # WHY refuse, never escape (G5.4): a unit file reads a "%" as a specifier, a "$" in an Exec line as a
 # variable, quotes and backslashes as syntax, and a newline starts a NEW directive — a home or
 # install path holding one (made by anything that can create a folder there) would put its own
@@ -4542,7 +4545,7 @@ blackbox_unit_values_plain() {
     local value
     for value in "$@"; do
         case "$value" in
-            *[!A-Za-z0-9\ _./+:@,=-]*) printf '%s\n' "$value"; return 1 ;;
+            *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./+:@,=-]*) printf '%s\n' "$value"; return 1 ;;
         esac
     done
     return 0
@@ -4607,12 +4610,14 @@ register_boot_service() {
                 return 0
             fi
             [ -n "$node_bin_dir" ] || { warn "$no_node"; return 0; }
+            # NODE_OPTIONS holds spaces between its options and is written quoted
+            # (Environment="NODE_OPTIONS=…"), where a space is no syntax: it is checked without them.
             local unplain
             if ! unplain="$(blackbox_unit_values_plain "$node_bin_dir" "$BLACKBOX_DKG_OXIGRAPH_PATH_DIR" "$BLACKBOX_SERVICE_SYSTEM_PATH" \
-                    "$BLACKBOX_DKG_HOME" "$BLACKBOX_DKG_BIN" "$BLACKBOX_DKG_NODE_OPTIONS" "$BLACKBOX_DKG_STORE_QUEUE_LIMIT" \
+                    "$BLACKBOX_DKG_HOME" "$BLACKBOX_DKG_BIN" "${BLACKBOX_DKG_NODE_OPTIONS// /}" "$BLACKBOX_DKG_STORE_QUEUE_LIMIT" \
                     "$BLACKBOX_DKG_EXACT_BATCH_STREAM_ENABLED" "$BLACKBOX_DKG_VM_RECOVERY_PREFETCH_ENABLED" \
                     "${BLACKBOX_DKG_MEMORY_HIGH_MB:-}" "${BLACKBOX_DKG_MEMORY_MAX_MB:-}")"; then
-                warn "The DKG node's boot service was not written: a value it needs holds a character a systemd unit would read as syntax ($(printf '%q' "$unplain")). Install from a folder whose path is letters, digits and - _ . / only."
+                warn "The DKG node's boot service was not written: a value it needs holds a character a systemd unit would read as syntax ($(printf '%q' "$unplain")). Install from a folder whose path is ASCII letters, digits and - _ . / only (no space)."
                 return 0
             fi
             local unit=/etc/systemd/system/blackbox-dkg.service

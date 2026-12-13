@@ -5,7 +5,7 @@ syntax, and a newline as the start of a NEW directive. The installer put its pat
 and the dashboard's units as they were, so a home or install path holding one of those characters
 (anything that can create a folder there can choose one) became part of a unit root runs at boot —
 a newline adds its own ExecStartPre=. The installer now refuses: a unit is written only when every
-value it holds is plain (letters, digits, space and _ . / + : @ , = -), else it is not written and
+value it holds is plain (ASCII letters, digits and _ . / + : @ , = -: no space, which splits Environment= and Exec lines), else it is not written and
 the person is told why.
 
 These run the installer's real ``register_boot_service`` and ``register_dashboard_service`` in bash
@@ -27,7 +27,8 @@ STUBS = {"heading", "ok", "warn", "step", "err", "uname", "systemctl", "linux_se
          "ensure_user_lingering", "secure_dkg_token_perms", "id", "hand_dkg_node_to_service"}
 TOOLS = ("cat", "dirname", "mkdir", "id", "head", "sed", "chmod", "mv", "rm", "printf", "tr", "grep")
 #: Names that are syntax in a unit file, each with a newline-injected directive for the worst case.
-CRAFTED = ("a%nb", "a$PATHb", 'a"b', "a\\b", "a\nExecStartPre=/bin/sh -c touch-PWNED\nX=b")
+CRAFTED = ("a%nb", "a$PATHb", 'a"b', "a\\b", "a\nExecStartPre=/bin/sh -c touch-PWNED\nX=b",
+           "a LD_PRELOAD=/tmp/e.so", "caf\u00e9")   # a space splits an assignment list; a non-ASCII letter
 
 
 def _bin(tmp_path: Path) -> Path:
