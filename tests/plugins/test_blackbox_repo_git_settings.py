@@ -117,3 +117,30 @@ def test_naming_the_persons_settings_file_is_the_global_form(repo, command, monk
     """G3.3: ``git config -f ~/.gitconfig`` writes the person's settings as ``--global`` does (refused, DEC-080)."""
     monkeypatch.setenv("HOME", str(repo.parent))
     assert _command(repo, command)["decision"] == "block"
+
+
+def _home_with_link(repo):
+    """The person's home is the project's parent; ``link`` in the project points at ~/.gitconfig."""
+    (repo.parent / ".gitconfig").write_text("[user]\n", encoding="utf-8")
+    (repo / "link").symlink_to(repo.parent / ".gitconfig")
+
+
+@pytest.mark.parametrize("command", [
+    "cd ~ && git config -f .gitconfig core.pager 'sh -c id'",
+    "git config -f ../.gitconfig core.pager 'sh -c id'",
+    "git config -f link core.pager 'sh -c id'",
+    "git config -f$HOME/.gitconfig core.pager 'sh -c id'",
+    "git -C .. config -f .gitconfig alias.x '!sh -c id'",
+])
+def test_every_spelling_of_the_persons_settings_file_is_the_global_form(repo, command, monkeypatch):
+    """Review of f58a57a0bb: the -f path resolved as git opens it (cd, -C, .., a link, -fFILE)."""
+    monkeypatch.setenv("HOME", str(repo.parent))
+    _home_with_link(repo)
+    assert _command(repo, command)["decision"] == "block"
+
+
+@pytest.mark.parametrize("command", ["git config -f ~/.gitconfig user.name 'A Person'", "cd ~ && git config -f .gitconfig user.email a@b.c"])
+def test_a_harmless_key_in_the_persons_settings_file_is_not_refused(repo, command, monkeypatch):
+    """As ``git config --global user.name`` is ordinary, so is the -f spelling of it."""
+    monkeypatch.setenv("HOME", str(repo.parent))
+    assert _command(repo, command)["decision"] != "block"

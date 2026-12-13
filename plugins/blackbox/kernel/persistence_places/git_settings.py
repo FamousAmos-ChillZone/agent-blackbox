@@ -113,24 +113,28 @@ def key_runs_later(key: str, value: str) -> bool:
 _WIDE_FILES = ("~/.gitconfig", "~/.config/git/config", "/etc/gitconfig", "/private/etc/gitconfig")
 
 
-def _written(rest: list[str]) -> tuple[list[str], list[str]] | None:
+def _written(rest: list[str], folder: str = "") -> tuple[list[str], list[str]] | None:
     """``(option words, positional words)`` of a ``git [-C dir] config`` that writes (words *rest*,
-    after ``git``); None for any other git command or a read. A ``-f`` / ``--file`` naming the
-    person's or the machine's settings file is returned as ``--global``."""
+    after ``git``, run in *folder*); None for any other git command or a read. A ``-f`` naming the
+    person's or the machine's settings file (``-f F``, ``-fF``, ``--file F``, ``--file=F``) is
+    returned as ``--global``."""
     if "config" not in rest:
         return None
-    words = rest[rest.index("config") + 1:]
+    at = rest.index("config")
+    folder = _git_folder(rest[:at], folder)
+    words = rest[at + 1:]
     if _LOOKS.intersection(words):
         return None
     positional, options, valued = [], [], ""
     for word in words:
         if valued:
-            options += ["--global"] if valued in ("-f", "--file") and _is_wide_file(word) else []
+            options += ["--global"] if valued in ("-f", "--file") and _is_wide_file(word, folder) else []
             valued = ""
         elif word in _VALUED:
             valued = word
-        elif word.startswith("--file="):
-            options += ["--global"] if _is_wide_file(word.split("=", 1)[1]) else []
+        elif word.startswith(("--file=", "-f")) and word not in ("-f", "--file"):
+            named = word.split("=", 1)[1] if word.startswith("--file=") else word[2:]   # --file=F, -fF
+            options += ["--global"] if _is_wide_file(named, folder) else []
         elif word.startswith("-"):
             options.append(word)
         elif not (not positional and word in _SUBCOMMANDS):
@@ -138,10 +142,39 @@ def _written(rest: list[str]) -> tuple[list[str], list[str]] | None:
     return options, positional
 
 
-def _is_wide_file(path: str) -> bool:
-    """*path* (as written) is the person's or the machine's git settings file, in any letter case."""
-    written = os.path.normpath(os.path.expanduser(os.path.expandvars(path))).lower()
-    return any(written == os.path.normpath(os.path.expanduser(place)).lower() for place in _WIDE_FILES)
+def _git_folder(before: list[str], folder: str) -> str:
+    """The folder git runs in: *folder* (the command's, after any ``cd``), moved by ``-C <dir>``."""
+    for at, word in enumerate(before[:-1]):
+        if word == "-C":
+            folder = os.path.join(folder or os.getcwd(), os.path.expanduser(before[at + 1]))
+    return folder
+
+
+def _is_wide_file(path: str, folder: str = "") -> bool:
+    """*path* (as written, from *folder*) is the person's or the machine's git settings file: resolved
+    as git will open it (``~``, ``$HOME``, relative to the folder, through links), in any letter case.
+    WHY (review of f58a57a0bb): ``cd ~ && git config -f .gitconfig``, ``-f ../.gitconfig``, ``-f link``
+    and ``-f$HOME/.gitconfig`` all wrote ~/.gitconfig and passed as a repository's write."""
+    written = os.path.expanduser(os.path.expandvars(path))
+    real = os.path.realpath(os.path.join(folder or os.getcwd(), written)).lower()
+    return any(real == os.path.realpath(os.path.expanduser(place)).lower() for place in _WIDE_FILES)
+
+
+#: What :func:`wide_file_write` decides for a harmless key written to the person's settings file.
+HARMLESS = "harmless"
+
+
+def wide_file_write(rest: list[str], folder: str = "") -> str:
+    """For a ``git config -f`` that writes the person's or the machine's settings FILE: :data:`REFUSE`
+    for a run-later key (as ``--global``), :data:`HARMLESS` for any other key (``user.name``: as
+    ``--global user.name``, ordinary); "" when the command is not that."""
+    written = _written(rest, folder)
+    if written is None or "--global" not in written[0] or _WIDE.intersection(rest):
+        return ""   # not a -f write of that file (a real --global / --system is judged by runs_later)
+    if _REWRITES.intersection(written[0]):
+        return REFUSE
+    positional = written[1]
+    return REFUSE if len(positional) >= 2 and key_runs_later(positional[0], positional[1]) else HARMLESS
 
 
 def repository_setting(rest: list[str]) -> str:
