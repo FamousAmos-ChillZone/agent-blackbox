@@ -59,3 +59,50 @@ def test_a_medium_refusal_survives_a_flood(home):
     assert REFUSED in _identifiers()
     _flood_until_trimmed()
     assert REFUSED in _identifiers(), "an agent's flood of flagged findings erased the record of its refusal"
+
+
+# ------------------------------------------------ the fix: every refusal reaches the hash-chained log too
+
+def _protection_entries() -> list[dict]:
+    import json
+    from plugins.blackbox.kernel import constants
+    path = constants.blackbox_home() / "protection-log.jsonl"
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()] if path.exists() else []
+
+
+def test_every_refusal_reaches_the_protection_log_as_a_kind_and_a_category_only(home):
+    from plugins.blackbox.audit import protection_log
+    audit.record(event="pre_tool_call", findings=[_finding(REFUSED, "medium", "blocked")],
+                 detail={"tool_name": "terminal", "blocked": [REFUSED]})
+    entries = _protection_entries()
+    assert [(e["kind"], e["what"]) for e in entries] == [("refusal", "ioc")]
+    assert "refused-here" not in json_text(entries), "the log holds no identifier, command or path"
+    assert protection_log.verify().state == "ok"
+
+
+def test_a_flagged_finding_never_reaches_the_protection_log(home):
+    audit.record(event="pre_tool_call", findings=[_finding("ioc:domain:flagged.example", "high", "flagged")],
+                 detail={"tool_name": "terminal", "blocked": []})
+    assert _protection_entries() == []
+
+
+def test_an_odd_category_is_written_as_other(home):
+    finding = {**_finding(REFUSED, "low", "blocked"), "category": "Not A Word; rm -rf"}
+    audit.record(event="pre_tool_call", findings=[finding], detail={"tool_name": "terminal", "blocked": [REFUSED]})
+    assert [(e["kind"], e["what"]) for e in _protection_entries()] == [("refusal", "other")]
+
+
+def test_a_carried_refusal_still_reads_as_refused(home):
+    audit.record(event="pre_tool_call", findings=[_finding(REFUSED, "low", "blocked")],
+                 detail={"tool_name": "terminal", "blocked": [REFUSED], "decision": "block"})
+    _flood_until_trimmed()
+    rows = [row for row in audit.read_findings(limit=100_000)
+            if (row.get("identifier") or (row.get("finding") or {}).get("identifier")) == REFUSED]
+    assert rows, "a LOW refusal is carried over too"
+    assert rows[0].get("decision") == "block", "the carried row still says it was refused"
+    assert audit.blocked_counts_by_identifier().get(REFUSED) == 1
+
+
+def json_text(entries: list[dict]) -> str:
+    import json
+    return json.dumps(entries)
