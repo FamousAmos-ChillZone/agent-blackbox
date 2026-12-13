@@ -3,7 +3,9 @@
 starts is NOT closed inside — and an agent could create ``~/.config/systemd/user/evil.service``.
 Blackbox therefore creates, in the person's home only:
 
-* every missing startup FOLDER (empty, mode 0700) — an empty folder starts nothing;
+* every missing startup FOLDER (empty, mode 0700) — an empty folder starts nothing — and every
+  missing Hermes plugins folder (the root's, the profile in use's, each existing profile's): Hermes
+  imports plugin code from them outside the sandbox, and an empty one loads nothing;
 * the missing startup FILES whose empty form is a no-op (:data:`NOOP_FILES`: zsh's files,
   ``.bashrc``, ``.bash_logout``, ``.xprofile``, ``.xsessionrc``, ``.pam_environment``, the
   authorized-keys files), and the run-later settings files DEC-080 refuses
@@ -31,12 +33,13 @@ Usage::
 from __future__ import annotations
 
 import errno
+import glob
 import json
 import os
 import stat
 from pathlib import Path
 
-from ......kernel import persistence_places
+from ......kernel import constants, persistence_places
 from ......kernel.bounded_files import atomic_write, read_small_text
 from ...places import Places
 from . import agent_placeholders
@@ -81,7 +84,7 @@ def every(places: Places, home: str) -> tuple[list[str], list[str]]:
     launcher is handed them all and makes the missing ones at EVERY agent start
     (BB-LINUX-PENDING-7649fb: one the person deleted after this sync was creatable by the next
     agent); :func:`form` gives each file's contents and mode."""
-    folders = [path for path in places.startup_folders if _inside(path, home)]
+    folders = [path for path in (*places.startup_folders, *_hermes_plugin_folders()) if _inside(path, home)]
     noop = {os.path.join(home.rstrip("/"), name) for name in (*NOOP_FILES, *EQUIVALENT_FILES)} | _refused_settings_files(home)
     # Every closed agent hook file and Hermes settings file too, in its "no hooks" form, for the
     # agents on this machine (security finding, HIGH: :mod:`.agent_placeholders`).
@@ -93,6 +96,17 @@ def every(places: Places, home: str) -> tuple[list[str], list[str]]:
 def form(path: str, home: str) -> tuple[str, int]:
     """``(contents, mode)`` of the placeholder file at *path*."""
     return _content(path, home), _mode(path, home)
+
+
+def _hermes_plugin_folders() -> list[str]:
+    """Hermes' plugin folders (``persistence_places.hermes_plugins``, the ONE list): the root's, the
+    profile in use's, and each EXISTING profile's (``<root>/profiles/<name>/plugins``). WHY made when
+    missing (security finding, HIGH): Hermes imports plugin code from them outside any sandbox, and a
+    missing one could be created from inside it; an empty plugins folder loads nothing."""
+    root = str(constants.hermes_root())
+    profiles = [os.path.join(folder, "plugins") for folder in glob.glob(os.path.join(glob.escape(root), "profiles", "*"))
+                if os.path.isdir(folder) and not os.path.islink(folder)]
+    return list(dict.fromkeys([*persistence_places.hermes_plugins.folders(), *profiles]))
 
 
 def _refused_settings_files(home: str) -> set[str]:
