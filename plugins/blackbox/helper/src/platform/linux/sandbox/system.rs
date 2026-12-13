@@ -523,6 +523,24 @@ fn keep_terminal_path(fd: libc::c_int, index: u32) -> Result<(), String> {
     mount(Some(&format!("/proc/self/fd/{fd}")), &path, None, libc::MS_BIND, None)
 }
 
+/// The agent's own /dev/shm: anyone may make files (1777), at most a quarter of RAM.
+pub const SHM_OPTIONS: &str = "mode=1777,size=25%";
+
+/// A fresh tmpfs over `/dev/shm` (L-S-64), and with *own_ipc* (a new IPC namespace) a fresh
+/// mqueue over `/dev/mqueue`: the mount there still shows the namespace it was made in, the
+/// person's queues. A place that is not there needs nothing.
+pub fn private_shm(own_ipc: bool) -> Result<(), String> {
+    if std::path::Path::new("/dev/shm").is_dir() {
+        // Capped (review): tmpfs is memory; without a cap an agent could fill half the machine's RAM
+        // through its own /dev/shm. A quarter is ample for a headless browser's shared memory.
+        mount(Some("tmpfs"), "/dev/shm", Some("tmpfs"), libc::MS_NOSUID | libc::MS_NODEV, Some(SHM_OPTIONS))?;
+    }
+    if own_ipc && std::path::Path::new("/dev/mqueue").is_dir() {
+        mount(Some("mqueue"), "/dev/mqueue", Some("mqueue"), libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, None)?;
+    }
+    Ok(())
+}
+
 /// `PR_SET_NO_NEW_PRIVS`: no setuid or file capability lifts this process or a child above the
 /// person (`sudo`, `su`, `pkexec` fail) — and the precondition of seccomp and Landlock.
 pub fn no_new_privileges() -> Result<(), String> {
@@ -531,6 +549,15 @@ pub fn no_new_privileges() -> Result<(), String> {
         return Err(last_error("no_new_privs"));
     }
     Ok(())
+}
+
+/// Whether the kernel takes `SECCOMP_RET_LOG` (4.14+). An action it does not know KILLS the
+/// process, so the census is left out where it can not be logged.
+pub fn log_action_available() -> bool {
+    const SECCOMP_GET_ACTION_AVAIL: libc::c_ulong = 2;
+    let action: u32 = super::filter::RET_LOG;
+    // SAFETY: the seccomp syscall reads one u32 at the pointer, alive for the call.
+    unsafe { libc::syscall(libc::SYS_seccomp, SECCOMP_GET_ACTION_AVAIL, 0, &action as *const u32) == 0 }
 }
 
 /// Installs *program* as this process's seccomp filter (inherited by every child, never lifted).

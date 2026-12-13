@@ -43,6 +43,7 @@
 //! Pattern: **Template Method** — [`run`] is the fixed order of steps; each step is a function of
 //! [`system`] (the kernel calls) fed by the pure planners.
 
+pub mod allow_list;
 pub mod apparmor;
 mod egress_env;
 pub mod filter;
@@ -283,8 +284,13 @@ fn enter(policy: &Policy, policy_path: &str, alone: bool) -> Result<Entered, Str
     // Landlock's scope (6.12+) refuses signals and ptrace outside but not a read of another
     // program's /proc/<pid>/cmdline, which can hold tokens. Below 6.12 it is the only guard.
     let scoped = abi >= probe::SCOPE_ABI;
+    // Its own IPC namespace (SysV shared memory, semaphores, POSIX message queues) and UTS namespace
+    // (hostname) for EVERY agent (design "Linux default-deny" step 1; L-S-64). Cost, stated: with the
+    // display allowed, X11's shared-memory extension (MIT-SHM) can not reach the X server's segments,
+    // and Xlib falls back to plain transport (slower drawing; a few old apps print a warning).
+    let own_ipc = libc::CLONE_NEWIPC;
     let network = if alone { libc::CLONE_NEWNET } else { 0 };
-    system::enter_namespaces(ids, libc::CLONE_NEWNS | network | libc::CLONE_NEWPID)?;
+    system::enter_namespaces(ids, libc::CLONE_NEWNS | network | libc::CLONE_NEWPID | own_ipc | libc::CLONE_NEWUTS)?;
     if alone {
         eprintln!("blackbox: this agent runs with no network but its own: Blackbox's network rules for it are not in force \
                    (no system protection helper, not in time, or no scope); restart the agent once Blackbox's system \
@@ -334,6 +340,13 @@ fn enter(policy: &Policy, policy_path: &str, alone: bool) -> Result<Entered, Str
                 return Ok(Entered::Ended(126));
             }
         }
+    }
+    // Its own /dev/shm (L-S-64): the person's programs' POSIX shared memory is neither read nor
+    // poisoned. Not started when it can not be made, as for /tmp: the shared one is the gap.
+    if let Err(why) = system::private_shm(own_ipc != 0) {
+        eprintln!("blackbox: the agent was not started: its own /dev/shm could not be made ({why}), and the shared one \
+                   holds other programs' shared memory");
+        return Ok(Entered::Ended(126));
     }
     close_places(&mounts)?;
     stand_on_the_new_mounts(started_in.as_deref());
@@ -463,7 +476,8 @@ fn lock_and_restrict(ids: Ids, abi: i64) -> Result<(), String> {
         system::landlock_scope(abi)?;
     }
     if system::seccomp_available() {
-        system::install_filter(&filter::program())?;
+        // The census (design step 2): calls off the allow-list are logged, never refused.
+        system::install_filter(&filter::program_with(system::log_action_available()))?;
     }
     system::drop_capabilities()
 }

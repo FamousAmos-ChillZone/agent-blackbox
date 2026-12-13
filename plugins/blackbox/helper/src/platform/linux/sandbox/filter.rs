@@ -34,9 +34,13 @@ const LD_W_ABS: u16 = 0x20; // BPF_LD | BPF_W | BPF_ABS
 const JEQ_K: u16 = 0x15; // BPF_JMP | BPF_JEQ | BPF_K
 const JGE_K: u16 = 0x35; // BPF_JMP | BPF_JGE | BPF_K
 const RET_K: u16 = 0x06; // BPF_RET | BPF_K
+const JA: u16 = 0x05; // BPF_JMP | BPF_JA: an unconditional jump, its offset a 32-bit k
 
 pub const RET_ALLOW: u32 = 0x7fff_0000;
 pub const RET_ERRNO: u32 = 0x0005_0000;
+/// `SECCOMP_RET_LOG` (Linux 4.14): allowed, and logged by the kernel (audit type 1326). The census
+/// of the design's step 2: a call off the allow-list is LOGGED, never refused.
+pub const RET_LOG: u32 = 0x7ffc_0000;
 pub const EPERM: u32 = 1;
 
 /// `struct seccomp_data` offsets: the call number, the architecture, the low word of argument 1.
@@ -95,6 +99,13 @@ impl Assembler {
     fn jump_if(&mut self, code: u16, k: u32, to: usize) {
         self.code.push((code, Some(to), None, k));
     }
+    fn jump_if_else(&mut self, code: u16, k: u32, yes: usize, no: usize) {
+        self.code.push((code, Some(yes), Some(no), k));
+    }
+    /// A jump of any length (the conditional ones reach 255 instructions only).
+    fn jump_always(&mut self, to: usize) {
+        self.code.push((JA, Some(to), None, 0));
+    }
     fn ret(&mut self, k: u32) {
         self.code.push((RET_K, None, None, k));
     }
@@ -106,22 +117,45 @@ impl Assembler {
                     u8::try_from(target - index - 1).expect("the filter's jumps stay short")
                 }).unwrap_or(0)
             };
+            if *code == JA {
+                let target = self.labels[jt.expect("a jump names its label")].expect("every label placed");
+                return Instruction { code: JA, jt: 0, jf: 0, k: u32::try_from(target - index - 1).expect("a filter fits in u32") };
+            }
             Instruction { code: *code, jt: offset(jt), jf: offset(jf), k: *k }
         }).collect()
     }
 }
 
-/// The whole filter (see the module doc).
-pub fn program() -> Vec<Instruction> {
+/// The allow-list of *arch* (design "Linux default-deny" step 2; [`super::allow_list`]), when it has one.
+pub fn allow_list(arch: u32) -> Option<&'static [u32]> {
+    match arch {
+        AUDIT_ARCH_X86_64 => Some(super::allow_list::ALLOWED_X86_64),
+        AUDIT_ARCH_AARCH64 => Some(super::allow_list::ALLOWED_AARCH64),
+        _ => None,
+    }
+}
+
+/// The whole filter (see the module doc). With *census*, a call off its architecture's allow-list
+/// is allowed AND logged (RET_LOG; the kernel must support it: [`super::system::log_action_available`]);
+/// without, it is allowed as before. Never refused here: enforcement waits for the founder's yes.
+pub fn program_with(census: bool) -> Vec<Instruction> {
     let mut asm = Assembler::default();
-    let refuse = asm.label();
     let blocks: Vec<usize> = ARCHES.iter().map(|_| asm.label()).collect();
+    let hops: Vec<usize> = ARCHES.iter().map(|_| asm.label()).collect();
     asm.load(ARCH_AT);
-    for (numbers, block) in ARCHES.iter().zip(&blocks) {
-        asm.jump_if(JEQ_K, numbers.arch, *block);
+    for (numbers, hop) in ARCHES.iter().zip(&hops) {
+        asm.jump_if(JEQ_K, numbers.arch, *hop);
     }
     asm.ret(RET_ALLOW);
+    // A hop per architecture: its block may be further than a conditional jump reaches.
+    for (hop, block) in hops.iter().zip(&blocks) {
+        asm.place(*hop);
+        asm.jump_always(*block);
+    }
+    // Each architecture's block keeps its own refusal and puts its allow-list LAST, so every jump
+    // stays within the filter's 8-bit offsets however long the list is.
     for (numbers, block) in ARCHES.iter().zip(&blocks) {
+        let (refuse, ioctl, rest) = (asm.label(), asm.label(), asm.label());
         asm.place(*block);
         asm.load(NR_AT);
         if numbers.arch == AUDIT_ARCH_X86_64 {
@@ -130,18 +164,36 @@ pub fn program() -> Vec<Instruction> {
         for number in numbers.refused {
             asm.jump_if(JEQ_K, number, refuse);
         }
-        let ioctl = asm.label();
-        asm.jump_if(JEQ_K, numbers.ioctl, ioctl);
-        asm.ret(RET_ALLOW);
+        asm.jump_if_else(JEQ_K, numbers.ioctl, ioctl, rest);
         asm.place(ioctl);
         asm.load(ARG1_LOW_AT);
         asm.jump_if(JEQ_K, TIOCSTI, refuse);
         asm.jump_if(JEQ_K, TIOCLINUX, refuse);
         asm.ret(RET_ALLOW);
+        asm.place(refuse);
+        asm.ret(RET_ERRNO | EPERM);
+        asm.place(rest);   // the call number is still loaded
+        match allow_list(numbers.arch).filter(|_| census) {
+            // One short jump per listed call: listed → allowed; anything else → logged.
+            Some(listed) => {
+                for number in listed {
+                    let (allow, next) = (asm.label(), asm.label());
+                    asm.jump_if_else(JEQ_K, *number, allow, next);
+                    asm.place(allow);
+                    asm.ret(RET_ALLOW);
+                    asm.place(next);
+                }
+                asm.ret(RET_LOG);
+            }
+            None => asm.ret(RET_ALLOW),
+        }
     }
-    asm.place(refuse);
-    asm.ret(RET_ERRNO | EPERM);
     asm.finish()
+}
+
+/// The filter without the census (what every launch installed before step 2).
+pub fn program() -> Vec<Instruction> {
+    program_with(false)
 }
 
 /// Runs *program* on one call (a test's interpreter of the instructions [`program`] uses).
@@ -162,6 +214,7 @@ fn run(program: &[Instruction], arch: u32, nr: u32, arg1: u64) -> u32 {
             }
             JEQ_K => pc += usize::from(if acc == op.k { op.jt } else { op.jf }),
             JGE_K => pc += usize::from(if acc >= op.k { op.jt } else { op.jf }),
+            JA => pc += op.k as usize,
             RET_K => return op.k,
             other => panic!("unexpected instruction {other:#x}"),
         }
@@ -224,5 +277,29 @@ mod tests {
     #[test]
     fn the_filter_fits_the_kernel_limit() {
         assert!(program().len() < 4096);
+    }
+
+    /// Design step 2 (census only): a listed call is allowed, an unlisted one is LOGGED, never
+    /// refused; the refused calls stay refused; without the census every unlisted call passes as
+    /// before; the filter fits the kernel's limit and its jumps stay short.
+    #[test]
+    fn the_census_logs_calls_off_the_allow_list_and_refuses_nothing_new() {
+        let census = program_with(true);
+        assert!(census.len() < 4096, "BPF_MAXINSNS: {}", census.len());
+        for (arch, unlisted) in [(AUDIT_ARCH_X86_64, 165 /* mount */), (AUDIT_ARCH_AARCH64, 40 /* mount */)] {
+            let numbers = ARCHES.iter().find(|n| n.arch == arch).unwrap();
+            assert_eq!(run(&census, arch, unlisted, 0), RET_LOG, "unlisted is logged");
+            assert_eq!(run(&program(), arch, unlisted, 0), RET_ALLOW, "without the census it passes");
+            for listed in allow_list(arch).unwrap().iter().take(40) {
+                if *listed != numbers.ioctl {
+                    assert_eq!(run(&census, arch, *listed, 0), RET_ALLOW, "arch {arch:#x} call {listed}");
+                }
+            }
+            for refused in numbers.refused {
+                assert_eq!(run(&census, arch, refused, 0), REFUSED, "still refused: {refused}");
+            }
+            assert_eq!(run(&census, arch, numbers.ioctl, u64::from(TIOCSTI)), REFUSED);
+        }
+        assert_eq!(run(&census, AUDIT_ARCH_I386, 21, 0), RET_ALLOW, "no list for the 32-bit calls: unchanged");
     }
 }
