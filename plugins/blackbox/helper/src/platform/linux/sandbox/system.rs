@@ -119,6 +119,12 @@ pub fn bind_self(path: &str) -> Result<(), String> {
     mount(Some(path), path, None, libc::MS_BIND | libc::MS_REC, None)
 }
 
+/// Makes the mount at *path* writable again (a bind inside a read-only one inherits its flag).
+pub fn remount_writable(path: &str) -> Result<(), String> {
+    let kept = kept_flags(path)?;
+    mount(None, path, None, libc::MS_BIND | libc::MS_REMOUNT | kept, None)
+}
+
 /// Makes the mount at *path* read-only (`EROFS` for every change through it).
 pub fn remount_read_only(path: &str) -> Result<(), String> {
     let kept = kept_flags(path)?;

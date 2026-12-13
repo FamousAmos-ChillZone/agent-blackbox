@@ -106,7 +106,19 @@ def _hermes_plugin_folders() -> list[str]:
     root = str(constants.hermes_root())
     profiles = [os.path.join(folder, "plugins") for folder in glob.glob(os.path.join(glob.escape(root), "profiles", "*"))
                 if os.path.isdir(folder) and not os.path.islink(folder)]
-    return list(dict.fromkeys([*persistence_places.hermes_plugins.folders(), *profiles]))
+    # <root>/profiles itself (BB-LINUX-077): the sandbox closes it to new entries, so it must exist.
+    return list(dict.fromkeys([*persistence_places.hermes_plugins.folders(), *profiles, profiles_folder()]))
+
+
+def profiles_folder() -> str:
+    """Hermes' ``<root>/profiles``."""
+    return os.path.join(str(constants.hermes_root()), "profiles")
+
+
+def existing_profiles() -> list[str]:
+    """Each profile folder there now (a real folder, never a link)."""
+    root = profiles_folder()
+    return sorted(path for path in glob.glob(os.path.join(glob.escape(root), "*")) if os.path.isdir(path) and not os.path.islink(path))
 
 
 def _refused_settings_files(home: str) -> set[str]:

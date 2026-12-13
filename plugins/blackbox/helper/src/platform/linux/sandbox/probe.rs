@@ -59,6 +59,9 @@ pub struct Probe {
     /// This launcher makes missing placeholders at every start (`placeholder` lines): the plugin
     /// writes them only when this is true, so an older launcher is never handed a line it refuses.
     pub placeholders: bool,
+    /// This launcher reads `pin-writable` lines (BB-LINUX-077): the plugin writes them, and the
+    /// read-only `profiles/` they go with, only when this is true.
+    pub pin_writable: bool,
 }
 
 fn apparmor_restricted() -> Option<bool> {
@@ -178,6 +181,7 @@ pub fn probe() -> Probe {
         scope: user_manager && scope::SYSTEMD_RUN.iter().any(|path| Path::new(path).exists()),
         helper_rules: Path::new(scope::READY_FOLDER).is_dir(),
         placeholders: true,
+        pin_writable: true,
     }
 }
 

@@ -194,6 +194,19 @@ def permission_lines(allowances: Allowances, home: str = "", runtime: str = "") 
     return lines
 
 
+def profiles_lines() -> list[str]:
+    """Hermes' ``profiles/`` read-only, so no NEW profile can be made inside the sandbox, and each
+    existing profile pinned writable under it (Hermes keeps its state there) — BB-LINUX-077: the
+    plugin-folder glob expands when the agent starts, so a profile made AFTER held a writable
+    ``plugins`` folder whose code Hermes ran outside. Only for a launcher whose probe reads
+    ``pin-writable`` (an older one refuses the line)."""
+    from . import placeholders
+    from .probe import probe   # lazy: probe reads this module's SANDBOX
+    if probe().get("pin_writable") is not True:
+        return []
+    return [_line("ro", placeholders.profiles_folder()), *(_line("pin-writable", path) for path in placeholders.existing_profiles())]
+
+
 def _never(places: Places, home: str, runtime: str) -> list[str]:
     """The never-list: protected items and keys hidden, the canary hidden, Blackbox's own places,
     the startup files and places read-only, the folders above an item pinned, the buses, the user
@@ -246,6 +259,7 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     from .probe import probe   # lazy: probe reads this module's SANDBOX
     if probe().get("placeholders") is True:   # an older launcher refuses a line it does not know
         lines += placeholder_lines(places, home)
+    lines += profiles_lines()
     return "\n".join(dict.fromkeys(lines)) + "\n"
 
 

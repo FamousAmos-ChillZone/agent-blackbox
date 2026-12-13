@@ -458,6 +458,13 @@ fn close_places(mounts: &[plan::Mount]) -> Result<(), String> {
             policy::Action::Hide => masks.cover(&mount.path, mount.kind),
             policy::Action::ReadOnly => system::bind_self(&mount.path).and_then(|()| system::remount_read_only(&mount.path)),
             policy::Action::Pin => system::bind_self(&mount.path),
+            // Writable again under its read-only parent; when the remount fails it stays read-only,
+            // the safe side (the agent loses writes there, never a closed place).
+            policy::Action::PinWritable => system::bind_self(&mount.path).map(|()| {
+                if let Err(why) = system::remount_writable(&mount.path) {
+                    eprintln!("blackbox: {} stays read-only in the sandbox ({why})", mount.path);
+                }
+            }),
         };
         // A place that vanished between the plan and its mount needs nothing.
         if let Err(why) = done {

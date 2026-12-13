@@ -54,6 +54,10 @@ pub const MAX_PATH: usize = 4096;
 pub enum Action {
     /// A rename or removal of it fails (`EBUSY`): it is a mount point of its own.
     Pin,
+    /// Pinned AND writable inside a read-only folder (BB-LINUX-077): an existing Hermes profile under
+    /// a read-only `profiles/`, which takes no new entry. Above [`Action::Pin`] (it pins too, and a
+    /// plain pin of the same folder would leave it read-only), below every closing action.
+    PinWritable,
     /// Readable, never changed (`EROFS`).
     ReadOnly,
     /// Covered by an empty mode-0000 mask: no read, no write, no link (`EACCES`).
@@ -216,6 +220,7 @@ fn directive(policy: &mut Policy, name: &str, value: &str) -> Result<(), String>
         }
         "placeholder" => return placeholder(value).map(|made| policy.placeholders.push(made)),
         "placeholder-dir" => return checked_path(&unescape(value)?, false).map(|path| policy.placeholder_folders.push(path)),
+        "pin-writable" => place(Action::PinWritable, false)?,
         "display" => return switch(value, "refuse").map(|on| policy.display = on),
         "bus" => return switch(value, "refuse").map(|on| policy.bus = on),
         "docker" => return switch(value, "refuse").map(|on| policy.docker = on),
@@ -355,5 +360,17 @@ mod tests {
         for bad in ["placeholder 4755 00 /h/x", "placeholder 644 0 /h/x", "placeholder 644 zz /h/x", "placeholder 644 00 h/x"] {
             assert!(parse(format!("# blackbox-sandbox policy 1\n#\n{bad}\n").as_bytes()).is_err(), "{bad}");
         }
+    }
+
+    /// BB-LINUX-077: `pin-writable` is read; it wins over a plain pin of the same folder (the folders
+    /// above a plugins folder are pinned too) and loses to every closing action.
+    #[test]
+    fn a_writable_pin_is_read_and_wins_only_over_a_plain_pin() {
+        let read = parse(b"# blackbox-sandbox policy 1
+#
+pin-writable /h/.hermes/profiles/work
+").unwrap();
+        assert_eq!(read.entries[0].action, Action::PinWritable);
+        assert!(Action::Pin < Action::PinWritable && Action::PinWritable < Action::ReadOnly);
     }
 }

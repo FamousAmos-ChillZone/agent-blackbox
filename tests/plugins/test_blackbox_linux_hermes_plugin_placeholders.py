@@ -66,3 +66,37 @@ def test_the_folders_above_a_plugins_folder_are_pinned_so_it_can_not_be_moved_as
     lines = profile.render(places, home=str(home), runtime=RUNTIME).splitlines()
     for folder in (root / "profiles" / "work", root / "profiles", root):
         assert f"pin {folder}" in lines, (folder, [line for line in lines if line.startswith("pin")])
+
+
+def test_no_new_profile_can_be_made_inside_the_sandbox_and_existing_ones_stay_writable(tmp_path, monkeypatch):
+    """BB-LINUX-077 (the Linux tester's cycle 5): the plugin-folder glob expands when the agent
+    starts, so a profile made AFTER held a writable ``plugins`` folder. ``profiles/`` is now made if
+    missing and closed read-only (no new entry), and each existing profile is pinned writable under
+    it (Hermes keeps its state there) — only for a launcher whose probe reads ``pin-writable``."""
+    from plugins.blackbox.shields.files.sandbox.platform.linux import probe as launcher_probe
+    home = tmp_path / "home"
+    root = home / ".hermes"
+    (root / "profiles" / "work").mkdir(parents=True)
+    (root / "profiles" / "linked").symlink_to(tmp_path)
+    monkeypatch.setattr(constants, "hermes_root", lambda: root)
+    monkeypatch.setattr(constants, "hermes_home", lambda: root / "profiles" / "work")
+    monkeypatch.setattr(launcher_probe, "probe", lambda *args, **kwargs: {"pin_writable": True})
+    places = build([], [], [], str(home / "canary"), is_folder=lambda _path: True)
+    lines = profile.render(places, home=str(home), runtime=RUNTIME).splitlines()
+    assert f"ro {root}/profiles" in lines
+    assert f"pin-writable {root}/profiles/work" in lines and not any("profiles/linked" in line for line in lines if line.startswith("pin-writable"))
+    monkeypatch.setattr(launcher_probe, "probe", lambda *args, **kwargs: {})
+    lines = profile.render(places, home=str(home), runtime=RUNTIME).splitlines()
+    assert f"ro {root}/profiles" not in lines and not any(line.startswith("pin-writable") for line in lines), \
+        "an older launcher is never handed a line it refuses"
+
+
+def test_a_missing_profiles_folder_is_made_so_it_can_be_closed(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    root = home / ".hermes"
+    root.mkdir(parents=True)
+    monkeypatch.setattr(constants, "hermes_root", lambda: root)
+    monkeypatch.setattr(constants, "hermes_home", lambda: root)
+    places = build([], [], [], str(home / "canary"), is_folder=lambda _path: True)
+    made = placeholders.ensure(places, str(home), tmp_path / "m.json")
+    assert str(root / "profiles") in made and (root / "profiles").is_dir() and not any((root / "profiles").iterdir())
