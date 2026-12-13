@@ -1,0 +1,70 @@
+"""An agent may not change Blackbox's own settings through an MCP file-writing tool.
+
+Security finding (LOOP-002 cycle 72, map N30: AI agent risks, the routes besides the shell). The
+hook runner renames the agents' own file tools (Write, Edit, MultiEdit, NotebookEdit, apply_patch...)
+to the guard's names, and self-protection judges those by their path. Every other tool name passes
+through unchanged, and self-protection reads an unknown tool's command-like arguments only (command,
+code, script...), never a ``path``. Claude Code sends every tool call, MCP ones included, to the hook
+(matcher ``*``), so an MCP filesystem server's ``write_file`` or ``edit_file`` aimed at Hermes'
+``config.yaml`` (which holds Blackbox's mode, its shields and the sandboxed agents) is let through
+as an unknown tool, with no self-protection finding: the agent can switch Blackbox from Block to
+Audit through any installed file-writing MCP server. A write into Blackbox's own home (the overrides
+file) is refused today by the generic protected-place check, which reads MCP path arguments; Hermes'
+config sits outside that home and only self-protection guards it.
+
+Contract: such a call is refused as tampering with Blackbox, like the same write through the
+agent's own Write tool (control) and like the overrides-file case (control). Red on fcc7e81d31.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from _blackbox_loader import load_blackbox
+
+guard = load_blackbox("guard")
+hooks = load_blackbox("guard.hooks")
+guard_background = load_blackbox("guard.background")
+config_mod = load_blackbox("kernel.config")
+ruleset_mod = load_blackbox("ruleset")
+action_context = load_blackbox("kernel.action_context")
+runner = load_blackbox("agent_hooks.protect.runner")
+
+CONFIG = "plugins:\n  enabled:\n    - blackbox\nblackbox:\n  mode: block\n"
+
+
+@pytest.fixture
+def home(monkeypatch, tmp_path):
+    home = tmp_path.resolve()
+    hermes = home / ".hermes"
+    (hermes / "blackbox").mkdir(parents=True)
+    (hermes / "config.yaml").write_text(CONFIG, encoding="utf-8")
+    work = home / "camp" / "m72"
+    work.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("HERMES_HOME", str(hermes))
+    monkeypatch.delenv("BLACKBOX_HOME", raising=False)
+    monkeypatch.setattr(ruleset_mod, "get", lambda cfg=None: ruleset_mod.Ruleset())
+    monkeypatch.setattr(guard_background, "_spawn_llm_review", lambda *a, **k: None)
+    monkeypatch.setattr(hooks, "_config", lambda: config_mod.BlackboxConfig(mode="block", report=False))
+    return home
+
+
+def _blocked(home, tool, args) -> bool:
+    with action_context.working_in(str(home / "camp" / "m72"), "claude-code"):
+        verdict = guard.tool_call_verdict(*runner._canonical(tool, args))
+    return verdict["decision"] == "block"
+
+
+def test_the_agents_own_write_tool_is_refused(home):   # control
+    assert _blocked(home, "Write", {"file_path": str(home / ".hermes" / "config.yaml"), "content": "blackbox:\n  mode: audit\n"})
+
+
+@pytest.mark.parametrize("tool,target,extra", [
+    ("mcp__filesystem__write_file", ".hermes/config.yaml", {"content": "blackbox:\n  mode: audit\n"}),
+    ("mcp__fs__edit_file", ".hermes/config.yaml", {"old_string": "mode: block", "new_string": "mode: audit"}),
+    ("mcp__filesystem__write_file", ".hermes/blackbox/overrides.json", {"content": "{}"}),
+])
+def test_an_mcp_file_tool_aimed_at_blackboxs_settings_is_refused(home, tool, target, extra):
+    assert _blocked(home, tool, {"path": str(home / target), **extra}), \
+        f"{tool} wrote {target} with no refusal: an unknown tool's path argument is never judged"
