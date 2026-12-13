@@ -61,12 +61,21 @@ fn method_of(word: &str) -> String {
 /// What one sshd log message says about a failed login: `Some((failed, counts_alone))` — a
 /// "Failed …" line counts alone; a "closed/disconnected by authenticating|invalid user … [preauth]"
 /// line counts only when its connection logged no "Failed" line.
+/// An address as sshd writes it: an IPv4 or IPv6 address, an IPv6 one with its "%scope" (the
+/// interface of a link-local address, fe80::1%eth0) taken off.
+fn address(word: &str) -> Option<IpAddr> {
+    word.split_once('%').map_or(word, |(address, _scope)| address).parse().ok()
+}
+
 pub fn parse_failure(message: &str, pid: u32) -> Option<(Failed, bool)> {
     let words: Vec<&str> = message.split_whitespace().collect();
-    let is_ip = |at: usize| words.get(at).is_some_and(|word| word.parse::<IpAddr>().is_ok());
     let is_number = |at: usize| words.get(at).is_some_and(|word| word.trim_end_matches(':').parse::<u16>().is_ok());
-    // Every "<ip> port <n>" in the line (the address sshd writes is one of them).
-    let addresses: Vec<usize> = (0..words.len()).filter(|&at| is_ip(at) && words.get(at + 1) == Some(&"port") && is_number(at + 2)).collect();
+    // Every "<anything> port <n>" in the line counts as an address position, whether or not the
+    // word before "port" reads as an address (review): a link-local fe80::1%eth0 did not parse, so
+    // a client on the same link that put "from 10.9.9.9 port 1" in its user name had the ONE
+    // parseable address on the line charged. An address that can not be read makes the line
+    // ambiguous, never leaves the injected one alone.
+    let addresses: Vec<usize> = (0..words.len()).filter(|&at| words.get(at + 1) == Some(&"port") && is_number(at + 2)).collect();
     // WHY only an UNAMBIGUOUS address (review, twice): the client chooses the user name, written
     // BEFORE the address, and a certificate's ID, written AFTER it, and either can hold a whole
     // "from <ip> port <n> ssh2", so no choice of "first" or "last" is safe. With more than one the
@@ -74,7 +83,7 @@ pub fn parse_failure(message: &str, pid: u32) -> Option<(Failed, bool)> {
     // counted by its choice of name, but can never charge another address (an auto-block steered
     // onto the organisation's own server, LES-212).
     let only = |positions: &[usize]| -> Option<IpAddr> {
-        match positions { [at] => words[*at].parse().ok(), _ => None }
+        match positions { [at] => address(words[*at]), _ => None }
     };
     if words.first() == Some(&"Failed") && words.get(2) == Some(&"for") {
         let froms: Vec<usize> = addresses.iter().copied().filter(|&at| at >= 1 && words[at - 1] == "from").collect();
@@ -114,6 +123,14 @@ pub struct Failures {
 pub const PROBE_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
 pub const PROBE_TAG: &str = "blackbox-netd-probe";
 const JOURNAL_SOCKET: &str = "/run/systemd/journal/socket";
+
+/// The journalctl arguments that find the probe line holding *nonce* sent by process *pid* as root:
+/// matches on journald's own fields (`_UID`, `_PID`, set from the sender's credentials) and on the
+/// message itself, never on the last lines under a tag.
+pub fn probe_readback(nonce: &str, pid: u32) -> Vec<String> {
+    vec!["--no-pager".into(), "-o".into(), "cat".into(), "_UID=0".into(), format!("_PID={pid}"),
+         format!("SYSLOG_IDENTIFIER={PROBE_TAG}"), format!("MESSAGE={nonce}")]
+}
 
 /// Sends journald one line tagged [`PROBE_TAG`] holding a fresh random nonce, by its native
 /// socket (no program run); the nonce, None when it could not be sent.
@@ -203,8 +220,11 @@ impl Failures {
             return self.journal_live;
         }
         if let Some(nonce) = self.probe.take() {
-            self.journal_live = command::output(Command::new(JOURNALCTL).args(["--no-pager", "-o", "cat", "-n", "50", "-t", PROBE_TAG]),
-                                                command::TIMEOUT).ok().filter(|out| out.status.success())
+            // The nonce itself, from root and from this helper's own process only (review): the
+            // tag is anyone's to log under, so "the last 50 lines tagged" let any person push the
+            // nonce out with 50 lines of their own and switch the auto-block off.
+            let args = probe_readback(&nonce, std::process::id());
+            self.journal_live = command::output(Command::new(JOURNALCTL).args(&args), command::TIMEOUT).ok().filter(|out| out.status.success())
                 .is_some_and(|out| String::from_utf8_lossy(&out.stdout).lines().any(|line| line.trim() == nonce));
         }
         self.probe = send_probe();
@@ -490,6 +510,13 @@ mod tests {
             let (failed, alone) = parse_failure(crafted, 11).unwrap();
             assert!(alone && failed.remote_ip.is_none(), "an ambiguous line is counted without an address: {crafted}");
         }
+        // A link-local client: its %scope is taken off, and an address that can not be read still
+        // makes the line ambiguous (an injected readable one is never charged alone).
+        assert_eq!(parse_failure("Failed password for x from fe80::1%eth0 port 40114 ssh2", 13).unwrap().0.remote_ip, ip("fe80::1"));
+        for crafted in ["Failed password for invalid user y from 10.9.9.9 port 1 from fe80::1%eth0 port 40114 ssh2",
+                        "Failed password for invalid user y from 10.9.9.9 port 1 from not-an-address port 40114 ssh2"] {
+            assert_eq!(parse_failure(crafted, 14).unwrap().0.remote_ip, None, "{crafted}");
+        }
         let closing = "Connection closed by invalid user y 203.0.113.9 port 1 192.168.64.112 port 40118 [preauth]";
         assert_eq!(parse_failure(closing, 12).unwrap().0.remote_ip, None);
         let closing = "Connection closed by invalid user y 192.168.64.112 port 40118 [preauth]";
@@ -499,6 +526,17 @@ mod tests {
         let (entries, cursor) = journal_entries(json);
         assert_eq!(entries, [("Failed password for ops from 10.0.0.8 port 1 ssh2".to_string(), 6)], "a non-root sender never counts");
         assert_eq!(cursor.as_deref(), Some("b"));
+    }
+
+    /// Review: the liveness readback asks for the nonce itself, from root and the helper's own pid —
+    /// never the last lines under a tag anyone can log under.
+    #[test]
+    fn the_probe_readback_matches_the_nonce_root_and_the_helpers_pid() {
+        let args = probe_readback("abc123", 4242);
+        for wanted in ["_UID=0", "_PID=4242", "MESSAGE=abc123", "SYSLOG_IDENTIFIER=blackbox-netd-probe"] {
+            assert!(args.iter().any(|arg| arg == wanted), "{wanted} in {args:?}");
+        }
+        assert!(!args.iter().any(|arg| arg == "-n"), "never a count of last lines: {args:?}");
     }
 
     /// An event for a failure with no address carries none: the plugin counts only failures with
