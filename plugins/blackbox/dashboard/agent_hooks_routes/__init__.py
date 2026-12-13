@@ -9,8 +9,9 @@
 * ``POST /api/agent-hooks/protection`` ``{"kind": <agent id>, "enabled": bool}`` — install or
   remove an agent's hooks (Protect / Stop protecting, on the dashboard or in a companion app).
 
-Both POSTs pass the app-wide browser boundary (the session token from ``GET /api/session``), so a
-web page cannot reach them. A local program can get that token, so an event is RECORDED only when
+Both POSTs pass the app-wide browser boundary (Host + Origin), so a web page cannot reach them; the
+protection change also needs the change token (``dashboard.session_gate``), an event needs none: any
+local program can send one, so an event is RECORDED only when
 the agent's own hook runner holds the connection it came in on (DEC-144, ``agent_hooks.Sender``);
 any other is answered and counted, never kept as the agent's activity. While "Protect new agents automatically" is on, a background sweep
 hooks a newly installed agent — or a config home a running agent uses — within

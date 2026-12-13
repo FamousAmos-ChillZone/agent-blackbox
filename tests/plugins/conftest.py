@@ -174,10 +174,65 @@ _REAL_BLACKBOX = _REAL_HOME / ".hermes" / "blackbox"
 _BLACKBOX_EXISTED = {"before": _REAL_BLACKBOX.exists()}
 
 
+#: Programs that draw something for the person: a test never starts the real one (LES-120). A
+#: stand-in script of the same name in a test's own folder is fine.
+_DIALOG_PROGRAMS = ("osascript", "pkexec")
+_SYSTEM_PLACES = ("/usr/", "/bin/", "/sbin/", "/System/", "/opt/")
+
+
+def _real_dialog_program(args) -> str:
+    """The real system dialog program *args* would start, or ""."""
+    import shutil
+    first = args[0] if isinstance(args, (list, tuple)) and args else args
+    word = str(first).split()[0] if str(first).strip() else ""
+    if os.path.basename(word) not in _DIALOG_PROGRAMS:
+        return ""
+    found = os.path.realpath(word if os.sep in word else (shutil.which(word) or "/usr/bin/" + word))
+    return found if found.startswith(_SYSTEM_PLACES) else ""
+
+
+@pytest.fixture(autouse=True)
+def _no_real_dialog(monkeypatch):
+    """No Blackbox test shows the person a password dialog or a notification, whatever module copy it
+    loads (``plugins.blackbox`` or ``load_blackbox``'s ``hermes_plugins.blackbox``: a fake set on one copy
+    does not reach the other, and the real dialog then ran — LES-PENDING-c7e5f0). Starting the real
+    dialog program raises OSError, which the prompters read as "refused" (fail closed)."""
+    import subprocess
+    real_run = subprocess.run
+
+    def run(args, *rest, **kwargs):
+        program = _real_dialog_program(args)
+        if program:
+            raise OSError(f"a test may not start {program}: it shows the person a real dialog (LES-120)")
+        return real_run(args, *rest, **kwargs)
+    monkeypatch.setattr(subprocess, "run", run)
+
+
+@pytest.fixture(autouse=True)
+def _a_paired_browser(request, monkeypatch):
+    """Dashboard tests read the change token from ``/api/session`` as the page does: they stand for a
+    browser the person paired (``dashboard.session_gate``) — on both module copies a test can load
+    (``plugins.blackbox`` and the ``hermes_plugins.blackbox`` copy of ``load_blackbox``). The gate's own
+    tests carry the ``browser_pairing`` marker and meet the real check."""
+    if request.node.get_closest_marker("browser_pairing"):
+        return
+    try:
+        from plugins.blackbox.dashboard import session_gate
+    except ImportError:   # no web extra in this environment
+        return
+    copies = [session_gate]
+    loader = getattr(request.module, "load_blackbox", None)
+    if callable(loader):
+        copies.append(loader("dashboard.session_gate"))
+    for copy in copies:
+        monkeypatch.setattr(copy, "paired_browser", lambda _request: True)
+
+
 def pytest_configure(config):
     """Before any test module is imported (several read ``~`` at import): a run of Blackbox test
     files gets HOME — and any Hermes/Blackbox/DKG home still inside the real one — in a temporary
     folder of its own. ``scripts/run_tests.sh`` runs one file per process, so this is per file."""
+    config.addinivalue_line("markers", "browser_pairing: meets dashboard.session_gate's real paired-browser check")
     if not any(Path(str(arg).split("::")[0]).name.startswith("test_blackbox_") for arg in config.args):
         return
     import tempfile

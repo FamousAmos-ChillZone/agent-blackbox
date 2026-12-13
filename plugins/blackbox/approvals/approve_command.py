@@ -22,6 +22,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable, TextIO
 
+from ..kernel import session_token
 from ..kernel.config import load_blackbox_config
 from . import terminal
 
@@ -52,8 +53,7 @@ def _sudo(argv: list[str], tty: TextIO) -> int:
 
 def approve(url: str, tty: TextIO, run: Run = _sudo) -> int:
     """Ask about each held change on *tty* and prove each yes through sudo (*run*: tests pass a fake)."""
-    with urllib.request.urlopen(url + "/api/session", timeout=TIMEOUT_SECONDS) as response:
-        token = json.loads(response.read(65536)).get("token", "")
+    token = session_token.read()   # Blackbox's own key file: /api/session gives it only to a paired browser
     waiting = _call(url, "/api/companion/approvals", token).get("waiting") or []
     if not waiting:
         print("Nothing is waiting for your confirmation.", file=tty)
