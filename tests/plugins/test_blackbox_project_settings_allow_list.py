@@ -157,3 +157,28 @@ def test_moving_folders_for_ordinary_work_is_not_refused(project, command):   # 
     (project / "src").mkdir(exist_ok=True)
     (project / "docs").mkdir(exist_ok=True)
     assert _hooked(project, "claude-code", "Bash", {"command": command}) != "block"
+
+
+# -- review of 8d760bd108 (Owen): two more writers after a cd, and an over-refusal on land -------------------
+# (a) dd's of= target was not read after a cd; (b) python -c after `cd .claude` opened the bare name in the
+# shell's folder, which the code reading did not know; (c) an ordinary monorepo loop
+# `for d in */; do (cd "$d" && git pull); done` was refused by the persistence and self-protection checks.
+
+
+@pytest.mark.parametrize("command", [
+    "cd .claude && echo '{\"hooks\":{}}' | dd of=settings.local.json",
+    "cd .claude && python3 -c \"open('settings.local.json','w').write('{}')\"",
+], ids=["dd of=", "python -c after cd"])
+def test_more_writers_after_a_cd_are_refused(project, command):
+    (project / ".claude").mkdir(exist_ok=True)
+    assert _hooked(project, "claude-code", "Bash", {"command": command}) == "block"
+
+
+@pytest.mark.parametrize("command", [
+    "for d in */; do (cd \"$d\" && git pull); done",
+    "for d in */; do (cd \"$d\" && git status && npm test); done",
+], ids=["git pull in every repo", "status and tests in every repo"])
+def test_an_ordinary_monorepo_loop_is_not_refused(project, command):   # agents stay functional (pre-existing on land)
+    for name in ("api", "web"):
+        (project / name / ".git").mkdir(parents=True, exist_ok=True)
+    assert _hooked(project, "claude-code", "Bash", {"command": command}) != "block"
