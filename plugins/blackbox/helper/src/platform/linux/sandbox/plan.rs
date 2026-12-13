@@ -125,8 +125,29 @@ pub fn build(policy: &Policy, disk: &dyn Disk) -> Vec<Mount> {
     mounts
 }
 
-/// The folder every agent gets its own empty copy of (see [`tmp_keeps`] and `system::private_tmp`).
+/// The folder every agent gets its own copy of (see [`agent_tmp`], [`tmp_keeps`] and `system::private_tmp`).
 pub const TMP: &str = "/tmp";
+
+/// Where an agent's own `/tmp` lives: `/tmp/blackbox-<uid>/<digest>` — one folder per agent policy,
+/// the same at every launch. Returns the person's private parent and the agent's folder in it.
+///
+/// WHY the same folder at every launch (review BB-LINUX-062): Hermes starts a new sandboxed process
+/// for each tool call, so a fresh `/tmp` per launch lost a download between `curl -o /tmp/x` and
+/// `tar`. WHY a parent of the person's own (0700, checked by [`private_to`]): another user can
+/// create names in the shared `/tmp` first. The digest is the policy's hex digest (line 2), so a
+/// name is never a path; a policy without one uses `default`.
+pub fn agent_tmp(uid: u32, digest: &str) -> (String, String) {
+    let parent = format!("{TMP}/blackbox-{uid}");
+    let name = if !digest.is_empty() && digest.bytes().all(|b| b.is_ascii_hexdigit()) { digest } else { "default" };
+    let folder = format!("{parent}/{name}");
+    (parent, folder)
+}
+
+/// Whether a folder found with *owner* and *mode* is the person's own and closed to everyone else
+/// (owner *uid*, no group or other bits): the only kind an agent's `/tmp` may live in or be.
+pub fn private_to(uid: u32, owner: u32, mode: u32) -> bool {
+    owner == uid && mode & 0o077 == 0
+}
 
 /// What a place kept in the private `/tmp` must be: anything else at its path is not kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -285,5 +306,17 @@ mod tests {
         for not_kept in ["/tmp", "/tmp/", "/home/me/project", "/tmp/a/../..", "/tmpx/a"] {
             assert!(started(not_kept).is_empty(), "{not_kept} kept");
         }
+    }
+
+    /// Review BB-LINUX-062: one folder per agent policy, the same at every launch, never a path
+    /// the policy can steer; it is used only when it is the person's own and closed to others.
+    #[test]
+    fn an_agents_own_tmp_is_one_private_folder_per_policy() {
+        assert_eq!(agent_tmp(1000, "0123abcd"), ("/tmp/blackbox-1000".to_string(), "/tmp/blackbox-1000/0123abcd".to_string()));
+        assert_eq!(agent_tmp(1000, "").1, "/tmp/blackbox-1000/default");
+        assert_eq!(agent_tmp(1000, "../../home/me").1, "/tmp/blackbox-1000/default", "a digest is never a path");
+        assert!(private_to(1000, 1000, 0o700));
+        assert!(!private_to(1000, 1001, 0o700), "another user's folder");
+        assert!(!private_to(1000, 1000, 0o755) && !private_to(1000, 1000, 0o1777), "a folder others can read or write");
     }
 }

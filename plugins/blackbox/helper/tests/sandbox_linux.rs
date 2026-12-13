@@ -361,3 +361,20 @@ fn a_session_server_in_the_persons_tmp_is_out_of_reach_and_a_project_below_tmp_s
     }
 }
 
+
+/// Review BB-LINUX-062: Hermes starts a new sandboxed process for every tool call, so what one call
+/// leaves in /tmp (a download) must be there for the next; the person's own /tmp never sees it.
+#[test]
+fn two_sandboxed_shells_in_a_row_share_their_tmp_and_the_persons_tmp_stays_apart() {
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("agent-tmp", &[]);
+    let policy = policy(&root, "display refuse\n");
+    let name = format!("bb-agent-tmp-{}", std::process::id());
+    let first = text(&sh(&policy, &format!("echo downloaded > /tmp/{name}; echo WROTE=$?")));
+    let second = text(&sh(&policy, &format!("cat /tmp/{name}; echo READ=$?; rm -f /tmp/{name}")));
+    assert!(first.contains("WROTE=0"), "{first}");
+    assert!(second.contains("downloaded") && second.contains("READ=0"), "the next call lost the first one's /tmp: {second}");
+    assert!(!Path::new("/tmp").join(&name).exists(), "the agent's /tmp file reached the person's /tmp");
+}

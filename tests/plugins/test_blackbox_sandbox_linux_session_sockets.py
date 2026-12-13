@@ -39,6 +39,9 @@ SESSION_SOCKETS = {
     "Neovim --listen (in the runtime folder)": f"{RUNTIME}/nvim.4242.0",
     "kitty remote control": "/tmp/kitty-4242",
     "WezTerm": f"{RUNTIME}/wezterm/gui-sock-4242",
+    # review BB-LINUX-063: both also keep their sockets in the runtime folder when it is set
+    "tmux (in the runtime folder)": f"{RUNTIME}/tmux-{UID}/default",
+    "zellij (in the runtime folder)": f"{RUNTIME}/zellij/0.40.1/session-name",
 }
 
 _HIDES_A_PATH = ("hide-socket ", "hide-dir ", "hide-file ")

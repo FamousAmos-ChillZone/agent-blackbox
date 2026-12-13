@@ -86,7 +86,7 @@ SESSION_SERVICE_SOCKETS = ("{runtime}/snapd-session-agent.socket", "{runtime}/pk
 SESSION_SERVER_PLACES = ("/tmp/tmux-*", "/run/screen/S-*", "/tmp/screens/S-*", "/tmp/zellij-*",   # no-tmp: ok — servers' own places
                          "/tmp/vscode-ipc-*.sock", "/tmp/vscode-git-*.sock", "{runtime}/vscode-ipc-*.sock",   # no-tmp: ok — servers' own places
                          "{runtime}/vscode-git-*.sock", "/tmp/emacs*", "{runtime}/emacs", "{runtime}/nvim.*",   # no-tmp: ok — servers' own places
-                         "/tmp/nvim*", "/tmp/kitty*", "{runtime}/wezterm")   # no-tmp: ok — each server's own default place
+                         "/tmp/nvim*", "/tmp/kitty*", "{runtime}/wezterm", "{runtime}/tmux-*", "{runtime}/zellij")   # no-tmp: ok — each server's own default place
 #: The cgroup tree, read-only: every cgroup of the person's own systemd is theirs to write, so an
 #: agent could move itself out of its scope (``echo $$ > …/app.slice/x.scope/cgroup.procs``, proven
 #: on kernel 7.0 in fix wave L-W1) — out of reach of the helper's per-agent network rules, which

@@ -9,7 +9,8 @@
 //!    read-only (`EROFS`), the folders above a protected item pinned (rename / remove: `EBUSY`),
 //!    the session bus, Docker's sockets and — when refused — the display and the camera and
 //!    microphone hidden. Root's mounts are slaves of the person's: theirs still appear, ours never leak.
-//!    Before them the agent gets its OWN empty `/tmp` ([`system::private_tmp`], [`plan::tmp_keeps`]):
+//!    Before them the agent gets its OWN `/tmp`, the same at every launch ([`system::private_tmp`],
+//!    [`plan::agent_tmp`], [`plan::tmp_keeps`]; not started when it can not be made):
 //!    the servers that run commands in the person's session (tmux, screen, VS Code, Emacs…) listen
 //!    in the shared one, and one started after the agent could not be hidden by name;
 //! 3. a second, nested user + mount namespace, which LOCKS every mount above (the kernel refuses to
@@ -248,10 +249,17 @@ fn enter(policy: &Policy) -> Result<Entered, String> {
     let started_in = std::env::current_dir().ok();
     let keeps = plan::tmp_keeps(policy.display, &|name: &str| std::env::var(name).ok(),
                                 started_in.as_deref().and_then(std::path::Path::to_str));
-    match system::private_tmp(&keeps) {
+    let (parent, folder) = plan::agent_tmp(ids.uid, &policy.digest);
+    match system::private_tmp(&parent, &folder, &keeps) {
         Ok(lost) if lost.is_empty() => {}
         Ok(lost) => eprintln!("blackbox: {} place(s) of /tmp could not be kept in the agent's own /tmp ({})", lost.len(), lost.join(", ")),
-        Err(why) => eprintln!("blackbox: the agent's own /tmp could not be made ({why}); servers in the shared /tmp stay reachable"),
+        // WHY not started (review, fail closed): with the shared /tmp the session servers there
+        // (tmux, screen, VS Code…) run what the agent sends them, outside every rule.
+        Err(why) => {
+            eprintln!("blackbox: the agent was not started: its own /tmp could not be made ({why}), and the shared one holds \
+                       servers that run commands outside the sandbox");
+            return Ok(Entered::Ended(126));
+        }
     }
     close_places(&mounts)?;
     stand_on_the_new_mounts(started_in.as_deref());

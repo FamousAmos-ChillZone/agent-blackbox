@@ -10,6 +10,7 @@ use std::ffi::{CString, OsStr};
 use std::fs;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
 
 use super::filter::Instruction;
@@ -177,15 +178,29 @@ impl Masks {
     }
 }
 
-/// Gives this mount namespace its own empty `/tmp` (a tmpfs, sticky and world-writable like any
-/// `/tmp`), with each of *keeps* bound back from the person's (see [`super::plan::tmp_keeps`]).
-/// Returns the keeps that could not be bound (missing, or not of their kind, is not an error).
+/// Gives this mount namespace its own `/tmp`: the agent's folder *folder* in the person's private
+/// *parent* ([`super::plan::agent_tmp`]), bound onto `/tmp`, with each of *keeps* bound into it from
+/// the person's `/tmp` ([`super::plan::tmp_keeps`]). Returns the keeps that could not be bound
+/// (missing, of another kind, or under a link: none is an error). Err when the agent's own `/tmp`
+/// can not be made: the caller then does NOT start the agent (a shared `/tmp` is the escape).
 ///
-/// WHY each keep is opened first: once the new `/tmp` covers the old one its places can no longer
-/// be named, so each is held by an `O_PATH` descriptor and bound from `/proc/self/fd/<n>`. WHY
-/// `O_NOFOLLOW` and the kind check: a link or a socket where a folder or a file is expected is
-/// never followed into a session server's place.
-pub fn private_tmp(keeps: &[Keep]) -> Result<Vec<String>, String> {
+/// WHY a folder, not a fresh tmpfs (review BB-LINUX-062): it is the same at every launch, so what
+/// one tool call leaves in `/tmp` the next one finds. WHY every place is opened first: once the
+/// folder covers `/tmp` the person's places can no longer be named, so each is held by an `O_PATH`
+/// descriptor and bound from `/proc/self/fd/<n>`. WHY `O_NOFOLLOW`, the kind check and the link
+/// check on each placeholder: the agent writes this folder between launches, so a link it leaves
+/// where a keep goes must never steer a bind.
+pub fn private_tmp(parent: &str, folder: &str, keeps: &[Keep]) -> Result<Vec<String>, String> {
+    let uid = unsafe { libc::getuid() };
+    let mut owned = Vec::new();
+    for path in [parent, folder] {
+        let fd = own_private_folder(path, uid);
+        if let Err(why) = &fd {
+            close_all(&owned);
+            return Err(why.clone());
+        }
+        owned.push(fd.unwrap_or(-1));
+    }
     let mut held: Vec<(&Keep, libc::c_int)> = Vec::new();
     for keep in keeps {
         let Ok(path) = c_path(&keep.path) else { continue };
@@ -194,42 +209,99 @@ pub fn private_tmp(keeps: &[Keep]) -> Result<Vec<String>, String> {
         if fd < 0 {
             continue;
         }
-        // SAFETY: fstat fills the zeroed struct it is handed.
-        let mut stats: libc::stat = unsafe { std::mem::zeroed() };
         let wanted = match keep.kind {
             KeepKind::Folder => libc::S_IFDIR,
             KeepKind::Socket => libc::S_IFSOCK,
             KeepKind::File => libc::S_IFREG,
         };
-        if unsafe { libc::fstat(fd, &mut stats) } != 0 || stats.st_mode & libc::S_IFMT != wanted {
-            unsafe { libc::close(fd) };
+        if file_type(fd) != Some(wanted) {
+            close_all(&[fd]);
             continue;
         }
         held.push((keep, fd));
     }
-    let made = mount(Some("tmpfs"), TMP, Some("tmpfs"), libc::MS_NOSUID | libc::MS_NODEV, Some("mode=1777"));
+    let made = mount(Some(&format!("/proc/self/fd/{}", owned[1])), TMP, None, libc::MS_BIND, None);
     let mut lost = Vec::new();
     if made.is_ok() {
         for (keep, fd) in &held {
             let folder = keep.kind == KeepKind::Folder;
-            let placed = if folder {
-                fs::create_dir_all(&keep.path)
-            } else {
-                Path::new(&keep.path).parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::File::create(&keep.path).map(drop))
-            };
             let flags = if folder { libc::MS_BIND | libc::MS_REC } else { libc::MS_BIND };
-            let bound = placed.map_err(|error| error.to_string())
+            let bound = placeholder(&keep.path, folder)
                 .and_then(|()| mount(Some(&format!("/proc/self/fd/{fd}")), &keep.path, None, flags, None));
             if bound.is_err() {
                 lost.push(keep.path.clone());
             }
         }
     }
-    for (_, fd) in &held {
-        // SAFETY: closing a descriptor this function opened.
+    close_all(&owned);
+    close_all(&held.iter().map(|(_, fd)| *fd).collect::<Vec<_>>());
+    made.map(|()| lost)
+}
+
+/// Makes *path* (if missing) as a folder of mode 0700 and opens it, refusing anything that is not
+/// a real folder of the person's own closed to everyone else ([`super::plan::private_to`]).
+fn own_private_folder(path: &str, uid: libc::uid_t) -> Result<libc::c_int, String> {
+    let target = c_path(path)?;
+    // SAFETY: mkdir / open on a NUL-terminated path; an existing folder is checked below.
+    unsafe { libc::mkdir(target.as_ptr(), 0o700) };
+    let fd = unsafe { libc::open(target.as_ptr(), libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC) };
+    if fd < 0 {
+        return Err(last_error(&format!("the agent's own /tmp {path}")));
+    }
+    // SAFETY: fstat fills the zeroed struct it is handed.
+    let mut stats: libc::stat = unsafe { std::mem::zeroed() };
+    if unsafe { libc::fstat(fd, &mut stats) } != 0 || !super::plan::private_to(uid, stats.st_uid, stats.st_mode & 0o7777) {
+        close_all(&[fd]);
+        return Err(format!("{path} is not the person's own private folder (another user's, or open to others)"));
+    }
+    Ok(fd)
+}
+
+/// The file type bits (`S_IFMT`) of the open *fd*, None when it can not be read.
+fn file_type(fd: libc::c_int) -> Option<libc::mode_t> {
+    // SAFETY: fstat fills the zeroed struct it is handed.
+    let mut stats: libc::stat = unsafe { std::mem::zeroed() };
+    (unsafe { libc::fstat(fd, &mut stats) } == 0).then_some(stats.st_mode & libc::S_IFMT)
+}
+
+/// Makes the mount point for a keep at *path* inside the agent's `/tmp`: every missing folder on
+/// the way (0700), then the folder or an empty file itself. Refuses a link anywhere below `/tmp`
+/// (the agent may have left one there) and a place of the other kind.
+fn placeholder(path: &str, folder: bool) -> Result<(), String> {
+    let refused = |why: &str| Err(format!("{path}: {why}"));
+    let mut at = std::path::PathBuf::from(TMP);
+    let parts: Vec<&str> = path.strip_prefix(TMP).unwrap_or(path).split('/').filter(|part| !part.is_empty()).collect();
+    for (index, part) in parts.iter().enumerate() {
+        at.push(part);
+        let last = index + 1 == parts.len();
+        match fs::symlink_metadata(&at) {
+            Ok(found) if found.file_type().is_symlink() => return refused("a link where a kept place goes"),
+            Ok(found) if found.is_dir() != (folder || !last) => return refused("a place of another kind"),
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let made = if folder || !last {
+                    fs::DirBuilder::new().mode(0o700).create(&at)
+                } else {
+                    fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&at).map(drop)
+                };
+                if let Err(error) = made {
+                    if error.kind() != io::ErrorKind::AlreadyExists {
+                        return refused(&error.to_string());
+                    }
+                }
+            }
+            Err(error) => return refused(&error.to_string()),
+        }
+    }
+    Ok(())
+}
+
+/// Closes each descriptor (failure only leaks one into a process that execs soon after).
+fn close_all(fds: &[libc::c_int]) {
+    for fd in fds {
+        // SAFETY: each is a descriptor this file opened and closes once.
         unsafe { libc::close(*fd) };
     }
-    made.map(|()| lost)
 }
 
 /// A fresh `/proc` for a new PID namespace (process 1 of it calls this): only the namespace's own
