@@ -49,7 +49,7 @@ from .observe.sender import Sender
 from .protect import config_edit, foreign_hooks, hook_watch, own_files, unverified
 from .protect import recorder
 from .protect import spool
-from .protect.judge_here import JUDGE_HERE_FILE, LIMIT_KEY, SPOOL_KEY
+from .protect.judge_here import INTERPRETERS_KEY, JUDGE_HERE_FILE, LIBRARY_KEY, LIMIT_KEY, SPOOL_KEY
 from .protect.sandbox_errors import RefusalSeen, on_sandbox_refusal
 from .protect.sandbox_run import answer_hidden_sockets_with
 from .protect.events import answer_event, note_error, read_state, record_event, write_state
@@ -117,28 +117,24 @@ def _write_judge_here() -> None:
     target = constants.blackbox_home() / "agent-hooks" / JUDGE_HERE_FILE
     text = json.dumps({"plugin": engine_link.stable(str(Path(__file__).resolve().parent.parent)), "hermes_home": str(constants.hermes_root()),
                        "blackbox_home": str(constants.blackbox_home()), SPOOL_KEY: str(spool.folder()),
-                       LIMIT_KEY: hook_payload_limit_mb()}, indent=1) + "\n"
+                       LIMIT_KEY: hook_payload_limit_mb(), INTERPRETERS_KEY: _believed_pythons(),
+                       LIBRARY_KEY: judge_python.library_folders()}, indent=1) + "\n"
     if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
         atomic_write(target, text)
 
 
-#: The launcher every hook names instead of a Python path (:func:`_python`).
-LAUNCHER_NAME = "python"
+LAUNCHER_NAME = "python"   # the launcher every hook names instead of a Python path (:func:`_python`)
 
 
 def _python() -> Path:
     """A launcher in Blackbox's data folder that runs the runner with a Python that exists.
 
-    WHY: hooks named ``sys.executable`` — Hermes's VERSIONED environment
-    (``~/.hermes/installs/<id>/environments/<id>/venv/bin/python3``). An update that prunes that
-    environment would leave every agent's hook pointing at a missing Python (fail-open: the agents
-    run unprotected) until the next sweep (E2E 2026-11-21). The runner needs only the standard
-    library, but its local judgement (while the dashboard does not answer) reads the person's
-    config through the plugin's YAML library — a Python without it judges on the defaults. So the
-    launcher tries first the Pythons proven to import it (:mod:`.judge_python`; the current one
-    when none is), then the newest Hermes environment still there, and lets the agent go on
-    (exit 0) when none is — leaving the time in ``hook_watch.no_python_mark()``, which the next
-    hook watch records as a HIGH finding (a silent fail-open showed nothing, FIX-0561)."""
+    WHY: hooks named ``sys.executable`` — Hermes's VERSIONED environment, which an update can prune,
+    leaving every hook on a missing Python (E2E 2026-11-21). The runner's local judgement reads config
+    through the plugin's YAML library, so the launcher tries first the interpreters of the Pythons proven
+    to import it (:func:`_launcher_pythons`), always ``-I -S`` (no environment variable, ``.pth`` or
+    ``pyvenv.cfg`` runs code in it), then the newest Hermes environment, and lets the agent go on (exit 0)
+    when none is — leaving the time in ``hook_watch.no_python_mark()``, a HIGH finding (FIX-0561)."""
     target = constants.blackbox_home() / "agent-hooks" / LAUNCHER_NAME
     hermes_envs = shlex.quote(str(constants.hermes_root())) + "/installs/*/environments/*/venv/bin/python3"
     first = " ".join(shlex.quote(python) for python in _launcher_pythons())
@@ -146,7 +142,7 @@ def _python() -> Path:
         "#!/bin/sh\n"
         "# Blackbox: the Python that runs coding agents' hooks. Rewritten by Blackbox; safe to delete.\n"
         f"for py in {first} $(ls -t {hermes_envs} 2>/dev/null); do\n"
-        '    [ -x "$py" ] && exec "$py" -I "$@"\n'
+        '    [ -x "$py" ] && exec "$py" -I -S "$@"\n'
         "done\n"
         f"date -u +%Y-%m-%dT%H:%M:%SZ > {shlex.quote(str(hook_watch.no_python_mark()))} 2>/dev/null\n"
         "exit 0   # no Python left: the agent goes on (fail-open), and the next hook watch says so\n"
@@ -159,8 +155,14 @@ def _python() -> Path:
 
 
 def _launcher_pythons() -> list[str]:
-    """The Pythons the hook launcher tries first, in order (:func:`_python`)."""
-    return [engine_link.stable(python) for python in judge_python.judgement_pythons() or [sys.executable]]
+    """The launcher's first interpreters: the base ones the sender check believes (:func:`_believed_pythons`),
+    then the stable links as given (LES-179: an engine update keeps the hooks running, unproven, until a rewrite)."""
+    stable = [engine_link.stable(python) for python in judge_python.judgement_pythons() or [sys.executable]]
+    return list(dict.fromkeys([*_believed_pythons(), *stable]))
+
+
+def _believed_pythons() -> list[str]:
+    return judge_python.resolved(judge_python.judgement_pythons() or [sys.executable])   # FIX-0935 review
 
 
 def _python_now() -> str:

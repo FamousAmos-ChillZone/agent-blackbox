@@ -34,12 +34,13 @@ Usage (through the observer's entry, which adds condition 4)::
 from __future__ import annotations
 
 import os
-import re
 import shlex
 from dataclasses import dataclass
 from typing import Any, Optional
 
 from ...kernel import constants
+from ...kernel.bounded_files import read_json_object
+from ..protect.judge_here import INTERPRETERS_KEY, JUDGE_HERE_FILE
 from . import platform
 
 #: The installed runner every hook command names (``agent_hooks._runner`` copies it there).
@@ -72,7 +73,7 @@ def runner_chain(sender: Sender, runner_pid: int, parent_pid: int, limit: int) -
         return None
     try:
         runner = psutil.Process(runner_pid)
-        if not _holds(runner, sender) or runner.ppid() != parent_pid or not _runs_the_runner(runner.cmdline(), runner.exe()):
+        if not _holds(runner, sender) or runner.ppid() != parent_pid or not _runs_the_runner(runner.cmdline(), runner.exe(), believed_interpreters()):
             return None
     except (psutil.Error, OSError):
         return None
@@ -94,31 +95,38 @@ def _holds(runner: Any, sender: Sender) -> bool:
 #: Interpreter flags that take no value and change nothing the runner does; anything else before the
 #: script (``-c``, ``-m``, ``-X opt``, ``-W arg``) means the runner is not the script being run.
 _PLAIN_FLAGS = frozenset({"-I", "-E", "-s", "-S", "-B", "-u", "-O", "-OO", "-q", "-P"})
-#: An interpreter's program name: python, python3, python3.12, Python (macOS' framework app).
-_PYTHON_NAME = re.compile(r"python(?:\d+(?:\.\d+)*)?(?:\.exe)?", re.IGNORECASE)
 
 
-def _runs_the_runner(argv: list[str], exe: str = "") -> bool:
-    """True when the process is a Python interpreter running the installed runner AS ITS SCRIPT, isolated:
-    ``<python> -I [plain flags] <runner.py> <agent> <event> <url>``, as every hook command starts it (the
-    hook launcher always passes ``-I``). *exe* is the KERNEL's record of the program (``Process.exe()``),
-    which a process can not choose as it chooses its argv; its real path must be a Python interpreter.
+def believed_interpreters() -> frozenset[str]:
+    """The base interpreters the hook launcher was written with (``judge-here.json``, in Blackbox's
+    home, a self-protection place): the only programs believed to run the runner. Empty = none."""
+    where = read_json_object(constants.blackbox_home().joinpath(RUNNER[0], JUDGE_HERE_FILE)) or {}
+    listed = where.get(INTERPRETERS_KEY)
+    return frozenset(str(item) for item in listed if isinstance(item, str) and os.path.isabs(item)) if isinstance(listed, list) else frozenset()
 
-    WHY (security finding, LOOP-002 cycle 51, and its review): naming the runner's path anywhere was
-    enough (``python3 -c '<post a forged event>' runner.py``); then argv itself could be chosen
-    (``exec -a python3 /bin/cat runner.py -``); and without ``-I``, PYTHONPATH or a sitecustomize runs
-    any code under the runner's exact argv. What this can NOT see (a residual, same user): a library
-    injected into a real ``-I`` interpreter (``LD_PRELOAD``, ``DYLD_INSERT_LIBRARIES``)."""
-    if not argv or not _PYTHON_NAME.fullmatch(os.path.basename(argv[0].replace("\\", "/"))):
+
+def _runs_the_runner(argv: list[str], exe: str, believed: frozenset[str]) -> bool:
+    """True when the process is one of the *believed* interpreters running the installed runner AS ITS
+    SCRIPT, as the hook launcher starts it: ``<interpreter> -I -S [plain flags] <runner.py> …``, where
+    ``argv[0]`` is the believed interpreter's path EXACTLY and *exe* — the KERNEL's record of the
+    program (``Process.exe()``), which a process can not choose — is that same file.
+
+    WHY (security findings, LOOP-002 cycle 51 and the reviews of FIX-0935, proven with real processes):
+    naming the runner's path anywhere was enough (``python3 -c '<forged event>' runner.py``); argv can
+    be chosen (``exec -a python3 /bin/cat runner.py``); ANY program named python was believed (a
+    one-line C binary run as ``python3 -I runner.py``); and a virtual environment's interpreter — whose
+    kernel record is its base interpreter — ran its ``.pth`` files under ``-I`` and can take its
+    standard library from ``pyvenv.cfg``. Run as the believed base interpreter's own path with ``-S``,
+    Python looks for no environment and runs no ``.pth`` (measured on macOS: argv[0] decides it).
+    What this can NOT see (a residual, same user): a library injected into the real interpreter
+    (``LD_PRELOAD``, ``DYLD_INSERT_LIBRARIES``)."""
+    if not argv or argv[0] not in believed or not exe or os.path.realpath(exe) != os.path.realpath(argv[0]):
         return False
-    if not exe or not _PYTHON_NAME.fullmatch(os.path.basename(os.path.realpath(exe))):
-        return False
-    rest, isolated = list(argv[1:]), False
+    rest, flags = list(argv[1:]), set()
     while rest and rest[0] in _PLAIN_FLAGS:
-        if rest.pop(0) == "-I":
-            isolated = True
+        flags.add(rest.pop(0))
     script = rest[0] if rest else ""
-    return isolated and script.replace("\\", "/").endswith("/".join(RUNNER)) and os.path.realpath(script) == runner_path()
+    return {"-I", "-S"} <= flags and script.replace("\\", "/").endswith("/".join(RUNNER)) and os.path.realpath(script) == runner_path()
 
 
 def _chain(psutil: Any, runner: Any, limit: int) -> list[tuple[int, int, float, str, str]]:
