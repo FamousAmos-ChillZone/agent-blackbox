@@ -104,6 +104,12 @@ def test_each_form_reads_as_the_files_absence(home, every_agent, tmp_path):
     ran = subprocess.run(["/bin/sh", str(script)], input='{"preToolUse": {}}', capture_output=True, text=True, check=True)
     assert json.loads(ran.stdout) == {"cancel": False}
     assert (home / ".hermes" / ".env").read_text(encoding="utf-8") == ""
+    # Review: an EMPTY config.yaml read as version 0 and skipped Hermes' migrations; the stamp reads as current.
+    from hermes_cli.config import DEFAULT_CONFIG
+    from hermes_cli.config_version_stamp import read_config_version_stamp
+    assert (home / ".hermes" / "config.yaml").read_text(encoding="utf-8") == f"_config_version: {DEFAULT_CONFIG['_config_version']}\n"
+    stamp, latest = read_config_version_stamp()
+    assert stamp == latest, (stamp, latest)
     for plugin in (".config/opencode/plugin/blackbox.js", ".config/opencode/plugins/blackbox/index.js", "Documents/Cline/Plugins/blackbox.js"):
         assert agent_hosts.PLACEHOLDER_MARK in (home / plugin).read_text(encoding="utf-8"), plugin
 

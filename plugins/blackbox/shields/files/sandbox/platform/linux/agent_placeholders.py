@@ -10,9 +10,12 @@ place by mounting over it, and a missing one gets no mount).
   the ONE catalogue (``kernel.agent_hosts``: Cursor's ``"version": 1``);
 * Cline's per-event script: a hook that lets the task go on (``{"cancel": false}``);
 * an agent plugin (OpenCode 1 and 2, Cline's SDK plugin): a plugin with no hooks;
-* Hermes' ``.env`` and ``config.yaml``: empty (Hermes reads an empty one as its defaults).
+* Hermes' ``.env``: empty; its ``config.yaml``: only the config-version stamp Hermes is at now (review:
+  an EMPTY one read as version 0, "below the support floor", and skipped Hermes' config migrations;
+  a missing one reads as current, and so does this).
 
-Every agent form carries ``kernel.agent_hosts.PLACEHOLDER_MARK``: Blackbox's hook installer then
+Every script and plugin form carries ``kernel.agent_hosts.PLACEHOLDER_MARK`` (JSON can hold no
+comment: Blackbox's installer merges into or overwrites a JSON form anyway): Blackbox's hook installer then
 replaces it as its own and never counts it as Blackbox's hook installed. Only an agent that is on
 this machine (``Host.installed``) gets its placeholders: making ``~/.cursor`` on a machine without
 Cursor would make it LOOK installed (its sign is that folder) and fill the home with seven agents'
@@ -91,8 +94,25 @@ def forms(home: str) -> dict[str, Placeholder]:
             out[path] = Placeholder(_JSON_SETTINGS, None, entry.agent)
     hermes = constants.hermes_root()
     for name in own_places.SETTINGS_NAMES:
-        out[str(hermes / name)] = Placeholder("", None, "")
+        text = "" if name != HERMES_CONFIG else _current_config_stamp()
+        if text is not None:
+            out[str(hermes / name)] = Placeholder(text, None, "")
     return out
+
+
+#: Hermes' settings file whose placeholder carries the version stamp.
+HERMES_CONFIG = "config.yaml"
+
+
+def _current_config_stamp() -> str | None:
+    """``_config_version: <the version this Hermes writes>``; None (no placeholder: fail-open) when
+    Hermes' config module can not be read."""
+    try:
+        from hermes_cli.config import DEFAULT_CONFIG   # lazy: the host's own module
+        version = int(DEFAULT_CONFIG.get("_config_version", 1))
+    except Exception:   # any import or shape failure: no placeholder, never a broken one
+        return None
+    return f"_config_version: {version}\n" if version > 0 else None
 
 
 def wanted(home: str) -> dict[str, Placeholder]:
