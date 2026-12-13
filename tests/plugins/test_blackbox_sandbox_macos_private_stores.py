@@ -39,6 +39,10 @@ from plugins.blackbox.shields.files.sandbox.platform.macos import profile as mac
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK),
                           reason="a real Seatbelt sandbox needs macOS")
 SYSTEM_TCC = "/Library/Application Support/com.apple.TCC"
+#: Where macOS 27 keeps the person's privacy database (TCC.db) and other protected data: measured on
+#: macOS 27.2.1 (LOOP-001 cycle 20, map N11), ``~/Library/Application Support/com.apple.TCC`` no
+#: longer exists and this folder refuses even the person without Full Disk Access.
+PROTECTED_SYSTEM = "/private/var/containers/Data/ProtectedSystem"
 
 
 @pytest.fixture(autouse=True)
@@ -93,6 +97,18 @@ def test_the_policy_closes_the_systems_privacy_database_too():
     places = sandbox.policy(files_mode.build(enabled=True, sandboxed=("claude-code",)))
     assert os.path.realpath(SYSTEM_TCC) in places.denied_folders
     assert places.denied_names == ("*.photoslibrary",)
+
+
+def test_macos_27s_protected_data_folder_is_listed():
+    assert PROTECTED_SYSTEM in protected_defaults.sandbox_closed_stores("darwin")
+
+
+@REAL
+def test_the_policy_closes_macos_27s_protected_data_folder_where_the_privacy_database_moved():
+    """N11: an agent from a terminal holding Full Disk Access inherits it; the old per-user TCC folder
+    no longer exists on macOS 27, so only this entry closes the moved database."""
+    places = sandbox.policy(files_mode.build(enabled=True, sandboxed=("claude-code",)))
+    assert PROTECTED_SYSTEM in places.denied_folders
 
 
 @REAL
