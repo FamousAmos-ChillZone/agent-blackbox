@@ -253,7 +253,10 @@ fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
     // Landlock's scope (6.12+) refuses signals and ptrace outside but not a read of another
     // program's /proc/<pid>/cmdline, which can hold tokens. Below 6.12 it is the only guard.
     let scoped = abi >= probe::SCOPE_ABI;
-    system::enter_namespaces(ids, libc::CLONE_NEWNS | libc::CLONE_NEWPID)?;
+    // Its own SysV shared memory, semaphores and message queues (L-S-64) when the display is refused:
+    // X11's shared-memory extension needs the person's segments, so with the display allowed they stay.
+    let own_ipc = if policy.display == policy::Switch::Refuse { libc::CLONE_NEWIPC } else { 0 };
+    system::enter_namespaces(ids, libc::CLONE_NEWNS | libc::CLONE_NEWPID | own_ipc)?;
     system::make_root_slave()?;
     let started_in = std::env::current_dir().ok();
     let keeps = plan::tmp_keeps(policy.display, &|name: &str| std::env::var(name).ok(),
@@ -290,6 +293,13 @@ fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
                 return Ok(Entered::Ended(126));
             }
         }
+    }
+    // Its own /dev/shm (L-S-64): the person's programs' POSIX shared memory is neither read nor
+    // poisoned. Not started when it can not be made, as for /tmp: the shared one is the gap.
+    if let Err(why) = system::private_shm(own_ipc != 0) {
+        eprintln!("blackbox: the agent was not started: its own /dev/shm could not be made ({why}), and the shared one \
+                   holds other programs' shared memory");
+        return Ok(Entered::Ended(126));
     }
     close_places(&mounts)?;
     stand_on_the_new_mounts(started_in.as_deref());

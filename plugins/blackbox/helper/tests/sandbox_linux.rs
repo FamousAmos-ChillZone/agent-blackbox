@@ -289,6 +289,42 @@ fn the_system_bus_answers_outside_and_is_unreachable_inside() {
     assert!(matches!(refused, libc::EACCES | libc::ENOENT), "an agent must not reach the system bus: errno {refused}");
 }
 
+/// L-S-64: the agent has its own /dev/shm, and with the display refused its own SysV IPC. The
+/// control (LES-165): this test process, outside, writes a shared-memory file and a SysV segment
+/// first and reads them back; inside, the file is not there, a file the agent writes never appears
+/// outside, and the segment's key is not in the agent's IPC namespace.
+#[test]
+fn the_agent_has_its_own_shared_memory() {
+    if !namespaces_work() || !Path::new("/dev/shm").is_dir() {
+        return;
+    }
+    let id = std::process::id();
+    let person = format!("/dev/shm/bb-person-{id}");
+    let agent = format!("/dev/shm/bb-agent-{id}");
+    std::fs::write(&person, "the person's shared memory").unwrap();
+    assert_eq!(std::fs::read_to_string(&person).unwrap(), "the person's shared memory", "control: readable outside");
+    let key: libc::key_t = 0x6262_0000 | (id as libc::key_t & 0xffff);
+    // SAFETY: a plain System V call; the segment is removed below.
+    let segment = unsafe { libc::shmget(key, 4096, libc::IPC_CREAT | 0o600) };
+    let root = scratch("shared-memory", &[]);
+    let policy = policy(&root, "display refuse\n");
+    let out = sh(&policy, &format!("cat {person}; echo READ=$?; echo poison > {agent}; \
+                                     grep -c ' {key} ' /proc/sysvipc/shm; echo SEGMENTS"));
+    let said = text(&out);
+    let _ = std::fs::remove_file(&person);
+    let agent_wrote_outside = Path::new(&agent).exists();
+    let _ = std::fs::remove_file(&agent);
+    if segment >= 0 {
+        // SAFETY: removes the segment made above.
+        unsafe { libc::shmctl(segment, libc::IPC_RMID, std::ptr::null_mut()) };
+    }
+    assert!(!said.contains("the person's shared memory") && said.contains("READ=1"), "the person's /dev/shm was read: {said}");
+    assert!(!agent_wrote_outside, "a file the agent wrote in /dev/shm appeared outside: {said}");
+    if segment >= 0 {
+        assert!(said.contains("0\nSEGMENTS"), "the person's SysV segment is in the agent's IPC namespace: {said}");
+    }
+}
+
 /// G6.1: io_uring is refused inside the sandbox. The control (LES-165): this test process, outside
 /// any sandbox, makes a ring; where the host already refuses io_uring (kernel.io_uring_disabled, an
 /// older kernel) the refusal inside proves nothing, so the test says so and stops.

@@ -373,6 +373,19 @@ pub fn mount_fresh_proc() -> Result<(), String> {
     mount(Some("proc"), "/proc", Some("proc"), libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, None)
 }
 
+/// A fresh tmpfs over `/dev/shm` (L-S-64), and with *own_ipc* (a new IPC namespace) a fresh
+/// mqueue over `/dev/mqueue`: the mount there still shows the namespace it was made in, the
+/// person's queues. A place that is not there needs nothing.
+pub fn private_shm(own_ipc: bool) -> Result<(), String> {
+    if std::path::Path::new("/dev/shm").is_dir() {
+        mount(Some("tmpfs"), "/dev/shm", Some("tmpfs"), libc::MS_NOSUID | libc::MS_NODEV, Some("mode=1777"))?;
+    }
+    if own_ipc && std::path::Path::new("/dev/mqueue").is_dir() {
+        mount(Some("mqueue"), "/dev/mqueue", Some("mqueue"), libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, None)?;
+    }
+    Ok(())
+}
+
 /// `PR_SET_NO_NEW_PRIVS`: no setuid or file capability lifts this process or a child above the
 /// person (`sudo`, `su`, `pkexec` fail) — and the precondition of seccomp and Landlock.
 pub fn no_new_privileges() -> Result<(), String> {
