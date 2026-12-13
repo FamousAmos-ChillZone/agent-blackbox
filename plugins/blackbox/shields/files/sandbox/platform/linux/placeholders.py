@@ -135,13 +135,13 @@ def _write_new(path: str, text: str, mode: int) -> None:
         data = text.encode("utf-8")
         if os.write(fd, data) != len(data):
             raise OSError(f"{path}: a short write")
-    except OSError:
+    except BaseException:
         # WHY (review): an empty or cut .bash_profile left by a full disk would stop bash reading
         # .profile, unrecorded. The file this call just made is taken back.
-        os.close(fd)
         os.unlink(path)
         raise
-    os.close(fd)
+    finally:
+        os.close(fd)
 
 
 def _content(path: str, home: str) -> str:
