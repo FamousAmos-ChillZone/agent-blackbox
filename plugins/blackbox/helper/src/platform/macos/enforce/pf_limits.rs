@@ -21,6 +21,12 @@ use crate::platform::Filter;
 pub const TABLE_ENTRIES_HEADROOM: u64 = 50_000;
 /// Tables left for every other program's anchors beside Blackbox's.
 pub const TABLES_HEADROOM: u64 = 200;
+/// The most addresses the anchor's tables may hold, all together. WHY a ceiling: the count comes from
+/// the local rule store, which local programs can still write (FIX-0811, DEC-140), and every address
+/// raises pf's limit and wires kernel memory (twice over while a replace holds old and new). The
+/// verified graph holds about 225,000 addresses; a little over four times that leaves room to grow,
+/// and anything beyond is refused whole, never loaded in part.
+pub const MAX_ENTRIES: u64 = 1_000_000;
 /// The tables Blackbox's anchor declares (`bb_threats`, `bb_cut`, `bb_ssh_allow`, `bb_remote_block`).
 pub const OWN_TABLES: u64 = 4;
 
@@ -53,6 +59,17 @@ pub fn entries(filter: &Filter) -> u64 {
     let count = |list: Option<usize>| list.unwrap_or(0) as u64;
     count(filter.threats.as_ref().map(Vec::len)) + count(filter.cut.as_ref().map(Vec::len))
         + count(filter.ssh_allow.as_ref().map(Vec::len)) + count(filter.remote_block.as_ref().map(Vec::len))
+}
+
+/// Err naming the count when *filter* puts more than [`MAX_ENTRIES`] addresses in the tables: the
+/// Threat Firewall is then not loaded at all (the error is the helper's reported failure).
+pub fn within_ceiling(filter: &Filter) -> Result<(), String> {
+    let count = entries(filter);
+    if count > MAX_ENTRIES {
+        return Err(format!("the firewall's lists hold {count} addresses, over the ceiling of {MAX_ENTRIES}: nothing was loaded \
+                            (a list this size is not the threat graph's; check the rule store)"));
+    }
+    Ok(())
 }
 
 /// The `set limit` options to merge so *entries* addresses load under *current*, or None when the
@@ -103,6 +120,17 @@ mod tests {
         assert_eq!(raise_text(Limits::default(), 500_000), None, "could-not-tell: leave pf alone");
         let big = Limits { tables: Some(5_000), table_entries: Some(2_000_000) };
         assert_eq!(raise_text(big, 120_000), None);
+    }
+
+    #[test]
+    fn a_list_over_the_ceiling_is_refused_whole_naming_its_count() {
+        assert!(within_ceiling(&threats(225_000)).is_ok(), "the real graph's size loads");
+        assert!(within_ceiling(&threats(MAX_ENTRIES as u32)).is_ok());
+        let error = within_ceiling(&threats(MAX_ENTRIES as u32 + 1)).unwrap_err();
+        assert!(error.contains("1000001") && error.contains("nothing was loaded"), "{error}");
+        let mut split = threats(600_000);   // the ceiling counts every table together
+        split.cut = threats(400_001).threats;
+        assert!(within_ceiling(&split).is_err());
     }
 
     #[test]

@@ -94,6 +94,7 @@ pub fn apply(filter: &Filter, token: Option<String>) -> Result<Option<String>, S
         }
         return if errors.is_empty() { Ok(None) } else { Err(errors.join("; ")) };
     }
+    pf_limits::within_ceiling(filter)?;   // before anything is loaded: never a part of an outsized list
     run(&["-a", ANCHOR, "-f", "-"], Some(&rules(filter)))?;
     make_room(filter)?;
     let ips = |list: &Option<Vec<IpAddr>>| list.iter().flatten().map(IpAddr::to_string).collect::<Vec<_>>();
