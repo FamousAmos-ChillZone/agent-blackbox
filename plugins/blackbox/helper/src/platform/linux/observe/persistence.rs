@@ -71,8 +71,13 @@ pub fn homes() -> Vec<String> {
 /// entry also by its name and program, re-read only when its mark changed), anything else — a
 /// `*.wants` folder, an enabling link — by `lstat`, a link naming where it points.
 fn entry_item(kind: &'static str, path: &Path, known: &BTreeMap<String, Item>) -> Option<Item> {
-    let id = path.display().to_string();
-    let name = path.file_name()?.to_string_lossy().into_owned();
+    entry_item_at(kind, path, path, known)
+}
+
+/// [`entry_item`] for the entry named *id_path*, read at *path* (through a held folder).
+fn entry_item_at(kind: &'static str, id_path: &Path, path: &Path, known: &BTreeMap<String, Item>) -> Option<Item> {
+    let id = id_path.display().to_string();
+    let name = id_path.file_name()?.to_string_lossy().into_owned();
     if let Some(mark) = mark_of(path) {
         let (label, program) = match known.get(&id) {
             Some(old) if old.mark == mark => (old.label.clone(), old.program.clone()),
@@ -88,9 +93,25 @@ fn entry_item(kind: &'static str, path: &Path, known: &BTreeMap<String, Item>) -
 }
 
 fn folder_items(kind: &'static str, folder: &str, known: &BTreeMap<String, Item>, items: &mut Vec<Item>) {
+    // A system folder is root's: a link there is the administrator's (Fedora's /etc/init.d is one).
+    items.extend(newest_entries(folder, MAX_ITEMS, false).iter().filter_map(|path| entry_item(kind, path, known)));
+}
+
+/// [`folder_items`] for a folder under a person's HOME, which that person can make a link.
+fn user_folder_items(kind: &'static str, home: &str, relative: &str, known: &BTreeMap<String, Item>, items: &mut Vec<Item>) {
+    let folder = format!("{home}/{relative}");
+    let folder = folder.as_str();
     // A dot entry is a tool's own bookkeeping (an editor's swap file), never what runs. Past the cap
     // the newest entries are the ones read (`newest_entries`), never whichever the folder lists first.
-    items.extend(newest_entries(folder, MAX_ITEMS, false).iter().filter_map(|path| entry_item(kind, path, known)));
+    // Opened part by part with no link followed, and listed and read through that held folder
+    // (N16, CWE-59): a person's `~/.config` made a link to /root/.config had root read and report
+    // root's own units as theirs. A folder behind a link is not looked at.
+    let Ok(pinned) = super::super::no_links::open_below(home, relative) else { return };
+    let held = pinned.path();
+    items.extend(newest_entries(&held.to_string_lossy(), MAX_ITEMS, false).iter().filter_map(|path| {
+        let real = Path::new(folder).join(path.file_name()?);
+        entry_item_at(kind, &real, path, known)
+    }));
 }
 
 /// Every item now, for the users at *homes*. *known* holds the last look's items by id (an
@@ -105,7 +126,7 @@ pub fn file_items(homes: &[String], known: &BTreeMap<String, Item>) -> Vec<Item>
     }
     for home in homes {
         for (kind, folder) in USER_FOLDERS {
-            folder_items(kind, &format!("{home}/{folder}"), known, &mut items);
+            user_folder_items(kind, home, folder, known, &mut items);
         }
     }
     items
@@ -115,6 +136,29 @@ pub fn file_items(homes: &[String], known: &BTreeMap<String, Item>) -> Vec<Item>
 mod tests {
     use super::*;
     use crate::platform::system_watch::items::Persistence;
+
+    /// N16 (CWE-59): a user folder reached through a linked parent (`~/.config` → another place,
+    /// root's own) yields nothing; the same folder reached plainly is read and named by its real path.
+    #[test]
+    fn a_user_folder_behind_a_linked_parent_is_not_read() {
+        let home = std::env::temp_dir().join(format!("bb-linux-persist-link-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let elsewhere = home.with_extension("elsewhere");
+        let _ = fs::remove_dir_all(&elsewhere);
+        fs::create_dir_all(elsewhere.join("systemd/user")).unwrap();
+        fs::write(elsewhere.join("systemd/user/secret.service"), "[Unit]\nDescription=root's own\n[Service]\nExecStart=/usr/bin/true\n").unwrap();
+        fs::create_dir_all(&home).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, home.join(".config")).unwrap();
+        let items = file_items(&[home.display().to_string()], &BTreeMap::new());
+        assert!(!items.iter().any(|item| item.id.contains("secret.service")), "read through a linked ~/.config: {items:?}");
+        fs::remove_file(home.join(".config")).unwrap();
+        fs::create_dir_all(home.join(".config/systemd/user")).unwrap();
+        fs::write(home.join(".config/systemd/user/mine.service"), "[Unit]\nDescription=mine\n").unwrap();
+        let items = file_items(&[home.display().to_string()], &BTreeMap::new());
+        assert!(items.iter().any(|item| item.id == format!("{}/.config/systemd/user/mine.service", home.display())), "{items:?}");
+        let _ = fs::remove_dir_all(&home);
+        let _ = fs::remove_dir_all(&elsewhere);
+    }
 
     fn temp_home() -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("bb-linux-persist-{}-{}", std::process::id(),
