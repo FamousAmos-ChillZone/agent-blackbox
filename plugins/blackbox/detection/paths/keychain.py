@@ -35,6 +35,7 @@ from ..hidden_commands import program_index
 from .shell_words import segments, with_variables
 from ..finding import Finding
 from ...kernel import threat_ids
+from ...kernel.protected_defaults import KEYCHAIN_SETTINGS_DOMAIN, KEYCHAIN_SETTINGS_FILE
 from .protected import _accesses, _folder_holds, _protected_path_match
 import itertools
 
@@ -71,6 +72,9 @@ _SHELL_KEYWORDS = frozenset({"if", "then", "else", "elif", "do", "while", "until
 _RUNS_NEXT = frozenset({"-exec", "-execdir", "-ok", "-okdir"})
 #: Redirection operators as the lexer gives them; each is followed by its target.
 _REDIRECTIONS = frozenset({">", ">>", "<", ">&", "<&", "&>", ">|", "<>", "&>>"})
+#: ``defaults`` verbs that change a domain, and ``plutil`` verbs that change a file.
+_DEFAULTS_CHANGES = frozenset({"write", "import", "delete", "rename"})
+_PLUTIL_CHANGES = frozenset({"-replace", "-insert", "-remove", "-convert", "-create", "-append"})
 #: ``xargs`` options that take a value.
 _XARGS_VALUED = frozenset({"-I", "-J", "-L", "-n", "-P", "-s", "-E", "-R", "-S"})
 #: Where macOS keeps keychains: the user's (login.keychain-db and the local-items folder)
@@ -113,37 +117,72 @@ def _without_redirections(words: list[str]) -> list[str]:
     return kept
 
 
-def _is_security(word: str) -> bool:
-    """Whether *word* runs ``security``: any case (macOS's disk ignores case) or a glob that matches it."""
+def _is_program(word: str, program: str) -> bool:
+    """Whether *word* runs *program* (lower case): any case (macOS's disk ignores case) or a glob matching it."""
     name = word.rsplit("/", 1)[-1].lower()
-    return name == "security" or (any(char in name for char in "*?[") and fnmatch.fnmatchcase("security", name))
+    return name == program or (any(char in name for char in "*?[") and fnmatch.fnmatchcase(program, name))
 
 
-def _security_runs(command: str) -> Iterator[tuple[str, list[str]]]:
-    """Each ``security <verb> <options…>`` that *command* RUNS, read the way the shell reads it: through
-    the ONE lexer (quotes, escapes, line breaks, operators), variables resolved, wrappers and keywords
-    skipped (``echo security …`` only mentions it). ``security``'s own options before the verb are
-    skipped; ``-i`` (verbs read from its input, which no hook can see) yields the verb ``-i``. What
-    other shells or interpreters run (``sh -c``, ``python -c``) reaches here through
+def _program_runs(command: str) -> Iterator[tuple[str, list[str], bool]]:
+    """Each program *command* RUNS, as ``(word, arguments, run_by_xargs)``, read the way the shell reads it:
+    through the ONE lexer (quotes, escapes, line breaks, operators), variables resolved, redirections
+    dropped, wrappers and keywords skipped (``echo security …`` only mentions it). What other shells or
+    interpreters run (``sh -c``, ``python -c``) reaches here through
     :func:`shell_shapes.command_from_args`, which appends it."""
     for segment in segments(_without_redirections(with_variables(list(split_words(command))))):
         for index, by_xargs in _program_starts(segment):
-            if index >= len(segment) or not _is_security(segment[index]):
-                continue
-            rest = segment[index + 1:]
-            if by_xargs and not [word for word in rest if not word.startswith("-")]:
-                yield "-i", []   # its verb comes from xargs' input, which no hook can see
-                continue
-            while rest and rest[0].startswith("-"):
-                option = rest.pop(0)
-                if option == "-i" or (option.startswith("-") and "i" in option[1:] and not option.startswith("--")):
-                    yield "-i", []
-                    break
-                if option == "-p" and rest:
-                    rest.pop(0)   # the interactive prompt's text
-            else:
-                if rest:
-                    yield rest[0], rest[1:]
+            if index < len(segment):
+                yield segment[index], segment[index + 1:], by_xargs
+
+
+def _security_runs(command: str) -> Iterator[tuple[str, list[str]]]:
+    """Each ``security <verb> <options…>`` that *command* runs (:func:`_program_runs`). ``security``'s own
+    options before the verb are skipped; ``-i`` (verbs read from its input, which no hook can see), or
+    ``xargs security`` with no verb on the line, yields the verb ``-i``."""
+    for word, arguments, by_xargs in _program_runs(command):
+        if not _is_program(word, "security"):
+            continue
+        rest = list(arguments)
+        if by_xargs and not [each for each in rest if not each.startswith("-")]:
+            yield "-i", []   # its verb comes from xargs' input
+            continue
+        while rest and rest[0].startswith("-"):
+            option = rest.pop(0)
+            if not option.startswith("--") and "i" in option[1:]:
+                yield "-i", []
+                break
+            if option == "-p" and rest:
+                rest.pop(0)   # the interactive prompt's text
+        else:
+            if rest:
+                yield rest[0], rest[1:]
+
+
+def _is_settings(word: str) -> bool:
+    """Whether *word* names the keychain settings: the plist by any spelling of its path, or its domain."""
+    return word == KEYCHAIN_SETTINGS_DOMAIN or _protected_path_match(word, KEYCHAIN_SETTINGS_FILE) or (
+        word.rsplit("/", 1)[-1].lower() in (f"{KEYCHAIN_SETTINGS_DOMAIN}.plist", KEYCHAIN_SETTINGS_DOMAIN) and "/Preferences" in word)
+
+
+def _edits_settings(command: str) -> str:
+    """The program by which *command* changes the keychain settings with a preferences editor, or "":
+    ``defaults write|import|delete|rename`` of the domain or the file, a changing ``plutil`` verb on
+    the file, ``PlistBuddy`` on the file with any command but Print (or none: it then edits
+    interactively). Other writes to the file (an editor tool, ``cp``, ``>``) are found by path."""
+    for word, rest, _ in _program_runs(command):
+        named = [each for each in rest if _is_settings(each)]
+        if _is_program(word, "defaults"):
+            plain = [each for at, each in enumerate(rest)
+                     if not each.startswith("-") and not (at and rest[at - 1] == "-host")]   # ``-host NAME``
+            if plain and plain[0] in _DEFAULTS_CHANGES and len(plain) > 1 and _is_settings(plain[1]):
+                return "defaults"
+        elif _is_program(word, "plutil") and named and any(each in _PLUTIL_CHANGES for each in rest):
+            return "plutil"
+        elif _is_program(word, "plistbuddy") and named:
+            commands = [value for flag, value in itertools.pairwise(rest) if flag == "-c"]
+            if not commands or any(value.split()[:1] != ["Print"] for value in commands):
+                return "PlistBuddy"
+    return ""
 
 
 def _short_flags(options: list[str]) -> set[str]:
@@ -184,6 +223,11 @@ def detect_keychain_access(tool_name: str, args: Any) -> list[Finding]:
     if not reached and command and _reads_keychain(command):
         reached = [(tool, "read")]
     replumb = _replumbs_keychain(command) if command else ""
+    if not replumb:
+        replumb = _edits_settings(command) if command else ""
+    if not replumb and any(mode != "read" and _is_settings(path)
+                           for _, path, mode in _accesses(tool_name, args, every_route=True, changes=True)):
+        replumb = "write"
     findings = [_replumb_finding(tool, replumb)] if replumb else []
     if not reached:
         return findings
@@ -208,10 +252,10 @@ def _replumb_finding(tool: str, verb: str) -> Finding:
         identifier=threat_ids.fileaccess_identifier(tool, KEYCHAIN_SETTINGS_CATEGORY),
         category="fileaccess",
         severity="critical",
-        title=f"Change to the macOS keychain's settings (security {verb})",
+        title=f"Change to the macOS keychain's settings ({verb if verb in ('defaults', 'plutil', 'PlistBuddy', 'write') else 'security ' + verb})",
         tool_name=tool,
         matched=KEYCHAIN_SETTINGS_CATEGORY,
-        evidence=f"security {verb}",
+        evidence=f"{verb} keychain settings" if verb in ("defaults", "plutil", "PlistBuddy", "write") else f"security {verb}",
         confirmed=False,
         source="secret",   # built-in, local-only, blockable — never shared
         fields={"tool_name": tool, "file_category": KEYCHAIN_SETTINGS_CATEGORY},

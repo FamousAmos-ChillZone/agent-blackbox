@@ -17,11 +17,13 @@ Usage::
 
 from __future__ import annotations
 
+from .......kernel.protected_defaults import KEYCHAIN_SETTINGS_FILE as _KERNEL_FILE
 from ..sbpl import quote, tagged
 
 KIND = "keychain-settings"
-#: The person's security preferences: the keychain search list and the default and login keychains.
-KEYCHAIN_SETTINGS_FILE = "Library/Preferences/com.apple.security.plist"
+#: The person's security preferences, home-relative: read from the ONE kernel definition the hook
+#: judgement reads too (``kernel.protected_defaults.KEYCHAIN_SETTINGS_FILE``, LES-137).
+KEYCHAIN_SETTINGS_FILE = _KERNEL_FILE.removeprefix("~/")
 
 
 def keychain_settings_lines(home: str) -> list[str]:

@@ -67,6 +67,48 @@ def test_the_secret_reading_rule_reads_the_same_way(command):
             if f.matched == keychain.KEYCHAIN_CATEGORY] == [keychain.KEYCHAIN_CATEGORY]
 
 
+SETTINGS = "~/Library/Preferences/com.apple.security.plist"
+#: Theo's FIX FIRST on b635a89adf: the same change made through the preferences file, which only the
+#: sandbox refused. Every route the hook judgement must refuse too.
+SETTINGS_WRITES = [
+    "defaults write com.apple.security DLDBSearchList -array ~/x.keychain", f"defaults write {SETTINGS} DLDBSearchList -array x",
+    "defaults import com.apple.security x.plist", "defaults -currentHost write com.apple.security a b",
+    "defaults -host h write com.apple.security a b", "defaults delete com.apple.security DLDBSearchList",
+    f"plutil -replace DLDBSearchList -json '[]' {SETTINGS}", f"/usr/libexec/PlistBuddy -c 'Set :DLDBSearchList:0 x' {SETTINGS}",
+    f"/usr/libexec/PlistBuddy {SETTINGS}", f"cp x.plist {SETTINGS}", "echo x > $HOME/Library/Preferences/com.apple.security.plist",
+    f"bash -c 'defaults write {SETTINGS} a b'",
+]
+SETTINGS_READS = ["defaults read com.apple.security", f"defaults read {SETTINGS}", f"plutil -p {SETTINGS}", f"cat {SETTINGS}",
+                  f"/usr/libexec/PlistBuddy -c Print {SETTINGS}", "defaults write com.apple.securityagent x y",
+                  "defaults write com.apple.finder AppleShowAllFiles -bool true"]
+
+
+@pytest.mark.parametrize("command", SETTINGS_WRITES)
+def test_every_write_of_the_keychain_settings_file_or_domain_is_found(command):
+    assert _settings(command) == ["fileaccess:terminal:macos-keychain-settings"]
+
+
+@pytest.mark.parametrize("tool", ["write_file", "edit"])
+def test_a_file_tool_writing_the_keychain_settings_is_found(tool):
+    findings = detect_all(tool, {"path": SETTINGS, "content": "x", "old": "a", "new": "b"}, Ruleset())
+    assert [f.matched for f in findings if f.matched == keychain.KEYCHAIN_SETTINGS_CATEGORY] == [keychain.KEYCHAIN_SETTINGS_CATEGORY]
+
+
+@pytest.mark.parametrize("command", SETTINGS_READS)
+def test_reading_the_keychain_settings_and_other_domains_are_left_alone(command):
+    assert _settings(command) == []
+
+
+def test_both_layers_read_the_one_kernel_definition():
+    """LES-137: the hook judgement and the sandbox close the same file, named once in the kernel."""
+    from plugins.blackbox.kernel import protected_defaults
+    from plugins.blackbox.shields.files.sandbox.platform.macos import credentials
+    assert SETTINGS == protected_defaults.KEYCHAIN_SETTINGS_FILE
+    assert "~/" + credentials.KEYCHAIN_SETTINGS_FILE == protected_defaults.KEYCHAIN_SETTINGS_FILE
+    assert _settings(f"defaults write {protected_defaults.KEYCHAIN_SETTINGS_DOMAIN} k v")
+    assert credentials.KEYCHAIN_SETTINGS_FILE in "".join(credentials.keychain_settings_lines("/Users/p"))
+
+
 def test_no_shield_claims_it_so_it_holds_whatever_trader_shield_is():
     """Trader Shield's mode gates only what it claims (``*:macos-keychain``); this one is every app's."""
     finding = next(f for f in detect_all("terminal", {"command": "security default-keychain -s x"}, Ruleset())
