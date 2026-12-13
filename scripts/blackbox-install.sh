@@ -1390,9 +1390,9 @@ Usage: blackbox-install.sh [OPTIONS]
 Options:
   --skip-dkg     Skip local DKG node setup; exits incomplete
   --store MODE   Store backend: auto, blazegraph, or oxigraph (default: auto; fallback asks first)
-  --system-protection     macOS: install the system protection helper (DNS Shield + Threat
-                          Firewall) at the end without asking (needs your admin password)
-  --no-system-protection  macOS: do not install or offer it (the dashboard offers it later)
+  --system-protection     install the system protection helper (DNS Shield + Threat Firewall)
+                          without asking (needs your admin password); on macOS this is the default
+  --no-system-protection  do not install or offer it (the dashboard offers it later)
   --remove-system-protection [--undo-hardening]
                           Only remove the helper: DNS and the firewall go back exactly as they
                           were; posture hardening stays unless --undo-hardening
@@ -5854,14 +5854,65 @@ helper_expected_sha() {
     return 0
 }
 
-# Answers yes (0) or no (1) for system protection: the flag / env first, else a prompt on a real
-# terminal (no terminal, or no answer in time: no — a root install never happens unattended).
+# Whether a person's terminal is here to type the admin password into (/dev/tty opens).
+blackbox_terminal_here() {
+    { exec 9<>/dev/tty; } 2>/dev/null || return 1
+    exec 9>&-
+}
+
+# One line read from the person's terminal within *seconds* (printed after *prompt*); prints the
+# answer, or fails when nobody answered in time (an unattended terminal: tmux, expect, an ssh pty).
+blackbox_terminal_answer() {
+    local prompt="$1" seconds="$2" answer=""
+    { exec 9<>/dev/tty; } 2>/dev/null || return 1
+    printf '%s' "$prompt" >&9
+    if ! IFS= read -r -t "$seconds" answer <&9; then
+        printf '\n' >&9
+        exec 9>&-
+        return 1
+    fi
+    exec 9>&-
+    printf '%s' "$answer"
+}
+
+# The mark a "no" leaves (Theo's review, G42.1): the flag, the env var or a dashboard turn-off
+# writes it, and while it is there the default never turns system protection on again; only an
+# explicit --system-protection does (and takes it away).
+BLACKBOX_SYSTEM_PROTECTION_DECLINED="$BLACKBOX_HOME/system-protection-declined"
+
+blackbox_remember_declined() {
+    mkdir -p "$BLACKBOX_HOME" 2>/dev/null && : >"$BLACKBOX_SYSTEM_PROTECTION_DECLINED" 2>/dev/null || true
+}
+
+# Answers yes (0) or no (1) for system protection: the flag / env first. On macOS it is installed BY
+# DEFAULT (founder decision, safer defaults): a short prompt installs it on Enter, "n" skips it, and
+# nobody answering in BLACKBOX_SYSTEM_PROTECTION_PROMPT_SECONDS is a no (never sudo unattended). A
+# decline is remembered. Elsewhere a prompt on a real terminal. No terminal: no.
 want_system_protection() {
     local answer=""
     case "$(printf '%s' "$BLACKBOX_SYSTEM_PROTECTION" | tr '[:upper:]' '[:lower:]')" in
-        yes|y|1|true|on) return 0 ;;
-        no|n|0|false|off) return 1 ;;
+        yes|y|1|true|on) rm -f "$BLACKBOX_SYSTEM_PROTECTION_DECLINED" 2>/dev/null; return 0 ;;
+        no|n|0|false|off) blackbox_remember_declined; return 1 ;;
     esac
+    if [ "$OS" = "macos" ]; then
+        if [ -e "$BLACKBOX_SYSTEM_PROTECTION_DECLINED" ]; then
+            step "System protection stays off: you declined it before (turn it on from the dashboard, or rerun with --system-protection)."
+            return 1
+        fi
+        if ! blackbox_terminal_here; then
+            step "No terminal here for the admin password: the dashboard's Network Shield offers system protection."
+            return 1
+        fi
+        step "System protection (DNS Shield + Threat Firewall) is installed by default: $BLACKBOX_ADMIN_PROMPT."
+        if ! answer="$(blackbox_terminal_answer "Installing system protection — press Enter, or n to skip (no answer in ${BLACKBOX_SYSTEM_PROTECTION_PROMPT_SECONDS}s skips it) " "$BLACKBOX_SYSTEM_PROTECTION_PROMPT_SECONDS")"; then
+            step "No answer: system protection is not installed now (never unattended). The dashboard offers it."
+            return 1
+        fi
+        case "$(printf '%s' "$answer" | tr '[:upper:]' '[:lower:]')" in
+            n|no) blackbox_remember_declined; return 1 ;;
+            *) return 0 ;;
+        esac
+    fi
     if ! { exec 9<>/dev/tty; } 2>/dev/null; then
         return 1
     fi
@@ -6064,7 +6115,7 @@ offer_system_protection() {
         BLACKBOX_SYSTEM_PROTECTION_STATE="unsupported"
         return 0
     fi
-    heading "System protection (optional)"
+    heading "System protection"
     if [ -f "$BLACKBOX_HELPER_DAEMON" ]; then
         upgrade_system_protection
         sandbox_default_after_helper
