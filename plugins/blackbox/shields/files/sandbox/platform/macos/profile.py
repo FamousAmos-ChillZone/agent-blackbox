@@ -11,11 +11,12 @@ from __future__ import annotations
 import os
 
 from ......kernel import store
+from ......kernel.persistence_places import git_settings
 from ...permissions import Allowances
 from ...places import Places
 from .egress_profile import (EGRESS_BEGIN, EGRESS_END, EGRESS_FETCHERS, EGRESS_PORT_MARK, EGRESS_SOCKETS, egress_bind_lines,
                              egress_lines, internet_closed_lines)
-from .sbpl import glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote, tagged
+from .sbpl import glob_body as _glob_body, glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote, tagged
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 PROFILE_SUFFIX = ".sb"
@@ -270,6 +271,18 @@ def store_lines(ends: store.StoreEndpoints) -> list[str]:
     return tagged(lines, "store")
 
 
+def git_hooks_lines() -> list[str]:
+    """A repository's hooks folders (``git_settings.REPOSITORY_HOOKS``, the one list the hooks read,
+    LES-137) closed to every write, the folder itself included: an executable there runs at the
+    person's next git in their own terminal, outside the sandbox (CVE-2024-32002; DEC-167's working
+    default, the sandbox half). Writing a hook, renaming one in, linking the folder away and renaming a
+    prepared folder onto it are all refused (probed on macOS 27.2.1). ``git init`` and ``git clone``
+    would copy git's template hooks there and stop, so the launcher gives agents an empty template
+    folder (``launchers.GIT_TEMPLATE_FOLDER``)."""
+    hooks = ["(regex " + '#"/' + _glob_body(place.removeprefix("*/")) + '(/|$)")' for place in git_settings.REPOSITORY_HOOKS]
+    return tagged(["(deny file-write*\n  " + "\n  ".join(hooks) + ")"], "git-hooks")
+
+
 def _write_closed(places: Places) -> list[str]:
     """The never-list's write refusals: Blackbox's own folders, every add-on's manifest, the shell
     startup files, the startup places and the files that may not be renamed away."""
@@ -318,6 +331,7 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in SCREEN_CAPTURE_SERVICES) + ")",
                      f"(deny process-exec (literal {_quote(SCREENCAPTURE)}))"], "screen")   # fails at once, never hangs
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in AUTH_DIALOG_SERVICES) + ")"], "auth-dialog")
+    lines += git_hooks_lines()
     # No typing into the terminal: TIOCSTI pushes bytes into its input, which the person's shell
     # (outside the sandbox) reads once the agent exits. Probed on macOS 27.2 (LOOP-001 cycle 7):
     # refused with EPERM; the terminal's other controls still work.
@@ -369,6 +383,7 @@ __all__ = [
     "cfprefsd_lines",
     "egress_lines",
     "front_port_closed",
+    "git_hooks_lines",
     "hides_socket",
     "internet_closed_lines",
     "keychain_lines",
