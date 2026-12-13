@@ -46,7 +46,9 @@ _TRANSIENT_UNIT = "StartTransientUnit"
 #: by a bus call with no unit file written (review of audit #14/#16: busctl / gdbus / dbus-send
 #: calling them passed). A word naming one refuses the call (UnsetAndSetEnvironment names SetEnvironment).
 _MANAGER_CHANGES = (_TRANSIENT_UNIT, "SetEnvironment", "MaskUnitFiles", "EnableUnitFiles", "LinkUnitFiles",
-                    "ReenableUnitFiles", "PresetUnitFiles", "AddDependencyUnitFiles")
+                    "ReenableUnitFiles", "PresetUnitFiles", "AddDependencyUnitFiles",
+                    # The race (review): a unit started right after a plant keeps the planted value.
+                    "StartUnit", "RestartUnit", "TryRestartUnit", "ReloadOrRestartUnit", "ReloadOrTryRestartUnit")
 #: ``dbus-update-activation-environment`` sets variables for every service D-Bus (and with
 #: ``--systemd`` the user manager) starts later; only its help and version are looks.
 _ACTIVATION_ENVIRONMENT = "dbus-update-activation-environment"

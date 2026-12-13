@@ -38,6 +38,7 @@ struct Watchers {
     last_folders: Option<Instant>,
     last_tamper: Option<Instant>,
     last_user_environment: Option<Instant>,
+    user_environment: super::enforce::user_environment::UserEnvironment,
     posture_refresh: u64,
     events: Vec<Value>,
 }
@@ -77,7 +78,7 @@ impl Watchers {
         }
         if due(self.last_user_environment, super::enforce::user_environment::EVERY) {
             self.last_user_environment = Some(Instant::now());
-            let found = super::enforce::user_environment::look(at);
+            let found = self.user_environment.look(at);
             happened |= !found.is_empty();
             self.events.extend(found);
         }

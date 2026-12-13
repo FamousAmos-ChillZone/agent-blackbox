@@ -82,6 +82,10 @@ LINUX_SCHEDULES = [
     "dbus-update-activation-environment --systemd LD_PRELOAD=/tmp/x.so",
     "qdbus org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager.SetEnvironment LD_PRELOAD=/x",
     "qdbus6 org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager.MaskUnitFiles x.service",
+    # Review (the race): a unit started right after a plant keeps the planted value.
+    "busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager StartUnit ss app.service replace",
+    "python3 -c \"import dbus; dbus.Interface(dbus.SessionBus().get_object('org.freedesktop.systemd1', '/org/freedesktop/systemd1'), "
+    "'org.freedesktop.systemd1.Manager').RestartUnit('app.service', 'replace')\"",
     "python3 -c \"import dbus; m = dbus.Interface(dbus.SessionBus().get_object('org.freedesktop.systemd1', '/org/freedesktop/systemd1'), "
     "'org.freedesktop.systemd1.Manager'); m.SetEnvironment(['LD_PRELOAD=/tmp/x.so'])\"",
     "loginctl enable-linger",

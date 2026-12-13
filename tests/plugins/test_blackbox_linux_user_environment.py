@@ -22,8 +22,9 @@ HELPER = Path(__file__).resolve().parents[2] / "plugins/blackbox/helper/src/plat
 
 def test_a_restored_user_environment_is_a_high_alert_naming_what_was_set():
     now = time.time()
-    for kind, words in (("user-environment-restored", "took it out"), ("user-environment-restore-failed", "could not")):
-        event = system_report._event({"kind": kind, "ts": now, "user": "me", "keys": ["LD_PRELOAD", "BASH_ENV"]}, now)
+    for kind, words in (("user-environment-restored", "put it back"), ("user-environment-restore-failed", "could not"),
+                        ("user-environment-changed", "check it is yours"), ("user-environment-in-service", "running program")):
+        event = system_report._event({"kind": kind, "ts": now, "user": "me", "keys": ["LD_PRELOAD", "BASH_ENV"], "pid": 4242}, now)
         assert event["user"] == "me" and event["keys"] == ["LD_PRELOAD", "BASH_ENV"]
         assert system_alerts.severity(event) == "high"
         text = system_alerts.text_of(event)
