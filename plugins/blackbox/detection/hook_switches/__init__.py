@@ -41,7 +41,6 @@ Usage::
 
 from __future__ import annotations
 
-import itertools
 import json
 import os
 import re
@@ -176,25 +175,47 @@ def _place_named(args: Any) -> str:
     return "an agent's hooks"
 
 
-def _named_switch_files(command: str) -> list[str]:
-    """The switch files a command line's words name, at most :data:`_MAX_SOURCES`: a relative word
-    joined onto the folder the agent works in AND onto every folder a ``cd`` in the line changes to
-    (``cd .claude && printf '{}' > settings.local.json``, review of e4800d3a32). WHY every folder,
-    not the one in force at that word: which ``cd`` ran before which word is the shell's to say
-    (``&&``, ``;``, subshells); naming a switch file from any of them is enough to refuse."""
-    words = [word.strip("'\"") for word in shell_files._words(command)]
-    folders = [action_context.working_folder() or os.path.expanduser("~")]
-    for word, target in itertools.pairwise(words):
-        if word == "cd" and target and not target.startswith("-"):
-            folders.append(os.path.normpath(os.path.join(folders[-1], os.path.expanduser(target))))
-    out = []
-    for word in words:
-        path = os.path.expanduser(word)
-        for candidate in [path] if os.path.isabs(path) else [os.path.join(folder, path) for folder in folders]:
-            candidate = os.path.normpath(candidate)
-            if hook_switches.matching(candidate) and candidate not in out:
-                out.append(candidate)
-    return out[:_MAX_SOURCES]
+#: ``env -C dir …`` / ``env --chdir=dir …``: the command after it runs in *dir*, as after a ``cd``.
+_ENV_CHDIR = re.compile(r"\benv\b((?:\s+-[^C\s-]\S*)*)\s+(?:-C\s*|--chdir[=\s]\s*)(\S+)")
+#: A ``cd`` target this can not name: a variable or command substitution, a glob.
+_UNNAMED_TARGET = re.compile(r"[$`*?\[]")
+
+
+def _with_env_chdir_as_cd(command: str) -> str:
+    """*command* with ``env -C dir`` written as the ``cd dir && env`` it amounts to."""
+    return _ENV_CHDIR.sub(lambda found: f"cd {found.group(2)} && env{found.group(1)}", command)
+
+
+def _named_switch_files(command: str) -> tuple[list[str], bool]:
+    """The switch files *command* names (at most :data:`_MAX_SOURCES`), every relative word joined onto
+    the folder in force where it stands — followed through ``cd`` / ``pushd`` and their options
+    (``shell_files.cd_target``), ``env -C`` and nested shells — and whether a move went somewhere this
+    can not name (``cd "$(pwd)/x"``, ``cd .cl*e``, any ``CDPATH``): then the folder is unknown, and the
+    caller refuses a project settings file's bare name (review of 9a9cebda0e: each such form passed)."""
+    start = action_context.working_folder() or os.path.expanduser("~")
+    out, unsure = [], False
+    folder: Optional[str] = start   # carried into a nested shell's body, which runs where its line moved to
+    for line in shell_shapes.with_nested_commands(_with_env_chdir_as_cd(command)).split("\n"):
+        words = [word.strip("'\"") for word in shell_files._words(line)]
+        relocatable = any(word.startswith("CDPATH=") for word in words)
+        index = 0
+        while index < len(words):
+            if words[index].rsplit("/", 1)[-1] in ("cd", "pushd"):
+                target, index = shell_files.cd_target(words, index, folder or "")
+                named = target and not relocatable and not _UNNAMED_TARGET.search(target) and folder is not None
+                folder = os.path.normpath(os.path.expanduser(target)) if named else None
+                unsure = unsure or folder is None
+                continue
+            path = os.path.expanduser(words[index])
+            candidate = path if os.path.isabs(path) else os.path.join(folder, path) if folder is not None else ""
+            if candidate and hook_switches.matching(os.path.normpath(candidate)) and os.path.normpath(candidate) not in out:
+                out.append(os.path.normpath(candidate))
+            index += 1
+    return out[:_MAX_SOURCES], unsure
+
+
+#: The bare names of the project settings files (``settings.local.json``, ``config.toml`` …).
+_PROJECT_NAMES = frozenset(os.path.basename(entry.path) for entry in hook_switches.switch_files() if entry.level == hook_switches.PROJECT)
 
 
 def _code_spells_a_switch(tool: str, args: Any) -> bool:
@@ -221,6 +242,8 @@ def _judged(tool_name: str, args: Any) -> str:
     """What the call does to a hooks-off switch, as a finding's evidence; "" for nothing."""
     tool = (tool_name or "").strip().lower()
     args = _anchored(tool_name, args)
+    if tool in shell_shapes.SHELL_TOOLS and _ENV_CHDIR.search(shell_shapes.whole_command_from_args(tool_name, args)):
+        args = {"command": _with_env_chdir_as_cd(shell_shapes.whole_command_from_args(tool_name, args))}   # env -C: a cd
     with guard_places.judging(guard_places.HOOKS):
         tool, how = guard_settings.tampering(tool_name, args)
     if how not in ("write", "code", "command"):
@@ -244,7 +267,10 @@ def _judged(tool_name: str, args: Any) -> str:
     # An in-place edit (``sed -i 's/false/true/'``) of a file that already holds a switch: what it
     # leaves can not be worked out here, and only this file's switch could change.
     if how == "command":
-        for path in _named_switch_files(text):
+        paths, unsure = _named_switch_files(text)
+        if unsure and any(name in _PROJECT_NAMES for name in (os.path.basename(word.strip("'\"")) for word in shell_files._words(text))):
+            return f"a command that changes folder where Blackbox can not follow and rewrites {_place_named(args)}"
+        for path in paths:
             if any(entry.level == hook_switches.PROJECT for entry in hook_switches.matching(path)):
                 return f"a command that rewrites {_place_named(args)} (only a file tool's write of it can be judged)"
             current = read_small_text(path, _MAX_FILE_BYTES) or ""

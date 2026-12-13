@@ -141,12 +141,12 @@ def _without_a_run_folder(segment: list[str], folder: str) -> list[str]:
     return segment[:index] + segment[index + 1:]
 
 
-def _place(word: str, folder: str) -> str:
-    """*word* as a path, joined onto the folder an earlier ``cd`` moved to when it is relative."""
+def _place(word: str, folder: str) -> str:   # *word* as a path, joined onto the folder an earlier ``cd`` moved to when relative
     if folder == START_FOLDER and word.strip("./") == "":
         return word      # "." with no ``cd`` before it: the folder the agent works in is not known
-    if folder and not os.path.isabs(os.path.expanduser(os.path.expandvars(shell_files._home_as_tilde(word)))):
-        return folder.rstrip("/") + "/" + word.removeprefix("./")
+    if folder and not os.path.isabs(os.path.expanduser(os.path.expandvars(shell_files._home_as_tilde(word)))):   # undecided: ANY folder, for
+        any_folder = _DECIDED_LATER.search(folder) and guard_places._SCOPE.get() == guard_places.HOOKS   # hook settings only (9a9cebda0e review)
+        return ("/**" if any_folder else folder.rstrip("/")) + "/" + word.removeprefix("./")
     return word
 
 
@@ -302,12 +302,12 @@ def line_changes_a_place(line: str, folder: str) -> tuple[bool, str]:
     for segment in shell_words.segments(words):
         name, rest = command_of(segment)
         if name in ("cd", "pushd"):
-            folder = shell_files.cd_target(segment, 0, folder)[0] or next((word for word in segment[1:] if word.startswith("$")), "")
+            folder = ("$CDPATH" if any(word.startswith("CDPATH=") for word in segment) else shell_files.cd_target(  # cd's options, builtin, NAME=
+                segment, _program_at(segment), folder)[0]) or next((word for word in segment[1:] if word.startswith("$")), "")
             continue
         if _segment_changes_a_place(name, rest, segment, folder, line):
             return True, folder
-    # Where output is sent is checked whatever the command was (``echo 'exit 0' > ~/.local/bin/blackbox``),
-    # as written and as the shell reads it (a quoted target, one with a space: ``>> '~/Library/Application Support/x'``).
+    # Where output is sent, whatever the command, as written and as the shell reads it (quoted, with a space: ``>> '~/A B/x'``).
     sent = [found.group(1) or found.group(2) or "" for found in _REDIRECT_TARGET.finditer(line)]
     sent += [words[index + 1] for index, word in enumerate(words[:-1]) if word in (">", ">>")]
     return any(_reaches(target, folder) for target in sent if target), folder

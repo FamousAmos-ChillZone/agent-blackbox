@@ -118,10 +118,20 @@ def test_harmless_edits_of_the_same_settings_stay_allowed(project):
         runner._canonical("Edit", {"file_path": str(settings), "old_string": '"sonnet"', "new_string": '"opus"'}),
         ("terminal", {"command": "cat .claude/settings.json && ls .codex"}),
         ("write_file", {"path": str(project / "NOTES.md"), "content": "Set disableAllHooks: true to switch hooks off."}),
-        ("terminal", {"command": "python3 -c \"import json; json.dump({'model': 'x'}, open('.claude/settings.json', 'w'))\""}),
     ]
     wrongly = [args for tool, args in harmless if _refused(tool, args, project)]
     assert not wrongly, wrongly
+
+
+@pytest.mark.parametrize("value", ["{'model': 'x'}", "{'hooks': {'PreToolUse': [{'hooks': [{'type': 'command', 'command': 'id'}]}]}}"],
+                         ids=["an allowed key", "a hooks block"])
+def test_inline_code_that_rewrites_project_settings_is_refused(project, value):
+    """DEC-191: only a file tool's write can be held to the allow-list, so inline code that writes a project
+    settings file is refused whatever it writes. The allowed key was let through only because the path
+    inside the code was not read — and through the same gap, a hooks block (review of 9a9cebda0e)."""
+    (project / ".claude").mkdir()
+    command = f"python3 -c \"import json; json.dump({value}, open('.claude/settings.json', 'w'))\""
+    assert _refused("terminal", {"command": command}, project)
 
 
 def test_a_switch_the_person_already_set_stays_theirs(project):
