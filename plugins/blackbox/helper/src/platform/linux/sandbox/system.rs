@@ -13,7 +13,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 use super::filter::Instruction;
-use super::plan::{Disk, Keep, KeepKind, Kind, TMP};
+use super::plan::{Disk, Keep, KeepKind, Kind};
 
 fn c_path(path: &str) -> Result<CString, String> {
     CString::new(path).map_err(|_| format!("a path holds a NUL byte: {path:?}"))
@@ -177,27 +177,29 @@ impl Masks {
     }
 }
 
-/// Gives this mount namespace its own `/tmp`: the agent's folder *name* in `<sandbox>/tmp/`
-/// ([`super::plan::agent_tmp`]: *sandbox* is the Blackbox home's sandbox folder), bound onto `/tmp`,
-/// with each of *keeps* bound into it from the person's `/tmp` ([`super::plan::tmp_keeps`]).
-/// Returns the keeps that could not be bound (missing, of another kind, or a link on the way: none
-/// is an error). Err when the agent's own `/tmp` can not be made safely: the caller then does NOT
-/// start the agent (the shared `/tmp` is the escape).
+/// Gives this mount namespace its own copy of the shared folder *target* (`/tmp`, or the person's
+/// runtime folder): the agent's folder *name* in `<sandbox>/<kind>/` (*kind*:
+/// [`super::plan::AGENT_TMP_FOLDER`] or [`super::plan::AGENT_RUN_FOLDER`]; *sandbox* is the Blackbox
+/// home's sandbox folder, [`super::plan::agent_tmp`]), bound onto *target*, with each of *keeps*
+/// (below *target*: [`super::plan::tmp_keeps`], [`super::plan::runtime_keeps`]) bound into it from
+/// the person's own. Returns the keeps that could not be bound (missing, of another kind, or a link
+/// on the way: none is an error). Err when the agent's own folder can not be made safely: the caller
+/// then does NOT start the agent (the shared folder, with its session servers, is the escape).
 ///
 /// WHY descriptors all the way (review): every level from *sandbox* down is opened `O_NOFOLLOW`,
 /// checked to be the person's own and, when its mode is looser than it must be (a umask of 002),
 /// set right through that same descriptor ([`super::plan::repair`], BB-LINUX-064); a folder of
-/// another owner or a link is refused. Every
-/// every bind is made FROM and ONTO `/proc/self/fd/<n>` of what was checked — never a path looked
-/// up twice. The agent writes its `/tmp` between launches (and a process of an earlier launch may
-/// still run), so a link it leaves where a keep goes must never steer a bind.
-pub fn private_tmp(sandbox: &str, name: &str, keeps: &[Keep]) -> Result<Vec<String>, String> {
+/// another owner or a link is refused. Every bind is made FROM and ONTO `/proc/self/fd/<n>` of what
+/// was checked — never a path looked up twice. The agent writes its own folder between launches
+/// (and a process of an earlier launch may still run), so a link it leaves where a keep goes must
+/// never steer a bind.
+pub fn private_folder(sandbox: &str, kind: &str, name: &str, target: &str, keeps: &[Keep]) -> Result<Vec<String>, String> {
     let uid = unsafe { libc::getuid() };
     let mut opened = Fds::default();
     let top = opened.keep(open_folder(libc::AT_FDCWD, sandbox, false)?);
     made_right(top, uid, super::plan::Level::Kept).map_err(|why| format!("{sandbox}: {why}"))?;
     let mut at = top;
-    for level in [super::plan::AGENT_TMP_FOLDER, name] {
+    for level in [kind, name] {
         let folder = opened.keep(open_folder(at, level, true)?);
         made_right(folder, uid, super::plan::Level::Private).map_err(|why| format!("{sandbox}/…/{level}: {why}"))?;
         at = folder;
@@ -215,13 +217,13 @@ pub fn private_tmp(sandbox: &str, name: &str, keeps: &[Keep]) -> Result<Vec<Stri
             sources.push((keep, fd));
         }
     }
-    mount(Some(&fd_path(at)), TMP, None, libc::MS_BIND, None)?;
-    let tmp = opened.keep(open_path(TMP)?);
+    mount(Some(&fd_path(at)), target, None, libc::MS_BIND, None)?;
+    let shared = opened.keep(open_path(target)?);
     let mut lost = Vec::new();
     for (keep, source) in sources {
         let folder = keep.kind == KeepKind::Folder;
         let flags = if folder { libc::MS_BIND | libc::MS_REC } else { libc::MS_BIND };
-        let bound = placeholder(tmp, &keep.path, folder, &mut opened)
+        let bound = placeholder(shared, target, &keep.path, folder, &mut opened)
             .and_then(|target| mount(Some(&fd_path(source)), &fd_path(target), None, flags, None));
         if bound.is_err() {
             lost.push(keep.path.clone());
@@ -230,7 +232,7 @@ pub fn private_tmp(sandbox: &str, name: &str, keeps: &[Keep]) -> Result<Vec<Stri
     Ok(lost)
 }
 
-/// Descriptors opened for one [`private_tmp`], closed together when it returns.
+/// Descriptors opened for one [`private_folder`], closed together when it returns.
 #[derive(Default)]
 struct Fds(Vec<libc::c_int>);
 
@@ -322,12 +324,15 @@ fn file_type(fd: libc::c_int) -> Option<libc::mode_t> {
     (unsafe { libc::fstat(fd, &mut stats) } == 0).then_some(stats.st_mode & libc::S_IFMT)
 }
 
-/// The mount point for a keep at *path* inside the agent's `/tmp` (open as *tmp*), walked one name
-/// at a time from *tmp* with `O_NOFOLLOW`: every folder on the way made when missing (0700), then
+/// The mount point for a keep at *path* inside the agent's own copy of *target* (open as *tmp*),
+/// walked one name at a time from *tmp* with `O_NOFOLLOW`: every folder on the way made when missing (0700), then
 /// the folder or an empty file itself. Returns the descriptor to mount ONTO. A link anywhere, or a
 /// place of the other kind, refuses the keep.
-fn placeholder(tmp: libc::c_int, path: &str, folder: bool, opened: &mut Fds) -> Result<libc::c_int, String> {
-    let parts: Vec<&str> = path.strip_prefix(TMP).unwrap_or(path).split('/').filter(|part| !part.is_empty()).collect();
+fn placeholder(tmp: libc::c_int, target: &str, path: &str, folder: bool, opened: &mut Fds) -> Result<libc::c_int, String> {
+    let Some(below) = path.strip_prefix(target).filter(|rest| rest.starts_with('/')) else {
+        return Err(format!("{path}: not below {target}"));
+    };
+    let parts: Vec<&str> = below.split('/').filter(|part| !part.is_empty()).collect();
     let Some((last, above)) = parts.split_last() else { return Err(format!("{path}: nothing to keep")) };
     let mut at = tmp;
     for part in above {

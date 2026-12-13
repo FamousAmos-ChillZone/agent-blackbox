@@ -9,10 +9,11 @@
 //!    read-only (`EROFS`), the folders above a protected item pinned (rename / remove: `EBUSY`),
 //!    the session bus, Docker's sockets and — when refused — the display and the camera and
 //!    microphone hidden. Root's mounts are slaves of the person's: theirs still appear, ours never leak.
-//!    Before them the agent gets its OWN `/tmp`, the same at every launch ([`system::private_tmp`],
-//!    [`plan::agent_tmp`], [`plan::tmp_keeps`]; not started when it can not be made):
-//!    the servers that run commands in the person's session (tmux, screen, VS Code, Emacs…) listen
-//!    in the shared one, and one started after the agent could not be hidden by name;
+//!    Before them the agent gets its OWN `/tmp` and its OWN runtime folder (`$XDG_RUNTIME_DIR`), the
+//!    same at every launch ([`system::private_folder`], [`plan::agent_tmp`], [`plan::tmp_keeps`],
+//!    [`plan::runtime_keeps`]; not started when either can not be made): the servers that run
+//!    commands in the person's session (tmux, screen, VS Code, Emacs, Neovim, WezTerm…) listen in the
+//!    shared ones, and one started after the agent could not be hidden by name;
 //! 3. a second, nested user + mount namespace, which LOCKS every mount above (the kernel refuses to
 //!    unmount or remount a mount inherited from a more privileged namespace) — so nested sandboxes
 //!    (Claude Code's own bubblewrap, Flatpak, an Electron app) still work and none can lift ours;
@@ -249,9 +250,9 @@ fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
     let started_in = std::env::current_dir().ok();
     let keeps = plan::tmp_keeps(policy.display, &|name: &str| std::env::var(name).ok(),
                                 started_in.as_deref().and_then(std::path::Path::to_str));
-    let own_tmp = std::fs::canonicalize(policy_path).ok().and_then(|path| plan::agent_tmp(path.to_str()?, &policy.digest))
-        .ok_or_else(|| format!("{policy_path} is not in a Blackbox sandbox folder"))
-        .and_then(|(sandbox, name)| system::private_tmp(&sandbox, &name, &keeps));
+    let own = std::fs::canonicalize(policy_path).ok().and_then(|path| plan::agent_tmp(path.to_str()?, &policy.digest))
+        .ok_or_else(|| format!("{policy_path} is not in a Blackbox sandbox folder"));
+    let own_tmp = own.clone().and_then(|(sandbox, name)| system::private_folder(&sandbox, plan::AGENT_TMP_FOLDER, &name, plan::TMP, &keeps));
     match own_tmp {
         Ok(lost) if lost.is_empty() => {}
         Ok(lost) => eprintln!("blackbox: {} place(s) of /tmp could not be kept in the agent's own /tmp ({})", lost.len(), lost.join(", ")),
@@ -261,6 +262,25 @@ fn enter(policy: &Policy, policy_path: &str) -> Result<Entered, String> {
             eprintln!("blackbox: the agent was not started: its own /tmp could not be made ({why}), and the shared one holds \
                        servers that run commands outside the sandbox");
             return Ok(Entered::Ended(126));
+        }
+    }
+    // The agent's own runtime folder (BB-LINUX-061), made the same way: only what its permissions
+    // keep of the person's ([`plan::runtime_keeps`]), so a session server started there AFTER the
+    // agent is never reachable. Not started when it can not be made, as for /tmp.
+    let env = |name: &str| std::env::var(name).ok();
+    if let Some(runtime) = plan::runtime_folder(&env).filter(|path| std::path::Path::new(path).is_dir()) {
+        let names: Vec<String> = std::fs::read_dir(&runtime).map(|entries| {
+            entries.filter_map(Result::ok).filter_map(|entry| entry.file_name().to_str().map(String::from)).collect()
+        }).unwrap_or_default();
+        let keeps = plan::runtime_keeps(&runtime, &names, policy.display, policy.devices, &env);
+        match own.and_then(|(sandbox, name)| system::private_folder(&sandbox, plan::AGENT_RUN_FOLDER, &name, &runtime, &keeps)) {
+            Ok(lost) if lost.is_empty() => {}
+            Ok(lost) => eprintln!("blackbox: {} place(s) of the runtime folder could not be kept ({})", lost.len(), lost.join(", ")),
+            Err(why) => {
+                eprintln!("blackbox: the agent was not started: its own runtime folder could not be made ({why}), and the \
+                           shared one holds servers that run commands outside the sandbox");
+                return Ok(Entered::Ended(126));
+            }
         }
     }
     close_places(&mounts)?;
