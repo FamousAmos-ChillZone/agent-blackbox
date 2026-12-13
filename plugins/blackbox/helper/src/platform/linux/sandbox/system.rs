@@ -373,12 +373,17 @@ pub fn mount_fresh_proc() -> Result<(), String> {
     mount(Some("proc"), "/proc", Some("proc"), libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, None)
 }
 
+/// The agent's own /dev/shm: anyone may make files (1777), at most a quarter of RAM.
+pub const SHM_OPTIONS: &str = "mode=1777,size=25%";
+
 /// A fresh tmpfs over `/dev/shm` (L-S-64), and with *own_ipc* (a new IPC namespace) a fresh
 /// mqueue over `/dev/mqueue`: the mount there still shows the namespace it was made in, the
 /// person's queues. A place that is not there needs nothing.
 pub fn private_shm(own_ipc: bool) -> Result<(), String> {
     if std::path::Path::new("/dev/shm").is_dir() {
-        mount(Some("tmpfs"), "/dev/shm", Some("tmpfs"), libc::MS_NOSUID | libc::MS_NODEV, Some("mode=1777"))?;
+        // Capped (review): tmpfs is memory; without a cap an agent could fill half the machine's RAM
+        // through its own /dev/shm. A quarter is ample for a headless browser's shared memory.
+        mount(Some("tmpfs"), "/dev/shm", Some("tmpfs"), libc::MS_NOSUID | libc::MS_NODEV, Some(SHM_OPTIONS))?;
     }
     if own_ipc && std::path::Path::new("/dev/mqueue").is_dir() {
         mount(Some("mqueue"), "/dev/mqueue", Some("mqueue"), libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, None)?;
