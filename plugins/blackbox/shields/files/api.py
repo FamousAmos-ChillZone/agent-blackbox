@@ -179,6 +179,7 @@ def watch_plan(_context: ShieldContext, params: Mapping[str, str]) -> Any:
     agents = sandbox.network_rules()   # Linux: each sandboxed agent's network rules, keyed by its policy's digest
     if agents:
         plan["agents"] = agents
+    plan["egress"] = sandbox.egress_rules(current)   # each sandboxed agent's own proxy port (DEC-157)
     return helper_link.signed(plan, params)
 
 

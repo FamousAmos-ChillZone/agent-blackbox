@@ -206,6 +206,9 @@ class Allowances:
     #: The agent's own egress proxy port while its internet limit is on (0: off): every other
     #: connection off this machine is refused, and local services only on the listed ports.
     egress_port: int = 0
+    #: The agent's internet is limited but it has no proxy port (every port of the range is taken):
+    #: every connection off this machine is refused outright, never left open (BB-048).
+    internet_closed: bool = False
     hidden: tuple[str, ...] = ()
     read_only: tuple[str, ...] = ()
     tool_folders: tuple[str, ...] = ()

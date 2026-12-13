@@ -176,6 +176,9 @@ pub fn serve_on(proxy: Arc<Proxy>, listener: TcpListener) -> io::Result<()> {
             thread::sleep(ACCEPT_PAUSE);
             continue;
         };
+        if !is_this_machine(&client) {
+            continue;   // a listener held on every address (BB-047) answers no other machine: dropped unanswered
+        }
         if proxy.open.fetch_add(1, Relaxed) >= proxy.limits.max_open {
             proxy.open.fetch_sub(1, Relaxed);
             let _ = client.set_nonblocking(true);   // the busy answer fits the socket buffer: never block the listener
@@ -262,10 +265,10 @@ fn connect(place: &Arc<Slot>, rules: &AgentRules, host: &str, port: u16) -> Resu
     Err(refusal)
 }
 
-/// A connection to one of this machine's own addresses (any interface): the kernel gives it the
-/// same address at both ends. WHY this test and not a list of the machine's addresses: it needs no
+/// A connection to or from one of this machine's own addresses (any interface): the kernel gives it
+/// the same address at both ends. WHY this test and not a list of the machine's addresses: it needs no
 /// system call, and it holds for an address added after the list was read.
-fn is_this_machine(stream: &TcpStream) -> bool {
+pub fn is_this_machine(stream: &TcpStream) -> bool {
     let local = stream.local_addr().ok().map(|address| address.ip());
     local.is_some() && local == stream.peer_addr().ok().map(|address| address.ip())
 }

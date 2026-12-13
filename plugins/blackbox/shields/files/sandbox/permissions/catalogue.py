@@ -33,6 +33,10 @@ from .....kernel.os_layout import machine_words
 from .model import Mode, Never, Permission, Route
 
 LINUX = sys.platform.startswith("linux")
+MACOS = sys.platform == "darwin"
+#: Why ``internet`` is not controllable here: macOS's internet limit is the Seatbelt profile plus
+#: the helper's proxy (DEC-142); Linux limits each agent's network on its own (its agent guard).
+INTERNET_ELSEWHERE = "this system limits each agent's network its own way"
 #: "this Mac" / "this computer".
 THIS_MACHINE = machine_words()
 
@@ -89,6 +93,12 @@ PERMISSIONS: tuple[Permission, ...] = (
                f"the agent can talk to anything listening on {THIS_MACHINE}", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
                refusal_kinds=(KIND_LOCAL_PORT,), ports=True,
                when_blocked="connections to databases and dev servers on this machine fail, except the ports you list"),
+    Permission("internet", "Internet without Blackbox's check", "connecting to any address on the internet directly, "
+               "not through Blackbox's proxy",
+               "the agent can reach any server, known-bad ones too, and send out what it can read",
+               Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW, controllable=MACOS, note="" if MACOS else INTERNET_ELSEWHERE,
+               when_blocked="the agent reaches the internet only through Blackbox's proxy, which refuses known-bad hosts; "
+                            "tools that ignore proxy settings can not connect"),
     Permission("clipboard", "Clipboard", "pbpaste and reading what you last copied",
                "what you last copied may be a password or a key (blocking it also stops copy and paste inside an editor "
                "opened in the sandbox)", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
@@ -196,6 +206,6 @@ def profile_permissions() -> tuple[Permission, ...]:
     return tuple(each for each in PERMISSIONS if each.route is Route.PROFILE and each.controllable)
 
 
-__all__ = ["ALWAYS_ON", "BLOCK_ALLOW", "BLOCK_ASK_ALLOW", "BY_ID", "KEYCHAIN_BLOCKED", "KIND_APP_DRIVER", "KIND_DISPLAY", "KIND_DOCKER",
-           "KIND_LOCAL_PORT", "KIND_OPEN_APP", "KIND_SIGNAL", "KIND_TOOL_FOLDER", "LINUX", "NEVER", "NOT_CONTROLLABLE", "PERMISSIONS",
-           "THIS_MACHINE", "UNPROVEN", "profile_permissions"]
+__all__ = ["ALWAYS_ON", "BLOCK_ALLOW", "BLOCK_ASK_ALLOW", "BY_ID", "INTERNET_ELSEWHERE", "KEYCHAIN_BLOCKED", "KIND_APP_DRIVER",
+           "KIND_DISPLAY", "KIND_DOCKER", "KIND_LOCAL_PORT", "KIND_OPEN_APP", "KIND_SIGNAL", "KIND_TOOL_FOLDER", "LINUX",
+           "MACOS", "NEVER", "NOT_CONTROLLABLE", "PERMISSIONS", "THIS_MACHINE", "UNPROVEN", "profile_permissions"]
