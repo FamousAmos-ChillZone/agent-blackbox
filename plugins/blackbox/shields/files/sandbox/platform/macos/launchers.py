@@ -13,6 +13,7 @@ Usage::
 from __future__ import annotations
 
 from .. import posix_scripts
+from ...permissions.egress_ports import LIVE_FOLDER
 from ..posix_scripts import ONCE_MINUTES, PROJECT_INDEX, RUN_INFIX, quote_shell, with_tools
 from .profile import EGRESS_BEGIN, EGRESS_END, EGRESS_PORT_MARK, PROFILE_SUFFIX, SANDBOX_EXEC
 from .tools import tools_dir
@@ -49,6 +50,8 @@ EGRESS_WAIT_SECONDS = 1
 #: program meant to hold it. While the helper is not listening, any program of the person's (another
 #: agent with no limit) could take the port and relay the agent everywhere with the limit reading "on".
 #: Such a squatter is an attack, not a failure: the agent starts with its own port closed too.
+#: WHY the live record: ``exec`` keeps this script's process id, so ``$$`` IS the agent; the port is
+#: never given to another agent while it (or its group) runs (``egress_ports.release``, G17.1).
 def egress_run(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0) -> str:
     """The launcher's start script (above), asking *lsof* who holds the port and reading the helper's
     *status* file, trusted only when *owner* (root) owns it (a test passes stand-ins for root's view
@@ -57,6 +60,7 @@ def egress_run(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0) ->
     return f"""p=$1; shift
 port=$(/usr/bin/sed -n 's/^{EGRESS_PORT_MARK}\\([0-9][0-9]*\\)$/\\1/p' "$p" | /usr/bin/head -n 1)
 if [ -z "$port" ]; then exec {SANDBOX_EXEC} -f "$p" "$@"; fi
+case $p in */profiles/*) l="${{p%/profiles/*}}/{LIVE_FOLDER}"; {{ /bin/mkdir -p "$l" && echo "$$" >>"$l/$port"; }} 2>/dev/null;; esac
 closed=""
 if {lsof} -nP -a -u "$(/usr/bin/id -u)" -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then closed="{EGRESS_TAKEN}"
 elif s={quote_shell(status)}; [ -f "$s" ] && [ "$(/usr/bin/stat -f %u "$s")" = {owner} ] && /usr/bin/grep -qx "failed $port" "$s"; then

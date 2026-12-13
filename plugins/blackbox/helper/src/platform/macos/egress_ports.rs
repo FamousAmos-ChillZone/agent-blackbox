@@ -190,11 +190,13 @@ mod tests {
     fn a_port_another_program_holds_is_failed_and_said_so() {
         let squatter = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let taken = squatter.local_addr().unwrap().port();
-        let free = { let probe = TcpListener::bind(("127.0.0.1", 0)).unwrap(); probe.local_addr().unwrap().port() };
-        let (held, failed) = bind_all([taken, free].into_iter(), hold);
-        assert_eq!(held.iter().map(|(port, _)| *port).collect::<Vec<_>>(), vec![free]);
+        // Port 0 asks the kernel for a free port as it binds: a port probed free and bound later can be
+        // taken in between by a test running in parallel (flaky under load).
+        let (held, failed) = bind_all([taken, 0].into_iter(), hold);
+        assert_eq!(held.iter().map(|(port, _)| *port).collect::<Vec<_>>(), vec![0]);
+        assert_ne!(held[0].1.local_addr().unwrap().port(), 0, "the kernel gave a real port");
         assert_eq!(failed, vec![taken]);
-        assert_eq!(status_text(held.iter().map(|(port, _)| *port), &failed), format!("held {free}\nfailed {taken}\n"));
+        assert_eq!(status_text([7].into_iter(), &failed), format!("held 7\nfailed {taken}\n"));
     }
 
     #[test]
