@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import time
 
+import pytest
+
 from plugins.blackbox.ruleset import Ruleset
 
 INTERVAL = 3600.0
@@ -50,7 +52,7 @@ def test_a_future_compile_time_is_due_now_even_with_its_own_later_schedule(caplo
     with caplog.at_level("WARNING"):
         assert rules.refresh_due(INTERVAL) <= time.time()
         rules.refresh_due(INTERVAL)
-    assert sum("in the future" in record.getMessage() for record in caplog.records) == 1
+    assert sum("impossible compile time" in record.getMessage() for record in caplog.records) == 1
 
 
 def test_the_hooks_scheduler_starts_a_refresh_for_a_future_dated_cache(monkeypatch, tmp_path):
@@ -65,3 +67,25 @@ def test_the_hooks_scheduler_starts_a_refresh_for_a_future_dated_cache(monkeypat
     from tests.waiting import wait_until
     wait_until(lambda: started, what="a refresh started")
     monkeypatch.setattr(refresh_cycle, "_refreshing", False)
+
+
+# ------------------------------------------------ review of cfa9fb5277: a compile time that is not a number
+
+@pytest.mark.parametrize("written", ["NaN", "Infinity", "-Infinity"])
+def test_a_cache_whose_compile_time_is_not_a_number_is_due_now(written, monkeypatch, tmp_path, caplog):
+    """Read back from the cache as written (JSON allows NaN and Infinity): ``now > NaN`` is never true."""
+    import json
+    from plugins.blackbox.ruleset import disk_cache
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path))
+    path = disk_cache._cache_path()
+    disk_cache._write_cache(Ruleset(synced_at=time.time()))
+    text = path.read_text(encoding="utf-8")
+    data = json.loads(text)
+    data["synced_at"] = "@@"
+    path.write_text(json.dumps(data).replace('"@@"', written), encoding="utf-8")
+    rules = disk_cache._read_cache()
+    assert rules is not None
+    with caplog.at_level("WARNING"):
+        assert rules.refresh_due(INTERVAL) <= time.time()
+        rules.refresh_due(INTERVAL)
+    assert sum("impossible compile time" in record.getMessage() for record in caplog.records) <= 1
