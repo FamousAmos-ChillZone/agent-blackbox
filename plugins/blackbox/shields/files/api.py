@@ -47,7 +47,7 @@ from ...kernel.config import load_blackbox_config
 from ...kernel.settings import write_settings
 from .. import helper_link
 from ..shield_api import ShieldApi, ShieldApiError, ShieldContext
-from . import alerts, changes, events, mode as mode_module, sandbox, status
+from . import alerts, changes, events, mode as mode_module, refusals, sandbox, status
 from .sandbox import brokered, packages, permissions
 from .protect import is_folder
 
@@ -181,6 +181,7 @@ def watch_plan(_context: ShieldContext, params: Mapping[str, str]) -> Any:
         plan["agents"] = agents
     plan["egress"] = sandbox.egress_rules(current)   # each sandboxed agent's own proxy port (DEC-157)
     plan["started"] = str(sandbox.started_dir())   # the launches a reported refusal must name (DEC-171)
+    plan["event_kinds"] = list(refusals.KINDS)   # read by file_report (G21.1; LES-226: announced, then sent)
     return helper_link.signed(plan, params)
 
 
