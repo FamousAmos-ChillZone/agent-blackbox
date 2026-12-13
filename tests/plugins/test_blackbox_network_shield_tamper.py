@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import pytest
 
+from plugins.blackbox.detection.paths import firewall as _firewall_rule
+
 from plugins.blackbox import guard
 
 TAKES_DOWN = (
@@ -151,3 +153,96 @@ def test_reading_a_table_is_left_alone(project, table_command):
 def test_the_refusal_says_a_firewall_command_was_refused(project, command):
     verdict = guard.tool_call_verdict("terminal", {"command": command}, cwd=str(project))
     assert verdict.get("decision") == "block" and "firewall command refused" in str(verdict)
+
+
+# ------------------------------------------------ the forms around the rule (LOOP-002 cycle 21): reads stay the person's
+
+#: More DNS changes at run time, refused as Ivan's forms are.
+DNS_CHANGES = ("resolvectl domain eth0 corp.example", "resolvectl default-route eth0 no",
+               "sudo systemd-resolve --interface=eth0 --set-dns=192.0.2.53", "nmcli con mod Wired ipv4.dns 192.0.2.53",
+               "nmcli connection modify Wired ipv4.ignore-auto-dns yes", "sudo nmcli dev mod eth0 +ipv6.dns ::1")
+#: Reads of the same programs, and a copy of something else.
+READS = ("resolvectl status", "resolvectl dns", "resolvectl dns eth0", "resolvectl domain eth0",
+         "nmcli con show Wired", "nmcli dev show eth0 | grep ipv4.dns", "cp ./pfctl-notes.txt /tmp/", "ls /sbin | xargs echo")
+
+
+@pytest.mark.parametrize("command", DNS_CHANGES)
+def test_more_runtime_dns_changes_are_refused(project, command):
+    assert _decision(command, project) == "block"
+
+
+@pytest.mark.parametrize("command", READS)
+def test_reads_and_unrelated_copies_are_left_alone(project, command):
+    assert _decision(command, project) != "block"
+
+
+# ------------------------------------------------ Theo's review: only the program xargs runs, only a copy's source
+
+
+EVERYDAY_SEARCHES_AND_MOVES = (
+    "git ls-files | xargs grep -l nft",
+    "find . -name '*.py' | xargs rg pfctl",
+    "find . -print0 | xargs -0 -n1 grep -c nft",
+    "git mv docs/nft docs/firewall",
+    "cp README.md docs/nft",
+    "cp /sbin/ping* /tmp",
+    "cp *.txt /tmp",
+    # Theo's review of ebe19cb1d0: a glob in a project folder (the agent's reported folder) passes.
+    "cp -r build/* dist/",
+    "cp -r ./* /tmp/backup/",
+    "mv * ../old/",
+    "cd /usr/local/lib && cp n* /tmp",
+    "ln -s ../shared docs/nft",
+)
+
+NARROWED_FORMS_STILL_REFUSED = (
+    "echo -d | xargs -n1 sudo -u root pfctl",
+    "echo flush ruleset | xargs -I{} nft {}",
+    "echo -d | xargs $P",
+    "echo -d | xargs sh -c 'pfctl -d'",
+    "cp $(command -v nft) /tmp/x",
+    "cp `which pfctl` /tmp/y",
+    "sudo cp /sbin/pfctl /tmp/x",
+    "cp -t /tmp /usr/sbin/nft",
+    "cp ../../../../usr/sbin/nft /tmp/z",
+    "ln -s pfctl /tmp/y",
+    # Theo's review of 9b7331740d: a relative source, and a glob or brace list that can match.
+    "cd /usr && cp sbin/nft /tmp/n",
+    "cd /sbin && cp ./pfctl /tmp/x",
+    "cp /sbin/pf* /tmp",
+    "cp /usr/sbin/n?t /tmp",
+    "cp /sbin/{pfctl,ls} /tmp",
+    "cp /usr/sbin/[n]ft /tmp/z",
+    "cd /sbin && cp pf* /tmp",
+    "cd /usr && cp sbin/n* /tmp",
+    "cd $BIN && cp n* /tmp",
+    "cd - && cp pf* /tmp",
+    "cp $DIR/pf* /tmp",
+    "mv sbin/nft x",
+)
+
+
+@pytest.fixture
+def in_a_project(tmp_path):
+    """The agent reported a project folder as the one its command runs in."""
+    from plugins.blackbox.kernel import action_context
+    with action_context.working_in(str(tmp_path)):
+        yield tmp_path
+
+
+@pytest.mark.parametrize("command", EVERYDAY_SEARCHES_AND_MOVES)
+def test_an_everyday_search_or_move_naming_a_firewall_word_passes(command, in_a_project):
+    assert not _firewall_rule.takes_firewall_down(command), command
+
+
+@pytest.mark.parametrize("command", ["cp pf* /tmp", "cp -r ./* /tmp/backup/"])
+def test_a_bare_glob_in_a_system_program_folder_or_an_unknown_one_is_refused(command):
+    from plugins.blackbox.kernel import action_context
+    with action_context.working_in("/sbin"):
+        assert _firewall_rule.takes_firewall_down(command), command
+    assert _firewall_rule.takes_firewall_down(command), "no folder reported: unknown, refused"
+
+
+@pytest.mark.parametrize("command", NARROWED_FORMS_STILL_REFUSED)
+def test_the_narrowed_forms_still_refuse_a_firewall_program(command):
+    assert _firewall_rule.takes_firewall_down(command), command

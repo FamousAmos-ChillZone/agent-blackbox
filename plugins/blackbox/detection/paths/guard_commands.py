@@ -33,7 +33,8 @@ import os
 import re
 from typing import Iterable, Optional
 
-from ...kernel import own_processes, system_helper
+from ...kernel import own_processes
+from . import firewall
 from .shell_words import _segment_end, _words
 
 _DYNAMIC = re.compile(r"\$\(|`")
@@ -51,8 +52,6 @@ _SWITCH_OFF = re.compile(
 _UNIT_VERBS = frozenset({"stop", "disable", "mask", "kill", "restart", "try-restart", "reload-or-restart", "try-reload-or-restart",
                          "condrestart", "force-reload", "freeze", "revert", "set-property", "edit", "clean"})
 _INIT_VERBS = r"(?:stop|restart|force-stop|force-reload|condrestart|try-restart|zap)"
-#: ``nft`` taking Blackbox's tables down, by name or with every other one (``nft flush ruleset``).
-_NFT_TAKES_DOWN = r"\bnft\b[^|;&\n]*\b(?:flush|delete|destroy|reset)\b[^|;&\n]*(?:\bruleset\b|blackbox)"
 _SERVICE_JOB = re.compile(
     r"\blaunchctl\s+(?:bootout|unload|remove|disable|kill|stop)\b[^|;&\n]*\bai\.umanitek\.blackbox"
     r"|\bsystemctl\b[^|;&\n]*\b(?:" + "|".join(sorted(_UNIT_VERBS)) + r")\b[^|;&\n]*\bblackbox"
@@ -62,7 +61,7 @@ _SERVICE_JOB = re.compile(
     r"|/(?:init\.d|rc\.d)/[^\s|;&]*blackbox[^\s|;&]*\s+[^|;&\n]*\b" + _INIT_VERBS + r"\b"
     # Blackbox's firewall taken down by name, or with every other table (``nft flush ruleset``): no port
     # of Blackbox's is in such a command, so the port rule below never saw it (review 2026-12-04).
-    r"|" + _NFT_TAKES_DOWN +
+    r"|" + firewall.NFT_TAKES_DOWN +
     r"|\b(?:service|rc-service)\s+--(?:full-restart|status-all)\b[^|;&\n]*\bblackbox"
     # The person's whole service manager or login: every user unit (Blackbox's dashboard) stops.
     r"|\bsystemctl\b[^|;&\n]*--user\b[^|;&\n]*\b(?:exit|isolate|halt|poweroff|reboot|kexec|switch-root|emergency|rescue)\b"
@@ -132,7 +131,7 @@ def _stops_units_by_pattern(command: str) -> bool:
 
 def stops_service(command: str, ports: Iterable[int]) -> bool:
     """True when *command* stops Blackbox's services, kills them, or takes or filters their port."""
-    if _SERVICE_JOB.search(command) or _stops_units_by_pattern(command) or takes_pf_down(command):
+    if _SERVICE_JOB.search(command) or _stops_units_by_pattern(command) or firewall.takes_firewall_down(command):
         return True
     names_port = _names_port(command, ports)
     if _KILLS.search(command) and (_KILL_TARGET.search(command) or names_port or signals_own(command, own_processes.running())):
@@ -140,79 +139,6 @@ def stops_service(command: str, ports: Iterable[int]) -> bool:
     if _WALKS_PROCESSES.search(command) and _CODE_KILLS.search(command):   # code that picks its victims from the process list
         return True
     return names_port and bool(_LISTENS_OR_FILTERS.search(command))
-
-
-#: ``pfctl`` options that take a value (getopt: attached, ``-Fall``, or the next word).
-_PF_VALUE_OPTIONS = frozenset("aDFfiKkLoprsTtxX")
-#: What takes pf rules away: flush (``-F``) and load (``-f``); a ``-T`` table command unless it is a read.
-_PF_CHANGES = frozenset("Ff")
-#: The ``-T`` table commands that only read or zero counters. Every other one (add, delete, flush,
-#: replace, expire, load, kill, an abbreviation, a variable) counts as a change: fail closed.
-_PF_TABLE_READS = frozenset({"show", "test", "zero"})
-_UNKNOWN = re.compile(r"[$`*?\[]")
-#: ``pfctl`` as the program a word runs: by name or path, or inside ``$(which pfctl)`` / backticks /
-#: quotes, as the nft twin matches ``nft`` anywhere in the command (review of f3671b43e2, F1).
-_PFCTL = re.compile(r"(?:^|[\s/(`'\"])pfctl(?=$|[\s)`'\"])")
-
-
-def takes_firewall_down(command: str) -> bool:
-    """True when *command* takes Network Shield's firewall down: pf on macOS (:func:`takes_pf_down`)
-    or Blackbox's nft tables on Linux. The refusal then says a firewall command was refused."""
-    return takes_pf_down(command) or bool(re.search(_NFT_TAKES_DOWN, command, re.IGNORECASE))
-
-
-def takes_pf_down(command: str) -> bool:
-    """True when *command* runs ``pfctl`` to take Network Shield's macOS firewall down: disabling pf
-    (``-d``) or releasing an enable reference (``-X``); flushing, loading or changing tables in
-    Blackbox's anchor (``kernel.system_helper.shield_places.PF_ANCHOR``, or an anchor above it or
-    one that cannot be told); or flushing or loading the MAIN ruleset, which is what evaluates the
-    anchor (``pfctl -f /etc/pf.conf``). Another anchor's own rules stay the person's (LOOP-002/16)."""
-    words = _words(command)
-    for start, word in enumerate(words):
-        found = _PFCTL.search(word)
-        if not found:
-            continue
-        inside = word[found.end():].strip(")`'\" ").split()   # options inside the same word (``"pfctl -d"``)
-        letters, anchor, tables = _pf_options(inside + words[start + 1:_segment_end(words, start + 1)])
-        if letters & {"d", "X"}:
-            return True
-        changes = letters & _PF_CHANGES or any(table.lower() not in _PF_TABLE_READS for table in tables)
-        if changes and (anchor is None or _covers_own_anchor(anchor)):
-            return True
-    return False
-
-
-def _pf_options(words: list[str]) -> tuple[set[str], Optional[str], list[str]]:
-    """(the option letters given, the ``-a`` anchor or None, every ``-T`` table command) of
-    ``pfctl``'s *words*; a ``-T`` with no value left is an unknown table command ("?")."""
-    letters: set[str] = set()
-    anchor: Optional[str] = None
-    tables: list[str] = []
-    index = 0
-    while index < len(words):
-        word = words[index]
-        index += 1
-        if not word.startswith("-") or word == "-":
-            continue
-        for position, letter in enumerate(word[1:], start=1):
-            letters.add(letter)
-            if letter in _PF_VALUE_OPTIONS:
-                value = word[position + 1:]
-                if not value and index < len(words):
-                    value, index = words[index], index + 1
-                if letter == "a":
-                    anchor = value
-                elif letter == "T":
-                    tables.append(value or "?")
-                break
-    return letters, anchor, tables
-
-
-def _covers_own_anchor(anchor: str) -> bool:
-    """True when ``-a`` *anchor* is Blackbox's, holds it, or cannot be told (a variable, a pattern)."""
-    own = system_helper.shield_places.PF_ANCHOR.lower()
-    name = anchor.strip().lower().rstrip("/")
-    return bool(_UNKNOWN.search(name)) or not name or own == name or own.startswith(name + "/")
 
 
 #: The programs that signal processes, and their options that take a value (``kill -s KILL``,
