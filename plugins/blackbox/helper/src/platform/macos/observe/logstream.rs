@@ -40,12 +40,12 @@ const APPLE_SERVERS: [(&str, Server); 5] = [
     ("/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/MacOS/ARDAgent", Server::RemoteDesktop),
 ];
 /// Tailscale's programs live outside SIP (a Homebrew or hand-built `tailscaled`, ad-hoc signed; the
-/// app's extension): one counts only while the process that logged the line runs as root. WHY root
-/// and not a code signature: the SSH-serving `tailscaled` is open source and carries no team
-/// signature, and `codesign` per line could stall this watch (cycle 22 review); a forger running as
-/// the person can never be uid 0, and `tailscaled` is a long-running daemon, so its pid is still
-/// there when its line is read. Tailscale lines only ever report accepted logins (never an auto-block).
+/// app's extension): one counts only when it logged as root. Tailscale lines only ever report
+/// accepted logins (never an auto-block).
 const TAILSCALE_NAMES: [&str; 2] = ["tailscaled", "IPNExtension"];
+/// The privilege-separation user OpenSSH's unprivileged half runs as (`_sshd`, 75 on macOS).
+const SSHD_PRIVSEP_USER: &str = "_sshd";
+const SSHD_PRIVSEP_UID: u32 = 75;
 
 /// Which server a line came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,26 +56,37 @@ enum Server {
     Tailscale,
 }
 
-/// The server *path* is, when it is one this watch believes; *runs_as_root* answers whether the
-/// logging process (its pid) runs as root now (only asked of a Tailscale-named program).
-fn server(path: &str, pid: u32, runs_as_root: &dyn Fn(u32) -> bool) -> Option<Server> {
-    if let Some((_, server)) = APPLE_SERVERS.iter().find(|(known, _)| *known == path) {
-        return Some(*server);
-    }
-    let name = path.rsplit('/').next().unwrap_or("");
-    (path.starts_with('/') && TAILSCALE_NAMES.contains(&name) && pid > 1 && runs_as_root(pid)).then_some(Server::Tailscale)
+/// The user id OpenSSH's privilege separation runs as here ([`SSHD_PRIVSEP_USER`]).
+fn privsep_uid() -> u32 {
+    let Ok(name) = std::ffi::CString::new(SSHD_PRIVSEP_USER) else { return SSHD_PRIVSEP_UID };
+    // SAFETY: getpwnam returns a pointer into static storage or null; only pw_uid is read, at once.
+    let entry = unsafe { libc::getpwnam(name.as_ptr()) };
+    if entry.is_null() { SSHD_PRIVSEP_UID } else { unsafe { (*entry).pw_uid } }
 }
 
-/// True when process *pid* runs with real and effective user root (the kernel's own answer, no child
-/// program: proc_pidinfo); false when it is gone or can not be read.
-fn runs_as_root(pid: u32) -> bool {
-    let Ok(pid) = libc::c_int::try_from(pid) else { return false };
-    // The short BSD info: readable for any process (the full one only for one's own or as root).
-    // SAFETY: proc_pidinfo writes at most `size` bytes into the zeroed struct it is given.
-    let mut info: libc::proc_bsdshortinfo = unsafe { std::mem::zeroed() };
-    let size = std::mem::size_of::<libc::proc_bsdshortinfo>() as libc::c_int;
-    let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDT_SHORTBSDINFO, 0, (&mut info as *mut libc::proc_bsdshortinfo).cast(), size) };
-    read == size && info.pbsi_uid == 0 && info.pbsi_ruid == 0
+/// The server a line came from, when this watch believes it: *path* is the logging program
+/// (`processImagePath`) and *user_id* the user it logged as (`userID`, which `logd` takes from the
+/// process's own credentials: a program can not choose it, and it is fixed when the line is written,
+/// so a process that has exited since is still judged right).
+///
+/// WHY the user and not the path alone (BB-055, Theo's review of c700c68d87): Apple's `sshd` is
+/// protected but runnable by anyone. An agent can start `/usr/sbin/sshd -f <own config>` on a high
+/// port, log in to it with a chosen user name, and the genuine binary logs a "Failed" line for an
+/// address of the agent's choosing. Launchd's real SSH server runs as root (and `_sshd` for its
+/// unprivileged half); Screen Sharing, Remote Management and the Tailscale daemon as root. A
+/// person-run server logs as the person and is never believed — so a Homebrew `sshd` run as a
+/// person is not watched either.
+fn server(path: &str, user_id: Option<u32>) -> Option<Server> {
+    let user_id = user_id?;
+    if let Some((_, server)) = APPLE_SERVERS.iter().find(|(known, _)| *known == path) {
+        let allowed = match server {
+            Server::Ssh => user_id == 0 || user_id == privsep_uid(),
+            _ => user_id == 0,
+        };
+        return allowed.then_some(*server);
+    }
+    let name = path.rsplit('/').next().unwrap_or("");
+    (path.starts_with('/') && TAILSCALE_NAMES.contains(&name) && user_id == 0).then_some(Server::Tailscale)
 }
 
 /// The most events buffered between two drains (the oldest are dropped past it).
@@ -135,34 +146,59 @@ fn method_of(word: &str) -> &'static str {
     }
 }
 
+/// The address and port an OpenSSH line ends with: the LAST `from <address>` (and the `port <n>`
+/// after it). WHY the last: the user name before it is the client's to choose (`Invalid user x from
+/// 203.0.113.9 port 1 from 127.0.0.1 port 5555`), so the first `from` can be any address (BB-055).
+fn source_at_end(words: &[&str]) -> (Option<IpAddr>, Option<u16>) {
+    let Some(at) = words.iter().rposition(|word| *word == "from") else { return (None, None) };
+    let address = words.get(at + 1).copied().and_then(ip);
+    let port = (words.get(at + 2) == Some(&"port")).then(|| words.get(at + 3)).flatten()
+        .and_then(|p| p.trim_end_matches(':').parse().ok());
+    (address, port)
+}
+
+/// True when the user part of a line (from *start* to the last ` from `) carries a second ` from `
+/// or a `::`: a client-chosen name written to look like an address, never believed.
+fn injected(message: &str, start: usize) -> bool {
+    let end = message.rfind(" from ").unwrap_or(message.len());
+    message.get(start..end).is_some_and(|part| part.contains(" from ") || part.contains("::"))
+}
+
 /// An SSH server message (OpenSSH's own wording) as an event.
 fn parse_sshd(message: &str, pid: u32) -> Option<LogEvent> {
-    let words: Vec<&str> = message.split_whitespace().collect();
-    let event = |kind, method, user: &str, ip_word: Option<&str>, port_word: Option<&str>, fingerprint: &str| LogEvent {
-        kind, how: "ssh", method, user: clean_user(user), remote_ip: ip_word.and_then(ip),
-        remote_port: port_word.and_then(|p| p.trim_end_matches(':').parse().ok()), fingerprint: fingerprint.to_string(), pid,
+    let head = message.split(" ssh2").next().unwrap_or(message);   // the key and options after "ssh2" are not the source
+    let words: Vec<&str> = head.split_whitespace().collect();
+    let (remote_ip, remote_port) = source_at_end(&words);
+    let event = |kind, method, user: &str, fingerprint: &str| LogEvent {
+        kind, how: "ssh", method, user: clean_user(user), remote_ip, remote_port, fingerprint: fingerprint.to_string(), pid,
     };
+    if words.first() != Some(&"Disconnected") && injected(head, head.find(" for ").or_else(|| head.find(" user ")).unwrap_or(0)) {
+        return None;
+    }
     if words.first() == Some(&"Accepted") {
         // Accepted publickey for amos from 192.168.64.1 port 52344 ssh2: ED25519 SHA256:…
-        let fingerprint = words.iter().find(|w| w.starts_with("SHA256:")).map(|w| &w[..w.len().min(80)]).unwrap_or("");
-        return Some(event(LogKind::Accepted, method_of(words.get(1)?), after(&words, "for")?, after(&words, "from"), after(&words, "port"), fingerprint));
+        let fingerprint = message.split_whitespace().find(|w| w.starts_with("SHA256:")).map(|w| &w[..w.len().min(80)]).unwrap_or("");
+        return Some(event(LogKind::Accepted, method_of(words.get(1)?), after(&words, "for")?, fingerprint));
     }
     if words.first() == Some(&"Failed") {
         // Failed password for [invalid user] bob from 1.2.3.4 port 5555 ssh2
         let user = if after(&words, "for") == Some("invalid") { after(&words, "user")? } else { after(&words, "for")? };
-        return Some(event(LogKind::Failed, method_of(words.get(1)?), user, after(&words, "from"), after(&words, "port"), ""));
+        return Some(event(LogKind::Failed, method_of(words.get(1)?), user, ""));
     }
-    if message.starts_with("Invalid user ") {
-        return Some(event(LogKind::Failed, "", after(&words, "user")?, after(&words, "from"), after(&words, "port"), ""));
+    if head.starts_with("Invalid user ") {
+        return Some(event(LogKind::Failed, "", after(&words, "user")?, ""));
     }
-    if message.contains("authentication error for") {
+    if head.contains("authentication error for") {
         // error: PAM: authentication error for amos from 192.168.64.1
-        let user = after(&words, "for")?;
-        return Some(event(LogKind::Failed, "password", user, after(&words, "from"), None, ""));
+        return Some(event(LogKind::Failed, "password", after(&words, "for")?, ""));
     }
-    if message.starts_with("Disconnected from user ") {
-        // Disconnected from user amos 192.168.64.1 port 52344
-        return Some(event(LogKind::Disconnected, "", after(&words, "user")?, words.get(4).copied(), after(&words, "port"), ""));
+    if head.starts_with("Disconnected from user ") {
+        // Disconnected from user amos 192.168.64.1 port 52344 (after a login: the name is a real account)
+        let port_at = words.iter().rposition(|word| *word == "port");
+        let mut gone = event(LogKind::Disconnected, "", after(&words, "user")?, "");
+        gone.remote_ip = port_at.and_then(|at| at.checked_sub(1)).and_then(|at| words.get(at)).copied().and_then(ip);
+        gone.remote_port = port_at.and_then(|at| words.get(at + 1)).and_then(|p| p.parse().ok());
+        return Some(gone);
     }
     None
 }
@@ -170,6 +206,11 @@ fn parse_sshd(message: &str, pid: u32) -> Option<LogEvent> {
 /// Screen Sharing's "Authentication: SUCCEEDED :: User Name: amos :: Viewer Address: 1.2.3.4 :: …".
 fn parse_screen_sharing(message: &str, pid: u32, how: &'static str) -> Option<LogEvent> {
     let kind = if message.contains("SUCCEEDED") { LogKind::Accepted } else if message.contains("FAILED") { LogKind::Failed } else { return None };
+    // A viewer chooses its user name: one that carries its own ":: Viewer Address:" field is a forged
+    // address, never believed (BB-055).
+    if message.matches("User Name:").count() != 1 || message.matches("Viewer Address:").count() != 1 {
+        return None;
+    }
     let field = |name: &str| message.split("::").find_map(|part| part.trim().strip_prefix(name).map(|v| v.trim().to_string()));
     Some(LogEvent {
         kind, how, method: "password", user: clean_user(&field("User Name:").unwrap_or_default()),
@@ -192,15 +233,12 @@ fn parse_tailscale(message: &str, pid: u32) -> Option<LogEvent> {
 /// One ndjson line of `log stream` as an event; None for anything that is not a login event, or that
 /// a program other than a believed server wrote ([`server`]).
 pub fn parse_line(line: &str) -> Option<LogEvent> {
-    parse_line_from(line, &runs_as_root)
-}
-
-fn parse_line_from(line: &str, runs_as_root: &dyn Fn(u32) -> bool) -> Option<LogEvent> {
     let value: Value = serde_json::from_str(line.trim()).ok()?;
     let message = value.get("eventMessage")?.as_str()?;
     let path = value.get("processImagePath").and_then(Value::as_str).unwrap_or("");
     let pid = value.get("processID").and_then(Value::as_u64).unwrap_or(0) as u32;
-    match server(path, pid, runs_as_root)? {
+    let user_id = value.get("userID").and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok());
+    match server(path, user_id)? {
         Server::Ssh => parse_sshd(message.trim_start_matches("error: ").trim_start_matches("PAM: "), pid)
             .or_else(|| parse_sshd(message, pid)),
         Server::ScreenSharing => parse_screen_sharing(message, pid, "screen-sharing"),
@@ -311,15 +349,19 @@ mod tests {
         }).unwrap().join().expect("stop and drop return");
     }
 
-    /// A log line as *process* at its real path writes it (the Apple servers' own; Tailscale's app).
+    /// A log line as *process* at its real path writes it, as root (launchd's servers).
     fn line(process: &str, pid: u32, message: &str) -> String {
         let path = APPLE_SERVERS.iter().map(|(path, _)| *path).find(|path| path.ends_with(&format!("/{process}")))
-            .map(str::to_string).unwrap_or_else(|| format!("/Applications/Tailscale.app/Contents/MacOS/{process}"));
-        at(&path, pid, message)
+            .map(str::to_string).unwrap_or_else(|| format!("/opt/homebrew/bin/{process}"));
+        at(&path, pid, message, Some(0))
     }
 
-    fn at(path: &str, pid: u32, message: &str) -> String {
-        serde_json::json!({"eventMessage": message, "processImagePath": path, "processID": pid}).to_string()
+    fn at(path: &str, pid: u32, message: &str, user_id: Option<u32>) -> String {
+        let mut value = serde_json::json!({"eventMessage": message, "processImagePath": path, "processID": pid});
+        if let Some(id) = user_id {
+            value["userID"] = serde_json::json!(id);
+        }
+        value.to_string()
     }
 
     #[test]
@@ -327,19 +369,43 @@ mod tests {
         // BB-055: "Failed password … from <address>" feeds the SSH auto-block.
         let forged = "Failed password for admin from 203.0.113.9 port 4000 ssh2";
         for path in ["/tmp/x/sshd", "/Users/me/bin/sshd-session", "/usr/local/bin/sshd", "sshd"] {
-            assert!(parse_line_from(&at(path, 1, forged), &|_| true).is_none(), "{path}");
+            assert!(parse_line(&at(path, 1, forged, Some(0))).is_none(), "{path}");
         }
         let tailnet = "ssh-session(s): handling new SSH connection from a@b.c (100.101.102.103) to ssh-user \"admin\"";
-        assert!(parse_line_from(&at("/tmp/x/tailscaled", 4242, tailnet), &|_| false).is_none(), "a tailscaled not running as root");
-        assert!(parse_line_from(&at("/opt/homebrew/bin/tailscaled", 4242, tailnet), &|_| true).is_some(), "the root daemon");
-        assert!(parse_line_from(&at("/opt/homebrew/bin/tailscaled", 0, tailnet), &|_| true).is_none(), "no pid: not believed");
+        assert!(parse_line(&at("/tmp/x/tailscaled", 4242, tailnet, Some(501))).is_none(), "a tailscaled run by the person");
+        assert!(parse_line(&at("/opt/homebrew/bin/tailscaled", 4242, tailnet, Some(0))).is_some(), "the root daemon");
+        assert!(parse_line(&at("/opt/homebrew/bin/tailscaled", 4242, tailnet, None)).is_none(), "no user id: not believed");
     }
 
     #[test]
-    fn root_is_read_from_the_kernel_for_a_running_process() {
-        assert!(runs_as_root(1), "launchd runs as root");
-        assert!(!runs_as_root(std::process::id()) || unsafe { libc::geteuid() } == 0, "this test runs as the person");
-        assert!(!runs_as_root(4_000_000), "no such process");
+    fn apple_s_own_sshd_run_by_the_person_is_never_believed() {
+        // Theo's review of c700c68d87: `/usr/sbin/sshd -f <own config> -D -p 22987` started by an agent
+        // is the genuine binary at its protected path, logging as the person.
+        let invalid = "Invalid user x from 203.0.113.9 port 1 from 127.0.0.1 port 5555";
+        for path in ["/usr/sbin/sshd", "/usr/libexec/sshd-session", "/usr/libexec/sshd-auth"] {
+            assert!(parse_line(&at(path, 7, invalid, Some(501))).is_none(), "{path} as the person");
+            assert!(parse_line(&at(path, 7, "Failed password for admin from 203.0.113.9 port 4000 ssh2", None)).is_none());
+        }
+        let privsep = parse_line(&at("/usr/libexec/sshd-auth", 7, "Failed password for admin from 203.0.113.9 port 4000 ssh2", Some(privsep_uid())));
+        assert_eq!(privsep.and_then(|e| e.remote_ip).map(|ip| ip.to_string()), Some("203.0.113.9".into()), "launchd's privsep half");
+        for path in [APPLE_SERVERS[3].0, APPLE_SERVERS[4].0] {
+            let viewer = "Authentication: FAILED :: User Name: eve :: Viewer Address: 203.0.113.4 :: Type: DH";
+            assert!(parse_line(&at(path, 7, viewer, Some(501))).is_none(), "{path} as the person");
+        }
+    }
+
+    #[test]
+    fn an_address_written_into_a_user_name_is_never_the_source() {
+        // The client chooses the user name: OpenSSH logs it before the real `from <address>`.
+        let line = |message: &str| parse_line(&at("/usr/libexec/sshd-session", 1, message, Some(0)));
+        assert!(line("Invalid user x from 203.0.113.9 port 1 from 127.0.0.1 port 5555").is_none(), "an injected address is refused");
+        assert!(line("Failed password for invalid user x from 203.0.113.9 port 1 from 10.0.0.5 port 4000 ssh2").is_none());
+        assert!(line("Failed password for invalid user a::b from 10.0.0.5 port 4000 ssh2").is_none(), "a '::' in the name");
+        let plain = line("Failed password for invalid user bob from 10.0.0.5 port 4000 ssh2").unwrap();
+        assert_eq!((plain.remote_ip.unwrap().to_string(), plain.remote_port), ("10.0.0.5".into(), Some(4000)));
+        let screen = |message: &str| parse_line(&at(APPLE_SERVERS[3].0, 1, message, Some(0)));
+        assert!(screen("Authentication: FAILED :: User Name: eve :: Viewer Address: 203.0.113.9 :: Viewer Address: 10.0.0.5 :: Type: DH").is_none());
+        assert!(screen("Authentication: FAILED :: User Name: x :: User Name: eve :: Viewer Address: 10.0.0.5 :: Type: DH").is_none());
     }
 
     #[test]
@@ -400,7 +466,7 @@ mod tests {
         assert_eq!((screen.how, screen.kind, screen.user.as_str()), ("screen-sharing", LogKind::Accepted, "admin"));
         let refused = parse_line(&line("screensharingd", 77, "Authentication: FAILED :: User Name: eve :: Viewer Address: 203.0.113.4 :: Type: DH")).unwrap();
         assert_eq!(refused.kind, LogKind::Failed);
-        let tailnet = parse_line_from(&line("tailscaled", 50, "ssh-session(sess-1): handling new SSH connection from amos@example.com (100.101.102.103) to ssh-user \"admin\""), &|pid| pid == 50).unwrap();
+        let tailnet = parse_line(&line("tailscaled", 50, "ssh-session(sess-1): handling new SSH connection from amos@example.com (100.101.102.103) to ssh-user \"admin\"")).unwrap();
         assert_eq!((tailnet.how, tailnet.user.as_str(), tailnet.remote_ip.unwrap().to_string()), ("tailscale-ssh", "admin", "100.101.102.103".into()));
     }
 
