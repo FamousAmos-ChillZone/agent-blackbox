@@ -22,6 +22,15 @@ from .sbpl import REFUSAL_TAG
 #: nonce: the helper reports a sandbox refusal only when its tag names one (DEC-171). The plugin's
 #: plan names the same folder (``sandbox.layout.started_dir``; a drift test holds them together).
 STARTED_FOLDER = "started"
+#: How long a launch record outlives its agent (BB-059). Each start removes the records older than this
+#: whose agent (the recorded pid) is gone, so a dead launch's nonce stops vouching for a refusal: the
+#: nonce is written in the log, readable by every program of the person's, which could copy it into
+#: its own sandbox. WHY a grace and not at once: a program the agent left running keeps the nonce,
+#: and its refusals stay reported for this long. A pid reused since keeps its record (the safe side).
+STARTED_GRACE_MINUTES = 60
+#: What the terminal is told when the launch could not be recorded: the agent starts (fail-open), but
+#: the helper reports only refusals of a recorded launch, so this one's are not shown live.
+STARTED_UNRECORDED = "this launch could not be recorded: its sandbox refusals will not be reported live"
 #: An empty folder beside the profiles that agents' git takes as its template (``GIT_TEMPLATE_DIR``,
 #: which wins over init.templateDir): the sandbox refuses every write in a repository's hooks folder
 #: (profile.git_hooks_lines), and git init / clone would stop copying the template's sample hooks there.
@@ -74,7 +83,10 @@ def egress_run(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0) ->
     return f"""p=$1; shift
 n=$(/usr/bin/od -An -N8 -tx1 /dev/urandom | /usr/bin/tr -d ' \\n')
 d="${{p%/profiles/*}}"; [ "$d" = "$p" ] && d="${{p%/*}}"
-{{ /bin/mkdir -p "$d/{STARTED_FOLDER}" && /bin/chmod 700 "$d/{STARTED_FOLDER}" && echo "$$" >"$d/{STARTED_FOLDER}/$n"; }} 2>/dev/null
+/usr/bin/find "$d/{STARTED_FOLDER}" -type f -mmin +{STARTED_GRACE_MINUTES} 2>/dev/null | while IFS= read -r f; do
+  read -r q <"$f" 2>/dev/null; kill -0 "$q" 2>/dev/null || /bin/rm -f "$f"; done
+{{ /bin/mkdir -p "$d/{STARTED_FOLDER}" && /bin/chmod 700 "$d/{STARTED_FOLDER}" && echo "$$" >"$d/{STARTED_FOLDER}/$n"; }} 2>/dev/null ||
+  echo "blackbox: {STARTED_UNRECORDED}" >&2
 /bin/mkdir -p "$d/{GIT_TEMPLATE_FOLDER}" 2>/dev/null; export GIT_TEMPLATE_DIR="$d/{GIT_TEMPLATE_FOLDER}"
 t=$(/usr/bin/sed 's/(with message "{REFUSAL_TAG}\\([a-z-]*\\)"))/(with message "{REFUSAL_TAG}\\1:'"$n"'"))/' "$p")
 port=$(/usr/bin/sed -n 's/^{EGRESS_PORT_MARK}\\([0-9][0-9]*\\)$/\\1/p' "$p" | /usr/bin/head -n 1)
@@ -150,6 +162,8 @@ __all__ = [
     "RUNNER",
     "RUN_INFIX",
     "STARTED_FOLDER",
+    "STARTED_GRACE_MINUTES",
+    "STARTED_UNRECORDED",
     "SUFFIXES",
     "command_shim",
     "egress_run",
