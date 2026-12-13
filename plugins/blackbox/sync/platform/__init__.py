@@ -12,6 +12,7 @@ Usage::
     platform.registered(cfg, Path.home())      # NodeService or None
     platform.service_for_unit("blackbox-dkg.service")
     platform.memory_kills(node_pid)            # (cgroup, OOM kills) on Linux; None where it can not tell
+    platform.cgroup_kills(cgroup_folder)       # OOM kills one cgroup counts; None where it can not tell
 """
 
 from __future__ import annotations
@@ -19,10 +20,10 @@ from __future__ import annotations
 import sys
 
 if sys.platform == "darwin":
-    from .macos import memory_kills, registered, service_for_unit
+    from .macos import cgroup_kills, memory_kills, registered, service_for_unit
 elif sys.platform.startswith("linux"):
-    from .linux import memory_kills, registered, service_for_unit
+    from .linux import cgroup_kills, memory_kills, registered, service_for_unit
 else:
-    from .unsupported import memory_kills, registered, service_for_unit
+    from .unsupported import cgroup_kills, memory_kills, registered, service_for_unit
 
-__all__ = ["memory_kills", "registered", "service_for_unit"]
+__all__ = ["cgroup_kills", "memory_kills", "registered", "service_for_unit"]

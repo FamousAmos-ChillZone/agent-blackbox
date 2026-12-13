@@ -55,22 +55,32 @@ PROC = Path("/proc")
 _SMALL_FILE_BYTES = 4096
 
 
+def cgroup_kills(folder: str) -> Optional[int]:
+    """OOM kills the cgroup *folder* counts (``memory.events`` ``oom_kill``: by ANY OOM killer, in
+    this cgroup and everything below it, kept when a child cgroup is removed), or None when it can
+    not be told: not a folder under the cgroup mount, no memory controller, an unreadable file."""
+    path = Path(folder)
+    if ".." in path.parts or CGROUP_ROOT not in path.parents:
+        return None   # WHY: the parent's folder comes back from a saved mark; read only cgroup files
+    events = read_small_text(str(path / "memory.events"), _SMALL_FILE_BYTES) or ""
+    for line in events.splitlines():
+        key, _, value = line.partition(" ")
+        if key == "oom_kill" and value.strip().isdigit():
+            return int(value.strip())
+    return None
+
+
 def memory_kills(pid: int) -> Optional[tuple[str, int]]:
     """``(cgroup folder, OOM kills counted there)`` for the process *pid* — the node: its store is
     its child, in the same cgroup — or None when it can not be told (cgroup v1, no such process,
-    an unreadable file). ``memory.events`` ``oom_kill`` counts kills by ANY OOM killer, the unit's
-    own cap or the whole machine's, in this cgroup and below."""
+    an unreadable file)."""
     membership = read_small_text(str(PROC / str(int(pid)) / "cgroup"), _SMALL_FILE_BYTES) or ""
     relative = next((line[3:].strip() for line in membership.splitlines() if line.startswith("0::")), "")
     if not relative.startswith("/"):
         return None
     folder = CGROUP_ROOT / relative.lstrip("/")
-    events = read_small_text(str(folder / "memory.events"), _SMALL_FILE_BYTES) or ""
-    for line in events.splitlines():
-        key, _, value = line.partition(" ")
-        if key == "oom_kill" and value.strip().isdigit():
-            return str(folder), int(value.strip())
-    return None
+    count = cgroup_kills(str(folder))
+    return (str(folder), count) if count is not None else None
 
 
-__all__ = ["memory_kills", "registered", "service_for_unit", "systemd_unit"]
+__all__ = ["cgroup_kills", "memory_kills", "registered", "service_for_unit", "systemd_unit"]
