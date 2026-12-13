@@ -125,3 +125,15 @@ def test_settings_that_would_run_something_stop_the_update_before_git_runs(tmp_p
         subprocess.run(["git", "-C", str(install), "config", "--unset", key], check=True)
     assert not ran.exists()
     assert _resolve_repo(install, source, "main").returncode == 0, "a plain checkout updates again"
+
+
+def test_a_planted_commondir_stops_the_update(tmp_path):
+    """Review: git reads .git/commondir even in a plain .git folder and then takes its settings from
+    the folder it names, which the known-safe check never reads; the installer's checkout never has
+    one, so one stops the update."""
+    source = _source_repo(tmp_path)
+    install = tmp_path / "agent-blackbox"
+    assert _resolve_repo(install, source, "main").returncode == 0
+    (install / ".git" / "commondir").write_text(".\n", encoding="utf-8")   # a valid repository that names a commondir
+    refused = _resolve_repo(install, source, "main")
+    assert refused.returncode != 0 and "commondir" in refused.stdout + refused.stderr, refused.stdout + refused.stderr

@@ -1520,8 +1520,8 @@ checkout_layout_patterns() {
     python="$(checkout_layout_python)" || return 1
     folder="$repo/.git/blackbox-checkout-layout"
     mkdir -p "$folder"
-    if git -C "$repo" show "$rev:$BLACKBOX_CHECKOUT_LAYOUT_FILE" >"$folder/checkout_layout.py" 2>/dev/null &&
-        git -C "$repo" show "$rev:$BLACKBOX_OS_LAYOUT_FILE" >"$folder/os_layout.py" 2>/dev/null; then
+    if blackbox_git -C "$repo" show "$rev:$BLACKBOX_CHECKOUT_LAYOUT_FILE" >"$folder/checkout_layout.py" 2>/dev/null &&
+        blackbox_git -C "$repo" show "$rev:$BLACKBOX_OS_LAYOUT_FILE" >"$folder/os_layout.py" 2>/dev/null; then
         # --repo/--rev: the commit's npm workspaces decide which left-out folders the TUI and the
         # dashboard build from (KI-653). A commit whose layout predates them takes the short form.
         "$python" -I "$folder/checkout_layout.py" "$folder/os_layout.py" ${BLACKBOX_CHECKOUT_OS:+"$BLACKBOX_CHECKOUT_OS"} \
@@ -1578,7 +1578,7 @@ narrow_checkout_after_setup() {
 }
 
 checkout_file_count() {
-    git -C "$1" ls-files -t 2>/dev/null | grep -vc '^S ' || true
+    blackbox_git -C "$1" ls-files -t 2>/dev/null | grep -vc '^S ' || true
 }
 
 # git for the installer's own checkout, with nothing the checkout's settings can make it RUN.
@@ -1605,6 +1605,12 @@ BLACKBOX_REPO_CONFIG_SAFE='^(core\.(repositoryformatversion|filemode|bare|logall
 # 1 when there are any (or a file can not be read), 0 when every key is known safe.
 blackbox_repo_config_is_plain() {
     local dir="$1" file keys unsafe=""
+    # A commondir file sends git to ANOTHER folder's settings, which this check would never read
+    # (review): the installer's checkout never has one.
+    if [ -e "$dir/.git/commondir" ] || [ -L "$dir/.git/commondir" ]; then
+        printf '%s\n' "$dir/.git/commondir"
+        return 1
+    fi
     for file in "$dir/.git/config" "$dir/.git/config.worktree"; do
         [ -e "$file" ] || continue
         if [ -L "$file" ] || ! keys="$(git config --file "$file" --no-includes --name-only --list 2>/dev/null)"; then
@@ -4538,8 +4544,8 @@ rollback_repo_head() {
     local before
     [ -s "$INSTALL_RECORD_DIR/repo-head" ] && [ -d "$BLACKBOX_INSTALL_ROOT/.git" ] || return 0
     before="$(cat "$INSTALL_RECORD_DIR/repo-head")"
-    [ "$(git -C "$BLACKBOX_INSTALL_ROOT" rev-parse -q --verify HEAD 2>/dev/null)" = "$before" ] && return 0
-    git -C "$BLACKBOX_INSTALL_ROOT" reset -q --keep "$before" 2>/dev/null ||
+    [ "$(blackbox_git -C "$BLACKBOX_INSTALL_ROOT" rev-parse -q --verify HEAD 2>/dev/null)" = "$before" ] && return 0
+    blackbox_git -C "$BLACKBOX_INSTALL_ROOT" reset -q --keep "$before" 2>/dev/null ||
         warn "Could not move $BLACKBOX_INSTALL_ROOT back to ${before:0:12}."
     return 0
 }
@@ -4551,12 +4557,12 @@ rollback_checkout_layout() {
     if [ -f "$INSTALL_RECORD_DIR/sparse-before" ]; then
         cmp -s "$INSTALL_RECORD_DIR/sparse-before" "$repo/.git/info/sparse-checkout" && return 0
         cp "$INSTALL_RECORD_DIR/sparse-before" "$repo/.git/info/sparse-checkout"
-        git -C "$repo" sparse-checkout reapply >/dev/null 2>&1 || git -C "$repo" read-tree -mu HEAD >/dev/null 2>&1 ||
+        blackbox_git -C "$repo" sparse-checkout reapply >/dev/null 2>&1 || blackbox_git -C "$repo" read-tree -mu HEAD >/dev/null 2>&1 ||
             warn "Could not give $repo back the files it had."
     elif [ -e "$INSTALL_RECORD_DIR/sparse-was-off" ] &&
-        [ "$(git -C "$repo" config --bool core.sparseCheckout 2>/dev/null)" = true ]; then
-        git -C "$repo" sparse-checkout disable >/dev/null 2>&1 ||
-            { git -C "$repo" config core.sparseCheckout false && git -C "$repo" read-tree -mu HEAD >/dev/null 2>&1; } ||
+        [ "$(blackbox_git -C "$repo" config --bool core.sparseCheckout 2>/dev/null)" = true ]; then
+        blackbox_git -C "$repo" sparse-checkout disable >/dev/null 2>&1 ||
+            { blackbox_git -C "$repo" config core.sparseCheckout false && blackbox_git -C "$repo" read-tree -mu HEAD >/dev/null 2>&1; } ||
             warn "Could not give $repo back the files it had."
     fi
     return 0
