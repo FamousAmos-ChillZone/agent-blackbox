@@ -308,8 +308,9 @@ def _file_tool_tampers(access: dict[str, str], args: Any) -> bool:
 
 
 def _other_tool_tampers(tool: str, args: Any) -> bool:
-    """A tool that is not a shell, code or file tool: its words may still aim at the dashboard —
-    the session-token route by any tool, or the dashboard itself by a tool that drives a browser."""
+    """Any other tool (an MCP tool): a path it may write in a guarded place (LOOP-002 c72), a command, or the dashboard."""
+    if any(_file_tool_tampers({"tool": tool, "path": path, "mode": "write"}, args) for path in action_parsing.written_paths(tool, args)):
+        return True                        # judged as the agent's own Write tool is, by the same place set
     values = args if isinstance(args, dict) else {}
     commands = [" ".join(map(str, value)) if isinstance(value, list) else value for key, value in values.items()
                 if _COMMAND_KEY.search(str(key)) and isinstance(value, (str, list))]
@@ -384,8 +385,7 @@ def _script_tampering(tool: str, args: Any) -> str:
 
 
 def detect_guard_tamper(tool_name: str, args: Any, cfg: Optional[BlackboxConfig] = None) -> list[Finding]:
-    """A finding when an agent's call would change Blackbox, switch it off or go round it, else [].
-    *cfg*: the config the caller already loaded for this call (its ports are used, not re-read)."""
+    """A finding when an agent's call would change, switch off or go round Blackbox, else [] (*cfg*: this call's config)."""
     if cfg is not None:
         _PORTS.put(guard_places._machine(), _ports_of(cfg))
     try:

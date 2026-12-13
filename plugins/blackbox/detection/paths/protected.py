@@ -59,7 +59,7 @@ def _spelling(path: str) -> str:
     """*path* compared as Unicode NFC (macOS opens ``café`` with é or e + U+0301 as one file; FIX-0567), case-folded where folders ignore case."""
     return unicodedata.normalize("NFC", path).casefold() if _FOLDS_CASE else unicodedata.normalize("NFC", path)
 #: Argument names a non-shell tool (an MCP tool, a search tool) carries a path under.
-_PATH_ARG = re.compile(r"path|file|dir|folder|target|source|cwd|root|location|uri", re.IGNORECASE)
+_PATH_ARG = action_parsing.PATH_ARG   # the one reading self-protection shares (LES-137)
 #: Argument names any tool carries a command to run under (a shell by another name).
 _COMMAND_ARG = re.compile(r"^(?:command|cmd|script|shell|argv|args|exec)$", re.IGNORECASE)
 

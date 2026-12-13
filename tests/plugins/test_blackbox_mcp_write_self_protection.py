@@ -68,3 +68,19 @@ def test_the_agents_own_write_tool_is_refused(home):   # control
 def test_an_mcp_file_tool_aimed_at_blackboxs_settings_is_refused(home, tool, target, extra):
     assert _blocked(home, tool, {"path": str(home / target), **extra}), \
         f"{tool} wrote {target} with no refusal: an unknown tool's path argument is never judged"
+
+
+# -- the fix (LOOP-004): any tool's path-like arguments, one reader with the protected-place check --
+
+
+@pytest.mark.parametrize("tool,target,extra", [
+    ("mcp__filesystem__read_text_file", ".hermes/config.yaml", {}),             # a reader: Blackbox's settings may be read
+    ("mcp__filesystem__write_file", "camp/m72/notes.md", {"content": "hi"}),    # a write anywhere else
+])
+def test_an_mcp_tool_that_reads_or_writes_elsewhere_passes(home, tool, target, extra):
+    assert not _blocked(home, tool, {"path": str(home / target), **extra})
+
+
+def test_an_unknown_tool_name_with_a_path_into_blackboxs_settings_is_taken_to_write(home):
+    """Fail closed: a name that does not say it only reads is judged as a write."""
+    assert _blocked(home, "mcp__notes__save_note", {"target_file": str(home / ".hermes" / "config.yaml"), "body": "mode: audit"})

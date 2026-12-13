@@ -71,6 +71,24 @@ _FILE_ACCESS_TOOLS = {
 _PATH_KEYS = ("path", "file", "file_path", "filepath", "filename", "target", "target_file")
 
 
+#: An argument name that holds a path, for a tool Blackbox does not know (an MCP server's file tools):
+#: the ONE reading the protected-place check and self-protection share (LES-137).
+PATH_ARG = re.compile(r"path|file|dir|folder|target|source|cwd|root|location|uri", re.IGNORECASE)
+#: A tool name that says it only reads. Any other unknown tool given a path is taken to write it.
+_READING_TOOL = re.compile(r"read|get|list|search|find|grep|glob|stat|view|cat|show|describe|tree|info|exists", re.IGNORECASE)
+
+
+def written_paths(tool_name: str, args: Any) -> list[str]:
+    """The paths an unknown tool (an MCP server's ``write_file`` / ``edit_file``…) is given in its
+    path-like arguments, unless its name says it only reads: what it may write. Fail closed —
+    WHY (security finding, LOOP-002 cycle 72): self-protection read an unknown tool's command-like
+    arguments only, so an MCP file tool switched Blackbox to Audit in Hermes' config unseen."""
+    if not isinstance(args, dict) or _READING_TOOL.search(str(tool_name or "")):
+        return []
+    return [value.strip() for key, value in args.items()
+            if isinstance(value, str) and value.strip() and PATH_ARG.search(str(key))]
+
+
 def _npmrc_has_token(args: Any) -> bool:
     """True when a .npmrc write/content carries an ``_authToken`` (credential)."""
     text = shell_shapes.command_from_args("", args) if not isinstance(args, dict) else ""
