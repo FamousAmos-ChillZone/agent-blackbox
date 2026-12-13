@@ -67,7 +67,10 @@ INPUT_DEVICES = ("/dev/uinput", "/dev/input", "/dev/hidraw*")
 #: USB device directly through libusb — a FIDO key, a phone, a hardware wallet — and is hidden as a
 #: FOLDER, so a device plugged in after the agent started is hidden too; ``/dev/dri/renderD*`` runs
 #: GPU work and can read memory other programs left on the GPU. What it costs: GPU compute inside the
-#: sandbox (Vulkan, OpenCL, ROCm; NVIDIA's CUDA uses /dev/nvidia* and is not touched here).
+#: sandbox (Vulkan, OpenCL, ROCm; NVIDIA's CUDA uses /dev/nvidia* and stays available), a browser's GPU
+#: acceleration inside the sandbox, adb and libusb flashers. Still OPEN (named map nodes): /dev/dri/card*
+#: (the display GPU), /dev/usb/hiddev* and the serial adapters /dev/ttyACM* and /dev/ttyUSB* (a phone, a
+#: board, a modem), and any hidraw plugged in after the start (G24.4).
 RAW_DEVICE_FOLDERS = ("/dev/bus/usb",)
 RAW_DEVICE_FILES = ("/dev/dri/renderD*",)
 #: The D-Bus buses: the session bus starts jobs OUTSIDE the sandbox (``systemd-run --user``,
