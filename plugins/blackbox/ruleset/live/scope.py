@@ -30,7 +30,7 @@ from ...kernel.config import BlackboxConfig
 from ...kernel.dkg_client import DkgClient, DkgError
 from ...kernel.signing import GraphMigration
 from ...kernel.store import StoreClient, reader_endpoint
-from . import health
+from . import asset_integrity, health
 from .asset_facts import (ECOSYSTEM_COUNT_PREFIX, AssetFacts, AssetTier,
                           read_new_asset_facts, tier_assets, totals)
 from .envelope_tier import decide_by_envelope, rule_disagrees
@@ -81,6 +81,12 @@ class VerifiedScope:
     asset_facts: Mapping[str, AssetFacts] = field(default_factory=dict)
     legacy_refused: str = ""
     built_at: float = 0.0
+    #: In-scope assets whose content no longer matches their fingerprint (:mod:`.asset_integrity`):
+    #: their rows are never served and every lookup could not tell while any is here. Derived from
+    #: ``asset_facts`` (one set, so the hot path pays one emptiness test).
+    changed_assets: frozenset[str] = frozenset()
+    #: Epoch seconds the last catch-up was asked because an asset changed (rate limit).
+    refetch_at: float = 0.0
 
     @property
     def ready(self) -> bool:
@@ -145,6 +151,7 @@ class VerifiedScope:
             "asset_facts": {graph: fact.to_json() for graph, fact in sorted(self.asset_facts.items())},
             "legacy_refused": self.legacy_refused,
             "built_at": self.built_at,
+            "refetch_at": self.refetch_at,
         }
 
     @classmethod
@@ -153,10 +160,13 @@ class VerifiedScope:
         if not isinstance(data, dict):
             return cls()
         aliases = data.get("package_aliases")
+        graphs = _strings(data.get("assertion_graphs"))
+        facts = {str(graph): fact for graph, raw in raw_facts.items() if (fact := AssetFacts.from_json(raw))} \
+            if isinstance(raw_facts := data.get("asset_facts"), dict) else {}
         return cls(
             context_graph_id=str(data.get("context_graph_id") or ""),
             store_url=str(data.get("store_url") or ""),
-            assertion_graphs=_strings(data.get("assertion_graphs")),
+            assertion_graphs=graphs,
             suppressed_subjects=_strings(data.get("suppressed_subjects")),
             revoked_identifiers=_strings(data.get("revoked_identifiers")),
             package_aliases={str(k): tuple(str(v) for v in vs) for k, vs in aliases.items()
@@ -164,10 +174,11 @@ class VerifiedScope:
             verified_counts={str(k): int(v) for k, v in counts.items() if isinstance(v, (int, float))}
             if isinstance(counts := data.get("verified_counts"), dict) else {},
             fallback=str(data.get("fallback") or "off"),
-            asset_facts={str(graph): fact for graph, raw in facts.items() if (fact := AssetFacts.from_json(raw))}
-            if isinstance(facts := data.get("asset_facts"), dict) else {},
+            asset_facts=facts,
             legacy_refused=str(data.get("legacy_refused") or ""),
             built_at=float(data.get("built_at") or 0.0),
+            changed_assets=asset_integrity.changed_assets(facts, graphs),
+            refetch_at=float(data.get("refetch_at") or 0.0) if isinstance(data.get("refetch_at"), (int, float)) else 0.0,
         )
 
 
@@ -203,15 +214,14 @@ def refresh_scope(
     not read: the last ones stay). *confirmed* always lists the configured graph.
     """
     previous = previous or VerifiedScope()
-    store_url = _store_url(client, previous)
+    store_url, store = _store(client, previous, store)
     old_graphs, new_graphs = _listed_assets(previous, confirmed, migration, successor_confirmed)
     legacy = anchors.verified_legacy_assets(legacy_assets_hash) if legacy_assets_hash is not None else None
-    graphs, facts = _scoped_assets(client, context_graph_id, (store or StoreClient(store_url)) if store_url else None,
-                                   old_graphs, new_graphs, dict(previous.asset_facts),
+    graphs, facts = _scoped_assets(client, context_graph_id, store, old_graphs, new_graphs, dict(previous.asset_facts),
                                    legacy.uals if legacy is not None else None, migration)
-    counts, aliases = totals(facts, graphs)
-    if not facts:                                         # nothing read yet: keep what the last scope said
-        counts, aliases = dict(previous.verified_counts), dict(previous.package_aliases)
+    facts, changed, refetch_at = asset_integrity.after_refresh(client, context_graph_id, store, facts, graphs,
+                                                                previous.changed_assets, previous.refetch_at)
+    counts, aliases = _totals(facts, graphs, previous)
     return VerifiedScope(
         context_graph_id=context_graph_id,
         store_url=store_url,
@@ -224,7 +234,22 @@ def refresh_scope(
         asset_facts=facts,
         legacy_refused=legacy.refused if legacy is not None else previous.legacy_refused,
         built_at=time.time(),
+        changed_assets=changed, refetch_at=refetch_at,
     )
+
+
+def _store(client: DkgClient, previous: VerifiedScope, store: Optional[StoreClient]) -> tuple[str, Optional[StoreClient]]:
+    """(the store endpoint this refresh reads, a client for it — *store* when given; None without an endpoint)."""
+    store_url = _store_url(client, previous)   # "" when an expected read front can not be used (DEC-140)
+    return store_url, ((store or StoreClient(store_url)) if store_url else None)
+
+
+def _totals(facts: Mapping[str, AssetFacts], graphs: frozenset[str],
+            previous: VerifiedScope) -> tuple[dict[str, int], dict[str, tuple[str, ...]]]:
+    """The counts and spellings over *graphs*; with no facts read yet, what the last scope said."""
+    if not facts:
+        return dict(previous.verified_counts), dict(previous.package_aliases)
+    return totals(facts, graphs)
 
 
 def _scoped_assets(client: DkgClient, context_graph_id: str, store: Optional[StoreClient],
