@@ -487,7 +487,7 @@ mod tests {
     /// reads it as its own user) and the drop-in 0644.
     #[test]
     fn a_new_drop_in_folder_stays_readable_under_a_private_umask() {
-        crate::platform::linux::under_private_umask("platform::linux::enforce::dns::tests::a_new_drop_in_folder_stays_readable_under_a_private_umask", || {
+        crate::platform::under_private_umask("platform::linux::enforce::dns::tests::a_new_drop_in_folder_stays_readable_under_a_private_umask", || {
             let root = std::env::temp_dir().join(format!("bb-dns-umask-{}", std::process::id()));
             let _ = fs::remove_dir_all(&root);
             let file = root.join("resolved.conf.d/blackbox.conf");

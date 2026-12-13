@@ -628,7 +628,7 @@ mod tests {
     /// the person) can see a mark; a 0700 folder left every agent "network rules NOT applied".
     #[test]
     fn the_ready_folder_stays_reachable_under_a_private_umask() {
-        crate::platform::linux::under_private_umask("platform::linux::agent_guard::tests::the_ready_folder_stays_reachable_under_a_private_umask", || {
+        crate::platform::under_private_umask("platform::linux::agent_guard::tests::the_ready_folder_stays_reachable_under_a_private_umask", || {
             let folder = std::env::temp_dir().join(format!("bb-agents-umask-{}", std::process::id())).join("agents");
             let _ = fs::remove_dir_all(folder.parent().unwrap());
             mark_ready(&folder, &[]).unwrap();
