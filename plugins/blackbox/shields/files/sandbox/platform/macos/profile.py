@@ -123,6 +123,12 @@ def camera_mic_lines() -> list[str]:
 PORTS_MARK = "; reachable ports while local-ports is blocked — after the never-list, never one it closes"
 #: The ports the never-list closes on this Mac (ssh back into it).
 NEVER_PORTS = (22,)
+#: The packet-capture devices (N6, the macOS side of Linux's seccomp row for bpf): root's alone by
+#: default, but Wireshark's ChmodBPF gives the person's group read and write, and with them an agent
+#: reads every packet on the Mac and writes raw frames that go out past every network rule here.
+#: No coding agent needs them. Kernel keyrings and userfaultfd have no XNU counterpart, and DTrace and
+#: kperf refuse an unprivileged caller in the kernel (the agent cannot gain root: privilege row).
+KERNEL_DEVICES = r'#"^/dev/bpf[0-9]*$"'
 
 
 #: The internet limit (DEC-142): the agent reaches the internet only through its own port on the
@@ -240,6 +246,7 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     lines.append(NEVER_MARK)
     ends = store.store_endpoints()
     lines += _never(places, ends)
+    lines.append(f"(deny file-read* file-write* (regex {KERNEL_DEVICES}))")   # packet capture, in every profile (N6)
     lines += port_lines(allowances, store_ports_closed(ends))
     return "\n".join(lines) + "\n"
 
@@ -364,6 +371,7 @@ __all__ = [
     "EGRESS_FETCHERS",
     "EGRESS_PORT_MARK",
     "EGRESS_SOCKETS",
+    "KERNEL_DEVICES",
     "KEYCHAIN_FOLDER",
     "KEYCHAIN_SERVICES",
     "LOCAL_SSH",
