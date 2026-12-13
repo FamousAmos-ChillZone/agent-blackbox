@@ -180,7 +180,7 @@ def test_every_linux_place_in_the_one_list_is_watched_by_the_helper():
 
 @pytest.mark.parametrize("place", [".config/systemd/user.control/evil.service",
                                    ".config/user-tmpfiles.d/evil.conf", ".local/share/user-tmpfiles.d/evil.conf",
-                                   ".local/share/flatpak/evil"])
+                                   ".local/share/flatpak/evil", ".config/systemd/user.conf.d/env.conf"])
 def test_the_user_managers_own_folders_are_startup_places(home, place):
     """Sara's inventory L-S-04 (~/.config/systemd/user.control, the user manager's highest-precedence
     unit folder) and L-S-05 (user-tmpfiles.d: `systemd-tmpfiles --user` writes or links files at
@@ -191,3 +191,15 @@ def test_the_user_managers_own_folders_are_startup_places(home, place):
     assert _refused("terminal", {"command": f"echo x > '{path}'"}) and _refused("write_file", {"path": path, "content": "x"})
     folders, _files, _globs = places.startup_places(str(home), (), system="linux")
     assert os.path.dirname(path) in folders
+
+
+def test_the_user_managers_own_settings_file_is_a_startup_place(home):
+    """Review (the user manager's settings): ~/.config/systemd/user.conf and user.conf.d/*.conf set
+    DefaultEnvironment= for every user service, so a DefaultEnvironment=LD_PRELOAD=… line planted
+    there runs in every user service at the next login. A write is refused, the sandbox closes the
+    file, and the helper watches it (its parity tests)."""
+    path = str(home / ".config/systemd/user.conf")
+    assert _refused("terminal", {"command": f"echo 'DefaultEnvironment=LD_PRELOAD=/tmp/x.so' >> '{path}'"})
+    assert _refused("write_file", {"path": path, "content": "[Manager]\n"})
+    _folders, files, _globs = places.startup_places(str(home), (), system="linux")
+    assert path in files

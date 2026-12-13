@@ -27,7 +27,8 @@ pub const SSH_FILES: &[&str] = &[".ssh/rc", ".ssh/environment", ".ssh/authorized
 /// The X and desktop session's start files of a user. `~/.config/dconf/user` is left out: every
 /// settings change the person makes rewrites it (the hook judgement still refuses an agent's write).
 pub const SESSION_FILES: &[&str] = &[".xprofile", ".xsessionrc", ".xinitrc", ".xsession", ".pam_environment", ".config/mimeapps.list",
-                                     ".config/i3/config", ".config/sway/config", ".config/hypr/hyprland.conf", ".config/openbox/autostart"];
+                                     ".config/i3/config", ".config/sway/config", ".config/hypr/hyprland.conf", ".config/openbox/autostart",
+                                     ".config/systemd/user.conf"];
 /// Program folders on most PATHs (system-wide), and under each user's home.
 pub const PROGRAM_FOLDERS: &[&str] = &["/usr/local/bin", "/usr/local/sbin", "/home/linuxbrew/.linuxbrew/bin", "/home/linuxbrew/.linuxbrew/sbin"];
 pub const USER_PROGRAM_FOLDERS: &[&str] = &[".local/bin", "bin", ".npm-global/bin", ".cargo/bin"];
