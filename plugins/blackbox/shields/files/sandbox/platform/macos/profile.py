@@ -195,7 +195,6 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     lines.append(NEVER_MARK)
     ends = store.store_endpoints()
     lines += _never(places, ends)
-    lines.append(f"(deny file-read* file-write* (regex {KERNEL_DEVICES}))")   # packet capture, in every profile (N6)
     lines += port_lines(allowances, store_ports_closed(ends))
     return "\n".join(lines) + "\n"
 
@@ -253,6 +252,25 @@ def store_lines(ends: store.StoreEndpoints) -> list[str]:
     return lines
 
 
+def _write_closed(places: Places) -> list[str]:
+    """The never-list's write refusals: Blackbox's own folders, every add-on's manifest, the shell
+    startup files, the startup places and the files that may not be renamed away."""
+    lines = []
+    if places.no_write:
+        lines.append("(deny file-write*\n  " + "\n  ".join(f"(subpath {_quote(p)})" for p in places.no_write) + ")")
+    if places.no_write_globs:   # every add-on's manifest, existing or not: no add-on is planted or removed
+        lines.append("(deny file-write*\n  " + "\n  ".join(f"(regex {_glob_regex(g)})" for g in places.no_write_globs) + ")")
+    if places.no_write_files:   # the shell startup files: the PATH block that keeps later agents inside (KI-535)
+        lines.append("(deny file-write*\n  " + "\n  ".join(f"(literal {_quote(p)})" for p in places.no_write_files) + ")")
+    startup = [f"(subpath {_quote(p)})" for p in places.startup_folders] + [f"(literal {_quote(p)})" for p in places.startup_files]
+    startup += [f"(regex {_glob_regex(g)})" for g in places.startup_globs]
+    if startup:   # launchd jobs, login items, cron, OpenSSH's login files, Homebrew's prefix (startup_places)
+        lines.append("(deny file-write*\n  " + "\n  ".join(startup) + ")")
+    if places.no_rename:
+        lines.append("(deny file-write-unlink\n  " + "\n  ".join(f"(literal {_quote(p)})" for p in places.no_rename) + ")")
+    return lines
+
+
 def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str]:
     """The never-list: the person's protected items, Blackbox's own places, the startup places, app
     drivers, ssh to this Mac, the store's ports (*ends*, read from the kernel when not given) and
@@ -269,20 +287,10 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
         # The canary is refused WITHOUT a report: every hook call probes it, and a log line per probe
         # buried the refusals the helper reads (KI-600: ~30 canary lines, then no line for a real read).
         lines.append(f"(deny file-read* file-write* file-link (literal {_quote(places.canary)}) (with no-report))")
-    if places.no_write:
-        lines.append("(deny file-write*\n  " + "\n  ".join(f"(subpath {_quote(p)})" for p in places.no_write) + ")")
-    if places.no_write_globs:   # every add-on's manifest, existing or not: no add-on is planted or removed
-        lines.append("(deny file-write*\n  " + "\n  ".join(f"(regex {_glob_regex(g)})" for g in places.no_write_globs) + ")")
-    if places.no_write_files:   # the shell startup files: the PATH block that keeps later agents inside (KI-535)
-        lines.append("(deny file-write*\n  " + "\n  ".join(f"(literal {_quote(p)})" for p in places.no_write_files) + ")")
-    startup = [f"(subpath {_quote(p)})" for p in places.startup_folders] + [f"(literal {_quote(p)})" for p in places.startup_files]
-    startup += [f"(regex {_glob_regex(g)})" for g in places.startup_globs]
-    if startup:   # launchd jobs, login items, cron, OpenSSH's login files, Homebrew's prefix (startup_places)
-        lines.append("(deny file-write*\n  " + "\n  ".join(startup) + ")")
-    if places.no_rename:
-        lines.append("(deny file-write-unlink\n  " + "\n  ".join(f"(literal {_quote(p)})" for p in places.no_rename) + ")")
+    lines += _write_closed(places)
     if CLOSE_PREFERENCES_THROUGH_CFPREFSD:
         lines += cfprefsd_lines()
+    lines.append(f"(deny file-read* file-write* (regex {KERNEL_DEVICES}))")   # packet capture (N6)
     lines.append("(deny lsopen)")   # `open -a OtherApp file`: another app would read it outside the sandbox
     lines.append("(deny process-exec " + " ".join(f"(literal {_quote(p)})" for p in APP_DRIVERS) + ")")
     # The driver programs are only the easy way: any compiled program sends the same Apple Events
