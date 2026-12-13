@@ -72,7 +72,7 @@ def runner_chain(sender: Sender, runner_pid: int, parent_pid: int, limit: int) -
         return None
     try:
         runner = psutil.Process(runner_pid)
-        if not _holds(runner, sender) or runner.ppid() != parent_pid or not _runs_the_runner(runner.cmdline()):
+        if not _holds(runner, sender) or runner.ppid() != parent_pid or not _runs_the_runner(runner.cmdline(), runner.exe()):
             return None
     except (psutil.Error, OSError):
         return None
@@ -98,19 +98,27 @@ _PLAIN_FLAGS = frozenset({"-I", "-E", "-s", "-S", "-B", "-u", "-O", "-OO", "-q",
 _PYTHON_NAME = re.compile(r"python(?:\d+(?:\.\d+)*)?(?:\.exe)?", re.IGNORECASE)
 
 
-def _runs_the_runner(argv: list[str]) -> bool:
-    """True when *argv* is a Python interpreter running the installed runner AS ITS SCRIPT
-    (``<python> [plain flags] <runner.py> <agent> <event> <url>``, as every hook command starts it).
+def _runs_the_runner(argv: list[str], exe: str = "") -> bool:
+    """True when the process is a Python interpreter running the installed runner AS ITS SCRIPT, isolated:
+    ``<python> -I [plain flags] <runner.py> <agent> <event> <url>``, as every hook command starts it (the
+    hook launcher always passes ``-I``). *exe* is the KERNEL's record of the program (``Process.exe()``),
+    which a process can not choose as it chooses its argv; its real path must be a Python interpreter.
 
-    WHY (security finding, LOOP-002 cycle 51): naming the runner's path anywhere was enough, so
-    ``python3 -c '<post a forged event>' ~/.../runner.py`` passed as the runner."""
+    WHY (security finding, LOOP-002 cycle 51, and its review): naming the runner's path anywhere was
+    enough (``python3 -c '<post a forged event>' runner.py``); then argv itself could be chosen
+    (``exec -a python3 /bin/cat runner.py -``); and without ``-I``, PYTHONPATH or a sitecustomize runs
+    any code under the runner's exact argv. What this can NOT see (a residual, same user): a library
+    injected into a real ``-I`` interpreter (``LD_PRELOAD``, ``DYLD_INSERT_LIBRARIES``)."""
     if not argv or not _PYTHON_NAME.fullmatch(os.path.basename(argv[0].replace("\\", "/"))):
         return False
-    rest = list(argv[1:])
+    if not exe or not _PYTHON_NAME.fullmatch(os.path.basename(os.path.realpath(exe))):
+        return False
+    rest, isolated = list(argv[1:]), False
     while rest and rest[0] in _PLAIN_FLAGS:
-        rest.pop(0)
+        if rest.pop(0) == "-I":
+            isolated = True
     script = rest[0] if rest else ""
-    return script.replace("\\", "/").endswith("/".join(RUNNER)) and os.path.realpath(script) == runner_path()
+    return isolated and script.replace("\\", "/").endswith("/".join(RUNNER)) and os.path.realpath(script) == runner_path()
 
 
 def _chain(psutil: Any, runner: Any, limit: int) -> list[tuple[int, int, float, str, str]]:

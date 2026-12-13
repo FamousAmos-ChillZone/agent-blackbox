@@ -51,7 +51,8 @@ if __package__:
     from .judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, keep, payload_limit_bytes, process_age
     from .identity import AGENT_TURN_MARKS, MODEL_EVENTS, effective_agent, identity, inside_sandbox, protection_stopped, transcript_model, workspace
     from .tool_shapes import READ_MANY_NAMES, cline_tool, many_read, parsed_json
-else:
+else:   # run with -I (isolated): its own folder is put first by hand, never PYTHONPATH or the user site
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from answers import allow_output, deny_output, note_output, post_output, prompt_output
     from judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, keep, payload_limit_bytes, process_age
     from identity import AGENT_TURN_MARKS, MODEL_EVENTS, effective_agent, identity, inside_sandbox, protection_stopped, transcript_model, workspace

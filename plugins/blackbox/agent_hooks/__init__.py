@@ -146,7 +146,7 @@ def _python() -> Path:
         "#!/bin/sh\n"
         "# Blackbox: the Python that runs coding agents' hooks. Rewritten by Blackbox; safe to delete.\n"
         f"for py in {first} $(ls -t {hermes_envs} 2>/dev/null); do\n"
-        '    [ -x "$py" ] && exec "$py" "$@"\n'
+        '    [ -x "$py" ] && exec "$py" -I "$@"\n'
         "done\n"
         f"date -u +%Y-%m-%dT%H:%M:%SZ > {shlex.quote(str(hook_watch.no_python_mark()))} 2>/dev/null\n"
         "exit 0   # no Python left: the agent goes on (fail-open), and the next hook watch says so\n"

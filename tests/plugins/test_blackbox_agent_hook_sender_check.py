@@ -37,7 +37,7 @@ connection.recv(1)
 OTHER_AGENT = "cursor"
 #: The "agent": runs the sender it is given and waits for it, as an agent waits for its hook.
 AGENT = """import subprocess, sys
-subprocess.run([sys.executable, *sys.argv[1:]], check=False)
+subprocess.run([sys.executable, "-I", *sys.argv[1:]], check=False)   # as the hook launcher starts it
 """
 
 

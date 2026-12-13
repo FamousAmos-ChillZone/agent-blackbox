@@ -33,8 +33,11 @@ def runner(tmp_path, monkeypatch):
     return str(path)
 
 
+PYTHON = "/usr/bin/python3"   # the kernel's record of a real interpreter (its basename is what is judged)
+
+
 def test_the_runner_started_as_its_script_is_believed(runner):
-    assert sender._runs_the_runner(["/usr/bin/python3", runner, "pre_tool_call"])
+    assert sender._runs_the_runner(["/usr/bin/python3", "-I", runner, "pre_tool_call"], PYTHON)
 
 
 @pytest.mark.parametrize("argv", [
@@ -44,7 +47,7 @@ def test_the_runner_started_as_its_script_is_believed(runner):
 ], ids=["python -c with the runner as a spare argument", "shell -c", "another script naming the runner"])
 def test_a_program_that_only_names_the_runner_is_not_believed(runner, argv):
     argv = [runner if word == "RUNNER" else word for word in argv]
-    assert not sender._runs_the_runner(argv), f"{argv} names the runner without running it"
+    assert not sender._runs_the_runner(argv, PYTHON), f"{argv} names the runner without running it"
 
 
 # -- the fix (LOOP-004 cycle 18): the runner is the script a Python interpreter runs ---------------
@@ -52,11 +55,11 @@ def test_a_program_that_only_names_the_runner_is_not_believed(runner, argv):
 
 @pytest.mark.parametrize("argv", [
     ["/usr/bin/python3", "-I", "RUNNER", "claude-code", "pre_tool", "http://127.0.0.1:9700"],
-    ["/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python", "RUNNER", "codex", "pre_tool"],
-    ["/opt/homebrew/bin/python3.13", "-u", "-B", "RUNNER", "gemini-cli", "prompt"],
+    ["/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python", "-I", "RUNNER", "codex", "pre_tool"],
+    ["/opt/homebrew/bin/python3.13", "-u", "-I", "-B", "RUNNER", "gemini-cli", "prompt"],
 ], ids=["isolated flag", "macOS framework Python", "plain flags"])
 def test_the_runner_as_real_interpreters_start_it_is_believed(runner, argv):
-    assert sender._runs_the_runner([runner if word == "RUNNER" else word for word in argv])
+    assert sender._runs_the_runner([runner if word == "RUNNER" else word for word in argv], argv[0])
 
 
 @pytest.mark.parametrize("argv", [
@@ -66,4 +69,43 @@ def test_the_runner_as_real_interpreters_start_it_is_believed(runner, argv):
     ["/usr/bin/python3", "RUNNER.copy"],
 ], ids=["python -m", "an option that takes a value", "not a Python interpreter", "another file beside it"])
 def test_anything_else_is_not_the_runner(runner, argv):
-    assert not sender._runs_the_runner([runner if word == "RUNNER" else runner + ".copy" if word == "RUNNER.copy" else word for word in argv])
+    assert not sender._runs_the_runner([runner if word == "RUNNER" else runner + ".copy" if word == "RUNNER.copy" else word for word in argv], argv[0])
+
+
+
+# -- review of b4959ab622: the kernel's executable, and -I mandatory --------------------------------
+
+
+def test_argv_chosen_by_the_process_is_not_believed(runner):
+    """``exec -a python3 /bin/cat <runner> -``: argv says Python; the kernel says /bin/cat."""
+    assert not sender._runs_the_runner(["python3", "-I", runner, "-"], "/bin/cat")
+
+
+def test_a_runner_started_without_isolation_is_not_believed(runner):
+    """Without -I, PYTHONPATH or a sitecustomize runs any code under the runner's exact argv."""
+    assert not sender._runs_the_runner(["/usr/bin/python3", runner, "claude-code", "pre_tool"], PYTHON)
+
+
+def test_the_hook_launcher_starts_every_runner_isolated(tmp_path, monkeypatch):
+    from plugins.blackbox import agent_hooks
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
+    monkeypatch.delenv("BLACKBOX_HOME", raising=False)
+    (tmp_path / ".hermes" / "blackbox").mkdir(parents=True)
+    launcher = agent_hooks._python().read_text(encoding="utf-8")
+    assert 'exec "$py" -I "$@"' in launcher
+
+
+def test_the_installed_runner_runs_isolated(tmp_path, monkeypatch):
+    """The copied runner imports its siblings under -I (its folder is not on the path by itself then)."""
+    import subprocess
+    import sys
+    from plugins.blackbox import agent_hooks
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
+    monkeypatch.delenv("BLACKBOX_HOME", raising=False)
+    (tmp_path / ".hermes" / "blackbox").mkdir(parents=True)
+    copied = agent_hooks._runner()
+    done = subprocess.run([sys.executable, "-I", str(copied), "claude-code", "session_end", "http://127.0.0.1:9"],
+                          input="{}", capture_output=True, text=True, timeout=60, check=False)
+    assert "ModuleNotFoundError" not in done.stderr and "ImportError" not in done.stderr, done.stderr[-1500:]
