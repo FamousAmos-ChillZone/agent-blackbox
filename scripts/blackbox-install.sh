@@ -4709,6 +4709,8 @@ UNIT
             fi
             ;;
         Darwin)
+            # Every Blackbox LaunchAgent runs with Umask 63 (0o077): a file its program makes is the
+            # person's alone unless the program sets the mode itself (the audit log, the store, keys).
             local plist="$HOME/Library/LaunchAgents/$BLACKBOX_DKG_LAUNCHD_LABEL.plist"
             local written="$plist.new.$$"
             mkdir -p "$HOME/Library/LaunchAgents"
@@ -4730,6 +4732,7 @@ UNIT
     <key>DKG_STORE_QUEUE_LIMIT</key><string>$(xml_escape "$BLACKBOX_DKG_STORE_QUEUE_LIMIT")</string>
   </dict>
   <key>RunAtLoad</key><true/>
+  <key>Umask</key><integer>63</integer>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>StandardErrorPath</key><string>$(xml_escape "$(blackbox_dkg_launchd_error_log)")</string>
 </dict></plist>
@@ -4886,6 +4889,7 @@ DASHUNIT
     <key>PYTHONPYCACHEPREFIX</key><string>$(xml_escape "$(blackbox_pycache)")</string>
   </dict>
   <key>RunAtLoad</key><true/>
+  <key>Umask</key><integer>63</integer>
   <key>KeepAlive</key><true/>
 </dict></plist>
 DASHPLIST
@@ -4971,6 +4975,7 @@ register_read_front_service() {
     <key>PYTHONPYCACHEPREFIX</key><string>$(xml_escape "$(blackbox_pycache)")</string>
   </dict>
   <key>RunAtLoad</key><true/>
+  <key>Umask</key><integer>63</integer>
   <key>KeepAlive</key><true/>
 </dict></plist>
 FRONTPLIST
