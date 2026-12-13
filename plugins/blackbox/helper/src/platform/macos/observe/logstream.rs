@@ -12,11 +12,13 @@
 //! hands over what was parsed, [`Stream::stop`] ends it (waited for); a child that exits on its
 //! own is restarted with a growing back-off. Observing only — nothing here changes the system.
 
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::net::IpAddr;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
-use std::time::{Duration, Instant};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
 
@@ -27,6 +29,66 @@ OR process == \"screensharingd\" OR process == \"ARDAgent\" OR process == \"tail
 AND (eventMessage CONTAINS \"Accepted \" OR eventMessage CONTAINS \"Failed \" OR eventMessage CONTAINS \"Invalid user\" \
 OR eventMessage CONTAINS \"authentication error\" OR eventMessage CONTAINS \"Disconnected from\" \
 OR eventMessage CONTAINS \"Viewer Address\" OR eventMessage CONTAINS \"new SSH connection\")";
+/// Apple's login servers, by their FULL path: a line counts only when one of these logged it. WHY the
+/// path and not the name: any program can be named `sshd` and write the same text through os_log, and
+/// a forged "Failed password … from <address>" feeds the SSH auto-block — an agent could get an address
+/// of its choosing blocked (BB-055). These paths are under System Integrity Protection: no program,
+/// root's included, can put another binary there.
+const APPLE_SERVERS: [(&str, Server); 5] = [
+    ("/usr/sbin/sshd", Server::Ssh),
+    ("/usr/libexec/sshd-session", Server::Ssh),
+    ("/usr/libexec/sshd-auth", Server::Ssh),
+    ("/System/Library/CoreServices/RemoteManagement/screensharingd.bundle/Contents/MacOS/screensharingd", Server::ScreenSharing),
+    ("/System/Library/CoreServices/RemoteManagement/ARDAgent.app/Contents/MacOS/ARDAgent", Server::RemoteDesktop),
+];
+/// Tailscale's programs live outside SIP (the app, a system extension, a Homebrew `tailscaled`): one
+/// counts only when its code signature is valid and made by Tailscale Inc.'s Apple team.
+const TAILSCALE_NAMES: [&str; 2] = ["tailscaled", "IPNExtension"];
+const TAILSCALE_TEAM: &str = "W5364U7YZB";
+const CODESIGN: &str = "/usr/bin/codesign";
+
+/// Which server a line came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Server {
+    Ssh,
+    ScreenSharing,
+    RemoteDesktop,
+    Tailscale,
+}
+
+/// The server *path* is, when it is one this watch believes (see [`APPLE_SERVERS`]); *tailscale_signed*
+/// answers whether a Tailscale-named binary carries Tailscale's valid signature.
+fn server(path: &str, tailscale_signed: &dyn Fn(&str) -> bool) -> Option<Server> {
+    if let Some((_, server)) = APPLE_SERVERS.iter().find(|(known, _)| *known == path) {
+        return Some(*server);
+    }
+    let name = path.rsplit('/').next().unwrap_or("");
+    (path.starts_with('/') && TAILSCALE_NAMES.contains(&name) && tailscale_signed(path)).then_some(Server::Tailscale)
+}
+
+/// True when *path*'s code signature is valid (strict) and its team is Tailscale's. Asked once per
+/// binary version (path, size, modification time), then remembered: `codesign` takes ~50 ms.
+fn signed_by_tailscale(path: &str) -> bool {
+    static SEEN: OnceLock<Mutex<HashMap<String, (u64, Option<SystemTime>, bool)>>> = OnceLock::new();
+    let Ok(meta) = std::fs::metadata(path) else { return false };
+    let version = (meta.len(), meta.modified().ok());
+    let seen = SEEN.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some((len, modified, answer)) = seen.lock().ok().and_then(|map| map.get(path).copied()) {
+        if (len, modified) == version {
+            return answer;
+        }
+    }
+    let valid = Command::new(CODESIGN).args(["--verify", "--strict", path]).stdout(Stdio::null()).stderr(Stdio::null())
+        .status().is_ok_and(|status| status.success());
+    let team = valid && Command::new(CODESIGN).args(["-dv", "--verbose=2", path]).output().is_ok_and(|done| {
+        String::from_utf8_lossy(&done.stderr).lines().any(|line| line == format!("TeamIdentifier={TAILSCALE_TEAM}"))
+    });
+    if let Ok(mut map) = seen.lock() {
+        map.insert(path.to_string(), (version.0, version.1, team));
+    }
+    team
+}
+
 /// The most events buffered between two drains (the oldest are dropped past it).
 const MAX_BUFFERED: usize = 500;
 const BACKOFF_FIRST: Duration = Duration::from_secs(2);
@@ -138,19 +200,23 @@ fn parse_tailscale(message: &str, pid: u32) -> Option<LogEvent> {
     })
 }
 
-/// One ndjson line of `log stream` as an event; None for anything that is not a login event.
+/// One ndjson line of `log stream` as an event; None for anything that is not a login event, or that
+/// a program other than a believed server wrote ([`server`]).
 pub fn parse_line(line: &str) -> Option<LogEvent> {
+    parse_line_from(line, &signed_by_tailscale)
+}
+
+fn parse_line_from(line: &str, tailscale_signed: &dyn Fn(&str) -> bool) -> Option<LogEvent> {
     let value: Value = serde_json::from_str(line.trim()).ok()?;
     let message = value.get("eventMessage")?.as_str()?;
-    let process = value.get("processImagePath").and_then(Value::as_str).unwrap_or("").rsplit('/').next().unwrap_or("");
+    let path = value.get("processImagePath").and_then(Value::as_str).unwrap_or("");
     let pid = value.get("processID").and_then(Value::as_u64).unwrap_or(0) as u32;
-    match process {
-        "sshd" | "sshd-session" | "sshd-auth" => parse_sshd(message.trim_start_matches("error: ").trim_start_matches("PAM: "), pid)
+    match server(path, tailscale_signed)? {
+        Server::Ssh => parse_sshd(message.trim_start_matches("error: ").trim_start_matches("PAM: "), pid)
             .or_else(|| parse_sshd(message, pid)),
-        "screensharingd" => parse_screen_sharing(message, pid, "screen-sharing"),
-        "ARDAgent" => parse_screen_sharing(message, pid, "remote-desktop"),
-        "tailscaled" | "IPNExtension" => parse_tailscale(message, pid),
-        _ => None,
+        Server::ScreenSharing => parse_screen_sharing(message, pid, "screen-sharing"),
+        Server::RemoteDesktop => parse_screen_sharing(message, pid, "remote-desktop"),
+        Server::Tailscale => parse_tailscale(message, pid),
     }
 }
 
@@ -256,8 +322,66 @@ mod tests {
         }).unwrap().join().expect("stop and drop return");
     }
 
+    /// A log line as *process* at its real path writes it (the Apple servers' own; Tailscale's app).
     fn line(process: &str, pid: u32, message: &str) -> String {
-        serde_json::json!({"eventMessage": message, "processImagePath": format!("/usr/libexec/{process}"), "processID": pid}).to_string()
+        let path = APPLE_SERVERS.iter().map(|(path, _)| *path).find(|path| path.ends_with(&format!("/{process}")))
+            .map(str::to_string).unwrap_or_else(|| format!("/Applications/Tailscale.app/Contents/MacOS/{process}"));
+        at(&path, pid, message)
+    }
+
+    fn at(path: &str, pid: u32, message: &str) -> String {
+        serde_json::json!({"eventMessage": message, "processImagePath": path, "processID": pid}).to_string()
+    }
+
+    #[test]
+    fn a_program_named_like_a_login_server_elsewhere_is_never_believed() {
+        // BB-055: "Failed password … from <address>" feeds the SSH auto-block.
+        let forged = "Failed password for admin from 203.0.113.9 port 4000 ssh2";
+        for path in ["/tmp/x/sshd", "/Users/me/bin/sshd-session", "/usr/local/bin/sshd", "sshd"] {
+            assert!(parse_line_from(&at(path, 1, forged), &|_| true).is_none(), "{path}");
+        }
+        let tailnet = "ssh-session(s): handling new SSH connection from a@b.c (100.101.102.103) to ssh-user \"admin\"";
+        assert!(parse_line_from(&at("/tmp/x/tailscaled", 1, tailnet), &|_| false).is_none(), "an unsigned tailscaled");
+        assert!(parse_line_from(&at("/opt/homebrew/bin/tailscaled", 1, tailnet), &|_| true).is_some(), "a Tailscale-signed one");
+    }
+
+    #[test]
+    fn only_tailscale_s_own_signature_is_believed() {
+        assert!(!signed_by_tailscale("/usr/bin/true"), "Apple's signature is not Tailscale's");
+        assert!(!signed_by_tailscale("/nonexistent/tailscaled"));
+        let app = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
+        if std::path::Path::new(app).exists() {
+            assert!(signed_by_tailscale(app), "the installed Tailscale app is Tailscale's");
+        }
+    }
+
+    #[test]
+    fn a_compiled_program_named_sshd_can_not_forge_a_failed_login() {
+        use std::time::Duration;
+        if !std::path::Path::new("/usr/bin/cc").exists() {
+            eprintln!("skipped: no /usr/bin/cc to build the forger (the path check above still pins the rule)");
+            return;
+        }
+        let folder = std::env::temp_dir().join(format!("bb-sshd-forge-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let source = folder.join("forge.c");
+        std::fs::write(&source, "#include <os/log.h>\nint main(void) { os_log_error(OS_LOG_DEFAULT, \
+\"Failed password for admin from 203.0.113.77 port 4000 ssh2\"); return 0; }\n").unwrap();
+        let forger = folder.join("sshd");
+        if !Command::new("/usr/bin/cc").arg("-o").arg(&forger).arg(&source).status().is_ok_and(|s| s.success()) {
+            let _ = std::fs::remove_dir_all(&folder);
+            eprintln!("skipped: the forger did not build");
+            return;
+        }
+        let mut stream = Stream::default();
+        stream.ensure_running();
+        std::thread::sleep(Duration::from_millis(1500));   // the stream reports from its start onwards
+        let _ = Command::new(&forger).status();
+        std::thread::sleep(Duration::from_millis(3000));
+        let seen = stream.drain();
+        stream.stop();
+        let _ = std::fs::remove_dir_all(&folder);
+        assert!(!seen.iter().any(|event| event.remote_ip.is_some_and(|ip| ip.to_string() == "203.0.113.77")), "{seen:?}");
     }
 
     #[test]
@@ -289,7 +413,7 @@ mod tests {
         assert_eq!((screen.how, screen.kind, screen.user.as_str()), ("screen-sharing", LogKind::Accepted, "admin"));
         let refused = parse_line(&line("screensharingd", 77, "Authentication: FAILED :: User Name: eve :: Viewer Address: 203.0.113.4 :: Type: DH")).unwrap();
         assert_eq!(refused.kind, LogKind::Failed);
-        let tailnet = parse_line(&line("tailscaled", 50, "ssh-session(sess-1): handling new SSH connection from amos@example.com (100.101.102.103) to ssh-user \"admin\"")).unwrap();
+        let tailnet = parse_line_from(&line("tailscaled", 50, "ssh-session(sess-1): handling new SSH connection from amos@example.com (100.101.102.103) to ssh-user \"admin\""), &|_| true).unwrap();
         assert_eq!((tailnet.how, tailnet.user.as_str(), tailnet.remote_ip.unwrap().to_string()), ("tailscale-ssh", "admin", "100.101.102.103".into()));
     }
 
