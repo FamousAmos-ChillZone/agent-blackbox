@@ -151,7 +151,7 @@ fn create_crossable(dir: &Path) -> std::io::Result<()> {
 }
 
 /// Makes Blackbox's own folder *dir* (the helper's parent) crossable by everyone when an older
-/// install left it closed: an upgrade fixes what a 077 umask made before [`create_crossable`] existed
+/// install left it closed, or open to others' writes: an upgrade fixes what a 077 umask made before [`create_crossable`] existed
 /// (LES-206 asks for every install AND upgrade, Theo's review). Only this folder, never the system
 /// folders above it; a symlink there is refused.
 fn widen_own(dir: &Path) -> std::io::Result<()> {
@@ -160,8 +160,8 @@ fn widen_own(dir: &Path) -> std::io::Result<()> {
     if !meta.is_dir() {
         return Err(std::io::Error::other("Blackbox's folder is not a folder"));
     }
-    if meta.mode() & 0o055 != 0o055 {
-        fs::set_permissions(dir, fs::Permissions::from_mode((meta.mode() & 0o7777) | 0o755))?;
+    if meta.mode() & 0o777 != 0o755 {   // crossable by all, written by its owner only (never left 0777)
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o755))?;
     }
     Ok(())
 }
@@ -319,6 +319,9 @@ mod tests {
         let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&own), 0o755);
         assert_eq!(mode(&root), 0o711, "never a folder above Blackbox's own");
+        fs::set_permissions(&own, fs::Permissions::from_mode(0o777)).unwrap();
+        widen_own(&own).unwrap();
+        assert_eq!(mode(&own), 0o755, "a folder others could write is closed to their writes");
         let link = root.join("linked");
         std::os::unix::fs::symlink(&own, &link).unwrap();
         assert!(widen_own(&link).is_err(), "a symlink in its place is refused");
