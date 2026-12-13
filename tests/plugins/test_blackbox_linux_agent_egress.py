@@ -40,3 +40,22 @@ def test_the_plan_carries_the_limit_to_the_helper(monkeypatch):
     assert (free["egress_port"], free["internet_closed"]) == (0, False)
     for bad in ("egress-port 0", "egress-port 70000", "egress-port x"):
         assert network.network_rules(_policy(bad)).plan()["egress_port"] == 0, bad
+
+
+def test_internet_is_controllable_on_linux_and_still_not_elsewhere(monkeypatch):
+    """N3 switched on: the helper that reads ``egress-port`` ships in the same merge, so a Linux
+    agent's internet limit is offered (blocked by default, as on macOS); a system with neither
+    limit still says it limits each agent's network its own way."""
+    import importlib
+    import sys
+
+    from plugins.blackbox.shields.files.sandbox.permissions import catalogue
+    try:
+        for platform, controllable in (("linux", True), ("win32", False)):
+            monkeypatch.setattr(sys, "platform", platform)
+            internet = importlib.reload(catalogue).BY_ID["internet"]
+            assert internet.controllable is controllable, platform
+            assert (internet.note == catalogue.INTERNET_ELSEWHERE) is (not controllable), platform
+    finally:
+        monkeypatch.undo()
+        importlib.reload(catalogue)
