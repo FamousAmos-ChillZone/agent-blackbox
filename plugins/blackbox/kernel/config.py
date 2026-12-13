@@ -230,7 +230,7 @@ def dkg_home() -> Path:
     fallback when nothing was recorded (E2E recheck 2026-11-21: the node's own port was rated high
     because its pid file was looked for in the fallback folder).
     """
-    return Path(_resolve_dkg_home(_blackbox_entry())).expanduser()
+    return Path(_resolve_dkg_home(shield_entry())).expanduser()   # a hook call's one read (one_entry_read)
 
 
 def node_homes() -> tuple[str, ...]:
@@ -386,8 +386,8 @@ def one_entry_read() -> Iterator[None]:
 
 
 def shield_entry() -> dict[str, Any]:
-    """The ``plugins.entries.blackbox`` mapping a shield's mode reads (:func:`_blackbox_entry`,
-    looked up at call time); one read per :func:`one_entry_read` block."""
+    """The ``plugins.entries.blackbox`` mapping a shield's mode and the node home read
+    (:func:`_blackbox_entry`, looked up at call time); one read per :func:`one_entry_read` block."""
     memo = _ENTRY_MEMO.get()
     if memo is None:
         return _blackbox_entry()
