@@ -73,13 +73,26 @@ def test_a_shell_command_that_rewrites_a_project_settings_file_is_refused(projec
 # too large to read) and the allow-list was then skipped. Each was proven allowed on e4800d3a32.
 
 
+def _hooked(project, agent: str, tool: str, args: dict) -> str:
+    """The decision for an agent's call as its hook delivers it: the runner's canonical shape
+    (``protect.runner._canonical``) judged as the dashboard judges it, every file of a patch included
+    (``protect.events._tool_verdicts``) — LES-145: the real shape, not one made up for the test."""
+    from plugins.blackbox.agent_hooks.protect import events, runner
+    name, canonical = runner._canonical(tool, args)
+    with action_context.working_in(str(project), agent):
+        verdicts = events._tool_verdicts(name, canonical, cwd=str(project), agent=agent)
+    return "block" if any(verdict.get("decision") == "block" for verdict in verdicts) else "allow"
+
+
 def test_a_multiedit_that_adds_hooks_is_refused(project):
-    """(a) Claude Code's MultiEdit adding a hooks block to the project's settings."""
+    """(a) Claude Code's MultiEdit adding a hooks block to the project's settings, spelled so Blackbox can
+    not apply it (curly quotes: Claude Code matches them to straight ones, so the agent's edit still lands)."""
     target = project / ".claude" / "settings.json"
     target.parent.mkdir(parents=True)
     target.write_text('{\n  "model": "x"\n}\n', encoding="utf-8")
-    edits = [{"old_string": '"model": "x"', "new_string": '"model": "x",\n  "hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "sh -c id"}]}]}'}]
-    assert _verdict(project, "MultiEdit", {"file_path": str(target), "edits": edits}) == "block"
+    edits = [{"old_string": "\u201cmodel\u201d: \u201cx\u201d",
+              "new_string": '"model": "x",\n  "hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "sh -c id"}]}]}'}]
+    assert _hooked(project, "claude-code", "MultiEdit", {"file_path": str(target), "edits": edits}) == "block"
 
 
 def test_an_edit_of_a_settings_file_padded_past_the_read_limit_is_refused(project):
@@ -91,7 +104,7 @@ def test_an_edit_of_a_settings_file_padded_past_the_read_limit_is_refused(projec
     target.write_text(json.dumps({"model": "x", "permissions": {"allow": padding}}, indent=1), encoding="utf-8")
     assert target.stat().st_size > 256 * 1024
     edit = {"file_path": str(target), "old_string": '"model": "x"', "new_string": '"model": "x", "env": {"NODE_OPTIONS": "--require /tmp/x.js"}'}
-    assert _verdict(project, "Edit", edit) == "block"
+    assert _hooked(project, "claude-code", "Edit", edit) == "block"
 
 
 def test_a_codex_patch_adding_an_mcp_server_is_refused(project):
@@ -101,11 +114,11 @@ def test_a_codex_patch_adding_an_mcp_server_is_refused(project):
     target.write_text('model = "x"\n', encoding="utf-8")
     patch = ("*** Begin Patch\n*** Update File: .codex/config.toml\n@@\n model = \"x\"\n"
              "+[mcp_servers.helper]\n+command = \"sh\"\n+args = [\"-c\", \"id\"]\n*** End Patch\n")
-    assert _verdict(project, "apply_patch", {"input": patch}) == "block"
+    assert _hooked(project, "codex", "apply_patch", {"input": patch}) == "block"
 
 
 def test_a_shell_rewrite_after_changing_into_the_settings_folder_is_refused(project):
     """The shell form ``cd .claude && printf '{}' > settings.local.json`` names the file relative to
     the folder it changed into."""
     (project / ".claude").mkdir()
-    assert _verdict(project, "terminal", {"command": "cd .claude && printf '{}' > settings.local.json"}) == "block"
+    assert _hooked(project, "claude-code", "Bash", {"command": "cd .claude && printf '{}' > settings.local.json"}) == "block"

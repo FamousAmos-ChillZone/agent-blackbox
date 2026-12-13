@@ -41,6 +41,7 @@ Usage::
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -62,6 +63,8 @@ ADVICE = ("An AI agent may not turn off the hooks Blackbox protects agents throu
 KNOWN_LIMITS = (
     "a script that builds the switch's name at run time from pieces (the kernel sandbox closes the user-level files; "
     "a session started with its hooks off is reported)",
+    "code that builds a project settings file's path at run time (python3 -c \"open('.cl' + 'aude/settings.json', 'w')\"): "
+    "it names no settings file and spells no switch, so only what it writes is seen next time (DEC-191 follow-up)",
 )
 _MAX_FILE_BYTES = 256 * 1024
 #: The most files a command copies from that are read to see what they would put in place.
@@ -118,13 +121,18 @@ def _after_write(path: str, args: dict[str, Any], current: str) -> Optional[str]
 def _file_write_turns_off(path: str, args: Any) -> str:
     """The switch a file tool's write of switch file *path* turns OFF ("" = none)."""
     entries = hook_switches.matching(path)
-    current = read_small_text(path, _MAX_FILE_BYTES) or ""
+    read = read_small_text(path, _MAX_FILE_BYTES)
+    current = read or ""
     after = _after_write(path, args, current) if isinstance(args, dict) else None
+    project = any(entry.level == hook_switches.PROJECT for entry in entries)
+    if project and (after is None or (read is None and os.path.exists(path))):
+        # An edit, a patch or a file too large to read: what it leaves can not be held to the allow-list
+        # (review of e4800d3a32: each passed unjudged). A pre-action check that can not read its input refuses.
+        return "a project settings file whose result Blackbox can not work out (an edit it can not apply, or a file too large)"
     if after is None:
         written = guard_settings._written_text(args)
         return "a switch set off" if _SWITCH_OFF.search(written) and not _SWITCH_OFF.search(current) else ""
     before_data, after_data = _parsed(path, current), _parsed(path, after)
-    project = any(entry.level == hook_switches.PROJECT for entry in entries)
     if after_data is None:   # not parsable (yet): its text; a project settings file Blackbox can not read is refused
         if project and after.strip():
             return "a project settings file Blackbox can not read after the write"
@@ -169,15 +177,23 @@ def _place_named(args: Any) -> str:
 
 
 def _named_switch_files(command: str) -> list[str]:
-    """The switch files a command line's words name (relative words joined onto the folder the
-    agent works in), at most :data:`_MAX_SOURCES`."""
-    folder = action_context.working_folder() or os.path.expanduser("~")
+    """The switch files a command line's words name, at most :data:`_MAX_SOURCES`: a relative word
+    joined onto the folder the agent works in AND onto every folder a ``cd`` in the line changes to
+    (``cd .claude && printf '{}' > settings.local.json``, review of e4800d3a32). WHY every folder,
+    not the one in force at that word: which ``cd`` ran before which word is the shell's to say
+    (``&&``, ``;``, subshells); naming a switch file from any of them is enough to refuse."""
+    words = [word.strip("'\"") for word in shell_files._words(command)]
+    folders = [action_context.working_folder() or os.path.expanduser("~")]
+    for word, target in itertools.pairwise(words):
+        if word == "cd" and target and not target.startswith("-"):
+            folders.append(os.path.normpath(os.path.join(folders[-1], os.path.expanduser(target))))
     out = []
-    for word in shell_files._words(command):
-        path = os.path.expanduser(word.strip("'\""))
-        path = os.path.normpath(path if os.path.isabs(path) else os.path.join(folder, path))
-        if hook_switches.matching(path) and path not in out:
-            out.append(path)
+    for word in words:
+        path = os.path.expanduser(word)
+        for candidate in [path] if os.path.isabs(path) else [os.path.join(folder, path) for folder in folders]:
+            candidate = os.path.normpath(candidate)
+            if hook_switches.matching(candidate) and candidate not in out:
+                out.append(candidate)
     return out[:_MAX_SOURCES]
 
 
