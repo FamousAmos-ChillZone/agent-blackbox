@@ -73,6 +73,17 @@ EQUIVALENT_FILES = {
                "fi\n",
     **session_placeholders.FORMS,   # the desktop session's start files (round 8 2c058e)
 }
+#: Closed files, relative to home, that get NO placeholder, each with its reason: the window managers'
+#: configs (:data:`session_placeholders.NO_SAFE_FORM`) and the tool start files. WHY none for a tool:
+#: an empty one is not its absence — ~/.vimrc stops Vim loading defaults.vim, ~/.emacs hides
+#: ~/.emacs.d/init.el, ~/.tmux.conf hides ~/.config/tmux/tmux.conf, ~/.irbrc hides
+#: ~/.config/irb/irbrc, ~/.inputrc hides /etc/inputrc. While missing such a file stays creatable inside
+#: the sandbox; the hooks refuse an agent's write to it (kernel ``tool_start``, the shell-startup
+#: permission).
+TOOL_START_REASON = ("an empty one changes the tool: it hides another config the tool reads instead "
+                     "(~/.emacs hides ~/.emacs.d/init.el, ~/.tmux.conf the XDG one, ~/.vimrc defaults.vim)")
+NO_PLACEHOLDER: dict[str, str] = {**session_placeholders.NO_SAFE_FORM,
+                                  **{name: TOOL_START_REASON for name in persistence_places.tool_start.FILES}}
 MAX_MANIFEST_BYTES = 256 * 1024
 
 
@@ -338,4 +349,4 @@ def _is_empty(name: str, folder: int) -> bool:
         os.close(fd)
 
 
-__all__ = ["EQUIVALENT_FILES", "MANIFEST", "NOOP_FILES", "ensure", "every", "form", "recorded", "remove", "wanted"]
+__all__ = ["EQUIVALENT_FILES", "MANIFEST", "NOOP_FILES", "NO_PLACEHOLDER", "ensure", "every", "form", "recorded", "remove", "wanted"]
