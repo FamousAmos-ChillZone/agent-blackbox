@@ -208,7 +208,8 @@ def test_the_linux_sandbox_closes_a_missing_refused_settings_file_with_an_empty_
     places = build([], [], [], str(home / "canary"), is_folder=lambda _path: True, startup=(folders, files, globs))
     _folders, made = placeholders.wanted(places, str(home))
     refused = [place.replace("{home}", str(home)) for setting in persistence_places.RUN_LATER_SETTINGS
-               if setting.choice == persistence_places.REFUSE for place in setting.places if "*" not in place]
+               if setting.choice == persistence_places.REFUSE and (not setting.systems or persistence_places.LINUX in setting.systems)
+               for place in setting.places if "*" not in place]
     assert refused and set(refused) <= set(made), sorted(set(refused) - set(made))
 
 
@@ -219,7 +220,7 @@ def test_the_linux_sandbox_closes_a_missing_refused_settings_file_with_an_empty_
 # extension's server command) the next time the person opens it. A write_file AND a redirect both passed.
 
 APP_SETTINGS = (
-    "Library/Application Support/Claude/claude_desktop_config.json", ".config/Claude/claude_desktop_config.json",
+    "Library/Application Support/Claude/claude_desktop_config.json",   # macOS only: Claude's desktop app has no Linux build
     "Library/Application Support/Code/User/settings.json", ".config/Code/User/settings.json",
     "Library/Application Support/Cursor/User/settings.json", ".config/Cursor/User/settings.json",
     "Library/Application Support/Windsurf/User/settings.json", ".config/Windsurf/User/settings.json",

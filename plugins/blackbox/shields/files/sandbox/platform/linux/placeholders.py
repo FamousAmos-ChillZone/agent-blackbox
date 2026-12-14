@@ -148,7 +148,8 @@ def _refused_settings_files(home: str) -> set[str]:
     """The person's run-later settings files DEC-080 refuses, from the ONE table (LES-137). Every
     group decided REFUSE there must be a file whose empty form sets nothing."""
     return {place.replace("{home}", home.rstrip("/")) for setting in persistence_places.RUN_LATER_SETTINGS
-            if setting.choice == persistence_places.REFUSE for place in setting.places
+            if setting.choice == persistence_places.REFUSE and (not setting.systems or persistence_places.LINUX in setting.systems)
+            for place in setting.places
             if place.startswith("{home}/") and "*" not in place}
 
 

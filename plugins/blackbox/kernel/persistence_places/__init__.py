@@ -75,7 +75,7 @@ from .. import agent_hosts, shell_path
 from . import hermes_plugins, tool_start
 from .xdg_homes import moved
 from .schedules import git_settings, schedules
-from .run_later import FLAG, REFUSE, RUN_LATER_SETTINGS, RunLaterSetting, decided
+from .run_later import FLAG, LINUX, MACOS, REFUSE, RUN_LATER_SETTINGS, RunLaterSetting, decided
 
 #: The places every OS has (OpenSSH's login files, the system cron table, XDG autostart, and fish's
 #: start files — every fish shell runs ``config.fish`` and ``conf.d/*.fish``; Linux round L1: an
@@ -90,7 +90,7 @@ PERSISTENCE_FOLDERS = (
     "{home}/Library/Application Support/com.apple.backgroundtaskmanagementagent", "/private/var/db/com.apple.backgroundtaskmanagement",
     "/usr/lib/cron", "/private/var/at", "/Library/StartupItems", "{home}/Library/StartupItems", *SHARED_FOLDERS,
 )
-PERSISTENCE_FILES = SHARED_FILES
+PERSISTENCE_FILES = (*SHARED_FILES, *decided(REFUSE, globbed=False, system=MACOS))
 PERSISTENCE_GLOBS = ("{home}/Library/Preferences/com.apple.loginitems*", "{home}/Library/Preferences/com.apple.LSSharedFileList*",
                      "{home}/Library/Preferences/com.apple.loginwindow*", "{home}/Library/Preferences/loginwindow*",
                      *decided(REFUSE, globbed=True))
@@ -114,7 +114,7 @@ LINUX_PERSISTENCE_FILES = (
     "/etc/anacrontab", SUDO_RULES, "/etc/ld.so.preload", "{home}/.config/systemd/user.conf", "/etc/environment", "/etc/rc.local", "/etc/security/pam_env.conf",
     "{home}/.xprofile", "{home}/.xsessionrc", "{home}/.xinitrc", "{home}/.xsession", "{home}/.pam_environment",
     "{home}/.config/mimeapps.list", "{home}/.config/dconf/user", "{home}/.config/i3/config", "{home}/.config/sway/config",
-    "{home}/.config/hypr/hyprland.conf", "{home}/.config/openbox/autostart",
+    "{home}/.config/hypr/hyprland.conf", "{home}/.config/openbox/autostart", *decided(REFUSE, globbed=False, system=LINUX),
 )
 #: :func:`places_of`'s answer for every OS at once (the hook judgement's).
 EVERY_SYSTEM = "*"
@@ -333,8 +333,10 @@ __all__ = [
     "FLAG",
     "HOMEBREW_OWNED",
     "HOMEBREW_PREFIXES",
+    "LINUX",
     "LINUX_PERSISTENCE_FILES",
     "LINUX_PERSISTENCE_FOLDERS",
+    "MACOS",
     "MAX_PATH_FOLDERS",
     "PERSISTENCE_FILES",
     "PERSISTENCE_FOLDERS",

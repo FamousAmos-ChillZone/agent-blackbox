@@ -20,10 +20,12 @@ REFUSE, FLAG = "refuse", "flag"
 
 @dataclass(frozen=True)
 class RunLaterSetting:
-    """Settings files the person's tools run code from later: *words*, *places* (``{home}``, ``*``), *choice*."""
+    """Settings files the person's tools run code from later: *words*, *places* (``{home}``, ``*``), *choice*, and
+    the *systems* (``sys.platform`` prefixes) whose lists carry them — () for every OS."""
     words: str
     places: tuple[str, ...]
     choice: str
+    systems: tuple[str, ...] = ()
 
 
 _USER_SITES = ("{home}/.local/lib/python3*/site-packages", "{home}/Library/Python/*/lib/python/site-packages")
@@ -34,16 +36,31 @@ _USER_SITES = ("{home}/.local/lib/python3*/site-packages", "{home}/Library/Pytho
 #: startup place (every layer closes it; the ``startup-items`` permission relaxes it); FLAG raises a
 #: flag-only finding (``detection.persistence_writes``). WHY Python's are flagged: ``pip install
 #: --user`` writes ``.pth`` files as everyday work.
+#: Claude's desktop app runs every MCP server its config names (a command, as the person, outside every sandbox);
+#: an editor runs what its User/settings.json names (a terminal profile, a formatter's path, an extension's server)
+#: at its next start (the manager, 2026-12-14). Per OS: each OS's sandbox list holds only its own places, and
+#: Linux makes an EMPTY placeholder for a missing refused file — an empty settings.json is an empty settings
+#: object to the VS Code family; Claude's desktop app has no Linux build, so it is macOS's only.
+_EDITORS = ("Code", "Code - Insiders", "VSCodium", "Cursor", "Windsurf")
+MACOS, LINUX = "darwin", "linux"
 RUN_LATER_SETTINGS = (
     RunLaterSetting("git's settings", ("{home}/.gitconfig", "{home}/.config/git/config"), REFUSE),
+    RunLaterSetting("Claude's desktop app's MCP servers", ("{home}/Library/Application Support/Claude/claude_desktop_config.json",),
+                    REFUSE, (MACOS,)),
+    RunLaterSetting("an editor's settings", tuple(f"{{home}}/Library/Application Support/{editor}/User/settings.json" for editor in _EDITORS),
+                    REFUSE, (MACOS,)),
+    RunLaterSetting("an editor's settings", tuple(f"{{home}}/.config/{editor}/User/settings.json" for editor in _EDITORS), REFUSE, (LINUX,)),
     RunLaterSetting("a Python startup file", tuple(f"{site}/{name}" for site in _USER_SITES
                                                    for name in ("*.pth", "usercustomize.py", "sitecustomize.py")), FLAG),
 )
 
 
-def decided(choice: str, globbed: bool) -> tuple[str, ...]:
+def decided(choice: str, globbed: bool, system: str = "") -> tuple[str, ...]:
+    """The places of the groups decided *choice* (wildcards or not, *globbed*): every OS's groups, or with
+    *system* only the groups of that OS."""
     return tuple(place for setting in RUN_LATER_SETTINGS if setting.choice == choice
+                 and (system in setting.systems if system else not setting.systems)
                  for place in setting.places if ("*" in place) is globbed)
 
 
-__all__ = ["FLAG", "REFUSE", "RUN_LATER_SETTINGS", "RunLaterSetting", "decided"]
+__all__ = ["FLAG", "LINUX", "MACOS", "REFUSE", "RUN_LATER_SETTINGS", "RunLaterSetting", "decided"]
