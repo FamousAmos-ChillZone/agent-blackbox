@@ -55,3 +55,14 @@ def test_a_journal_drop_is_kept_and_shown_as_a_high_could_not_tell_alert():
 def test_a_drop_with_a_bad_count_or_person_is_refused(bad):
     with pytest.raises(ShieldApiError):
         system_report.validate(_report({**DROPPED, **bad}), NOW)
+
+
+def test_with_network_shield_off_the_drop_is_still_announced_kept_and_shown(monkeypatch):
+    """The manager's decision: a dropped refusal mark matters with every shield, so the watch runs
+    whenever Blackbox is installed. With Network Shield off the plan still announces the kind, and the
+    helper's not-watching report (system_guard.rs quiet_report) is kept and shown."""
+    monkeypatch.setattr(network_mode, "current", lambda: network_mode.build())
+    plan = system_api.system_plan(None, {})
+    assert not plan["watch"] and "journal-dropped" in plan["event_kinds"]
+    system_report.record(system_report.validate({"watching": False, "at": NOW, "events": [DROPPED]}, NOW))
+    assert [alert["severity"] for alert in system_alerts.alerts() if alert["kind"] == "journal-dropped"] == ["high"]
