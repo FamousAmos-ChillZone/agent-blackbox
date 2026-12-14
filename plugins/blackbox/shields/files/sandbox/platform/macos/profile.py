@@ -20,6 +20,7 @@ from .git_hooks import git_hooks_lines
 from .ipc import posix_ipc_lines
 from .devices import hid_lines, screen_lines
 from .on_request_agents import on_request_lines
+from .vendor_daemons import vendor_daemon_lines
 from .session_servers import session_server_lines
 from .strict import strict_lines
 from .home import home_lines
@@ -205,8 +206,7 @@ CFPREFSD_SERVICES = ("com.apple.cfprefsd.agent", "com.apple.cfprefsd.daemon")
 #: ordinary work still ran inside — ``defaults write/read`` of another domain, ``defaults read -g``,
 #: git commit, npm view + install, brew --version and a brokered brew install. Known cost: a
 #: sandboxed program's preference write misses a running app's cfprefsd cache until that app
-#: restarts, and a refused login-domain write is a silent no-op (``defaults`` answers 0) — the hook
-#: still refuses the command itself.
+#: restarts, and a refused login-domain write is a silent no-op (``defaults`` answers 0) — the hook still refuses the command itself.
 CLOSE_PREFERENCES_THROUGH_CFPREFSD = True
 
 
@@ -335,7 +335,7 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
     lines.append("(deny appleevent-send)")
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in SCREEN_CAPTURE_SERVICES) + ")", f"(deny process-exec (literal {_quote(SCREENCAPTURE)}))"], "screen")   # fails at once, never hangs
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in AUTH_DIALOG_SERVICES) + ")"], "auth-dialog")
-    lines += git_hooks_lines() + on_request_lines() + credential_lines(os.path.realpath(os.path.expanduser("~"))) + hid_lines() + posix_ipc_lines()   # launch agents that run work outside; the keychain search list, browser profiles; HID input; POSIX IPC
+    lines += git_hooks_lines() + on_request_lines() + credential_lines(os.path.realpath(os.path.expanduser("~"))) + hid_lines() + posix_ipc_lines() + vendor_daemon_lines()   # launch agents and vendors' root helpers that run work outside; the keychain search list, browser profiles; HID input; POSIX IPC
     # No typing into the terminal: TIOCSTI pushes bytes into its input, which the person's shell (outside the sandbox)
     # reads once the agent exits. Probed on macOS 27.2 (LOOP-001 cycle 7): refused with EPERM; its other controls work.
     lines.append("(deny file-ioctl (ioctl-command TIOCSTI))")
