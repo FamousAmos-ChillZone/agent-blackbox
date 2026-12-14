@@ -6,8 +6,11 @@ not be bound, and a placeholder would create ``~/.mozilla`` or ``~/.config/googl
 without the browser. So each sandbox sync looks instead (:func:`check`, called by ``prepare``): a root
 that appears after the first look while no matching browser is installed was prepared BEFORE the
 browser existed — an agent planting a profile (with its extension) for the person's first run, which
-the dashboard's pairing would then trust. One HIGH finding per root. The browser's own first run, with
-the browser installed, makes its root without a finding. The first look only records what is there.
+the dashboard's pairing would then trust. One HIGH finding per root. A root made while its browser is
+installed by root in the system's own program folders (``platform.root_owned``: a distribution package,
+a system snap, a system Flatpak known by its app id) raises none; a browser in the person's own folders
+(``~/.local/bin``, a ``flatpak --user`` install) does not count, since an agent can put one there. The
+first look only records what is there.
 
 Usage::
 
@@ -18,11 +21,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 
 from ......kernel import protected_defaults
 from ......kernel.bounded_files import atomic_write, read_small_text
+from ..root_owned import held_by_root
 
 #: The finding a root made without its browser raises.
 FINDING_ID = "agent:browser-profile-prepared"
@@ -43,34 +48,27 @@ _PROGRAMS = (
 SYSTEM_PROGRAM_FOLDERS = ("/usr/bin", "/bin", "/usr/local/bin", "/usr/sbin", "/snap/bin", "/var/lib/flatpak/exports/bin")
 
 
+#: A Flatpak profile root: ``~/.var/app/<app id>/``. Flatpak exports the browser under that app id
+#: (``/var/lib/flatpak/exports/bin/org.mozilla.firefox``), never as ``firefox`` (review FIX FIRST on 1bd6c1b26f).
+_FLATPAK_APP = re.compile(r"/\.var/app/([A-Za-z0-9_.-]+)/")
+
+
 def _programs(root: str) -> tuple[str, ...]:
+    flatpak = _FLATPAK_APP.search(root)
+    if flatpak:
+        return (flatpak.group(1),)
     for marker, programs in _PROGRAMS:
         if marker in root:
             return programs
     return ()
 
 
-def _held_by_root(path: str) -> bool:
-    """*path* (links resolved) and every folder above it owned by root and writable by no one else."""
-    path = os.path.realpath(path)
-    while True:
-        try:
-            info = os.stat(path)
-        except OSError:
-            return False
-        if info.st_uid != 0 or info.st_mode & 0o022:
-            return False
-        if path == "/":
-            return True
-        path = os.path.dirname(path)
-
-
 def _installed(programs: tuple[str, ...], folders: tuple[str, ...] = SYSTEM_PROGRAM_FOLDERS) -> bool:
     """Whether any of *programs* is installed: an executable of that name in one of *folders* (the
-    system's own), held by root all the way up (:func:`_held_by_root`)."""
+    system's own), held by root all the way up (``platform.root_owned.held_by_root``, the opener's rule)."""
     for program in programs:
         found = shutil.which(program, path=os.pathsep.join(folders))
-        if found and _held_by_root(found):
+        if found and held_by_root(found):
             return True
     return False
 

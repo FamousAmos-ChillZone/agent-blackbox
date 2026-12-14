@@ -70,3 +70,27 @@ def test_a_fake_browser_in_the_persons_folders_does_not_count_as_installed(tmp_p
     monkeypatch.setenv("PATH", f"{fake}:/usr/bin:/bin")
     assert not browser_roots._installed(("firefox",), folders=(str(fake),)), "a program the person owns is not an installed browser"
     assert browser_roots._installed(("sh",), folders=("/bin", "/usr/bin")), "a root-owned system program counts"
+
+
+def test_a_flatpak_browser_is_known_by_its_app_id(machine):
+    """Review FIX FIRST on 1bd6c1b26f: Flatpak exports a browser under its app id
+    (/var/lib/flatpak/exports/bin/org.mozilla.firefox), never as ``firefox``, so a Flatpak install's
+    first run read as a profile made without its browser."""
+    expected = {
+        "~/.var/app/org.mozilla.firefox/.mozilla/firefox": ("org.mozilla.firefox",),
+        "~/.var/app/com.google.Chrome/config/google-chrome": ("com.google.Chrome",),
+        "~/.var/app/org.chromium.Chromium/config/chromium": ("org.chromium.Chromium",),
+        "~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser": ("com.brave.Browser",),
+    }
+    for root, programs in expected.items():
+        assert browser_roots._programs("/home/me" + root[1:]) == programs, root
+    assert "firefox" in browser_roots._programs("/home/me/.mozilla/firefox"), "a distribution package keeps its program name"
+
+
+def test_installed_reads_ownership_through_the_shared_root_owned_check(tmp_path, monkeypatch):
+    """One ownership rule for the Linux sandbox (review FIX FIRST on 1bd6c1b26f): ``_installed`` asks
+    ``platform.root_owned.held_by_root``, the same check the opener uses."""
+    asked: list[str] = []
+    monkeypatch.setattr(browser_roots, "held_by_root", lambda path, **_: asked.append(path) or True)
+    assert browser_roots._installed(("sh",), folders=("/bin", "/usr/bin"))
+    assert asked and asked[0].endswith("/sh")
