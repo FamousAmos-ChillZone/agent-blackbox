@@ -268,19 +268,27 @@ def _changes_keychain_files(tool_name: str, args: Any, command: str) -> bool:
 
 
 #: A command can name the keychains, their folder or their settings only through one of these: the names, the folder
-#: above them, the settings domain, or a way to spell a path the text check can not see whole (a wildcard, a
-#: variable or substitution, a brace, an escape). WHY (the long-command file stalled on the land tip): the place checks
-#: walk every word of the WHOLE command, ~11 s for 150,000 characters with two scopes; a command with none of these
-#: can name no keychain place, so it is not walked.
-_COULD_NAME_A_PLACE = re.compile(r"eychain|ibrary|security|[*?\[$`\\{]", re.IGNORECASE)
+#: above them, the settings domain, a way to spell a path the text check can not see whole (a wildcard, a variable or
+#: substitution, a brace), or a program that builds or runs another command (a decoder, a here-doc, a shell's -c, an
+#: interpreter). Matched on the command with every quote and backslash taken out, as the shell joins the pieces
+#: (Owen's review of 8fccb0ec90: ``~/Lib''rary/Key''chains`` split the names; LES-238). WHY a pre-filter at all (the
+#: long-command file stalled on the land tip): the place checks walk every word of the WHOLE command, ~11 s for
+#: 150,000 characters with two scopes; a command with none of these can name no keychain place.
+_COULD_NAME_A_PLACE = re.compile(
+    r"eychain|ibrary|security|[*?\[$`{]|<<"
+    r"|\b(?:base64|base32|xxd|od|openssl|uudecode|gunzip|zcat|eval|source|printf|exec|osascript|swift"
+    r"|python[0-9.]*|perl|ruby|node|php|lua|tclsh|awk|gawk|sed)\b"
+    r"|\b(?:ba|z|k|da|fi|c|tc)?sh\b", re.IGNORECASE)
+_JOINED_AWAY = re.compile(r"[\"'\\]")
 
 
 def _could_name_a_place(tool: str, tool_name: str, args: Any) -> bool:
     """Whether the call could name a keychain place: always for a tool that is not a shell (it names one path);
-    for a shell, when its WHOLE command holds one of :data:`_COULD_NAME_A_PLACE`."""
+    for a shell, when its WHOLE command, quotes and backslashes taken out, holds one of :data:`_COULD_NAME_A_PLACE`."""
     if tool not in shell_shapes.SHELL_TOOLS:
         return True
-    return bool(_COULD_NAME_A_PLACE.search(shell_shapes.whole_command_from_args(tool_name, args) or ""))
+    joined = _JOINED_AWAY.sub("", shell_shapes.whole_command_from_args(tool_name, args) or "")
+    return bool(_COULD_NAME_A_PLACE.search(joined))
 
 
 def _replumb_finding(tool: str, verb: str) -> Finding:
