@@ -174,7 +174,11 @@ def after(folder: str, permissions: Any, tool_name: str = "") -> list[Finding]:
 
 
 def _visible_entries(settings: Path) -> frozenset[tuple[str, str]]:
-    """The code-running entries in as much of *settings* as can be read (at most :data:`MAX_VISIBLE_BYTES`)."""
+    """The code-running entries git itself reads in *settings*, at any size (``git config --file … --list -z``, isolated
+    as the take-back is); without git, those in as much of the file as can be read (at most :data:`MAX_VISIBLE_BYTES`)."""
+    listed = _git_listed(settings)
+    if listed is not None:
+        return listed
     try:
         with open(settings, "rb") as handle:
             return git_settings.run_later_entries(handle.read(MAX_VISIBLE_BYTES).decode("utf-8", "replace"))
@@ -211,6 +215,34 @@ def _after_one(settings: Path, permissions: Any, tool_name: str) -> list[Finding
     # Kept (allowed, or git could not take it back: said once, HIGH) — else the file as it is after the take-back.
     _remember(key, (_entries(settings) or known) if taken_back else current)
     return [_finding(tool_name, entry, allowed, taken_back) for entry in sorted(added)]
+
+
+def _isolated_git() -> Optional[tuple[str, dict[str, str], str]]:
+    """git, and an environment that reads no system or global settings, with a temporary HOME (the caller removes it)."""
+    git = shutil.which("git")
+    if git is None:
+        return None
+    empty_home = tempfile.mkdtemp(prefix="blackbox-git-")
+    return git, {"PATH": os.environ.get("PATH", ""), "HOME": empty_home, "GIT_CONFIG_NOSYSTEM": "1",
+                 "GIT_CONFIG_GLOBAL": os.devnull, "LC_ALL": "C"}, empty_home
+
+
+def _git_listed(settings: Path) -> Optional[frozenset[tuple[str, str]]]:
+    """The code-running entries git reads in *settings* (None without git, or when git can not read it)."""
+    found = _isolated_git()
+    if found is None:
+        return None
+    git, env, empty_home = found
+    try:
+        done = subprocess.run([git, "config", "--file", str(settings), "--list", "-z"], env=env, capture_output=True,
+                              timeout=GIT_SECONDS, check=False)
+    finally:
+        shutil.rmtree(empty_home, ignore_errors=True)
+    if done.returncode != 0:
+        return None
+    entries = (item.partition(b"\n") for item in done.stdout.split(b"\0") if item)
+    return frozenset((key.decode("utf-8", "replace"), value.decode("utf-8", "replace")) for key, _sep, value in entries
+                     if git_settings.key_runs_later(key.decode("utf-8", "replace"), value.decode("utf-8", "replace")))
 
 
 def _take_back(settings: Path, added: frozenset[tuple[str, str]], known: frozenset[tuple[str, str]]) -> bool:
