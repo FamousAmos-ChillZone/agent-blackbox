@@ -32,7 +32,11 @@ port = ctypes.c_uint(0)
 print(" ".join(str(system.bootstrap_look_up(ctypes.c_uint.in_dll(system, "bootstrap_port"), name.encode(), ctypes.byref(port)))
                for name in sys.argv[1:]))
 """
-PROBES = [prefix + "blackbox-probe" for agent in on_request_agents.ON_REQUEST_AGENTS for prefix in agent.prefixes]
+#: A made-up service under each family prefix: launchd answers "no such service" outside, so the control starts nothing.
+PROBES = [entry + "blackbox-probe" for agent in on_request_agents.ON_REQUEST_AGENTS for entry in agent.prefixes if entry.endswith(".")]
+#: Each exact name, looked up INSIDE the sandbox only: refused there before launchd is asked, so nothing starts
+#: (never outside: that would start the launch agent on the founder's Mac, LES-120).
+EXACT = [entry for agent in on_request_agents.ON_REQUEST_AGENTS for entry in agent.prefixes if not entry.endswith(".")]
 
 
 @REAL
@@ -40,24 +44,24 @@ PROBES = [prefix + "blackbox-probe" for agent in on_request_agents.ON_REQUEST_AG
 def test_every_on_request_agent_is_refused_inside_the_sandbox(tmp_path, run):
     profile = tmp_path / "agent.sb"
     profile.write_text(macos_profile.render(build([], [], [], str(tmp_path / "canary")), "", Allowances()), encoding="utf-8")
-    inside = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), sys.executable, "-I", "-c", LOOK_UP, *PROBES],
+    inside = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), sys.executable, "-I", "-c", LOOK_UP, *PROBES, *EXACT],
                             capture_output=True, text=True, timeout=60, check=True).stdout.split()
     outside = subprocess.run([sys.executable, "-I", "-c", LOOK_UP, *PROBES], capture_output=True, text=True, timeout=60,
                              check=True).stdout.split()
     assert outside == [UNKNOWN] * len(PROBES), "the control: launchd itself only says there is no such service"
-    assert inside == [REFUSED] * len(PROBES)
+    assert inside == [REFUSED] * (len(PROBES) + len(EXACT))
 
 
 #: The services the review named (the PM, Theo, LOOP-007 cycle 4), fixed here so that dropping one from
 #: the list fails: a made-up name under each must be refused, as the real one would be.
-MUST_REFUSE = ("com.apple.shortcuts.systemshortcutservice.runner", "com.apple.siri.VoiceShortcuts.xpc", "com.apple.siri.execution_service",
+MUST_REFUSE = ("com.apple.private.siriappintentsd.orchestrator", "com.apple.shortcuts.systemshortcutservice.runner", "com.apple.siri.VoiceShortcuts.xpc", "com.apple.siri.execution_service",
                "com.apple.linkd.autoShortcut", "com.apple.installd.user", "com.apple.dt.CommandLineTools.installondemand",
                "com.apple.installerauthagent", "com.apple.ondemandd.appinstall", "com.apple.SafariLaunchAgent")
 
 
 @REAL
 def test_the_shortcuts_runner_siri_app_intents_and_installers_are_refused(tmp_path):
-    probes = [name + ".blackbox-probe" for name in MUST_REFUSE]
+    probes = [name if name in EXACT else name + ".blackbox-probe" for name in MUST_REFUSE]   # inside only
     profile = tmp_path / "agent.sb"
     profile.write_text(macos_profile.render(build([], [], [], str(tmp_path / "canary")), "", Allowances()), encoding="utf-8")
     inside = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), sys.executable, "-I", "-c", LOOK_UP, *probes],
@@ -87,8 +91,7 @@ FLAG_WORDS = re.compile(r"runner|pipe|install|exec|shell|script|launch|run|spawn
 def test_each_prefix_set_covers_every_mach_service_its_launch_agent_declares():
     """Drift: on this Mac's own plists. A service outside its prefixes would stay reachable."""
     agents = _stock_agents()
-    uncovered = [name for agent in on_request_agents.ON_REQUEST_AGENTS for name in agents.get(agent.label, [])
-                 if not name.startswith(agent.prefixes)]
+    uncovered = [name for agent in on_request_agents.ON_REQUEST_AGENTS for name in agents.get(agent.label, []) if not _refused(name)]
     assert any(agent.label in agents for agent in on_request_agents.ON_REQUEST_AGENTS) and not uncovered, uncovered
 
 
@@ -103,6 +106,21 @@ def test_every_stock_launch_agent_with_mach_services_is_classified():
     assert not unclassified, f"classify these launch agents (on_request_agents.py or {on_request_agents.REVIEWED_FILE}): {unclassified}"
 
 
+def _refused(name: str) -> bool:
+    """Whether the profile's refusal (on_request_lines) covers the Mach service *name*."""
+    return any(name.startswith(entry) if entry.endswith(".") else name == entry
+               for agent in on_request_agents.ON_REQUEST_AGENTS for entry in agent.prefixes)
+
+
+@MAC
+def test_no_refusal_reaches_a_reviewed_agents_services():
+    """The verifier on 32a95efdf5: a broad prefix (com.apple.siri.) refused 26 services of five reviewed agents,
+    speech recognition among them. A refusal reaches only the services of the agent it names."""
+    reviewed = on_request_agents.reviewed()
+    caught = {label: [name for name in names if _refused(name)] for label, names in _stock_agents().items() if label in reviewed}
+    assert not {label: names for label, names in caught.items() if names}
+
+
 @MAC
 def test_an_agent_whose_services_say_runner_pipe_or_install_has_its_own_reason():
     """Theo: the generic review line is not enough for a name that says it runs or installs something."""
@@ -115,5 +133,6 @@ def test_an_agent_whose_services_say_runner_pipe_or_install_has_its_own_reason()
 def test_the_profile_refuses_every_listed_prefix():
     text = macos_profile.render(build([], [], [], "/x/canary"), "", Allowances())
     rule = next(line for line in text.splitlines() if "global-name-prefix" in line and on_request_agents.KIND in line)
-    assert all(f'(global-name-prefix "{prefix}")' in rule for agent in on_request_agents.ON_REQUEST_AGENTS for prefix in agent.prefixes)
+    assert all((f'(global-name-prefix "{name}")' if name.endswith(".") else f'(global-name "{name}")') in rule
+               for agent in on_request_agents.ON_REQUEST_AGENTS for name in agent.prefixes)
     assert rule.startswith("(deny mach-lookup")

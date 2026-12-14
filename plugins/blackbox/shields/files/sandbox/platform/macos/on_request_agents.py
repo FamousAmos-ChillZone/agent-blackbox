@@ -34,8 +34,9 @@ LAUNCH_AGENTS = "/System/Library/LaunchAgents"
 
 
 class OnRequestAgent(NamedTuple):
-    """One launch agent: its plist label, the prefixes that cover every one of its Mach services (a full
-    name is its own prefix), and why it is refused."""
+    """One launch agent: its plist label, the names that cover every one of its Mach services (one ending
+    in ``.`` is a family prefix, any other an exact name: a bare prefix like ``com.apple.siri`` would
+    also refuse other agents' services), and why it is refused."""
 
     label: str
     prefixes: tuple[str, ...]
@@ -55,20 +56,24 @@ ON_REQUEST_AGENTS = (
                                               "com.apple.aps.siriactionsd", "com.apple.private.alloy.shortcuts-idswake",
                                               "com.apple.usernotifications.delegate.com.apple.shortcuts"),
                    "runs Shortcuts for its caller, a Run Shell Script action included (only /usr/bin/shortcuts was refused)"),
-    OnRequestAgent("com.apple.assistant_service", ("com.apple.siri.", "com.apple.assistant_service"),
+    OnRequestAgent("com.apple.assistant_service", ("com.apple.siri.execution_service", "com.apple.siri.encore_xpc_service",
+                                                   "com.apple.siri.flowtools_xpc_service", "com.apple.siri.shared_flow_plugin_service",
+                                                   "com.apple.assistant_service"),
                    "Siri's execution service: carries out requests (open apps, run intents) for its caller"),
     OnRequestAgent("com.apple.linkd", ("com.apple.linkd.",),
                    "App Intents: runs other apps' intents (actions) and auto-shortcuts for its caller"),
+    OnRequestAgent("com.apple.siriappintentsd", ("com.apple.private.siriappintentsd.",),
+                   "runs App Intents for Siri: other apps' actions, as App Intents' linkd does"),
     OnRequestAgent("com.apple.installd.user", ("com.apple.installd.user",), "installs packages in the person's session"),
     OnRequestAgent("com.apple.dt.CommandLineTools.installondemand", ("com.apple.dt.CommandLineTools.installondemand",),
                    "downloads and installs the developer tools, showing the person a dialog"),
     OnRequestAgent("com.apple.installerauthagent", ("com.apple.installerauthagent",),
                    "asks the person for an administrator's rights on an installer's behalf (a password dialog)"),
-    OnRequestAgent("com.apple.appstoreagent", ("com.apple.ondemandd.", "com.apple.appstored.", "com.apple.appstoreagent",
+    OnRequestAgent("com.apple.appstoreagent", ("com.apple.ondemandd.", "com.apple.appstored.", "com.apple.appstoreagent", "com.apple.appstoreagent.",
                                                "com.apple.storekitservice", "com.apple.aps.appstoreagent",
                                                "com.apple.usernotifications.delegate.com.apple.AppStore"),
                    "installs and launches apps and on-demand resources from the App Store"),
-    OnRequestAgent("com.apple.SafariLaunchAgent", ("com.apple.SafariLaunchAgent",), "starts Safari for its caller"),
+    OnRequestAgent("com.apple.SafariLaunchAgent", ("com.apple.SafariLaunchAgent", "com.apple.SafariLaunchAgent."), "starts Safari for its caller"),
 )
 #: Every other stock per-user launch agent with Mach services, reviewed as NOT starting work for a caller
 #: (label -> why), in :data:`REVIEWED_FILE`. The drift test reads this Mac's plists and fails on an agent
@@ -84,7 +89,8 @@ def reviewed() -> dict[str, str]:
 
 def on_request_lines() -> list[str]:
     """One ``deny mach-lookup`` naming every prefix in :data:`ON_REQUEST_AGENTS`, tagged :data:`KIND`."""
-    prefixes = " ".join(f"(global-name-prefix {quote(prefix)})" for agent in ON_REQUEST_AGENTS for prefix in agent.prefixes)
+    prefixes = " ".join(f"(global-name-prefix {quote(name)})" if name.endswith(".") else f"(global-name {quote(name)})"
+                        for agent in ON_REQUEST_AGENTS for name in agent.prefixes)
     return tagged([f"(deny mach-lookup {prefixes})"], KIND)
 
 
