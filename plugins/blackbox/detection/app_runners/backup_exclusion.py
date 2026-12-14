@@ -31,7 +31,7 @@ MATCHED = "backup-exclusion"
 EXCLUDE_ATTRIBUTE = "com_apple_backup_excludeItem"
 _CODE_NAMES = ("NSURLIsExcludedFromBackupKey", "CSBackupSetItemExcluded", "isExcludedFromBackup")
 _FLAGGED_VERBS = frozenset({"disable", "delete", "deleteinprogress"})
-#: ``tmutil addexclusion`` spelled out as text a shell runs (``echo 'tmutil addexclusion ~/w' | sh``, Owen on aced594f1b).
+#: ``tmutil addexclusion`` spelled out as text a shell runs (an echo of it piped into a shell, Owen on aced594f1b).
 _ADDEXCLUSION_IN_TEXT = re.compile(r"\btmutil\b[^|;&\n]*\baddexclusion\b")
 ADVICE = "Time Machine keeps the person's way back; ask them to exclude a folder themselves if it should not be backed up."
 

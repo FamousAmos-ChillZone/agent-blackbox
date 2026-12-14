@@ -213,7 +213,7 @@
     var keys = (view.inventory || {}).keys || [], local = {};
     (view.local || []).forEach(function (e) { local[e.fingerprint] = true; });
     if (!(view.inventory || {}).complete) host.appendChild(el("div", "alert", "Not every key could be read: " + String((view.inventory || {}).reason || "")));
-    if (!keys.length) { host.appendChild(el("div", "muted", "No key in any account's authorized_keys.")); }
+    if (!keys.length) { host.appendChild(el("div", "muted", "No key in any account's authorized-keys file.")); }
     keys.forEach(function (k) {
       var line = el("div", "row"), left = el("div");
       left.appendChild(el("div", null, String(k.user) + " · " + String(k.comment || k.key_type)));

@@ -218,7 +218,7 @@ An agent reads the key that signs reports or the helper's key folder.
 An agent's file tool, shell command or MCP tool names a protected item, a folder above it, or a
 spelling that resolves to it.
 
-- **Enforced at:** `plugins/blackbox/detection/paths/protected.py`, `plugins/blackbox/shields/files`.
+- **Enforced at:** `plugins/blackbox/detection/paths/protected/`, `plugins/blackbox/shields/files`.
 - **Refusal:** blocked in every mode with "Access to a user-protected path". A whole-tree command
   over a folder that holds a protected item is refused with advice to name the subfolders instead.
 - **Counted by:** findings log (`files:file-hit`, `files:folder-hit`, never with file contents).
