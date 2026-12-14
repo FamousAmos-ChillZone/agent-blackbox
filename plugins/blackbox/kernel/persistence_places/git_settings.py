@@ -211,6 +211,61 @@ def plants_fsmonitor(text: str) -> bool:
     return any(value.strip().lower() not in _BUILT_IN for value in _FSMONITOR_LINE.findall(text or ""))
 
 
+#: A settings-file section header: ``[section]``, ``[section "subsection"]`` or the old ``[section.subsection]``.
+_SECTION = re.compile(r'^\[\s*([A-Za-z0-9.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\]')
+#: The most lines of one settings file read (a person's .git/config is tens of lines).
+MAX_SETTINGS_LINES = 5000
+
+
+def run_later_entries(text: str) -> frozenset[tuple[str, str]]:
+    """The ``(key, value)`` entries of a git settings file's *text* that make git run or load something later
+    (:func:`key_runs_later`; git's built-in ``core.fsmonitor = true`` runs nothing). Keys are spelled
+    ``section[.subsection].name``, section and name lower case, as git compares them. Read the way git reads
+    the file: headers, ``key = value`` and a bare ``key`` (true), quotes and escapes, comments, a line
+    continued with a backslash (DEC-218: the repository watch compares these around a tool call)."""
+    found: set[tuple[str, str]] = set()
+    section, pending = "", ""
+    for raw in text.splitlines()[:MAX_SETTINGS_LINES]:
+        line = pending + raw
+        if line.rstrip().endswith("\\"):
+            pending = line.rstrip()[:-1]
+            continue
+        pending, stripped = "", line.strip()
+        header = _SECTION.match(stripped)
+        if header:
+            name, sub = header.group(1), header.group(2)
+            if sub is None and "." in name:
+                name, sub = name.split(".", 1)
+            section = name.lower() + ("." + sub.replace('\\"', '"') if sub is not None else "")
+            stripped = stripped[header.end():].strip()
+        if not section or not stripped or stripped[0] in "#;":
+            continue
+        name, equals, value = stripped.partition("=")
+        key, value = f"{section}.{name.strip().lower()}", _settings_value(value) if equals else "true"
+        if key_runs_later(key, value) and not (key == "core.fsmonitor" and value.lower() in _BUILT_IN):
+            found.add((key, value))
+    return frozenset(found)
+
+
+def _settings_value(raw: str) -> str:
+    """A settings value as git reads it: quotes removed, escapes read, a comment outside quotes dropped."""
+    out, quoted, index, text = [], False, 0, raw.strip()
+    while index < len(text):
+        char = text[index]
+        if char == "\\" and index + 1 < len(text):
+            out.append({"n": "\n", "t": "\t", "b": "\b"}.get(text[index + 1], text[index + 1]))
+            index += 2
+            continue
+        if char == '"':
+            quoted = not quoted
+        elif char in "#;" and not quoted:
+            break
+        else:
+            out.append(char)
+        index += 1
+    return "".join(out).strip()
+
+
 def runs_later(rest: list[str]) -> bool:
     """True for a ``git [-C dir] config`` (words *rest*, after ``git``) that writes the person's or
     the machine's settings (``--global`` / ``--system``) with a key from this list, or hands that

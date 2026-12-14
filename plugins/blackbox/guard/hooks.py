@@ -22,7 +22,7 @@ from . import injection_sites
 from . import reporting
 from .reporting import blackbox_block_message
 from .graph_rules import ALLOWED_BY_PERMISSION, held as _held_unchecked
-from . import dependency_files, host_process, session_context
+from . import dependency_files, effects, host_process, session_context
 from .activity import record_activity as _record_activity
 
 logger = logging.getLogger(__name__)
@@ -197,6 +197,7 @@ def _judge(tool_name: str, args: Any, cwd: str = "", agent: str = "") -> _Judgem
     command names by a relative path is the one there; a folder rule scoped to an agent is its own)."""
     with config_mod.one_entry_read(), action_context.working_in(cwd, agent):   # one read: config, shields, watch rules, permissions
         cfg = _config()
+        effects.before(action_context.working_folder())   # a repository's run-later git settings, before the call (DEC-218)
         rs, graph_evidence = graph_rules.detection_rules(cfg, tool_name, args)
         notes: list[str] = []
         active = shields.snapshot()   # every shield's mode, read once for this call
@@ -248,16 +249,13 @@ def tool_call_verdict(tool_name: str = "", args: Any = None, cwd: str = "", agen
 
 @_with_normalised_call
 def after_tool_call_verdict(tool_name: str = "", args: Any = None, cwd: str = "", **_: Any) -> ToolCallVerdict:
-    """What Blackbox makes of one tool call AFTER it ran, for a runtime that is not Hermes: the
-    packages an install added to its lockfile (``dependency_files.after_check``, the same check
-    the Hermes post hook runs — KI-602). Never blocks (it already ran): a listed package that
-    landed is a flag, critical when verified, whose advice names the removal. Records nothing.
-
-        verdict = guard.after_tool_call_verdict("terminal", {"command": "npm install express"}, cwd="/app")
-    """
+    """What one tool call left AFTER it ran, for a runtime that is not Hermes (the Hermes post hook runs the same):
+    the packages an install added (``dependency_files.after_check``, KI-602) and a repository's new run-later git
+    settings, taken back (``effects``, DEC-218). Never blocks (it already ran). ``after_tool_call_verdict("terminal", args, cwd="/app")``"""
     check = dependency_files.after_check(_config(), tool_name, args, cwd)
-    return ToolCallVerdict(findings=[finding.to_dict() for finding in check.findings], blocked=[],
-                           decision="flag" if check.findings else "", message="", notes=check.notes)
+    found = [*check.findings, *effects.after(cwd, shields.hook_permissions(action_context.acting_agent(), cwd), tool_name)]
+    return ToolCallVerdict(findings=[finding.to_dict() for finding in found], blocked=[],
+                           decision="flag" if found else "", message="", notes=check.notes)
 
 
 @_with_normalised_call
@@ -332,6 +330,7 @@ def on_post_tool_call(
         reporting.hook_failed("post_tool_call", exc, tool_name=tool_name, consequence="the result was not audited")
     # KI-595: what an install added to its lockfile (a named install's transitive packages). Fail-open.
     dependency_files.after_call(_config, tool_name, args, session_id, tool_call_id)
+    effects.report_after(_config, host_process.facts()["cwd"], tool_name, session_id, tool_call_id)   # DEC-218
 
 
 def on_pre_api_request(**kwargs: Any) -> None:
@@ -394,6 +393,7 @@ def on_session_start(session_id: str = "", **kwargs: Any) -> None:
 def on_session_end(session_id: str = "", completed: bool = True, interrupted: bool = False, **kwargs: Any) -> None:
     try:
         session_context._forget_convo(session_id)
+        effects.report_after(_config, host_process.facts()["cwd"], "session_end", session_id)   # DEC-218
         audit.record(event="session_end", detail={"session_id": session_id, "completed": completed, "interrupted": interrupted})
     except Exception as exc:  # pragma: no cover - fail open
         logger.debug("blackbox: on_session_end failed: %s", exc)
