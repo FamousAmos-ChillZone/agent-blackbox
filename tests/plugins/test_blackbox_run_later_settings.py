@@ -253,3 +253,70 @@ def test_reading_an_apps_settings_and_a_projects_own_settings_stay_allowed(entry
     for command in ('cat "$HOME/Library/Application Support/Code/User/settings.json"',
                     "echo '{}' > ~/projects/app/.vscode/settings.json"):
         assert _bash(command)["decision"] != "block", command
+
+
+# -- review of 76a5ec475e (Owen, LES-207: same-class places) and the Linux engineer's placeholder note --------------
+# The whole editor family, in ONE list (kernel.persistence_places.editors): profiles' settings, User/mcp.json and
+# tasks.json, Cursor's and Windsurf's own MCP files, the extension folders, `<editor> --install-extension`, and
+# Flatpak VS Code — every one relaxed by startup-items; a placeholder only for an editor that is on the machine.
+
+MORE_EDITOR_PLACES = (
+    "Library/Application Support/Code/User/mcp.json", "Library/Application Support/Code/User/tasks.json",
+    "Library/Application Support/Code/User/profiles/p1a2/settings.json", ".config/Cursor/User/mcp.json",
+    ".config/Code/User/profiles/p1a2/tasks.json", ".cursor/mcp.json", ".codeium/windsurf/mcp_config.json",
+    ".vscode/extensions/evil.ext-1.0.0/extension.js", ".cursor/extensions/evil.ext/package.json",
+    ".windsurf/extensions/evil.ext/package.json", ".vscode-oss/extensions/evil.ext/package.json",
+    ".var/app/com.visualstudio.code/config/Code/User/settings.json",
+)
+
+
+@pytest.mark.parametrize("place", MORE_EDITOR_PLACES)
+def test_every_place_an_editor_runs_from_is_refused(entry, place):
+    state, home = entry
+    state["mode"] = "block"
+    verdict = _verdict("Write", {"file_path": str(home / place), "content": MCP_SERVER})
+    assert verdict["decision"] == "block" and STARTUP_ITEM in _matched(verdict), (place, verdict)
+
+
+@pytest.mark.parametrize("command", ["code --install-extension evil.vsix", "cursor --install-extension evil.ext",
+                                     "windsurf --install-extension=evil.ext", "/usr/local/bin/code --install-extension x",
+                                     "codium --install-extension x", "code-insiders --install-extension x"])
+def test_installing_an_editor_extension_is_refused(entry, command):
+    state, _home = entry
+    state["mode"] = "block"
+    verdict = _bash(command)
+    assert verdict["decision"] == "block" and STARTUP_ITEM in _matched(verdict), (command, verdict)
+
+
+@pytest.mark.parametrize("command", ["code --list-extensions", "code .", "cursor --version", "windsurf ~/projects/app"])
+def test_an_editors_ordinary_commands_go_on(entry, command):   # control
+    state, _home = entry
+    state["mode"] = "block"
+    assert _bash(command)["decision"] != "block", command
+
+
+def test_every_editor_in_the_one_list_has_all_its_places():
+    from plugins.blackbox.kernel.persistence_places import editors
+    home = "/h"
+    mac_folders, mac_files, _mac_globs = persistence_places.startup_places(home, (), "darwin")
+    linux_folders, linux_files, _ = persistence_places.startup_places(home, (), "linux")
+    hook = persistence_places.hook_places(home, ())
+    for editor in editors.EDITORS:
+        for system, folders, files in (("macos", mac_folders, mac_files), ("linux", linux_folders, linux_files)):
+            for config in getattr(editor, system):
+                root = config.replace("{home}", home)
+                assert {f"{root}/User/settings.json", f"{root}/User/mcp.json", f"{root}/User/tasks.json"} <= set(files), (editor.name, system)
+                assert f"{root}/User/profiles/*/settings.json" in hook.starts, (editor.name, system)
+            assert editor.extensions.replace("{home}", home) in folders, (editor.name, system)
+        assert editor.command in editors.COMMANDS
+
+
+def test_a_placeholder_is_made_only_for_an_editor_on_the_machine(tmp_path):
+    home = tmp_path / "home"
+    (home / ".config" / "Cursor").mkdir(parents=True)   # Cursor is installed; no other editor is
+    folders, files, globs = persistence_places.startup_places(str(home), system="linux")
+    places = build([], [], [], str(home / "canary"), is_folder=lambda _path: True, startup=(folders, files, globs))
+    made_folders, made_files = placeholders.wanted(places, str(home))
+    made = made_folders + made_files
+    assert str(home / ".config" / "Cursor" / "User" / "settings.json") in made
+    assert not [path for path in made if "/.config/Code" in path or "/.vscode" in path or "/.windsurf" in path], made
