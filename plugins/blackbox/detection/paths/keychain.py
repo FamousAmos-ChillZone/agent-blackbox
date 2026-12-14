@@ -183,19 +183,19 @@ def _plain(arguments: list[str], valued: frozenset[str] = frozenset()) -> list[s
 
 def _prints_dev_token(command: str) -> str:
     """The token-printing verb *command* runs (``git credential fill``, ``gh auth token`` …), or ""."""
-    for word, arguments, _ in _program_runs(command):
+    for word, arguments, _ in program_runs(command):
         plain = _plain(arguments, _GIT_VALUED)
         name = word.rsplit("/", 1)[-1].lower()
         helper = name.removeprefix("git-") if name.startswith("git-" + _HELPER_PREFIX) else ""
-        if _is_program(word, "git") and plain[:1] == ["credential"] and plain[1:2] and plain[1] in _GIT_CREDENTIAL_PRINTS:
+        if is_program(word, "git") and plain[:1] == ["credential"] and plain[1:2] and plain[1] in _GIT_CREDENTIAL_PRINTS:
             return f"git credential {plain[1]}"
-        if _is_program(word, "git") and plain[:1] and plain[0].startswith(_HELPER_PREFIX):
+        if is_program(word, "git") and plain[:1] and plain[0].startswith(_HELPER_PREFIX):
             helper, plain = plain[0], plain[1:]
         if helper and "get" in plain:   # after any helper option with a value (--file <path> get)
             return f"git {helper} get"
-        if _is_program(word, "gh") and plain[:2] == ["auth", "token"]:
+        if is_program(word, "gh") and plain[:2] == ["auth", "token"]:
             return "gh auth token"
-        if _is_program(word, "gh") and plain[:2] == ["auth", "status"] and ({"--show-token"} & set(arguments) or "t" in _short_flags(arguments)):
+        if is_program(word, "gh") and plain[:2] == ["auth", "status"] and ({"--show-token"} & set(arguments) or "t" in _short_flags(arguments)):
             return "gh auth status --show-token"
     return ""
 
