@@ -816,3 +816,48 @@ fn a_netlink_crypto_socket_is_refused_inside_and_a_route_one_opens() {
         assert!(std::env::var("BLACKBOX_REQUIRE_NETLINK_CRYPTO").as_deref() != Ok("1"), "the host has no xfrm netlink");
     }
 }
+
+/// DOM-006 N29 (the manager's go: Docker's /proc masks over the agent's own fresh /proc). The control
+/// (LES-165): outside, /proc/keys and /proc/kallsyms are there to read; inside they read EMPTY, an
+/// empty read-only tmpfs covers /proc/acpi, and /proc/sys is read-only.
+#[test]
+fn the_kernels_global_proc_files_are_masked_and_proc_sys_is_read_only_inside() {
+    if !namespaces_work() {
+        return;
+    }
+    assert!(fs::metadata("/proc/keys").is_ok() && fs::metadata("/proc/kallsyms").is_ok(), "the control: they exist outside");
+    let root = scratch("proc-masks", &[]);
+    let policy = policy(&root, "nested refuse\n");
+    let out = sh(&policy, "printf 'keys=%s\\n' \"$(wc -c </proc/keys)\"; printf 'kallsyms=%s\\n' \"$(wc -c </proc/kallsyms)\"; \
+                            grep -E ' /proc/sys ' /proc/self/mountinfo; grep -E ' /proc/acpi ' /proc/self/mountinfo; true");
+    let all = text(&out);
+    assert!(all.contains("keys=0") && all.contains("kallsyms=0"), "the kernel's global files still read: {all}");
+    let sys = all.lines().find(|line| line.contains(" /proc/sys ")).unwrap_or_default();
+    assert!(sys.split_whitespace().nth(5).is_some_and(|options| options.split(',').any(|option| option == "ro")),
+            "/proc/sys is writable inside: {all}");
+    if fs::metadata("/proc/acpi").is_ok() {
+        assert!(all.lines().any(|line| line.contains(" /proc/acpi ") && line.contains(" - tmpfs ")), "/proc/acpi not covered: {all}");
+    }
+}
+
+/// The verifier's cycle-8 finding: with nested sandboxes ALLOWED the /proc masks are not made, since
+/// the kernel refuses a nested fresh /proc under them, and a nested sandbox that mounts its own /proc
+/// (bubblewrap `--proc`, rootless Podman) must still start. The control: the same mount is refused
+/// with nested sandboxes refused (no user namespace at all).
+#[test]
+fn a_nested_sandbox_mounts_its_own_proc_when_nested_sandboxes_are_allowed() {
+    if !namespaces_work() {
+        return;
+    }
+    let script = "command -v unshare >/dev/null || exit 3; unshare -Urpf --mount-proc /bin/true";
+    let root = scratch("nested-proc", &[]);
+    let allowed = policy_named(&root, "allowed", "nested allow\n");
+    let out = sh(&allowed, script);
+    if out.status.code() == Some(3) {
+        assert!(std::env::var("BLACKBOX_REQUIRE_NETNS").as_deref() != Ok("1"), "util-linux's unshare is needed here");
+        return;
+    }
+    assert_eq!(out.status.code(), Some(0), "a nested sandbox could not mount its own /proc: {}", text(&out));
+    let refused = policy_named(&root, "refused", "nested refuse\n");
+    assert_ne!(sh(&refused, script).status.code(), Some(0), "the control: refused without the allowance");
+}

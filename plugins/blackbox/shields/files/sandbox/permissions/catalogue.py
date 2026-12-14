@@ -104,8 +104,10 @@ PERMISSIONS: tuple[Permission, ...] = (
     # the Linux launcher's seccomp filter refuses unless this is allowed for that agent.
     Permission("nested-sandboxes", "Sandboxes of the agent's own", "making its own sandbox inside Blackbox's: Claude Code's "
                "bubblewrap, a browser's sandbox (new namespaces and mounts)",
-               "the kernel code those calls reach is a frequent way out of a sandbox. Even allowed, Blackbox's netlink limits hold "
-               "inside it: nft and conntrack in the agent's own network fail, and hot-plug listeners (udevadm monitor) hear nothing",
+               "the kernel code those calls reach is a frequent way out of a sandbox, and the kernel's machine-wide /proc files "
+               "(its keyrings, timers and kernel addresses) are no longer hidden from that agent: its own sandbox could not mount "
+               "/proc over them. Even allowed, Blackbox's netlink limits hold inside it: nft and conntrack in the agent's own "
+               "network fail, and hot-plug listeners (udevadm monitor) hear nothing",
                Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
                controllable=LINUX, note=NESTED_PODMAN_NOTE if LINUX else "Linux only",
                when_blocked="the agent's own sandboxing fails inside: run a browser with --no-sandbox, or allow this for the agent"),

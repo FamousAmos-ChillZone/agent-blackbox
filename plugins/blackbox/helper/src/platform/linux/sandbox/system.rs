@@ -460,6 +460,48 @@ pub fn mount_fresh_proc() -> Result<(), String> {
     mount(Some("proc"), "/proc", Some("proc"), libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, None)
 }
 
+/// The kernel's machine-wide files in /proc no agent needs, covered by an empty file (Docker's masked
+/// paths, and `kallsyms`: kernel addresses where `kptr_restrict` is 0). DOM-006 N29.
+pub const PROC_MASKED_FILES: &[&str] = &["/proc/kcore", "/proc/keys", "/proc/latency_stats", "/proc/timer_list", "/proc/timer_stats",
+                                         "/proc/sched_debug", "/proc/kallsyms"];
+/// The kernel's machine-wide folders in /proc no agent needs, covered by an empty read-only tmpfs.
+pub const PROC_MASKED_FOLDERS: &[&str] = &["/proc/asound", "/proc/acpi", "/proc/scsi"];
+/// /proc's places that change the kernel when written, kept readable and made read-only (Docker's).
+pub const PROC_READ_ONLY: &[&str] = &["/proc/bus", "/proc/fs", "/proc/irq", "/proc/sys", "/proc/sysrq-trigger"];
+
+/// Covers the fresh /proc's machine-wide places ([`PROC_MASKED_FILES`], [`PROC_MASKED_FOLDERS`]) and
+/// makes [`PROC_READ_ONLY`] read-only, inside the agent's own PID namespace (its /proc is its own
+/// mount, so these mounts are allowed). Never with nested sandboxes allowed (see mod.rs). Call it right after [`mount_fresh_proc`] and BEFORE the
+/// agent's own /dev (a file is covered by the host's /dev/null, as Docker does: reads come back
+/// empty). A place this kernel does not have is skipped; answers the ones that could not be done.
+/// WHY (DOM-006 N29, the security head's N2 score): the agent's PID namespace hides other programs,
+/// not the kernel's own machine-wide files: the keyrings' list, timers, the scheduler's state and,
+/// with `kptr_restrict` 0, kernel addresses.
+pub fn mask_proc() -> Vec<String> {
+    let mut lost = Vec::new();
+    // Only a place the kernel lacks is skipped; any other error is tried, and named when it fails.
+    let present = |path: &str| !matches!(fs::symlink_metadata(path), Err(error) if error.kind() == std::io::ErrorKind::NotFound);
+    for path in PROC_MASKED_FILES.iter().filter(|path| present(path)) {
+        if mount(Some("/dev/null"), path, None, libc::MS_BIND, None).is_err() {
+            lost.push(path.to_string());
+        }
+    }
+    for path in PROC_MASKED_FOLDERS.iter().filter(|path| present(path)) {
+        if mount(Some("tmpfs"), path, Some("tmpfs"), libc::MS_RDONLY | libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, Some("mode=0555")).is_err() {
+            lost.push(path.to_string());
+        }
+    }
+    for path in PROC_READ_ONLY.iter().filter(|path| present(path)) {
+        let done = mount(Some(path), path, None, libc::MS_BIND | libc::MS_REC, None).and_then(|()| {
+            mount(None, path, None, libc::MS_BIND | libc::MS_REMOUNT | libc::MS_RDONLY | libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, None)
+        });
+        if done.is_err() {
+            lost.push(path.to_string());
+        }
+    }
+    lost
+}
+
 /// Marks every descriptor from 3 up close-on-exec (`close_range(3, ~0, CLOSE_RANGE_CLOEXEC)`,
 /// Linux 5.11+; else each one listed in /proc/self/fd), so the program the launcher execs inherits
 /// only stdin, stdout and stderr: a socket made in the host's network namespace can not follow an

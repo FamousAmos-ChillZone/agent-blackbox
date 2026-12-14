@@ -58,3 +58,13 @@ def test_allowing_nested_sandboxes_says_what_the_netlink_list_still_refuses_them
 
     cost = catalogue.BY_ID[profile.NESTED_PERMISSION].cost
     assert "nft" in cost and "conntrack" in cost and "hot-plug" in cost and "podman" not in cost.lower(), cost
+
+
+def test_allowing_nested_sandboxes_says_the_kernels_proc_files_are_then_not_hidden():
+    """The manager's decision on the /proc masks (DOM-006 N29): they are made only while nested
+    sandboxes are refused (the kernel would refuse those sandboxes their own /proc under them), so the
+    permission's cost names what the person gives up by allowing it."""
+    from plugins.blackbox.shields.files.sandbox.permissions import catalogue
+
+    cost = catalogue.BY_ID[profile.NESTED_PERMISSION].cost
+    assert "/proc" in cost and "hidden" in cost, cost
