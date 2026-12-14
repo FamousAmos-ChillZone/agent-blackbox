@@ -23,6 +23,7 @@ from .on_request_agents import on_request_lines
 from .session_servers import session_server_lines
 from .strict import strict_lines
 from .home import home_lines
+from .settings import settings_lines
 from .sbpl import glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote, tagged
 
 SANDBOX_EXEC, PROFILE_SUFFIX = "/usr/bin/sandbox-exec", ".sb"
@@ -90,8 +91,7 @@ KEYCHAIN_FOLDER = "~/Library/Keychains"
 #: microphone). WHY the whole audio server: ``device-microphone`` alone still lists the microphone and
 #: a capture can not be proven refused without a real recording (a TCC prompt on the person's
 #: screen) — while without the server there is nothing to record from. Its cost, the same as on
-#: Linux (the sound server hidden): no sound plays inside either; it fails at once, no hang
-#: (``afplay`` exits 1 in under 0.1 s).
+#: Linux (the sound server hidden): no sound plays inside either; it fails at once, no hang (``afplay`` exits 1 in under 0.1 s).
 CAMERA_MIC_DEVICES = ("device-camera", "device-microphone")
 CAMERA_MIC_SERVICES = ("com.apple.applecamerad", "com.apple.appleh13camerad", "com.apple.cmio.registerassistantservice",
                        "com.apple.cmio.registerassistantservice.system-extensions", "com.apple.audio.audiohald")
@@ -335,7 +335,7 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
     lines.append("(deny appleevent-send)")
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in SCREEN_CAPTURE_SERVICES) + ")", f"(deny process-exec (literal {_quote(SCREENCAPTURE)}))"], "screen")   # fails at once, never hangs
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in AUTH_DIALOG_SERVICES) + ")"], "auth-dialog")
-    lines += git_hooks_lines() + on_request_lines() + credential_lines(os.path.realpath(os.path.expanduser("~"))) + hid_lines() + posix_ipc_lines()   # launch agents that run work outside; the keychain search list, browser profiles; HID input; POSIX IPC
+    lines += git_hooks_lines() + on_request_lines() + credential_lines(os.path.realpath(os.path.expanduser("~"))) + hid_lines() + posix_ipc_lines() + settings_lines()   # launch agents that run work outside; the keychain search list, browser profiles; HID input; POSIX IPC; settings
     # No typing into the terminal: TIOCSTI pushes bytes into its input, which the person's shell (outside the sandbox)
     # reads once the agent exits. Probed on macOS 27.2 (LOOP-001 cycle 7): refused with EPERM; its other controls work.
     lines.append("(deny file-ioctl (ioctl-command TIOCSTI))")
