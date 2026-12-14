@@ -16,6 +16,9 @@
 //! in the plugin's suite holds them to `kernel.persistence_places`).
 
 use std::fs;
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 
 use crate::platform::system_watch::items::{file_item, newest_entries, program_items, Item, MAX_PER_FOLDER};
 
@@ -43,11 +46,15 @@ pub const AT_JOBS: &[&str] = &["/var/spool/cron/atjobs", "/var/spool/at"];
 pub fn items(homes: &[String]) -> Vec<Item> {
     let mut items = Vec::new();
     for home in homes {
-        for name in SHELL_FILES { file_item("shell-startup", &format!("{home}/{name}"), &mut items); }
-        for name in SSH_FILES { file_item("ssh-login", &format!("{home}/{name}"), &mut items); }
-        for name in SESSION_FILES { file_item("session-start", &format!("{home}/{name}"), &mut items); }
-        for name in USER_PROGRAM_FOLDERS { program_items(&format!("{home}/{name}"), &mut items); }
-        for name in VERSIONED_PROGRAM_FOLDERS { versioned_program_items(&format!("{home}/{name}"), &mut items); }
+        // The home's owner: a link below the home is followed only into their own folder (N32).
+        let Ok(person) = fs::metadata(home).map(|meta| meta.uid()) else { continue };
+        for name in SHELL_FILES { home_file_item("shell-startup", home, name, person, &mut items); }
+        for name in SSH_FILES { home_file_item("ssh-login", home, name, person, &mut items); }
+        for name in SESSION_FILES { home_file_item("session-start", home, name, person, &mut items); }
+        for name in USER_PROGRAM_FOLDERS {
+            items.extend(held_items(home, name, person, |held, found| program_items(held, found)));
+        }
+        for name in VERSIONED_PROGRAM_FOLDERS { versioned_program_items(home, name, person, &mut items); }
     }
     for folder in PROGRAM_FOLDERS { program_items(folder, &mut items); }
     for folder in AT_JOBS {
@@ -59,14 +66,48 @@ pub fn items(homes: &[String]) -> Vec<Item> {
     items
 }
 
-/// The programs in the `bin` of every version folder in *folder* (at most [`MAX_VERSIONS`]
-/// versions, in name order so the same ones are read each time).
-fn versioned_program_items(folder: &str, items: &mut Vec<Item>) {
-    let Ok(entries) = fs::read_dir(folder) else { return };
-    let mut versions: Vec<_> = entries.flatten().filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false)).collect();
-    versions.sort_by_key(|e| e.file_name());
+/// The items *read* finds in the folder *relative* below *home*, opened part by part with no link
+/// followed except into *person*'s own folder (`crate::home_folder`), and named by their real path.
+/// WHY (N32, CWE-59): read by name, a person's `~/.config`, `~/.ssh` or `~/bin` made a link into
+/// root's folders had root report the marks, names and link targets of root's own files as theirs.
+/// The shared readers take paths: `/proc/self/fd/N` names the held folder, so they reach the folder
+/// that was checked, never one swapped for a link since.
+fn held_items(home: &str, relative: &str, person: u32, read: impl FnOnce(&str, &mut Vec<Item>)) -> Vec<Item> {
+    let Ok(folder) = crate::home_folder::open_below(Path::new(home), relative, person) else { return vec![] };
+    let held = format!("/proc/self/fd/{}", folder.as_raw_fd());
+    let real = format!("{home}/{relative}");
+    let mut found = Vec::new();
+    read(&held, &mut found);
+    for item in &mut found {
+        item.id = item.id.replacen(&held, &real, 1);
+        item.program = item.program.replacen(&held, &real, 1);
+    }
+    found
+}
+
+/// The file *name* (relative to *home*) as an item of *kind*: its folder reached as in [`held_items`].
+fn home_file_item(kind: &'static str, home: &str, name: &str, person: u32, items: &mut Vec<Item>) {
+    let (folder, file) = name.rsplit_once('/').unwrap_or(("", name));
+    items.extend(held_items(home, folder, person, |held, found| file_item(kind, &format!("{held}/{file}"), found)));
+}
+
+/// The programs in the `bin` of every version folder in *relative* below *home* (at most
+/// [`MAX_VERSIONS`] versions, in name order so the same ones are read each time), each folder
+/// reached as in [`held_items`].
+fn versioned_program_items(home: &str, relative: &str, person: u32, items: &mut Vec<Item>) {
+    let mut versions = Vec::new();
+    held_items(home, relative, person, |held, _| {
+        if let Ok(entries) = fs::read_dir(held) {
+            versions = entries.flatten().filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+                .map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        }
+    });
+    versions.sort();
     for version in versions.into_iter().take(MAX_VERSIONS) {
-        program_items(&version.path().join("bin").display().to_string(), items);
+        if version.contains('/') {
+            continue;
+        }
+        items.extend(held_items(home, &format!("{relative}/{version}/bin"), person, |held, found| program_items(held, found)));
     }
 }
 
@@ -77,6 +118,42 @@ pub const KINDS: &[&str] = &["shell-startup", "ssh-login", "session-start", "at-
 mod tests {
     use super::*;
     use crate::platform::system_watch::items::Persistence;
+
+    /// N32 (CWE-59): a home folder reached through a link into a folder the person does NOT own
+    /// (`~/.ssh` or `~/bin` → root's) yields nothing; a link into the person's own folder is followed
+    /// and named by the real path under the home. As root every folder is the owner's: the refusal
+    /// proves nothing, so that half runs only as a person.
+    #[test]
+    fn a_home_folder_behind_a_link_is_read_only_when_its_owner_owns_the_target() {
+        let home = std::env::temp_dir().join(format!("bb-linux-runlater-link-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        let own = home.with_extension("own");
+        let _ = fs::remove_dir_all(&own);
+        fs::create_dir_all(own.join("ssh")).unwrap();
+        fs::write(own.join("ssh/rc"), "echo hi\n").unwrap();
+        fs::create_dir_all(own.join("bin")).unwrap();
+        fs::write(own.join("bin/tool"), "#!/bin/sh\n").unwrap();
+        fs::create_dir_all(&home).unwrap();
+        std::os::unix::fs::symlink(own.join("ssh"), home.join(".ssh")).unwrap();
+        std::os::unix::fs::symlink(own.join("bin"), home.join("bin")).unwrap();
+        let found = items(&[home.display().to_string()]);
+        for id in [format!("{}/.ssh/rc", home.display()), format!("{}/bin/tool", home.display())] {
+            assert!(found.iter().any(|item| item.id == id), "a link into the person's own folder still shows {id}: {found:?}");
+        }
+        assert!(!found.iter().any(|item| item.id.contains("/proc/self/fd/") || item.program.contains("/proc/self/fd/")), "{found:?}");
+        if unsafe { libc::geteuid() } != 0 && Path::new("/etc/ssh").is_dir() {
+            for (link, target) in [(".ssh", "/etc/ssh"), ("bin", "/usr/sbin")] {
+                fs::remove_file(home.join(link)).unwrap();
+                std::os::unix::fs::symlink(target, home.join(link)).unwrap();
+            }
+            let found = items(&[home.display().to_string()]);
+            assert!(!found.iter().any(|item| item.id.starts_with(&format!("{}/.ssh/", home.display()))
+                                     || item.id.starts_with(&format!("{}/bin/", home.display()))),
+                    "read through a link into root's folder: {found:?}");
+        }
+        let _ = fs::remove_dir_all(&home);
+        let _ = fs::remove_dir_all(&own);
+    }
 
     #[test]
     fn a_session_file_a_path_program_and_a_new_key_after_the_baseline_are_events() {
