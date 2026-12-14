@@ -58,6 +58,12 @@ KIND_DISPLAY = "display"
 #: A tool sign-in in the home folder refused under strict home (``kernel.protected_defaults.HOME_SIGN_INS``).
 KIND_SIGN_IN = "tool-sign-in"
 
+#: What the nested-sandboxes permission can not do on Linux (BB-LINUX-096, decided: say so): rootless
+#: Podman needs the setuid newuidmap, and no process in Blackbox's sandbox may gain privileges
+#: (no_new_privs), so allowing it does not make Podman work; bubblewrap and a browser's sandbox do.
+NESTED_PODMAN_NOTE = ("rootless Podman does not run inside even when this is allowed: it needs the setuid newuidmap, "
+                      "and nothing in Blackbox's sandbox may gain privileges")
+
 PERMISSIONS: tuple[Permission, ...] = (
     Permission("homebrew", "Homebrew installs", "brew install, upgrade, reinstall and uninstall, done by Blackbox for the agent",
                "Homebrew's install scripts run outside the sandbox with your rights", Route.BROKER, Mode.ALLOW, BLOCK_ASK_ALLOW,
@@ -97,9 +103,9 @@ PERMISSIONS: tuple[Permission, ...] = (
     # own sandbox, rootless Podman — needs new user and network namespaces and the mount calls, which
     # the Linux launcher's seccomp filter refuses unless this is allowed for that agent.
     Permission("nested-sandboxes", "Sandboxes of the agent's own", "making its own sandbox inside Blackbox's: Claude Code's "
-               "bubblewrap, a browser's sandbox, rootless Podman (new namespaces and mounts)",
+               "bubblewrap, a browser's sandbox (new namespaces and mounts)",
                "the kernel code those calls reach is a frequent way out of a sandbox", Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
-               controllable=LINUX, note="" if LINUX else "Linux only",
+               controllable=LINUX, note=NESTED_PODMAN_NOTE if LINUX else "Linux only",
                when_blocked="the agent's own sandboxing fails inside: run a browser with --no-sandbox, or allow this for the agent"),
     Permission("local-ports", f"Services on {THIS_MACHINE}", f"connecting to programs listening on {THIS_MACHINE} (databases, dev servers)",
                f"the agent can talk to anything listening on {THIS_MACHINE}", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
