@@ -24,6 +24,7 @@ from .vendor_daemons import vendor_daemon_lines
 from .session_servers import session_server_lines
 from .strict import strict_lines
 from .home import home_lines
+from .settings import settings_lines
 from .sbpl import glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote, tagged
 
 SANDBOX_EXEC, PROFILE_SUFFIX = "/usr/bin/sandbox-exec", ".sb"
@@ -91,8 +92,7 @@ KEYCHAIN_FOLDER = "~/Library/Keychains"
 #: microphone). WHY the whole audio server: ``device-microphone`` alone still lists the microphone and
 #: a capture can not be proven refused without a real recording (a TCC prompt on the person's
 #: screen) — while without the server there is nothing to record from. Its cost, the same as on
-#: Linux (the sound server hidden): no sound plays inside either; it fails at once, no hang
-#: (``afplay`` exits 1 in under 0.1 s).
+#: Linux (the sound server hidden): no sound plays inside either; it fails at once, no hang (``afplay`` exits 1 in under 0.1 s).
 CAMERA_MIC_DEVICES = ("device-camera", "device-microphone")
 CAMERA_MIC_SERVICES = ("com.apple.applecamerad", "com.apple.appleh13camerad", "com.apple.cmio.registerassistantservice",
                        "com.apple.cmio.registerassistantservice.system-extensions", "com.apple.audio.audiohald")
@@ -240,7 +240,7 @@ def permission_lines(allowances: Allowances, home: str = "") -> list[str]:
     lines += internet_closed_lines() if allowances.internet_closed else []
     lines += _docker_lines(home) if "docker" in allowances.refused else []
     lines += tagged([f'(deny mach-lookup (global-name "{PASTEBOARD}"))'], "clipboard") if "clipboard" in allowances.refused else []   # pbpaste fails at once
-    lines += (screen_lines() if "screen" in allowances.refused else []) + (mount_lines() if "mounts" in allowances.refused else [])   # opt-in (devices/)
+    lines += (screen_lines() if "screen" in allowances.refused else []) + (mount_lines() if "mounts" in allowances.refused else []) + settings_lines(allowances)   # opt-in: devices/, settings/
     if "camera-mic" in allowances.refused:
         lines += camera_mic_lines()
     if "keychain" in allowances.refused:
