@@ -31,6 +31,14 @@ from . import constants
 DEV_CREDENTIALS: tuple[str, ...] = (".git-credentials", ".pypirc", ".cargo/credentials.toml", ".cargo/credentials", ".gem/credentials",
                                     ".vault-token", ".terraform.d/credentials.tfrc.json", ".config/gh/hosts.yml")
 GH_HOSTS = ".config/gh/hosts.yml"
+#: The person's shell and REPL histories (DOM-006/007 N8.10, N7; Ivan fdc18253bc): people type tokens and passwords
+#: into shells and REPLs and the history keeps them. macOS Terminal also keeps each window's history in
+#: ``~/.zsh_sessions`` / ``~/.bash_sessions``. An agent's own shell is not interactive, so closing these costs it
+#: nothing. The hooks refuse an agent's read (:data:`DEFAULT_PROTECTED_PATHS`); every sandbox closes them
+#: (:func:`sandbox_closed_secrets`). ``~/``-relative, ``*`` for a folder's files.
+SHELL_HISTORY: tuple[str, ...] = (".bash_history", ".zsh_history", ".sh_history", ".local/share/fish/fish_history", ".python_history",
+                                  ".node_repl_history", ".psql_history", ".mysql_history", ".sqlite_history", ".irb_history",
+                                  ".rediscli_history", ".zsh_sessions/*", ".bash_sessions/*")
 #: The kind of sandbox refusal, and the per-agent sandbox permission, that opens :data:`DEV_CREDENTIALS` (Theo's
 #: review of 0b8192e6fd): blocked by default; allowing it opens the files to that agent's sandbox profile only.
 DEV_TOKENS = "dev-tokens"
@@ -54,6 +62,7 @@ DEFAULT_PROTECTED_PATHS: tuple[str, ...] = (
     "*.p12",             # PKCS#12 / PFX keystores
     "~/.aws/credentials",  # cloud credential store
     *(f"~/{name}" for name in DEV_CREDENTIALS),   # the person's developer tokens: an agent's own read refused
+    *(f"~/{name}" for name in SHELL_HISTORY),     # the person's shell and REPL histories (N7)
 )
 
 
@@ -205,7 +214,8 @@ def sandbox_closed_secrets(home: str = "") -> tuple[str, ...]:
                        and not any(fnmatch.fnmatch(entry.name, pattern) for pattern in SSH_OPEN_NAMES))
     except OSError:
         found = []
-    return (*SANDBOX_CLOSED_SECRETS, *(f"~/.ssh/{name}" for name in found[:200]), *_dev_credentials(Path(home or Path.home())))
+    return (*SANDBOX_CLOSED_SECRETS, *(f"~/.ssh/{name}" for name in found[:200]), *_dev_credentials(Path(home or Path.home())),
+            *(f"~/{name}" for name in SHELL_HISTORY))
 
 
 def _dev_credentials(home: Path) -> tuple[str, ...]:
@@ -249,6 +259,7 @@ __all__ = [
     "MACOS_PRIVATE_STORES",
     "MACOS_PRIVATE_STORE_NAMES",
     "SANDBOX_CLOSED_SECRETS",
+    "SHELL_HISTORY",
     "SSH_OPEN_NAMES",
     "default_protected_paths",
     "is_dev_credential",
