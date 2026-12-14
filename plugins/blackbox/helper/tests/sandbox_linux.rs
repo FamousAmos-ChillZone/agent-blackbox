@@ -798,6 +798,12 @@ fn a_netlink_crypto_socket_is_refused_inside_and_a_route_one_opens() {
     let root = scratch("netlink-protocol", &[]);
     let policy = policy(&root, "");
     assert_eq!(child(&policy, "netlink", &libc::NETLINK_CRYPTO.to_string()), libc::EPROTONOSUPPORT, "crypto_user is refused inside");
+    // Kobject uevents (hot-plug, with each device's serial) are registered in every namespace too, so
+    // their refusal is the filter's (control: they open outside).
+    if netlink_of(libc::NETLINK_KOBJECT_UEVENT) == 0 {
+        assert_eq!(child(&policy, "netlink", &libc::NETLINK_KOBJECT_UEVENT.to_string()), libc::EPROTONOSUPPORT,
+                   "uevents (udevadm monitor) are refused inside");
+    }
     for allowed in [libc::NETLINK_ROUTE, libc::NETLINK_SOCK_DIAG, libc::NETLINK_GENERIC] {
         assert_eq!(child(&policy, "netlink", &allowed.to_string()), 0, "netlink protocol {allowed} (ip, ss, ethtool) still opens inside");
     }

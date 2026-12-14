@@ -26,7 +26,7 @@
 //!   the multiplexed `socketcall(SYS_SOCKET | SYS_SOCKETPAIR)` hides the family behind a pointer
 //!   the filter can not read, so those two are refused whole (32-bit x86 programs that create
 //!   sockets through it lose them inside the sandbox; the direct calls stay judged). A netlink
-//!   socket passes only for [`NETLINK_PROTOCOLS`] (route, sock_diag, uevents, generic), every other
+//!   socket passes only for [`NETLINK_PROTOCOLS`] (route, sock_diag, generic; never uevents), every other
 //!   protocol answered `EPROTONOSUPPORT` (DOM-006 N31: crypto_user and the protocols whose module the
 //!   kernel loads on first use);
 //!
@@ -93,12 +93,15 @@ pub const SOCKET_FAMILIES: [u32; 4] = [1, 2, 10, 16];
 pub const EAFNOSUPPORT: u32 = 97;
 /// The netlink family (`AF_NETLINK`), judged again by its protocol: [`NETLINK_PROTOCOLS`].
 pub const AF_NETLINK: u32 = 16;
-/// The netlink protocols an agent may open: route (`ip`, `getifaddrs`), sock_diag (`ss`), kobject
-/// uevents (libudev) and generic netlink (`ethtool`, `iw`). WHY a list (DOM-006 N31): every other
-/// protocol is a door into kernel code no coding tool needs, and an unregistered one makes the kernel
-/// LOAD its module on first use (`net-pf-16-proto-N`): crypto_user (21, CVE-2018-19854), netfilter
-/// (12), xfrm (6), RDMA (20), SCSI transport (18), the process connector (11), audit (9).
-pub const NETLINK_PROTOCOLS: [u32; 4] = [0, 4, 15, 16];
+/// The netlink protocols an agent may open: route (`ip`, `getifaddrs`), sock_diag (`ss`) and generic
+/// netlink (`ethtool`, `iw`). WHY a list (DOM-006 N31): every other protocol is a door into kernel code
+/// no coding tool needs, and an unregistered one makes the kernel LOAD its module on first use
+/// (`net-pf-16-proto-N`): crypto_user (21, CVE-2018-19854), netfilter (12), xfrm (6), RDMA (20), SCSI
+/// transport (18), the process connector (11), audit (9). Kobject uevents (15) are refused too (the
+/// manager's decision): `udevadm monitor --property` hears ID_SERIAL for every device that appears or
+/// changes while the agent runs. The cost, stated: a libudev MONITOR inside the sandbox (hot-plug
+/// listening) gets nothing; libudev ENUMERATION reads /sys and needs no netlink.
+pub const NETLINK_PROTOCOLS: [u32; 3] = [0, 4, 16];
 /// What a refused netlink protocol answers: `EPROTONOSUPPORT`, as a kernel without it would.
 pub const EPROTONOSUPPORT: u32 = 93;
 /// i386's `socketcall` operations that create a socket (`SYS_SOCKET`, `SYS_SOCKETPAIR`).
@@ -437,8 +440,9 @@ mod tests {
 
     const REFUSED: u32 = RET_ERRNO | EPERM;
 
-    /// DOM-006 N31: a netlink socket is judged by its protocol too. Route, sock_diag, uevents and
-    /// generic netlink pass (`ip`, `ss`, `getifaddrs`, libudev, `ethtool`); crypto_user (21, a module
+    /// DOM-006 N31: a netlink socket is judged by its protocol too. Route, sock_diag and generic
+    /// netlink pass (`ip`, `ss`, `getifaddrs`, `ethtool`); kobject uevents (15: device serials at
+    /// hot-plug), crypto_user (21, a module
     /// the kernel LOADS on first use, with an exploit history), netfilter (12), xfrm (6), RDMA (20),
     /// SCSI transport (18), the connector (11) and audit (9) answer EPROTONOSUPPORT.
     #[test]
@@ -448,11 +452,11 @@ mod tests {
         for filter in [program(), program_with(true)] {
             for numbers in &ARCHES {
                 for call in numbers.sockets {
-                    for protocol in [0, 4, 15, 16] {
+                    for protocol in [0, 4, 16] {
                         assert_eq!(run_with_three(&filter, numbers.arch, call, [AF_NETLINK, 3, protocol]), RET_ALLOW,
                                    "arch {:#x} protocol {protocol}", numbers.arch);
                     }
-                    for protocol in [21, 12, 6, 20, 18, 11, 9, 2, 0x1_0000_0015] {
+                    for protocol in [15, 21, 12, 6, 20, 18, 11, 9, 2, 0x1_0000_0015] {
                         assert_eq!(run_with_three(&filter, numbers.arch, call, [AF_NETLINK, 3, protocol]), NO_PROTOCOL,
                                    "arch {:#x} protocol {protocol:#x}", numbers.arch);
                     }
