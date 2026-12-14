@@ -798,5 +798,15 @@ fn a_netlink_crypto_socket_is_refused_inside_and_a_route_one_opens() {
     let root = scratch("netlink-protocol", &[]);
     let policy = policy(&root, "");
     assert_eq!(child(&policy, "netlink", &libc::NETLINK_CRYPTO.to_string()), libc::EPROTONOSUPPORT, "crypto_user is refused inside");
-    assert_eq!(child(&policy, "netlink", &libc::NETLINK_ROUTE.to_string()), 0, "route netlink (ip, getifaddrs) still opens inside");
+    for allowed in [libc::NETLINK_ROUTE, libc::NETLINK_SOCK_DIAG, libc::NETLINK_GENERIC] {
+        assert_eq!(child(&policy, "netlink", &allowed.to_string()), 0, "netlink protocol {allowed} (ip, ss, ethtool) still opens inside");
+    }
+    // The filter, not the namespace (verifier, cycle 9): crypto_user may exist only in the first
+    // network namespace, so EPROTONOSUPPORT for it could come from the kernel. xfrm is registered in
+    // EVERY network namespace, so its refusal inside is the filter's alone (control: it opens outside).
+    if netlink_of(libc::NETLINK_XFRM) == 0 {
+        assert_eq!(child(&policy, "netlink", &libc::NETLINK_XFRM.to_string()), libc::EPROTONOSUPPORT, "xfrm is refused inside");
+    } else {
+        assert!(std::env::var("BLACKBOX_REQUIRE_NETLINK_CRYPTO").as_deref() != Ok("1"), "the host has no xfrm netlink");
+    }
 }
