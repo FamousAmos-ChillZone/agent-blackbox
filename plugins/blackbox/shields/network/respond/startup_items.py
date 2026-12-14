@@ -191,6 +191,8 @@ def grade(event: Mapping[str, Any], writer: Optional[Writer]) -> str:
     if writer is not None and event.get("kind") != "persistence-removed":
         return "critical"
     item_kind = str(event.get("item_kind") or "")
+    if item_kind == "keychain":   # replaced, added or REMOVED: the sandbox can not refuse a delete (saving is the same unlink)
+        return "high"
     if event.get("kind") == "persistence-removed":
         return "info"
     if item_kind in _QUIET:
