@@ -43,6 +43,7 @@ from pathlib import Path
 from ......kernel import constants, persistence_places
 from ......kernel.bounded_files import atomic_write, read_small_text
 from ...places import Places
+from . import session_placeholders
 from . import agent_placeholders
 
 logger = logging.getLogger(__name__)
@@ -55,7 +56,7 @@ UNPLACED = "placeholders-unplaced.json"
 #: one could be CREATED inside to make the desktop open a file type or a link with an agent's program.
 NOOP_FILES = (".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".bashrc", ".bash_logout", ".xprofile",
               ".xsessionrc", ".pam_environment", ".ssh/authorized_keys", ".ssh/authorized_keys2", ".config/mimeapps.list",
-              ".profile", ".ssh/environment", ".ssh/config", ".config/fish/config.fish")
+              ".profile", ".ssh/environment", ".ssh/config", ".config/fish/config.fish", *session_placeholders.NOOP)
 #: Startup files, relative to home, whose EXISTENCE changes what runs, with the content that does what
 #: their absence does (bash(1) INVOCATION; sshd(8) SSHRC). An uninstall removes one only while it still
 #: holds exactly this.
@@ -70,6 +71,7 @@ EQUIVALENT_FILES = {
                "  case $DISPLAY in localhost:*) d=\"unix:${DISPLAY#localhost:}\";; *) d=$DISPLAY;; esac\n"
                "  printf 'remove %s\\nadd %s %s %s\\n' \"$d\" \"$d\" \"$proto\" \"$cookie\" | xauth -q -\n"
                "fi\n",
+    **session_placeholders.FORMS,   # the desktop session's start files (round 8 2c058e)
 }
 MAX_MANIFEST_BYTES = 256 * 1024
 
@@ -189,6 +191,9 @@ def _mode(path: str, home: str) -> int:
     form = agent_placeholders.forms(home).get(path)
     if form and form.mode is not None:
         return form.mode
+    session = next((mode for name, mode in session_placeholders.MODES.items() if path == os.path.join(home.rstrip("/"), name)), None)
+    if session is not None:
+        return session
     return SSH_MODE if path.startswith(os.path.join(home.rstrip("/"), ".ssh") + "/") else FILE_MODE
 
 
