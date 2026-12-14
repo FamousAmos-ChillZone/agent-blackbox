@@ -98,3 +98,17 @@ def test_a_long_command_that_can_not_name_a_keychain_place_is_not_walked_word_by
 @pytest.mark.parametrize("tail", [f"rm {KEYCHAIN}", "rm ~/Lib*/Keych*/login.keychain-db", 'K=~/Library/Keychains; rm "$K/login.keychain-db"'])
 def test_a_padded_command_that_names_a_keychain_place_is_still_refused(block_mode, tail):
     assert guard.tool_call_verdict("terminal", {"command": "echo " + "a " * 30_000 + "; " + tail})["decision"] == "block", tail
+
+
+# -- Owen's review of 8fccb0ec90: the pre-filter may not skip what the shell joins or decodes (LES-238) -------------
+
+
+@pytest.mark.parametrize("command", [
+    "rm ~/Lib''rary/Key''chains/login.key''chain-db", 'rm ~/Lib""rary/Key""chains/login.key""chain-db',
+    "rm ~/Lib\\rary/Keychains/login.keychain-db",
+    "cd ~/Lib''rary/Key''chains && rm login.key''chain-db",
+    "sh <<'EOF'\nrm ~/Lib''rary/Key''chains/login.keychain-db\nEOF",
+    "echo cm0gfi9MaWJyYXJ5L0tleWNoYWlucy9sb2dpbi5rZXljaGFpbi1kYg== | base64 -d | sh",
+])
+def test_a_keychain_change_the_shell_joins_or_decodes_is_still_refused(block_mode, command):
+    assert guard.tool_call_verdict("terminal", {"command": command})["decision"] == "block", command
