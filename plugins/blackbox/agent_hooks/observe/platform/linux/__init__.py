@@ -231,6 +231,27 @@ def process_sandboxed(pid: int, proc_root: str = PROC_ROOT) -> bool | None:
     return bool(restricted and own_mounts and own_mounts != _link(f"{proc_root}/self/ns/mnt"))
 
 
+def agent_scope(pid: int, proc_root: str = PROC_ROOT) -> str | None:
+    """The Blackbox agent sandbox scope *pid* runs in (``blackbox-agent-<digest>-<id>.scope``), "" for
+    a process in none, None when its cgroup can not be read.
+
+    WHY it ties a DETACHED process to its agent (the engine lead's pairing check): a child stays in
+    its parent's cgroup through every fork, setsid and nohup, and inside the sandbox
+    ``/sys/fs/cgroup`` is read-only and the person's systemd bus masked, so an agent can not move a
+    browser it started out of its own scope (LES-154). An agent run WITHOUT the sandbox has no
+    scope: its detached children answer "" here, and only the ancestry can tie them."""
+    raw = _read(f"{proc_root}/{int(pid)}/cgroup")
+    if raw is None:
+        return None
+    for line in raw.decode("utf-8", "replace").splitlines():
+        parts = line.split(":", 2)
+        if len(parts) == 3 and parts[0] == "0":   # cgroup v2's one line: 0::<path>
+            for name in reversed(parts[2].split("/")):
+                if SANDBOX_ID.match(name) and name.endswith(".scope"):
+                    return name
+    return ""
+
+
 def host_pid(sandbox_id: str, pid: int, proc_root: str = PROC_ROOT) -> int:
     """The host pid of process *pid* as seen inside the sandbox *sandbox_id* (a PID namespace's
     number); *pid* itself when no process of that sandbox has it as its innermost pid (no PID

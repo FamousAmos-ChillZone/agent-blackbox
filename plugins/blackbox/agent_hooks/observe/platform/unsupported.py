@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 
 def process_table() -> str:
     return ""
@@ -66,3 +68,8 @@ def browser_signer(_pid: int) -> str:
 
 def responsible_pid(pid: int) -> int:
     return int(pid)
+
+
+def agent_scope(pid: int) -> str:
+    """Not supported here (LES-160)."""
+    return f"not-supported: no agent sandbox scope on {sys.platform}"

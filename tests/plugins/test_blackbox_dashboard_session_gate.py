@@ -356,3 +356,153 @@ def test_a_restarted_dashboard_refuses_the_change_token_of_the_one_before(bare_c
     new = restarted.get("/api/session").json()["token"]
     assert old and new and old != new
     assert restarted.post("/api/settings", json={"mode": "audit"}, headers={"X-Blackbox-Token": old}).status_code == 403
+
+
+# -- G2.3 (review of 1c31786fa3, Theo): a REAL signed browser in automation mode paired ---------------------
+# `open -na 'Google Chrome' --args --remote-debugging-port=9222 --headless=new http://127.0.0.1:9700/`: a real,
+# signed browser that an agent drives over DevTools (or Marionette, Playwright's pipe) can click the card.
+# A browser whose process tree runs with an automation flag or an injection variable may not pair.
+
+
+def _scenario(monkeypatch, argv_of, variables_of, scope=""):
+    """The asker module's platform answering for a Chrome helper (pid 812) under the Chrome main process (pid 800);
+    *scope* the agent sandbox scope pid 812 runs in ("" none, None unreadable)."""
+    from plugins.blackbox.agent_hooks.observe import asker
+    from plugins.blackbox.agent_hooks import observe
+    monkeypatch.setattr(asker.platform, "agent_scope", lambda pid: scope, raising=False)
+    monkeypatch.setattr(asker.platform, "connection_owner", lambda client, server: 812)
+    monkeypatch.setattr(asker.platform, "process_path", lambda pid: CHROME)
+    monkeypatch.setattr(asker.platform, "browser_signer", lambda pid: "Google Chrome")
+    monkeypatch.setattr(asker.platform, "responsible_pid", lambda pid: 800)
+    monkeypatch.setattr(asker.platform, "process_argv", lambda pid: argv_of.get(pid, []))
+    monkeypatch.setattr(asker.platform, "process_variable", lambda pid, name: variables_of.get((pid, name), ""))
+    monkeypatch.setattr(observe, "ancestry", lambda pid: {812: observe.Proc(812, 800, 0.0, " ".join(argv_of.get(812, []))),
+                                                           800: observe.Proc(800, 1, 0.0, " ".join(argv_of.get(800, [])))})
+    return asker.who_asks(50000, 9700)
+
+
+MAIN = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+
+
+@pytest.mark.parametrize("flag", ["--remote-debugging-port=9222", "--headless=new", "--enable-automation", "--remote-debugging-pipe",
+                                  "--marionette", "-juggler-pipe"])
+def test_a_browser_in_automation_mode_may_not_pair(monkeypatch, flag):
+    asker = _scenario(monkeypatch, {800: [*MAIN, flag, "http://127.0.0.1:9700/"], 812: [CHROME, "--type=utility"]}, {})
+    assert not asker.may_pair and "automation" in asker.why_not
+
+
+@pytest.mark.parametrize("name", ["MOZ_MARIONETTE", "LD_PRELOAD", "LD_AUDIT", "DYLD_INSERT_LIBRARIES"])
+def test_a_browser_run_with_an_automation_or_injection_variable_may_not_pair(monkeypatch, name):
+    asker = _scenario(monkeypatch, {800: MAIN, 812: [CHROME, "--type=utility"]}, {(800, name): "1"})
+    assert not asker.may_pair and name in asker.why_not
+
+
+def test_the_persons_own_browser_may_pair(monkeypatch):   # control
+    asker = _scenario(monkeypatch, {800: [*MAIN, "--restore-last-session"], 812: [CHROME, "--type=utility"]}, {})
+    assert asker.may_pair, asker.why_not
+
+
+# -- review of af9d1e6339 (Owen): extensions, a prepared profile, and the person's own preload --------------
+
+
+@pytest.mark.parametrize("flag", ["--load-extension=/tmp/agent-ext", "--disable-extensions-except=/tmp/agent-ext"])
+def test_a_browser_launched_with_an_agents_extension_may_not_pair(monkeypatch, flag):
+    asker = _scenario(monkeypatch, {800: [*MAIN, flag], 812: [CHROME, "--type=utility"]}, {})
+    assert not asker.may_pair and "automation" in asker.why_not
+
+
+@pytest.mark.parametrize("profile", [["--user-data-dir=/tmp/agent-profile"], ["--user-data-dir", "/tmp/agent-profile"],
+                                     ["-profile", "/tmp/agent-profile"]], ids=["=", "separate word", "firefox -profile"])
+def test_a_browser_on_a_profile_the_agent_prepared_may_not_pair(monkeypatch, profile):
+    asker = _scenario(monkeypatch, {800: [*MAIN, *profile], 812: [CHROME, "--type=utility"]}, {})
+    assert not asker.may_pair and "profile" in asker.why_not
+
+
+def test_a_browser_on_its_own_profile_folder_may_pair(monkeypatch):   # control: the root, a profile picked by name
+    import os
+    own = os.path.expanduser("~/Library/Application Support/Google/Chrome")
+    asker = _scenario(monkeypatch, {800: [*MAIN, f"--user-data-dir={own}", "--profile-directory=Profile 2"],
+                                    812: [CHROME, "--type=utility"]}, {})
+    assert asker.may_pair, asker.why_not
+
+
+def test_a_preload_the_persons_login_session_set_does_not_refuse(monkeypatch):
+    """gtk3-nocsd, mangohud: an LD_PRELOAD every program of the person's session carries."""
+    from plugins.blackbox.agent_hooks.observe import asker as asker_module
+    monkeypatch.setattr(asker_module.os, "getsid", lambda pid: 1)
+    asker = _scenario(monkeypatch, {800: MAIN, 812: [CHROME, "--type=utility"]},
+                      {(800, "LD_PRELOAD"): "libgtk3-nocsd.so.0", (1, "LD_PRELOAD"): "libgtk3-nocsd.so.0"})
+    assert asker.may_pair, asker.why_not
+
+
+def test_a_preload_added_below_the_login_session_refuses(monkeypatch):
+    from plugins.blackbox.agent_hooks.observe import asker as asker_module
+    monkeypatch.setattr(asker_module.os, "getsid", lambda pid: 1)
+    asker = _scenario(monkeypatch, {800: MAIN, 812: [CHROME, "--type=utility"]},
+                      {(800, "LD_PRELOAD"): "/tmp/agent.so", (1, "LD_PRELOAD"): "libgtk3-nocsd.so.0"})
+    assert not asker.may_pair and "LD_PRELOAD" in asker.why_not
+
+
+
+# -- review of 4910c1aa14 (Owen), the last flag round: a profile is EXACTLY the browser's own; the scope ------------
+
+
+def test_a_profile_folder_the_agent_made_inside_the_browsers_folder_may_not_pair(monkeypatch):
+    import os
+    made = os.path.expanduser("~/Library/Application Support/Google/Chrome/AgentMade")
+    asker = _scenario(monkeypatch, {800: [*MAIN, f"--user-data-dir={made}"], 812: [CHROME, "--type=utility"]}, {})
+    assert not asker.may_pair and "profile" in asker.why_not
+
+
+def _firefox(tmp_path_home, ini_lines):
+    root = tmp_path_home / ".mozilla" / "firefox"
+    (root / "abc.default").mkdir(parents=True)
+    (root / "profiles.ini").write_text("\n".join(ini_lines) + "\n", encoding="utf-8")
+    return root
+
+
+@pytest.fixture
+def ff_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    return tmp_path
+
+
+FF = ["/usr/lib/firefox/firefox"]
+
+
+def test_firefox_on_its_own_profile_may_pair(monkeypatch, ff_home):   # control: -profile and -P of a listed profile
+    root = _firefox(ff_home, ["[Profile0]", "Name=default", "IsRelative=1", "Path=abc.default"])
+    for argv in ([*FF, "-profile", str(root / "abc.default")], [*FF, "-P", "default"], [*FF, "-P"]):
+        asker = _scenario(monkeypatch, {800: argv, 812: [CHROME, "--type=utility"]}, {})
+        assert asker.may_pair, (argv, asker.why_not)
+
+
+@pytest.mark.parametrize("argv", [["-profile", "/tmp/agent-profile"], ["-P", "agentprof"], ["-P", "nosuch"],
+                                  ["-profile", "@ROOT@/abc.default/nested"]],
+                         ids=["-profile elsewhere", "-P to a folder elsewhere", "-P unknown", "-profile nested"])
+def test_firefox_on_a_profile_the_agent_named_may_not_pair(monkeypatch, ff_home, argv):
+    root = _firefox(ff_home, ["[Profile0]", "Name=default", "IsRelative=1", "Path=abc.default",
+                              "[Profile1]", "Name=agentprof", "IsRelative=0", "Path=/tmp/agent-profile"])
+    argv = [word.replace("@ROOT@", str(root)) for word in argv]
+    asker = _scenario(monkeypatch, {800: [*FF, *argv], 812: [CHROME, "--type=utility"]}, {})
+    assert not asker.may_pair and "profile" in asker.why_not
+
+
+def test_a_browser_in_an_agents_sandbox_scope_may_not_pair(monkeypatch):
+    """Lina's agent_scope (1868dbf87c): a browser an agent started detached (setsid, nohup) keeps the agent's scope."""
+    asker = _scenario(monkeypatch, {800: MAIN, 812: [CHROME, "--type=utility"]}, {}, scope="blackbox-agent-0a1b2c-7.scope")
+    assert not asker.may_pair and "sandbox" in asker.why_not
+
+
+def test_a_browser_whose_scope_can_not_be_read_may_not_pair(monkeypatch):   # LES-159: unknown is the protective branch
+    asker = _scenario(monkeypatch, {800: MAIN, 812: [CHROME, "--type=utility"]}, {}, scope=None)
+    assert not asker.may_pair
+
+
+def test_where_no_scope_exists_the_seam_says_so_and_the_browser_pairs(monkeypatch):   # LES-160
+    from plugins.blackbox.agent_hooks.observe import platform
+    if platform.__name__ and __import__("sys").platform.startswith("linux"):
+        pytest.skip("Linux reads the scope (Lina's own test)")
+    assert platform.agent_scope(1).startswith("not-supported")
+    asker = _scenario(monkeypatch, {800: MAIN, 812: [CHROME, "--type=utility"]}, {}, scope=platform.agent_scope(1))
+    assert asker.may_pair, asker.why_not

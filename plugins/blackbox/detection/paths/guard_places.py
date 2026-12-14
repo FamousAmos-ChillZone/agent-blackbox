@@ -200,7 +200,7 @@ def _all_places() -> tuple[str, ...]:
     the service definitions, the ``blackbox`` command, each coding agent's hook config that
     Blackbox writes into and the installed code that calls the hooks (``kernel.agent_hosts``), every add-on's folder
     (the folders that carry ``kernel.addons.MANIFEST``), the places an installed add-on declared, and a shell startup
-    file that holds the agent sandbox's PATH block (KI-535)."""
+    file that holds the agent sandbox's PATH block (KI-535); every browser's own profile folders (the dashboard pairs only those)."""
     hermes = str(constants.hermes_root())
     home = os.path.expanduser("~")
     places = [
@@ -237,8 +237,8 @@ def _all_places() -> tuple[str, ...]:
         places += [guarded_extra.manifest_pattern(plugin_dir), *guarded_extra.folders(plugin_dir)]
     places += list(guarded_extra.places())   # places an installed add-on declared for itself
     places += install_root_places() + list(agent_hosts.hook_callers(Path(home), constants.hermes_root()))   # the code that runs the hooks (M-A9)
-    custom_openclaw = os.environ.get("OPENCLAW_CONFIG_PATH", "").strip()
-    if custom_openclaw:
+    places += [os.path.expanduser(place) for place in protected_defaults.BROWSER_PROFILE_PLACES]   # browsers' own profiles
+    if custom_openclaw := os.environ.get("OPENCLAW_CONFIG_PATH", "").strip():
         places.append(os.path.expanduser(custom_openclaw))
     return tuple(dict.fromkeys(places))
 

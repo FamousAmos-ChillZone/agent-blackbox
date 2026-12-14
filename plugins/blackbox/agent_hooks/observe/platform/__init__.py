@@ -24,6 +24,8 @@ Usage::
     platform.host_pid("blackbox-agent-…scope", 2)   # a PID-namespace pid as the host's (Linux below 6.12)
     platform.journal_marks("blackbox-hook", cursor)   # Blackbox's journal marks since the last look; None: no journal
     platform.holds_connection(1234, 51234, 9700)   # pid holds that loopback connection: True / False, None when not told
+    platform.agent_scope(1234)      # the agent sandbox scope it runs in: "blackbox-agent-…scope", "" none, None unreadable,
+                                    # "not-supported: …" where the OS has none (Linux only)
 """
 
 from __future__ import annotations
@@ -36,14 +38,14 @@ import sys
 JOURNAL_WINDOW = 500
 
 if sys.platform == "darwin":
-    from .macos import (browser_signer, connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
+    from .macos import (agent_scope, browser_signer, connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
                         process_table, process_users, process_variable, responsible_pid)
 elif sys.platform.startswith("linux"):
-    from .linux import (browser_signer, connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
+    from .linux import (agent_scope, browser_signer, connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
                         process_table, process_users, process_variable, responsible_pid)
 else:
-    from .unsupported import (browser_signer, connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
+    from .unsupported import (agent_scope, browser_signer, connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
                               process_table, process_users, process_variable, responsible_pid)
 
-__all__ = ["JOURNAL_WINDOW", "browser_signer", "connection_owner", "holds_connection", "host_pid", "journal_marks", "process_ancestry", "process_argv", "process_cwd", "process_environment", "process_path", "process_sandboxed",
+__all__ = ["JOURNAL_WINDOW", "agent_scope", "browser_signer", "connection_owner", "holds_connection", "host_pid", "journal_marks", "process_ancestry", "process_argv", "process_cwd", "process_environment", "process_path", "process_sandboxed",
            "process_table", "process_users", "process_variable", "responsible_pid"]
