@@ -124,3 +124,10 @@ def test_the_machine_ids_are_hidden_when_they_exist(tmp_path):
     ids = sysfs_identity.machine_id_files((str(etc / "machine-id"), str(dbus / "machine-id"), str(tmp_path / "missing")))
     assert ids == [os.path.realpath(etc / "machine-id")], ids
     assert ("hide-file", os.path.realpath(etc / "machine-id")) in sysfs_identity.hidden(str(tmp_path / "nosys"), ids)
+
+
+def test_systemds_runtime_copy_of_the_machine_id_is_one_of_the_ids_hidden():
+    """Review on 175190d3fb: with /etc read-only (an image-based system), systemd keeps the machine id
+    in /run/machine-id instead: it names the installation too."""
+    from plugins.blackbox.shields.files.sandbox.platform.linux import sysfs_identity
+    assert "/run/machine-id" in sysfs_identity.MACHINE_ID_FILES

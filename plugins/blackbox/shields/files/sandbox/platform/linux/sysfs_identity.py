@@ -13,7 +13,7 @@ which they treat as an error, not "absent"), and on ARM ``/proc/device-tree`` li
 /sys/firmware (Raspberry Pi and Jetson tools read it).
 
 Also hidden (G2.4): network cards' and Wi-Fi radios' MAC addresses in /sys, and the installation's
-machine ids (``/etc/machine-id``, D-Bus's ``/var/lib/dbus/machine-id``). WHY hidden, not replaced by a
+machine ids (``/etc/machine-id``, ``/run/machine-id``, D-Bus's ``/var/lib/dbus/machine-id``). WHY hidden, not replaced by a
 per-agent value: a replacement needs a launcher directive of its own, and what reads them inside (D-Bus,
 systemd's libraries) is already cut off from the session bus there; an app that keys telemetry on them
 gets EACCES.
@@ -41,8 +41,9 @@ SERIAL_GLOBS = ("bus/usb/devices/*/serial", "class/nvme/*/serial", "bus/mmc/devi
                 "class/block/*/eui", "class/block/*/nguid", "class/block/*/uuid",
                 # G2.4: network cards' and Wi-Fi radios' MAC addresses (lo's too: one list, no exception).
                 "class/net/*/address", "class/ieee80211/*/macaddress")
-#: The installation's lasting ids (systemd's and D-Bus's; the second is often a link to the first).
-MACHINE_ID_FILES = ("/etc/machine-id", "/var/lib/dbus/machine-id")
+#: The installation's lasting ids: systemd's, its runtime copy when /etc is read-only (an image-based
+#: system), and D-Bus's (often a link to the first).
+MACHINE_ID_FILES = ("/etc/machine-id", "/run/machine-id", "/var/lib/dbus/machine-id")
 #: udev's database (``udevadm info``, ``lsblk -o SERIAL``, ``/dev/disk/by-id``'s source): one entry per
 #: device holding its serial, model and ids, made at hot-plug — hidden whole, so a device plugged in
 #: later is hidden too. What it costs inside the sandbox: lsblk and udevadm print no serials, models
