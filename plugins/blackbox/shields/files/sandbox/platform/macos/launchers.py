@@ -45,18 +45,29 @@ GIT_TEMPLATE_FOLDER = "git-template"
 #: ``.git/hooks`` and ignores the empty template, and the sandbox refuses that folder; allowing it would let a
 #: prepared hooks folder be renamed in (measured 2026-12-14). With ``none`` the crate is made and a plain
 #: ``git init`` (the empty template, no hooks folder) works; ``cargo new --vcs git`` still fails, stated.
-#: Left alone when the environment sets it or the person's own cargo config names a ``cargo-new`` vcs
-#: (``$CARGO_HOME/config.toml``, ``[cargo-new] vcs = "hg"`` or ``cargo-new.vcs = …``): the variable would beat their
-#: choice (Owen's review of dffe9dc054). A project's own ``.cargo/config.toml`` is not read (an agent writes those).
+#: Left alone when the environment sets it, or when the person's own cargo config names a cargo-new vcs OTHER than git or
+#: none (``$CARGO_HOME/config.toml`` or ``config``, ~/.cargo by default): hg, fossil, pijul are theirs to keep, while git
+#: fails inside the sandbox as before and none is what this sets (Owen's and Theo's reviews of dffe9dc054 and
+#: 5cb2c9fa07). Every TOML spelling is read: ``[cargo-new]`` / ``[ cargo-new ]`` / ``["cargo-new"]`` with ``vcs = …``,
+#: ``cargo-new.vcs = …`` and ``cargo-new = { vcs = … }``, either quote, a trailing comment. A project's own
+#: ``.cargo/config.toml`` is not read (an agent writes those).
 CARGO_NEW_VCS = "CARGO_CARGO_NEW_VCS"
+#: The awk that exits 0 when a cargo config names a cargo-new vcs other than git or none.
+_CARGO_VCS_AWK = r"""function named(v) { sub(/^[^=]*=/, "", v); sub(/[,}].*$/, "", v); gsub(/[[:space:]"\047]/, "", v); v = tolower(v)
+  if (v != "" && v != "git" && v != "none") other = 1 }
+{ line = $0; sub(/#.*$/, "", line) }
+line ~ /^[[:space:]]*\[/ { header = line; gsub(/[[:space:]"\047]/, "", header); next }
+header == "[cargo-new]" && line ~ /^[[:space:]]*["\047]?vcs["\047]?[[:space:]]*=/ { named(line) }
+line ~ /^[[:space:]]*["\047]?cargo-new["\047]?[[:space:]]*\.[[:space:]]*["\047]?vcs["\047]?[[:space:]]*=/ { named(line) }
+line ~ /^[[:space:]]*["\047]?cargo-new["\047]?[[:space:]]*=[[:space:]]*\{/ && line ~ /vcs[[:space:]]*=/ { v = line; sub(/^.*vcs[[:space:]]*=/, "=", v); named(v) }
+END { exit !other }"""
 #: The launcher's step for :data:`CARGO_NEW_VCS` (POSIX shell; ``$HOME`` is the person's, before the sandbox).
 CARGO_NEW_STEP = """bb_cv=""
 for bb_cf in "${CARGO_HOME:-$HOME/.cargo}/config.toml" "${CARGO_HOME:-$HOME/.cargo}/config"; do
-  [ -f "$bb_cf" ] && /usr/bin/awk '/^[[:space:]]*\\[/ {{ s = $0 }} /^[[:space:]]*vcs[[:space:]]*=/ && s ~ /^[[:space:]]*\\[cargo-new\\]/ {{ f = 1 }}
-    /^[[:space:]]*cargo-new\\.vcs[[:space:]]*=/ {{ f = 1 }} END {{ exit !f }}' "$bb_cf" && bb_cv=set
+  [ -f "$bb_cf" ] && /usr/bin/awk 'AWK' "$bb_cf" && bb_cv=set
 done
 [ -n "${VAR+x}" ] || [ -n "$bb_cv" ] || export VAR=none
-""".replace("VAR", CARGO_NEW_VCS).replace("{{", "{").replace("}}", "}")
+""".replace("AWK", _CARGO_VCS_AWK).replace("VAR", CARGO_NEW_VCS)
 from .tools import tools_dir
 
 #: Allow once for a profile's permission: ``<profile>.once.sb`` beside the profile the launch picks

@@ -99,7 +99,13 @@ def test_cargo_new_works_through_the_launcher_and_the_hooks_folder_stays_closed(
     ('[cargo-new]\nvcs = "hg"\n', ""),
     ('[build]\njobs = 4\n[cargo-new]\n  vcs="fossil"\n', ""),
     ('cargo-new.vcs = "pijul"\n', ""),
-    ('[build]\nvcs = "x"\n', "none"),          # a vcs key of another section is not the person's choice
+    ("cargo-new = { vcs = 'hg' }\n", ""),                       # inline table, single quotes (Theo)
+    ('[ cargo-new ]\nvcs = "hg"   # mine\n', ""),                # spaces in the header, a comment (Theo)
+    ('["cargo-new"]\n"vcs" = "fossil"\n', ""),                 # quoted header and key (Theo)
+    ('[cargo-new]\nvcs = "git"\n', "none"),                    # git fails inside anyway (Theo)
+    ('[cargo-new]\nvcs = "none"\n', "none"),
+    ('cargo-new = { name = "x", vcs = "git" }\n', "none"),
+    ('[build]\nvcs = "hg"\n', "none"),                         # another section's vcs is not the person's choice
 ])
 def test_the_persons_cargo_new_vcs_is_never_replaced(tmp_path, config, expected):
     """Owen's review of dffe9dc054: the environment variable beat the person's own cargo-new.vcs (hg, fossil, pijul)."""
