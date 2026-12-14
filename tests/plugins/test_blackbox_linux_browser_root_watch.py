@@ -57,3 +57,16 @@ def test_roots_already_there_at_the_first_look_are_history(machine):
     (home / ".config" / "chromium").mkdir(parents=True)
     browser_roots.check(str(home), state)
     assert not _found()
+
+
+def test_a_fake_browser_in_the_persons_folders_does_not_count_as_installed(tmp_path, monkeypatch):
+    """Review FIX FIRST on 70c13e9215: "installed" was any program of that name on PATH, so a one-line
+    ~/.local/bin/firefox hid a new ~/.mozilla/firefox. Only a root-owned program in the system's own
+    folders counts (every folder above it root's, none writable by others)."""
+    fake = tmp_path / "home" / ".local" / "bin"
+    fake.mkdir(parents=True)
+    (fake / "firefox").write_text("#!/bin/sh\n", encoding="utf-8")
+    (fake / "firefox").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake}:/usr/bin:/bin")
+    assert not browser_roots._installed(("firefox",), folders=(str(fake),)), "a program the person owns is not an installed browser"
+    assert browser_roots._installed(("sh",), folders=("/bin", "/usr/bin")), "a root-owned system program counts"

@@ -36,8 +36,11 @@ _PROGRAMS = (
     ("Brave-Browser", ("brave-browser", "brave")), ("microsoft-edge", ("microsoft-edge", "microsoft-edge-stable")),
     ("com.microsoft.Edge", ("microsoft-edge",)), ("vivaldi", ("vivaldi", "vivaldi-stable")), ("opera", ("opera",)),
 )
-#: Where Flatpak and snap put their launchers (``which`` does not always see them from a service).
-_APP_BINS = ("/var/lib/flatpak/exports/bin", "/snap/bin")
+#: The system's own program folders: an installed browser is a root-owned program here (the
+#: distribution's package, a system snap or Flatpak). WHY never the person's PATH (review FIX FIRST on
+#: 70c13e9215): a one-line ~/.local/bin/firefox made any new ~/.mozilla/firefox look like the
+#: browser's own first run.
+SYSTEM_PROGRAM_FOLDERS = ("/usr/bin", "/bin", "/usr/local/bin", "/usr/sbin", "/snap/bin", "/var/lib/flatpak/exports/bin")
 
 
 def _programs(root: str) -> tuple[str, ...]:
@@ -47,10 +50,29 @@ def _programs(root: str) -> tuple[str, ...]:
     return ()
 
 
-def _installed(programs: tuple[str, ...]) -> bool:
-    """Whether any of *programs* is installed (on PATH, or a snap or Flatpak launcher)."""
-    folders = (*os.environ.get("PATH", "").split(os.pathsep), *_APP_BINS)
-    return any(shutil.which(program, path=os.pathsep.join(folders)) for program in programs)
+def _held_by_root(path: str) -> bool:
+    """*path* (links resolved) and every folder above it owned by root and writable by no one else."""
+    path = os.path.realpath(path)
+    while True:
+        try:
+            info = os.stat(path)
+        except OSError:
+            return False
+        if info.st_uid != 0 or info.st_mode & 0o022:
+            return False
+        if path == "/":
+            return True
+        path = os.path.dirname(path)
+
+
+def _installed(programs: tuple[str, ...], folders: tuple[str, ...] = SYSTEM_PROGRAM_FOLDERS) -> bool:
+    """Whether any of *programs* is installed: an executable of that name in one of *folders* (the
+    system's own), held by root all the way up (:func:`_held_by_root`)."""
+    for program in programs:
+        found = shutil.which(program, path=os.pathsep.join(folders))
+        if found and _held_by_root(found):
+            return True
+    return False
 
 
 def _roots(home: str) -> list[str]:
