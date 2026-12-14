@@ -209,7 +209,8 @@ def test_the_linux_sandbox_closes_a_missing_refused_settings_file_with_an_empty_
     _folders, made = placeholders.wanted(places, str(home))
     refused = [place.replace("{home}", str(home)) for setting in persistence_places.RUN_LATER_SETTINGS
                if setting.choice == persistence_places.REFUSE and (not setting.systems or persistence_places.LINUX in setting.systems)
-               for place in setting.places if "*" not in place]
+               for place in setting.places if "*" not in place
+               if persistence_places.editors.present(place.replace("{home}", str(home)), str(home))]   # only an editor on the machine
     assert refused and set(refused) <= set(made), sorted(set(refused) - set(made))
 
 

@@ -63,6 +63,9 @@ def test_every_home_startup_file_on_linux_gets_a_placeholder_drift(tmp_path, mon
     from plugins.blackbox.shields.files.sandbox.platform.linux import session_placeholders
     assert all(reason for reason in session_placeholders.NO_SAFE_FORM.values())
     assert all(reason for reason in placeholders.NO_PLACEHOLDER.values())
+    # An editor not on the machine gets no placeholder (the Linux engineer's note: a pre-made ~/.config/Code
+    # greets a later install); from its install on, its folder exists and the placeholder covers it.
     missing = sorted(os.path.relpath(path, home) for path in home_files
-                     if path not in made and os.path.relpath(path, home) not in placeholders.NO_PLACEHOLDER)
+                     if path not in made and os.path.relpath(path, home) not in placeholders.NO_PLACEHOLDER
+                     and persistence_places.editors.present(path, home))
     assert missing == [], f"home startup files with no placeholder, creatable inside the sandbox while missing: {missing}"

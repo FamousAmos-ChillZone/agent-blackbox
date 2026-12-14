@@ -72,7 +72,7 @@ import sys
 from dataclasses import dataclass
 
 from .. import agent_hosts, shell_path
-from . import hermes_plugins, tool_start
+from . import editors, hermes_plugins, tool_start
 from .xdg_homes import moved
 from .schedules import git_settings, schedules
 from .run_later import FLAG, LINUX, MACOS, REFUSE, RUN_LATER_SETTINGS, RunLaterSetting, decided
@@ -80,7 +80,7 @@ from .run_later import FLAG, LINUX, MACOS, REFUSE, RUN_LATER_SETTINGS, RunLaterS
 #: The places every OS has (OpenSSH's login files, the system cron table, XDG autostart, and fish's
 #: start files — every fish shell runs ``config.fish`` and ``conf.d/*.fish``; Linux round L1: an
 #: agent's line there passed the hooks).
-SHARED_FOLDERS = ("{home}/.config/autostart", "{home}/.config/fish/conf.d")
+SHARED_FOLDERS = ("{home}/.config/autostart", "{home}/.config/fish/conf.d", *editors.EXTENSION_FOLDERS)
 
 SHARED_FILES = (*decided(REFUSE, globbed=False), "{home}/.ssh/rc", "{home}/.ssh/environment", "{home}/.ssh/authorized_keys", "{home}/.ssh/authorized_keys2",
                 "{home}/.ssh/config", "/etc/crontab", "{home}/.config/fish/config.fish")
@@ -93,7 +93,9 @@ PERSISTENCE_FOLDERS = (
 PERSISTENCE_FILES = (*SHARED_FILES, *decided(REFUSE, globbed=False, system=MACOS))
 PERSISTENCE_GLOBS = ("{home}/Library/Preferences/com.apple.loginitems*", "{home}/Library/Preferences/com.apple.LSSharedFileList*",
                      "{home}/Library/Preferences/com.apple.loginwindow*", "{home}/Library/Preferences/loginwindow*",
-                     *decided(REFUSE, globbed=True))
+                     *decided(REFUSE, globbed=True), *decided(REFUSE, globbed=True, system=MACOS))
+#: Linux's wildcard places (an editor's profiles): judged by the hooks; Linux's sandbox renders no wildcards.
+LINUX_PERSISTENCE_GLOBS = decided(REFUSE, globbed=True, system=LINUX)
 #: sudo's rules. WHY spelled in two parts: Hermes' plugin security scan (tools/skills_guard.py,
 #: pattern ``sudoers_mod``) reads the whole path in a plugin's source as "modifies sudoers",
 #: critical; this list only ever REFUSES writes there (and the watch reports changes).
@@ -154,7 +156,7 @@ def places_of(system: str | None = None) -> tuple[tuple[str, ...], tuple[str, ..
     macOS's, as before Linux had one."""
     here = sys.platform if system is None else system
     if here == EVERY_SYSTEM:   # a moved $XDG_CONFIG_HOME / $XDG_DATA_HOME too (xdg_homes, audit #1); the tools' folders follow it too
-        return moved(PERSISTENCE_FOLDERS + LINUX_PERSISTENCE_FOLDERS + tool_start.FOLDER_TEMPLATES), moved(PERSISTENCE_FILES + LINUX_PERSISTENCE_FILES), PERSISTENCE_GLOBS
+        return moved(PERSISTENCE_FOLDERS + LINUX_PERSISTENCE_FOLDERS + tool_start.FOLDER_TEMPLATES), moved(PERSISTENCE_FILES + LINUX_PERSISTENCE_FILES), PERSISTENCE_GLOBS + LINUX_PERSISTENCE_GLOBS
     if here.startswith("linux"):
         return moved(LINUX_PERSISTENCE_FOLDERS + SHARED_FOLDERS + tool_start.FOLDER_TEMPLATES), moved(SHARED_FILES + LINUX_PERSISTENCE_FILES), ()
     return PERSISTENCE_FOLDERS + tool_start.FOLDER_TEMPLATES, PERSISTENCE_FILES, PERSISTENCE_GLOBS   # macOS too: the tools' start folders
@@ -336,6 +338,7 @@ __all__ = [
     "LINUX",
     "LINUX_PERSISTENCE_FILES",
     "LINUX_PERSISTENCE_FOLDERS",
+    "LINUX_PERSISTENCE_GLOBS",
     "MACOS",
     "MAX_PATH_FOLDERS",
     "PERSISTENCE_FILES",
@@ -357,6 +360,7 @@ __all__ = [
     "RunLaterSetting",
     "agent_code_folders",
     "describe",
+    "editors",
     "flagged_places",
     "git_settings",
     "homebrew_folders",

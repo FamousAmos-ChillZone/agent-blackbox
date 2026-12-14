@@ -177,9 +177,10 @@ LINUX_OBSERVE = Path(__file__).resolve().parents[2] / "plugins/blackbox/helper/s
 #: agent's write there. WHY: apps install desktop launchers into ~/.local/share/applications and
 #: every settings change rewrites ~/.config/dconf/user, so watching them would alert on the
 #: person's own everyday changes.
-#: An editor rewrites its User/settings.json on every settings change the person makes: a watch would report the
-#: person's own edits; the hooks and the sandbox refuse an agent's write (run-later settings, 2026-12-14).
-_EDITOR_SETTINGS = {f"{{home}}/.config/{editor}/User/settings.json" for editor in ("Code", "Code - Insiders", "VSCodium", "Cursor", "Windsurf")}
+#: An editor rewrites its User files on every settings change, and its extension folder on every extension update,
+#: the person's own: a watch would report the person's edits; the hooks and the sandbox refuse an agent's write
+#: (the editor family, kernel.persistence_places.editors, 2026-12-14).
+_EDITOR_SETTINGS = {*places.editors.files("linux"), *places.editors.mcp_files(), *places.editors.EXTENSION_FOLDERS}
 NOT_WATCHED = frozenset({"{home}/.local/share/applications", "{home}/.config/dconf/user", *_EDITOR_SETTINGS})
 
 

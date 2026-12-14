@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from . import editors
+
 #: What DEC-080 decided for a group of :data:`RUN_LATER_SETTINGS`.
 REFUSE, FLAG = "refuse", "flag"
 
@@ -37,19 +39,17 @@ _USER_SITES = ("{home}/.local/lib/python3*/site-packages", "{home}/Library/Pytho
 #: flag-only finding (``detection.persistence_writes``). WHY Python's are flagged: ``pip install
 #: --user`` writes ``.pth`` files as everyday work.
 #: Claude's desktop app runs every MCP server its config names (a command, as the person, outside every sandbox);
-#: an editor runs what its User/settings.json names (a terminal profile, a formatter's path, an extension's server)
-#: at its next start (the manager, 2026-12-14). Per OS: each OS's sandbox list holds only its own places, and
-#: Linux makes an EMPTY placeholder for a missing refused file — an empty settings.json is an empty settings
-#: object to the VS Code family; Claude's desktop app has no Linux build, so it is macOS's only.
-_EDITORS = ("Code", "Code - Insiders", "VSCodium", "Cursor", "Windsurf")
+#: the editor family (:mod:`.editors`, ONE list) runs what its settings, tasks and MCP files name at its next start.
+#: Per OS: each OS's sandbox list holds only its own places; Linux makes an EMPTY placeholder for a missing refused
+#: file only for an editor on the machine (``editors.present``). Claude's desktop app has no Linux build.
 MACOS, LINUX = "darwin", "linux"
 RUN_LATER_SETTINGS = (
     RunLaterSetting("git's settings", ("{home}/.gitconfig", "{home}/.config/git/config"), REFUSE),
     RunLaterSetting("Claude's desktop app's MCP servers", ("{home}/Library/Application Support/Claude/claude_desktop_config.json",),
                     REFUSE, (MACOS,)),
-    RunLaterSetting("an editor's settings", tuple(f"{{home}}/Library/Application Support/{editor}/User/settings.json" for editor in _EDITORS),
-                    REFUSE, (MACOS,)),
-    RunLaterSetting("an editor's settings", tuple(f"{{home}}/.config/{editor}/User/settings.json" for editor in _EDITORS), REFUSE, (LINUX,)),
+    RunLaterSetting("an editor's settings", (*editors.files("macos"), *editors.profile_globs("macos")), REFUSE, (MACOS,)),
+    RunLaterSetting("an editor's settings", (*editors.files("linux"), *editors.profile_globs("linux")), REFUSE, (LINUX,)),
+    RunLaterSetting("an editor's MCP servers", editors.mcp_files(), REFUSE),
     RunLaterSetting("a Python startup file", tuple(f"{site}/{name}" for site in _USER_SITES
                                                    for name in ("*.pth", "usercustomize.py", "sitecustomize.py")), FLAG),
 )

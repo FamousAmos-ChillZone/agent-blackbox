@@ -107,12 +107,12 @@ def every(places: Places, home: str) -> tuple[list[str], list[str]]:
     agent); :func:`form` gives each file's contents and mode."""
     # Never an editor's or tool's folder (N7.20): an empty ~/.vim or ~/.emacs.d changes which config the tool reads.
     folders = [path for path in (*places.startup_folders, *_hermes_plugin_folders()) if _inside(path, home)
-               and not persistence_places.tool_start.is_start(path)]
+               and not persistence_places.tool_start.is_start(path) and persistence_places.editors.present(path, home)]
     noop = {os.path.join(home.rstrip("/"), name) for name in (*NOOP_FILES, *EQUIVALENT_FILES)} | _refused_settings_files(home)
     # Every closed agent hook file and Hermes settings file too, in its "no hooks" form, for the
     # agents on this machine (security finding, HIGH: :mod:`.agent_placeholders`).
     noop |= set(agent_placeholders.wanted(home))
-    files = [path for path in (*places.startup_files, *places.no_write_files) if path in noop]
+    files = [path for path in (*places.startup_files, *places.no_write_files) if path in noop and persistence_places.editors.present(path, home)]
     return list(dict.fromkeys(folders)), list(dict.fromkeys(files))
 
 
