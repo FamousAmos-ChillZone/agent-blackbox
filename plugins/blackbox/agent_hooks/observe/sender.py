@@ -64,19 +64,35 @@ def runner_chain(sender: Sender, runner_pid: int, parent_pid: int, limit: int) -
     """Conditions 1-3 of the module doc: when they hold, *runner_pid* and its parents (at most
     *limit*) as ``(pid, ppid, started, command, real executable)``, for the observer to find the agent in
     (``observe.sent_by_runner``, condition 4). None when any does not hold or can not be read."""
+    return checked_chain(sender, runner_pid, parent_pid, limit)[0]
+
+
+def why_not_runner(sender: Sender, runner_pid: int, parent_pid: int) -> str:
+    """Why conditions 1-3 do not hold, in plain words with the facts behind it; "" when they do (BB-074: a
+    refusal that names its cause, so a fresh install's difference is found from one re-run)."""
+    return checked_chain(sender, runner_pid, parent_pid, 1)[1]
+
+
+def checked_chain(sender: Sender, runner_pid: int, parent_pid: int, limit: int) -> tuple[Optional[list[tuple[int, int, float, str, str]]], str]:
+    """:func:`runner_chain`'s answer and, when it is None, why (:func:`why_not_runner`)."""
     if sender.sender_port <= 0 or sender.dashboard_port <= 0 or runner_pid <= 1 or parent_pid <= 1:
-        return None
+        return None, f"the event named no usable process or connection (runner {runner_pid}, parent {parent_pid})"
     try:
         import psutil
     except ImportError:
-        return None
+        return None, "psutil is not installed: no process can be proven"
     try:
         runner = psutil.Process(runner_pid)
-        if not _holds(runner, sender) or runner.ppid() != parent_pid or not _runs_the_runner(runner.cmdline(), runner.exe(), believed_interpreters()):
-            return None
-    except (psutil.Error, OSError):
-        return None
-    return _chain(psutil, runner, limit)
+        if not _holds(runner, sender):
+            return None, f"process {runner_pid} does not hold the event's connection (port {sender.sender_port})"
+        if runner.ppid() != parent_pid:
+            return None, f"process {runner_pid}'s parent is {runner.ppid()}, not the {parent_pid} the event names"
+        problem = runner_problem(runner.cmdline(), runner.exe(), believed_interpreters())
+        if problem:
+            return None, problem
+    except (psutil.Error, OSError) as error:
+        return None, f"process {runner_pid} could not be read ({type(error).__name__})"
+    return _chain(psutil, runner, limit), ""
 
 
 def _holds(runner: Any, sender: Sender) -> bool:
@@ -103,8 +119,13 @@ def believed_interpreters() -> frozenset[str]:
 
 
 def _runs_the_runner(argv: list[str], exe: str, believed: frozenset[str], hashes: Optional[dict[str, str]] = None) -> bool:
-    """True when the process is one of the *believed* interpreters running the installed runner AS ITS
-    SCRIPT, as the hook launcher starts it: ``<interpreter> -I -S [plain flags] <runner.py> …``, where
+    """True when the process runs the installed runner as the launcher starts it (:func:`runner_problem` is "")."""
+    return not runner_problem(argv, exe, believed, hashes)
+
+
+def runner_problem(argv: list[str], exe: str, believed: frozenset[str], hashes: Optional[dict[str, str]] = None) -> str:
+    """Why the process is NOT one of the *believed* interpreters running the installed runner AS ITS SCRIPT
+    ("" when it is), as the hook launcher starts it: ``<interpreter> -I -S [plain flags] <runner.py> …``, where
     ``argv[0]`` is the believed interpreter's path EXACTLY and *exe* — the KERNEL's record of the
     program (``Process.exe()``), which a process can not choose — is that same file.
 
@@ -119,15 +140,21 @@ def _runs_the_runner(argv: list[str], exe: str, believed: frozenset[str], hashes
     (``kernel.agent_hosts.runner_record``: an agent that edited its ``encodings`` or ``lib`` was believed).
     What this can NOT see (a residual, same user): a library injected into the real interpreter
     (``LD_PRELOAD``, ``DYLD_INSERT_LIBRARIES``)."""
-    if not argv or argv[0] not in believed or not exe or os.path.realpath(exe) != os.path.realpath(argv[0]):
-        return False
+    if not argv or argv[0] not in believed:
+        return f"argv[0] {argv[0] if argv else '(none)'} is not a recorded interpreter ({', '.join(sorted(believed)) or 'none recorded'})"
+    if not exe or os.path.realpath(exe) != os.path.realpath(argv[0]):
+        return f"the kernel's program {exe or '(unreadable)'} is not argv[0] {argv[0]}"
     if not runner_record.matches(argv[0], runner_record.recorded_hashes() if hashes is None else hashes):
-        return False   # the binary is not the one recorded (its install folder is guarded; this catches the rest)
+        return f"{argv[0]} no longer hashes as recorded"   # its install folder is guarded; this catches the rest
     rest, flags = list(argv[1:]), set()
     while rest and rest[0] in _PLAIN_FLAGS:
         flags.add(rest.pop(0))
     script = rest[0] if rest else ""
-    return {"-I", "-S"} <= flags and script.replace("\\", "/").endswith("/".join(RUNNER)) and os.path.realpath(script) == runner_path()
+    if not {"-I", "-S"} <= flags:
+        return f"not started with -I -S ({' '.join(argv[1:3])})"
+    if not script.replace("\\", "/").endswith("/".join(RUNNER)) or os.path.realpath(script) != runner_path():
+        return f"its script {script or '(none)'} is not the installed runner {runner_path()}"
+    return ""
 
 
 def _chain(psutil: Any, runner: Any, limit: int) -> list[tuple[int, int, float, str, str]]:

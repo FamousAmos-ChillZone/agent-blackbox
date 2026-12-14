@@ -40,7 +40,7 @@ from ... import audit, guard
 from ...kernel import action_context, constants
 from ...kernel.bounded_files import read_json_object, write_json_object
 from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, EVENTS
-from ..observe import Sender, host_pid, sent_by_runner
+from ..observe import Sender, host_pid, why_not_sent_by_runner
 from . import recorder, sandbox_errors, unverified
 from .own_prompt import persons_words
 from .runner import patch_files
@@ -282,8 +282,8 @@ def judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], O
     state = read_state()["agents"].get(event["agent"], {})
     if state.get("disabled"):
         return {"decision": "allow", "message": "", "recorded": False}, None   # a stale hook after "Stop protecting"
-    if sender is not None and not sent_by_runner(sender, event["runner_pid"], event["pid"], event["agent"]):
-        return unverified.answer(event["agent"], _verdict(event)), None
+    if sender is not None and (unproven := why_not_sent_by_runner(sender, event["runner_pid"], event["pid"], event["agent"])):
+        return unverified.answer(event["agent"], _verdict(event), unproven), None
     session = session_key(event["agent"], event["session"], event["cwd"])
     call_key = (event["tool_call_id"], event["event"])
     if event["tool_call_id"] and event["event"] in ("pre_tool", "post_tool"):

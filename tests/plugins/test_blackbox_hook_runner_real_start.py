@@ -26,6 +26,7 @@ psutil = pytest.importorskip("psutil")
 from plugins.blackbox import agent_hooks
 from plugins.blackbox.agent_hooks.observe import sender
 from plugins.blackbox.agent_hooks.protect import unverified
+from plugins.blackbox.kernel.agent_hosts import runner_record
 
 
 @pytest.fixture
@@ -76,7 +77,7 @@ def test_a_program_that_is_not_argv0_is_named(installed):
 def test_a_script_that_is_not_the_installed_runner_is_named(installed, tmp_path):
     python = sys.executable
     said = sender.runner_problem([python, "-I", "-S", str(tmp_path / "elsewhere" / "agent-hooks" / "runner.py")], python,
-                                 frozenset({python}), {python: "ignored"})
+                                 frozenset({python}), {python: runner_record.digest(python)})
     assert "runner" in said
 
 

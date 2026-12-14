@@ -37,10 +37,10 @@ from .. import profiles
 from . import hook_trust, platform
 from .hooks_off import hooks_switched_off
 from .launched import launched_by_blackbox
-from .sender import Sender, runner_chain
+from .sender import Sender, checked_chain
 
 __all__ = ["Proc", "Sender", "agent_of", "ancestry", "classify", "descendants", "hooks_switched_off", "host_pid", "launch_of", "read_table",
-           "read_users", "running", "sent_by_runner"]
+           "read_users", "running", "sent_by_runner", "why_not_sent_by_runner"]
 
 _LINE = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\w{3} +\w{3} +\d+ +[\d:]+ +\d{4})\s+(.*)$")
 #: argv words that say an agent runs without a person at the keyboard, per agent.
@@ -319,17 +319,22 @@ def agent_of(table: Mapping[int, Proc], pid: int, agent: str) -> int:
 def sent_by_runner(sender: Sender, runner_pid: int, parent_pid: int, agent: str) -> bool:
     """True when the hook event that came in on *sender*'s connection was sent by the installed
     hook runner, child of *parent_pid*, run by *agent* (DEC-144; :mod:`.sender`)."""
-    chain = runner_chain(sender, runner_pid, parent_pid, MAX_ANCESTORS)
+    return not why_not_sent_by_runner(sender, runner_pid, parent_pid, agent)
+
+
+def why_not_sent_by_runner(sender: Sender, runner_pid: int, parent_pid: int, agent: str) -> str:
+    """Why :func:`sent_by_runner` does not hold, with the facts behind it; "" when it does (BB-074)."""
+    chain, why = checked_chain(sender, runner_pid, parent_pid, MAX_ANCESTORS)
     if not chain:
-        return False
+        return why
     table = {pid: Proc(pid, ppid, started, command) for pid, ppid, started, command, _exe in chain}
     found = agent_of(table, parent_pid, agent)
     if not found:
-        return False
+        return f"no {agent} among the runner's parents ({'; '.join(proc.command[:80] for proc in list(table.values())[1:4])})"
     executable = next(exe for pid, *_rest, exe in chain if pid == found)
     script, _args = _split(_words(table[found].command))
     program = script if _RUNTIME.match(PurePath(executable).name) else executable   # node cli.js: the script
-    return is_agents_program(program, Path.home(), agent)
+    return "" if is_agents_program(program, Path.home(), agent) else f"{agent}'s program {program} is not its own install"
 
 
 MAX_DESCENDANTS = 2000
