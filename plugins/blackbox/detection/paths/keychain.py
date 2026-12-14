@@ -182,6 +182,34 @@ def _plain(arguments: list[str], valued: frozenset[str] = frozenset()) -> list[s
     return kept
 
 
+#: The person's shell history printed by a tool (Owen's review of d7848bb70a): the history files are refused by path
+#: (``protected_defaults.SHELL_HISTORY``); these read them without naming one.
+HISTORY_CATEGORY = "shell-history"
+_HISTORY_TOOLS = {"atuin": frozenset({"history", "search", "stats"}), "mcfly": frozenset({"search", "dump"})}
+_SHELLS = frozenset({"bash", "zsh", "sh", "ksh", "fish", "dash"})
+_HISTFILE = ("$HISTFILE", "${HISTFILE}")
+#: Programs that print or set their words, never read a file they name (``echo $HISTFILE`` shows the name only).
+_PRINTS_ITS_WORDS = frozenset({"echo", "printf", "export", "set", "unset", "declare", "typeset", "local"})
+
+
+def _prints_history(command: str) -> str:
+    """The way *command* prints the person's shell history, or "": atuin's or mcfly's history verbs, an
+    INTERACTIVE shell's ``history`` / ``fc -l`` (only an interactive shell loads the history), or any program
+    given ``$HISTFILE``."""
+    runs = list(program_runs(command))
+    interactive = any(word.rsplit("/", 1)[-1] in _SHELLS and "i" in _short_flags(arguments) for word, arguments, _ in runs)
+    for word, arguments, _ in runs:
+        name = word.rsplit("/", 1)[-1].lower()
+        plain = _plain(arguments)
+        if name in _HISTORY_TOOLS and plain[:1] and plain[0] in _HISTORY_TOOLS[name]:
+            return f"{name} {plain[0]}"
+        if interactive and (name == "history" or (name == "fc" and "l" in _short_flags(arguments))):
+            return f"an interactive shell's {name}"
+        if name not in _PRINTS_ITS_WORDS and any(marker in each for each in arguments for marker in _HISTFILE):
+            return f"{name} $HISTFILE"
+    return ""
+
+
 def _prints_dev_token(command: str) -> str:
     """The token-printing verb *command* runs (``git credential fill``, ``gh auth token`` …), or ""."""
     for word, arguments, _ in program_runs(command):
@@ -217,6 +245,8 @@ def detect_keychain_access(tool_name: str, args: Any) -> list[Finding]:
     if not replumb and _tampers_settings(tool_name, args):
         replumb = "write"
     findings = [_replumb_finding(tool, replumb)] if replumb else []
+    if command and (verb := _prints_history(command)):
+        findings.append(_secret_finding(tool, HISTORY_CATEGORY, f"Would print the person's shell history ({verb})", verb))
     if command and (verb := _prints_dev_token(command)):
         findings.append(_secret_finding(tool, DEV_TOKEN_CATEGORY, f"Would print a developer token ({verb})", verb))
     if not reached:
