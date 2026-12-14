@@ -94,6 +94,11 @@ pub struct Numbers {
     pub refused: [u32; 9],
     /// `socket` and `socketpair`, their family judged.
     pub sockets: [u32; 2],
+    /// What a sandbox the agent makes itself needs beyond clone and unshare, allowed only with nested
+    /// sandboxes allowed (review): mount, umount2, pivot_root, chroot, setns, then the new mount API
+    /// (open_tree, move_mount, fsopen, fsconfig, fsmount, fspick, mount_setattr). Docker's list keeps
+    /// them for a privileged container, so without this bubblewrap and rootless Podman still failed.
+    pub nested_calls: [u32; 12],
     /// `clone` and `unshare`, their namespace flags judged (DEC-165), and `personality`, its value.
     pub clone: u32,
     pub unshare: u32,
@@ -104,14 +109,18 @@ pub struct Numbers {
 
 pub const ARCHES: [Numbers; 4] = [
     Numbers { arch: AUDIT_ARCH_X86_64, ioctl: 16, refused: [250, 248, 249, 321, 298, 323, IO_URING[0], IO_URING[1], IO_URING[2]],
-              sockets: [41, 53], socketcall: None, clone: 56, unshare: 272, personality: 135 },
+              sockets: [41, 53], socketcall: None, clone: 56, unshare: 272, personality: 135,
+              nested_calls: [165, 166, 155, 161, 308, 428, 429, 430, 431, 432, 433, 442] },
     Numbers { arch: AUDIT_ARCH_I386, ioctl: 54, refused: [288, 286, 287, 357, 336, 374, IO_URING[0], IO_URING[1], IO_URING[2]],
-              sockets: [359, 360], socketcall: Some(102), clone: 120, unshare: 310, personality: 136 },
+              sockets: [359, 360], socketcall: Some(102), clone: 120, unshare: 310, personality: 136,
+              nested_calls: [21, 52, 217, 61, 346, 428, 429, 430, 431, 432, 433, 442] },
     Numbers { arch: AUDIT_ARCH_AARCH64, ioctl: 29, refused: [219, 217, 218, 280, 241, 282, IO_URING[0], IO_URING[1], IO_URING[2]],
-              sockets: [198, 199], socketcall: None, clone: 220, unshare: 97, personality: 92 },
+              sockets: [198, 199], socketcall: None, clone: 220, unshare: 97, personality: 92,
+              nested_calls: [40, 39, 41, 51, 268, 428, 429, 430, 431, 432, 433, 442] },
     // ARM EABI has no socketcall (its 102 is not wired): only the direct calls exist.
     Numbers { arch: AUDIT_ARCH_ARM, ioctl: 54, refused: [311, 309, 310, 386, 364, 388, IO_URING[0], IO_URING[1], IO_URING[2]],
-              sockets: [281, 288], socketcall: None, clone: 120, unshare: 337, personality: 136 },
+              sockets: [281, 288], socketcall: None, clone: 120, unshare: 337, personality: 136,
+              nested_calls: [21, 52, 218, 61, 375, 428, 429, 430, 431, 432, 433, 442] },
 ];
 
 /// A tiny assembler: jumps name labels, resolved once every block is placed.
@@ -246,6 +255,17 @@ pub fn program_for(off_list: OffList, nested: Switch) -> Vec<Instruction> {
         }
         if off_list == OffList::Refuse {
             asm.jump_if(JEQ_K, numbers.personality, persona);
+            if nested == Switch::Allow {
+                // The agent's own sandbox: inside its own user namespace these act on nothing of ours.
+                let (mounts, skip) = (asm.label(), asm.label());
+                for number in numbers.nested_calls {
+                    asm.jump_if(JEQ_K, number, mounts);
+                }
+                asm.jump_always(skip);
+                asm.place(mounts);
+                asm.ret(RET_ALLOW);
+                asm.place(skip);
+            }
         }
         if let Some(socketcall) = numbers.socketcall {
             let (multiplexed, other) = (asm.label(), asm.label());
@@ -485,7 +505,7 @@ mod tests {
     /// earlier refusal stays; the filter fits the kernel's limit.
     #[test]
     fn calls_off_the_allow_list_are_refused_and_clone3_answers_enosys() {
-        let enforcing = program_for(OffList::Refuse, Switch::Allow);
+        let enforcing = program_for(OffList::Refuse, Switch::Refuse);   // every agent's default (DEC-165)
         assert!(enforcing.len() < 4096, "BPF_MAXINSNS: {}", enforcing.len());
         for (arch, unlisted) in [(AUDIT_ARCH_X86_64, 165 /* mount */), (AUDIT_ARCH_AARCH64, 40 /* mount */)] {
             let numbers = ARCHES.iter().find(|n| n.arch == arch).unwrap();
@@ -532,6 +552,11 @@ mod tests {
                 assert_eq!(run_with(&refused, arch, numbers.personality, u64::from(value), 0), RET_ALLOW, "{value:#x}");
             }
             assert_eq!(run_with(&refused, arch, numbers.personality, 0x0040_0000 /* READ_IMPLIES_EXEC */, 0), REFUSED);
+            // Review: a sandbox of the agent's own needs the mount family and setns too — only when allowed.
+            for call in numbers.nested_calls {
+                assert_eq!(run(&allowed, arch, call, 0), RET_ALLOW, "allowed: arch {arch:#x} call {call}");
+                assert_eq!(run(&refused, arch, call, 0), REFUSED, "refused: arch {arch:#x} call {call}");
+            }
         }
         assert!(refused.len() < 4096, "BPF_MAXINSNS: {}", refused.len());
         assert_eq!(run_with(&program(), AUDIT_ARCH_X86_64, 56, CLONE_NEWUSER, 0), RET_ALLOW, "the filter before it: unchanged");
