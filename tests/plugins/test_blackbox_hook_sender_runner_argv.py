@@ -277,3 +277,49 @@ def test_the_runners_record_keys_match_the_kernels():
     from plugins.blackbox.agent_hooks.protect import judge_here
     from plugins.blackbox.kernel.agent_hosts import runner_record
     assert judge_here.INTERPRETERS_KEY == runner_record.INTERPRETERS_KEY
+
+
+# -- review of 7caff01659 (Theo, FIX FIRST): the watch re-hashed a swapped interpreter ----------------------
+# keep_hooks() (the periodic watch) rewrote judge-here.json and RE-HASHED whatever binary was on disk, so a
+# swap was laundered after one look. A recorded interpreter's hash is kept; only a person's own Protect
+# re-trusts it. A changed binary is one HIGH finding and stays unbelieved until then.
+
+
+@pytest.fixture
+def swappable(tmp_path, monkeypatch):
+    from plugins.blackbox import agent_hooks
+    from plugins.blackbox.kernel import constants
+    _homes(tmp_path, monkeypatch)
+    binary = tmp_path / ".hermes" / "tools" / "python-3.14.7" / "bin" / "python3.14"
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(b"\x7fELF the interpreter the person installed")
+    monkeypatch.setattr(agent_hooks, "_believed_pythons", lambda: [str(binary)])
+    agent_hooks._runner()                                    # the launcher's record, as an install writes it
+    runner = constants.blackbox_home() / "agent-hooks" / "runner.py"
+    return binary, [str(binary), "-I", "-S", str(runner), "claude-code", "pre_tool"]
+
+
+def test_the_watch_never_re_hashes_a_swapped_interpreter(swappable):
+    from plugins.blackbox import agent_hooks, audit
+    from plugins.blackbox.kernel.agent_hosts import runner_record
+    binary, argv = swappable
+    believed = frozenset(runner_record.interpreters())
+    assert sender._runs_the_runner(argv, str(binary), believed)
+    binary.write_bytes(b"\x7fELF an agent's program")       # the swap
+    agent_hooks.keep_hooks()                                 # one look of the watch
+    assert not sender._runs_the_runner(argv, str(binary), believed)
+    changed = [finding for row in audit.read_audit(limit=50) for finding in row.get("findings") or []
+               if finding.get("identifier") == "self-protection:hook-interpreter-changed"]
+    assert len(changed) == 1 and changed[0]["severity"] == "high"
+    agent_hooks.keep_hooks()
+    assert len([f for row in audit.read_audit(limit=50) for f in row.get("findings") or []
+                if f.get("identifier") == "self-protection:hook-interpreter-changed"]) == 1   # said once
+
+
+def test_the_persons_protect_re_trusts_the_interpreter(swappable, monkeypatch):
+    from plugins.blackbox import agent_hooks
+    from plugins.blackbox.kernel.agent_hosts import runner_record
+    binary, argv = swappable
+    binary.write_bytes(b"\x7fELF an upgraded interpreter")
+    agent_hooks.set_protection("codex", True)                # the person's own action
+    assert sender._runs_the_runner(argv, str(binary), frozenset(runner_record.interpreters()))
