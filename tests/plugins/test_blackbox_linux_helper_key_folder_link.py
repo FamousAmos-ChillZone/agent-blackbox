@@ -111,3 +111,14 @@ def test_the_folder_the_key_is_read_from_is_the_one_judged_an_xdg_one_too(home, 
     (home / "xdg" / "blackbox").symlink_to("/etc")
     problem = linux_helper.key_folder_problem()
     assert "~/xdg/blackbox" in problem and "belongs to root" in problem, problem
+
+
+def test_a_clean_xdg_folder_with_the_key_raises_nothing_whatever_the_fixed_folder_holds(home, monkeypatch, tmp_path):
+    """Cycle 12's verifier: a problem in the fixed folder was reported while the key was read from a
+    clean XDG folder; and outside the home, an ordinary system link on the way (/data -> /mnt/data,
+    root's) raised a false HIGH."""
+    (home / ".config").symlink_to("/etc")   # the fixed folder has a problem
+    xdg = tmp_path.resolve() / "elsewhere" / "config"
+    _install_key(xdg / "blackbox" / "helper")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    assert linux_helper.key_folder_problem() == "", "the key's own folder is clean"

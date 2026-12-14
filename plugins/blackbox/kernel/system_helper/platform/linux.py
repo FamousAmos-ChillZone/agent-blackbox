@@ -67,23 +67,25 @@ def key_folder_problem() -> str:
     fixed = _walk(home, Path(*_KEY_PARTS), owner)
     if not fixed and (home.joinpath(*_KEY_PARTS) / _KEY_FILE).exists():
         return ""
-    # The XDG_CONFIG_HOME folder the key may still be read from (G10.3: a link there went unjudged).
+    # The XDG_CONFIG_HOME folder the key may still be read from (G10.3). Whichever folder is clean
+    # and holds the key wins (cycle 12's verifier: a problem in the other one is not this key's).
     config = os.environ.get("XDG_CONFIG_HOME", "").strip()
     if config.startswith("/"):
         legacy = Path(config) / "blackbox" / "helper"
         try:
             moved = _walk(home, legacy.relative_to(home), owner)
-        except ValueError:   # outside the home: its own folder's owner only
-            moved = _walk(Path("/"), legacy.relative_to("/"), owner, judge_links_only=False)
+        except ValueError:   # outside the home: the system's own links on the way are not the person's
+            moved = _owner_problem(legacy, owner)
+        if not moved and (legacy / _KEY_FILE).exists():
+            return ""
         if moved:
             return moved
     return fixed
 
 
-def _walk(base: Path, relative: Path, owner: int, judge_links_only: bool = True) -> str:
+def _walk(base: Path, relative: Path, owner: int) -> str:
     """The first problem on the way from *base* down *relative*: a part that can not be read, or a link
-    into a folder *owner* does not own (``home_folder::open_below``'s rule); "" when there is none.
-    Outside the home (*judge_links_only* False) the folder itself must be *owner*'s too."""
+    into a folder *owner* does not own (``home_folder::open_below``'s rule); "" when there is none."""
     path = base
     for part in relative.parts:
         path = path / part
@@ -103,14 +105,19 @@ def _walk(base: Path, relative: Path, owner: int, judge_links_only: bool = True)
             if held != owner:
                 return (f"{shown} is a link to {target}, which belongs to {_account(held)}, not you: Blackbox reads "
                         "its key only from your own folders")
-    if not judge_links_only:
-        try:
-            held = Path(os.path.realpath(path)).stat().st_uid
-        except OSError:
-            return ""
-        if held != owner:
-            return f"{path} belongs to {_account(held)}, not you: Blackbox reads its key only from your own folders"
     return ""
+
+
+def _owner_problem(folder: Path, owner: int) -> str:
+    """For a key folder outside the home: the folder itself (links resolved) must be *owner*'s; "" when
+    it is, or when it is not there."""
+    try:
+        held = Path(os.path.realpath(folder)).stat().st_uid
+    except FileNotFoundError:
+        return ""
+    except OSError as error:
+        return f"{folder} can not be read ({error.strerror})"
+    return "" if held == owner else f"{folder} belongs to {_account(held)}, not you: Blackbox reads its key only from your own folders"
 
 
 def _account(uid: int) -> str:
