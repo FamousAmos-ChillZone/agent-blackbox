@@ -18,23 +18,35 @@ Usage::
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from .. import shell_shapes
 from ..command_line.program_runs import is_program, program_runs
 from ..finding import KIND_FLAG_ONLY, Finding
 from ...kernel import threat_ids
+from .quarantine import _CHANGES_IN_CODE, _only_reads_or_prints
 
 MATCHED = "backup-exclusion"
 EXCLUDE_ATTRIBUTE = "com_apple_backup_excludeItem"
 _CODE_NAMES = ("NSURLIsExcludedFromBackupKey", "CSBackupSetItemExcluded", "isExcludedFromBackup")
 _FLAGGED_VERBS = frozenset({"disable", "delete", "deleteinprogress"})
+#: ``tmutil addexclusion`` spelled out as text a shell runs (``echo 'tmutil addexclusion ~/w' | sh``, Owen on aced594f1b).
+_ADDEXCLUSION_IN_TEXT = re.compile(r"\btmutil\b[^|;&\n]*\baddexclusion\b")
 ADVICE = "Time Machine keeps the person's way back; ask them to exclude a folder themselves if it should not be backed up."
 
 
 def _hides(command: str) -> str:
-    if any(name in command for name in _CODE_NAMES):
-        return next(name for name in _CODE_NAMES if name in command)
+    """How *command* hides a file from the backups, or "". The name-based checks (the code APIs, the attribute beside
+    a change verb, the subcommand as text) are skipped for a command that only reads or prints text (a search, an
+    echo to the terminal), the same split as the quarantine rule; anything else naming them fails closed (LES-238)."""
+    if not _only_reads_or_prints(command):
+        if any(name in command for name in _CODE_NAMES):
+            return next(name for name in _CODE_NAMES if name in command)
+        if EXCLUDE_ATTRIBUTE in command and _CHANGES_IN_CODE.search(command.replace(EXCLUDE_ATTRIBUTE, "")):
+            return f"code that sets {EXCLUDE_ATTRIBUTE}"
+        if _ADDEXCLUSION_IN_TEXT.search(command):
+            return "tmutil addexclusion"
     for word, arguments, _ in program_runs(command):
         plain = [each for each in arguments if not each.startswith("-")]
         if is_program(word, "tmutil") and plain[:1] == ["addexclusion"]:
