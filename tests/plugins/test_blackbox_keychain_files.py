@@ -85,10 +85,12 @@ def test_a_link_made_in_code_with_a_computed_keychains_path_is_refused(block_mod
 
 
 def test_a_long_command_that_can_not_name_a_keychain_place_is_not_walked_word_by_word(block_mode, monkeypatch):
-    from plugins.blackbox.detection.paths import guard_settings
+    from plugins.blackbox.detection.paths import guard_places, guard_settings
     walked = []
     real = guard_settings.tampering
-    monkeypatch.setattr(guard_settings, "tampering", lambda *a, **k: walked.append(1) or real(*a, **k))
+    keychain_scopes = (guard_places.KEYCHAINS, guard_places.CREDENTIALS)
+    monkeypatch.setattr(guard_settings, "tampering",
+                        lambda *a, **k: (walked.append(guard_places.scope()) if guard_places.scope() in keychain_scopes else None) or real(*a, **k))
     assert guard.tool_call_verdict("terminal", {"command": "echo " + "a " * 75_000 + "; ls -la"})["decision"] == ""
     assert walked == [], "the keychain place checks walked a command that names no keychain place"
 

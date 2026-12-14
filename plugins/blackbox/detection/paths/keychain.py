@@ -170,12 +170,13 @@ def detect_keychain_access(tool_name: str, args: Any) -> list[Finding]:
     if not reached and command and _reads_keychain(command):
         reached = [(tool, "read")]
     replumb = _replumbs_keychain(command) if command else ""
-    if not replumb:
+    places = _could_name_a_place(tool, tool_name, args)   # the word-by-word place checks only when a place can be named
+    if not replumb and places:
         replumb = _edits_settings(command) if command else ""
-    if not replumb and _tampers_settings(tool_name, args):
+    if not replumb and places and _tampers_settings(tool_name, args):
         replumb = "write"
     findings = [_replumb_finding(tool, replumb)] if replumb else []
-    if _changes_keychain_files(tool_name, args, command):   # an agent's delete, move, copy or link of a keychain file
+    if places and _changes_keychain_files(tool_name, args, command):   # an agent's delete, move, copy or link of a keychain file
         findings.append(_secret_finding(tool, KEYCHAIN_FILES_CATEGORY, "Change to the person's keychain files", "change keychain files"))
     if command and (verb := _prints_history(command)):
         findings.append(_secret_finding(tool, HISTORY_CATEGORY, f"Would print the person's shell history ({verb})", verb))
@@ -264,6 +265,22 @@ def _changes_keychain_files(tool_name: str, args: Any, command: str) -> bool:
     for word, real in sorted(through.items(), key=lambda item: -len(item[0])):
         resolved = resolved.replace(word, shlex.quote(real))
     return _tampers_settings(tool_name, {**args, "command": resolved} if isinstance(args, dict) else {"command": resolved}, files=True)
+
+
+#: A command can name the keychains, their folder or their settings only through one of these: the names, the folder
+#: above them, the settings domain, or a way to spell a path the text check can not see whole (a wildcard, a
+#: variable or substitution, a brace, an escape). WHY (the long-command file stalled on the land tip): the place checks
+#: walk every word of the WHOLE command, ~11 s for 150,000 characters with two scopes; a command with none of these
+#: can name no keychain place, so it is not walked.
+_COULD_NAME_A_PLACE = re.compile(r"eychain|ibrary|security|[*?\[$`\\{]", re.IGNORECASE)
+
+
+def _could_name_a_place(tool: str, tool_name: str, args: Any) -> bool:
+    """Whether the call could name a keychain place: always for a tool that is not a shell (it names one path);
+    for a shell, when its WHOLE command holds one of :data:`_COULD_NAME_A_PLACE`."""
+    if tool not in shell_shapes.SHELL_TOOLS:
+        return True
+    return bool(_COULD_NAME_A_PLACE.search(shell_shapes.whole_command_from_args(tool_name, args) or ""))
 
 
 def _replumb_finding(tool: str, verb: str) -> Finding:
