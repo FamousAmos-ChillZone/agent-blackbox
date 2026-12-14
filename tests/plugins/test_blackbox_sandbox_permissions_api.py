@@ -27,7 +27,6 @@ from plugins.blackbox import approvals, audit, shields
 from plugins.blackbox.kernel import config as config_mod
 from plugins.blackbox.kernel.os_layout import machine_words
 from plugins.blackbox.shields.files import api, mode as files_mode, sandbox
-from plugins.blackbox.shields.files.sandbox import permissions
 
 PAGE = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "shields" / "files" / "page" / "files.html"
 RENDER = Path(__file__).with_name("files_page_render.mjs")
