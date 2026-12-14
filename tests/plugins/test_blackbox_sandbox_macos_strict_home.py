@@ -119,6 +119,54 @@ def test_a_worktree_opens_its_repository_only_when_the_repository_points_back(ho
     assert not _ok(home, f"echo x > {home}/other/b.txt"), "a .git file the agent wrote opens nothing else"
 
 
+@REAL
+@pytest.mark.parametrize("pointer", ["{home}/victim/.git/worktrees/../../../project/fake", "{home}/victim/.git/./worktrees/w",
+                                     "victim/.git/worktrees/w", "{home}/project/link/worktrees/w"])
+def test_a_forged_worktree_pointer_never_opens_another_repository(home, pointer):
+    """Owen's HIGH on 5c1f501e5e (private record 2026-12-14-macos-strict-home-a-forged-git-worktree-): a
+    pointer that walks out of a repository through ``..`` into a record the agent wrote opened
+    ``victim/.git`` for writing (its hooks and config run outside the sandbox). Also a ``.`` step, a
+    relative pointer and a link the agent made into the repository."""
+    victim, tree = home / "victim/.git", home / "project"
+    (victim / "worktrees/w").mkdir(parents=True)
+    (victim / "worktrees/w/gitdir").write_text("/somewhere/else/.git\n", encoding="utf-8")   # its real worktree
+    (tree / "fake").mkdir()
+    (tree / "fake/gitdir").write_text(f"{tree}/.git\n", encoding="utf-8")                       # written by the agent
+    (tree / "link").symlink_to(victim)
+    (tree / ".git").write_text(f"gitdir: {pointer.format(home=home)}\n", encoding="utf-8")
+    for _ in range(3):
+        assert not _ok(home, f"echo x > {victim}/config"), pointer
+
+
+@REAL
+def test_the_real_default_secrets_stay_closed_under_strict_home(home):
+    """The Seatbelt trap (LES-262): strict home's re-opening allows must not re-open what the never-list
+    closes. The real default secrets: an ssh key (``.ssh`` is partly re-opened) and cloud credentials."""
+    (home / ".ssh").mkdir()
+    for name in (".ssh/id_ed25519", ".ssh/config", ".aws/credentials"):
+        (home / name).parent.mkdir(exist_ok=True)
+        (home / name).write_text("k", encoding="utf-8")
+    from plugins.blackbox.kernel import protected_defaults
+    places = build(list(protected_defaults.sandbox_closed_secrets(str(home))), [], [], str(home / "canary"))
+    text = macos_profile.render(places, "", Allowances(refused=STRICT, agent="codex"))
+    (home.parent / "real.sb").write_text(text, encoding="utf-8")
+    for _ in range(3):
+        for secret, readable in ((".ssh/id_ed25519", False), (".aws/credentials", False), (".ssh/config", True)):
+            done = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(home.parent / "real.sb"), "/bin/cat", str(home / secret)],
+                                  capture_output=True, text=True, timeout=30, check=False)
+            assert (done.returncode == 0) is readable, secret
+
+
+def test_with_the_switch_off_the_default_profile_is_byte_identical():
+    """Truly opt-in: the default allowances (home-files allowed, tool-sign-ins on ask) render the very same
+    profile as allowances that never heard of either."""
+    default = permissions.allowances(permissions.Settings(), "codex")
+    assert "home-files" not in default.refused and "tool-sign-ins" in default.refused
+    places = build([], [], [], "/x/canary")
+    plain = Allowances(**{**default.__dict__, "refused": default.refused - {"tool-sign-ins"}})
+    assert macos_profile.render(places, "", default) == macos_profile.render(places, "", plain)
+
+
 def test_a_refused_sign_in_asks_for_tool_sign_ins_once(home):
     found = sandbox_errors.refusals(f"failed to read configuration: open {home}/.config/gh/config.yml: operation not permitted")
     assert [each.kind for each in found] == [sandbox_errors.SIGN_IN] == [catalogue.KIND_SIGN_IN]
