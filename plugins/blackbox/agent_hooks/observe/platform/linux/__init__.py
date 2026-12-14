@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
 import time
 
 from .journal import JOURNAL_SECONDS, MAX_JOURNAL_MARKS, MAX_JOURNAL_PAGES, journal_marks
