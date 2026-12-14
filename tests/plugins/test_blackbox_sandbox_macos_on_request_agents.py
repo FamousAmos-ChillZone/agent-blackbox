@@ -171,3 +171,29 @@ def test_the_profile_refuses_every_xpc_service_prefix_and_real_seatbelt_loads_it
         profile = tmp_path / "agent.sb"
         profile.write_text(text, encoding="utf-8")
         assert subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), "/usr/bin/true"], check=False).returncode == 0
+
+
+#: BB-073 (Mira's live round M3, G4.1): launch agents a sandboxed caller STARTS, re-reviewed as acting for it.
+BB073_REFUSED = ("com.apple.nsurlsessiond", "com.apple.neagent", "com.apple.usernotificationsd",
+                 "com.apple.AuthenticationServicesCore.AuthenticationServicesAgent", "com.apple.accessibility.LiveTranscriptionAgent",
+                 "com.apple.intelligenceflowd", "com.apple.itunescloudd", "com.apple.speech.speechdatainstallerd",
+                 "com.apple.videosubscriptionsd", "com.apple.synapse.contentlinkingd", "com.apple.stickersd",
+                 # Owen's review of acd95d9541: a dialog in the caller's name, with a password field.
+                 "com.apple.UserNotificationCenterAgent", "com.apple.UserNotificationCenterAgent-LoginWindow")
+
+
+@REAL
+def test_the_agents_a_sandboxed_caller_starts_and_that_act_for_it_are_refused(tmp_path):
+    """BB-073: each is refused by its exact service names, inside the real sandbox (1100 before launchd starts it);
+    mlruntimed alone is kept, with its measured reason."""
+    listed = {agent.label: agent.prefixes for agent in on_request_agents.ON_REQUEST_AGENTS}
+    assert set(BB073_REFUSED) <= set(listed)
+    names = [name for label in BB073_REFUSED for name in listed[label]]
+    profile = tmp_path / "agent.sb"
+    profile.write_text(macos_profile.render(build([], [], [], str(tmp_path / "canary")), "", Allowances()), encoding="utf-8")
+    for _ in range(3):
+        inside = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), sys.executable, "-I", "-c", LOOK_UP, *names],
+                                capture_output=True, text=True, timeout=60, check=True).stdout.split()
+        assert inside == [REFUSED] * len(names)
+    reason = on_request_agents.reviewed()["com.apple.mlruntimed"]
+    assert "computation only" in reason and "NOT yet proven" not in reason

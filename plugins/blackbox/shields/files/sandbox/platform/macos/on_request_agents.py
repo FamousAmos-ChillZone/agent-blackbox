@@ -74,6 +74,56 @@ ON_REQUEST_AGENTS = (
                                                "com.apple.usernotifications.delegate.com.apple.AppStore"),
                    "installs and launches apps and on-demand resources from the App Store"),
     OnRequestAgent("com.apple.SafariLaunchAgent", ("com.apple.SafariLaunchAgent", "com.apple.SafariLaunchAgent."), "starts Safari for its caller"),
+    # BB-073 (Mira's live round M3, G4.1): started on demand by a sandboxed caller; re-reviewed: each acts for it.
+    OnRequestAgent("com.apple.nsurlsessiond", ("com.apple.nsurlsessiond", "com.apple.nsurlsessiond-launchondemand"),
+                   "background downloads and uploads for its caller, made by this agent outside the sandbox and its internet limit"),
+    OnRequestAgent("com.apple.neagent", ("com.apple.neagent", "com.apple.neagent.lsproxy"),
+                   "network extensions' agent, with a LaunchServices proxy (lsproxy) that opens apps for its caller"),
+    OnRequestAgent("com.apple.usernotificationsd", (*(f"com.apple.usernotifications.{name}" for name in (   # exact: other agents register
+                       "alert-coordination", "coreservice", "event-service.launching", "listener", "settings-vendor",   # .delegate.<app>
+                       "subscriber-service.launching", "subscriber-service.non-launching", "tool")),
+                                                    "com.apple.usernotificationsvendor.listener",
+                                                    "com.apple.bulletinboard.settingspersistenceconnection",
+                                                    "com.apple.private.alloy.bulletinboard-idswake",
+                                                    "com.apple.private.alloy.continuity.notifications-idswake",
+                                                    "com.apple.private.appintents.delegate.com.apple.usernotificationsd"),
+                   "posts notifications in the caller's name (an agent could show the person a notice that looks like another app's) "
+                   "and changes notification settings"),
+    OnRequestAgent("com.apple.AuthenticationServicesCore.AuthenticationServicesAgent",
+                   (*(f"com.apple.AuthenticationServices.{name}" for name in (
+                       "AuthenticationServicesAgent.AutomaticSecurityUpgrade", "AuthenticationServicesAgent.CredentialUpdate",
+                       "AuthenticationServicesAgent.FileVaultRecoveryKeys", "AuthenticationServicesAgent.VerificationCodes", "AutoFill",
+                       "CredentialSharingGroups")), "com.apple.AuthenticationServicesCore.AuthenticationServicesAgent",
+                    "com.apple.AuthenticationServicesCore.AuthenticationServicesAgent.CredentialExchange"),
+                   "passkeys, password AutoFill, verification codes, credential exchange and FileVault recovery keys for its caller"),
+    OnRequestAgent("com.apple.accessibility.LiveTranscriptionAgent", ("com.apple.accessibility.LiveTranscriptionAgent",),
+                   "Live Captions: transcribes what the Mac plays and hears"),
+    OnRequestAgent("com.apple.intelligenceflowd", (*(f"com.apple.intelligenceflow.{name}" for name in (   # exact: intelligencecontextd shares the family
+                       "activation.prewarm", "imageretrieval", "internal", "orchestrator", "querydecoration", "snippet-streaming",
+                       "toolbox", "transcript-entity-querying")), "com.apple.siri.orchestration.prescribedaction"),
+                   "Apple Intelligence's orchestrator and toolbox: carries out actions and tools for its caller"),
+    OnRequestAgent("com.apple.itunescloudd", (*(f"com.apple.itunescloud.{name}" for name in ("in-app-message-service", "library-auth-token-provider",
+                       "music-subscription-status-service", "remote-request-execution-service")),
+                    "com.apple.itunescloudd.playactivity", "com.apple.itunescloudd.tcchelper", "com.apple.itunescloudd.xpc",
+                    "com.apple.aps.itunescloudd",
+                                              "com.apple.private.alloy.itunescloudd-idswake"),
+                   "the person's Apple media account: a remote-request execution service, library sign-in tokens, play activity"),
+    OnRequestAgent("com.apple.speech.speechdatainstallerd", ("com.apple.speech.speechdatainstallerd",),
+                   "downloads and installs speech data for its caller, outside the sandbox's internet limit"),
+    OnRequestAgent("com.apple.videosubscriptionsd", ("com.apple.VideoSubscriberAccount.videosubscriptionsd",),
+                   "the person's TV provider sign-in"),
+    OnRequestAgent("com.apple.synapse.contentlinkingd", (*(f"com.apple.synapse.{name}" for name in (   # exact: LinkedNotesUIService shares the family
+                       "DocumentWorkflowsService", "add-link-context-service", "backlink-indicator-usage", "backlink-service",
+                       "link-context-service", "notes-activation-service")),),
+                   "Notes' links and document workflows: opens notes and acts on documents for its caller"),
+    OnRequestAgent("com.apple.UserNotificationCenterAgent", ("com.apple.UNCUserNotificationAgent",),
+                   "CFUserNotificationDisplayAlert's dialogs in the caller's name, a PASSWORD field included: an agent could show "
+                   "a fake system password prompt (Owen's review of acd95d9541)"),
+    OnRequestAgent("com.apple.UserNotificationCenterAgent-LoginWindow", ("com.apple.UNCUserNotificationAgent",),
+                   "the same dialogs at the login window"),
+    OnRequestAgent("com.apple.stickersd", (*(f"com.apple.stickers.{name}" for name in ("StarmojiIndexerService", "api", "aps", "launch-state-manager", "recency")),
+                    "com.apple.corespotlight.daemon.stickers"),
+                   "the person's stickers library and its index, changed for its caller"),
 )
 #: The same class as XPC services bundled in Apple's frameworks: launchd starts one for whatever process
 #: looks it up by its XPC service name (not a global name, so the refusals above do not reach it). Prefix ->
