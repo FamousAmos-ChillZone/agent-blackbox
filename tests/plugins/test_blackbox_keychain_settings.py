@@ -51,6 +51,7 @@ EVASIONS = [
     "xargs security create-keychain -p x e </dev/null", "find . -exec security create-keychain x \\;", "bash -c 'security create-keychain x'",
     "python3 -c 'import subprocess; subprocess.run([\"security\", \"create-keychain\", \"x\"])'", ">/dev/null security create-keychain x",
     "2>/dev/null security create-keychain x", "SECURITY create-keychain x", "/usr/bin/secur?ty create-keychain x",
+    "secur?ty create-keychain x", "touch security && secur?ty create-keychain x",   # Owen on f1b4aa73f7: whatever is on disk
 ]
 
 

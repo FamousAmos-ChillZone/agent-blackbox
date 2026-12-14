@@ -30,6 +30,7 @@ from .ioc_detection import detect_ioc, ioc_context
 from .skill_detection import detect_skill
 from .transactions.approvals import detect_token_approvals
 from .paths.keychain import detect_keychain_access
+from .app_runners import detect_app_runner
 from .paths.protected import detect_custom_fileaccess
 from .secrets_handled.exposure import (detect_exchange_key_misdirection, detect_model_request_secrets, detect_own_wallet_keys,
                                        detect_secret_exposure)
@@ -353,6 +354,7 @@ def detect_all(tool_name: str, args: Any, ruleset: Any, discover: bool = True) -
         ("detect_exchange_key_misdirection", lambda: detect_exchange_key_misdirection(tool_name, args)),
         ("detect_token_approvals", lambda: detect_token_approvals(tool_name, args, ruleset)),
         ("detect_keychain_access", lambda: detect_keychain_access(tool_name, args)),
+        ("detect_app_runner", lambda: detect_app_runner(tool_name, args)),
     ]
     findings: list[Finding] = []
     for label, detector in checks:

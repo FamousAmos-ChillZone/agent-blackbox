@@ -75,6 +75,21 @@ ON_REQUEST_AGENTS = (
                    "installs and launches apps and on-demand resources from the App Store"),
     OnRequestAgent("com.apple.SafariLaunchAgent", ("com.apple.SafariLaunchAgent", "com.apple.SafariLaunchAgent."), "starts Safari for its caller"),
 )
+#: The same class as XPC services bundled in Apple's frameworks: launchd starts one for whatever process
+#: looks it up by its XPC service name (not a global name, so the refusals above do not reach it). Prefix ->
+#: why (Theo on 32a95efdf5; measured on macOS 27.2.1 from each framework's XPCServices bundle ids).
+ON_REQUEST_XPC_SERVICES = (
+    ("com.apple.WorkflowKit.", "Shortcuts' own runners: BackgroundShortcutRunner, MacHelper, ShortcutsFileAccessHelper run a shortcut, "
+                               "a Run Shell Script action included"),
+    ("com.apple.AppStoreDaemon.", "the App Store daemon's services, privileged ones among them (StorePrivilegedTaskService, "
+                                  "StorePrivilegedODRService): install and launch for their caller"),
+    ("com.apple.automator.xpc.", "Automator's workflowServiceRunner: runs a workflow, a Run Shell Script action included"),
+)
+#: Bundled XPC services whose names say shortcut or workflow and are reviewed as NOT running work for a
+#: caller (bundle id -> why): the drift test needs every such name refused or here.
+REVIEWED_XPC_SERVICES = {
+    "com.apple.WorkflowUI.FocusConfigurationXPCServiceMac": "the Focus filter configuration screen; runs nothing for its caller",
+}
 #: Every other stock per-user launch agent with Mach services, reviewed as NOT starting work for a caller
 #: (label -> why), in :data:`REVIEWED_FILE`. The drift test reads this Mac's plists and fails on an agent
 #: in neither list (LES-207: the scope is /System/Library/LaunchAgents, named), so a new macOS's agent must
@@ -88,10 +103,12 @@ def reviewed() -> dict[str, str]:
 
 
 def on_request_lines() -> list[str]:
-    """One ``deny mach-lookup`` naming every prefix in :data:`ON_REQUEST_AGENTS`, tagged :data:`KIND`."""
+    """The refusals, tagged :data:`KIND`: every name in :data:`ON_REQUEST_AGENTS` (global names) and every prefix in
+    :data:`ON_REQUEST_XPC_SERVICES` (XPC service names)."""
     prefixes = " ".join(f"(global-name-prefix {quote(name)})" if name.endswith(".") else f"(global-name {quote(name)})"
                         for agent in ON_REQUEST_AGENTS for name in agent.prefixes)
-    return tagged([f"(deny mach-lookup {prefixes})"], KIND)
+    xpc = " ".join(f"(xpc-service-name-prefix {quote(prefix)})" for prefix, _ in ON_REQUEST_XPC_SERVICES)
+    return tagged([f"(deny mach-lookup {prefixes})", f"(deny mach-lookup {xpc})"], KIND)
 
 
-__all__ = ["KIND", "LAUNCH_AGENTS", "ON_REQUEST_AGENTS", "REVIEWED_FILE", "OnRequestAgent", "on_request_lines", "reviewed"]
+__all__ = ["KIND", "LAUNCH_AGENTS", "ON_REQUEST_AGENTS", "ON_REQUEST_XPC_SERVICES", "REVIEWED_FILE", "REVIEWED_XPC_SERVICES", "OnRequestAgent", "on_request_lines", "reviewed"]
