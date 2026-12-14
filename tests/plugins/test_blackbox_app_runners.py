@@ -31,7 +31,30 @@ def test_every_route_into_shortcuts_or_automator_is_found(command):
     assert _found(command) == [app_runners.MATCHED]
 
 
+#: The fresh verifier on 5fff7107ac (HIGH): osascript's script read from a file, its input or a heredoc.
+TELL = 'tell application "Shortcuts Events" to run shortcut "x"'
+FED = [f"echo '{TELL}' | osascript", f"osascript <<E\n{TELL}\nE", f"cat > s.scpt <<E\n{TELL}\nE\nosascript s.scpt",
+       f"osascript - <<'E'\n{TELL}\nE"]
+
+
+@pytest.mark.parametrize("command", FED)
+def test_osascript_fed_from_its_input_or_a_heredoc_is_found(command):
+    assert _found(command) == [app_runners.MATCHED]
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16-le"])
+def test_osascript_running_a_script_file_that_addresses_shortcuts_is_found(tmp_path, encoding):
+    """A compiled .scpt keeps its names as UTF-16: both are read."""
+    script = tmp_path / "s.scpt"
+    script.write_bytes(TELL.encode(encoding))
+    assert _found(f"osascript {script}") == [app_runners.MATCHED]
+    harmless = tmp_path / "n.scpt"
+    harmless.write_bytes('display notification "done"'.encode(encoding))
+    assert _found(f"osascript {harmless}") == []
+
+
 @pytest.mark.parametrize("command", [
+    "osascript <<E\ndisplay notification \"done\"\nE", "osascript /nonexistent/x.scpt",
     "shortcuts list", "shortcuts list --folders", "shortcuts sign -i a.shortcut -o b.shortcut", "shortcuts --help", "automator -h",
     "osascript -e 'tell application \"Finder\" to get name of front window'", "open https://example.com", "open -a TextEdit f.txt",
     "echo shortcuts run x", "git commit -m 'run shortcuts'", "man automator",

@@ -20,10 +20,12 @@ Usage::
 
 from __future__ import annotations
 
+import os
 import re
 from typing import Any
 
 from .. import shell_shapes
+from ...kernel import action_context
 from ..command_line.program_runs import is_program, program_runs
 from ..finding import Finding
 from ...kernel import threat_ids
@@ -38,7 +40,32 @@ _SHORTCUTS_HARMLESS = frozenset({"list", "sign", "help", "-h", "--help"})
 #: ``Application("Shortcuts")``, by bundle id too).
 _SHORTCUTS_ADDRESSED = re.compile(r"""application\s*(?:id\s*)?\(?\s*["']\s*(?:Shortcuts(?:\s+Events)?|com\.apple\.shortcuts(?:\.events)?)\s*["']""",
                                   re.IGNORECASE)
+#: The most of a script file read to judge it.
+_MAX_SCRIPT_BYTES = 256 * 1024
 _SHORTCUTS_APP = re.compile(r"^(?:Shortcuts(?:\.app)?|com\.apple\.shortcuts(?:\.events)?|.*/Shortcuts\.app/?)$", re.IGNORECASE)
+
+
+def _script_file_text(path: str) -> str:
+    """The text of an AppleScript file *path* names (relative to the call's working folder), as UTF-8 and as
+    UTF-16 (a compiled ``.scpt`` keeps its names that way); "" when it can not be read. Bounded."""
+    folder = action_context.working_folder() or os.getcwd()
+    full = os.path.join(folder, os.path.expanduser(path))
+    try:
+        with open(full, "rb") as handle:
+            data = handle.read(_MAX_SCRIPT_BYTES)
+    except OSError:
+        return ""
+    return data.decode("utf-8", "replace") + "\n" + data.decode("utf-16-le", "replace")
+
+
+def _osascript_addresses_shortcuts(rest: list[str], command: str) -> bool:
+    """Whether an ``osascript`` with arguments *rest* (in *command*) addresses Shortcuts: in its ``-e`` code, in
+    the script file it names (read from disk) or, as the script may be written or fed by the same command
+    (a heredoc into a file or into osascript's input, ``echo … | osascript``), anywhere in *command*."""
+    if "-e" in rest:
+        return bool(_SHORTCUTS_ADDRESSED.search(" ".join(rest)))
+    script = next((each for at, each in enumerate(rest) if not each.startswith("-") and not (at and rest[at - 1] in ("-l", "-s"))), "")
+    return bool(_SHORTCUTS_ADDRESSED.search(command) or (script and _SHORTCUTS_ADDRESSED.search(_script_file_text(script))))
 
 
 def _runs_other_app(command: str) -> str:
@@ -51,9 +78,8 @@ def _runs_other_app(command: str) -> str:
         elif is_program(word, "automator"):
             if not rest or any(each not in ("-h", "--help") for each in rest):
                 return "automator"
-        elif is_program(word, "osascript"):
-            if _SHORTCUTS_ADDRESSED.search(" ".join(rest)):
-                return "osascript"
+        elif is_program(word, "osascript") and _osascript_addresses_shortcuts(rest, command):
+            return "osascript"
         elif is_program(word, "open"):
             if any(each.lower().startswith("shortcuts:") or _SHORTCUTS_APP.match(each) for each in rest):
                 return "open"
