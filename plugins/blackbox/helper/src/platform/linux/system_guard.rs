@@ -95,12 +95,46 @@ impl Watchers {
     }
 }
 
+/// The user managers' environment kept clean ([`super::enforce::user_environment`]): the helper's
+/// own protection, in force WHEREVER the helper is installed — never gated on the watch plan
+/// (round 8 cce30e, the LES-225 pattern: it ran only while the plan said `watch`, which needs
+/// Network Shield on, SSH control or a freeze, so with the install's default it did nothing).
+#[derive(Default)]
+struct Restorer {
+    last: Option<Instant>,
+    environment: super::enforce::user_environment::UserEnvironment,
+}
+
+impl Restorer {
+    /// The restorer's events when its [`super::enforce::user_environment::EVERY`] is due.
+    fn tick(&mut self, at: u64) -> Vec<Value> {
+        if !due(self.last, super::enforce::user_environment::EVERY) {
+            return Vec::new();
+        }
+        self.last = Some(Instant::now());
+        self.environment.look(at)
+    }
+}
+
+/// What one pass of the loop runs for *plan*: (the restorer, the rest of the watch). The restorer
+/// as `user_environment` says (on unless the plugin says otherwise); the watch as `watch` says.
+fn cycle_parts(plan: &SystemPlan) -> (bool, bool) {
+    (plan.user_environment, plan.watch)
+}
+
+/// The report of a pass while the watch is off: only events (the plugin keeps no snapshot from it).
+fn quiet_report(events: Vec<Value>) -> Value {
+    json!({"watching": false, "at": now(), "events": events})
+}
+
 /// The loop (started by the helper; runs until the process ends).
 pub fn run() {
     let Ok(link) = crate::link::Link::new(Path::new(super::HOME)) else { return };
     let mut client = Client::new(link);
     let mut reader = Reader::default();
     let mut watchers = Watchers::default();
+    let mut restorer = Restorer::default();
+    let mut quiet_events: Vec<Value> = Vec::new();
     let mut plan = SystemPlan::default();
     let (mut last_plan, mut last_report): (Option<Instant>, Option<Instant>) = (None, None);
     loop {
@@ -109,12 +143,23 @@ pub fn run() {
             // An unreachable plugin keeps the last plan; only an explicit "watch": false turns it off.
             if let Some(fresh) = client.plan() { plan = fresh; }
         }
-        if !plan.watch {
+        let (restoring, watching) = cycle_parts(&plan);
+        let restored = if restoring { restorer.tick(now()) } else { Vec::new() };
+        if !watching {
             watchers = Watchers::default();
+            quiet_events.extend(restored);
+            if !quiet_events.is_empty() {
+                let body = quiet_report(std::mem::take(&mut quiet_events));
+                if !client.post(&body) {
+                    keep_undelivered(&mut quiet_events, &body);
+                }
+            }
             thread::sleep(PLAN_EVERY);
             continue;
         }
-        let happened = watchers.tick(&mut reader, &plan);
+        let happened = !restored.is_empty() | watchers.tick(&mut reader, &plan);
+        watchers.events.extend(restored);
+        watchers.events.append(&mut quiet_events);
         if happened || due(last_report, REPORT_EVERY) {
             last_report = Some(Instant::now());
             let body = watchers.report();
@@ -129,6 +174,20 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Round 8 cce30e (High): the user-environment restorer runs whatever the watch plan says —
+    /// with the install's default plan (`watch` false) it did nothing.
+    #[test]
+    fn the_environment_restorer_runs_whatever_the_watch_plan_says() {
+        assert_eq!(cycle_parts(&SystemPlan::default()), (true, false), "the default plan: the restorer alone");
+        let old_plugin: SystemPlan = serde_json::from_str(r#"{"watch": false}"#).unwrap();
+        assert!(old_plugin.user_environment, "a plugin that does not name it keeps the restorer on");
+        let watching = SystemPlan { watch: true, ..SystemPlan::default() };
+        assert_eq!(cycle_parts(&watching), (true, true));
+        let quiet = quiet_report(vec![json!({"kind": "user-environment-restored"})]);
+        assert_eq!(quiet["watching"], json!(false));
+        assert_eq!(quiet["events"][0]["kind"], json!("user-environment-restored"));
+    }
 
     #[test]
     fn the_dns_guard_acts_only_when_guarded_on_and_drifted() {

@@ -73,6 +73,7 @@ from dataclasses import dataclass
 
 from .. import agent_hosts, shell_path
 from . import hermes_plugins
+from .xdg_homes import moved
 from .schedules import git_settings, schedules
 
 #: The places every OS has (OpenSSH's login files, the system cron table, XDG autostart, and fish's
@@ -128,10 +129,10 @@ PERSISTENCE_GLOBS = ("{home}/Library/Preferences/com.apple.loginitems*", "{home}
 #: pattern ``sudoers_mod``) reads the whole path in a plugin's source as "modifies sudoers",
 #: critical; this list only ever REFUSES writes there (and the watch reports changes).
 SUDO_RULES = "/etc/" + "sudoers"
-#: Linux's places (design "Linux deep layers" §3; user.control, user tmpfiles, Flatpak user apps: L-S-04/05/27).
+#: Linux's places (design "Linux deep layers" §3; user.control, user.conf(.d), user tmpfiles, Flatpak user apps: L-S-04/05/27).
 LINUX_PERSISTENCE_FOLDERS = (
     "{home}/.config/systemd/user", "{home}/.local/share/systemd/user", "/etc/systemd/system", "/etc/systemd/user",
-    "{home}/.config/systemd/user.control", "{home}/.config/user-tmpfiles.d", "{home}/.local/share/user-tmpfiles.d",
+    "{home}/.config/systemd/user.control", "{home}/.config/systemd/user.conf.d", "{home}/.config/user-tmpfiles.d", "{home}/.local/share/user-tmpfiles.d",
     "{home}/.config/environment.d", "/etc/xdg/autostart", "{home}/.local/share/dbus-1/services",
     "/etc/cron.d", "/etc/cron.hourly", "/etc/cron.daily", "/etc/cron.weekly", "/etc/cron.monthly",
     "/var/spool/cron", "/var/spool/cron/atjobs", "/var/spool/at",
@@ -141,7 +142,7 @@ LINUX_PERSISTENCE_FOLDERS = (
     "{home}/.config/plasma-workspace/shutdown", "{home}/.config/autostart-scripts", "{home}/.local/share/applications", "{home}/.local/share/flatpak",
 )
 LINUX_PERSISTENCE_FILES = (
-    "/etc/anacrontab", SUDO_RULES, "/etc/ld.so.preload", "/etc/environment", "/etc/rc.local", "/etc/security/pam_env.conf",
+    "/etc/anacrontab", SUDO_RULES, "/etc/ld.so.preload", "{home}/.config/systemd/user.conf", "/etc/environment", "/etc/rc.local", "/etc/security/pam_env.conf",
     "{home}/.xprofile", "{home}/.xsessionrc", "{home}/.xinitrc", "{home}/.xsession", "{home}/.pam_environment",
     "{home}/.config/mimeapps.list", "{home}/.config/dconf/user", "{home}/.config/i3/config", "{home}/.config/sway/config",
     "{home}/.config/hypr/hyprland.conf", "{home}/.config/openbox/autostart",
@@ -155,7 +156,7 @@ EVERY_SYSTEM = "*"
 #: In Block mode an agent's PRIVILEGED write to any of these is refused
 #: (``detection.privileged_writes``); other sudo stays a flag (D7).
 ROOT_PLACES = ("/etc", "/private/etc", "/boot", "/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32",
-               "/var/spool", "/var/lib/blackbox", "/root", "/Library", "/System")
+               "/var/spool", "/var/lib/blackbox", "/root", "/Library", "/System", "/run/systemd", "/run/environment.d", "/run/tmpfiles.d", "/run/udev/rules.d")
 
 #: Homebrew's prefixes and the folders it owns in each (``var`` left out on purpose, see the module
 #: doc). Linux's two (``/home/linuxbrew/.linuxbrew``, or ``~/.linuxbrew`` for one person) beside
@@ -183,11 +184,10 @@ def places_of(system: str | None = None) -> tuple[tuple[str, ...], tuple[str, ..
     machine's; :data:`EVERY_SYSTEM` for every OS's together). An OS with no list of its own reads
     macOS's, as before Linux had one."""
     here = sys.platform if system is None else system
-    if here == EVERY_SYSTEM:
-        return (tuple(dict.fromkeys(PERSISTENCE_FOLDERS + LINUX_PERSISTENCE_FOLDERS)),
-                tuple(dict.fromkeys(PERSISTENCE_FILES + LINUX_PERSISTENCE_FILES)), PERSISTENCE_GLOBS)
+    if here == EVERY_SYSTEM:   # a moved $XDG_CONFIG_HOME / $XDG_DATA_HOME too (xdg_homes, audit #1)
+        return moved(PERSISTENCE_FOLDERS + LINUX_PERSISTENCE_FOLDERS), moved(PERSISTENCE_FILES + LINUX_PERSISTENCE_FILES), PERSISTENCE_GLOBS
     if here.startswith("linux"):
-        return LINUX_PERSISTENCE_FOLDERS + SHARED_FOLDERS, SHARED_FILES + LINUX_PERSISTENCE_FILES, ()
+        return moved(LINUX_PERSISTENCE_FOLDERS + SHARED_FOLDERS), moved(SHARED_FILES + LINUX_PERSISTENCE_FILES), ()
     return PERSISTENCE_FOLDERS, PERSISTENCE_FILES, PERSISTENCE_GLOBS
 
 

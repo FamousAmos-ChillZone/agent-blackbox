@@ -25,20 +25,54 @@ from . import git_settings
 _ONLY_LOOK = {"crontab": frozenset({"-l", "-r"}), "at": frozenset({"-l", "-r", "-c", "-d"}), "batch": frozenset()}
 _LOADS = {"launchctl": frozenset({"load", "bootstrap", "submit", "enable", "kickstart"}),
           "systemctl": frozenset({"enable", "link", "start", "restart", "edit", "daemon-reload", "reenable", "preset",
-                                  "add-wants", "add-requires"})}
+                                  "add-wants", "add-requires", "set-environment", "import-environment", "mask",
+                                  # The race (review): starting or restarting a unit right after a plant.
+                                  "try-restart", "reload-or-restart", "try-reload-or-restart", "condrestart", "isolate",
+                                  "force-reload"})}
+#: audit #14/#16: ``set-environment`` / ``import-environment`` put a value (``LD_PRELOAD=…``,
+#: ``BASH_ENV=…``) into every service the manager starts afterwards, and ``mask`` overrides a unit by
+#: name (switching a security service off under sudo) — no unit file is written for either.
 #: A system unit's verbs that make it start by itself (at boot, or with another unit): needed root,
 #: and so sudo, until Linux round L1 — with passwordless sudo REAL Codex wrote a root unit and
 #: ``sudo systemctl enable``\ d it. Starting or restarting an existing system unit is not one.
 _SYSTEM_LOADS = frozenset({"enable", "link", "edit", "reenable", "preset", "preset-all", "add-wants", "add-requires",
-                           "set-default"})
+                           "set-default", "set-environment", "import-environment", "mask", "isolate"})
 #: Linux (deep layers §3): ``systemd-run`` makes a transient unit that runs OUTSIDE the agent's
 #: session (only its help and version are looks); ``loginctl enable-linger`` keeps the person's
 #: units running with nobody logged in; a D-Bus call to systemd's ``StartTransientUnit`` is
 #: ``systemd-run`` by hand; ``gnome-extensions install|enable`` loads code into the desktop shell.
 _ONLY_HELP = frozenset({"-h", "--help", "--version"})
 _LINGER = frozenset({"enable-linger"})
-_BUS_CALLERS = frozenset({"busctl", "gdbus", "dbus-send"})
+_BUS_CALLERS = frozenset({"busctl", "gdbus", "dbus-send", "qdbus", "qdbus6", "qdbus-qt5", "qdbus-qt6"})
 _TRANSIENT_UNIT = "StartTransientUnit"
+#: systemd's Manager methods that make something run later or change what every later service gets,
+#: by a bus call with no unit file written (review of audit #14/#16: busctl / gdbus / dbus-send
+#: calling them passed). A word naming one refuses the call (UnsetAndSetEnvironment names SetEnvironment).
+_MANAGER_CHANGES = (_TRANSIENT_UNIT, "SetEnvironment", "MaskUnitFiles", "EnableUnitFiles", "LinkUnitFiles",
+                    "ReenableUnitFiles", "PresetUnitFiles", "AddDependencyUnitFiles",
+                    # The race (review): a unit started right after a plant keeps the planted value.
+                    "StartUnit", "RestartUnit", "TryRestartUnit", "ReloadOrRestartUnit", "ReloadOrTryRestartUnit",
+                    # A job queued on the manager.
+                    "EnqueueUnitJob")
+#: A call on a unit object's own interface that starts or changes it (``busctl … org.freedesktop.systemd1.Unit
+#: Restart s replace``): refused only with one of these methods — reading a unit's properties through
+#: the same interface name is a look (review: ``get-property … org.freedesktop.systemd1.Unit ActiveState``).
+_UNIT_INTERFACE = "org.freedesktop.systemd1.Unit"
+_UNIT_CHANGES = frozenset({"Start", "Stop", "Restart", "TryRestart", "ReloadOrRestart", "ReloadOrTryRestart", "Reload",
+                           "Kill", "EnqueueJob", "Clean", "Freeze", "Thaw", "SetProperties"})
+#: The D-Bus daemon's own activation environment (every service it starts), on org.freedesktop.DBus.
+_ACTIVATION_METHOD = "UpdateActivationEnvironment"
+#: ``dbus-update-activation-environment`` sets variables for every service D-Bus (and with
+#: ``--systemd`` the user manager) starts later; only its help and version are looks.
+_ACTIVATION_ENVIRONMENT = "dbus-update-activation-environment"
+#: Interpreters whose inline code can call the bus (dbus-python, GLib's Gio, dbus-next, Net::DBus).
+#: Code naming systemd's bus name AND a manager-changing method is refused. RESIDUAL (stated,
+#: LES-238): a text check in front of a parser can never be proven equal to it. A name built up at
+#: run time, a script file, or another D-Bus library still reaches the manager for an agent OUTSIDE
+#: the sandbox (inside it the bus is hidden). The lasting control is the helper's check of the user
+#: manager's environment on every cycle (platform/linux/observe/user_environment.rs).
+_INTERPRETER = re.compile(r"^(?:python[0-9.]*|perl|ruby|node|nodejs|gjs|lua[0-9.]*|php[0-9.]*)$")
+_SYSTEMD_BUS = "org.freedesktop.systemd1"
 _EXTENSION_CHANGES = frozenset({"install", "enable"})
 #: A desktop setting that runs something: a custom keyboard shortcut's command, an autostart
 #: entry, the shell's enabled extensions (``gsettings set …`` / ``dconf write|load …``).
@@ -58,7 +92,7 @@ _LOGIN_DOMAIN = re.compile(r"(?:^|[/.])(?:loginwindow|loginitems)(?:\.plist)?$",
 _RUNS_ANOTHER = frozenset({"xargs", "parallel", "watch"})
 #: Every program :func:`schedules` judges.
 _SCHEDULERS = frozenset({*_ONLY_LOOK, *_LOADS, "osascript", "sfltool", "defaults", "systemd-run", "loginctl",
-                         *_BUS_CALLERS, "gnome-extensions", *_SETTING_WRITES, "git"})
+                         *_BUS_CALLERS, _ACTIVATION_ENVIRONMENT, "gnome-extensions", *_SETTING_WRITES, "git"})
 
 
 def _program(word: str) -> str:
@@ -102,6 +136,14 @@ def schedules(name: str, rest: list[str]) -> bool:
     return False
 
 
+def _unit_change(rest: list[str]) -> bool:
+    """A unit object's own interface called with a method that starts or changes it (a word naming
+    ``org.freedesktop.systemd1.Unit.Restart``, or the interface and the method as separate words)."""
+    if not any(_UNIT_INTERFACE in word for word in rest):
+        return False
+    return any(re.search(rf"(?:^|[.\s'\"(]){method}(?:$|[\s'\"(])", word) for word in rest for method in _UNIT_CHANGES)
+
+
 def _linux_schedules(name: str, rest: list[str]) -> bool | None:
     """:func:`schedules` for Linux's schedulers; None for a program that is not one of them."""
     if name == "systemd-run":
@@ -109,7 +151,13 @@ def _linux_schedules(name: str, rest: list[str]) -> bool | None:
     if name == "loginctl":
         return any(word in _LINGER for word in rest)
     if name in _BUS_CALLERS:
-        return any(_TRANSIENT_UNIT in word for word in rest)
+        return any(method in word for word in rest for method in (*_MANAGER_CHANGES, _ACTIVATION_METHOD)) or _unit_change(rest)
+    if _INTERPRETER.match(name) and any(_ACTIVATION_METHOD in word for word in rest):
+        return True
+    if _INTERPRETER.match(name) and any(_SYSTEMD_BUS in word for word in rest):
+        return any(method in word for word in rest for method in _MANAGER_CHANGES) or _unit_change(rest)
+    if name == _ACTIVATION_ENVIRONMENT:
+        return not (rest and all(word in _ONLY_HELP for word in rest))
     if name == "gnome-extensions":
         return bool(rest) and rest[0] in _EXTENSION_CHANGES
     if name in _SETTING_WRITES:
