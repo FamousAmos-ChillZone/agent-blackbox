@@ -47,7 +47,7 @@ from typing import Any, Optional
 
 from ....kernel import constants
 from ....kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
-from ....kernel.bounded_files import read_json_object, write_json_object
+from ....kernel.bounded_files import atomic_write, read_json_object, write_json_object
 from ..judge_here import JOURNAL_TAG, MAX_SPOOLED, MAX_SPOOLED_BYTES, NOT_CHECKED_IN_TIME, UNSPOOLED
 
 logger = logging.getLogger(__name__)
@@ -88,6 +88,11 @@ def _state_path() -> Path:
 
 def _cursor_path() -> Path:
     return constants.blackbox_home() / "agent-hooks" / "hook-journal.cursor"
+
+
+def _placed_path() -> Path:
+    """Written once the journal place was first set: a cursor missing after that was removed (G1.2)."""
+    return constants.blackbox_home() / "agent-hooks" / "hook-journal.placed"
 
 
 #: The person this runs as (Windows has no uid; every file's ``st_uid`` is 0 there).
@@ -198,6 +203,19 @@ def _record_removed_more(marks: list[dict[str, str]]) -> None:
         detail={"decision": "flag", "marks": len(marks)})
 
 
+def _record_place_lost() -> None:
+    """The journal place was set and is gone: the marks since it were skipped (could-not-tell, G1.2)."""
+    from .... import audit   # late: only the observer's look asks
+    audit.record_for("agent-sandbox", event=NOT_READ_EVENT, findings=[{
+        "identifier": NOT_READ_ID, "category": "escalation", "severity": "high", "source": "custom", "kind": "flag-only",
+        "title": "Blackbox's place in the system journal was removed",
+        "matched": "hook-journal-place-removed", "confirmed": False, "evidence": "the journal cursor is gone",
+        "advice": ("Blackbox keeps its place in the system journal to read every refused-action mark. That place was "
+                   "removed, so marks written since the last look were not read. Something on this computer may have "
+                   "removed it to hide a refused action; Blackbox reads on from now.")}],
+        detail={"decision": "flag", "place": "removed"})
+
+
 def _record_not_read(count: int) -> None:
     """A full journal window is could-not-tell, never a complete read (LES-PENDING-6de9d4)."""
     from .... import audit   # late: only the observer's look asks
@@ -216,8 +234,12 @@ def _journal() -> list[dict[str, str]]:
     upgrade must not report every earlier refusal as a removed record)."""
     from ...observe import platform   # late: the observer's OS seam
     first = not _cursor_path().exists()
+    if first and _placed_path().exists():   # the place was set and removed since: never a quiet first look
+        _record_place_lost()
     _cursor_path().parent.mkdir(parents=True, exist_ok=True)
     marks = platform.journal_marks(JOURNAL_TAG, str(_cursor_path()))
+    if first and _cursor_path().exists():
+        atomic_write(_placed_path(), "set\n", mode=0o600)
     # WHY not `or []` (review): an empty look cut short (the journal failed) is falsy, and turning it
     # into [] read a journal that could not be read as one with no marks.
     return [] if first or marks is None else marks
