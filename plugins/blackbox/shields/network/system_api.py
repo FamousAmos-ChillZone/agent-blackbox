@@ -44,7 +44,9 @@ def system_plan(_context: ShieldContext, params: Mapping[str, str]) -> Any:
     managers' environment is kept clean whenever the helper asks (round 8 cce30e, LES-225): the helper
     being installed is what puts that protection in force, never the shield's switch."""
     on = _shield_on()
-    return helper_link.signed({"watch": on, "user_environment": True, **posture_fix.plan_part(on), **tamper_guard.plan_part(on)}, params)
+    # event_kinds (LES-226): the helper sends a kind added since only to a plugin that reads it.
+    return helper_link.signed({"watch": on, "user_environment": True, **posture_fix.plan_part(on), **tamper_guard.plan_part(on),
+                               "event_kinds": list(system_report.EVENT_KINDS)}, params)
 
 
 def system_report_write(context: ShieldContext, body: Mapping[str, Any]) -> dict[str, Any]:

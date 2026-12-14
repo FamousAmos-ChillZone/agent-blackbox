@@ -21,7 +21,7 @@ use std::time::Instant;
 use serde_json::{json, Value};
 
 use super::enforce::dns;
-use super::observe::{exposure, persistence, posture, run_later, tamper};
+use super::observe::{exposure, home_looks, journal_drops, persistence, posture, run_later, tamper};
 use super::sockets::Reader;
 use crate::platform::system_watch::plan::{cap_events, keep_undelivered, dns_active, due, now, Client, SystemPlan, PLAN_EVERY, REPORT_EVERY, RUN_LATER_CAP, TICK};
 pub use crate::platform::system_watch::plan::STACK_BYTES;
@@ -33,6 +33,8 @@ struct Watchers {
     persistence: crate::platform::system_watch::items::Persistence,
     run_later: crate::platform::system_watch::items::Persistence,
     tamper: crate::platform::system_watch::tamper::Tamper,
+    home_looks: home_looks::HomeLooks,
+    home_listing: home_looks::Listing,
     posture: Value,
     last_posture: Option<Instant>,
     last_folders: Option<Instant>,
@@ -60,9 +62,26 @@ impl Watchers {
         let mut happened = self.exposure.tick(found, at);
         if due(self.last_folders, persistence::FOLDERS_EVERY) {
             self.last_folders = Some(Instant::now());
-            let homes = persistence::homes();
-            happened |= self.persistence.update(persistence::KINDS, persistence::file_items(&homes, &self.persistence.known()), at);
-            happened |= self.run_later.update_capped(run_later::KINDS, run_later::items(&homes), at, RUN_LATER_CAP);
+            // Listed off the main thread too: an automounted /home can hang a listing (review).
+            let homes = self.home_listing.homes(home_looks::LOOK_DEADLINE, persistence::homes);
+            // The system's own places here; each home on a thread of its own with a deadline, so a
+            // home whose read never answers (a FUSE mount) stalls nothing (home_looks).
+            let known = self.persistence.known();
+            let mut startup = persistence::file_items(&[], &known);
+            let mut later = run_later::items(&[]);
+            let look = self.home_looks.look(&homes, home_looks::LOOK_DEADLINE, move |home: &str| {
+                let one = [home.to_string()];
+                (home_looks::under(home, persistence::file_items(&one, &known)), home_looks::under(home, run_later::items(&one)))
+            });
+            startup.extend(look.persistence);
+            later.extend(look.run_later);
+            happened |= self.persistence.update(persistence::KINDS, startup, at);
+            happened |= self.run_later.update_capped(run_later::KINDS, later, at, RUN_LATER_CAP);
+            if plan.reads(home_looks::KIND) && !look.timed_out.is_empty() {
+                let passwd = crate::safe_read::read_regular(Path::new("/etc/passwd"), 4 << 20).unwrap_or_default();
+                self.events.extend(home_looks::events(&look.timed_out, &home_looks::passwd_uids(&String::from_utf8_lossy(&passwd)), at));
+                happened = true;
+            }
             self.persistence.baseline_done();
             self.run_later.baseline_done();
         }
@@ -136,7 +155,8 @@ pub fn run() {
     let mut restorer = Restorer::default();
     let mut quiet_events: Vec<Value> = Vec::new();
     let mut plan = SystemPlan::default();
-    let (mut last_plan, mut last_report): (Option<Instant>, Option<Instant>) = (None, None);
+    let mut drops = journal_drops::JournalDrops::default();
+    let (mut last_plan, mut last_report, mut last_drops): (Option<Instant>, Option<Instant>, Option<Instant>) = (None, None, None);
     loop {
         if due(last_plan, PLAN_EVERY) {
             last_plan = Some(Instant::now());
@@ -144,10 +164,17 @@ pub fn run() {
             if let Some(fresh) = client.plan() { plan = fresh; }
         }
         let (restoring, watching) = cycle_parts(&plan);
-        let restored = if restoring { restorer.tick(now()) } else { Vec::new() };
+        // What runs whatever the watch plan says: the user managers' environment (round 8 cce30e)
+        // and journald's drops of a person's messages (a dropped refusal mark matters with every
+        // shield), the drops at the tamper pace and only to a plugin that announced them (LES-226).
+        let mut own = if restoring { restorer.tick(now()) } else { Vec::new() };
+        if plan.reads(journal_drops::KIND) && due(last_drops, tamper::TAMPER_EVERY) {
+            last_drops = Some(Instant::now());
+            own.extend(drops.tick(now()));
+        }
         if !watching {
             watchers = Watchers::default();
-            quiet_events.extend(restored);
+            quiet_events.extend(own);
             if !quiet_events.is_empty() {
                 let body = quiet_report(std::mem::take(&mut quiet_events));
                 if !client.post(&body) {
@@ -157,8 +184,8 @@ pub fn run() {
             thread::sleep(PLAN_EVERY);
             continue;
         }
-        let happened = !restored.is_empty() | watchers.tick(&mut reader, &plan);
-        watchers.events.extend(restored);
+        let happened = !own.is_empty() | watchers.tick(&mut reader, &plan);
+        watchers.events.extend(own);
         watchers.events.append(&mut quiet_events);
         if happened || due(last_report, REPORT_EVERY) {
             last_report = Some(Instant::now());
