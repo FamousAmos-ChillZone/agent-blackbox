@@ -42,6 +42,8 @@ _FROM = {
     "on_post_tool_call": "hooks", "on_pre_api_request": "hooks", "on_pre_tool_call": "hooks",
     "on_session_end": "hooks", "on_session_start": "hooks", "tool_call_verdict": "hooks",
     "text_verdict": "text_verdict", "collecting_shares": "reporting",
+    # A repository's run-later git settings (DEC-218): the snapshot, and the judge of a change outside any call.
+    "git_config_before": "effects", "git_config_outside_change": "effects",
 }
 
 
@@ -74,6 +76,8 @@ __all__ = [
     "after_tool_call_verdict",
     "blackbox_block_message",
     "collecting_shares",
+    "git_config_before",
+    "git_config_outside_change",
     "on_post_tool_call",
     "on_pre_api_request",
     "on_pre_tool_call",

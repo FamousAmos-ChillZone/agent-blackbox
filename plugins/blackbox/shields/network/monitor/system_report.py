@@ -16,10 +16,11 @@ Usage::
 from __future__ import annotations
 
 import ipaddress
+import logging
 import re
 import threading
 import time
-from typing import Any, Mapping, Optional
+from typing import Any, Callable, Mapping, Optional
 
 from ....kernel import constants
 from ....kernel.bounded_files import read_json_object, write_json_object
@@ -38,7 +39,30 @@ ITEM_KINDS = ("launch-agent", "launch-daemon", "user-agent", "cron", "periodic",
               "systemd-unit", "user-unit", "autostart", "dbus-service", "session-start", "root-config",
               # what runs later (helper observe/run_later.rs): events only, never in the snapshot
               "shell-startup", "ssh-login", "at-job", "login-prefs", "path-program",
-              "keychain")   # a person's keychain whose identity changed (helper observe/keychains.rs)
+              "keychain",   # a person's keychain whose identity changed (helper observe/keychains.rs)
+              # a repository's git settings file the guard lists (helper git-config mirror; judged by the guard, DEC-218)
+              "git-config")
+#: The kind of a git settings file event: judged ONCE as it comes in (:func:`judge_git_config_with`).
+GIT_CONFIG = "git-config"
+#: The judge of a git settings file the helper saw change: ``judge(path) -> [{"key", …}]`` the code-running keys
+#: it gained outside any call. Registered by the composer (the guard's ``git_config_outside_change``: Network
+#: Shield never imports the guard); none registered = the event is kept unjudged.
+_git_config_judge: list[Callable[[str], list[dict[str, Any]]]] = []
+
+
+def judge_git_config_with(judge: Callable[[str], list[dict[str, Any]]]) -> None:
+    """Registers how a git settings file change is judged (one judge; the last wins)."""
+    _git_config_judge[:] = [judge]
+
+
+def _judge_git_config(event: dict[str, Any]) -> None:
+    """Adds ``git_keys`` (the code-running keys the file gained) to a git-config event, judged once here."""
+    if event.get("item_kind") != GIT_CONFIG or event["kind"] == "persistence-removed" or not _git_config_judge:
+        return
+    try:
+        event["git_keys"] = [str(found.get("key", ""))[:120] for found in _git_config_judge[0](event["id"])][:20]
+    except Exception:   # health: allow BLE001 -- a judge's fault leaves the event unjudged, never lost
+        logging.getLogger(__name__).warning("blackbox: the git settings judge failed", exc_info=True)
 PROXIES = ("http", "https", "socks", "auto-config", "auto-discovery")
 STATES = ("on", "off", "unknown", "block-all")
 FIXES = ("firewall-on", "stealth-on", "guest-off", "screen-sharing-off", "file-sharing-off", "remote-login-off",
@@ -250,6 +274,7 @@ def record(report: Mapping[str, Any]) -> dict[str, Any]:
         state = read_json_object(_path()) or {}
         first_seen: dict[str, float] = dict(state.get("first_seen") or {})
         for event in report["events"]:
+            _judge_git_config(event)
             if event["kind"] in ("listener-new", "persistence-new"):
                 first_seen.setdefault(_key(event), event["ts"])
         if report["watching"]:

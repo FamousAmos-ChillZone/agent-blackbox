@@ -140,7 +140,8 @@ def test_off_means_no_reads_and_a_plan_that_watches_nothing(monkeypatch):
     # The network parts are off with the shield; the user managers' environment is the helper's own
     # protection and stays asked for (round 8 cce30e); the kinds the report reads are announced (LES-226).
     assert system_api.system_plan(None, {}) == {"watch": False, "posture_fixes": [], "posture_refresh": 0, "tamper_guard": False,
-                                                 "user_environment": True, "event_kinds": list(system_report.EVENT_KINDS)}
+                                                 "user_environment": True, "event_kinds": list(system_report.EVENT_KINDS),
+                                                 "item_kinds": list(system_report.ITEM_KINDS)}
     for read in (system_api.exposure_read, system_api.posture_read):
         with pytest.raises(ShieldApiError) as refused:
             read(None, {})
