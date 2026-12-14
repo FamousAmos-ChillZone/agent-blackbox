@@ -96,3 +96,42 @@ def test_an_agents_read_of_the_persons_history_is_refused(block_mode, command):
 def test_the_agents_own_work_goes_on(block_mode, command):   # control: agents stay functional
     from plugins.blackbox import guard
     assert guard.tool_call_verdict("terminal", {"command": command})["decision"] != "block", command
+
+
+# -- review of d7848bb70a (Owen): ZDOTDIR and XDG places, atuin and mcfly, the history builtins, built in -------------
+
+XDG_AND_TOOLS = (".config/zsh/.zsh_history", ".local/state/zsh/history", ".local/share/zsh/history", ".local/state/bash/history",
+                 ".local/share/bash/history", ".local/share/atuin/history.db", ".local/share/mcfly/history.db",
+                 "Library/Application Support/McFly/history.db")
+
+
+@pytest.mark.parametrize("name", XDG_AND_TOOLS)
+def test_the_xdg_and_history_tool_places_are_closed_and_refused(block_mode, name):
+    from plugins.blackbox import guard
+    (block_mode / name).parent.mkdir(parents=True, exist_ok=True)
+    (block_mode / name).write_text("x\n", encoding="utf-8")
+    assert guard.tool_call_verdict("terminal", {"command": f'cat "$HOME/{name}"'})["decision"] == "block", name
+    assert str(block_mode / name) in _policy().denied_files or any(
+        __import__("fnmatch").fnmatch(str(block_mode / name), glob) for glob in _policy().denied_globs), name
+
+
+@pytest.mark.parametrize("command", ["atuin history list", "atuin search token", "mcfly search password", "zsh -ic 'fc -l 1'",
+                                     "bash -ic history", "bash -i -c 'history 50'", "cat $HISTFILE", "tail -n 100 ${HISTFILE}"])
+def test_a_command_that_prints_the_history_is_refused(block_mode, command):
+    from plugins.blackbox import guard
+    assert guard.tool_call_verdict("terminal", {"command": command})["decision"] == "block", command
+
+
+@pytest.mark.parametrize("command", ["atuin --version", "bash -c 'echo hi'", "zsh -c 'ls'", "export HISTSIZE=0"])
+def test_the_history_tools_other_uses_go_on(block_mode, command):   # control
+    from plugins.blackbox import guard
+    assert guard.tool_call_verdict("terminal", {"command": command})["decision"] != "block", command
+
+
+def test_a_persons_own_protected_list_can_not_drop_the_history(block_mode, monkeypatch):
+    """The person saved their own protected-path list (it replaces the defaults): the history stays refused, built in."""
+    from plugins.blackbox import guard
+    from plugins.blackbox.kernel import config
+    from plugins.blackbox.guard import hooks
+    monkeypatch.setattr(hooks, "_config", lambda: config.BlackboxConfig(mode="block", report=False, protected_paths=["~/Documents/Taxes"]))
+    assert guard.tool_call_verdict("terminal", {"command": "cat ~/.zsh_history"})["decision"] == "block"
