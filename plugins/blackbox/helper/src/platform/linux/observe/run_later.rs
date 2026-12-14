@@ -23,6 +23,17 @@ use crate::platform::system_watch::items::{file_item, newest_entries, program_it
 pub const SHELL_FILES: &[&str] = &[".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zlogout", ".bash_profile", ".bash_login",
                                    ".bashrc", ".profile", ".bash_logout", ".config/fish/config.fish"];
 /// OpenSSH's files of a user that run or trust something at a login into this machine.
+/// The editors' start files (DOM-006 N7.20; the plugin's `kernel/persistence_places/tool_start.py`):
+/// Vim, Neovim and Emacs run them as code when the person next opens the editor.
+pub const EDITOR_FILES: &[&str] = &[".vimrc", ".gvimrc", ".exrc", ".emacs", ".emacs.el", ".vim/vimrc", ".config/vim/vimrc",
+                                    ".config/nvim/init.lua", ".config/nvim/init.vim", ".emacs.d/init.el", ".emacs.d/early-init.el",
+                                    ".config/emacs/init.el", ".config/emacs/early-init.el",
+                                    // irb, pry, gdb, psql and readline (N7.19).
+                                    ".irbrc", ".pryrc", ".gdbinit", ".psqlrc", ".inputrc",
+                                    // Their XDG places and more runners (review).
+                                    ".config/gdb/gdbinit", ".config/gdb/gdbearlyinit", ".config/irb/irbrc", ".config/pry/pryrc",
+                                    ".tmux.conf", ".config/tmux/tmux.conf", ".screenrc", ".sqliterc", ".Rprofile", ".lldbinit",
+                                    ".ghci", ".config/ghc/ghci.conf", ".ipython/profile_default/ipython_config.py"];
 pub const SSH_FILES: &[&str] = &[".ssh/rc", ".ssh/environment", ".ssh/authorized_keys", ".ssh/authorized_keys2"];
 /// The X and desktop session's start files of a user. `~/.config/dconf/user` is left out: every
 /// settings change the person makes rewrites it (the hook judgement still refuses an agent's write).
@@ -45,6 +56,7 @@ pub fn items(homes: &[String]) -> Vec<Item> {
     let mut items = Vec::new();
     for home in homes {
         for name in SHELL_FILES { file_item("shell-startup", &format!("{home}/{name}"), &mut items); }
+        for name in EDITOR_FILES { file_item("shell-startup", &format!("{home}/{name}"), &mut items); }
         for name in SSH_FILES { file_item("ssh-login", &format!("{home}/{name}"), &mut items); }
         for name in SESSION_FILES { file_item("session-start", &format!("{home}/{name}"), &mut items); }
         for name in USER_PROGRAM_FOLDERS { program_items(&format!("{home}/{name}"), &mut items); }
@@ -120,6 +132,18 @@ mod tests {
         let seen: Vec<(String, String)> = watch.take_events().iter().map(|e| (e["item_kind"].as_str().unwrap().into(),
             e["label"].as_str().unwrap().into())).collect();
         assert!(seen.contains(&("path-program".into(), "cowsay".into())), "{seen:?}");
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    /// DOM-006 N7.20: a change to an editor's start file is watched like a shell startup file.
+    #[test]
+    fn an_editors_start_file_is_watched_like_a_shell_startup_file() {
+        let home = std::env::temp_dir().join(format!("bb-run-later-editor-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&home);
+        fs::create_dir_all(home.join(".config/nvim")).unwrap();
+        fs::write(home.join(".config/nvim/init.lua"), "vim.o.number = true\n").unwrap();
+        let found = items(&[home.to_string_lossy().into_owned()]);
+        assert!(found.iter().any(|item| item.id.ends_with("/.config/nvim/init.lua") && item.kind == "shell-startup"), "{found:?}");
         let _ = fs::remove_dir_all(&home);
     }
 }

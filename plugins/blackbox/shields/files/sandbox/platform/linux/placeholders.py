@@ -76,6 +76,17 @@ EQUIVALENT_FILES = {
                "fi\n",
     **session_placeholders.FORMS,   # the desktop session's start files (round 8 2c058e)
 }
+#: Closed files, relative to home, that get NO placeholder, each with its reason: the window managers'
+#: configs (:data:`session_placeholders.NO_SAFE_FORM`) and the tool start files. WHY none for a tool:
+#: an empty one is not its absence — ~/.vimrc stops Vim loading defaults.vim, ~/.emacs hides
+#: ~/.emacs.d/init.el, ~/.tmux.conf hides ~/.config/tmux/tmux.conf, ~/.irbrc hides
+#: ~/.config/irb/irbrc, ~/.inputrc hides /etc/inputrc. While missing such a file stays creatable inside
+#: the sandbox; the hooks refuse an agent's write to it (kernel ``tool_start``, the shell-startup
+#: permission).
+TOOL_START_REASON = ("an empty one changes the tool: it hides another config the tool reads instead "
+                     "(~/.emacs hides ~/.emacs.d/init.el, ~/.tmux.conf the XDG one, ~/.vimrc defaults.vim)")
+NO_PLACEHOLDER: dict[str, str] = {**session_placeholders.NO_SAFE_FORM,
+                                  **{name: TOOL_START_REASON for name in persistence_places.tool_start.FILES}}
 MAX_MANIFEST_BYTES = 256 * 1024
 
 
@@ -94,7 +105,9 @@ def every(places: Places, home: str) -> tuple[list[str], list[str]]:
     launcher is handed them all and makes the missing ones at EVERY agent start
     (BB-LINUX-PENDING-7649fb: one the person deleted after this sync was creatable by the next
     agent); :func:`form` gives each file's contents and mode."""
-    folders = [path for path in (*places.startup_folders, *_hermes_plugin_folders()) if _inside(path, home)]
+    # Never an editor's or tool's folder (N7.20): an empty ~/.vim or ~/.emacs.d changes which config the tool reads.
+    folders = [path for path in (*places.startup_folders, *_hermes_plugin_folders()) if _inside(path, home)
+               and not persistence_places.tool_start.is_start(path)]
     noop = {os.path.join(home.rstrip("/"), name) for name in (*NOOP_FILES, *EQUIVALENT_FILES)} | _refused_settings_files(home)
     # Every closed agent hook file and Hermes settings file too, in its "no hooks" form, for the
     # agents on this machine (security finding, HIGH: :mod:`.agent_placeholders`).
@@ -339,4 +352,4 @@ def _is_empty(name: str, folder: int) -> bool:
         os.close(fd)
 
 
-__all__ = ["EQUIVALENT_FILES", "MANIFEST", "NOOP_FILES", "ensure", "every", "form", "recorded", "remove", "wanted"]
+__all__ = ["EQUIVALENT_FILES", "MANIFEST", "NOOP_FILES", "NO_PLACEHOLDER", "ensure", "every", "form", "recorded", "remove", "wanted"]

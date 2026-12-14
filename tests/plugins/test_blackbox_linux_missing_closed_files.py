@@ -79,7 +79,10 @@ def test_every_closed_file_has_a_placeholder_form_drift(home, every_agent):
     known "no hooks" form fails here instead of staying creatable inside the sandbox."""
     places = _policy()
     _folders, made = placeholders.wanted(places, str(home))
-    missing = [path for path in places.no_write_files if not os.path.lexists(path) and path not in made]
+    # A file with no safe form is named with its reason in placeholders.NO_PLACEHOLDER (the window
+    # managers' configs, the tool start files); every other closed file must get its placeholder.
+    named = {os.path.join(str(home), name) for name in placeholders.NO_PLACEHOLDER}
+    missing = [path for path in places.no_write_files if not os.path.lexists(path) and path not in made and path not in named]
     assert missing == [], f"closed files with no placeholder: {missing}"
 
 

@@ -72,7 +72,7 @@ import sys
 from dataclasses import dataclass
 
 from .. import agent_hosts, shell_path
-from . import hermes_plugins
+from . import hermes_plugins, tool_start
 from .xdg_homes import moved
 from .schedules import git_settings, schedules
 
@@ -184,10 +184,10 @@ def places_of(system: str | None = None) -> tuple[tuple[str, ...], tuple[str, ..
     machine's; :data:`EVERY_SYSTEM` for every OS's together). An OS with no list of its own reads
     macOS's, as before Linux had one."""
     here = sys.platform if system is None else system
-    if here == EVERY_SYSTEM:   # a moved $XDG_CONFIG_HOME / $XDG_DATA_HOME too (xdg_homes, audit #1)
-        return moved(PERSISTENCE_FOLDERS + LINUX_PERSISTENCE_FOLDERS), moved(PERSISTENCE_FILES + LINUX_PERSISTENCE_FILES), PERSISTENCE_GLOBS
+    if here == EVERY_SYSTEM:   # a moved $XDG_CONFIG_HOME / $XDG_DATA_HOME too (xdg_homes, audit #1); the tools' folders follow it too
+        return moved(PERSISTENCE_FOLDERS + LINUX_PERSISTENCE_FOLDERS + tool_start.FOLDER_TEMPLATES), moved(PERSISTENCE_FILES + LINUX_PERSISTENCE_FILES), PERSISTENCE_GLOBS
     if here.startswith("linux"):
-        return moved(LINUX_PERSISTENCE_FOLDERS + SHARED_FOLDERS), moved(SHARED_FILES + LINUX_PERSISTENCE_FILES), ()
+        return moved(LINUX_PERSISTENCE_FOLDERS + SHARED_FOLDERS + tool_start.FOLDER_TEMPLATES), moved(SHARED_FILES + LINUX_PERSISTENCE_FILES), ()
     return PERSISTENCE_FOLDERS, PERSISTENCE_FILES, PERSISTENCE_GLOBS
 
 
@@ -254,9 +254,9 @@ def user_path_folders(home: str, path: str = "", owner: int = -1, exclude: tuple
 
 
 def shell_startup_files(home: str) -> list[str]:
-    """Every file zsh or bash reads when it starts, in *home* (:data:`..shell_path.STARTUP_FILES`):
-    a line written there runs in every later shell."""
-    return [os.path.join(home.rstrip("/"), name) for name in shell_path.STARTUP_FILES]
+    """Every file zsh or bash reads when it starts, in *home* (:data:`..shell_path.STARTUP_FILES`), and the editors' start files (N7.20):
+    a line written there runs in every later shell (or the next editor the person opens)."""
+    return [os.path.join(home.rstrip("/"), name) for name in shell_path.STARTUP_FILES] + tool_start.files(home)
 
 
 @dataclass(frozen=True)
@@ -287,8 +287,8 @@ def hook_places(home: str, prefixes: tuple[str, ...] = HOMEBREW_PREFIXES) -> Hoo
 
 def is_shell_startup(path: str) -> bool:
     """True for a file (or folder) a shell reads when it starts: zsh's, bash's and ``~/.profile``
-    (:data:`..shell_path.STARTUP_FILES`) and fish's ``config.fish`` / ``conf.d``."""
-    return os.path.basename(path.rstrip("/")) in shell_path.STARTUP_FILES or "/.config/fish/" in path + "/"
+    (:data:`..shell_path.STARTUP_FILES`), fish's ``config.fish`` / ``conf.d`` and the editors' (:mod:`.tool_start`)."""
+    return os.path.basename(path.rstrip("/")) in shell_path.STARTUP_FILES or "/.config/fish/" in path + "/" or tool_start.is_start(path)
 
 
 def _with_real_spellings(places: list[str] | tuple[str, ...]) -> tuple[str, ...]:
