@@ -26,3 +26,13 @@ def test_new_namespaces_are_refused_unless_allowed_for_the_agent(monkeypatch):
 
 def test_an_older_launcher_never_gets_the_line(monkeypatch):
     assert not any(line.startswith("nested ") for line in _lines(monkeypatch, False, Allowances()))
+
+
+def test_the_permission_the_launcher_reads_is_in_the_catalogue_blocked_by_default():
+    """DN-0272: the per-agent permission exists, decided per agent in the profile, blocked unless allowed (DEC-165)."""
+    from plugins.blackbox.shields.files.sandbox.permissions import catalogue
+    from plugins.blackbox.shields.files.sandbox.permissions.model import Mode, Route
+
+    entry = catalogue.BY_ID[profile.NESTED_PERMISSION]
+    assert entry.route == Route.PROFILE and entry.default == Mode.BLOCK and Mode.ALLOW in entry.modes
+    assert entry.controllable == catalogue.LINUX
