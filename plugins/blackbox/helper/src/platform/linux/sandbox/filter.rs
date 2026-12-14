@@ -4,6 +4,8 @@
 //! * `ioctl(TIOCSTI)` / `ioctl(TIOCLINUX)` — typing into the person's terminal (a command pushed
 //!   into the shell that started the agent runs outside the sandbox). Only the low 32 bits of the
 //!   request are compared: the kernel ignores the rest, so setting high bits gains nothing;
+//! * `ioctl(TIOCSETD)` — a terminal's line discipline, whose module the kernel loads on first use
+//!   (`n_hdlc`, CVE-2017-2636): [`TIOCSETD`];
 //! * `keyctl`, `add_key`, `request_key` — the kernel keyrings are not namespaced (the person's
 //!   session keyring holds tokens);
 //! * `bpf`, `perf_event_open`, `userfaultfd` — kernel attack surface no coding agent uses;
@@ -80,6 +82,10 @@ pub const X32_BIT: u32 = 0x4000_0000;
 
 pub const TIOCSTI: u32 = 0x5412;
 pub const TIOCLINUX: u32 = 0x541C;
+/// The ioctl that sets a terminal's line discipline: with `dev.tty.ldisc_autoload` on (most
+/// distributions) the kernel LOADS that discipline's module (`n_hdlc`, CVE-2017-2636; `n_gsm`), and
+/// no agent tool sets one (`slattach`, `pppd` run as root). DOM-006 N31.
+pub const TIOCSETD: u32 = 0x5423;
 
 /// The socket families an agent may create: unix, IPv4, IPv6 and netlink (`ip`, `getifaddrs`).
 pub const SOCKET_FAMILIES: [u32; 4] = [1, 2, 10, 16];
@@ -348,6 +354,7 @@ pub fn program_for(off_list: OffList, nested: Switch) -> Vec<Instruction> {
         asm.load(ARG1_LOW_AT);
         asm.jump_if(JEQ_K, TIOCSTI, refuse);
         asm.jump_if(JEQ_K, TIOCLINUX, refuse);
+        asm.jump_if(JEQ_K, TIOCSETD, refuse);
         asm.ret(RET_ALLOW);
         asm.place(refuse);
         asm.ret(RET_ERRNO | EPERM);
@@ -463,6 +470,7 @@ mod tests {
             assert_eq!(run(&filter, numbers.arch, numbers.ioctl, u64::from(TIOCLINUX)), REFUSED);
             assert_eq!(run(&filter, numbers.arch, numbers.ioctl, 0xFFFF_FFFF_0000_0000 | u64::from(TIOCSTI)), REFUSED,
                        "high bits the kernel ignores change nothing");
+            assert_eq!(run(&filter, numbers.arch, numbers.ioctl, u64::from(TIOCSETD)), REFUSED, "a line discipline loads its module");
             assert_eq!(run(&filter, numbers.arch, numbers.ioctl, 0x5413), RET_ALLOW, "TIOCGWINSZ (window size) passes");
         }
     }

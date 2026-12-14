@@ -171,6 +171,10 @@ fn child_probe() {
     let result = unsafe {
         let ok = |done: bool| if done { 0 } else { errno() };
         match action.as_str() {
+            "tiocsetd" => {
+                let discipline: libc::c_int = 0;   // N_TTY: the default, so a pass changes nothing
+                ok(libc::ioctl(0, libc::TIOCSETD, &discipline) == 0)
+            }
             "tiocsti" => {
                 let byte = b'x';
                 ok(libc::ioctl(0, libc::TIOCSTI, &byte) == 0)
@@ -300,6 +304,7 @@ fn no_new_privileges_and_the_seccomp_filter_hold_inside() {
     assert!(all.contains("NoNewPrivs:\t1") && all.contains("Seccomp:\t2"), "{all}");
     assert_eq!(child(&policy, "tiocsti", ""), libc::EPERM, "typing into the terminal is refused");
     assert_eq!(child(&policy, "keyctl", ""), libc::EPERM, "the kernel keyrings are refused");
+    assert_eq!(child(&policy, "tiocsetd", ""), libc::EPERM, "a line discipline (which loads its module) is refused");
 }
 
 /// LOOP-003 N14: the system bus (polkit's no-password actions in an active session: udisks2 mounts,
