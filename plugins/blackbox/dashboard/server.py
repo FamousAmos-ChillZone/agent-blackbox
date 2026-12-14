@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import logging
 import os
-import secrets
 import socket
 import subprocess
 import threading
@@ -27,12 +26,11 @@ from pathlib import Path
 from typing import Any
 
 from ..kernel import constants, sparql_text, threat_ids
-from ..kernel.browser_boundary import LOOPBACK_HOSTS, BrowserBoundary
 from ..kernel.host_command import hermes_argv
 from .. import attach, shields
 from ..sync import WAIT_CEILING_SECONDS, read_durable_progress
 from . import (agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, direct_reads, docs_routes, frame_guard, graph_pages, guard_routes, lifecycle, model_connect_routes,
-               notify_routes, playground_routes, protection_routes, security_routes, shields_routes, sync_meter, sync_timing)
+               notify_routes, playground_routes, protection_routes, security_routes, session_gate, shields_routes, sync_meter, sync_timing)
 from .assistant import runner as assistant_runner
 from .graph_pages import _balanced_graph_entries, _graph_entries
 from .network_sync import network_sync_argv as _network_sync_argv
@@ -680,19 +678,10 @@ def create_app(*, manage_blackbox: bool = False):
 
     app = FastAPI(title="Agent Blackbox", docs_url=None, redoc_url=None)
 
-    # Browser-boundary hardening (KI-028 / LES-006): Host + Origin allowlist
-    # and a per-process change token on every state-changing request. The UI
-    # receives the token via /api/session (same-origin only, unreachable
-    # through DNS rebinding thanks to the Host gate).
-    _session_token = secrets.token_urlsafe(32)
-    BrowserBoundary(LOOPBACK_HOSTS, lambda _request: _session_token).install(app)   # loopback Hosts only
+    # Browser-boundary hardening (KI-028 / LES-006): Host + Origin allowlist and a per-process change
+    # token on every state-changing request, given only to a browser the person paired (session_gate).
+    session_gate.install(app)   # loopback Hosts only
     frame_guard.install(app)   # outermost: no other page frames the dashboard, refusals included (clickjacking)
-
-    @app.get("/api/session")
-    async def session():   # async: every hook asks this first; it must never wait for a pool thread (KI-552)
-        """Hand the UI its mutation token. Reachable only by genuine local
-        origins (the middleware rejects rebound/foreign hosts first)."""
-        return {"token": _session_token}
 
     _rescan_state: dict[str, Any] = {"stop": False}   # the background loops' "shutting down" flag
     _agent_rescan = agent_coverage_routes.AgentRescan(stopped=lambda: _rescan_state["stop"])

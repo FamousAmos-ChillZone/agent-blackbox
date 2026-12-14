@@ -36,14 +36,14 @@ import sys
 JOURNAL_WINDOW = 500
 
 if sys.platform == "darwin":
-    from .macos import (holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
-                        process_table, process_users, process_variable)
+    from .macos import (browser_signer, connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
+                        process_table, process_users, process_variable, responsible_pid)
 elif sys.platform.startswith("linux"):
-    from .linux import (holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
-                        process_table, process_users, process_variable)
+    from .linux import (browser_signer, connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
+                        process_table, process_users, process_variable, responsible_pid)
 else:
-    from .unsupported import (holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
-                              process_table, process_users, process_variable)
+    from .unsupported import (browser_signer, connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
+                              process_table, process_users, process_variable, responsible_pid)
 
-__all__ = ["JOURNAL_WINDOW", "host_pid", "journal_marks", "process_ancestry", "process_argv", "process_cwd", "process_environment", "process_path", "process_sandboxed",
-           "process_table", "process_users", "process_variable"]
+__all__ = ["JOURNAL_WINDOW", "browser_signer", "connection_owner", "holds_connection", "host_pid", "journal_marks", "process_ancestry", "process_argv", "process_cwd", "process_environment", "process_path", "process_sandboxed",
+           "process_table", "process_users", "process_variable", "responsible_pid"]

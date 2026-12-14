@@ -44,6 +44,7 @@ from ..kernel.config import hook_payload_limit_mb, load_blackbox_config
 from . import judge_python, owners, process_facts, profiles, prompt_text, tracking, versions
 from .observe import hook_trust
 from .observe.launched import SandboxedProcess, still_sandboxed
+from .observe.asker import Asker, who_asks
 from .observe.sender import Sender
 from .protect import config_edit, foreign_hooks, hook_watch, own_files, unverified
 from .protect import recorder
@@ -54,7 +55,7 @@ from .protect.sandbox_run import answer_hidden_sockets_with
 from .protect.events import answer_event, note_error, read_state, record_event, write_state
 from ..kernel.agent_hosts import BY_ID, HOSTS, Host
 
-__all__ = ["KINDS", "AgentRow", "RefusalSeen", "SandboxedProcess", "Sender", "answer_event", "answer_hidden_sockets_with", "hooked_agents", "keep_hooks", "note_error", "on_sandbox_refusal", "owners", "present", "process_facts", "prompt_text", "record_event", "remove_all", "rows", "set_protection", "settle", "spool_folder", "still_sandboxed", "sweep", "tracking", "unverified", "versions"]
+__all__ = ["KINDS", "AgentRow", "Asker", "RefusalSeen", "SandboxedProcess", "Sender", "answer_event", "answer_hidden_sockets_with", "hooked_agents", "keep_hooks", "note_error", "on_sandbox_refusal", "owners", "present", "process_facts", "prompt_text", "record_event", "remove_all", "rows", "set_protection", "settle", "spool_folder", "still_sandboxed", "sweep", "tracking", "unverified", "versions", "who_asks"]
 
 #: Where hook events wait while the dashboard is away (``protect.spool``); uninstall deletes it with the data.
 spool_folder = spool.folder

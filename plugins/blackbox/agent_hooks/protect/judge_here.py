@@ -167,7 +167,7 @@ def _left(deadline: float) -> float:
 
 
 def ask(url: str, body: dict, deadline: float = 0.0) -> dict:
-    """POST *body* to the dashboard with its session token, both requests inside *deadline*
+    """POST *body* to the dashboard (no change token: DEC-144 proves the sender), inside *deadline*
     (epoch seconds; :data:`TIMEOUT_SECONDS` from now when 0); {} when it cannot answer."""
     deadline = deadline or time.time() + TIMEOUT_SECONDS
     if __package__:   # DEC-176: a verdict only from Blackbox's own dashboard (raises: judged here)
@@ -175,14 +175,12 @@ def ask(url: str, body: dict, deadline: float = 0.0) -> dict:
     else:   # the copied runner's sibling
         from identity import prove_dashboard
     prove_dashboard(url, body=body)
-    with urllib.request.urlopen(f"{url}/api/session", timeout=_left(deadline)) as response:
-        token = json.loads(response.read(65536)).get("token", "")
     # When this hook stops waiting for the dashboard: an answer after it reaches nobody, and the
     # dashboard records it as decided too late, never as stopped (KI-PENDING-f5765e).
     body = {**body, "answer_by": round(deadline, 3)}
     # UTF-8 as read (never ASCII-escaped, which is up to 6x larger): an event within the payload limit stays within the route's.
     request = urllib.request.Request(f"{url}/api/agent-hooks/event", data=json.dumps(body, ensure_ascii=False).encode("utf-8"), method="POST",
-                                     headers={"content-type": "application/json", "X-Blackbox-Token": token})
+                                     headers={"content-type": "application/json"})   # no token: DEC-144 proves the sender
     with urllib.request.urlopen(request, timeout=_left(deadline)) as response:
         answer = json.loads(response.read(65536))
     return answer if isinstance(answer, dict) else {}

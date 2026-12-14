@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable, TextIO
 
-from ..kernel import protection_stop
+from ..kernel import protection_stop, session_token
 from ..kernel.config import load_blackbox_config
 from .approve_command import TIMEOUT_SECONDS, add_approve_parser, approve, open_terminal
 
@@ -33,9 +33,9 @@ ROUTE = "/api/protection/stop"
 Approve = Callable[[str, TextIO], int]
 
 
-def _token(url: str) -> str:
-    with urllib.request.urlopen(url + "/api/session", timeout=TIMEOUT_SECONDS) as response:
-        return str(json.loads(response.read(65536)).get("token", ""))
+def _token(_url: str) -> str:
+    """The change token from Blackbox's own key file (``/api/session`` gives it only to a paired browser)."""
+    return session_token.read()
 
 
 def _send(url: str, token: str, stopped: bool) -> tuple[int, dict[str, Any]]:

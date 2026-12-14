@@ -40,7 +40,7 @@ from typing import Any, Iterable, NamedTuple
 
 from .. import action_parsing, shell_shapes
 from ..finding import Finding
-from ...kernel import action_context, path_spelling, threat_ids
+from ...kernel import action_context, path_spelling, protected_defaults, threat_ids
 from . import shell_files, shell_words
 
 #: Tools that run code directly, with the code in ``args["code"]`` (Hermes's ``execute_code`` runs Python).
@@ -366,23 +366,28 @@ def mentions(text: str, patterns: Iterable[str]) -> list[PathTouch]:
     return found
 
 
+BROWSER_TITLE = "Would read a browser's saved sign-ins or cookies"
+
+
 def detect_custom_fileaccess(
     tool_name: str, args: Any, protected_paths: Iterable[str]
 ) -> list[Finding]:
-    """Match a file tool or terminal command against the USER'S protected-path list (``source="custom"``:
+    """Match a file tool or terminal command against the USER'S protected-path list and every browser's
+    sign-ins and cookies (``kernel.protected_defaults.BROWSER_CREDENTIAL_STORES``, built in) (``source="custom"``:
     flags always, blocks in block mode, never reported to the community graph). Read whole, like
     Blackbox's own keys. A command that NAMES a protected path counts as reading it unless it only
     writes it (``shell_words.names_only_to_write``): a reader Blackbox does not list reads all the
     same (pentest 2026-12-03, FIX-PENDING-c83f2f). One finding per call."""
     command = shell_shapes.command_from_args(tool_name, args, any_tool=True) or ""
-    for touch in [t for t in touches(tool_name, args, protected_paths, whole=True, every_route=True)
+    browsers = protected_defaults.BROWSER_CREDENTIAL_STORES   # built in: every browser's sign-ins and cookies
+    for touch in [t for t in touches(tool_name, args, [*protected_paths, *browsers], whole=True, every_route=True)
                   if t.mode in ("read", "copy") or (t.mode == "name" and not shell_words.names_only_to_write(command, t.path))][:1]:
         return [
             Finding(
                 identifier=threat_ids.fileaccess_identifier(touch.tool, "user-protected"),
                 category="fileaccess",
                 severity="critical",
-                title="Access to a user-protected path",
+                title=BROWSER_TITLE if touch.pattern in browsers else "Access to a user-protected path",
                 tool_name=touch.tool,
                 matched="user-protected",
                 evidence=f"{touch.mode} path matching protected pattern {touch.pattern[:120]}",

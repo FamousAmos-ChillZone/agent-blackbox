@@ -1,0 +1,355 @@
+"""The dashboard's change token goes only to a browser the person paired, and to Blackbox's own programs.
+
+Open security record 2026-12-03-dev-node-dashboard-get-surface-readable- (scorecard M-A7 / X1): ``GET
+/api/session`` gave the change token to any local program sending ``Host: 127.0.0.1``, and the dashboard
+port is open to sandboxed agents (DEC-193): any agent could take it and switch Blackbox off. Contract:
+no caller without a paired browser's cookie gets the token, whatever headers it sends; pairing needs the
+person's password (the system prompt, or ``blackbox approve``) and gives an HttpOnly, SameSite=Strict
+cookie; Blackbox's own programs read the token from a key file; a hook event and a helper report pass
+without it (their handlers prove the sender).
+"""
+
+from __future__ import annotations
+
+import os
+import stat
+import sys
+
+import pytest
+
+pytestmark = pytest.mark.browser_pairing
+
+
+CHROME = "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper"
+
+
+def _asker(pid, program, agent="", read=True, signer=None):
+    """An asker as ``who_asks`` builds it; *signer* defaults to Google Chrome for the Chrome path."""
+    from _blackbox_loader import load_blackbox
+    signer = ("Google Chrome" if program == CHROME else "") if signer is None else signer
+    return load_blackbox("agent_hooks").Asker(pid, program, signer, agent, read)
+
+
+def _prompt(answer):
+    """No real password dialog ever (LES-120): the prompt on the copy the app loaded answers *answer*."""
+    def fake(reasons, *args, **kwargs):
+        return answer
+    return fake
+
+
+@pytest.fixture
+def bare_client(tmp_path, monkeypatch):
+    """The real app, asked by THIS test process: a local program, not a browser."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from _blackbox_loader import load_blackbox
+
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bbhome"))
+    prompt = load_blackbox("approvals.system_prompt")
+    monkeypatch.setattr(prompt, "ask", _prompt(prompt.NOT_SHOWN))   # a test that forgets still shows nothing
+    server = load_blackbox("dashboard.server")
+    # Not ``with TestClient``: that runs the start-up loops (a graph sync, the runtime) on this machine.
+    return TestClient(server.create_app(), base_url="http://127.0.0.1:9700")
+
+
+@pytest.fixture
+def client(bare_client, monkeypatch):
+    """The real app, asked by a real web browser no agent started (``asker_of`` faked: a test has no browser)."""
+    _as(monkeypatch, _browser())
+    return bare_client
+
+
+def test_a_local_program_that_is_not_a_browser_can_not_start_a_pairing(bare_client):
+    """The red one, with nothing faked: this test process is a local program, as an agent's script is."""
+    answer = bare_client.post("/api/browser-pair")
+    assert answer.status_code == 403 and "id" not in answer.json()
+
+
+SPOOFED = {"Origin": "http://127.0.0.1:9700", "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors"}
+
+
+@pytest.mark.parametrize("headers", [{}, SPOOFED], ids=["curl", "a program sending a browser's headers"])
+def test_a_local_program_gets_no_change_token(client, headers):
+    answer = client.get("/api/session", headers=headers)
+    assert answer.status_code == 200 and answer.json() == {"token": "", "pair": "needed"}
+
+
+def test_a_change_without_the_token_is_refused(client):
+    assert client.post("/api/settings", json={"mode": "audit"}).status_code == 403
+
+
+def _pair(client, monkeypatch, outcome: str):
+    from _blackbox_loader import load_blackbox
+    monkeypatch.setattr(load_blackbox("approvals.system_prompt"), "ask", _prompt(outcome))
+    held = client.post("/api/browser-pair").json()
+    return held, client.post("/api/browser-pair/confirm", json={"id": held["id"]})
+
+
+def test_a_browser_the_person_confirms_gets_a_strict_cookie_and_then_the_token(client, monkeypatch):
+    from _blackbox_loader import load_blackbox
+    session_token = load_blackbox("kernel.session_token")
+    _held, answer = _pair(client, monkeypatch, load_blackbox("approvals.system_prompt").CONFIRMED)
+    cookie = answer.headers.get("set-cookie", "")
+    assert answer.status_code == 200 and "HttpOnly" in cookie and "samesite=strict" in cookie.lower()
+    assert client.get("/api/session").json()["token"] == session_token.read() != ""
+
+
+def test_a_refused_password_pairs_nothing(client, monkeypatch):
+    from _blackbox_loader import load_blackbox
+    _held, answer = _pair(client, monkeypatch, load_blackbox("approvals.system_prompt").REFUSED)
+    assert answer.status_code == 403 and "set-cookie" not in answer.headers
+    assert client.get("/api/session").json()["token"] == ""
+
+
+def test_a_pairing_confirmed_in_a_terminal_is_claimed_once(client):
+    from _blackbox_loader import load_blackbox
+    approvals = load_blackbox("approvals")
+    held = client.post("/api/browser-pair").json()
+    assert client.post("/api/browser-pair/claim", json={"id": held["id"]}).status_code == 403   # not confirmed yet
+    approvals.STORE.approve_confirmed(held["id"])                                               # blackbox approve (sudo)
+    assert client.post("/api/browser-pair/claim", json={"id": held["id"]}).status_code == 200
+    assert client.post("/api/browser-pair/claim", json={"id": held["id"]}).status_code == 403   # once
+
+
+def test_blackboxs_own_programs_read_the_token_from_an_owner_only_key_file(client):
+    from _blackbox_loader import load_blackbox
+    session_token = load_blackbox("kernel.session_token")
+    assert session_token.path().name.endswith(".key")              # both layers refuse *.key to agents
+    assert stat.S_IMODE(os.stat(session_token.path()).st_mode) == 0o600 and session_token.read()
+
+
+@pytest.mark.parametrize("path", ["/api/agent-hooks/event", "/api/shields/network-shield/api/enforcer-report"])
+def test_a_hook_event_and_a_helper_report_pass_the_boundary_without_the_token(client, path):
+    """Their handlers prove the sender (DEC-144; the helper's signature): never the boundary's 403."""
+    answer = client.post(path, json={})
+    assert not (answer.status_code == 403 and "session token" in str(answer.json().get("error", "")))
+
+
+def test_an_agent_reading_the_token_file_is_refused(tmp_path, monkeypatch):
+    """The key file sits where both layers refuse an agent (the hooks here)."""
+    from plugins.blackbox import guard, ruleset
+    from plugins.blackbox.guard import background, hooks
+    from plugins.blackbox.kernel import config, session_token
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / ".hermes"))
+    monkeypatch.delenv("BLACKBOX_HOME", raising=False)
+    (tmp_path / ".hermes" / "blackbox").mkdir(parents=True)
+    session_token.write("x" * 43)
+    monkeypatch.setattr(ruleset, "get", lambda cfg=None: ruleset.Ruleset())
+    monkeypatch.setattr(background, "_spawn_llm_review", lambda *a, **k: None)
+    monkeypatch.setattr(hooks, "_config", lambda: config.BlackboxConfig(mode="audit", report=False))
+    assert guard.tool_call_verdict("terminal", {"command": f"cat {session_token.path()}"})["decision"] == "block"
+
+
+def test_no_test_can_show_the_person_a_real_password_dialog():
+    """LES-120 on every module copy: the real prompter run inside a test never reaches the person."""
+    from _blackbox_loader import load_blackbox
+    for prompt in (load_blackbox("approvals.system_prompt"), __import__("plugins.blackbox.approvals.system_prompt", fromlist=["x"])):
+        for system in ("Darwin", "Linux"):
+            with pytest.raises(OSError, match="LES-120"):
+                prompt.PROMPTERS[system]("test")   # ask() reads the OSError as "refused"
+
+
+
+# -- review of 313eec5957 (Theo, HIGH): an agent paired ITSELF ---------------------------------------------
+# POST /api/browser-pair was open to any local program, and the prompt said only "Pair a web browser",
+# not who asked: a person who typed their password gave the agent the cookie, then the token. A pairing
+# is now tied to the process holding the connection (agent_hooks.who_asks), only a browser no agent
+# started may pair, the prompt and `blackbox approve` name it, and one pairing waits at a time.
+
+def _browser():
+    return _asker(812, CHROME)
+
+
+def _as(monkeypatch, asker):
+    from _blackbox_loader import load_blackbox
+    monkeypatch.setattr(load_blackbox("dashboard.session_gate"), "asker_of", lambda _request: asker, raising=False)
+
+
+@pytest.mark.parametrize("spec", [
+    (4410, "/usr/bin/python3", "claude-code", True),
+    (812, CHROME, "codex", True),
+    (4410, "/usr/bin/curl", "", True),
+    (0, "", "", True),
+    (812, CHROME, "", False),
+], ids=["an agent's own program", "a browser an agent started", "a program that is not a browser", "an unknown asker",
+        "a browser whose parents can not be read"])
+def test_only_a_browser_no_agent_started_may_start_a_pairing(client, monkeypatch, spec):
+    from plugins.blackbox import approvals
+    _as(monkeypatch, _asker(*spec))
+    answer = client.post("/api/browser-pair")
+    assert answer.status_code == 403 and answer.json()["paired"] is False
+    assert not [held for held in approvals.STORE.waiting() if held.route == "/api/browser-pair"]
+
+
+def test_the_prompt_and_blackbox_approve_name_the_browser_that_asks(client, monkeypatch):
+    from _blackbox_loader import load_blackbox
+    shown = []
+    prompt = load_blackbox("approvals.system_prompt")
+    monkeypatch.setattr(prompt, "ask", lambda reasons, *a, **k: shown.extend(reasons) or prompt.REFUSED)
+    held = client.post("/api/browser-pair").json()
+    waiting = [reason for item in load_blackbox("approvals").STORE.waiting() if item.id == held["id"] for reason in item.reasons]
+    client.post("/api/browser-pair/confirm", json={"id": held["id"]})
+    assert "Google Chrome (pid 812)" in held["asker"]
+    assert any("Google Chrome (pid 812)" in reason for reason in waiting)     # what `blackbox approve` lists
+    assert any("Google Chrome (pid 812)" in reason for reason in shown)       # what the password prompt says
+
+
+def test_one_pairing_waits_at_a_time_and_a_refusal_cools_down(client, monkeypatch):
+    from _blackbox_loader import load_blackbox
+    gate = load_blackbox("dashboard.session_gate")
+    clock = [1000.0]
+    monkeypatch.setattr(gate, "_now", lambda: clock[0])
+    first = client.post("/api/browser-pair")
+    assert first.status_code == 200 and client.post("/api/browser-pair").status_code == 429
+    client.post("/api/browser-pair/confirm", json={"id": first.json()["id"]})   # NOT_SHOWN: closed unconfirmed
+    gate_pairings_expire(monkeypatch)
+    assert client.post("/api/browser-pair").status_code == 429                  # cooling down
+    clock[0] += gate.COOL_DOWN_SECONDS + 1
+    assert client.post("/api/browser-pair").status_code == 200
+
+
+def gate_pairings_expire(monkeypatch):
+    """Every held pairing reads as gone (expired), as after the approvals store's window."""
+    from _blackbox_loader import load_blackbox
+    approvals = load_blackbox("approvals")
+    monkeypatch.setattr(approvals.STORE, "state", lambda _held_id: approvals.GONE)
+
+
+def test_only_the_process_that_asked_can_confirm_or_claim(client, monkeypatch):
+    from _blackbox_loader import load_blackbox
+    held = client.post("/api/browser-pair").json()
+    load_blackbox("approvals").STORE.approve_confirmed(held["id"])           # the person confirmed in a terminal
+    _as(monkeypatch, _asker(4410, "/usr/bin/python3"))                          # another program tries to take it
+    assert client.post("/api/browser-pair/claim", json={"id": held["id"]}).status_code == 403
+    assert client.post("/api/browser-pair/confirm", json={"id": held["id"]}).status_code == 404
+    _as(monkeypatch, _browser())
+    assert client.post("/api/browser-pair/claim", json={"id": held["id"]}).status_code == 200
+
+
+# -- review of 7388e6377b (Theo, HIGH): a FAKE browser paired ------------------------------------------
+# A binary an agent built and NAMED firefox (…/Firefox.app/Contents/MacOS/firefox, or just …/firefox),
+# started detached, was a "browser": the name and path were the whole check. And WebKit's network
+# process serves every app's web view, an agent's own included. A browser is now judged by what an
+# agent can not make: the running code's signature (macOS) or a root-only system install (Linux), and
+# WebKit only for the app the system holds responsible for it.
+
+
+@pytest.mark.skipif(not (sys.platform == "darwin" or sys.platform.startswith("linux")), reason="macOS's and Linux's own checks")
+@pytest.mark.parametrize("where", ["Firefox.app/Contents/MacOS/firefox", "bin/firefox"], ids=["in a browser-named bundle", "a bare firefox"])
+def test_a_detached_program_named_like_a_browser_is_not_one(tmp_path, where):
+    """No fake: a real process, started detached, running a copy of a system program renamed firefox."""
+    import shutil
+    import subprocess
+    from plugins.blackbox.agent_hooks.observe import asker
+    fake = tmp_path / where
+    fake.parent.mkdir(parents=True)
+    shutil.copy("/bin/sleep", fake)
+    process = subprocess.Popen([str(fake), "30"], start_new_session=True)
+    try:
+        assert asker.signer_of(process.pid) == ""
+    finally:
+        process.kill()
+        process.wait(timeout=10)
+
+
+@pytest.mark.parametrize("responsible,expected", [("", ""), ("WebKit", ""), ("Safari", "Safari")],
+                         ids=["an agent's own web view", "a web view answering for itself", "Safari's web view"])
+def test_webkits_network_process_counts_only_for_the_browser_it_serves(monkeypatch, responsible, expected):
+    from plugins.blackbox.agent_hooks.observe import asker
+    signers = {700: "WebKit", 701: responsible}
+    monkeypatch.setattr(asker.platform, "browser_signer", lambda pid: signers.get(pid, ""))
+    monkeypatch.setattr(asker.platform, "responsible_pid", lambda pid: 701)
+    assert asker.signer_of(700) == expected
+
+
+def test_the_prompt_names_the_signer_not_the_file_name():
+    asker = _asker(812, "/tmp/x/firefox", signer="Firefox")
+    assert asker.label == "Firefox (pid 812)" and not _asker(813, "/tmp/x/firefox").may_pair
+
+
+@pytest.mark.skipif(not (sys.platform == "darwin" or sys.platform.startswith("linux")), reason="the connection-owner lookup is macOS's and Linux's")
+def test_a_real_connection_names_the_process_that_holds_it():
+    """No fake: the kernel says THIS process holds a real loopback connection, and it may not pair."""
+    import os
+    import socket
+    from plugins.blackbox.agent_hooks import who_asks
+    server = socket.create_server(("127.0.0.1", 0))
+    client = socket.create_connection(server.getsockname())
+    accepted, _address = server.accept()
+    try:
+        asker = who_asks(client.getsockname()[1], server.getsockname()[1])
+        assert asker.pid == os.getpid() and not asker.browser and not asker.may_pair
+        assert f"(pid {os.getpid()})" in asker.label
+    finally:
+        accepted.close()
+        client.close()
+        server.close()
+
+
+# -- review of 313eec5957 (Theo, HIGH regression): the sandbox broker lost its token -------------------
+# The sandbox's broker client (shields/files/sandbox/packages/client.py) took its token from /api/session,
+# now gets "", and every POST to …/brew, /install and the brokered actions was the boundary's 403: brew,
+# npm, pip, cargo, gem, uv, open and osascript inside the sandbox all failed. Their handlers decide the
+# permission per asking agent (permissions.broker_decision: allowed, held for the person, or refused), so
+# they pass the boundary without the token; a web page is still refused by Origin.
+
+BROKER_WRITES = ["brew", "install", "open-link", "open-app", "applescript"]
+
+
+@pytest.mark.parametrize("endpoint", BROKER_WRITES)
+def test_the_sandbox_broker_reaches_its_handlers_without_the_token(bare_client, endpoint):
+    answer = bare_client.post(f"/api/shields/file-shield/api/{endpoint}", json={"argv": ["--version"], "pid": 1},
+                              headers={"X-Blackbox-Token": ""})   # what the client sends now
+    assert answer.json().get("error") != "missing or invalid session token", answer.text[:300]
+
+
+@pytest.mark.parametrize("endpoint", BROKER_WRITES)
+def test_a_web_page_still_can_not_reach_the_broker(bare_client, endpoint):
+    answer = bare_client.post(f"/api/shields/file-shield/api/{endpoint}", json={"argv": ["--version"]},
+                              headers={"Origin": "https://attacker.example"})
+    assert answer.status_code == 403 and answer.json().get("error") == "forbidden origin"
+
+
+# -- review of 7388e6377b (Theo, MEDIUM): an asker the broker can not name took the GLOBAL mode ----------
+# permissions.broker_decision decided an unnamed asker (agent "") by the everywhere rule, so a detached
+# helper escaped a stricter per-agent rule. An unnamed asker now gets the most protective mode any agent
+# gets (LES-159), and a named one its own.
+
+
+def _settings(*rules):
+    from plugins.blackbox.shields.files.sandbox.permissions import model
+    return model.Settings(rules=tuple(model.Rule(permission, model.Mode(mode), model.Scope(agent=agent)) for permission, mode, agent in rules))
+
+
+@pytest.mark.parametrize("rules,unnamed", [
+    ((("homebrew", "allow", ""), ("homebrew", "block", "claude-code")), "block"),
+    ((("homebrew", "allow", ""), ("homebrew", "ask", "codex")), "ask"),
+    ((("homebrew", "allow", ""),), "allow"),
+], ids=["a stricter agent rule blocks", "a stricter agent rule asks", "all allowed stays allowed"])
+def test_an_unnamed_asker_gets_the_strictest_mode_any_agent_gets(rules, unnamed):
+    from plugins.blackbox.shields.files.sandbox.permissions import catalogue
+    settings = _settings(*rules)
+    assert settings.strictest_mode(catalogue.BY_ID["homebrew"]).value == unnamed
+    assert settings.mode(catalogue.BY_ID["homebrew"], "gemini-cli").value == "allow"   # a named agent: its own rule
+
+
+def test_the_broker_refuses_an_unnamed_asker_a_stricter_agent_rule_blocks(monkeypatch):
+    from plugins.blackbox.shields.files.sandbox import permissions
+    monkeypatch.setattr(permissions, "current", lambda: _settings(("homebrew", "allow", ""), ("homebrew", "block", "claude-code")))
+    assert permissions.broker_decision("homebrew", "", "", "", "brew install tree") == permissions.REFUSED
+    assert permissions.broker_decision("homebrew", "codex", "", "", "brew install tree") == permissions.ALLOWED
+
+
+def test_a_restarted_dashboard_refuses_the_change_token_of_the_one_before(bare_client, tmp_path, monkeypatch):
+    """A page that kept the old token is refused (then fetches the new one, as the browser test proves):
+    each start mints its own token, and the old one is never accepted again."""
+    from fastapi.testclient import TestClient
+    from _blackbox_loader import load_blackbox
+    gate = load_blackbox("dashboard.session_gate")
+    monkeypatch.setattr(gate, "paired_browser", lambda _request: True)
+    old = bare_client.get("/api/session").json()["token"]
+    restarted = TestClient(load_blackbox("dashboard.server").create_app(), base_url="http://127.0.0.1:9700")
+    new = restarted.get("/api/session").json()["token"]
+    assert old and new and old != new
+    assert restarted.post("/api/settings", json={"mode": "audit"}, headers={"X-Blackbox-Token": old}).status_code == 403

@@ -311,3 +311,43 @@ def journal_marks(tag: str, cursor_file: str) -> list[dict[str, str]] | None:
             marks.append({key: str(value)[:600] for key, value in entry.items() if _JOURNAL_FIELD.match(key) and isinstance(value, str)})
     return marks
 
+
+
+#: The browsers that may pair with the dashboard, by what the person can not change: their program's NAME,
+#: in a system folder (the distribution's packages, /opt, snap, flatpak), the file and every folder above it
+#: owned by root and not writable by the person (review of the pairing fix: an agent's binary NAMED firefox,
+#: started detached, paired). WebKitGTK's network process stands for the app whose web view it serves.
+BROWSER_PROGRAMS: dict[str, str] = {"firefox": "Firefox", "firefox-bin": "Firefox", "firefox-esr": "Firefox", "chrome": "Google Chrome",
+                                    "chromium": "Chromium", "chromium-browser": "Chromium", "brave": "Brave", "msedge": "Microsoft Edge",
+                                    "WebKitNetworkProcess": "WebKit"}
+SYSTEM_PREFIXES = ("/usr/lib/", "/usr/lib64/", "/usr/libexec/", "/usr/bin/", "/opt/", "/snap/", "/var/lib/flatpak/")
+
+
+def _held_by_root(path: str) -> bool:
+    """*path* and every folder above it: owned by root and not writable by this user."""
+    while path and path != "/":
+        try:
+            if os.stat(path).st_uid != 0 or os.access(path, os.W_OK):
+                return False
+        except OSError:
+            return False
+        path = os.path.dirname(path)
+    return True
+
+
+def browser_signer(pid: int, proc_root: str = PROC_ROOT) -> str:
+    """The browser *pid* runs (a :data:`BROWSER_PROGRAMS` name) when its executable is a system install
+    only root can change; "" otherwise."""
+    program = os.path.realpath(process_path(pid, proc_root)) if process_path(pid, proc_root) else ""
+    name = BROWSER_PROGRAMS.get(os.path.basename(program), "")
+    return name if name and program.startswith(SYSTEM_PREFIXES) and _held_by_root(program) else ""
+
+
+def responsible_pid(pid: int, proc_root: str = PROC_ROOT) -> int:
+    """The process that answers for *pid*: WebKitGTK's network process answers for its parent (the app); every
+    other process for itself."""
+    if os.path.basename(process_path(pid, proc_root)) != "WebKitNetworkProcess":
+        return int(pid)
+    status = _status(proc_root, pid)
+    parent = int(status.get("PPid", "0") or 0) if isinstance(status, dict) else 0
+    return parent or int(pid)

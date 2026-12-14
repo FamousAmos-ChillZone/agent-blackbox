@@ -298,3 +298,80 @@ def connection_owner(client_port: int, server_port: int) -> int | None:
 def holds_connection(_pid: int, _sender_port: int, _dashboard_port: int) -> bool | None:
     """Not answered on this system: None (could not tell), so the hook-sender check asks psutil (LES-160)."""
     return None
+
+
+#: The browsers whose CODE SIGNATURE may pair with the dashboard: what the kernel checks of the running
+#: code, which a program an agent builds can not have (review of the pairing fix: a binary NAMED firefox
+#: paired). Safari and WebKit's network process by Apple's own anchor; the others by their maker's
+#: Developer ID team (Brave's and Safari's read on a Mac 2026-12-13; Google's, Mozilla's, Microsoft's and
+#: The Browser Company's are their published team identifiers — to be re-read on the bench).
+BROWSER_SIGNERS: dict[str, str] = {
+    "Safari": 'identifier "com.apple.Safari" and anchor apple',
+    "WebKit": 'identifier "com.apple.WebKit.Networking" and anchor apple',
+    "Google Chrome": 'anchor apple generic and certificate leaf[subject.OU] = "EQHXZ8M8AV"',
+    "Firefox": 'anchor apple generic and certificate leaf[subject.OU] = "43AQ936H96"',
+    "Brave": 'anchor apple generic and certificate leaf[subject.OU] = "KL8N8XSYF4"',
+    "Microsoft Edge": 'anchor apple generic and certificate leaf[subject.OU] = "UBF8T346G9"',
+    "Arc": 'anchor apple generic and certificate leaf[subject.OU] = "S6N382Y83G"',
+}
+_UTF8 = 0x08000100   # kCFStringEncodingUTF8
+
+
+def _security() -> tuple[ctypes.CDLL, ctypes.CDLL]:
+    security = ctypes.CDLL(ctypes.util.find_library("Security"))   # libraries, loaded: no program is started
+    core = ctypes.CDLL(ctypes.util.find_library("CoreFoundation"))
+    for name in ("CFStringCreateWithCString", "CFNumberCreate", "CFDictionaryCreate"):
+        getattr(core, name).restype = ctypes.c_void_p
+    core.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+    core.CFNumberCreate.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+    core.CFDictionaryCreate.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p]
+    core.CFRelease.argtypes = [ctypes.c_void_p]
+    security.SecCodeCopyGuestWithAttributes.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]
+    security.SecRequirementCreateWithString.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]
+    security.SecCodeCheckValidity.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]
+    return security, core
+
+
+def browser_signer(pid: int) -> str:
+    """The name in :data:`BROWSER_SIGNERS` whose requirement *pid*'s RUNNING code satisfies (the kernel's
+    dynamic validity, ``SecCodeCheckValidity``); "" for any other code, unsigned or not readable."""
+    try:
+        security, core = _security()
+        number = ctypes.c_int32(int(pid))
+        key = ctypes.c_void_p.in_dll(security, "kSecGuestAttributePid")
+        keys, values = (ctypes.c_void_p * 1)(key.value), (ctypes.c_void_p * 1)(core.CFNumberCreate(None, 3, ctypes.byref(number)))
+        attributes = core.CFDictionaryCreate(None, keys, values, 1, ctypes.addressof(ctypes.c_char.in_dll(core, "kCFTypeDictionaryKeyCallBacks")),
+                                             ctypes.addressof(ctypes.c_char.in_dll(core, "kCFTypeDictionaryValueCallBacks")))
+        code = ctypes.c_void_p()
+        found = security.SecCodeCopyGuestWithAttributes(None, attributes, 0, ctypes.byref(code))
+        core.CFRelease(values[0])
+        core.CFRelease(attributes)
+        if found != 0 or not code.value:
+            return ""
+        try:
+            for name, text in BROWSER_SIGNERS.items():
+                requirement, string = ctypes.c_void_p(), core.CFStringCreateWithCString(None, text.encode(), _UTF8)
+                made = security.SecRequirementCreateWithString(string, 0, ctypes.byref(requirement))
+                core.CFRelease(string)
+                if made == 0 and requirement.value:
+                    holds = security.SecCodeCheckValidity(code, 0, requirement) == 0
+                    core.CFRelease(requirement)
+                    if holds:
+                        return name
+            return ""
+        finally:
+            core.CFRelease(code)
+    except (OSError, ValueError, AttributeError, TypeError):
+        return ""
+
+
+def responsible_pid(pid: int) -> int:
+    """The process macOS holds responsible for *pid* (the app that launched it, or itself): WebKit's network
+    process answers for the app whose web view it serves. *pid* itself when it can not be asked."""
+    try:
+        call = ctypes.CDLL(None).responsibility_get_pid_responsible_for_pid
+        call.argtypes, call.restype = [ctypes.c_int], ctypes.c_int
+        answer = call(int(pid))
+        return answer if answer > 0 else int(pid)
+    except (OSError, AttributeError, TypeError, ValueError):
+        return int(pid)
