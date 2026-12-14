@@ -65,9 +65,36 @@ def _removes_mark(command: str) -> str:
                 return f"xattr -d {MARK}"
             if "w" in flags and MARK in arguments:   # an empty or forged mark (the user-approved bit): no check either
                 return f"xattr -w {MARK}"
-    if MARK in command and _CHANGES_IN_CODE.search(command.replace(MARK, "")):
+    if MARK in command and not _only_reads_or_prints(command) and (
+            _CHANGES_IN_CODE.search(command.replace(MARK, "")) or _XATTR_IN_TEXT.search(command)):
         return f"code that changes {MARK}"
     return ""
+
+
+#: Programs that only read or count text: a search naming the mark is normal work (the manager before the release).
+_READS_ONLY = frozenset({"rg", "grep", "egrep", "fgrep", "ag", "ack", "head", "tail", "wc", "sort", "uniq", "cut", "less",
+                         "more", "cat", "nl", "tr"})
+_GIT_READS = frozenset({"grep", "log", "show", "diff", "blame"})
+#: An ``xattr`` change spelled out as text a shell will run (``echo 'xattr -d com.apple.quarantine x' | sh``).
+_XATTR_IN_TEXT = re.compile(r"\bxattr\b[^|;&\n]*\s-\w*[dcw]", re.IGNORECASE)
+
+
+def _only_reads_or_prints(command: str) -> bool:
+    """Whether every program *command* runs only reads text or prints it to the terminal: a search (rg, grep, ag,
+    git grep…) or an ``echo`` / ``printf`` not written into a file. Such a command can not change the mark, so the
+    name-based fallback is not applied to it (it is to everything else, fail closed, LES-238)."""
+    runs = list(program_runs(command))
+    if not runs:
+        return False
+    for word, arguments, _ in runs:
+        name = word.rsplit("/", 1)[-1].lower()
+        plain = [each for each in arguments if not each.startswith("-")]
+        if name in _READS_ONLY or (name == "git" and plain[:1] and plain[0] in _GIT_READS):
+            continue
+        if name in ("echo", "printf") and not re.search(r"(?<![<&0-9])>", command):
+            continue
+        return False
+    return True
 
 
 def _changes_gatekeeper(command: str) -> str:

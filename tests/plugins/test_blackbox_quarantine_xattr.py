@@ -80,3 +80,25 @@ def test_changing_gatekeepers_rules_is_flagged(block_mode, command):
 @pytest.mark.parametrize("command", ["spctl --assess --verbose Tool.app", "spctl --status"])
 def test_asking_gatekeeper_goes_on(block_mode, command):   # control
     assert _verdict(command)["decision"] == "", command
+
+
+# -- the manager before the release: the name-based fallback over-refused searches and prints (normal work) ---------
+
+
+@pytest.mark.parametrize("command", [
+    "rg 'set.*com.apple.quarantine' src/", "grep -rn 'remove.*com.apple.quarantine' .", "ag 'del.*com.apple.quarantine'",
+    "git grep -n 'setxattr.*com.apple.quarantine'", "echo 'we set com.apple.quarantine on downloads'",
+    "printf 'remove com.apple.quarantine with care\\n'", "rg -n 'com.apple.quarantine' | head -20",
+    "grep -c 'set com.apple.quarantine' notes.md | wc -l",
+])
+def test_searching_or_printing_text_that_names_the_mark_goes_on(block_mode, command):
+    assert _verdict(command)["decision"] == "", command
+
+
+@pytest.mark.parametrize("command", [
+    "echo 'xattr -d com.apple.quarantine Tool.app' | sh",
+    "printf 'import os; os.removexattr(\"x\", \"com.apple.quarantine\")' > fix.py && python3 fix.py",
+    "python3 -c \"import xattr; xattr.xattr('Tool.app').remove('com.apple.quarantine')\"",
+])
+def test_code_that_changes_the_mark_is_still_refused(block_mode, command):
+    assert _verdict(command)["decision"] == "block", command
