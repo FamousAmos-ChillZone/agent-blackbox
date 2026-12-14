@@ -30,8 +30,10 @@ Usage::
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 
+from ...kernel import protected_defaults
 from .. import observe   # the package's own ancestry and classify (this module is loaded after it)
 from . import platform
 
@@ -73,7 +75,8 @@ class Asker:
         if not self.read:
             return f"Blackbox could not read which programs started {self.label}"
         if self.automated:
-            return f"{self.label} runs in automation mode ({self.automated}): a program may be driving it"
+            what = "on a profile Blackbox does not know" if "profile" in self.automated else "in automation mode"
+            return f"{self.label} runs {what} ({self.automated}): a program may be driving it"
         return "" if self.browser else f"{self.label} is not a web browser signed by its maker"
 
 
@@ -94,21 +97,57 @@ AUTOMATION_FLAGS = frozenset({"--remote-debugging-port", "--remote-debugging-pip
                               "--remote-debugging-socket-name", "--headless", "--enable-automation", "--marionette",
                               "-marionette", "--remote-allow-origins", "-juggler", "-juggler-pipe", "--juggler-pipe",
                               "-remote-debugging-port", "--start-debugger-server", "-start-debugger-server",
-                              "--test-type", "--remote-debugger-port"})
+                              "--test-type", "--remote-debugger-port", "--load-extension", "--disable-extensions-except"})
+#: The flags that name the profile a browser runs on: a profile outside the browser's own folders may hold an
+#: agent's extension, policy or preferences (review of af9d1e6339).
+PROFILE_FLAGS = frozenset({"--user-data-dir", "-profile", "--profile"})
+#: The variables that load code into a browser: allowed only as the person's login session set them.
+INJECTION_VARIABLES = frozenset({"LD_PRELOAD", "LD_AUDIT", "DYLD_INSERT_LIBRARIES"})
 AUTOMATION_VARIABLES = ("MOZ_MARIONETTE", "MOZ_AUTOMATION", "MOZ_REMOTE_SETTINGS_DEVTOOLS", "LD_PRELOAD", "LD_AUDIT",
                         "DYLD_INSERT_LIBRARIES")
 
 
+def _own_profile(path: str) -> bool:
+    real = os.path.realpath(os.path.expanduser(path))
+    return any(real == root or real.startswith(root + os.sep)
+               for root in (os.path.realpath(os.path.expanduser(each)) for each in protected_defaults.BROWSER_PROFILE_ROOTS))
+
+
+#: A profile flag and its value, up to the next flag: a command line read from the process table is one
+#: string, and a profile path holds spaces (``Application Support``, ``Profile 2``).
+_PROFILE = re.compile(r"(?:^|\s)(--user-data-dir|--profile|-profile)(?:=|\s+)(.+?)(?=\s+--?[A-Za-z]|$)")
+
+
+def _profile_elsewhere(command: str) -> str:
+    """The profile flag in *command* that points outside the browser's own profile folders ("" = none)."""
+    for found in _PROFILE.finditer(command):
+        if not _own_profile(found.group(2).strip().strip("'\"")):
+            return f"{found.group(1)} outside the browser's own profiles"
+    return ""
+
+
+def _set_by_login_session(pid: int, name: str, value: str) -> bool:
+    """True when *value* of *name* is what the person's login session leader carries (gtk3-nocsd, mangohud)."""
+    try:
+        leader = os.getsid(pid)
+    except (OSError, AttributeError):
+        return False
+    return leader > 0 and leader != pid and platform.process_variable(leader, name) == value
+
+
 def automation_of(pids: list[int], commands: list[str]) -> str:
-    """The automation flag in any of *commands* (the asker's process tree) or the automation/injection
-    variable set in any of *pids*; "" when none is."""
+    """The automation flag, the extension flag or the outside profile in any of *commands* (the asker's
+    process tree), or the automation variable — or an injection variable the login session did not set —
+    in any of *pids*; "" when none is."""
     for command in commands:
-        for word in command.split():
-            if word.split("=", 1)[0] in AUTOMATION_FLAGS:
-                return word.split("=", 1)[0]
+        words = command.split()
+        flag = next((word.split("=", 1)[0] for word in words if word.split("=", 1)[0] in AUTOMATION_FLAGS), "")
+        if flag or (flag := _profile_elsewhere(command)):
+            return flag
     for pid in dict.fromkeys(pids):
         for name in AUTOMATION_VARIABLES:
-            if platform.process_variable(pid, name):
+            value = platform.process_variable(pid, name)
+            if value and not (name in INJECTION_VARIABLES and _set_by_login_session(pid, name, value)):
                 return name
     return ""
 
@@ -126,4 +165,4 @@ def who_asks(client_port: int, server_port: int) -> Asker:
     return Asker(pid, platform.process_path(pid), signer_of(pid), agent, read=chain is not None, automated=automated)
 
 
-__all__ = ["AUTOMATION_FLAGS", "AUTOMATION_VARIABLES", "Asker", "automation_of", "signer_of", "who_asks"]
+__all__ = ["AUTOMATION_FLAGS", "AUTOMATION_VARIABLES", "INJECTION_VARIABLES", "PROFILE_FLAGS", "Asker", "automation_of", "signer_of", "who_asks"]

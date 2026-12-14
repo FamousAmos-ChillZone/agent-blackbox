@@ -126,6 +126,8 @@ _CHROMIUM_STORES = ("Cookies", "Cookies-journal", "Login Data", "Login Data-jour
 _FIREFOX_ROOTS = ("~/Library/Application Support/Firefox/Profiles", "~/.mozilla/firefox", "~/snap/firefox/common/.mozilla/firefox",
                   "~/.var/app/org.mozilla.firefox/.mozilla/firefox")
 _FIREFOX_STORES = ("cookies.sqlite", "cookies.sqlite-wal", "logins.json", "logins-backup.json", "key4.db", "key3.db", "signons.sqlite")
+#: Every browser's own profile folders (the dashboard's pairing refuses a browser run on a profile elsewhere).
+BROWSER_PROFILE_ROOTS: tuple[str, ...] = (*_CHROMIUM_ROOTS, *_FIREFOX_ROOTS)
 BROWSER_CREDENTIAL_STORES: tuple[str, ...] = (
     *(f"{root}/*{store}" if root.endswith("Opera") else f"{root}/*/{store}" for root in _CHROMIUM_ROOTS for store in _CHROMIUM_STORES),
     *(f"{root}/*/{store}" for root in _FIREFOX_ROOTS for store in _FIREFOX_STORES),
@@ -174,5 +176,5 @@ def default_protected_paths() -> tuple[str, ...]:
             _from_home(constants.hermes_home() / "plugins" / "blackbox") + "/*")
 
 
-__all__ = ["BROWSER_CREDENTIAL_STORES", "DEFAULT_PROTECTED_PATHS", "KEYCHAIN_SETTINGS_DOMAIN", "KEYCHAIN_SETTINGS_FILE", "MACOS_PRIVATE_STORES", "MACOS_PRIVATE_STORE_NAMES", "SANDBOX_CLOSED_SECRETS", "SSH_OPEN_NAMES", "default_protected_paths",
+__all__ = ["BROWSER_CREDENTIAL_STORES", "BROWSER_PROFILE_ROOTS", "DEFAULT_PROTECTED_PATHS", "KEYCHAIN_SETTINGS_DOMAIN", "KEYCHAIN_SETTINGS_FILE", "MACOS_PRIVATE_STORES", "MACOS_PRIVATE_STORE_NAMES", "SANDBOX_CLOSED_SECRETS", "SSH_OPEN_NAMES", "default_protected_paths",
            "sandbox_closed_secrets", "sandbox_closed_store_names", "sandbox_closed_stores"]
