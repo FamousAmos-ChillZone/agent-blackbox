@@ -14,6 +14,13 @@
 //! is that signature (or [`NO_IDENTITY`] for a file with none): a changed mark is `persistence-changed`, a
 //! keychain replaced, graded high by the plugin; a new one is `persistence-new`. The file is read only to
 //! find the blob (bounded, [`MAX_KEYCHAIN_BYTES`]), never kept or sent.
+//!
+//! What it does NOT see (stated; decided by the PM 2026-12-14): the signature is not secret. An agent can read
+//! the person's keychain, copy its 16-byte signature into the DbBlob of a keychain of its own and rename that
+//! onto the person's: the mark is unchanged, so that replacement raises nothing. The 16-byte mark is kept
+//! anyway, because a stronger mark (the encrypted part, the salt) changes on a password change and would raise
+//! a false HIGH. The hook rule refusing an agent's rm / mv / cp / ln of `~/Library/Keychains/*` is the layer that
+//! sees the command itself.
 
 use std::collections::HashMap;
 use std::fs;
