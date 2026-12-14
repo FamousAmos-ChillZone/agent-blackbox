@@ -197,11 +197,11 @@ def _judge(tool_name: str, args: Any, cwd: str = "", agent: str = "") -> _Judgem
     command names by a relative path is the one there; a folder rule scoped to an agent is its own)."""
     with config_mod.one_entry_read(), action_context.working_in(cwd, agent):   # one read: config, shields, watch rules, permissions
         cfg = _config()
-        effects.before(action_context.working_folder())   # a repository's run-later git settings, before the call (DEC-218)
+        outside = effects.before(action_context.working_folder())   # a repository's run-later git settings, before the call (DEC-218)
         rs, graph_evidence = graph_rules.detection_rules(cfg, tool_name, args)
         notes: list[str] = []
         active = shields.snapshot()   # every shield's mode, read once for this call
-        findings = reporting._flag_worthy(cfg, _raw_findings(cfg, rs, tool_name, args, active, notes), active)
+        findings = [*reporting._flag_worthy(cfg, _raw_findings(cfg, rs, tool_name, args, active, notes), active), *outside]
         blocking, overridden = _split(cfg, findings)   # the acting agent's permissions, in its folder
     return _Judgement(cfg, rs, graph_evidence, findings, blocking, overridden, notes)
 

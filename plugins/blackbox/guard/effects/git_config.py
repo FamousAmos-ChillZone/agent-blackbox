@@ -38,7 +38,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Optional
 
-from ...detection import Finding
+from ...detection import KIND_FLAG_ONLY, Finding
 from ...kernel import constants, persistence_places, threat_ids
 from ...kernel.bounded_files import atomic_write, read_json_object, read_small_text
 from ...kernel.persistence_places import git_settings
@@ -137,10 +137,22 @@ def outside_change(path: str) -> list[dict[str, Any]]:
         return []
 
 
-def before(folder: str) -> None:
-    """Before EVERY call: each settings file's snapshot taken again (:func:`outside_change`). Never raises."""
-    for settings in settings_files(folder):
-        outside_change(str(settings))
+def before(folder: str) -> list[Finding]:
+    """Before EVERY call: each settings file's snapshot taken again (:func:`outside_change`). A key that appeared
+    since — outside any agent's call, an agent's leftover background job or the person — is a VISIBLE finding in
+    this call's verdict (MEDIUM, flag-only: it never blocks the call it is found in) and is never taken back
+    (Owen's review of 648e6c9488). Never raises."""
+    return [_outside_finding(settings, entry["key"]) for settings in settings_files(folder) for entry in outside_change(str(settings))]
+
+
+def _outside_finding(settings: Path, key: str) -> Finding:
+    repository = settings.parent.parent if settings.parent.name == ".git" else settings.parent
+    where = str(repository).replace(os.path.expanduser("~"), "~", 1)
+    return Finding(
+        identifier=threat_ids.fileaccess_identifier("effect", WATCH), category="fileaccess", severity="medium",
+        title=f"A code-running git setting appeared outside an agent's call: {key} in {where} (not taken back)",
+        tool_name="effect", matched=WATCH, evidence=f"{key} in {settings.name} — outside a call, not taken back", confirmed=False,
+        source="custom", kind=KIND_FLAG_ONLY, fields={"key": key, "outcome": "outside a call, not taken back"})
 
 
 def after(folder: str, permissions: Any, tool_name: str = "") -> list[Finding]:
