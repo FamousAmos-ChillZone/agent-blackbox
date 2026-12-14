@@ -74,7 +74,8 @@ report's reader takes (it refuses a whole report holding another): a kind added 
 is sent only when named (LES-226). Linux's `journal-dropped` (`observe/journal_drops.rs`) is one:
 `{"kind": "journal-dropped", "ts": n, "dropped": n, "uid": n}`, journald's own message that it dropped
 messages from a person's system unit (`user@UID.service`, `user-UID.slice`, a login session), so a
-refused agent action's journal mark may be lost. It runs whatever `watch` says: with the watch off its events go in a
+refused agent action's journal mark may be lost. `look-timed-out` (`observe/home_looks.rs`): `{"kind": "look-timed-out", "ts": n, "uid": n|null}`,
+a home the root watch could not look at by its deadline (a FUSE or network folder), said once per episode. It runs whatever `watch` says: with the watch off its events go in a
 `{"watching": false, "at": n, "events": [...]}` report.
 
 ## File Shield's watch plan — `GET /api/shields/file-shield/api/watch-plan?nonce=<hex>`

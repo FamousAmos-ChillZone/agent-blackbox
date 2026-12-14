@@ -13,6 +13,7 @@
 //! nftables, DNS or a process.
 
 pub mod exposure;
+pub mod home_looks;
 pub mod journal_drops;
 pub mod persistence;
 pub mod posture;
@@ -28,6 +29,7 @@ mod tests {
     /// Every observe source, read at build time: none may name the enforce side.
     const SOURCES: &[(&str, &str)] = &[
         ("observe/exposure.rs", include_str!("exposure.rs")),
+        ("observe/home_looks.rs", include_str!("home_looks.rs")),
         ("observe/journal_drops.rs", include_str!("journal_drops.rs")),
         ("observe/persistence.rs", include_str!("persistence.rs")),
         ("observe/posture.rs", include_str!("posture.rs")),

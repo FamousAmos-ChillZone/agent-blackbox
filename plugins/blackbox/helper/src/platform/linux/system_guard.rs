@@ -21,7 +21,7 @@ use std::time::Instant;
 use serde_json::{json, Value};
 
 use super::enforce::dns;
-use super::observe::{exposure, journal_drops, persistence, posture, run_later, tamper};
+use super::observe::{exposure, home_looks, journal_drops, persistence, posture, run_later, tamper};
 use super::sockets::Reader;
 use crate::platform::system_watch::plan::{cap_events, keep_undelivered, dns_active, due, now, Client, SystemPlan, PLAN_EVERY, REPORT_EVERY, RUN_LATER_CAP, TICK};
 pub use crate::platform::system_watch::plan::STACK_BYTES;
@@ -33,6 +33,7 @@ struct Watchers {
     persistence: crate::platform::system_watch::items::Persistence,
     run_later: crate::platform::system_watch::items::Persistence,
     tamper: crate::platform::system_watch::tamper::Tamper,
+    home_looks: home_looks::HomeLooks,
     posture: Value,
     last_posture: Option<Instant>,
     last_folders: Option<Instant>,
@@ -61,8 +62,23 @@ impl Watchers {
         if due(self.last_folders, persistence::FOLDERS_EVERY) {
             self.last_folders = Some(Instant::now());
             let homes = persistence::homes();
-            happened |= self.persistence.update(persistence::KINDS, persistence::file_items(&homes, &self.persistence.known()), at);
-            happened |= self.run_later.update_capped(run_later::KINDS, run_later::items(&homes), at, RUN_LATER_CAP);
+            // The system's own places here; each home on a thread of its own with a deadline, so a
+            // home whose read never answers (a FUSE mount) stalls nothing (home_looks).
+            let known = self.persistence.known();
+            let mut startup = persistence::file_items(&[], &known);
+            let mut later = run_later::items(&[]);
+            let look = self.home_looks.look(&homes, home_looks::LOOK_DEADLINE, move |home: &str| {
+                let one = [home.to_string()];
+                (home_looks::under(home, persistence::file_items(&one, &known)), home_looks::under(home, run_later::items(&one)))
+            });
+            startup.extend(look.persistence);
+            later.extend(look.run_later);
+            happened |= self.persistence.update(persistence::KINDS, startup, at);
+            happened |= self.run_later.update_capped(run_later::KINDS, later, at, RUN_LATER_CAP);
+            if plan.reads(home_looks::KIND) && !look.timed_out.is_empty() {
+                self.events.extend(home_looks::events(&look.timed_out, at));
+                happened = true;
+            }
             self.persistence.baseline_done();
             self.run_later.baseline_done();
         }
