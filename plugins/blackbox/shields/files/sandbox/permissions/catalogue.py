@@ -141,8 +141,8 @@ PERMISSIONS: tuple[Permission, ...] = (
                "a crafted disk image puts the system's filesystem code in the agent's reach, a share can carry your stored "
                "sign-in to a server the agent names, and a mounted volume outlives the agent",
                Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW, controllable=MACOS, note="" if MACOS else "macOS only",
-               when_blocked="disk images and network shares can not be mounted (tools that lay out a disk image by attaching "
-                            "it, such as create-dmg, fail); making disk images still works"),
+               when_blocked="disk images can not be made, attached or mounted and network shares can not be mounted "
+                            "(create-dmg and other disk-image builds fail; diskutil can not list disks)"),
     Permission("screen", "Using the screen", "opening windows and apps, and the window server every keystroke, click "
                "and screenshot goes through",
                "with your terminal's Accessibility, the agent can post keystrokes and clicks into your other apps (your "

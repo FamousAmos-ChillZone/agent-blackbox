@@ -1,8 +1,9 @@
 """The opt-in per-agent "may not mount disk images or network shares" switch (DOM-007 N27, M-S-83;
 ``platform/macos/devices/mounts.py``).
 
-On the founder's Mac nothing is mounted (the attach is refused, or the test only makes images): real Seatbelt,
-3 runs. LIVE (BLACKBOX_LIVE_PROBES=1, a macOS VM): the default profile mounts (the control), detached at once.
+On the founder's Mac nothing is attached (every route is refused; anything a broken rule let through is
+detached at once): real Seatbelt, 3 runs. LIVE (BLACKBOX_LIVE_PROBES=1, a macOS VM): the default profile
+attaches (the control), detached at once.
 """
 
 from __future__ import annotations
@@ -37,40 +38,49 @@ def _image(tmp_path):
     return image
 
 
-def _mounted(path) -> bool:
-    return str(path) in subprocess.run(["/sbin/mount"], capture_output=True, text=True, timeout=30, check=False).stdout
-
-
 def test_the_switch_is_opt_in_and_says_what_it_breaks():
     assert "mounts" not in permissions.allowances(permissions.Settings(), "claude-code").refused
-    assert "create-dmg" in permissions.BY_ID["mounts"].when_blocked
+    assert "create-dmg" in permissions.BY_ID["mounts"].when_blocked and "made" in permissions.BY_ID["mounts"].when_blocked
+
+
+def _attached(image) -> bool:
+    return str(image) in subprocess.run([HDIUTIL, "info"], capture_output=True, text=True, timeout=60, check=False).stdout
+
+
+def _detach_all(image) -> None:
+    """Detach every disk of *image* (a test never leaves a disk attached): in ``hdiutil info`` the first
+    ``/dev/disk`` line of an image's block is its whole disk."""
+    info = subprocess.run([HDIUTIL, "info"], capture_output=True, text=True, timeout=60, check=False).stdout
+    for block in info.split("=" * 48):
+        disks = [line.split()[0] for line in block.splitlines() if line.startswith("/dev/disk")]
+        if str(image) in block and disks:
+            subprocess.run([HDIUTIL, "detach", "-quiet", "-force", disks[0]], timeout=60, check=False)
 
 
 @REAL
 @pytest.mark.parametrize("run", range(3))
-def test_blocked_a_disk_image_is_not_mounted_and_images_are_still_made(tmp_path, run):
-    image, point = _image(tmp_path), tmp_path / "mnt"
+def test_blocked_nothing_is_attached_by_any_route(tmp_path, run):
+    """Owen's review of 05bc294909: with file-mount alone, -nobrowse mounted in /Volumes and -nomount attached,
+    because the system's daemons do it for the caller outside its sandbox."""
+    image = _image(tmp_path)
     profile = _profile(tmp_path, BLOCKED)
-    done = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), HDIUTIL, "attach", "-nobrowse", "-mountpoint", str(point),
-                           str(image)], capture_output=True, text=True, timeout=120, check=False)
+    routes = ([HDIUTIL, "attach", "-nobrowse", str(image)], [HDIUTIL, "attach", "-nomount", str(image)],
+              ["/usr/sbin/diskutil", "image", "attach", "--noMount", str(image)],
+              [HDIUTIL, "attach", "-nobrowse", "-mountpoint", str(tmp_path / "mnt"), str(image)])
     try:
-        assert done.returncode != 0 and not _mounted(point), done.stdout + done.stderr
+        for route in routes:
+            subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), *route], capture_output=True, timeout=120, check=False)
+            assert not _attached(image), route
     finally:
-        if _mounted(point):
-            subprocess.run([HDIUTIL, "detach", "-quiet", str(point)], timeout=60, check=False)
-    (tmp_path / "pkg").mkdir()
-    (tmp_path / "pkg" / "a.txt").write_text("a", encoding="utf-8")
-    made = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), HDIUTIL, "create", "-quiet", "-srcfolder",
-                           str(tmp_path / "pkg"), "-format", "UDZO", str(tmp_path / "out.dmg")], capture_output=True, timeout=120, check=False)
-    assert made.returncode == 0 and (tmp_path / "out.dmg").is_file(), "making a disk image does not mount"
+        _detach_all(image)
 
 
 @LIVE
 def test_live_the_default_profile_mounts(tmp_path):
-    image, point = _image(tmp_path), tmp_path / "mnt"
+    image = _image(tmp_path)
     subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(_profile(tmp_path, Allowances())), HDIUTIL, "attach", "-nobrowse",
-                    "-mountpoint", str(point), str(image)], capture_output=True, timeout=120, check=False)
+                    str(image)], capture_output=True, timeout=120, check=False)
     try:
-        assert _mounted(point), "the control: allowed, the agent mounts"
+        assert _attached(image), "the control: allowed, the agent attaches (and the daemon mounts in /Volumes)"
     finally:
-        subprocess.run([HDIUTIL, "detach", "-quiet", str(point)], timeout=60, check=False)
+        _detach_all(image)
