@@ -134,6 +134,13 @@ PERMISSIONS: tuple[Permission, ...] = (
                when_blocked="keychain reads fail: git's keychain helper, gh and agents that keep their sign-in in the "
                             "keychain (Claude Code) are signed out inside the sandbox; use a token in the environment "
                             "or a file instead"),
+    Permission("screen", "Using the screen", "opening windows and apps, and the window server every keystroke, click "
+               "and screenshot goes through",
+               "with your terminal's Accessibility, the agent can post keystrokes and clicks into your other apps (your "
+               "Terminal runs them outside the sandbox)",
+               Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW, controllable=MACOS, note="" if MACOS else "macOS only",
+               when_blocked="nothing the agent starts can open a window or an app (a test browser, a plot window, an editor "
+                            "it launches); command-line work keeps working"),
     Permission("camera-mic", "Camera and microphone", "recording from the camera or the microphone",
                "the agent could record you", Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
                when_blocked="the camera and microphone can not be opened (no sound plays inside the sandbox either)"),

@@ -1,6 +1,7 @@
 """Device refusals of the macOS agent sandbox (entry): what an agent may not do to the machine's devices.
 
 - :mod:`.hid`: synthetic and captured keyboard and mouse input (DOM-007 N1.16, N5.4).
+- :mod:`.screen`: the opt-in "may not use the screen" switch (the window server refused).
 
 Usage::
 
@@ -10,5 +11,6 @@ Usage::
 from __future__ import annotations
 
 from .hid import HID_SERVICES, HID_USER_CLIENT_PATTERN, hid_lines
+from .screen import WINDOW_SERVER_PREFIXES, screen_lines
 
-__all__ = ["HID_SERVICES", "HID_USER_CLIENT_PATTERN", "hid_lines"]
+__all__ = ["HID_SERVICES", "HID_USER_CLIENT_PATTERN", "WINDOW_SERVER_PREFIXES", "hid_lines", "screen_lines"]
