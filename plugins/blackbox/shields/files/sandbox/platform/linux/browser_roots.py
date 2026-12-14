@@ -33,13 +33,14 @@ from ..root_owned import held_by_root
 FINDING_ID = "agent:browser-profile-prepared"
 #: Where the roots already seen are kept (in the sandbox's state folder).
 SEEN_FILE = "browser-roots-seen.json"
-#: Which programs make each root (a root's folder name after the home → the browser's program names).
+#: Which programs make each root (a root's folder name after the home → the browser's program names);
+#: a Flatpak root is matched by its app id first (:data:`_FLATPAK_APP`).
 _PROGRAMS = (
-    ("/.mozilla/", ("firefox", "firefox-esr")), ("/snap/firefox/", ("firefox",)), ("org.mozilla.firefox", ("firefox",)),
+    ("/.mozilla/", ("firefox", "firefox-esr")), ("/snap/firefox/", ("firefox",)),
     ("google-chrome", ("google-chrome", "google-chrome-stable", "google-chrome-beta", "google-chrome-unstable")),
-    ("com.google.Chrome", ("google-chrome",)), ("chromium", ("chromium", "chromium-browser")),
+    ("chromium", ("chromium", "chromium-browser")),
     ("Brave-Browser", ("brave-browser", "brave")), ("microsoft-edge", ("microsoft-edge", "microsoft-edge-stable")),
-    ("com.microsoft.Edge", ("microsoft-edge",)), ("vivaldi", ("vivaldi", "vivaldi-stable")), ("opera", ("opera",)),
+    ("vivaldi", ("vivaldi", "vivaldi-stable")), ("opera", ("opera",)),
 )
 #: The system's own program folders: an installed browser is a root-owned program here (the
 #: distribution's package, a system snap or Flatpak). WHY never the person's PATH (review FIX FIRST on
