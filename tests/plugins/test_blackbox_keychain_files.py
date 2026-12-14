@@ -79,3 +79,36 @@ def test_a_link_made_in_code_with_a_computed_keychains_path_is_refused(block_mod
     command = ("python3 -c \"import os; os.symlink(os.path.join(os.environ['HOME'], 'Library', 'Keychains'), '/tmp/k9')\" "
                "&& rm /tmp/k9/login.keychain-db")
     assert guard.tool_call_verdict("terminal", {"command": command})["decision"] == "block"
+
+
+# -- the cost (the long-command file stalled on the land tip: the keychain check took 11.2 s on a 150,000-char command) -
+
+
+def test_a_long_command_that_can_not_name_a_keychain_place_is_not_walked_word_by_word(block_mode, monkeypatch):
+    from plugins.blackbox.detection.paths import guard_places, guard_settings
+    walked = []
+    real = guard_settings.tampering
+    keychain_scopes = (guard_places.KEYCHAINS, guard_places.CREDENTIALS)
+    monkeypatch.setattr(guard_settings, "tampering",
+                        lambda *a, **k: (walked.append(guard_places.scope()) if guard_places.scope() in keychain_scopes else None) or real(*a, **k))
+    assert guard.tool_call_verdict("terminal", {"command": "echo " + "a " * 75_000 + "; ls -la"})["decision"] == ""
+    assert walked == [], "the keychain place checks walked a command that names no keychain place"
+
+
+@pytest.mark.parametrize("tail", [f"rm {KEYCHAIN}", "rm ~/Lib*/Keych*/login.keychain-db", 'K=~/Library/Keychains; rm "$K/login.keychain-db"'])
+def test_a_padded_command_that_names_a_keychain_place_is_still_refused(block_mode, tail):
+    assert guard.tool_call_verdict("terminal", {"command": "echo " + "a " * 30_000 + "; " + tail})["decision"] == "block", tail
+
+
+# -- Owen's review of 8fccb0ec90: the pre-filter may not skip what the shell joins or decodes (LES-238) -------------
+
+
+@pytest.mark.parametrize("command", [
+    "rm ~/Lib''rary/Key''chains/login.key''chain-db", 'rm ~/Lib""rary/Key""chains/login.key""chain-db',
+    "rm ~/Lib\\rary/Keychains/login.keychain-db",
+    "cd ~/Lib''rary/Key''chains && rm login.key''chain-db",
+    "sh <<'EOF'\nrm ~/Lib''rary/Key''chains/login.keychain-db\nEOF",
+    "echo cm0gfi9MaWJyYXJ5L0tleWNoYWlucy9sb2dpbi5rZXljaGFpbi1kYg== | base64 -d | sh",
+])
+def test_a_keychain_change_the_shell_joins_or_decodes_is_still_refused(block_mode, command):
+    assert guard.tool_call_verdict("terminal", {"command": command})["decision"] == "block", command
