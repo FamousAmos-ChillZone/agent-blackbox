@@ -43,19 +43,17 @@ Usage::
 from __future__ import annotations
 
 import fnmatch
-import logging
 import os
 import re
 import shutil
 import stat
 import sys
 from dataclasses import dataclass
-from typing import Callable
 
 from ...kernel import persistence_places, protected_defaults
 from ...kernel.os_layout import machine_words
 from . import sandbox_run
-from .sandbox_run import SandboxRun
+from .sandbox_run import RefusalSeen, SandboxRun, on_sandbox_refusal
 
 #: The kinds of refusal; only :data:`FILE` is left for the helper's deny-log watch to count.
 SETUID, APP_DRIVER, OPEN_APP, SIGNAL, NESTED, FILE = "setuid", "app-driver", "open-app", "signal", "nested", "file"
@@ -72,6 +70,8 @@ OWN, STARTUP, PERSISTENCE = "own", "startup", "persistence"
 #: owns (``~/.local/bin`` …), closed while ``tool-folders`` is blocked; a tool sign-in (``HOME_SIGN_INS``) under strict home.
 DOCKER, TOOL_FOLDER, SIGN_IN = "docker", "tool-folder", "tool-sign-in"
 LOCAL_PORT = "local-port"   # a service on this machine, refused while the ``local-ports`` sandbox permission is blocked
+#: A developer token file (``kernel.protected_defaults.DEV_CREDENTIALS``): opened per agent by a sandbox permission.
+DEV_TOKENS = protected_defaults.DEV_TOKENS
 #: Linux: the desktop's session or system bus (hidden inside: it starts programs outside the
 #: sandbox and holds the keyring, F4); the display server (hidden while the clipboard is refused).
 SYSTEM_SERVICES, DISPLAY = "system-services", "display"
@@ -115,17 +115,20 @@ _WHY = {
     SIGN_IN: "your home folder is strict for this agent: a sign-in opens once you allow tool sign-ins (it may be asking you now)",
     DOCKER: ("a container runs outside the sandbox and can mount any folder; Docker is allowed only when you allow it "
              "for this agent in Blackbox's sandbox permissions (it may be asking you now)"),
+    DEV_TOKENS: ("your developer tokens are closed to this agent; allow Developer tokens for it in Blackbox's sandbox "
+                 "permissions, or run that step (a push through git's store helper, a publish) in your own terminal"),
     PERSISTENCE: ("an agent may not leave something that starts by itself later, outside the sandbox (a launchd job, a scheduled "
                   "job, an SSH login key, a program in Homebrew's folders); if you meant it, do it in your own terminal"),
 }
 _WHAT = {SETUID: "{name}, a setuid program", APP_DRIVER: "{name}", OPEN_APP: "open",
          SIGNAL: "a signal to a process outside the sandbox", UNSEEN_SIGNAL: "a signal to process {name}", NESTED: "a second sandbox", DOCKER: "Docker", TOOL_FOLDER: "{name}", SIGN_IN: "{name}", LOCAL_PORT: f"a service on {THIS_MACHINE}", FILE: "{name}", STARTUP: "{name}",
-         PERSISTENCE: "{name}", SYSTEM_SERVICES: "the session bus", DISPLAY: "the display"}
+         PERSISTENCE: "{name}", DEV_TOKENS: "{name}", SYSTEM_SERVICES: "the session bus", DISPLAY: "the display"}
 #: zsh: ``(eval):1: operation not permitted: sudo``; bash: ``bash: /usr/bin/sudo: Operation not
 #: permitted``; sandbox-exec itself: ``execvp() of '/bin/ps' failed: Operation not permitted``.
 _EXEC = re.compile(r"operation not permitted: (?P<z>\S+)\s*$|(?:^|\s)(?P<b>/\S+): operation not permitted"
                    r"|execvp\(\) of '(?P<x>[^']+)' failed: operation not permitted"
-                   r"|\[Errno 1\] operation not permitted: '(?P<p>/[^']+)'", re.IGNORECASE | re.MULTILINE)
+                   r"|\[Errno 1\] operation not permitted: '(?P<p>/[^']+)'"
+                   r"|unable to access '(?P<q>/[^']+)': operation not permitted", re.IGNORECASE | re.MULTILINE)
 _OPEN = re.compile(r"LSOpenURLs\w*\(\) failed.*?error -54|LSOpenURLsWithRole\(\) failed with error -54", re.IGNORECASE)
 _SIGNAL = re.compile(r"kill(?::\d+:?)? kill (?:-\S+ )?\d+ failed: operation not permitted|kill: \(\d+\) - operation not permitted"
                      r"|kill: \d+: operation not permitted", re.IGNORECASE)
@@ -281,6 +284,8 @@ def _exec_kind(word: str, text: str = "") -> Refusal:
     name = os.path.basename(word.rstrip(":"))
     if name in APP_DRIVERS:
         return Refusal(APP_DRIVER, name)
+    if protected_defaults.is_dev_credential(word.rstrip(":")):
+        return Refusal(DEV_TOKENS, word.rstrip(":"))
     if name in STARTUP_FILES:
         return Refusal(STARTUP, word.rstrip(":"), _installer(text))
     if _starts_things(word.rstrip(":")):
@@ -319,7 +324,7 @@ def refusals(output: str, run: SandboxRun = SandboxRun()) -> list[Refusal]:
     if LINUX:
         found += _linux_refusals(text)
     for match in _EXEC.finditer(text):
-        word = match.group("z") or match.group("b") or match.group("x") or match.group("p") or ""
+        word = match.group("z") or match.group("b") or match.group("x") or match.group("p") or match.group("q") or ""
         if word:
             found.append(_exec_kind(word, text))
     return list(dict.fromkeys(found))[:MAX_FOUND]
@@ -365,36 +370,8 @@ def reason(found: list[Refusal]) -> str:
     return note(found) or " ".join(f"Blackbox's sandbox refused this ({each.name})." for each in found if each.kind == OWN)
 
 
-@dataclass(frozen=True)
-class RefusalSeen:
-    """One sandbox refusal on a sandboxed call, and who it was: the *agent*, its *instance* (the
-    session key Blackbox attributed the call to), its working *folder* and the hook's *pid* (0
-    when not known)."""
-
-    kind: str
-    name: str
-    agent: str
-    instance: str
-    folder: str
-    pid: int = 0
-
-
-_listeners: list[Callable[[RefusalSeen], None]] = []
-logger = logging.getLogger(__name__)
-
-
-def on_sandbox_refusal(listener: Callable[[RefusalSeen], None]) -> None:
-    """Registers *listener* for every refusal seen (once per listener)."""
-    if listener not in _listeners:
-        _listeners.append(listener)
-
-
 def emit(found: list[Refusal], agent: str, instance: str, folder: str, pid: int = 0) -> None:
     """Hands each of *found* to the listeners; a failing listener is logged, never raised."""
     for each in found:
         seen = RefusalSeen(each.kind, each.name, agent, instance, folder, pid)
-        for listener in _listeners:
-            try:
-                listener(seen)
-            except Exception:   # health: allow BLE001 -- a listener's fault never reaches the agent's answer
-                logger.warning("blackbox: a sandbox refusal listener failed", exc_info=True)
+        sandbox_run.tell_listeners(seen)

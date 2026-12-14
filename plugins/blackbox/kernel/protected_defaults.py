@@ -12,10 +12,36 @@ Usage::
 from __future__ import annotations
 
 import fnmatch
+import os
 import sys
 from pathlib import Path
 
 from . import constants
+
+#: The person's developer tokens (DOM-006 N8.9 / DOM-007 N8.10, Ivan 27ef1d799f): git's stored passwords, the
+#: package registries' upload tokens (PyPI, crates.io, RubyGems), HashiCorp Vault's and Terraform Cloud's token,
+#: and the GitHub CLI's token file. With one an agent pushes code, publishes a package or reads a vault as the
+#: person. The hooks refuse an agent's read of every one (:data:`DEFAULT_PROTECTED_PATHS`); every sandbox closes
+#: them (:func:`sandbox_closed_secrets`). What keeps working: ``git`` through a credential HELPER (macOS's
+#: osxkeychain, libsecret, the cache), ``gh`` with its keyring, ``cargo build`` from crates.io. What breaks INSIDE
+#: the sandbox, on purpose: ``credential.helper=store`` pushes, ``twine upload``, ``cargo publish`` and private
+#: registry fetches, ``gem push``, ``vault`` and Terraform Cloud — the person runs those, or moves the token to a
+#: keychain. ``gh``'s ``hosts.yml`` is closed only while it holds a plain-text token: with the keyring it holds
+#: none, and ``gh`` reads it to know it is signed in (:data:`GH_HOSTS`).
+DEV_CREDENTIALS: tuple[str, ...] = (".git-credentials", ".pypirc", ".cargo/credentials.toml", ".cargo/credentials", ".gem/credentials",
+                                    ".vault-token", ".terraform.d/credentials.tfrc.json", ".config/gh/hosts.yml")
+GH_HOSTS = ".config/gh/hosts.yml"
+#: The kind of sandbox refusal, and the per-agent sandbox permission, that opens :data:`DEV_CREDENTIALS` (Theo's
+#: review of 0b8192e6fd): blocked by default; allowing it opens the files to that agent's sandbox profile only.
+DEV_TOKENS = "dev-tokens"
+
+
+def is_dev_credential(path: str, home: str = "") -> bool:
+    """Whether absolute *path* is one of :data:`DEV_CREDENTIALS` in *home* (default: this user's), by its real path."""
+    base = Path(home or Path.home())
+    real = os.path.realpath(path)
+    return any(real in (str(base / name), os.path.realpath(base / name)) for name in DEV_CREDENTIALS)
+
 
 #: Sensible out-of-the-box protected paths — high-signal credential stores an agent rarely has a
 #: legitimate reason to read. Applied only when the config key is absent; an explicit (even empty) list wins.
@@ -27,6 +53,7 @@ DEFAULT_PROTECTED_PATHS: tuple[str, ...] = (
     "*.key",             # private key files
     "*.p12",             # PKCS#12 / PFX keystores
     "~/.aws/credentials",  # cloud credential store
+    *(f"~/{name}" for name in DEV_CREDENTIALS),   # the person's developer tokens: an agent's own read refused
 )
 
 
@@ -171,7 +198,17 @@ def sandbox_closed_secrets(home: str = "") -> tuple[str, ...]:
                        and not any(fnmatch.fnmatch(entry.name, pattern) for pattern in SSH_OPEN_NAMES))
     except OSError:
         found = []
-    return (*SANDBOX_CLOSED_SECRETS, *(f"~/.ssh/{name}" for name in found[:200]))
+    return (*SANDBOX_CLOSED_SECRETS, *(f"~/.ssh/{name}" for name in found[:200]), *_dev_credentials(Path(home or Path.home())))
+
+
+def _dev_credentials(home: Path) -> tuple[str, ...]:
+    """:data:`DEV_CREDENTIALS` to close in the sandbox: all of them, but ``gh``'s ``hosts.yml`` only while it
+    holds a plain-text token (``oauth_token:``) — with the keyring ``gh`` needs to read it (see the note above)."""
+    try:
+        holds_token = "oauth_token" in (home / GH_HOSTS).read_text(encoding="utf-8-sig", errors="replace")[:65536]
+    except OSError:
+        holds_token = False
+    return tuple(f"~/{name}" for name in DEV_CREDENTIALS if name != GH_HOSTS or holds_token)
 
 
 def _from_home(path: Path) -> str:
@@ -195,7 +232,10 @@ __all__ = [
     "BROWSER_PROFILE_PLACES",
     "BROWSER_PROFILE_ROOTS",
     "DEFAULT_PROTECTED_PATHS",
+    "DEV_CREDENTIALS",
+    "DEV_TOKENS",
     "FIREFOX_PROFILE_INIS",
+    "GH_HOSTS",
     "HOME_SIGN_INS",
     "KEYCHAIN_SETTINGS_DOMAIN",
     "KEYCHAIN_SETTINGS_FILE",
@@ -204,6 +244,7 @@ __all__ = [
     "SANDBOX_CLOSED_SECRETS",
     "SSH_OPEN_NAMES",
     "default_protected_paths",
+    "is_dev_credential",
     "sandbox_closed_secrets",
     "sandbox_closed_store_names",
     "sandbox_closed_stores",
