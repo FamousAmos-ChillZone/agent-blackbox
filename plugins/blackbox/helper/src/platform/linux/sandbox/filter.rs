@@ -99,8 +99,10 @@ pub const AF_NETLINK: u32 = 16;
 /// (`net-pf-16-proto-N`): crypto_user (21, CVE-2018-19854), netfilter (12), xfrm (6), RDMA (20), SCSI
 /// transport (18), the process connector (11), audit (9). Kobject uevents (15) are refused too (the
 /// manager's decision): `udevadm monitor --property` hears ID_SERIAL for every device that appears or
-/// changes while the agent runs. The cost, stated: a libudev MONITOR inside the sandbox (hot-plug
-/// listening) gets nothing; libudev ENUMERATION reads /sys and needs no netlink.
+/// changes while the agent runs. The cost, stated: every hot-plug listener inside the sandbox gets
+/// nothing (`udevadm monitor`, a libudev monitor, Chromium's and Electron's device watching, libusb's
+/// hot-plug callbacks); a device present at start is still found, since libudev ENUMERATION reads
+/// /sys and needs no netlink.
 /// On SELinux hosts libselinux's AVC fallback (protocol 7, used only when its status page can not be
 /// mapped) is refused too: it degrades quietly. Netfilter (12) stays refused with nested sandboxes
 /// allowed: nf_tables from a user namespace is the main way such a sandbox reaches kernel bugs.
