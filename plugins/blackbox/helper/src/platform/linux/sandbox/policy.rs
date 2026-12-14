@@ -54,6 +54,10 @@ pub const MAX_PATH: usize = 4096;
 pub enum Action {
     /// A rename or removal of it fails (`EBUSY`): it is a mount point of its own.
     Pin,
+    /// Pinned AND writable inside a read-only folder (BB-LINUX-077): an existing Hermes profile under
+    /// a read-only `profiles/`, which takes no new entry. Above [`Action::Pin`] (it pins too, and a
+    /// plain pin of the same folder would leave it read-only), below every closing action.
+    PinWritable,
     /// Readable, never changed (`EROFS`).
     ReadOnly,
     /// Covered by an empty mode-0000 mask: no read, no write, no link (`EACCES`).
@@ -108,6 +112,35 @@ pub struct Policy {
     pub egress_port: Option<u16>,
     /// N3: no internet at all (no proxy port was free).
     pub internet_closed: bool,
+    /// The files the launcher makes when missing, at every start (`placeholder <mode> <hex> <path>`).
+    pub placeholders: Vec<Placeholder>,
+    /// The folders it makes when missing (`placeholder-dir <path>`).
+    pub placeholder_folders: Vec<String>,
+}
+
+/// A closed file's "no-op" form: made when missing so the mount closing it has something to cover.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Placeholder {
+    pub path: String,
+    pub mode: u32,
+    pub bytes: Vec<u8>,
+}
+
+/// The largest placeholder's contents, and the most placeholders one policy names.
+pub const MAX_PLACEHOLDER_BYTES: usize = 4096;
+pub const MAX_PLACEHOLDERS: usize = 1000;
+
+fn placeholder(value: &str) -> Result<Placeholder, String> {
+    let mut words = value.splitn(3, ' ');
+    let (mode, hex, path) = (words.next().unwrap_or(""), words.next().unwrap_or(""), words.next().unwrap_or(""));
+    let mode = u32::from_str_radix(mode, 8).ok().filter(|mode| mode & !0o777 == 0)
+        .ok_or_else(|| format!("not a placeholder mode: {mode:?}"))?;
+    if hex.len() % 2 != 0 || hex.len() > 2 * MAX_PLACEHOLDER_BYTES || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("a placeholder's contents are hex, at most 4096 bytes".into());
+    }
+    let bytes = (0..hex.len()).step_by(2).map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap_or(0)).collect();
+    // Empty contents are an empty hex word: `placeholder 644  /home/me/.zshrc` (two spaces).
+    Ok(Placeholder { path: checked_path(&unescape(path)?, false)?, mode, bytes })
 }
 
 /// Decodes one escaped path: `\\` → `\`, `\n` → newline; any other escape is refused.
@@ -188,6 +221,12 @@ fn directive(policy: &mut Policy, name: &str, value: &str) -> Result<(), String>
         "ro" | "ro-file" | "startup-ro" => place(Action::ReadOnly, false)?,
         "ro-glob" | "startup-ro-glob" => place(Action::ReadOnly, true)?,
         "pin" => place(Action::Pin, false)?,
+        "placeholder" | "placeholder-dir" if policy.placeholders.len() + policy.placeholder_folders.len() >= MAX_PLACEHOLDERS => {
+            return Err(format!("more than {MAX_PLACEHOLDERS} placeholders"));
+        }
+        "placeholder" => return placeholder(value).map(|made| policy.placeholders.push(made)),
+        "placeholder-dir" => return checked_path(&unescape(value)?, false).map(|path| policy.placeholder_folders.push(path)),
+        "pin-writable" => place(Action::PinWritable, false)?,
         "display" => return switch(value, "refuse").map(|on| policy.display = on),
         "bus" => return switch(value, "refuse").map(|on| policy.bus = on),
         "docker" => return switch(value, "refuse").map(|on| policy.docker = on),
@@ -324,5 +363,31 @@ mod tests {
         assert_eq!(bare.nested, Switch::Refuse);
         let allowed = parse(b"# blackbox-sandbox policy 1\n#\nnested allow\n").unwrap();
         assert_eq!(allowed.nested, Switch::Allow);
+    }
+
+    /// BB-LINUX-PENDING-7649fb: placeholders are read with their mode and hex contents, empty ones
+    /// too; a bad mode, odd hex or a relative path refuses the policy.
+    #[test]
+    fn placeholder_lines_are_read_strictly() {
+        let read = parse(b"# blackbox-sandbox policy 1\n#\nplaceholder 600 23210a /h/.ssh/rc\nplaceholder 644  /h/.zshrc\nplaceholder-dir /h/.config/autostart\n").unwrap();
+        assert_eq!(read.placeholders, vec![
+            Placeholder { path: "/h/.ssh/rc".into(), mode: 0o600, bytes: b"#!\n".to_vec() },
+            Placeholder { path: "/h/.zshrc".into(), mode: 0o644, bytes: Vec::new() }]);
+        assert_eq!(read.placeholder_folders, vec!["/h/.config/autostart".to_string()]);
+        for bad in ["placeholder 4755 00 /h/x", "placeholder 644 0 /h/x", "placeholder 644 zz /h/x", "placeholder 644 00 h/x"] {
+            assert!(parse(format!("# blackbox-sandbox policy 1\n#\n{bad}\n").as_bytes()).is_err(), "{bad}");
+        }
+    }
+
+    /// BB-LINUX-077: `pin-writable` is read; it wins over a plain pin of the same folder (the folders
+    /// above a plugins folder are pinned too) and loses to every closing action.
+    #[test]
+    fn a_writable_pin_is_read_and_wins_only_over_a_plain_pin() {
+        let read = parse(b"# blackbox-sandbox policy 1
+#
+pin-writable /h/.hermes/profiles/work
+").unwrap();
+        assert_eq!(read.entries[0].action, Action::PinWritable);
+        assert!(Action::Pin < Action::PinWritable && Action::PinWritable < Action::ReadOnly);
     }
 }

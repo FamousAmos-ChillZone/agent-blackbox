@@ -461,6 +461,23 @@ fn the_agents_dev_holds_only_the_basic_devices() {
     }
 }
 
+/// BB-LINUX-079: under a read-only profiles folder an existing profile stays writable (Hermes keeps
+/// its state there), its plugins folder stays read-only, and no new profile can be made.
+#[test]
+fn an_existing_profile_stays_writable_under_a_closed_profiles_folder() {
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("profiles", &["profiles/work/plugins/"]);
+    let base = root.display();
+    let policy = policy(&root, &format!("ro {base}/profiles\npin-writable {base}/profiles/work\nro {base}/profiles/work/plugins\n"));
+    let out = sh(&policy, &format!("touch {base}/profiles/work/state-test && echo STATE-OK; mkdir {base}/profiles/new 2>/dev/null && echo NEW-MADE; \
+                                     touch {base}/profiles/work/plugins/x 2>/dev/null && echo PLUGIN-MADE; true"));
+    let said = text(&out);
+    assert!(said.contains("STATE-OK"), "the existing profile must stay writable: {said}");
+    assert!(!said.contains("NEW-MADE") && !said.contains("PLUGIN-MADE"), "no new profile, no plugin: {said}");
+}
+
 /// G6.1: io_uring is refused inside the sandbox. The control (LES-165): this test process, outside
 /// any sandbox, makes a ring; where the host already refuses io_uring (kernel.io_uring_disabled, an
 /// older kernel) the refusal inside proves nothing, so the test says so and stops.

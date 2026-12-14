@@ -28,7 +28,7 @@ import pytest
 
 from plugins.blackbox.shields.files.sandbox.permissions import Allowances
 from plugins.blackbox.shields.files.sandbox.places import build
-from plugins.blackbox.shields.files.sandbox.platform.linux import launchers, placeholders, probe, processes, profile, tools
+from plugins.blackbox.shields.files.sandbox.platform.linux import launchers, placeholders, probe, processes, profile, session_placeholders, tools
 
 
 @pytest.fixture
@@ -179,9 +179,11 @@ def test_placeholders_only_for_missing_startup_folders_and_no_op_files_and_recor
     made = placeholders.ensure(rules, os.path.realpath(home), manifest)
     real = os.path.realpath(home)
     assert set(made) == {f"{real}/.config/systemd", f"{real}/.config/systemd/user", f"{real}/.bashrc", f"{real}/.zshrc",
-                         f"{real}/.xprofile"}, "every folder made is recorded, the ones above a placeholder too (KI-677)"
-    assert not (home / ".bash_profile").exists(), "never .bash_profile: bash would stop reading .profile"
-    assert not (home / ".xinitrc").exists(), "an empty .xinitrc is not a no-op"
+                         f"{real}/.xprofile", f"{real}/.bash_profile", f"{real}/.xinitrc"}, "every folder made is recorded, the ones above a placeholder too (KI-677)"
+    assert (home / ".bash_profile").read_text(encoding="utf-8") == placeholders.EQUIVALENT_FILES[".bash_profile"], \
+        "a .bash_profile placeholder reads .profile as its absence would"
+    # Round 8 2c058e: never EMPTY (an empty .xinitrc is not a no-op) — it does what startx does without one.
+    assert (home / ".xinitrc").read_text(encoding="utf-8") == session_placeholders.FORMS[".xinitrc"]
     assert json.loads(manifest.read_text(encoding="utf-8")) == made
     assert placeholders.ensure(rules, real, manifest) == [], "nothing made twice"
 
@@ -362,7 +364,7 @@ def test_an_uninstall_takes_back_every_placeholder_still_empty_and_nothing_the_p
     assert set(folders + files) <= set(made) and str(home / ".config" / "plasma-workspace") in made, "parents are recorded"
     (home / ".zshrc").write_text("export EDITOR=vim\n", encoding="utf-8")             # the person used two of them
     (home / ".config" / "autostart" / "mine.desktop").write_text("[x]\n", encoding="utf-8")
-    gone = placeholders.remove(state / placeholders.MANIFEST)
+    gone = placeholders.remove(state / placeholders.MANIFEST, str(home))
     assert (home / ".zshrc").read_text(encoding="utf-8") == "export EDITOR=vim\n" and (home / ".config" / "autostart" / "mine.desktop").exists()
     for path in made:
         if path not in (str(home / ".zshrc"), str(home / ".config" / "autostart"), str(home / ".config")):

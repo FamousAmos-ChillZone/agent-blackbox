@@ -48,6 +48,7 @@ pub mod apparmor;
 pub mod dev;
 mod egress_env;
 pub mod filter;
+pub mod placeholders;
 pub mod plan;
 pub mod policy;
 pub mod probe;
@@ -277,6 +278,11 @@ fn start_in_scope(command: &Run, unit: &str) -> Option<i32> {
 /// agent whose network rules are not in force (`egress_env::Confinement::Alone`).
 fn enter(policy: &Policy, policy_path: &str, alone: bool) -> Result<Entered, String> {
     let ids = Ids::current();
+    // Every start, before the plan drops missing places (BB-LINUX-PENDING-7649fb): a closed file the
+    // person deleted since the last sync is made again, so its mount has something to cover.
+    if let Some(home) = system::passwd_home(ids.uid) {
+        placeholders::make(&home, &policy.placeholders, &policy.placeholder_folders);
+    }
     let mut mounts = plan::build(policy, &SystemDisk);
     mounts.extend(repository_hooks_closed());
     mounts.extend(session_sockets_closed());
@@ -465,6 +471,13 @@ fn close_places(mounts: &[plan::Mount]) -> Result<(), String> {
             policy::Action::Hide => masks.cover(&mount.path, mount.kind),
             policy::Action::ReadOnly => system::bind_self(&mount.path).and_then(|()| system::remount_read_only(&mount.path)),
             policy::Action::Pin => system::bind_self(&mount.path),
+            // Writable again under its read-only parent; when the remount fails it stays read-only,
+            // the safe side (the agent loses writes there, never a closed place).
+            policy::Action::PinWritable => system::bind_self(&mount.path).map(|()| {
+                if let Err(why) = system::remount_writable(&mount.path) {
+                    eprintln!("blackbox: {} stays read-only in the sandbox ({why})", mount.path);
+                }
+            }),
         };
         // A place that vanished between the plan and its mount needs nothing.
         if let Err(why) = done {

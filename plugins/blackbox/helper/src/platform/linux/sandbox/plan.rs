@@ -121,7 +121,12 @@ pub fn build(policy: &Policy, disk: &dyn Disk) -> Vec<Mount> {
         .collect();
     let hidden: Vec<String> = mounts.iter().filter(|m| m.action == Action::Hide && m.kind == Kind::Folder).map(|m| m.path.clone()).collect();
     mounts.retain(|mount| !hidden.iter().any(|folder| beneath(&mount.path, folder)));
-    mounts.sort_by(|a, b| depth(&a.path).cmp(&depth(&b.path)).then_with(|| a.path.cmp(&b.path)));
+    // Writable pins FIRST (BB-LINUX-079): a bind made inside a read-only mount inherits read-only,
+    // and the remount back failed live (an existing Hermes profile turned read-only). Made before its
+    // read-only parent, a writable pin is a plain bind of the person's folder; the parent's recursive
+    // bind then carries it along writable, and only the parent's own mount is made read-only.
+    mounts.sort_by(|a, b| (a.action != Action::PinWritable).cmp(&(b.action != Action::PinWritable))
+        .then_with(|| depth(&a.path).cmp(&depth(&b.path))).then_with(|| a.path.cmp(&b.path)));
     mounts
 }
 
@@ -534,6 +539,16 @@ mod tests {
         assert_eq!(expand("/h/b/*.pem", &disk), vec!["/h/b/a.pem", "/h/b/b.pem"]);
         assert_eq!(expand("/h/*/sub", &disk), vec!["/h/b/sub"]);
         assert!(expand("/h/nothing/*.pem", &disk).is_empty());
+    }
+
+    /// BB-LINUX-079: an existing profile's writable pin is mounted BEFORE the read-only profiles
+    /// folder above it, so the parent's recursive bind carries it along writable.
+    #[test]
+    fn a_writable_pin_is_made_before_its_read_only_parent() {
+        let disk = Fake::new(&["/h/", "/h/profiles/", "/h/profiles/work/", "/h/profiles/work/plugins/"]);
+        assert_eq!(plan("ro /h/profiles\npin-writable /h/profiles/work\nro /h/profiles/work/plugins\npin /h\n", &disk),
+                   vec![(Action::PinWritable, "/h/profiles/work".into()), (Action::Pin, "/h".into()),
+                        (Action::ReadOnly, "/h/profiles".into()), (Action::ReadOnly, "/h/profiles/work/plugins".into())]);
     }
 
     #[test]

@@ -119,6 +119,12 @@ pub fn bind_self(path: &str) -> Result<(), String> {
     mount(Some(path), path, None, libc::MS_BIND | libc::MS_REC, None)
 }
 
+/// Makes the mount at *path* writable again (a bind inside a read-only one inherits its flag).
+pub fn remount_writable(path: &str) -> Result<(), String> {
+    let kept = kept_flags(path)?;
+    mount(None, path, None, libc::MS_BIND | libc::MS_REMOUNT | kept, None)
+}
+
 /// Makes the mount at *path* read-only (`EROFS` for every change through it).
 pub fn remount_read_only(path: &str) -> Result<(), String> {
     let kept = kept_flags(path)?;
@@ -431,6 +437,22 @@ fn fill_dev(sources: Vec<(String, libc::c_int, bool)>, opened: &mut Fds) -> Resu
     mount(None, "/dev", None, libc::MS_REMOUNT | libc::MS_BIND | libc::MS_RDONLY | libc::MS_NOSUID | libc::MS_NOEXEC, None)?;
     Ok(lost)
 }
+
+/// The home folder passwd names for *uid* (never `$HOME`: the environment is the caller's to set).
+pub fn passwd_home(uid: libc::uid_t) -> Option<String> {
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut found: *mut libc::passwd = std::ptr::null_mut();
+    let mut buffer = vec![0 as libc::c_char; 16 * 1024];
+    // SAFETY: getpwuid_r writes into entry and buffer, both owned here and alive for the call.
+    let code = unsafe { libc::getpwuid_r(uid, &mut entry, buffer.as_mut_ptr(), buffer.len(), &mut found) };
+    if code != 0 || found.is_null() || entry.pw_dir.is_null() {
+        return None;
+    }
+    // SAFETY: pw_dir points into buffer, a NUL-terminated string.
+    let home = unsafe { std::ffi::CStr::from_ptr(entry.pw_dir) }.to_str().ok()?.to_string();
+    home.starts_with('/').then_some(home).filter(|home| home != "/")
+}
+
 
 /// A fresh `/proc` for a new PID namespace (process 1 of it calls this): only the namespace's own
 /// processes are listed.

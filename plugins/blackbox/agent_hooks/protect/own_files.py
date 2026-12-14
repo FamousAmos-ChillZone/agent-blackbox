@@ -32,7 +32,7 @@ from ...kernel import constants
 from ...kernel.bounded_files import atomic_write, read_json_object, write_json_object
 from .config_edit import MARK, EditResult
 from .judge_here import BUDGET_SECONDS
-from ...kernel.agent_hosts import Host
+from ...kernel.agent_hosts import PLACEHOLDER_MARK, Host
 
 Invocations = dict[str, tuple[list[str], str]]
 #: The folders Blackbox created for its hook files (in Blackbox's home), as ``{"folders": [...]}``.
@@ -246,6 +246,15 @@ export default plugin;
 _COMPANION_TEXT = {"cline-plugin": _CLINE_PLUGIN, "opencode-v2": _OPENCODE_V2_PLUGIN}
 
 
+def _replaceable(path: Path) -> bool:
+    """*path* is Blackbox's: its hook, or the sandbox's "no hooks" placeholder (never the person's)."""
+    try:
+        head = path.read_text(encoding="utf-8-sig", errors="replace")[:4096] if path.is_file() and not path.is_symlink() else ""
+    except OSError:
+        return False
+    return MARK in head or PLACEHOLDER_MARK in head
+
+
 def _ours(path: Path) -> bool:
     try:
         return path.is_file() and MARK in path.read_text(encoding="utf-8-sig", errors="replace")[:4096]
@@ -268,7 +277,7 @@ def _by_kind(host: Host, invocations: Invocations) -> dict[str, list[str]]:
 def _install_companions(host: Host, home: Path, invocations: Invocations) -> None:
     by_kind = _by_kind(host, invocations)
     for target, (_path, form) in zip(host.companion_paths(home), host.companions):
-        if target.exists() and not _ours(target):
+        if target.exists() and not _replaceable(target):
             continue   # a file of the person's own at that path stays
         text = _COMPANION_TEXT[form].format(mark=MARK, wait_ms=PLUGIN_WAIT_MS, before=json.dumps(by_kind.get("pre_tool", [])),
                                             after=json.dumps(by_kind.get("post_tool", [])),
@@ -305,7 +314,7 @@ def _install_scripts(folder: Path, invocations: Invocations, home: Path) -> Edit
     left = []
     for event, (_argv, command) in invocations.items():
         script = folder / event
-        if script.exists() and not _ours(script):
+        if script.exists() and not _replaceable(script):
             left.append(event)   # the user's own script for this event stays
             continue
         atomic_write(script, f"#!/bin/sh\n# Blackbox Agent Hooks ({MARK}) — written by Blackbox\nexec {command}\n", mode=0o755)

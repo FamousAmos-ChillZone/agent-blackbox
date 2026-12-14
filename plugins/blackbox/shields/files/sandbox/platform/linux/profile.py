@@ -24,6 +24,7 @@ import os
 
 from ...permissions import Allowances
 from ...places import Places
+from . import placeholders
 
 #: The launcher, installed root-owned beside the system protection helper (no agent can replace it).
 SANDBOX = "/usr/local/libexec/blackbox/blackbox-sandbox"
@@ -245,6 +246,19 @@ def permission_lines(allowances: Allowances, home: str = "", runtime: str = "") 
     return lines
 
 
+def profiles_lines() -> list[str]:
+    """Hermes' ``profiles/`` read-only, so no NEW profile can be made inside the sandbox, and each
+    existing profile pinned writable under it (Hermes keeps its state there) — BB-LINUX-077: the
+    plugin-folder glob expands when the agent starts, so a profile made AFTER held a writable
+    ``plugins`` folder whose code Hermes ran outside. Only for a launcher whose probe reads
+    ``pin-writable`` (an older one refuses the line)."""
+    from . import placeholders
+    from .probe import probe   # lazy: probe reads this module's SANDBOX
+    if probe().get("pin_writable") is not True:
+        return []
+    return [_line("ro", placeholders.profiles_folder()), *(_line("pin-writable", path) for path in placeholders.existing_profiles())]
+
+
 def _never(places: Places, home: str, runtime: str) -> list[str]:
     """The never-list: protected items and keys hidden, the canary hidden, Blackbox's own places,
     the startup files and places read-only, the folders above an item pinned, the buses, the user
@@ -295,7 +309,31 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     lines += permission_lines(allowances, home, runtime)
     lines.append(NEVER_MARK)
     lines += _never(places, home, runtime)
+    from .probe import probe   # lazy: probe reads this module's SANDBOX
+    if probe().get("placeholders") is True:   # an older launcher refuses a line it does not know
+        lines += placeholder_lines(places, home)
+    lines += profiles_lines()
     return "\n".join(dict.fromkeys(lines)) + "\n"
+
+
+def placeholder_lines(places: Places, home: str) -> list[str]:
+    """``placeholder-dir <path>`` and ``placeholder <mode> <hex contents> <path>`` for every
+    placeholder: the launcher makes each missing one at EVERY start, before its mounts
+    (BB-LINUX-PENDING-7649fb, HIGH: one the person deleted after install was creatable by the next
+    agent, and ran at their next login)."""
+    folders, files = placeholders.every(places, home)
+    lines = [_line("placeholder-dir", folder) for folder in folders]
+    for path in files:
+        text, mode = placeholders.form(path, home)
+        contents = text.encode("utf-8")
+        # The launcher refuses the WHOLE policy past its bound: a form that long is left to the sync.
+        if len(contents) <= MAX_PLACEHOLDER_BYTES:
+            lines.append(f"placeholder {mode:o} {contents.hex()} {_escape(path)}")
+    return lines
+
+
+#: The launcher's bound on one placeholder's contents (``policy.rs`` ``MAX_PLACEHOLDER_BYTES``).
+MAX_PLACEHOLDER_BYTES = 4096
 
 
 __all__ = [

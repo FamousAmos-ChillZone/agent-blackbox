@@ -62,6 +62,12 @@ pub struct Probe {
     /// This launcher reads the policy's `nested allow|refuse` line (DEC-165): the plugin writes it
     /// only then (an older launcher refuses a policy with a line it does not know).
     pub nested_switch: bool,
+    /// This launcher makes missing placeholders at every start (`placeholder` lines): the plugin
+    /// writes them only when this is true, so an older launcher is never handed a line it refuses.
+    pub placeholders: bool,
+    /// This launcher reads `pin-writable` lines (BB-LINUX-077): the plugin writes them, and the
+    /// read-only `profiles/` they go with, only when this is true.
+    pub pin_writable: bool,
 }
 
 fn apparmor_restricted() -> Option<bool> {
@@ -182,6 +188,8 @@ pub fn probe() -> Probe {
         helper_rules: Path::new(scope::READY_FOLDER).is_dir(),
         minimal_dev: true,
         nested_switch: true,
+        placeholders: true,
+        pin_writable: true,
     }
 }
 
