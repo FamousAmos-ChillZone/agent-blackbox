@@ -398,3 +398,43 @@ def test_a_browser_run_with_an_automation_or_injection_variable_may_not_pair(mon
 def test_the_persons_own_browser_may_pair(monkeypatch):   # control
     asker = _scenario(monkeypatch, {800: [*MAIN, "--restore-last-session"], 812: [CHROME, "--type=utility"]}, {})
     assert asker.may_pair, asker.why_not
+
+
+# -- review of af9d1e6339 (Owen): extensions, a prepared profile, and the person's own preload --------------
+
+
+@pytest.mark.parametrize("flag", ["--load-extension=/tmp/agent-ext", "--disable-extensions-except=/tmp/agent-ext"])
+def test_a_browser_launched_with_an_agents_extension_may_not_pair(monkeypatch, flag):
+    asker = _scenario(monkeypatch, {800: [*MAIN, flag], 812: [CHROME, "--type=utility"]}, {})
+    assert not asker.may_pair and "automation" in asker.why_not
+
+
+@pytest.mark.parametrize("profile", [["--user-data-dir=/tmp/agent-profile"], ["--user-data-dir", "/tmp/agent-profile"],
+                                     ["-profile", "/tmp/agent-profile"]], ids=["=", "separate word", "firefox -profile"])
+def test_a_browser_on_a_profile_the_agent_prepared_may_not_pair(monkeypatch, profile):
+    asker = _scenario(monkeypatch, {800: [*MAIN, *profile], 812: [CHROME, "--type=utility"]}, {})
+    assert not asker.may_pair and "profile" in asker.why_not
+
+
+def test_a_browser_on_its_own_profile_folder_may_pair(monkeypatch):   # control
+    import os
+    own = os.path.expanduser("~/Library/Application Support/Google/Chrome/Profile 2")
+    asker = _scenario(monkeypatch, {800: [*MAIN, f"--user-data-dir={own}"], 812: [CHROME, "--type=utility"]}, {})
+    assert asker.may_pair, asker.why_not
+
+
+def test_a_preload_the_persons_login_session_set_does_not_refuse(monkeypatch):
+    """gtk3-nocsd, mangohud: an LD_PRELOAD every program of the person's session carries."""
+    from plugins.blackbox.agent_hooks.observe import asker as asker_module
+    monkeypatch.setattr(asker_module.os, "getsid", lambda pid: 1)
+    asker = _scenario(monkeypatch, {800: MAIN, 812: [CHROME, "--type=utility"]},
+                      {(800, "LD_PRELOAD"): "libgtk3-nocsd.so.0", (1, "LD_PRELOAD"): "libgtk3-nocsd.so.0"})
+    assert asker.may_pair, asker.why_not
+
+
+def test_a_preload_added_below_the_login_session_refuses(monkeypatch):
+    from plugins.blackbox.agent_hooks.observe import asker as asker_module
+    monkeypatch.setattr(asker_module.os, "getsid", lambda pid: 1)
+    asker = _scenario(monkeypatch, {800: MAIN, 812: [CHROME, "--type=utility"]},
+                      {(800, "LD_PRELOAD"): "/tmp/agent.so", (1, "LD_PRELOAD"): "libgtk3-nocsd.so.0"})
+    assert not asker.may_pair and "LD_PRELOAD" in asker.why_not
