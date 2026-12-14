@@ -18,7 +18,7 @@ from .egress_profile import (EGRESS_BEGIN, EGRESS_END, EGRESS_FETCHERS, EGRESS_P
 from .credentials import credential_lines
 from .git_hooks import git_hooks_lines
 from .ipc import posix_ipc_lines
-from .devices import hid_lines, screen_lines
+from .devices import hid_lines, mount_lines, screen_lines
 from .on_request_agents import on_request_lines
 from .session_servers import session_server_lines
 from .strict import strict_lines
@@ -240,7 +240,7 @@ def permission_lines(allowances: Allowances, home: str = "") -> list[str]:
     lines += internet_closed_lines() if allowances.internet_closed else []
     lines += _docker_lines(home) if "docker" in allowances.refused else []
     lines += tagged([f'(deny mach-lookup (global-name "{PASTEBOARD}"))'], "clipboard") if "clipboard" in allowances.refused else []   # pbpaste fails at once
-    lines += screen_lines() if "screen" in allowances.refused else []   # opt-in: no window server (devices/screen.py)
+    lines += (screen_lines() if "screen" in allowances.refused else []) + (mount_lines() if "mounts" in allowances.refused else [])   # opt-in (devices/)
     if "camera-mic" in allowances.refused:
         lines += camera_mic_lines()
     if "keychain" in allowances.refused:
