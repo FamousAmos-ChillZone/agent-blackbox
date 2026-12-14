@@ -16,6 +16,43 @@ from .....kernel.bounded_files import atomic_write
 from ..journal_look import cut_short
 
 
+#: The identifier of the journal entry that says a place was set (never a refusal mark's identifier,
+#: so the spool never reads it as one), and journald's socket.
+PLACED_TAG, JOURNAL_SOCKET = "blackbox-hook-place", "/run/systemd/journal/socket"
+#: Beside the cursor: this machine already logged that its place was set (only to log it once).
+PLACED_NOTE = ".placed"
+
+
+def _log_placed(cursor_file: str) -> None:
+    """Logs to the person's journal that the place in *cursor_file* is set, once (a note beside the
+    cursor remembers it). WHY the journal (review FIX FIRST on 41c89d1e42): a note beside the cursor
+    can be removed WITH it, and an upgraded machine never wrote one; the journal is root's to keep,
+    and nothing an agent runs as the person can remove an entry from it."""
+    note = cursor_file + PLACED_NOTE
+    if os.path.exists(note) or not os.path.exists(JOURNAL_SOCKET):
+        return
+    lines = f"MESSAGE=Blackbox set its place in this journal\nSYSLOG_IDENTIFIER={PLACED_TAG}\nPRIORITY=6\n"
+    try:
+        import socket
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as journal:
+            journal.settimeout(0.5)
+            journal.sendto(lines.encode(), JOURNAL_SOCKET)
+    except OSError:
+        return
+    atomic_write(Path(note), "logged\n", mode=0o600)
+
+
+def _placed_before() -> bool | None:
+    """Whether the person's journal says a place was set before (a :data:`PLACED_TAG` entry from
+    journald's native protocol); None when the journal can not be read."""
+    try:
+        done = subprocess.run(["journalctl", "--user", "--quiet", "--no-pager", "--output=json", f"--identifier={PLACED_TAG}",
+                               "_TRANSPORT=journal", "--lines=1"], capture_output=True, text=True, timeout=JOURNAL_SECONDS, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return bool(done.stdout.strip()) if done.returncode == 0 else None
+
+
 def _place_cursor_at_end(cursor_file: str) -> list[dict[str, str]] | None:
     """Writes the cursor of the newest entry in the person's journal (of any kind) to *cursor_file*:
     [] once placed (or when the journal is empty), None when the journal can not be read."""
@@ -65,9 +102,18 @@ def journal_marks(tag: str, cursor_file: str) -> list[dict[str, str]] | None:
 
     With no cursor yet, the place is set at the end of the person's whole journal and nothing is
     returned (review: journalctl writes its cursor only after showing a matching entry, so with no
-    mark yet every look was a "first" one and the first real refusal mark was read and dropped)."""
+    mark yet every look was a "first" one and the first real refusal mark was read and dropped).
+    When the journal says a place was set before (:func:`_log_placed`), the missing cursor was
+    removed: the look is cut short (could-not-tell, G1.2)."""
     if not os.path.exists(cursor_file):
-        return _place_cursor_at_end(cursor_file)
+        # A place set before and gone now was removed: the marks since it were skipped, so this look is
+        # cut short (could-not-tell, G1.2), never a quiet first look (review FIX FIRST on 41c89d1e42).
+        placed = _place_cursor_at_end(cursor_file)
+        removed = placed is not None and _placed_before()
+        if placed is not None and os.path.exists(cursor_file):
+            _log_placed(cursor_file)
+        return cut_short([]) if removed else placed
+    _log_placed(cursor_file)   # an upgraded machine logs its place once too
     deadline = time.monotonic() + JOURNAL_SECONDS
     marks: list[dict[str, str]] = []
     for page in range(MAX_JOURNAL_PAGES):

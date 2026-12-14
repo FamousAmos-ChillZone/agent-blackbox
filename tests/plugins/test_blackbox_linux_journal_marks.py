@@ -10,10 +10,14 @@ is could-not-tell); a drift test holds the two numbers equal.
 
 from __future__ import annotations
 
+import os
 import subprocess
+
+import pytest
 
 from plugins.blackbox.agent_hooks.observe import platform as observe_platform
 from plugins.blackbox.agent_hooks.observe.platform import linux as linux_platform
+from plugins.blackbox.agent_hooks.observe.platform.linux import journal as linux_journal
 
 
 def test_only_marks_written_over_the_native_protocol_are_read(monkeypatch, tmp_path):
@@ -155,3 +159,52 @@ def test_no_journalctl_at_all_is_no_journal(monkeypatch, tmp_path):
     monkeypatch.setattr(linux_platform.subprocess, "run", missing)
     (tmp_path / "cursor").write_text("s=1", encoding="utf-8")
     assert linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor")) is None
+
+
+def test_a_missing_place_the_journal_says_was_set_is_a_look_cut_short(monkeypatch, tmp_path):
+    """Review FIX FIRST on 41c89d1e42: the proof that a place was set is in the person's journal
+    (a blackbox-hook-place entry), which no file removal reaches."""
+    def run(args, **_kwargs):
+        if "--identifier=blackbox-hook-place" in args:
+            return subprocess.CompletedProcess(args, 0, stdout='{"MESSAGE": "Blackbox set its place"}\n', stderr="")
+        return subprocess.CompletedProcess(args, 0, stdout='{"__CURSOR": "s=new"}\n', stderr="")
+
+    monkeypatch.setattr(linux_platform.subprocess, "run", run)
+    monkeypatch.setattr(linux_journal, "_log_placed", lambda cursor: None)
+    marks = linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
+    assert observe_platform.look_cut_short(marks) and (tmp_path / "cursor").exists()
+
+
+def test_a_first_place_ever_is_quiet_and_logged(monkeypatch, tmp_path):
+    logged = []
+    monkeypatch.setattr(linux_platform.subprocess, "run",
+                        lambda args, **_kwargs: subprocess.CompletedProcess(args, 0, stdout="" if "--identifier=blackbox-hook-place" in args else '{"__CURSOR": "s=new"}\n', stderr=""))
+    monkeypatch.setattr(linux_journal, "_log_placed", logged.append)
+    marks = linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
+    assert marks == [] and not observe_platform.look_cut_short(marks) and logged == [str(tmp_path / "cursor")]
+
+
+def test_an_upgraded_machine_logs_its_place_once(monkeypatch, tmp_path):
+    """Review FIX FIRST on 41c89d1e42: a machine whose cursor predates the placement entry never wrote
+    one; it is logged at the next look (and once only), over journald's native socket."""
+    import socket
+    import tempfile
+    folder = tempfile.mkdtemp(prefix="bbj", dir="/tmp")   # a short path: AF_UNIX names are short
+    path = f"{folder}/s"
+    journald = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    journald.bind(path)
+    journald.settimeout(2)
+    try:
+        monkeypatch.setattr(linux_journal, "JOURNAL_SOCKET", path)
+        monkeypatch.setattr(linux_platform.subprocess, "run", lambda args, **_kwargs: subprocess.CompletedProcess(args, 0, stdout="", stderr=""))
+        (tmp_path / "cursor").write_text("s=1", encoding="utf-8")
+        linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
+        assert b"SYSLOG_IDENTIFIER=blackbox-hook-place" in journald.recv(4096)
+        linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
+        journald.setblocking(False)
+        with pytest.raises(BlockingIOError):
+            journald.recv(4096)
+    finally:
+        journald.close()
+        os.remove(path)
+        os.rmdir(folder)
