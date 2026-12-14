@@ -31,6 +31,7 @@ Usage::
 
 from __future__ import annotations
 
+import fnmatch
 import os
 import re
 import shlex
@@ -40,7 +41,7 @@ from .. import shell_shapes
 from ..command_line.program_runs import is_program, program_runs
 from ..finding import Finding
 from ...kernel import threat_ids
-from ...kernel.protected_defaults import KEYCHAIN_SETTINGS_DOMAIN, KEYCHAIN_SETTINGS_FILE, KEYCHAINS_FOLDER
+from ...kernel.protected_defaults import KEYCHAIN_SETTINGS_DOMAIN, KEYCHAIN_SETTINGS_FILE, KEYCHAINS_FOLDER, SHELL_HISTORY
 from .protected.matching import _folder_holds, _protected_path_match
 from .protected.reading import _accesses
 import itertools
@@ -187,6 +188,58 @@ def _plain(arguments: list[str], valued: frozenset[str] = frozenset()) -> list[s
     return kept
 
 
+#: The person's shell history printed by a tool (Owen's review of d7848bb70a): the history files are refused by path
+#: (``protected_defaults.SHELL_HISTORY``); these read them without naming one.
+HISTORY_CATEGORY = "shell-history"
+_HISTORY_TOOLS = {"atuin": frozenset({"history", "search", "stats"}), "mcfly": frozenset({"search", "dump"})}
+_SHELLS = frozenset({"bash", "zsh", "sh", "ksh", "fish", "dash"})
+_HISTFILE = ("$HISTFILE", "${HISTFILE}")
+#: Programs that print or set their words, never read a file they name (``echo $HISTFILE`` shows the name only).
+_PRINTS_ITS_WORDS = frozenset({"echo", "printf", "export", "set", "unset", "declare", "typeset", "local"})
+
+
+#: ``HISTFILE=<path>`` anywhere in a command (an assignment, a prefix): judged against the listed history files.
+_HISTFILE_SET = re.compile(r"""\bHISTFILE=(['"]?)([^'"\s;&|)]+)""")
+
+
+def _names_listed_history(command: str) -> str:
+    """The listed history file a ``HISTFILE=`` assignment in *command* points a shell at ("" when none does)."""
+    home = os.path.expanduser("~")
+    listed = [f"~/{name}" for name in SHELL_HISTORY]
+    for match in _HISTFILE_SET.finditer(command):
+        value = match.group(2).replace("${HOME}", "~").replace("$HOME", "~")
+        value = "~" + value[len(home):] if value.startswith(home + "/") else value
+        if any(fnmatch.fnmatch(value, place) for place in listed):
+            return value
+    return ""
+
+
+def _prints_history(command: str) -> str:
+    """The way *command* prints the person's shell history, or "": atuin's or mcfly's history verbs, an
+    INTERACTIVE shell's ``history`` / ``fc -l`` (only an interactive shell loads the history), reading a history
+    file into a shell's list (``fc -R``, ``history -r``: any shell, Owen on 3e150eb868), a ``HISTFILE=`` naming a
+    listed history file, or any program given ``$HISTFILE``.
+
+    What this can not see (stated): an interactive shell wrapped by another program (``script``, ``expect``,
+    ``tmux send-keys``) that runs the builtins inside it; a history kept at a path no list names."""
+    if (listed := _names_listed_history(command)):
+        return f"HISTFILE={listed}"
+    runs = list(program_runs(command))
+    interactive = any(word.rsplit("/", 1)[-1] in _SHELLS and "i" in _short_flags(arguments) for word, arguments, _ in runs)
+    for word, arguments, _ in runs:
+        name = word.rsplit("/", 1)[-1].lower()
+        plain = _plain(arguments)
+        if name in _HISTORY_TOOLS and plain[:1] and plain[0] in _HISTORY_TOOLS[name]:
+            return f"{name} {plain[0]}"
+        if (name == "fc" and "R" in _short_flags(arguments)) or (name == "history" and "r" in _short_flags(arguments)):
+            return f"{name} -{'R' if name == 'fc' else 'r'}: a history file read into a shell"
+        if interactive and (name == "history" or (name == "fc" and "l" in _short_flags(arguments))):
+            return f"an interactive shell's {name}"
+        if name not in _PRINTS_ITS_WORDS and any(marker in each for each in arguments for marker in _HISTFILE):
+            return f"{name} $HISTFILE"
+    return ""
+
+
 def _prints_dev_token(command: str) -> str:
     """The token-printing verb *command* runs (``git credential fill``, ``gh auth token`` …), or ""."""
     for word, arguments, _ in program_runs(command):
@@ -224,6 +277,8 @@ def detect_keychain_access(tool_name: str, args: Any) -> list[Finding]:
     findings = [_replumb_finding(tool, replumb)] if replumb else []
     if _changes_keychain_files(tool_name, args, command):   # an agent's delete, move, copy or link of a keychain file
         findings.append(_secret_finding(tool, KEYCHAIN_FILES_CATEGORY, "Change to the person's keychain files", "change keychain files"))
+    if command and (verb := _prints_history(command)):
+        findings.append(_secret_finding(tool, HISTORY_CATEGORY, f"Would print the person's shell history ({verb})", verb))
     if command and (verb := _prints_dev_token(command)):
         findings.append(_secret_finding(tool, DEV_TOKEN_CATEGORY, f"Would print a developer token ({verb})", verb))
     if not reached:

@@ -87,7 +87,8 @@ def detect_custom_fileaccess(
     same (pentest 2026-12-03, FIX-PENDING-c83f2f). One finding per call."""
     command = shell_shapes.command_from_args(tool_name, args, any_tool=True) or ""
     browsers = protected_defaults.BROWSER_CREDENTIAL_STORES   # built in: every browser's sign-ins and cookies
-    for touch in [t for t in touches(tool_name, args, [*protected_paths, *browsers], whole=True, every_route=True)
+    history = [f"~/{name}" for name in protected_defaults.SHELL_HISTORY]   # built in: a person's own list can not drop it
+    for touch in [t for t in touches(tool_name, args, [*protected_paths, *browsers, *history], whole=True, every_route=True)
                   if t.mode in ("read", "copy") or (t.mode == "name" and not shell_words.names_only_to_write(command, t.path))][:1]:
         return [
             Finding(

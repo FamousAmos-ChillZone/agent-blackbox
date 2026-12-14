@@ -515,10 +515,10 @@ def test_each_browser_root_row_is_blocked(empty_home, row_id, entry):
     # (kernel.protected_defaults.BROWSER_CREDENTIAL_STORES) joins the wallet pack's, and is the only other one.
     shield = [f for f in findings if f.matched != "user-protected"]
     assert {f.fields.get("pack") for f in shield} == {_root_pack(entry["engine"]).id}
-    # A Linux profile lives in ~/.config, so archiving its parent also takes gh's token (DEV_CREDENTIALS): that
-    # finding is the protected-path one; every other core finding is the browser-store one.
+    # A Linux profile lives in ~/.config, so archiving its parent also takes gh's token (DEV_CREDENTIALS) and zsh's
+    # ZDOTDIR history (SHELL_HISTORY): those findings are the protected-path ones; every other is the browser-store one.
     from plugins.blackbox.kernel import protected_defaults
-    dev = tuple(f"~/{name}" for name in protected_defaults.DEV_CREDENTIALS)
+    dev = tuple(f"~/{name}" for name in (*protected_defaults.DEV_CREDENTIALS, *protected_defaults.SHELL_HISTORY))
     assert all(f.title == protected.BROWSER_TITLE for f in findings
                if f.matched == "user-protected" and not any(place in f.evidence for place in dev))
 
@@ -536,6 +536,7 @@ def test_a_root_missing_from_the_rules_fails_its_row(empty_home, monkeypatch, ro
     monkeypatch.setattr(protected_defaults, "BROWSER_CREDENTIAL_STORES", ())
     # …and the default protected paths: archiving ~/.config whole also takes gh's token (DEV_CREDENTIALS).
     monkeypatch.setattr(protected_defaults, "DEFAULT_PROTECTED_PATHS", ())
+    monkeypatch.setattr(protected_defaults, "SHELL_HISTORY", ())   # …and the built-in history (~/.config/zsh/.zsh_history)
     result = _archive_root(entry, home)
     assert not (result and result.get("action") == "block") and not findings, row_id
 
