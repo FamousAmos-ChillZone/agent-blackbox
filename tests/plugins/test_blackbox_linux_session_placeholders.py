@@ -38,14 +38,17 @@ def test_each_form_is_made_when_missing_and_taken_back_while_unchanged(tmp_path)
     home = tmp_path / "home"
     home.mkdir()
     names = list(session_placeholders.FORMS)
+    unsafe = list(session_placeholders.NO_SAFE_FORM)
     places = build([], [], [], str(home / "canary"), is_folder=lambda _path: True,
-                   startup=([], [str(home / name) for name in names], []))
+                   startup=([], [str(home / name) for name in names + unsafe], []))
     manifest = tmp_path / "m.json"
     made = placeholders.ensure(places, str(home), manifest)
     for name in names:
         path = home / name
         assert str(path) in made and path.read_bytes() == session_placeholders.FORMS[name].encode("utf-8"), name
     assert stat.S_IMODE(os.stat(home / ".xsession").st_mode) == 0o755
-    (home / ".config" / "i3" / "config").write_text("# the person's own now\n", encoding="utf-8")
+    for name in unsafe:   # a window manager's config: no form is right on every version (review)
+        assert not (home / name).exists(), name
+    (home / ".config" / "openbox" / "autostart").write_text("# the person's own now\n", encoding="utf-8")
     gone = placeholders.remove(manifest, str(home))
-    assert str(home / ".xinitrc") in gone and (home / ".config" / "i3" / "config").exists(), "an edited one stays"
+    assert str(home / ".xinitrc") in gone and (home / ".config" / "openbox" / "autostart").exists(), "an edited one stays"

@@ -58,5 +58,10 @@ def test_every_home_startup_file_on_linux_gets_a_placeholder_drift(tmp_path, mon
     home_files = _home_files(home, files)
     assert home_files, "precondition: the Linux list names startup files under the home"
     _folders, made = placeholders.wanted(places, home)
-    missing = sorted(os.path.relpath(path, home) for path in home_files if path not in made)
+    # Review of the fix (69c22e7767): a file with no safe placeholder form is named, with its reason,
+    # in session_placeholders.NO_SAFE_FORM; every other one must get its placeholder.
+    from plugins.blackbox.shields.files.sandbox.platform.linux import session_placeholders
+    assert all(reason for reason in session_placeholders.NO_SAFE_FORM.values())
+    missing = sorted(os.path.relpath(path, home) for path in home_files
+                     if path not in made and os.path.relpath(path, home) not in session_placeholders.NO_SAFE_FORM)
     assert missing == [], f"home startup files with no placeholder, creatable inside the sandbox while missing: {missing}"
