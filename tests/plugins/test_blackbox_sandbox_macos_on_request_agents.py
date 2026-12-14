@@ -177,7 +177,9 @@ def test_the_profile_refuses_every_xpc_service_prefix_and_real_seatbelt_loads_it
 BB073_REFUSED = ("com.apple.nsurlsessiond", "com.apple.neagent", "com.apple.usernotificationsd",
                  "com.apple.AuthenticationServicesCore.AuthenticationServicesAgent", "com.apple.accessibility.LiveTranscriptionAgent",
                  "com.apple.intelligenceflowd", "com.apple.itunescloudd", "com.apple.speech.speechdatainstallerd",
-                 "com.apple.videosubscriptionsd", "com.apple.synapse.contentlinkingd", "com.apple.stickersd")
+                 "com.apple.videosubscriptionsd", "com.apple.synapse.contentlinkingd", "com.apple.stickersd",
+                 # Owen's review of acd95d9541: a dialog in the caller's name, with a password field.
+                 "com.apple.UserNotificationCenterAgent", "com.apple.UserNotificationCenterAgent-LoginWindow")
 
 
 @REAL

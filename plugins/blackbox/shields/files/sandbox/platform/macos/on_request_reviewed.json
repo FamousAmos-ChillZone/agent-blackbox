@@ -89,8 +89,6 @@
   "com.apple.UsageTrackingAgent": "reviewed in DOM-007 N2.12 (one-by-one pass of the stock Mach services, 2026-12-13): serves its own data or the person's session, starts no program for its caller",
   "com.apple.UserEventAgent-Aqua": "com.apple.xpc.activity.control can make scheduled XPC activities run: NOT yet proven harmless: awaits a live probe in the macOS VM, tracked as LOOP-007 gap G4.1 (refused or cleared by it)",
   "com.apple.UserEventAgent-CryptexContainer": "reviewed in DOM-007 N2.12 (one-by-one pass of the stock Mach services, 2026-12-13): serves its own data or the person's session, starts no program for its caller",
-  "com.apple.UserNotificationCenterAgent": "reviewed in DOM-007 N2.12 (one-by-one pass of the stock Mach services, 2026-12-13): serves its own data or the person's session, starts no program for its caller",
-  "com.apple.UserNotificationCenterAgent-LoginWindow": "reviewed in DOM-007 N2.12 (one-by-one pass of the stock Mach services, 2026-12-13): serves its own data or the person's session, starts no program for its caller",
   "com.apple.VoiceOver": "'.running' is a state flag other processes read, not a request to run anything",
   "com.apple.WindowManager.agent": "reviewed in DOM-007 N2.12 (one-by-one pass of the stock Mach services, 2026-12-13): serves its own data or the person's session, starts no program for its caller",
   "com.apple.accessibility.AXVisualSupportAgent": "'.running' is a state flag other processes read, not a request to run anything",
