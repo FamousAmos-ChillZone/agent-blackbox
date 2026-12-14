@@ -29,6 +29,7 @@ pub mod dns;
 pub mod dns_answers;
 pub mod egress;
 pub mod handover;
+pub mod home_folder;
 pub mod link;
 pub mod last_plan;
 pub mod plan;

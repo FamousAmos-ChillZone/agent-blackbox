@@ -351,8 +351,8 @@ pub fn remove_key(user: &str, fingerprint: &str) -> Result<usize, String> {
     let account = accounts().into_iter().find(|account| account.name == user).ok_or_else(|| format!("no account named {user}"))?;
     let mut gone = 0;
     for pattern in ssh_keys::DEFAULT_FILES {
-        if let Some(path) = ssh_keys::expand(pattern, &account).filter(|path| path.exists()) {
-            gone += ssh_keys::remove_key(&path, fingerprint)?;
+        if let Some(path) = ssh_keys::expand(pattern, &account) {
+            gone += ssh_keys::remove_key(&account, &path, fingerprint)?;
         }
     }
     Ok(gone)
