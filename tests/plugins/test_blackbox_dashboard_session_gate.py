@@ -356,3 +356,45 @@ def test_a_restarted_dashboard_refuses_the_change_token_of_the_one_before(bare_c
     new = restarted.get("/api/session").json()["token"]
     assert old and new and old != new
     assert restarted.post("/api/settings", json={"mode": "audit"}, headers={"X-Blackbox-Token": old}).status_code == 403
+
+
+# -- G2.3 (review of 1c31786fa3, Theo): a REAL signed browser in automation mode paired ---------------------
+# `open -na 'Google Chrome' --args --remote-debugging-port=9222 --headless=new http://127.0.0.1:9700/`: a real,
+# signed browser that an agent drives over DevTools (or Marionette, Playwright's pipe) can click the card.
+# A browser whose process tree runs with an automation flag or an injection variable may not pair.
+
+
+def _scenario(monkeypatch, argv_of, variables_of):
+    """The asker module's platform answering for a Chrome helper (pid 812) under the Chrome main process (pid 800)."""
+    from plugins.blackbox.agent_hooks.observe import asker
+    from plugins.blackbox.agent_hooks import observe
+    monkeypatch.setattr(asker.platform, "connection_owner", lambda client, server: 812)
+    monkeypatch.setattr(asker.platform, "process_path", lambda pid: CHROME)
+    monkeypatch.setattr(asker.platform, "browser_signer", lambda pid: "Google Chrome")
+    monkeypatch.setattr(asker.platform, "responsible_pid", lambda pid: 800)
+    monkeypatch.setattr(asker.platform, "process_argv", lambda pid: argv_of.get(pid, []))
+    monkeypatch.setattr(asker.platform, "process_variable", lambda pid, name: variables_of.get((pid, name), ""))
+    monkeypatch.setattr(observe, "ancestry", lambda pid: {812: observe.Proc(812, 800, 0.0, " ".join(argv_of.get(812, []))),
+                                                           800: observe.Proc(800, 1, 0.0, " ".join(argv_of.get(800, [])))})
+    return asker.who_asks(50000, 9700)
+
+
+MAIN = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+
+
+@pytest.mark.parametrize("flag", ["--remote-debugging-port=9222", "--headless=new", "--enable-automation", "--remote-debugging-pipe",
+                                  "--marionette", "-juggler-pipe"])
+def test_a_browser_in_automation_mode_may_not_pair(monkeypatch, flag):
+    asker = _scenario(monkeypatch, {800: [*MAIN, flag, "http://127.0.0.1:9700/"], 812: [CHROME, "--type=utility"]}, {})
+    assert not asker.may_pair and "automation" in asker.why_not
+
+
+@pytest.mark.parametrize("name", ["MOZ_MARIONETTE", "LD_PRELOAD", "LD_AUDIT", "DYLD_INSERT_LIBRARIES"])
+def test_a_browser_run_with_an_automation_or_injection_variable_may_not_pair(monkeypatch, name):
+    asker = _scenario(monkeypatch, {800: MAIN, 812: [CHROME, "--type=utility"]}, {(800, name): "1"})
+    assert not asker.may_pair and name in asker.why_not
+
+
+def test_the_persons_own_browser_may_pair(monkeypatch):   # control
+    asker = _scenario(monkeypatch, {800: [*MAIN, "--restore-last-session"], 812: [CHROME, "--type=utility"]}, {})
+    assert asker.may_pair, asker.why_not
