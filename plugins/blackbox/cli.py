@@ -91,12 +91,16 @@ def _add_attach_parsers(sub) -> None:
 
 def _cmd_attach(args: argparse.Namespace) -> int:
     """``blackbox attach`` (the installer runs it on install and upgrade), then File Shield's agent
-    sandbox default: every agent found here picked unless the person took it out (gated off until
+    sandbox default and its profiles rendered again — every agent found here picked unless the person took it out (gated off until
     the system-level VM test passes — ``shields`` ``sandbox.defaults``)."""
     code = attach.cmd_attach(args)
     added = shields.apply_sandbox_default()
     if added:
         print(f"  agent sandbox: {', '.join(added)} will start inside Blackbox's sandbox (turn off per agent in Settings)")
+    try:
+        shields.sync_sandbox()   # the profiles rendered again from the settings as they are now (Mira, BB-074 round)
+    except Exception:   # health: allow BLE001 -- attach reports its own result; the dashboard renders them on its next look
+        logger.warning("blackbox attach: the agent sandbox profiles could not be rendered again", exc_info=True)
     _print_coding_agents(only_unseen=True)
     return code
 
