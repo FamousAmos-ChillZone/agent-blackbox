@@ -16,7 +16,7 @@ Usage::
 
 from __future__ import annotations
 
-from ..credentials.keychain_creation import FOLDER_MARK, KIND
+from ..credentials.keychain_creation import FOLDER_MARK, KIND, LOGIN, SAVE_SUFFIX
 from ..sbpl import REFUSAL_TAG
 
 
@@ -26,11 +26,12 @@ def keychains_script() -> str:
     return f"""bb_kf=$(printf '%s\\n' "$t" | /usr/bin/sed -n 's/^{FOLDER_MARK}//p' | /usr/bin/head -n 1)
 if [ -n "$bb_kf" ] && [ -d "$bb_kf" ]; then
   bb_kr=""
-  for bb_k in "$bb_kf"/*.keychain-db "$bb_kf"/*.keychain "$bb_kf/login.keychain-db" "$bb_kf/login.keychain"; do
+  for bb_k in "$bb_kf"/*.keychain-db "$bb_kf"/*.keychain {" ".join(f'"$bb_kf/{name}"' for name in LOGIN)}; do
+    case "$bb_k" in *'*'*) [ -e "$bb_k" ] || continue;; esac
     case "$bb_k" in *'"'*|*\\\\*|*'
 '*) continue;; esac
     bb_e=$(printf '%s' "$bb_k" | /usr/bin/sed 's/[]\\\\.*^$+?(){{}}|[]/\\\\&/g')
-    bb_kr="$bb_kr (require-not (literal \\"$bb_k\\")) (require-not (regex #\\"^$bb_e\\\\.sb-[^/]+\\$\\"))"
+    bb_kr="$bb_kr (require-not (literal \\"$bb_k\\")) (require-not (regex #\\"^$bb_e{SAVE_SUFFIX}\\$\\"))"
   done
   bb_rule="(deny file-write-create (require-all (subpath \\"$bb_kf\\")$bb_kr) (with message \\"{tag}:$n\\"))"
   t=$(printf '%s\\n' "$t" | BB_RULE="$bb_rule" /usr/bin/awk 'index($0, "\\"{tag}") && index($0, "(deny file-write-create") == 1 {{ print ENVIRON["BB_RULE"]; next }} {{ print }}')

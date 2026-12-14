@@ -18,7 +18,10 @@ Residual (stated; security record 2026-12-14-macos-sandbox-an-agent-can-replace-
 REPLACE an existing keychain the way saving does (its own ``<keychain>.sb-x`` renamed onto it), or rename a
 file from elsewhere onto the keychain's name. Seatbelt sees the same operations either way and can not tell
 the person's tool from the agent; that needs a judgement outside the profile (the hook rule and the helper's
-watch, handed to their owners).
+watch, handed to their owners). DELETING a keychain is the same: saving's rename onto the keychain is, to
+Seatbelt, an unlink of the keychain's name (measured 2026-12-14: a refusal of unlinks there, the ``.sb-``
+files excepted, stopped every save, ``mv x.sb-… k.keychain-db`` refused), so ``rm login.keychain-db`` can not
+be refused without refusing every password save (Theo's review (d)); the helper's watch reports it.
 
 What an agent loses: making any new file or folder in ``~/Library/Keychains``. The keychains kept are read
 when the profile is rendered, and again by the launcher at each start (``launch/keychains.py``, BB-079: a
@@ -42,13 +45,16 @@ KIND = "keychain-creation"
 FOLDER_MARK = "; keychain-creation-folder "
 #: The person's keychains folder, home-relative.
 KEYCHAINS = "Library/Keychains"
-#: Kept even when the folder can not be read: Apple's default keychain.
-LOGIN = ("login.keychain-db", "login.keychain")
+#: Kept even when the folder can not be read: Apple's default keychain (only its current name: the legacy
+#: ``login.keychain`` is kept only when it exists, Theo's review (a)).
+LOGIN = ("login.keychain-db",)
 #: The most existing keychains named (a person has a handful).
 MAX_KEYCHAINS = 64
 _NAME = re.compile(r".+\.keychain(-db)?")
-#: What saving creates beside a keychain before renaming it onto the keychain (measured).
-SAVE_SUFFIX = r"\.sb-[^/]+"
+#: What saving creates beside a keychain before renaming it onto the keychain, exactly (measured 2026-12-14:
+#: ``login.keychain-db.sb-96cf3f06-cuFGgk``; Theo's review (b): ``.sb-<anything>`` was a staging spot).
+#: Seatbelt regexes take no ``{n}`` counts, so each character is its own class.
+SAVE_SUFFIX = r"\.sb-" + "[0-9a-f]" * 8 + "-" + "[A-Za-z0-9]" * 6
 
 
 def existing_keychains(home: str) -> tuple[str, ...]:
