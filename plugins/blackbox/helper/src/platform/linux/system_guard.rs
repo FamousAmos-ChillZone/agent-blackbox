@@ -21,7 +21,7 @@ use std::time::Instant;
 use serde_json::{json, Value};
 
 use super::enforce::dns;
-use super::observe::{exposure, persistence, posture, run_later, tamper};
+use super::observe::{exposure, journal_drops, persistence, posture, run_later, tamper};
 use super::sockets::Reader;
 use crate::platform::system_watch::plan::{cap_events, keep_undelivered, dns_active, due, now, Client, SystemPlan, PLAN_EVERY, REPORT_EVERY, RUN_LATER_CAP, TICK};
 pub use crate::platform::system_watch::plan::STACK_BYTES;
@@ -33,6 +33,7 @@ struct Watchers {
     persistence: crate::platform::system_watch::items::Persistence,
     run_later: crate::platform::system_watch::items::Persistence,
     tamper: crate::platform::system_watch::tamper::Tamper,
+    journal_drops: journal_drops::JournalDrops,
     posture: Value,
     last_posture: Option<Instant>,
     last_folders: Option<Instant>,
@@ -72,6 +73,13 @@ impl Watchers {
             if let Some(event) = guard_dns(plan.tamper_guard, dns_active(Path::new(super::HOME)), &dns::read_view(), at) {
                 self.events.push(event);
                 happened = true;
+            }
+            // WHY at the tamper pace (5 s): a flood that drops a refusal mark is reported while the
+            // agent's session is still going; only to a plugin that announced the kind (LES-226).
+            if plan.reads(journal_drops::KIND) {
+                let dropped = self.journal_drops.tick(at);
+                happened |= !dropped.is_empty();
+                self.events.extend(dropped);
             }
         }
         if plan.posture_refresh != self.posture_refresh || due(self.last_posture, posture::POSTURE_EVERY) {

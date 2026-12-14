@@ -68,8 +68,13 @@ last one. A list is cleared only by switching its protection off, or by a comple
 
 ## System plan — `GET /api/shields/network-shield/api/system-plan?nonce=<hex>`
 
-`{"watch": bool, "posture_fixes": ["firewall-on", …], "tamper_guard": bool, "posture_refresh": n}`
-— all off when absent.
+`{"watch": bool, "posture_fixes": ["firewall-on", …], "tamper_guard": bool, "posture_refresh": n,
+"event_kinds": ["listener-new", …]}` — all off when absent. `event_kinds` names every event kind the
+report's reader takes (it refuses a whole report holding another): a kind added after the first ones
+is sent only when named (LES-226). Linux's `journal-dropped` (`observe/journal_drops.rs`) is one:
+`{"kind": "journal-dropped", "ts": n, "dropped": n, "uid": n}`, journald's own message that it dropped
+messages from a person's system unit (`user@UID.service`, `user-UID.slice`, a login session), so a
+refused agent action's journal mark may be lost.
 
 ## File Shield's watch plan — `GET /api/shields/file-shield/api/watch-plan?nonce=<hex>`
 

@@ -58,6 +58,10 @@ def text_of(event: Mapping[str, Any]) -> str:
             return f"Something changed {what} — check it is yours."
         return (f"Something set {what} — Blackbox put it back." if kind == "user-environment-restored"
                 else f"Something set {what} and Blackbox could not put it back.")
+    if kind == "journal-dropped":
+        return (f"The system journal dropped {event.get('dropped')} messages from the programs of user {event.get('uid')} "
+                "(too many, too fast). Blackbox's record of a refused agent action may be among them: something may "
+                "have flooded the journal to hide one.")
     if kind.startswith("fix-"):
         fix = str(event.get("fix"))
         name = _FIX_NAMES.get(fix, fix)
@@ -79,7 +83,7 @@ def severity(event: Mapping[str, Any]) -> str:
     return {"helper-modified": "critical", "dns-changed": "high", "proxy-set": "high", "vpn-added": "medium",
             "dns-restored": "medium", "dns-restore-failed": "high", "fix-failed": "medium",
             "user-environment-restored": "high", "user-environment-restore-failed": "high",
-            "user-environment-changed": "high", "user-environment-in-service": "high"}.get(kind, "info")
+            "user-environment-changed": "high", "user-environment-in-service": "high", "journal-dropped": "high"}.get(kind, "info")
 
 
 def alerts(limit: int = 20) -> list[dict[str, Any]]:

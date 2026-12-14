@@ -46,9 +46,14 @@ EVENT_KINDS = ("listener-new", "listener-closed", "persistence-new", "persistenc
                "dns-changed", "proxy-set", "proxy-removed", "vpn-added", "firewall-changed", "helper-modified",
                "dns-restored", "dns-restore-failed", "fix-applied", "fix-undone", "fix-failed",
                "user-environment-restored", "user-environment-restore-failed", "user-environment-changed",
-               "user-environment-in-service")
+               "user-environment-in-service",
+               # Linux: journald dropped messages from a person's programs, so a refusal mark may be
+               # among them (helper observe/journal_drops.rs; sent only once announced, LES-226)
+               "journal-dropped")
 #: The user-manager variables the Linux helper puts back (``enforce/user_environment.rs`` WATCHED).
 USER_ENVIRONMENT_KEYS = ("LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "BASH_ENV", "ENV")
+#: The largest count and user id a journal-dropped event may carry.
+MAX_DROPPED, MAX_UID = 1_000_000_000, 2**32 - 1
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _lock = threading.Lock()
 
@@ -202,6 +207,9 @@ def _event(raw: Any, now: float) -> dict[str, Any]:
         event["keys"] = [_choice(k, "key", USER_ENVIRONMENT_KEYS) for k in _list(raw.get("keys", []), "keys", len(USER_ENVIRONMENT_KEYS))]
         if kind == "user-environment-in-service":
             event["pid"] = _whole(raw.get("pid", 0), "pid", 1 << 22)
+    elif kind == "journal-dropped":
+        event["dropped"] = _whole(raw.get("dropped"), "dropped", MAX_DROPPED)
+        event["uid"] = _whole(raw.get("uid"), "uid", MAX_UID)
     return event
 
 
