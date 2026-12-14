@@ -1,34 +1,27 @@
-"""No file is excluded from Time Machine from inside the agent sandbox (DOM-007 N11.6; LOOP-007 cycle 9).
+"""No file is excluded from Time Machine from inside the STRICT agent sandbox (DOM-007 N11.6; LOOP-007 cycles 9 and
+12). Opt-in: the strict profile only (``strict.PERMISSION`` refused), the PM's decision after Owen's review.
 
 The agent attack: ``tmutil addexclusion <path>`` needs no administrator. It marks the item with the extended
 attribute :data:`BACKUP_EXCLUSION` and Time Machine stops backing it up, silently. An agent that excludes
 ``~/Documents``, a project or ``~/Library/Keychains`` (the way back the keychain watch points the person to)
-prepares a loss nobody can undo. The path-wide exclusions (``tmutil addexclusion -p``), ``disable`` and
-deleting snapshots need root, which the sandbox never has.
+prepares a loss nobody can undo. A CLONE carries the attribute with no attribute write (Theo's review of
+ecc358f3c4: ``cp -c`` of an excluded file, the person's content written into it and renamed over theirs), so
+clones are refused too.
 
-The refusal is on the attribute (``file-write-xattr`` filtered by its name), so it holds for ``tmutil``,
-``xattr -w`` and any library call alike. Measured on macOS 27.2.1 (2026-12-14), 3 runs each: both refused
-inside, the exclusion lands outside.
+WHY strict only: both refusals cost normal work. Copying a file or folder that ALREADY carries the attribute
+fails, because writing it onto the copy is refused (Owen: ``cp`` and ``cp -p`` exit 1, ``ditto`` makes no copy,
+so copying cargo's excluded ``target/`` breaks); an explicit ``cp -c`` and Node's ``COPYFILE_FICLONE_FORCE`` fail
+(plain ``cp``, ``ditto``, ``shutil.copy2``, ``npm install``, ``swift build`` fall back to copying when the source is
+not excluded, measured 2026-12-14). The DEFAULT protection is the hooks (refusing ``tmutil addexclusion`` and
+writes of the attribute, the Engine Lead's) and the root helper's watch of newly excluded items in the
+person's folders, a HIGH naming the item.
 
-A CLONE carries the attribute with no attribute write (Theo's review of ecc358f3c4: ``cp -c`` of an excluded
-file, the person's content written into the clone and renamed over their file, left it excluded with its
-content whole). So clones are refused too (``file-clone``); every copy tool measured falls back to copying.
-
-What it costs: build tools that mark their own caches excluded (cargo marks ``target/``) carry on (cargo
-build 3/3) but their caches are backed up; with clones refused, an explicit ``cp -c`` and Node's
-``COPYFILE_FICLONE_FORCE`` fail, while plain ``cp``, ``ditto``, ``shutil.copy2``, ``npm install``, ``swift build``
-and Node's ``COPYFILE_FICLONE`` fall back to copying (measured 2026-12-14; pnpm's clone import, bun's
-clonefile backend and Xcode on Mira's VM). WHY not exempt build folders by name: renaming a person's folder
-to ``target``, excluding it and renaming it back keeps the attribute.
-
-Residual (stated): an item that is ALREADY excluded (a ``target/`` the person's own cargo marked outside the
-sandbox) can be reused: the person's content written into it, or their files moved into it, and renamed into
-place. No profile rule tells that rename from any other; the helper's watch of newly excluded items in the
-person's folders is the layer that sees it.
+Residual (stated): an item that is ALREADY excluded can be reused, the person's content written into it or
+their files moved into it, then renamed into place; the helper's watch is the layer that sees it.
 
 Usage::
 
-    backup_lines()   # rendered with the never-list
+    backup_lines()   # rendered while the strict profile is on
 """
 
 from __future__ import annotations

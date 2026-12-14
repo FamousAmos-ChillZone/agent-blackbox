@@ -240,7 +240,7 @@ def permission_lines(allowances: Allowances, home: str = "") -> list[str]:
     lines += internet_closed_lines() if allowances.internet_closed else []
     lines += _docker_lines(home) if "docker" in allowances.refused else []
     lines += tagged([f'(deny mach-lookup (global-name "{PASTEBOARD}"))'], "clipboard") if "clipboard" in allowances.refused else []   # pbpaste fails at once
-    lines += screen_lines() if "screen" in allowances.refused else []   # opt-in: no window server (devices/screen.py)
+    lines += (screen_lines() if "screen" in allowances.refused else []) + settings_lines(allowances)   # opt-in: devices/screen.py, settings/
     if "camera-mic" in allowances.refused:
         lines += camera_mic_lines()
     if "keychain" in allowances.refused:
@@ -335,7 +335,7 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
     lines.append("(deny appleevent-send)")
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in SCREEN_CAPTURE_SERVICES) + ")", f"(deny process-exec (literal {_quote(SCREENCAPTURE)}))"], "screen")   # fails at once, never hangs
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in AUTH_DIALOG_SERVICES) + ")"], "auth-dialog")
-    lines += git_hooks_lines() + on_request_lines() + credential_lines(os.path.realpath(os.path.expanduser("~"))) + hid_lines() + posix_ipc_lines() + settings_lines()   # launch agents that run work outside; the keychain search list, browser profiles; HID input; POSIX IPC; settings
+    lines += git_hooks_lines() + on_request_lines() + credential_lines(os.path.realpath(os.path.expanduser("~"))) + hid_lines() + posix_ipc_lines()   # launch agents that run work outside; the keychain search list, browser profiles; HID input; POSIX IPC
     # No typing into the terminal: TIOCSTI pushes bytes into its input, which the person's shell (outside the sandbox)
     # reads once the agent exits. Probed on macOS 27.2 (LOOP-001 cycle 7): refused with EPERM; its other controls work.
     lines.append("(deny file-ioctl (ioctl-command TIOCSTI))")
