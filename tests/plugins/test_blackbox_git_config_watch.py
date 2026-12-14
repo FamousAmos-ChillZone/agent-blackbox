@@ -210,3 +210,25 @@ def test_a_file_over_the_cap_is_a_change_its_visible_keys_taken_back(repo, monke
     found = _around(repo, _append("[core]\n\tfsmonitor = /tmp/evil\n" + "#" * 8192 + "\n"))
     assert found and found[0]["severity"] == "high" and "could not be read" in found[0]["title"], found
     assert "fsmonitor" not in _config_text(repo)
+
+
+# -- Owen on db69833f88: a SECOND cap, on lines; and a key placed after the padding of a file over the cap ----------
+
+
+@git
+def test_a_key_after_300000_short_lines_is_found_and_taken_back(repo):
+    found = _around(repo, _append("#\n" * 300000 + "[core]\n\tfsmonitor = /tmp/evil\n"))
+    assert found and found[0]["severity"] == "high", "many short lines hid the key"
+    assert "fsmonitor = /tmp/evil" not in _config_text(repo)
+
+
+@git
+def test_a_key_after_the_padding_of_a_file_over_the_cap_is_taken_back(repo, monkeypatch):
+    from plugins.blackbox.guard.effects import git_config
+    monkeypatch.setattr(git_config, "MAX_CONFIG_BYTES", 4096)
+    monkeypatch.setattr(git_config, "MAX_VISIBLE_BYTES", 4096)
+    found = _around(repo, _append("#" * 8192 + "\n[core]\n\tsshCommand = /tmp/evil\n"))
+    assert found and found[0]["severity"] == "high"
+    value = subprocess.run(["git", "config", "--file", str(repo / ".git" / "config"), "--get", "core.sshCommand"],
+                           capture_output=True, text=True, check=False)
+    assert value.stdout.strip() == "", "the key after the padding stays"
