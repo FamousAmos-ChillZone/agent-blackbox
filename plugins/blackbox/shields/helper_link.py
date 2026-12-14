@@ -99,6 +99,29 @@ def read_key() -> Optional[bytes]:
     return data if len(data) == KEY_BYTES else None
 
 
+def key_problem() -> str:
+    """Why :func:`read_key` gives no key, in the person's words, or "" when it gives one: the folder
+    (``system_helper.key_folder_problem``), no file, one that can not be read, or not a plain file of
+    exactly KEY_BYTES (Theo's FIX FIRST on 59e487898b: without a link the plans went unsigned in
+    silence too)."""
+    folder = system_helper.key_folder_problem()
+    if folder:
+        return folder
+    path = key_path()
+    shown = "~/" + str(path.relative_to(Path.home())) if str(path).startswith(str(Path.home()) + os.sep) else str(path)
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return f"there is no key at {shown}"
+    except OSError as error:
+        return f"{shown} can not be read ({error.strerror})"
+    if not stat.S_ISREG(info.st_mode):
+        return f"{shown} is not a plain file"
+    if info.st_size != KEY_BYTES:
+        return f"{shown} holds {info.st_size} bytes, not {KEY_BYTES}"
+    return "" if read_key() is not None else f"{shown} can not be read"
+
+
 def pairing() -> str:
     """``paired`` (a usable key), ``broken`` (a key file of the wrong kind) or ``not-paired``."""
     if read_key() is not None:
@@ -145,10 +168,11 @@ KEY_FOLDER_ID = "self-protection:helper-key-folder"
 
 
 def _say_key_problem() -> None:
-    """One HIGH finding per episode when the helper is installed and its key folder may not be read:
+    """One HIGH finding per episode when the helper is installed and its key can not be read, for any
+    reason (:func:`key_problem`):
     without the key every plan goes unsigned, the helper obeys none, agents start with no network
     and the incident report's helper sections stay empty (BB-LINUX-099: that went unsaid)."""
-    problem = system_helper.key_folder_problem()
+    problem = key_problem()
     if not problem or not system_helper.installed():
         return
     mark = constants.blackbox_home() / "network-shield" / "helper-key-folder-problem"
@@ -159,10 +183,10 @@ def _say_key_problem() -> None:
     _record_key_problem({
         "identifier": KEY_FOLDER_ID, "category": "self-protection", "severity": "high", "source": "custom",
         "kind": "flag-only", "confirmed": True, "tool_name": "helper", "matched": "helper key folder",
-        "title": "Blackbox's key folder is behind a link: system protection is not taking orders",
+        "title": "Blackbox can not read its key: system protection is not taking orders",
         "evidence": problem[:300],
         "advice": ("Blackbox signs every order to its system protection with a key kept in ~/.config/blackbox/helper. "
-                   "Put that folder back inside your home (remove the link, or link to a folder in your home), then "
+                   "Put that folder back in a folder of your own (or reinstall system protection to hand you a new copy), then "
                    "restart the dashboard. Until then agents start with no network and the incident report has no "
                    "system sections.")})
 

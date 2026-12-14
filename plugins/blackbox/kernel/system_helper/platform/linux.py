@@ -51,15 +51,19 @@ _KEY_PARTS = (".config", "blackbox", "helper")
 def key_folder_problem() -> str:
     """Why the person's key folder must not be read, in their words, or "" when it may (BB-LINUX-099).
 
-    Walks ``~/.config/blackbox/helper`` part by part: a link that stays inside the home is followed
-    (a dotfiles set-up); a link that leads OUT of the home, or a part that can not be read, is the
-    problem. WHY: with ``~/.config`` linked to ``/root/.config`` the key gave "Permission denied", the
-    dashboard served unsigned plans and the root helper obeyed none, so every agent lost its network
-    and nobody was told. A program running as the person can always link or delete a folder in their
-    home, so no folder there is out of its reach: this makes it said, never silent.
+    Walks ``~/.config/blackbox/helper`` part by part with ``home_folder::open_below``'s rule: a link
+    is followed when its target belongs to the home's owner, wherever it is (a dotfiles set-up, or
+    ``~/.config`` on another disk: Theo's review, decided); a link into a folder root or another user
+    owns, or a part that can not be read, is the problem. WHY: with ``~/.config`` linked to
+    ``/root/.config`` the key gave "Permission denied", the dashboard served unsigned plans and the
+    root helper obeyed none, so every agent lost its network and nobody was told. The dashboard
+    names this, and every other reason the key can not be read (``helper_link.key_problem``).
     """
     home = Path.home()
-    real_home = Path(os.path.realpath(home))
+    try:
+        owner = home.stat().st_uid
+    except OSError:
+        return ""
     path = home
     for part in _KEY_PARTS:
         path = path / part
@@ -72,9 +76,23 @@ def key_folder_problem() -> str:
             return f"{shown} can not be read ({error.strerror})"
         if stat.S_ISLNK(info.st_mode):
             target = Path(os.path.realpath(path))
-            if target != real_home and real_home not in target.parents:
-                return f"{shown} is a link to {target}, outside your home: Blackbox reads its key only inside your home"
+            try:
+                held = target.stat().st_uid
+            except OSError as error:
+                return f"{shown} is a link to {target}, which can not be read ({error.strerror})"
+            if held != owner:
+                return (f"{shown} is a link to {target}, which belongs to {_account(held)}, not you: Blackbox reads "
+                        "its key only from your own folders")
     return ""
+
+
+def _account(uid: int) -> str:
+    """*uid*'s account name, or ``uid N`` when it has none."""
+    import pwd   # late: POSIX only, and only a refused link asks
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return f"uid {uid}"
 
 
 def user_key_folders() -> tuple[Path, ...]:

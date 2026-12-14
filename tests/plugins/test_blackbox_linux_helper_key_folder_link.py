@@ -50,13 +50,21 @@ def test_a_dotfiles_link_inside_the_home_is_followed(home):
     assert helper_link.read_key() == key
 
 
-def test_a_config_folder_linked_out_of_the_home_is_refused_and_named(home, tmp_path):
-    elsewhere = tmp_path.resolve() / "elsewhere"
-    _install_key(elsewhere / "blackbox" / "helper")
+def test_a_config_folder_on_another_disk_the_person_owns_is_followed(home, tmp_path):
+    """Theo's FIX FIRST on 59e487898b (b), decided: ~/.config -> /data/me/config, the person's own
+    folder elsewhere, must work (home_folder::open_below's owner rule)."""
+    elsewhere = tmp_path.resolve() / "data" / "config"
+    key = _install_key(elsewhere / "blackbox" / "helper")
     (home / ".config").symlink_to(elsewhere)
+    assert linux_helper.key_folder_problem() == ""
+    assert helper_link.read_key() == key
+
+
+def test_a_config_folder_linked_to_a_folder_root_owns_is_refused_and_named(home):
+    (home / ".config").symlink_to("/etc")
     problem = linux_helper.key_folder_problem()
-    assert "~/.config" in problem and str(elsewhere) in problem and "outside your home" in problem, problem
-    assert helper_link.read_key() is None, "no key is read through a link out of the home"
+    assert "~/.config" in problem and "belongs to root" in problem, problem
+    assert helper_link.read_key() is None
 
 
 def test_an_unreadable_key_folder_raises_one_high_finding_per_episode(home, tmp_path, monkeypatch):
@@ -67,5 +75,26 @@ def test_an_unreadable_key_folder_raises_one_high_finding_per_episode(home, tmp_
     for _ in range(3):
         assert helper_link.signed({"plan": 1}, {"nonce": "0" * 32}) == {"plan": 1}
     assert len(found) == 1, found
-    assert found[0]["severity"] == "high" and "behind a link" in found[0]["title"], found[0]
+    assert found[0]["severity"] == "high" and "can not read its key" in found[0]["title"], found[0]
     assert "~/.config" in found[0]["evidence"]
+
+
+@pytest.mark.parametrize("break_it, words", [
+    (lambda folder: (folder / system_helper.KEY_FILE_NAME).unlink(), "no key"),
+    (lambda folder: (folder / system_helper.KEY_FILE_NAME).write_bytes(b"short"), "5 bytes"),
+    (lambda folder: os.chmod(folder, 0), "can not be read"),
+])
+def test_any_unreadable_key_raises_the_high_finding_naming_why(home, monkeypatch, break_it, words):
+    """Theo's FIX FIRST on 59e487898b (a): with no link at all (a key deleted, cut short, or its folder
+    closed with chmod 000) the plans still went unsigned in silence."""
+    folder = home / ".config" / "blackbox" / "helper"
+    _install_key(folder)
+    monkeypatch.setattr(helper_link.system_helper, "installed", lambda: True)
+    found: list[dict] = []
+    monkeypatch.setattr(helper_link, "_record_key_problem", lambda finding: found.append(finding), raising=False)
+    break_it(folder)
+    try:
+        assert helper_link.signed({"plan": 1}, {"nonce": "0" * 32}) == {"plan": 1}
+    finally:
+        os.chmod(folder, 0o700)
+    assert len(found) == 1 and words in found[0]["evidence"], found
