@@ -57,6 +57,14 @@ fn policy(root: &Path, body: &str) -> PathBuf {
     path
 }
 
+/// [`policy`] under its own *name*, so one test can hold two policies side by side.
+fn policy_named(root: &Path, name: &str, body: &str) -> PathBuf {
+    fs::create_dir_all(root.join("sandbox")).unwrap();
+    let path = root.join(format!("sandbox/{name}.policy"));
+    fs::write(&path, format!("{HEADER}{}", body.replace("{root}", root.to_str().unwrap()))).unwrap();
+    path
+}
+
 fn sh(policy: &Path, script: &str) -> Output {
     Command::new(SANDBOX).arg("run").arg("--policy").arg(policy).arg("--").args(["/bin/sh", "-c", script]).output().unwrap()
 }
@@ -497,11 +505,16 @@ fn a_mask_can_not_be_unmounted_even_from_a_nested_namespace_and_nested_sandboxes
         return;
     }
     let root = scratch("lock", &["Taxes/x"]);
-    let policy = policy(&root, "hide-dir {root}/Taxes\n");
+    // With nested sandboxes allowed (DEC-165), so the nested namespace really is made and the lock is
+    // what refuses the unmount (LES-165: a refusal that would come anyway proves nothing).
+    let policy = policy(&root, "hide-dir {root}/Taxes\nnested allow\n");
     let hidden = root.join("Taxes");
     assert_ne!(child(&policy, "umount", hidden.to_str().unwrap()), 0, "no capability to unmount");
     assert_ne!(child(&policy, "nested-umount", hidden.to_str().unwrap()), 0, "the mask is locked");
     assert_eq!(child(&policy, "nested-userns", ""), 0, "a nested sandbox (bubblewrap, Electron) can still start");
+    // Without the allowance (no `nested` line at all, review LES-159) the namespace is refused.
+    let bare = policy_named(&root, "bare", "hide-dir {root}/Taxes\n");
+    assert_eq!(child(&bare, "nested-userns", ""), libc::EPERM, "no nested sandbox unless allowed");
     assert_eq!(child(&policy, "unix-socket", root.to_str().unwrap()), 0, "path unix sockets (Hermes' RPC) work");
 }
 

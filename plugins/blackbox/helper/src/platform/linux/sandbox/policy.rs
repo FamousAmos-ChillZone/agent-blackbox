@@ -93,6 +93,12 @@ pub struct Policy {
     pub bus: Switch,
     pub docker: Switch,
     pub devices: Switch,
+    /// New namespaces (user, network, …) the agent makes itself: Claude Code's bubblewrap,
+    /// Chromium's sandbox, rootless Podman (DEC-165: refused unless the person allows it for that
+    /// agent). A policy that does NOT name it refuses them (review, LES-159): a launcher upgraded
+    /// before the plugin has re-probed it gets a policy without the line, and an unknown answer
+    /// takes the protective branch.
+    pub nested: Switch,
     /// Local ports refused but [`Policy::allow_ports`] and the dashboard's (the helper enforces it).
     pub local_ports: Switch,
     pub allow_ports: BTreeSet<u16>,
@@ -186,6 +192,7 @@ fn directive(policy: &mut Policy, name: &str, value: &str) -> Result<(), String>
         "bus" => return switch(value, "refuse").map(|on| policy.bus = on),
         "docker" => return switch(value, "refuse").map(|on| policy.docker = on),
         "devices" => return switch(value, "refuse").map(|on| policy.devices = on),
+        "nested" => return switch(value, "refuse").map(|on| policy.nested = on),
         "local-ports" => return switch(value, "block").map(|on| policy.local_ports = on),
         "allow-port" => return port(value).map(|number| { policy.allow_ports.insert(number); }),
         "dashboard-port" => return port(value).map(|number| policy.dashboard_port = Some(number)),
@@ -219,7 +226,7 @@ pub fn parse(text: &[u8]) -> Result<Policy, String> {
     if lines.next().map(str::trim_end) != Some(HEADER) {
         return Err(format!("line 1 is not {HEADER:?}"));
     }
-    let mut policy = Policy::default();
+    let mut policy = Policy { nested: Switch::Refuse, ..Policy::default() };   // no `nested` line: refused
     for (index, line) in lines.enumerate() {
         let number = index + 2;
         let line = line.strip_suffix('\r').unwrap_or(line);
@@ -307,5 +314,15 @@ mod tests {
     fn too_many_directives_are_refused() {
         let body = "pin /home/me\n".repeat(MAX_ENTRIES + 1);
         assert!(policy(&body).unwrap_err().contains("more than"));
+    }
+
+    /// Review FIX FIRST (LES-159): a policy with no `nested` line refuses new namespaces; only an
+    /// explicit `nested allow` allows them.
+    #[test]
+    fn a_policy_without_a_nested_line_refuses_new_namespaces() {
+        let bare = parse(b"# blackbox-sandbox policy 1\n#\n").unwrap();
+        assert_eq!(bare.nested, Switch::Refuse);
+        let allowed = parse(b"# blackbox-sandbox policy 1\n#\nnested allow\n").unwrap();
+        assert_eq!(allowed.nested, Switch::Allow);
     }
 }

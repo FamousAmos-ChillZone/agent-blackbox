@@ -191,6 +191,18 @@ def _places(directive: str, paths: tuple[str, ...] | list[str], home: str, runti
     return lines
 
 
+#: The per-agent permission that lets an agent make its own namespaces (DEC-165; the catalogue's
+#: entry, DN-0272). Until the person allows it for an agent, its launcher refuses them.
+NESTED_PERMISSION = "nested-sandboxes"
+
+
+def _launcher_knows_nested() -> bool:
+    """An older launcher refuses a whole policy with a line it does not know: say `nested` only to one
+    whose probe names it."""
+    from . import probe   # late: probe reads this module's constants
+    return probe.probe().get("nested_switch") is True
+
+
 def permission_lines(allowances: Allowances, home: str = "", runtime: str = "") -> list[str]:
     """What the person's permissions refuse for one scope (each one not allowed) and the folder rules."""
     home = home or os.path.realpath(os.path.expanduser("~"))
@@ -220,6 +232,10 @@ def permission_lines(allowances: Allowances, home: str = "", runtime: str = "") 
         lines += _places("hide-socket", DISPLAY_SOCKET_GLOBS, home, runtime)
     else:
         lines.append("display allow")
+    if _launcher_knows_nested():
+        # New user, network, … namespaces the agent makes itself (Claude Code's bubblewrap,
+        # Chromium's sandbox, rootless Podman): refused unless allowed for this agent (DEC-165).
+        lines.append("nested allow" if NESTED_PERMISSION in allowances.lifted else "nested refuse")
     if "camera-mic" in refused:
         lines.append("devices refuse")
         lines += _places("hide-socket", DEVICE_GLOBS + DEVICE_PLACES, home, runtime)
@@ -293,6 +309,7 @@ __all__ = [
     "DOCKER_SOCKET_GLOBS",
     "HEADER",
     "INPUT_DEVICES",
+    "NESTED_PERMISSION",
     "NEVER_MARK",
     "PRIVILEGED_SERVICE_SOCKETS",
     "PROFILE_SUFFIX",

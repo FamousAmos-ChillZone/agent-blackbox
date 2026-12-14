@@ -91,6 +91,14 @@ PERMISSIONS: tuple[Permission, ...] = (
                "a container or VM runs outside the sandbox and can mount any folder, protected ones too",
                Route.PROFILE, Mode.ASK, BLOCK_ASK_ALLOW, refusal_kinds=(KIND_DOCKER,),
                when_blocked="docker, podman, colima, lima and tart commands fail: their control sockets are closed"),
+    # DEC-165 (DN-0272): a sandbox the agent makes for itself — Claude Code's bubblewrap, Chromium's
+    # own sandbox, rootless Podman — needs new user and network namespaces and the mount calls, which
+    # the Linux launcher's seccomp filter refuses unless this is allowed for that agent.
+    Permission("nested-sandboxes", "Sandboxes of the agent's own", "making its own sandbox inside Blackbox's: Claude Code's "
+               "bubblewrap, a browser's sandbox, rootless Podman (new namespaces and mounts)",
+               "the kernel code those calls reach is a frequent way out of a sandbox", Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
+               controllable=LINUX, note="" if LINUX else "Linux only",
+               when_blocked="the agent's own sandboxing fails inside: run a browser with --no-sandbox, or allow this for the agent"),
     Permission("local-ports", f"Services on {THIS_MACHINE}", f"connecting to programs listening on {THIS_MACHINE} (databases, dev servers)",
                f"the agent can talk to anything listening on {THIS_MACHINE}", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
                refusal_kinds=(KIND_LOCAL_PORT,), ports=True,

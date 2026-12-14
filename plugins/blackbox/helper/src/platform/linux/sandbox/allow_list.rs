@@ -4,7 +4,8 @@
 //! ptrace, process_vm_readv: those checks belong to the enforcing phase), minus the design's
 //! removals (name_to_handle_at, adjtimex, clock_adjtime*). Numbers from the libc crate's tables, and
 //! for calls newer than it the kernel's unified numbers (451-466; io_pgetevents and uretprobe per arch).
-//! A call missing here is LOGGED in RET_LOG mode (the census), never refused.
+//! A call missing here is REFUSED (EPERM; clone3 ENOSYS: `filter::OffList::Refuse`, design step 3,
+//! the founder's decision after the census found no other call off it).
 
 /// x86_64: 304 calls.
 pub const ALLOWED_X86_64: &[u32] = &[

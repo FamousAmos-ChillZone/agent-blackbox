@@ -59,6 +59,9 @@ pub struct Probe {
     /// This launcher gives each agent its own minimal `/dev` ([`super::dev`]): an older one ran it on
     /// the host's, hiding a list (the plugin keeps the list for it and says which on the status page).
     pub minimal_dev: bool,
+    /// This launcher reads the policy's `nested allow|refuse` line (DEC-165): the plugin writes it
+    /// only then (an older launcher refuses a policy with a line it does not know).
+    pub nested_switch: bool,
 }
 
 fn apparmor_restricted() -> Option<bool> {
@@ -178,6 +181,7 @@ pub fn probe() -> Probe {
         scope: user_manager && scope::SYSTEMD_RUN.iter().any(|path| Path::new(path).exists()),
         helper_rules: Path::new(scope::READY_FOLDER).is_dir(),
         minimal_dev: true,
+        nested_switch: true,
     }
 }
 
