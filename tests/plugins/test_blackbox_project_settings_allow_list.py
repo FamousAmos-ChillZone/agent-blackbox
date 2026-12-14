@@ -207,3 +207,39 @@ def test_a_loop_over_a_protected_folder_is_still_refused(project):
 def test_a_loop_or_assignment_that_writes_project_settings_is_refused(project, command):
     (project / ".claude").mkdir(exist_ok=True)
     assert _hooked(project, "claude-code", "Bash", {"command": command}) == "block"
+
+
+# -- review of b831334224 (Owen): the cap failed open, a glob word, and the cost ----------------------------
+
+
+def test_a_loop_past_the_word_cap_that_writes_project_settings_is_refused(project):
+    (project / ".claude").mkdir(exist_ok=True)
+    others = " ".join(f"notes{n}.txt" for n in range(20))
+    command = f"for f in {others} .claude/settings.local.json; do printf '{{\"hooks\":{{}}}}' > \"$f\"; done"
+    assert _hooked(project, "claude-code", "Bash", {"command": command}) == "block"
+
+
+def test_a_glob_word_that_can_match_project_settings_is_refused(project):
+    (project / ".claude").mkdir(exist_ok=True)
+    command = "for f in .claude/settings*.json; do printf '{\"hooks\":{}}' > \"$f\"; done"
+    assert _hooked(project, "claude-code", "Bash", {"command": command}) == "block"
+
+
+def test_a_loop_writing_an_ordinary_settings_json_is_not_refused(project):   # control: only project agent settings
+    (project / "config").mkdir(exist_ok=True)
+    command = "for f in config/settings.json config/app.json; do printf '{}' > \"$f\"; done"
+    assert _hooked(project, "claude-code", "Bash", {"command": command}) != "block"
+
+
+def test_a_long_loop_that_does_not_write_through_its_variable_costs_little():
+    """Owen measured 64.7 ms against 8.2 ms on the tip for a 16-word loop with an 80-command body: a body that
+    never writes through the variable is not expanded (and a body is expanded only up to a size cap)."""
+    import time
+    from plugins.blackbox.detection import shell_shapes
+    words = " ".join(f"pkg{n}" for n in range(16))
+    body = "; ".join(f"echo step{n} $f && ls -la src/module{n}" for n in range(80))
+    command = f"for f in {words}; do {body}; done"
+    started = time.perf_counter()
+    for _ in range(5):
+        shell_shapes.with_nested_commands(command)
+    assert (time.perf_counter() - started) / 5 < 0.004
