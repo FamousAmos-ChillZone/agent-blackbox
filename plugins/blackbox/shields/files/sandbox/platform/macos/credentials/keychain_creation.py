@@ -18,10 +18,15 @@ Residual (stated; security record 2026-12-14-macos-sandbox-an-agent-can-replace-
 REPLACE an existing keychain the way saving does (its own ``<keychain>.sb-x`` renamed onto it), or rename a
 file from elsewhere onto the keychain's name. Seatbelt sees the same operations either way and can not tell
 the person's tool from the agent; that needs a judgement outside the profile (the hook rule and the helper's
-watch, handed to their owners).
+watch, handed to their owners). DELETING a keychain is the same: saving's rename onto the keychain is, to
+Seatbelt, an unlink of the keychain's name (measured 2026-12-14: a refusal of unlinks there, the ``.sb-``
+files excepted, stopped every save, ``mv x.sb-… k.keychain-db`` refused), so ``rm login.keychain-db`` can not
+be refused without refusing every password save (Theo's review (d)); the helper's watch reports it.
 
-What an agent loses: making any new file or folder in ``~/Library/Keychains``. A keychain the person adds
-later is saved into from inside after the next profile render.
+What an agent loses: making any new file or folder in ``~/Library/Keychains``. The keychains kept are read
+when the profile is rendered, and again by the launcher at each start (``launch/keychains.py``, BB-079: a
+keychain the person made after the render was refused a save), so a keychain made before the agent starts
+is saved into.
 
 Usage::
 
@@ -36,15 +41,20 @@ import re
 from ..sbpl import quote, tagged
 
 KIND = "keychain-creation"
+#: The profile line that names the keychains folder for the launcher's refresh (``launch/keychains.py``).
+FOLDER_MARK = "; keychain-creation-folder "
 #: The person's keychains folder, home-relative.
 KEYCHAINS = "Library/Keychains"
-#: Kept even when the folder can not be read: Apple's default keychain.
-LOGIN = ("login.keychain-db", "login.keychain")
+#: Kept even when the folder can not be read: Apple's default keychain (only its current name: the legacy
+#: ``login.keychain`` is kept only when it exists, Theo's review (a)).
+LOGIN = ("login.keychain-db",)
 #: The most existing keychains named (a person has a handful).
 MAX_KEYCHAINS = 64
 _NAME = re.compile(r".+\.keychain(-db)?")
-#: What saving creates beside a keychain before renaming it onto the keychain (measured).
-SAVE_SUFFIX = r"\.sb-[^/]+"
+#: What saving creates beside a keychain before renaming it onto the keychain, exactly (measured 2026-12-14:
+#: ``login.keychain-db.sb-96cf3f06-cuFGgk``; Theo's review (b): ``.sb-<anything>`` was a staging spot).
+#: Seatbelt regexes take no ``{n}`` counts, so each character is its own class.
+SAVE_SUFFIX = r"\.sb-" + "[0-9a-f]" * 8 + "-" + "[A-Za-z0-9]" * 6
 
 
 def existing_keychains(home: str) -> tuple[str, ...]:
@@ -67,7 +77,8 @@ def keychain_creation_lines(home: str) -> list[str]:
     folder = os.path.join(home.rstrip("/"), KEYCHAINS)
     kept = " ".join(f'(require-not (literal {quote(path)})) (require-not (regex #"^{_regex(path)}{SAVE_SUFFIX}$"))'
                     for path in existing_keychains(home))
-    return tagged([f"(deny file-write-create (require-all (subpath {quote(folder)}) {kept}))"], KIND)
+    mark = [FOLDER_MARK + folder] if not any(char in folder for char in '"\\\n') else []   # a name the launcher can write
+    return mark + tagged([f"(deny file-write-create (require-all (subpath {quote(folder)}) {kept}))"], KIND)
 
 
-__all__ = ["KEYCHAINS", "KIND", "LOGIN", "MAX_KEYCHAINS", "SAVE_SUFFIX", "existing_keychains", "keychain_creation_lines"]
+__all__ = ["FOLDER_MARK", "KEYCHAINS", "KIND", "LOGIN", "MAX_KEYCHAINS", "SAVE_SUFFIX", "existing_keychains", "keychain_creation_lines"]
