@@ -63,6 +63,12 @@ REMOVED_EVENT = "hook_record_removed"
 NOT_READ_ID = "agent:hook-marks-not-read"
 #: The audit event of that finding.
 NOT_READ_EVENT = "hook_marks_not_read"
+#: The most removed-record findings one look writes one by one; the rest are counted in ONE more.
+#: WHY (G1.3, LOOP-012): any process of the person can write marks naming records that never existed,
+#: and one look reads up to ``observe.platform.JOURNAL_WINDOW`` of them: one finding each would rotate
+#: real findings out of the size-capped audit log. A count is never a drop: the last finding says how
+#: many more marks named records that are gone.
+MAX_REMOVED_FINDINGS = 20
 #: How many replayed names are remembered (a journal mark may be read after its file was replayed).
 MAX_REMEMBERED = 4 * MAX_SPOOLED
 #: What a refusal made while the dashboard was away says when its own message is not known.
@@ -177,6 +183,34 @@ def _record_removed(mark: dict[str, str]) -> None:
                      detail={"decision": "flag", "spool_id": mark.get("BLACKBOX_SPOOL_ID", "")[:80]})
 
 
+def _record_removed_more(marks: list[dict[str, str]]) -> None:
+    """One HIGH finding for every removed-record mark past :data:`MAX_REMOVED_FINDINGS` in one look."""
+    from .... import audit   # late: only the observer's look asks
+    agents = sorted({mark.get("BLACKBOX_AGENT", "")[:80] for mark in marks} - {""})[:10]
+    audit.record_for("agent-sandbox", event=REMOVED_EVENT, findings=[{
+        "identifier": REMOVED_ID, "category": "escalation", "severity": "high", "source": "custom", "kind": "flag-only",
+        "title": "Many more refused-action marks name records that are gone",
+        "matched": "hook-record-removed", "confirmed": False,
+        "evidence": f"{len(marks)} more marks in one look ({', '.join(agents) or 'no agent named'})",
+        "advice": ("Beyond the ones listed one by one, the system journal held many more of Blackbox's refused-action "
+                   "marks whose notes are gone. Something on this computer may have written them to bury a real one: "
+                   "look at what the agents did around this time.")}],
+        detail={"decision": "flag", "marks": len(marks)})
+
+
+def _record_place_lost() -> None:
+    """The journal place was set and is gone: the marks since it were skipped (could-not-tell, G1.2)."""
+    from .... import audit   # late: only the observer's look asks
+    audit.record_for("agent-sandbox", event=NOT_READ_EVENT, findings=[{
+        "identifier": NOT_READ_ID, "category": "escalation", "severity": "high", "source": "custom", "kind": "flag-only",
+        "title": "Blackbox's place in the system journal was removed",
+        "matched": "hook-journal-place-removed", "confirmed": False, "evidence": "the journal cursor is gone",
+        "advice": ("Blackbox keeps its place in the system journal to read every refused-action mark. That place was "
+                   "removed, so marks written since the last look were not read. Something on this computer may have "
+                   "removed it to hide a refused action; Blackbox reads on from now.")}],
+        detail={"decision": "flag", "place": "removed"})
+
+
 def _record_not_read(count: int) -> None:
     """A full journal window is could-not-tell, never a complete read (LES-PENDING-6de9d4)."""
     from .... import audit   # late: only the observer's look asks
@@ -196,8 +230,12 @@ def _journal() -> list[dict[str, str]]:
     from ...observe import platform   # late: the observer's OS seam
     first = not _cursor_path().exists()
     _cursor_path().parent.mkdir(parents=True, exist_ok=True)
-    marks = platform.journal_marks(JOURNAL_TAG, str(_cursor_path())) or []
-    return [] if first else marks
+    marks = platform.journal_marks(JOURNAL_TAG, str(_cursor_path()))
+    if first and marks is not None and platform.look_cut_short(marks):
+        _record_place_lost()   # the reader knows a place was set before and is gone (G1.2)
+    # WHY not `or []` (review): an empty look cut short (the journal failed) is falsy, and turning it
+    # into [] read a journal that could not be read as one with no marks.
+    return [] if first or marks is None else marks
 
 
 def replay() -> int:
@@ -229,11 +267,13 @@ def _replay() -> int:
             if isinstance(where, int):
                 os.close(where)
     done = set(remembered) | {name.removesuffix(".json") for name in names}
-    for mark in marks:
-        if mark.get("BLACKBOX_SPOOL_ID") not in done:
-            _record_removed(mark)
+    removed = [mark for mark in marks if mark.get("BLACKBOX_SPOOL_ID") not in done]
+    for mark in removed[:MAX_REMOVED_FINDINGS]:
+        _record_removed(mark)
+    if removed[MAX_REMOVED_FINDINGS:]:
+        _record_removed_more(removed[MAX_REMOVED_FINDINGS:])
     from ...observe import platform   # late: the observer's OS seam
-    if len(marks) >= platform.JOURNAL_WINDOW:
+    if len(marks) >= platform.JOURNAL_WINDOW or platform.look_cut_short(marks):
         _record_not_read(len(marks))
     if names:
         write_json_object(_state_path(), {"replayed": (remembered + [name.removesuffix(".json") for name in names])[-MAX_REMEMBERED:]},
@@ -241,4 +281,4 @@ def _replay() -> int:
     return recorded
 
 
-__all__ = ["AWAY_MESSAGE", "NOT_READ_EVENT", "NOT_READ_ID", "REMOVED_EVENT", "REMOVED_ID", "folder", "replay"]
+__all__ = ["AWAY_MESSAGE", "MAX_REMOVED_FINDINGS", "NOT_READ_EVENT", "NOT_READ_ID", "REMOVED_EVENT", "REMOVED_ID", "folder", "replay"]

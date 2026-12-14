@@ -34,8 +34,10 @@ import sys
 
 #: The most marks one :func:`journal_marks` call returns: a call that returns this many may have left
 #: more (could-not-tell; the caller reports it, LES-PENDING-6de9d4). The Linux reader's
-#: ``MAX_JOURNAL_MARKS``; a test holds the two equal.
-JOURNAL_WINDOW = 500
+#: ``MAX_JOURNAL_MARKS`` x ``MAX_JOURNAL_PAGES`` (it pages on from the cursor); a test holds them equal.
+JOURNAL_WINDOW = 10_000
+
+from .journal_look import cut_short, look_cut_short   # the OS readers below mark a look cut short with it
 
 if sys.platform == "darwin":
     from .macos import (agent_scope, browser_signer, connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
@@ -47,5 +49,24 @@ else:
     from .unsupported import (agent_scope, browser_signer, connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
                               process_table, process_users, process_variable, responsible_pid)
 
-__all__ = ["JOURNAL_WINDOW", "agent_scope", "browser_signer", "connection_owner", "holds_connection", "host_pid", "journal_marks", "process_ancestry", "process_argv", "process_cwd", "process_environment", "process_path", "process_sandboxed",
-           "process_table", "process_users", "process_variable", "responsible_pid"]
+__all__ = [
+    "JOURNAL_WINDOW",
+    "agent_scope",
+    "browser_signer",
+    "connection_owner",
+    "cut_short",
+    "holds_connection",
+    "host_pid",
+    "journal_marks",
+    "look_cut_short",
+    "process_ancestry",
+    "process_argv",
+    "process_cwd",
+    "process_environment",
+    "process_path",
+    "process_sandboxed",
+    "process_table",
+    "process_users",
+    "process_variable",
+    "responsible_pid",
+]
