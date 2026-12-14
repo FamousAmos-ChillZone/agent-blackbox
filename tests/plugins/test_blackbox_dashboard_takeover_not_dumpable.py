@@ -107,3 +107,11 @@ def test_an_unnamed_program_on_the_port_raises_the_same_high_finding_as_a_visibl
     monkeypatch.setattr(command, "port_held", lambda port, holders: reported.append((port, set(holders))) or True)
     assert command._replace_existing_dashboard(port) is False
     assert reported and reported[0][0] == port, "no HIGH for a squatter Blackbox can not name"
+
+
+def test_the_port_held_evidence_is_cut_whole_however_many_programs_hold_the_port(monkeypatch):
+    """Review on 803b0378d3: the cut applied only to the sentence's tail, so a long pid list ran past 300."""
+    recorded: list[dict] = []
+    monkeypatch.setattr(command.audit, "record", lambda **kw: recorded.extend(kw["findings"]))
+    assert command.port_held(9700, set(range(100000, 100400)))
+    assert len(recorded[0]["evidence"]) <= 300

@@ -160,8 +160,8 @@ def port_held(port: int, strangers: set[int]) -> bool:
     audit.record(event="dashboard_port_held", findings=[{
         "identifier": PORT_HELD_ID, "category": "self-protection", "severity": "high",
         "title": "Another program holds Blackbox's dashboard port", "tool_name": "dashboard", "matched": f"port {port}",
-        "evidence": (f"pid {', '.join(str(pid) for pid in holders)}" if holders else "a program Blackbox can not name (its "
-                     "socket lists no pid)") + f" listens on {port}; the dashboard did not start"[:300],
+        "evidence": ((f"pid {', '.join(str(pid) for pid in holders)}" if holders else "a program Blackbox can not name (its "
+                      "socket lists no pid)") + f" listens on {port}; the dashboard did not start")[:300],
         "confirmed": True, "source": "custom", "kind": "flag-only",
         "advice": ("Agents' hooks judge every call themselves while it does (slower, still checked). Find and stop "
                    f"that program, or start the dashboard on another port: blackbox dashboard --port {port + 1}"),
