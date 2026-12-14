@@ -38,6 +38,8 @@ def systemctl(monkeypatch):
     monkeypatch.setattr(linux.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.delenv("INVOCATION_ID", raising=False)
     monkeypatch.setattr(linux, "_configured_port", lambda: PORT)
+    from plugins.blackbox.dashboard import command   # nothing on the port unless a test says so (never this machine's own)
+    monkeypatch.setattr(command, "_listening_pids", lambda port: set())
     return state
 
 
@@ -71,3 +73,24 @@ def test_a_restart_systemd_refuses_runs_here_with_why(systemctl):
     systemctl["restart_fails"] = True
     said = linux.start_through_service(PORT)
     assert said.startswith("run-here:") and "restart" in said
+
+
+def test_a_stranger_on_the_port_is_never_handed_over(systemctl, monkeypatch):
+    """Review FIX FIRST on cedde3f9b3: with another program holding the dashboard's port, the person
+    was told the dashboard started while the stranger served the page. The command's own port check
+    runs first: a stranger means run here, where the command names it and refuses."""
+    from plugins.blackbox.dashboard import command
+    systemctl["active"] = "user"
+    monkeypatch.setattr(command, "_listening_pids", lambda port: {4242})
+    monkeypatch.setattr(command, "_is_blackbox_dashboard", lambda pid: False)
+    said = linux.start_through_service(PORT)
+    assert said.startswith("run-here:") and "4242" in said
+    assert not any("restart" in call for call in systemctl["calls"])
+
+
+def test_our_own_dashboard_on_the_port_is_handed_over(systemctl, monkeypatch):
+    from plugins.blackbox.dashboard import command
+    systemctl["active"] = "user"
+    monkeypatch.setattr(command, "_listening_pids", lambda port: {77})
+    monkeypatch.setattr(command, "_is_blackbox_dashboard", lambda pid: True)
+    assert linux.start_through_service(PORT) == dashboard_platform.HANDED

@@ -40,6 +40,12 @@ def start_through_service(port: int) -> str:
         return "run-here: systemd started this process (the unit's own start)"
     if port != _configured_port():
         return f"run-here: port {port} is not the dashboard unit's port"
+    # Another program on the port: never a hand-over (review FIX FIRST on cedde3f9b3: the person was told
+    # the dashboard started while the stranger served the page). Running here, the command names it.
+    from .. import command   # late: the command imports this seam
+    strangers = sorted(pid for pid in command._listening_pids(port) if not command._is_blackbox_dashboard(pid))
+    if strangers:
+        return f"run-here: port {port} is held by pid {', '.join(map(str, strangers))}, which is not a Blackbox dashboard"
     systemctl = shutil.which("systemctl")
     if not systemctl:
         return "run-here: no systemctl on this machine"
