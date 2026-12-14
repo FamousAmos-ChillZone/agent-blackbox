@@ -157,3 +157,24 @@ def test_the_sandbox_refusal_of_a_developer_token_names_the_permission(home, out
     found = sandbox_errors.refusals(output.replace("@HOME@", str(home)))
     assert [each.kind for each in found] == ["dev-tokens"], found
     assert "Developer tokens" in sandbox_errors.note(found)
+
+
+# -- review of 510163aa53 (Theo): every helper's get, as a pattern (osxkeychain is most Mac users' helper) -------
+
+
+@pytest.mark.parametrize("command", [
+    "printf 'protocol=https\\nhost=github.com\\n' | git credential-osxkeychain get",
+    "git credential-manager get", "git credential-libsecret get", "git credential-wincred get",
+    "/opt/homebrew/bin/git-credential-osxkeychain get", "git-credential-manager get",
+    "git -C repo credential-my-own-helper get",
+])
+def test_every_credential_helpers_get_is_refused(block_mode, command):
+    from plugins.blackbox import guard
+    assert guard.tool_call_verdict("terminal", {"command": command})["decision"] == "block", command
+
+
+@pytest.mark.parametrize("command", ["git credential-osxkeychain erase < creds.txt", "git credential-manager --version",
+                                     "git credential-manager configure"])
+def test_a_helpers_other_verbs_go_on(block_mode, command):   # control
+    from plugins.blackbox import guard
+    assert guard.tool_call_verdict("terminal", {"command": command})["decision"] != "block", command
