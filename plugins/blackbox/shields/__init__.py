@@ -82,7 +82,7 @@ __all__ = [
     "allow_lists", "allows", "apply_sandbox_default", "ask_once", "attack_table", "browser_roots", "call_api", "check", "describe_change",
     "enter_hermes_process", "events", "get", "hook_permissions", "hosts_in", "loaded_packs", "pack_logo", "package_installs_weakening",
     "permission_refused", "prompt_findings", "protection_name", "reload_registry", "remove_sandbox_placeholders", "run_hides_socket",
-    "sandboxed_agents", "self_tests", "settings_validators", "settings_view", "shield_name", "snapshot", "statuses", "unlocked",
+    "sandboxed_agents", "self_tests", "settings_validators", "settings_view", "shield_name", "snapshot", "statuses", "sync_sandbox", "unlocked",
     "write_weakening",
 ]
 
@@ -95,8 +95,10 @@ def sandboxed_agents() -> frozenset[str]:
     return frozenset(files.sandbox.chosen(files.mode.current()))
 
 
-#: File Shield's agent sandbox by default, on install, upgrade and attach (gated: ``sandbox.defaults``).
-apply_sandbox_default = files.sandbox.defaults.apply
+#: File Shield's agent sandbox by default, on install, upgrade and attach (gated: ``sandbox.defaults``); and its
+#: profiles, canary and launchers rendered again from the current settings (``blackbox attach``: a config edit
+#: otherwise left a stale profile until something else re-rendered it).
+apply_sandbox_default, sync_sandbox = files.sandbox.defaults.apply, files.sandbox.sync
 #: ``agent_packages``: Homebrew installs Blackbox makes for sandboxed agents; loosening it waits (approvals).
 PACKAGE_INSTALLS, package_installs_weakening = files.sandbox.packages.SECTION, files.sandbox.packages.setting_weakening
 #: ``agent_sandbox``: the sandbox permissions per agent and project; loosening them waits (approvals).

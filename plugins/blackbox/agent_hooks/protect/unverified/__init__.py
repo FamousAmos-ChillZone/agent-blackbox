@@ -20,7 +20,7 @@ dashboard's port is raised by the dashboard from its own observation (``dashboar
 Usage::
 
     answer = unverified.answer("claude-code", verdict)   # the answer; the count follows on the recorder
-    unverified.counts()                                  # {"claude-code": {"count": 3, "last": 1765...}}
+    unverified.counts()                                  # {"claude-code": {"count": 3, "last": 1765..., "reason": "argv[0] …"}}
     unverified.dashboard_counts()                        # {"not-ours": {"count": 1, "last": …}, …}: runner reports, unconfirmed
 """
 
@@ -42,11 +42,12 @@ FILE = ("agent-hooks", "unverified-senders.json")
 _lock = threading.Lock()
 
 
-def answer(agent: str, verdict: Mapping[str, Any]) -> dict[str, Any]:
+def answer(agent: str, verdict: Mapping[str, Any], reason: str = "") -> dict[str, Any]:
     """The answer to an event no runner was proven to send, as any event's answer but never
-    ``recorded``; counted after it, on the recorder thread."""
+    ``recorded``; counted after it, on the recorder thread, with *reason* — which condition of the proof
+    failed (``observe.why_not_sent_by_runner``, BB-074)."""
     blocked = verdict.get("decision") == "block"
-    recorder.submit(lambda: _count(agent))
+    recorder.submit(lambda: _count(agent, reason))
     return {"decision": "block" if blocked else "allow", "message": verdict.get("message", "") if blocked else "",
             "findings": len(verdict.get("findings") or []), "recorded": False}
 
@@ -56,13 +57,19 @@ def counts() -> dict[str, Any]:
     return read_json_object(constants.blackbox_home().joinpath(*FILE)) or {}
 
 
-def _count(agent: str) -> None:
+#: The most of one reason kept (it names paths and a few parent commands).
+MAX_REASON_CHARS = 600
+
+
+def _count(agent: str, reason: str = "") -> None:
+    reason = reason[:MAX_REASON_CHARS]
     with _lock:
         data = counts()
         row = data.get(agent) if isinstance(data.get(agent), dict) else {}
-        data[agent] = {"count": int(row.get("count", 0)) + 1, "last": time.time()}
+        data[agent] = {"count": int(row.get("count", 0)) + 1, "last": time.time(), "reason": reason}
         write_json_object(constants.blackbox_home().joinpath(*FILE), data, what="the count of unproven hook senders")
-    logger.warning("blackbox agent hooks: an event in %s's name came from a process that is not its hook runner; not recorded", agent)
+    logger.warning("blackbox agent hooks: an event in %s's name came from a process that is not its hook runner; not recorded (%s)",
+                   agent, reason or "no reason given")
 
 
 #: Why the runner judged events itself, as the runner reported it: counted per reason, unconfirmed (DEC-176).
