@@ -37,6 +37,12 @@ SERIAL_GLOBS = ("bus/usb/devices/*/serial", "class/nvme/*/serial", "bus/mmc/devi
 #: later is hidden too. What it costs inside the sandbox: lsblk and udevadm print no serials, models
 #: or ids (they still run).
 UDEV_DATA = "/run/udev/data"
+#: udev's folders hidden whole, the database first. ``tags`` lists every device by its ids, ``links``
+#: names the ``/dev/disk/by-id`` links, whose names hold disks' serials (G4.3, cycle 9). A folder
+#: missing when the agent starts can not be covered (the launcher skips it): systemd-udevd starts at
+#: boot, long before any agent, and where it does not run (a container) there is no database to read;
+#: only root can start it later.
+UDEV_FOLDERS = (UDEV_DATA, "/run/udev/tags", "/run/udev/links")
 #: The most serial files named (a machine has a handful; a bound keeps the policy small).
 MAX_SERIAL_FILES = 128
 
@@ -55,9 +61,9 @@ def serial_files(sys_root: str = "/sys") -> list[str]:
 
 
 def hidden(sys_root: str = "/sys") -> list[tuple[str, str]]:
-    """The never-list's (directive, path) pairs: udev's database folder, then one per file (the
-    profile escapes each path)."""
-    return [("hide-dir", UDEV_DATA)] + [("hide-file", path) for path in serial_files(sys_root)]
+    """The never-list's (directive, path) pairs: udev's folders (:data:`UDEV_FOLDERS`), then one per
+    file (the profile escapes each path)."""
+    return [("hide-dir", folder) for folder in UDEV_FOLDERS] + [("hide-file", path) for path in serial_files(sys_root)]
 
 
-__all__ = ["MAX_SERIAL_FILES", "SERIAL_GLOBS", "UDEV_DATA", "hidden", "serial_files"]
+__all__ = ["MAX_SERIAL_FILES", "SERIAL_GLOBS", "UDEV_DATA", "UDEV_FOLDERS", "hidden", "serial_files"]

@@ -85,3 +85,14 @@ def test_the_udev_database_and_disk_and_nvme_identifiers_are_hidden_too(tmp_path
     for path in (disk / "vpd_pg80", disk / "vpd_pg83", namespace / "eui", namespace / "nguid", namespace / "uuid", namespace / "wwid"):
         assert str(path) in files, (path, files)
     assert ("hide-dir", sysfs_identity.UDEV_DATA) in sysfs_identity.hidden(str(sys_root))
+
+
+def test_udevs_tag_and_link_folders_are_hidden_whole_beside_its_database(tmp_path):
+    """G4.3 (the manager, cycle 9): /run/udev/tags lists every device by its ids, and /run/udev/links
+    names the /dev/disk/by-id links, whose names hold disks' serials. Each is hidden whole, as the
+    database is, so a device plugged in later is hidden too."""
+    from plugins.blackbox.shields.files.sandbox.platform.linux import sysfs_identity
+
+    hidden = sysfs_identity.hidden(str(tmp_path))
+    for folder in ("/run/udev/data", "/run/udev/tags", "/run/udev/links"):
+        assert ("hide-dir", folder) in hidden, folder
