@@ -59,3 +59,29 @@ def test_serial_numbers_are_hidden_by_their_real_paths_and_nothing_else(tmp_path
 
     files = sysfs_identity.serial_files(str(sys_root))
     assert files == sorted([str(usb / "serial"), str(nvme / "serial"), str(mmc / "serial"), str(mmc / "cid")]), files
+
+
+def test_the_udev_database_and_disk_and_nvme_identifiers_are_hidden_too(tmp_path, monkeypatch):
+    """Review of 9ed430e8f4 (FIX FIRST): serials stayed readable through udev's database
+    (/run/udev/data: ``udevadm info``, ``lsblk -o SERIAL``), SCSI and SATA disks' VPD pages
+    (vpd_pg80 / vpd_pg83) and NVMe namespaces' eui, nguid and uuid. The database folder is hidden
+    whole (an entry per device, made at hot-plug), the attributes by their real paths."""
+    from plugins.blackbox.shields.files.sandbox.platform.linux import sysfs_identity
+
+    sys_root = tmp_path / "sys"
+    disk = sys_root / "devices" / "pci0000:00" / "0000:00:17.0" / "ata1" / "host0" / "target0:0:0" / "0:0:0:0"
+    namespace = sys_root / "devices" / "pci0000:00" / "0000:01:00.0" / "nvme" / "nvme0" / "nvme0n1"
+    (disk / "block" / "sda").mkdir(parents=True)
+    namespace.mkdir(parents=True)
+    for name in ("vpd_pg80", "vpd_pg83"):
+        (disk / name).write_text("x\n", encoding="utf-8")
+    for name in ("eui", "nguid", "uuid", "wwid"):
+        (namespace / name).write_text("x\n", encoding="utf-8")
+    (sys_root / "class" / "block").mkdir(parents=True)
+    os.symlink(disk / "block" / "sda", sys_root / "class" / "block" / "sda")
+    os.symlink(disk, disk / "block" / "sda" / "device")
+    os.symlink(namespace, sys_root / "class" / "block" / "nvme0n1")
+    files = sysfs_identity.serial_files(str(sys_root))
+    for path in (disk / "vpd_pg80", disk / "vpd_pg83", namespace / "eui", namespace / "nguid", namespace / "uuid", namespace / "wwid"):
+        assert str(path) in files, (path, files)
+    assert ("hide-dir", sysfs_identity.UDEV_DATA) in sysfs_identity.hidden(str(sys_root))
