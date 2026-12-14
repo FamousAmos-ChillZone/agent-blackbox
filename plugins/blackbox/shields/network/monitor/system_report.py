@@ -37,7 +37,8 @@ ITEM_KINDS = ("launch-agent", "launch-daemon", "user-agent", "cron", "periodic",
               # Linux's (helper platform/linux/observe/persistence.rs KINDS)
               "systemd-unit", "user-unit", "autostart", "dbus-service", "session-start", "root-config",
               # what runs later (helper observe/run_later.rs): events only, never in the snapshot
-              "shell-startup", "ssh-login", "at-job", "login-prefs", "path-program")
+              "shell-startup", "ssh-login", "at-job", "login-prefs", "path-program",
+              "keychain")   # a person's keychain whose identity changed (helper observe/keychains.rs)
 PROXIES = ("http", "https", "socks", "auto-config", "auto-discovery")
 STATES = ("on", "off", "unknown", "block-all")
 FIXES = ("firewall-on", "stealth-on", "guest-off", "screen-sharing-off", "file-sharing-off", "remote-login-off",

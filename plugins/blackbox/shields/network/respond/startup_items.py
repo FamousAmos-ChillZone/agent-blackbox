@@ -64,13 +64,16 @@ BUDGET = 3
 BUDGET_SECONDS = 600
 #: What each kind of entry is, in the person's words (the launchd kinds are ``exposure.ITEM_NAMES``).
 RUN_LATER_NAMES = {"shell-startup": "Shell startup file", "ssh-login": "SSH login file", "at-job": "Scheduled job (at)",
-                   "login-prefs": "Login preferences", "path-program": "Program on your PATH"}
+                   "login-prefs": "Login preferences", "path-program": "Program on your PATH", "keychain": "Keychain"}
 #: The severity of a new or changed entry whose writer is not known, by kind. WHY high for the
 #: security-sensitive ones (security round 7): an SSH key added to ``authorized_keys``, a new cron or
 #: ``at`` job and a change to the login window's preferences were reported medium — each lets
 #: something in or start later with the person's rights, and nobody known made it.
 _QUIET = {"path-program": "info", "shell-startup": "info", "ssh-login": "high", "at-job": "high", "cron": "high",
           "login-prefs": "high",
+          # A keychain replaced by another (its identity changed) or a new one: the person's apps would save
+          # their passwords into a keychain someone else chose (macOS sandbox residual, 2026-12-14).
+          "keychain": "high",
           # Linux's kinds: there is no code signature to judge a Linux program by (phase 1), so a new
           # or changed unit, autostart entry, D-Bus service, session file or root configuration
           # whose writer is not known is high — never "critical" for every package an update installs.
@@ -188,6 +191,8 @@ def grade(event: Mapping[str, Any], writer: Optional[Writer]) -> str:
     if writer is not None and event.get("kind") != "persistence-removed":
         return "critical"
     item_kind = str(event.get("item_kind") or "")
+    if item_kind == "keychain":   # replaced, added or REMOVED: the sandbox can not refuse a delete (saving is the same unlink)
+        return "high"
     if event.get("kind") == "persistence-removed":
         return "info"
     if item_kind in _QUIET:
@@ -204,7 +209,13 @@ def text_of(event: Mapping[str, Any], writer: Optional[Writer], named: bool = Fa
     label = str(event.get("label") or os.path.basename(path.rstrip("/")) or path)
     program = os.path.basename(str(event.get("program") or "").rstrip("/"))
     kind = str(event.get("kind"))
-    if item_kind == "path-program":
+    if item_kind == "keychain":
+        head = {"persistence-new": "New keychain", "persistence-changed": "Keychain replaced by a different keychain",
+                "persistence-removed": "Keychain removed"}[kind]
+        sentence = f"{head}: “{label}” in {os.path.dirname(path)}"
+        if kind != "persistence-new":   # the PM's decision: no second copy; macOS's own backup restores a keychain
+            sentence += " — if you did not do this, restore the keychain from Time Machine"
+    elif item_kind == "path-program":
         head = {"persistence-new": "New program on your PATH", "persistence-changed": "Program on your PATH changed",
                 "persistence-removed": "Program removed from your PATH"}[kind]
         target = str(event.get("program") or "")

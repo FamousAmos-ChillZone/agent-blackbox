@@ -18,7 +18,7 @@
 //! mtime, where a link points; never read, never followed); a file of the first three kinds by
 //! [`super::persistence`]'s mark (it is small and read safely). Looked at with the launchd folders
 //! (every [`super::persistence::FOLDERS_EVERY`]); its events are the same `persistence-*` events,
-//! item kinds `shell-startup`, `ssh-login`, `at-job`, `login-prefs` and `path-program`.
+//! item kinds `shell-startup`, `ssh-login`, `at-job`, `login-prefs`, `path-program` and `keychain` ([`super::keychains`]).
 
 use std::fs;
 use std::path::Path;
@@ -65,6 +65,7 @@ pub fn items(homes: &[String]) -> Vec<Item> {
         for name in USER_PROGRAM_FOLDERS { program_items(&format!("{home}/{name}"), &mut items); }
         login_preference_items(&format!("{home}/{PREFERENCES}"), &mut items);
     }
+    items.extend(super::keychains::items(homes));   // a keychain replaced (its identity changed), see keychains.rs
     for folder in PROGRAM_FOLDERS { program_items(folder, &mut items); }
     if let Ok(entries) = fs::read_dir(AT_JOBS) {
         // `at`'s own bookkeeping (`.SEQ`, `.lockfile`) is not a job (KI-615: three alerts for one job).
@@ -76,7 +77,7 @@ pub fn items(homes: &[String]) -> Vec<Item> {
 }
 
 /// The item kinds this module reports.
-pub const KINDS: &[&str] = &["shell-startup", "ssh-login", "at-job", "login-prefs", "path-program"];
+pub const KINDS: &[&str] = &["shell-startup", "ssh-login", "at-job", "login-prefs", "path-program", super::keychains::KIND];
 
 #[cfg(test)]
 mod tests {
