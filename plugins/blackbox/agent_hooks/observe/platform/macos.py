@@ -375,3 +375,8 @@ def responsible_pid(pid: int) -> int:
         return answer if answer > 0 else int(pid)
     except (OSError, AttributeError, TypeError, ValueError):
         return int(pid)
+
+
+def agent_scope(pid: int) -> str:
+    """Not supported here (LES-160): the agent sandbox scope is Linux's cgroup; the pairing check reads the ancestry."""
+    return "not-supported: no agent sandbox scope on macOS"

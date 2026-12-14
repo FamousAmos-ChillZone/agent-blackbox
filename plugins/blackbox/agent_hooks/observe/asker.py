@@ -15,9 +15,14 @@ A real browser run for a program to drive (remote debugging, headless, Marionett
 an injected library) may not pair either (:data:`AUTOMATION_FLAGS`, :data:`AUTOMATION_VARIABLES`, read
 across its process tree and the process answering for it).
 
-What this can not tell (stated): a REAL browser an agent started detached through the system's
-launcher (``open -a``) with no automation flag; on Linux, one detached so far that no agent is left in
-its ancestry (its session or start-time chain is not read yet). The prompt naming it, one open pairing at a time and a cool-down keep that
+A browser run inside an AI agent's sandbox scope may not pair (Linux: the scope survives setsid, a double
+fork and nohup; :func:`agent_scope_of`), nor one on a profile that is not the browser's own
+(:data:`PROFILE_FLAGS`; those folders are refused to agents' writes).
+
+What this can not tell (stated): a REAL browser on its own profile that an agent started detached through
+the system's launcher (``open -a``) with no automation flag — and on Linux, one an UNSANDBOXED agent
+detached (it has no scope, and no agent is left in its ancestry). The person's pairing code is the fix for
+that (with the founder). The prompt naming it, one open pairing at a time and a cool-down keep that
 visible and slow.
 
 Usage::
@@ -34,6 +39,7 @@ import re
 from dataclasses import dataclass
 
 from ...kernel import protected_defaults
+from ...kernel.bounded_files import read_small_text
 from .. import observe   # the package's own ancestry and classify (this module is loaded after it)
 from . import platform
 
@@ -50,6 +56,7 @@ class Asker:
     agent: str
     read: bool = True
     automated: str = ""   # the automation flag or injection variable its process tree runs with ("" = none)
+    scope: str = ""       # the AI agent's sandbox scope it runs in (Linux), "" when none
 
     @property
     def browser(self) -> bool:
@@ -57,7 +64,7 @@ class Asker:
 
     @property
     def may_pair(self) -> bool:
-        return bool(self.pid) and self.browser and not self.agent and self.read and not self.automated
+        return bool(self.pid) and self.browser and not self.agent and self.read and not self.automated and not self.scope
 
     @property
     def label(self) -> str:
@@ -72,6 +79,8 @@ class Asker:
             return "Blackbox could not tell which program asked"
         if self.agent:
             return f"{self.label} was started by an AI agent ({self.agent})"
+        if self.scope:
+            return f"{self.label} runs inside an AI agent's sandbox ({self.scope})"
         if not self.read:
             return f"Blackbox could not read which programs started {self.label}"
         if self.automated:
@@ -98,31 +107,66 @@ AUTOMATION_FLAGS = frozenset({"--remote-debugging-port", "--remote-debugging-pip
                               "-marionette", "--remote-allow-origins", "-juggler", "-juggler-pipe", "--juggler-pipe",
                               "-remote-debugging-port", "--start-debugger-server", "-start-debugger-server",
                               "--test-type", "--remote-debugger-port", "--load-extension", "--disable-extensions-except"})
-#: The flags that name the profile a browser runs on: a profile outside the browser's own folders may hold an
-#: agent's extension, policy or preferences (review of af9d1e6339).
-PROFILE_FLAGS = frozenset({"--user-data-dir", "-profile", "--profile"})
+#: The flags that name the profile a browser runs on (review of 4910c1aa14): Chromium's ``--user-data-dir`` must be
+#: EXACTLY one of the browsers' own folders (the person's profiles are picked with ``--profile-directory``), Firefox's
+#: ``-profile`` a profile directly in one, ``-P <name>`` one Firefox's own ``profiles.ini`` lists there. Those
+#: folders and lists are refused to agents' writes (``protected_defaults.BROWSER_PROFILE_PLACES``), so nothing an
+#: agent made passes.
+PROFILE_FLAGS = frozenset({"--user-data-dir", "-profile", "--profile", "-P"})
 #: The variables that load code into a browser: allowed only as the person's login session set them.
 INJECTION_VARIABLES = frozenset({"LD_PRELOAD", "LD_AUDIT", "DYLD_INSERT_LIBRARIES"})
 AUTOMATION_VARIABLES = ("MOZ_MARIONETTE", "MOZ_AUTOMATION", "MOZ_REMOTE_SETTINGS_DEVTOOLS", "LD_PRELOAD", "LD_AUDIT",
                         "DYLD_INSERT_LIBRARIES")
 
 
-def _own_profile(path: str) -> bool:
-    real = os.path.realpath(os.path.expanduser(path))
-    return any(real == root or real.startswith(root + os.sep)
-               for root in (os.path.realpath(os.path.expanduser(each)) for each in protected_defaults.BROWSER_PROFILE_ROOTS))
+def _real(path: str) -> str:
+    return os.path.realpath(os.path.expanduser(path))
+
+
+def _roots(engine_roots: tuple[str, ...]) -> set[str]:
+    return {_real(root) for root in engine_roots}
+
+
+def _own_profile(flag: str, value: str) -> bool:
+    """Whether *value* of the profile *flag* is the browser's own (see :data:`PROFILE_FLAGS`)."""
+    if flag == "--user-data-dir":
+        return _real(value) in _roots(protected_defaults.BROWSER_PROFILE_ROOTS)
+    path = _firefox_profile_named(value) if flag == "-P" else value
+    return bool(path) and os.path.dirname(_real(path)) in _roots(protected_defaults.BROWSER_PROFILE_ROOTS)
+
+
+#: The most bytes of a ``profiles.ini`` read (a person's list is a few hundred).
+_MAX_PROFILES_INI = 65536
+
+
+def _firefox_profile_named(name: str) -> str:
+    """The folder Firefox's own ``profiles.ini`` lists for profile *name* ("" when none does)."""
+    for listed in protected_defaults.FIREFOX_PROFILE_INIS:
+        ini = _real(listed)
+        text = read_small_text(ini, _MAX_PROFILES_INI) or ""
+        for section in re.split(r"(?m)^\s*\[", text):
+            fields = dict(line.split("=", 1) for line in section.splitlines() if "=" in line)
+            fields = {key.strip(): value.strip() for key, value in fields.items()}
+            if fields.get("Name") == name and fields.get("Path"):
+                relative = fields.get("IsRelative", "1") != "0"
+                return os.path.join(os.path.dirname(ini), fields["Path"]) if relative else fields["Path"]
+    return ""
 
 
 #: A profile flag and its value, up to the next flag: a command line read from the process table is one
 #: string, and a profile path holds spaces (``Application Support``, ``Profile 2``).
-_PROFILE = re.compile(r"(?:^|\s)(--user-data-dir|--profile|-profile)(?:=|\s+)(.+?)(?=\s+--?[A-Za-z]|$)")
+_PROFILE = re.compile(r"(?:^|\s)(--user-data-dir|--profile|-profile|-P)(?:=|\s+)(.+?)(?=\s+--?[A-Za-z]|$)")
 
 
 def _profile_elsewhere(command: str) -> str:
-    """The profile flag in *command* that points outside the browser's own profile folders ("" = none)."""
+    """The profile flag in *command* whose profile is not the browser's own ("" = none). ``-P`` alone opens
+    Firefox's own profile manager: the person picks there."""
     for found in _PROFILE.finditer(command):
-        if not _own_profile(found.group(2).strip().strip("'\"")):
-            return f"{found.group(1)} outside the browser's own profiles"
+        value = found.group(2).strip().strip("'\"")
+        if value.startswith("-"):
+            continue
+        if not _own_profile(found.group(1), value):
+            return f"{found.group(1)} not one of the browser's own profiles"
     return ""
 
 
@@ -162,7 +206,23 @@ def who_asks(client_port: int, server_port: int) -> Asker:
     responsible = platform.responsible_pid(pid)
     commands = [proc.command for proc in (chain or {}).values()] + [" ".join(platform.process_argv(responsible))]
     automated = automation_of([pid, responsible, *(chain or {})], commands)
-    return Asker(pid, platform.process_path(pid), signer_of(pid), agent, read=chain is not None, automated=automated)
+    scope, scope_read = agent_scope_of([pid, responsible])
+    return Asker(pid, platform.process_path(pid), signer_of(pid), agent, read=chain is not None and scope_read,
+                 automated=automated, scope=scope)
 
 
-__all__ = ["AUTOMATION_FLAGS", "AUTOMATION_VARIABLES", "INJECTION_VARIABLES", "PROFILE_FLAGS", "Asker", "automation_of", "signer_of", "who_asks"]
+def agent_scope_of(pids: list[int]) -> tuple[str, bool]:
+    """The agent sandbox scope any of *pids* runs in, and whether every one could be read. A child keeps its
+    agent's scope through setsid, a double fork and nohup (Linux's cgroup, Lina's ``agent_scope``); an OS with
+    no scope answers "not-supported" and is read as none (an agent run WITHOUT the sandbox has no scope
+    either: there only the ancestry ties its browser to it)."""
+    for pid in dict.fromkeys(pids):
+        scope = platform.agent_scope(pid)
+        if scope is None:
+            return "", False
+        if scope and not scope.startswith("not-supported"):
+            return scope, True
+    return "", True
+
+
+__all__ = ["AUTOMATION_FLAGS", "AUTOMATION_VARIABLES", "INJECTION_VARIABLES", "PROFILE_FLAGS", "Asker", "agent_scope_of", "automation_of", "signer_of", "who_asks"]
