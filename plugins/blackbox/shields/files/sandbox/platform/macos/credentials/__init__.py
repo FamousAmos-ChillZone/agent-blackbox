@@ -1,6 +1,7 @@
 """Credential-store refusals of the macOS agent sandbox (entry).
 
-- :mod:`.keychain_settings`: the keychain search list and default keychain (DOM-007 N8.2).
+- :mod:`.keychain_settings`: the keychain search list and default keychain (DOM-007 N8.2), with
+  :mod:`.keychain_creation`: no new keychain beside the person's.
 
 Usage::
 
