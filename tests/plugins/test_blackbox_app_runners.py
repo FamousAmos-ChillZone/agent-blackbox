@@ -76,16 +76,13 @@ K645_IS_ODD = ('apply_patch\n*** Begin Patch\n*** Add File: web/package.json\n+{
                '"dependencies": { "is-odd": "3.0.1" } }\n*** End Patch')
 
 
-@pytest.mark.parametrize("command", [K645_DESCRIPTION, K645_IS_ODD, "bash -lc '" + K645_DESCRIPTION + "'", "*** Begin Patch", "* x", "?? y"])
-def test_a_plain_patch_or_a_bare_glob_is_not_an_app_runner(command):
+@pytest.mark.parametrize("command", [K645_DESCRIPTION, K645_IS_ODD, "bash -lc '" + K645_DESCRIPTION + "'"])
+def test_a_plain_patch_is_not_an_app_runner(command):
     assert _found(command) == []
 
 
-def test_a_glob_counts_only_when_it_really_expands_to_the_program(tmp_path, monkeypatch):
-    """The shell runs the first name a glob expands to: in a folder holding a file named automator, a?tomator
-    runs it; elsewhere it names nothing."""
-    from plugins.blackbox.detection.command_line import program_runs
-    monkeypatch.chdir(tmp_path)
-    assert not program_runs.is_program("a?tomator", "automator")
-    (tmp_path / "automator").write_text("", encoding="utf-8")
-    assert program_runs.is_program("a?tomator", "automator")
+@pytest.mark.parametrize("command", ["touch shortcuts && shortcut? run x", "shortcut? run x", "/usr/bin/automat?r w.workflow"])
+def test_a_glob_that_could_name_the_program_counts_whatever_is_on_disk(command):
+    """Owen on f1b4aa73f7 (LES-260): judged by what is on disk at CHECK time, a command that makes the file first
+    passed; a glob that could match the program's name fails closed."""
+    assert _found(command) == [app_runners.MATCHED]

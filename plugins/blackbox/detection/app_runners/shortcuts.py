@@ -92,8 +92,11 @@ def detect_app_runner(tool_name: str, args: Any) -> list[Finding]:
     tool = (tool_name or "").strip().lower()
     if tool not in shell_shapes.SHELL_TOOLS:
         return []
-    # A plain apply_patch body (Codex) is a patch, not commands: read the rest only (guard_patch.split).
-    program = _runs_other_app(guard_patch.split(shell_shapes.command_from_args(tool_name, args))[0])
+    # A plain apply_patch body (Codex) is a patch, not commands: take it out of the WHOLE command first
+    # (guard_patch.split, the argument form inside ``bash -lc '…'`` too), then read the rest the shared way,
+    # with what nested shells run appended (command_from_args).
+    rest = guard_patch.split(shell_shapes.whole_command_from_args(tool_name, args))[0]
+    program = _runs_other_app(shell_shapes.command_from_args(tool_name, {"command": rest}))
     if not program:
         return []
     return [Finding(identifier=threat_ids.fileaccess_identifier(tool, MATCHED), category="escalation", severity="critical",
