@@ -278,6 +278,12 @@ def register_pages(app: Any) -> None:
         return FileResponse(str(path), media_type=media_type, headers=NO_CACHE) if path else not_found()
 
     @app.get("/shields/{shield_id}")
+    def shield_page_folder(shield_id: str) -> Any:
+        # The page reads its files by RELATIVE name (content.json, attacks.json): only from its folder's own
+        # address, with the slash, do they resolve under it (served without it, they 404ed one level up).
+        return RedirectResponse(f"/shields/{shield_id}/", status_code=307) if shield_file(shield_id, "page") else not_found()
+
+    @app.get("/shields/{shield_id}/")
     def shield_page(shield_id: str) -> Any:
         return served(shield_id, "page", "text/html")
 

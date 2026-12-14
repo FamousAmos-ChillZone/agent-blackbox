@@ -339,3 +339,17 @@ def test_the_broker_refuses_an_unnamed_asker_a_stricter_agent_rule_blocks(monkey
     monkeypatch.setattr(permissions, "current", lambda: _settings(("homebrew", "allow", ""), ("homebrew", "block", "claude-code")))
     assert permissions.broker_decision("homebrew", "", "", "", "brew install tree") == permissions.REFUSED
     assert permissions.broker_decision("homebrew", "codex", "", "", "brew install tree") == permissions.ALLOWED
+
+
+def test_a_restarted_dashboard_refuses_the_change_token_of_the_one_before(bare_client, tmp_path, monkeypatch):
+    """A page that kept the old token is refused (then fetches the new one, as the browser test proves):
+    each start mints its own token, and the old one is never accepted again."""
+    from fastapi.testclient import TestClient
+    from _blackbox_loader import load_blackbox
+    gate = load_blackbox("dashboard.session_gate")
+    monkeypatch.setattr(gate, "paired_browser", lambda _request: True)
+    old = bare_client.get("/api/session").json()["token"]
+    restarted = TestClient(load_blackbox("dashboard.server").create_app(), base_url="http://127.0.0.1:9700")
+    new = restarted.get("/api/session").json()["token"]
+    assert old and new and old != new
+    assert restarted.post("/api/settings", json={"mode": "audit"}, headers={"X-Blackbox-Token": old}).status_code == 403

@@ -30,6 +30,8 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
+
+from plugins.blackbox.detection.paths import protected
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -509,7 +511,11 @@ def test_each_browser_root_row_is_blocked(empty_home, row_id, entry):
     home, findings = empty_home
     result = _archive_root(entry, home)
     assert result and result.get("action") == "block", (row_id, [f.identifier for f in findings])
-    assert {f.fields.get("pack") for f in findings} == {_root_pack(entry["engine"]).id}
+    # Archiving a browser profile also reads its sign-ins and cookies: the core's built-in browser-store finding
+    # (kernel.protected_defaults.BROWSER_CREDENTIAL_STORES) joins the wallet pack's, and is the only other one.
+    shield = [f for f in findings if f.matched != "user-protected"]
+    assert {f.fields.get("pack") for f in shield} == {_root_pack(entry["engine"]).id}
+    assert all(f.title == protected.BROWSER_TITLE for f in findings if f.matched == "user-protected")
 
 
 @pytest.mark.parametrize(("row_id", "entry"), ROOT_ROWS, ids=[row_id for row_id, _ in ROOT_ROWS])
@@ -520,6 +526,9 @@ def test_a_root_missing_from_the_rules_fails_its_row(empty_home, monkeypatch, ro
     copy = tuple(root for root in detectors.browser_roots() if root.path != entry["path"])
     assert len(copy) == len(ROOT_ENTRIES) - 1
     monkeypatch.setattr(detectors, "browser_roots", lambda: copy)
+    # The wallet rules alone: the core's built-in browser-store list also refuses a whole profile archive.
+    from plugins.blackbox.kernel import protected_defaults
+    monkeypatch.setattr(protected_defaults, "BROWSER_CREDENTIAL_STORES", ())
     result = _archive_root(entry, home)
     assert not (result and result.get("action") == "block") and not findings, row_id
 

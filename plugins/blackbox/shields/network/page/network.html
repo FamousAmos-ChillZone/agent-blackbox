@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='8' y='8' width='48' height='48' rx='13' fill='%230B0B0D' stroke='%23F1EFE9' stroke-width='5'/%3E%3Ccircle cx='32' cy='32' r='8' fill='%23FF4F00'/%3E%3C/svg%3E" />
 <title>Network Shield · Agent Blackbox</title>
 <meta name="theme-color" content="#0B0B0D" id="theme-color" />
 <script src="/browser-pair.js"></script>
@@ -294,8 +295,21 @@
       });
     }).catch(function () { document.getElementById("remote-status").textContent = "Remote access could not be read."; });
   }
-  readSystem(); readConnections(); readSsh(); readRemote();
-  setInterval(readSystem, 3000); setInterval(readConnections, 4000); setInterval(readSsh, 5000); setInterval(readRemote, 5000);
+  // The data routes answer 409 while the shield is off: ask them only once it is on (each 409 was a console error).
+  function whenOn(start) {
+    fetch("../../api/shields", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (cards) {
+      var me = (cards || []).filter(function (card) { return card.shield_id === "network-shield"; })[0];
+      if (me && me.mode && me.mode.enabled === false) {
+        document.getElementById("system").textContent = "Switch Network Shield on to see this machine's network.";
+        return setTimeout(function () { whenOn(start); }, 10000);
+      }
+      start();
+    }).catch(start);
+  }
+  whenOn(function () {
+    readSystem(); readConnections(); readSsh(); readRemote();
+    setInterval(readSystem, 3000); setInterval(readConnections, 4000); setInterval(readSsh, 5000); setInterval(readRemote, 5000);
+  });
   getJSON("attacks.json").then(function (t) { renderProven(t); })
     .catch(function () { document.getElementById("tested").textContent = "The attack table could not be read."; });
 </script>
