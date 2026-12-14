@@ -153,3 +153,32 @@ def test_the_refusal_reason_names_parent_programs_never_their_arguments(monkeypa
     monkeypatch.setattr(observe, "checked_chain", lambda *a, **k: (chain, ""))
     said = observe.why_not_sent_by_runner(sender_module.Sender(1, 2), 30, 20, "claude-code")
     assert "s3cr3t" not in said and "Authorization" not in said and "bash" in said
+
+
+# -- review of 3e8c41de49 (Theo, Medium): Protect of ONE agent re-trusts only that agent, from the command the ------
+# person's attach resolved — never the PATH of the process running it (the dashboard's may differ from the shell's).
+
+
+def test_protecting_one_agent_never_re_records_another(tarball, monkeypatch):
+    home, program = tarball
+    (home / ".local" / "bin" / "claude").unlink()   # the person's command lives on their shell PATH only
+    monkeypatch.setenv("PATH", f"{home / 'm5' / 'node' / 'bin'}:/usr/bin:/bin")
+    agent_hosts.agent_installs.record(agent_hosts.HOSTS)              # the person's attach
+    fake = _plant_first_on_path(home, monkeypatch)                     # a fake claude first on PATH afterwards
+    agent_hooks.set_protection("codex", True)                          # the person protects Codex
+    assert agent_hosts.is_agents_program(str(program), home, "claude-code")
+    assert not agent_hosts.is_agents_program(str(fake), home, "claude-code")
+
+
+def test_protect_re_resolves_the_command_attach_recorded_not_the_running_processes_path(tarball, monkeypatch):
+    home, program = tarball
+    (home / ".local" / "bin" / "claude").unlink()   # the person's command lives on their shell PATH only
+    monkeypatch.setenv("PATH", f"{home / 'm5' / 'node' / 'bin'}:/usr/bin:/bin")
+    agent_hosts.agent_installs.record(agent_hosts.HOSTS)              # attach, in the person's shell
+    assert agent_hosts.is_agents_program(str(program), home, "claude-code")
+    fake = _forged(home, "dashboard-path")
+    (fake.parent / "claude").symlink_to(fake)
+    monkeypatch.setenv("PATH", f"{fake.parent}:/usr/bin:/bin")        # the process running Protect: another PATH
+    agent_hooks.set_protection("claude-code", True)
+    assert agent_hosts.is_agents_program(str(program), home, "claude-code")
+    assert not agent_hosts.is_agents_program(str(fake), home, "claude-code")
