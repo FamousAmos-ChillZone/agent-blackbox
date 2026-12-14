@@ -5,12 +5,13 @@
 
 Usage (the guard's entry points; each never raises)::
 
-    effects.before(folder)                        # at a call's judgement: the snapshot, when not known yet
+    effects.before(folder)                        # before EVERY call: the snapshot again (a change then is reported, never undone)
+    effects.outside_change(path)                  # the root helper's "settings file changed" event: reported, never undone
     findings = effects.after(folder, permissions)   # after a call, and at a session's end
 """
 
 from __future__ import annotations
 
-from .git_config import WATCH, after, before, report_after
+from .git_config import STATE_FILE, WATCH, after, before, outside_change, report_after
 
-__all__ = ["WATCH", "after", "before", "report_after"]
+__all__ = ["STATE_FILE", "WATCH", "after", "before", "outside_change", "report_after"]
