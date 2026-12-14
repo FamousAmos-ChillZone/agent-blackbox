@@ -135,3 +135,20 @@ def test_a_persons_own_protected_list_can_not_drop_the_history(block_mode, monke
     from plugins.blackbox.guard import hooks
     monkeypatch.setattr(hooks, "_config", lambda: config.BlackboxConfig(mode="block", report=False, protected_paths=["~/Documents/Taxes"]))
     assert guard.tool_call_verdict("terminal", {"command": "cat ~/.zsh_history"})["decision"] == "block"
+
+
+# -- Owen on 3e150eb868: reading a history file into a shell's list prints it without an interactive shell -----------
+
+
+@pytest.mark.parametrize("command", ["zsh -c 'HISTFILE=~/.zsh_history; fc -R; fc -l 1'", "bash -c 'history -r ~/.bash_history; history'",
+                                     "bash -c 'HISTFILE=$HOME/.bash_history; history -r; history 20'", "zsh -c 'fc -R; fc -ln 1'",
+                                     "HISTFILE=~/.zsh_history zsh -c 'fc -R; fc -l'"])
+def test_reading_a_history_file_into_a_shell_is_refused(block_mode, command):
+    from plugins.blackbox import guard
+    assert guard.tool_call_verdict("terminal", {"command": command})["decision"] == "block", command
+
+
+@pytest.mark.parametrize("command", ["HISTFILE=/tmp/agent-session.hist bash -c 'echo hi'", "bash -c 'fc -l 2>/dev/null; true'"])
+def test_an_agents_own_history_file_goes_on(block_mode, command):   # control: a custom path, a plain fc -l
+    from plugins.blackbox import guard
+    assert guard.tool_call_verdict("terminal", {"command": command})["decision"] != "block", command
