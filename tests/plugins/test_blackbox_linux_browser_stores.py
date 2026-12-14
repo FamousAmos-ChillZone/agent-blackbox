@@ -48,5 +48,20 @@ def test_chromes_network_cookies_and_firefoxs_profile_stores_are_reached(tmp_pat
         assert any(_launcher_matches(glob, path) for glob in hidden), f"{path} is readable inside the Linux sandbox"
 
 
+def test_operas_flatpak_browsers_and_chrome_unstable_are_reached_too(tmp_path):
+    """Review FIX FIRST on 39e3742483: Opera on Linux keeps its profile in ~/.config/opera itself (no
+    profile folder), and Flatpak Edge, Vivaldi and Opera, google-chrome-unstable and ``Web
+    Data-journal`` were not in the kernel list."""
+    home = str(tmp_path / "home")
+    hidden = _hidden_globs(home)
+    for path in (f"{home}/.config/opera/Cookies", f"{home}/.config/opera/Network/Cookies", f"{home}/.config/opera/Login Data",
+                 f"{home}/.var/app/com.opera.Opera/config/opera/Network/Cookies",
+                 f"{home}/.var/app/com.microsoft.Edge/config/microsoft-edge/Default/Network/Cookies",
+                 f"{home}/.var/app/com.vivaldi.Vivaldi/config/vivaldi/Default/Login Data",
+                 f"{home}/.config/google-chrome-unstable/Default/Network/Cookies",
+                 f"{home}/.config/google-chrome/Default/Web Data-journal"):
+        assert any(_launcher_matches(glob, path) for glob in hidden), f"{path} is readable inside the Linux sandbox"
+
+
 def test_the_macos_stores_are_not_rendered_on_linux(tmp_path):
     assert not any("/Library/" in glob for glob in _hidden_globs(str(tmp_path / "home")))
