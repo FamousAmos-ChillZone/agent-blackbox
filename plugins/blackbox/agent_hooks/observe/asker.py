@@ -11,8 +11,13 @@ and WebKit, the maker's team for the others), on Linux a system install only roo
 included, so it counts only for the app macOS holds responsible for it, judged the same way
 (``platform.responsible_pid``). No agent may be among the asker's parents. The prompt names the signer.
 
+A real browser run for a program to drive (remote debugging, headless, Marionette, Playwright's pipes,
+an injected library) may not pair either (:data:`AUTOMATION_FLAGS`, :data:`AUTOMATION_VARIABLES`, read
+across its process tree and the process answering for it).
+
 What this can not tell (stated): a REAL browser an agent started detached through the system's
-launcher (``open -a``). The prompt naming it, one open pairing at a time and a cool-down keep that
+launcher (``open -a``) with no automation flag; on Linux, one detached so far that no agent is left in
+its ancestry (its session or start-time chain is not read yet). The prompt naming it, one open pairing at a time and a cool-down keep that
 visible and slow.
 
 Usage::
@@ -42,6 +47,7 @@ class Asker:
     signer: str
     agent: str
     read: bool = True
+    automated: str = ""   # the automation flag or injection variable its process tree runs with ("" = none)
 
     @property
     def browser(self) -> bool:
@@ -49,7 +55,7 @@ class Asker:
 
     @property
     def may_pair(self) -> bool:
-        return bool(self.pid) and self.browser and not self.agent and self.read
+        return bool(self.pid) and self.browser and not self.agent and self.read and not self.automated
 
     @property
     def label(self) -> str:
@@ -66,6 +72,8 @@ class Asker:
             return f"{self.label} was started by an AI agent ({self.agent})"
         if not self.read:
             return f"Blackbox could not read which programs started {self.label}"
+        if self.automated:
+            return f"{self.label} runs in automation mode ({self.automated}): a program may be driving it"
         return "" if self.browser else f"{self.label} is not a web browser signed by its maker"
 
 
@@ -80,6 +88,31 @@ def signer_of(pid: int) -> str:
     return vouching if vouching != "WebKit" else ""
 
 
+#: A browser run for a program to drive (G2.3: DevTools, Marionette, Playwright's pipes, WebDriver) — the
+#: flag's name before any ``=`` — and the variables that make one, or that inject code into it.
+AUTOMATION_FLAGS = frozenset({"--remote-debugging-port", "--remote-debugging-pipe", "--remote-debugging-address",
+                              "--remote-debugging-socket-name", "--headless", "--enable-automation", "--marionette",
+                              "-marionette", "--remote-allow-origins", "-juggler", "-juggler-pipe", "--juggler-pipe",
+                              "-remote-debugging-port", "--start-debugger-server", "-start-debugger-server",
+                              "--test-type", "--remote-debugger-port"})
+AUTOMATION_VARIABLES = ("MOZ_MARIONETTE", "MOZ_AUTOMATION", "MOZ_REMOTE_SETTINGS_DEVTOOLS", "LD_PRELOAD", "LD_AUDIT",
+                        "DYLD_INSERT_LIBRARIES")
+
+
+def automation_of(pids: list[int], commands: list[str]) -> str:
+    """The automation flag in any of *commands* (the asker's process tree) or the automation/injection
+    variable set in any of *pids*; "" when none is."""
+    for command in commands:
+        for word in command.split():
+            if word.split("=", 1)[0] in AUTOMATION_FLAGS:
+                return word.split("=", 1)[0]
+    for pid in dict.fromkeys(pids):
+        for name in AUTOMATION_VARIABLES:
+            if platform.process_variable(pid, name):
+                return name
+    return ""
+
+
 def who_asks(client_port: int, server_port: int) -> Asker:
     """The process holding the client end of the connection from *client_port* to *server_port*."""
     pid = platform.connection_owner(int(client_port), int(server_port)) if client_port and server_port else None
@@ -87,7 +120,10 @@ def who_asks(client_port: int, server_port: int) -> Asker:
         return Asker(0, "", "", "")
     chain = observe.ancestry(pid)
     agent = next((host.id for proc in (chain or {}).values() if (host := observe.classify(proc.command)) is not None), "")
-    return Asker(pid, platform.process_path(pid), signer_of(pid), agent, read=chain is not None)
+    responsible = platform.responsible_pid(pid)
+    commands = [proc.command for proc in (chain or {}).values()] + [" ".join(platform.process_argv(responsible))]
+    automated = automation_of([pid, responsible, *(chain or {})], commands)
+    return Asker(pid, platform.process_path(pid), signer_of(pid), agent, read=chain is not None, automated=automated)
 
 
-__all__ = ["Asker", "signer_of", "who_asks"]
+__all__ = ["AUTOMATION_FLAGS", "AUTOMATION_VARIABLES", "Asker", "automation_of", "signer_of", "who_asks"]
