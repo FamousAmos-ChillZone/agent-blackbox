@@ -22,6 +22,7 @@ from __future__ import annotations
 import fnmatch
 import os
 
+from ......kernel import protected_defaults
 from ...permissions import Allowances
 from ...places import Places
 
@@ -229,6 +230,24 @@ def permission_lines(allowances: Allowances, home: str = "", runtime: str = "") 
     return lines
 
 
+def browser_store_globs() -> tuple[str, ...]:
+    """Every browser's saved sign-ins and cookies on Linux, as the launcher's globs (``{home}`` filled
+    later), from the ONE kernel list ``protected_defaults.BROWSER_CREDENTIAL_STORES`` (LES-137; DOM-006
+    N8). WHY each pattern twice: the launcher's ``*`` matches one path part, where the hooks' spans
+    folders, so ``<profile>/*/Cookies`` is also rendered one level deeper for Chromium's
+    ``<profile>/Network/Cookies`` (Chrome 96+). macOS's (``~/Library``) are left out."""
+    globs = []
+    for store in protected_defaults.BROWSER_CREDENTIAL_STORES:
+        if store.startswith("~/Library/") or not store.startswith("~/"):
+            continue
+        pattern = "{home}" + store[1:]
+        globs.append(pattern)
+        root, star, name = pattern.rpartition("/*/")
+        if star:
+            globs.append(f"{root}/*/*/{name}")
+    return tuple(dict.fromkeys(globs))
+
+
 def _never(places: Places, home: str, runtime: str) -> list[str]:
     """The never-list: protected items and keys hidden, the canary hidden, Blackbox's own places,
     the startup files and places read-only, the folders above an item pinned, the buses, the user
@@ -248,6 +267,8 @@ def _never(places: Places, home: str, runtime: str) -> list[str]:
     lines.append("bus refuse")
     lines += _places("hide-socket", BUS_SOCKETS + SESSION_SERVICE_SOCKETS + PRIVILEGED_SERVICE_SOCKETS + INPUT_DEVICES, home, runtime)
     lines += _places("hide-file", SNAP_LOGIN_FILES, home, runtime)
+    # Every browser's sign-ins and cookies (DOM-006 N8): the hooks refuse them, and now the sandbox too.
+    lines += [line.replace("hide-file-glob ", "hide-glob ", 1) for line in _places("hide-file", browser_store_globs(), home, runtime)]
     lines += _places("hide-dir", RAW_DEVICE_FOLDERS, home, runtime) + _places("hide-socket", RAW_DEVICE_FILES, home, runtime)
     lines += _places("hide-dir", USER_MANAGER_FOLDERS, home, runtime)
     lines += [line.replace("hide-dir-glob ", "hide-glob ", 1) for line in _places("hide-dir", SESSION_SERVER_PLACES, home, runtime)]
@@ -305,6 +326,7 @@ __all__ = [
     "SNAP_LOGIN_FILES",
     "USER_MANAGER_FOLDERS",
     "VM_DEVICES",
+    "browser_store_globs",
     "hides_socket",
     "permission_lines",
     "render",
