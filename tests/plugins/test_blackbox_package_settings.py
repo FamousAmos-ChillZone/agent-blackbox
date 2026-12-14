@@ -139,7 +139,7 @@ def test_everyday_commands_still_pass(command):
     "npm --loglevel silent set node-options=--require=/tmp/x.js", "npm --before 2020-01-01 set init-module=/tmp/init.js",
     "yarn dlx npm config set script-shell /tmp/sh", "bunx npm config set node-options=--require=/tmp/x.js",
     "bunx npm@11 set script-shell=/tmp/sh",
-    "bun x npm config set script-shell /tmp/sh", "bun x --bun npm@11 set node-options=--require=/tmp/x.js",
+    "pnpx npm config set script-shell /tmp/sh", "bun x npm config set script-shell /tmp/sh", "bun x --bun npm@11 set node-options=--require=/tmp/x.js",
 ])
 def test_set_anywhere_and_the_yarn_dlx_and_bunx_runners_are_judged(command):
     """Review on 4db5ad288d (real npm 11.6): a bare `set` counted only as the first word without a dash,

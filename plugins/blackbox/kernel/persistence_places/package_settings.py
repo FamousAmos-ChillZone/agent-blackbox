@@ -43,8 +43,8 @@ CODE_KEYS = {
     "yarn": frozenset({"yarnpath", "yarn-path", "nodeoptions"}),
 }
 #: Programs that run a package manager named after them (``corepack npm …``, ``npx -y npm@11 …``,
-#: ``bun x npm …``: ``bun`` is looked through like ``bunx``, review on baa93e900a).
-RUNNERS = frozenset({"corepack", "npx", "bunx", "bun"})
+#: ``bun x npm …``, ``pnpx npm …``: review on baa93e900a).
+RUNNERS = frozenset({"corepack", "npx", "pnpx", "bunx", "bun"})
 #: A manager's own sub-command that runs another package's program (``yarn dlx npm …``, ``pnpm dlx npm …``).
 _RUN_SUBCOMMANDS = frozenset({"dlx", "exec"})
 
