@@ -19,18 +19,11 @@ from ..journal_look import cut_short
 #: The identifier of the journal entry that says a place was set (never a refusal mark's identifier,
 #: so the spool never reads it as one), and journald's socket.
 PLACED_TAG, JOURNAL_SOCKET = "blackbox-hook-place", "/run/systemd/journal/socket"
-#: Beside the cursor: this machine already logged that its place was set (only to log it once).
-PLACED_NOTE = ".placed"
-
-
-def _log_placed(cursor_file: str) -> None:
-    """Logs to the person's journal that the place in *cursor_file* is set, once (a note beside the
-    cursor remembers it). WHY the journal (review FIX FIRST on 41c89d1e42): a note beside the cursor
-    can be removed WITH it, and an upgraded machine never wrote one; the journal is root's to keep,
-    and nothing an agent runs as the person can remove an entry from it."""
-    note = cursor_file + PLACED_NOTE
-    if os.path.exists(note) or not os.path.exists(JOURNAL_SOCKET):
-        return
+def _send_placed() -> bool:
+    """One placement entry to the person's journal over journald's native socket; False when it can
+    not be sent (no journald here)."""
+    if not os.path.exists(JOURNAL_SOCKET):
+        return False
     lines = f"MESSAGE=Blackbox set its place in this journal\nSYSLOG_IDENTIFIER={PLACED_TAG}\nPRIORITY=6\n"
     try:
         import socket
@@ -38,8 +31,20 @@ def _log_placed(cursor_file: str) -> None:
             journal.settimeout(0.5)
             journal.sendto(lines.encode(), JOURNAL_SOCKET)
     except OSError:
-        return
-    atomic_write(Path(note), "logged\n", mode=0o600)
+        return False
+    return True
+
+
+def _log_placed(known: bool | None = None) -> None:
+    """Logs that the place is set when the person's journal does not show it (*known*: what the
+    journal was already asked). WHY each look asks (review FIX FIRSTs on 41c89d1e42 and daa355f4e4): a
+    note beside the cursor could be removed WITH it, and the entry itself can vanish on its own
+    (journald's rotation and vacuum, sped up by a flood; a volatile journal at every reboot). The
+    journal is root's to keep: nothing an agent runs as the person can remove an entry from it."""
+    if not os.path.exists(JOURNAL_SOCKET):
+        return   # no journald to log to: nothing to ask either
+    if (known if known is not None else _placed_before()) is False:
+        _send_placed()
 
 
 def _placed_before() -> bool | None:
@@ -109,11 +114,11 @@ def journal_marks(tag: str, cursor_file: str) -> list[dict[str, str]] | None:
         # A place set before and gone now was removed: the marks since it were skipped, so this look is
         # cut short (could-not-tell, G1.2), never a quiet first look (review FIX FIRST on 41c89d1e42).
         placed = _place_cursor_at_end(cursor_file)
-        removed = placed is not None and _placed_before()
+        removed = _placed_before() if placed is not None else None
         if placed is not None and os.path.exists(cursor_file):
-            _log_placed(cursor_file)
+            _log_placed(known=bool(removed) if removed is not None else None)
         return cut_short([]) if removed else placed
-    _log_placed(cursor_file)   # an upgraded machine logs its place once too
+    _log_placed()   # an upgraded machine, or an entry the journal lost, is logged (again)
     deadline = time.monotonic() + JOURNAL_SECONDS
     marks: list[dict[str, str]] = []
     for page in range(MAX_JOURNAL_PAGES):

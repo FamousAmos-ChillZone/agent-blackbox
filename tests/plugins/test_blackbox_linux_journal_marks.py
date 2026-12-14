@@ -170,7 +170,7 @@ def test_a_missing_place_the_journal_says_was_set_is_a_look_cut_short(monkeypatc
         return subprocess.CompletedProcess(args, 0, stdout='{"__CURSOR": "s=new"}\n', stderr="")
 
     monkeypatch.setattr(linux_platform.subprocess, "run", run)
-    monkeypatch.setattr(linux_journal, "_log_placed", lambda cursor: None)
+    monkeypatch.setattr(linux_journal, "_send_placed", lambda: True)
     marks = linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
     assert observe_platform.look_cut_short(marks) and (tmp_path / "cursor").exists()
 
@@ -179,9 +179,11 @@ def test_a_first_place_ever_is_quiet_and_logged(monkeypatch, tmp_path):
     logged = []
     monkeypatch.setattr(linux_platform.subprocess, "run",
                         lambda args, **_kwargs: subprocess.CompletedProcess(args, 0, stdout="" if "--identifier=blackbox-hook-place" in args else '{"__CURSOR": "s=new"}\n', stderr=""))
-    monkeypatch.setattr(linux_journal, "_log_placed", logged.append)
+    monkeypatch.setattr(linux_journal, "_send_placed", lambda: logged.append(1) or True)
+    (tmp_path / "journald").write_text("", encoding="utf-8")
+    monkeypatch.setattr(linux_journal, "JOURNAL_SOCKET", str(tmp_path / "journald"))
     marks = linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
-    assert marks == [] and not observe_platform.look_cut_short(marks) and logged == [str(tmp_path / "cursor")]
+    assert marks == [] and not observe_platform.look_cut_short(marks) and logged == [1]
 
 
 def test_an_upgraded_machine_logs_its_place_once(monkeypatch, tmp_path):
@@ -196,10 +198,13 @@ def test_an_upgraded_machine_logs_its_place_once(monkeypatch, tmp_path):
     journald.settimeout(2)
     try:
         monkeypatch.setattr(linux_journal, "JOURNAL_SOCKET", path)
-        monkeypatch.setattr(linux_platform.subprocess, "run", lambda args, **_kwargs: subprocess.CompletedProcess(args, 0, stdout="", stderr=""))
+        shows = {"entry": False}   # the journal shows the entry once it has received it
+        monkeypatch.setattr(linux_platform.subprocess, "run", lambda args, **_kwargs: subprocess.CompletedProcess(
+            args, 0, stdout='{"MESSAGE": "placed"}\n' if shows["entry"] and "--identifier=blackbox-hook-place" in args else "", stderr=""))
         (tmp_path / "cursor").write_text("s=1", encoding="utf-8")
         linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
         assert b"SYSLOG_IDENTIFIER=blackbox-hook-place" in journald.recv(4096)
+        shows["entry"] = True
         linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
         journald.setblocking(False)
         with pytest.raises(BlockingIOError):
@@ -208,3 +213,30 @@ def test_an_upgraded_machine_logs_its_place_once(monkeypatch, tmp_path):
         journald.close()
         os.remove(path)
         os.rmdir(folder)
+
+
+def test_a_place_entry_the_journal_lost_is_logged_again_and_one_it_keeps_is_not(monkeypatch, tmp_path):
+    """Review FIX FIRST on daa355f4e4: the placement entry can vanish on its own (journald's rotation and
+    vacuum, sped up by a flood; a volatile journal at every reboot), and a note that it was logged then
+    stopped it ever being logged again. Each look asks the journal and logs it again when it is gone."""
+    shows = {"entry": False}
+    sent = []
+    monkeypatch.setattr(linux_journal, "_send_placed", lambda: sent.append(1) or True)
+    (tmp_path / "journald").write_text("", encoding="utf-8")   # journald is here
+    monkeypatch.setattr(linux_journal, "JOURNAL_SOCKET", str(tmp_path / "journald"))
+
+    def run(args, **_kwargs):
+        if "--identifier=blackbox-hook-place" in args:
+            return subprocess.CompletedProcess(args, 0, stdout='{"MESSAGE": "placed"}\n' if shows["entry"] else "", stderr="")
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(linux_platform.subprocess, "run", run)
+    (tmp_path / "cursor").write_text("s=1", encoding="utf-8")
+    linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
+    assert sent == [1], "a place the journal does not show is logged"
+    shows["entry"] = True
+    linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
+    assert sent == [1], "a place the journal shows is not logged again"
+    shows["entry"] = False   # rotated away, or a volatile journal after a reboot
+    linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
+    assert sent == [1, 1], "the entry the journal lost is logged again"
