@@ -94,7 +94,9 @@ def test_only_a_blocked_keychain_renders_its_rules(tmp_path):
         return macos_profile.render(build([], [], [], str(tmp_path / "canary")), "", allowances)
     blocked, allowed = text(Allowances(refused=frozenset({"keychain"}))), text(Allowances())
     assert '(global-name "com.apple.SecurityServer")' in blocked and "Library/Keychains" in blocked
-    assert "com.apple.SecurityServer" not in allowed and "Library/Keychains" not in allowed
+    assert "com.apple.SecurityServer" not in allowed
+    # Allowed, the folder is named only by the rule that refuses a NEW keychain (keychain_creation.py), never a read or a save.
+    assert all("blackbox:keychain-creation" in line for line in allowed.splitlines() if "Library/Keychains" in line)
 
 
 @REAL

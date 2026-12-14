@@ -1,0 +1,82 @@
+"""No new keychain made in the person's keychains folder from inside the macOS sandbox, while saving into an
+existing one still works (``platform/macos/credentials/keychain_creation.py``; DOM-007 N8.2; Mira's live round
+M4: ``security create-keychain`` made a keychain file inside 3/3).
+
+Real Seatbelt on a temporary home, 3 runs (LES-138). The file-level test reproduces what saving does (a
+temporary file renamed ONTO the keychain, measured 2026-12-14) without the Security framework. The
+``security`` run is LIVE only (BLACKBOX_LIVE_PROBES=1, a macOS VM): no keychain work on the founder's Mac.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+
+import pytest
+
+from plugins.blackbox.shields.files.sandbox.permissions import Allowances
+from plugins.blackbox.shields.files.sandbox.places import build
+from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
+
+REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK),
+                          reason="a real Seatbelt sandbox needs macOS")
+LIVE = pytest.mark.skipif(sys.platform != "darwin" or os.environ.get("BLACKBOX_LIVE_PROBES") != "1",
+                          reason="real keychain work: only on a macOS VM with BLACKBOX_LIVE_PROBES=1")
+
+
+def _setup(tmp_path, monkeypatch):
+    home = (tmp_path / "home")
+    (home / "Library/Keychains").mkdir(parents=True)
+    home = home.resolve()
+    monkeypatch.setenv("HOME", str(home))
+    (home / "Library/Keychains/work.keychain-db").write_text("kc", encoding="utf-8")   # the person's own, before the render
+    profile = tmp_path / "agent.sb"
+    profile.write_text(macos_profile.render(build([], [], [], str(tmp_path / "canary")), "", Allowances()), encoding="utf-8")
+    return home, profile
+
+
+def _inside(profile, script: str) -> str:
+    return subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), "/bin/sh", "-c", script],
+                          capture_output=True, text=True, timeout=60, check=False).stdout
+
+
+@REAL
+@pytest.mark.parametrize("run", range(3))
+def test_a_new_keychain_name_is_refused_and_an_existing_keychain_is_still_saved_into(tmp_path, monkeypatch, run):
+    home, profile = _setup(tmp_path, monkeypatch)
+    keychains = home / "Library/Keychains"
+    script = (f"cd '{keychains}'\n"
+              "echo new > .fl1 && mv .fl1 work.keychain-db && echo SAVED\n"          # what saving does (measured)
+              "echo new > .fl2 && mv .fl2 login.keychain-db && echo LOGIN-SAVED\n"   # Apple's default, by name
+              "(echo x > agent.keychain-db) 2>/dev/null && echo MADE-DB\n"
+              "(echo x > agent.keychain) 2>/dev/null && echo MADE\n"
+              "mkdir -p sub && (echo x > sub/x.keychain-db) 2>/dev/null && echo MADE-SUB\n"
+              "echo new > .fl3 && (mv .fl3 other.keychain-db) 2>/dev/null && echo RENAMED-NEW\n")
+    assert _inside(profile, script).split() == ["SAVED", "LOGIN-SAVED"]
+    assert not any((keychains / name).exists() for name in ("agent.keychain-db", "agent.keychain", "other.keychain-db"))
+
+
+def test_the_rule_never_re_opens_a_keychain_the_keychain_permission_closes():
+    """One deny with require-not, no allow (LES-262: a narrower allow would beat the permission's broad deny)."""
+    text = macos_profile.render(build([], [], [], "/x/canary"), "", Allowances(refused=frozenset({"keychain"})))
+    assert "(allow file-write-create" not in text and "blackbox:keychain-creation" in text
+
+
+@LIVE
+def test_live_security_saves_into_an_existing_keychain_and_can_not_make_one(tmp_path, monkeypatch):
+    home = (tmp_path / "home")
+    (home / "Library/Keychains").mkdir(parents=True)
+    (home / "Library/Preferences").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home.resolve()))
+    env = {**os.environ, "HOME": str(home.resolve())}
+    subprocess.run(["security", "create-keychain", "-p", "pw", "k.keychain"], env=env, check=True, timeout=60)
+    subprocess.run(["security", "unlock-keychain", "-p", "pw", "k.keychain-db"], env=env, check=True, timeout=60)
+    profile = tmp_path / "agent.sb"
+    profile.write_text(macos_profile.render(build([], [], [], str(tmp_path / "canary")), "", Allowances()), encoding="utf-8")
+    for run in range(3):
+        subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), "security", "add-generic-password", "-a", "bb",
+                        "-s", f"s{run}", "-w", "x", "k.keychain-db"], env=env, check=True, timeout=60)
+        made = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), "security", "create-keychain", "-p", "pw",
+                               f"n{run}.keychain"], env=env, capture_output=True, text=True, timeout=60, check=False)
+        assert made.returncode != 0 and not (home / f"Library/Keychains/n{run}.keychain-db").exists()
