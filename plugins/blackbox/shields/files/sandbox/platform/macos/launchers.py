@@ -45,7 +45,29 @@ GIT_TEMPLATE_FOLDER = "git-template"
 #: ``.git/hooks`` and ignores the empty template, and the sandbox refuses that folder; allowing it would let a
 #: prepared hooks folder be renamed in (measured 2026-12-14). With ``none`` the crate is made and a plain
 #: ``git init`` (the empty template, no hooks folder) works; ``cargo new --vcs git`` still fails, stated.
+#: Left alone when the environment sets it, or when the person's own cargo config names a cargo-new vcs OTHER than git or
+#: none (``$CARGO_HOME/config.toml`` or ``config``, ~/.cargo by default): hg, fossil, pijul are theirs to keep, while git
+#: fails inside the sandbox as before and none is what this sets (Owen's and Theo's reviews of dffe9dc054 and
+#: 5cb2c9fa07). Every TOML spelling is read: ``[cargo-new]`` / ``[ cargo-new ]`` / ``["cargo-new"]`` with ``vcs = …``,
+#: ``cargo-new.vcs = …`` and ``cargo-new = { vcs = … }``, either quote, a trailing comment. A project's own
+#: ``.cargo/config.toml`` is not read (an agent writes those).
 CARGO_NEW_VCS = "CARGO_CARGO_NEW_VCS"
+#: The awk that exits 0 when a cargo config names a cargo-new vcs other than git or none.
+_CARGO_VCS_AWK = r"""function named(v) { sub(/^[^=]*=/, "", v); sub(/[,}].*$/, "", v); gsub(/[[:space:]"\047]/, "", v); v = tolower(v)
+  if (v != "" && v != "git" && v != "none") other = 1 }
+{ line = $0; sub(/#.*$/, "", line) }
+line ~ /^[[:space:]]*\[/ { header = line; gsub(/[[:space:]"\047]/, "", header); next }
+header == "[cargo-new]" && line ~ /^[[:space:]]*["\047]?vcs["\047]?[[:space:]]*=/ { named(line) }
+line ~ /^[[:space:]]*["\047]?cargo-new["\047]?[[:space:]]*\.[[:space:]]*["\047]?vcs["\047]?[[:space:]]*=/ { named(line) }
+line ~ /^[[:space:]]*["\047]?cargo-new["\047]?[[:space:]]*=[[:space:]]*\{/ && line ~ /vcs[[:space:]]*=/ { v = line; sub(/^.*vcs[[:space:]]*=/, "=", v); named(v) }
+END { exit !other }"""
+#: The launcher's step for :data:`CARGO_NEW_VCS` (POSIX shell; ``$HOME`` is the person's, before the sandbox).
+CARGO_NEW_STEP = """bb_cv=""
+for bb_cf in "${CARGO_HOME:-$HOME/.cargo}/config.toml" "${CARGO_HOME:-$HOME/.cargo}/config"; do
+  [ -f "$bb_cf" ] && /usr/bin/awk 'AWK' "$bb_cf" && bb_cv=set
+done
+[ -n "${VAR+x}" ] || [ -n "$bb_cv" ] || export VAR=none
+""".replace("AWK", _CARGO_VCS_AWK).replace("VAR", CARGO_NEW_VCS)
 from .tools import tools_dir
 
 #: Allow once for a profile's permission: ``<profile>.once.sb`` beside the profile the launch picks
@@ -107,7 +129,7 @@ d="${{p%/profiles/*}}"; [ "$d" = "$p" ] && d="${{p%/*}}"
 {{ /bin/mkdir -p "$d/{STARTED_FOLDER}" && /bin/chmod 700 "$d/{STARTED_FOLDER}" && echo "$$" >"$d/{STARTED_FOLDER}/$n"; }} 2>/dev/null ||
   echo "blackbox: {STARTED_UNRECORDED}" >&2
 /bin/mkdir -p "$d/{GIT_TEMPLATE_FOLDER}" 2>/dev/null; export GIT_TEMPLATE_DIR="$d/{GIT_TEMPLATE_FOLDER}"
-[ -n "${{{CARGO_NEW_VCS}+x}}" ] || export {CARGO_NEW_VCS}=none
+{CARGO_NEW_STEP}
 t=$(/usr/bin/sed 's/(with message "{REFUSAL_TAG}\\([a-z-]*\\)"))/(with message "{REFUSAL_TAG}\\1:'"$n"'"))/' "$p")
 {env_sockets_script()}port=$(/usr/bin/sed -n 's/^{EGRESS_PORT_MARK}\\([0-9][0-9]*\\)$/\\1/p' "$p" | /usr/bin/head -n 1)
 {strict_home_script()}{keychains_script()}{smart_ports_script(listening, owner)}{grants_script(python)}{exec_function(python)}if [ -z "$port" ]; then bb_exec {SANDBOX_EXEC} -p "$t" "$@"; fi
@@ -168,6 +190,7 @@ def command_shim(profile: str, canary: str, launchers: str = "") -> str:
 
 
 __all__ = [
+    "CARGO_NEW_STEP",
     "CARGO_NEW_VCS",
     "EGRESS_OFF",
     "EGRESS_RUN",
