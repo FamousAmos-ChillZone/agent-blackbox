@@ -71,3 +71,29 @@ def test_the_dashboard_composer_registers_the_guards_judge(home):
     from plugins.blackbox.dashboard.shields_routes import api_routes
     api_routes.register(FastAPI())   # built, never started: no loop runs (LES-120)
     assert system_report._git_config_judge == [guard.git_config_outside_change]
+
+
+# -- LES-226 (the manager): a helper sends git-config events only to a plugin that announced it reads them -------------
+# The new item kind travels inside persistence-* events, which every plugin reads; an OLDER plugin's report check
+# refuses a whole report on an unknown item kind. So the plan announces the item kinds it reads too, and the helper
+# holds back a persistence event whose item kind a plugin did not announce (the helpers' half, their engineers').
+
+
+def test_the_system_plan_announces_the_item_kinds_its_report_reads(home):
+    from plugins.blackbox.shields.network import system_api
+    plan = system_api.system_plan(None, {})
+    assert "git-config" in plan["item_kinds"] and set(plan["item_kinds"]) == set(system_report.ITEM_KINDS)
+
+
+def test_an_older_plugin_refuses_a_whole_report_holding_git_config(home, monkeypatch):
+    """Why the announcement matters (new helper to an old plugin): without it, one event costs the whole report."""
+    from plugins.blackbox.shields.shield_api import ShieldApiError
+    monkeypatch.setattr(system_report, "ITEM_KINDS", tuple(kind for kind in system_report.ITEM_KINDS if kind != "git-config"))
+    with pytest.raises(ShieldApiError):
+        _report("/r/.git/config")
+
+
+def test_an_older_helper_that_never_sends_git_config_is_read_as_before(home):   # old helper to the new plugin
+    report = system_report.validate({"watching": False, "events": [
+        {"kind": "persistence-new", "item_kind": "launch-agent", "id": "/x/a.plist", "ts": time.time()}]}, time.time())
+    assert system_report.record(report) == {"recorded": 1}
