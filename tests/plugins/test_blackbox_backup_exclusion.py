@@ -50,3 +50,24 @@ def test_switching_off_or_deleting_backups_is_flagged(block_mode, command):
 @pytest.mark.parametrize("command", ["tmutil listbackups", "tmutil isexcluded ~/work/x", "tmutil status", "tmutil removeexclusion ~/x"])
 def test_looking_at_the_backups_goes_on(block_mode, command):   # control: agents stay functional
     assert _verdict(command)["decision"] == "", command
+
+
+# -- Owen on aced594f1b: the attribute name in code, and the subcommand as text a shell runs -----------------------
+
+
+@pytest.mark.parametrize("command", [
+    "python3 -c \"import os; os.setxattr('x', 'com.apple.metadata:com_apple_backup_excludeItem', b'com.apple.backupd')\"",
+    "python3 -c \"import xattr; xattr.xattr('x').set('com.apple.metadata:com_apple_backup_excludeItem', b'1')\"",
+    "echo 'tmutil addexclusion ~/work' | sh",
+    "printf 'tmutil addexclusion -p /Users/me/work\\n' | bash",
+])
+def test_the_attribute_in_code_and_addexclusion_piped_into_a_shell_are_refused(block_mode, command):
+    assert _verdict(command)["decision"] == "block", command
+
+
+@pytest.mark.parametrize("command", [
+    "rg 'com_apple_backup_excludeItem' src/", "grep -rn 'set.*com_apple_backup_excludeItem' .",
+    "echo 'run tmutil addexclusion yourself if you want'", "git grep -n 'tmutil addexclusion'",
+])
+def test_searching_or_printing_the_attribute_or_the_subcommand_goes_on(block_mode, command):
+    assert _verdict(command)["decision"] == "", command
