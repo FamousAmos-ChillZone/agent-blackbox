@@ -81,3 +81,16 @@ def test_a_not_dumpable_dashboard_on_a_real_kernel_is_stopped_so_the_service_can
     except subprocess.TimeoutExpired:
         pytest.fail(f"the not-dumpable dashboard (pid {child.pid}) still holds port {port}: the service's copy "
                     "would bind into Errno 98 (BB-LINUX-093, FIX-0559)")
+
+
+def test_a_port_that_answers_with_no_holder_named_and_no_record_is_held_never_free(held_port, monkeypatch):
+    """The fail-closed side (the manager's note on 18b1f14915): an answering port whose holder can not be
+    named and is in no matching dashboard record is another program's; it is never read as free, and
+    nothing is stopped."""
+    _child, port = held_port
+    (constants.blackbox_home() / "agent-hooks" / command.DASHBOARD_RECORD_FILE).unlink()
+    monkeypatch.setattr(command, "_listeners", lambda port: set())
+    stopped: list[set[int]] = []
+    monkeypatch.setattr(command, "_stop", lambda pids: stopped.append(set(pids)))
+    assert command._replace_existing_dashboard(port) is False
+    assert stopped == []

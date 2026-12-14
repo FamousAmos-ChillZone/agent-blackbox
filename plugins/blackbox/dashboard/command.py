@@ -111,9 +111,19 @@ def _replace_existing_dashboard(port: int) -> bool:
     working rule is never to kill a process you did not start — a reboot script
     once held 9700 with another product's service."""
     pids = _listening_pids(port)
+    if not pids and _port_answers(port):
+        # The port answers and no holder could be named: a dashboard that made itself not dumpable
+        # lists its socket with no pid (BB-LINUX-093 round 9, FIX-0559's symptom by a new route). Its
+        # own record names it; with no record that matches, the port is held, never free (fail closed).
+        recorded = _recorded_dashboard(port)
+        if recorded is None:
+            print(f"error: port {port} is held by a program Blackbox can not name — Blackbox will not take it "
+                  f"over. Start on another port: blackbox dashboard --port {port + 1}")
+            return False
+        pids = {recorded}
     if not pids:
         return True
-    ours = {pid for pid in pids if _is_blackbox_dashboard(pid)}
+    ours = {pid for pid in pids if _is_blackbox_dashboard(pid) or pid == _recorded_dashboard(port)}
     strangers = pids - ours
     if strangers:
         port_held(port, strangers)   # the dashboard's own observation: a HIGH finding, once per episode
@@ -168,6 +178,32 @@ def stop_running_dashboard(port: int) -> list[int]:
     if ours:
         _stop(set(ours))
     return ours
+
+
+def _port_answers(port: int) -> bool:
+    """Whether something accepts connections on loopback *port*."""
+    import socket
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.settimeout(0.2)
+    try:
+        return sock.connect_ex(("127.0.0.1", int(port))) == 0
+    finally:
+        sock.close()
+
+
+def _recorded_dashboard(port: int) -> int | None:
+    """The pid the dashboard's own record (:data:`DASHBOARD_RECORD_FILE`) names for *port*, when that
+    process still runs with the start time recorded (a reused pid is another program) and is not this
+    one; None otherwise. The record is written only by a dashboard once it holds its port, in Blackbox's
+    home, where no agent may write."""
+    record = read_json_object(constants.blackbox_home() / "agent-hooks" / DASHBOARD_RECORD_FILE) or {}
+    pid, start = record.get("pid"), record.get("start")
+    if record.get("port") != port or not isinstance(pid, int) or pid == os.getpid():
+        return None
+    if start is None:   # no /proc here (macOS): the running program itself must be a Blackbox dashboard
+        return pid if _is_blackbox_dashboard(pid) else None
+    return pid if started_ticks(str(pid)) == start else None
 
 
 def _listening_pids(port: int) -> set[int]:
