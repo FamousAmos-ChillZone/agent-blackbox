@@ -15,9 +15,9 @@ write in every mode.
 
 Usage::
 
-    editor_start.files("/home/me")          # ["/home/me/.vimrc", …]
-    editor_start.FOLDER_TEMPLATES            # ("{home}/.vim", …): startup folders
-    editor_start.is_start("/home/me/.config/nvim/lua/x.lua")   # True
+    tool_start.files("/home/me")          # ["/home/me/.vimrc", …]
+    tool_start.FOLDER_TEMPLATES            # ("{home}/.vim", …): startup folders
+    tool_start.is_start("/home/me/.config/nvim/lua/x.lua")   # True
 """
 
 from __future__ import annotations

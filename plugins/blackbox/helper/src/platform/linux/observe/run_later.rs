@@ -23,7 +23,7 @@ use crate::platform::system_watch::items::{file_item, newest_entries, program_it
 pub const SHELL_FILES: &[&str] = &[".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zlogout", ".bash_profile", ".bash_login",
                                    ".bashrc", ".profile", ".bash_logout", ".config/fish/config.fish"];
 /// OpenSSH's files of a user that run or trust something at a login into this machine.
-/// The editors' start files (DOM-006 N7.20; the plugin's `kernel/persistence_places/editor_start.py`):
+/// The editors' start files (DOM-006 N7.20; the plugin's `kernel/persistence_places/tool_start.py`):
 /// Vim, Neovim and Emacs run them as code when the person next opens the editor.
 pub const EDITOR_FILES: &[&str] = &[".vimrc", ".gvimrc", ".exrc", ".emacs", ".emacs.el", ".vim/vimrc", ".config/vim/vimrc",
                                     ".config/nvim/init.lua", ".config/nvim/init.vim", ".emacs.d/init.el", ".emacs.d/early-init.el",
