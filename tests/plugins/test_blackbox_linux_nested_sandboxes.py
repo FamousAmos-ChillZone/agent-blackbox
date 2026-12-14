@@ -48,3 +48,13 @@ def test_the_permission_says_plainly_that_rootless_podman_can_not_run_inside():
     text = f"{permission.unlocks} {catalogue.NESTED_PODMAN_NOTE}".lower()
     assert "bubblewrap" in text and "browser" in text
     assert "podman" in text and "newuidmap" in text and "not" in text, text
+
+
+def test_allowing_nested_sandboxes_says_what_the_netlink_list_still_refuses_them():
+    """The manager's note on socket-families: the netlink protocol list holds inside an agent's own
+    sandbox too, so the permission names what fails there: nft and conntrack in the agent's own network
+    and hot-plug listeners. No Podman claim: BB-LINUX-096 decided rootless Podman does not run inside."""
+    from plugins.blackbox.shields.files.sandbox.permissions import catalogue
+
+    cost = catalogue.BY_ID[profile.NESTED_PERMISSION].cost
+    assert "nft" in cost and "conntrack" in cost and "hot-plug" in cost and "podman" not in cost.lower(), cost

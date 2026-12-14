@@ -4,6 +4,8 @@
 //! * `ioctl(TIOCSTI)` / `ioctl(TIOCLINUX)` — typing into the person's terminal (a command pushed
 //!   into the shell that started the agent runs outside the sandbox). Only the low 32 bits of the
 //!   request are compared: the kernel ignores the rest, so setting high bits gains nothing;
+//! * `ioctl(TIOCSETD)` — a terminal's line discipline, whose module the kernel loads on first use
+//!   (`n_hdlc`, CVE-2017-2636): [`TIOCSETD`];
 //! * `keyctl`, `add_key`, `request_key` — the kernel keyrings are not namespaced (the person's
 //!   session keyring holds tokens);
 //! * `bpf`, `perf_event_open`, `userfaultfd` — kernel attack surface no coding agent uses;
@@ -23,7 +25,10 @@
 //!   their module, a common way into old kernel code (DOM-006 DN-2104, DN-1342, DN-1344). On i386
 //!   the multiplexed `socketcall(SYS_SOCKET | SYS_SOCKETPAIR)` hides the family behind a pointer
 //!   the filter can not read, so those two are refused whole (32-bit x86 programs that create
-//!   sockets through it lose them inside the sandbox; the direct calls stay judged);
+//!   sockets through it lose them inside the sandbox; the direct calls stay judged). A netlink
+//!   socket passes only for [`NETLINK_PROTOCOLS`] (route, sock_diag, generic; never uevents), every other
+//!   protocol answered `EPROTONOSUPPORT` (DOM-006 N31: crypto_user and the protocols whose module the
+//!   kernel loads on first use);
 //!
 //! Every architecture a Linux build of the launcher can meet is covered: x86-64 and its 32-bit
 //! i386 calls, arm64 and its 32-bit arm calls; x32 calls (the x86-64 ABI with 32-bit pointers,
@@ -66,6 +71,7 @@ const NR_AT: u32 = 0;
 const ARCH_AT: u32 = 4;
 const ARG0_LOW_AT: u32 = 16;
 const ARG1_LOW_AT: u32 = 16 + 8;
+const ARG2_LOW_AT: u32 = 16 + 16;
 
 pub const AUDIT_ARCH_X86_64: u32 = 0xC000_003E;
 pub const AUDIT_ARCH_I386: u32 = 0x4000_0003;
@@ -76,11 +82,33 @@ pub const X32_BIT: u32 = 0x4000_0000;
 
 pub const TIOCSTI: u32 = 0x5412;
 pub const TIOCLINUX: u32 = 0x541C;
+/// The ioctl that sets a terminal's line discipline: with `dev.tty.ldisc_autoload` on (most
+/// distributions) the kernel LOADS that discipline's module (`n_hdlc`, CVE-2017-2636; `n_gsm`), and
+/// no agent tool sets one (`slattach`, `pppd` run as root). DOM-006 N31.
+pub const TIOCSETD: u32 = 0x5423;
 
 /// The socket families an agent may create: unix, IPv4, IPv6 and netlink (`ip`, `getifaddrs`).
 pub const SOCKET_FAMILIES: [u32; 4] = [1, 2, 10, 16];
 /// What a refused family answers: `EAFNOSUPPORT`, the kernel's own "no such family".
 pub const EAFNOSUPPORT: u32 = 97;
+/// The netlink family (`AF_NETLINK`), judged again by its protocol: [`NETLINK_PROTOCOLS`].
+pub const AF_NETLINK: u32 = 16;
+/// The netlink protocols an agent may open: route (`ip`, `getifaddrs`), sock_diag (`ss`) and generic
+/// netlink (`ethtool`, `iw`). WHY a list (DOM-006 N31): every other protocol is a door into kernel code
+/// no coding tool needs, and an unregistered one makes the kernel LOAD its module on first use
+/// (`net-pf-16-proto-N`): crypto_user (21, CVE-2018-19854), netfilter (12), xfrm (6), RDMA (20), SCSI
+/// transport (18), the process connector (11), audit (9). Kobject uevents (15) are refused too (the
+/// manager's decision): `udevadm monitor --property` hears ID_SERIAL for every device that appears or
+/// changes while the agent runs. The cost, stated: every hot-plug listener inside the sandbox gets
+/// nothing (`udevadm monitor`, a libudev monitor, Chromium's and Electron's device watching, libusb's
+/// hot-plug callbacks); a device present at start is still found, since libudev ENUMERATION reads
+/// /sys and needs no netlink.
+/// On SELinux hosts libselinux's AVC fallback (protocol 7, used only when its status page can not be
+/// mapped) is refused too: it degrades quietly. Netfilter (12) stays refused with nested sandboxes
+/// allowed: nf_tables from a user namespace is the main way such a sandbox reaches kernel bugs.
+pub const NETLINK_PROTOCOLS: [u32; 3] = [0, 4, 16];
+/// What a refused netlink protocol answers: `EPROTONOSUPPORT`, as a kernel without it would.
+pub const EPROTONOSUPPORT: u32 = 93;
 /// i386's `socketcall` operations that create a socket (`SYS_SOCKET`, `SYS_SOCKETPAIR`).
 pub const SOCKETCALL_CREATES: [u32; 2] = [1, 8];
 
@@ -239,6 +267,7 @@ pub fn program_for(off_list: OffList, nested: Switch) -> Vec<Instruction> {
     for (numbers, block) in ARCHES.iter().zip(&blocks) {
         let (refuse, ioctl, rest, family, no_family) = (asm.label(), asm.label(), asm.label(), asm.label(), asm.label());
         let (namespaces, persona) = (asm.label(), asm.label());
+        let netlink = asm.label();
         asm.place(*block);
         asm.load(NR_AT);
         if numbers.arch == AUDIT_ARCH_X86_64 {
@@ -288,7 +317,7 @@ pub fn program_for(off_list: OffList, nested: Switch) -> Vec<Instruction> {
         asm.load(ARG0_LOW_AT);
         for allowed in SOCKET_FAMILIES {
             let (yes, next) = (asm.label(), asm.label());
-            asm.jump_if_else(JEQ_K, allowed, yes, next);
+            asm.jump_if_else(JEQ_K, allowed, if allowed == AF_NETLINK { netlink } else { yes }, next);
             asm.place(yes);
             asm.ret(RET_ALLOW);
             asm.place(next);
@@ -317,10 +346,23 @@ pub fn program_for(off_list: OffList, nested: Switch) -> Vec<Instruction> {
             asm.place(next);
         }
         asm.ret(RET_ERRNO | EPERM);
+        // A netlink socket: its protocol (the third argument; the kernel reads an int, so the low
+        // half) must be one of NETLINK_PROTOCOLS.
+        asm.place(netlink);
+        asm.load(ARG2_LOW_AT);
+        for allowed in NETLINK_PROTOCOLS {
+            let (yes, next) = (asm.label(), asm.label());
+            asm.jump_if_else(JEQ_K, allowed, yes, next);
+            asm.place(yes);
+            asm.ret(RET_ALLOW);
+            asm.place(next);
+        }
+        asm.ret(RET_ERRNO | EPROTONOSUPPORT);
         asm.place(ioctl);
         asm.load(ARG1_LOW_AT);
         asm.jump_if(JEQ_K, TIOCSTI, refuse);
         asm.jump_if(JEQ_K, TIOCLINUX, refuse);
+        asm.jump_if(JEQ_K, TIOCSETD, refuse);
         asm.ret(RET_ALLOW);
         asm.place(refuse);
         asm.ret(RET_ERRNO | EPERM);
@@ -365,7 +407,15 @@ fn run(program: &[Instruction], arch: u32, nr: u32, arg1: u64) -> u32 {
 /// [`run`] with the first argument too.
 #[cfg(test)]
 fn run_with(program: &[Instruction], arch: u32, nr: u32, arg0: u64, arg1: u64) -> u32 {
+    run_with_three(program, arch, nr, [arg0, arg1, 0])
+}
+
+/// [`run`] with the first three arguments (a socket's family, type and protocol).
+#[cfg(test)]
+fn run_with_three(program: &[Instruction], arch: u32, nr: u32, args: [u64; 3]) -> u32 {
+    let [arg0, arg1, arg2] = args;
     let mut data = [0u8; 64];
+    data[32..40].copy_from_slice(&arg2.to_le_bytes());
     data[16..24].copy_from_slice(&arg0.to_le_bytes());
     data[0..4].copy_from_slice(&nr.to_le_bytes());
     data[4..8].copy_from_slice(&arch.to_le_bytes());
@@ -395,6 +445,32 @@ mod tests {
 
     const REFUSED: u32 = RET_ERRNO | EPERM;
 
+    /// DOM-006 N31: a netlink socket is judged by its protocol too. Route, sock_diag and generic
+    /// netlink pass (`ip`, `ss`, `getifaddrs`, `ethtool`); kobject uevents (15: device serials at
+    /// hot-plug), crypto_user (21, a module
+    /// the kernel LOADS on first use, with an exploit history), netfilter (12), xfrm (6), RDMA (20),
+    /// SCSI transport (18), the connector (11) and audit (9) answer EPROTONOSUPPORT.
+    #[test]
+    fn a_netlink_socket_passes_only_for_the_protocols_agents_tools_use() {
+        const AF_NETLINK: u64 = 16;
+        const NO_PROTOCOL: u32 = RET_ERRNO | EPROTONOSUPPORT;
+        for filter in [program(), program_with(true), program_for(OffList::Refuse, Switch::Refuse), program_for(OffList::Refuse, Switch::Allow)] {
+            for numbers in &ARCHES {
+                for call in numbers.sockets {
+                    for protocol in [0, 4, 16] {
+                        assert_eq!(run_with_three(&filter, numbers.arch, call, [AF_NETLINK, 3, protocol]), RET_ALLOW,
+                                   "arch {:#x} protocol {protocol}", numbers.arch);
+                    }
+                    for protocol in [15, 21, 12, 6, 20, 18, 11, 9, 2, 0x1_0000_0015] {
+                        assert_eq!(run_with_three(&filter, numbers.arch, call, [AF_NETLINK, 3, protocol]), NO_PROTOCOL,
+                                   "arch {:#x} protocol {protocol:#x}", numbers.arch);
+                    }
+                    assert_eq!(run_with_three(&filter, numbers.arch, call, [2, 1, 21]), RET_ALLOW, "IPv4 never reads the netlink list");
+                }
+            }
+        }
+    }
+
     #[test]
     fn terminal_injection_is_refused_on_every_architecture_and_other_ioctls_pass() {
         let filter = program();
@@ -403,6 +479,7 @@ mod tests {
             assert_eq!(run(&filter, numbers.arch, numbers.ioctl, u64::from(TIOCLINUX)), REFUSED);
             assert_eq!(run(&filter, numbers.arch, numbers.ioctl, 0xFFFF_FFFF_0000_0000 | u64::from(TIOCSTI)), REFUSED,
                        "high bits the kernel ignores change nothing");
+            assert_eq!(run(&filter, numbers.arch, numbers.ioctl, u64::from(TIOCSETD)), REFUSED, "a line discipline loads its module");
             assert_eq!(run(&filter, numbers.arch, numbers.ioctl, 0x5413), RET_ALLOW, "TIOCGWINSZ (window size) passes");
         }
     }
@@ -493,7 +570,7 @@ mod tests {
         const AF_ALG: u64 = 38;
         const AF_VSOCK: u64 = 40;
         const NO_FAMILY: u32 = RET_ERRNO | EAFNOSUPPORT;
-        for filter in [program(), program_with(true)] {
+        for filter in [program(), program_with(true), program_for(OffList::Refuse, Switch::Refuse), program_for(OffList::Refuse, Switch::Allow)] {
             for numbers in &ARCHES {
                 for call in numbers.sockets {
                     for family in [AF_PACKET, AF_BLUETOOTH, AF_TIPC, AF_ALG, AF_VSOCK, 0x1_0000_0000 | AF_ALG] {

@@ -137,6 +137,18 @@ fn socket_of(family: i32) -> i32 {
     0
 }
 
+/// Makes one netlink socket of *protocol* (and closes it): 0 when the kernel gave one, else the errno.
+fn netlink_of(protocol: i32) -> i32 {
+    // SAFETY: a plain socket call; the descriptor is closed below.
+    let fd = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_RAW | libc::SOCK_CLOEXEC, protocol) };
+    if fd < 0 {
+        return errno();
+    }
+    // SAFETY: closes the descriptor this call just made.
+    unsafe { libc::close(fd) };
+    0
+}
+
 /// Makes one io_uring ring (and closes it): 0 when the kernel gave one, else the errno.
 fn io_uring_setup() -> i32 {
     let mut params = [0u8; 120];   // struct io_uring_params, zeroed: the kernel fills it
@@ -159,6 +171,10 @@ fn child_probe() {
     let result = unsafe {
         let ok = |done: bool| if done { 0 } else { errno() };
         match action.as_str() {
+            "tiocsetd" => {
+                let discipline: libc::c_int = 0;   // N_TTY: the default, so a pass changes nothing
+                ok(libc::ioctl(0, libc::TIOCSETD, &discipline) == 0)
+            }
             "tiocsti" => {
                 let byte = b'x';
                 ok(libc::ioctl(0, libc::TIOCSTI, &byte) == 0)
@@ -166,6 +182,7 @@ fn child_probe() {
             "keyctl" => ok(libc::syscall(libc::SYS_keyctl, 0, -3i64, 0) >= 0),
             "io-uring" => io_uring_setup(),
             "socket" => socket_of(argument.parse().unwrap_or(-1)),
+            "netlink" => netlink_of(argument.parse().unwrap_or(-1)),
             "umount" => ok(libc::umount2(c(&argument).as_ptr(), libc::MNT_DETACH) == 0),
             "nested-umount" => in_single_threaded_child(|| {
                 let uid = libc::getuid();
@@ -287,6 +304,7 @@ fn no_new_privileges_and_the_seccomp_filter_hold_inside() {
     assert!(all.contains("NoNewPrivs:\t1") && all.contains("Seccomp:\t2"), "{all}");
     assert_eq!(child(&policy, "tiocsti", ""), libc::EPERM, "typing into the terminal is refused");
     assert_eq!(child(&policy, "keyctl", ""), libc::EPERM, "the kernel keyrings are refused");
+    assert_eq!(child(&policy, "tiocsetd", ""), libc::EPERM, "a line discipline (which loads its module) is refused");
 }
 
 /// LOOP-003 N14: the system bus (polkit's no-password actions in an active session: udisks2 mounts,
@@ -760,4 +778,41 @@ fn the_repositorys_hook_folders_are_read_only_and_the_rest_of_git_works() {
     assert!(all.contains("GIT-WRITABLE") && all.contains("HOOKS-CLOSED") && all.contains("SUBMODULE-CLOSED"), "{all}");
     assert!(repo.join(".git/hooks").is_dir(), "the missing hook folder was made, then closed");
     assert!(!repo.join(".git/hooks/post-checkout").exists());
+}
+
+/// DOM-006 N31: a netlink socket passes only for the protocols agents' tools use. Route (`ip`)
+/// opens inside; crypto_user (NETLINK_CRYPTO, 21: a module the kernel loads on first use) is refused
+/// with EPROTONOSUPPORT. The control (LES-165): this process, outside, opens a crypto_user socket;
+/// a kernel without it proves nothing, so the test says so and stops (`BLACKBOX_REQUIRE_NETLINK_CRYPTO=1`
+/// makes that a failure, LES-257).
+#[test]
+fn a_netlink_crypto_socket_is_refused_inside_and_a_route_one_opens() {
+    if !namespaces_work() {
+        return;
+    }
+    let outside = netlink_of(libc::NETLINK_CRYPTO);
+    if outside != 0 {
+        assert!(std::env::var("BLACKBOX_REQUIRE_NETLINK_CRYPTO").as_deref() != Ok("1"), "the host has no crypto_user ({outside})");
+        return;
+    }
+    let root = scratch("netlink-protocol", &[]);
+    let policy = policy(&root, "");
+    assert_eq!(child(&policy, "netlink", &libc::NETLINK_CRYPTO.to_string()), libc::EPROTONOSUPPORT, "crypto_user is refused inside");
+    // Kobject uevents (hot-plug, with each device's serial) are registered in every namespace too, so
+    // their refusal is the filter's (control: they open outside).
+    if netlink_of(libc::NETLINK_KOBJECT_UEVENT) == 0 {
+        assert_eq!(child(&policy, "netlink", &libc::NETLINK_KOBJECT_UEVENT.to_string()), libc::EPROTONOSUPPORT,
+                   "uevents (udevadm monitor) are refused inside");
+    }
+    for allowed in [libc::NETLINK_ROUTE, libc::NETLINK_SOCK_DIAG, libc::NETLINK_GENERIC] {
+        assert_eq!(child(&policy, "netlink", &allowed.to_string()), 0, "netlink protocol {allowed} (ip, ss, ethtool) still opens inside");
+    }
+    // The filter, not the namespace (verifier, cycle 9): crypto_user may exist only in the first
+    // network namespace, so EPROTONOSUPPORT for it could come from the kernel. xfrm is registered in
+    // EVERY network namespace, so its refusal inside is the filter's alone (control: it opens outside).
+    if netlink_of(libc::NETLINK_XFRM) == 0 {
+        assert_eq!(child(&policy, "netlink", &libc::NETLINK_XFRM.to_string()), libc::EPROTONOSUPPORT, "xfrm is refused inside");
+    } else {
+        assert!(std::env::var("BLACKBOX_REQUIRE_NETLINK_CRYPTO").as_deref() != Ok("1"), "the host has no xfrm netlink");
+    }
 }
