@@ -72,3 +72,10 @@ def test_a_change_through_a_link_that_already_exists_is_refused(block_mode, comm
                                      "security delete-keychain ~/Library/Keychains/login.keychain-db", "/usr/bin/security delete-keychain x"])
 def test_an_agents_delete_keychain_is_refused_whatever_its_argument(block_mode, command):
     assert guard.tool_call_verdict("terminal", {"command": command})["decision"] == "block", command
+
+
+def test_a_link_made_in_code_with_a_computed_keychains_path_is_refused(block_mode):
+    """Owen on f0e8d16b0a: the path is joined at run time, so no path word names the folder; the text still does."""
+    command = ("python3 -c \"import os; os.symlink(os.path.join(os.environ['HOME'], 'Library', 'Keychains'), '/tmp/k9')\" "
+               "&& rm /tmp/k9/login.keychain-db")
+    assert guard.tool_call_verdict("terminal", {"command": command})["decision"] == "block"
