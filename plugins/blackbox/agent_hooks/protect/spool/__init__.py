@@ -58,6 +58,11 @@ _NAME = re.compile(r"^\d{1,20}-\d{1,10}-[0-9a-f]{8}\.json$")
 REMOVED_ID = "agent:hook-record-removed"
 #: The audit event of that finding.
 REMOVED_EVENT = "hook_record_removed"
+#: The finding for a look whose journal read came back full: more refusal marks may wait unread
+#: (a flood of forged marks; DOM-006 N12.12). The next look reads on from the cursor.
+NOT_READ_ID = "agent:hook-marks-not-read"
+#: The audit event of that finding.
+NOT_READ_EVENT = "hook_marks_not_read"
 #: How many replayed names are remembered (a journal mark may be read after its file was replayed).
 MAX_REMEMBERED = 4 * MAX_SPOOLED
 #: What a refusal made while the dashboard was away says when its own message is not known.
@@ -172,6 +177,18 @@ def _record_removed(mark: dict[str, str]) -> None:
                      detail={"decision": "flag", "spool_id": mark.get("BLACKBOX_SPOOL_ID", "")[:80]})
 
 
+def _record_not_read(count: int) -> None:
+    """A full journal window is could-not-tell, never a complete read (LES-PENDING-6de9d4)."""
+    from .... import audit   # late: only the observer's look asks
+    audit.record_for("agent-sandbox", event=NOT_READ_EVENT, findings=[{
+        "identifier": NOT_READ_ID, "category": "escalation", "severity": "high", "source": "custom", "kind": "flag-only",
+        "title": "Blackbox could not read every refused-action mark in the system journal",
+        "matched": "hook-marks-not-read", "confirmed": False, "evidence": f"{count} marks in one look",
+        "advice": ("The system journal held more of Blackbox's refused-action marks than one look reads. Something on this "
+                   "computer may have written many of them to hide a real one; Blackbox reads on at its next look.")}],
+        detail={"decision": "flag", "marks": count})
+
+
 def _journal() -> list[dict[str, str]]:
     """The refusals' journal marks written since the last look ([] where there is no journal). The
     first look only sets the place: marks older than this install's first look are history (an
@@ -215,10 +232,13 @@ def _replay() -> int:
     for mark in marks:
         if mark.get("BLACKBOX_SPOOL_ID") not in done:
             _record_removed(mark)
+    from ...observe import platform   # late: the observer's OS seam
+    if len(marks) >= platform.JOURNAL_WINDOW:
+        _record_not_read(len(marks))
     if names:
         write_json_object(_state_path(), {"replayed": (remembered + [name.removesuffix(".json") for name in names])[-MAX_REMEMBERED:]},
                           what="the hook spool's replayed names")
     return recorded
 
 
-__all__ = ["AWAY_MESSAGE", "REMOVED_EVENT", "REMOVED_ID", "folder", "replay"]
+__all__ = ["AWAY_MESSAGE", "NOT_READ_EVENT", "NOT_READ_ID", "REMOVED_EVENT", "REMOVED_ID", "folder", "replay"]

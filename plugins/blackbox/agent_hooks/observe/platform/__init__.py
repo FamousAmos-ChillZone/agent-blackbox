@@ -30,6 +30,11 @@ from __future__ import annotations
 
 import sys
 
+#: The most marks one :func:`journal_marks` call returns: a call that returns this many may have left
+#: more (could-not-tell; the caller reports it, LES-PENDING-6de9d4). The Linux reader's
+#: ``MAX_JOURNAL_MARKS``; a test holds the two equal.
+JOURNAL_WINDOW = 500
+
 if sys.platform == "darwin":
     from .macos import (holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
                         process_table, process_users, process_variable)
@@ -40,5 +45,5 @@ else:
     from .unsupported import (holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
                               process_table, process_users, process_variable)
 
-__all__ = ["host_pid", "journal_marks", "process_ancestry", "process_argv", "process_cwd", "process_environment", "process_path", "process_sandboxed",
+__all__ = ["JOURNAL_WINDOW", "host_pid", "journal_marks", "process_ancestry", "process_argv", "process_cwd", "process_environment", "process_path", "process_sandboxed",
            "process_table", "process_users", "process_variable"]

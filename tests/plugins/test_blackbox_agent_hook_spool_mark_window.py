@@ -1,0 +1,64 @@
+"""A flood of journal marks can not hide a refusal whose spooled record the agent deleted.
+
+Security finding (OS attack-surface map DOM-006 N12.12: the hook spool's journal marks, Linux). A refusal
+made while the dashboard is away is spooled to a folder the sandbox leaves writable, and also marked in
+the person's system journal; ``spool.replay`` reports a mark whose spooled file is gone as a HIGH
+"record removed" finding. But the marks are selected only by their identifier (``blackbox-hook``),
+which any process of the person can write (``logger -t blackbox-hook``, ``systemd-cat``), with any
+``BLACKBOX_*`` fields; and one look reads at most ``MAX_JOURNAL_MARKS`` (500) marks after the cursor.
+So an agent deletes its refusal's spooled file and writes 500 marks naming spool ids already replayed:
+none of them raises anything, the real mark falls outside the window, and the deletion goes unseen. A
+full window is could-not-tell, never a complete read (LES-PENDING-6de9d4).
+
+Contract: a look whose journal read came back full is reported (some marks may not have been read);
+a look below the cap that names only replayed records reports nothing (control). Red on the land tip.
+In-process; the journal is faked at the observer's OS seam.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from plugins.blackbox import audit
+from plugins.blackbox.agent_hooks.observe import platform as observe_platform
+from plugins.blackbox.agent_hooks.protect import spool
+from plugins.blackbox.kernel.bounded_files import write_json_object
+
+WINDOW = 500   # observe.platform.linux.MAX_JOURNAL_MARKS: one look's journal read
+REPLAYED = "1-2-0123abcd"
+
+
+@pytest.fixture
+def machine(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes"))
+    (tmp_path / "bb").mkdir()
+    Path(spool._cursor_path()).parent.mkdir(parents=True, exist_ok=True)
+    Path(spool._cursor_path()).write_text("s=1", encoding="utf-8")   # past the first look, which only sets the place
+    write_json_object(spool._state_path(), {"replayed": [REPLAYED]}, what="test: a record already replayed")
+    return tmp_path
+
+
+def _marks(count: int) -> list[dict[str, str]]:
+    return [{"BLACKBOX_SPOOL_ID": REPLAYED, "BLACKBOX_AGENT": "claude-code", "BLACKBOX_EVENT": "pre_tool",
+             "BLACKBOX_TOOL": "Bash"} for _ in range(count)]
+
+
+def _reported() -> list[dict]:
+    return audit.read_findings(limit=50)
+
+
+def test_a_short_look_naming_only_replayed_records_reports_nothing(machine, monkeypatch):   # control
+    monkeypatch.setattr(observe_platform, "journal_marks", lambda tag, cursor: _marks(3))
+    spool.replay()
+    assert not _reported()
+
+
+def test_a_full_journal_window_is_reported_as_marks_not_read(machine, monkeypatch):
+    monkeypatch.setattr(observe_platform, "journal_marks", lambda tag, cursor: _marks(WINDOW))
+    spool.replay()
+    assert _reported(), ("a full window of journal marks naming replayed records was read as complete: "
+                         "a refusal mark pushed past it, and its deleted record, go unseen")
