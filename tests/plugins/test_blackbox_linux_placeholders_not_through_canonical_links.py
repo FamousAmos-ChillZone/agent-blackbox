@@ -42,3 +42,25 @@ def test_no_placeholder_lies_in_the_target_of_a_linked_config_folder(tmp_path, m
     assert through_link == [], (
         f"placeholders asked for inside ~/.config's link target ({os.path.relpath(target, home)}), which the launcher "
         f"then makes: {through_link[:8]} (BB-LINUX-PENDING-53154b)")
+
+
+def test_the_startup_places_left_open_behind_the_link_are_named_on_the_sandbox_status(tmp_path, monkeypatch):
+    """Review of the fix (6fb778accc): the places the link leaves without a placeholder are said where
+    the person looks, the sandbox status, not only in a log: an agent can create them inside."""
+    from plugins.blackbox.shields.files.sandbox.platform import linux as linux_sandbox
+    from plugins.blackbox.shields.files.sandbox.platform.linux import probe
+    home = tmp_path.resolve() / "home"
+    target = home / "stow" / "config"
+    target.mkdir(parents=True)
+    (home / ".config").symlink_to(target)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    folders, files, globs = persistence_places.startup_places(str(home), system="linux")
+    places = build([], [], [], str(home / "canary"), is_folder=lambda _path: True, startup=(folders, files, globs))
+    state = tmp_path / "state"
+    state.mkdir()
+    placeholders.ensure(places, str(home), state / placeholders.MANIFEST)
+    assert not any(path.is_dir() for path in target.iterdir()), "nothing made in the link's target"
+    monkeypatch.setattr(probe, "layers", lambda: [{"layer": "files", "enforced": "yes"}])
+    row = next(row for row in linux_sandbox.layers(state) if row["layer"] == "startup-placeholders")
+    assert row["enforced"] == "no" and "~/.config/" in row["note"], row
