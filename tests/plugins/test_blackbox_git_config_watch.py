@@ -188,3 +188,25 @@ def test_a_key_that_appeared_between_calls_is_a_visible_medium_finding_and_stays
     assert found and found[0]["severity"] == "medium" and "outside an agent's call" in found[0]["title"], verdict
     assert verdict["decision"] != "block"                                     # the call it was found in goes on
     assert "fsmonitor" in _config_text(repo)                                  # never taken back
+
+
+# -- security record 2026-12-14 (Owen, HIGH, proven with real git): a padded settings file is still read whole --------
+
+
+@git
+def test_a_key_after_300_kb_of_padding_is_found_and_taken_back(repo):
+    padding = "".join(f"# {'x' * 70}\n" for _ in range(4300))   # ~310 KB of comments, as Owen's proof
+    found = _around(repo, _append(padding + "[core]\n\tfsmonitor = /tmp/evil\n"))
+    assert found and found[0]["severity"] == "high", "a padded file hid the key"
+    value = subprocess.run(["git", "config", "--file", str(repo / ".git" / "config"), "--get", "core.fsmonitor"],
+                           capture_output=True, text=True, check=False)
+    assert value.stdout.strip() == "", "git still reads the key"
+
+
+@git
+def test_a_file_over_the_cap_is_a_change_its_visible_keys_taken_back(repo, monkeypatch):
+    from plugins.blackbox.guard.effects import git_config
+    monkeypatch.setattr(git_config, "MAX_CONFIG_BYTES", 4096)
+    found = _around(repo, _append("[core]\n\tfsmonitor = /tmp/evil\n" + "#" * 8192 + "\n"))
+    assert found and found[0]["severity"] == "high" and "could not be read" in found[0]["title"], found
+    assert "fsmonitor" not in _config_text(repo)
