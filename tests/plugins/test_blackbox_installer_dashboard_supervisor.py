@@ -141,12 +141,28 @@ def test_a_current_unit_and_dashboard_are_only_started_not_restarted(tmp_path):
     assert not any(" restart " in call for call in machine.recorded())
 
 
-def test_a_first_install_launches_the_dashboard_then_hands_it_to_systemd(tmp_path):
+def test_a_first_linux_install_never_launches_a_dashboard_of_its_own_only_the_unit(tmp_path):
+    """BB-LINUX-093 (High, the root of BB-LINUX-081 and e095d3): the installer launched a dashboard in
+    the install shell's session before the unit existed; it held :9700, so the unit crash-looped on
+    address-in-use, each unit process was dumpable while alive, and environment.d never reached the
+    dashboard that served. With a systemd manager that answers, the dashboard runs ONLY as the unit."""
     machine = Machine(tmp_path, answers=None)   # nothing answers yet: no service, nothing running
     result = machine.run("start_dashboard", "register_dashboard_service")
     assert result.returncode == 0, result.stderr
+    assert not machine.launched.exists(), "the installer launched a dashboard of its own beside the unit"
+    calls = machine.recorded()
+    assert "systemctl --user enable blackbox-dashboard" in calls
+    assert any(call.startswith("systemctl --user") and ("restart blackbox-dashboard" in call or "start blackbox-dashboard" in call)
+               for call in calls), calls
+
+
+def test_without_a_systemd_manager_the_installer_still_launches_one_dashboard(tmp_path):
+    """The fallback stays: where no systemd manager answers (no login session), the installer starts
+    the one dashboard itself, as before."""
+    machine = Machine(tmp_path, answers=None)
+    result = machine.run("linux_services_unavailable() { echo 'no manager'; return 0; }", "start_dashboard")
+    assert result.returncode == 0, result.stderr
     assert machine.launched.exists()
-    assert "systemctl --user enable blackbox-dashboard" in machine.recorded()
 
 
 def test_a_slow_starting_dashboard_passes_the_bounded_check(tmp_path):

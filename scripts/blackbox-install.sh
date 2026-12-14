@@ -3455,6 +3455,19 @@ start_dashboard() {
         return 0
     fi
 
+    # Linux with a systemd manager that answers: register_dashboard_service writes the unit and starts
+    # it right after this, so the dashboard runs ONLY as that unit (BB-LINUX-093). A copy launched here
+    # held the port, the unit crash-looped on address-in-use, each unit process was dumpable while it
+    # lived, and environment.d never reached the dashboard that served.
+    if [ "$(uname -s)" = Linux ] && ! linux_services_unavailable >/dev/null; then
+        step "The dashboard will run under its systemd service; it is started through it below."
+        BLACKBOX_DASHBOARD_RESTART_PENDING=true
+        if [ -n "$revision" ]; then
+            mkdir -p "$(dirname "$revision_file")" && printf '%s\n' "$revision" > "$revision_file"
+        fi
+        return 0
+    fi
+
     step "Launching: blackbox dashboard"
     run_detached "$log_file" "$HERMES_BIN" blackbox dashboard
     sleep 2

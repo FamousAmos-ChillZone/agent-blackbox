@@ -217,6 +217,9 @@ def _start_dashboard_run(tmp_path, *, running: bool, marker: str | None):
     script = "\n".join([
         "set -euo pipefail", "ok() { :; }", "warn() { :; }", "step() { :; }", "heading() { :; }",
         "sleep() { :; }", f'run_detached() {{ echo launched >> "{launched}"; }}',
+        # No systemd manager answers here: the installer launches the one dashboard itself (with one,
+        # it defers to the unit, BB-LINUX-093; test_blackbox_installer_dashboard_supervisor.py).
+        "linux_services_unavailable() { echo 'no manager'; return 0; }",
         f"HOME={tmp_path}", f"BLACKBOX_SYSTEMD_DIR={tmp_path}/systemd",
         f"HERMES_HOME={home}", f"REPO_DIR={repo}", "HERMES_BIN=/bin/true", "BLACKBOX_AUTO_DASHBOARD=1",
         "BLACKBOX_DASHBOARD_RESTART_PENDING=false", _installer_constant("BLACKBOX_DASHBOARD_LAUNCHD_LABEL"),
