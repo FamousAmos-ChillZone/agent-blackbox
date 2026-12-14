@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from . import editors, git_settings
+from . import editors, git_settings, package_settings
 
 
 #: Commands that leave a job in a persistence place without naming it, and the options with which
@@ -92,7 +92,8 @@ _LOGIN_DOMAIN = re.compile(r"(?:^|[/.])(?:loginwindow|loginitems)(?:\.plist)?$",
 _RUNS_ANOTHER = frozenset({"xargs", "parallel", "watch"})
 #: Every program :func:`schedules` judges.
 _SCHEDULERS = frozenset({*_ONLY_LOOK, *_LOADS, "osascript", "sfltool", "defaults", "systemd-run", "loginctl",
-                         *_BUS_CALLERS, _ACTIVATION_ENVIRONMENT, "gnome-extensions", *_SETTING_WRITES, "git", *editors.COMMANDS})
+                         *_BUS_CALLERS, _ACTIVATION_ENVIRONMENT, "gnome-extensions", *_SETTING_WRITES, "git", *editors.COMMANDS,
+                         *package_settings.CODE_KEYS, *package_settings.RUNNERS})
 
 
 def _program(word: str) -> str:
@@ -132,6 +133,8 @@ def schedules(name: str, rest: list[str]) -> bool:
         return editors.installs_extension(rest)
     if name == "git":
         return git_settings.runs_later(rest) or git_settings.repository_setting(rest) == git_settings.REFUSE
+    if name in package_settings.CODE_KEYS or name in package_settings.RUNNERS:   # ``go env -w GOFLAGS=…``, ``npm c set node-options …`` (N11)
+        return package_settings.sets_code_key(name, rest)
     if name == "defaults":
         verb = next((at for at, word in enumerate(rest) if word.lower() in _DEFAULTS_WRITES), None)
         return verb is not None and any(_LOGIN_DOMAIN.search(word) for word in rest[verb + 1:verb + 4] if not word.startswith("-"))

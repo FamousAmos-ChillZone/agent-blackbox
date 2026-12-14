@@ -72,7 +72,7 @@ import sys
 from dataclasses import dataclass
 
 from .. import agent_hosts, shell_path
-from . import editors, hermes_plugins, tool_start
+from . import editors, hermes_plugins, package_settings, tool_start
 from .xdg_homes import moved
 from .schedules import git_settings, schedules
 from .run_later import FLAG, LINUX, MACOS, REFUSE, RUN_LATER_SETTINGS, RunLaterSetting, decided
@@ -80,7 +80,8 @@ from .run_later import FLAG, LINUX, MACOS, REFUSE, RUN_LATER_SETTINGS, RunLaterS
 #: The places every OS has (OpenSSH's login files, the system cron table, XDG autostart, and fish's
 #: start files — every fish shell runs ``config.fish`` and ``conf.d/*.fish``; Linux round L1: an
 #: agent's line there passed the hooks).
-SHARED_FOLDERS = ("{home}/.config/autostart", "{home}/.config/fish/conf.d", *editors.EXTENSION_FOLDERS)
+SHARED_FOLDERS = ("{home}/.config/autostart", "{home}/.config/fish/conf.d", *editors.EXTENSION_FOLDERS,
+                  package_settings.BUILD_FOLDER)   # Gradle's init.d (N11)
 
 SHARED_FILES = (*decided(REFUSE, globbed=False), "{home}/.ssh/rc", "{home}/.ssh/environment", "{home}/.ssh/authorized_keys", "{home}/.ssh/authorized_keys2",
                 "{home}/.ssh/config", "/etc/crontab", "{home}/.config/fish/config.fish")
@@ -309,7 +310,7 @@ _KINDS = (
     ("/dbus-1/services", "a session start file"), ("/.local/share/applications", "a session start file"),
     ("/mimeapps.list", "a session start file"), ("/dconf/user", "a session start file"), ("/.config/i3/", "a session start file"),
     ("/.config/sway/", "a session start file"), ("/.config/hypr/", "a session start file"),
-    ("/.config/fish/", "a shell startup file"),
+    ("/.config/fish/", "a shell startup file"), ("/.gradle/init.d/", "a build tool's settings"), ("/go/env", "a build tool's settings"),
     ("/etc/", "a root configuration file"),
 )
 

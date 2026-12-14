@@ -85,8 +85,13 @@ EQUIVALENT_FILES = {
 #: permission).
 TOOL_START_REASON = ("an empty one changes the tool: it hides another config the tool reads instead "
                      "(~/.emacs hides ~/.emacs.d/init.el, ~/.tmux.conf the XDG one, ~/.vimrc defaults.vim)")
+#: Why a build tool's settings file gets none (DOM-006 N11; :func:`_no_form`).
+BUILD_SETTINGS_REASON = ("an empty one changes the build: ~/.cargo/config shadows ~/.cargo/config.toml, and a "
+                         "placeholder makes ~/.cargo or ~/.gradle on a machine with neither tool; the hooks refuse an agent's write")
 NO_PLACEHOLDER: dict[str, str] = {**session_placeholders.NO_SAFE_FORM,
-                                  **{name: TOOL_START_REASON for name in persistence_places.tool_start.FILES}}
+                                  **{name: TOOL_START_REASON for name in persistence_places.tool_start.FILES},
+                                  **{place.removeprefix("{home}/"): BUILD_SETTINGS_REASON
+                                     for place in persistence_places.package_settings.BUILD_SETTINGS}}
 MAX_MANIFEST_BYTES = 256 * 1024
 
 
@@ -108,7 +113,8 @@ def every(places: Places, home: str) -> tuple[list[str], list[str]]:
     # Never an editor's or tool's folder (N7.20): an empty ~/.vim or ~/.emacs.d changes which config the tool reads.
     twins = _canonical_twins((*places.startup_folders, *places.startup_files, *places.no_write_files))
     folders = [path for path in (*places.startup_folders, *_hermes_plugin_folders()) if _inside(path, home) and path not in twins
-               and not persistence_places.tool_start.is_start(path) and persistence_places.editors.present(path, home)]
+               and not persistence_places.tool_start.is_start(path) and persistence_places.editors.present(path, home)
+               and path not in _no_form(home)]
     noop = {os.path.join(home.rstrip("/"), name) for name in (*NOOP_FILES, *EQUIVALENT_FILES)} | _refused_settings_files(home)
     # Every closed agent hook file and Hermes settings file too, in its "no hooks" form, for the
     # agents on this machine (security finding, HIGH: :mod:`.agent_placeholders`).
@@ -170,7 +176,16 @@ def _refused_settings_files(home: str) -> set[str]:
     return {place.replace("{home}", home.rstrip("/")) for setting in persistence_places.RUN_LATER_SETTINGS
             if setting.choice == persistence_places.REFUSE and (not setting.systems or persistence_places.LINUX in setting.systems)
             for place in setting.places
-            if place.startswith("{home}/") and "*" not in place}
+            if place.startswith("{home}/") and "*" not in place} - _no_form(home)
+
+
+def _no_form(home: str) -> set[str]:
+    """Closed places with no safe empty form, which get no placeholder (DOM-006 N11). WHY: an empty
+    ``~/.cargo/config`` SHADOWS the person's ``~/.cargo/config.toml`` (cargo reads the legacy name
+    first), and a placeholder would make ``~/.cargo`` or ``~/.gradle`` on a machine with neither tool.
+    While missing they stay creatable inside the sandbox; the hooks refuse an agent's write there."""
+    settings = persistence_places.package_settings
+    return {place.replace("{home}", home.rstrip("/")) for place in (*settings.BUILD_SETTINGS, settings.BUILD_FOLDER)}
 
 
 def recorded(manifest: Path) -> list[str]:
