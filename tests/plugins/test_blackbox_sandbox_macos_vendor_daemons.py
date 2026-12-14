@@ -72,3 +72,16 @@ def test_every_vendor_helper_on_this_mac_is_refused_inside(tmp_path):
     names = launch_daemons.vendor_services()
     for _ in range(3):
         assert _inside(tmp_path, *names) == [REFUSED] * len(names), names
+
+
+def test_an_app_bundles_own_daemon_is_listed_too(tmp_path, monkeypatch):
+    """Owen's review of d30e2fd0cf: an SMAppService daemon lives in <app>/Contents/Library/LaunchDaemons, not in
+    /Library/LaunchDaemons (Tailscale's tssentineld on the founder's Mac)."""
+    embedded = tmp_path / "Applications/Vendor.app/Contents/Library/LaunchDaemons"
+    embedded.mkdir(parents=True)
+    with open(embedded / "com.vendor.sentinel.plist", "wb") as handle:
+        plistlib.dump({"Label": "com.vendor.sentinel", "MachServices": {"com.vendor.sentinel": True},
+                       "BundleProgram": "Contents/Library/LaunchDaemons/sentinel"}, handle)
+    monkeypatch.setattr(launch_daemons, "LAUNCH_DAEMONS", str(tmp_path / "none"))
+    monkeypatch.setattr(launch_daemons, "EMBEDDED", (str(tmp_path / "Applications/*.app/Contents/Library/LaunchDaemons"),))
+    assert launch_daemons.vendor_services() == ("com.vendor.sentinel",)
