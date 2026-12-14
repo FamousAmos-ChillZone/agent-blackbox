@@ -63,9 +63,9 @@ def builtin_patterns() -> tuple[str, ...]:
 def _read_patterns() -> tuple[str, ...]:
     """Only folders that exist: a Mac with no helper has no key to keep, and archiving its
     ``Application Support`` must not be refused for a key that is not there."""
-    key_folder = str(system_helper.user_key_folder())
+    key_folders = [str(folder) for folder in system_helper.user_key_folders()]
     folders = (str(constants.blackbox_home()), *config.node_homes())
-    return (*([key_folder] if os.path.isdir(key_folder) else []),
+    return (*(folder for folder in key_folders if os.path.isdir(folder)),
             *(os.path.join(folder, name) for folder in dict.fromkeys(folders) if os.path.isdir(folder) for name in KEY_FILES))
 
 

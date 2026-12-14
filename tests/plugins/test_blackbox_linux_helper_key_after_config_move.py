@@ -66,3 +66,21 @@ def test_the_installer_writes_the_key_to_one_fixed_place_and_moves_an_earlier_on
     assert (home / ".config" / "blackbox" / "helper" / "plan.key").read_bytes() == b"k" * 32
     assert not (legacy / "plan.key").exists()
     subprocess.run(["bash", "-c", script], check=True, env={"PATH": "/usr/bin:/bin"})   # nothing left to move: a no-op
+
+
+def test_both_the_fixed_key_folder_and_the_xdg_one_are_closed_to_agents(tmp_path, monkeypatch):
+    """Review residual on 055fcebb0a: the hooks work out the key folder in the HOOK's environment,
+    whose XDG_CONFIG_HOME can differ from the dashboard's. Both places a key may be read from are
+    guarded, so an agent can neither plant nor remove a key in either (a planted key gives no trust,
+    only a denial of service)."""
+    from plugins.blackbox.detection.paths import guard_places
+    home = tmp_path.resolve() / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "cfg"))
+    folders = [str(folder) for folder in linux_helper.user_key_folders()]
+    assert folders == [str(home / ".config" / "blackbox" / "helper"), str(home / "cfg" / "blackbox" / "helper")]
+    monkeypatch.setattr(system_helper, "user_key_folders", linux_helper.user_key_folders)
+    guarded = guard_places.guarded_places()
+    for folder in folders:
+        assert folder in guarded, f"{folder} is not a protected place"

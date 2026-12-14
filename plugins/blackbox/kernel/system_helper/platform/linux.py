@@ -41,3 +41,14 @@ def user_key_folder() -> Path:
     config = os.environ.get("XDG_CONFIG_HOME", "").strip()
     legacy = Path(config) / "blackbox" / "helper" if config.startswith("/") else fixed
     return legacy if (legacy / _KEY_FILE).exists() else fixed
+
+
+def user_key_folders() -> tuple[Path, ...]:
+    """Every folder a plan key may be read from (:func:`user_key_folder` picks among them): the fixed
+    one, and the one ``XDG_CONFIG_HOME`` names in THIS process's environment. WHY both (review residual
+    on 055fcebb0a): the hooks work this out in the hook's environment, whose ``XDG_CONFIG_HOME`` can
+    differ from the dashboard's; every one is a protected place, so no agent plants or removes a key."""
+    fixed = Path.home() / ".config" / "blackbox" / "helper"
+    config = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    moved = Path(config) / "blackbox" / "helper" if config.startswith("/") else fixed
+    return tuple(dict.fromkeys((fixed, moved)))

@@ -20,3 +20,8 @@ RECEIPT = HOME.parent / "netd-installed"
 def user_key_folder() -> Path:
     """The person's folder holding the key that signs the helper's plans and checks its reports."""
     return Path.home() / "Library" / "Application Support" / "Blackbox" / "helper"
+
+
+def user_key_folders() -> tuple[Path, ...]:
+    """Every folder a plan key may be read from: on macOS the one (Linux has an older place too)."""
+    return (user_key_folder(),)
