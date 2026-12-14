@@ -13,6 +13,8 @@ The forged-sender contract on the route itself is ``test_blackbox_agent_hook_eve
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import socket
 import subprocess
@@ -36,8 +38,8 @@ connection.recv(1)
 #: parents include the agent the event names is, rightly, that agent's.
 OTHER_AGENT = "cursor"
 #: The "agent": runs the sender it is given and waits for it, as an agent waits for its hook.
-AGENT = """import subprocess, sys
-subprocess.run([sys.executable, *sys.argv[1:]], check=False)
+AGENT = """import os, subprocess, sys
+subprocess.run([os.path.realpath(sys.executable), "-I", "-S", *sys.argv[1:]], check=False)   # as the hook launcher starts it
 """
 
 
@@ -54,6 +56,10 @@ def home(tmp_path, monkeypatch):
     runner = home / "blackbox" / "agent-hooks" / "runner.py"
     runner.parent.mkdir(parents=True)
     runner.write_text(SENDER, encoding="utf-8")
+    # The base interpreter the launcher was written with (agent_hooks._write_judge_here): the only one believed.
+    base = os.path.realpath(sys.executable)
+    runner.with_name("judge-here.json").write_text(json.dumps({"interpreters": [base], "interpreter_hashes": {
+        base: hashlib.sha256(Path(base).read_bytes()).hexdigest()}}), encoding="utf-8")
     for program in (home / "bin" / "claude", home / INSTALLED_CLAUDE):   # a planted one, and the installed one
         program.parent.mkdir(parents=True)
         program.write_text(AGENT, encoding="utf-8")

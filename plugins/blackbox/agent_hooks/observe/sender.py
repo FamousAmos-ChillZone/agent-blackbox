@@ -39,6 +39,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from ...kernel import constants
+from ...kernel.agent_hosts import runner_record
 from . import platform
 
 #: The installed runner every hook command names (``agent_hooks._runner`` copies it there).
@@ -71,7 +72,7 @@ def runner_chain(sender: Sender, runner_pid: int, parent_pid: int, limit: int) -
         return None
     try:
         runner = psutil.Process(runner_pid)
-        if not _holds(runner, sender) or runner.ppid() != parent_pid or not _runs_the_runner(runner.cmdline()):
+        if not _holds(runner, sender) or runner.ppid() != parent_pid or not _runs_the_runner(runner.cmdline(), runner.exe(), believed_interpreters()):
             return None
     except (psutil.Error, OSError):
         return None
@@ -90,9 +91,43 @@ def _holds(runner: Any, sender: Sender) -> bool:
                and conn.raddr.port == sender.dashboard_port for conn in runner.net_connections(kind="tcp"))
 
 
-def _runs_the_runner(argv: list[str]) -> bool:
-    installed, mark = runner_path(), "/".join(RUNNER)
-    return any(word.replace("\\", "/").endswith(mark) and os.path.realpath(word) == installed for word in argv)
+#: Interpreter flags that take no value and change nothing the runner does; anything else before the
+#: script (``-c``, ``-m``, ``-X opt``, ``-W arg``) means the runner is not the script being run.
+_PLAIN_FLAGS = frozenset({"-I", "-E", "-s", "-S", "-B", "-u", "-O", "-OO", "-q", "-P"})
+
+
+def believed_interpreters() -> frozenset[str]:
+    """The base interpreters the hook launcher was written with (``kernel.agent_hosts.runner_record``, in
+    Blackbox's home, a self-protection place): the only programs believed to run the runner. Empty = none."""
+    return frozenset(runner_record.interpreters())
+
+
+def _runs_the_runner(argv: list[str], exe: str, believed: frozenset[str], hashes: Optional[dict[str, str]] = None) -> bool:
+    """True when the process is one of the *believed* interpreters running the installed runner AS ITS
+    SCRIPT, as the hook launcher starts it: ``<interpreter> -I -S [plain flags] <runner.py> …``, where
+    ``argv[0]`` is the believed interpreter's path EXACTLY and *exe* — the KERNEL's record of the
+    program (``Process.exe()``), which a process can not choose — is that same file.
+
+    WHY (security findings, LOOP-002 cycle 51 and the reviews of FIX-0935, proven with real processes):
+    naming the runner's path anywhere was enough (``python3 -c '<forged event>' runner.py``); argv can
+    be chosen (``exec -a python3 /bin/cat runner.py``); ANY program named python was believed (a
+    one-line C binary run as ``python3 -I runner.py``); and a virtual environment's interpreter — whose
+    kernel record is its base interpreter — ran its ``.pth`` files under ``-I`` and can take its
+    standard library from ``pyvenv.cfg``. Run as the believed base interpreter's own path with ``-S``,
+    Python looks for no environment and runs no ``.pth`` (measured on macOS: argv[0] decides it).
+    The binary must still hash as recorded, and its install folder is guarded and read-only
+    (``kernel.agent_hosts.runner_record``: an agent that edited its ``encodings`` or ``lib`` was believed).
+    What this can NOT see (a residual, same user): a library injected into the real interpreter
+    (``LD_PRELOAD``, ``DYLD_INSERT_LIBRARIES``)."""
+    if not argv or argv[0] not in believed or not exe or os.path.realpath(exe) != os.path.realpath(argv[0]):
+        return False
+    if not runner_record.matches(argv[0], runner_record.recorded_hashes() if hashes is None else hashes):
+        return False   # the binary is not the one recorded (its install folder is guarded; this catches the rest)
+    rest, flags = list(argv[1:]), set()
+    while rest and rest[0] in _PLAIN_FLAGS:
+        flags.add(rest.pop(0))
+    script = rest[0] if rest else ""
+    return {"-I", "-S"} <= flags and script.replace("\\", "/").endswith("/".join(RUNNER)) and os.path.realpath(script) == runner_path()
 
 
 def _chain(psutil: Any, runner: Any, limit: int) -> list[tuple[int, int, float, str, str]]:

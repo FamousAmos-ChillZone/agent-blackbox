@@ -136,7 +136,7 @@ def install_root_places() -> list[str]:
     ran in the read front). A name pattern can not close it either: the sandbox's ``*`` stops at a
     ``/`` and the hooks' does not, so one pattern means two things in two layers."""
     places = [str(root.joinpath(*parts)) for root in config.source_roots() for parts in INSTALL_ROOT_OWN]
-    return places + [str(root) for root in installed_roots()]
+    return places + [str(root) for root in installed_roots()] + list(agent_hosts.runner_record.install_folders())   # what runs the hooks (FIX-0935 review)
 
 
 def installed_roots() -> list[Path]:

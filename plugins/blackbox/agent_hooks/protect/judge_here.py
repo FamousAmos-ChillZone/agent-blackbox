@@ -9,19 +9,13 @@ named in :data:`JUDGE_HERE_FILE` and answers with its ``events.judge`` — the s
 Linux round L7 (BB-LINUX-PENDING-7582d0, Medium): on the busy VM the dashboard did not answer, that judgement then took 15 s —
 and Gemini CLI, told to wait 10 s, stopped waiting and RAN the call: a graph-listed package installed. Now (:func:`answer_in_time`):
 
-* the dashboard has :data:`TIMEOUT_SECONDS` for both of its requests;
-* the local judgement runs on its own thread and is waited for until :data:`BUDGET_SECONDS`
-  after the hook started — a tool call it did not finish judging by then is REFUSED
-  (:data:`NOT_CHECKED_IN_TIME`), never passed unjudged; a prompt or a tool's output passes with a
-  note (those checks flag what Blackbox reads, as Hermes runs them: never blocking);
-* only the VERDICT is worked out before the answer; what it leaves to record (the audit row, the
-  session) runs AFTER it, in a detached child process (:func:`record_detached`), off the critical path;
-* genuine breakage (no plugin, an import error) still fails open.
+* the dashboard has :data:`TIMEOUT_SECONDS` for both of its requests; the local judgement runs on its own thread
+  until :data:`BUDGET_SECONDS` after the hook started — a tool call not judged by then is REFUSED (:data:`NOT_CHECKED_IN_TIME`),
+  never passed unjudged; a prompt or a tool's output passes with a note (those checks never block, as in Hermes);
+* only the VERDICT is worked out before the answer; what it leaves to record (the audit row, the session) runs
+  AFTER it, in a detached child process (:func:`record_detached`); breakage (no plugin, an import error) fails open.
 
-Usage (inside the runner)::
-
-    verdict = answer_in_time(url, event, body, started)   # .answer, .record, .late
-    answer, record = judge_here(summary_body)              # the local judgement alone
+Usage (inside the runner): ``answer_in_time(url, event, body, started)`` (.answer, .record, .late); ``judge_here(body)`` alone.
 """
 
 from __future__ import annotations
@@ -63,6 +57,8 @@ def judge_here(body: dict) -> tuple:
     for variable, key in (("HERMES_HOME", "hermes_home"), ("BLACKBOX_HOME", "blackbox_home")):
         if where.get(key):
             os.environ[variable] = str(where[key])   # this process only: the homes the dashboard runs with
+    # -S keeps site off (no .pth runs): the config library's folder is put on the path by hand.
+    sys.path.extend(str(folder) for folder in where.get(LIBRARY_KEY) or [] if str(folder) not in sys.path)
     return _judged(importlib.import_module(plugin_package(plugin) + ".agent_hooks.protect.events"), body)
 
 
@@ -82,6 +78,8 @@ def plugin_package(plugin: Path) -> str:
 
 #: :data:`JUDGE_HERE_FILE`'s key: the pre-tool payload limit the person chose (``hook_payload_limit_mb``).
 LIMIT_KEY = "hook_payload_limit_mb"
+#: Its keys for the base interpreters the sender check believes and the config library's folder (``judge_python``).
+INTERPRETERS_KEY, LIBRARY_KEY = "interpreters", "library"
 #: Its choices and default in MiB — this file imports no plugin code, so a test holds them equal to
 #: ``kernel.config_values.schema.HOOK_PAYLOAD_LIMITS_MB`` / ``DEFAULT_HOOK_PAYLOAD_LIMIT_MB``.
 PAYLOAD_LIMITS_MB, DEFAULT_PAYLOAD_LIMIT_MB = (4, 16, 64), 16
