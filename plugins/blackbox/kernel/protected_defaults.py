@@ -113,8 +113,8 @@ MACOS_PRIVATE_STORE_NAMES: tuple[str, ...] = ("*.photoslibrary",)
 #: Firefox's ``cookies.sqlite`` (and Chromium's without a keyring) is plain text. WHY built in, for every
 #: agent (review of the browser-pairing fix, MEDIUM): only Safari's were closed, and an agent read every
 #: site's session with ``sqlite3``, ``cp`` or ``strings``. The ONE list (LES-137): the hooks refuse a read
-#: of any of them (``detection.paths.protected``); the agent sandboxes do NOT close them yet — the macOS and
-#: Linux profiles are to read this same list (handed to their owners), not a copy of it.
+#: of any of them (``detection.paths.protected``); the macOS profile closes them from this same list
+#: (``platform/macos/credentials/browser_stores.py``, BB-075); Linux's is to read it too (handed to its owner).
 #: Chromium-family profiles keep them in ``<profile>/Cookies`` (``Network/Cookies`` since Chrome 96),
 #: ``Login Data`` and ``Web Data`` (saved cards and addresses); Firefox in ``<profile>/cookies.sqlite``,
 #: ``logins.json`` and ``key4.db`` (the key that opens them). The ``*`` spans a profile's own folders.
