@@ -205,7 +205,15 @@ def _no_real_dialog(monkeypatch):
         if program:
             raise OSError(f"a test may not start {program}: it shows the person a real dialog (LES-120)")
         return real_run(args, *rest, **kwargs)
+
+    class Popen(subprocess.Popen):   # every other way to start it (asyncio, a direct Popen) goes through here
+        def __init__(self, args, *rest, **kwargs):
+            program = _real_dialog_program(args)
+            if program:
+                raise OSError(f"a test may not start {program}: it shows the person a real dialog (LES-120)")
+            super().__init__(args, *rest, **kwargs)
     monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "Popen", Popen)
 
 
 @pytest.fixture(autouse=True)
