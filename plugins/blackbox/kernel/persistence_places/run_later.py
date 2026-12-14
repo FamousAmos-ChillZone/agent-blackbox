@@ -51,7 +51,8 @@ RUN_LATER_SETTINGS = (
     RunLaterSetting("an editor's settings", (*editors.files("linux"), *editors.profile_globs("linux")), REFUSE, (LINUX,)),
     RunLaterSetting("an editor's MCP servers", editors.mcp_files(), REFUSE),
     # Build tools' and package managers' (N11): :mod:`.package_settings`.
-    RunLaterSetting("a build tool's settings", package_settings.BUILD_SETTINGS, REFUSE),
+    RunLaterSetting("a build tool's settings", package_settings.REFUSED_SETTINGS, REFUSE),
+    RunLaterSetting("a build tool's settings", package_settings.MACOS_BUILD_SETTINGS, REFUSE, (MACOS,)),
     RunLaterSetting("a package manager's settings", package_settings.PACKAGE_SETTINGS, FLAG),
     RunLaterSetting("a Python startup file", tuple(f"{site}/{name}" for site in _USER_SITES
                                                    for name in ("*.pth", "usercustomize.py", "sitecustomize.py")), FLAG),

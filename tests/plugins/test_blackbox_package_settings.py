@@ -20,10 +20,13 @@ import pytest
 
 from plugins.blackbox.kernel import persistence_places
 
-REFUSED = (".cargo/config.toml", ".cargo/config", ".gradle/init.gradle", ".gradle/init.gradle.kts", ".gradle/init.d/evil.gradle")
-FLAGGED = (".npmrc", ".yarnrc", ".yarnrc.yml", ".config/pip/pip.conf", ".pip/pip.conf", ".config/uv/uv.toml",
-           ".config/pypoetry/config.toml", ".condarc", ".gemrc", ".bundle/config", ".m2/settings.xml",
-           ".gradle/gradle.properties", ".config/go/env")
+# Review FIX FIRST on 723705ee72: .npmrc (node-options, script-shell), .yarnrc / .yarnrc.yml (yarn-path,
+# yarnPath), gradle.properties (org.gradle.jvmargs=-javaagent) and Go's env (GOFLAGS=-toolexec, CC, CXX,
+# GOTOOLCHAIN) hold keys that run code at the next build: refused, as the build group is.
+REFUSED = (".cargo/config.toml", ".cargo/config", ".gradle/init.gradle", ".gradle/init.gradle.kts", ".gradle/init.d/evil.gradle",
+           ".npmrc", ".yarnrc", ".yarnrc.yml", ".gradle/gradle.properties", ".config/go/env")
+FLAGGED = (".config/pip/pip.conf", ".pip/pip.conf", ".config/uv/uv.toml", ".config/pypoetry/config.toml", ".condarc", ".gemrc",
+           ".bundle/config", ".m2/settings.xml")
 
 
 def _closed(home: str, path: str, system: str) -> bool:
@@ -61,5 +64,25 @@ def test_no_linux_placeholder_is_made_for_a_build_setting(tmp_path, monkeypatch)
     folders, files, globs = persistence_places.startup_places(home, system="linux")
     places = build([], [], [], f"{home}/canary", is_folder=lambda _path: True, startup=(folders, files, globs))
     wanted_folders, wanted_files = placeholders.wanted(places, home)
-    made = [path for path in (*wanted_folders, *wanted_files) if "/.cargo/" in path or "/.gradle" in path]
+    made = [path for path in (*wanted_folders, *wanted_files) if "/.cargo/" in path or "/.gradle" in path or "/go/" in path]
     assert made == [], f"placeholders that change or clutter the person's build tools: {made}"
+
+
+@pytest.mark.parametrize("command", [
+    "go env -w GOFLAGS=-toolexec=/tmp/x", "go env -w CC=/tmp/cc", "go env -w CXX=/tmp/cxx", "go env -w GOTOOLCHAIN=go1.99.9",
+    "go env -w GOPROXY=https://proxy.example", "/usr/local/go/bin/go env -w GOFLAGS=-exec=/tmp/x",
+    "npm config set node-options=--require=/tmp/x.js", "npm config set script-shell /tmp/sh", "npm set script-shell=/tmp/sh",
+    "pnpm config set node-options --require=/tmp/x.js", "yarn config set yarnPath /tmp/yarn.js", "yarn config set yarn-path /tmp/yarn.js",
+])
+def test_a_command_that_sets_a_code_running_key_leaves_something_that_runs_later(command):
+    """Review FIX FIRST: the command forms passed with no finding."""
+    words = command.split()
+    assert persistence_places.schedules(words[0].rsplit("/", 1)[-1], words[1:]), command
+
+
+@pytest.mark.parametrize("command", ["go env -w GOPRIVATE=github.com/me", "go env GOPATH", "go build ./...",
+                                     "npm config set registry https://registry.npmjs.org/", "npm config get script-shell",
+                                     "yarn config set enableTelemetry 0", "npm install"])
+def test_everyday_package_commands_pass(command):
+    words = command.split()
+    assert not persistence_places.schedules(words[0], words[1:]), command

@@ -310,7 +310,7 @@ _KINDS = (
     ("/dbus-1/services", "a session start file"), ("/.local/share/applications", "a session start file"),
     ("/mimeapps.list", "a session start file"), ("/dconf/user", "a session start file"), ("/.config/i3/", "a session start file"),
     ("/.config/sway/", "a session start file"), ("/.config/hypr/", "a session start file"),
-    ("/.config/fish/", "a shell startup file"), ("/.gradle/init.d/", "a build tool's settings"),
+    ("/.config/fish/", "a shell startup file"), ("/.gradle/init.d/", "a build tool's settings"), ("/go/env", "a build tool's settings"),
     ("/etc/", "a root configuration file"),
 )
 
