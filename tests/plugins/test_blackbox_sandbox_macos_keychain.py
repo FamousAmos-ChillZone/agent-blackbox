@@ -96,7 +96,9 @@ def test_only_a_blocked_keychain_renders_its_rules(tmp_path):
     assert '(global-name "com.apple.SecurityServer")' in blocked and "Library/Keychains" in blocked
     assert "com.apple.SecurityServer" not in allowed
     # Allowed, the folder is named only by the rule that refuses a NEW keychain (keychain_creation.py), never a read or a save.
-    assert all("blackbox:keychain-creation" in line for line in allowed.splitlines() if "Library/Keychains" in line)
+    # (and the comment line that tells the launcher which folder to read again at start, BB-079).
+    assert all("blackbox:keychain-creation" in line or line.startswith("; keychain-creation-folder ")
+               for line in allowed.splitlines() if "Library/Keychains" in line)
 
 
 @REAL

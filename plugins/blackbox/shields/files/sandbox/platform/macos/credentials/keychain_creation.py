@@ -20,8 +20,10 @@ file from elsewhere onto the keychain's name. Seatbelt sees the same operations 
 the person's tool from the agent; that needs a judgement outside the profile (the hook rule and the helper's
 watch, handed to their owners).
 
-What an agent loses: making any new file or folder in ``~/Library/Keychains``. A keychain the person adds
-later is saved into from inside after the next profile render.
+What an agent loses: making any new file or folder in ``~/Library/Keychains``. The keychains kept are read
+when the profile is rendered, and again by the launcher at each start (``launch/keychains.py``, BB-079: a
+keychain the person made after the render was refused a save), so a keychain made before the agent starts
+is saved into.
 
 Usage::
 
@@ -36,6 +38,8 @@ import re
 from ..sbpl import quote, tagged
 
 KIND = "keychain-creation"
+#: The profile line that names the keychains folder for the launcher's refresh (``launch/keychains.py``).
+FOLDER_MARK = "; keychain-creation-folder "
 #: The person's keychains folder, home-relative.
 KEYCHAINS = "Library/Keychains"
 #: Kept even when the folder can not be read: Apple's default keychain.
@@ -67,7 +71,8 @@ def keychain_creation_lines(home: str) -> list[str]:
     folder = os.path.join(home.rstrip("/"), KEYCHAINS)
     kept = " ".join(f'(require-not (literal {quote(path)})) (require-not (regex #"^{_regex(path)}{SAVE_SUFFIX}$"))'
                     for path in existing_keychains(home))
-    return tagged([f"(deny file-write-create (require-all (subpath {quote(folder)}) {kept}))"], KIND)
+    mark = [FOLDER_MARK + folder] if not any(char in folder for char in '"\\\n') else []   # a name the launcher can write
+    return mark + tagged([f"(deny file-write-create (require-all (subpath {quote(folder)}) {kept}))"], KIND)
 
 
-__all__ = ["KEYCHAINS", "KIND", "LOGIN", "MAX_KEYCHAINS", "SAVE_SUFFIX", "existing_keychains", "keychain_creation_lines"]
+__all__ = ["FOLDER_MARK", "KEYCHAINS", "KIND", "LOGIN", "MAX_KEYCHAINS", "SAVE_SUFFIX", "existing_keychains", "keychain_creation_lines"]

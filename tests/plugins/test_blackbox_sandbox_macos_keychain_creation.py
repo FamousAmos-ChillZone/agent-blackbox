@@ -83,3 +83,24 @@ def test_live_security_saves_into_an_existing_keychain_and_can_not_make_one(tmp_
         made = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), "security", "create-keychain", "-p", "pw",
                                f"n{run}.keychain"], env=env, capture_output=True, text=True, timeout=60, check=False)
         assert made.returncode != 0 and not (home / f"Library/Keychains/n{run}.keychain-db").exists()
+
+
+@REAL
+@pytest.mark.parametrize("run", range(3))
+def test_a_keychain_made_after_the_render_is_saved_into_through_the_launcher(tmp_path, monkeypatch, run):
+    """BB-079 (Mira's live round M8): the kept keychains were read only at render, so a keychain the person made
+    afterwards could not be saved into. The launcher reads them again at each start (``launch/keychains.py``)."""
+    from plugins.blackbox.shields.files.sandbox.platform.macos.launch import keychains_script
+    home, profile = _setup(tmp_path, monkeypatch)
+    keychains = home / "Library/Keychains"
+    (keychains / "later.keychain-db").write_text("kc", encoding="utf-8")   # made by the person after the render
+    script = (f"cd '{keychains}'\n"
+              "echo new > later.keychain-db.sb-9f && mv later.keychain-db.sb-9f later.keychain-db && echo SAVED-LATER\n"
+              "echo new > work.keychain-db.sb-1a && mv work.keychain-db.sb-1a work.keychain-db && echo SAVED\n"
+              "(echo x > agent.keychain-db) 2>/dev/null && echo MADE\n"
+              "(echo x > agent) 2>/dev/null && echo MADE-NO-EXTENSION\n")
+    launcher = f't=$(cat "$1"); n=abc123\n{keychains_script()}exec {macos_profile.SANDBOX_EXEC} -p "$t" /bin/sh -c "$2"\n'
+    done = subprocess.run(["/bin/sh", "-c", launcher, "sh", str(profile), script], capture_output=True, text=True,
+                          timeout=60, check=False)
+    assert done.stdout.split() == ["SAVED-LATER", "SAVED"], done.stderr
+    assert _inside(profile, script).split() == ["SAVED"], "the control: the rendered rule alone refuses the later keychain"
