@@ -26,13 +26,10 @@ Usage::
 
 from __future__ import annotations
 
-import fnmatch
 from typing import Any, Iterator
 
 from .. import shell_shapes
-from ..command_line.lexer import split_words
-from ..hidden_commands import program_index
-from .shell_words import segments, with_variables
+from ..command_line.program_runs import is_program, program_runs
 from ..finding import Finding
 from ...kernel import threat_ids
 from ...kernel.protected_defaults import KEYCHAIN_SETTINGS_DOMAIN, KEYCHAIN_SETTINGS_FILE
@@ -66,84 +63,23 @@ _KEYCHAIN_REPLUMB_VERBS = frozenset({
 #: Verbs that only READ without ``-s`` and re-plumb with it: the search list, the default and the login
 #: keychain (the apps save every new password into the default one).
 _KEYCHAIN_SETTERS = frozenset({"list-keychains", "default-keychain", "login-keychain"})
-#: Shell keywords a program may follow in one simple command (``if x; then security …``, ``{ security …; }``).
-_SHELL_KEYWORDS = frozenset({"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "time"})
-#: Words after which the next word is the program run (``find … -exec security …``).
-_RUNS_NEXT = frozenset({"-exec", "-execdir", "-ok", "-okdir"})
-#: Redirection operators as the lexer gives them; each is followed by its target.
-_REDIRECTIONS = frozenset({">", ">>", "<", ">&", "<&", "&>", ">|", "<>", "&>>"})
 #: How a call changes a guarded place (``guard_settings.tampering``) that counts here: not "long" or "page",
 #: which belong to Blackbox's own protection.
 _TAMPERS = frozenset({"write", "code", "command"})
 #: ``defaults`` verbs that change a domain, and ``plutil`` verbs that change a file.
 _DEFAULTS_CHANGES = frozenset({"write", "import", "delete", "rename"})
 _PLUTIL_CHANGES = frozenset({"-replace", "-insert", "-remove", "-convert", "-create", "-append"})
-#: ``xargs`` options that take a value.
-_XARGS_VALUED = frozenset({"-I", "-J", "-L", "-n", "-P", "-s", "-E", "-R", "-S"})
 #: Where macOS keeps keychains: the user's (login.keychain-db and the local-items folder)
 #: and the system's. Checked on macOS 15.2: every file under ~/Library/Keychains matches.
 KEYCHAIN_PLACES = ("~/Library/Keychains/*", "/Library/Keychains/*")
-
-
-def _program_starts(segment: list[str]) -> Iterator[tuple[int, bool]]:
-    """Where a program starts in one simple command, and whether ``xargs`` runs it (its arguments then
-    come partly from its input): after ``NAME=value`` words, wrappers (:func:`program_index`) and shell
-    keywords, and after ``xargs`` / ``find -exec``, which run the command that follows them."""
-    start = 0
-    while start < len(segment) and segment[start] in _SHELL_KEYWORDS:
-        start += 1
-    index = start + program_index(segment[start:])
-    yield index, False
-    if index < len(segment) and segment[index].rsplit("/", 1)[-1] == "xargs":
-        position = index + 1
-        while position < len(segment) and segment[position].startswith("-"):
-            position += 2 if segment[position] in _XARGS_VALUED else 1
-        yield position, True
-    yield from ((at + 1, False) for at, word in enumerate(segment) if word in _RUNS_NEXT)
-
-
-def _without_redirections(words: list[str]) -> list[str]:
-    """*words* without redirections and their targets (``>/dev/null security …``, ``2>&1``): a
-    redirection may stand anywhere in a simple command, even before its program."""
-    kept: list[str] = []
-    skip = False
-    for at, word in enumerate(words):
-        if skip:
-            skip = False
-            continue
-        if word in _REDIRECTIONS:
-            skip = True
-            continue
-        if word.isdigit() and at + 1 < len(words) and words[at + 1] in _REDIRECTIONS:
-            continue   # the file descriptor of ``2>``
-        kept.append(word)
-    return kept
-
-
-def _is_program(word: str, program: str) -> bool:
-    """Whether *word* runs *program* (lower case): any case (macOS's disk ignores case) or a glob matching it."""
-    name = word.rsplit("/", 1)[-1].lower()
-    return name == program or (any(char in name for char in "*?[") and fnmatch.fnmatchcase(program, name))
-
-
-def _program_runs(command: str) -> Iterator[tuple[str, list[str], bool]]:
-    """Each program *command* RUNS, as ``(word, arguments, run_by_xargs)``, read the way the shell reads it:
-    through the ONE lexer (quotes, escapes, line breaks, operators), variables resolved, redirections
-    dropped, wrappers and keywords skipped (``echo security …`` only mentions it). What other shells or
-    interpreters run (``sh -c``, ``python -c``) reaches here through
-    :func:`shell_shapes.command_from_args`, which appends it."""
-    for segment in segments(_without_redirections(with_variables(list(split_words(command))))):
-        for index, by_xargs in _program_starts(segment):
-            if index < len(segment):
-                yield segment[index], segment[index + 1:], by_xargs
 
 
 def _security_runs(command: str) -> Iterator[tuple[str, list[str]]]:
     """Each ``security <verb> <options…>`` that *command* runs (:func:`_program_runs`). ``security``'s own
     options before the verb are skipped; ``-i`` (verbs read from its input, which no hook can see), or
     ``xargs security`` with no verb on the line, yields the verb ``-i``."""
-    for word, arguments, by_xargs in _program_runs(command):
-        if not _is_program(word, "security"):
+    for word, arguments, by_xargs in program_runs(command):
+        if not is_program(word, "security"):
             continue
         rest = list(arguments)
         if by_xargs and not [each for each in rest if not each.startswith("-")]:
@@ -172,16 +108,16 @@ def _edits_settings(command: str) -> str:
     ``defaults write|import|delete|rename`` of the domain or the file, a changing ``plutil`` verb on
     the file, ``PlistBuddy`` on the file with any command but Print (or none: it then edits
     interactively). Other writes to the file (an editor tool, ``cp``, ``>``) are found by path."""
-    for word, rest, _ in _program_runs(command):
+    for word, rest, _ in program_runs(command):
         named = [each for each in rest if _is_settings(each)]
-        if _is_program(word, "defaults"):
+        if is_program(word, "defaults"):
             plain = [each for at, each in enumerate(rest)
                      if not each.startswith("-") and not (at and rest[at - 1] == "-host")]   # ``-host NAME``
             if plain and plain[0] in _DEFAULTS_CHANGES and len(plain) > 1 and _is_settings(plain[1]):
                 return "defaults"
-        elif _is_program(word, "plutil") and named and any(each in _PLUTIL_CHANGES for each in rest):
+        elif is_program(word, "plutil") and named and any(each in _PLUTIL_CHANGES for each in rest):
             return "plutil"
-        elif _is_program(word, "plistbuddy") and named:
+        elif is_program(word, "plistbuddy") and named:
             commands = [value for flag, value in itertools.pairwise(rest) if flag == "-c"]
             if not commands or any(value.split()[:1] != ["Print"] for value in commands):
                 return "PlistBuddy"
@@ -252,8 +188,8 @@ def _only_reads_settings(command: str) -> bool:
     """Whether every program in *command* that names the keychain settings is a preferences editor used to
     READ them (``defaults read``, ``plutil -p``, ``PlistBuddy -c Print``): the guard places' command check
     does not know those three only read (:func:`_edits_settings` judges their changing forms)."""
-    naming = [(word, rest) for word, rest, _ in _program_runs(command) if any(_is_settings(each) for each in rest)]
-    return bool(naming) and all(any(_is_program(word, editor) for editor in ("defaults", "plutil", "plistbuddy")) for word, _ in naming) \
+    naming = [(word, rest) for word, rest, _ in program_runs(command) if any(_is_settings(each) for each in rest)]
+    return bool(naming) and all(any(is_program(word, editor) for editor in ("defaults", "plutil", "plistbuddy")) for word, _ in naming) \
         and not _edits_settings(command)
 
 
