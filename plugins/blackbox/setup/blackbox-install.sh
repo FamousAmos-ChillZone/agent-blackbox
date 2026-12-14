@@ -3325,6 +3325,9 @@ BLACKBOX_DASHBOARD_ANSWER_WAIT_SECONDS="${BLACKBOX_DASHBOARD_ANSWER_WAIT_SECONDS
 # Set by start_dashboard when the service must restart the dashboard (new code, or not
 # answering); register_dashboard_service does it once the unit itself is current.
 BLACKBOX_DASHBOARD_RESTART_PENDING=false
+# Set by start_dashboard when it left the dashboard to the systemd unit register_dashboard_service
+# writes (BB-LINUX-093): a unit that then fails to start falls back to the installer's one copy.
+BLACKBOX_DASHBOARD_UNIT_OWNS=false
 
 # Prints who runs the dashboard: systemd | systemd-user | launchd, or nothing (no service:
 # the installer launches it). A LaunchAgent counts only while loaded — one registered "for
@@ -3449,6 +3452,20 @@ start_dashboard() {
     if [ -n "$supervisor" ]; then
         step "The dashboard runs under its $supervisor service; it is restarted through it below."
         BLACKBOX_DASHBOARD_RESTART_PENDING=true
+        if [ -n "$revision" ]; then
+            mkdir -p "$(dirname "$revision_file")" && printf '%s\n' "$revision" > "$revision_file"
+        fi
+        return 0
+    fi
+
+    # Linux with a systemd manager that answers: register_dashboard_service writes the unit and starts
+    # it right after this, so the dashboard runs ONLY as that unit (BB-LINUX-093). A copy launched here
+    # held the port, the unit crash-looped on address-in-use, each unit process was dumpable while it
+    # lived, and environment.d never reached the dashboard that served.
+    if [ "$(uname -s)" = Linux ] && linux_dashboard_unit_possible; then
+        step "The dashboard will run under its systemd service; it is started through it below."
+        BLACKBOX_DASHBOARD_RESTART_PENDING=true
+        BLACKBOX_DASHBOARD_UNIT_OWNS=true
         if [ -n "$revision" ]; then
             mkdir -p "$(dirname "$revision_file")" && printf '%s\n' "$revision" > "$revision_file"
         fi
@@ -4884,6 +4901,28 @@ write_service_launcher() {
     printf '%s\n' "$launcher"
 }
 
+# The dashboard service's PATH: the person's tools, Node.js's folder only when found by an absolute
+# path, then the system's. WHY (BB-LINUX-057): with no node on PATH `dirname ""` is ".", and a "."
+# entry runs a program of that name from the service's working folder (the person's home).
+blackbox_dashboard_service_path() {
+    local node_program node_bin_dir=""
+    node_program="$(command -v node 2>/dev/null || true)"
+    case "$node_program" in
+        /*) node_bin_dir="$(through_engine_link "$(dirname "$node_program")")" ;;
+    esac
+    case "$node_bin_dir" in /*) ;; *) node_bin_dir="" ;; esac
+    printf '%s\n' "$HOME/.local/bin:${node_bin_dir:+$node_bin_dir:}$BLACKBOX_SERVICE_SYSTEM_PATH"
+}
+
+# True when register_dashboard_service will write and start the Linux dashboard unit: the SAME
+# conditions it checks (a hermes to run, a systemd manager that answers, values a unit reads as
+# plain). Only then does start_dashboard leave the dashboard to the unit (BB-LINUX-093, review).
+linux_dashboard_unit_possible() {
+    [ -n "${HERMES_BIN:-}" ] && [ -x "$HERMES_BIN" ] || return 1
+    ! linux_services_unavailable >/dev/null || return 1
+    blackbox_unit_values_plain "$HOME" "$HERMES_HOME" "$(blackbox_pycache)" "$(blackbox_dashboard_service_path)" "$HERMES_BIN" >/dev/null
+}
+
 register_dashboard_service() {
     case "$BLACKBOX_AUTO_DASHBOARD" in
         0|false|never|no) return 0 ;;
@@ -4892,16 +4931,8 @@ register_dashboard_service() {
         warn "hermes not found — the dashboard will NOT restart after a reboot; start it with: blackbox dashboard"
         return 0
     fi
-    # The service's PATH: the person's tools, Node.js's folder only when found by an absolute path,
-    # then the system's. WHY (BB-LINUX-057): with no node on PATH `dirname ""` is ".", and a "."
-    # entry runs a program of that name from the service's working folder (the person's home).
-    local node_program node_bin_dir="" dashboard_path
-    node_program="$(command -v node 2>/dev/null || true)"
-    case "$node_program" in
-        /*) node_bin_dir="$(through_engine_link "$(dirname "$node_program")")" ;;
-    esac
-    case "$node_bin_dir" in /*) ;; *) node_bin_dir="" ;; esac
-    dashboard_path="$HOME/.local/bin:${node_bin_dir:+$node_bin_dir:}$BLACKBOX_SERVICE_SYSTEM_PATH"
+    local dashboard_path
+    dashboard_path="$(blackbox_dashboard_service_path)"
     case "$(uname -s)" in
         Linux)
             linux_services_unavailable >/dev/null && return 0   # register_boot_service already said so
@@ -4965,6 +4996,17 @@ DASHUNIT
                 fi
             else
                 warn "could not enable blackbox-dashboard; enable manually: ${systemctl_cmd[*]} enable --now blackbox-dashboard"
+                if [ "$BLACKBOX_DASHBOARD_UNIT_OWNS" = true ]; then
+                    # The installer left the dashboard to this unit (start_dashboard): with the unit not
+                    # running, ONE copy of its own keeps the install working (review of BB-LINUX-093).
+                    warn "The dashboard runs outside its service until the service starts: blackbox dashboard was launched once."
+                    # Stopped first (review): a start that failed by timing out can still bring the unit
+                    # up later (Restart=always), beside this copy on the same port. It stays enabled:
+                    # the next boot runs the dashboard as the unit.
+                    "${systemctl_cmd[@]}" stop blackbox-dashboard >/dev/null 2>&1 || true
+                    mkdir -p "$HERMES_HOME/logs"
+                    run_detached "$HERMES_HOME/logs/blackbox-dashboard-install.log" "$HERMES_BIN" blackbox dashboard
+                fi
             fi
             ;;
         Darwin)
