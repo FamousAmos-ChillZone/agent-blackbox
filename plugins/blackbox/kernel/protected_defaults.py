@@ -82,6 +82,10 @@ SSH_OPEN_NAMES: tuple[str, ...] = ("config", "known_hosts*", "*.pub", "authorize
 #: write to the file by any tool and ``defaults write`` / ``import`` / ``delete`` / ``rename`` of the
 #: domain (``detection/paths/keychain.py``).
 KEYCHAIN_SETTINGS_FILE = "~/Library/Preferences/com.apple.security.plist"
+#: The person's keychains: an agent's delete, move, copy, link or write of anything here is refused by the hooks
+#: (``detection.paths.keychain``). The sandbox can not refuse it without breaking every password save (the Security
+#: framework saves by renaming a sibling ONTO the keychain, measured by the macOS engineer); the hooks see the command.
+KEYCHAINS_FOLDER = "~/Library/Keychains"
 KEYCHAIN_SETTINGS_DOMAIN = "com.apple.security"
 
 
@@ -244,6 +248,7 @@ __all__ = [
     "FIREFOX_PROFILE_INIS",
     "GH_HOSTS",
     "HOME_SIGN_INS",
+    "KEYCHAINS_FOLDER",
     "KEYCHAIN_SETTINGS_DOMAIN",
     "KEYCHAIN_SETTINGS_FILE",
     "MACOS_PRIVATE_STORES",

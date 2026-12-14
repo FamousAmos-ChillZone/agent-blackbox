@@ -47,6 +47,8 @@ KEYCHAIN_CATEGORY = "macos-keychain"
 #: Re-plumbing the keychain: its own category, so Trader Shield's claim on ``*:macos-keychain`` (its
 #: mode gate) never reaches it.
 KEYCHAIN_SETTINGS_CATEGORY = "macos-keychain-settings"
+#: The person's keychain files changed (deleted, moved, replaced, linked): never mode-gated by Trader Shield either.
+KEYCHAIN_FILES_CATEGORY = "macos-keychain-files"
 
 #: ``security`` verbs that reveal secrets, with the options that make them do it
 #: (empty: the verb always does). ``export`` reveals keys unless limited to certificates.
@@ -217,6 +219,8 @@ def detect_keychain_access(tool_name: str, args: Any) -> list[Finding]:
     if not replumb and _tampers_settings(tool_name, args):
         replumb = "write"
     findings = [_replumb_finding(tool, replumb)] if replumb else []
+    if _tampers_settings(tool_name, args, files=True):   # an agent's delete, move, copy or link of a keychain file
+        findings.append(_secret_finding(tool, KEYCHAIN_FILES_CATEGORY, "Change to the person's keychain files", "change keychain files"))
     if command and (verb := _prints_dev_token(command)):
         findings.append(_secret_finding(tool, DEV_TOKEN_CATEGORY, f"Would print a developer token ({verb})", verb))
     if not reached:
@@ -245,14 +249,15 @@ def _only_reads_settings(command: str) -> bool:
         and not _edits_settings(command)
 
 
-def _tampers_settings(tool_name: str, args: Any) -> bool:
-    """Whether the call changes the keychain settings file by any route the guard places judge: a file
-    tool, inline code (``python3 -c "plistlib.dump(…, open(…, 'wb'))"``), a command, a script it runs
-    (:data:`guard_places.CREDENTIALS`, read from the kernel definition the sandbox renders too)."""
+def _tampers_settings(tool_name: str, args: Any, files: bool = False) -> bool:
+    """Whether the call changes the keychain settings file — or with *files* the person's keychain files
+    (``~/Library/Keychains``: deleted, moved out or onto, copied over, linked) — by any route the guard places
+    judge: a file tool, inline code (``python3 -c "plistlib.dump(…, open(…, 'wb'))"``), a command, a script it
+    runs (:data:`guard_places.CREDENTIALS` / ``KEYCHAINS``, read from the kernel definition)."""
     from . import guard_places, guard_settings   # lazy: guard_settings reads the path checks this module sits beside
-    with guard_places.judging(guard_places.CREDENTIALS):
+    with guard_places.judging(guard_places.KEYCHAINS if files else guard_places.CREDENTIALS):
         how = guard_settings.tampering(tool_name, args)[1]
-    if how == "command" and _only_reads_settings(shell_shapes.whole_command_from_args(tool_name, args)):
+    if how == "command" and not files and _only_reads_settings(shell_shapes.whole_command_from_args(tool_name, args)):
         return False
     return how in _TAMPERS
 
