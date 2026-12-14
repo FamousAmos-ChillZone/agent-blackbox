@@ -43,19 +43,17 @@ Usage::
 from __future__ import annotations
 
 import fnmatch
-import logging
 import os
 import re
 import shutil
 import stat
 import sys
 from dataclasses import dataclass
-from typing import Callable
 
 from ...kernel import persistence_places, protected_defaults
 from ...kernel.os_layout import machine_words
 from . import sandbox_run
-from .sandbox_run import SandboxRun
+from .sandbox_run import RefusalSeen, SandboxRun, on_sandbox_refusal
 
 #: The kinds of refusal; only :data:`FILE` is left for the helper's deny-log watch to count.
 SETUID, APP_DRIVER, OPEN_APP, SIGNAL, NESTED, FILE = "setuid", "app-driver", "open-app", "signal", "nested", "file"
@@ -365,36 +363,8 @@ def reason(found: list[Refusal]) -> str:
     return note(found) or " ".join(f"Blackbox's sandbox refused this ({each.name})." for each in found if each.kind == OWN)
 
 
-@dataclass(frozen=True)
-class RefusalSeen:
-    """One sandbox refusal on a sandboxed call, and who it was: the *agent*, its *instance* (the
-    session key Blackbox attributed the call to), its working *folder* and the hook's *pid* (0
-    when not known)."""
-
-    kind: str
-    name: str
-    agent: str
-    instance: str
-    folder: str
-    pid: int = 0
-
-
-_listeners: list[Callable[[RefusalSeen], None]] = []
-logger = logging.getLogger(__name__)
-
-
-def on_sandbox_refusal(listener: Callable[[RefusalSeen], None]) -> None:
-    """Registers *listener* for every refusal seen (once per listener)."""
-    if listener not in _listeners:
-        _listeners.append(listener)
-
-
 def emit(found: list[Refusal], agent: str, instance: str, folder: str, pid: int = 0) -> None:
     """Hands each of *found* to the listeners; a failing listener is logged, never raised."""
     for each in found:
         seen = RefusalSeen(each.kind, each.name, agent, instance, folder, pid)
-        for listener in _listeners:
-            try:
-                listener(seen)
-            except Exception:   # health: allow BLE001 -- a listener's fault never reaches the agent's answer
-                logger.warning("blackbox: a sandbox refusal listener failed", exc_info=True)
+        sandbox_run.tell_listeners(seen)
