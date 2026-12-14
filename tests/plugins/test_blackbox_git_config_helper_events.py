@@ -64,3 +64,10 @@ def test_the_guards_judge_end_to_end_on_a_real_repository(home):
     [alert] = startup_items.startup_alerts(system_report.events(), [])
     assert "core.fsmonitor" in alert["text"]
     assert "fsmonitor" in (repo / ".git" / "config").read_text(encoding="utf-8")   # never taken back
+
+
+def test_the_dashboard_composer_registers_the_guards_judge(home):
+    from fastapi import FastAPI
+    from plugins.blackbox.dashboard.shields_routes import api_routes
+    api_routes.register(FastAPI())   # built, never started: no loop runs (LES-120)
+    assert system_report._git_config_judge == [guard.git_config_outside_change]

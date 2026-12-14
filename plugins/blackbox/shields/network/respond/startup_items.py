@@ -261,6 +261,9 @@ def startup_alerts(events: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[s
     spent: dict[str, list[float]] = {}
     folded: dict[str, dict[str, Any]] = {}
     for event, writer in _once(events, rows):
+        if event.get("item_kind") == "git-config":   # judged by the guard as it came in (DEC-218): never a startup item
+            kept += _git_config_alert(event)
+            continue
         named = writer is None and bool(_naming_calls(event, rows))
         alert = {"kind": event["kind"], "ts": event["ts"], "severity": grade(event, writer), "text": text_of(event, writer, named),
                  "item_kind": str(event.get("item_kind") or ""), **({"path": event["program"]} if event.get("program") else {}),
@@ -277,6 +280,18 @@ def startup_alerts(events: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[s
         spent[source] = recent + [float(event["ts"])]
         kept.append(alert)
     return sorted(kept + list(folded.values()), key=lambda alert: -float(alert["ts"]))
+
+
+def _git_config_alert(event: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """A repository's git settings changed outside any call: MEDIUM when it gained code-running keys, LOW when it
+    could not be judged, nothing when it gained none (the person's ordinary edit)."""
+    repository = os.path.dirname(os.path.dirname(str(event.get("id") or ""))) or str(event.get("id") or "")
+    keys = event.get("git_keys")
+    if keys == []:
+        return []
+    text = (f"A code-running git setting appeared outside an agent's call: {', '.join(keys)} in {repository} (not taken back)"
+            if keys else f"Git settings changed in {repository} (not judged)")
+    return [{"kind": event["kind"], "ts": event["ts"], "severity": "medium" if keys else "low", "text": text, "item_kind": "git-config"}]
 
 
 __all__ = ["BUDGET", "BUDGET_SECONDS", "CALL_SECONDS", "MAX_ROWS", "REFUSED", "RUN_LATER_NAMES", "SLACK_SECONDS", "WINDOW_SECONDS", "Writer",
