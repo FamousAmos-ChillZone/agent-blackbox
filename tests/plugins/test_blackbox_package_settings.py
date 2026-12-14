@@ -109,3 +109,27 @@ def test_the_reviewers_proven_bypasses_are_judged(command):
 def test_the_same_shapes_with_everyday_keys_pass(command):
     words = command.split()
     assert not persistence_places.schedules(words[0], words[1:]), command
+
+
+@pytest.mark.parametrize("command", [
+    "npm --loglevel silent config set node-options=--require=/tmp/x.js", "npm config --loglevel warn set script-shell=/tmp/sh",
+    "npm --before 2020-01-01 config set node-options=--require=/tmp/x.js", "npm config set -p node-options=--require=/tmp/x.js",
+    "npm config set registry=https://r node-options=--require=/tmp/x.js", "corepack pnpm@9.0.0 config set node-options --require=/tmp/x",
+    "npx npm@11 config set script-shell /tmp/sh", "corepack yarn@4 config set yarnPath /tmp/yarn.js",
+    "npx -p npm npm config set node-options=--require=/tmp/x.js", "npm exec -- npm config set node-options=--require=/tmp/x.js",
+    "pnpm dlx npm config set script-shell /tmp/sh", "npm config set init-module /tmp/init.js",
+])
+def test_the_last_rounds_bypasses_are_judged_without_modelling_npms_parser(command):
+    """Review FIX FIRST on 3621c30fb0 (proven with real npm 11.6), and the verifier's: options with a
+    value anywhere, several key=value pairs, a runner's @version, a runner given twice, npm exec and
+    pnpm dlx. LES-238: no model of npm's parser; refused when a config-set verb is present and ANY word
+    after it names a code key."""
+    words = command.split()
+    assert persistence_places.schedules(words[0], words[1:]), command
+
+
+@pytest.mark.parametrize("command", ["npm run set", "yarn set version stable", "npm config set registry https://r",
+                                     "npx -y npm@11 install left-pad", "corepack enable pnpm", "npm --loglevel silent config get node-options"])
+def test_everyday_commands_still_pass(command):
+    words = command.split()
+    assert not persistence_places.schedules(words[0], words[1:]), command

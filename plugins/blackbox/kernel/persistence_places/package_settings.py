@@ -38,57 +38,43 @@ PACKAGE_SETTINGS = ("{home}/.config/pip/pip.conf", "{home}/.pip/pip.conf", "{hom
 #: The keys a command sets that run code later, by program (npm-style keys compared in lower case).
 CODE_KEYS = {
     "go": frozenset({"GOFLAGS", "CC", "CXX", "GOTOOLCHAIN", "GOPROXY", "PKG_CONFIG", "AR"}),
-    "npm": frozenset({"node-options", "script-shell", "shell", "git"}),
-    "pnpm": frozenset({"node-options", "script-shell", "shell", "git"}),
+    "npm": frozenset({"node-options", "script-shell", "shell", "git", "init-module", "node-gyp"}),
+    "pnpm": frozenset({"node-options", "script-shell", "shell", "git", "init-module", "node-gyp"}),
     "yarn": frozenset({"yarnpath", "yarn-path", "nodeoptions"}),
 }
-#: Programs that run a package manager named after them (``corepack npm …``, ``npx -y npm …``).
+#: Programs that run a package manager named after them (``corepack npm …``, ``npx -y npm@11 …``).
 RUNNERS = frozenset({"corepack", "npx"})
-#: npm/pnpm/yarn options that take the NEXT word as their value (``-L user``, ``--location user``).
-_VALUE_OPTIONS = frozenset({"-L", "--location", "--userconfig", "--globalconfig", "--prefix", "-C", "--dir", "--registry",
-                            "--workspace", "-w", "--filter", "-F", "--package", "-p", "--cache"})
 
 
-def _words_without_options(words: list[str]) -> list[str]:
-    """*words* with every option (and an option's separate value) left out, wherever it sits."""
-    kept, skip = [], False
-    for word in words:
-        if skip:
-            skip = False
-        elif word.startswith("-"):
-            skip = word in _VALUE_OPTIONS   # ``--location=user`` carries its value
-        else:
-            kept.append(word)
-    return kept
+def _manager(word: str) -> str:
+    """A runner's target as the manager's name: its path and any ``@version`` taken off."""
+    return word.rsplit("/", 1)[-1].split("@", 1)[0].lower()
 
 
 def sets_code_key(program: str, words: list[str]) -> bool:
-    """True when ``<program> <words>`` writes a :data:`CODE_KEYS` key to its settings: ``go env -w K=V
-    …``, ``npm|pnpm config set K V`` (``npm c set``, ``npm set K=V``) and ``yarn config set K V``, with
-    their options anywhere (``-L user``, ``--location=user``, ``--global``, ``-H``); through ``corepack``
-    and ``npx`` to the manager they run. WHY options anywhere (review FIX FIRST on 367984e184, proven with
-    npm 11.6): reading the verb from fixed positions let ``npm c set``, ``npm config set -L user …`` and
-    ``npm --location=user config set …`` pass."""
+    """True when ``<program> <words>`` may write a :data:`CODE_KEYS` key to its settings.
+
+    WHY no model of the manager's parser (LES-238; review FIX FIRST twice on the command forms, proven
+    with npm 11.6): reading the verb and key from positions let options with a value (``--loglevel
+    silent``, ``--before …``), several ``key=value`` pairs, ``-p`` and a runner's ``@version`` through.
+    The rule needs no parser: a config-set verb is in the words (``config`` or ``c`` anywhere before a
+    ``set``, or ``set`` as the first plain word) and ANY word after it names a code key before its
+    ``=``. A runner (``corepack``, ``npx``) is looked through to the first manager named in its words."""
     if program in RUNNERS:
-        rest = _words_without_options(words)
-        if not rest:
-            return False
-        name = rest[0].rsplit("/", 1)[-1].lower()
-        return name in CODE_KEYS and sets_code_key(name, words[words.index(rest[0]) + 1:])
+        for at, word in enumerate(words):
+            if not word.startswith("-") and _manager(word) in CODE_KEYS:
+                return sets_code_key(_manager(word), words[at + 1:])
+        return False
     keys = CODE_KEYS.get(program)
     if not keys:
         return False
-    if program == "go":   # Go's `-w` takes no value (npm's option table does not apply)
+    if program == "go":   # ``go env -w K=V …``
         plain = [word for word in words if not word.startswith("-")]
         return bool(plain) and plain[0] == "env" and "-w" in words and any(word.split("=", 1)[0] in keys for word in plain[1:])
-    plain = _words_without_options(words)
-    if plain[:2] in (["config", "set"], ["c", "set"]):
-        rest = plain[2:]
-    elif plain[:1] == ["set"]:
-        rest = plain[1:]
-    else:
-        return False
-    return bool(rest) and rest[0].split("=", 1)[0].lower() in keys
+    plain = [word for word in words if not word.startswith("-")]
+    verb = next((at for at, word in enumerate(words) if word == "set"
+                 and (any(earlier in ("config", "c") for earlier in words[:at]) or (plain and plain[0] == "set"))), None)
+    return verb is not None and any(word.split("=", 1)[0].lower() in keys for word in words[verb + 1:])
 
 
 __all__ = ["BUILD_FOLDER", "BUILD_SETTINGS", "CODE_KEYS", "CODE_SETTINGS", "MACOS_BUILD_SETTINGS", "PACKAGE_SETTINGS", "REFUSED_SETTINGS", "RUNNERS", "sets_code_key"]
