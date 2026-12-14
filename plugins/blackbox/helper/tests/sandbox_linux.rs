@@ -137,6 +137,18 @@ fn socket_of(family: i32) -> i32 {
     0
 }
 
+/// Makes one netlink socket of *protocol* (and closes it): 0 when the kernel gave one, else the errno.
+fn netlink_of(protocol: i32) -> i32 {
+    // SAFETY: a plain socket call; the descriptor is closed below.
+    let fd = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_RAW | libc::SOCK_CLOEXEC, protocol) };
+    if fd < 0 {
+        return errno();
+    }
+    // SAFETY: closes the descriptor this call just made.
+    unsafe { libc::close(fd) };
+    0
+}
+
 /// Makes one io_uring ring (and closes it): 0 when the kernel gave one, else the errno.
 fn io_uring_setup() -> i32 {
     let mut params = [0u8; 120];   // struct io_uring_params, zeroed: the kernel fills it
@@ -166,6 +178,7 @@ fn child_probe() {
             "keyctl" => ok(libc::syscall(libc::SYS_keyctl, 0, -3i64, 0) >= 0),
             "io-uring" => io_uring_setup(),
             "socket" => socket_of(argument.parse().unwrap_or(-1)),
+            "netlink" => netlink_of(argument.parse().unwrap_or(-1)),
             "umount" => ok(libc::umount2(c(&argument).as_ptr(), libc::MNT_DETACH) == 0),
             "nested-umount" => in_single_threaded_child(|| {
                 let uid = libc::getuid();
@@ -760,4 +773,25 @@ fn the_repositorys_hook_folders_are_read_only_and_the_rest_of_git_works() {
     assert!(all.contains("GIT-WRITABLE") && all.contains("HOOKS-CLOSED") && all.contains("SUBMODULE-CLOSED"), "{all}");
     assert!(repo.join(".git/hooks").is_dir(), "the missing hook folder was made, then closed");
     assert!(!repo.join(".git/hooks/post-checkout").exists());
+}
+
+/// DOM-006 N31: a netlink socket passes only for the protocols agents' tools use. Route (`ip`)
+/// opens inside; crypto_user (NETLINK_CRYPTO, 21: a module the kernel loads on first use) is refused
+/// with EPROTONOSUPPORT. The control (LES-165): this process, outside, opens a crypto_user socket;
+/// a kernel without it proves nothing, so the test says so and stops (`BLACKBOX_REQUIRE_NETLINK_CRYPTO=1`
+/// makes that a failure, LES-257).
+#[test]
+fn a_netlink_crypto_socket_is_refused_inside_and_a_route_one_opens() {
+    if !namespaces_work() {
+        return;
+    }
+    let outside = netlink_of(libc::NETLINK_CRYPTO);
+    if outside != 0 {
+        assert!(std::env::var("BLACKBOX_REQUIRE_NETLINK_CRYPTO").as_deref() != Ok("1"), "the host has no crypto_user ({outside})");
+        return;
+    }
+    let root = scratch("netlink-protocol", &[]);
+    let policy = policy(&root, "");
+    assert_eq!(child(&policy, "netlink", &libc::NETLINK_CRYPTO.to_string()), libc::EPROTONOSUPPORT, "crypto_user is refused inside");
+    assert_eq!(child(&policy, "netlink", &libc::NETLINK_ROUTE.to_string()), 0, "route netlink (ip, getifaddrs) still opens inside");
 }
