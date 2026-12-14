@@ -31,3 +31,4 @@ def test_a_replaced_keychain_is_high_and_said_plainly():
     assert startup_items.text_of({**EVENT, "kind": "persistence-removed"}, None).startswith("Keychain removed: “login.keychain-db”")
     text = startup_items.text_of(EVENT, None)
     assert text.startswith("Keychain replaced by a different keychain: “login.keychain-db”") and "Startup item" not in text
+    assert "restore the keychain from Time Machine" in text, "the way back (no second copy is kept: the PM's decision)"

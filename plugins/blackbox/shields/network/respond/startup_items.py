@@ -213,6 +213,8 @@ def text_of(event: Mapping[str, Any], writer: Optional[Writer], named: bool = Fa
         head = {"persistence-new": "New keychain", "persistence-changed": "Keychain replaced by a different keychain",
                 "persistence-removed": "Keychain removed"}[kind]
         sentence = f"{head}: “{label}” in {os.path.dirname(path)}"
+        if kind != "persistence-new":   # the PM's decision: no second copy; macOS's own backup restores a keychain
+            sentence += " — if you did not do this, restore the keychain from Time Machine"
     elif item_kind == "path-program":
         head = {"persistence-new": "New program on your PATH", "persistence-changed": "Program on your PATH changed",
                 "persistence-removed": "Program removed from your PATH"}[kind]
