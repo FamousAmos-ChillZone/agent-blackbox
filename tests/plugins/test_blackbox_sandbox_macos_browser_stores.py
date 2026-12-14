@@ -73,3 +73,25 @@ def test_every_kernel_entry_is_closed_whatever_the_profile_folder(tmp_path, monk
     script = [f"cat '{path}' >/dev/null 2>&1 && echo READ '{path}'" for path in paths]
     for _ in range(3):
         assert _inside(tmp_path, script) == ""
+
+
+@REAL
+@pytest.mark.parametrize("level", ["Library", "Library/Application Support", "Library/Application Support/Google", CHROME])
+def test_renaming_a_folder_above_a_store_never_walks_it_out_of_its_rule(tmp_path, monkeypatch, level):
+    """Owen's HIGH on 7f9c9136cf: ``mv "~/Library/Application Support/Google" G2`` then read G2/Chrome/Default/Cookies.
+    Every level from the store's root up to the home folder is kept in place; a profile folder below the root
+    may move, and its store stays closed under the new name."""
+    home = _home(tmp_path)
+    monkeypatch.setenv("HOME", str(home))
+    _put(home / CHROME / "Default/Network/Cookies")
+    moved = home / (level + "-moved")
+    read_after = str(moved / (CHROME + "/Default/Network/Cookies")[len(level) + 1:])
+    script = [f"mv '{home / level}' '{moved}' 2>/dev/null && echo MOVED",
+              f"cat '{read_after}' >/dev/null 2>&1 && echo READ",
+              f"mv '{home / CHROME}/Default' '{home / CHROME}/Renamed' 2>/dev/null && echo PROFILE-MOVED",
+              f"cat '{home / CHROME}/Renamed/Network/Cookies' >/dev/null 2>&1 && echo READ-RENAMED"]
+    for _ in range(3):
+        out = _inside(tmp_path, script).split()
+        assert "MOVED" not in out and "READ" not in out and "READ-RENAMED" not in out, out
+    control = subprocess.run(["/bin/sh", "-c", "\n".join(script[:2])], capture_output=True, text=True, timeout=60, check=False).stdout
+    assert control.split() == ["MOVED", "READ"], "the control: outside, the rename walks the store out and it is read"
