@@ -150,11 +150,17 @@ _CHROMIUM_ROOTS = ("~/Library/Application Support/Google/Chrome", "~/Library/App
                    "~/Library/Application Support/BraveSoftware/Brave-Browser", "~/Library/Application Support/Microsoft Edge",
                    "~/Library/Application Support/Arc/User Data", "~/Library/Application Support/Vivaldi",
                    "~/Library/Application Support/com.operasoftware.Opera",
-                   "~/.config/google-chrome", "~/.config/google-chrome-beta", "~/.config/chromium", "~/.config/BraveSoftware/Brave-Browser",
+                   "~/.config/google-chrome", "~/.config/google-chrome-beta", "~/.config/google-chrome-unstable", "~/.config/chromium",
+                   "~/.config/BraveSoftware/Brave-Browser",
                    "~/.config/microsoft-edge", "~/.config/vivaldi", "~/.config/opera", "~/snap/chromium/common/chromium",
                    "~/.var/app/com.google.Chrome/config/google-chrome", "~/.var/app/org.chromium.Chromium/config/chromium",
-                   "~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser")
-_CHROMIUM_STORES = ("Cookies", "Cookies-journal", "Login Data", "Login Data-journal", "Login Data For Account", "Web Data")
+                   "~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser",
+                   "~/.var/app/com.microsoft.Edge/config/microsoft-edge", "~/.var/app/com.vivaldi.Vivaldi/config/vivaldi")
+#: Opera on Linux keeps its one profile in the root itself (no profile folder): stores sit right there,
+#: and in its ``Network`` folder (review of the Linux sandbox's closing, Owen).
+_ROOT_PROFILES = ("~/.config/opera", "~/.var/app/com.opera.Opera/config/opera")
+_CHROMIUM_STORES = ("Cookies", "Cookies-journal", "Login Data", "Login Data-journal", "Login Data For Account", "Web Data",
+                    "Web Data-journal")
 _FIREFOX_ROOTS = ("~/Library/Application Support/Firefox/Profiles", "~/.mozilla/firefox", "~/snap/firefox/common/.mozilla/firefox",
                   "~/.var/app/org.mozilla.firefox/.mozilla/firefox")
 _FIREFOX_STORES = ("cookies.sqlite", "cookies.sqlite-wal", "logins.json", "logins-backup.json", "key4.db", "key3.db", "signons.sqlite")
@@ -171,6 +177,7 @@ BROWSER_PROFILE_PLACES: tuple[str, ...] = (*BROWSER_PROFILE_ROOTS, *FIREFOX_PROF
                                            "~/Library/Application Support/Firefox/installs.ini")
 BROWSER_CREDENTIAL_STORES: tuple[str, ...] = (
     *(f"{root}/*{store}" if root.endswith("Opera") else f"{root}/*/{store}" for root in _CHROMIUM_ROOTS for store in _CHROMIUM_STORES),
+    *(f"{root}/{folder}{store}" for root in _ROOT_PROFILES for folder in ("", "Network/") for store in _CHROMIUM_STORES),
     *(f"{root}/*/{store}" for root in _FIREFOX_ROOTS for store in _FIREFOX_STORES),
     # Safari's by name: a pattern ending in ``/*`` would read every home-wide search as reaching it.
     "~/Library/Cookies/Cookies.binarycookies", "~/Library/Containers/com.apple.Safari/Data/Library/Cookies/Cookies.binarycookies",
