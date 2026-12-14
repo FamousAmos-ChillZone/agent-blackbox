@@ -148,6 +148,9 @@ def test_no_test_can_show_the_person_a_real_password_dialog():
         for system in ("Darwin", "Linux"):
             with pytest.raises(OSError, match="LES-120"):
                 prompt.PROMPTERS[system]("test")   # ask() reads the OSError as "refused"
+    import subprocess
+    with pytest.raises(OSError, match="LES-120"):
+        subprocess.Popen(["/usr/bin/osascript", "-e", "beep"])   # a direct Popen is refused too
 
 
 
