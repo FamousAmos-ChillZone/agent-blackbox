@@ -150,9 +150,34 @@ fn quiet_report(events: Vec<Value>) -> Value {
 /// (a report not yet delivered, a journald drop) into *quiet*, the not-watching report's queue.
 /// WHY (review residual, LES-226): the reset discarded them, so a drop report that had not reached
 /// the plugin when Network Shield went off was lost without a trace.
+/// The home looks and the homes' listing are kept too (verifier on 74b260b5f7): started afresh, a
+/// home still stuck was looked at again on a new thread and named again at every switch-on.
 fn reset_keeping_events(watchers: &mut Watchers, quiet: &mut Vec<Value>) {
     quiet.append(&mut watchers.events);
+    let (looks, listing) = (std::mem::take(&mut watchers.home_looks), std::mem::take(&mut watchers.home_listing));
     *watchers = Watchers::default();
+    (watchers.home_looks, watchers.home_listing) = (looks, listing);
+}
+
+/// The event kinds added after the first ones (sent only to a plugin that announced it reads them).
+const ANNOUNCED_KINDS: [&str; 2] = [journal_drops::KIND, home_looks::KIND];
+
+/// Drops from *events* every one of an [`ANNOUNCED_KINDS`] kind the plugin's *plan* does not read, and
+/// logs how many of each (LES-226: dropped at the source, never on the line, never silently). WHY at
+/// the send (verifier on 74b260b5f7): the kinds were checked only when an event was made, so an event
+/// kept for resending reached a plugin that no longer announced it; that plugin refuses the WHOLE
+/// report, and every report after it, while the event stays first in the queue.
+fn drop_unannounced(events: &mut Vec<Value>, plan: &SystemPlan) {
+    for kind in ANNOUNCED_KINDS {
+        if plan.reads(kind) {
+            continue;
+        }
+        let before = events.len();
+        events.retain(|event| event["kind"] != kind);
+        if events.len() < before {
+            eprintln!("system watch: {} {kind} event(s) not sent: the plugin does not read that kind", before - events.len());
+        }
+    }
 }
 
 /// The loop (started by the helper; runs until the process ends).
@@ -184,6 +209,7 @@ pub fn run() {
         if !watching {
             reset_keeping_events(&mut watchers, &mut quiet_events);
             quiet_events.extend(own);
+            drop_unannounced(&mut quiet_events, &plan);
             if !quiet_events.is_empty() {
                 let body = quiet_report(std::mem::take(&mut quiet_events));
                 if !client.post(&body) {
@@ -198,6 +224,7 @@ pub fn run() {
         watchers.events.append(&mut quiet_events);
         if happened || due(last_report, REPORT_EVERY) {
             last_report = Some(Instant::now());
+            drop_unannounced(&mut watchers.events, &plan);
             let body = watchers.report();
             if !client.post(&body) {
                 keep_undelivered(&mut watchers.events, &body);
@@ -217,6 +244,17 @@ mod tests {
         super::reset_keeping_events(&mut watchers, &mut quiet);
         assert!(watchers.events.is_empty());
         assert_eq!(quiet.len(), 2, "nothing the watchers held is lost when the watch goes off (LES-226)");
+    }
+
+    #[test]
+    fn a_kind_the_plugin_does_not_read_is_dropped_at_the_source_and_the_rest_is_sent() {
+        let mut events = vec![serde_json::json!({"kind": "journal-dropped", "ts": 1}), serde_json::json!({"kind": "look-timed-out", "ts": 2}),
+                              serde_json::json!({"kind": "dns-restored", "ts": 3})];
+        let older: super::SystemPlan = serde_json::from_str(r#"{"watch":true,"event_kinds":["look-timed-out"]}"#).unwrap();
+        super::drop_unannounced(&mut events, &older);
+        let kinds: Vec<_> = events.iter().map(|event| event["kind"].clone()).collect();
+        assert_eq!(kinds, [serde_json::json!("look-timed-out"), serde_json::json!("dns-restored")],
+                   "an unread kind never poisons the report; first kinds always go");
     }
 
     use super::*;
