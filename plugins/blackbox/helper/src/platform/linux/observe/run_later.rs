@@ -29,7 +29,11 @@ pub const EDITOR_FILES: &[&str] = &[".vimrc", ".gvimrc", ".exrc", ".emacs", ".em
                                     ".config/nvim/init.lua", ".config/nvim/init.vim", ".emacs.d/init.el", ".emacs.d/early-init.el",
                                     ".config/emacs/init.el", ".config/emacs/early-init.el",
                                     // irb, pry, gdb, psql and readline (N7.19).
-                                    ".irbrc", ".pryrc", ".gdbinit", ".psqlrc", ".inputrc"];
+                                    ".irbrc", ".pryrc", ".gdbinit", ".psqlrc", ".inputrc",
+                                    // Their XDG places and more runners (review).
+                                    ".config/gdb/gdbinit", ".config/gdb/gdbearlyinit", ".config/irb/irbrc", ".config/pry/pryrc",
+                                    ".tmux.conf", ".config/tmux/tmux.conf", ".screenrc", ".sqliterc", ".Rprofile", ".lldbinit",
+                                    ".ghci", ".config/ghc/ghci.conf", ".ipython/profile_default/ipython_config.py"];
 pub const SSH_FILES: &[&str] = &[".ssh/rc", ".ssh/environment", ".ssh/authorized_keys", ".ssh/authorized_keys2"];
 /// The X and desktop session's start files of a user. `~/.config/dconf/user` is left out: every
 /// settings change the person makes rewrites it (the hook judgement still refuses an agent's write).

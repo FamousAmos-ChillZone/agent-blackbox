@@ -2,7 +2,9 @@
 time the person opens the editor (``:!cmd`` and ``system()`` in a vimrc, Lua in Neovim's ``init.lua``,
 Lisp in ``~/.emacs``); irb and pry run ``~/.irbrc`` / ``~/.pryrc`` as Ruby, gdb runs ``~/.gdbinit``'s
 ``shell`` and ``python`` commands, psql runs ``~/.psqlrc``'s ``\\!`` commands, and readline's
-``~/.inputrc`` binds keys to text typed into every bash or python prompt. Each runs outside any agent
+``~/.inputrc`` binds keys to text typed into every bash or python prompt; tmux and screen run their
+config's ``run-shell`` / ``exec`` lines, sqlite3 its ``.shell``, IPython its startup scripts, R its
+``.Rprofile``, lldb and ghci theirs. Each runs outside any agent
 sandbox, so a line an agent appends there runs later with the person's rights — the same shape as a
 shell startup file, and decided by the same ``shell-startup`` permission (:func:`..is_shell_startup`).
 
@@ -12,7 +14,8 @@ existing ones read-only whatever the person picks, and the root helper's watch r
 What an agent loses inside the sandbox (stated, review of fae7715dc5): an editor it runs there can not
 write into these folders — Vim's netrw history and an undo or swap folder set under ``~/.vim``,
 lazy.nvim's ``lazy-lock.json``, Emacs's packages and caches under ``~/.emacs.d`` — so it warns,
-and installing editor plugins from inside is refused. Neovim's own swap, undo and shada live in
+installing editor plugins from inside is refused, and IPython keeps its history in memory there (its
+history database lives in the profile folder). Neovim's own swap, undo and shada live in
 ``~/.local/state`` and are untouched.
 
 What is NOT done, deliberately: a missing tool file or folder gets no placeholder. Their mere
@@ -32,12 +35,18 @@ from __future__ import annotations
 
 import os
 
-#: Start files, relative to the home: the editors', then irb, pry, gdb, psql and readline's (N7.19).
-FILES = (".vimrc", ".gvimrc", ".exrc", ".emacs", ".emacs.el", ".irbrc", ".pryrc", ".gdbinit", ".psqlrc", ".inputrc")
+#: Start files, relative to the home: the editors', then irb, pry, gdb, psql and readline's (N7.19),
+#: their XDG places (gdb 11+, irb, pry), and tmux, screen, sqlite3, R, lldb and ghci's (review).
+FILES = (".vimrc", ".gvimrc", ".exrc", ".emacs", ".emacs.el", ".irbrc", ".pryrc", ".gdbinit", ".psqlrc", ".inputrc",
+         ".config/gdb/gdbinit", ".config/gdb/gdbearlyinit", ".config/irb/irbrc", ".config/pry/pryrc",
+         ".tmux.conf", ".config/tmux/tmux.conf", ".screenrc", ".sqliterc", ".Rprofile", ".lldbinit", ".ghci",
+         ".config/ghc/ghci.conf")
 #: Folders, relative to the home, whose files the editor runs (init files, plugins, ftplugins, autoload),
 #: and Neovim's data folder, where its plugin managers keep the plugins it loads (``site/pack``,
 #: lazy.nvim's ``lazy``; review of fae7715dc5).
-FOLDERS = (".vim", ".config/vim", ".config/nvim", ".local/share/nvim", ".emacs.d", ".config/emacs")
+FOLDERS = (".vim", ".config/vim", ".config/nvim", ".local/share/nvim", ".emacs.d", ".config/emacs",
+           # IPython: every profile's startup/ scripts and its ipython_config.py run at start (review).
+           ".ipython")
 #: :data:`FOLDERS` as the place lists spell them.
 FOLDER_TEMPLATES = tuple("{home}/" + folder for folder in FOLDERS)
 
@@ -50,7 +59,7 @@ def files(home: str) -> list[str]:
 def is_start(path: str) -> bool:
     """True for an editor start file, or a place in or at one of the editor folders, in any home."""
     path = path.rstrip("/")
-    if os.path.basename(path) in FILES and "/" not in os.path.basename(path):
+    if any(path.endswith("/" + name) for name in FILES):
         return True
     return any(path.endswith("/" + folder) or ("/" + folder + "/") in path + "/" for folder in FOLDERS)
 
