@@ -761,3 +761,26 @@ fn the_repositorys_hook_folders_are_read_only_and_the_rest_of_git_works() {
     assert!(repo.join(".git/hooks").is_dir(), "the missing hook folder was made, then closed");
     assert!(!repo.join(".git/hooks/post-checkout").exists());
 }
+
+/// DOM-006 N29 (the manager's go: Docker's /proc masks over the agent's own fresh /proc). The control
+/// (LES-165): outside, /proc/keys and /proc/kallsyms are there to read; inside they read EMPTY, an
+/// empty read-only tmpfs covers /proc/acpi, and /proc/sys is read-only.
+#[test]
+fn the_kernels_global_proc_files_are_masked_and_proc_sys_is_read_only_inside() {
+    if !namespaces_work() {
+        return;
+    }
+    assert!(fs::metadata("/proc/keys").is_ok() && fs::metadata("/proc/kallsyms").is_ok(), "the control: they exist outside");
+    let root = scratch("proc-masks", &[]);
+    let policy = policy(&root, "");
+    let out = sh(&policy, "printf 'keys=%s\\n' \"$(wc -c </proc/keys)\"; printf 'kallsyms=%s\\n' \"$(wc -c </proc/kallsyms)\"; \
+                            grep -E ' /proc/sys ' /proc/self/mountinfo; grep -E ' /proc/acpi ' /proc/self/mountinfo; true");
+    let all = text(&out);
+    assert!(all.contains("keys=0") && all.contains("kallsyms=0"), "the kernel's global files still read: {all}");
+    let sys = all.lines().find(|line| line.contains(" /proc/sys ")).unwrap_or_default();
+    assert!(sys.split_whitespace().nth(5).is_some_and(|options| options.split(',').any(|option| option == "ro")),
+            "/proc/sys is writable inside: {all}");
+    if fs::metadata("/proc/acpi").is_ok() {
+        assert!(all.lines().any(|line| line.contains(" /proc/acpi ") && line.contains(" - tmpfs ")), "/proc/acpi not covered: {all}");
+    }
+}
