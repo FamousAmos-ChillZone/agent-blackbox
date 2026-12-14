@@ -122,3 +122,15 @@ def test_a_clean_xdg_folder_with_the_key_raises_nothing_whatever_the_fixed_folde
     _install_key(xdg / "blackbox" / "helper")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
     assert linux_helper.key_folder_problem() == "", "the key's own folder is clean"
+
+
+def test_the_folder_judged_is_always_the_one_the_key_is_read_from(home, monkeypatch, tmp_path):
+    """Cycle 12's re-verifier: with a key behind a link to a folder another user owns AND a clean XDG
+    folder holding its own key, the clean XDG folder cleared the check while user_key_folder still read
+    the fixed (linked) folder's key: another user's key, with no problem named."""
+    (home / ".config").symlink_to("/etc")   # root's folder
+    monkeypatch.setattr(linux_helper.Path, "exists", lambda self: str(self).endswith("plan.key") or self == home)
+    xdg = tmp_path.resolve() / "elsewhere" / "config"
+    _install_key(xdg / "blackbox" / "helper")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    assert "belongs to root" in linux_helper.key_folder_problem()

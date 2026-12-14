@@ -65,10 +65,11 @@ def key_folder_problem() -> str:
     except OSError:
         return ""
     fixed = _walk(home, Path(*_KEY_PARTS), owner)
-    if not fixed and (home.joinpath(*_KEY_PARTS) / _KEY_FILE).exists():
-        return ""
-    # The XDG_CONFIG_HOME folder the key may still be read from (G10.3). Whichever folder is clean
-    # and holds the key wins (cycle 12's verifier: a problem in the other one is not this key's).
+    # The folder judged is the one user_key_folder reads (cycle 12's re-verifier): the fixed one
+    # whenever a key is there, whatever the XDG folder holds.
+    if (home.joinpath(*_KEY_PARTS) / _KEY_FILE).exists():
+        return fixed
+    # No key in the fixed folder: the XDG_CONFIG_HOME folder the key may still be read from (G10.3).
     config = os.environ.get("XDG_CONFIG_HOME", "").strip()
     if config.startswith("/"):
         legacy = Path(config) / "blackbox" / "helper"
@@ -76,9 +77,7 @@ def key_folder_problem() -> str:
             moved = _walk(home, legacy.relative_to(home), owner)
         except ValueError:   # outside the home: the system's own links on the way are not the person's
             moved = _owner_problem(legacy, owner)
-        if not moved and (legacy / _KEY_FILE).exists():
-            return ""
-        if moved:
+        if moved or (legacy / _KEY_FILE).exists():
             return moved
     return fixed
 
