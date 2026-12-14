@@ -42,8 +42,9 @@ CODE_KEYS = {
     "pnpm": frozenset({"node-options", "script-shell", "shell", "git", "init-module", "node-gyp"}),
     "yarn": frozenset({"yarnpath", "yarn-path", "nodeoptions"}),
 }
-#: Programs that run a package manager named after them (``corepack npm …``, ``npx -y npm@11 …``).
-RUNNERS = frozenset({"corepack", "npx", "bunx"})
+#: Programs that run a package manager named after them (``corepack npm …``, ``npx -y npm@11 …``,
+#: ``bun x npm …``: ``bun`` is looked through like ``bunx``, review on baa93e900a).
+RUNNERS = frozenset({"corepack", "npx", "bunx", "bun"})
 #: A manager's own sub-command that runs another package's program (``yarn dlx npm …``, ``pnpm dlx npm …``).
 _RUN_SUBCOMMANDS = frozenset({"dlx", "exec"})
 
@@ -61,7 +62,7 @@ def sets_code_key(program: str, words: list[str]) -> bool:
     silent``, ``--before …``), several ``key=value`` pairs, ``-p`` and a runner's ``@version`` through.
     The rule needs no parser: a config-set verb is in the words (``config`` or ``c`` anywhere before a
     ``set``, or ``set`` as the first plain word) and ANY word after it names a code key before its
-    ``=``. A runner (``corepack``, ``npx``, ``bunx``, a manager's own ``dlx`` / ``exec``) is looked through
+    ``=``. A runner (``corepack``, ``npx``, ``bunx`` or ``bun x``, a manager's own ``dlx`` / ``exec``) is looked through
     to the first manager named in its words."""
     if program in RUNNERS:
         for at, word in enumerate(words):
