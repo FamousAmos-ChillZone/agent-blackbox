@@ -11,6 +11,7 @@ lists shapes that match curated rules only.
 from __future__ import annotations
 
 import re
+import shlex
 from typing import Any, Optional
 
 from .paths.shell_words import _words as _command_words   # ONE way of splitting a command line
@@ -116,6 +117,29 @@ _MAY_HIDE = re.compile(r" -[a-zA-Z]*[cepErSIFP]\b|\beval\b|[Pp]roxy[Cc]ommand|[L
                        r"command|exec|sudo|doas|g?timeout|script|arch|flock|unbuffer|taskpolicy)\b")
 
 
+#: A ``for``/``select`` loop: its variable, its words and its body (one level; a loop inside a loop's
+#: body is the stated residual, LES-238). At most :data:`_MAX_LOOP_WORDS` words are carried in.
+_LOOP = re.compile(r"\b(?:for|select)\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*?)\s*[;\n]\s*do\s+(.*?)\s*;?\s*\bdone\b", re.DOTALL)
+_MAX_LOOP_WORDS = 16
+_PLAIN_WORD = re.compile(r"[\w./~@+:,=-]+")
+
+
+def _loop_bodies(command: str) -> list[str]:
+    """Each loop's body once per listed word, its variable written in (``$f``, ``${f}``) — so a write to
+    ``"$f"`` is judged against the words the loop gives it (review of a9ae32fa51: a loop over a settings
+    file wrote it unseen once loop headers were read-only)."""
+    out = []
+    for found in _LOOP.finditer(command):
+        name, body = found.group(1), found.group(3)
+        try:
+            words = shlex.split(found.group(2))[:_MAX_LOOP_WORDS]
+        except ValueError:
+            words = found.group(2).split()[:_MAX_LOOP_WORDS]
+        variable = re.compile(rf"\$\{{{name}\}}|\${name}\b")
+        out += [variable.sub(lambda _m, w=word: w if _PLAIN_WORD.fullmatch(w) else shlex.quote(w), body) for word in words]
+    return out
+
+
 def with_nested_commands(command: str, depth: int = _NESTING_DEPTH) -> str:
     """*command* followed, one per line, by every command it hands on — to another shell
     (``sh -c '…'``, ``bash -c``, ``eval``) or hidden in it some other way (inline interpreter code,
@@ -128,9 +152,10 @@ def with_nested_commands(command: str, depth: int = _NESTING_DEPTH) -> str:
     a newline ends a shell command, so the two never run together. 2026-11-22: a real agent,
     refused twice, ran the same read through ``python3 -c "subprocess.run('cat …', shell=True)"``
     — the interpreter's code is now read the same way."""
-    if depth <= 0 or not _MAY_HIDE.search(command):
+    loops = _loop_bodies(command) if depth > 0 and "done" in command and _LOOP.search(command) else []
+    if depth <= 0 or not (_MAY_HIDE.search(command) or loops):
         return command
-    hidden = [code for code in _nested_code(command)] + hidden_commands(command)
+    hidden = [code for code in _nested_code(command)] + hidden_commands(command) + loops
     inner = [with_nested_commands(code, depth - 1) for code in dict.fromkeys(hidden) if code != command]
     if not inner:
         return command

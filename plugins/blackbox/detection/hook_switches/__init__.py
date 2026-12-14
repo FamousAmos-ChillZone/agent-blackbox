@@ -52,7 +52,7 @@ from ..finding import Finding
 from ...kernel import action_context, threat_ids
 from ...kernel.agent_hosts import hook_switches, product_name
 from ...kernel.bounded_files import read_small_text
-from ..paths import guard_places, guard_settings, guard_startup, shell_files
+from ..paths import guard_places, guard_settings, guard_startup, shell_files, shell_words
 from .launches import launch_without_hooks
 
 MATCHED = threat_ids.SELF_PROTECTION
@@ -197,7 +197,7 @@ def _named_switch_files(command: str) -> tuple[list[str], bool]:
     out, unsure = [], False
     folder: Optional[str] = start   # carried into a nested shell's body, which runs where its line moved to
     for line in shell_shapes.with_nested_commands(_with_env_chdir_as_cd(command)).split("\n"):
-        words = [word.strip("'\"") for word in shell_files._words(line)]
+        words = [word.strip("'\"") for word in shell_words.with_variables(shell_files._words(line))]   # f=…; > "$f"
         relocatable = any(word.startswith("CDPATH=") for word in words)
         index = 0
         while index < len(words):
