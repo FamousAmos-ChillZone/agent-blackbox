@@ -45,3 +45,24 @@ def test_the_key_written_at_install_is_read_after_xdg_config_home_moves(tmp_path
     assert helper_link.read_key() == key, (
         f"after XDG_CONFIG_HOME moved the dashboard looks for the key at {helper_link.key_path()}, finds none and "
         "serves the helper unsigned plans: no agent rules load and every agent starts with no network (BB-LINUX-094)")
+
+
+def test_the_installer_writes_the_key_to_one_fixed_place_and_moves_an_earlier_one_there(tmp_path):
+    """BB-LINUX-094: the installer names one fixed key folder, ``~/.config/blackbox/helper``, whatever
+    XDG_CONFIG_HOME says, and moves a key an earlier install left under a moved XDG_CONFIG_HOME."""
+    import re
+    import subprocess
+    from pathlib import Path
+    source = (Path(__file__).resolve().parents[2] / "scripts" / "blackbox-install.sh").read_text(encoding="utf-8")
+    assert 'BLACKBOX_HELPER_KEY_DIR="$HOME/.config/blackbox/helper"' in source
+    function = re.search(r"^move_helper_key_to_its_place\(\) \{.*?\n\}", source, re.DOTALL | re.MULTILINE).group(0)
+    home = tmp_path / "home"
+    legacy = home / "cfg" / "blackbox" / "helper"
+    legacy.mkdir(parents=True)
+    (legacy / "plan.key").write_bytes(b"k" * 32)
+    script = "\n".join(["set -eu", "step() { :; }", f"HOME={home}", f"XDG_CONFIG_HOME={home}/cfg",
+                        'BLACKBOX_HELPER_KEY_DIR="$HOME/.config/blackbox/helper"', function, "move_helper_key_to_its_place"])
+    subprocess.run(["bash", "-c", script], check=True, env={"PATH": "/usr/bin:/bin"})
+    assert (home / ".config" / "blackbox" / "helper" / "plan.key").read_bytes() == b"k" * 32
+    assert not (legacy / "plan.key").exists()
+    subprocess.run(["bash", "-c", script], check=True, env={"PATH": "/usr/bin:/bin"})   # nothing left to move: a no-op
