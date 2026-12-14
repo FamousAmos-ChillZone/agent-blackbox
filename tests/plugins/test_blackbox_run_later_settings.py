@@ -207,10 +207,14 @@ def test_the_linux_sandbox_closes_a_missing_refused_settings_file_with_an_empty_
     folders, files, globs = persistence_places.startup_places(str(home), system="linux")
     places = build([], [], [], str(home / "canary"), is_folder=lambda _path: True, startup=(folders, files, globs))
     _folders, made = placeholders.wanted(places, str(home))
+    # A group with no safe empty form is named as such (DOM-006 N11: an empty ~/.cargo/config shadows
+    # the person's config.toml): placeholders._no_form; every other refused file gets its placeholder.
+    no_form = placeholders._no_form(str(home))
     refused = [place.replace("{home}", str(home)) for setting in persistence_places.RUN_LATER_SETTINGS
                if setting.choice == persistence_places.REFUSE and (not setting.systems or persistence_places.LINUX in setting.systems)
                for place in setting.places if "*" not in place
                if persistence_places.editors.present(place.replace("{home}", str(home)), str(home))]   # only an editor on the machine
+    refused = [place for place in refused if place not in no_form]
     assert refused and set(refused) <= set(made), sorted(set(refused) - set(made))
 
 

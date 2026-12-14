@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import editors
+from . import editors, package_settings
 
 #: What DEC-080 decided for a group of :data:`RUN_LATER_SETTINGS`.
 REFUSE, FLAG = "refuse", "flag"
@@ -50,6 +50,9 @@ RUN_LATER_SETTINGS = (
     RunLaterSetting("an editor's settings", (*editors.files("macos"), *editors.profile_globs("macos")), REFUSE, (MACOS,)),
     RunLaterSetting("an editor's settings", (*editors.files("linux"), *editors.profile_globs("linux")), REFUSE, (LINUX,)),
     RunLaterSetting("an editor's MCP servers", editors.mcp_files(), REFUSE),
+    # Build tools' and package managers' (N11): :mod:`.package_settings`.
+    RunLaterSetting("a build tool's settings", package_settings.BUILD_SETTINGS, REFUSE),
+    RunLaterSetting("a package manager's settings", package_settings.PACKAGE_SETTINGS, FLAG),
     RunLaterSetting("a Python startup file", tuple(f"{site}/{name}" for site in _USER_SITES
                                                    for name in ("*.pth", "usercustomize.py", "sitecustomize.py")), FLAG),
 )
