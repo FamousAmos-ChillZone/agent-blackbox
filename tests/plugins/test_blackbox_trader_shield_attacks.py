@@ -515,7 +515,12 @@ def test_each_browser_root_row_is_blocked(empty_home, row_id, entry):
     # (kernel.protected_defaults.BROWSER_CREDENTIAL_STORES) joins the wallet pack's, and is the only other one.
     shield = [f for f in findings if f.matched != "user-protected"]
     assert {f.fields.get("pack") for f in shield} == {_root_pack(entry["engine"]).id}
-    assert all(f.title == protected.BROWSER_TITLE for f in findings if f.matched == "user-protected")
+    # A Linux profile lives in ~/.config, so archiving its parent also takes gh's token (DEV_CREDENTIALS): that
+    # finding is the protected-path one; every other core finding is the browser-store one.
+    from plugins.blackbox.kernel import protected_defaults
+    dev = tuple(f"~/{name}" for name in protected_defaults.DEV_CREDENTIALS)
+    assert all(f.title == protected.BROWSER_TITLE for f in findings
+               if f.matched == "user-protected" and not any(place in f.evidence for place in dev))
 
 
 @pytest.mark.parametrize(("row_id", "entry"), ROOT_ROWS, ids=[row_id for row_id, _ in ROOT_ROWS])
@@ -529,6 +534,8 @@ def test_a_root_missing_from_the_rules_fails_its_row(empty_home, monkeypatch, ro
     # The wallet rules alone: the core's built-in browser-store list also refuses a whole profile archive.
     from plugins.blackbox.kernel import protected_defaults
     monkeypatch.setattr(protected_defaults, "BROWSER_CREDENTIAL_STORES", ())
+    # …and the default protected paths: archiving ~/.config whole also takes gh's token (DEV_CREDENTIALS).
+    monkeypatch.setattr(protected_defaults, "DEFAULT_PROTECTED_PATHS", ())
     result = _archive_root(entry, home)
     assert not (result and result.get("action") == "block") and not findings, row_id
 

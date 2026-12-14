@@ -99,7 +99,9 @@ def policy(mode: ShieldMode) -> Places:
     globbed = [place for place in secrets if any(mark in place for mark in "*?[")]
     items = [*mode_module.protected(mode), *(place for place in secrets if place not in globbed)]
     stores = [os.path.expanduser(place) for place in protected_defaults.sandbox_closed_stores()]   # macOS's private app stores
-    return build(items, [*blackbox_key_patterns(), *globbed], own, str(canary_path()), is_folder=is_folder,
+    secret_files = frozenset(secrets)   # a secret is a FILE even before it exists (a name with no extension read as a folder)
+    return build(items, [*blackbox_key_patterns(), *globbed], own, str(canary_path()),
+                 is_folder=lambda item: item not in secret_files and is_folder(item),
                  startup_files=startup, keep_in_place=holders,
                  no_write_globs=[addons.manifest_pattern(str(_PLUGIN.parent)), *own_places.settings_globs(),
                                  *persistence_places.hermes_plugins.globs()],
