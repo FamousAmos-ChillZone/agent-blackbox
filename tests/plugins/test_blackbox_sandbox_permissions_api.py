@@ -128,7 +128,10 @@ def test_the_page_draws_the_list_and_posts_the_persons_choice(entry, tmp_path):
     # The keychain was the last permission macOS could not enforce (LOOP-001 cycle 10): none is now.
     # The page tags every permission this system can not control: an unproven one, or another OS's
     # (the Linux-only nested-sandboxes seen on macOS, DEC-165).
-    assert ("not controllable yet" in text) == any(not each.controllable for each in permissions.catalogue.PERMISSIONS)
+    # Exactly one tag per permission THIS system can not control (G4.4: "any tag at all" held on every
+    # OS once each one always has such a permission, so a missing or extra tag passed).
+    unproven = [row["id"] for row in view["permissions"] if not row["controllable"]]
+    assert text.count("not controllable yet") == len(unproven), unproven
     applescript = text[text.index("AppleScript"):text.index("Stopping your programs")]
     assert "Allow" not in applescript and "Ask" in applescript   # only the modes it allows
     assert "Docker · Allow · claude-code in ~/work/shop" in "\n".join(drawn["hosts"]["permission-rules"])
