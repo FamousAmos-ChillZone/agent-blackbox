@@ -106,9 +106,11 @@ class Machine:
             _constant("BLACKBOX_DASHBOARD_LAUNCHD_LABEL"),
             _constant("BLACKBOX_DASHBOARD_ANSWER_WAIT_SECONDS"),
             _constant("BLACKBOX_DASHBOARD_RESTART_PENDING"),
+            _constant("BLACKBOX_DASHBOARD_UNIT_OWNS"),
             _constant("BLACKBOX_LAUNCHD_GONE_TRIES"),
             *(_function(name) for name in ("through_engine_link", "blackbox_unit_values_plain", "blackbox_pycache", "write_service_launcher", "blackbox_launchd_wait_gone", "blackbox_launchd_reload", "blackbox_dashboard_supervisor", "blackbox_dashboard_control",
                                            "blackbox_dashboard_answers_within", "start_dashboard",
+                                           "blackbox_dashboard_service_path", "linux_dashboard_unit_possible",
                                            "register_dashboard_service", "rollback_restart_dashboard",
                                            # what the Linux branch asks first (621d702960) and then (cf5d2da5d9)
                                            "systemd_unavailable", "can_write_system_units", "linux_services_unavailable",
@@ -154,6 +156,33 @@ def test_a_first_linux_install_never_launches_a_dashboard_of_its_own_only_the_un
     assert "systemctl --user enable blackbox-dashboard" in calls
     assert any(call.startswith("systemctl --user") and ("restart blackbox-dashboard" in call or "start blackbox-dashboard" in call)
                for call in calls), calls
+
+
+def test_when_the_unit_can_not_be_started_the_installer_launches_one_dashboard_with_a_warning(tmp_path):
+    """Review FIX FIRST on c943afc0a5: deferring to the unit and then failing to enable or start it left
+    the install with no dashboard, and the final check rolled it back. A failed start falls back to ONE
+    detached copy, named in a warning."""
+    machine = Machine(tmp_path, answers=None)
+    failing = (f'systemctl() {{ echo "systemctl $*" >> "{machine.calls}"; '
+               'case " $* " in *" restart "*|*" start "*) return 1 ;; esac; return 0; }')
+    result = machine.run(failing, "start_dashboard", "register_dashboard_service")
+    assert result.returncode == 0, result.stderr
+    assert machine.launched.exists(), "no dashboard at all: the unit failed and the installer had deferred to it"
+    assert machine.launched.read_text().count("launched") == 1, "more than one copy"
+    assert "WARN" in result.stdout and "blackbox-dashboard" in result.stdout
+
+
+@pytest.mark.parametrize("unwritable", [
+    "blackbox_unit_values_plain() { printf '%s' \"$1\"; return 1; }",   # a value a unit would read as syntax
+    "HERMES_BIN=/nonexistent/hermes",                                    # no hermes to put in ExecStart
+])
+def test_when_the_unit_will_not_be_written_the_installer_launches_one_dashboard(tmp_path, unwritable):
+    """The installer defers to the unit only when the service step's own conditions hold: where that
+    step writes no unit, the installer's one copy is the dashboard."""
+    machine = Machine(tmp_path, answers=None)
+    result = machine.run(unwritable, "start_dashboard", "register_dashboard_service")
+    assert result.returncode == 0, result.stderr
+    assert machine.launched.exists() and machine.launched.read_text().count("launched") == 1
 
 
 def test_without_a_systemd_manager_the_installer_still_launches_one_dashboard(tmp_path):

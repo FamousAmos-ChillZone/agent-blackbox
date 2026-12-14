@@ -106,7 +106,8 @@ def _dashboard_function() -> str:
     import re
     match = re.search(r"^register_dashboard_service\(\) \{.*?\n\}", _src(), re.DOTALL | re.MULTILINE)
     assert match is not None
-    return match.group(0)
+    # With the function that works out the service's PATH, which it calls (BB-LINUX-093 review).
+    return _top_level_function("blackbox_dashboard_service_path") + "\n" + match.group(0)
 
 
 def test_dashboard_service_is_registered_after_the_node_in_main():
