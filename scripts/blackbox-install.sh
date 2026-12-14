@@ -6230,11 +6230,16 @@ upgrade_system_protection() {
 # applied (macOS firewall on, guest off, …) stays unless --undo-hardening is given.
 remove_system_protection() {
     local helper="$BLACKBOX_HELPER_PROGRAM"
-    if [ ! -f "$BLACKBOX_HELPER_DAEMON" ] && [ ! -e "$helper" ]; then
+    # The helper lives in a folder only root may enter (netd/ is 0700): the person can not see it, so
+    # "missing" is judged only where the person CAN look; otherwise its uninstall runs through sudo and
+    # says so itself if it is gone (BB-070: an installed helper was called damaged and never removed).
+    local hidden=false
+    [ -d "$BLACKBOX_HELPER_HOME" ] && [ ! -x "$BLACKBOX_HELPER_HOME" ] && hidden=true
+    if [ ! -f "$BLACKBOX_HELPER_DAEMON" ] && [ "$hidden" = false ] && [ ! -e "$helper" ]; then
         ok "The system protection helper is not installed."
         return 0
     fi
-    if [ ! -x "$helper" ]; then
+    if [ "$hidden" = false ] && [ ! -x "$helper" ]; then
         err "The helper's files are damaged ($helper missing); remove $BLACKBOX_HELPER_DAEMON by hand."
         return 1
     fi
