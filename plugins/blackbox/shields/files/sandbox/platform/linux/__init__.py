@@ -34,7 +34,7 @@ from typing import Optional
 from ......kernel import constants
 from ......kernel.persistence_places import startup_places
 from ...places import Places
-from . import placeholders
+from . import browser_roots, placeholders
 from .apps import APPS, ELECTRON_FLAGS, open_app
 from .network import NetworkRules, network_rules
 from .launchers import ONCE_MINUTES, ONCE_SUFFIX, PROJECT_INDEX, RUN_INFIX, command_shim, launcher_script, shell_shim
@@ -54,7 +54,9 @@ def run_script(_script: str) -> tuple[int, str]:
 def prepare(places: Places, home: str, state: Path) -> list[str]:
     """Creates the startup places' placeholders (:mod:`.placeholders`) and records them in *state*'s
     manifest; answers the ones made now."""
-    return placeholders.ensure(places, home, state / placeholders.MANIFEST)
+    made = placeholders.ensure(places, home, state / placeholders.MANIFEST)
+    browser_roots.check(home, state)   # a profile root made before its browser was installed
+    return made
 
 
 #: How many unplaced places the status row names before "and N more".

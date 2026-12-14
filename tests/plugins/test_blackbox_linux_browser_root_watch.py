@@ -1,0 +1,59 @@
+"""A browser profile root created while that browser is not installed is reported (Linux; the
+manager's approved design, residual of browser-profile-places 9e6b38da0e).
+
+The sandbox closes every existing profile root to writes (BROWSER_PROFILE_PLACES), but a root that
+does not exist when an agent starts can not be bound, and placeholders would create ~/.mozilla or
+~/.config/google-chrome on machines without the browser. Instead, each sync looks: a root that
+appears after the first look, while no matching browser is installed, was prepared before the
+browser existed (an agent planting a profile with its extension for the person's first run). That is
+one HIGH finding per root; with the browser installed, its own first run makes the root (no finding).
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from plugins.blackbox import audit
+from plugins.blackbox.shields.files.sandbox.platform.linux import browser_roots
+
+
+@pytest.fixture
+def machine(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    (tmp_path / "bb").mkdir()
+    installed: set[str] = set()
+    monkeypatch.setattr(browser_roots, "_installed", lambda programs: any(program in installed for program in programs))
+    return home, tmp_path / "state", installed
+
+
+def _found() -> list[dict]:
+    return [finding for finding in audit.read_findings(limit=50) if finding.get("identifier") == browser_roots.FINDING_ID]
+
+
+def test_a_root_made_while_its_browser_is_not_installed_is_reported_once(machine):
+    home, state, _installed = machine
+    browser_roots.check(str(home), state)   # the first look: the baseline
+    (home / ".mozilla" / "firefox").mkdir(parents=True)
+    browser_roots.check(str(home), state)
+    browser_roots.check(str(home), state)
+    found = _found()
+    assert len(found) == 1 and ".mozilla/firefox" in found[0]["evidence"], found
+
+
+def test_a_root_the_installed_browser_makes_is_not_reported(machine):
+    home, state, installed = machine
+    browser_roots.check(str(home), state)
+    installed.add("google-chrome")
+    (home / ".config" / "google-chrome").mkdir(parents=True)
+    browser_roots.check(str(home), state)
+    assert not _found()
+
+
+def test_roots_already_there_at_the_first_look_are_history(machine):
+    home, state, _installed = machine
+    (home / ".config" / "chromium").mkdir(parents=True)
+    browser_roots.check(str(home), state)
+    assert not _found()
