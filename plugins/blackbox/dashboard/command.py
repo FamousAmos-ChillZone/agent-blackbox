@@ -10,6 +10,7 @@ import threading
 import time
 from typing import Any
 from .. import attach, audit
+from . import platform
 from ..kernel import constants, process_guard
 from ..kernel.bounded_files import atomic_write, read_json_object
 from ..kernel.config import load_blackbox_config
@@ -63,6 +64,12 @@ def record_when_serving(server: Any) -> None:
 def cmd_dashboard(args: argparse.Namespace) -> int:
     cfg = load_blackbox_config()
     port = args.port or cfg.dashboard_port
+    # Before the port is touched: where the system's service runs the dashboard, a start by hand goes through
+    # it (dashboard/platform) — replacing the service's process would run the dashboard outside its limits.
+    said = platform.start_through_service(port)
+    if said == platform.HANDED:
+        print(f"Blackbox's dashboard service started it on http://127.0.0.1:{port}")
+        return 0
     try:
         from .server import start_dashboard
     except Exception as exc:
