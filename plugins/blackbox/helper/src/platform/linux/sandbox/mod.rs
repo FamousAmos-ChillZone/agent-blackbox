@@ -45,6 +45,7 @@
 
 pub mod allow_list;
 pub mod apparmor;
+pub mod dev;
 mod egress_env;
 pub mod filter;
 pub mod plan;
@@ -379,7 +380,19 @@ fn enter(policy: &Policy, policy_path: &str, alone: bool) -> Result<Entered, Str
             unsafe { libc::_exit(126) };
         }
     }
-    if let Err(why) = system::mount_fresh_devpts() {
+    // The agent's own terminal is found by its /dev/pts path FIRST: the minimal /dev covers that path
+    // (review, BB-LINUX-075). Then the agent's own minimal /dev (DOM-006 DN-2103): only the devices it
+    // needs, never one plugged in later; before the fresh devpts, which mounts onto its pts folder.
+    let own_terminal = system::find_own_terminal();
+    let names: Vec<String> = std::fs::read_dir("/dev").map(|entries| {
+        entries.filter_map(Result::ok).filter_map(|entry| entry.file_name().to_str().map(String::from)).collect()
+    }).unwrap_or_default();
+    match system::minimal_dev(&dev::kept(&names, policy.devices, policy.docker)) {
+        Ok(lost) if lost.is_empty() => {}
+        Ok(lost) => eprintln!("blackbox: {} device(s) could not be kept in the agent's /dev ({})", lost.len(), lost.join(", ")),
+        Err(why) => eprintln!("blackbox: the agent's own /dev could not be made ({why}): it runs on the host's, with its hide lines"),
+    }
+    if let Err(why) = system::mount_fresh_devpts(own_terminal) {
         eprintln!("blackbox: a fresh /dev/pts could not be mounted ({why}): the person's other terminals stay reachable to the agent");
     }
     if let Err(why) = lock_and_restrict(ids, abi) {

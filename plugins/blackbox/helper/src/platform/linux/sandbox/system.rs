@@ -368,6 +368,70 @@ fn close_all(fds: &[libc::c_int]) {
     }
 }
 
+/// The agent's own minimal `/dev` ([`super::dev`]): the host nodes *kept* (paths below `/dev`) are
+/// opened FIRST, then a fresh tmpfs covers `/dev` and each is bound into it from its descriptor,
+/// with the fixed links, `pts`, a plain `ptmx` (the fresh devpts's is bound onto it next) and the
+/// agent's own `/dev/shm`; the tmpfs is then made read-only. Returns the kept nodes that could not
+/// be bound (none is an error). Err always leaves the host's `/dev` as it was (review: a step that
+/// failed after the tmpfs was mounted left a half-built one): the tmpfs, and everything mounted on
+/// it, is taken away again, and the caller says the agent runs on the host's `/dev` with its hide lines.
+pub fn minimal_dev(kept: &[String]) -> Result<Vec<String>, String> {
+    let mut opened = Fds::default();
+    let mut sources = Vec::new();
+    for path in kept.iter().map(|below| format!("/dev/{below}")) {
+        let Ok(fd) = open_path(&path) else { continue };
+        let fd = opened.keep(fd);
+        match file_type(fd) {
+            Some(libc::S_IFCHR) => sources.push((path, fd, false)),
+            Some(libc::S_IFDIR) => sources.push((path, fd, true)),
+            _ => {}   // a link or anything else is never bound
+        }
+    }
+    mount(Some("tmpfs"), "/dev", Some("tmpfs"), libc::MS_NOSUID | libc::MS_NOEXEC, Some("mode=0755,size=64k"))?;
+    let built = fill_dev(sources, &mut opened)
+        .map_err(|why| format!("{why}, after its tmpfs was mounted: taken away again"));
+    if built.is_err() {
+        let dev = c_path("/dev")?;
+        // SAFETY: umount2 on a NUL-terminated path; MNT_DETACH takes the tmpfs and its sub-mounts away.
+        if unsafe { libc::umount2(dev.as_ptr(), libc::MNT_DETACH) } != 0 {
+            unsafe { libc::_exit(126) };   // WHY: a half-built /dev that can not be taken away is neither layer: not started
+        }
+    }
+    built
+}
+
+/// Fills the fresh tmpfs on `/dev` ([`minimal_dev`]): the kept nodes bound from *sources*, the
+/// folders, `ptmx`, the links, the agent's `/dev/shm`, then read-only.
+fn fill_dev(sources: Vec<(String, libc::c_int, bool)>, opened: &mut Fds) -> Result<Vec<String>, String> {
+    let dev = opened.keep(open_path("/dev")?);
+    let mut lost = Vec::new();
+    for (path, source, folder) in sources {
+        let flags = if folder { libc::MS_BIND | libc::MS_REC } else { libc::MS_BIND };
+        let bound = placeholder(dev, "/dev", &path, folder, opened)
+            .and_then(|target| mount(Some(&fd_path(source)), &fd_path(target), None, flags, None));
+        if bound.is_err() {
+            lost.push(path);
+        }
+    }
+    for folder in super::dev::FOLDERS {
+        opened.keep(folder_at(dev, folder)?);
+    }
+    placeholder(dev, "/dev", &format!("/dev/{}", super::dev::PTMX), false, opened)?;
+    let log = std::path::Path::new(super::dev::LOG_SOCKET).exists().then_some(("log", super::dev::LOG_SOCKET));
+    for (name, target) in super::dev::LINKS.iter().copied().chain(log) {
+        let (name, target) = (c_path(name)?, c_path(target)?);
+        // SAFETY: symlinkat with NUL-terminated strings and a descriptor this function opened.
+        if unsafe { libc::symlinkat(target.as_ptr(), dev, name.as_ptr()) } != 0 {
+            return Err(last_error("a link in the agent's /dev"));
+        }
+    }
+    // pts and shm (made 0700 above) are covered by their own mounts: the fresh devpts next, the
+    // agent's own tmpfs here.
+    mount(Some("tmpfs"), "/dev/shm", Some("tmpfs"), libc::MS_NOSUID | libc::MS_NODEV, Some("mode=1777,size=25%"))?;
+    mount(None, "/dev", None, libc::MS_REMOUNT | libc::MS_BIND | libc::MS_RDONLY | libc::MS_NOSUID | libc::MS_NOEXEC, None)?;
+    Ok(lost)
+}
+
 /// A fresh `/proc` for a new PID namespace (process 1 of it calls this): only the namespace's own
 /// processes are listed.
 pub fn mount_fresh_proc() -> Result<(), String> {
@@ -438,17 +502,13 @@ pub fn loopback_up() -> Result<(), String> {
 /// to that index (their masters stay open in THIS process, close-on-exec, so the agent never holds
 /// them; left locked, so their other ends can not be opened), and the agent's terminal is bound over
 /// the entry of that index. Err only when the fresh instance itself could not be mounted.
-pub fn mount_fresh_devpts() -> Result<(), String> {
-    // The agent's terminal is reached by PATH in this mount namespace, before the fresh instance
-    // covers it (BB-LINUX-075, Ubuntu 24.04): its fds 0-2 were opened in the namespace the launcher
-    // left, and the kernel refuses a bind from a mount outside the caller's namespace (EINVAL).
-    let own = own_terminal().and_then(|(fd, index)| here(fd, index).map(|held| (held, index)));
+pub fn mount_fresh_devpts(own: Option<OwnTerminal>) -> Result<(), String> {
     mount(Some("devpts"), "/dev/pts", Some("devpts"), libc::MS_NOSUID | libc::MS_NOEXEC,
           Some("newinstance,ptmxmode=0666,mode=0620"))?;
     if std::path::Path::new("/dev/ptmx").exists() {
         mount(Some("/dev/pts/ptmx"), "/dev/ptmx", None, libc::MS_BIND, None)?;
     }
-    if let Some((fd, index)) = own {
+    if let Some(OwnTerminal(fd, index)) = own {
         // The fresh instance is in place: a failure here costs only the agent's own terminal path.
         if let Err(why) = keep_terminal_path(fd.as_raw_fd(), index) {
             eprintln!("blackbox: the agent's own terminal keeps no /dev/pts path ({why}): `tty` and programs that look it up \
@@ -456,6 +516,18 @@ pub fn mount_fresh_devpts() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The agent's own terminal, held by its `/dev/pts/<index>` path in this mount namespace, and its index.
+pub struct OwnTerminal(std::fs::File, u32);
+
+/// The agent's terminal, reached by PATH in this mount namespace (BB-LINUX-075, Ubuntu 24.04: its
+/// fds 0-2 were opened in the namespace the launcher left, and the kernel refuses a bind from a
+/// mount outside the caller's namespace, EINVAL). Called BEFORE the agent's own `/dev` is made
+/// (review: [`minimal_dev`] covers `/dev`, so `/dev/pts/<index>` looked up after it is gone and
+/// `tty` broke at every start); the held descriptor still names the host's devpts entry after.
+pub fn find_own_terminal() -> Option<OwnTerminal> {
+    own_terminal().and_then(|(fd, index)| here(fd, index).map(|held| OwnTerminal(held, index)))
 }
 
 /// `/dev/pts/<index>` opened by path in THIS mount namespace (`O_PATH`), kept only when it is the

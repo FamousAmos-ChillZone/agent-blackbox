@@ -54,6 +54,42 @@ DISPLAY_SOCKET_GLOBS = ("/tmp/.X11-unix/*", "{runtime}/wayland-*")   # no-tmp: o
 #: The camera and the microphone: the devices and the sound servers.
 DEVICE_GLOBS = ("/dev/video*", "/dev/media*")
 DEVICE_PLACES = ("/dev/snd", "{runtime}/pipewire-0", "{runtime}/pulse/native")
+#: The kernel's input devices, refused to EVERY agent (LOOP-003 N13): keystrokes read or typed without
+#: the display. /dev/uinput makes a virtual keyboard that types into the person's session (udev rules
+#: of Steam and input remappers give the logged-in user access); /dev/input/event* reads every key
+#: pressed (the ``input`` group); /dev/hidraw* talks to a keyboard, a security key or a card reader
+#: directly. No agent needs them. What it costs: a FIDO2 security key is reached only through
+#: hidraw, so inside the sandbox `ssh` with an `-sk` key and no agent, `ssh-keygen -Y sign` with one,
+#: and `fido2-token` do not work; signing through an agent that holds the key (gpg-agent, ssh-agent,
+#: gcr) still does, because the agent runs outside.
+INPUT_DEVICES = ("/dev/uinput", "/dev/uhid", "/dev/input", "/dev/hidraw*")   # uhid: a virtual HID keyboard, as uinput (audit #10)
+#: Raw USB and the GPU's render nodes (Sara's inventory L-S-85, L-S-86): ``/dev/bus/usb`` talks to any
+#: USB device directly through libusb — a FIDO key, a phone, a hardware wallet — and is hidden as a
+#: FOLDER, so a device plugged in after the agent started is hidden too; ``/dev/dri/renderD*`` runs
+#: GPU work and can read memory other programs left on the GPU. What it costs: GPU compute inside the
+#: sandbox (Vulkan, OpenCL, ROCm; NVIDIA's CUDA uses /dev/nvidia* and stays available), a browser's GPU
+#: acceleration inside the sandbox, adb and libusb flashers.
+#:
+#: DOM-006 DN-2103 adds the rest of the class: ``/dev/usb`` (USB HID through hiddev, USB printers;
+#: a FOLDER, so a later device is hidden too); the USB serial adapters ``/dev/ttyACM*`` and
+#: ``/dev/ttyUSB*`` (a modem's AT commands send texts and place calls, a board or a phone is
+#: flashed through them; the ``dialout`` group); ``/dev/dri/card*`` and ``/dev/fb*`` (the display
+#: GPU and the framebuffer: what is on screen); ``/dev/rfkill`` (any logged-in person may switch
+#: Wi-Fi and Bluetooth off through it — an agent cutting the machine's network). What it costs
+#: inside the sandbox: serial consoles and flashers (screen, minicom, esptool, arduino-cli),
+#: hardware-accelerated graphics in an app started there (it falls back to software rendering),
+#: and rfkill. Still open: a serial adapter, display node or hidraw plugged in after the start
+#: (only the folders follow hot-plug; G24.4), and the built-in 16550 ports /dev/ttyS*.
+RAW_DEVICE_FOLDERS = ("/dev/bus/usb", "/dev/usb")
+#: The vhost back ends and tun (audit #10): refused with Docker (``docker`` covers containers: rootless
+#: Podman and its network helpers need /dev/net/tun). /dev/fuse stays: a FUSE mount lives only in the
+#: agent's own mount namespace (AppImages and fuse-overlayfs need it).
+VM_DEVICES = ("/dev/vhost-net", "/dev/vhost-vsock", "/dev/net/tun")
+#: ``/dev/kvm`` is hidden from every agent whatever it is allowed (DOM-006 N1.9.2, red test a10b8be518):
+#: a virtual machine is kernel attack surface and a second machine the file rules do not see into, and
+#: no container engine an agent uses through its permission needs it inside the sandbox (the Docker
+#: daemon runs outside). What it costs: running a VM (qemu, firecracker) inside the sandbox.
+RAW_DEVICE_FILES = ("/dev/dri/renderD*", "/dev/dri/card*", "/dev/fb*", "/dev/ttyACM*", "/dev/ttyUSB*", "/dev/rfkill", "/dev/kvm")
 #: The D-Bus buses: the session bus starts jobs OUTSIDE the sandbox (``systemd-run --user``,
 #: ``gio launch``, the desktop portal) and holds the keyring (F4: hidden in phase 1, so the
 #: keychain is blocked in effect); the system bus asks polkit, whose dialog the person may accept.
@@ -178,7 +214,7 @@ def permission_lines(allowances: Allowances, home: str = "", runtime: str = "") 
         lines += _places("hide-socket", RESOLVER_SOCKETS, home, runtime)
     if "docker" in refused:
         lines.append("docker refuse")
-        lines += _places("hide-socket", DOCKER_SOCKETS + CONTAINER_SOCKETS + DOCKER_SOCKET_GLOBS, home, runtime)
+        lines += _places("hide-socket", DOCKER_SOCKETS + CONTAINER_SOCKETS + DOCKER_SOCKET_GLOBS + VM_DEVICES, home, runtime)
     if "clipboard" in refused:   # on Linux the clipboard IS the display server
         lines.append("display refuse")
         lines += _places("hide-socket", DISPLAY_SOCKET_GLOBS, home, runtime)
@@ -210,8 +246,9 @@ def _never(places: Places, home: str, runtime: str) -> list[str]:
     lines += [_line("startup-ro-glob", glob) for glob in places.startup_globs]
     lines += [_line("pin", path) for path in places.no_rename]
     lines.append("bus refuse")
-    lines += _places("hide-socket", BUS_SOCKETS + SESSION_SERVICE_SOCKETS + PRIVILEGED_SERVICE_SOCKETS, home, runtime)
+    lines += _places("hide-socket", BUS_SOCKETS + SESSION_SERVICE_SOCKETS + PRIVILEGED_SERVICE_SOCKETS + INPUT_DEVICES, home, runtime)
     lines += _places("hide-file", SNAP_LOGIN_FILES, home, runtime)
+    lines += _places("hide-dir", RAW_DEVICE_FOLDERS, home, runtime) + _places("hide-socket", RAW_DEVICE_FILES, home, runtime)
     lines += _places("hide-dir", USER_MANAGER_FOLDERS, home, runtime)
     lines += [line.replace("hide-dir-glob ", "hide-glob ", 1) for line in _places("hide-dir", SESSION_SERVER_PLACES, home, runtime)]
     lines += _places("ro", (OWN_RUNTIME_FOLDER,), home, runtime)
@@ -255,15 +292,19 @@ __all__ = [
     "DOCKER_SOCKETS",
     "DOCKER_SOCKET_GLOBS",
     "HEADER",
+    "INPUT_DEVICES",
     "NEVER_MARK",
     "PRIVILEGED_SERVICE_SOCKETS",
     "PROFILE_SUFFIX",
+    "RAW_DEVICE_FILES",
+    "RAW_DEVICE_FOLDERS",
     "REACHABLE_ON_PURPOSE",
     "SANDBOX",
     "SESSION_SERVER_PLACES",
     "SESSION_SERVICE_SOCKETS",
     "SNAP_LOGIN_FILES",
     "USER_MANAGER_FOLDERS",
+    "VM_DEVICES",
     "hides_socket",
     "permission_lines",
     "render",

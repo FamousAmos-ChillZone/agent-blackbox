@@ -6,7 +6,7 @@
 //! {"format": 1, "kernel": "6.8.0-49-generic", "userns": true, "why": "",
 //!  "apparmor_userns_restricted": false, "landlock_abi": 4, "signals": "pid-namespace",
 //!  "fresh_proc": true, "abstract_sockets": "reachable", "seccomp": true, "scope": true,
-//!  "helper_rules": false}
+//!  "helper_rules": false, "minimal_dev": true}
 //! ```
 //!
 //! `fresh_proc` is proven too (below kernel 6.12 only; `null` where Landlock's scope does the job):
@@ -56,6 +56,9 @@ pub struct Probe {
     pub scope: bool,
     /// Whether the root helper's per-agent network rules are there.
     pub helper_rules: bool,
+    /// This launcher gives each agent its own minimal `/dev` ([`super::dev`]): an older one ran it on
+    /// the host's, hiding a list (the plugin keeps the list for it and says which on the status page).
+    pub minimal_dev: bool,
 }
 
 fn apparmor_restricted() -> Option<bool> {
@@ -174,6 +177,7 @@ pub fn probe() -> Probe {
         seccomp: system::seccomp_available(),
         scope: user_manager && scope::SYSTEMD_RUN.iter().any(|path| Path::new(path).exists()),
         helper_rules: Path::new(scope::READY_FOLDER).is_dir(),
+        minimal_dev: true,
     }
 }
 

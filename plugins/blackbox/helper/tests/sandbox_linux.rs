@@ -396,6 +396,63 @@ fn the_agent_has_its_own_shared_memory() {
     }
 }
 
+/// LOOP-003 N13: the kernel's input devices are out of reach inside (keystrokes read or typed
+/// without the display). The control (LES-165): /dev/input lists devices outside; a host without any
+/// proves nothing, so the test says so and stops.
+#[test]
+fn the_input_devices_are_listed_outside_and_hidden_inside() {
+    if !namespaces_work() {
+        return;
+    }
+    let outside = fs::read_dir("/dev/input").map(|entries| entries.count()).unwrap_or(0);
+    if outside == 0 {
+        eprintln!("no input devices on this host: nothing to prove");
+        return;
+    }
+    let root = scratch("input-devices", &[]);
+    let policy = policy(&root, "hide-socket /dev/input\nhide-socket /dev/uinput\nhide-socket-glob /dev/hidraw*\n");
+    // A hidden device keeps its NAME (a mode-0000 mask covers it): what must fail is opening it.
+    let out = sh(&policy, "for d in /dev/uinput /dev/input/* /dev/hidraw*; do [ -e \"$d\" ] || continue; \
+                          { [ -r \"$d\" ] || [ -w \"$d\" ]; } && echo \"OPEN $d\"; done; echo DONE");
+    let all = text(&out);
+    assert!(all.contains("DONE") && !all.contains("OPEN "), "an input device is readable or writable inside: {all}");
+}
+
+/// DOM-006 DN-2103: the agent's /dev is its own minimal one: the basic devices work, and a host
+/// device no agent needs (memory, loop control, KVM, input, a disk) is simply not there — nor would
+/// one plugged in later be. The control (LES-165): at least one of them exists outside.
+#[test]
+fn the_agents_dev_holds_only_the_basic_devices() {
+    if !namespaces_work() {
+        return;
+    }
+    const NEVER: [&str; 8] = ["mem", "loop-control", "kvm", "input", "uinput", "sda", "vda", "nvme0n1"];
+    let outside: Vec<&str> = NEVER.iter().copied().filter(|name| Path::new("/dev").join(name).exists()).collect();
+    assert!(!outside.is_empty(), "the control: none of {NEVER:?} exists outside");
+    let root = scratch("minimal-dev", &[]);
+    let policy = policy(&root, "");
+    let out = sh(&policy, "ls -A /dev; echo x > /dev/null && echo NULL-OK; head -c 4 /dev/urandom | wc -c; \
+                           touch /dev/planted 2>/dev/null && echo WRITABLE; echo OUT > /dev/stdout");
+    let all = text(&out);
+    let listed: Vec<&str> = all.lines().map(str::trim).collect();
+    for name in &outside {
+        assert!(!listed.contains(name), "{name} is reachable inside: {all}");
+    }
+    assert!(all.contains("NULL-OK") && listed.contains(&"4") && all.contains("OUT"), "the basic devices work inside: {all}");
+    assert!(listed.contains(&"pts") && listed.contains(&"shm") && listed.contains(&"tty"), "pts, shm and tty: {all}");
+    assert!(!all.contains("WRITABLE"), "the agent must not add to its /dev: {all}");
+    // Review: what ordinary programs use from /dev still works: a new terminal (ptmx), a
+    // multiprocessing lock (/dev/shm) and bash's process substitution (/dev/fd). The agent's own
+    // terminal keeping its path is the_agents_own_terminal_keeps_its_path_inside.
+    let work = sh(&policy, "python3 -c 'import pty; pty.openpty(); print(\"PTY-OK\")' 2>&1; \
+                            python3 -c 'import multiprocessing as m; m.Lock(); print(\"SHM-OK\")' 2>&1; \
+                            bash -c 'cat <(echo FD-OK)' 2>&1");
+    let done = text(&work);
+    for said in ["PTY-OK", "SHM-OK", "FD-OK"] {
+        assert!(done.contains(said), "{said} missing inside the agent's /dev: {done}");
+    }
+}
+
 /// G6.1: io_uring is refused inside the sandbox. The control (LES-165): this test process, outside
 /// any sandbox, makes a ring; where the host already refuses io_uring (kernel.io_uring_disabled, an
 /// older kernel) the refusal inside proves nothing, so the test says so and stops.
