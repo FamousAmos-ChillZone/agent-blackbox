@@ -47,14 +47,17 @@ def test_a_new_keychain_name_is_refused_and_an_existing_keychain_is_still_saved_
     home, profile = _setup(tmp_path, monkeypatch)
     keychains = home / "Library/Keychains"
     script = (f"cd '{keychains}'\n"
-              "echo new > .fl1 && mv .fl1 work.keychain-db && echo SAVED\n"          # what saving does (measured)
-              "echo new > .fl2 && mv .fl2 login.keychain-db && echo LOGIN-SAVED\n"   # Apple's default, by name
+              "echo new > work.keychain-db.sb-1a2b && mv work.keychain-db.sb-1a2b work.keychain-db && echo SAVED\n"   # measured
+              "echo new > login.keychain-db.sb-3c4d && mv login.keychain-db.sb-3c4d login.keychain-db && echo LOGIN-SAVED\n"
               "(echo x > agent.keychain-db) 2>/dev/null && echo MADE-DB\n"
               "(echo x > agent.keychain) 2>/dev/null && echo MADE\n"
-              "mkdir -p sub && (echo x > sub/x.keychain-db) 2>/dev/null && echo MADE-SUB\n"
-              "echo new > .fl3 && (mv .fl3 other.keychain-db) 2>/dev/null && echo RENAMED-NEW\n")
+              "(echo x > agent) 2>/dev/null && echo MADE-NO-EXTENSION\n"                  # Owen: a keychain without its extension
+              "(echo x > notes.txt) 2>/dev/null && echo MADE-OTHER\n"
+              "mkdir sub 2>/dev/null && echo MADE-FOLDER\n"
+              "(echo x > .fl1A2B3C4D) 2>/dev/null && echo MADE-FL\n"
+              "(echo x > agent.keychain-db.sb-x) 2>/dev/null && echo MADE-COMPANION-OF-NEW\n")
     assert _inside(profile, script).split() == ["SAVED", "LOGIN-SAVED"]
-    assert not any((keychains / name).exists() for name in ("agent.keychain-db", "agent.keychain", "other.keychain-db"))
+    assert not any((keychains / name).exists() for name in ("agent.keychain-db", "agent.keychain", "agent", "notes.txt", "sub"))
 
 
 def test_the_rule_never_re_opens_a_keychain_the_keychain_permission_closes():
