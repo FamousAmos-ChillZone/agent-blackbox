@@ -471,7 +471,7 @@ pub const PROC_READ_ONLY: &[&str] = &["/proc/bus", "/proc/fs", "/proc/irq", "/pr
 
 /// Covers the fresh /proc's machine-wide places ([`PROC_MASKED_FILES`], [`PROC_MASKED_FOLDERS`]) and
 /// makes [`PROC_READ_ONLY`] read-only, inside the agent's own PID namespace (its /proc is its own
-/// mount, so these mounts are allowed). Call it right after [`mount_fresh_proc`] and BEFORE the
+/// mount, so these mounts are allowed). Never with nested sandboxes allowed (see mod.rs). Call it right after [`mount_fresh_proc`] and BEFORE the
 /// agent's own /dev (a file is covered by the host's /dev/null, as Docker does: reads come back
 /// empty). A place this kernel does not have is skipped; answers the ones that could not be done.
 /// WHY (DOM-006 N29, the security head's N2 score): the agent's PID namespace hides other programs,
@@ -479,14 +479,15 @@ pub const PROC_READ_ONLY: &[&str] = &["/proc/bus", "/proc/fs", "/proc/irq", "/pr
 /// with `kptr_restrict` 0, kernel addresses.
 pub fn mask_proc() -> Vec<String> {
     let mut lost = Vec::new();
-    let present = |path: &str| fs::symlink_metadata(path).is_ok();
+    // Only a place the kernel lacks is skipped; any other error is tried, and named when it fails.
+    let present = |path: &str| !matches!(fs::symlink_metadata(path), Err(error) if error.kind() == std::io::ErrorKind::NotFound);
     for path in PROC_MASKED_FILES.iter().filter(|path| present(path)) {
         if mount(Some("/dev/null"), path, None, libc::MS_BIND, None).is_err() {
             lost.push(path.to_string());
         }
     }
     for path in PROC_MASKED_FOLDERS.iter().filter(|path| present(path)) {
-        if mount(Some("tmpfs"), path, Some("tmpfs"), libc::MS_RDONLY | libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, Some("size=0")).is_err() {
+        if mount(Some("tmpfs"), path, Some("tmpfs"), libc::MS_RDONLY | libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, Some("mode=0555")).is_err() {
             lost.push(path.to_string());
         }
     }

@@ -387,10 +387,15 @@ fn enter(policy: &Policy, policy_path: &str, alone: bool) -> Result<Entered, Str
         }
     }
     // The kernel's machine-wide /proc files masked and /proc/sys read-only (DOM-006 N29), while the
-    // host's /dev/null is still there to cover the files with.
-    let lost = system::mask_proc();
-    if !lost.is_empty() {
-        eprintln!("blackbox: {} of the kernel's /proc places could not be masked ({})", lost.len(), lost.join(", "));
+    // host's /dev/null is still there to cover the files with. WHY not with nested sandboxes allowed
+    // (verifier, cycle 8): the kernel mounts a fresh /proc in a nested namespace only when no locked
+    // mount covers anything in the /proc it sees, so bubblewrap's `--proc`, rootless Podman and
+    // `unshare --mount-proc` (what that permission promises) would all be refused.
+    if policy.nested == Switch::Refuse {
+        let lost = system::mask_proc();
+        if !lost.is_empty() {
+            eprintln!("blackbox: {} of the kernel's /proc places could not be masked ({})", lost.len(), lost.join(", "));
+        }
     }
     // The agent's own terminal is found by its /dev/pts path FIRST: the minimal /dev covers that path
     // (review, BB-LINUX-075). Then the agent's own minimal /dev (DOM-006 DN-2103): only the devices it

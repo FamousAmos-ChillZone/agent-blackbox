@@ -772,7 +772,7 @@ fn the_kernels_global_proc_files_are_masked_and_proc_sys_is_read_only_inside() {
     }
     assert!(fs::metadata("/proc/keys").is_ok() && fs::metadata("/proc/kallsyms").is_ok(), "the control: they exist outside");
     let root = scratch("proc-masks", &[]);
-    let policy = policy(&root, "");
+    let policy = policy(&root, "nested refuse\n");
     let out = sh(&policy, "printf 'keys=%s\\n' \"$(wc -c </proc/keys)\"; printf 'kallsyms=%s\\n' \"$(wc -c </proc/kallsyms)\"; \
                             grep -E ' /proc/sys ' /proc/self/mountinfo; grep -E ' /proc/acpi ' /proc/self/mountinfo; true");
     let all = text(&out);
@@ -783,4 +783,26 @@ fn the_kernels_global_proc_files_are_masked_and_proc_sys_is_read_only_inside() {
     if fs::metadata("/proc/acpi").is_ok() {
         assert!(all.lines().any(|line| line.contains(" /proc/acpi ") && line.contains(" - tmpfs ")), "/proc/acpi not covered: {all}");
     }
+}
+
+/// The verifier's cycle-8 finding: with nested sandboxes ALLOWED the /proc masks are not made, since
+/// the kernel refuses a nested fresh /proc under them, and a nested sandbox that mounts its own /proc
+/// (bubblewrap `--proc`, rootless Podman) must still start. The control: the same mount is refused
+/// with nested sandboxes refused (no user namespace at all).
+#[test]
+fn a_nested_sandbox_mounts_its_own_proc_when_nested_sandboxes_are_allowed() {
+    if !namespaces_work() {
+        return;
+    }
+    let script = "command -v unshare >/dev/null || exit 3; unshare -Urpf --mount-proc /bin/true";
+    let root = scratch("nested-proc", &[]);
+    let allowed = policy_named(&root, "allowed", "nested allow\n");
+    let out = sh(&allowed, script);
+    if out.status.code() == Some(3) {
+        assert!(std::env::var("BLACKBOX_REQUIRE_NETNS").as_deref() != Ok("1"), "util-linux's unshare is needed here");
+        return;
+    }
+    assert_eq!(out.status.code(), Some(0), "a nested sandbox could not mount its own /proc: {}", text(&out));
+    let refused = policy_named(&root, "refused", "nested refuse\n");
+    assert_ne!(sh(&refused, script).status.code(), Some(0), "the control: refused without the allowance");
 }
