@@ -240,3 +240,31 @@ def test_a_place_entry_the_journal_lost_is_logged_again_and_one_it_keeps_is_not(
     shows["entry"] = False   # rotated away, or a volatile journal after a reboot
     linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
     assert sent == [1, 1], "the entry the journal lost is logged again"
+
+
+def test_a_missing_place_with_a_journal_that_can_not_be_read_is_could_not_tell(monkeypatch, tmp_path):
+    """Review nit (LES-159) on 78626d30d5: with no cursor, a journal that answered an error read as "no
+    journal here" (None) and nothing was reported; only a machine with no journalctl is that."""
+    monkeypatch.setattr(linux_platform.subprocess, "run",
+                        lambda args, **_kwargs: subprocess.CompletedProcess(args, 1, stdout="", stderr="No journal files were opened"))
+    marks = linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
+    assert marks is not None and observe_platform.look_cut_short(marks)
+
+
+def test_a_place_set_but_whose_history_can_not_be_asked_is_could_not_tell(monkeypatch, tmp_path):
+    """The place was set, but asking whether one was set before failed: unknown takes the protective
+    branch (LES-159), never a quiet first look."""
+    def run(args, **_kwargs):
+        if "--identifier=blackbox-hook-place" in args:
+            return subprocess.CompletedProcess(args, 1, stdout="", stderr="failed")
+        return subprocess.CompletedProcess(args, 0, stdout='{"__CURSOR": "s=new"}\n', stderr="")
+    monkeypatch.setattr(linux_platform.subprocess, "run", run)
+    marks = linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
+    assert observe_platform.look_cut_short(marks) and (tmp_path / "cursor").exists()
+
+
+def test_no_journalctl_with_no_cursor_is_still_no_journal(monkeypatch, tmp_path):
+    def missing(args, **_kwargs):
+        raise FileNotFoundError(args[0])
+    monkeypatch.setattr(linux_platform.subprocess, "run", missing)
+    assert linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor")) is None

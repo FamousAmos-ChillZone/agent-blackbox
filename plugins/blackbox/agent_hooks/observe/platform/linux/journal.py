@@ -64,6 +64,8 @@ def _place_cursor_at_end(cursor_file: str) -> list[dict[str, str]] | None:
     try:
         done = subprocess.run(["journalctl", "--user", "--quiet", "--no-pager", "--output=json", "--lines=1"],
                               capture_output=True, text=True, timeout=JOURNAL_SECONDS, check=False)
+    except FileNotFoundError:
+        raise   # no journalctl: the caller says "no journal", never "could not read it"
     except (OSError, subprocess.SubprocessError):
         return None
     if done.returncode != 0:
@@ -84,6 +86,23 @@ def _place_cursor_at_end(cursor_file: str) -> list[dict[str, str]] | None:
 #: cursor until a short page, and only a look that reaches the last page is could-not-tell.
 MAX_JOURNAL_MARKS, MAX_JOURNAL_PAGES, JOURNAL_SECONDS = 500, 20, 10.0
 _JOURNAL_FIELD = re.compile(r"^(?:BLACKBOX_[A-Z_]{1,40}|_PID|_SYSTEMD_USER_UNIT|_SYSTEMD_CGROUP|__REALTIME_TIMESTAMP)$")
+
+
+def _first_look(cursor_file: str) -> list[dict[str, str]] | None:
+    """A look with no cursor: sets the place at the journal's end. [] for a first place ever; a look cut
+    short when a place was set before and is gone (the marks since it were skipped: G1.2, review FIX
+    FIRST on 41c89d1e42), and when the journal or its history could not be read (LES-159: unknown takes
+    the protective branch, review nit on 78626d30d5); None only with no journalctl at all."""
+    try:
+        placed = _place_cursor_at_end(cursor_file)
+    except FileNotFoundError:
+        return None   # no journalctl on this machine: no journal here
+    if placed is None:   # the journal is there and did not answer
+        return cut_short([])
+    removed = _placed_before()
+    if os.path.exists(cursor_file):
+        _log_placed(known=removed)
+    return placed if removed is False else cut_short([])
 
 
 def journal_marks(tag: str, cursor_file: str) -> list[dict[str, str]] | None:
@@ -111,13 +130,7 @@ def journal_marks(tag: str, cursor_file: str) -> list[dict[str, str]] | None:
     When the journal says a place was set before (:func:`_log_placed`), the missing cursor was
     removed: the look is cut short (could-not-tell, G1.2)."""
     if not os.path.exists(cursor_file):
-        # A place set before and gone now was removed: the marks since it were skipped, so this look is
-        # cut short (could-not-tell, G1.2), never a quiet first look (review FIX FIRST on 41c89d1e42).
-        placed = _place_cursor_at_end(cursor_file)
-        removed = _placed_before() if placed is not None else None
-        if placed is not None and os.path.exists(cursor_file):
-            _log_placed(known=bool(removed) if removed is not None else None)
-        return cut_short([]) if removed else placed
+        return _first_look(cursor_file)
     _log_placed()   # an upgraded machine, or an entry the journal lost, is logged (again)
     deadline = time.monotonic() + JOURNAL_SECONDS
     marks: list[dict[str, str]] = []
