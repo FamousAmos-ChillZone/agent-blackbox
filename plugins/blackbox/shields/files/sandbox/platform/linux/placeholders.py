@@ -108,12 +108,13 @@ def every(places: Places, home: str) -> tuple[list[str], list[str]]:
     # Never an editor's or tool's folder (N7.20): an empty ~/.vim or ~/.emacs.d changes which config the tool reads.
     twins = _canonical_twins((*places.startup_folders, *places.startup_files, *places.no_write_files))
     folders = [path for path in (*places.startup_folders, *_hermes_plugin_folders()) if _inside(path, home) and path not in twins
-               and not persistence_places.tool_start.is_start(path)]
+               and not persistence_places.tool_start.is_start(path) and persistence_places.editors.present(path, home)]
     noop = {os.path.join(home.rstrip("/"), name) for name in (*NOOP_FILES, *EQUIVALENT_FILES)} | _refused_settings_files(home)
     # Every closed agent hook file and Hermes settings file too, in its "no hooks" form, for the
     # agents on this machine (security finding, HIGH: :mod:`.agent_placeholders`).
     noop |= set(agent_placeholders.wanted(home))
-    files = [path for path in (*places.startup_files, *places.no_write_files) if path in noop and path not in twins]
+    files = [path for path in (*places.startup_files, *places.no_write_files) if path in noop and path not in twins
+             and persistence_places.editors.present(path, home)]
     return list(dict.fromkeys(folders)), list(dict.fromkeys(files))
 
 
@@ -167,7 +168,8 @@ def _refused_settings_files(home: str) -> set[str]:
     """The person's run-later settings files DEC-080 refuses, from the ONE table (LES-137). Every
     group decided REFUSE there must be a file whose empty form sets nothing."""
     return {place.replace("{home}", home.rstrip("/")) for setting in persistence_places.RUN_LATER_SETTINGS
-            if setting.choice == persistence_places.REFUSE for place in setting.places
+            if setting.choice == persistence_places.REFUSE and (not setting.systems or persistence_places.LINUX in setting.systems)
+            for place in setting.places
             if place.startswith("{home}/") and "*" not in place}
 
 

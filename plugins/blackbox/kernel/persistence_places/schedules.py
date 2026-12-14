@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from . import git_settings
+from . import editors, git_settings
 
 
 #: Commands that leave a job in a persistence place without naming it, and the options with which
@@ -92,7 +92,7 @@ _LOGIN_DOMAIN = re.compile(r"(?:^|[/.])(?:loginwindow|loginitems)(?:\.plist)?$",
 _RUNS_ANOTHER = frozenset({"xargs", "parallel", "watch"})
 #: Every program :func:`schedules` judges.
 _SCHEDULERS = frozenset({*_ONLY_LOOK, *_LOADS, "osascript", "sfltool", "defaults", "systemd-run", "loginctl",
-                         *_BUS_CALLERS, _ACTIVATION_ENVIRONMENT, "gnome-extensions", *_SETTING_WRITES, "git"})
+                         *_BUS_CALLERS, _ACTIVATION_ENVIRONMENT, "gnome-extensions", *_SETTING_WRITES, "git", *editors.COMMANDS})
 
 
 def _program(word: str) -> str:
@@ -128,6 +128,8 @@ def schedules(name: str, rest: list[str]) -> bool:
         return any(_LOGIN_ITEM.search(word) for word in rest)
     if name == "sfltool":
         return any(word.lower() in _SFLTOOL_CHANGES for word in rest)
+    if name in editors.COMMANDS:   # an extension runs as the person at the editor's next start (the editor family)
+        return editors.installs_extension(rest)
     if name == "git":
         return git_settings.runs_later(rest) or git_settings.repository_setting(rest) == git_settings.REFUSE
     if name == "defaults":

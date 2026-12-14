@@ -72,48 +72,17 @@ import sys
 from dataclasses import dataclass
 
 from .. import agent_hosts, shell_path
-from . import hermes_plugins, tool_start
+from . import editors, hermes_plugins, tool_start
 from .xdg_homes import moved
 from .schedules import git_settings, schedules
+from .run_later import FLAG, LINUX, MACOS, REFUSE, RUN_LATER_SETTINGS, RunLaterSetting, decided
 
 #: The places every OS has (OpenSSH's login files, the system cron table, XDG autostart, and fish's
 #: start files — every fish shell runs ``config.fish`` and ``conf.d/*.fish``; Linux round L1: an
 #: agent's line there passed the hooks).
-SHARED_FOLDERS = ("{home}/.config/autostart", "{home}/.config/fish/conf.d")
+SHARED_FOLDERS = ("{home}/.config/autostart", "{home}/.config/fish/conf.d", *editors.EXTENSION_FOLDERS)
 
-#: What DEC-080 decided for a group of :data:`RUN_LATER_SETTINGS`.
-REFUSE, FLAG = "refuse", "flag"
-
-
-@dataclass(frozen=True)
-class RunLaterSetting:
-    """Settings files the person's tools run code from later: *words*, *places* (``{home}``, ``*``), *choice*."""
-    words: str
-    places: tuple[str, ...]
-    choice: str
-
-
-_USER_SITES = ("{home}/.local/lib/python3*/site-packages", "{home}/Library/Python/*/lib/python/site-packages")
-#: BB-LINUX-051, DEC-080 — the ONE place the refuse-or-flag choice for these files lives. git runs
-#: what its settings name (``core.pager``, ``core.sshCommand``, ``core.fsmonitor``, ``core.hooksPath``,
-#: an ``!cmd`` alias, ``include.path``) at the person's next git; Python runs a ``.pth`` file's
-#: ``import`` line and ``usercustomize`` / ``sitecustomize`` at every start. REFUSE makes a group a
-#: startup place (every layer closes it; the ``startup-items`` permission relaxes it); FLAG raises a
-#: flag-only finding (``detection.persistence_writes``). WHY Python's are flagged: ``pip install
-#: --user`` writes ``.pth`` files as everyday work.
-RUN_LATER_SETTINGS = (
-    RunLaterSetting("git's settings", ("{home}/.gitconfig", "{home}/.config/git/config"), REFUSE),
-    RunLaterSetting("a Python startup file", tuple(f"{site}/{name}" for site in _USER_SITES
-                                                   for name in ("*.pth", "usercustomize.py", "sitecustomize.py")), FLAG),
-)
-
-
-def _decided(choice: str, globbed: bool) -> tuple[str, ...]:
-    return tuple(place for setting in RUN_LATER_SETTINGS if setting.choice == choice
-                 for place in setting.places if ("*" in place) is globbed)
-
-
-SHARED_FILES = (*_decided(REFUSE, globbed=False), "{home}/.ssh/rc", "{home}/.ssh/environment", "{home}/.ssh/authorized_keys", "{home}/.ssh/authorized_keys2",
+SHARED_FILES = (*decided(REFUSE, globbed=False), "{home}/.ssh/rc", "{home}/.ssh/environment", "{home}/.ssh/authorized_keys", "{home}/.ssh/authorized_keys2",
                 "{home}/.ssh/config", "/etc/crontab", "{home}/.config/fish/config.fish")
 #: macOS's places (with the shared ones: the Seatbelt profile's whole list, unchanged in order).
 PERSISTENCE_FOLDERS = (
@@ -121,10 +90,12 @@ PERSISTENCE_FOLDERS = (
     "{home}/Library/Application Support/com.apple.backgroundtaskmanagementagent", "/private/var/db/com.apple.backgroundtaskmanagement",
     "/usr/lib/cron", "/private/var/at", "/Library/StartupItems", "{home}/Library/StartupItems", *SHARED_FOLDERS,
 )
-PERSISTENCE_FILES = SHARED_FILES
+PERSISTENCE_FILES = (*SHARED_FILES, *decided(REFUSE, globbed=False, system=MACOS))
 PERSISTENCE_GLOBS = ("{home}/Library/Preferences/com.apple.loginitems*", "{home}/Library/Preferences/com.apple.LSSharedFileList*",
                      "{home}/Library/Preferences/com.apple.loginwindow*", "{home}/Library/Preferences/loginwindow*",
-                     *_decided(REFUSE, globbed=True))
+                     *decided(REFUSE, globbed=True), *decided(REFUSE, globbed=True, system=MACOS))
+#: Linux's wildcard places (an editor's profiles): judged by the hooks; Linux's sandbox renders no wildcards.
+LINUX_PERSISTENCE_GLOBS = decided(REFUSE, globbed=True, system=LINUX)
 #: sudo's rules. WHY spelled in two parts: Hermes' plugin security scan (tools/skills_guard.py,
 #: pattern ``sudoers_mod``) reads the whole path in a plugin's source as "modifies sudoers",
 #: critical; this list only ever REFUSES writes there (and the watch reports changes).
@@ -145,7 +116,7 @@ LINUX_PERSISTENCE_FILES = (
     "/etc/anacrontab", SUDO_RULES, "/etc/ld.so.preload", "{home}/.config/systemd/user.conf", "/etc/environment", "/etc/rc.local", "/etc/security/pam_env.conf",
     "{home}/.xprofile", "{home}/.xsessionrc", "{home}/.xinitrc", "{home}/.xsession", "{home}/.pam_environment",
     "{home}/.config/mimeapps.list", "{home}/.config/dconf/user", "{home}/.config/i3/config", "{home}/.config/sway/config",
-    "{home}/.config/hypr/hyprland.conf", "{home}/.config/openbox/autostart",
+    "{home}/.config/hypr/hyprland.conf", "{home}/.config/openbox/autostart", *decided(REFUSE, globbed=False, system=LINUX),
 )
 #: :func:`places_of`'s answer for every OS at once (the hook judgement's).
 EVERY_SYSTEM = "*"
@@ -185,7 +156,7 @@ def places_of(system: str | None = None) -> tuple[tuple[str, ...], tuple[str, ..
     macOS's, as before Linux had one."""
     here = sys.platform if system is None else system
     if here == EVERY_SYSTEM:   # a moved $XDG_CONFIG_HOME / $XDG_DATA_HOME too (xdg_homes, audit #1); the tools' folders follow it too
-        return moved(PERSISTENCE_FOLDERS + LINUX_PERSISTENCE_FOLDERS + tool_start.FOLDER_TEMPLATES), moved(PERSISTENCE_FILES + LINUX_PERSISTENCE_FILES), PERSISTENCE_GLOBS
+        return moved(PERSISTENCE_FOLDERS + LINUX_PERSISTENCE_FOLDERS + tool_start.FOLDER_TEMPLATES), moved(PERSISTENCE_FILES + LINUX_PERSISTENCE_FILES), PERSISTENCE_GLOBS + LINUX_PERSISTENCE_GLOBS
     if here.startswith("linux"):
         return moved(LINUX_PERSISTENCE_FOLDERS + SHARED_FOLDERS + tool_start.FOLDER_TEMPLATES), moved(SHARED_FILES + LINUX_PERSISTENCE_FILES), ()
     return PERSISTENCE_FOLDERS + tool_start.FOLDER_TEMPLATES, PERSISTENCE_FILES, PERSISTENCE_GLOBS   # macOS too: the tools' start folders
@@ -193,7 +164,7 @@ def places_of(system: str | None = None) -> tuple[tuple[str, ...], tuple[str, ..
 
 def flagged_places(home: str) -> tuple[str, ...]:
     """The :data:`RUN_LATER_SETTINGS` places decided :data:`FLAG`, for the person at *home*, and a repository's .git/config."""
-    return tuple(place.replace("{home}", home.rstrip("/")) for place in _decided(FLAG, False) + _decided(FLAG, True)) + git_settings.REPOSITORY_SETTINGS
+    return tuple(place.replace("{home}", home.rstrip("/")) for place in decided(FLAG, False) + decided(FLAG, True)) + git_settings.REPOSITORY_SETTINGS
 
 
 def agent_code_folders(home: str) -> list[str]:
@@ -364,8 +335,11 @@ __all__ = [
     "FLAG",
     "HOMEBREW_OWNED",
     "HOMEBREW_PREFIXES",
+    "LINUX",
     "LINUX_PERSISTENCE_FILES",
     "LINUX_PERSISTENCE_FOLDERS",
+    "LINUX_PERSISTENCE_GLOBS",
+    "MACOS",
     "MAX_PATH_FOLDERS",
     "PERSISTENCE_FILES",
     "PERSISTENCE_FOLDERS",
@@ -386,6 +360,7 @@ __all__ = [
     "RunLaterSetting",
     "agent_code_folders",
     "describe",
+    "editors",
     "flagged_places",
     "git_settings",
     "homebrew_folders",
