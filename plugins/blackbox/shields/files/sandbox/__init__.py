@@ -49,7 +49,7 @@ from ...contract import ShieldMode
 from ...shield_api import RunningAgent
 from .. import mode as mode_module
 from ..protect import is_folder
-from . import addon_places, brokered, defaults, layout, own_places, packages, permissions, platform, profiles
+from . import addon_places, brokered, defaults, layout, own_places, packages, permissions, platform, profiles, terminal_grants
 from .hermes import HERMES_CODE_LAUNCHER, HERMES_LAUNCHER_ENV, HERMES_SHELLS, HermesCover, enter_hermes_process, sync_shells
 from .layout import CLI_AGENTS, agent_profile, canary_path, chosen, hermes_shell_dir, home, launcher_dir, profile_path, started_dir, write_if_changed
 from .places import Places, build, canonical
