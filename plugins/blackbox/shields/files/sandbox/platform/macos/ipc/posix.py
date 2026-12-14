@@ -17,8 +17,13 @@ Measured on macOS 27.2.1 (real Seatbelt, 3 runs): multiprocessing Pool, ProcessP
 shared_memory and Lock, node worker_threads with SharedArrayBuffer, git and python all work. Refusing every
 name broke multiprocessing at once (EPERM).
 
-Residual, stated: a program of the person's that uses one of these families (its own Python
-multiprocessing) is still reachable by name; its names are random per run, so an agent must guess them.
+Residual, MEDIUM (known issue; the founder's trade-off): a program of the person's that uses one of these
+families is still reachable by name, and guessing a name takes HOURS, not luck. ``/psm_`` (Python's
+shared_memory) and ``/PostgreSQL.`` carry 32 random bits; an agent opens 0.5 to 1.1 million names a second
+(measured on macOS 27.2.1), so all 2**32 take one to two and a half hours on one core, minutes on several.
+``/mp-`` (8 characters of 36, about 2.8e12 names) takes about a month and is not practical. The alternative
+is to refuse ``/psm_`` and ``/PostgreSQL.`` by default with a per-agent allow, at the cost of an agent's own
+shared_memory and test Postgres.
 
 Usage::
 
