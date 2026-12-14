@@ -297,7 +297,9 @@ def _changes_keychain_files(tool_name: str, args: Any, command: str) -> bool:
     if any(verb == "delete-keychain" for verb, _options in _security_runs(command)):
         return True
     words = set(_PATH_WORD.findall(command))
-    if _LINK_CALL.search(command) and any(_in_keychains(_real_place(word)) for word in words):
+    # A link call whose text names the folder, its path computed at run time too (Owen on f0e8d16b0a: os.path.join(HOME,
+    # 'Library', 'Keychains') names no path word): refused as ``ln`` is.
+    if _LINK_CALL.search(command) and (any(_in_keychains(_real_place(word)) for word in words) or "keychains" in command.lower()):
         return True
     through = {word: _real_place(word) for word in words if _in_keychains(_real_place(word))
                and not _in_keychains(os.path.normpath(os.path.expanduser(word)))}
