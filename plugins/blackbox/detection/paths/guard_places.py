@@ -62,8 +62,8 @@ _HOOKS_IN_PIECES = re.compile("|".join(
 #: (``kernel.persistence_places.ROOT_PLACES``), judged only for a privileged command; HOOKS every
 #: file an agent reads a hooks-off switch from, user-level and in any project folder
 #: (``kernel.agent_hosts.hook_switches``, judged by ``detection.hook_switches``). STARTS holds every
-#: startup place but the shell startup files, which are SHELL (``HookPlaces.shell``). CREDENTIALS: the keychain settings, from the kernel definition the sandbox renders too (LES-137, DOM-007 N8.2).
-OWN, STARTS, SHELL, PROGRAMS, ROOT, HOOKS, CREDENTIALS = "own", "starts", "shell", "programs", "root", "hooks", "credentials"
+#: startup place but the shell startup files, which are SHELL (``HookPlaces.shell``). CREDENTIALS: the keychain settings, from the kernel definition the sandbox renders too (LES-137, DOM-007 N8.2); KEYCHAINS: the person's keychain files.
+OWN, STARTS, SHELL, PROGRAMS, ROOT, HOOKS, CREDENTIALS, KEYCHAINS = "own", "starts", "shell", "programs", "root", "hooks", "credentials", "keychains"
 FLAGGED = "flagged"   #: the run-later settings DEC-080 flags (``persistence_places.flagged_places``)
 _SCOPE: contextvars.ContextVar[str] = contextvars.ContextVar("blackbox_guard_scope", default=OWN)
 
@@ -304,7 +304,7 @@ _PLACES = {OWN: Kept(lambda: _read_places(_all_places())), STARTS: Kept(lambda: 
            SHELL: Kept(lambda: _read_places(_shell_places())),
            PROGRAMS: Kept(lambda: _read_places(_program_places())),
            ROOT: Kept(lambda: _read_places(persistence_places.ROOT_PLACES)), HOOKS: Kept(lambda: _read_places(_hook_switch_places())),
-           FLAGGED: Kept(lambda: _read_places(persistence_places.flagged_places(os.path.expanduser("~")))), CREDENTIALS: Kept(lambda: _read_places((os.path.expanduser(protected_defaults.KEYCHAIN_SETTINGS_FILE),)))}
+           FLAGGED: Kept(lambda: _read_places(persistence_places.flagged_places(os.path.expanduser("~")))), CREDENTIALS: Kept(lambda: _read_places((os.path.expanduser(protected_defaults.KEYCHAIN_SETTINGS_FILE),))), KEYCHAINS: Kept(lambda: _read_places((os.path.expanduser(protected_defaults.KEYCHAINS_FOLDER),)))}
 
 
 def holds(word: str) -> bool:
