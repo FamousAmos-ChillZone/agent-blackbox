@@ -5,16 +5,23 @@ search-list refusal, :mod:`.keychain_settings`, landed).
 The agent attack: a keychain whose password the agent chose, made beside the person's own, is half of
 re-plumbing their keychain (the other half, the search list, is closed already).
 
-Measured on macOS 27.2.1 (2026-12-14, in a temporary home): saving into an EXISTING keychain is a write by
-the saving process itself (git's keychain helper, gh, ``security add-generic-password``): it writes a
-temporary ``.fl…`` file and renames it ONTO the keychain, and Seatbelt counts that rename as creating the
-keychain's name. So a refusal of every ``*.keychain`` / ``*.keychain-db`` name made would also stop the
-person's tools saving a password. The rule refuses creating such a name EXCEPT the keychains that exist
-when the profile is rendered (and the login keychain by name), as ONE deny with ``require-not``: no allow
-line, so it never re-opens a keychain the ``keychain`` permission closes (LES-262).
+Measured on macOS 27.2.1 (2026-12-14, in a temporary home, by elimination): saving into an EXISTING
+keychain is a write by the saving process itself (git's keychain helper, gh, ``security
+add-generic-password``): it creates ``<keychain>.sb-<random>`` beside it and renames that ONTO the keychain,
+and Seatbelt counts both as creating a name. Nothing else is created (a ``.fl…`` file appears only when that
+rename fails). So the rule refuses creating ANY name in the keychains folder (a keychain with or without its
+extension, any other file or folder: Owen's review of 3dc4a643ea) EXCEPT, for each keychain there when the
+profile is rendered (and the login keychain by name), its own name and its ``.sb-`` companion. ONE deny with
+``require-not``: no allow line, so it never re-opens a keychain the ``keychain`` permission closes (LES-262).
 
-What an agent loses: making a new keychain in ``~/Library/Keychains``. A keychain the person adds later is
-saved into from inside after the next profile render.
+Residual (stated; security record 2026-12-14-macos-sandbox-an-agent-can-replace-an-ex): an agent can still
+REPLACE an existing keychain the way saving does (its own ``<keychain>.sb-x`` renamed onto it), or rename a
+file from elsewhere onto the keychain's name. Seatbelt sees the same operations either way and can not tell
+the person's tool from the agent; that needs a judgement outside the profile (the hook rule and the helper's
+watch, handed to their owners).
+
+What an agent loses: making any new file or folder in ``~/Library/Keychains``. A keychain the person adds
+later is saved into from inside after the next profile render.
 
 Usage::
 
@@ -36,6 +43,8 @@ LOGIN = ("login.keychain-db", "login.keychain")
 #: The most existing keychains named (a person has a handful).
 MAX_KEYCHAINS = 64
 _NAME = re.compile(r".+\.keychain(-db)?")
+#: What saving creates beside a keychain before renaming it onto the keychain (measured).
+SAVE_SUFFIX = r"\.sb-[^/]+"
 
 
 def existing_keychains(home: str) -> tuple[str, ...]:
@@ -48,12 +57,17 @@ def existing_keychains(home: str) -> tuple[str, ...]:
     return tuple(os.path.join(folder, name) for name in dict.fromkeys([*LOGIN, *found]))
 
 
+def _regex(text: str) -> str:
+    return re.escape(text).replace('"', '\\"')
+
+
 def keychain_creation_lines(home: str) -> list[str]:
-    """Creating any keychain name under *home*'s keychains folder refused, but the existing ones."""
+    """Creating any name under *home*'s keychains folder refused, but each existing keychain's own name and
+    the ``.sb-`` file saving renames onto it."""
     folder = os.path.join(home.rstrip("/"), KEYCHAINS)
-    kept = " ".join(f"(require-not (literal {quote(path)}))" for path in existing_keychains(home))
-    pattern = re.escape(folder).replace('"', '\\"') + r"/.+\.keychain(-db)?$"
-    return tagged([f'(deny file-write-create (require-all (regex #"^{pattern}") {kept}))'], KIND)
+    kept = " ".join(f'(require-not (literal {quote(path)})) (require-not (regex #"^{_regex(path)}{SAVE_SUFFIX}$"))'
+                    for path in existing_keychains(home))
+    return tagged([f"(deny file-write-create (require-all (subpath {quote(folder)}) {kept}))"], KIND)
 
 
-__all__ = ["KEYCHAINS", "KIND", "LOGIN", "MAX_KEYCHAINS", "existing_keychains", "keychain_creation_lines"]
+__all__ = ["KEYCHAINS", "KIND", "LOGIN", "MAX_KEYCHAINS", "SAVE_SUFFIX", "existing_keychains", "keychain_creation_lines"]
