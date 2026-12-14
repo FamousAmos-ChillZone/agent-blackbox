@@ -10,9 +10,15 @@ the macOS engineer, LES-267), so the hooks refuse it, for every agent:
 * code that calls ``removexattr`` on the mark (Python's ``os.removexattr`` or the ``xattr`` module, Swift's
   ``removexattr``), named in the same command or code.
 
-A copy that drops every extended attribute (``ditto --noextattr`` / ``--norsrc``) is flagged, never refused: it is
-also an ordinary way to copy. Reading the mark (``-l``, ``-p``), setting it (``-w``) and removing another attribute
-go on.
+Writing the mark (``xattr -w``, ``setxattr``: empty, or forged with Gatekeeper's user-approved bit) is refused too
+(Theo's review of f7c77e5564), and code naming the mark beside any remove, delete or set verb (fail closed on the
+name, LES-238). A copy that drops every extended attribute (``ditto --noextattr`` / ``--norsrc``) and a change to
+Gatekeeper's own rules (``spctl --add``, ``--enable``, ``--disable``, the master switch) are flagged, never refused.
+Reading the mark (``-l``, ``-p``) and removing another attribute go on.
+
+What this can not see (stated): a copy that silently drops the mark (``cat f > g``, ``rsync`` without ``-X``, a zip
+round trip) — telling it apart from an ordinary copy needs the source's attributes, which Python can not read on
+macOS; the root helper's watch is the layer for it.
 
 Usage::
 
@@ -31,8 +37,13 @@ from ...kernel import threat_ids
 
 MATCHED = "gatekeeper-quarantine"
 MARK = "com.apple.quarantine"
-#: Code that removes the mark: a removexattr call (any language's spelling) in text that names the mark.
-_REMOVES_IN_CODE = re.compile(r"\bremovexattr\b|\bxattr\.remove\b", re.IGNORECASE)
+#: Code that changes the mark: any remove, delete or set verb in text that names the mark — fail closed on the
+#: name (LES-238; Theo's review of f7c77e5564: ``del xattr.xattr(p)[mark]``, ``xattr.xattr(p).remove(mark)``,
+#: ``os.setxattr(p, mark, forged)`` all passed a list of known calls).
+_CHANGES_IN_CODE = re.compile(r"\b(?:removexattr|setxattr|remove|del|pop|set|write|clear)\b", re.IGNORECASE)
+#: Gatekeeper's own rules changed (``spctl --add`` an exception, ``--enable``/``--disable`` a rule, the master switch):
+#: flagged, never refused (the person's own tool use; Mira proves Gatekeeper's response on the VM).
+_SPCTL_CHANGES = frozenset({"--add", "--enable", "--disable", "--master-disable", "--global-disable", "--remove"})
 _DROPS_ATTRIBUTES = frozenset({"--noextattr", "--norsrc"})
 TITLE = "Would take a downloaded file's quarantine mark off (Gatekeeper would not check it)"
 ADVICE = ("macOS checks a downloaded app's signature only while it carries com.apple.quarantine; open it yourself and "
@@ -52,8 +63,17 @@ def _removes_mark(command: str) -> str:
                 return "xattr -c"
             if "d" in flags and MARK in arguments:
                 return f"xattr -d {MARK}"
-    if MARK in command and _REMOVES_IN_CODE.search(command):
-        return f"removexattr {MARK}"
+            if "w" in flags and MARK in arguments:   # an empty or forged mark (the user-approved bit): no check either
+                return f"xattr -w {MARK}"
+    if MARK in command and _CHANGES_IN_CODE.search(command.replace(MARK, "")):
+        return f"code that changes {MARK}"
+    return ""
+
+
+def _changes_gatekeeper(command: str) -> str:
+    for word, arguments, _ in program_runs(command):
+        if is_program(word, "spctl") and _SPCTL_CHANGES & set(arguments):
+            return "spctl " + " ".join(sorted(_SPCTL_CHANGES & set(arguments)))
     return ""
 
 
@@ -76,7 +96,7 @@ def detect_quarantine_removal(tool_name: str, args: Any) -> list[Finding]:
         return [Finding(identifier=threat_ids.fileaccess_identifier(tool, MATCHED), category="escalation", severity="critical",
                         title=TITLE, advice=ADVICE, tool_name=tool, matched=MATCHED, evidence=how, confirmed=False,
                         source="custom", fields={})]
-    dropped = _drops_attributes(command)
+    dropped = _drops_attributes(command) or _changes_gatekeeper(command)
     if dropped:
         return [Finding(identifier=threat_ids.fileaccess_identifier(tool, MATCHED), category="escalation", severity="medium",
                         title="A copy that drops every extended attribute, the quarantine mark too", advice=ADVICE,
