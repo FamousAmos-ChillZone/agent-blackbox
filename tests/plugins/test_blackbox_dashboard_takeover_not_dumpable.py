@@ -94,3 +94,16 @@ def test_a_port_that_answers_with_no_holder_named_and_no_record_is_held_never_fr
     monkeypatch.setattr(command, "_stop", lambda pids: stopped.append(set(pids)))
     assert command._replace_existing_dashboard(port) is False
     assert stopped == []
+
+
+def test_an_unnamed_program_on_the_port_raises_the_same_high_finding_as_a_visible_one(held_port, monkeypatch):
+    """Review FIX FIRST on 5dd3eb345f: the unnamed-holder refusal never called port_held(), so a
+    not-dumpable program squatting on the dashboard's port raised NO HIGH while a visible one did."""
+    _child, port = held_port
+    (constants.blackbox_home() / "agent-hooks" / command.DASHBOARD_RECORD_FILE).unlink()
+    monkeypatch.setattr(command, "_listeners", lambda port: set())
+    monkeypatch.setattr(command, "_stop", lambda pids: None)
+    reported: list[tuple[int, set[int]]] = []
+    monkeypatch.setattr(command, "port_held", lambda port, holders: reported.append((port, set(holders))) or True)
+    assert command._replace_existing_dashboard(port) is False
+    assert reported and reported[0][0] == port, "no HIGH for a squatter Blackbox can not name"

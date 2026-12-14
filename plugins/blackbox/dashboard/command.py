@@ -117,6 +117,7 @@ def _replace_existing_dashboard(port: int) -> bool:
         # own record names it; with no record that matches, the port is held, never free (fail closed).
         recorded = _recorded_dashboard(port)
         if recorded is None:
+            port_held(port, set())   # the same HIGH as a visible stranger (review FIX FIRST on 5dd3eb345f)
             print(f"error: port {port} is held by a program Blackbox can not name — Blackbox will not take it "
                   f"over. Start on another port: blackbox dashboard --port {port + 1}")
             return False
@@ -159,7 +160,8 @@ def port_held(port: int, strangers: set[int]) -> bool:
     audit.record(event="dashboard_port_held", findings=[{
         "identifier": PORT_HELD_ID, "category": "self-protection", "severity": "high",
         "title": "Another program holds Blackbox's dashboard port", "tool_name": "dashboard", "matched": f"port {port}",
-        "evidence": f"pid {', '.join(str(pid) for pid in holders)} listens on {port}; the dashboard did not start"[:300],
+        "evidence": (f"pid {', '.join(str(pid) for pid in holders)}" if holders else "a program Blackbox can not name (its "
+                     "socket lists no pid)") + f" listens on {port}; the dashboard did not start"[:300],
         "confirmed": True, "source": "custom", "kind": "flag-only",
         "advice": ("Agents' hooks judge every call themselves while it does (slower, still checked). Find and stop "
                    f"that program, or start the dashboard on another port: blackbox dashboard --port {port + 1}"),
