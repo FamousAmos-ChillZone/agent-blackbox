@@ -52,7 +52,7 @@ pub fn items(homes: &[String]) -> Vec<Item> {
         for name in SSH_FILES { home_file_item("ssh-login", home, name, person, &mut items); }
         for name in SESSION_FILES { home_file_item("session-start", home, name, person, &mut items); }
         for name in USER_PROGRAM_FOLDERS {
-            items.extend(held_items(home, name, person, |held, found| program_items(held, found)));
+            items.extend(held_items("path-program", home, name, person, |held, found| program_items(held, found)));
         }
         for name in VERSIONED_PROGRAM_FOLDERS { versioned_program_items(home, name, person, &mut items); }
     }
@@ -72,10 +72,12 @@ pub fn items(homes: &[String]) -> Vec<Item> {
 /// root's folders had root report the marks, names and link targets of root's own files as theirs.
 /// The shared readers take paths: `/proc/self/fd/N` names the held folder, so they reach the folder
 /// that was checked, never one swapped for a link since.
-fn held_items(home: &str, relative: &str, person: u32, read: impl FnOnce(&str, &mut Vec<Item>)) -> Vec<Item> {
-    let Ok(folder) = crate::home_folder::open_below(Path::new(home), relative, person) else { return vec![] };
+fn held_items(kind: &'static str, home: &str, relative: &str, person: u32, read: impl FnOnce(&str, &mut Vec<Item>)) -> Vec<Item> {
+    let Ok(folder) = crate::home_folder::open_below(Path::new(home), relative, person) else { return refused_link(kind, home, relative) };
     let held = format!("/proc/self/fd/{}", folder.as_raw_fd());
-    let real = format!("{home}/{relative}");
+    // No trailing slash for the home's own files (verifier): `{home}//.bashrc` no longer matched an
+    // agent's write to `~/.bashrc` as the writer.
+    let real = if relative.is_empty() { home.trim_end_matches('/').to_string() } else { format!("{home}/{relative}") };
     let mut found = Vec::new();
     read(&held, &mut found);
     for item in &mut found {
@@ -85,10 +87,27 @@ fn held_items(home: &str, relative: &str, person: u32, read: impl FnOnce(&str, &
     found
 }
 
+/// A folder [`held_items`] refused: the link on its way that points out of the person's own
+/// folders, as an item of its own (its mark is where it points), so a `~/bin` re-pointed at `/tmp`
+/// is still seen changing, never silently gone (verifier). Only a stat of names below the home,
+/// every part before the link a real folder (it was not a link).
+fn refused_link(kind: &'static str, home: &str, relative: &str) -> Vec<Item> {
+    let mut path = home.trim_end_matches('/').to_string();
+    for part in relative.split('/').filter(|part| !part.is_empty()) {
+        path = format!("{path}/{part}");
+        if fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            let mut found = Vec::new();
+            file_item(kind, &path, &mut found);
+            return found;
+        }
+    }
+    vec![]
+}
+
 /// The file *name* (relative to *home*) as an item of *kind*: its folder reached as in [`held_items`].
 fn home_file_item(kind: &'static str, home: &str, name: &str, person: u32, items: &mut Vec<Item>) {
     let (folder, file) = name.rsplit_once('/').unwrap_or(("", name));
-    items.extend(held_items(home, folder, person, |held, found| file_item(kind, &format!("{held}/{file}"), found)));
+    items.extend(held_items(kind, home, folder, person, |held, found| file_item(kind, &format!("{held}/{file}"), found)));
 }
 
 /// The programs in the `bin` of every version folder in *relative* below *home* (at most
@@ -96,18 +115,19 @@ fn home_file_item(kind: &'static str, home: &str, name: &str, person: u32, items
 /// reached as in [`held_items`].
 fn versioned_program_items(home: &str, relative: &str, person: u32, items: &mut Vec<Item>) {
     let mut versions = Vec::new();
-    held_items(home, relative, person, |held, _| {
+    // A refused version folder (a link out of the person's folders) comes back as that link's item.
+    items.extend(held_items("path-program", home, relative, person, |held, _| {
         if let Ok(entries) = fs::read_dir(held) {
             versions = entries.flatten().filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
                 .map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         }
-    });
+    }));
     versions.sort();
     for version in versions.into_iter().take(MAX_VERSIONS) {
         if version.contains('/') {
             continue;
         }
-        items.extend(held_items(home, &format!("{relative}/{version}/bin"), person, |held, found| program_items(held, found)));
+        items.extend(held_items("path-program", home, &format!("{relative}/{version}/bin"), person, |held, found| program_items(held, found)));
     }
 }
 
@@ -141,6 +161,10 @@ mod tests {
             assert!(found.iter().any(|item| item.id == id), "a link into the person's own folder still shows {id}: {found:?}");
         }
         assert!(!found.iter().any(|item| item.id.contains("/proc/self/fd/") || item.program.contains("/proc/self/fd/")), "{found:?}");
+        fs::write(home.join(".bashrc"), "echo hi\n").unwrap();
+        let found = items(&[home.display().to_string()]);
+        assert!(found.iter().any(|item| item.id == format!("{}/.bashrc", home.display())), "a home file's id is exact: {found:?}");
+        assert!(!found.iter().any(|item| item.id.contains("//")), "{found:?}");
         if unsafe { libc::geteuid() } != 0 && Path::new("/etc/ssh").is_dir() {
             for (link, target) in [(".ssh", "/etc/ssh"), ("bin", "/usr/sbin")] {
                 fs::remove_file(home.join(link)).unwrap();
@@ -150,6 +174,8 @@ mod tests {
             assert!(!found.iter().any(|item| item.id.starts_with(&format!("{}/.ssh/", home.display()))
                                      || item.id.starts_with(&format!("{}/bin/", home.display()))),
                     "read through a link into root's folder: {found:?}");
+            assert!(found.iter().any(|item| item.id == format!("{}/bin", home.display()) && item.program == "/usr/sbin"),
+                    "the link out of the person's folders is itself seen: {found:?}");
         }
         let _ = fs::remove_dir_all(&home);
         let _ = fs::remove_dir_all(&own);
