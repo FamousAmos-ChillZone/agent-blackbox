@@ -188,7 +188,7 @@ def places_of(system: str | None = None) -> tuple[tuple[str, ...], tuple[str, ..
         return moved(PERSISTENCE_FOLDERS + LINUX_PERSISTENCE_FOLDERS + tool_start.FOLDER_TEMPLATES), moved(PERSISTENCE_FILES + LINUX_PERSISTENCE_FILES), PERSISTENCE_GLOBS
     if here.startswith("linux"):
         return moved(LINUX_PERSISTENCE_FOLDERS + SHARED_FOLDERS + tool_start.FOLDER_TEMPLATES), moved(SHARED_FILES + LINUX_PERSISTENCE_FILES), ()
-    return PERSISTENCE_FOLDERS, PERSISTENCE_FILES, PERSISTENCE_GLOBS
+    return PERSISTENCE_FOLDERS + tool_start.FOLDER_TEMPLATES, PERSISTENCE_FILES, PERSISTENCE_GLOBS   # macOS too: the tools' start folders
 
 
 def flagged_places(home: str) -> tuple[str, ...]:
