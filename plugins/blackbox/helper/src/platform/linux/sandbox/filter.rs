@@ -12,6 +12,8 @@
 //!   io_uring under seccomp "almost certainly" escapes the sandbox); io_uring was also behind most
 //!   of the kernel exploits Google's kCTF received, and Google turns it off in production. No coding
 //!   agent's tools need it: Node, Python and git fall back to ordinary calls when it is refused;
+//! * `syslog` — the kernel's log (dmesg): device serials, network events and kernel addresses, which
+//!   any user reads where `dmesg_restrict` is 0 (Fedora, Arch); no coding agent needs it (DOM-006 N2);
 //! * `socket` / `socketpair` of any family but [`SOCKET_FAMILIES`] (unix, IPv4, IPv6, netlink) —
 //!   answered `EAFNOSUPPORT`, as if the kernel had no such family, so a program falls back as it
 //!   would there. AF_ALG (the kernel's crypto API, a long exploit history), AF_VSOCK (a VM guest's
@@ -87,11 +89,11 @@ pub const SOCKETCALL_CREATES: [u32; 2] = [1, 8];
 pub const IO_URING: [u32; 3] = [425, 426, 427];
 
 /// One architecture's numbers: `ioctl`, then the calls refused outright
-/// (`keyctl`, `add_key`, `request_key`, `bpf`, `perf_event_open`, `userfaultfd`, then [`IO_URING`]).
+/// (`keyctl`, `add_key`, `request_key`, `bpf`, `perf_event_open`, `userfaultfd`, [`IO_URING`], then `syslog`).
 pub struct Numbers {
     pub arch: u32,
     pub ioctl: u32,
-    pub refused: [u32; 9],
+    pub refused: [u32; 10],
     /// `socket` and `socketpair`, their family judged.
     pub sockets: [u32; 2],
     /// What a sandbox the agent makes itself needs beyond clone and unshare, allowed only with nested
@@ -108,17 +110,17 @@ pub struct Numbers {
 }
 
 pub const ARCHES: [Numbers; 4] = [
-    Numbers { arch: AUDIT_ARCH_X86_64, ioctl: 16, refused: [250, 248, 249, 321, 298, 323, IO_URING[0], IO_URING[1], IO_URING[2]],
+    Numbers { arch: AUDIT_ARCH_X86_64, ioctl: 16, refused: [250, 248, 249, 321, 298, 323, IO_URING[0], IO_URING[1], IO_URING[2], 103],
               sockets: [41, 53], socketcall: None, clone: 56, unshare: 272, personality: 135,
               nested_calls: [165, 166, 155, 161, 308, 428, 429, 430, 431, 432, 433, 442] },
-    Numbers { arch: AUDIT_ARCH_I386, ioctl: 54, refused: [288, 286, 287, 357, 336, 374, IO_URING[0], IO_URING[1], IO_URING[2]],
+    Numbers { arch: AUDIT_ARCH_I386, ioctl: 54, refused: [288, 286, 287, 357, 336, 374, IO_URING[0], IO_URING[1], IO_URING[2], 103],
               sockets: [359, 360], socketcall: Some(102), clone: 120, unshare: 310, personality: 136,
               nested_calls: [21, 52, 217, 61, 346, 428, 429, 430, 431, 432, 433, 442] },
-    Numbers { arch: AUDIT_ARCH_AARCH64, ioctl: 29, refused: [219, 217, 218, 280, 241, 282, IO_URING[0], IO_URING[1], IO_URING[2]],
+    Numbers { arch: AUDIT_ARCH_AARCH64, ioctl: 29, refused: [219, 217, 218, 280, 241, 282, IO_URING[0], IO_URING[1], IO_URING[2], 116],
               sockets: [198, 199], socketcall: None, clone: 220, unshare: 97, personality: 92,
               nested_calls: [40, 39, 41, 51, 268, 428, 429, 430, 431, 432, 433, 442] },
     // ARM EABI has no socketcall (its 102 is not wired): only the direct calls exist.
-    Numbers { arch: AUDIT_ARCH_ARM, ioctl: 54, refused: [311, 309, 310, 386, 364, 388, IO_URING[0], IO_URING[1], IO_URING[2]],
+    Numbers { arch: AUDIT_ARCH_ARM, ioctl: 54, refused: [311, 309, 310, 386, 364, 388, IO_URING[0], IO_URING[1], IO_URING[2], 103],
               sockets: [281, 288], socketcall: None, clone: 120, unshare: 337, personality: 136,
               nested_calls: [21, 52, 218, 61, 375, 428, 429, 430, 431, 432, 433, 442] },
 ];
@@ -429,6 +431,17 @@ mod tests {
                 assert_eq!(run(&filter, numbers.arch, number, 0), REFUSED, "arch {:#x} call {number}", numbers.arch);
             }
             assert_eq!(run(&filter, numbers.arch, 424, 0), RET_ALLOW, "pidfd_send_signal, just below, passes");
+        }
+    }
+
+    /// DOM-006 N2 (the kernel's log): `syslog(2)` is how dmesg reads the kernel ring buffer, which
+    /// holds device serials, network events and kernel addresses. Where `dmesg_restrict` is 0 (Fedora,
+    /// Arch) any user reads it, and no coding agent needs it: refused on every architecture.
+    #[test]
+    fn the_kernel_log_call_is_refused_on_every_architecture() {
+        let filter = program();
+        for (numbers, syslog) in ARCHES.iter().zip([103, 103, 116, 103]) {
+            assert_eq!(run(&filter, numbers.arch, syslog, 3), REFUSED, "arch {:#x} syslog", numbers.arch);
         }
     }
 
