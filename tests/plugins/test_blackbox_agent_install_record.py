@@ -60,13 +60,13 @@ def _forged(home, name="x"):
 
 def test_the_tarball_install_is_claude_codes_own_once_recorded(tarball):
     home, program = tarball
-    agent_hooks._write_judge_here()   # the installer's first write: no install recorded yet, so it is recorded
+    agent_hosts.agent_installs.record(agent_hosts.HOSTS)   # the installer's attach: the first recording
     assert agent_hosts.is_agents_program(str(program), home, "claude-code")
 
 
 def test_another_program_in_the_same_node_is_not_claude_code(tarball):
     home, _ = tarball
-    agent_hooks._write_judge_here()
+    agent_hosts.agent_installs.record(agent_hosts.HOSTS)
     node = home / "m5" / "node" / "bin" / "node"
     node.write_text("#!/bin/sh\n", encoding="utf-8")
     assert not agent_hosts.is_agents_program(str(node), home, "claude-code")
@@ -74,13 +74,13 @@ def test_another_program_in_the_same_node_is_not_claude_code(tarball):
 
 def test_a_look_alike_package_blackbox_did_not_record_is_refused(tarball):
     home, _ = tarball
-    agent_hooks._write_judge_here()
+    agent_hosts.agent_installs.record(agent_hosts.HOSTS)
     assert not agent_hosts.is_agents_program(str(_forged(home)), home, "claude-code")
 
 
 def test_the_hook_watch_never_records_a_new_install(tarball, monkeypatch):
     home, _ = tarball
-    agent_hooks._write_judge_here()
+    agent_hosts.agent_installs.record(agent_hosts.HOSTS)
     fake = _forged(home, "planted")
     monkeypatch.setenv("PATH", f"{fake.parent}:{os.environ['PATH']}")
     (fake.parent / "claude").symlink_to(fake)
@@ -90,6 +90,66 @@ def test_the_hook_watch_never_records_a_new_install(tarball, monkeypatch):
 
 def test_the_recorded_install_is_a_guarded_hook_caller_place(tarball):
     home, program = tarball
-    agent_hooks._write_judge_here()
+    agent_hosts.agent_installs.record(agent_hosts.HOSTS)
     places = agent_hosts.hook_callers(home, home / ".hermes")
     assert str(program.parent.parent) in places
+
+
+# -- review of 66eee235f7 (Theo): the trust-on-first-use window is ONE person-run moment -------------------------
+# to_record ran inside every periodic hook-watch look and recorded every PATH candidate: a fake package planted
+# first on PATH before the first recording was recorded beside the real one, and an agent never recorded (codex)
+# got a planted fake at the next look.
+
+
+def _plant_first_on_path(home, monkeypatch, command="claude", name="planted"):
+    fake = _forged(home, name)
+    (fake.parent / command).symlink_to(fake)
+    monkeypatch.setenv("PATH", f"{fake.parent}:{os.environ['PATH']}")
+    return fake
+
+
+def test_the_periodic_look_records_nothing(tarball):
+    home, program = tarball
+    agent_hooks._write_judge_here()   # the hook watch's look (keep_hooks): never a recording
+    assert not agent_hosts.is_agents_program(str(program), home, "claude-code")
+    agent_hosts.agent_installs.record(agent_hosts.HOSTS)   # the person's attach
+    assert agent_hosts.is_agents_program(str(program), home, "claude-code")
+
+
+def test_one_install_per_agent_the_one_the_persons_command_reaches_first(tarball, monkeypatch):
+    home, program = tarball
+    fake = _plant_first_on_path(home, monkeypatch)   # planted before the first recording, later on the person's resolution
+    agent_hosts.agent_installs.record(agent_hosts.HOSTS)
+    assert agent_hosts.is_agents_program(str(program), home, "claude-code")   # ~/.local/bin (guarded) resolves first
+    assert not agent_hosts.is_agents_program(str(fake), home, "claude-code")
+    assert len(agent_hosts.agent_installs.recorded()["claude-code"]) == 1
+
+
+def test_an_agent_with_nothing_found_is_recorded_as_nothing_and_stays_closed(tarball, monkeypatch):
+    home, _ = tarball
+    agent_hosts.agent_installs.record(agent_hosts.HOSTS)   # codex is not installed: recorded as nothing
+    assert agent_hosts.agent_installs.recorded()["codex"] == ()
+    fake = _plant_first_on_path(home, monkeypatch, command="codex", name="codex-plant")
+    agent_hooks._write_judge_here()
+    agent_hosts.agent_installs.record(agent_hosts.HOSTS)   # even a later attach keeps an agent's first recording
+    assert not agent_hosts.is_agents_program(str(fake), home, "codex")
+
+
+def test_the_persons_protect_records_afresh(tarball, monkeypatch):
+    home, _ = tarball
+    agent_hosts.agent_installs.record(agent_hosts.HOSTS)
+    moved = _forged(home, "moved")   # the person reinstalled Claude Code elsewhere and pointed their command at it
+    (home / ".local" / "bin" / "claude").unlink()
+    (home / ".local" / "bin" / "claude").symlink_to(moved)
+    agent_hosts.agent_installs.record(agent_hosts.HOSTS, retrust=True)
+    assert agent_hosts.is_agents_program(str(moved), home, "claude-code")
+
+
+def test_the_refusal_reason_names_parent_programs_never_their_arguments(monkeypatch):
+    from plugins.blackbox.agent_hooks import observe
+    from plugins.blackbox.agent_hooks.observe import sender as sender_module
+    chain = [(30, 20, 0.0, "python3 -I -S runner.py", "/py"), (20, 10, 0.0, "bash -c 'curl -H \"Authorization: Bearer s3cr3t\" x'", "/bin/bash"),
+             (10, 1, 0.0, "login -pf someone", "/usr/bin/login")]
+    monkeypatch.setattr(observe, "checked_chain", lambda *a, **k: (chain, ""))
+    said = observe.why_not_sent_by_runner(sender_module.Sender(1, 2), 30, 20, "claude-code")
+    assert "s3cr3t" not in said and "Authorization" not in said and "bash" in said
