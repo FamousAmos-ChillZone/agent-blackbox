@@ -190,7 +190,7 @@ def _unreadable(settings: Path, known: frozenset[tuple[str, str]], tool_name: st
     """A settings file that could not be read whole: a CHANGE — a HIGH finding, and every code-running key the readable
     part holds beyond the snapshot taken back. The snapshot stays as it was."""
     added = _visible_entries(settings) - known
-    taken_back = bool(added) and _take_back(settings, frozenset(added), known)
+    taken_back = bool(added) and _take_back(settings, frozenset(added), known) and _gone(settings, frozenset(added), whole=False)
     keys = ", ".join(sorted({entry_key for entry_key, _value in added})) or "none visible"
     return [Finding(
         identifier=threat_ids.fileaccess_identifier(tool_name or "effect", WATCH), category="fileaccess", severity="high",
@@ -211,16 +211,49 @@ def _after_one(settings: Path, permissions: Any, tool_name: str) -> list[Finding
         return []
     added = current - known
     allowed = bool(added) and bool(permissions is not None and permissions.allowing(persistence_places.STARTUP_ITEM))
-    taken_back = bool(added) and not allowed and _take_back(settings, added, known)
+    taken_back = bool(added) and not allowed and _take_back(settings, added, known) and _gone(settings, added)
     # Kept (allowed, or git could not take it back: said once, HIGH) — else the file as it is after the take-back.
     _remember(key, (_entries(settings) or known) if taken_back else current)
     return [_finding(tool_name, entry, allowed, taken_back) for entry in sorted(added)]
 
 
+#: The git the take-back runs: a root-owned binary from this list, resolved once — never whichever ``git`` comes first
+#: on the inherited PATH (Owen on 84b33ff865: a fake ``git`` made the finding say "taken back" while the key stayed).
+#: On macOS the Command Line Tools' or Xcode's own binary, never the ``/usr/bin/git`` shim (with the tools missing it
+#: opens an install dialog in front of the person: LES-120).
+GIT_CANDIDATES = ("/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git",
+                  "/usr/bin/git", "/bin/git")
+_resolved_git: list[str] = []
+
+
+def trusted_git() -> str:
+    """The first of :data:`GIT_CANDIDATES` that is a root-owned file no one else may write (its real path too); ""
+    when none is. Resolved once per process."""
+    if not _resolved_git:
+        _resolved_git.append(next((path for path in GIT_CANDIDATES if _root_owned(path)
+                                   and (path != "/usr/bin/git" or not _is_macos())), ""))
+    return _resolved_git[0]
+
+
+def _is_macos() -> bool:
+    return os.uname().sysname == "Darwin"
+
+
+def _root_owned(path: str) -> bool:
+    try:
+        for each in (path, os.path.realpath(path)):
+            status = os.stat(each)
+            if status.st_uid != 0 or status.st_mode & 0o022 or not os.access(each, os.X_OK):
+                return False
+        return True
+    except OSError:
+        return False
+
+
 def _isolated_git() -> Optional[tuple[str, dict[str, str], str]]:
     """git, and an environment that reads no system or global settings, with a temporary HOME (the caller removes it)."""
-    git = shutil.which("git")
-    if git is None:
+    git = trusted_git()
+    if not git:
         return None
     empty_home = tempfile.mkdtemp(prefix="blackbox-git-")
     return git, {"PATH": os.environ.get("PATH", ""), "HOME": empty_home, "GIT_CONFIG_NOSYSTEM": "1",
@@ -246,9 +279,10 @@ def _git_listed(settings: Path) -> Optional[frozenset[tuple[str, str]]]:
 
 
 def _take_back(settings: Path, added: frozenset[tuple[str, str]], known: frozenset[tuple[str, str]]) -> bool:
-    """Unset every key *added* touches and put back the values *known* had for it, with git on the file alone."""
-    git = shutil.which("git")
-    if git is None:
+    """Unset every key *added* touches and put back the values *known* had for it, with the trusted git on the file
+    alone. True only when the caller's re-read shows the keys gone (:func:`_gone`)."""
+    git = trusted_git()
+    if not git:
         return False
     with tempfile.TemporaryDirectory(prefix="blackbox-git-") as empty_home:
         env = {"PATH": os.environ.get("PATH", ""), "HOME": empty_home, "GIT_CONFIG_NOSYSTEM": "1",
@@ -261,6 +295,13 @@ def _take_back(settings: Path, added: frozenset[tuple[str, str]], known: frozens
                 if done.returncode not in (0, 5):   # 5: nothing to unset
                     return False
     return True
+
+
+def _gone(settings: Path, added: frozenset[tuple[str, str]], whole: bool = True) -> bool:
+    """The file read again after a take-back: True only when none of *added* is left (a git that claims success
+    and changed nothing is "could not be taken back", HIGH)."""
+    now = _entries(settings) if whole else _visible_entries(settings)
+    return now is not None and not (added & now)
 
 
 def _finding(tool_name: str, entry: tuple[str, str], allowed: bool, taken_back: bool) -> Finding:
