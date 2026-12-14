@@ -106,14 +106,33 @@ def every(places: Places, home: str) -> tuple[list[str], list[str]]:
     (BB-LINUX-PENDING-7649fb: one the person deleted after this sync was creatable by the next
     agent); :func:`form` gives each file's contents and mode."""
     # Never an editor's or tool's folder (N7.20): an empty ~/.vim or ~/.emacs.d changes which config the tool reads.
-    folders = [path for path in (*places.startup_folders, *_hermes_plugin_folders()) if _inside(path, home)
+    twins = _canonical_twins((*places.startup_folders, *places.startup_files, *places.no_write_files))
+    folders = [path for path in (*places.startup_folders, *_hermes_plugin_folders()) if _inside(path, home) and path not in twins
                and not persistence_places.tool_start.is_start(path)]
     noop = {os.path.join(home.rstrip("/"), name) for name in (*NOOP_FILES, *EQUIVALENT_FILES)} | _refused_settings_files(home)
     # Every closed agent hook file and Hermes settings file too, in its "no hooks" form, for the
     # agents on this machine (security finding, HIGH: :mod:`.agent_placeholders`).
     noop |= set(agent_placeholders.wanted(home))
-    files = [path for path in (*places.startup_files, *places.no_write_files) if path in noop]
+    files = [path for path in (*places.startup_files, *places.no_write_files) if path in noop and path not in twins]
     return list(dict.fromkeys(folders)), list(dict.fromkeys(files))
+
+
+def _canonical_twins(paths: tuple[str, ...]) -> set[str]:
+    """The resolved forms of the places whose written form goes through a link: never a placeholder.
+
+    WHY (BB-LINUX-PENDING-53154b, the Linux tester's live rounds 9 and 10): ``places.build`` lists each
+    startup place twice, as written and as its realpath, so the sandbox closes the real folder too.
+    With ``~/.config`` a link, the realpath of ``~/.config/autostart`` is a real folder in the link's
+    target, and the launcher's no-link walk (which refuses the written form at the link) made 13
+    placeholder folders there. A placeholder belongs only where the person's tools look without a
+    link on the way; the written form crossing the link is refused by the walk, and its twin is
+    skipped here."""
+    twins = set()
+    for path in paths:
+        real = os.path.realpath(path)
+        if real != path:
+            twins.add(real)
+    return twins
 
 
 def form(path: str, home: str) -> tuple[str, int]:
