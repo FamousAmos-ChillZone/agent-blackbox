@@ -41,6 +41,7 @@ Usage::
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -215,6 +216,22 @@ def _named_switch_files(command: str) -> tuple[list[str], bool]:
     return out[:_MAX_SOURCES], unsure
 
 
+def _loop_names_project_settings(command: str) -> bool:
+    """True when a loop of *command* writes through its variable and ANY listed word — however many, a glob
+    too (``.claude/settings*.json``) — can name a project settings file: a cheap scan, nothing expanded, so
+    a long list never fails open past the expansion cap (review of b831334224). Matched on the settings
+    file's own path (``.claude/settings.local.json``), never a bare ``settings.json`` anywhere."""
+    project = [entry.path for entry in hook_switches.switch_files() if entry.level == hook_switches.PROJECT]
+    for loop in shell_shapes.loops(command):
+        if not loop.writes_through_its_variable():
+            continue
+        for word in loop.words:
+            tail = "/".join(os.path.normpath(word.removeprefix("./")).split("/")[-2:])
+            if any(fnmatch.fnmatchcase(tail, path) or fnmatch.fnmatchcase(path, tail) for path in project):
+                return True
+    return False
+
+
 #: The bare names of the project settings files (``settings.local.json``, ``config.toml`` …).
 _PROJECT_NAMES = frozenset(os.path.basename(entry.path) for entry in hook_switches.switch_files() if entry.level == hook_switches.PROJECT)
 
@@ -243,6 +260,8 @@ def _judged(tool_name: str, args: Any) -> str:
     """What the call does to a hooks-off switch, as a finding's evidence; "" for nothing."""
     tool = (tool_name or "").strip().lower()
     args = _anchored(tool_name, args)
+    if tool in shell_shapes.SHELL_TOOLS and _loop_names_project_settings(shell_shapes.whole_command_from_args(tool_name, args)):
+        return f"a loop that rewrites {_place_named(args)} (only a file tool's write of it can be judged)"
     if tool in shell_shapes.SHELL_TOOLS and _ENV_CHDIR.search(shell_shapes.whole_command_from_args(tool_name, args)):
         args = {"command": _with_env_chdir_as_cd(shell_shapes.whole_command_from_args(tool_name, args))}   # env -C: a cd
     with guard_places.judging(guard_places.HOOKS):
