@@ -27,7 +27,9 @@ pub const SHELL_FILES: &[&str] = &[".zshenv", ".zprofile", ".zshrc", ".zlogin", 
 /// Vim, Neovim and Emacs run them as code when the person next opens the editor.
 pub const EDITOR_FILES: &[&str] = &[".vimrc", ".gvimrc", ".exrc", ".emacs", ".emacs.el", ".vim/vimrc", ".config/vim/vimrc",
                                     ".config/nvim/init.lua", ".config/nvim/init.vim", ".emacs.d/init.el", ".emacs.d/early-init.el",
-                                    ".config/emacs/init.el", ".config/emacs/early-init.el"];
+                                    ".config/emacs/init.el", ".config/emacs/early-init.el",
+                                    // irb, pry, gdb, psql and readline (N7.19).
+                                    ".irbrc", ".pryrc", ".gdbinit", ".psqlrc", ".inputrc"];
 pub const SSH_FILES: &[&str] = &[".ssh/rc", ".ssh/environment", ".ssh/authorized_keys", ".ssh/authorized_keys2"];
 /// The X and desktop session's start files of a user. `~/.config/dconf/user` is left out: every
 /// settings change the person makes rewrites it (the hook judgement still refuses an agent's write).

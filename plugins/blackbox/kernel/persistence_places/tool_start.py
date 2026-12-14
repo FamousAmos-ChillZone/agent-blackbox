@@ -1,17 +1,25 @@
-"""The person's editor start files (DOM-006 N7.20): Vim, Neovim and Emacs run them as code each time
-the person opens the editor, outside any agent sandbox (``:!cmd`` and ``system()`` in a vimrc, Lua in
-Neovim's ``init.lua``, Lisp in ``~/.emacs``), so a line an agent appends there runs later with the
-person's rights — the same shape as a shell startup file, and decided by the same ``shell-startup``
-permission (:func:`..is_shell_startup`).
+"""The person's tool start files (DOM-006 N7.20, N7.19): Vim, Neovim and Emacs run theirs as code each
+time the person opens the editor (``:!cmd`` and ``system()`` in a vimrc, Lua in Neovim's ``init.lua``,
+Lisp in ``~/.emacs``); irb and pry run ``~/.irbrc`` / ``~/.pryrc`` as Ruby, gdb runs ``~/.gdbinit``'s
+``shell`` and ``python`` commands, psql runs ``~/.psqlrc``'s ``\\!`` commands, and readline's
+``~/.inputrc`` binds keys to text typed into every bash or python prompt. Each runs outside any agent
+sandbox, so a line an agent appends there runs later with the person's rights — the same shape as a
+shell startup file, and decided by the same ``shell-startup`` permission (:func:`..is_shell_startup`).
 
 Every layer reads these lists: the hooks judge a write to any of them, the agent sandbox keeps the
 existing ones read-only whatever the person picks, and the root helper's watch reports a change.
 
-What is NOT done, deliberately: a missing editor file or folder gets no placeholder. Their mere
-existence changes what the editor does — an empty ``~/.vimrc`` stops Vim loading its defaults, an
+What an agent loses inside the sandbox (stated, review of fae7715dc5): an editor it runs there can not
+write into these folders — Vim's netrw history and an undo or swap folder set under ``~/.vim``,
+lazy.nvim's ``lazy-lock.json``, Emacs's packages and caches under ``~/.emacs.d`` — so it warns,
+and installing editor plugins from inside is refused. Neovim's own swap, undo and shada live in
+``~/.local/state`` and are untouched.
+
+What is NOT done, deliberately: a missing tool file or folder gets no placeholder. Their mere
+existence changes what the tool does — an empty ``~/.vimrc`` stops Vim loading its defaults, an
 empty ``~/.emacs.d`` makes Emacs ignore ``~/.config/emacs``, an empty ``~/.vim`` stops Vim 9.1 using
-``~/.config/vim`` — so inside the sandbox a missing one can be created; the hooks still refuse that
-write in every mode.
+``~/.config/vim``, an empty ``~/.inputrc`` hides ``/etc/inputrc``'s key bindings — so inside the
+sandbox a missing one can be created; the hooks still refuse that write in every mode.
 
 Usage::
 
@@ -24,10 +32,12 @@ from __future__ import annotations
 
 import os
 
-#: Start files, relative to the home.
-FILES = (".vimrc", ".gvimrc", ".exrc", ".emacs", ".emacs.el")
-#: Folders, relative to the home, whose files the editor runs (init files, plugins, ftplugins, autoload).
-FOLDERS = (".vim", ".config/vim", ".config/nvim", ".emacs.d", ".config/emacs")
+#: Start files, relative to the home: the editors', then irb, pry, gdb, psql and readline's (N7.19).
+FILES = (".vimrc", ".gvimrc", ".exrc", ".emacs", ".emacs.el", ".irbrc", ".pryrc", ".gdbinit", ".psqlrc", ".inputrc")
+#: Folders, relative to the home, whose files the editor runs (init files, plugins, ftplugins, autoload),
+#: and Neovim's data folder, where its plugin managers keep the plugins it loads (``site/pack``,
+#: lazy.nvim's ``lazy``; review of fae7715dc5).
+FOLDERS = (".vim", ".config/vim", ".config/nvim", ".local/share/nvim", ".emacs.d", ".config/emacs")
 #: :data:`FOLDERS` as the place lists spell them.
 FOLDER_TEMPLATES = tuple("{home}/" + folder for folder in FOLDERS)
 

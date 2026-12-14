@@ -21,7 +21,9 @@ from plugins.blackbox import detection
 from plugins.blackbox.kernel import persistence_places
 
 EDITOR_START_FILES = (".vimrc", ".vim/plugin/x.vim", ".config/nvim/init.lua", ".config/nvim/init.vim", ".emacs",
-                      ".emacs.d/init.el")
+                      ".emacs.d/init.el",
+                      # Review of the fix: plugins Neovim's plugin managers keep in its data folder.
+                      ".local/share/nvim/site/pack/x/start/y/plugin/z.lua", ".local/share/nvim/lazy/x/plugin/y.lua")
 
 
 @pytest.fixture
