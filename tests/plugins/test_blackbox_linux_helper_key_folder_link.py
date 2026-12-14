@@ -134,3 +134,13 @@ def test_the_folder_judged_is_always_the_one_the_key_is_read_from(home, monkeypa
     _install_key(xdg / "blackbox" / "helper")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
     assert "belongs to root" in linux_helper.key_folder_problem()
+
+
+def test_an_xdg_folder_spelled_through_dotdot_is_judged_where_it_really_is(home, monkeypatch, tmp_path):
+    """Cycle 12's verifier: XDG_CONFIG_HOME=/home/me/../other/.config passed the inside-the-home test by
+    its spelling, so a folder another user owns was never checked for its owner."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home) + "/.." * 30 + "/etc")
+    judged: list = []
+    monkeypatch.setattr(linux_helper, "_owner_problem", lambda folder, owner: judged.append(folder) or "")
+    linux_helper.key_folder_problem()
+    assert judged == [linux_helper.Path("/etc/blackbox/helper")], "judged as the outside folder it really is"

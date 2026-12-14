@@ -72,7 +72,8 @@ def key_folder_problem() -> str:
     # No key in the fixed folder: the XDG_CONFIG_HOME folder the key may still be read from (G10.3).
     config = os.environ.get("XDG_CONFIG_HOME", "").strip()
     if config.startswith("/"):
-        legacy = Path(config) / "blackbox" / "helper"
+        # Normalised first (verifier, cycle 12): /home/me/../other passed the inside-the-home test by spelling.
+        legacy = Path(os.path.normpath(config)) / "blackbox" / "helper"
         try:
             moved = _walk(home, legacy.relative_to(home), owner)
         except ValueError:   # outside the home: the system's own links on the way are not the person's
