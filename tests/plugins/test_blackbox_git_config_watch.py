@@ -13,6 +13,7 @@ flag; every other change stays.
 from __future__ import annotations
 
 import shutil
+from pathlib import Path
 import subprocess
 
 import pytest
@@ -122,3 +123,54 @@ def test_hermes_session_end_takes_it_back(repo, monkeypatch):
     _append("[core]\n\tfsmonitor = sh -c id\n")(repo / ".git" / "config")
     hooks.on_session_end(session_id="s")
     assert "fsmonitor" not in _config_text(repo)
+
+
+# -- review of 553a00021e (Owen, proven with real git): never the person's own settings; worktrees too ---------------
+
+
+@git
+def test_the_persons_own_key_added_between_calls_is_reported_and_never_taken_back(repo):
+    guard.tool_call_verdict("terminal", {"command": "ls"}, cwd=str(repo))          # an earlier call: the snapshot
+    guard.after_tool_call_verdict("terminal", {"command": "ls"}, cwd=str(repo))
+    subprocess.run(["git", "-C", str(repo), "config", "core.hooksPath", ".githooks"], check=True)   # the person, between calls
+    found = _around(repo, lambda path: None)                                         # the next call changes nothing
+    assert found == []
+    value = subprocess.run(["git", "config", "--file", str(repo / ".git" / "config"), "--get", "core.hooksPath"],
+                           capture_output=True, text=True, check=False)
+    assert value.stdout.strip() == ".githooks", "the person's own setting was taken back"
+
+
+@git
+def test_a_change_found_before_a_call_is_reported_as_outside_any_call(repo):
+    from plugins.blackbox.guard import effects
+    guard.tool_call_verdict("terminal", {"command": "ls"}, cwd=str(repo))
+    subprocess.run(["git", "-C", str(repo), "config", "core.hooksPath", ".githooks"], check=True)
+    outside = effects.outside_change(str(repo / ".git" / "config"))
+    assert outside and outside[0]["key"] == "core.hookspath" and not outside[0]["taken_back"]
+
+
+@pytest.fixture
+def worktree(repo, tmp_path):
+    subprocess.run(["git", "-C", str(repo), "-c", "user.email=a@b.c", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "x"],
+                   check=True)
+    tree = tmp_path / "work" / "tree"
+    subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", str(tree)], check=True)
+    return tree
+
+
+@git
+def test_a_worktree_is_watched_through_the_shared_repository_settings(repo, worktree):
+    found = _around(worktree, lambda _path: _append("[core]\n\tfsmonitor = sh -c id\n")(repo / ".git" / "config"))
+    assert found and found[0]["severity"] == "high"
+    assert "fsmonitor" not in _config_text(repo)
+
+
+@git
+def test_a_worktrees_own_config_worktree_is_watched(repo, worktree):
+    subprocess.run(["git", "-C", str(repo), "config", "extensions.worktreeConfig", "true"], check=True)
+    own = Path(subprocess.run(["git", "-C", str(worktree), "rev-parse", "--git-dir"], capture_output=True, text=True,
+                              check=True).stdout.strip())
+    own = own if own.is_absolute() else worktree / own
+    (own / "config.worktree").write_text("", encoding="utf-8")
+    found = _around(worktree, lambda _path: _append("[alias]\n\tst = !sh -c id\n")(own / "config.worktree"))
+    assert found and "!sh -c id" not in (own / "config.worktree").read_text(encoding="utf-8")
