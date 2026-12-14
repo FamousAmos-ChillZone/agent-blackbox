@@ -190,9 +190,11 @@ pub enum OffList {
     Log,
     /// Refused (design step 3, the founder's decision after the census, 2026-12-13): `EPERM`, as
     /// Docker's default profile answers; `clone3` answers `ENOSYS` so glibc falls back to `clone`
-    /// (the one call the census found off the list, as Docker does); an architecture with no
-    /// allow-list — the 32-bit compat ones, i386 on x86-64 and arm on arm64 — and an unknown
-    /// architecture are refused whole (a 32-bit program would otherwise skip default-deny).
+    /// (the one call the census found off the list, as Docker does); on an architecture with no
+    /// allow-list — the 32-bit compat ones, i386 on x86-64 and arm on arm64 — every call the
+    /// filter does not judge by its argument first (ioctl, socket and socketcall, clone and unshare,
+    /// personality) is refused, so a 32-bit program can not skip default-deny; an unknown
+    /// architecture is refused whole.
     Refuse,
 }
 
