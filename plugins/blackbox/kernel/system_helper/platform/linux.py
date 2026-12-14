@@ -64,10 +64,30 @@ def key_folder_problem() -> str:
         owner = home.stat().st_uid
     except OSError:
         return ""
-    path = home
-    for part in _KEY_PARTS:
+    fixed = _walk(home, Path(*_KEY_PARTS), owner)
+    if not fixed and (home.joinpath(*_KEY_PARTS) / _KEY_FILE).exists():
+        return ""
+    # The XDG_CONFIG_HOME folder the key may still be read from (G10.3: a link there went unjudged).
+    config = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    if config.startswith("/"):
+        legacy = Path(config) / "blackbox" / "helper"
+        try:
+            moved = _walk(home, legacy.relative_to(home), owner)
+        except ValueError:   # outside the home: its own folder's owner only
+            moved = _walk(Path("/"), legacy.relative_to("/"), owner, judge_links_only=False)
+        if moved:
+            return moved
+    return fixed
+
+
+def _walk(base: Path, relative: Path, owner: int, judge_links_only: bool = True) -> str:
+    """The first problem on the way from *base* down *relative*: a part that can not be read, or a link
+    into a folder *owner* does not own (``home_folder::open_below``'s rule); "" when there is none.
+    Outside the home (*judge_links_only* False) the folder itself must be *owner*'s too."""
+    path = base
+    for part in relative.parts:
         path = path / part
-        shown = "~/" + str(path.relative_to(home))
+        shown = "~/" + str(path.relative_to(Path.home())) if str(path).startswith(str(Path.home()) + "/") else str(path)
         try:
             info = path.lstat()
         except FileNotFoundError:
@@ -83,6 +103,13 @@ def key_folder_problem() -> str:
             if held != owner:
                 return (f"{shown} is a link to {target}, which belongs to {_account(held)}, not you: Blackbox reads "
                         "its key only from your own folders")
+    if not judge_links_only:
+        try:
+            held = Path(os.path.realpath(path)).stat().st_uid
+        except OSError:
+            return ""
+        if held != owner:
+            return f"{path} belongs to {_account(held)}, not you: Blackbox reads its key only from your own folders"
     return ""
 
 

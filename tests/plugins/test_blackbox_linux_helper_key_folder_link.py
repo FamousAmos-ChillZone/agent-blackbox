@@ -98,3 +98,16 @@ def test_any_unreadable_key_raises_the_high_finding_naming_why(home, monkeypatch
     finally:
         os.chmod(folder, 0o700)
     assert len(found) == 1 and words in found[0]["evidence"], found
+
+
+def test_the_folder_the_key_is_read_from_is_the_one_judged_an_xdg_one_too(home, monkeypatch):
+    """G10.3 (cycle 10's verifier): with the key in an XDG_CONFIG_HOME folder (the legacy place
+    user_key_folder still reads), only the fixed folder was walked, so a link there went unjudged."""
+    xdg = home / "xdg"
+    _install_key(xdg / "blackbox" / "helper")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    assert linux_helper.user_key_folder() == xdg / "blackbox" / "helper", "precondition: the XDG folder is read"
+    (home / "xdg" / "blackbox").rename(home / "moved")
+    (home / "xdg" / "blackbox").symlink_to("/etc")
+    problem = linux_helper.key_folder_problem()
+    assert "~/xdg/blackbox" in problem and "belongs to root" in problem, problem
