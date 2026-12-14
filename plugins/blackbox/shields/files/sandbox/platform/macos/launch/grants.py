@@ -56,9 +56,10 @@ bundle = os.environ.get("__CFBundleIdentifier", "")
 terminal = names.get(bundle) or os.environ.get("TERM_PROGRAM", "") or "your terminal"
 terminal = "".join(char for char in terminal if char.isalnum() or char in " ._-")[:60] or "your terminal"
 record = sys.argv[1]
-with open(record + ".tmp", "w", encoding="utf-8") as out:
+temporary = record + "." + str(os.getpid()) + ".tmp"   # WHY its own: two launches of one agent never share it
+with open(temporary, "w", encoding="utf-8") as out:
     out.write(terminal + "\\t" + " ".join(held) + "\\n")
-os.replace(record + ".tmp", record)
+os.replace(temporary, record)   # stdlib only (run as python -I -S): kernel.bounded_files can not be imported here
 """
 
 
