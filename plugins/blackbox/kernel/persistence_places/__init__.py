@@ -75,45 +75,14 @@ from .. import agent_hosts, shell_path
 from . import hermes_plugins, tool_start
 from .xdg_homes import moved
 from .schedules import git_settings, schedules
+from .run_later import FLAG, REFUSE, RUN_LATER_SETTINGS, RunLaterSetting, decided
 
 #: The places every OS has (OpenSSH's login files, the system cron table, XDG autostart, and fish's
 #: start files — every fish shell runs ``config.fish`` and ``conf.d/*.fish``; Linux round L1: an
 #: agent's line there passed the hooks).
 SHARED_FOLDERS = ("{home}/.config/autostart", "{home}/.config/fish/conf.d")
 
-#: What DEC-080 decided for a group of :data:`RUN_LATER_SETTINGS`.
-REFUSE, FLAG = "refuse", "flag"
-
-
-@dataclass(frozen=True)
-class RunLaterSetting:
-    """Settings files the person's tools run code from later: *words*, *places* (``{home}``, ``*``), *choice*."""
-    words: str
-    places: tuple[str, ...]
-    choice: str
-
-
-_USER_SITES = ("{home}/.local/lib/python3*/site-packages", "{home}/Library/Python/*/lib/python/site-packages")
-#: BB-LINUX-051, DEC-080 — the ONE place the refuse-or-flag choice for these files lives. git runs
-#: what its settings name (``core.pager``, ``core.sshCommand``, ``core.fsmonitor``, ``core.hooksPath``,
-#: an ``!cmd`` alias, ``include.path``) at the person's next git; Python runs a ``.pth`` file's
-#: ``import`` line and ``usercustomize`` / ``sitecustomize`` at every start. REFUSE makes a group a
-#: startup place (every layer closes it; the ``startup-items`` permission relaxes it); FLAG raises a
-#: flag-only finding (``detection.persistence_writes``). WHY Python's are flagged: ``pip install
-#: --user`` writes ``.pth`` files as everyday work.
-RUN_LATER_SETTINGS = (
-    RunLaterSetting("git's settings", ("{home}/.gitconfig", "{home}/.config/git/config"), REFUSE),
-    RunLaterSetting("a Python startup file", tuple(f"{site}/{name}" for site in _USER_SITES
-                                                   for name in ("*.pth", "usercustomize.py", "sitecustomize.py")), FLAG),
-)
-
-
-def _decided(choice: str, globbed: bool) -> tuple[str, ...]:
-    return tuple(place for setting in RUN_LATER_SETTINGS if setting.choice == choice
-                 for place in setting.places if ("*" in place) is globbed)
-
-
-SHARED_FILES = (*_decided(REFUSE, globbed=False), "{home}/.ssh/rc", "{home}/.ssh/environment", "{home}/.ssh/authorized_keys", "{home}/.ssh/authorized_keys2",
+SHARED_FILES = (*decided(REFUSE, globbed=False), "{home}/.ssh/rc", "{home}/.ssh/environment", "{home}/.ssh/authorized_keys", "{home}/.ssh/authorized_keys2",
                 "{home}/.ssh/config", "/etc/crontab", "{home}/.config/fish/config.fish")
 #: macOS's places (with the shared ones: the Seatbelt profile's whole list, unchanged in order).
 PERSISTENCE_FOLDERS = (
@@ -124,7 +93,7 @@ PERSISTENCE_FOLDERS = (
 PERSISTENCE_FILES = SHARED_FILES
 PERSISTENCE_GLOBS = ("{home}/Library/Preferences/com.apple.loginitems*", "{home}/Library/Preferences/com.apple.LSSharedFileList*",
                      "{home}/Library/Preferences/com.apple.loginwindow*", "{home}/Library/Preferences/loginwindow*",
-                     *_decided(REFUSE, globbed=True))
+                     *decided(REFUSE, globbed=True))
 #: sudo's rules. WHY spelled in two parts: Hermes' plugin security scan (tools/skills_guard.py,
 #: pattern ``sudoers_mod``) reads the whole path in a plugin's source as "modifies sudoers",
 #: critical; this list only ever REFUSES writes there (and the watch reports changes).
@@ -193,7 +162,7 @@ def places_of(system: str | None = None) -> tuple[tuple[str, ...], tuple[str, ..
 
 def flagged_places(home: str) -> tuple[str, ...]:
     """The :data:`RUN_LATER_SETTINGS` places decided :data:`FLAG`, for the person at *home*, and a repository's .git/config."""
-    return tuple(place.replace("{home}", home.rstrip("/")) for place in _decided(FLAG, False) + _decided(FLAG, True)) + git_settings.REPOSITORY_SETTINGS
+    return tuple(place.replace("{home}", home.rstrip("/")) for place in decided(FLAG, False) + decided(FLAG, True)) + git_settings.REPOSITORY_SETTINGS
 
 
 def agent_code_folders(home: str) -> list[str]:
