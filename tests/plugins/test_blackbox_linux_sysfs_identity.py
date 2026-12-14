@@ -131,3 +131,14 @@ def test_systemds_runtime_copy_of_the_machine_id_is_one_of_the_ids_hidden():
     in /run/machine-id instead: it names the installation too."""
     from plugins.blackbox.shields.files.sandbox.platform.linux import sysfs_identity
     assert "/run/machine-id" in sysfs_identity.MACHINE_ID_FILES
+
+
+def test_udevs_tag_and_link_folders_are_hidden_whole_beside_its_database(tmp_path):
+    """G4.3 (the manager, cycle 9): /run/udev/tags lists every device by its ids, and /run/udev/links
+    names the /dev/disk/by-id links, whose names hold disks' serials. Each is hidden whole, as the
+    database is, so a device plugged in later is hidden too."""
+    from plugins.blackbox.shields.files.sandbox.platform.linux import sysfs_identity
+
+    hidden = sysfs_identity.hidden(str(tmp_path))
+    for folder in ("/run/udev/data", "/run/udev/tags", "/run/udev/links"):
+        assert ("hide-dir", folder) in hidden, folder
