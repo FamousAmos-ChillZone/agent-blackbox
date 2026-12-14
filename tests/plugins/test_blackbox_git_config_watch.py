@@ -174,3 +174,17 @@ def test_a_worktrees_own_config_worktree_is_watched(repo, worktree):
     (own / "config.worktree").write_text("", encoding="utf-8")
     found = _around(worktree, lambda _path: _append("[alias]\n\tst = !sh -c id\n")(own / "config.worktree"))
     assert found and "!sh -c id" not in (own / "config.worktree").read_text(encoding="utf-8")
+
+
+# -- review of 648e6c9488 (Owen): a key that appeared BETWEEN calls reaches the person -------------------------------
+
+
+@git
+def test_a_key_that_appeared_between_calls_is_a_visible_medium_finding_and_stays(repo):
+    guard.tool_call_verdict("terminal", {"command": "ls"}, cwd=str(repo))     # an earlier call: the snapshot
+    _append("[core]\n\tfsmonitor = sh -c id\n")(repo / ".git" / "config")    # an agent's leftover background job
+    verdict = guard.tool_call_verdict("terminal", {"command": "ls"}, cwd=str(repo))
+    found = [finding for finding in verdict["findings"] if finding["matched"] == WATCH]
+    assert found and found[0]["severity"] == "medium" and "outside an agent's call" in found[0]["title"], verdict
+    assert verdict["decision"] != "block"                                     # the call it was found in goes on
+    assert "fsmonitor" in _config_text(repo)                                  # never taken back
