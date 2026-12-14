@@ -172,6 +172,20 @@ def test_when_the_unit_can_not_be_started_the_installer_launches_one_dashboard_w
     assert "WARN" in result.stdout and "blackbox-dashboard" in result.stdout
 
 
+def test_a_unit_that_failed_to_start_is_stopped_before_the_fallback_copy(tmp_path):
+    """Review nit on 1f4bf3e42e: a start that fails by timing out can still bring the unit up later
+    (Restart=always) beside the fallback copy, both on one port. The unit is stopped first."""
+    machine = Machine(tmp_path, answers=None)
+    failing = (f'systemctl() {{ echo "systemctl $*" >> "{machine.calls}"; '
+               'case " $* " in *" restart "*|*" start "*) return 1 ;; esac; return 0; }')
+    in_order = f'run_detached() {{ echo launched >> "{machine.launched}"; echo "LAUNCH" >> "{machine.calls}"; }}'
+    result = machine.run(failing, in_order, "start_dashboard", "register_dashboard_service")
+    assert result.returncode == 0, result.stderr
+    calls = machine.recorded()
+    stops = [index for index, call in enumerate(calls) if call.startswith("systemctl") and " stop blackbox-dashboard" in call]
+    assert stops and stops[0] < calls.index("LAUNCH"), calls
+
+
 @pytest.mark.parametrize("unwritable", [
     "blackbox_unit_values_plain() { printf '%s' \"$1\"; return 1; }",   # a value a unit would read as syntax
     "HERMES_BIN=/nonexistent/hermes",                                    # no hermes to put in ExecStart

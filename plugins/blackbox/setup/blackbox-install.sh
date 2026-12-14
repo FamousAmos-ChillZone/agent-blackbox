@@ -5000,6 +5000,10 @@ DASHUNIT
                     # The installer left the dashboard to this unit (start_dashboard): with the unit not
                     # running, ONE copy of its own keeps the install working (review of BB-LINUX-093).
                     warn "The dashboard runs outside its service until the service starts: blackbox dashboard was launched once."
+                    # Stopped first (review): a start that failed by timing out can still bring the unit
+                    # up later (Restart=always), beside this copy on the same port. It stays enabled:
+                    # the next boot runs the dashboard as the unit.
+                    "${systemctl_cmd[@]}" stop blackbox-dashboard >/dev/null 2>&1 || true
                     mkdir -p "$HERMES_HOME/logs"
                     run_detached "$HERMES_HOME/logs/blackbox-dashboard-install.log" "$HERMES_BIN" blackbox dashboard
                 fi
