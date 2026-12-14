@@ -219,6 +219,8 @@ class Allowances:
     read_only: tuple[str, ...] = ()
     tool_folders: tuple[str, ...] = ()
     tool_globs: tuple[str, ...] = ()
+    #: The agent the profile is for ("" = the shared profile): strict home opens only its own folders.
+    agent: str = ""
 
 
 @dataclass(frozen=True)

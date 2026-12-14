@@ -90,7 +90,7 @@ def allowances(settings: Settings, agent: str = "", folder: str = "") -> Allowan
     return Allowances(lifted=lifted, refused=refused, ports=settings.ports("local-ports", agent, folder), egress_port=egress,
                       internet_closed=closed,
                       dashboard_port=load_blackbox_config().dashboard_port, hidden=limits.hidden, read_only=limits.read_only,
-                      tool_folders=tuple(tools[0]), tool_globs=tuple(tools[1]))
+                      tool_folders=tuple(tools[0]), tool_globs=tuple(tools[1]), agent=agent)
 
 
 def _scope_of(settings: Settings, permission: str, agent: str, folder: str) -> Scope:

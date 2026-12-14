@@ -3,11 +3,12 @@ and before the sandbox starts, that adjusts that one start (Facade over the modu
 
 - :mod:`.env_sockets`: refuses the session sockets the environment names ($TMUX, $NVIM ...).
 - :mod:`.smart_ports`: refuses the local services listening when the agent starts, keeping its own.
+- :mod:`.strict_home`: opens the folder the agent starts in under strict home.
 - :mod:`.disclaim`: starts the agent on its own responsibility, so it never uses the terminal's privacy permissions.
 
 Usage::
 
-    from .launch import env_sockets_script, exec_function, smart_ports_script, smart_lines, disclaim_lines, LISTENING
+    from .launch import env_sockets_script, exec_function, smart_ports_script, smart_lines, disclaim_lines, strict_home_script, LISTENING
 """
 
 from __future__ import annotations
@@ -15,5 +16,6 @@ from __future__ import annotations
 from .disclaim import disclaim_lines, exec_function
 from .env_sockets import env_sockets_script
 from .smart_ports import LISTENING, smart_lines, smart_ports_script
+from .strict_home import strict_home_script
 
-__all__ = ["LISTENING", "disclaim_lines", "env_sockets_script", "exec_function", "smart_lines", "smart_ports_script"]
+__all__ = ["LISTENING", "disclaim_lines", "env_sockets_script", "exec_function", "smart_lines", "smart_ports_script", "strict_home_script"]

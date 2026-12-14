@@ -55,6 +55,8 @@ KIND_DOCKER, KIND_LOCAL_PORT, KIND_TOOL_FOLDER = "docker", "local-port", "tool-f
 KIND_OPEN_APP, KIND_APP_DRIVER, KIND_SIGNAL = "open-app", "app-driver", "signal"
 #: Linux: the display server refused (the clipboard is the display there).
 KIND_DISPLAY = "display"
+#: A tool sign-in in the home folder refused under strict home (``kernel.protected_defaults.HOME_SIGN_INS``).
+KIND_SIGN_IN = "tool-sign-in"
 
 PERMISSIONS: tuple[Permission, ...] = (
     Permission("homebrew", "Homebrew installs", "brew install, upgrade, reinstall and uninstall, done by Blackbox for the agent",
@@ -126,6 +128,20 @@ PERMISSIONS: tuple[Permission, ...] = (
                when_blocked="keychain reads fail: git's keychain helper, gh and agents that keep their sign-in in the "
                             "keychain (Claude Code) are signed out inside the sandbox; use a token in the environment "
                             "or a file instead"),
+    Permission("home-files", "Your whole home folder", "writing anywhere in your home folder and reading its hidden files "
+               "(other tools' settings, sign-ins and histories, other agents' folders), not only the project, caches and "
+               "the agent's own folders", "the agent can change any tool's settings in your home, write into your other "
+               "projects and read other agents' and tools' files", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
+               controllable=MACOS, note="" if MACOS else "macOS only",
+               when_blocked="strict home: the agent writes only in the folder it started in, its caches and its own "
+                            "folders, and reads hidden files only from a measured list (git, shells, ssh config, language "
+                            "tools); gh, docker and npm sign-ins are asked for once (tool sign-ins)"),
+    Permission("tool-sign-ins", "Tool sign-ins (strict home)", "reading the gh, docker, npm and .netrc sign-ins in your "
+               "home folder while it is strict for this agent", "the agent can act as you on GitHub, Docker registries "
+               "and npm", Route.PROFILE, Mode.ASK, BLOCK_ASK_ALLOW, controllable=MACOS, note="" if MACOS else "macOS only",
+               refusal_kinds=(KIND_SIGN_IN,),
+               when_blocked="with strict home on, gh, git push over https through gh, docker's contexts and registry "
+                            "logins, and private npm packages fail"),
     Permission("camera-mic", "Camera and microphone", "recording from the camera or the microphone",
                "the agent could record you", Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
                when_blocked="the camera and microphone can not be opened (no sound plays inside the sandbox either)"),
@@ -224,5 +240,5 @@ def profile_permissions() -> tuple[Permission, ...]:
 
 
 __all__ = ["ALWAYS_ON", "BLOCK_ALLOW", "BLOCK_ASK_ALLOW", "BY_ID", "INTERNET_ELSEWHERE", "KEYCHAIN_BLOCKED", "KIND_APP_DRIVER",
-           "KIND_DISPLAY", "KIND_DOCKER", "KIND_LOCAL_PORT", "KIND_OPEN_APP", "KIND_SIGNAL", "KIND_TOOL_FOLDER", "LINUX",
+           "KIND_DISPLAY", "KIND_DOCKER", "KIND_LOCAL_PORT", "KIND_OPEN_APP", "KIND_SIGNAL", "KIND_SIGN_IN", "KIND_TOOL_FOLDER", "LINUX",
            "MACOS", "NEVER", "NOT_CONTROLLABLE", "PERMISSIONS", "THIS_MACHINE", "UNPROVEN", "profile_permissions"]
