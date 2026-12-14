@@ -40,6 +40,12 @@ STARTED_UNRECORDED = "this launch could not be recorded: its sandbox refusals wi
 #: which wins over init.templateDir): the sandbox refuses every write in a repository's hooks folder
 #: (profile.git_hooks_lines), and git init / clone would stop copying the template's sample hooks there.
 GIT_TEMPLATE_FOLDER = "git-template"
+#: cargo's own setting (``cargo-new.vcs``) the launcher sets to ``none`` unless the person set it (BB-076, Mira's live
+#: round M5: ``cargo new`` failed 3/3). WHY: cargo initialises a repository through libgit2, which always makes
+#: ``.git/hooks`` and ignores the empty template, and the sandbox refuses that folder; allowing it would let a
+#: prepared hooks folder be renamed in (measured 2026-12-14). With ``none`` the crate is made and a plain
+#: ``git init`` (the empty template, no hooks folder) works; ``cargo new --vcs git`` still fails, stated.
+CARGO_NEW_VCS = "CARGO_CARGO_NEW_VCS"
 from .tools import tools_dir
 
 #: Allow once for a profile's permission: ``<profile>.once.sb`` beside the profile the launch picks
@@ -101,6 +107,7 @@ d="${{p%/profiles/*}}"; [ "$d" = "$p" ] && d="${{p%/*}}"
 {{ /bin/mkdir -p "$d/{STARTED_FOLDER}" && /bin/chmod 700 "$d/{STARTED_FOLDER}" && echo "$$" >"$d/{STARTED_FOLDER}/$n"; }} 2>/dev/null ||
   echo "blackbox: {STARTED_UNRECORDED}" >&2
 /bin/mkdir -p "$d/{GIT_TEMPLATE_FOLDER}" 2>/dev/null; export GIT_TEMPLATE_DIR="$d/{GIT_TEMPLATE_FOLDER}"
+[ -n "${{{CARGO_NEW_VCS}+x}}" ] || export {CARGO_NEW_VCS}=none
 t=$(/usr/bin/sed 's/(with message "{REFUSAL_TAG}\\([a-z-]*\\)"))/(with message "{REFUSAL_TAG}\\1:'"$n"'"))/' "$p")
 {env_sockets_script()}port=$(/usr/bin/sed -n 's/^{EGRESS_PORT_MARK}\\([0-9][0-9]*\\)$/\\1/p' "$p" | /usr/bin/head -n 1)
 {strict_home_script()}{smart_ports_script(listening, owner)}{grants_script(python)}{exec_function(python)}if [ -z "$port" ]; then bb_exec {SANDBOX_EXEC} -p "$t" "$@"; fi
@@ -161,6 +168,7 @@ def command_shim(profile: str, canary: str, launchers: str = "") -> str:
 
 
 __all__ = [
+    "CARGO_NEW_VCS",
     "EGRESS_OFF",
     "EGRESS_RUN",
     "EGRESS_STATUS",

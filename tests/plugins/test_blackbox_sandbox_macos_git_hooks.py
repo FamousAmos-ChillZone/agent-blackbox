@@ -10,6 +10,7 @@ a hook, renaming one in, and renaming a prepared folder onto ``.git/hooks`` are 
 from __future__ import annotations
 
 import os
+import pwd
 import shutil
 import subprocess
 import sys
@@ -63,3 +64,31 @@ def test_inside_the_sandbox_git_works_and_no_hook_can_be_planted(tmp_path):
         inside = _run(launch, tmp_path / f"inside-{attempt}")
         assert inside == ["ok", "refused", "refused", "refused", "refused", "refused", "ok"], inside
     assert (tmp_path / "sandbox" / launchers.GIT_TEMPLATE_FOLDER).is_dir()
+
+
+#: The person's Rust toolchain, read only (the tests' HOME is a temporary folder); cargo's own home is a temporary one.
+RUSTUP_HOME = os.path.join(pwd.getpwuid(os.getuid()).pw_dir, ".rustup")
+
+
+@pytest.mark.skipif(sys.platform != "darwin" or not shutil.which("cargo") or not shutil.which("git") or not os.path.isdir(RUSTUP_HOME),
+                    reason="cargo with a toolchain, git and Seatbelt")
+def test_cargo_new_works_through_the_launcher_and_the_hooks_folder_stays_closed(tmp_path):
+    """BB-076 (Mira's live round M5): cargo new failed 3/3 (libgit2 makes .git/hooks). Through the launcher it
+    makes the crate (cargo-new.vcs = none), git init works, and a hooks folder still can not be made."""
+    profiles = tmp_path / "sandbox" / "profiles"
+    profiles.mkdir(parents=True)
+    profile = profiles / "codex.sb"
+    profile.write_text(macos_profile.render(build([], [], [], str(tmp_path / "canary"))), encoding="utf-8")
+    launch = ["/bin/sh", "-c", f'profile="$1"; shift; exec {launchers.RUNNER} "$@"', "launcher", str(profile)]
+    env = {**os.environ, "RUSTUP_HOME": RUSTUP_HOME, "CARGO_HOME": str(tmp_path / "cargo-home")}
+    for run in range(3):   # LES-138
+        root = tmp_path / f"w{run}"
+        root.mkdir()
+        script = (f"cd '{root}' && cargo new -q demo && cd demo && git init -q && echo MADE; "
+                  "(mkdir .git/hooks) 2>/dev/null && echo HOOKS-MADE; cargo new -q --vcs git ../explicit 2>/dev/null && echo EXPLICIT")
+        done = subprocess.run([*launch, "/bin/sh", "-c", script], capture_output=True, text=True, timeout=300, check=False, env=env)
+        assert done.stdout.split() == ["MADE"], (done.stdout, done.stderr)
+        assert (root / "demo" / "Cargo.toml").is_file() and not (root / "demo" / ".git" / "hooks").exists()
+    kept = subprocess.run([*launch, "/usr/bin/printenv", launchers.CARGO_NEW_VCS], capture_output=True, text=True, timeout=60,
+                          check=False, env={**env, launchers.CARGO_NEW_VCS: "git"})
+    assert kept.stdout.strip() == "git", "the person's own setting wins"
