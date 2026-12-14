@@ -381,7 +381,7 @@ def _segment_changes_a_place(name: str, rest: list[str], segment: list[str], fol
         # Judged by what LANDS, not by the folder word: ``cp notes.md ~`` writes ``~/notes.md``.
         return guard_landing.copy_writes_a_place(name, segment, folder)
     if name in _COPIES:
-        written = [arg.path for arg in shell_files.shell_file_args(" ".join(segment)) if arg.destination]
+        written = guard_landing.destinations(segment)
         return any(_reaches(path, folder) for path in written)
     if guard_landing.extracts(name, rest):
         return guard_landing.unpack_writes_a_place(name, rest, folder)
@@ -394,7 +394,7 @@ def _segment_changes_a_place(name: str, rest: list[str], segment: list[str], fol
     if name in ("tar", "bsdtar", "gtar") and _only_reads(name, rest):
         # Creating an archive reads what it packs and WRITES the archive: ``tar cf ~/.zshrc …`` replaced
         # a startup file while judged a read (pentest 2026-12-03). Judged by where the archive lands.
-        written = [arg.path for arg in shell_files.shell_file_args(" ".join(segment)) if arg.destination]
+        written = guard_landing.destinations(segment)
         return any(_reaches(path, folder) for path in written)
     return not _only_reads(name, rest)
 

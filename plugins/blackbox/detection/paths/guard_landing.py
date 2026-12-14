@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import glob
 import os
+import shlex
 from typing import Optional
 
 from . import guard_places, shell_files
@@ -112,9 +113,15 @@ def _lands_on_a_place(destination: str, names: list[Optional[list[str]]]) -> boo
     return False
 
 
+def destinations(segment: list[str]) -> list[str]:
+    """The paths the command *segment* (its words, unquoted) writes to. Each word is quoted again before it is
+    read, so a path holding a space (``~/Library/Application Support/…``) stays ONE path."""
+    return [arg.path for arg in shell_files.shell_file_args(shlex.join(segment)) if arg.destination]
+
+
 def copy_writes_a_place(name: str, segment: list[str], folder: str) -> bool:
     """True when one copy/move/link command (*segment*, run in *folder*) writes a guarded place."""
-    args = shell_files.shell_file_args(" ".join(segment))
+    args = shell_files.shell_file_args(shlex.join(segment))
     sources = [arg.path for arg in args if not arg.destination]
     if name in _CHANGES_SOURCE and any(guard_places.reaches(_joined(source, folder)) for source in sources):
         return True
