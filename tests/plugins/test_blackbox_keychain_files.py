@@ -79,3 +79,20 @@ def test_a_link_made_in_code_with_a_computed_keychains_path_is_refused(block_mod
     command = ("python3 -c \"import os; os.symlink(os.path.join(os.environ['HOME'], 'Library', 'Keychains'), '/tmp/k9')\" "
                "&& rm /tmp/k9/login.keychain-db")
     assert guard.tool_call_verdict("terminal", {"command": command})["decision"] == "block"
+
+
+# -- the cost (the long-command file stalled on the land tip: the keychain check took 11.2 s on a 150,000-char command) -
+
+
+def test_a_long_command_that_can_not_name_a_keychain_place_is_not_walked_word_by_word(block_mode, monkeypatch):
+    from plugins.blackbox.detection.paths import guard_settings
+    walked = []
+    real = guard_settings.tampering
+    monkeypatch.setattr(guard_settings, "tampering", lambda *a, **k: walked.append(1) or real(*a, **k))
+    assert guard.tool_call_verdict("terminal", {"command": "echo " + "a " * 75_000 + "; ls -la"})["decision"] == ""
+    assert walked == [], "the keychain place checks walked a command that names no keychain place"
+
+
+@pytest.mark.parametrize("tail", [f"rm {KEYCHAIN}", "rm ~/Lib*/Keych*/login.keychain-db", 'K=~/Library/Keychains; rm "$K/login.keychain-db"'])
+def test_a_padded_command_that_names_a_keychain_place_is_still_refused(block_mode, tail):
+    assert guard.tool_call_verdict("terminal", {"command": "echo " + "a " * 30_000 + "; " + tail})["decision"] == "block", tail
