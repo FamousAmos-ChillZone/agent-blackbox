@@ -40,6 +40,7 @@ ITEM_KINDS = ("launch-agent", "launch-daemon", "user-agent", "cron", "periodic",
               # what runs later (helper observe/run_later.rs): events only, never in the snapshot
               "shell-startup", "ssh-login", "at-job", "login-prefs", "path-program",
               "keychain",   # a person's keychain whose identity changed (helper observe/keychains.rs)
+              "backup-exclusion",   # an item newly excluded from Time Machine (helper observe/backup_exclusions.rs)
               # a repository's git settings file the guard lists (helper git-config mirror; judged by the guard, DEC-218)
               "git-config")
 #: The kind of a git settings file event: judged ONCE as it comes in (:func:`judge_git_config_with`).

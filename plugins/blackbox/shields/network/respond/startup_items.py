@@ -64,7 +64,11 @@ BUDGET = 3
 BUDGET_SECONDS = 600
 #: What each kind of entry is, in the person's words (the launchd kinds are ``exposure.ITEM_NAMES``).
 RUN_LATER_NAMES = {"shell-startup": "Shell startup file", "ssh-login": "SSH login file", "at-job": "Scheduled job (at)",
-                   "login-prefs": "Login preferences", "path-program": "Program on your PATH", "keychain": "Keychain"}
+                   "login-prefs": "Login preferences", "path-program": "Program on your PATH", "keychain": "Keychain",
+                   "backup-exclusion": "Time Machine exclusion"}
+#: Names build tools mark excluded from Time Machine themselves (cargo's target/): such an exclusion is said, not
+#: alarmed. The root helper's list (observe/backup_exclusions.rs BUILD_CACHES), held equal by a parity test.
+BUILD_CACHES = ("target", "node_modules", ".build", "DerivedData", ".gradle", "__pycache__", ".venv")
 #: The severity of a new or changed entry whose writer is not known, by kind. WHY high for the
 #: security-sensitive ones (security round 7): an SSH key added to ``authorized_keys``, a new cron or
 #: ``at`` job and a change to the login window's preferences were reported medium — each lets
@@ -191,6 +195,9 @@ def grade(event: Mapping[str, Any], writer: Optional[Writer]) -> str:
     if writer is not None and event.get("kind") != "persistence-removed":
         return "critical"
     item_kind = str(event.get("item_kind") or "")
+    if item_kind == "backup-exclusion":   # an agent may be preparing a loss: high, but a build cache's own name
+        label = str(event.get("label") or "")
+        return "info" if event.get("kind") == "persistence-removed" or label in BUILD_CACHES else "high"
     if item_kind == "keychain":   # replaced, added or REMOVED: the sandbox can not refuse a delete (saving is the same unlink)
         return "high"
     if event.get("kind") == "persistence-removed":
@@ -209,7 +216,13 @@ def text_of(event: Mapping[str, Any], writer: Optional[Writer], named: bool = Fa
     label = str(event.get("label") or os.path.basename(path.rstrip("/")) or path)
     program = os.path.basename(str(event.get("program") or "").rstrip("/"))
     kind = str(event.get("kind"))
-    if item_kind == "keychain":
+    if item_kind == "backup-exclusion":
+        head = {"persistence-new": "Excluded from Time Machine backups", "persistence-changed": "Time Machine exclusion changed",
+                "persistence-removed": "Backed up by Time Machine again"}[kind]
+        sentence = f"{head}: “{label}” in {os.path.dirname(path)}"
+        if kind == "persistence-new":
+            sentence += " — if you did not do this, include it again (tmutil removeexclusion, or Time Machine settings)"
+    elif item_kind == "keychain":
         head = {"persistence-new": "New keychain", "persistence-changed": "Keychain replaced by a different keychain",
                 "persistence-removed": "Keychain removed"}[kind]
         sentence = f"{head}: “{label}” in {os.path.dirname(path)}"
