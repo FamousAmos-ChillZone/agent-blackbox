@@ -320,6 +320,7 @@ from . import other_homes  # an agent's other config homes
 from . import hook_switches  # last: it reads HOSTS: the one list of hooks-off switch files (LES-137)
 from . import installs  # the installed code that calls the hooks (LES-137)
 from . import runner_record  # the interpreters that run the hooks, their hashes and install folders
+from . import agent_installs  # each agent's install as Blackbox recorded it (BB-074)
 
 
 def host(agent_id: str) -> Optional[Host]:
@@ -328,13 +329,14 @@ def host(agent_id: str) -> Optional[Host]:
 
 def hook_callers(home: Path, hermes_root: Path) -> tuple[str, ...]:
     """The installed code that calls the hooks (:mod:`.installs`), with every catalogued agent's npm package."""
-    return installs.hook_callers(home, hermes_root, _PACKAGES, _COMMANDS)
+    return installs.hook_callers(home, hermes_root, _PACKAGES, _COMMANDS) + agent_installs.places()   # + what attach recorded (BB-074)
 
 
 def is_agents_program(path: str, home: Path, agent: str) -> bool:
     """*path* is *agent*'s own installed program (:func:`.installs.is_agents_program`); False for an unknown agent."""
     one = BY_ID.get(agent)
-    return one is not None and installs.is_agents_program(path, home, agent, one.programs, one.packages)
+    return one is not None and (installs.is_agents_program(path, home, agent, one.programs, one.packages)
+                                or agent_installs.believes(path, agent))   # its install as recorded (BB-074: a Node tarball)
 
 
 _PACKAGES = tuple(package for one in HOSTS for package in one.packages)
@@ -342,4 +344,4 @@ _COMMANDS = tuple(program for one in HOSTS for program in one.programs if progra
 
 
 __all__ = ["BY_ID", "DECISION_TOO_LATE", "EVENTS", "HERMES_ID", "HERMES_NAME", "HOOK_WAIT_FLOOR_SECONDS", "HOOK_WAIT_SECONDS", "HOSTS", "PLACEHOLDER_MARK", "PROTECTION_HOOKS", "PROTECTION_SANDBOXED", "PROTECTION_SHELLS", "TOOL_KINDS", "USER_BIN_DIRS",
-           "HookTimeout", "Host", "hook_callers", "hook_switches", "host", "installs", "is_agents_program", "other_homes", "product_name", "runner_record"]
+           "HookTimeout", "Host", "agent_installs", "hook_callers", "hook_switches", "host", "installs", "is_agents_program", "other_homes", "product_name", "runner_record"]
