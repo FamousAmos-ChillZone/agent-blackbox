@@ -39,6 +39,11 @@ DEFAULT_PROTECTED_PATHS: tuple[str, ...] = (
 #: command runs (``cat "$(…)"``, a decoded name), which only the kernel sees resolved (EF-045).
 SANDBOX_CLOSED_SECRETS: tuple[str, ...] = ("~/.ssh/identity", "~/.aws/credentials", "~/.ssh/*.pem", "~/.ssh/*.key", "~/.ssh/*_rsa",
                                           "~/.ssh/*_ed25519", "~/.ssh/*_ecdsa", "~/.ssh/*_dsa", "~/.ssh/*_ed25519_sk", "~/.ssh/*_ecdsa_sk")
+#: Tool sign-ins in the home folder (DEC-212): under strict home (the sandbox permission ``home-files``
+#: blocked) an agent reads them only once the person allows ``tool-sign-ins`` for it, asked the first time
+#: one is refused. ONE list (LES-137): the macOS profile leaves them closed and the hooks name such a
+#: refusal ``tool-sign-in`` from it (``agent_hooks/protect/sandbox_errors.py``). ``~/``-anchored.
+HOME_SIGN_INS: tuple[str, ...] = ("~/.config/gh", "~/.docker", "~/.npmrc", "~/.netrc")
 #: The files in ``~/.ssh`` ssh needs to READ that hold no private key (everything else there is closed).
 SSH_OPEN_NAMES: tuple[str, ...] = ("config", "known_hosts*", "*.pub", "authorized_keys*", "environment", "rc")
 
@@ -191,6 +196,7 @@ __all__ = [
     "BROWSER_PROFILE_ROOTS",
     "DEFAULT_PROTECTED_PATHS",
     "FIREFOX_PROFILE_INIS",
+    "HOME_SIGN_INS",
     "KEYCHAIN_SETTINGS_DOMAIN",
     "KEYCHAIN_SETTINGS_FILE",
     "MACOS_PRIVATE_STORES",

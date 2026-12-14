@@ -22,10 +22,10 @@ from .devices import hid_lines, screen_lines
 from .on_request_agents import on_request_lines
 from .session_servers import session_server_lines
 from .strict import strict_lines
+from .home import home_lines
 from .sbpl import glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote, tagged
 
-SANDBOX_EXEC = "/usr/bin/sandbox-exec"
-PROFILE_SUFFIX = ".sb"
+SANDBOX_EXEC, PROFILE_SUFFIX = "/usr/bin/sandbox-exec", ".sb"
 #: Programs that drive other apps (AppleScript / JavaScript for Automation, Automator workflows,
 #: Shortcuts): refused inside — the app they drive would act outside the sandbox. A copy of one
 #: does not run either (macOS kills a copied platform binary).
@@ -221,7 +221,7 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     only the ports local-ports keeps reachable follow it (:data:`PORTS_MARK`), never one it closes."""
     from .launch import disclaim_lines, smart_lines   # lazy: the launch add-ons read PORTS_MARK from here
     lines = ["(version 1)", f"; Blackbox agent sandbox — generated, do not edit. {digest_line}".rstrip(), *strict_lines(allowances)]
-    lines += smart_lines(allowances) + disclaim_lines(allowances)   # comments the launcher reads (launch/)
+    lines += smart_lines(allowances) + disclaim_lines(allowances) + home_lines(allowances)   # launch/ reads the comments
     lines += permission_lines(allowances)
     lines.append(NEVER_MARK)
     ends = store.store_endpoints()

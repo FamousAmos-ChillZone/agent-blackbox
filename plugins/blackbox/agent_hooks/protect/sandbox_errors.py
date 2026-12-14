@@ -52,7 +52,7 @@ import sys
 from dataclasses import dataclass
 from typing import Callable
 
-from ...kernel import persistence_places
+from ...kernel import persistence_places, protected_defaults
 from ...kernel.os_layout import machine_words
 from . import sandbox_run
 from .sandbox_run import SandboxRun
@@ -68,16 +68,14 @@ UNSEEN_SIGNAL = "signal-unseen"
 #: installer tried to change (its lines are handed to the person); a place something starts from by
 #: itself (a launchd job, cron/at, an SSH login file, Homebrew's folders).
 OWN, STARTUP, PERSISTENCE = "own", "startup", "persistence"
-#: The container engine's socket, kept closed while the ``docker`` sandbox permission is not allowed;
-#: a program folder the person owns (``~/.local/bin`` …), closed while ``tool-folders`` is blocked.
-DOCKER, TOOL_FOLDER = "docker", "tool-folder"
-#: A service on this machine, refused while the ``local-ports`` sandbox permission is blocked.
-LOCAL_PORT = "local-port"
+#: The container engine's socket, kept closed while the ``docker`` sandbox permission is not allowed; a program folder the person
+#: owns (``~/.local/bin`` …), closed while ``tool-folders`` is blocked; a tool sign-in (``HOME_SIGN_INS``) under strict home.
+DOCKER, TOOL_FOLDER, SIGN_IN = "docker", "tool-folder", "tool-sign-in"
+LOCAL_PORT = "local-port"   # a service on this machine, refused while the ``local-ports`` sandbox permission is blocked
 #: Linux: the desktop's session or system bus (hidden inside: it starts programs outside the
 #: sandbox and holds the keyring, F4); the display server (hidden while the clipboard is refused).
 SYSTEM_SERVICES, DISPLAY = "system-services", "display"
-LINUX = sys.platform.startswith("linux")
-THIS_MACHINE = machine_words()
+LINUX, THIS_MACHINE = sys.platform.startswith("linux"), machine_words()
 #: The shell startup files (as ``kernel.shell_path`` keeps them closed).
 STARTUP_FILES = frozenset({".zshrc", ".zshenv", ".zprofile", ".zlogin", ".bashrc", ".bash_profile", ".profile", ".bash_login"})
 #: What each well-known installer wanted to add to a startup file — said to the person to add
@@ -114,14 +112,14 @@ _WHY = {
               "allow the clipboard there, or run it in your own terminal"),
     TOOL_FOLDER: ("a program the agent leaves in your tool folders would run outside the sandbox the next time you type "
                   "its name; Blackbox installs global tools for agents itself, or allow it in Blackbox's sandbox permissions"),
+    SIGN_IN: "your home folder is strict for this agent: a sign-in opens once you allow tool sign-ins (it may be asking you now)",
     DOCKER: ("a container runs outside the sandbox and can mount any folder; Docker is allowed only when you allow it "
              "for this agent in Blackbox's sandbox permissions (it may be asking you now)"),
-    PERSISTENCE: ("an agent may not leave something that starts by itself later, outside the sandbox (a launchd job, "
-                  "a scheduled job, an SSH login key, a program in Homebrew's folders); if you meant it, do it in your "
-                  "own terminal"),
+    PERSISTENCE: ("an agent may not leave something that starts by itself later, outside the sandbox (a launchd job, a scheduled "
+                  "job, an SSH login key, a program in Homebrew's folders); if you meant it, do it in your own terminal"),
 }
 _WHAT = {SETUID: "{name}, a setuid program", APP_DRIVER: "{name}", OPEN_APP: "open",
-         SIGNAL: "a signal to a process outside the sandbox", UNSEEN_SIGNAL: "a signal to process {name}", NESTED: "a second sandbox", DOCKER: "Docker", TOOL_FOLDER: "{name}", LOCAL_PORT: f"a service on {THIS_MACHINE}", FILE: "{name}", STARTUP: "{name}",
+         SIGNAL: "a signal to a process outside the sandbox", UNSEEN_SIGNAL: "a signal to process {name}", NESTED: "a second sandbox", DOCKER: "Docker", TOOL_FOLDER: "{name}", SIGN_IN: "{name}", LOCAL_PORT: f"a service on {THIS_MACHINE}", FILE: "{name}", STARTUP: "{name}",
          PERSISTENCE: "{name}", SYSTEM_SERVICES: "the session bus", DISPLAY: "the display"}
 #: zsh: ``(eval):1: operation not permitted: sudo``; bash: ``bash: /usr/bin/sudo: Operation not
 #: permitted``; sandbox-exec itself: ``execvp() of '/bin/ps' failed: Operation not permitted``.
@@ -289,6 +287,8 @@ def _exec_kind(word: str, text: str = "") -> Refusal:
         return Refusal(PERSISTENCE, word.rstrip(":"))
     if _in_tool_folder(word.rstrip(":")):
         return Refusal(TOOL_FOLDER, word.rstrip(":"))
+    if any(word.rstrip(":") == place or word.startswith(place + "/") for place in (os.path.expanduser(each) for each in protected_defaults.HOME_SIGN_INS)):
+        return Refusal(SIGN_IN, word.rstrip(":"))
     if _privileged(word):
         return Refusal(SETUID, name)
     return Refusal(FILE, word)
