@@ -32,13 +32,14 @@ from . import layout
 
 FOLDER = "terminal-grants"
 #: Each grant the launcher reports: what it lets the agent do, and the settings that stop it.
-SCREEN_STOPS = "“Using the screen” blocked, or “Your terminal's privacy permissions” blocked"
+SCREEN, TERMINAL = "“Using the screen”", "“Your terminal's privacy permissions”"
+SCREEN_STOPS = (SCREEN, TERMINAL)
 GRANTS = {
     "accessibility": ("Accessibility", "control your other apps (type and click into them, your terminal included)", SCREEN_STOPS),
     "input-monitoring": ("Input Monitoring", "read what you type in other apps", SCREEN_STOPS),
     "screen-recording": ("Screen Recording", "see your screen", SCREEN_STOPS),
     "full-disk-access": ("Full Disk Access", "open the folders macOS guards without asking you",
-                         "“Your terminal's privacy permissions” blocked"),
+                         (TERMINAL,)),
 }
 #: The most records read, and the most bytes of one.
 MAX_AGENTS = 64
@@ -78,11 +79,11 @@ def held(folder: str = "") -> tuple[TerminalGrants, ...]:
 
 
 def sentence(found: TerminalGrants, agent_name: str) -> str:
-    """``Codex inherits Accessibility from Terminal: it can control your other apps (…). To stop it, set …``"""
+    """``Codex inherits Accessibility from Terminal: it can control your other apps (…). To stop it, block …``"""
     names = " and ".join(GRANTS[each][0] for each in found.grants)
     can = "; ".join(GRANTS[each][1] for each in found.grants)
-    stops = " / ".join(dict.fromkeys(GRANTS[each][2] for each in found.grants))
-    return (f"{agent_name} inherits {names} from {found.terminal}: it can {can}. To stop it, set {stops} for it in "
+    stops = " or ".join(dict.fromkeys(setting for each in found.grants for setting in GRANTS[each][2]))   # each setting once
+    return (f"{agent_name} inherits {names} from {found.terminal}: it can {can}. To stop it, block {stops} for it in "
             "Blackbox's sandbox permissions.")
 
 
