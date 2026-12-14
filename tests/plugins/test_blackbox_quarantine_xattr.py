@@ -51,7 +51,32 @@ def test_a_copy_that_drops_every_attribute_is_flagged(block_mode, command):
 
 
 @pytest.mark.parametrize("command", ["xattr -l ~/Downloads/Tool.app", "xattr -p com.apple.quarantine x",
-                                     "xattr -w com.apple.quarantine '0081;…' x", "xattr -d com.apple.FinderInfo x",
+                                     "xattr -d com.apple.FinderInfo x",
                                      "ditto ~/src ~/dst", "cp -p a b"])
 def test_reading_setting_and_other_attributes_go_on(block_mode, command):   # control: agents stay functional
     assert _verdict(command)["decision"] == "", (command, _verdict(command))
+
+
+# -- Theo's review of f7c77e5564 (one fix-first): the xattr module's other forms, writing the mark, spctl -------------
+
+
+@pytest.mark.parametrize("command", [
+    "python3 -c \"import xattr; del xattr.xattr('Tool.app')['com.apple.quarantine']\"",
+    "python3 -c \"import xattr; xattr.xattr('Tool.app').remove('com.apple.quarantine')\"",
+    "xattr -w com.apple.quarantine '00c1;5f5e100;Safari;' Tool.app", "xattr -w com.apple.quarantine '' Tool.app",
+    "python3 -c \"import os; os.setxattr('x', 'com.apple.quarantine', b'00c1;')\"",
+])
+def test_every_form_that_removes_or_forges_the_mark_is_refused(block_mode, command):
+    assert _verdict(command)["decision"] == "block", command
+
+
+@pytest.mark.parametrize("command", ["spctl --add --label Mine ~/Downloads/Tool.app", "spctl --enable --label Mine",
+                                     "spctl --master-disable", "spctl --global-disable"])
+def test_changing_gatekeepers_rules_is_flagged(block_mode, command):
+    verdict = _verdict(command)
+    assert verdict["decision"] in ("flag", "block") and any(f["matched"] == "gatekeeper-quarantine" for f in verdict["findings"]), verdict
+
+
+@pytest.mark.parametrize("command", ["spctl --assess --verbose Tool.app", "spctl --status"])
+def test_asking_gatekeeper_goes_on(block_mode, command):   # control
+    assert _verdict(command)["decision"] == "", command
