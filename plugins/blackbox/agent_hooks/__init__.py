@@ -111,14 +111,14 @@ def _runner() -> Path:
     return constants.blackbox_home() / "agent-hooks" / RUNNER_FILES[0]
 
 
-def _write_judge_here() -> None:
-    """Tell the runner where this plugin and its homes are, so it can judge a call itself while the dashboard does not
-    answer (``protect.runner.judge_here``), and the payload limit the person chose (``hook_payload_limit_mb``)."""
+def _write_judge_here(retrust: bool = False) -> None:
+    """Where this plugin and its homes are, the payload limit and the interpreters, for the runner (``judge_here``);
+    a recorded interpreter's hash is kept unless the person re-trusts (*retrust*, ``runner_record.hashes``)."""
     target = constants.blackbox_home() / "agent-hooks" / JUDGE_HERE_FILE
     text = json.dumps({"plugin": engine_link.stable(str(Path(__file__).resolve().parent.parent)), "hermes_home": str(constants.hermes_root()),
                        "blackbox_home": str(constants.blackbox_home()), SPOOL_KEY: str(spool.folder()),
                        LIMIT_KEY: hook_payload_limit_mb(), INTERPRETERS_KEY: _believed_pythons(),
-                       LIBRARY_KEY: judge_python.library_folders(), runner_record.HASHES_KEY: runner_record.hashes(_believed_pythons())}, indent=1) + "\n"
+                       LIBRARY_KEY: judge_python.library_folders(), runner_record.HASHES_KEY: runner_record.hashes(_believed_pythons(), retrust)}, indent=1) + "\n"
     if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
         atomic_write(target, text)
 
@@ -215,10 +215,12 @@ def _remember(host: Host) -> None:
 
 
 def _report_unchecked() -> list[dict[str, Any]]:
-    """The launcher's no-Python mark, recorded once as a HIGH finding (``hook_watch``), and the
-    launcher rewritten with the Pythons there are now; one ``{kind, restored, lost}`` when it was there."""
+    """The launcher's no-Python mark and a changed interpreter, each recorded once as a HIGH finding (``hook_watch``)."""
+    changed = hook_watch.take_interpreter_changed_finding()
+    if changed:
+        audit.record_for("agent-hooks", event="agent_hook_interpreter_changed", findings=[changed], detail={"decision": "flag"})
     if not hook_watch.no_python_mark().exists():
-        return []
+        return [{"kind": "agent-hooks", "restored": False, "lost": changed["fields"]["interpreters"]}] if changed else []
     _python()   # rewritten with the Pythons there are now
     unchecked = hook_watch.take_no_python_finding(_python_now())
     if not unchecked:
@@ -228,12 +230,9 @@ def _report_unchecked() -> list[dict[str, Any]]:
 
 
 def keep_hooks() -> list[dict[str, Any]]:
-    """The hook watch, one look (cheap: a few small files per agent): for every agent the person
-    protects, Blackbox's hook that is gone or changed since Blackbox installed it is recorded as a
-    HIGH finding and put back where the path is safe (``protect.hook_watch``; a file that is not
-    Blackbox's in its place is moved aside, kept). A hook installed before this watch existed is
-    adopted as it is; an agent the person removed from this machine (no folder, no command) is
-    forgotten, never re-created. Answers one ``{kind, restored, lost}`` per change found."""
+    """The hook watch, one look (a few small files per agent): Blackbox's hook gone or changed since it was installed is a
+    HIGH finding, put back where the path is safe (``protect.hook_watch``; a file not Blackbox's in its place is moved aside).
+    A hook older than this watch is adopted; an agent removed from this machine is forgotten. One ``{kind, restored, lost}`` per change."""
     if (constants.blackbox_home() / "agent-hooks" / JUDGE_HERE_FILE).exists():
         _write_judge_here()   # a changed payload limit reaches the runner within one look (it rewrites only a change)
     state = read_state()["agents"]
@@ -336,6 +335,8 @@ def set_protection(agent_id: str, enabled: bool) -> dict[str, Any]:
     host = BY_ID.get(agent_id)
     if host is None:
         return {"ok": False, "kind": agent_id, "error": "unknown agent"}
+    if enabled:
+        _write_judge_here(retrust=True)   # the person's own Protect re-trusts the interpreters (runner_record.hashes)
     results = [install(variant) if enabled else _uninstall(variant) for variant in _variants(host)]
     result = next((item for item in results if not item.ok), results[0])   # the default home's, or the first failure
     if result.ok:
@@ -358,8 +359,7 @@ def _uninstall(host: Host) -> config_edit.EditResult:
 
 
 def present() -> frozenset[str]:
-    """The ids of the coding agents on this machine now (cheap: a few file checks and PATH
-    lookups) — what tells the dashboard's sweep that a new agent appeared."""
+    """The ids of the coding agents on this machine now (a few file checks and PATH lookups): the sweep's new-agent signal."""
     return frozenset(host.id for host in HOSTS if host.installed(_home()))
 
 
@@ -388,9 +388,8 @@ def hooked_agents() -> list[str]:
 
 
 def remove_all() -> list[dict[str, Any]]:
-    """Take Blackbox's hooks out of every coding agent's config (the person's own hooks stay) —
-    what ``blackbox uninstall`` does, so no agent is left running a hook whose runner is deleted.
-    Returns one ``{kind, ok, target, note}`` per agent that had Blackbox's hooks."""
+    """Take Blackbox's hooks out of every coding agent's config (the person's own stay) — ``blackbox uninstall``, so no
+    agent runs a hook whose runner is deleted. One ``{kind, ok, target, note}`` per agent that had Blackbox's hooks."""
     done = []
     for host in HOSTS:
         for variant in _variants(host):

@@ -15,11 +15,16 @@ What this does not close (LES-238): a library injected into the real interpreter
 (``LD_PRELOAD``, ``DYLD_INSERT_LIBRARIES``), and a change made by a program that is neither an agent's
 tool call nor inside the sandbox — the hash then fails the event closed (answered, not believed).
 
+Only the BINARY is hashed: a change to its standard library or a ``pyvenv.cfg`` is kept out by the
+folder's protection, not by the hash.
+
 Usage::
 
     interpreters()            # ("/…/python-3.14.7…/bin/python3.14",)
     install_folders()         # ("/…/python-3.14.7…",) — only folders the person owns
-    hashes(paths)             # {path: sha256} for the record
+    hashes(paths)             # {path: sha256} to record: kept for known paths, fresh only for new ones
+    hashes(paths, True)       # every path hashed again: only the person's own Protect re-trusts
+    changed()                 # recorded interpreters whose binary no longer matches (a HIGH, unbelieved)
     matches(path, recorded)   # the binary is still the one recorded (a stat-keyed cache)
 """
 
@@ -95,8 +100,19 @@ def digest(path: str) -> str:
     return _cached_digest(path, (status.st_ino, status.st_size, status.st_ctime_ns, status.st_mtime_ns))
 
 
-def hashes(paths) -> dict[str, str]:
-    return {path: digest(path) for path in paths}
+def hashes(paths, retrust: bool = False) -> dict[str, str]:
+    """The hash to RECORD for each of *paths*: the one already recorded for a path the record knows — never
+    a new reading of a binary that may have been swapped (review of 7caff01659: the periodic watch re-hashed
+    and laundered a swap) — and a fresh one for a new path, or for every path when the person re-trusts
+    (*retrust*: their own Protect, ``agent_hooks.set_protection``)."""
+    known = {} if retrust else recorded_hashes()
+    return {path: known.get(path) or digest(path) for path in paths}
+
+
+def changed() -> list[str]:
+    """The recorded interpreters whose binary no longer hashes as recorded (the hook watch reports them)."""
+    recorded = recorded_hashes()
+    return [path for path in interpreters() if recorded.get(path) and not matches(path, recorded)]
 
 
 def matches(path: str, recorded: dict[str, str]) -> bool:
@@ -105,5 +121,5 @@ def matches(path: str, recorded: dict[str, str]) -> bool:
     return bool(want) and digest(path) == want
 
 
-__all__ = ["FILE", "HASHES_KEY", "INTERPRETERS_KEY", "digest", "hashes", "install_folder", "install_folders", "interpreters",
+__all__ = ["FILE", "HASHES_KEY", "INTERPRETERS_KEY", "changed", "digest", "hashes", "install_folder", "install_folders", "interpreters",
            "matches", "recorded_hashes"]
