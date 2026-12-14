@@ -101,6 +101,9 @@ pub const AF_NETLINK: u32 = 16;
 /// manager's decision): `udevadm monitor --property` hears ID_SERIAL for every device that appears or
 /// changes while the agent runs. The cost, stated: a libudev MONITOR inside the sandbox (hot-plug
 /// listening) gets nothing; libudev ENUMERATION reads /sys and needs no netlink.
+/// On SELinux hosts libselinux's AVC fallback (protocol 7, used only when its status page can not be
+/// mapped) is refused too: it degrades quietly. Netfilter (12) stays refused with nested sandboxes
+/// allowed: nf_tables from a user namespace is the main way such a sandbox reaches kernel bugs.
 pub const NETLINK_PROTOCOLS: [u32; 3] = [0, 4, 16];
 /// What a refused netlink protocol answers: `EPROTONOSUPPORT`, as a kernel without it would.
 pub const EPROTONOSUPPORT: u32 = 93;
@@ -449,7 +452,7 @@ mod tests {
     fn a_netlink_socket_passes_only_for_the_protocols_agents_tools_use() {
         const AF_NETLINK: u64 = 16;
         const NO_PROTOCOL: u32 = RET_ERRNO | EPROTONOSUPPORT;
-        for filter in [program(), program_with(true)] {
+        for filter in [program(), program_with(true), program_for(OffList::Refuse, Switch::Refuse), program_for(OffList::Refuse, Switch::Allow)] {
             for numbers in &ARCHES {
                 for call in numbers.sockets {
                     for protocol in [0, 4, 16] {
@@ -565,7 +568,7 @@ mod tests {
         const AF_ALG: u64 = 38;
         const AF_VSOCK: u64 = 40;
         const NO_FAMILY: u32 = RET_ERRNO | EAFNOSUPPORT;
-        for filter in [program(), program_with(true)] {
+        for filter in [program(), program_with(true), program_for(OffList::Refuse, Switch::Refuse), program_for(OffList::Refuse, Switch::Allow)] {
             for numbers in &ARCHES {
                 for call in numbers.sockets {
                     for family in [AF_PACKET, AF_BLUETOOTH, AF_TIPC, AF_ALG, AF_VSOCK, 0x1_0000_0000 | AF_ALG] {
