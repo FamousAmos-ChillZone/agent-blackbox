@@ -45,7 +45,18 @@ GIT_TEMPLATE_FOLDER = "git-template"
 #: ``.git/hooks`` and ignores the empty template, and the sandbox refuses that folder; allowing it would let a
 #: prepared hooks folder be renamed in (measured 2026-12-14). With ``none`` the crate is made and a plain
 #: ``git init`` (the empty template, no hooks folder) works; ``cargo new --vcs git`` still fails, stated.
+#: Left alone when the environment sets it or the person's own cargo config names a ``cargo-new`` vcs
+#: (``$CARGO_HOME/config.toml``, ``[cargo-new] vcs = "hg"`` or ``cargo-new.vcs = …``): the variable would beat their
+#: choice (Owen's review of dffe9dc054). A project's own ``.cargo/config.toml`` is not read (an agent writes those).
 CARGO_NEW_VCS = "CARGO_CARGO_NEW_VCS"
+#: The launcher's step for :data:`CARGO_NEW_VCS` (POSIX shell; ``$HOME`` is the person's, before the sandbox).
+CARGO_NEW_STEP = """bb_cv=""
+for bb_cf in "${CARGO_HOME:-$HOME/.cargo}/config.toml" "${CARGO_HOME:-$HOME/.cargo}/config"; do
+  [ -f "$bb_cf" ] && /usr/bin/awk '/^[[:space:]]*\\[/ {{ s = $0 }} /^[[:space:]]*vcs[[:space:]]*=/ && s ~ /^[[:space:]]*\\[cargo-new\\]/ {{ f = 1 }}
+    /^[[:space:]]*cargo-new\\.vcs[[:space:]]*=/ {{ f = 1 }} END {{ exit !f }}' "$bb_cf" && bb_cv=set
+done
+[ -n "${VAR+x}" ] || [ -n "$bb_cv" ] || export VAR=none
+""".replace("VAR", CARGO_NEW_VCS).replace("{{", "{").replace("}}", "}")
 from .tools import tools_dir
 
 #: Allow once for a profile's permission: ``<profile>.once.sb`` beside the profile the launch picks
@@ -107,7 +118,7 @@ d="${{p%/profiles/*}}"; [ "$d" = "$p" ] && d="${{p%/*}}"
 {{ /bin/mkdir -p "$d/{STARTED_FOLDER}" && /bin/chmod 700 "$d/{STARTED_FOLDER}" && echo "$$" >"$d/{STARTED_FOLDER}/$n"; }} 2>/dev/null ||
   echo "blackbox: {STARTED_UNRECORDED}" >&2
 /bin/mkdir -p "$d/{GIT_TEMPLATE_FOLDER}" 2>/dev/null; export GIT_TEMPLATE_DIR="$d/{GIT_TEMPLATE_FOLDER}"
-[ -n "${{{CARGO_NEW_VCS}+x}}" ] || export {CARGO_NEW_VCS}=none
+{CARGO_NEW_STEP}
 t=$(/usr/bin/sed 's/(with message "{REFUSAL_TAG}\\([a-z-]*\\)"))/(with message "{REFUSAL_TAG}\\1:'"$n"'"))/' "$p")
 {env_sockets_script()}port=$(/usr/bin/sed -n 's/^{EGRESS_PORT_MARK}\\([0-9][0-9]*\\)$/\\1/p' "$p" | /usr/bin/head -n 1)
 {strict_home_script()}{keychains_script()}{smart_ports_script(listening, owner)}{grants_script(python)}{exec_function(python)}if [ -z "$port" ]; then bb_exec {SANDBOX_EXEC} -p "$t" "$@"; fi
@@ -168,6 +179,7 @@ def command_shim(profile: str, canary: str, launchers: str = "") -> str:
 
 
 __all__ = [
+    "CARGO_NEW_STEP",
     "CARGO_NEW_VCS",
     "EGRESS_OFF",
     "EGRESS_RUN",

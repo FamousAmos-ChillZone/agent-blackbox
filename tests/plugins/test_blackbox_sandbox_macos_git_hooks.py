@@ -92,3 +92,22 @@ def test_cargo_new_works_through_the_launcher_and_the_hooks_folder_stays_closed(
     kept = subprocess.run([*launch, "/usr/bin/printenv", launchers.CARGO_NEW_VCS], capture_output=True, text=True, timeout=60,
                           check=False, env={**env, launchers.CARGO_NEW_VCS: "git"})
     assert kept.stdout.strip() == "git", "the person's own setting wins"
+
+
+@pytest.mark.parametrize(("config", "expected"), [
+    ("", "none"),
+    ('[cargo-new]\nvcs = "hg"\n', ""),
+    ('[build]\njobs = 4\n[cargo-new]\n  vcs="fossil"\n', ""),
+    ('cargo-new.vcs = "pijul"\n', ""),
+    ('[build]\nvcs = "x"\n', "none"),          # a vcs key of another section is not the person's choice
+])
+def test_the_persons_cargo_new_vcs_is_never_replaced(tmp_path, config, expected):
+    """Owen's review of dffe9dc054: the environment variable beat the person's own cargo-new.vcs (hg, fossil, pijul)."""
+    cargo_home = tmp_path / "cargo"
+    cargo_home.mkdir()
+    if config:
+        (cargo_home / "config.toml").write_text(config, encoding="utf-8")
+    env = {key: value for key, value in os.environ.items() if key != launchers.CARGO_NEW_VCS}
+    done = subprocess.run(["/bin/sh", "-c", launchers.CARGO_NEW_STEP + f'printf "%s" "${launchers.CARGO_NEW_VCS}"'],
+                          capture_output=True, text=True, timeout=30, check=True, env={**env, "CARGO_HOME": str(cargo_home)})
+    assert done.stdout == expected
