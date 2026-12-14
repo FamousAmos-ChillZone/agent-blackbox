@@ -8,10 +8,12 @@ sandbox, the same class as the AppleEvents and launchd rows. Xcode's previews da
 case: ``installservice`` installs and launches a preview build, the pipe services talk to what it runs.
 
 :data:`ON_REQUEST_AGENTS` is the ONE list (LES-137): each launch agent by its plist label, the prefix
-of its Mach services and why. Every service it registers is refused by prefix, so a service added
-in a later macOS is covered too; the drift test proves each prefix covers every Mach service the
-plist on this Mac declares. None of them serves command-line work: Xcode's SwiftUI previews and
-Folder Actions belong to the person's apps, not an agent's shell.
+prefixes of its Mach services and why. Every service it registers is refused by prefix, so a service
+added in a later macOS is covered too; the drift test proves the prefixes cover every Mach service the
+plist on this Mac declares. None of them serves command-line work: previews, Folder Actions, Shortcuts,
+Siri, App Intents, installers and the App Store belong to the person's apps, not an agent's shell.
+Every other stock agent is listed as reviewed (:func:`reviewed`); the input-method launcher stays open
+on purpose (a GUI editor in the sandbox needs the person's input methods).
 
 Usage::
 
@@ -20,6 +22,8 @@ Usage::
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import NamedTuple
 
 from .sbpl import quote, tagged
@@ -30,29 +34,58 @@ LAUNCH_AGENTS = "/System/Library/LaunchAgents"
 
 
 class OnRequestAgent(NamedTuple):
-    """One launch agent: its plist label, the prefix every one of its Mach services starts with, and why."""
+    """One launch agent: its plist label, the prefixes that cover every one of its Mach services (a full
+    name is its own prefix), and why it is refused."""
 
     label: str
-    prefix: str
+    prefixes: tuple[str, ...]
     why: str
 
 
 ON_REQUEST_AGENTS = (
-    OnRequestAgent("com.apple.dt.previewsd", "com.apple.dt.previewsd.",
+    OnRequestAgent("com.apple.dt.previewsd", ("com.apple.dt.previewsd.",),
                    "Xcode previews: installs and launches a preview build and pipes to what it runs"),
-    OnRequestAgent("com.apple.previewshellapp", "com.apple.preview-shell.",
+    OnRequestAgent("com.apple.previewshellapp", ("com.apple.preview-shell.",),
                    "PreviewShell.app: hosts and pipes to the preview builds previewsd runs"),
-    OnRequestAgent("com.apple.dt.previewsviewservice", "com.apple.preview-shell-mac.",
+    OnRequestAgent("com.apple.dt.previewsviewservice", ("com.apple.preview-shell-mac.",),
                    "PreviewShellMac.app: the same for Mac previews"),
-    OnRequestAgent("com.apple.FolderActionsDispatcher", "com.apple.FolderActionsDispatcher.",
+    OnRequestAgent("com.apple.FolderActionsDispatcher", ("com.apple.FolderActionsDispatcher.",),
                    "runs the AppleScripts attached to a folder"),
+    OnRequestAgent("com.apple.siriactionsd", ("com.apple.shortcuts.", "com.apple.siri.VoiceShortcuts.", "com.apple.siriactionsd.",
+                                              "com.apple.aps.siriactionsd", "com.apple.private.alloy.shortcuts-idswake",
+                                              "com.apple.usernotifications.delegate.com.apple.shortcuts"),
+                   "runs Shortcuts for its caller, a Run Shell Script action included (only /usr/bin/shortcuts was refused)"),
+    OnRequestAgent("com.apple.assistant_service", ("com.apple.siri.", "com.apple.assistant_service"),
+                   "Siri's execution service: carries out requests (open apps, run intents) for its caller"),
+    OnRequestAgent("com.apple.linkd", ("com.apple.linkd.",),
+                   "App Intents: runs other apps' intents (actions) and auto-shortcuts for its caller"),
+    OnRequestAgent("com.apple.installd.user", ("com.apple.installd.user",), "installs packages in the person's session"),
+    OnRequestAgent("com.apple.dt.CommandLineTools.installondemand", ("com.apple.dt.CommandLineTools.installondemand",),
+                   "downloads and installs the developer tools, showing the person a dialog"),
+    OnRequestAgent("com.apple.installerauthagent", ("com.apple.installerauthagent",),
+                   "asks the person for an administrator's rights on an installer's behalf (a password dialog)"),
+    OnRequestAgent("com.apple.appstoreagent", ("com.apple.ondemandd.", "com.apple.appstored.", "com.apple.appstoreagent",
+                                               "com.apple.storekitservice", "com.apple.aps.appstoreagent",
+                                               "com.apple.usernotifications.delegate.com.apple.AppStore"),
+                   "installs and launches apps and on-demand resources from the App Store"),
+    OnRequestAgent("com.apple.SafariLaunchAgent", ("com.apple.SafariLaunchAgent",), "starts Safari for its caller"),
 )
+#: Every other stock per-user launch agent with Mach services, reviewed as NOT starting work for a caller
+#: (label -> why), in :data:`REVIEWED_FILE`. The drift test reads this Mac's plists and fails on an agent
+#: in neither list (LES-207: the scope is /System/Library/LaunchAgents, named), so a new macOS's agent must
+#: be classified before it passes.
+REVIEWED_FILE = "on_request_reviewed.json"
+
+
+def reviewed() -> dict[str, str]:
+    """The reviewed-not-on-request agents (label -> why), from :data:`REVIEWED_FILE` beside this module."""
+    return json.loads((Path(__file__).with_name(REVIEWED_FILE)).read_text(encoding="utf-8-sig"))["agents"]
 
 
 def on_request_lines() -> list[str]:
     """One ``deny mach-lookup`` naming every prefix in :data:`ON_REQUEST_AGENTS`, tagged :data:`KIND`."""
-    prefixes = " ".join(f"(global-name-prefix {quote(agent.prefix)})" for agent in ON_REQUEST_AGENTS)
+    prefixes = " ".join(f"(global-name-prefix {quote(prefix)})" for agent in ON_REQUEST_AGENTS for prefix in agent.prefixes)
     return tagged([f"(deny mach-lookup {prefixes})"], KIND)
 
 
-__all__ = ["KIND", "LAUNCH_AGENTS", "ON_REQUEST_AGENTS", "OnRequestAgent", "on_request_lines"]
+__all__ = ["KIND", "LAUNCH_AGENTS", "ON_REQUEST_AGENTS", "REVIEWED_FILE", "OnRequestAgent", "on_request_lines", "reviewed"]

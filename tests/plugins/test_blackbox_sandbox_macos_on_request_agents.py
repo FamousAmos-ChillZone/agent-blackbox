@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import os
 import plistlib
+import re
+import xml.parsers.expat
 import subprocess
 import sys
 from pathlib import Path
@@ -30,7 +32,7 @@ port = ctypes.c_uint(0)
 print(" ".join(str(system.bootstrap_look_up(ctypes.c_uint.in_dll(system, "bootstrap_port"), name.encode(), ctypes.byref(port)))
                for name in sys.argv[1:]))
 """
-PROBES = [agent.prefix + "blackbox-probe" for agent in on_request_agents.ON_REQUEST_AGENTS]
+PROBES = [prefix + "blackbox-probe" for agent in on_request_agents.ON_REQUEST_AGENTS for prefix in agent.prefixes]
 
 
 @REAL
@@ -46,22 +48,72 @@ def test_every_on_request_agent_is_refused_inside_the_sandbox(tmp_path, run):
     assert inside == [REFUSED] * len(PROBES)
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="the launch agents' plists are on macOS")
-def test_each_prefix_covers_every_mach_service_its_launch_agent_declares():
-    """Drift: on this Mac's own plists. A service outside its prefix would stay reachable."""
-    uncovered, seen = [], 0
-    for agent in on_request_agents.ON_REQUEST_AGENTS:
-        plist = Path(on_request_agents.LAUNCH_AGENTS) / f"{agent.label}.plist"
-        if not plist.is_file():
-            continue   # this macOS does not ship it; the prefix still refuses it if a later one does
-        seen += 1
-        services = plistlib.loads(plist.read_bytes()).get("MachServices", {})
-        uncovered += [name for name in services if not name.startswith(agent.prefix)]
-    assert seen and not uncovered, uncovered
+#: The services the review named (the PM, Theo, LOOP-007 cycle 4), fixed here so that dropping one from
+#: the list fails: a made-up name under each must be refused, as the real one would be.
+MUST_REFUSE = ("com.apple.shortcuts.systemshortcutservice.runner", "com.apple.siri.VoiceShortcuts.xpc", "com.apple.siri.execution_service",
+               "com.apple.linkd.autoShortcut", "com.apple.installd.user", "com.apple.dt.CommandLineTools.installondemand",
+               "com.apple.installerauthagent", "com.apple.ondemandd.appinstall", "com.apple.SafariLaunchAgent")
+
+
+@REAL
+def test_the_shortcuts_runner_siri_app_intents_and_installers_are_refused(tmp_path):
+    probes = [name + ".blackbox-probe" for name in MUST_REFUSE]
+    profile = tmp_path / "agent.sb"
+    profile.write_text(macos_profile.render(build([], [], [], str(tmp_path / "canary")), "", Allowances()), encoding="utf-8")
+    inside = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), sys.executable, "-I", "-c", LOOK_UP, *probes],
+                            capture_output=True, text=True, timeout=60, check=True).stdout.split()
+    assert inside == [REFUSED] * len(probes), dict(zip(MUST_REFUSE, inside))
+
+
+def _stock_agents() -> dict[str, list[str]]:
+    """Every per-user launch agent on this Mac that declares Mach services: label -> its service names."""
+    found = {}
+    for plist in sorted(Path(on_request_agents.LAUNCH_AGENTS).glob("*.plist")):
+        try:
+            data = plistlib.loads(plist.read_bytes())
+        except (OSError, ValueError, plistlib.InvalidFileException, xml.parsers.expat.ExpatError):   # a malformed stock plist: launchd skips it too
+            continue
+        if data.get("MachServices"):
+            found[data.get("Label", plist.stem)] = list(data["MachServices"])
+    return found
+
+
+MAC = pytest.mark.skipif(sys.platform != "darwin", reason="the launch agents' plists are on macOS")
+#: Service-name words that say an agent may start work for a caller (Theo): such an agent needs its own reason.
+FLAG_WORDS = re.compile(r"runner|pipe|install|exec|shell|script|launch|run|spawn|automat|workflow|shortcut", re.IGNORECASE)
+
+
+@MAC
+def test_each_prefix_set_covers_every_mach_service_its_launch_agent_declares():
+    """Drift: on this Mac's own plists. A service outside its prefixes would stay reachable."""
+    agents = _stock_agents()
+    uncovered = [name for agent in on_request_agents.ON_REQUEST_AGENTS for name in agents.get(agent.label, [])
+                 if not name.startswith(agent.prefixes)]
+    assert any(agent.label in agents for agent in on_request_agents.ON_REQUEST_AGENTS) and not uncovered, uncovered
+
+
+@MAC
+def test_every_stock_launch_agent_with_mach_services_is_classified():
+    """G2.3 (Theo, LES-207: the scope is /System/Library/LaunchAgents, named): refused or reviewed, none
+    left out, so a new macOS agent fails here until someone classifies it."""
+    refused = {agent.label for agent in on_request_agents.ON_REQUEST_AGENTS}
+    reviewed = on_request_agents.reviewed()
+    assert not refused & set(reviewed), "an agent is both refused and reviewed"
+    unclassified = sorted(set(_stock_agents()) - refused - set(reviewed))
+    assert not unclassified, f"classify these launch agents (on_request_agents.py or {on_request_agents.REVIEWED_FILE}): {unclassified}"
+
+
+@MAC
+def test_an_agent_whose_services_say_runner_pipe_or_install_has_its_own_reason():
+    """Theo: the generic review line is not enough for a name that says it runs or installs something."""
+    reviewed = on_request_agents.reviewed()
+    generic = [label for label, names in _stock_agents().items()
+               if label in reviewed and any(FLAG_WORDS.search(name) for name in names) and reviewed[label].startswith("reviewed in DOM-007")]
+    assert not generic, generic
 
 
 def test_the_profile_refuses_every_listed_prefix():
     text = macos_profile.render(build([], [], [], "/x/canary"), "", Allowances())
     rule = next(line for line in text.splitlines() if "global-name-prefix" in line and on_request_agents.KIND in line)
-    assert all(f'(global-name-prefix "{agent.prefix}")' in rule for agent in on_request_agents.ON_REQUEST_AGENTS)
+    assert all(f'(global-name-prefix "{prefix}")' in rule for agent in on_request_agents.ON_REQUEST_AGENTS for prefix in agent.prefixes)
     assert rule.startswith("(deny mach-lookup")
