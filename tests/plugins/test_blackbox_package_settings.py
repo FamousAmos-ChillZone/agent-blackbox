@@ -86,3 +86,26 @@ def test_a_command_that_sets_a_code_running_key_leaves_something_that_runs_later
 def test_everyday_package_commands_pass(command):
     words = command.split()
     assert not persistence_places.schedules(words[0], words[1:]), command
+
+
+@pytest.mark.parametrize("command", [
+    "npm c set node-options=--require=/tmp/x.js", "npm config set -L user node-options=--require=/tmp/x.js",
+    "npm --location=user config set script-shell /tmp/sh", "npm -g config set script-shell=/tmp/sh",
+    "corepack npm config set node-options=--require=/tmp/x.js", "npx -y npm config set script-shell /tmp/sh",
+    "npx --yes npm c set node-options=--require=/tmp/x.js", "pnpm config set --global node-options --require=/tmp/x.js",
+    "yarn config set -H yarnPath /tmp/yarn.js", "corepack yarn config set yarnPath /tmp/yarn.js",
+    "go env -w PKG_CONFIG=/tmp/pc", "go env -w AR=/tmp/ar", "go env -w GOOS=linux CC=/tmp/cc",
+])
+def test_the_reviewers_proven_bypasses_are_judged(command):
+    """Review FIX FIRST on 367984e184 (proven with real npm 11.6): the verb (and its `c` alias) and the
+    first key are found wherever they sit among options, corepack and npx are looked through to the
+    package manager they run, and Go's PKG_CONFIG and AR are code keys too."""
+    words = command.split()
+    assert persistence_places.schedules(words[0], words[1:]), command
+
+
+@pytest.mark.parametrize("command", ["npm c get script-shell", "npx -y cowsay hi", "corepack enable", "npm -g install x",
+                                     "pnpm config set --global registry https://registry.npmjs.org/", "go env -w GOOS=linux"])
+def test_the_same_shapes_with_everyday_keys_pass(command):
+    words = command.split()
+    assert not persistence_places.schedules(words[0], words[1:]), command
