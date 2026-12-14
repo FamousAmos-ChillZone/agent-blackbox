@@ -11,6 +11,8 @@ lists shapes that match curated rules only.
 from __future__ import annotations
 
 import re
+import shlex
+from dataclasses import dataclass
 from typing import Any, Optional
 
 from .paths.shell_words import _words as _command_words   # ONE way of splitting a command line
@@ -116,6 +118,58 @@ _MAY_HIDE = re.compile(r" -[a-zA-Z]*[cepErSIFP]\b|\beval\b|[Pp]roxy[Cc]ommand|[L
                        r"command|exec|sudo|doas|g?timeout|script|arch|flock|unbuffer|taskpolicy)\b")
 
 
+#: A ``for``/``select`` loop: its variable, its words and its body (one level; a loop inside a loop's
+#: body is the stated residual, LES-238). A body is expanded per word only when it WRITES through the
+#: variable and is at most :data:`_MAX_LOOP_BODY` long, for at most :data:`_MAX_LOOP_WORDS` words: an
+#: ordinary loop costs nothing (review of b831334224: an 80-command body cost 8x). A check that must see
+#: every word reads :func:`loops` itself (``detection.hook_switches``: past the cap, a cheap scan).
+_LOOP = re.compile(r"\b(?:for|select)\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*?)\s*[;\n]\s*do\s+(.*?)\s*;?\s*\bdone\b", re.DOTALL)
+_MAX_LOOP_WORDS, _MAX_LOOP_BODY = 16, 4000
+_PLAIN_WORD = re.compile(r"[\w./~@+:,=-]+")
+#: What writes a file named after it, up to the next command: a redirect or a writing program.
+_WRITER = r"(?:>|\b(?:tee|dd|cp|mv|install|ln|rsync|sed|perl|truncate|touch|rm|unlink|chmod|python[\d.]*|node|ruby)\b)"
+
+
+@dataclass(frozen=True)
+class Loop:
+    """One ``for``/``select`` loop of a command line: its variable *name*, every listed word, its body."""
+
+    name: str
+    words: tuple[str, ...]
+    body: str
+
+    def writes_through_its_variable(self) -> bool:
+        return bool(re.search(rf"{_WRITER}[^;\n|&]*\$\{{?{self.name}\b", self.body))
+
+
+def loops(command: str) -> list[Loop]:
+    """Every loop of *command* ("" scanned only when it holds a ``done``), its words read as the shell splits them."""
+    if "done" not in command:
+        return []
+    out = []
+    for found in _LOOP.finditer(command):
+        try:
+            words = tuple(shlex.split(found.group(2)))
+        except ValueError:
+            words = tuple(found.group(2).split())
+        out.append(Loop(found.group(1), words, found.group(3)))
+    return out
+
+
+def _loop_bodies(command: str) -> list[str]:
+    """Each loop's body once per listed word, its variable written in (``$f``, ``${f}``) — so a write to
+    ``"$f"`` is judged against the words the loop gives it (review of a9ae32fa51) — for a body that
+    writes through its variable and is not over :data:`_MAX_LOOP_BODY` (see the note above)."""
+    out = []
+    for loop in loops(command):
+        if len(loop.body) > _MAX_LOOP_BODY or not loop.writes_through_its_variable():
+            continue
+        variable = re.compile(rf"\$\{{{loop.name}\}}|\${loop.name}\b")
+        out += [variable.sub(lambda _m, w=word: w if _PLAIN_WORD.fullmatch(w) else shlex.quote(w), loop.body)
+                for word in loop.words[:_MAX_LOOP_WORDS]]
+    return out
+
+
 def with_nested_commands(command: str, depth: int = _NESTING_DEPTH) -> str:
     """*command* followed, one per line, by every command it hands on — to another shell
     (``sh -c '…'``, ``bash -c``, ``eval``) or hidden in it some other way (inline interpreter code,
@@ -128,9 +182,10 @@ def with_nested_commands(command: str, depth: int = _NESTING_DEPTH) -> str:
     a newline ends a shell command, so the two never run together. 2026-11-22: a real agent,
     refused twice, ran the same read through ``python3 -c "subprocess.run('cat …', shell=True)"``
     — the interpreter's code is now read the same way."""
-    if depth <= 0 or not _MAY_HIDE.search(command):
+    looped = _loop_bodies(command) if depth > 0 else []
+    if depth <= 0 or not (_MAY_HIDE.search(command) or looped):
         return command
-    hidden = [code for code in _nested_code(command)] + hidden_commands(command)
+    hidden = [code for code in _nested_code(command)] + hidden_commands(command) + looped
     inner = [with_nested_commands(code, depth - 1) for code in dict.fromkeys(hidden) if code != command]
     if not inner:
         return command
