@@ -31,13 +31,16 @@ Usage::
 
 from __future__ import annotations
 
+import os
+import re
+import shlex
 from typing import Any, Iterator
 
 from .. import shell_shapes
 from ..command_line.program_runs import is_program, program_runs
 from ..finding import Finding
 from ...kernel import threat_ids
-from ...kernel.protected_defaults import KEYCHAIN_SETTINGS_DOMAIN, KEYCHAIN_SETTINGS_FILE
+from ...kernel.protected_defaults import KEYCHAIN_SETTINGS_DOMAIN, KEYCHAIN_SETTINGS_FILE, KEYCHAINS_FOLDER
 from .protected.matching import _folder_holds, _protected_path_match
 from .protected.reading import _accesses
 import itertools
@@ -219,7 +222,7 @@ def detect_keychain_access(tool_name: str, args: Any) -> list[Finding]:
     if not replumb and _tampers_settings(tool_name, args):
         replumb = "write"
     findings = [_replumb_finding(tool, replumb)] if replumb else []
-    if _tampers_settings(tool_name, args, files=True):   # an agent's delete, move, copy or link of a keychain file
+    if _changes_keychain_files(tool_name, args, command):   # an agent's delete, move, copy or link of a keychain file
         findings.append(_secret_finding(tool, KEYCHAIN_FILES_CATEGORY, "Change to the person's keychain files", "change keychain files"))
     if command and (verb := _prints_dev_token(command)):
         findings.append(_secret_finding(tool, DEV_TOKEN_CATEGORY, f"Would print a developer token ({verb})", verb))
@@ -260,6 +263,50 @@ def _tampers_settings(tool_name: str, args: Any, files: bool = False) -> bool:
     if how == "command" and not files and _only_reads_settings(shell_shapes.whole_command_from_args(tool_name, args)):
         return False
     return how in _TAMPERS
+
+
+#: A call in code that makes a link (Python, Node, Ruby…): one naming the keychains folder is refused, as ``ln`` is.
+_LINK_CALL = re.compile(r"\b(?:symlink|symlinkSync|symlink_to|hardlink_to|link|linkSync|make_link)\s*\(", re.IGNORECASE)
+#: A path written in a command or in code: from the home sign, a home variable or the root.
+_PATH_WORD = re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/)[^\s'"`;|&()<>,]*""")
+
+
+def _keychains_folder() -> str:
+    return os.path.realpath(os.path.expanduser(KEYCHAINS_FOLDER))
+
+
+def _real_place(word: str) -> str:
+    home = os.path.expanduser("~")
+    return os.path.realpath(os.path.expanduser(word.replace("${HOME}", home).replace("$HOME", home)))
+
+
+def _in_keychains(path: str) -> bool:
+    folder = _keychains_folder()
+    return path == folder or path.startswith(folder + os.sep)
+
+
+def _changes_keychain_files(tool_name: str, args: Any, command: str) -> bool:
+    """Whether the call changes the person's keychain files: by any route the guard places judge
+    (:func:`_tampers_settings`), through a link that leads there (each path word resolved to its real
+    location and the call judged again with it), by making a link to the folder in code, or by
+    ``security delete-keychain`` whatever its argument (Owen's review of d001e87bb1)."""
+    if _tampers_settings(tool_name, args, files=True):
+        return True
+    if not command:
+        return False
+    if any(verb == "delete-keychain" for verb, _options in _security_runs(command)):
+        return True
+    words = set(_PATH_WORD.findall(command))
+    if _LINK_CALL.search(command) and any(_in_keychains(_real_place(word)) for word in words):
+        return True
+    through = {word: _real_place(word) for word in words if _in_keychains(_real_place(word))
+               and not _in_keychains(os.path.normpath(os.path.expanduser(word)))}
+    if not through:
+        return False
+    resolved = command
+    for word, real in sorted(through.items(), key=lambda item: -len(item[0])):
+        resolved = resolved.replace(word, shlex.quote(real))
+    return _tampers_settings(tool_name, {**args, "command": resolved} if isinstance(args, dict) else {"command": resolved}, files=True)
 
 
 def _replumb_finding(tool: str, verb: str) -> Finding:
