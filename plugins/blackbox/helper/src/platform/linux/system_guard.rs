@@ -146,6 +146,15 @@ fn quiet_report(events: Vec<Value>) -> Value {
     json!({"watching": false, "at": now(), "events": events})
 }
 
+/// Starts the watchers afresh (the watch was switched off) and carries every event they still held
+/// (a report not yet delivered, a journald drop) into *quiet*, the not-watching report's queue.
+/// WHY (review residual, LES-226): the reset discarded them, so a drop report that had not reached
+/// the plugin when Network Shield went off was lost without a trace.
+fn reset_keeping_events(watchers: &mut Watchers, quiet: &mut Vec<Value>) {
+    quiet.append(&mut watchers.events);
+    *watchers = Watchers::default();
+}
+
 /// The loop (started by the helper; runs until the process ends).
 pub fn run() {
     let Ok(link) = crate::link::Link::new(Path::new(super::HOME)) else { return };
@@ -173,7 +182,7 @@ pub fn run() {
             own.extend(drops.tick(now()));
         }
         if !watching {
-            watchers = Watchers::default();
+            reset_keeping_events(&mut watchers, &mut quiet_events);
             quiet_events.extend(own);
             if !quiet_events.is_empty() {
                 let body = quiet_report(std::mem::take(&mut quiet_events));
@@ -200,6 +209,16 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn switching_the_watch_off_carries_the_undelivered_events_into_the_quiet_report() {
+        let mut watchers = super::Watchers::default();
+        watchers.events.push(serde_json::json!({"kind": "journal-dropped", "ts": 1, "dropped": 9, "uid": 1000}));
+        let mut quiet = vec![serde_json::json!({"kind": "user-environment-restored", "ts": 2})];
+        super::reset_keeping_events(&mut watchers, &mut quiet);
+        assert!(watchers.events.is_empty());
+        assert_eq!(quiet.len(), 2, "nothing the watchers held is lost when the watch goes off (LES-226)");
+    }
+
     use super::*;
 
     /// Round 8 cce30e (High): the user-environment restorer runs whatever the watch plan says —
