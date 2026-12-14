@@ -118,7 +118,7 @@ def _write_judge_here(retrust: bool = False) -> None:
     text = json.dumps({"plugin": engine_link.stable(str(Path(__file__).resolve().parent.parent)), "hermes_home": str(constants.hermes_root()),
                        "blackbox_home": str(constants.blackbox_home()), SPOOL_KEY: str(spool.folder()),
                        LIMIT_KEY: hook_payload_limit_mb(), INTERPRETERS_KEY: _believed_pythons(),
-                       LIBRARY_KEY: judge_python.library_folders(), runner_record.HASHES_KEY: runner_record.hashes(_believed_pythons(), retrust), agent_installs.INSTALLS_KEY: agent_installs.written(HOSTS, retrust)}, indent=1) + "\n"
+                       LIBRARY_KEY: judge_python.library_folders(), runner_record.HASHES_KEY: runner_record.hashes(_believed_pythons(), retrust), **agent_installs.kept()}, indent=1) + "\n"
     if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
         atomic_write(target, text)
 
@@ -336,6 +336,7 @@ def set_protection(agent_id: str, enabled: bool) -> dict[str, Any]:
     if host is None:
         return {"ok": False, "kind": agent_id, "error": "unknown agent"}
     if enabled:
+        agent_installs.protect(host)      # this agent's install only, from the command its attach recorded (BB-074)
         _write_judge_here(retrust=True)   # the person's own Protect re-trusts the interpreters (runner_record.hashes)
     results = [install(variant) if enabled else _uninstall(variant) for variant in _variants(host)]
     result = next((item for item in results if not item.ok), results[0])   # the default home's, or the first failure
@@ -343,8 +344,7 @@ def set_protection(agent_id: str, enabled: bool) -> dict[str, Any]:
         state = read_state()
         state["agents"].setdefault(agent_id, {})["disabled"] = not enabled
         write_state(state)
-    # Hooks written are not hooks run: an agent that asks its person to trust them first is said
-    # NOT protected yet, with the step (L7: Codex said "attached" and ran 58 commands unseen).
+    # Hooks written are not hooks run: an agent asking its person to trust them is NOT protected yet (L7: Codex ran 58 commands unseen).
     trust = hook_trust.read(host, _home()) if enabled and result.ok else None
     waiting = trust is not None and not trust.runs and trust.state != hook_trust.NOT_HOOKED
     return {"ok": result.ok, "kind": agent_id, "target": result.path, "enabled": enabled,
