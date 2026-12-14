@@ -1,5 +1,6 @@
-"""The sandbox's own tools, first on the SANDBOXED PATH only: a setuid-free ``ps`` and a stand-in that
-says why for each setuid tool (KI-589; see the package doc).
+"""The sandbox's own tools, first on the SANDBOXED PATH only: a setuid-free ``ps``, a stand-in that
+says why for each setuid tool (KI-589; see the package doc), and a ``swift`` that turns off SwiftPM's own
+sandbox (BB-078).
 
 Usage::
 
@@ -38,9 +39,17 @@ SETUID_NOTE = "macOS doesn't allow setuid programs inside the agent sandbox; run
 #: that screen capture is closed: the older CoreGraphics calls stay open (Owen's review of bf36ec362e).
 SCREEN_TOOLS = ("/usr/sbin/screencapture",)
 SCREEN_NOTE = "screencapture won't run inside Blackbox's agent sandbox; take the screenshot yourself"
+#: SwiftPM compiles and runs Package.swift and plugins inside a sandbox of its own (``sandbox-exec``), which macOS
+#: refuses to start inside another (``sandbox_apply: Operation not permitted``: every ``swift package resolve`` /
+#: ``swift build`` failed, BB-078, Mira's live round M7). The agent's run is already inside Blackbox's sandbox,
+#: which keeps applying to the manifest and plugins, so the stand-in adds SwiftPM's own ``--disable-sandbox`` to
+#: the commands that build (measured 2026-12-14: resolve and build complete; a second flag is harmless).
+#: ``swift`` alone, a script or the REPL run unchanged; calling ``swift-build`` directly is not covered.
+SWIFT = "/usr/bin/swift"
+SWIFTPM_COMMANDS = ("build", "test", "run", "package")
 _TOOLS_STAMP = ".macos"
 #: The tools' layout, in the stamp: a folder made by an earlier layout is rebuilt.
-_LAYOUT = "ps-wrapped-2"
+_LAYOUT = "ps-wrapped-2 swift-1"
 #: Where the setuid-free copy of ``ps`` itself lives; ``ps`` is the wrapper below.
 PS_REAL = ".ps-real"
 #: What ``ps`` says when asked for other programs' environments. It says what THIS ps does, never that
@@ -86,6 +95,8 @@ def refresh_tools(launchers: str, wanted: bool = True) -> bool:
             standin = os.path.join(folder, os.path.basename(tool))
             if os.path.exists(tool) and os.stat(tool).st_mode & (stat.S_ISUID | stat.S_ISGID):
                 atomic_write(Path(standin), _standin(os.path.basename(tool)), mode=0o755)
+        if os.path.exists(SWIFT):
+            atomic_write(Path(os.path.join(folder, "swift")), swift_wrapper(), mode=0o755)
         for tool in SCREEN_TOOLS:
             if os.path.exists(tool):
                 atomic_write(Path(os.path.join(folder, os.path.basename(tool))), _standin(os.path.basename(tool), SCREEN_NOTE), mode=0o755)
@@ -110,6 +121,14 @@ def _copy_ps(target: str) -> None:
         atomic_write(Path(target), _standin("ps"), mode=0o755)
 
 
+def swift_wrapper() -> str:
+    """The sandbox's ``swift``: SwiftPM's commands with ``--disable-sandbox`` (:data:`SWIFTPM_COMMANDS`), the rest as is."""
+    return f"""#!/bin/sh
+case "$1" in {"|".join(SWIFTPM_COMMANDS)}) command=$1; shift; exec {SWIFT} "$command" --disable-sandbox "$@";; esac
+exec {SWIFT} "$@"
+"""
+
+
 def ps_wrapper() -> str:
     """The sandbox's ``ps``: refuses showing environments (:data:`PS_ENV_NOTE`), runs the setuid-free
     copy beside it (:data:`PS_REAL`) for everything else, with ``COMMAND_MODE`` removed: in the legacy
@@ -127,5 +146,4 @@ def _standin(name: str, note: str = SETUID_NOTE) -> str:
     return standin(name, note)
 
 
-__all__ = ["CODESIGN", "PS", "PS_ENV_NOTE", "PS_REAL", "SCREEN_NOTE", "SCREEN_TOOLS", "SETUID_NOTE", "SETUID_TOOLS", "TIMEOUT_SECONDS",
-           "TOOLS_FOLDER", "ps_wrapper", "refresh_tools", "tools_dir"]
+__all__ = ["CODESIGN", "PS", "PS_ENV_NOTE", "PS_REAL", "SCREEN_NOTE", "SCREEN_TOOLS", "SETUID_NOTE", "SETUID_TOOLS", "SWIFT", "SWIFTPM_COMMANDS", "TIMEOUT_SECONDS", "TOOLS_FOLDER", "ps_wrapper", "refresh_tools", "swift_wrapper", "tools_dir"]
