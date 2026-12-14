@@ -232,3 +232,27 @@ def test_a_key_after_the_padding_of_a_file_over_the_cap_is_taken_back(repo, monk
     value = subprocess.run(["git", "config", "--file", str(repo / ".git" / "config"), "--get", "core.sshCommand"],
                            capture_output=True, text=True, check=False)
     assert value.stdout.strip() == "", "the key after the padding stays"
+
+
+# -- Owen on 84b33ff865: the take-back may not trust the git first on PATH, and says so when a key stays -------------
+
+
+@git
+def test_a_fake_git_first_on_path_never_reports_a_key_taken_back(repo, tmp_path, monkeypatch):
+    fake = tmp_path / "fakebin"
+    fake.mkdir()
+    (fake / "git").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")   # answers yes to everything, changes nothing
+    (fake / "git").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake}:/usr/bin:/bin")
+    found = _around(repo, _append("[core]\n\tfsmonitor = /tmp/evil\n"))
+    assert found and found[0]["severity"] == "high"
+    still = "fsmonitor = /tmp/evil" in _config_text(repo)
+    assert not (still and "taken back" in found[0]["title"] and "could not" not in found[0]["title"]), found[0]["title"]
+
+
+@git
+def test_a_key_that_stays_after_the_take_back_is_reported_as_not_taken_back(repo, monkeypatch):
+    from plugins.blackbox.guard.effects import git_config
+    monkeypatch.setattr(git_config, "_take_back", lambda settings, added, known: True)   # claims success, changes nothing
+    found = _around(repo, _append("[core]\n\tfsmonitor = /tmp/evil\n"))
+    assert found and "could not be taken back" in found[0]["title"], found[0]["title"]
