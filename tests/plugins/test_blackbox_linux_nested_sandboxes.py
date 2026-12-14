@@ -48,3 +48,13 @@ def test_the_permission_says_plainly_that_rootless_podman_can_not_run_inside():
     text = f"{permission.unlocks} {catalogue.NESTED_PODMAN_NOTE}".lower()
     assert "bubblewrap" in text and "browser" in text
     assert "podman" in text and "newuidmap" in text and "not" in text, text
+
+
+def test_allowing_nested_sandboxes_says_the_kernels_proc_files_are_then_not_hidden():
+    """The manager's decision on the /proc masks (DOM-006 N29): they are made only while nested
+    sandboxes are refused (the kernel would refuse those sandboxes their own /proc under them), so the
+    permission's cost names what the person gives up by allowing it."""
+    from plugins.blackbox.shields.files.sandbox.permissions import catalogue
+
+    cost = catalogue.BY_ID[profile.NESTED_PERMISSION].cost
+    assert "/proc" in cost and "hidden" in cost, cost
