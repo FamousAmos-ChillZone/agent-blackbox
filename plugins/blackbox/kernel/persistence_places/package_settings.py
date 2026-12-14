@@ -43,7 +43,9 @@ CODE_KEYS = {
     "yarn": frozenset({"yarnpath", "yarn-path", "nodeoptions"}),
 }
 #: Programs that run a package manager named after them (``corepack npm …``, ``npx -y npm@11 …``).
-RUNNERS = frozenset({"corepack", "npx"})
+RUNNERS = frozenset({"corepack", "npx", "bunx"})
+#: A manager's own sub-command that runs another package's program (``yarn dlx npm …``, ``pnpm dlx npm …``).
+_RUN_SUBCOMMANDS = frozenset({"dlx", "exec"})
 
 
 def _manager(word: str) -> str:
@@ -59,7 +61,8 @@ def sets_code_key(program: str, words: list[str]) -> bool:
     silent``, ``--before …``), several ``key=value`` pairs, ``-p`` and a runner's ``@version`` through.
     The rule needs no parser: a config-set verb is in the words (``config`` or ``c`` anywhere before a
     ``set``, or ``set`` as the first plain word) and ANY word after it names a code key before its
-    ``=``. A runner (``corepack``, ``npx``) is looked through to the first manager named in its words."""
+    ``=``. A runner (``corepack``, ``npx``, ``bunx``, a manager's own ``dlx`` / ``exec``) is looked through
+    to the first manager named in its words."""
     if program in RUNNERS:
         for at, word in enumerate(words):
             if not word.startswith("-") and _manager(word) in CODE_KEYS:
@@ -68,12 +71,14 @@ def sets_code_key(program: str, words: list[str]) -> bool:
     keys = CODE_KEYS.get(program)
     if not keys:
         return False
+    if program != "go" and any(word in _RUN_SUBCOMMANDS for word in words) and sets_code_key("npx", words):
+        return True   # ``yarn dlx npm config set …``: the npm it runs, judged too
     if program == "go":   # ``go env -w K=V …``
         plain = [word for word in words if not word.startswith("-")]
         return bool(plain) and plain[0] == "env" and "-w" in words and any(word.split("=", 1)[0] in keys for word in plain[1:])
-    plain = [word for word in words if not word.startswith("-")]
-    verb = next((at for at, word in enumerate(words) if word == "set"
-                 and (any(earlier in ("config", "c") for earlier in words[:at]) or (plain and plain[0] == "set"))), None)
+    # ``set`` anywhere is the verb (review on 4db5ad288d: an option before a bare ``set`` hid it); a code
+    # key after it is still required, so ``npm run set`` and ``set registry=…`` pass.
+    verb = next((at for at, word in enumerate(words) if word == "set"), None)
     return verb is not None and any(word.split("=", 1)[0].lower() in keys for word in words[verb + 1:])
 
 
