@@ -10,6 +10,7 @@ on, with CGPreflightPostEventAccess recorded beside each result (a SIP-off image
 from __future__ import annotations
 
 import os
+import plistlib
 import subprocess
 import sys
 
@@ -19,15 +20,17 @@ from plugins.blackbox.shields.files.sandbox import permissions
 from plugins.blackbox.shields.files.sandbox.permissions import Allowances
 from plugins.blackbox.shields.files.sandbox.places import build
 from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
+from plugins.blackbox.shields.files.sandbox.platform.macos.devices import screen
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK),
                           reason="a real Seatbelt sandbox needs macOS")
 LIVE = pytest.mark.skipif(sys.platform != "darwin" or os.environ.get("BLACKBOX_LIVE_PROBES") != "1",
                           reason="posts a mouse event: only on a macOS VM with BLACKBOX_LIVE_PROBES=1")
-LOOK_UP = """import ctypes
+LOOK_UP = """import ctypes, sys
 system = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
-port = ctypes.c_uint(0)
-print(system.bootstrap_look_up(ctypes.c_uint.in_dll(system, "bootstrap_port"), b"com.apple.windowserver.active", ctypes.byref(port)))
+for name in sys.argv[1:]:
+    port = ctypes.c_uint(0)
+    print(system.bootstrap_look_up(ctypes.c_uint.in_dll(system, "bootstrap_port"), name.encode(), ctypes.byref(port)))
 """
 #: Posts a mouse move and says whether the cursor moved, with the privacy preflight's answer (live only).
 POST = """import ctypes, time
@@ -57,19 +60,30 @@ else:
 SCREEN_OFF = Allowances(refused=frozenset({"screen"}))
 
 
-def _sandboxed(tmp_path, allowances: Allowances, code: str) -> list[str]:
+def _sandboxed(tmp_path, allowances: Allowances, code: str, *names: str) -> list[str]:
     tmp_path.mkdir(parents=True, exist_ok=True)
     profile = tmp_path / "agent.sb"
     profile.write_text(macos_profile.render(build([], [], [], str(tmp_path / "canary")), "", allowances), encoding="utf-8")
-    return subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), sys.executable, "-I", "-c", code],
+    return subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), sys.executable, "-I", "-c", code, *names],
                           capture_output=True, text=True, timeout=60, check=True).stdout.split()
 
 
 @REAL
 @pytest.mark.parametrize("run", range(3))
 def test_with_the_switch_on_the_window_server_is_refused_and_off_it_answers(tmp_path, run):
-    assert _sandboxed(tmp_path / "on", SCREEN_OFF, LOOK_UP) == ["1100"]
-    assert _sandboxed(tmp_path / "off", Allowances(), LOOK_UP) == ["0"], "the control: the default profile answers"
+    names = screen.WINDOW_SERVER_SERVICES
+    assert _sandboxed(tmp_path / "on", SCREEN_OFF, LOOK_UP, *names) == ["1100"] * len(names), "every service refused"
+    off = dict(zip(names, _sandboxed(tmp_path / "off", Allowances(), LOOK_UP, *names)))
+    assert off["com.apple.windowserver"] == off["com.apple.windowserver.active"] == off["com.apple.CARenderServer"] == "0", \
+        "the control: the default profile hands them over (the bare name included, Theo's finding)"
+
+
+@pytest.mark.skipif(not os.path.exists(screen.WINDOW_SERVER_PLIST), reason="WindowServer's plist is on macOS")
+def test_every_service_windowserver_registers_is_refused_by_name():
+    """Drift: a Mach service a macOS update adds to WindowServer's plist fails here until it is judged."""
+    with open(screen.WINDOW_SERVER_PLIST, "rb") as plist:
+        registered = set(plistlib.load(plist)["MachServices"])
+    assert registered <= set(screen.WINDOW_SERVER_SERVICES), registered - set(screen.WINDOW_SERVER_SERVICES)
 
 
 def test_the_switch_is_opt_in_and_says_what_it_breaks():

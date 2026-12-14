@@ -25,12 +25,25 @@ from ..sbpl import quote, tagged
 KIND = "screen"
 #: The window server's Mach services, by family: the connection every window, event and screen read goes through.
 WINDOW_SERVER_PREFIXES = ("com.apple.windowserver.",)
+#: EVERY Mach service WindowServer's launchd plist registers, by exact name (Theo's review of 4c85bfb01d: the
+#: plist registers ``com.apple.windowserver`` with no dot, which the prefix missed, and real Seatbelt handed it
+#: over with the switch on). A drift test reads the plist's MachServices: a name it adds is a reviewed change.
+#: Judged: CARenderServer is Core Animation's render server (drawing a window), VirtualDisplay makes a virtual
+#: screen (another way to see and drive one), CoreDisplay the display control: refused with the rest, since
+#: an agent with the switch on opens no window at all.
+WINDOW_SERVER_SERVICES = ("com.apple.windowserver", "com.apple.windowserver.active", "com.apple.windowserver.watchdog",
+                          "com.apple.CARenderServer", "com.apple.VirtualDisplay", "com.apple.CoreDisplay.master",
+                          "com.apple.CoreDisplay.Notification", "com.apple.SpatialConnect.host", "com.apple.iohideventsystem",
+                          "com.apple.backboard.hid-services.xpc")
+#: WindowServer's launchd plist, read by the drift test.
+WINDOW_SERVER_PLIST = "/System/Library/LaunchDaemons/com.apple.WindowServer.plist"
 
 
 def screen_lines() -> list[str]:
-    """The window server refused, tagged ``blackbox:screen``."""
-    names = " ".join(f"(global-name-prefix {quote(prefix)})" for prefix in WINDOW_SERVER_PREFIXES)
-    return tagged([f"(deny mach-lookup {names})"], KIND)
+    """The window server refused, tagged ``blackbox:screen``: its family by prefix and every service it registers."""
+    prefixes = " ".join(f"(global-name-prefix {quote(prefix)})" for prefix in WINDOW_SERVER_PREFIXES)
+    names = " ".join(f"(global-name {quote(name)})" for name in WINDOW_SERVER_SERVICES)
+    return tagged([f"(deny mach-lookup {prefixes} {names})"], KIND)
 
 
-__all__ = ["KIND", "WINDOW_SERVER_PREFIXES", "screen_lines"]
+__all__ = ["KIND", "WINDOW_SERVER_PLIST", "WINDOW_SERVER_PREFIXES", "WINDOW_SERVER_SERVICES", "screen_lines"]
