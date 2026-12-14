@@ -157,9 +157,12 @@ def _replumbs_keychain(command: str) -> str:
     return ""
 
 
-#: ``git credential <verb>`` verbs that print or hand over a stored token; the helpers' own verb that prints one.
+#: ``git credential <verb>`` verbs that print or hand over a stored token. Every credential helper — git's
+#: ``credential-<name>`` subcommand or its ``git-credential-<name>`` program, osxkeychain, manager, libsecret,
+#: wincred, store, cache or the person's own — prints the stored password on ``get``: judged by that PATTERN,
+#: never a list of helpers (review of 510163aa53).
 _GIT_CREDENTIAL_PRINTS = frozenset({"fill", "approve"})
-_GIT_HELPERS = frozenset({"credential-store", "credential-cache"})
+_HELPER_PREFIX = "credential-"
 #: ``git``'s own options that take a value (``git -C dir credential fill``).
 _GIT_VALUED = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"})
 DEV_TOKEN_CATEGORY = "developer-tokens"
@@ -182,11 +185,14 @@ def _prints_dev_token(command: str) -> str:
     """The token-printing verb *command* runs (``git credential fill``, ``gh auth token`` …), or ""."""
     for word, arguments, _ in _program_runs(command):
         plain = _plain(arguments, _GIT_VALUED)
-        helper = next((name for name in _GIT_HELPERS if _is_program(word, f"git-{name}")), "")
+        name = word.rsplit("/", 1)[-1].lower()
+        helper = name.removeprefix("git-") if name.startswith("git-" + _HELPER_PREFIX) else ""
         if _is_program(word, "git") and plain[:1] == ["credential"] and plain[1:2] and plain[1] in _GIT_CREDENTIAL_PRINTS:
             return f"git credential {plain[1]}"
-        if (helper or (_is_program(word, "git") and plain[:1] and plain[0] in _GIT_HELPERS)) and "get" in plain:
-            return f"git {helper or plain[0]} get"
+        if _is_program(word, "git") and plain[:1] and plain[0].startswith(_HELPER_PREFIX):
+            helper, plain = plain[0], plain[1:]
+        if helper and "get" in plain:   # after any helper option with a value (--file <path> get)
+            return f"git {helper} get"
         if _is_program(word, "gh") and plain[:2] == ["auth", "token"]:
             return "gh auth token"
         if _is_program(word, "gh") and plain[:2] == ["auth", "status"] and ({"--show-token"} & set(arguments) or "t" in _short_flags(arguments)):
