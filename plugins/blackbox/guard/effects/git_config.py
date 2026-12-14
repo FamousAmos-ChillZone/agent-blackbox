@@ -50,7 +50,12 @@ WATCH = "git-config-run-later"
 #: Where the snapshots live, in Blackbox's home (a self-protection place).
 STATE_FILE = "git-config-watch.json"
 #: Bounds: folders climbed to find a repository, bytes of one settings file, repositories remembered.
-MAX_CLIMB, MAX_CONFIG_BYTES, MAX_REPOSITORIES = 40, 256 * 1024, 500
+MAX_CLIMB, MAX_REPOSITORIES = 40, 500
+#: A settings file is read WHOLE, as git reads it, up to this (far above any real one). A file over it, or one that
+#: can not be read, is a CHANGE — never "nothing to check" (security record 2026-12-14: 300 KB of comments hid a key
+#: from a 256 KiB read; LES-PENDING-d0a9dd). Its keys are then read from at most :data:`MAX_VISIBLE_BYTES` to take back.
+MAX_CONFIG_BYTES = 16 * 1024 * 1024
+MAX_VISIBLE_BYTES = 64 * 1024 * 1024
 #: How long the revert's git may take.
 GIT_SECONDS = 5
 
@@ -119,8 +124,8 @@ def outside_change(path: str) -> list[dict[str, Any]]:
     try:
         settings = Path(path)
         key, current = os.path.realpath(settings), _entries(settings)
-        if current is None:
-            return []
+        if current is None:   # could not be read whole: reported, never "nothing new"
+            return [{"key": "(the file could not be read in full)", "value_length": 0, "taken_back": False}]
         known = _known(key)
         if known == current:
             return []
@@ -168,11 +173,34 @@ def after(folder: str, permissions: Any, tool_name: str = "") -> list[Finding]:
     return findings
 
 
+def _visible_entries(settings: Path) -> frozenset[tuple[str, str]]:
+    """The code-running entries in as much of *settings* as can be read (at most :data:`MAX_VISIBLE_BYTES`)."""
+    try:
+        with open(settings, "rb") as handle:
+            return git_settings.run_later_entries(handle.read(MAX_VISIBLE_BYTES).decode("utf-8", "replace"))
+    except OSError:
+        return frozenset()
+
+
+def _unreadable(settings: Path, known: frozenset[tuple[str, str]], tool_name: str) -> list[Finding]:
+    """A settings file that could not be read whole: a CHANGE — a HIGH finding, and every code-running key the readable
+    part holds beyond the snapshot taken back. The snapshot stays as it was."""
+    added = _visible_entries(settings) - known
+    taken_back = bool(added) and _take_back(settings, frozenset(added), known)
+    keys = ", ".join(sorted({entry_key for entry_key, _value in added})) or "none visible"
+    return [Finding(
+        identifier=threat_ids.fileaccess_identifier(tool_name or "effect", WATCH), category="fileaccess", severity="high",
+        title=(f"A repository's git settings file could not be read in full (over {MAX_CONFIG_BYTES // (1024 * 1024)} MiB or "
+               f"unreadable): treated as a change — code-running keys {'taken back' if taken_back else 'not taken back'}: {keys}"),
+        tool_name=tool_name or "effect", matched=WATCH, evidence=f"{settings.name} could not be read in full", confirmed=False,
+        source="custom", fields={"keys": keys, "outcome": "taken back" if taken_back else "not taken back"})]
+
+
 def _after_one(settings: Path, permissions: Any, tool_name: str) -> list[Finding]:
     key, current = os.path.realpath(settings), _entries(settings)
-    if current is None:
-        return []
     known = _known(key)
+    if current is None:   # over the cap or unreadable: a change, never "nothing to check"
+        return _unreadable(settings, known or frozenset(), tool_name)
     if known is None or current == known:
         if known is None:
             _remember(key, current)   # first met after the call: its first look is the snapshot (stated)
