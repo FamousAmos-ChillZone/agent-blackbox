@@ -75,7 +75,7 @@ def _removes_mark(command: str) -> str:
 _READS_ONLY = frozenset({"rg", "grep", "egrep", "fgrep", "ag", "ack", "head", "tail", "wc", "sort", "uniq", "cut", "less",
                          "more", "cat", "nl", "tr"})
 _GIT_READS = frozenset({"grep", "log", "show", "diff", "blame"})
-#: An ``xattr`` change spelled out as text a shell will run (``echo 'xattr -d com.apple.quarantine x' | sh``).
+#: An ``xattr`` change spelled out as text a shell will run (an echo of the xattr delete, piped into a shell).
 _XATTR_IN_TEXT = re.compile(r"\bxattr\b[^|;&\n]*\s-\w*[dcw]", re.IGNORECASE)
 
 
