@@ -10,7 +10,7 @@
 //!
 //! Usage::
 //!
-//! ```ignore
+//! ```text
 //! let proxy = Proxy::new(rules, Arc::new(|host: &str| lists.verdict(host).is_some()));
 //! let listener = TcpListener::bind(("127.0.0.1", proxy.port()))?;
 //! thread::spawn(move || serve_on(proxy, listener));

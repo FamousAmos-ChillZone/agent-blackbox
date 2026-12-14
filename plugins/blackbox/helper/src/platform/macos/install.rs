@@ -369,7 +369,12 @@ mod tests {
     #[ignore = "run by every_level_the_install_creates_is_crossable_under_a_private_umask in a child process"]
     fn levels_under_umask_077() {
         use std::os::unix::fs::PermissionsExt;
-        assert_eq!(std::env::var("BB_UMASK_CHILD").as_deref(), Ok("1"), "only in the child");
+        // Run only in the child its parent test starts (the umask would change this whole test binary):
+        // when it is run by name or with --include-ignored, it says so and passes (BB-071).
+        if std::env::var("BB_UMASK_CHILD").as_deref() != Ok("1") {
+            eprintln!("levels_under_umask_077: runs only in the child that every_level_the_install_creates_is_crossable_under_a_private_umask starts");
+            return;
+        }
         // SAFETY: umask only changes this child process's creation mask.
         unsafe { libc::umask(0o077) };
         let root = std::env::temp_dir().join(format!("bb-levels-{}", std::process::id()));
