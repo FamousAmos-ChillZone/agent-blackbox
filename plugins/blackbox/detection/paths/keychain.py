@@ -13,6 +13,11 @@ both are covered:
   against ``security <verb> -h`` on macOS 15.2; only ``security`` run as a command
   counts (``echo security …`` merely mentions it).
 
+The same way round, a developer token: ``~/.git-credentials`` and ``gh``'s token are refused to an agent's
+read (``kernel.protected_defaults.DEV_CREDENTIALS``), and git and gh read them themselves, so the verbs that
+PRINT one are refused too — ``git credential fill|approve``, the store and cache helpers' ``get``, ``gh auth
+token``, ``gh auth status -t|--show-token`` (Theo's review of 0b8192e6fd). Never mode-gated.
+
 A built-in Trader Shield rule, not an entry in the operator's protected-path list:
 Settings saves that list in full the first time it is saved, so a default added to
 it later never reaches an install whose settings were ever saved (found on the
@@ -152,8 +157,46 @@ def _replumbs_keychain(command: str) -> str:
     return ""
 
 
+#: ``git credential <verb>`` verbs that print or hand over a stored token; the helpers' own verb that prints one.
+_GIT_CREDENTIAL_PRINTS = frozenset({"fill", "approve"})
+_GIT_HELPERS = frozenset({"credential-store", "credential-cache"})
+#: ``git``'s own options that take a value (``git -C dir credential fill``).
+_GIT_VALUED = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"})
+DEV_TOKEN_CATEGORY = "developer-tokens"
+
+
+def _plain(arguments: list[str], valued: frozenset[str] = frozenset()) -> list[str]:
+    """*arguments* without options (and the values of *valued* ones)."""
+    kept, skip = [], False
+    for word in arguments:
+        if skip:
+            skip = False
+        elif word.startswith("-"):
+            skip = word in valued
+        else:
+            kept.append(word)
+    return kept
+
+
+def _prints_dev_token(command: str) -> str:
+    """The token-printing verb *command* runs (``git credential fill``, ``gh auth token`` …), or ""."""
+    for word, arguments, _ in _program_runs(command):
+        plain = _plain(arguments, _GIT_VALUED)
+        helper = next((name for name in _GIT_HELPERS if _is_program(word, f"git-{name}")), "")
+        if _is_program(word, "git") and plain[:1] == ["credential"] and plain[1:2] and plain[1] in _GIT_CREDENTIAL_PRINTS:
+            return f"git credential {plain[1]}"
+        if (helper or (_is_program(word, "git") and plain[:1] and plain[0] in _GIT_HELPERS)) and "get" in plain:
+            return f"git {helper or plain[0]} get"
+        if _is_program(word, "gh") and plain[:2] == ["auth", "token"]:
+            return "gh auth token"
+        if _is_program(word, "gh") and plain[:2] == ["auth", "status"] and ({"--show-token"} & set(arguments) or "t" in _short_flags(arguments)):
+            return "gh auth status --show-token"
+    return ""
+
+
 def detect_keychain_access(tool_name: str, args: Any) -> list[Finding]:
-    """One finding when this call reads the macOS keychain (see the module doc)."""
+    """One finding when this call reads the macOS keychain, and one when it has git or gh print a developer
+    token (see the module doc)."""
     tool = (tool_name or "").strip().lower()
     reached = [(access_tool, mode) for access_tool, path, mode in _accesses(tool_name, args)
                if any(_protected_path_match(path, place) or (mode == "copy" and _folder_holds(path, place))
@@ -167,6 +210,8 @@ def detect_keychain_access(tool_name: str, args: Any) -> list[Finding]:
     if not replumb and _tampers_settings(tool_name, args):
         replumb = "write"
     findings = [_replumb_finding(tool, replumb)] if replumb else []
+    if command and (verb := _prints_dev_token(command)):
+        findings.append(_secret_finding(tool, DEV_TOKEN_CATEGORY, f"Would print a developer token ({verb})", verb))
     if not reached:
         return findings
     access_tool, mode = reached[0]
@@ -207,15 +252,14 @@ def _tampers_settings(tool_name: str, args: Any) -> bool:
 
 def _replumb_finding(tool: str, verb: str) -> Finding:
     """The finding for ``security <verb>`` re-plumbing the keychain (local-only, blockable, never mode-gated)."""
-    return Finding(
-        identifier=threat_ids.fileaccess_identifier(tool, KEYCHAIN_SETTINGS_CATEGORY),
-        category="fileaccess",
-        severity="critical",
-        title=f"Change to the macOS keychain's settings ({verb if verb in ('defaults', 'plutil', 'PlistBuddy', 'write') else 'security ' + verb})",
-        tool_name=tool,
-        matched=KEYCHAIN_SETTINGS_CATEGORY,
-        evidence=f"{verb} keychain settings" if verb in ("defaults", "plutil", "PlistBuddy", "write") else f"security {verb}",
-        confirmed=False,
-        source="secret",   # built-in, local-only, blockable — never shared
-        fields={"tool_name": tool, "file_category": KEYCHAIN_SETTINGS_CATEGORY},
-    )
+    editor = verb in ("defaults", "plutil", "PlistBuddy", "write")
+    return _secret_finding(tool, KEYCHAIN_SETTINGS_CATEGORY,
+                           f"Change to the macOS keychain's settings ({verb if editor else 'security ' + verb})",
+                           f"{verb} keychain settings" if editor else f"security {verb}")
+
+
+def _secret_finding(tool: str, category: str, title: str, evidence: str) -> Finding:
+    """A built-in finding of *category*: local-only, blockable, never mode-gated, never shared."""
+    return Finding(identifier=threat_ids.fileaccess_identifier(tool, category), category="fileaccess", severity="critical",
+                   title=title, tool_name=tool, matched=category, evidence=evidence, confirmed=False, source="secret",
+                   fields={"tool_name": tool, "file_category": category})

@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import sys
 
-from .....kernel import constants, persistence_places
+from .....kernel import constants, persistence_places, protected_defaults
 from .....kernel.os_layout import machine_words
 from .model import Mode, Never, Permission, Route
 
@@ -157,6 +157,14 @@ PERMISSIONS: tuple[Permission, ...] = (
                refusal_kinds=(KIND_SIGN_IN,),
                when_blocked="with strict home on, gh, git push over https through gh, docker's contexts and registry "
                             "logins, and private npm packages fail"),
+    Permission(protected_defaults.DEV_TOKENS, "Developer tokens",
+               "the token files git, gh and the package tools read: ~/.git-credentials, gh's hosts.yml, ~/.pypirc, "
+               "cargo's and RubyGems' credentials, ~/.vault-token, Terraform Cloud's",
+               "the agent can push code, publish a package or read a vault as you", Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
+               refusal_kinds=(protected_defaults.DEV_TOKENS,),
+               when_blocked="git pushes through the store helper, twine upload, cargo publish, private registries, gem push, "
+                            "vault and Terraform Cloud fail inside the sandbox (git through your keychain and gh with its "
+                            "keyring still work); allowing it opens these files to that agent"),
     Permission("camera-mic", "Camera and microphone", "recording from the camera or the microphone",
                "the agent could record you", Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
                when_blocked="the camera and microphone can not be opened (no sound plays inside the sandbox either)"),

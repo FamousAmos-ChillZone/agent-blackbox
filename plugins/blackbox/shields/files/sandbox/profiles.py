@@ -21,16 +21,18 @@ Usage::
 from __future__ import annotations
 
 import hashlib
+from dataclasses import replace
 import os
 import time
 import shutil
 from pathlib import Path
 
+from ....kernel import protected_defaults
 from ....kernel.bounded_files import read_small_text
 from . import platform
 from .layout import agent_profile, profile_path, profiles_dir, write_if_changed
 from .permissions import Allowances, Mode, PermissionRequest, Rule, Scope, Settings, allowances
-from .places import Places
+from .places import Places, canonical
 
 #: How many hex digits of the profile's sha256 its digest line carries.
 DIGEST_CHARS = 16
@@ -61,7 +63,12 @@ def render_signed(places: Places, allowed: Allowances = Allowances(), agent: str
     """The profile text for *places* and *allowed*, its digest line naming the text without it —
     and *agent*, when it is one agent's profile: two agents on the same settings render the same
     text, and the digest is what names an agent's launches (Linux's cgroup scopes; review: grouped
-    by text alone, Claude Code's dev server answered Codex)."""
+    by text alone, Claude Code's dev server answered Codex). While the ``dev-tokens``
+    permission is allowed for this profile, the developer token files are left open in it (every OS's renderer
+    reads the same *places*); the hooks still refuse an agent's own read of them."""
+    if protected_defaults.DEV_TOKENS in allowed.lifted:
+        tokens = {canonical(os.path.expanduser(f"~/{name}")) for name in protected_defaults.DEV_CREDENTIALS}
+        places = replace(places, denied_files=tuple(path for path in places.denied_files if path not in tokens))
     text = platform.render(places, allowances=allowed)
     return platform.render(places, f"sha256:{digest(f'agent {agent}' + chr(10) + text if agent else text)}", allowed)
 

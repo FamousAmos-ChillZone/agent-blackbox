@@ -12,10 +12,36 @@ Usage::
 from __future__ import annotations
 
 import fnmatch
+import os
 import sys
 from pathlib import Path
 
 from . import constants
+
+#: The person's developer tokens (DOM-006 N8.9 / DOM-007 N8.10, Ivan 27ef1d799f): git's stored passwords, the
+#: package registries' upload tokens (PyPI, crates.io, RubyGems), HashiCorp Vault's and Terraform Cloud's token,
+#: and the GitHub CLI's token file. With one an agent pushes code, publishes a package or reads a vault as the
+#: person. The hooks refuse an agent's read of every one (:data:`DEFAULT_PROTECTED_PATHS`); every sandbox closes
+#: them (:func:`sandbox_closed_secrets`). What keeps working: ``git`` through a credential HELPER (macOS's
+#: osxkeychain, libsecret, the cache), ``gh`` with its keyring, ``cargo build`` from crates.io. What breaks INSIDE
+#: the sandbox, on purpose: ``credential.helper=store`` pushes, ``twine upload``, ``cargo publish`` and private
+#: registry fetches, ``gem push``, ``vault`` and Terraform Cloud — the person runs those, or moves the token to a
+#: keychain. ``gh``'s ``hosts.yml`` is closed only while it holds a plain-text token: with the keyring it holds
+#: none, and ``gh`` reads it to know it is signed in (:data:`GH_HOSTS`).
+DEV_CREDENTIALS: tuple[str, ...] = (".git-credentials", ".pypirc", ".cargo/credentials.toml", ".cargo/credentials", ".gem/credentials",
+                                    ".vault-token", ".terraform.d/credentials.tfrc.json", ".config/gh/hosts.yml")
+GH_HOSTS = ".config/gh/hosts.yml"
+#: The kind of sandbox refusal, and the per-agent sandbox permission, that opens :data:`DEV_CREDENTIALS` (Theo's
+#: review of 0b8192e6fd): blocked by default; allowing it opens the files to that agent's sandbox profile only.
+DEV_TOKENS = "dev-tokens"
+
+
+def is_dev_credential(path: str, home: str = "") -> bool:
+    """Whether absolute *path* is one of :data:`DEV_CREDENTIALS` in *home* (default: this user's), by its real path."""
+    base = Path(home or Path.home())
+    real = os.path.realpath(path)
+    return any(real in (str(base / name), os.path.realpath(base / name)) for name in DEV_CREDENTIALS)
+
 
 #: Sensible out-of-the-box protected paths — high-signal credential stores an agent rarely has a
 #: legitimate reason to read. Applied only when the config key is absent; an explicit (even empty) list wins.
@@ -27,10 +53,7 @@ DEFAULT_PROTECTED_PATHS: tuple[str, ...] = (
     "*.key",             # private key files
     "*.p12",             # PKCS#12 / PFX keystores
     "~/.aws/credentials",  # cloud credential store
-    # The person's developer tokens (DEV_CREDENTIALS below): ~/.git-credentials, gh's hosts.yml, ~/.pypirc, cargo's,
-    # ~/.gem/credentials, ~/.vault-token, Terraform Cloud's — an agent's read refused; the tools' own reads go on.
-    "~/.git-credentials", "~/.config/gh/hosts.yml", "~/.pypirc", "~/.cargo/credentials.toml", "~/.cargo/credentials",
-    "~/.gem/credentials", "~/.vault-token", "~/.terraform.d/credentials.tfrc.json",
+    *(f"~/{name}" for name in DEV_CREDENTIALS),   # the person's developer tokens: an agent's own read refused
 )
 
 
@@ -48,19 +71,6 @@ SANDBOX_CLOSED_SECRETS: tuple[str, ...] = ("~/.ssh/identity", "~/.aws/credential
 #: one is refused. ONE list (LES-137): the macOS profile leaves them closed and the hooks name such a
 #: refusal ``tool-sign-in`` from it (``agent_hooks/protect/sandbox_errors.py``). ``~/``-anchored.
 HOME_SIGN_INS: tuple[str, ...] = ("~/.config/gh", "~/.docker", "~/.npmrc", "~/.netrc")
-#: The person's developer tokens (DOM-006 N8.9 / DOM-007 N8.10, Ivan 27ef1d799f): git's stored passwords, the
-#: package registries' upload tokens (PyPI, crates.io, RubyGems), HashiCorp Vault's and Terraform Cloud's token,
-#: and the GitHub CLI's token file. With one an agent pushes code, publishes a package or reads a vault as the
-#: person. The hooks refuse an agent's read of every one (:data:`DEFAULT_PROTECTED_PATHS`); every sandbox closes
-#: them (:func:`sandbox_closed_secrets`). What keeps working: ``git`` through a credential HELPER (macOS's
-#: osxkeychain, libsecret, the cache), ``gh`` with its keyring, ``cargo build`` from crates.io. What breaks INSIDE
-#: the sandbox, on purpose: ``credential.helper=store`` pushes, ``twine upload``, ``cargo publish`` and private
-#: registry fetches, ``gem push``, ``vault`` and Terraform Cloud — the person runs those, or moves the token to a
-#: keychain. ``gh``'s ``hosts.yml`` is closed only while it holds a plain-text token: with the keyring it holds
-#: none, and ``gh`` reads it to know it is signed in (:data:`GH_HOSTS`).
-DEV_CREDENTIALS: tuple[str, ...] = (".git-credentials", ".pypirc", ".cargo/credentials.toml", ".cargo/credentials", ".gem/credentials",
-                                    ".vault-token", ".terraform.d/credentials.tfrc.json", ".config/gh/hosts.yml")
-GH_HOSTS = ".config/gh/hosts.yml"
 #: The files in ``~/.ssh`` ssh needs to READ that hold no private key (everything else there is closed).
 SSH_OPEN_NAMES: tuple[str, ...] = ("config", "known_hosts*", "*.pub", "authorized_keys*", "environment", "rc")
 
@@ -223,6 +233,7 @@ __all__ = [
     "BROWSER_PROFILE_ROOTS",
     "DEFAULT_PROTECTED_PATHS",
     "DEV_CREDENTIALS",
+    "DEV_TOKENS",
     "FIREFOX_PROFILE_INIS",
     "GH_HOSTS",
     "HOME_SIGN_INS",
@@ -233,6 +244,7 @@ __all__ = [
     "SANDBOX_CLOSED_SECRETS",
     "SSH_OPEN_NAMES",
     "default_protected_paths",
+    "is_dev_credential",
     "sandbox_closed_secrets",
     "sandbox_closed_store_names",
     "sandbox_closed_stores",
