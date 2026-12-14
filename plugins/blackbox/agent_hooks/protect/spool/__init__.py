@@ -256,7 +256,7 @@ def _replay() -> int:
     if removed[MAX_REMOVED_FINDINGS:]:
         _record_removed_more(removed[MAX_REMOVED_FINDINGS:])
     from ...observe import platform   # late: the observer's OS seam
-    if len(marks) >= platform.JOURNAL_WINDOW:
+    if len(marks) >= platform.JOURNAL_WINDOW or platform.look_cut_short(marks):
         _record_not_read(len(marks))
     if names:
         write_json_object(_state_path(), {"replayed": (remembered + [name.removesuffix(".json") for name in names])[-MAX_REMEMBERED:]},

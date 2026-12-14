@@ -27,6 +27,7 @@ import time
 from pathlib import Path
 
 from .....kernel.bounded_files import atomic_write
+from ..journal_look import cut_short
 
 # The hook sender's connection, found by the kernel (BB-058): its own module, re-exported here.
 from .connections import (INET_DIAG_NOCOOKIE, NETLINK_SOCK_DIAG, NLM_F_REQUEST, NLMSG_ERROR, SOCK_DIAG_BY_FAMILY,
@@ -285,7 +286,8 @@ def journal_marks(tag: str, cursor_file: str) -> list[dict[str, str]] | None:
     page comes back short, at most :data:`MAX_JOURNAL_PAGES` pages in :data:`JOURNAL_SECONDS` in all:
     a call that returns the whole window may have left more after them (could-not-tell, DOM-006
     N12.12); the next call goes on from the cursor. A page that fails or times out after the first
-    ends the look with the pages already read (the cursor has moved past only those).
+    ends the look with the pages already read (the cursor has moved past only those), marked
+    :func:`..journal_look.cut_short` so the caller reports it could-not-tell too.
 
     Only marks written over journald's native protocol (``_TRANSPORT=journal``) are asked for: the
     runner writes nothing else, so ``logger -t blackbox-hook`` and ``systemd-cat`` lines (any process
@@ -303,8 +305,8 @@ def journal_marks(tag: str, cursor_file: str) -> list[dict[str, str]] | None:
     marks: list[dict[str, str]] = []
     for page in range(MAX_JOURNAL_PAGES):
         shown = _journal_page(tag, cursor_file, deadline - time.monotonic())
-        if shown is None:
-            return marks if page else None
+        if shown is None:   # after full pages: the look ended early, could-not-tell (verifier)
+            return cut_short(marks) if page else None
         marks.extend(shown)
         if len(shown) < MAX_JOURNAL_MARKS:
             break

@@ -111,3 +111,28 @@ def test_a_timeout_part_way_keeps_the_pages_already_read(monkeypatch, tmp_path):
     (tmp_path / "cursor").write_text("s=0", encoding="utf-8")
     marks = linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
     assert marks is not None and {"BLACKBOX_SPOOL_ID": "1-2-feedf00d"} in marks
+
+
+def test_a_look_cut_short_after_full_pages_says_it_is_not_complete(monkeypatch, tmp_path):
+    """Verifier on 35f2f2c7ef: a page that times out after full pages ended the look with what it had,
+    and the spool read that as a complete look (no could-not-tell). A flood slower than the window but
+    faster than the time budget kept a real mark out of reach, unreported."""
+    journal = _PagedJournal(total=5000, real_at=4000)
+    calls = {"n": 0}
+
+    def run(args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 3:
+            raise subprocess.TimeoutExpired(args, kwargs.get("timeout") or 0)
+        return journal.run(args, **kwargs)
+
+    monkeypatch.setattr(linux_platform.subprocess, "run", run)
+    (tmp_path / "cursor").write_text("s=0", encoding="utf-8")
+    marks = linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
+    assert len(marks) == 1000 and observe_platform.look_cut_short(marks)
+
+
+def test_a_look_that_ends_on_a_short_page_is_complete(monkeypatch, tmp_path):
+    monkeypatch.setattr(linux_platform.subprocess, "run", _PagedJournal(total=600, real_at=1).run)
+    (tmp_path / "cursor").write_text("s=0", encoding="utf-8")
+    assert not observe_platform.look_cut_short(linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor")))

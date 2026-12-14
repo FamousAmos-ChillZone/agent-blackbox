@@ -5,7 +5,7 @@ made while the dashboard is away is spooled to a folder the sandbox leaves writa
 the person's system journal; ``spool.replay`` reports a mark whose spooled file is gone as a HIGH
 "record removed" finding. But the marks are selected only by their identifier (``blackbox-hook``),
 which any process of the person can write (``logger -t blackbox-hook``, ``systemd-cat``), with any
-``BLACKBOX_*`` fields; and one look reads at most ``MAX_JOURNAL_MARKS`` (500) marks after the cursor.
+``BLACKBOX_*`` fields; and one look read at most ``MAX_JOURNAL_MARKS`` (500) marks after the cursor (now paged, up to the window).
 So an agent deletes its refusal's spooled file and writes 500 marks naming spool ids already replayed:
 none of them raises anything, the real mark falls outside the window, and the deletion goes unseen. A
 full window is could-not-tell, never a complete read (LES-PENDING-6de9d4).
@@ -100,3 +100,11 @@ def test_a_few_marks_naming_removed_records_are_each_their_own_finding(machine, 
     monkeypatch.setattr(observe_platform, "journal_marks", lambda tag, cursor: _unknown(3))
     spool.replay()
     assert len(written) == 3
+
+
+def test_a_look_cut_short_is_reported_as_marks_not_read(machine, monkeypatch):
+    """Verifier on 35f2f2c7ef: a look the reader ended early (a page timed out after full pages) is
+    could-not-tell like a full window, however few marks it holds."""
+    monkeypatch.setattr(observe_platform, "journal_marks", lambda tag, cursor: observe_platform.cut_short(_marks(1000)))
+    spool.replay()
+    assert _reported(), "a look cut short read as complete"
