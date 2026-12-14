@@ -118,7 +118,7 @@ def _write_judge_here(retrust: bool = False) -> None:
     text = json.dumps({"plugin": engine_link.stable(str(Path(__file__).resolve().parent.parent)), "hermes_home": str(constants.hermes_root()),
                        "blackbox_home": str(constants.blackbox_home()), SPOOL_KEY: str(spool.folder()),
                        LIMIT_KEY: hook_payload_limit_mb(), INTERPRETERS_KEY: _believed_pythons(),
-                       LIBRARY_KEY: judge_python.library_folders(), runner_record.HASHES_KEY: runner_record.hashes(_believed_pythons(), retrust), agent_installs.INSTALLS_KEY: agent_installs.to_record(HOSTS, retrust)}, indent=1) + "\n"
+                       LIBRARY_KEY: judge_python.library_folders(), runner_record.HASHES_KEY: runner_record.hashes(_believed_pythons(), retrust), agent_installs.INSTALLS_KEY: agent_installs.written(HOSTS, retrust)}, indent=1) + "\n"
     if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
         atomic_write(target, text)
 

@@ -330,7 +330,8 @@ def why_not_sent_by_runner(sender: Sender, runner_pid: int, parent_pid: int, age
     table = {pid: Proc(pid, ppid, started, command) for pid, ppid, started, command, _exe in chain}
     found = agent_of(table, parent_pid, agent)
     if not found:
-        return f"no {agent} among the runner's parents ({'; '.join(proc.command[:80] for proc in list(table.values())[1:4])})"
+        # the programs only, never their arguments: a parent's command line can carry a token (review of 66eee235f7)
+        return f"no {agent} among the runner's parents ({'; '.join(PurePath((_words(proc.command) or ['?'])[0]).name for proc in list(table.values())[1:4])})"
     executable = next(exe for pid, *_rest, exe in chain if pid == found)
     script, _args = _split(_words(table[found].command))
     program = script if _RUNTIME.match(PurePath(executable).name) else executable   # node cli.js: the script

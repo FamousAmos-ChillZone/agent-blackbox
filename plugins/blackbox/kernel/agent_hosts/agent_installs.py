@@ -10,15 +10,18 @@ file, and the npm package folder above it whose ``package.json`` names the agent
 (``@anthropic-ai/claude-code``); a real file itself when it came from a guarded command folder and belongs to
 no package.
 
-When (trust on first use, as an interpreter's hash, ``runner_record.hashes``): an agent's install is recorded
-when none is; the person's own Protect re-trusts (*retrust*); the hook watch's rewrite keeps the record and adds
-nothing, so a program planted later is not believed. The record lives in ``judge-here.json`` in Blackbox's home
+When (trust on first use, ONE person-run moment — review of 66eee235f7): only ``blackbox attach`` (which the
+installer runs) records, :func:`record`, and only for an agent not yet recorded — ONE install each, the first the
+person's command reaches, or nothing found, recorded as an empty list so the window closes; the person's own
+Protect records afresh (*retrust*); the periodic hook-watch rewrite only keeps the record (:func:`written`), so a
+program planted at any time is never recorded. The record lives in ``judge-here.json`` in Blackbox's home
 (a self-protection place), and every recorded install joins the hook-caller places every layer guards
 (``agent_hosts.hook_callers``): an agent may not rewrite the code that runs the hooks.
 
 Usage::
 
-    to_record(BY_ID.values(), retrust=False)   # {"claude-code": ["/Users/a/m5/node/lib/node_modules/@anthropic-ai/claude-code"]}
+    record(HOSTS)                               # {"claude-code": ["/Users/a/m5/node/lib/node_modules/@anthropic-ai/claude-code"], "codex": []}
+    written(HOSTS, retrust)                     # the record kept on a rewrite; afresh only on the person's Protect
     believes(program, "claude-code")            # inside a recorded install
     places()                                    # every recorded install, for the guard
 """
@@ -30,7 +33,8 @@ import os
 from pathlib import Path
 from typing import Iterable, Protocol
 
-from ..bounded_files import read_small_text
+from .. import constants
+from ..bounded_files import atomic_write, read_small_text
 from . import runner_record
 from .installs import COMMAND_FOLDERS, SYSTEM_PROGRAM_ROOTS
 
@@ -56,38 +60,62 @@ def recorded() -> dict[str, tuple[str, ...]]:
             for agent, paths in listed.items() if isinstance(paths, list)}
 
 
-def to_record(agents: Iterable[_Agent], retrust: bool = False) -> dict[str, list[str]]:
-    """What to record: an agent's recorded installs kept, found afresh only for an agent with none — or for
-    every agent when the person re-trusts (*retrust*)."""
+def kept() -> dict[str, list[str]]:
+    """The record as it stands, for the periodic rewrite of ``judge-here.json`` (it never records)."""
+    return {agent: list(paths) for agent, paths in recorded().items()}
+
+
+def written(agents: Iterable[_Agent], retrust: bool) -> dict[str, list[str]]:
+    """What ``judge-here.json`` carries on a rewrite: the record kept — found afresh only when the person
+    re-trusts (*retrust*: their own Protect)."""
+    return _recording(agents, retrust) if retrust else kept()
+
+
+def record(agents: Iterable[_Agent], retrust: bool = False) -> dict[str, list[str]]:
+    """The person-run recording (``blackbox attach``, which the installer runs): every agent not yet recorded
+    gets its ONE install — or nothing found, recorded as an empty list so the window closes; *retrust*
+    records every agent afresh. Written into ``judge-here.json`` beside what the runner reads there."""
+    found = _recording(agents, retrust)
+    target = constants.blackbox_home().joinpath(*runner_record.FILE)
+    data = runner_record._record()
+    data[INSTALLS_KEY] = found
+    target.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(target, json.dumps(data, indent=1) + "\n")
+    return found
+
+
+def _recording(agents: Iterable[_Agent], retrust: bool) -> dict[str, list[str]]:
     known = {} if retrust else recorded()
     out: dict[str, list[str]] = {}
     for agent in agents:
-        found = list(known.get(agent.id, ())) or discover(agent)
-        if found:
-            out[agent.id] = found
+        if agent.id in known:
+            out[agent.id] = list(known[agent.id])   # recorded once, even as nothing: kept
+        else:
+            one = discover(agent)
+            out[agent.id] = [one] if one else []
     return out
 
 
-def discover(agent: _Agent, home: Path | None = None) -> list[str]:
-    """*agent*'s install as the person's command reaches it: its npm package folder, or the real file a guarded
-    command folder points at. A system program (``/usr``, Homebrew…) is judged by ``installs`` already."""
+def discover(agent: _Agent, home: Path | None = None) -> str:
+    """*agent*'s ONE install: the first the person's command reaches — the guarded command folders first
+    (``~/.local/bin/claude``…), then the PATH in order — as its npm package folder, or the real file a guarded
+    command folder points at ("" when none). A system program (``/usr``, Homebrew…) is judged by ``installs``."""
     home = home or Path.home()
     guarded = [str(home / folder / program) for program in agent.programs for folder in COMMAND_FOLDERS]
     folders = [folder for folder in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(folder)]
     on_path = [os.path.join(folder, program) for program in agent.programs for folder in folders]
-    out: list[str] = []
     for candidate in dict.fromkeys([*guarded, *on_path]):
         if not os.path.exists(candidate):
             continue
         real = os.path.realpath(candidate)
         if any(real == root or real.startswith(root + "/") for root in SYSTEM_PROGRAM_ROOTS):
-            continue
+            return ""   # the person's command is a system program: ``installs`` judges it
         package = _package_folder(real, agent.packages)
         if package:
-            out.append(package)
-        elif candidate in guarded and os.path.isfile(real):
-            out.append(real)
-    return list(dict.fromkeys(out))
+            return package
+        if candidate in guarded and os.path.isfile(real):
+            return real
+    return ""
 
 
 def _package_folder(real: str, packages: tuple[str, ...]) -> str:
@@ -120,4 +148,4 @@ def places() -> tuple[str, ...]:
     return tuple(dict.fromkeys(path for paths in recorded().values() for path in paths))
 
 
-__all__ = ["INSTALLS_KEY", "believes", "discover", "places", "recorded", "to_record"]
+__all__ = ["INSTALLS_KEY", "believes", "discover", "kept", "places", "record", "recorded", "written"]
