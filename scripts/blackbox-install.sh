@@ -5855,7 +5855,9 @@ case "$(uname -s 2>/dev/null)" in
         BLACKBOX_HELPER_PROGRAM="/usr/local/libexec/blackbox/blackbox-netd"
         BLACKBOX_HELPER_DAEMON="/etc/systemd/system/blackbox-netd.service"
         BLACKBOX_HELPER_RECEIPT="/var/lib/blackbox/netd-installed"
-        BLACKBOX_HELPER_KEY_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/blackbox/helper"
+        # ONE fixed place, whatever XDG_CONFIG_HOME says (BB-LINUX-094: a key written under the value of
+        # the moment was not found once the person moved it, and every agent lost its network).
+        BLACKBOX_HELPER_KEY_DIR="$HOME/.config/blackbox/helper"
         BLACKBOX_ADMIN_PROMPT="sudo asks for your password once" ;;
     *)
         BLACKBOX_HELPER_HOME="/Library/Application Support/Blackbox/netd"
@@ -6081,8 +6083,21 @@ ROOT
 
 # `install_system_protection [upgrade]` — with "upgrade", a helper is already installed: a failure
 # leaves it in place (the helper's own install puts it back and starts it again), never removes it.
+# A key an earlier install wrote under a moved XDG_CONFIG_HOME goes to the one fixed place
+# (BB-LINUX-094), unless a key is already there. The root helper keeps its own copy: only the
+# person's copy moves.
+move_helper_key_to_its_place() {
+    local legacy="${XDG_CONFIG_HOME:-}/blackbox/helper"
+    case "${XDG_CONFIG_HOME:-}" in /*) ;; *) return 0 ;; esac
+    [ "$legacy" != "$BLACKBOX_HELPER_KEY_DIR" ] && [ -f "$legacy/plan.key" ] && [ ! -e "$BLACKBOX_HELPER_KEY_DIR/plan.key" ] || return 0
+    mkdir -p "$BLACKBOX_HELPER_KEY_DIR" && chmod 700 "$BLACKBOX_HELPER_KEY_DIR" &&
+        mv "$legacy/plan.key" "$BLACKBOX_HELPER_KEY_DIR/plan.key" &&
+        step "Moved the system protection key to $BLACKBOX_HELPER_KEY_DIR"
+}
+
 install_system_protection() {
     local mode="${1:-}" folder sha owner
+    [ "$(uname -s)" = Linux ] && move_helper_key_to_its_place
     folder="$(mktemp -d "${TMPDIR:-/tmp}/blackbox-helper.XXXXXX")" || return 1
     chmod 700 "$folder"
     if ! sha="$(fetch_helper_binary "$folder")"; then

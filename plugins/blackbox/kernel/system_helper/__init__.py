@@ -17,9 +17,9 @@ Usage::
 from __future__ import annotations
 
 from . import shield_places
-from .platform import BINARY, HOME, INSTALL_HOW, LABEL, RECEIPT, SERVICE, SERVICE_KIND, user_key_folder
+from .platform import BINARY, HOME, INSTALL_HOW, LABEL, RECEIPT, SERVICE, SERVICE_KIND, user_key_folder, user_key_folders
 
-__all__ = ["BINARY", "HOME", "INSTALL_HOW", "KEY_FILE_NAME", "LABEL", "RECEIPT", "SERVICE", "SERVICE_KIND", "installed", "shield_places", "user_key_folder"]
+__all__ = ["BINARY", "HOME", "INSTALL_HOW", "KEY_FILE_NAME", "LABEL", "RECEIPT", "SERVICE", "SERVICE_KIND", "installed", "shield_places", "user_key_folder", "user_key_folders"]
 
 #: The key file in the person's key folder (the helper keeps its own root-only copy).
 KEY_FILE_NAME = "plan.key"
