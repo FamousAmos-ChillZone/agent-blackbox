@@ -85,6 +85,51 @@ impl HomeLooks {
     }
 }
 
+/// The homes, listed on a thread of their own with a deadline (review FIX FIRST): listing `/home`
+/// reads its entries, and an automounted or NFS `/home` can hang that on the main thread too. A
+/// listing that does not answer keeps the last one, and no second one starts until it comes back.
+#[derive(Default)]
+pub struct Listing {
+    last: Vec<String>,
+    pending: Option<Receiver<Vec<String>>>,
+}
+
+impl Listing {
+    /// The homes *list* finds, or the last ones when it does not answer within *deadline*.
+    pub fn homes<L>(&mut self, deadline: Duration, list: L) -> Vec<String>
+    where
+        L: FnOnce() -> Vec<String> + Send + 'static,
+    {
+        if let Some(answer) = &self.pending {
+            match answer.try_recv() {
+                Ok(homes) => self.last = homes,
+                Err(TryRecvError::Empty) => return self.last.clone(),
+                Err(TryRecvError::Disconnected) => {}
+            }
+            self.pending = None;
+        }
+        let (send, answer) = mpsc::channel();
+        let started = std::thread::Builder::new().name("blackbox-home-list".into())
+            .spawn(move || { let _ = send.send(list()); });
+        if started.is_ok() {
+            match answer.recv_timeout(deadline) {
+                Ok(homes) => self.last = homes,
+                Err(_) => self.pending = Some(answer),
+            }
+        }
+        self.last.clone()
+    }
+}
+
+/// Each home's owner by `/etc/passwd`'s *text* (home → uid): what [`events`] names, never read from
+/// the stuck home itself (review FIX FIRST: a stat of a hung home on the main thread hangs it too).
+pub fn passwd_uids(text: &str) -> BTreeMap<String, u32> {
+    text.lines().filter_map(|line| {
+        let fields: Vec<&str> = line.split(':').collect();
+        (fields.len() >= 7 && fields[5].starts_with('/')).then(|| fields[2].parse().ok().map(|uid| (fields[5].trim_end_matches('/').to_string(), uid))).flatten()
+    }).collect()
+}
+
 /// *found* (a whole look's items) kept to those under *home*: a home's thread reads the system's
 /// own places too, and those are taken once from the system look.
 pub fn under(home: &str, found: Vec<Item>) -> Vec<Item> {
@@ -92,13 +137,10 @@ pub fn under(home: &str, found: Vec<Item>) -> Vec<Item> {
     found.into_iter().filter(|item| item.id.starts_with(&prefix)).collect()
 }
 
-/// One `look-timed-out` event per home in *timed_out*, naming its owner's uid.
-pub fn events(timed_out: &[String], at: u64) -> Vec<Value> {
-    use std::os::unix::fs::MetadataExt;
-    timed_out.iter().map(|home| {
-        let uid = std::fs::metadata(home).map(|meta| meta.uid()).ok();
-        json!({"kind": KIND, "ts": at, "uid": uid})
-    }).collect()
+/// One `look-timed-out` event per home in *timed_out*, naming its owner's uid from *uids*
+/// ([`passwd_uids`]; null for a home no account names). Touches no home.
+pub fn events(timed_out: &[String], uids: &BTreeMap<String, u32>, at: u64) -> Vec<Value> {
+    timed_out.iter().map(|home| json!({"kind": KIND, "ts": at, "uid": uids.get(home.trim_end_matches('/'))})).collect()
 }
 
 #[cfg(test)]
@@ -146,6 +188,38 @@ mod tests {
             looks.look(&homes, Duration::from_millis(10), read.clone());
         }
         assert!(looks.stuck.is_empty(), "the home is looked at again once its thread came back");
+    }
+
+    #[test]
+    fn a_listing_of_the_homes_that_blocks_keeps_the_last_list_and_never_blocks_the_look() {
+        let gate = Arc::new(Mutex::new(()));
+        let mut listing = Listing::default();
+        assert_eq!(listing.homes(Duration::from_secs(5), || vec!["/home/a".to_string()]), ["/home/a"]);
+        let held = gate.lock().unwrap();
+        let blocked = Arc::clone(&gate);
+        let started = Instant::now();
+        let homes = listing.homes(Duration::from_millis(200), move || { drop(blocked.lock().unwrap()); vec!["/home/b".to_string()] });
+        assert_eq!(homes, ["/home/a"], "the last list while the listing hangs");
+        assert!(started.elapsed() < Duration::from_secs(2), "the look waited on the hung listing");
+        assert_eq!(listing.homes(Duration::from_millis(10), || unreachable!("no second listing while one hangs")), ["/home/a"]);
+        drop(held);
+        let mut back = Vec::new();
+        for _ in 0..500 {
+            back = listing.homes(Duration::from_millis(10), || vec!["/home/b".to_string()]);
+            if back == ["/home/b"] {
+                break;
+            }
+        }
+        assert_eq!(back, ["/home/b"], "the listing is read again once it came back");
+    }
+
+    #[test]
+    fn a_timed_out_home_is_named_by_its_account_never_by_a_stat_of_it() {
+        let uids = passwd_uids("root:x:0:0:root:/root:/bin/bash\nme:x:1000:1000::/home/me/:/bin/bash\nbroken\n");
+        assert_eq!(uids.get("/home/me"), Some(&1000));
+        // A home that does not exist and could not be stat'ed is still named, from passwd alone.
+        assert_eq!(events(&["/home/me".to_string(), "/nfs/gone".to_string()], &uids, 9),
+                   vec![json!({"kind": KIND, "ts": 9, "uid": 1000}), json!({"kind": KIND, "ts": 9, "uid": null})]);
     }
 
     #[test]

@@ -34,6 +34,7 @@ struct Watchers {
     run_later: crate::platform::system_watch::items::Persistence,
     tamper: crate::platform::system_watch::tamper::Tamper,
     home_looks: home_looks::HomeLooks,
+    home_listing: home_looks::Listing,
     posture: Value,
     last_posture: Option<Instant>,
     last_folders: Option<Instant>,
@@ -61,7 +62,8 @@ impl Watchers {
         let mut happened = self.exposure.tick(found, at);
         if due(self.last_folders, persistence::FOLDERS_EVERY) {
             self.last_folders = Some(Instant::now());
-            let homes = persistence::homes();
+            // Listed off the main thread too: an automounted /home can hang a listing (review).
+            let homes = self.home_listing.homes(home_looks::LOOK_DEADLINE, persistence::homes);
             // The system's own places here; each home on a thread of its own with a deadline, so a
             // home whose read never answers (a FUSE mount) stalls nothing (home_looks).
             let known = self.persistence.known();
@@ -76,7 +78,8 @@ impl Watchers {
             happened |= self.persistence.update(persistence::KINDS, startup, at);
             happened |= self.run_later.update_capped(run_later::KINDS, later, at, RUN_LATER_CAP);
             if plan.reads(home_looks::KIND) && !look.timed_out.is_empty() {
-                self.events.extend(home_looks::events(&look.timed_out, at));
+                let passwd = crate::safe_read::read_regular(Path::new("/etc/passwd"), 4 << 20).unwrap_or_default();
+                self.events.extend(home_looks::events(&look.timed_out, &home_looks::passwd_uids(&String::from_utf8_lossy(&passwd)), at));
                 happened = true;
             }
             self.persistence.baseline_done();
