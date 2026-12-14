@@ -90,6 +90,16 @@ def test_one_alert_per_agent_names_the_grant_the_terminal_and_the_settings_that_
     assert "Full Disk Access" in found["claude-code"]["text"] and "Using the screen" not in found["claude-code"]["text"]
 
 
+def test_each_setting_is_named_once_when_screen_grants_and_full_disk_access_are_both_held(tmp_path, monkeypatch):
+    """Owen's wording nit on 6fb31c56b6: both kinds held named "Your terminal's privacy permissions" twice."""
+    folder = tmp_path / terminal_grants.FOLDER
+    folder.mkdir()
+    (folder / "codex").write_text("Terminal\taccessibility full-disk-access\n", encoding="utf-8")
+    monkeypatch.setattr(terminal_grants.layout, "home", lambda: tmp_path)
+    text = next(row["text"] for row in alerts.alerts() if row["kind"] == "terminal-grants")
+    assert text.count("Your terminal's privacy permissions") == 1 and text.count("Using the screen") == 1, text
+
+
 @LIVE
 def test_live_the_real_check_records_what_the_terminal_holds(tmp_path):
     folder = _launch(tmp_path, "profiles/codex.sb", code=grants.CODE)
