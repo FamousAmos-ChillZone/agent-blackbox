@@ -33,7 +33,8 @@ from ..command_line.program_runs import is_program, program_runs
 from ..finding import Finding
 from ...kernel import threat_ids
 from ...kernel.protected_defaults import KEYCHAIN_SETTINGS_DOMAIN, KEYCHAIN_SETTINGS_FILE
-from .protected import _accesses, _folder_holds, _protected_path_match
+from .protected.matching import _folder_holds, _protected_path_match
+from .protected.reading import _accesses
 import itertools
 
 #: The file category these findings carry (a closed name, never a path).
