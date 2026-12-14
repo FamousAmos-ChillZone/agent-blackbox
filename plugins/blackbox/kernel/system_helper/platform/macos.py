@@ -22,6 +22,11 @@ def user_key_folder() -> Path:
     return Path.home() / "Library" / "Application Support" / "Blackbox" / "helper"
 
 
+def key_folder_problem() -> str:
+    """Always "" here: the helper writes the key in place itself (Linux's walks its folder, BB-LINUX-099)."""
+    return ""
+
+
 def user_key_folders() -> tuple[Path, ...]:
     """Every folder a plan key may be read from: on macOS the one (Linux has an older place too)."""
     return (user_key_folder(),)

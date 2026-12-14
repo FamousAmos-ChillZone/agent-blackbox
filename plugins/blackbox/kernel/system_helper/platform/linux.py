@@ -5,6 +5,7 @@ root-only folder, its program, its systemd unit, its public receipt, and the per
 from __future__ import annotations
 
 import os
+import stat
 from pathlib import Path
 
 HOME = Path("/var/lib/blackbox/netd")
@@ -41,6 +42,39 @@ def user_key_folder() -> Path:
     config = os.environ.get("XDG_CONFIG_HOME", "").strip()
     legacy = Path(config) / "blackbox" / "helper" if config.startswith("/") else fixed
     return legacy if (legacy / _KEY_FILE).exists() else fixed
+
+
+#: The fixed key folder's parts below the home, walked by :func:`key_folder_problem`.
+_KEY_PARTS = (".config", "blackbox", "helper")
+
+
+def key_folder_problem() -> str:
+    """Why the person's key folder must not be read, in their words, or "" when it may (BB-LINUX-099).
+
+    Walks ``~/.config/blackbox/helper`` part by part: a link that stays inside the home is followed
+    (a dotfiles set-up); a link that leads OUT of the home, or a part that can not be read, is the
+    problem. WHY: with ``~/.config`` linked to ``/root/.config`` the key gave "Permission denied", the
+    dashboard served unsigned plans and the root helper obeyed none, so every agent lost its network
+    and nobody was told. A program running as the person can always link or delete a folder in their
+    home, so no folder there is out of its reach: this makes it said, never silent.
+    """
+    home = Path.home()
+    real_home = Path(os.path.realpath(home))
+    path = home
+    for part in _KEY_PARTS:
+        path = path / part
+        shown = "~/" + str(path.relative_to(home))
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return ""
+        except OSError as error:
+            return f"{shown} can not be read ({error.strerror})"
+        if stat.S_ISLNK(info.st_mode):
+            target = Path(os.path.realpath(path))
+            if target != real_home and real_home not in target.parents:
+                return f"{shown} is a link to {target}, outside your home: Blackbox reads its key only inside your home"
+    return ""
 
 
 def user_key_folders() -> tuple[Path, ...]:

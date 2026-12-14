@@ -1,0 +1,71 @@
+"""The helper link's key folder reached through a link out of the person's home is refused and SAID.
+
+BB-LINUX-099 (the real cause of BB-LINUX-PENDING-606ca6, the Linux tester's round 13): with
+``~/.config`` linked to ``/root/.config`` the key gave "Permission denied", the dashboard served
+unsigned plans, the root helper obeyed none, the incident report went silent and every sandboxed agent
+started with no network, and nothing told the person why. A program running as the person can always
+link or delete a folder in their home, so no place there is safe from it: what the fix guarantees is
+that it is never silent. The key is read only along a walk that follows a link inside the home (a
+dotfiles set-up) and refuses one leading out, and the dashboard raises one HIGH finding naming it.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+import pytest
+
+from plugins.blackbox.kernel import system_helper
+from plugins.blackbox.kernel.system_helper.platform import linux as linux_helper
+from plugins.blackbox.shields import helper_link
+
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX links")
+
+
+@pytest.fixture()
+def home(tmp_path, monkeypatch):
+    home = tmp_path.resolve() / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    monkeypatch.setattr(system_helper, "user_key_folder", linux_helper.user_key_folder)
+    monkeypatch.setattr(helper_link.system_helper, "key_folder_problem", linux_helper.key_folder_problem, raising=False)
+    return home
+
+
+def _install_key(folder):
+    folder.mkdir(parents=True)
+    key = os.urandom(helper_link.KEY_BYTES)
+    (folder / system_helper.KEY_FILE_NAME).write_bytes(key)
+    return key
+
+
+def test_a_dotfiles_link_inside_the_home_is_followed(home):
+    dotfiles = home / "dotfiles" / "config"
+    key = _install_key(dotfiles / "blackbox" / "helper")
+    (home / ".config").symlink_to(dotfiles)
+    assert linux_helper.key_folder_problem() == ""
+    assert helper_link.read_key() == key
+
+
+def test_a_config_folder_linked_out_of_the_home_is_refused_and_named(home, tmp_path):
+    elsewhere = tmp_path.resolve() / "elsewhere"
+    _install_key(elsewhere / "blackbox" / "helper")
+    (home / ".config").symlink_to(elsewhere)
+    problem = linux_helper.key_folder_problem()
+    assert "~/.config" in problem and str(elsewhere) in problem and "outside your home" in problem, problem
+    assert helper_link.read_key() is None, "no key is read through a link out of the home"
+
+
+def test_an_unreadable_key_folder_raises_one_high_finding_per_episode(home, tmp_path, monkeypatch):
+    (home / ".config").symlink_to(tmp_path.resolve() / "elsewhere")
+    monkeypatch.setattr(helper_link.system_helper, "installed", lambda: True)
+    found: list[dict] = []
+    monkeypatch.setattr(helper_link, "_record_key_problem", lambda finding: found.append(finding), raising=False)
+    for _ in range(3):
+        assert helper_link.signed({"plan": 1}, {"nonce": "0" * 32}) == {"plan": 1}
+    assert len(found) == 1, found
+    assert found[0]["severity"] == "high" and "behind a link" in found[0]["title"], found[0]
+    assert "~/.config" in found[0]["evidence"]
