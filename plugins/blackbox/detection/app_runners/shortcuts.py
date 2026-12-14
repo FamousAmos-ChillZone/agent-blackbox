@@ -27,6 +27,7 @@ from typing import Any
 from .. import shell_shapes
 from ...kernel import action_context
 from ..command_line.program_runs import is_program, program_runs
+from ..paths import guard_patch
 from ..finding import Finding
 from ...kernel import threat_ids
 
@@ -91,7 +92,8 @@ def detect_app_runner(tool_name: str, args: Any) -> list[Finding]:
     tool = (tool_name or "").strip().lower()
     if tool not in shell_shapes.SHELL_TOOLS:
         return []
-    program = _runs_other_app(shell_shapes.command_from_args(tool_name, args))
+    # A plain apply_patch body (Codex) is a patch, not commands: read the rest only (guard_patch.split).
+    program = _runs_other_app(guard_patch.split(shell_shapes.command_from_args(tool_name, args))[0])
     if not program:
         return []
     return [Finding(identifier=threat_ids.fileaccess_identifier(tool, MATCHED), category="escalation", severity="critical",

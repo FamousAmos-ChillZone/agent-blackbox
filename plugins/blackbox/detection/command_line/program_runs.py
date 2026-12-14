@@ -13,9 +13,12 @@ Usage::
 
 from __future__ import annotations
 
-import fnmatch
+import glob
+import itertools
+import os
 from typing import Iterator
 
+from ...kernel import action_context
 from ..hidden_commands import program_index
 from ..paths.shell_words import segments, with_variables
 from .lexer import split_words
@@ -27,6 +30,8 @@ _RUNS_NEXT = frozenset({"-exec", "-execdir", "-ok", "-okdir"})
 #: Redirection operators as the lexer gives them; each is followed by its target.
 _REDIRECTIONS = frozenset({">", ">>", "<", ">&", "<&", "&>", ">|", "<>", "&>>"})
 #: ``xargs`` options that take a value.
+#: The most names one glob is expanded to (a hook stays fast in a large folder).
+_MAX_GLOB = 64
 _XARGS_VALUED = frozenset({"-I", "-J", "-L", "-n", "-P", "-s", "-E", "-R", "-S"})
 
 
@@ -66,9 +71,18 @@ def without_redirections(words: list[str]) -> list[str]:
 
 
 def is_program(word: str, program: str) -> bool:
-    """Whether *word* runs *program* (lower case): any case (macOS's disk ignores case) or a glob matching it."""
+    """Whether *word* runs *program* (lower case): any case (macOS's disk ignores case), or a glob that REALLY
+    expands to it. A glob in command position expands against the working folder (or its own folder when it is
+    a path), and runs the first name it expands to, looked up on PATH. So ``/usr/bin/secur?ty`` is security,
+    while ``***`` in a project (a patch's marker line) or ``*`` names whatever is there, almost never the
+    program. WHY expand: treating any glob as "maybe any program" refused Codex's plain patch (its ``***`` lines
+    read as the automator rule's program, LOOP-007, test_blackbox_guard_patch.py)."""
     name = word.rsplit("/", 1)[-1].lower()
-    return name == program or (any(char in name for char in "*?[") and fnmatch.fnmatchcase(program, name))
+    if not any(char in word for char in "*?["):
+        return name == program
+    folder = action_context.working_folder() or os.getcwd()
+    expanded = sorted(itertools.islice(glob.iglob(os.path.expanduser(word), root_dir=None if os.path.isabs(word) else folder), _MAX_GLOB))
+    return bool(expanded) and expanded[0].rsplit("/", 1)[-1].lower() == program
 
 
 def program_runs(command: str) -> Iterator[tuple[str, list[str], bool]]:

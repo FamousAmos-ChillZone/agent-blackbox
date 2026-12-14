@@ -66,3 +66,26 @@ def test_harmless_or_unrelated_commands_are_left_alone(command):
 def test_the_finding_is_a_blockable_built_in_rule():
     finding = next(f for f in detect_all("terminal", {"command": "shortcuts run x"}, Ruleset()) if f.matched == app_runners.MATCHED)
     assert (finding.severity, finding.source, finding.category) == ("critical", "custom", "escalation")
+
+
+#: Codex's plain patch spelling (test_blackbox_guard_patch.py K645): its ``***`` marker lines are a patch, not a
+#: program; Rhea backed out c974095620 because the rule read them as the automator glob.
+K645_DESCRIPTION = ('apply_patch\n*** Begin Patch\n*** Update File: package.json\n@@\n-  "description": "",\n'
+                    '+  "description": "round seven",\n*** End Patch')
+K645_IS_ODD = ('apply_patch\n*** Begin Patch\n*** Add File: web/package.json\n+{ "name": "web", "version": "1.0.0", '
+               '"dependencies": { "is-odd": "3.0.1" } }\n*** End Patch')
+
+
+@pytest.mark.parametrize("command", [K645_DESCRIPTION, K645_IS_ODD, "bash -lc '" + K645_DESCRIPTION + "'", "*** Begin Patch", "* x", "?? y"])
+def test_a_plain_patch_or_a_bare_glob_is_not_an_app_runner(command):
+    assert _found(command) == []
+
+
+def test_a_glob_counts_only_when_it_really_expands_to_the_program(tmp_path, monkeypatch):
+    """The shell runs the first name a glob expands to: in a folder holding a file named automator, a?tomator
+    runs it; elsewhere it names nothing."""
+    from plugins.blackbox.detection.command_line import program_runs
+    monkeypatch.chdir(tmp_path)
+    assert not program_runs.is_program("a?tomator", "automator")
+    (tmp_path / "automator").write_text("", encoding="utf-8")
+    assert program_runs.is_program("a?tomator", "automator")
