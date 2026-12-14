@@ -300,6 +300,11 @@ def _never(places: Places, home: str, runtime: str) -> list[str]:
     lines += _places("hide-file", SNAP_LOGIN_FILES, home, runtime)
     # Every browser's sign-ins and cookies (DOM-006 N8): the hooks refuse them, and now the sandbox too.
     lines += [line.replace("hide-file-glob ", "hide-glob ", 1) for line in _places("hide-file", browser_store_globs(), home, runtime)]
+    # Every browser's profile places closed to writes, reads open (the pairing trusts a browser's own
+    # profile): the ONE kernel list, BROWSER_PROFILE_PLACES (LES-137). A root a folder, a list a file.
+    for place in protected_defaults.BROWSER_PROFILE_PLACES:
+        if place.startswith("~/") and not place.startswith("~/Library/"):
+            lines.append(_line("ro-file" if place.endswith(".ini") else "ro", home + place[1:]))
     lines += _places("hide-dir", RAW_DEVICE_FOLDERS, home, runtime) + _places("hide-socket", RAW_DEVICE_FILES, home, runtime)
     lines += [_line(directive, path) for directive, path in sysfs_identity.hidden()]   # the machine's identity (DN-2102)
     lines += _places("hide-dir", USER_MANAGER_FOLDERS, home, runtime)
