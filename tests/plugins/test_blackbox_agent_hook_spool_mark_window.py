@@ -108,3 +108,11 @@ def test_a_look_cut_short_is_reported_as_marks_not_read(machine, monkeypatch):
     monkeypatch.setattr(observe_platform, "journal_marks", lambda tag, cursor: observe_platform.cut_short(_marks(1000)))
     spool.replay()
     assert _reported(), "a look cut short read as complete"
+
+
+def test_a_look_that_read_nothing_because_the_journal_failed_is_reported(machine, monkeypatch):
+    """Review nit on 22b7fd860f: an empty look cut short (the first page failed) was turned into []
+    by the spool and nothing was reported."""
+    monkeypatch.setattr(observe_platform, "journal_marks", lambda tag, cursor: observe_platform.cut_short([]))
+    spool.replay()
+    assert _reported(), "a journal that could not be read read as one with no marks"

@@ -217,8 +217,10 @@ def _journal() -> list[dict[str, str]]:
     from ...observe import platform   # late: the observer's OS seam
     first = not _cursor_path().exists()
     _cursor_path().parent.mkdir(parents=True, exist_ok=True)
-    marks = platform.journal_marks(JOURNAL_TAG, str(_cursor_path())) or []
-    return [] if first else marks
+    marks = platform.journal_marks(JOURNAL_TAG, str(_cursor_path()))
+    # WHY not `or []` (review): an empty look cut short (the journal failed) is falsy, and turning it
+    # into [] read a journal that could not be read as one with no marks.
+    return [] if first or marks is None else marks
 
 
 def replay() -> int:

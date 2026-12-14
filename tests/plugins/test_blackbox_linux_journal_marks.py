@@ -136,3 +136,22 @@ def test_a_look_that_ends_on_a_short_page_is_complete(monkeypatch, tmp_path):
     monkeypatch.setattr(linux_platform.subprocess, "run", _PagedJournal(total=600, real_at=1).run)
     (tmp_path / "cursor").write_text("s=0", encoding="utf-8")
     assert not observe_platform.look_cut_short(linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor")))
+
+
+def test_a_first_page_that_fails_with_the_journal_there_is_a_look_cut_short(monkeypatch, tmp_path):
+    """Review nit on 22b7fd860f: a FIRST page that fails (journalctl ran, answered an error or timed
+    out) returned None, read as "no journal here", and nothing was reported. Only a machine with no
+    journalctl at all is "no journal"."""
+    monkeypatch.setattr(linux_platform.subprocess, "run",
+                        lambda args, **kwargs: subprocess.CompletedProcess(args, 1, stdout="", stderr="Failed to seek to cursor"))
+    (tmp_path / "cursor").write_text("s=1", encoding="utf-8")
+    marks = linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
+    assert marks is not None and observe_platform.look_cut_short(marks)
+
+
+def test_no_journalctl_at_all_is_no_journal(monkeypatch, tmp_path):
+    def missing(args, **_kwargs):
+        raise FileNotFoundError(args[0])
+    monkeypatch.setattr(linux_platform.subprocess, "run", missing)
+    (tmp_path / "cursor").write_text("s=1", encoding="utf-8")
+    assert linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor")) is None

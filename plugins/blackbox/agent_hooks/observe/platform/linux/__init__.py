@@ -287,7 +287,8 @@ def journal_marks(tag: str, cursor_file: str) -> list[dict[str, str]] | None:
     a call that returns the whole window may have left more after them (could-not-tell, DOM-006
     N12.12); the next call goes on from the cursor. A page that fails or times out after the first
     ends the look with the pages already read (the cursor has moved past only those), marked
-    :func:`..journal_look.cut_short` so the caller reports it could-not-tell too.
+    :func:`..journal_look.cut_short` so the caller reports it could-not-tell too; so does a FIRST page
+    that fails (review): None is only "no journalctl on this machine".
 
     Only marks written over journald's native protocol (``_TRANSPORT=journal``) are asked for: the
     runner writes nothing else, so ``logger -t blackbox-hook`` and ``systemd-cat`` lines (any process
@@ -304,9 +305,12 @@ def journal_marks(tag: str, cursor_file: str) -> list[dict[str, str]] | None:
     deadline = time.monotonic() + JOURNAL_SECONDS
     marks: list[dict[str, str]] = []
     for page in range(MAX_JOURNAL_PAGES):
-        shown = _journal_page(tag, cursor_file, deadline - time.monotonic())
-        if shown is None:   # after full pages: the look ended early, could-not-tell (verifier)
-            return cut_short(marks) if page else None
+        try:
+            shown = _journal_page(tag, cursor_file, deadline - time.monotonic())
+        except FileNotFoundError:
+            return None   # no journalctl on this machine: no journal here
+        if shown is None:   # the journal is there and a page failed: the look ended early, could-not-tell
+            return cut_short(marks)
         marks.extend(shown)
         if len(shown) < MAX_JOURNAL_MARKS:
             break
@@ -322,6 +326,8 @@ def _journal_page(tag: str, cursor_file: str, seconds: float) -> list[dict[str, 
         done = subprocess.run(["journalctl", "--user", "--quiet", "--no-pager", "--output=json", f"--identifier={tag}", "_TRANSPORT=journal",
                                f"--cursor-file={cursor_file}", f"--lines={MAX_JOURNAL_MARKS}"],
                               capture_output=True, text=True, timeout=seconds, check=False)
+    except FileNotFoundError:
+        raise   # no journalctl: the caller says "no journal", never "could not read it"
     except (OSError, subprocess.SubprocessError):
         return None
     if done.returncode != 0:
