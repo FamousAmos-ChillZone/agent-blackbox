@@ -36,3 +36,15 @@ def test_the_permission_the_launcher_reads_is_in_the_catalogue_blocked_by_defaul
     entry = catalogue.BY_ID[profile.NESTED_PERMISSION]
     assert entry.route == Route.PROFILE and entry.default == Mode.BLOCK and Mode.ALLOW in entry.modes
     assert entry.controllable == catalogue.LINUX
+
+
+def test_the_permission_says_plainly_that_rootless_podman_can_not_run_inside():
+    """BB-LINUX-096 (Low, decided: say so): with the permission allowed, bubblewrap and a browser's
+    sandbox work, but rootless Podman still fails: it needs the setuid newuidmap, and no process in
+    Blackbox's sandbox may gain privileges. The person reads that before allowing it, not after."""
+    from plugins.blackbox.shields.files.sandbox.permissions import catalogue
+    permission = next(each for each in catalogue.PERMISSIONS if each.id == "nested-sandboxes")
+    assert permission.note == (catalogue.NESTED_PODMAN_NOTE if catalogue.LINUX else "Linux only")
+    text = f"{permission.unlocks} {catalogue.NESTED_PODMAN_NOTE}".lower()
+    assert "bubblewrap" in text and "browser" in text
+    assert "podman" in text and "newuidmap" in text and "not" in text, text
