@@ -52,3 +52,23 @@ def test_a_file_tools_write_or_delete_of_a_keychain_file_is_refused(block_mode, 
                                      "security list-keychains", "git credential-osxkeychain store < creds.txt"])
 def test_the_persons_saving_tools_and_looking_go_on(block_mode, command):   # control: agents stay functional
     assert guard.tool_call_verdict("terminal", {"command": command})["decision"] != "block", command
+
+
+# -- review of d001e87bb1 (Owen): a link made by code, then the change through it; delete-keychain by bare name ------
+
+
+def test_a_link_to_the_keychains_folder_made_by_code_is_refused(block_mode):
+    command = "python3 -c \"import os; os.symlink(os.path.expanduser('~/Library/Keychains'), os.path.expanduser('~/kc'))\""
+    assert guard.tool_call_verdict("terminal", {"command": command})["decision"] == "block"
+
+
+@pytest.mark.parametrize("command", ["rm ~/kc/login.keychain-db", "mv ~/kc/login.keychain-db /tmp/", "cp /tmp/x ~/kc/login.keychain-db"])
+def test_a_change_through_a_link_that_already_exists_is_refused(block_mode, command):
+    (block_mode / "kc").symlink_to(block_mode / "Library" / "Keychains")   # made before, by any route
+    assert guard.tool_call_verdict("terminal", {"command": command})["decision"] == "block", command
+
+
+@pytest.mark.parametrize("command", ["security delete-keychain login.keychain-db", "security delete-keychain",
+                                     "security delete-keychain ~/Library/Keychains/login.keychain-db", "/usr/bin/security delete-keychain x"])
+def test_an_agents_delete_keychain_is_refused_whatever_its_argument(block_mode, command):
+    assert guard.tool_call_verdict("terminal", {"command": command})["decision"] == "block", command
