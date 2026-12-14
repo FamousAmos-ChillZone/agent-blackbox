@@ -32,7 +32,7 @@ def test_only_marks_written_over_the_native_protocol_are_read(monkeypatch, tmp_p
 
 
 def test_the_linux_window_is_the_one_the_spool_reads():
-    assert linux_platform.MAX_JOURNAL_MARKS == observe_platform.JOURNAL_WINDOW
+    assert linux_platform.MAX_JOURNAL_MARKS * linux_platform.MAX_JOURNAL_PAGES == observe_platform.JOURNAL_WINDOW
 
 
 def test_with_no_cursor_the_place_is_set_at_the_journal_end_so_the_first_mark_is_not_lost(monkeypatch, tmp_path):
@@ -50,3 +50,64 @@ def test_with_no_cursor_the_place_is_set_at_the_journal_end_so_the_first_mark_is
     assert linux_platform.journal_marks("blackbox-hook", str(cursor)) == []
     assert cursor.read_text(encoding="utf-8") == "s=abc;i=1", "no place set: the next look's first mark is dropped again"
     assert not any(arg.startswith("--identifier") for arg in asked[0]), "the place must be the whole journal's end"
+
+
+class _PagedJournal:
+    """journalctl as the reader calls it: each call shows the next ``--lines`` marks after the cursor
+    file's place and moves the place to the last one shown (as ``--cursor-file`` does)."""
+
+    def __init__(self, total: int, real_at: int) -> None:
+        self.total, self.real_at, self.calls = total, real_at, 0
+
+    def run(self, args, **_kwargs):
+        self.calls += 1
+        cursor_file = next(arg.split("=", 1)[1] for arg in args if arg.startswith("--cursor-file="))
+        lines = int(next(arg.split("=", 1)[1] for arg in args if arg.startswith("--lines=")))
+        with open(cursor_file, encoding="utf-8") as handle:
+            place = int(handle.read().strip().removeprefix("s=") or 0)
+        shown = range(place, min(place + lines, self.total))
+        out = "".join('{"BLACKBOX_SPOOL_ID": "%s"}\n' % ("1-2-feedf00d" if index == self.real_at else "1-2-0123abcd")
+                      for index in shown)
+        if shown:
+            with open(cursor_file, "w", encoding="utf-8") as handle:
+                handle.write(f"s={shown[-1] + 1}")
+        return subprocess.CompletedProcess(args, 0, stdout=out, stderr="")
+
+
+def test_one_look_pages_on_from_the_cursor_until_a_short_page(monkeypatch, tmp_path):
+    """DOM-006 N12.12 (the manager's order: page with the cursor): 600 forged marks used to push a
+    real one at 550 to the next look, and a flood at every look hid it for good. One look now reads
+    on, page after page, until a page comes back short."""
+    journal = _PagedJournal(total=600, real_at=550)
+    monkeypatch.setattr(linux_platform.subprocess, "run", journal.run)
+    (tmp_path / "cursor").write_text("s=0", encoding="utf-8")
+    marks = linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
+    assert len(marks) == 600 and {"BLACKBOX_SPOOL_ID": "1-2-feedf00d"} in marks
+    assert len(marks) < observe_platform.JOURNAL_WINDOW, "a complete read must not read as could-not-tell"
+
+
+def test_a_look_stops_at_the_window_and_reads_on_at_the_next(monkeypatch, tmp_path):
+    """A flood past the window still ends the look full (could-not-tell, reported by the spool), and
+    the next look goes on from the cursor: nothing is skipped."""
+    window = observe_platform.JOURNAL_WINDOW
+    journal = _PagedJournal(total=window + 10, real_at=window + 5)
+    monkeypatch.setattr(linux_platform.subprocess, "run", journal.run)
+    (tmp_path / "cursor").write_text("s=0", encoding="utf-8")
+    assert len(linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))) == window
+    assert {"BLACKBOX_SPOOL_ID": "1-2-feedf00d"} in linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
+
+
+def test_a_timeout_part_way_keeps_the_pages_already_read(monkeypatch, tmp_path):
+    journal = _PagedJournal(total=1200, real_at=10)
+    calls = {"n": 0}
+
+    def run(args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise subprocess.TimeoutExpired(args, kwargs.get("timeout") or 0)
+        return journal.run(args, **kwargs)
+
+    monkeypatch.setattr(linux_platform.subprocess, "run", run)
+    (tmp_path / "cursor").write_text("s=0", encoding="utf-8")
+    marks = linux_platform.journal_marks("blackbox-hook", str(tmp_path / "cursor"))
+    assert marks is not None and {"BLACKBOX_SPOOL_ID": "1-2-feedf00d"} in marks

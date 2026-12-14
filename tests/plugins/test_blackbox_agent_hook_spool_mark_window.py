@@ -26,7 +26,7 @@ from plugins.blackbox.agent_hooks.observe import platform as observe_platform
 from plugins.blackbox.agent_hooks.protect import spool
 from plugins.blackbox.kernel.bounded_files import write_json_object
 
-WINDOW = 500   # observe.platform.linux.MAX_JOURNAL_MARKS: one look's journal read
+WINDOW = observe_platform.JOURNAL_WINDOW   # one look's journal read (the Linux reader pages up to it)
 REPLAYED = "1-2-0123abcd"
 
 
@@ -62,3 +62,41 @@ def test_a_full_journal_window_is_reported_as_marks_not_read(machine, monkeypatc
     spool.replay()
     assert _reported(), ("a full window of journal marks naming replayed records was read as complete: "
                          "a refusal mark pushed past it, and its deleted record, go unseen")
+
+
+
+def _unknown(count: int) -> list[dict[str, str]]:
+    return [{"BLACKBOX_SPOOL_ID": f"9-{index}-0badc0de", "BLACKBOX_AGENT": "claude-code", "BLACKBOX_EVENT": "pre_tool",
+             "BLACKBOX_TOOL": f"Bash{index}"} for index in range(count)]
+
+
+def _removed_writes(monkeypatch) -> list[dict]:
+    """Every removed-record finding the look writes (the audit's reader folds identical ones)."""
+    written: list[dict] = []
+    real = audit.record_for
+
+    def record_for(agent, *, event, findings=None, **rest):
+        if event == spool.REMOVED_EVENT:
+            written.extend(findings or [])
+        return real(agent, event=event, findings=findings, **rest)
+
+    monkeypatch.setattr(audit, "record_for", record_for)
+    return written
+
+
+def test_a_flood_of_marks_naming_unknown_records_is_one_finding_past_the_first_few(machine, monkeypatch):
+    """G1.3 (LOOP-012): with the reader paging up to the window, 10,000 forged marks naming records that
+    never existed wrote 10,000 HIGH findings in one look, rotating real ones out of the size-capped
+    audit log. The first few stay one finding each; the rest are counted in ONE more, never dropped."""
+    written = _removed_writes(monkeypatch)
+    monkeypatch.setattr(observe_platform, "journal_marks", lambda tag, cursor: _unknown(1000))
+    spool.replay()
+    assert len(written) == spool.MAX_REMOVED_FINDINGS + 1, f"{len(written)} findings written for one look"
+    assert str(1000 - spool.MAX_REMOVED_FINDINGS) in written[-1]["evidence"], "the marks past the first few are not counted"
+
+
+def test_a_few_marks_naming_removed_records_are_each_their_own_finding(machine, monkeypatch):
+    written = _removed_writes(monkeypatch)
+    monkeypatch.setattr(observe_platform, "journal_marks", lambda tag, cursor: _unknown(3))
+    spool.replay()
+    assert len(written) == 3

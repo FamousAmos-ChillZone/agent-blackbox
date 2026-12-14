@@ -269,8 +269,11 @@ def _place_cursor_at_end(cursor_file: str) -> list[dict[str, str]] | None:
     return []
 
 
-#: The most journal marks read in one look, and how long ``journalctl`` may take.
-MAX_JOURNAL_MARKS, JOURNAL_SECONDS = 500, 10.0
+#: One ``journalctl`` page of marks, the most pages one look reads, and how long the whole look may
+#: take. WHY pages (DOM-006 N12.12, the manager's order): a single 500-mark read let a flood of 500
+#: forged marks at every look keep a real one out of reach for good; a look now reads on from the
+#: cursor until a short page, and only a look that reaches the last page is could-not-tell.
+MAX_JOURNAL_MARKS, MAX_JOURNAL_PAGES, JOURNAL_SECONDS = 500, 20, 10.0
 _JOURNAL_FIELD = re.compile(r"^(?:BLACKBOX_[A-Z_]{1,40}|_PID|_SYSTEMD_USER_UNIT|_SYSTEMD_CGROUP|__REALTIME_TIMESTAMP)$")
 
 
@@ -278,8 +281,11 @@ def journal_marks(tag: str, cursor_file: str) -> list[dict[str, str]] | None:
     """The person's journal entries tagged *tag* written since the last call that used *cursor_file*
     (``journalctl --cursor-file`` keeps the place), oldest first, each as its ``BLACKBOX_*`` fields
     and the journal's own trusted ones (``_PID``, the unit, the time); None when the journal can
-    not be read here. At most :data:`MAX_JOURNAL_MARKS` per call: a call that returns that many may
-    have left more after them (could-not-tell, DOM-006 N12.12); the next call goes on from the cursor.
+    not be read here. It reads page after page of :data:`MAX_JOURNAL_MARKS` from the cursor until a
+    page comes back short, at most :data:`MAX_JOURNAL_PAGES` pages in :data:`JOURNAL_SECONDS` in all:
+    a call that returns the whole window may have left more after them (could-not-tell, DOM-006
+    N12.12); the next call goes on from the cursor. A page that fails or times out after the first
+    ends the look with the pages already read (the cursor has moved past only those).
 
     Only marks written over journald's native protocol (``_TRANSPORT=journal``) are asked for: the
     runner writes nothing else, so ``logger -t blackbox-hook`` and ``systemd-cat`` lines (any process
@@ -293,10 +299,27 @@ def journal_marks(tag: str, cursor_file: str) -> list[dict[str, str]] | None:
     mark yet every look was a "first" one and the first real refusal mark was read and dropped)."""
     if not os.path.exists(cursor_file):
         return _place_cursor_at_end(cursor_file)
+    deadline = time.monotonic() + JOURNAL_SECONDS
+    marks: list[dict[str, str]] = []
+    for page in range(MAX_JOURNAL_PAGES):
+        shown = _journal_page(tag, cursor_file, deadline - time.monotonic())
+        if shown is None:
+            return marks if page else None
+        marks.extend(shown)
+        if len(shown) < MAX_JOURNAL_MARKS:
+            break
+    return marks
+
+
+def _journal_page(tag: str, cursor_file: str, seconds: float) -> list[dict[str, str]] | None:
+    """The next page of marks after *cursor_file*'s place (which journalctl moves past them); None
+    when it can not be read in *seconds*."""
+    if seconds <= 0:
+        return None
     try:
         done = subprocess.run(["journalctl", "--user", "--quiet", "--no-pager", "--output=json", f"--identifier={tag}", "_TRANSPORT=journal",
                                f"--cursor-file={cursor_file}", f"--lines={MAX_JOURNAL_MARKS}"],
-                              capture_output=True, text=True, timeout=JOURNAL_SECONDS, check=False)
+                              capture_output=True, text=True, timeout=seconds, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
     if done.returncode != 0:

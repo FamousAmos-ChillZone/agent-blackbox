@@ -32,8 +32,8 @@ import sys
 
 #: The most marks one :func:`journal_marks` call returns: a call that returns this many may have left
 #: more (could-not-tell; the caller reports it, LES-PENDING-6de9d4). The Linux reader's
-#: ``MAX_JOURNAL_MARKS``; a test holds the two equal.
-JOURNAL_WINDOW = 500
+#: ``MAX_JOURNAL_MARKS`` x ``MAX_JOURNAL_PAGES`` (it pages on from the cursor); a test holds them equal.
+JOURNAL_WINDOW = 10_000
 
 if sys.platform == "darwin":
     from .macos import (browser_signer, connection_owner, holds_connection, host_pid, journal_marks, process_ancestry, process_argv, process_cwd, process_environment, process_path, process_sandboxed,
