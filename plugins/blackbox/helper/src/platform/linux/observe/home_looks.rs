@@ -148,6 +148,9 @@ mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
 
+    /// How long a test waits for a released thread to answer (a deadline, never a loop count).
+    const SETTLE: Duration = Duration::from_secs(10);
+
     fn item(id: &str) -> Item {
         Item { kind: "user-unit", id: id.into(), label: String::new(), program: String::new(), mark: "1".into() }
     }
@@ -179,13 +182,13 @@ mod tests {
         assert_eq!(again.persistence.len(), 2);
         *hang.lock().unwrap() = false;
         drop(held);
-        // Each look takes the stuck home's answer once its thread has sent it (no sleep: the look
-        // itself waits on the other home's answer).
-        for _ in 0..500 {
-            if looks.stuck.is_empty() {
-                break;
-            }
+        // Each look takes the stuck home's answer once its thread has sent it. WHY a deadline, not a
+        // count (BB-LINUX-PENDING-777523: on a real kernel 500 looks finished before the released
+        // thread was scheduled): looked at again until the thread came back, or 10 s.
+        let until = Instant::now() + SETTLE;
+        while !looks.stuck.is_empty() && Instant::now() < until {
             looks.look(&homes, Duration::from_millis(10), read.clone());
+            std::thread::yield_now();
         }
         assert!(looks.stuck.is_empty(), "the home is looked at again once its thread came back");
     }
@@ -203,12 +206,12 @@ mod tests {
         assert!(started.elapsed() < Duration::from_secs(2), "the look waited on the hung listing");
         assert_eq!(listing.homes(Duration::from_millis(10), || unreachable!("no second listing while one hangs")), ["/home/a"]);
         drop(held);
-        let mut back = Vec::new();
-        for _ in 0..500 {
+        // A deadline, not a count (BB-LINUX-PENDING-777523): a pending listing answers at once, so 500
+        // calls finished before the released thread was scheduled.
+        let (mut back, until) = (Vec::new(), Instant::now() + SETTLE);
+        while back != ["/home/b"] && Instant::now() < until {
             back = listing.homes(Duration::from_millis(10), || vec!["/home/b".to_string()]);
-            if back == ["/home/b"] {
-                break;
-            }
+            std::thread::yield_now();
         }
         assert_eq!(back, ["/home/b"], "the listing is read again once it came back");
     }
