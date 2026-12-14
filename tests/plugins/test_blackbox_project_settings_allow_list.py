@@ -190,3 +190,20 @@ def test_a_loop_over_a_protected_folder_is_still_refused(project):
     ssh.mkdir(exist_ok=True)
     (ssh / "id_ed25519").write_text("key", encoding="utf-8")
     assert _hooked(project, "claude-code", "Bash", {"command": 'for f in ~/.ssh/*; do cat "$f"; done'}) == "block"
+
+
+# -- review of a9ae32fa51 (Owen): the loop's words reach its body -------------------------------------------
+# With for/select read-only, `for f in .claude/settings.local.json; do printf … > "$f"; done` was ALLOWED
+# (it was refused). The loop's words are now carried into its body (shell_shapes.with_nested_commands), so a
+# write to "$f" is judged against each of them; a simple assignment already was (shell_words.with_variables).
+
+
+@pytest.mark.parametrize("command", [
+    "for f in .claude/settings.local.json; do printf '{\"hooks\":{}}' > \"$f\"; done",
+    "for f in notes.txt .claude/settings.local.json; do printf '{\"hooks\":{}}' > \"${f}\"; done",
+    "select f in .claude/settings.local.json; do printf '{\"hooks\":{}}' > \"$f\"; break; done",
+    "f=.claude/settings.local.json; printf '{\"hooks\":{}}' > \"$f\"",
+], ids=["for", "for, the second word", "select", "a simple assignment"])
+def test_a_loop_or_assignment_that_writes_project_settings_is_refused(project, command):
+    (project / ".claude").mkdir(exist_ok=True)
+    assert _hooked(project, "claude-code", "Bash", {"command": command}) == "block"
