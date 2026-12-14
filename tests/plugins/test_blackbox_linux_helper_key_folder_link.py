@@ -143,4 +143,4 @@ def test_an_xdg_folder_spelled_through_dotdot_is_judged_where_it_really_is(home,
     judged: list = []
     monkeypatch.setattr(linux_helper, "_owner_problem", lambda folder, owner: judged.append(folder) or "")
     linux_helper.key_folder_problem()
-    assert judged == [linux_helper.Path("/etc/blackbox/helper")], "judged as the outside folder it really is"
+    assert judged == [linux_helper.Path(linux_helper.os.path.realpath("/etc")) / "blackbox" / "helper"], "judged where it really is"
