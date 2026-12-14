@@ -136,3 +136,38 @@ def test_the_profile_refuses_every_listed_prefix():
     assert all((f'(global-name-prefix "{name}")' if name.endswith(".") else f'(global-name "{name}")') in rule
                for agent in on_request_agents.ON_REQUEST_AGENTS for name in agent.prefixes)
     assert rule.startswith("(deny mach-lookup")
+
+
+def _bundled_xpc_ids() -> set[str]:
+    """The bundle ids of the XPC services inside Apple's frameworks on this Mac."""
+    found = set()
+    for root in ("/System/Library/PrivateFrameworks", "/System/Library/Frameworks"):
+        infos = [*Path(root).glob("*.framework/XPCServices/*.xpc/Contents/Info.plist"),
+                 *Path(root).glob("*.framework/Versions/A/XPCServices/*.xpc/Contents/Info.plist")]
+        for info in infos:
+            try:
+                found.add(plistlib.loads(info.read_bytes()).get("CFBundleIdentifier", ""))
+            except (OSError, ValueError, plistlib.InvalidFileException, xml.parsers.expat.ExpatError):
+                continue
+    return found - {""}
+
+
+@MAC
+def test_every_bundled_shortcut_or_workflow_runner_is_refused_by_xpc_service_name():
+    """Theo on 32a95efdf5 (LES-207, scope named: the XPC services in Apple's frameworks on this Mac): launchd
+    starts these for whoever looks them up by XPC service name, which a global-name refusal does not reach."""
+    prefixes = tuple(prefix for prefix, _ in on_request_agents.ON_REQUEST_XPC_SERVICES)
+    runners = {each for each in _bundled_xpc_ids() if re.search(r"shortcut|workflow", each, re.IGNORECASE)}
+    open_runners = [each for each in runners if not each.startswith(prefixes) and each not in on_request_agents.REVIEWED_XPC_SERVICES]
+    assert runners and not open_runners, f"refuse or review these bundled XPC services: {open_runners}"
+
+
+def test_the_profile_refuses_every_xpc_service_prefix_and_real_seatbelt_loads_it(tmp_path):
+    text = macos_profile.render(build([], [], [], "/x/canary"), "", Allowances())
+    rule = next(line for line in text.splitlines() if "xpc-service-name-prefix" in line and on_request_agents.KIND in line)
+    assert rule.startswith("(deny mach-lookup") and all(f'(xpc-service-name-prefix "{prefix}")' in rule
+                                                        for prefix, _ in on_request_agents.ON_REQUEST_XPC_SERVICES)
+    if sys.platform == "darwin" and os.access(macos_profile.SANDBOX_EXEC, os.X_OK):
+        profile = tmp_path / "agent.sb"
+        profile.write_text(text, encoding="utf-8")
+        assert subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), "/usr/bin/true"], check=False).returncode == 0
