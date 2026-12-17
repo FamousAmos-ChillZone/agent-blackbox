@@ -981,7 +981,7 @@ def create_app(*, manage_blackbox: bool = False):
         malformed body can't corrupt config.
         """
         try:
-            result = settings.write_settings(payload, sharing_consent=community.consent.for_settings(payload), validators=shields.settings_validators())   # on = opt back in
+            result = community.consent.save_settings(payload, validators=shields.settings_validators())   # turning sharing on = opting in
             if result.get("ok"):
                 shields_routes.refresh_after_save(_swr_store)
             return JSONResponse(shields_routes.with_shields(community_routes.effective_sharing(result)), status_code=200 if result.get("ok") else 400)
