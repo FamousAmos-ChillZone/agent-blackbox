@@ -57,6 +57,7 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 import time
 from dataclasses import replace
 from typing import Iterable, Mapping, Optional
@@ -70,7 +71,7 @@ from .asset_facts import AssetFacts
 
 logger = logging.getLogger(__name__)
 
-#: The query's name, for timing on a real store (it is the only query this module sends).
+#: The fingerprint query's name, for timing on a real store.
 FINGERPRINT_QUERY = "asset-content-fingerprint"
 #: Assets per query, seconds each query may take, the pause between queries and the
 #: seconds one refresh spends here (the rest waits for the next refresh).
@@ -97,6 +98,10 @@ _COUNT_DIFFERS = "count-differs"
 _SLICES = 4
 #: What the store gives for an asset graph that holds nothing (no row comes back for it).
 EMPTY = "0" + ":0" * _SLICES
+#: Verified assets asked for before "clean", and how long a process believes they were all there.
+WITNESSES = 8
+WITNESS_SECONDS = 5.0
+_all_there: dict[tuple[str, frozenset[str]], float] = {}
 #: The store client's reason for a query that ran past its timeout.
 _TIMEOUT = "timeout"
 #: Hex digits of each triple's MD5 summed (24 bits: a 100k-triple asset sums under 2^41).
@@ -116,6 +121,40 @@ def fingerprint_sparql(batch: list[str]) -> str:
 def count_sparql(batch: list[str]) -> str:
     """The cheap first read for *batch*: ``?g ?n`` (its triples) per asset graph."""
     return f"SELECT ?g (COUNT(*) AS ?n) WHERE {{ VALUES ?g {{ {_values(batch)} }} GRAPH ?g {{ ?t ?p ?o . }} }} GROUP BY ?g"
+
+
+def present_sparql(batch: list[str]) -> str:
+    """Which assets in *batch* hold anything at all (``?g``). EXISTS stops at an asset's first
+    triple, so the cost is the number of assets asked, never their size."""
+    return f"SELECT ?g WHERE {{ VALUES ?g {{ {_values(batch)} }} FILTER EXISTS {{ GRAPH ?g {{ ?t ?p ?o . }} }} }}"
+
+
+def missing_from_store(store: StoreClient, facts: Mapping[str, AssetFacts], graphs: Iterable[str]) -> str:
+    """Why a lookup that found nothing is not "clean": some of the assets this machine has verified
+    are gone from the store. "" when the ones asked are all there, or none is verified yet.
+
+    WHY: a wiped or emptied store answers every lookup with no rows, which read as clean until the
+    next refresh compared it. Asks :data:`WITNESSES` verified assets, chosen at random each time, so
+    a store that lost half of them is seen 255 times in 256. One rule cut from an asset that is
+    still there is the refresh's to find (:func:`recheck`). A yes holds :data:`WITNESS_SECONDS`."""
+    if not facts:
+        return ""
+    key = (store.url, frozenset(graphs))
+    if time.monotonic() - _all_there.get(key, float("-inf")) < WITNESS_SECONDS:
+        return ""
+    verified = [graph for graph in key[1] if (fact := facts.get(graph)) is not None and fact.fingerprint]
+    asked = random.sample(verified, min(WITNESSES, len(verified)))
+    if not asked:
+        return ""
+    answer = store.select(present_sparql(asked))
+    if not answer.known:
+        return answer.reason
+    gone = set(asked) - {extract_binding(row.get("g")) for row in answer.rows or []}
+    if gone:
+        return f"{len(gone)} of {len(asked)} verified assets asked for are gone from the local store"
+    _all_there.clear()   # one entry: this process reads one store, and an old scope's answer is of no use
+    _all_there[key] = time.monotonic()
+    return ""
 
 
 def _values(batch: list[str]) -> str:

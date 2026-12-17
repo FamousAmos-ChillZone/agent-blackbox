@@ -88,6 +88,7 @@ def _asset_reads() -> tuple[ReaderQuery, ...]:
             ReaderQuery("asset facts: UAL and day", asset_facts.meta_sparql(_ASSETS), 2 * batch),
             ReaderQuery("asset fingerprint: count", asset_integrity.count_sparql(_ASSETS), asset_integrity.BATCH),
             ReaderQuery("asset fingerprint: hash", asset_integrity.fingerprint_sparql(_ASSETS), asset_integrity.BATCH),
+            ReaderQuery("asset presence before clean", asset_integrity.present_sparql(_ASSETS), asset_integrity.WITNESSES),
             ReaderQuery("asset tier: signed rows", graph_queries.signed_rows_sparql(_ASSETS, envelope_tier.ROW_LIMIT),
                         batch, envelope_tier.ROW_LIMIT))
 

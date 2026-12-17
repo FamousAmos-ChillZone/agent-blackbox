@@ -14,6 +14,8 @@ Safety:
 * every query names its predicates and carries a LIMIT (LES-013);
 * a row counts only when its graph is in the scope, its subject is not
   suppressed and its identifier not revoked;
+* a store that no longer holds the assets verified before gives ``COULD_NOT_TELL``, never "clean"
+  (:func:`.asset_integrity.missing_from_store`);
 * a store that failed or timed out gives ``COULD_NOT_TELL`` — hits found
   before the failure are still hits, but the absence of a hit proves nothing;
 * every outcome is recorded in :data:`.health.HEALTH`, so a degraded store is
@@ -36,7 +38,7 @@ from ...kernel.sparql_text import sparql_string_literal as literal
 from ...kernel.store import StoreClient, explain_failure
 from .. import row_adapters
 from ..partitions import rows_from_triples, superseded
-from .asset_integrity import changed_reason
+from .asset_integrity import changed_reason, missing_from_store
 from .health import HEALTH, LookupHealth
 from .scope import VerifiedScope
 
@@ -201,6 +203,10 @@ class VerifiedLookup:
             rules.update(part.rules)
             if not part.known:
                 return LookupAnswer(rules, COULD_NOT_TELL, part.reason)
+        if not rules:   # "nothing found" is only clean in a store that still holds what was verified
+            missing = missing_from_store(self.store, self.scope.asset_facts, self.scope.assertion_graphs)
+            if missing:
+                return LookupAnswer({}, COULD_NOT_TELL, missing)
         return LookupAnswer(rules, HIT if rules else CLEAN)
 
     def _chunk_answer(self, chunk: Sequence[Any], build_query: Any, category: str, answer: Any) -> LookupAnswer:
