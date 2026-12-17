@@ -32,18 +32,23 @@ Usage::
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any, Mapping, Optional
 
 from .....kernel import agent_hosts, constants
 from .....kernel.config import shield_entry
+from .....kernel.display_safety import named
 from ... import mode as mode_module
 from .catalogue import BY_ID, THIS_MACHINE
 from .model import Access, FolderRule, Mode, Rule, Scope, Settings
 
 SECTION = "agent_sandbox"
 RULES, FOLDERS = "permissions", "folders"
+#: In a section to SAVE only, never stored: the ids (:class:`UnreadRow`) of the unreadable rows to take out.
+REMOVE = "remove"
 MAX_RULES, MAX_FOLDERS, MAX_PORTS = 200, 100, 32
 #: ssh into this Mac: in the never-list (F7), so no local-ports rule may list it.
 NEVER_PORT = 22
@@ -162,15 +167,53 @@ def validate_section(raw: Any, errors: list[str]) -> dict[str, Any]:
     found: list[str] = []
     held = shield_entry().get(SECTION)
     held = held if isinstance(held, Mapping) else {}
-    if isinstance(raw, Mapping):   # a kept row is never asked for: it stays whether the request names it or not
-        raw = {**raw, **{key: _without(raw[key], _kept(held.get(key), key)) for key in (RULES, FOLDERS) if key in raw}}
+    remove = raw.get(REMOVE) if isinstance(raw, Mapping) else None
+    if isinstance(raw, Mapping):   # a kept row is never asked for: it stays unless :data:`REMOVE` names it
+        raw = {**{key: value for key, value in raw.items() if key != REMOVE}, **{key: _without(raw[key], _kept(held.get(key), key)) for key in (RULES, FOLDERS) if key in raw}}
     settings = parse(raw, found)
     errors.extend(found)
     if found:
         return {}
     rows = as_section(settings)
-    return {RULES: _as_stored(settings.rules, rows[RULES], held.get(RULES), RULES),
-            FOLDERS: _as_stored(settings.folders, rows[FOLDERS], held.get(FOLDERS), FOLDERS)}
+    gone = remove if isinstance(remove, list) else []
+    return {key: [row for row in _as_stored(wanted, rows[key], held.get(key), key)
+                  if not (row in _kept(held.get(key), key) and _row_id(key, row) in gone)]
+            for key, wanted in ((RULES, settings.rules), (FOLDERS, settings.folders))}
+
+
+@dataclass(frozen=True)
+class UnreadRow:
+    """A stored row the setting in force leaves out: *id* names it in a request (:data:`REMOVE`),
+    *key* is the list it is in, *text* the row for a person, *why* what keeps it from being read."""
+
+    id: str
+    key: str
+    row: Any
+    why: str
+
+    @property
+    def text(self) -> str:
+        shown = ", ".join(f"{key}: {value}" for key, value in self.row.items()) if isinstance(self.row, Mapping) else self.row
+        return named(shown)
+
+    def as_json(self) -> dict[str, str]:
+        return {"id": self.id, "list": self.key, "text": self.text, "why": self.why}
+
+
+def _row_id(key: str, row: Any) -> str:
+    return hashlib.sha256(json.dumps([key, row], sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
+
+
+def unread() -> list[UnreadRow]:
+    """Every stored row the setting in force leaves out, each listed once."""
+    held = shield_entry().get(SECTION)
+    found: dict[str, UnreadRow] = {}
+    for key in (RULES, FOLDERS) if isinstance(held, Mapping) else ():
+        for row in _kept(held.get(key), key):
+            why: list[str] = []
+            (_rule if key == RULES else _folder)(row, why, "")
+            found.setdefault(_row_id(key, row), UnreadRow(_row_id(key, row), key, row, why[0].lstrip(": ") if why else "past the limit of rules"))
+    return list(found.values())
 
 
 def _readable(row: Any, key: str) -> Optional[Rule | FolderRule]:
@@ -217,13 +260,12 @@ def _as_stored(wanted: tuple[Any, ...], rows: list[dict[str, Any]], stored_rows:
 
 
 def stored() -> Optional[Settings]:
-    """The setting as stored, or None when it can not be read cleanly (judged as a loosening)."""
+    """The setting in force, for judging a change against: the rows that read cleanly (:func:`unread`:
+    the others). None when the section, or one of its lists, can not be read at all."""
     raw = shield_entry().get(SECTION)
-    if raw is None:
-        return with_legacy(Settings())
-    errors: list[str] = []
-    settings = parse(raw, errors)
-    return None if errors else with_legacy(settings)
+    if raw is not None and not (isinstance(raw, Mapping) and all(isinstance(raw.get(key) or [], list) for key in (RULES, FOLDERS))):
+        return None
+    return current()
 
 
 def _salvaged(raw: Any, errors: list[str]) -> Settings:
@@ -296,5 +338,5 @@ def with_legacy(settings: Settings) -> Settings:
     return Settings(settings.rules + (Rule("homebrew", _LEGACY[value]),), settings.folders)
 
 
-__all__ = ["FOLDERS", "MAX_FOLDERS", "MAX_PORTS", "MAX_RULES", "RULES", "SECTION", "as_section", "current", "in_force", "known_agent", "parse",
-           "problems", "stored", "validate_section", "with_legacy"]
+__all__ = ["FOLDERS", "MAX_FOLDERS", "MAX_PORTS", "MAX_RULES", "REMOVE", "RULES", "SECTION", "UnreadRow", "as_section", "current", "in_force",
+           "known_agent", "parse", "problems", "stored", "unread", "validate_section", "with_legacy"]

@@ -2,11 +2,18 @@
 written back exactly as it is stored, also one that can not be read at the moment because its project's
 folder is a link right now, whichever way the save is made — an "Always" answer, a permission or folder
 change, or the whole section through Settings.
+
+A question names the change itself and says beside it how many stored rows can not be read; a stricter
+change asks nothing. A row that can not be read is listed, and the person can take it out.
 """
 
 from __future__ import annotations
 
 import copy
+import json
+import shutil
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -92,3 +99,80 @@ def test_the_whole_section_through_settings_keeps_them_and_a_looser_one_still_as
         assert verdict.reasons and not verdict.problems
     refused = kernel_settings.write_settings({"agent_sandbox": {"permissions": [{"permission": "no-such", "mode": "allow"}]}})
     assert not refused["ok"], "a row that is not stored is still read strictly"
+
+
+# -- asking while a row can not be read, and taking one out ------------------------------------------
+
+
+def _asks(name: str, body: dict) -> list[str]:
+    return approvals.reasons(f"/api/shields/file-shield/api/{name}", body, approvals.Current())
+
+
+def test_the_question_names_the_change_and_the_rows_that_can_not_be_read(entry):
+    change, beside = _asks("permission-set", {"permission": "docker", "mode": "allow"})
+    assert change.startswith("Let every AI agent use Docker (without asking")
+    assert beside == "3 other stored sandbox rules can not be read now and stay as stored"
+    entry["agent_sandbox"] = {"permissions": [LINKED]}
+    assert _asks("permission-set", {"permission": "docker", "mode": "allow"})[1].startswith("1 other stored sandbox rule can not")
+
+
+def test_a_stricter_change_asks_nothing(entry):
+    approvals.SECTION_JUDGES[shields.AGENT_SANDBOX] = shields.agent_sandbox_weakening
+    assert _asks("permission-set", {"permission": "docker", "mode": "block"}) == []
+    assert _asks("folder-set", {"path": "~/other", "access": "none"}) == []
+    stricter = {"agent_sandbox": {"permissions": [PORTS, {"permission": "docker", "mode": "block"}]}}
+    assert approvals.reasons("/api/settings", stricter, approvals.Current()) == []
+
+
+@pytest.mark.parametrize("name, body, row, words", [
+    ("folder-clear", {"path": "~/team/clients"}, FOLDER, "~/team/clients"),
+    ("permission-clear", {"permission": "docker", "project": "~/team/shop"}, LINKED, "~/team/shop"),
+    ("permission-clear", {"permission": "a-permission-of-tomorrow"}, TOMORROW, "a-permission-of-tomorrow")])
+def test_a_row_that_can_not_be_read_is_taken_out_by_its_own_words(entry, name, body, row, words):
+    asked = _asks(name, body)
+    assert asked[0].startswith("Remove a stored sandbox rule") and words in asked[0] and asked[1].startswith("2 other")
+    api.API.writes[name](None, body)
+    section = entry["agent_sandbox"]
+    assert row not in section["permissions"] + section["folders"]
+    assert all(other in section["permissions"] + section["folders"] for other in (LINKED, PORTS, TOMORROW, FOLDER) if other != row)
+
+
+@pytest.mark.parametrize("malformed", ["not a rule", 7, None, {"mode": "block"}, {"path": 5}], ids=repr)
+def test_a_malformed_row_is_listed_and_taken_out_by_its_id(entry, malformed):
+    entry["agent_sandbox"]["folders"] = [malformed, FOLDER]
+    [listed] = [row for row in permissions.view()["unread"] if row["list"] == "folders" and "team" not in row["text"]]
+    assert _asks("folder-clear", {"row": listed["id"]})
+    api.API.writes["folder-clear"](None, {"row": listed["id"]})
+    assert entry["agent_sandbox"]["folders"] == [FOLDER] and entry["agent_sandbox"]["permissions"].count(LINKED) == 1
+
+
+def test_words_that_mean_a_rule_in_force_take_out_that_rule(entry):
+    entry["agent_sandbox"]["permissions"] = [{"permission": "docker", "mode": "sideways"}, {"permission": "docker", "mode": "block"}]
+    api.API.writes["permission-clear"](None, {"permission": "docker"})
+    assert entry["agent_sandbox"]["permissions"] == [{"permission": "docker", "mode": "sideways"}]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node draws the page")
+def test_the_page_shows_the_row_with_a_way_to_remove_it(entry, tmp_path, monkeypatch):
+    monkeypatch.setattr(sandbox.platform, "unavailable", lambda: None)
+    entry["agent_sandbox"] = {"permissions": [], "folders": ["not a rule"]}
+    view = api.API.reads["permissions"](None, {})
+    fixture = tmp_path / "fixture.json"
+    fixture.write_text(json.dumps({"answers": [["/permissions", view]], "post": {"folder-clear": [200, view]},
+                                   "clicks": [["permission-rules", "Remove"]]}), encoding="utf-8")
+    repo = Path(__file__).resolve().parents[2]
+    done = subprocess.run(["node", str(repo / "tests/plugins/files_page_render.mjs"), str(repo / "plugins/blackbox/shields/files/page/files.html"),
+                           str(fixture)], capture_output=True, text=True, timeout=60, check=True)
+    drawn = json.loads(done.stdout)
+    assert "not a rule" in "\n".join(drawn["hosts"]["permission-rules"]) and drawn["errors"] == []
+    assert drawn["posts"] == [["folder-clear", {"row": view["unread"][0]["id"]}]]
+
+
+def test_a_change_for_every_agent_is_said_once_however_many_projects_have_rules(entry, tmp_path):
+    entry["agent_sandbox"] = {"permissions": []}
+    for number in range(12):
+        (tmp_path / f"a-project-with-a-rather-long-name-{number:02}").mkdir()
+        entry["agent_sandbox"]["permissions"].append({"permission": "open-apps", "mode": "block",
+                                                      "project": f"~/a-project-with-a-rather-long-name-{number:02}"})
+    asked = _asks("permission-set", {"permission": "docker", "mode": "allow"})
+    assert asked == ["Let every AI agent use Docker (without asking; was: ask)"] and approvals.system_prompt.fits(asked)

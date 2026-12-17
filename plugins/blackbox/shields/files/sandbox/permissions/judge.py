@@ -3,8 +3,7 @@
 A change loosens when, at any scope either side names (and everywhere), a permission's effective
 mode moves up (block → ask → allow), local-ports gains a reachable port, or a folder rule is
 removed or widened (none → read). Clearing a "block" rule is a loosening when the mode it falls
-back to is higher. A current setting that can not be read counts as the most protective one, so
-any change of it is held. The reasons are built here from the catalogue, never from the caller's
+back to is higher. When the current setting can not be read at all, any change of it is held. The reasons are built here from the catalogue, never from the caller's
 words.
 
 Registered as ``approvals.SECTION_JUDGES["agent_sandbox"]`` (so ``/api/settings`` can not go
@@ -17,12 +16,13 @@ Usage::
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
 
 from .....kernel.agent_hosts import product_name
 from .....kernel.display_safety import Worded, named
 from .catalogue import PERMISSIONS, THIS_MACHINE
 from .model import Access, Mode, Scope, Settings
+from .section import REMOVE, in_force, stored, unread, validate_section, with_legacy
 
 #: Said for any change while the current setting can not be read.
 UNREADABLE = "Change the agent sandbox's permissions (the current setting could not be read, so Blackbox asks)"
@@ -49,11 +49,14 @@ def loosened(before: Optional[Settings], after: Settings) -> list[str]:
     if before is None:
         return [UNREADABLE]
     reasons: list[str] = []
+    everywhere: dict[str, tuple[Mode, Mode]] = {}   # what already changes for every agent is not said again per project
     for scope in _points(before, after):
         folder = _folder_of(scope)
         for permission in PERMISSIONS:
             was, now = before.mode(permission, scope.agent, folder), after.mode(permission, scope.agent, folder)
-            if now.rank > was.rank:
+            if scope == Scope():
+                everywhere[permission.id] = (was, now)
+            if now.rank > was.rank and (scope == Scope() or everywhere.get(permission.id) != (was, now)):
                 reasons.append(Worded(f"Let {_who(scope)} use {permission.name} "
                                       f"({'ask you each time' if now is Mode.ASK else 'without asking'}; was: {was.value})", [scope.project]))
             elif permission.ports and now is Mode.BLOCK:
@@ -71,4 +74,25 @@ def loosened(before: Optional[Settings], after: Settings) -> list[str]:
     return list({getattr(reason, "whole", reason): reason for reason in reasons}.values())
 
 
-__all__ = ["UNREADABLE", "loosened"]
+def section_weakening(raw: Any) -> list[str]:
+    """Why writing *raw* as the ``agent_sandbox`` section turns protection down (``[]`` when it does
+    not, or when the writer will refuse it anyway): judged on the section the writer would write. Only
+    the rows that can be read are compared; taking one out that can not be read always asks, and a
+    question says how many more there are."""
+    errors: list[str] = []
+    section, before = validate_section(raw, errors), stored()
+    if errors:
+        return []
+    if before is None:
+        return [UNREADABLE]
+    rows, asked = unread(), raw.get(REMOVE)
+    out = [row for row in rows if isinstance(asked, list) and row.id in asked]
+    reasons = loosened(before, with_legacy(in_force(section)))
+    reasons += [Worded(f"Remove a stored sandbox rule that can not be read now ({row.text})", [row.id]) for row in out]
+    left = len(rows) - len(out)
+    if reasons and left:
+        reasons.append(f"{left} other stored sandbox rule{'' if left == 1 else 's'} can not be read now and {'stays' if left == 1 else 'stay'} as stored")
+    return reasons
+
+
+__all__ = ["UNREADABLE", "loosened", "section_weakening"]

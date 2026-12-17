@@ -122,6 +122,13 @@
         remove.addEventListener("click", function () { change("folder-clear", { path: row.path, agent: row.agent || "", project: row.project || "" }); });
         line.appendChild(remove); rules.appendChild(line);
       });
+      (view.unread || []).forEach(function (row) {   // stored, not in force: shown with a way to take it out
+        var line = el("div", "row");
+        line.appendChild(el("span", null, "Can not be read now, not in force · " + row.text + " · " + row.why));
+        var remove = el("button", null, "Remove");
+        remove.addEventListener("click", function () { change(row.list === "folders" ? "folder-clear" : "permission-clear", { row: row.id }); });
+        line.appendChild(remove); rules.appendChild(line);
+      });
       rules.className = rules.children.length ? "" : "muted";
       if (!rules.children.length) rules.textContent = "No exceptions: every agent follows the list above.";
     }
