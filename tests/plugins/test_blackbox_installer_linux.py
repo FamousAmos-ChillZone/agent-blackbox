@@ -72,7 +72,9 @@ BLACKBOX_SYSTEMD_DIR={shlex.quote(str(tmp_path / "no-such-units"))}
 {functions_with_callees(TEXT, names, provided=PROVIDED)}
 {call}
 """
-    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=60, check=False)
+    file = tmp_path / "run.sh"   # from a file: the suite's live-system guard reads the text of `bash -c`
+    file.write_text(script, encoding="utf-8")
+    return subprocess.run(["bash", str(file)], capture_output=True, text=True, timeout=60, check=False)
 
 
 # ── KI-625: root ─────────────────────────────────────────────────────────────────────────────

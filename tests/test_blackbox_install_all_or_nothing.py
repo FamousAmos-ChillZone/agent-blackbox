@@ -761,7 +761,8 @@ false
 
 def test_main_runs_the_helper_and_the_notifier_before_the_final_check_and_the_commit() -> None:
     main = _function("main")
-    assert main.index("offer_system_protection") < main.index("verify_install") < main.index("install_record_commit")
+    assert main.index("install_record_begin") < main.index("preflight_install") < main.index("install_required_helper")
+    assert main.index("install_required_helper") < main.index("resolve_repo") < main.index("verify_install") < main.index("install_record_commit")
     assert main.index("install_native_notifier") < main.index("verify_install")
 
 

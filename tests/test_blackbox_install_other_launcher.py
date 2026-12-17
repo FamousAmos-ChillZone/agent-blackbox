@@ -41,7 +41,7 @@ QUIET = ("banner detect_os check_install_user take_install_lock release_install_
          "run_hermes_setup use_running_hermes install_dkg enable_and_configure configure_blackbox_mode "
          "attach_all_agents confirm_plugin_enabled setup_llm sync_ruleset register_boot_service "
          "register_read_front_service start_dashboard register_dashboard_service register_curator_service "
-         "register_curate_watch register_lab_tunnel register_key_console offer_system_protection "
+         "register_curate_watch register_lab_tunnel register_key_console preflight_system_protection install_required_helper forget_helper_download linux_hooks_only_notice "
          "install_native_notifier next_steps offer_model_connect move_onto_existing_hermes").split()
 #: Stand-ins the sandbox script (or this file) defines itself.
 PROVIDED = {*QUIET, "step", "ok", "warn", "err", "heading", "sudo_with_tty", "blackbox_dkg_answers",

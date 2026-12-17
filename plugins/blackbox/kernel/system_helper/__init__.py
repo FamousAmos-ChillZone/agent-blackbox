@@ -4,7 +4,7 @@ guard (its key folder is a built-in protected place) and ``blackbox uninstall``,
 
 The helper is root-owned: its folder, its program and its service definition (macOS's LaunchDaemon,
 Linux's systemd unit: :data:`SERVICE`). It is installed by Blackbox's installer
-(``--system-protection``) or by a companion app. Each OS's places are in ``platform/<os>.py``.
+or by a companion app. Each OS's places are in ``platform/<os>.py``.
 
 Usage::
 
