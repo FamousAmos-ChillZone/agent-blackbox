@@ -8,6 +8,9 @@ string may look like when shown:
   controls (so no ANSI/OSC escape or CR/LF), bidi overrides and zero-width
   characters (so text cannot reorder or hide what it shows).
 * :func:`term_safe` — the CLI: printable characters only, clamped.
+* :func:`show_hidden` — a question the person answers (``blackbox approve``, the
+  password prompt): nothing is dropped, every character that would act or hide is
+  written as its code (``<U+202E>``), so what they read is all that is there.
 * :func:`log_safe` — audit lines: controls gone, CR/LF folded to a space, so a
   value can never forge a log line.
 * :func:`defang` — never auto-link: ``http://`` → ``hxxp://``, dots inside
@@ -36,6 +39,10 @@ _SCHEME_RE = re.compile(r"\b(https?)(://)", re.IGNORECASE)
 _ANY_HOST_RE = re.compile(r"(?<![\w.])(?:[^\W_](?:(?:[^\W_]|-){0,61}[^\W_])?\.){1,10}[^\W\d_]{2,24}(?![\w.])")
 
 
+#: Characters Python calls printable that show as nothing (joiners and fillers), written as their code too.
+_SHOWN_AS_NOTHING = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0")
+
+
 def strip_controls(value: object) -> str:
     """*value* without control (Cc) and format (Cf) characters — no escapes,
     no CR/LF, no bidi overrides, no zero-width characters."""
@@ -47,6 +54,16 @@ def term_safe(value: object, limit: int = 200) -> str:
     printable characters only (no ANSI/control sequences, no format
     characters), clamped to *limit*."""
     return "".join(ch for ch in strip_controls(value) if ch.isprintable())[:limit]
+
+
+def show_hidden(value: object, limit: int = 600) -> str:
+    """*value* on one line with everything in it visible, for text a person decides on: each
+    control, new line, direction mark, invisible or odd space becomes its code (``<U+001B>``).
+    Unlike :func:`term_safe` it drops nothing — leaving a character out would hide that it was
+    there. Past *limit* characters of the original it says how many more there are."""
+    text = str(value or "")
+    shown = "".join(ch if ch.isprintable() and ch not in _SHOWN_AS_NOTHING else f"<U+{ord(ch):04X}>" for ch in text[:limit])
+    return shown if len(text) <= limit else f"{shown}… ({len(text) - limit} more characters)"
 
 
 def log_safe(value: object, limit: int = 4000) -> str:

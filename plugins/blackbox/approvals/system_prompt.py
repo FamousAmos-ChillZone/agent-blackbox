@@ -38,6 +38,8 @@ import subprocess
 import threading
 from typing import Callable, Sequence
 
+from ..kernel.display_safety import show_hidden
+
 #: How long the person has to answer the prompt.
 PROMPT_TIMEOUT_SECONDS = 120
 #: At most this much of each reason is shown (a reason can quote a value from the request).
@@ -58,8 +60,9 @@ Prompter = Callable[[str], str]
 
 
 def prompt_text(reasons: Sequence[str]) -> str:
-    """What the prompt says: a fixed header and each reason, cleaned (no quotes or control characters)."""
-    lines = [_UNSAFE.sub("", str(reason))[:MAX_REASON_CHARS] for reason in list(reasons)[:6]]
+    """What the prompt says: a fixed header and each reason — anything hidden in it shown as its code
+    (``display_safety.show_hidden``, as ``blackbox approve`` does), and no quotes or backslashes."""
+    lines = [_UNSAFE.sub("", show_hidden(reason, MAX_REASON_CHARS)) for reason in list(reasons)[:6]]
     return "Blackbox: allow turning protection DOWN? " + "; ".join(lines) + ". Only if YOU asked for it."
 
 

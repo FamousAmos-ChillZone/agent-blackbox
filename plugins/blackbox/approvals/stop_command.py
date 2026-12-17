@@ -25,6 +25,7 @@ from typing import Any, Callable, TextIO
 
 from ..kernel import protection_stop, session_token
 from ..kernel.config import load_blackbox_config
+from ..kernel.display_safety import show_hidden
 from .approve_command import TIMEOUT_SECONDS, add_approve_parser, approve, open_terminal
 
 #: The dashboard's answer for a held change (``dashboard/approval_routes``).
@@ -70,7 +71,7 @@ def stop(url: str, tty: TextIO, confirm: Approve = approve) -> int:
         print("Blackbox is stopped: agents are not checked or sandboxed. Agents already running in the sandbox "
               "stay in it until you restart them. `blackbox start` turns protection back on.", file=tty)
         return 0
-    print(f"Not stopped: {'; '.join(str(item) for item in answer.get('errors') or []) or 'the dashboard refused'}.", file=tty)
+    print(f"Not stopped: {'; '.join(show_hidden(item) for item in answer.get('errors') or []) or 'the dashboard refused'}.", file=tty)
     return 1
 
 
