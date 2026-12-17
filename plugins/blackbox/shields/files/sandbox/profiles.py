@@ -116,7 +116,7 @@ def write_once(places: Places, request: PermissionRequest, settings: Settings) -
     project would pick, with that permission allowed, written beside it as ``…once.sb``. The
     launch that takes it runs in it; every later one is back to the rule (``launchers.pick_profile``)."""
     scope = Scope(agent=request.agent, project=request.project)
-    granted = Settings(settings.rules + (Rule(request.permission, Mode.ALLOW, scope),), settings.folders)
+    granted = replace(settings, rules=settings.rules + (Rule(request.permission, Mode.ALLOW, scope),))
     folder = os.path.realpath(scope.project_path()) if request.project else ""
     if folder and folder in projects_for(settings, request.agent):
         target = projects_dir(request.agent) / project_file(folder)

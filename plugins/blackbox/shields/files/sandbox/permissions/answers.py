@@ -34,7 +34,7 @@ from .....kernel.settings import write_settings
 from ....shield_api import ShieldApiError
 from . import grants, requests
 from .catalogue import BY_ID
-from .model import Choice, Mode, OnceGrant, PermissionRequest, Route, Rule, Scope, Settings
+from .model import Choice, Mode, OnceGrant, PermissionRequest, Route, Rule, Scope
 from .section import SECTION, as_section, current
 
 logger = logging.getLogger(__name__)
@@ -103,7 +103,7 @@ def answer(body: Mapping[str, Any], act: Act) -> dict[str, Any]:
         scope = Scope(agent=request.agent, project=request.project)
         now = current()
         kept = tuple(each for each in now.rules if (each.permission, each.scope) != (request.permission, scope))
-        result = write_settings({SECTION: as_section(Settings(kept + (Rule(request.permission, Mode.ALLOW, scope),), now.folders))})
+        result = write_settings({SECTION: as_section(replace(now, rules=kept + (Rule(request.permission, Mode.ALLOW, scope),)))})
         if not result.get("ok"):
             raise ShieldApiError(400, "; ".join(result.get("errors") or ["the permission could not be saved"]))
         if permission.acts_on_answer:

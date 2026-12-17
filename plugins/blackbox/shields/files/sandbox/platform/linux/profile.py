@@ -25,8 +25,7 @@ import os
 from ......kernel import protected_defaults
 from ...permissions import Allowances
 from ...places import Places
-from . import placeholders
-from . import sysfs_identity
+from . import closing, placeholders, sysfs_identity
 
 #: The launcher, installed root-owned beside the system protection helper (no agent can replace it).
 SANDBOX = "/usr/local/libexec/blackbox/blackbox-sandbox"
@@ -336,11 +335,16 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     lines = [HEADER, f"# Blackbox agent sandbox — generated, do not edit. {digest_line}".rstrip()]
     lines += permission_lines(allowances, home, runtime)
     lines.append(NEVER_MARK)
-    lines += _never(places, home, runtime)
+    whole = closing.read_only_folders(home)
+    lines += closing.apart(_never(places, home, runtime), whole, places.startup_folders)
+    lines += [_line("ro", path) for path in whole] + [_line("hide-dir", path) for path in closing.hidden_folders(home)]
     from .probe import probe   # lazy: probe reads this module's SANDBOX
     if probe().get("placeholders") is True:   # an older launcher refuses a line it does not know
         lines += placeholder_lines(places, home)
     lines += profiles_lines()
+    if probe().get("must_close") is True:
+        lines += [_line(directive, path) for directive, path in closing.must_close(places, home)]
+        lines += [_line("accept-open", path) for path in allowances.open_places]
     return "\n".join(dict.fromkeys(lines)) + "\n"
 
 

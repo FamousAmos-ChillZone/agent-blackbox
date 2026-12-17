@@ -24,7 +24,8 @@ Writes (POST):
   sandbox's refusals the helper reads from the system log;
 * ``open-protected`` ``{"app": "cursor"}`` — relaunches a GUI editor inside the sandbox (stricter,
   never asks);
-* ``permission-set`` / ``permission-clear`` / ``folder-set`` / ``folder-clear`` — the sandbox
+* ``permission-set`` / ``permission-clear`` / ``folder-set`` / ``folder-clear`` / ``open-place-accept`` /
+  ``open-place-clear`` — the sandbox
   permissions; a loosening waits for the person (``sandbox.permissions.API_WEAKENING``), and the
   profiles are brought in step after each write;
 * ``permission-answer`` ``{"id", "choice"}`` — Allow once / Always for this agent here (both wait for
