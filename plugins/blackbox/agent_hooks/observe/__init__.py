@@ -13,6 +13,7 @@ Usage::
     observe.ancestry(hook_parent_pid)       # {pid: Proc} of that process and its parents only (cheap)
     observe.running(table)                  # [Running] — one per agent process tree root
     observe.agent_of(table, hook_parent_pid)  # the agent process a hook was run by
+    observe.acting_event(event)             # whose event it is when another agent reads that hook file
     observe.launch_of(table, agent_pid)     # "headless" / "interactive" / "ide" / "sdk"
     observe.read_users()                    # {pid: (real uid, effective uid)}
     observe.descendants(table, pid)         # every process started (at any depth) by *pid*
@@ -35,11 +36,12 @@ from .. import permission_risks
 from ..instances.model import Running
 from .. import profiles
 from . import hook_trust, platform
+from .hook_program import acting_event, hook_program
 from .hooks_off import hooks_switched_off
 from .launched import launched_by_blackbox
 from .sender import Sender, checked_chain
 
-__all__ = ["Proc", "Sender", "agent_of", "ancestry", "classify", "descendants", "hooks_switched_off", "host_pid", "launch_of", "read_table",
+__all__ = ["Proc", "Sender", "acting_event", "agent_of", "ancestry", "classify", "descendants", "hook_program", "hooks_switched_off", "host_pid", "launch_of", "read_table",
            "read_users", "running", "sent_by_runner", "why_not_sent_by_runner"]
 
 _LINE = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\w{3} +\w{3} +\d+ +[\d:]+ +\d{4})\s+(.*)$")

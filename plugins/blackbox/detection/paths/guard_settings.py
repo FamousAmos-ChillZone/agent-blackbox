@@ -387,13 +387,10 @@ def detect_guard_tamper(tool_name: str, args: Any, cfg: Optional[BlackboxConfig]
     """A finding when an agent's call would change, switch off or go round Blackbox, else [] (*cfg*: this call's config)."""
     if cfg is not None:
         _PORTS.put(guard_places._machine(), _ports_of(cfg))
-    try:
-        secret = guard_secrets.reads_a_secret(tool_name, args)   # a read is the harm for Blackbox's keys
-        if secret:
-            return [_finding((tool_name or "").strip().lower(), secret, guard_secrets.TITLE, guard_secrets.ADVICE)]
-        tool, how = tampering(tool_name, args)
-        how = "firewall" if how == "command" and firewall.takes_firewall_down(shell_shapes.whole_command_from_args(tool_name, args)) else how
-        evidence = _EVIDENCE[how] if how else _script_tampering(tool, args)
-        return [_finding(tool, evidence)] if evidence else []
-    except Exception:  # pragma: no cover  # health: allow BLE001 -- fail open: a detector fault never breaks the agent's tool call
-        return []
+    secret = guard_secrets.reads_a_secret(tool_name, args)   # a read is the harm for Blackbox's keys
+    if secret:
+        return [_finding((tool_name or "").strip().lower(), secret, guard_secrets.TITLE, guard_secrets.ADVICE)]
+    tool, how = tampering(tool_name, args)
+    how = "firewall" if how == "command" and firewall.takes_firewall_down(shell_shapes.whole_command_from_args(tool_name, args)) else how
+    evidence = _EVIDENCE[how] if how else _script_tampering(tool, args)
+    return [_finding(tool, evidence)] if evidence else []

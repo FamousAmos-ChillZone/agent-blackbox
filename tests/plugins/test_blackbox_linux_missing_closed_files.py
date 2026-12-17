@@ -63,7 +63,7 @@ def home(tmp_path, monkeypatch):
     return real
 
 
-@pytest.mark.parametrize("place", [".hermes/.env", ".hermes/config.yaml", ".claude/settings.json", ".cursor/hooks.json",
+@pytest.mark.parametrize("place", [".hermes/.env", ".hermes/config.yaml", ".hermes/cache/plugin-catalog.json", ".claude/settings.json", ".cursor/hooks.json",
                                    ".config/opencode/plugin/blackbox.js", "Documents/Cline/Hooks/PreToolUse"])
 def test_a_closed_file_missing_at_start_is_still_closed(home, every_agent, place):
     places = sandbox.policy(files_mode.build(enabled=True, protected=(), sandboxed=("claude-code",)))
@@ -96,7 +96,11 @@ def test_an_absent_agent_gets_no_placeholder_and_no_folder(home, no_agent, tmp_p
 
 def test_each_form_reads_as_the_files_absence(home, every_agent, tmp_path):
     made = placeholders.ensure(_policy(), str(home), tmp_path / "m.json")
-    json_files = [path for path in made if path.endswith(".json")]
+    catalogue = str(home / ".hermes" / "cache" / "plugin-catalog.json")   # empty: Hermes reads no saved copy and fetches again
+    assert Path(catalogue).read_text(encoding="utf-8") == ""
+    from hermes_cli import plugin_catalog
+    assert plugin_catalog._stale_live_cache(Path(catalogue)) is None and plugin_catalog._live_cache_path() == Path(catalogue)
+    json_files = [path for path in made if path.endswith(".json") and path != catalogue]
     assert json_files, "the agents' settings and hooks files"
     for path in json_files:
         document = json.loads(Path(path).read_text(encoding="utf-8"))

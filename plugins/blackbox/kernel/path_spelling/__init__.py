@@ -11,11 +11,13 @@ Usage::
     absolute("../../.hermes/config.yaml", "/Users/me/camp/m72")   # "/Users/me/.hermes/config.yaml"
     absolute("/System/Volumes/Data/Users/me/.hermes/config.yaml")   # "/Users/me/.hermes/config.yaml"
     compared("/Users/me/Café")                                       # NFC, case-folded on macOS and Windows
+    climbs("rm -rf ../build")                                        # True: read it from the call's folder
 """
 
 from __future__ import annotations
 
 import os
+import re
 import sys
 import unicodedata
 
@@ -23,6 +25,10 @@ import unicodedata
 FIRMLINK = "/System/Volumes/Data"
 #: Folders on these systems ignore case: ``~/.SSH/id_rsa`` is ``~/.ssh/id_rsa``.
 FOLDS_CASE = sys.platform in ("darwin", "win32")
+#: A path that climbs: ``..`` before a name (``../x``, ``./../x``, ``-f../x``), or ``..`` / ``../..`` as a whole
+#: word. Never an ellipsis, nor a bare ``'..'`` handed to a function (``sys.path.insert(0, '..')``).
+_CLIMBS = re.compile(r"(?<!\.)\.\.(?:/+(?!\.{1,2}/*(?:[\s;&|<>),]|$))[^\s;&|<>),]|(?:/+\.\.)*/*(?=[\s;&|<>]|$))")
+_QUOTING = str.maketrans("", "", "'\"\\")
 
 
 def absolute(path: str, cwd: str = "") -> str:
@@ -42,6 +48,12 @@ def absolute(path: str, cwd: str = "") -> str:
     return os.path.normpath(text)
 
 
+def climbs(text: str) -> bool:
+    """True when *text* (a command line, quoted or not) holds a path that climbs out of the folder it is
+    read in (``rm -rf ../.claude``): what it names depends on that folder. A cheap test, no disk read."""
+    return ".." in (bare := text.translate(_QUOTING)) and bool(_CLIMBS.search(bare))
+
+
 def resolved(path: str) -> str:
     """Absolute *path* with the links of its EXISTING leading part resolved (``os.path.realpath``, not
     strict: the part that does not exist yet is kept as written): ``~/proj/h/config.yaml`` with
@@ -58,4 +70,4 @@ def compared(path: str) -> str:
     return normal.casefold() if FOLDS_CASE else normal
 
 
-__all__ = ["FIRMLINK", "FOLDS_CASE", "absolute", "compared", "resolved"]
+__all__ = ["FIRMLINK", "FOLDS_CASE", "absolute", "climbs", "compared", "resolved"]

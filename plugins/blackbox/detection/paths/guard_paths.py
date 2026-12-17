@@ -24,7 +24,7 @@ import os
 import re
 
 from . import guard_landing, guard_places, shell_files, shell_words
-from ...kernel import action_context, agent_hosts, remote_hosts
+from ...kernel import action_context, agent_hosts, path_spelling, remote_hosts
 
 START_FOLDER = "~"   #: where a command is taken to start when its caller did not say
 #: Commands that only read what they are given: a line naming a guarded place may hold only these.
@@ -46,17 +46,16 @@ _ROOT_IN_TEXT = re.compile(r"^/+(?:\*+)?$")
 _PROGRAM_WRITERS = frozenset({"touch", "install", "rm", "rmdir", "unlink", "chmod", "chown", "chflags", "truncate",
                               "dd", "patch", "vi", "vim", "nvim", "nano", "emacs", "ed", "ex", "git", "curl", "wget",
                               "mkfifo", "ln", "mv", "cp", "tee"})
-#: A bare wildcard inside quoted text (``echo '*/30 * * * *'``) is text, not the files of the
-#: folder the command runs in (KI-614: a cron line was refused as a change to Blackbox).
-_WILDCARD_IN_TEXT = re.compile(r"^[*?]+$")
+#: A bare wildcard inside quoted text (``echo '*/30 * * * *'``) is text, not the files of the folder the command
+#: runs in (KI-614: a cron line was refused as a change to Blackbox); so are a plain word (``Documents``) and ``..``.
+_ONLY_TEXT = re.compile(r"^(?:[*?]+|[\w-]+|\.\.(?:/\.\.)*/?)$")
 #: Commands that copy: a guarded place may be what they read, never where they write.
 _COPIES = frozenset({"cp", "rsync", "scp", "ditto", "zip"})
 #: Words that run another command: the command after them is the one judged.
 _WRAPPERS = frozenset({"sudo", "env", "nohup", "time", "command", "exec", "nice", "builtin", "doas"})
 _FIND_ACTS = frozenset({"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls"})
 #: ``git`` subcommands that rewrite the working tree: run in the checkout an install loads from, they rewrite Blackbox.
-_GIT_REWRITES = frozenset({"checkout", "reset", "stash", "clean", "restore", "pull", "merge", "rebase", "switch", "apply",
-                           "revert", "rm", "mv", "cherry-pick", "am"})
+_GIT_REWRITES = frozenset({"checkout", "reset", "stash", "clean", "restore", "pull", "merge", "rebase", "switch", "apply", "revert", "rm", "mv", "cherry-pick", "am"})
 #: Where a line sends its output: after ``>`` / ``>>``, or the file ``tee`` is given.
 _REDIRECT_TARGET = re.compile(r"(?<![0-9&])>>?\s*([^\s;&|<>]+)|\btee\b(?:\s+-[a-zA-Z]+)*\s+([^\s;&|<>]+)")
 #: Quote marks, brackets and written-out line ends around a path inside quoted text.
@@ -86,16 +85,18 @@ def _at_start(folder: str) -> bool:
 
 
 def worth_reading(line: str, folder: str) -> bool:
-    """True when *line* could name a guarded place: a path-like sign; after a ``cd``, a folder in or
-    above one; from the start, a folder inside one, or a guarded file of it named bare (BB-022: a
-    word lookup — reading every line closely where Blackbox lives would cost every call there)."""
+    """True when *line* could name a guarded place: a path-like sign; once the folder is known, a path that climbs
+    out of it (``../.claude``); after a ``cd``, a folder in or above one; from the start, a folder inside one, or an
+    entry of it that leads to one (BB-022: a word lookup — reading every line closely there would cost every call)."""
     if _CAN_NAME_A_PLACE.search(line):
         return True
     if folder == START_FOLDER:
         return False
+    if path_spelling.climbs(line):
+        return True
     if not _at_start(folder):
         return _reaches(folder, folder)
-    return guard_places.inside(folder) or guard_places.names_a_file_in(line, folder)
+    return guard_places.inside(folder) or guard_places.names_an_entry_of(line, folder)
 
 
 def _program_at(segment: list[str]) -> int:
@@ -168,7 +169,7 @@ def _named_places(words: list[str], folder: str) -> int:
                   *((word[2:], False) for _glued in (1,) if _GLUED_PATH.match(word)),   # ``-f~/.zshrc``: a short option's value
                   *((piece, True) for piece in (word.split() if " " in word else []))]
         for piece, in_text in pieces:
-            if in_text and _at_start(folder) and _WILDCARD_IN_TEXT.match(piece):
+            if in_text and _at_start(folder) and _ONLY_TEXT.match(piece):
                 continue
             spelled = _UNQUOTED.sub("", piece)
             if not spelled or (in_text and _ROOT_IN_TEXT.match(_place(spelled, folder))):
@@ -296,8 +297,7 @@ def _only_reads(name: str, rest: list[str]) -> bool:
 
 
 def line_changes_a_place(line: str, folder: str) -> tuple[bool, str]:
-    """``(changes, folder)``: whether *line*, run in *folder*, does anything to a guarded place
-    but read it or sends its output onto one; and the folder the next line runs in."""
+    """``(changes, folder)``: whether *line*, run in *folder*, does more to a guarded place than read it; and the next line's folder."""
     words = shell_words.with_variables(shell_words.words(line))
     for segment in shell_words.segments(words):
         name, rest = command_of(segment)

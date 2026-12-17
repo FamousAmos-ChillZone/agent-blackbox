@@ -37,8 +37,10 @@ def _protected_path_match(path: str, pattern: str) -> bool:
     """
     if path == action_parsing.NOT_READ:
         return True   # a path the call names that could not be read is NOT checked: refused (fail closed)
+    # Outside the ``try``: a path that can not be spelled out was not checked, so it raises and the call is refused
+    # (``command_line.unread``); only a pattern that can not be read is skipped.
+    norm_path = _spelling(path_spelling.absolute(str(path or "")) or os.path.normpath(os.path.expanduser(str(path or ""))))
     try:
-        norm_path = _spelling(path_spelling.absolute(str(path or "")) or os.path.normpath(os.path.expanduser(str(path or ""))))
         norm_pat = _spelling(os.path.normpath(os.path.expanduser(str(pattern or ""))))
         if not norm_path or not norm_pat:
             return False
@@ -53,7 +55,7 @@ def _protected_path_match(path: str, pattern: str) -> bool:
             norm_path == norm_pat or norm_path.startswith(norm_pat.rstrip(os.sep) + os.sep)
         ):
             return True
-    except Exception:  # pragma: no cover - fail open
+    except (OSError, ValueError):   # a pattern that names no readable path protects nothing; the others still do
         return False
     return False
 

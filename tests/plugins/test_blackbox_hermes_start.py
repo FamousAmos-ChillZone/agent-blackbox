@@ -253,6 +253,43 @@ def test_a_guard_that_could_not_start_is_a_finding_too(hermes_logs):
     assert "did not start" in _without_blackbox()[0]["evidence"]
 
 
+def _hermes_refusal(reason: str, monkeypatch, tmp_path) -> str:
+    """The line Hermes itself logs when its saved catalogue lists Blackbox as removed (its own gate, run here)."""
+    from hermes_cli.plugins_discovery import gate_manifest
+    from hermes_cli.plugins_manifest import PluginManifest
+    home = tmp_path / "gate-home"
+    (home / "cache").mkdir(parents=True)
+    (home / "cache" / "plugin-catalog.json").write_text(
+        json.dumps({"entries": [], "removed": [{"name": "blackbox", "reason": reason}]}), encoding="utf-8")
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    gate = gate_manifest(PluginManifest(name="blackbox", key="blackbox", source="user", path=str(home / "plugins" / "blackbox")),
+                         set(), {"blackbox"})
+    assert gate.action == "placeholder" and gate.log, gate
+    _level, message, *args = gate.log
+    return message % tuple(args)
+
+
+@pytest.mark.parametrize("tag", ["", " [20261217_101500_ab12cd]"])
+@pytest.mark.parametrize("reason", ["", "recalled", "recalled\nsecond line", pytest.param("x" * (hermes_load.MAX_READ_BYTES + 10), id="longer-than-one-read")])
+def test_hermes_refusing_blackbox_as_a_removed_plugin_is_one_high_finding(hermes_logs, monkeypatch, tmp_path, tag, reason):
+    """Hermes logs it as a refusal, not a failed load; the finding names the cause and the file."""
+    line = _hermes_refusal(reason, monkeypatch, tmp_path)
+    log = hermes_logs / "logs" / "errors.log"
+    log.write_text(f"{_stamp()} WARNING{tag} hermes_cli.plugins: {line.replace('blackbox', 'notes')[:200]}\n", encoding="utf-8")
+    assert hermes_load.catch_up() == 0                                  # another plugin's refusal is not Blackbox's
+    with log.open("a", encoding="utf-8") as handle:
+        handle.write(f"{_stamp()} WARNING{tag} hermes_cli.plugins: {line}\n")
+    assert sum(hermes_load.catch_up() for _look in range(3)) == 1
+    found, = _without_blackbox()
+    assert found["severity"] == "high" and found["identifier"] == unguarded.UNGUARDED_ID
+    assert "listed as removed" in found["evidence"]
+    assert str(hermes_logs / "cache" / "plugin-catalog.json") in found["advice"]
+    assert "hermes plugins remove" not in found["evidence"] + found["advice"]   # never advice to take Blackbox out
+    with log.open("a", encoding="utf-8") as handle:                     # whatever the reason held, the log is still read
+        handle.write(f"{_stamp()} WARNING hermes_cli.plugins: Failed to load plugin 'blackbox': load timed out after 10s\n")
+    assert hermes_load.catch_up() == 1
+
+
 def test_old_history_on_the_first_look_is_not_news(hermes_logs):
     (hermes_logs / "logs" / "errors.log").write_text(
         f"{_stamp(3 * 86400)} WARNING hermes_cli.plugins: Failed to load plugin 'blackbox': load timed out after 10s\n",

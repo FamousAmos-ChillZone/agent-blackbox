@@ -108,3 +108,26 @@ def test_the_install_roots_installers_are_kept_by_the_hooks_and_the_sandbox(inst
     profile = macos_profile.render(sandbox.policy(MODE))
     assert f'"{installer}"' in profile[profile.index(macos_profile.NEVER_MARK):], "the sandbox leaves the installer writable"
     assert str(checkout / "scripts" / "blackbox-install.ps1") in guard_places.install_root_places()
+
+
+def test_hermes_saved_plugin_catalogue_is_kept_by_the_hooks_and_the_sandbox(installed):
+    """A plugin listed there as removed is not loaded: the catalogue of every Hermes home, a profile
+    with none yet and one made later included, comes from ONE kernel list both layers read (LES-137)."""
+    from plugins.blackbox.kernel.agent_hosts import hermes_catalog   # inside: the other tests run without it
+    root, _node = installed
+    (root / ".hermes" / "profiles" / "work").mkdir(parents=True)
+    hermes, name = root / ".hermes", os.path.join("cache", "plugin-catalog.json")
+    assert hermes_catalog.files() == [str(hermes / name), str(hermes / "profiles" / "work" / name)]
+    assert hermes_catalog.globs() == [str(hermes / "profiles" / "*" / name)]
+    places, hooks_places = sandbox.policy(MODE), guard_places.guarded_places()
+    for path in hermes_catalog.files():
+        assert path in hooks_places and path in places.no_write_files, path
+        assert os.path.dirname(path) in places.no_rename, f"the folder of {path} could be moved away"
+    for pattern in hermes_catalog.globs():
+        assert pattern in hooks_places and pattern in places.no_write_globs, pattern
+
+
+def test_hermes_itself_reads_the_catalogue_where_the_kernel_list_says(installed):
+    from hermes_cli import plugin_catalog   # the host's own answer: the list follows it or this fails
+    from plugins.blackbox.kernel.agent_hosts import hermes_catalog
+    assert str(plugin_catalog._live_cache_path()) in hermes_catalog.files()

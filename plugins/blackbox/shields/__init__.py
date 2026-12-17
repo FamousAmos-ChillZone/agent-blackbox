@@ -36,7 +36,7 @@ import threading
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional
 
-from ..detection import Finding
+from ..detection import Finding, run_call_check
 from ..kernel.config import one_entry_read
 from ..kernel.settings import SettingsValidator
 from . import extensions, files, network, trader
@@ -223,12 +223,9 @@ def check(tool_name: str, args: Any, active: ShieldsSnapshot) -> list[Finding]:
     for shield, mode in active.entries:
         if not mode.enabled:
             continue
-        try:
-            raised = shield.detect(tool_name, args, mode)
-        except Exception as exc:   # a broken detector contributes nothing (fail-open)
-            logger.warning("blackbox: shield %s detect failed: %s", shield.id, exc)
-            continue
-        for finding in raised:
+        # one that raises contributes nothing; a call File Shield could not read is refused in every mode, as its findings are
+        for finding in run_call_check(f"shield {shield.id}", lambda tool, call, s=shield, m=mode: s.detect(tool, call, m),
+                                      tool_name, args, every_mode=shield.id == files.mode.SHIELD_ID):
             pack = finding.fields.get("pack")
             if pack is not None and pack not in _registry()["pack_ids"].get(shield.id, frozenset()):
                 logger.warning("blackbox: shield %s finding %s names unknown pack %r; dropped",

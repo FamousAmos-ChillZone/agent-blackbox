@@ -12,7 +12,8 @@ place by mounting over it, and a missing one gets no mount).
 * an agent plugin (OpenCode 1 and 2, Cline's SDK plugin): a plugin with no hooks;
 * Hermes' ``.env``: empty; its ``config.yaml``: only the config-version stamp Hermes is at now (review:
   an EMPTY one read as version 0, "below the support floor", and skipped Hermes' config migrations;
-  a missing one reads as current, and so does this).
+  a missing one reads as current, and so does this); its saved plugin catalogue: empty, which Hermes
+  reads as no saved copy and fetches again (a valid but empty catalogue would count as fresh).
 
 Every script and plugin form carries ``kernel.agent_hosts.PLACEHOLDER_MARK`` (JSON can hold no
 comment: Blackbox's installer merges into or overwrites a JSON form anyway): Blackbox's hook installer then
@@ -97,6 +98,7 @@ def forms(home: str) -> dict[str, Placeholder]:
         text = "" if name != HERMES_CONFIG else _current_config_stamp()
         if text is not None:
             out[str(hermes / name)] = Placeholder(text, None, "")
+    out.update({path: Placeholder("", None, "") for path in agent_hosts.hermes_catalog.files()})
     return out
 
 

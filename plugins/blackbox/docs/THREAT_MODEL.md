@@ -112,7 +112,8 @@ dashboard's approval prompt.
 
 ### T1. Editing Blackbox's settings or config
 
-An agent changes Blackbox's mode, turns a shield off, or rewrites the config that holds them.
+An agent changes Blackbox's mode, turns a shield off, rewrites the config that holds them, or changes
+Hermes' saved plugin catalogue, which decides whether Hermes loads Blackbox.
 
 - **Enforced at:** `plugins/blackbox/detection/paths/guard_settings.py` and `guard_places.py`
   (Layer 1); `plugins/blackbox/shields/files/sandbox/places.py` (Layer 2: Blackbox's places are
@@ -125,6 +126,7 @@ An agent changes Blackbox's mode, turns a shield off, or rewrites the config tha
   `tests/plugins/test_blackbox_self_protection_scripts.py`,
   `tests/plugins/test_blackbox_agent_sandbox_own_settings.py`,
   `tests/plugins/test_blackbox_addon_self_protection.py`,
+  `tests/plugins/test_blackbox_hermes_catalog_places.py`,
   `tests/plugins/test_blackbox_tamper_counts.py`.
 - **Residual:** on hooks only, a change built from pieces the rule cannot join, or made later by a
   program started earlier, is not seen (see U1).

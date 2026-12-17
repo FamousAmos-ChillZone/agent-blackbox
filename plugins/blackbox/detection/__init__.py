@@ -44,6 +44,7 @@ from .privileged_writes import MATCHED as ROOT_WRITE, detect_privileged_write
 from .paths.protected import PathTouch, mentions as protected_path_mentions, touches as protected_path_touches
 from .paths.guard_paths import awk_named_paths
 from .command_line.read_only_sweeps import only_reads_sweep
+from .command_line.unread import MATCHED as UNREAD_CALL, refusing_unread, run_call_check
 
 # What is refused in EVERY mode, Audit included: the one list the guard enforces
 # (``ALWAYS_BLOCKED_MATCHES``, read by ``guard.hooks``) and the pages show with its words, so the two
@@ -70,6 +71,7 @@ ALWAYS_BLOCKED: tuple[AlwaysBlocked, ...] = (
                   "sudo writes that change how the system starts or logs in", "startup-items"),
     AlwaysBlocked(SHELL_STARTUP, "Your shell startup files",
                   "~/.zshrc, ~/.bashrc and the other files a new terminal runs", "shell-startup"),
+    AlwaysBlocked(UNREAD_CALL, "Actions Blackbox could not read", "a command it could not read in full was not checked"),
     AlwaysBlocked(MANAGER_ORDER, "Orders from whoever manages this machine", "when an add-on carries them"),
 )
 
@@ -167,7 +169,9 @@ __all__ = [
     'parse_shell_reads',
     'protected_path_mentions',
     'protected_path_touches',
+    'refusing_unread',
     'reviewer',
+    'run_call_check',
     'run_isolated',
     'script_files',
     'shell_file_args',

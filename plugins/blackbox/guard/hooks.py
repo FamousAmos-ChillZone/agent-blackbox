@@ -130,19 +130,19 @@ def _raw_findings(cfg: BlackboxConfig, rs: Any, tool_name: str, args: Any,
     What could not be checked is added to *notes* (None: not kept)."""
     notes = [] if notes is None else notes
     isolated = detection.run_isolated   # each check on its own: one that raises costs only its findings
+    core = functools.partial(detection.run_call_check, tool_name=tool_name, args=args, every_mode=True)   # … and refuses the call
     raw = detection.detect_all(tool_name, args, rs, discover=cfg.discover)
     notes += scan_windows.unread_note(detection.injection_scan_text(args))   # a text too long to read in full says so
-    raw += isolated("detect_custom_fileaccess",
-                    lambda: detection.detect_custom_fileaccess(tool_name, args, cfg.protected_paths))
+    raw += core("detect_custom_fileaccess", lambda tool, call: detection.detect_custom_fileaccess(tool, call, cfg.protected_paths))
     raw += shields.check(tool_name, args, active)
     # KI-473: an agent never switches its guard off.
-    raw += isolated("detect_guard_tamper", lambda: detection.detect_guard_tamper(tool_name, args, cfg))
+    raw += core("detect_guard_tamper", lambda tool, call: detection.detect_guard_tamper(tool, call, cfg))
     # Nor switches any agent's hooks off, its own or another's, user-level or in a project (R8, High).
-    raw += isolated("detect_hook_switch_off", lambda: detection.detect_hook_switch_off(tool_name, args))
+    raw += core("detect_hook_switch_off", detection.detect_hook_switch_off)
     # Nothing an agent leaves may start by itself later, outside its checks (the sandbox's own list).
-    raw += isolated("detect_persistence_write", lambda: detection.detect_persistence_write(tool_name, args))
+    raw += core("detect_persistence_write", detection.detect_persistence_write)
     # An agent's sudo write to the machine's own folders: refused in Block mode (the Linux sudo policy).
-    raw += isolated("detect_privileged_write", lambda: detection.detect_privileged_write(tool_name, args))
+    raw += detection.run_call_check("detect_privileged_write", detection.detect_privileged_write, tool_name, args)
     # An agent asking for root is made visible (a flag, never a refusal: D7 leaves sudo alone).
     raw += isolated("detect_elevation", lambda: detection.detect_elevation(tool_name, args))
     # R14: curator-signed DISABLE / WARN, last-good list.
@@ -201,7 +201,8 @@ def _judge(tool_name: str, args: Any, cwd: str = "", agent: str = "") -> _Judgem
         rs, graph_evidence = graph_rules.detection_rules(cfg, tool_name, args)
         notes: list[str] = []
         active = shields.snapshot()   # every shield's mode, read once for this call
-        findings = [*reporting._flag_worthy(cfg, _raw_findings(cfg, rs, tool_name, args, active, notes), active), *outside]
+        raw = detection.refusing_unread(tool_name, lambda: _raw_findings(cfg, rs, tool_name, args, active, notes))
+        findings = [*reporting._flag_worthy(cfg, raw, active), *outside]
         blocking, overridden = _split(cfg, findings)   # the acting agent's permissions, in its folder
     return _Judgement(cfg, rs, graph_evidence, findings, blocking, overridden, notes)
 

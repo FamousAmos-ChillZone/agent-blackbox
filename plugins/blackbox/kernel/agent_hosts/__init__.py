@@ -274,8 +274,8 @@ HOSTS: tuple[Host, ...] = (
          programs=("windsurf", "Windsurf")),
     # Devin CLI / Devin Local (2026-11-22, docs.devin.ai/cli/extensibility/hooks): Claude-shaped
     # hooks under the "hooks" key of its own user config. It ALSO reads Claude Code's files by
-    # default, so the runner drops a Claude-config event that arrives from a Devin session once
-    # Devin's own hooks are installed (``runner.shadowed``).
+    # default, so a Claude-config event that arrives from a Devin session is judged as Devin's and, once
+    # Devin's own hooks are installed, recorded only by them (``observe.hook_program``).
     Host("devin", "Devin", "nested", ".config/devin/config.json",
          {"SessionStart": "session_start", "UserPromptSubmit": "prompt", "PreToolUse": "pre_tool",
           "PostToolUse": "post_tool", "Stop": "turn_end", "SessionEnd": "stop"},
@@ -320,6 +320,7 @@ from . import other_homes  # an agent's other config homes
 from . import hook_switches  # last: it reads HOSTS: the one list of hooks-off switch files (LES-137)
 from . import installs  # the installed code that calls the hooks (LES-137)
 from . import runner_record  # the interpreters that run the hooks, their hashes and install folders
+from . import hermes_catalog  # the saved catalogue that decides whether Hermes loads Blackbox
 from . import agent_installs  # each agent's install as Blackbox recorded it (BB-074)
 
 
@@ -344,4 +345,4 @@ _COMMANDS = tuple(program for one in HOSTS for program in one.programs if progra
 
 
 __all__ = ["BY_ID", "DECISION_TOO_LATE", "EVENTS", "HERMES_ID", "HERMES_NAME", "HOOK_WAIT_FLOOR_SECONDS", "HOOK_WAIT_SECONDS", "HOSTS", "PLACEHOLDER_MARK", "PROTECTION_HOOKS", "PROTECTION_SANDBOXED", "PROTECTION_SHELLS", "TOOL_KINDS", "USER_BIN_DIRS",
-           "HookTimeout", "Host", "agent_installs", "hook_callers", "hook_switches", "host", "installs", "is_agents_program", "other_homes", "product_name", "runner_record"]
+           "HookTimeout", "Host", "agent_installs", "hermes_catalog", "hook_callers", "hook_switches", "host", "installs", "is_agents_program", "other_homes", "product_name", "runner_record"]

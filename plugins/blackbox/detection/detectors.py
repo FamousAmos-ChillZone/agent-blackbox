@@ -24,6 +24,7 @@ from typing import Any, Callable, Dict, Iterable, List
 from . import action_parsing
 from . import osv
 from . import shell_shapes
+from .command_line.unread import run_call_check
 from .finding import ANSWERED_BY_FALLBACK, FALLBACK_REASON, Finding, _rule_source, mark_answered_by, rule_subject
 from .injection_detection import detect_injection, discover_injection, injection_scan_text
 from .ioc_detection import detect_ioc, ioc_context
@@ -340,7 +341,8 @@ def detect_all(tool_name: str, args: Any, ruleset: Any, discover: bool = True) -
     Dependency OSV auto-discovery is NOT run here — it is best-effort and runs
     off the blocking path (see :mod:`hooks`).
 
-    Each detector runs through :func:`run_isolated`, in the order listed.
+    Each detector runs isolated, in the order listed: one that asks the ruleset through
+    :func:`run_isolated`, one that reads only the call through ``unread.run_call_check``.
     """
     checks: list[tuple[str, Callable[[], Iterable[Finding]]]] = [
         ("detect_escalation", lambda: detect_escalation(tool_name, args, ruleset)),
@@ -349,18 +351,19 @@ def detect_all(tool_name: str, args: Any, ruleset: Any, discover: bool = True) -
         ("detect_fileaccess", lambda: detect_fileaccess(tool_name, args, ruleset)),
         ("detect_skill", lambda: detect_skill(tool_name, args, ruleset)),
         ("detect_ioc", lambda: detect_ioc(tool_name, args, ruleset, ioc_context(tool_name, args))),
-        # Secret exposure always runs (not gated by discovery): personal, never shared.
-        ("detect_secret_exposure", lambda: detect_secret_exposure(tool_name, args)),
-        ("detect_exchange_key_misdirection", lambda: detect_exchange_key_misdirection(tool_name, args)),
         ("detect_token_approvals", lambda: detect_token_approvals(tool_name, args, ruleset)),
-        ("detect_keychain_access", lambda: detect_keychain_access(tool_name, args)),
-        ("detect_app_runner", lambda: detect_app_runner(tool_name, args)),
-        ("detect_quarantine_removal", lambda: detect_quarantine_removal(tool_name, args)),
-        ("detect_backup_exclusion", lambda: detect_backup_exclusion(tool_name, args)),
+    ]
+    # Secret exposure always runs (not gated by discovery): personal, never shared.
+    call_checks: list[tuple[str, Callable[[str, Any], Iterable[Finding]]]] = [
+        ("detect_secret_exposure", detect_secret_exposure), ("detect_exchange_key_misdirection", detect_exchange_key_misdirection),
+        ("detect_keychain_access", detect_keychain_access), ("detect_app_runner", detect_app_runner),
+        ("detect_quarantine_removal", detect_quarantine_removal), ("detect_backup_exclusion", detect_backup_exclusion),
     ]
     findings: list[Finding] = []
     for label, detector in checks:
         findings.extend(run_isolated(label, detector))
+    for label, check in call_checks:
+        findings.extend(run_call_check(label, check, tool_name, args))
     if not discover:
         findings = [f for f in findings if f.source != "heuristic"]
     return findings

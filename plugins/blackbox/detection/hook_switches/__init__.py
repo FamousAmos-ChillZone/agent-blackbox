@@ -95,7 +95,7 @@ _SWITCH_OFF = _switch_spelling()
 
 def _parsed(path: str, text: str) -> Optional[object]:
     try:
-        return tomllib.loads(text) if path.endswith(".toml") else json.loads(text or "{}")
+        return tomllib.loads(text) if path.lower().endswith(".toml") else json.loads(text or "{}")
     except (ValueError, tomllib.TOMLDecodeError, RecursionError):
         return None
 
@@ -170,9 +170,9 @@ def _call_text(tool: str, args: Any) -> str:
 
 def _place_named(args: Any) -> str:
     """The agent whose switch file the call names first ("Claude Code's"), or a general phrase."""
-    text = str(args)
+    text = str(args).lower()
     for entry in hook_switches.switch_files():
-        if entry.path in text:
+        if entry.path.lower() in text:
             return f"{product_name(entry.agent)}'s hooks ({entry.path})"
     return "an agent's hooks"
 
@@ -220,20 +220,20 @@ def _loop_names_project_settings(command: str) -> bool:
     """True when a loop of *command* writes through its variable and ANY listed word — however many, a glob
     too (``.claude/settings*.json``) — can name a project settings file: a cheap scan, nothing expanded, so
     a long list never fails open past the expansion cap (review of b831334224). Matched on the settings
-    file's own path (``.claude/settings.local.json``), never a bare ``settings.json`` anywhere."""
-    project = [entry.path for entry in hook_switches.switch_files() if entry.level == hook_switches.PROJECT]
+    file's own path (``.claude/settings.local.json``, any letter case), never a bare ``settings.json`` anywhere."""
+    project = [entry.path.lower() for entry in hook_switches.switch_files() if entry.level == hook_switches.PROJECT]
     for loop in shell_shapes.loops(command):
         if not loop.writes_through_its_variable():
             continue
         for word in loop.words:
-            tail = "/".join(os.path.normpath(word.removeprefix("./")).split("/")[-2:])
+            tail = "/".join(os.path.normpath(word.removeprefix("./")).lower().split("/")[-2:])
             if any(fnmatch.fnmatchcase(tail, path) or fnmatch.fnmatchcase(path, tail) for path in project):
                 return True
     return False
 
 
-#: The bare names of the project settings files (``settings.local.json``, ``config.toml`` …).
-_PROJECT_NAMES = frozenset(os.path.basename(entry.path) for entry in hook_switches.switch_files() if entry.level == hook_switches.PROJECT)
+#: The bare names of the project settings files (``settings.local.json``, ``config.toml`` …), in lower case.
+_PROJECT_NAMES = frozenset(os.path.basename(entry.path).lower() for entry in hook_switches.switch_files() if entry.level == hook_switches.PROJECT)
 
 
 def _code_spells_a_switch(tool: str, args: Any) -> bool:
@@ -294,7 +294,7 @@ def _judged(tool_name: str, args: Any) -> str:
     # leaves can not be worked out here, and only this file's switch could change.
     if how == "command":
         paths, unsure = _named_switch_files(text)
-        if unsure and any(name in _PROJECT_NAMES for name in (os.path.basename(word.strip("'\"")) for word in shell_files._words(text))):
+        if unsure and any(name in _PROJECT_NAMES for name in (os.path.basename(word.strip("'\"")).lower() for word in shell_files._words(text))):
             return f"a command that changes folder where Blackbox can not follow and rewrites {_place_named(args)}"
         for path in paths:
             if any(entry.level == hook_switches.PROJECT for entry in hook_switches.matching(path)):
@@ -322,14 +322,11 @@ def _finding(tool: str, evidence: str) -> Finding:
 def detect_hook_switch_off(tool_name: str, args: Any) -> list[Finding]:
     """A finding when an agent's call would switch an agent's hooks off — itself or through a
     script file it runs —, else []."""
-    try:
-        tool = (tool_name or "").strip().lower()
-        evidence = _judged(tool_name, args) or _script_judged(tool, args)
-        if not evidence and tool in shell_shapes.SHELL_TOOLS:   # an agent STARTED with its hooks off (E4)
-            evidence = launch_without_hooks(shell_shapes.whole_command_from_args(tool, args), _SWITCH_OFF)
-        return [_finding(tool, evidence)] if evidence else []
-    except Exception:  # pragma: no cover  # health: allow BLE001 -- fail open: a detector fault never breaks the agent's tool call
-        return []
+    tool = (tool_name or "").strip().lower()
+    evidence = _judged(tool_name, args) or _script_judged(tool, args)
+    if not evidence and tool in shell_shapes.SHELL_TOOLS:   # an agent STARTED with its hooks off (E4)
+        evidence = launch_without_hooks(shell_shapes.whole_command_from_args(tool, args), _SWITCH_OFF)
+    return [_finding(tool, evidence)] if evidence else []
 
 
 __all__ = ["ADVICE", "KNOWN_LIMITS", "MATCHED", "TITLE", "detect_hook_switch_off"]

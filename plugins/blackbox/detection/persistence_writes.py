@@ -215,11 +215,8 @@ def _script_judged(tool: str, args: Any) -> _Judged | None:
 def detect_persistence_write(tool_name: str, args: Any) -> list[Finding]:
     """A finding when an agent's call would write a place something starts from by itself — itself
     or through a script file it runs —, else []."""
-    try:
-        judged = _judged(tool_name, args) or _script_judged((tool_name or "").strip().lower(), args)
-        return [_finding((tool_name or "").strip().lower(), judged)] if judged else []
-    except Exception:  # pragma: no cover  # health: allow BLE001 -- fail open: a detector fault never breaks the agent's tool call
-        return []
+    judged = _judged(tool_name, args) or _script_judged((tool_name or "").strip().lower(), args)
+    return [_finding((tool_name or "").strip().lower(), judged)] if judged else []
 
 
 __all__ = ["ADVICE", "FLAGGED_MATCHED", "MATCHED", "SHELL_ADVICE", "SHELL_MATCHED", "SHELL_TITLE", "TITLE", "detect_persistence_write"]

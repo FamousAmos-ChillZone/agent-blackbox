@@ -1,8 +1,9 @@
-"""Which instance and which agent a hook event belongs to — the runner's sibling (standard
+"""Which instance a hook event belongs to — the runner's sibling (standard
 library only; copied beside ``runner.py`` into Blackbox's data folder).
 
 ``identity`` reads the fields each agent's documented payload names an instance by;
-``effective_agent`` tells a Devin session that runs Claude Code's hook file from Claude Code;
+whose event it is when another agent runs this hook file is decided from the process that ran it
+(``observe.hook_program``), never here from a variable;
 ``prove_dashboard`` tells the runner whether what answers on the dashboard's port is Blackbox's own
 dashboard (DEC-176), before it takes a verdict from it.
 """
@@ -71,31 +72,6 @@ def workspace(payload: dict, _first) -> str:
     except OSError:
         return ""
     return "" if here in ("/", str(Path.home())) else here
-
-
-#: Devin CLI sets this for every hook it runs.
-DEVIN_ENV = "DEVIN_PROJECT_DIR"
-
-
-def devin_config() -> Path:
-    """Devin's user config (read at call time: the home folder can differ per profile)."""
-    return Path.home() / ".config" / "devin" / "config.json"
-
-
-def effective_agent(agent: str) -> str:
-    """The agent an event really comes from. WHY: Devin CLI reads Claude Code's hook files by
-    default, so a Devin session runs the hook written for Claude Code. That event is Devin's —
-    and it is DROPPED ("") when Devin's own config already carries Blackbox's hooks, so one
-    action is never checked and counted twice."""
-    if agent != "claude-code" or not os.environ.get(DEVIN_ENV):
-        return agent
-    try:
-        with open(devin_config(), encoding="utf-8-sig") as handle:
-            if "agent-hooks" in handle.read(256 * 1024):
-                return ""
-    except OSError:
-        pass
-    return "devin"
 
 
 #: Events after which the agent's transcript holds a model answer (and so the model's name).

@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from .paths.shell_words import _words as _command_words   # ONE way of splitting a command line
+from .command_line import unread
 from .command_line.escalation_shapes import SHAPE_ORDER, shapes_of
 from .hidden_commands import hidden_commands
 
@@ -170,6 +171,14 @@ def _loop_bodies(command: str) -> list[str]:
     return out
 
 
+def _handed_on(command: str) -> list[str]:
+    """The commands *command* hands on, one level down ([] for an ordinary one): see :func:`with_nested_commands`."""
+    looped = _loop_bodies(command)
+    if not (_MAY_HIDE.search(command) or looped):
+        return []
+    return _nested_code(command) + hidden_commands(command) + looped
+
+
 def with_nested_commands(command: str, depth: int = _NESTING_DEPTH) -> str:
     """*command* followed, one per line, by every command it hands on — to another shell
     (``sh -c '…'``, ``bash -c``, ``eval``) or hidden in it some other way (inline interpreter code,
@@ -181,11 +190,16 @@ def with_nested_commands(command: str, depth: int = _NESTING_DEPTH) -> str:
     that way. Appending the inner commands lets each check see them as it sees any command;
     a newline ends a shell command, so the two never run together. 2026-11-22: a real agent,
     refused twice, ran the same read through ``python3 -c "subprocess.run('cat …', shell=True)"``
-    — the interpreter's code is now read the same way."""
-    looped = _loop_bodies(command) if depth > 0 else []
-    if depth <= 0 or not (_MAY_HIDE.search(command) or looped):
+    — the interpreter's code is now read the same way.
+
+    Never raises: every command check reads through here, so a text this can not expand is handed on as
+    written — the checks still judge its own words — and the call is noted as unread
+    (:mod:`.command_line.unread`), which refuses it."""
+    try:
+        hidden = _handed_on(command) if depth > 0 else []
+    except Exception as exc:   # health: allow BLE001 -- the reader every check shares: noted, and the call is refused
+        unread.note("the command reader", exc, lambda: _handed_on(unread.PLAIN_COMMAND), every_mode=True)
         return command
-    hidden = [code for code in _nested_code(command)] + hidden_commands(command) + looped
     inner = [with_nested_commands(code, depth - 1) for code in dict.fromkeys(hidden) if code != command]
     if not inner:
         return command
@@ -197,7 +211,12 @@ def whole_command_from_args(tool_name: str, args: Any, *, any_tool: bool = False
     """The shell command a tool call carries, every character of it (no window): its
     ``command``-like argument, else its string arguments joined — for shell tools only, or for
     every tool when *any_tool*; "" for anything else. For the one check that must read a long
-    command whole (Blackbox's own protection); every other check asks :func:`command_from_args`."""
+    command whole (Blackbox's own protection); every other check asks :func:`command_from_args`.
+    NUL characters are left out, as a shell leaves them out: the checks read the words it would run."""
+    return _carried(tool_name, args, any_tool).replace("\x00", "")
+
+
+def _carried(tool_name: str, args: Any, any_tool: bool) -> str:
     if isinstance(args, str):
         return args
     if not isinstance(args, dict):
