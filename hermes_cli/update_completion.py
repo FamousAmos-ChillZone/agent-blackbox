@@ -488,6 +488,20 @@ def _report_unbuilt_desktop(request: dict) -> None:
         _report_desktop_build_owed(request, current.data, "the source-update tail did not finish")
 
 
+def _repeat_dependency_warnings(request: dict) -> None:
+    """Say again, as the run's last words, what the dependency sync warned about.
+
+    The sync printed each warning once, minutes of output ago. A plugin the update turned off or back
+    on can be the user's protection, so it must be what they see when the update ends."""
+    warnings = (request.get("pm_receipt") or {}).get("warnings") or ()
+    messages = [str(row["message"]) for row in warnings if isinstance(row, dict) and row.get("message")]
+    if not messages:
+        return
+    print("\n⚠ Your plugins need a look after this update:", flush=True)
+    for message in messages:
+        print(f"  • {message}", flush=True)
+
+
 def _finish(request: dict, result_path: Path) -> int:
     from hermes_cli import update_receipt
     from pm.receipt import accept_worker_receipt
@@ -537,6 +551,7 @@ def _finish(request: dict, result_path: Path) -> int:
             "schema": 1, "update_id": request["receipt"]["update_id"], "exit_code": code,
             "receipt": terminal_receipt, "windows_resume": request["windows_resume"],
         })
+        _repeat_dependency_warnings(request)
     return code
 
 

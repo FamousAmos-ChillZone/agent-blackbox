@@ -46,6 +46,20 @@ _RESOLVER_MARKERS = (
 )
 
 
+# uv also says "no solution found" when the index gave it nothing to choose from: offline, a
+# 401/403/404 from a mirror, or a sign-in page answering in the index's place. Nothing was proved
+# about versions then, so these outrank _RESOLVER_MARKERS. "there is no version of x==9" reads the
+# same from an index that lacks 9 and from a page that lists nothing, so it proves nothing either;
+# two requirements that contradict each other, or "only x<=5 is available", do.
+_INDEX_UNANSWERED_MARKERS = (
+    "was not found in the package registry",
+    "was not found in the cache",
+    "there are no versions of",
+    "there is no version of",
+    "the network was disabled",
+)
+
+
 # A package's own build ran and failed; a fetch/download failure never prints this.
 _BUILD_MARKERS = ("the build backend returned an error",)
 
@@ -67,7 +81,7 @@ _BYTECODE_COMPILE_MARKER = "failed to bytecode-compile"
 # Streamed uv output keeps only the last 2000 characters. Resolver markers are
 # stitched back if a later verbose flood evicts them; the bytecode marker has
 # to ride the same path or repair/bootstrap never sees the retry signal.
-_STREAM_TAIL_MARKERS = _RESOLVER_MARKERS + (_BYTECODE_COMPILE_MARKER,)
+_STREAM_TAIL_MARKERS = _RESOLVER_MARKERS + (_BYTECODE_COMPILE_MARKER, *_INDEX_UNANSWERED_MARKERS)
 
 
 class ResolutionConflict(InstallError):
@@ -92,17 +106,26 @@ def _is_bytecode_compile_failure(result: subprocess.CompletedProcess) -> bool:
     return _BYTECODE_COMPILE_MARKER in text
 
 
+def _unwrapped(output: str) -> str:
+    """*output* lowered, with uv's line wrapping (and its ``│`` gutter) undone, so a marker
+    that uv broke over two lines is still found."""
+    return " ".join(output.lower().replace("│", " ").split())
+
+
 def classify_uv_failure(stage: str, returncode: int, output: str) -> InstallError:
     """Turn a failed `uv <stage>` into the right classified error.
 
     Resolver-conflict output → ResolutionConflict; a build backend that ran and
     failed → BuildFailure; anything else (fetch, tooling) → plain InstallError
-    with the tail of the output.
+    with the tail of the output. A resolver that was killed, or that the index gave no
+    answer, proved nothing about versions: plain InstallError too.
     """
     cause = f"uv {stage} exited {returncode}: {output.strip()[-600:]}"
-    lowered = output.lower()
+    lowered = _unwrapped(output)
     if _UNDATED_PIN in lowered or all(marker in lowered for marker in _UNDATED_FILE):
         return InstallError("venv", cause, UNDATED_INDEX_HINT)
+    if returncode < 0 or any(marker in lowered for marker in _INDEX_UNANSWERED_MARKERS):
+        return InstallError("venv", cause)
     if any(marker in lowered for marker in _RESOLVER_MARKERS):
         return ResolutionConflict("venv", cause)
     if any(marker in lowered for marker in _BUILD_MARKERS):
@@ -184,7 +207,7 @@ def _run_streaming(command: list[str], *, cwd: Path, env: dict[str, str],
     pipe = proc.stdout
     assert isinstance(pipe, io.TextIOWrapper)  # Popen was given stdout=PIPE and text=True.
     tail = ""
-    conflict = ""
+    observed: dict[str, None] = {}  # every tail marker the stream showed, in order
     try:
         # A descendant can keep stdout open after proc exits. Nonblocking reads
         # bound that drain without leaving a thread stuck in readline()/close().
@@ -204,11 +227,10 @@ def _run_streaming(command: list[str], *, cwd: Path, env: dict[str, str],
                 continue
             text = decoder.decode(data, final=not data)
             if text:
-                # Preserve an observed resolver marker even after verbose output
-                # evicts it. Scan across read boundaries, never retain the full log.
-                if not conflict:
-                    lowered = (tail + text).lower()
-                    conflict = next((marker for marker in _STREAM_TAIL_MARKERS if marker in lowered), "")
+                # Remember each marker even after verbose output evicts it past 2000 chars.
+                # Scan across read boundaries, never retain the full log.
+                seen = _unwrapped(tail + text)
+                observed.update(dict.fromkeys(marker for marker in _STREAM_TAIL_MARKERS if marker in seen))
                 tail = (tail + text)[-2000:]
                 output.write(text)
                 output.flush()
@@ -225,8 +247,11 @@ def _run_streaming(command: list[str], *, cwd: Path, env: dict[str, str],
         raise
     finally:
         pipe.close()
-    if conflict and conflict not in tail.lower():
-        tail = conflict + "\n" + tail[-(2000 - len(conflict) - 1):]
+    if any(marker not in _unwrapped(tail) for marker in observed):
+        # Restore every observed marker, not only the missing ones: the room the prefix takes
+        # comes off the head of the tail, where another marker may be sitting.
+        prefix = "\n".join(observed) + "\n"
+        tail = prefix + tail[-(2000 - len(prefix)):]
     return subprocess.CompletedProcess(command, code, "", tail)
 
 
