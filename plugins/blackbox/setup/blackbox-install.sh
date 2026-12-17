@@ -1325,7 +1325,22 @@ if not isinstance(priorities, dict):
     priorities = {}
 priorities.update({context_graph_id: 100, "agents": -100, "ontology": -100})
 data["syncContextGraphPriorities"] = priorities
-data.setdefault("autoUpdate", {"enabled": False})
+# Auto-update off: it would replace the DKG release this installer checked by its sha512 with
+# whatever the registry serves next. The node reads every entry but `enabled: false` as on, and
+# nothing says who wrote one. So one found on is turned off ONCE, and said; the mark records that
+# Blackbox did it. Found on again beside the mark, somebody turned it on since: their choice, kept.
+auto_update_mark = home / ".blackbox-auto-update-off"
+auto_update = data.get("autoUpdate")
+auto_update_settings = auto_update if isinstance(auto_update, dict) else {}
+auto_update_on = auto_update is not None and auto_update_settings.get("enabled") is not False
+if auto_update_on and auto_update_mark.exists():
+    print(f"The DKG node's auto-update stays on, as it was set in {cfg_path}.", file=sys.stderr)
+else:
+    data["autoUpdate"] = {**auto_update_settings, "enabled": False}
+    if auto_update_on:
+        print("The DKG node's auto-update is now off: Blackbox installs one DKG release and checks it. "
+              f"To keep auto-update on, set autoUpdate.enabled to true in {cfg_path}; "
+              "the installer will not turn it off again.", file=sys.stderr)
 data["chain"] = {
     "type": "evm",
     "rpcUrl": "https://mainnet.base.org",
@@ -1362,6 +1377,8 @@ rendered = json.dumps(data, indent=2) + "\n"
 changed = rendered != original
 if changed:
     cfg_path.write_text(rendered, encoding="utf-8")
+if not auto_update_mark.exists():
+    auto_update_mark.write_text("Blackbox turned this node's auto-update off.\n", encoding="utf-8")
 
 token_path = home / "auth.token"
 if not token_path.exists():
@@ -4254,7 +4271,7 @@ install_rewritten_files() {
         printf '%s\n' "$HOME/$name"
     done
     printf '%s\n' "$HERMES_HOME/config.yaml" "$HERMES_HOME/.env" "$HERMES_HOME/plugins/blackbox" \
-        "$BLACKBOX_DKG_HOME/config.json" \
+        "$BLACKBOX_DKG_HOME/config.json" "$BLACKBOX_DKG_HOME/.blackbox-auto-update-off" \
         "$BLACKBOX_DKG_CLI_DIR/package.json" "$BLACKBOX_DKG_CLI_DIR/package-lock.json" \
         "$BLACKBOX_HOME/bin/Blackbox" "$BLACKBOX_HOME/bin/Blackbox Node" \
         "$BLACKBOX_HOME/notifier" \
