@@ -24,8 +24,6 @@ from __future__ import annotations
 import json
 import shlex
 
-#: The most commands or paths one call is read for.
-MAX_ITEMS = 50
 _PATH_KEYS = ("path", "file_path", "filePath")
 _LIST_KEYS = ("files", "paths", "file_paths", "include")
 #: Tools that read several files in one call (Cline's ``read_files``, Gemini CLI's ``read_many_files``).
@@ -58,7 +56,7 @@ def commands_text(args: object) -> str:
     entries = parsed_json(args.get("commands")) if isinstance(args, dict) and "commands" in args else args
     if not isinstance(entries, list):
         entries = [entries]
-    return "\n".join(line for line in (_command_line(entry) for entry in entries[:MAX_ITEMS]) if line)
+    return "\n".join(line for line in (_command_line(entry) for entry in entries) if line)
 
 
 def read_paths(args: object) -> list[str]:
@@ -67,10 +65,10 @@ def read_paths(args: object) -> list[str]:
     if isinstance(args, dict):
         listed = [path for key in _LIST_KEYS if key in args for path in read_paths(parsed_json(args[key]))]
         if listed:
-            return listed[:MAX_ITEMS]
+            return listed
         return [str(args[key]) for key in _PATH_KEYS if isinstance(args.get(key), str) and args[key]][:1]
     if isinstance(args, list):
-        return [path for entry in args[:MAX_ITEMS] for path in read_paths(entry)]
+        return [path for entry in args for path in read_paths(entry)]
     return [args] if isinstance(args, str) and args else []
 
 
@@ -90,9 +88,18 @@ def cline_tool(name: str, args: object) -> tuple[str, object] | None:
         return many_read(args)
     if lowered == "editor":
         fields = parsed_json(args) if isinstance(parsed_json(args), dict) else {}
-        path, new = str(fields.get("path") or ""), str(fields.get("new_text") or "")[:200_000]
+        path, new = str(fields.get("path") or ""), str(fields.get("new_text") or "")
         call = {"path": path, "content": new}
         if isinstance(fields.get("old_text"), str) and fields["old_text"]:
-            call.update(old_string=fields["old_text"][:200_000], new_string=new, replace_all=False)
+            call.update(old_string=fields["old_text"], new_string=new, replace_all=False)
         return "write_file", call
     return None
+
+
+def plain_body(summary, agent: str, event: str) -> dict:
+    """What *summary* (the runner's) reads out of an empty payload, asked when a real one could not be read: {} when
+    it can not read that either — a broken runner, not an unreadable call."""
+    try:
+        return summary(agent, event, {})
+    except Exception:   # health: allow BLE001 -- broken: fail open
+        return {}

@@ -24,7 +24,6 @@ import json
 import os
 import signal
 import sys
-import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -49,17 +48,30 @@ def judge_here(body: dict) -> tuple:
     if __package__:   # imported as the plugin's module (tests, the plugin itself)
         from . import events
         return _judged(events, body)
+    events = load_events()
+    return ({}, None) if events is None else _judged(events, body)
+
+
+def load_events():
+    """The installed plugin's ``agent_hooks.protect.events``, loaded from the folder :data:`JUDGE_HERE_FILE`
+    names into this process; None when there is none."""
     import importlib
     where = _where()
     plugin = Path(str(where.get("plugin") or ""))
     if not (plugin / "agent_hooks" / "protect" / "events.py").is_file():
-        return {}, None
+        return None
     for variable, key in (("HERMES_HOME", "hermes_home"), ("BLACKBOX_HOME", "blackbox_home")):
         if where.get(key):
             os.environ[variable] = str(where[key])   # this process only: the homes the dashboard runs with
     # -S keeps site off (no .pth runs): the config library's folder is put on the path by hand.
     sys.path.extend(str(folder) for folder in where.get(LIBRARY_KEY) or [] if str(folder) not in sys.path)
-    return _judged(importlib.import_module(plugin_package(plugin) + ".agent_hooks.protect.events"), body)
+    return importlib.import_module(plugin_package(plugin) + ".agent_hooks.protect.events")
+
+
+def records_here() -> bool:
+    """True when the process that judged may record the event itself; else the runner spools it (:func:`keep`)."""
+    home, spool = _homes()
+    return not spool or _may_write(home)
 
 
 def plugin_package(plugin: Path) -> str:
@@ -127,8 +139,8 @@ TIMEOUT_SECONDS = 4.0
 BUDGET_SECONDS = 6.5
 #: What the agent is told when a call could not be judged inside :data:`BUDGET_SECONDS`: refused,
 #: never passed unjudged (the same rule Hermes keeps for its own timed-out ``pre_tool_call``).
-NOT_CHECKED_IN_TIME = ("Blackbox could not check this action in time (this computer is very busy), so it was refused. "
-                       "Try it again in a moment.")
+NOT_CHECKED_IN_TIME = ("Blackbox could not check this action in time, so it was refused. The computer may be very busy, "
+                       "or the action takes long to read: try it again, or in smaller steps.")
 #: What an agent is told when its pre-tool payload could not be read whole (too large, nested too
 #: deep, not a JSON object). WHY refused (review 2026-11-26): read as "no call", it was ALLOWED
 #: unjudged on every agent — now the same rule as :data:`NOT_CHECKED_IN_TIME`.
@@ -195,30 +207,13 @@ class Verdict:
 
 
 def _judge_in_time(event: str, body: dict, deadline: float) -> Verdict:
-    """:func:`judge_here` on its own thread, waited for until *deadline*. Not finished by then: a
-    tool call is REFUSED (:data:`NOT_CHECKED_IN_TIME`), a prompt or a tool's output passes with a
-    note (those checks only flag what Blackbox reads; Hermes runs them without ever blocking).
-    Raised: genuine breakage — fail open."""
-    outcome: list = []
-
-    def run() -> None:
-        try:
-            outcome.append(judge_here(body))
-        except BaseException as broken:   # health: allow BLE001 -- handed back below: fail open
-            outcome.append(broken)
-
-    worker = threading.Thread(target=run, name="blackbox-judge-here", daemon=True)   # health: allow HX012 -- stdlib-only runner, one process per hook: no profile scope to carry
-    worker.start()
-    worker.join(max(0.0, deadline - time.time()))
-    if not outcome:
-        sys.stderr.write("Blackbox: the check did not finish in time on this busy computer.\n")
-        if event == "pre_tool":
-            return Verdict({"decision": "block", "message": NOT_CHECKED_IN_TIME}, late=True, unrecorded=True)
-        return Verdict({}, late=True, unrecorded=True)
-    if isinstance(outcome[0], BaseException):
-        return Verdict({}, unrecorded=True)   # fail open: genuine breakage never stops the agent
-    answer, record = outcome[0]
-    return Verdict(answer, record, unrecorded=True)
+    """:func:`judge_here`'s answer by *deadline*: in a process of its own that is killed then (:mod:`.judge_apart`),
+    in this one where that is not possible (the plugin's own callers, Windows)."""
+    if __package__:
+        from .judge_apart import judge_apart, judge_on_a_thread, possible
+    else:   # the copied runner's sibling
+        from judge_apart import judge_apart, judge_on_a_thread, possible
+    return (judge_apart if possible() else judge_on_a_thread)(event, body, deadline)
 
 
 def answer_in_time(url: str, event: str, body: dict, started: float = 0.0) -> Verdict:
@@ -390,7 +385,9 @@ __all__ = [
     "ask",
     "judge_here",
     "keep",
+    "load_events",
     "payload_limit_bytes",
     "process_age",
     "record_detached",
+    "records_here",
 ]

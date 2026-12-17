@@ -31,7 +31,7 @@ from pathlib import Path
 from ...kernel import constants
 from ...kernel.bounded_files import atomic_write, read_json_object, write_json_object
 from .config_edit import MARK, EditResult
-from .judge_here import BUDGET_SECONDS
+from .judge_here import BUDGET_SECONDS, NOT_CHECKED_IN_TIME
 from ...kernel.agent_hosts import PLACEHOLDER_MARK, Host
 
 Invocations = dict[str, tuple[list[str], str]]
@@ -81,13 +81,15 @@ def _remove_made(within: Path) -> None:
 
 _OPENCODE_PLUGIN = """// Blackbox Agent Hooks — written by Blackbox ({mark}); removing Blackbox removes this file.
 // Asks Blackbox before every tool call (a verified threat is refused) and after it (an output
-// carrying a known prompt injection is replaced). Fail-open: any error lets the tool run.
+// carrying a known prompt injection is replaced). A call not checked in time is refused; any other error lets the tool run.
 import {{ spawnSync }} from "node:child_process";
 const BEFORE = {before};
 const AFTER = {after};
+const LATE = {late};
 function ask(argv, payload) {{
   try {{
     const run = spawnSync(argv[0], argv.slice(1), {{ input: JSON.stringify(payload), encoding: "utf8", timeout: {wait_ms} }});
+    if (run.error?.code === "ETIMEDOUT") return {{ late: true }};   // never "no finding": the call was not checked
     return run.stdout ? JSON.parse(run.stdout) : {{}};
   }} catch {{
     return {{}};
@@ -118,6 +120,7 @@ export const BlackboxPlugin = async ({{ directory, client }} = {{}}) => ({{
     const parent = await parentOf(client, input.sessionID);
     const answer = ask(BEFORE, {{ tool: input.tool, args: output.args, sessionID: input.sessionID, callID: input.callID, cwd: directory,
                                  parent_session_id: parent, parents_named: true }});
+    if (answer.late) throw new Error(LATE);
     if (answer.decision === "block") throw new Error(answer.reason || "Blocked by Blackbox");
   }},
   "tool.execute.after": async (input, output) => {{
@@ -136,15 +139,17 @@ export const BlackboxPlugin = async ({{ directory, client }} = {{}}) => ({{
 #: mutable event ({tool, sessionID, id, input} + {status, result}); throwing refuses the call.
 _OPENCODE_V2_PLUGIN = """// Blackbox Agent Hooks — written by Blackbox ({mark}); removing Blackbox removes this file.
 // OpenCode 2 plugin. Asks Blackbox before every tool call (a verified threat is refused) and
-// after it (an output carrying a known prompt injection is replaced). Fail-open: any error lets
+// after it (an output carrying a known prompt injection is replaced). A call not checked in time is refused; any other error lets
 // the tool run. OpenCode 1 reads ../../plugin/blackbox.js instead.
 import {{ spawnSync }} from "node:child_process";
 const BEFORE = {before};
 const AFTER = {after};
+const LATE = {late};
 function ask(argv, payload) {{
   try {{
     if (!argv.length) return {{}};
     const run = spawnSync(argv[0], argv.slice(1), {{ input: JSON.stringify(payload), encoding: "utf8", timeout: {wait_ms} }});
+    if (run.error?.code === "ETIMEDOUT") return {{ late: true }};   // never "no finding": the call was not checked
     return run.stdout ? JSON.parse(run.stdout) : {{}};
   }} catch {{
     return {{}};
@@ -156,6 +161,7 @@ export default {{
     const cwd = ctx?.location?.directory ?? "";
     await ctx.tool.hook("execute.before", (event) => {{
       const answer = ask(BEFORE, {{ tool: event.tool, args: event.input, sessionID: event.sessionID, callID: event.id, cwd }});
+      if (answer.late) throw new Error(LATE);
       if (answer.decision === "block") throw new Error(answer.reason || "Blocked by Blackbox");
     }});
     await ctx.tool.hook("execute.after", (event) => {{
@@ -183,10 +189,11 @@ _CLINE_PLUGIN = """// Blackbox Agent Hooks — written by Blackbox ({mark}); rem
 // Cline SDK plugin (CLI, SDK, Kanban). Asks Blackbox before every tool call (a refused call is
 // skipped with Blackbox's reason) and after it (an output carrying a known prompt injection is
 // replaced). Cline's hook scripts report the same calls; Blackbox answers one call once.
-// Fail-open: any error lets the tool run.
+// A call not checked in time is refused; any other error lets the tool run.
 import {{ spawnSync }} from "node:child_process";
 const BEFORE = {before};
 const AFTER = {after};
+const LATE = {late};
 const PROMPT = {prompt};
 let cwd = "";
 function words(message) {{
@@ -199,6 +206,7 @@ function ask(argv, payload) {{
   try {{
     if (!argv.length) return {{}};
     const run = spawnSync(argv[0], argv.slice(1), {{ input: JSON.stringify(payload), encoding: "utf8", timeout: {wait_ms} }});
+    if (run.error?.code === "ETIMEDOUT") return {{ late: true }};   // never "no finding": the call was not checked
     return run.stdout ? JSON.parse(run.stdout) : {{}};
   }} catch {{
     return {{}};
@@ -228,6 +236,7 @@ const plugin = {{
     beforeTool(context) {{
       const call = {{ toolName: context?.toolCall?.toolName ?? context?.tool?.name ?? "", parameters: context?.input ?? {{}} }};
       const answer = ask(BEFORE, event(context, "preToolUse", call));
+      if (answer.late) return {{ skip: true, reason: LATE }};
       if (answer.cancel === true) return {{ skip: true, reason: answer.errorMessage || "Blocked by Blackbox" }};
     }},
     afterTool(context) {{
@@ -279,7 +288,7 @@ def _install_companions(host: Host, home: Path, invocations: Invocations) -> Non
     for target, (_path, form) in zip(host.companion_paths(home), host.companions):
         if target.exists() and not _replaceable(target):
             continue   # a file of the person's own at that path stays
-        text = _COMPANION_TEXT[form].format(mark=MARK, wait_ms=PLUGIN_WAIT_MS, before=json.dumps(by_kind.get("pre_tool", [])),
+        text = _COMPANION_TEXT[form].format(mark=MARK, late=json.dumps(NOT_CHECKED_IN_TIME), wait_ms=PLUGIN_WAIT_MS, before=json.dumps(by_kind.get("pre_tool", [])),
                                             after=json.dumps(by_kind.get("post_tool", [])),
                                             prompt=json.dumps(by_kind.get("prompt", [])))
         _make_folder(target.parent, home)
@@ -299,7 +308,7 @@ def install(host: Host, home: Path, invocations: Invocations) -> EditResult:
             return EditResult(True, str(target))
         if host.style == "plugin":
             by_kind = _by_kind(host, invocations)
-            text = _OPENCODE_PLUGIN.format(mark=MARK, wait_ms=PLUGIN_WAIT_MS, before=json.dumps(by_kind.get("pre_tool", [])),
+            text = _OPENCODE_PLUGIN.format(mark=MARK, late=json.dumps(NOT_CHECKED_IN_TIME), wait_ms=PLUGIN_WAIT_MS, before=json.dumps(by_kind.get("pre_tool", [])),
                                            after=json.dumps(by_kind.get("post_tool", [])))
             _make_folder(target.parent, home)
             atomic_write(target, text)

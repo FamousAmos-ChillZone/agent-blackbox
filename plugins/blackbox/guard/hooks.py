@@ -20,7 +20,7 @@ from ..kernel.config import BlackboxConfig
 from . import api_request, background, graph_rules
 from . import injection_sites
 from . import reporting
-from .judgement import raw_findings
+from .judgement import failure, raw_findings
 from .reporting import blackbox_block_message
 from .graph_rules import ALLOWED_BY_PERMISSION, held as _held_unchecked
 from . import dependency_files, effects, host_process, session_context
@@ -163,10 +163,28 @@ def _judge(tool_name: str, args: Any, cwd: str = "", agent: str = "") -> _Judgem
         rs, graph_evidence = graph_rules.detection_rules(cfg, tool_name, args)
         notes: list[str] = []
         active = shields.snapshot()   # every shield's mode, read once for this call
-        raw = detection.refusing_unread(tool_name, lambda: raw_findings(cfg, rs, tool_name, args, active, notes))
+        raw = detection.refusing_unread(tool_name, lambda: raw_findings(cfg, rs, tool_name, args, active, notes), failure.broken)
         findings = [*reporting._flag_worthy(cfg, raw, active), *outside]
         blocking, overridden = _split(cfg, findings)   # the acting agent's permissions, in its folder
     return _Judgement(cfg, rs, graph_evidence, findings, blocking, overridden, notes)
+
+
+def _refusals_after(exc: BaseException, tool_name: str, args: Any) -> list[detection.Finding]:
+    """Why a call whose judgement raised is refused; [] when Blackbox can not judge a plain call either (:mod:`.judgement.failure`)."""
+    return failure.refusals_after(exc, tool_name, args, lambda: _judge(*failure.PLAIN_CALL))
+
+
+def refused_unjudged(exc: BaseException, tool_name: str, judge_plain: Callable[[], Any]) -> Optional[dict[str, Any]]:
+    """For a caller of the guard whose own handling of a tool call raised *exc*: the verdict that refuses the call,
+    recorded as a guard error; None when *judge_plain* (the caller's own path on ``PLAIN_CALL``) raises too."""
+    if not failure.works(judge_plain):
+        return None
+    reporting.hook_failed("pre_tool_call", exc, tool_name=tool_name, consequence="the action was refused")
+    found = [detection.unread_finding(tool_name, [f"the judgement ({type(exc).__name__})"], every_mode=True)]
+    return reporting.verdict_after_failure(exc, tool_name, found)
+
+
+PLAIN_CALL = failure.PLAIN_CALL
 
 
 class ToolCallVerdict(TypedDict):
@@ -202,8 +220,8 @@ def tool_call_verdict(tool_name: str = "", args: Any = None, cwd: str = "", agen
     """
     try:
         judged = _judge(tool_name, args, cwd, agent)
-    except Exception as exc:   # health: allow BLE001 -- raised again by verdict_after_failure unless the every-mode rules refuse the call (logged there)
-        return ToolCallVerdict(**reporting.verdict_after_failure(exc, tool_name, args))
+    except Exception as exc:   # health: allow BLE001 -- raised again by verdict_after_failure when Blackbox itself is broken
+        return ToolCallVerdict(**reporting.verdict_after_failure(exc, tool_name, _refusals_after(exc, tool_name, args)))
     decision = _decision(judged.cfg, judged.findings, judged.blocking, judged.overridden) if judged.findings else ""
     return ToolCallVerdict(findings=[finding.to_dict() for finding in judged.findings],
                            blocked=[finding.identifier for finding in judged.blocking], decision=decision,
@@ -259,7 +277,7 @@ def on_pre_tool_call(
             return {"action": "block", "message": blackbox_block_message(blocking)}
         return None
     except Exception as exc:  # fail open, said out loud (FIX-0160) — but never past what is refused in every mode
-        return reporting.after_pre_tool_failure(exc, tool_name, args, blocking)
+        return reporting.after_pre_tool_failure(exc, tool_name, _refusals_after(exc, tool_name, args) if blocking is None else blocking)
 
 
 def _is_blackbox_assistant() -> bool:

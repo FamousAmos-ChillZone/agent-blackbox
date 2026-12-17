@@ -102,7 +102,7 @@ def test_a_hook_inside_a_linux_pid_namespace_is_recorded_under_its_host_pid(home
     monkeypatch.setattr(runner, "sandboxed", lambda: True)
     body = runner.summary("claude-code", "session_start", {"session_id": "s", "cwd": str(home)})
     assert body["sandbox_id"] == scope
-    monkeypatch.setattr(hook_events, "host_pid", lambda sandbox_id, pid: 7001 if (sandbox_id, pid) == (scope, 2) else pid)
+    monkeypatch.setattr(event_fields, "host_pid", lambda sandbox_id, pid: 7001 if (sandbox_id, pid) == (scope, 2) else pid)
     assert event_fields._identity({**body, "pid": 2})["pid"] == 7001
     assert event_fields._identity({**body, "pid": 2, "sandboxed": False})["pid"] == 2, "only a canary-proven hook is mapped"
     monkeypatch.setattr(runner, "sandboxed", lambda: False)

@@ -50,13 +50,13 @@ if __package__:
     from .answers import allow_output, deny_output, note_output, post_output, prompt_output
     from .judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, keep, payload_limit_bytes, process_age
     from .identity import AGENT_TURN_MARKS, MODEL_EVENTS, identity, inside_sandbox, protection_stopped, transcript_model, workspace
-    from .tool_shapes import READ_MANY_NAMES, cline_tool, many_read, parsed_json
+    from .tool_shapes import READ_MANY_NAMES, cline_tool, many_read, parsed_json, plain_body
 else:   # run with -I (isolated): its own folder is put first by hand, never PYTHONPATH or the user site
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from answers import allow_output, deny_output, note_output, post_output, prompt_output
     from judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, keep, payload_limit_bytes, process_age
     from identity import AGENT_TURN_MARKS, MODEL_EVENTS, identity, inside_sandbox, protection_stopped, transcript_model, workspace
-    from tool_shapes import READ_MANY_NAMES, cline_tool, many_read, parsed_json
+    from tool_shapes import READ_MANY_NAMES, cline_tool, many_read, parsed_json, plain_body
 
 #: The most of stdin read by default (a write tool's whole file, or the file Cursor's beforeReadFile is
 #: about to read, can be in the payload); the person picks 4, 16 or 64 MiB (``hook_payload_limit_mb``,
@@ -160,7 +160,7 @@ def _patch_text(args: object) -> str:
 
 def patch_files(patch: str) -> list[str]:
     """Every file path an ``apply_patch`` patch touches (added, updated, deleted or moved to)."""
-    return [(match.group(1) or match.group(2)).strip() for match in PATCH_FILE.finditer(patch or "")][:200]
+    return [(match.group(1) or match.group(2)).strip() for match in PATCH_FILE.finditer(patch or "")]
 
 
 def _text(value: object, depth: int = 0) -> str:
@@ -177,7 +177,7 @@ def _text(value: object, depth: int = 0) -> str:
 def prompt_text(agent: str, payload: dict) -> str:
     """The user's prompt in *agent*'s payload (Windsurf nests it in ``tool_info``, Cline in its
     event) — as the agent sent it: the dashboard sets the agent's own wrapper and boilerplate
-    aside (``protect.own_prompt``, from the agent catalogue)."""
+    aside (``protect.event_fields.own_prompt``, from the agent catalogue)."""
     nested = payload.get("tool_info") if agent == "windsurf" else payload.get("userPromptSubmit") if agent == "cline" else None
     return _text(_first(nested, "user_prompt", "prompt") if isinstance(nested, dict)
                  else _first(payload, "prompt", "user_prompt", "message"))
@@ -345,8 +345,8 @@ def main(argv: list, detach: bool = False) -> int:
         read = _payload()   # read even when stopped, so the agent's write never meets a closed pipe
         unread, payload = read is None, read or {}
         body = {} if stopped else summary(agent, event, payload)
-    except Exception:   # health: allow BLE001 -- fail open: the agent continues without Blackbox's answer
-        body = {}
+    except Exception:   # health: allow BLE001 -- this call's own text (not read: refused), or a broken runner (fail open)
+        body, unread = plain_body(summary, agent, event), True
     if stopped:   # "off is off": the call passes, nothing is recorded
         return _respond(agent, event, payload, {})
     if unread and event == "pre_tool" and body:   # not read whole: refused and kept, as a call not checked in time

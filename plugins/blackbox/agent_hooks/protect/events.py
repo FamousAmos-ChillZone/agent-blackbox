@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Optional
 from ... import audit, guard
 from ...kernel import action_context, constants
 from ...kernel.bounded_files import read_json_object, write_json_object
-from ...kernel.agent_hosts import DECISION_TOO_LATE
+from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
 from ..observe import Sender, acting_event, why_not_sent_by_runner
 from . import recorder, sandbox_errors, unverified
 from .event_fields import validate
@@ -114,7 +114,7 @@ def write_state(state: Mapping[str, Any]) -> None:
 def session_key(agent: str, raw: str, cwd: str) -> str:
     """``<agent>:<16 hex>`` for the agent's session id (or, when it sends none, its folder + day): never stored as given."""
     seed = raw or f"{cwd}|{time.strftime('%Y-%m-%d')}"
-    return f"{agent}:{hashlib.sha256(f'{agent}|{seed}'.encode()).hexdigest()[:16]}"
+    return f"{agent}:{hashlib.sha256(f'{agent}|{seed}'.encode('utf-8', 'surrogatepass')).hexdigest()[:16]}"
 
 
 def _merge(verdicts: list[Mapping[str, Any]]) -> dict[str, Any]:
@@ -135,7 +135,7 @@ def _tool_verdicts(tool_name: str, args: Any, cwd: str = "", agent: str = "") ->
     if tool_name == "read_file" and isinstance(args, dict) and isinstance(args.get("paths"), list):
         # One call that reads several files (Cline's read_files): each file is judged.
         verdicts += [guard.tool_call_verdict(tool_name="read_file", args={"path": str(path)}, cwd=cwd, agent=agent)
-                     for path in args["paths"][1:50]]
+                     for path in args["paths"][1:]]
     if tool_name == "apply_patch" and isinstance(args, dict):
         patch = str(args.get("patch") or "")
         for path in patch_files(patch):
@@ -147,7 +147,7 @@ def _tool_verdicts(tool_name: str, args: Any, cwd: str = "", agent: str = "") ->
 
 def _verdict(event: Mapping[str, Any]) -> dict[str, Any]:
     kind, text = event["event"], event["text"]
-    if kind == "pre_tool" and event["tool_name"]:
+    if kind == "pre_tool" and (event["tool_name"] or event["args"]):   # a call whose tool is not named is judged too
         with action_context.sandboxed_in(event["sandbox_profile"] if event["sandboxed"] is True else ""):   # FIX-0626
             verdicts = _tool_verdicts(event["tool_name"], event["args"], event["cwd"], event["agent"])
         if text:   # a file a pre-read hook is about to let the agent read
@@ -219,6 +219,22 @@ class Judged:
 
 
 def judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], Optional[Judged]]:
+    """:func:`_judge`'s answer — and, when it did not finish on a tool call while a plain call of the same agent is
+    judged, a refusal: that call was not checked (``guard.refused_unjudged``). Raises when Blackbox itself is broken."""
+    try:
+        return _judge(body, sender)
+    except Exception as exc:
+        agent = body.get("agent") if isinstance(body, dict) else None
+        if not isinstance(agent, str) or agent not in BY_ID or body.get("event") != "pre_tool":
+            raise
+        plain = {"agent": agent, "event": "pre_tool", "tool_name": guard.PLAIN_CALL[0], "args": guard.PLAIN_CALL[1]}
+        refused = guard.refused_unjudged(exc, str(body.get("tool_name") or "")[:120], lambda: _judge(plain))
+        if refused is None:
+            raise
+        return {**unverified.told(refused), "recorded": False}, None
+
+
+def _judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], Optional[Judged]]:
     """The answer to one hook event — and what is left to record (None: nothing); a ValueError for a
     malformed one. Only what the answer needs runs here: the checks, the verdict, the hook's ancestry
     (``tracking.capture``, microseconds). *sender*: its HTTP connection, recorded only when that agent's

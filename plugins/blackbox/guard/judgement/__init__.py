@@ -7,55 +7,63 @@ Usage::
 
 from __future__ import annotations
 
-import functools
-import logging
-from typing import Any, Optional
+from typing import Any, Callable, Iterable, Optional
 
 from ... import detection, killlist, shields, watch
 from ...kernel import action_context, scan_windows
 from ...kernel.config import BlackboxConfig
 from .. import dependency_files
 
-logger = logging.getLogger(__name__)
+Check = Callable[[str, Any], Iterable[detection.Finding]]
 
 
 def _kill_list_findings(rs: Any, tool_name: str, args: Any) -> list[detection.Finding]:
-    """R14: the kill-list finding for this call, if any (fail-open: a bad cached list kills nothing)."""
-    try:
-        found = killlist.finding_for(killlist.KillList.from_cache(getattr(rs, "kill_list", None)), tool_name, args)
-    except Exception as exc:  # pragma: no cover - fail open
-        logger.debug("blackbox: kill-list check skipped: %s", exc)
-        return []
+    """R14: the kill-list finding for this call, if any (a cached list that can not be read kills nothing)."""
+    found = killlist.finding_for(killlist.KillList.from_cache(getattr(rs, "kill_list", None)), tool_name, args)
     return [found] if found is not None else []
+
+
+def _unread_text(notes: list[str]) -> Callable[[str, Any], list[detection.Finding]]:
+    def check(_tool: str, call: Any) -> list[detection.Finding]:
+        notes.extend(scan_windows.unread_note(detection.injection_scan_text(call)))   # a text too long to read in full says so
+        return []
+    return check
+
+
+def checks(cfg: BlackboxConfig, rs: Any, notes: list[str]) -> list[tuple[str, Check, bool, str]]:
+    """The guard's own checks on one call, after the detectors and the shields: (label, check, refused in every mode
+    when it can not read the call, the plain command that tells whether it works)."""
+    plain, lookup = detection.PLAIN_COMMAND, detection.PLAIN_LOOKUP
+    return [
+        ("unread text", _unread_text(notes), False, plain),
+        ("detect_custom_fileaccess", lambda tool, call: detection.detect_custom_fileaccess(tool, call, cfg.protected_paths), True, plain),
+        # KI-473: an agent never switches its guard off.
+        ("detect_guard_tamper", lambda tool, call: detection.detect_guard_tamper(tool, call, cfg), True, plain),
+        # Nor switches any agent's hooks off, its own or another's, user-level or in a project (R8, High).
+        ("detect_hook_switch_off", lambda tool, call: detection.detect_hook_switch_off(tool, call), True, plain),
+        # Nothing an agent leaves may start by itself later, outside its checks (the sandbox's own list).
+        ("detect_persistence_write", lambda tool, call: detection.detect_persistence_write(tool, call), True, plain),
+        # An agent's sudo write to the machine's own folders: refused in Block mode (the Linux sudo policy).
+        ("detect_privileged_write", lambda tool, call: detection.detect_privileged_write(tool, call), False, plain),
+        # An agent asking for root is made visible (a flag, never a refusal: D7 leaves sudo alone).
+        ("detect_elevation", lambda tool, call: detection.detect_elevation(tool, call), False, plain),
+        # R14: curator-signed DISABLE / WARN, last-good list.
+        ("kill_list", lambda tool, call: _kill_list_findings(rs, tool, call), False, lookup),
+        ("watch", lambda tool, call: watch.check(tool, call, agent=action_context.acting_agent()), False, lookup),   # flag first, then block
+        # KI-595: the manifests and lockfiles an install installs from, and packages a write adds to them.
+        ("dependency_files", lambda tool, call: dependency_files.before_call(cfg, rs, tool, call, notes), False, lookup),
+    ]
 
 
 def raw_findings(cfg: BlackboxConfig, rs: Any, tool_name: str, args: Any,
                  active: shields.ShieldsSnapshot, notes: Optional[list[str]] = None) -> list[detection.Finding]:
-    """All raw findings for one call, gathered here so new detectors join without growing the hook body.
-    What could not be checked is added to *notes* (None: not kept)."""
-    notes = [] if notes is None else notes
-    isolated = detection.run_isolated   # each check on its own: one that raises costs only its findings
-    core = functools.partial(detection.run_call_check, tool_name=tool_name, args=args, every_mode=True)   # … and refuses the call
+    """All raw findings for one call. A check that raises never ends the others, and the call is then held as not read
+    (``detection.run_call_check``). What could not be checked is added to *notes* (None: not kept)."""
     raw = detection.detect_all(tool_name, args, rs, discover=cfg.discover)
-    notes += scan_windows.unread_note(detection.injection_scan_text(args))   # a text too long to read in full says so
-    raw += core("detect_custom_fileaccess", lambda tool, call: detection.detect_custom_fileaccess(tool, call, cfg.protected_paths))
     raw += shields.check(tool_name, args, active)
-    # KI-473: an agent never switches its guard off.
-    raw += core("detect_guard_tamper", lambda tool, call: detection.detect_guard_tamper(tool, call, cfg))
-    # Nor switches any agent's hooks off, its own or another's, user-level or in a project (R8, High).
-    raw += core("detect_hook_switch_off", detection.detect_hook_switch_off)
-    # Nothing an agent leaves may start by itself later, outside its checks (the sandbox's own list).
-    raw += core("detect_persistence_write", detection.detect_persistence_write)
-    # An agent's sudo write to the machine's own folders: refused in Block mode (the Linux sudo policy).
-    raw += detection.run_call_check("detect_privileged_write", detection.detect_privileged_write, tool_name, args)
-    # An agent asking for root is made visible (a flag, never a refusal: D7 leaves sudo alone).
-    raw += isolated("detect_elevation", lambda: detection.detect_elevation(tool_name, args))
-    # R14: curator-signed DISABLE / WARN, last-good list.
-    raw += isolated("kill_list", lambda: _kill_list_findings(rs, tool_name, args))
-    raw += isolated("watch", lambda: watch.check(tool_name, args, agent=action_context.acting_agent()))   # flag first, then block
-    # KI-595: the manifests and lockfiles an install installs from, and packages a write adds to them.
-    raw += isolated("dependency_files", lambda: dependency_files.before_call(cfg, rs, tool_name, args, notes))
+    for label, check, every_mode, plain in checks(cfg, rs, [] if notes is None else notes):
+        raw += detection.run_call_check(label, check, tool_name, args, every_mode=every_mode, plain=plain)
     return raw
 
 
-__all__ = ["raw_findings"]
+__all__ = ["checks", "raw_findings"]

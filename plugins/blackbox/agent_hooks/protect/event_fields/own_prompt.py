@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
-from ...kernel.agent_hosts import BY_ID
+from ....kernel.agent_hosts import BY_ID
 
 #: The most additions set aside from one prompt (an agent appends its sentence once).
 MAX_ADDITIONS = 4

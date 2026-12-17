@@ -12,16 +12,26 @@ from typing import Any, Mapping
 from ....kernel.agent_hosts import BY_ID, EVENTS
 from ...observe import host_pid
 from .. import unverified
-from ..own_prompt import persons_words
+from .own_prompt import persons_words
 
 #: The most of a name, an id or a path kept.
 MAX_TEXT = 500
+#: The most of a tool's name kept (an MCP server chooses its tools' names).
+MAX_TOOL_NAME = 120
 #: The most text one event carries for the injection check (the runner bounds it the same).
 MAX_CHECK_TEXT = 256 * 1024
 
 
 def _text(value: Any, limit: int = MAX_TEXT) -> str:
     return value[:limit] if isinstance(value, str) else ""
+
+
+def _tool_name(value: Any) -> str:
+    """The tool's name; a long one without its middle, never refused as malformed: the call is still judged, and what
+    a tool does is often the last word of its name (``mcp__server__write_file``)."""
+    name = _text(value, 4096)
+    half = MAX_TOOL_NAME // 2
+    return name if len(name) <= MAX_TOOL_NAME else name[:half - 1] + "…" + name[-half:]
 
 
 def validate(body: Any) -> dict[str, Any]:
@@ -33,9 +43,7 @@ def validate(body: Any) -> dict[str, Any]:
         raise ValueError("unknown agent")
     if event not in EVENTS:
         raise ValueError("unknown event")
-    tool_name = body.get("tool_name", "")
-    if not isinstance(tool_name, str) or len(tool_name) > 120:
-        raise ValueError("tool_name must be a short string")
+    tool_name = _tool_name(body.get("tool_name"))
     chars = body.get("prompt_chars", 0)
     text = body.get("text", "")
     if not isinstance(text, str):
