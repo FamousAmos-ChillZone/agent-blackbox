@@ -64,6 +64,8 @@ def strict(raw: Any, read: EntryReader, limit: int) -> Optional[tuple[str, ...]]
     return None if found.problems else found.values
 
 
+#: The limit of a list that picks from known choices: none of its own (it can hold each choice once).
+EVERY_CHOICE = 10_000
 #: In a shield's section to SAVE only, never stored: ``{option: [text, …]}``, the unreadable entries to take out.
 REMOVE_UNREADABLE = "remove_unreadable"
 
@@ -104,35 +106,37 @@ def saved(chosen: Any, stored: Any, name: EntryReader, read: EntryReader, limit:
     *name* gives the text a stored entry is listed (and asked for) by — "" or None: it is not listed, so
     no request can mean it and it is kept. An entry of *chosen* with a listed name is that stored entry,
     as stored; any other is new and read by *read*. A listed entry *chosen* leaves out is removed; an
-    unlisted one only when *gone* has its text. An entry past the limit is kept past it: where the list
-    *opens* something, a save that would bring one into force is refused."""
+    unlisted one only when *gone* has its text. Everything stored keeps its order and new entries come
+    last, so none is pushed past the limit: a new entry that does not fit beside all that is stored is
+    refused. Where the list *opens* something, so is a save that would bring one past it into force."""
     if not isinstance(chosen, list):
         return None
-    listed: dict[str, Any] = {}
-    unlisted: list[Any] = []
-    past_limit = False
     if isinstance(stored, str):
         stored = [[stored]]   # not a list, so never in force: kept as an entry that is not in force either
-    for raw in stored if isinstance(stored, list) else [] if stored is None else [stored]:
-        text = name(raw)
-        if not text or (text not in listed and len(listed) >= limit):
-            unlisted += [raw] if str(raw) not in gone else []
-            past_limit = past_limit or bool(text)
-        else:
-            listed.setdefault(text, raw)
-    entries: dict[str, Any] = {}
+    rows = [(raw, name(raw)) for raw in (stored if isinstance(stored, list) else [] if stored is None else [stored])]
+    listed = set(list(dict.fromkeys(text for _, text in rows if text))[:limit])
+    wanted: dict[str, bool] = {}   # the text of each entry asked for: whether it is still to be written
     for item in chosen:
-        text = str(item or "").strip()
+        text: Optional[str] = str(item or "").strip()
         if text not in listed:
-            value = read(item)
-            if value is None:
-                return None
-            text = value
+            text = read(item)
+        if text is None:
+            return None
         if text:
-            entries.setdefault(text, listed.get(text, text))
-    if len(entries) > limit or (opens and past_limit and len(entries) < limit):
+            wanted[text] = True
+    out: list[Any] = []
+    past_limit = False
+    for raw, text in rows:
+        if text in listed:
+            out += [raw] if wanted.get(text) else []   # as stored, once; left out: removed
+            wanted.update({text: False} if text in wanted else {})
+        elif str(raw) not in gone:
+            out.append(raw)
+            past_limit = past_limit or bool(text)
+    new = [text for text, to_write in wanted.items() if to_write]
+    if len(wanted) > limit or (new and len(out) + len(new) > limit) or (opens and past_limit and len(wanted) < limit):
         return None
-    return [*entries.values(), *unlisted]
+    return [*out, *new]
 
 
-__all__ = ["REMOVE_UNREADABLE", "EntryReader", "KeptList", "ListRule", "kept", "removals", "saved", "saved_lists", "strict"]
+__all__ = ["EVERY_CHOICE", "REMOVE_UNREADABLE", "EntryReader", "KeptList", "ListRule", "kept", "removals", "saved", "saved_lists", "strict"]

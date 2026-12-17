@@ -38,6 +38,7 @@ from typing import Any, Callable, Mapping
 from ..... import audit, detection
 from .....kernel import agent_hosts
 from .....kernel.agent_hosts import product_name
+from .....kernel.display_safety import show_hidden
 from .....kernel.settings import write_settings
 from ....shield_api import ShieldApiError, ShieldContext
 from ... import mode as mode_module
@@ -47,6 +48,8 @@ from .model import Access, FolderRule, Mode, Never, Permission, Route, Rule, Sco
 from .section import FOLDERS, REMOVE, RULES, SECTION, as_section, current, known_agent, problems, unread
 
 logger = logging.getLogger(__name__)
+#: The longest name the page shows (a path's own limit).
+MAX_SHOWN = mode_module.MAX_ITEM_CHARS
 #: When a change reaches an agent, per route.
 APPLIES = {Route.BROKER: "now", Route.PROFILE: "after restart", Route.HOOK: "now"}
 #: When a change reaches an agent, per route, in the person's words (shown next to every control).
@@ -202,6 +205,12 @@ def _listed(entries: tuple[Never, ...]) -> list[dict[str, str]]:
     return [{"id": each.id, "name": each.name, "why": each.why} for each in entries]
 
 
+def _shown(row: dict[str, Any]) -> dict[str, Any]:
+    """*row*, with ``shown`` beside a name that holds hidden characters: the name with their code, as in the question."""
+    shown = {field: show_hidden(row[field], MAX_SHOWN) for field in ("path", "project") if field in row}
+    return {**row, "shown": shown} if any(shown[field] != row[field] for field in shown) else row
+
+
 def view(sandboxed: tuple[str, ...] = (), scoped: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """The ``permissions`` read (see the module doc); *sandboxed*: the agents inside the sandbox;
     *scoped*: ``{"agent"?, "project"?}`` — each permission's mode as it is for that agent and/or
@@ -219,7 +228,7 @@ def view(sandboxed: tuple[str, ...] = (), scoped: Mapping[str, Any] | None = Non
         "never": _listed(NEVER),
         "not_controllable": _listed(NOT_CONTROLLABLE),
         "loosening_note": LOOSENING_NOTE,
-        "rules": rules["permissions"], "folders": rules["folders"],
+        "rules": [_shown(row) for row in rules["permissions"]], "folders": [_shown(row) for row in rules["folders"]],
         "agents": [{"id": agent, "name": product_name(agent), "sandboxed": True, "modes": _mode_row(settings, agent)}
                    for agent in sandboxed],
         # every agent a rule may name (a HOOK permission reaches agents outside the sandbox too)

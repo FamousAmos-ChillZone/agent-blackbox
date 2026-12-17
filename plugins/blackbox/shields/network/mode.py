@@ -61,7 +61,7 @@ from typing import Any, Iterable, Mapping, Optional
 from ...kernel import threat_ids
 from .. import extensions
 from ..contract import Pack, SettingField, SettingOption, ShieldMode
-from ..setting_lists import EntryReader, ListRule, kept, saved_lists, strict
+from ..setting_lists import EVERY_CHOICE, EntryReader, ListRule, kept, saved_lists, strict
 
 SHIELD_ID = "network-shield"
 DNS, FIREWALL, LOCKDOWN, CUT, SSH_LOCKDOWN = "dns", "firewall", "lockdown", "cut", "ssh-lockdown"
@@ -290,7 +290,7 @@ def validate(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any], list[str]
     for key, rows in saved_lists(raw, {key: value for key, value in updates.items() if key != "enabled"}, stored_section(),
                                  current().options, _list_rules()).items():
         if rows is None:
-            errors.append(f"shields.network-shield.{key} holds more entries than are used: shorten it in config.yaml first")
+            errors.append(f"shields.network-shield.{key} is full, counting the stored entries that can not be read or are past its limit: take one of those out of config.yaml first")
         else:
             updates[key] = rows
     errors += [f"shields.network-shield.{key} is changed on the SSH access panel, not here" for key in SSH_ACCESS_KEYS if key in raw]
@@ -316,8 +316,7 @@ def complete_section(updates: Mapping[str, Any]) -> dict[str, Any]:
 
 def _list_rules() -> dict[str, ListRule]:
     """How each list option is stored (``setting_lists.saved_lists``)."""
-    lists = supported_lists()
-    return {OPT_PROTECTIONS: ListRule(_choice_reader(PROTECTIONS), len(PROTECTIONS)), OPT_LISTS: ListRule(_choice_reader(lists), max(len(lists), 1)),
+    return {OPT_PROTECTIONS: ListRule(_choice_reader(PROTECTIONS), EVERY_CHOICE), OPT_LISTS: ListRule(_choice_reader(supported_lists()), EVERY_CHOICE),
             OPT_BLOCK: ListRule(normalise_entry, MAX_ENTRIES[OPT_BLOCK]), OPT_ALLOW: ListRule(normalise_entry, MAX_ENTRIES[OPT_ALLOW], opens=True),
             OPT_AGENT_HOSTS: ListRule(normalise_entry, MAX_ENTRIES[OPT_AGENT_HOSTS], opens=True),
             OPT_SSH_ALLOW: ListRule(normalise_source, MAX_SSH_ALLOW, opens=True)}

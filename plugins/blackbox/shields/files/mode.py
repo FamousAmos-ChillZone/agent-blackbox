@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Any, Iterator, Mapping, Optional
 
 from ..contract import SettingField, SettingOption, ShieldMode
-from ..setting_lists import ListRule, kept, saved, saved_lists
+from ..setting_lists import EVERY_CHOICE, ListRule, kept, saved, saved_lists
 
 SHIELD_ID = "file-shield"
 OPT_PROTECTED = "protected"
@@ -307,7 +307,7 @@ def validate(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any], list[str]
             errors.append(f"shields.{SHIELD_ID}.enabled must be true or false")
     now = current()
     rules = {OPT_PROTECTED: ListRule(canonical_item, MAX_PROTECTED, name=listed_text), OPT_FOLDERS: ListRule(normalise_folder, MAX_FOLDERS),
-             OPT_SANDBOXED: ListRule(_agent_id, _max_agents())}
+             OPT_SANDBOXED: ListRule(_agent_id, EVERY_CHOICE)}
     for key, chosen in saved_lists(raw, raw, stored, now.options, rules).items():
         if chosen is None:
             errors.append(f"shields.{SHIELD_ID}.{_REFUSED[key]}")
@@ -317,7 +317,7 @@ def validate(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any], list[str]
         return SHIELD_ID, {}, errors
     section = {"enabled": now.enabled, OPT_PROTECTED: [str(item) for item in now.options.get(OPT_PROTECTED, ())],
                OPT_FOLDERS: list(folders(now)), OPT_SANDBOXED: list(now.options.get(OPT_SANDBOXED, ())), **stored, **updates}
-    section[OPT_DECLINED] = saved(declined_after(now, section[OPT_SANDBOXED]), stored.get(OPT_DECLINED), _agent_id, _agent_id, _max_agents())
+    section[OPT_DECLINED] = saved(declined_after(now, section[OPT_SANDBOXED]), stored.get(OPT_DECLINED), _agent_id, _agent_id, EVERY_CHOICE)
     return SHIELD_ID, section, []
 
 

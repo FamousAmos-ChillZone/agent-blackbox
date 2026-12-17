@@ -35,13 +35,14 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import json
 import secrets
 import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Callable, Optional, Sequence
+
+from ..kernel.canonical_json import canonical_json
 
 #: How long a held request waits for the person's answer.
 APPROVAL_TTL_SECONDS = 300
@@ -81,7 +82,7 @@ def meaning_of(reasons: Sequence[str], saved: object = None) -> str:
     what the settings writer would store (paths resolved). Compared after the person's yes; only the
     digest is kept, because *saved* may hold a secret."""
     whole = [getattr(reason, "whole", str(reason)) for reason in reasons]
-    return hashlib.sha256(json.dumps([whole, saved], sort_keys=True, default=lambda value: type(value).__name__).encode("utf-8")).hexdigest()
+    return hashlib.sha256(canonical_json([whole, saved]).encode("utf-8")).hexdigest()
 
 
 #: What a held change is: a loosening of protection, or a privacy choice the person makes.

@@ -102,7 +102,7 @@ def _rows(entries: tuple[ApprovedEntry, ...]) -> list[Any]:
     written = {json.dumps(entry_json(entry), sort_keys=True): entry_json(entry) for entry in entries}
     rows = saved(list(written), mode_module.stored_section().get(mode_module.OPT_SSH_APPROVED), text, str, MAX_LOCAL_ENTRIES, opens=True)
     if rows is None:
-        raise SettingsRefused(f"more than {MAX_LOCAL_ENTRIES} approved entries are stored: shorten ssh_approved in config.yaml first")
+        raise SettingsRefused(f"ssh_approved is full ({MAX_LOCAL_ENTRIES}), counting the stored entries that can not be read: take one of those out of config.yaml first")
     return [written.get(row, row) if isinstance(row, str) else row for row in rows]
 
 

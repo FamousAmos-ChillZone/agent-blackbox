@@ -78,9 +78,9 @@ def test_adding_and_removing_keep_the_entry_that_can_not_be_read(entry, shield, 
     shown = _view(shield)[option]
     assert len(shown) == 1 and bad not in shown, "only what can be read is in force"
     _save(shield, {option: [*shown, new]})
-    assert entry["shields"][shield][option] == [good, new, bad]
+    assert entry["shields"][shield][option] == [good, bad, new]
     _save(shield, {option: [new]})
-    assert entry["shields"][shield][option] == [new, bad] and _view(shield)[option] == [new]
+    assert entry["shields"][shield][option] == [bad, new] and _view(shield)[option] == [new]
 
 
 def test_the_lists_as_the_page_reads_them_save_unchanged_and_ask_nothing(entry):
@@ -107,7 +107,7 @@ def test_the_ssh_access_panel_keeps_its_own_and_every_other_list(entry):
     other = {"fingerprint": "SHA256:" + "B" * 43, "kind": "key", "users": [], "label": "phone"}
     save_ssh("flag", [*ssh().entries, other])
     section = entry["shields"][NET]
-    assert section["ssh_approved"][0] == KEY and section["ssh_approved"][-1] == BAD_KEY and len(section["ssh_approved"]) == 3
+    assert section["ssh_approved"][0] == KEY and section["ssh_approved"][1] == BAD_KEY and len(section["ssh_approved"]) == 3
     assert {key: section[key] for key in before if key != "ssh_approved"} == {key: before[key] for key in before if key != "ssh_approved"}
     assert [each.label for each in ssh().entries] == ["laptop", "phone"], "it approves nobody"
 
@@ -118,7 +118,7 @@ def test_the_legacy_wallet_keys_move_over_whole(entry):
     guarded = trader.wallets(trader.current())
     _save(TRADER, {"enabled": True})
     section = entry["shields"][TRADER]
-    assert section["wallets"][0] == "MetaMask" and section["wallets"][-1] == "a-wallet-of-tomorrow"
+    assert section["wallets"][:2] == ["MetaMask", "a-wallet-of-tomorrow"]
     assert section["addresses"] == [ADDRESS, "0xshort"] and trader.wallets(trader.current()) == guarded
 
 
@@ -131,7 +131,7 @@ def test_the_sandbox_default_keeps_an_agent_it_does_not_know(entry, monkeypatch)
     monkeypatch.setattr(sandbox, "sync", dict)
     assert defaults.apply("on") == ["codex"]
     section = entry["shields"]["file-shield"]
-    assert section["sandboxed"] == ["codex", "an-agent-of-tomorrow"] and section["protected"] == ["not a path"]
+    assert section["sandboxed"] == ["an-agent-of-tomorrow", "codex"] and section["protected"] == ["not a path"]
 
 
 @pytest.mark.parametrize("option", ["allow", "block"])
@@ -147,5 +147,21 @@ def test_an_allowed_host_past_the_limit_never_comes_into_force_by_itself(entry, 
     _save(NET, {"allow": ["a.example", "b.example"]})
     assert entry["shields"][NET]["allow"] == ["a.example", "b.example", "c.example"]
     refused = kernel_settings.write_settings({"shields": {NET: {"allow": ["a.example"]}}}, validators=shields.settings_validators())
-    assert not refused["ok"] and "shorten it" in refused["errors"][0]
+    assert not refused["ok"] and "take one of those out" in refused["errors"][0]
     assert network.option(network.current(), "allow") == ("a.example", "b.example")
+
+
+@pytest.mark.parametrize("shield, option, limits", [(NET, "block", "MAX_ENTRIES"), (TRADER, "addresses", "MAX_WALLET_ADDRESSES")])
+def test_a_new_entry_never_pushes_a_stored_one_past_the_limit(entry, monkeypatch, shield, option, limits):
+    (good, bad), new = STORED[(shield, option)]
+    if shield == NET:
+        monkeypatch.setitem(network.MAX_ENTRIES, option, 2)
+    else:
+        monkeypatch.setattr(trader, limits, 2)
+    full = kernel_settings.write_settings({"shields": {shield: {option: [*_view(shield)[option], new]}}}, validators=shields.settings_validators())
+    assert not full["ok"] and "can not be read" in full["errors"][0] and entry["shields"][shield][option] == [good, bad]
+
+
+def test_a_choice_that_is_not_known_never_keeps_the_others_from_being_chosen(entry):
+    _save(NET, {"protections": list(network.PROTECTIONS)})
+    assert sorted(network.protections(network.current())) == sorted(network.PROTECTIONS)
