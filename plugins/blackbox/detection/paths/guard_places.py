@@ -37,7 +37,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Generic, Hashable, Iterator, TypeVar
 
-from ...kernel import addons as guarded_extra, agent_hosts, config, constants, path_spelling, persistence_places, protected_defaults, shell_path, system_helper
+from ...kernel import action_context, addons as guarded_extra, agent_hosts, config, constants, path_spelling, persistence_places, protected_defaults, shell_path, system_helper
 from .shell_words import _home_as_tilde
 
 #: The plugin folder this code runs from: an installed copy, or a source checkout.
@@ -56,7 +56,7 @@ _STARTS_IN_PIECES = re.compile(
 #: Text that spells an agent's hooks-off switch file in pieces (``Path(".claude") / "settings.json"``).
 _HOOKS_IN_PIECES = re.compile("|".join(
     r"['\"/\s,+()]{1,8}".join(re.escape(part) for part in entry.path.split("/"))
-    for entry in agent_hosts.hook_switches.switch_files()))
+    for entry in agent_hosts.hook_switches.switch_files()), re.IGNORECASE)
 
 #: The place sets a check can judge against (see :func:`judging`): ROOT is the machine's own folders
 #: (``kernel.persistence_places.ROOT_PLACES``), judged only for a privileged command; HOOKS every
@@ -70,9 +70,8 @@ _SCOPE: contextvars.ContextVar[str] = contextvars.ContextVar("blackbox_guard_sco
 
 @contextmanager
 def judging(scope: str) -> Iterator[None]:
-    """Within the block, :func:`reaches`, :func:`holds`, :func:`inside` and :func:`guarded_places`
-    answer for the place set *scope* (:data:`OWN`, :data:`STARTS`, :data:`SHELL`, :data:`PROGRAMS`,
-    :data:`ROOT`, :data:`HOOKS`, :data:`FLAGGED` or :data:`CREDENTIALS`)."""
+    """Within the block, :func:`reaches`, :func:`holds`, :func:`inside` and :func:`guarded_places` answer for the place set
+    *scope* (:data:`OWN`, :data:`STARTS`, :data:`SHELL`, :data:`PROGRAMS`, :data:`ROOT`, :data:`HOOKS`, :data:`FLAGGED` or :data:`CREDENTIALS`)."""
     token = _SCOPE.set(scope)
     try:
         yield
@@ -91,11 +90,9 @@ _KEEP_SECONDS = 5.0
 
 
 class Kept(Generic[Value]):
-    """A value worked out from the machine, kept for a few seconds per key (one lock).
-
-    The rule runs on every tool call and reads many words per call; listing folders and reading
-    the config for each word made an ordinary command cost milliseconds. ``Kept(read).get(key)``
-    calls ``read()`` at most once per :data:`_KEEP_SECONDS` while *key* stays the same."""
+    """A value worked out from the machine, kept for a few seconds per key (one lock): reading folders and
+    the config for each word of a call cost milliseconds. ``Kept(read).get(key)`` calls ``read()`` at most
+    once per :data:`_KEEP_SECONDS` while *key* stays the same."""
 
     def __init__(self, read: Callable[[], Value]) -> None:
         self._read = read
@@ -130,20 +127,18 @@ def install_root_places() -> list[str]:
     """Every :data:`INSTALL_ROOT_OWN` place in each install root, and every INSTALLED root whole,
     for the hooks' guarded places and the agent sandbox's own places alike (one list, LES-137).
 
-    WHY the whole installed root and not a list of what it runs (BB-045): Blackbox's services run
-    its venv and import from it, and a module, a compiled ``.pyc``/``.so`` or a package folder made
-    or moved in beside the ones that existed when a list was built was missed (a planted ``json.py``
-    ran in the read front). A name pattern can not close it either: the sandbox's ``*`` stops at a
-    ``/`` and the hooks' does not, so one pattern means two things in two layers."""
+    WHY the whole installed root and not a list of what it runs (BB-045): Blackbox's services run its venv and import from
+    it, and a module, a compiled ``.pyc``/``.so`` or a package folder made or moved in beside the ones that existed when a
+    list was built was missed (a planted ``json.py`` ran in the read front). A name pattern can not close it either: the
+    sandbox's ``*`` stops at a ``/`` and the hooks' does not, so one pattern means two things in two layers."""
     places = [str(root.joinpath(*parts)) for root in config.source_roots() for parts in INSTALL_ROOT_OWN]
     return places + [str(root) for root in installed_roots()] + list(agent_hosts.runner_record.install_folders())   # what runs the hooks (FIX-0935 review)
 
 
 def installed_roots() -> list[Path]:
-    """The install roots an install recorded: the one whose ``.dkg`` is the node home the config
-    names (the installer writes ``dkg_home = <root>/.dkg``). WHY that record and no mark in the
-    root: the config is Blackbox's own place, a mark in the checkout an agent could delete (LES-154).
-    A developer's clone that no install recorded stays an ordinary workspace (DEC: uv sync there)."""
+    """The install roots an install recorded: the one whose ``.dkg`` is the node home the config names (the installer writes
+    ``dkg_home = <root>/.dkg``). WHY that record and no mark in the root: the config is Blackbox's own place, a mark in the checkout
+    an agent could delete (LES-154). A developer's clone that no install recorded stays an ordinary workspace (DEC: uv sync there)."""
     node = os.path.realpath(str(config.dkg_home()))
     return [root for root in config.source_roots() if os.path.realpath(str(root / ".dkg")) == node]
 
@@ -156,8 +151,7 @@ def _machine() -> tuple[object, ...]:
 
 
 def guarded_places() -> tuple[str, ...]:
-    """Every place an agent may not change, as absolute patterns (see :func:`_read_places`), in
-    the place set being judged (:func:`judging`)."""
+    """Every place an agent may not change, as absolute patterns, in the place set being judged (:func:`judging`)."""
     return _current()[0]
 
 
@@ -244,8 +238,7 @@ def _all_places() -> tuple[str, ...]:
 
 
 def _expanded(word: str) -> str:
-    """*word* as an absolute path in one spelling (``kernel.path_spelling``: ``~``, variables, ``//``, the
-    macOS firmlink), or "" when it is not one."""
+    """*word* as an absolute path in one spelling (``kernel.path_spelling``), or "" when it is not one."""
     return path_spelling.absolute(_home_as_tilde(str(word or "").strip()))
 
 
@@ -308,12 +301,10 @@ _PLACES = {OWN: Kept(lambda: _read_places(_all_places())), STARTS: Kept(lambda: 
 
 
 def holds(word: str) -> bool:
-    """True when *word* is a folder that only HOLDS a guarded place (``~``, ``/``, ``~/Documents``
-    above Cline's hooks): written without a wildcard, not a guarded place itself, not inside one.
-
-    WHY (KI-591): :func:`reaches` answers True for such a folder too, which ``rm -rf ~`` needs —
-    but a command that only reads a folder or only adds a new one to it (``df -h /``,
-    ``mkdir -p ~/Documents``) cannot reach what lies below; the caller judges the command."""
+    """True when *word* is a folder that only HOLDS a guarded place (``~``, ``/``, ``~/Documents`` above Cline's
+    hooks): written without a wildcard, not a guarded place itself, not inside one. WHY (KI-591): :func:`reaches`
+    answers True for such a folder too, which ``rm -rf ~`` needs — but a command that only reads a folder or only adds
+    one to it (``df -h /``, ``mkdir -p ~/Documents``) cannot reach what lies below; the caller judges the command."""
     path = _expanded(word)
     if not path or any(char in path for char in _GLOB_CHARS):
         return False
@@ -327,30 +318,31 @@ def inside(folder: str) -> bool:
     return bool(path) and bool(_current()[2].match(path))
 
 
-#: A word of a line as the shell splits it, quotes and redirections aside.
-_BARE_WORD = re.compile(r"[^\s;&|<>'\"()=]+")
+#: The first part of each word of a line as the shell splits it, quotes and redirections aside.
+_FIRST_PART = re.compile(r"(?:^|[\s;&|<>'\"()=])(?:\./+)*([^\s;&|<>'\"()=/]+)")
 
 
-def names_a_file_in(line: str, folder: str) -> bool:
-    """True when a word of *line* is the bare name of a guarded file lying directly in *folder*
-    (``settings.json`` run in ``~/.claude``): one pass over this machine's guarded files and a set
-    lookup per word, no disk read (BB-022)."""
-    names = _names_by_folder(_current()[1]).get(_expanded(folder))
-    return bool(names) and not names.isdisjoint(_BARE_WORD.findall(line))
+def names_an_entry_of(line: str, folder: str) -> bool:
+    """True when a word of *line* starts with an entry of *folder* that is a guarded file or leads to one
+    (``settings.json`` run in ``~/.claude``, ``.claude`` run in ``~``), in any letter case: one pass over
+    this machine's guarded files and a set lookup per word, no disk read (BB-022)."""
+    names, line = _names_by_folder(_current()[1]).get(_expanded(folder).lower()), line.lower()
+    return bool(names) and any(not names.isdisjoint(_FIRST_PART.findall(text)) for text in {line, re.sub(r"['\"\\]", "", line)})
 
 
 @functools.lru_cache(maxsize=8)
 def _names_by_folder(real_files: tuple[str, ...]) -> dict[str, frozenset[str]]:
-    """*real_files* grouped by the folder each lies in: built once per reading of the places."""
+    """Each folder on the way to one of *real_files* with its entries that lead there, in lower case: built once per reading."""
     by_folder: dict[str, set[str]] = {}
-    for real in real_files:
-        by_folder.setdefault(os.path.dirname(real), set()).add(os.path.basename(real))
+    for path in (os.path.normpath(real).lower() for real in real_files):
+        while (parent := os.path.dirname(path)) != path:
+            by_folder.setdefault(parent, set()).add(os.path.basename(path))
+            path = parent
     return {folder: frozenset(names) for folder, names in by_folder.items()}
 
 
 def is_source_checkout(folder: str) -> bool:
-    """True when *folder* is, or lies inside, a checkout whose files a running install loads or
-    copies from — where a ``git`` command that rewrites the working tree rewrites Blackbox."""
+    """True when *folder* is in a checkout a running install loads or copies from: a ``git`` rewriting its working tree rewrites Blackbox."""
     if _SCOPE.get() != OWN:
         return False
     path = _expanded(folder)
@@ -371,18 +363,26 @@ _PREFIX_USE = re.compile(r"\s*(?:\)\s*)?(?:\+|,|/)")
 _MAX_JOINED_ARGS = 3
 
 
+def _in_call_folder(path: str) -> str:
+    """A relative *path* of code as the file it is in the folder the call runs in (``../.claude``); as written when
+    that is unknown, or it is that folder or one above it (``'..'`` is mostly the first piece of a longer path)."""
+    folder = action_context.working_folder()
+    if not folder or _expanded(path) or not (full := path_spelling.absolute(path, folder)):
+        return path
+    return path if (folder.rstrip(os.sep) + os.sep).startswith(full.rstrip(os.sep) + os.sep) else full
+
+
 def code_names(path: str, code: str, argv: tuple[str, ...] = ()) -> bool:
     """True when the path literal *path* in *code* names a place of the set being judged.
 
-    WHY two exceptions (KI-692, macOS round R8: a script deleting ``"~/.hermes/" + sys.argv[1]`` was
-    also tagged startup-item, a copied SSH-key script ``"~/." + sys.argv[2] + "/" + …`` also
-    blackbox-settings): a folder that only HOLDS a place is no startup place — deleting or writing
-    in it leaves nothing that starts by itself (the shell rule's own, ``guard_paths``) —, and the
-    home or root folder used only as the first piece of a path built at run time (``"~/." + x``,
-    ``"/" + y``) says nothing of where the path ends: what the run-time pieces name is judged by
-    the arguments a script is run with (*argv*: each run of up to :data:`_MAX_JOINED_ARGS` of them
-    joined onto the prefix), not by its separator — for Blackbox's own places only when the script is
-    run with arguments (without, the pieces may well name Blackbox: refused, as before)."""
+    WHY two exceptions (KI-692, macOS round R8: a script deleting ``"~/.hermes/" + sys.argv[1]`` was also tagged startup-item, a
+    copied SSH-key script ``"~/." + sys.argv[2] + "/" + …`` also blackbox-settings): a folder that only HOLDS a place is no startup
+    place — deleting or writing in it leaves nothing that starts by itself (the shell rule's own, ``guard_paths``) —, and the home or
+    root folder used only as the first piece of a path built at run time (``"~/." + x``, ``"/" + y``) says nothing of where the path
+    ends: what the run-time pieces name is judged by the arguments a script is run with (*argv*: each run of up to
+    :data:`_MAX_JOINED_ARGS` of them joined onto the prefix), not by its separator — for Blackbox's own places only when the script
+    is run with arguments (without, the pieces may well name Blackbox: refused, as before)."""
+    path = _in_call_folder(path)
     if not reaches(path):
         return False
     bare = os.path.normpath(os.path.expanduser(path))

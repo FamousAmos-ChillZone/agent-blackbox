@@ -115,12 +115,14 @@ def sandbox_closed(home: str) -> list[str]:
 
 def matching(path: str, home: str = "") -> tuple[SwitchFile, ...]:
     """The entries the file at absolute *path* is: a user-level one under *home* (default the
-    person's), or a project-level one in any folder."""
-    home = (home or os.path.expanduser("~")).rstrip(os.sep)
-    path = os.path.normpath(path)
+    person's), or a project-level one in any folder. In any letter case, on every OS, as the guarded
+    places are matched (``detection.paths.guard_places``): a Mac's disk opens ``~/.CODEX/CONFIG.TOML``
+    as ``~/.codex/config.toml``."""
+    home = (home or os.path.expanduser("~")).rstrip(os.sep).lower()
+    path = os.path.normpath(path).lower()
     return tuple(entry for entry in switch_files()
-                 if (entry.level == USER and path == os.path.join(home, entry.path))
-                 or (entry.level == PROJECT and path.endswith(os.sep + entry.path)))
+                 if (entry.level == USER and path == os.path.join(home, entry.path.lower()))
+                 or (entry.level == PROJECT and path.endswith(os.sep + entry.path.lower())))
 
 
 #: What an agent may change in its PROJECT's own settings files, by top-level key; anything else is refused
