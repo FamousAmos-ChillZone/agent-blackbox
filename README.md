@@ -154,9 +154,8 @@ the helper, and rolls back on failure):
 git clone -b main https://github.com/umanitek/agent-blackbox.git
 cd agent-blackbox
 
-# 2. Python env (3.11-3.13) with the dashboard extras
-python3 -m venv venv
-venv/bin/pip install -e ".[web]"
+# 2. Python 3.14 env with the dashboard extras, from the lock file (needs uv: https://docs.astral.sh/uv/)
+UV_PROJECT_ENVIRONMENT=venv uv sync --frozen --extra web --python 3.14
 
 # 3. Put `hermes` and the `blackbox` shortcut on your PATH
 mkdir -p ~/.local/bin
