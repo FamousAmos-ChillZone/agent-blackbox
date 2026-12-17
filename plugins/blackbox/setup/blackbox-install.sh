@@ -189,12 +189,32 @@ launcher_owner() {
     printf '%s\n' "${owner:-$program}"
 }
 
-# The Blackbox checkout the command $1 leads to, read from the command itself: for one that does not
-# answer. Fails when it leads nowhere certain or that checkout is gone.
+# Whether the folder $1 is an Agent Blackbox checkout, whole or damaged. Blackbox's own files say so; any
+# Hermes may have a folder of that name.
+is_blackbox_checkout() {
+    [ -f "$1/plugins/blackbox/plugin.yaml" ] || [ -d "$1/plugins/blackbox/kernel" ]
+}
+
+# The Blackbox checkout the command $1 leads to, read from the command itself, so it counts whatever its
+# state: a link whose program is missing, a file that is no program any more. A link is judged at each
+# step as written, because a checkout's venv can itself be a link into Hermes's environment store.
+# Fails when it leads nowhere certain or that checkout is gone.
 launcher_blackbox_checkout() {
-    local owner
+    local path="$1" target owner part hops=0
+    while [ -L "$path" ] && [ "$hops" -lt 40 ]; do
+        target="$(readlink "$path")"
+        [ "${target#/}" != "$target" ] || target="$(dirname "$path")/$target"
+        path="$target"
+        hops=$((hops + 1))
+        for part in /.hermes/bin/ /.venv/bin/ /venv/bin/; do
+            owner="${path%"$part"*}"
+            [ "$owner" != "$path" ] && is_blackbox_checkout "$owner" || continue
+            real_path_of "$owner"
+            return 0
+        done
+    done
     owner="$(launcher_owner "$1")"
-    [ -n "$owner" ] && [ -d "$owner/plugins/blackbox" ] || return 1
+    [ -n "$owner" ] && is_blackbox_checkout "$owner" || return 1
     printf '%s\n' "$owner"
 }
 
@@ -2513,8 +2533,12 @@ BLACKBOX_HERMES_COMMANDS="hermes hermes-acp"
 hermes_replaces_launcher() {
     local program="$2" loaded="$3" root="$4"
     [ "$loaded" != "$root" ] || return 0
-    if [ -L "$1" ]; then
-        [ "${program#"$root"/}" != "$program" ]
+    if [ -L "$1" ]; then   # Hermes follows every link on the way, also to a place that is gone
+        while [ "${program#"$root"/}" != "$program" ]; do
+            [ ! -L "$program" ] || return 1
+            program="$(dirname "$program")"
+        done
+        [ "$program" = "$root" ]
         return
     fi
     case "${program#"$root"/}" in
@@ -2546,7 +2570,8 @@ BLACKBOX_FSTAB=/etc/fstab
 
 # Whether $1 may only be out of reach: on a drive or network folder that is not connected now. True
 # for the places drives appear in, for a mount point /etc/fstab names that nothing is mounted on, and
-# when the last folder that does exist is empty (a mount point looks like that) or closed to us.
+# when the last folder that does exist is closed to us. A folder missing on a disk that is here is gone,
+# also when its parent is empty now: that is what a deleted checkout most often leaves.
 path_may_be_disconnected() {
     local path="$1" hops="${2:-0}" rest="" target point
     case "$path" in /Volumes/*|/mnt/*|/media/*|/run/media/*|/net/*|/Network/*|/misc/*|/run/user/*) return 0 ;; esac
@@ -2566,8 +2591,7 @@ path_may_be_disconnected() {
         rest="/$(basename "$path")$rest"
         path="$(dirname "$path")"
     done
-    [ -d "$path" ] && [ -r "$path" ] && [ -x "$path" ] || return 0
-    [ -z "$(ls -A "$path" 2>/dev/null)" ]
+    ! { [ -d "$path" ] && [ -r "$path" ] && [ -x "$path" ]; }
 }
 
 # What the command file $1 is: absent | kept | old | dead | away | live (see above).
@@ -4675,9 +4699,15 @@ install_manifest_write() {
         fi
         grep -qxF "$kind	$path" "$folder/manifest.tsv" || printf '%s\t%s\n' "$kind" "$path" >>"$folder/manifest.tsv"
     done <"$INSTALL_RECORD_DIR/made"
-    while IFS="$(printf '\t')" read -r path before; do   # the commands moved aside: uninstall puts them back
-        printf 'set-aside\t%s\t%s\n' "$path" "$before" >>"$folder/manifest.tsv"
-    done < <(cat "$INSTALL_RECORD_DIR/launchers-aside" 2>/dev/null || true)
+    # The commands moved aside, uninstall puts them back: every one that is there, so one from an earlier
+    # install whose list is gone (an uninstall that kept Hermes) is known again.
+    for path in $BLACKBOX_HERMES_COMMANDS; do
+        for before in "$BLACKBOX_USER_BIN_DIR/$path".before-blackbox*; do
+            install_path_exists "$before" || continue
+            key="$(printf 'set-aside\t%s\t%s' "$BLACKBOX_USER_BIN_DIR/$path" "$before")"
+            grep -qxF -- "$key" "$folder/manifest.tsv" || printf '%s\n' "$key" >>"$folder/manifest.tsv"
+        done
+    done
     while IFS= read -r path; do
         [ -f "$path" ] || continue
         key="$(printf '%s' "$path" | cksum | cut -d' ' -f1)"
@@ -5992,15 +6022,13 @@ existing_foreign_hermes() {
     local hermes="" dir=""
     # The first hermes that says where it is installed decides. One that does not answer is passed
     # over when its checkout is gone, so it does not hide the working Hermes further along PATH
-    # (KI-714); one that leads to a Blackbox checkout that is still here decides too: that Blackbox is
-    # ours and is repaired (installed_blackbox_checkout), not handed over.
+    # (KI-714). Asked first of each, whatever state it is in: does it lead to a Blackbox checkout that
+    # is still here? That Blackbox is ours and is repaired (installed_blackbox_checkout), not handed over.
     while IFS= read -r hermes; do
+        ! launcher_blackbox_checkout "$hermes" >/dev/null || return 1
         [ -x "$hermes" ] || continue
         dir="$(hermes_install_dir "$hermes")"
-        if [ -z "$dir" ] || [ ! -d "$dir" ]; then
-            ! launcher_blackbox_checkout "$hermes" >/dev/null || return 1
-            continue
-        fi
+        [ -n "$dir" ] && [ -d "$dir" ] || continue
         [ -f "$dir/plugins/blackbox/plugin.yaml" ] && return 1   # an Agent Blackbox checkout: ours
         printf '%s\n' "$hermes"
         return 0
@@ -6142,34 +6170,21 @@ retire_services_pointing_into() {
     return 0
 }
 
-# Whether the checkout $1 may hold work that is nowhere else: a change that is not committed, a file
-# git does not know, a stash, a commit no remote branch has, another worktree of it. True also when
-# that can not be told (no git, settings this installer does not know, an error).
-checkout_may_hold_work() {
-    local repo="$1" found
-    [ -d "$repo/.git" ] && command -v git >/dev/null 2>&1 || return 0
-    blackbox_repo_config_is_plain "$repo" >/dev/null 2>&1 || return 0
-    [ ! -e "$repo/.git/worktrees" ] || return 0
-    found="$(blackbox_git -C "$repo" status --porcelain --untracked-files=all 2>/dev/null)" && [ -z "$found" ] || return 0
-    found="$(blackbox_git -C "$repo" rev-list -n 1 HEAD --branches --not --remotes 2>/dev/null)" && [ -z "$found" ] || return 0
-    blackbox_git -C "$repo" rev-parse -q --verify refs/stash >/dev/null 2>&1
-}
-
-# Takes the checkout $1 out of use: deleted when everything in it is also in its repository online,
-# otherwise moved aside under a name of its own, and the person is told where.
+# Takes the checkout $1 out of use: moved aside under a name of its own, never deleted — it can hold
+# the person's own files, committed or not, ignored by git or not. They are told where it is, how big
+# it is and how to delete it.
 retire_checkout() {
-    local repo="$1" kept
-    if ! checkout_may_hold_work "$repo"; then
-        rm -rf "$repo"
-        ok "Removed the Hermes Blackbox installed ($repo)."
+    local repo="$1" kept size
+    kept="$(free_name_beside "$repo" .before-blackbox-moved)"
+    if ! mv "$repo" "$kept"; then
+        warn "The folder Blackbox ran from stays at $repo: it could not be moved aside (the reason is above)."
         return 0
     fi
-    kept="$(free_name_beside "$repo" .before-blackbox-moved)"
-    if mv "$repo" "$kept"; then
-        ok "Kept the checkout Blackbox ran from as $kept: it may hold changes that are nowhere else."
-        step "Delete that folder yourself when you no longer need it."
-    else
-        warn "The checkout Blackbox ran from stays at $repo: it may hold changes that are nowhere else, and it could not be moved."
+    size="$(du -sh "$kept" 2>/dev/null | awk '{ print $1 }')"
+    ok "The folder Blackbox ran from is kept: $kept (${size:-size unknown})"
+    step "Look through it for files of your own. When you no longer need it: rm -rf $(printf '%q' "$kept")"
+    if [ -d "$kept/.dkg" ]; then
+        warn "It also holds a DKG node of its own, with that node's KEYS, in $kept/.dkg: Blackbox already has a node in its new place, so that one was not moved. Keep it unless you are sure you do not need those keys."
     fi
 }
 
@@ -6178,8 +6193,8 @@ retire_checkout() {
 # Hermes Desktop's (found 2026-11-03). Blackbox moves onto that Hermes, so there is one Hermes again:
 # the node (its identity, keys and synced graph) moves to where `hermes blackbox setup` keeps it,
 # the hermes command runs that Hermes, Blackbox is installed into it and set up, and only then is
-# the Hermes this installer put here retired (its checkout, kept aside when it may hold the person's
-# work, and its environment record). Never returns.
+# the Hermes this installer put here retired (its checkout moved aside, its environment record removed).
+# Never returns.
 move_onto_existing_hermes() {
     local other="$1" ours="$2"
     local node_home="$HERMES_HOME/blackbox/node/.dkg" launcher="$HOME/.local/bin/hermes" pid="" waited=0

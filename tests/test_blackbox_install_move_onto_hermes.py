@@ -235,82 +235,59 @@ def test_the_retired_blackboxs_services_go_with_it(mac):
     assert move.index('retire_services_pointing_into "$ours"') < move.index('install_into_existing_hermes "$other" return')
 
 
-# ── The checkout is deleted only when nothing in it can be lost ─────────────────────────────────
+# ── The old checkout is never deleted ───────────────────────────────────────────────────────────
 
-def _git(folder: Path, *args: str) -> None:
-    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-C", str(folder), *args], check=True,
-                   capture_output=True, env={"PATH": "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin", "GIT_CONFIG_GLOBAL": "/dev/null",
-                                             "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(folder)})
-
-
-def _published(mac: dict) -> Path:
-    """Our checkout as a clone whose only commit is on its remote branch (no network: the ref is set here)."""
-    ours = mac["ours"]
-    (ours / ".gitignore").write_text(".dkg/\n.hermes/\n", encoding="utf-8")
-    _git(ours, "init", "-q", "-b", "main")
-    _git(ours, "add", "-A")
-    _git(ours, "commit", "-q", "-m", "published")
-    _git(ours, "update-ref", "refs/remotes/origin/main", "HEAD")
-    return ours
-
-
-def _changed_file(ours):
-    (ours / "plugins" / "blackbox" / "plugin.yaml").write_text("name: blackbox\nmine: 1\n", encoding="utf-8")
-
-
-def _new_file(ours):
-    (ours / "notes.txt").write_text("mine\n", encoding="utf-8")
-
-
-def _unpushed_commit(ours):
-    _new_file(ours)
-    _git(ours, "add", "-A")
-    _git(ours, "commit", "-q", "-m", "mine")
-
-
-def _unpushed_commit_on_another_branch(ours):
-    _git(ours, "checkout", "-q", "-b", "mine")
-    _unpushed_commit(ours)
-    _git(ours, "checkout", "-q", "main")
-
-
-def _stashed_change(ours):
-    _changed_file(ours)
-    _git(ours, "stash", "-q")
-
-
-def _settings_the_installer_does_not_know(ours):
-    _git(ours, "config", "remote.mine.url", "https://example.invalid/mine.git")
-
-
-def _no_git_folder(ours):
-    (ours / ".git").rename(ours / "not-git")
-
-
-def _move(mac: dict) -> subprocess.CompletedProcess:
+def _move(mac: dict, *, extra: str = "") -> subprocess.CompletedProcess:
     desktop_bin = mac["desktop"] / ".hermes" / "bin" / "hermes"
-    return _run(mac, f"move_onto_existing_hermes {shlex.quote(str(desktop_bin))} {shlex.quote(str(mac['ours']))}")
+    return _run(mac, f"move_onto_existing_hermes {shlex.quote(str(desktop_bin))} {shlex.quote(str(mac['ours']))}", extra=extra)
 
 
-@pytest.mark.parametrize("change", [_changed_file, _new_file, _unpushed_commit, _unpushed_commit_on_another_branch,
-                                    _stashed_change, _settings_the_installer_does_not_know, _no_git_folder],
-                         ids=lambda case: case.__name__.strip("_"))
-def test_a_checkout_that_may_hold_work_is_moved_aside_and_named(mac, change):
-    change(_published(mac))
-    before = {str(p.relative_to(mac["ours"])): p.read_bytes() for p in mac["ours"].rglob("*") if p.is_file() and ".dkg" not in p.parts}
+def _aside(mac: dict) -> Path:
+    return mac["home"] / "agent-blackbox.before-blackbox-moved"
+
+
+def test_the_old_checkout_is_moved_aside_whole_and_the_person_is_told(mac):
+    """Whatever is in it, also what git ignores: an .env, data, a repository inside it."""
+    ours = mac["ours"]
+    (ours / ".env").write_text("MINE=1\n", encoding="utf-8")
+    (ours / "data" / "nested" / ".git").mkdir(parents=True)
+    before = {str(p.relative_to(ours)) for p in ours.rglob("*") if ".dkg" not in p.parts}
 
     result = _move(mac)
 
-    kept = mac["home"] / "agent-blackbox.before-blackbox-moved"
-    assert result.returncode == 0 and not mac["ours"].exists(), result.stdout + result.stderr
-    after = {str(p.relative_to(kept)): p.read_bytes() for p in kept.rglob("*") if p.is_file()}
-    assert {name: after.get(name) for name in before if not name.startswith(".git/index")} == \
-        {name: data for name, data in before.items() if not name.startswith(".git/index")}
-    assert str(kept) in result.stdout
+    kept = _aside(mac)
+    assert result.returncode == 0 and not ours.exists(), result.stdout + result.stderr
+    assert {str(p.relative_to(kept)) for p in kept.rglob("*")} == before
+    assert (kept / ".env").read_text(encoding="utf-8") == "MINE=1\n"
+    assert f"{kept} (" in result.stdout and re.search(r"\([0-9.,]+ ?[KMGB]+\)", result.stdout), "where it is, and its size"
+    assert f"rm -rf {kept}" in result.stdout, "how to delete it"
 
 
-def test_a_checkout_with_nothing_of_its_own_is_removed(mac):
-    _published(mac)
+def test_an_earlier_folder_set_aside_is_never_touched(mac):
+    _aside(mac).mkdir()
+    (_aside(mac) / "mine").write_text("mine\n", encoding="utf-8")
+    assert _move(mac).returncode == 0
+    assert [p.name for p in _aside(mac).iterdir()] == ["mine"]
+    assert (mac["home"] / "agent-blackbox.before-blackbox-moved.2" / "plugins").is_dir()
+
+
+def test_two_nodes_are_both_kept_and_it_is_said_loudly(mac):
+    """Blackbox already has a node in its new place: the old one's keys stay in the folder set aside."""
+    node = mac["hermes_home"] / "blackbox" / "node" / ".dkg"
+    node.mkdir(parents=True)
+    (node / "wallets.key").write_text("the newer node's key", encoding="utf-8")
     result = _move(mac)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert [p.name for p in mac["home"].iterdir() if p.name.startswith("agent-blackbox")] == []
+    assert (node / "wallets.key").read_text(encoding="utf-8") == "the newer node's key"
+    assert (_aside(mac) / ".dkg" / "wallets.key").read_text(encoding="utf-8") == "node key"
+    assert "WARN" in result.stdout and str(_aside(mac) / ".dkg") in result.stdout and "keys" in result.stdout
+
+
+def test_a_checkout_that_can_not_be_moved_stays_where_it_is(mac):
+    result = _move(mac, extra='mv() { case "$1" in *agent-blackbox) return 1 ;; esac; command mv "$@"; }')
+    assert result.returncode == 0 and mac["ours"].is_dir() and "stays at" in result.stdout, result.stdout + result.stderr
+
+
+def test_the_installer_has_no_line_that_deletes_a_checkout():
+    for name in ("move_onto_existing_hermes", "retire_checkout"):
+        assert not re.search(r'rm -rf "\$\{?(ours|repo|kept)', _body(name)), name

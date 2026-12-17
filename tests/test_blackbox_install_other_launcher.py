@@ -102,7 +102,7 @@ def _install(machine: dict[str, Path], *, fails_at_the_end: bool = False, local_
 def _program(machine: dict[str, Path], *, fails_at_the_end: bool = False, local_checkout: bool = False, env: str = "") -> Path:
     """The bash program :func:`_install` runs."""
     _isolated_bin(machine["bin"], machine["service_calls"])
-    for tool in ("mv", "readlink", "basename", "rmdir", "env", "uname", "shasum", "sha256sum", "df"):
+    for tool in ("mv", "readlink", "basename", "rmdir", "env", "uname", "shasum", "sha256sum", "df", "du"):
         real = shutil.which(tool, path="/usr/bin:/bin:/usr/sbin:/sbin")
         if real and not (machine["bin"] / tool).exists():
             (machine["bin"] / tool).symlink_to(real)
@@ -234,6 +234,13 @@ def _pips_console_script_of_a_deleted_environment(machine):
     return ["hermes"]
 
 
+def _the_only_checkout_of_a_folder_that_is_empty_now(machine):
+    """What is left most often: ~/projects/agent-blackbox deleted, ~/projects still there."""
+    (machine["home"] / "projects").mkdir()
+    _launcher(machine, "hermes", machine["home"] / "projects" / "agent-blackbox" / ".hermes" / "bin" / "hermes")
+    return ["hermes"]
+
+
 def _deleted_checkout_with_an_apostrophe(machine):
     _launcher(machine, "hermes", machine["home"] / "it's old" / ".hermes" / "bin" / "hermes")
     return ["hermes"]
@@ -242,7 +249,8 @@ def _deleted_checkout_with_an_apostrophe(machine):
 DEAD = [_deleted_checkout, _dead_link, _only_an_old_acp, _deleted_checkout_behind_a_living_python,
         _acp_of_this_very_checkout_in_an_old_form, _acp_that_forwards_to_hermes,
         _link_into_this_checkouts_own_environment, _the_launcher_of_2026, _a_launcher_run_by_bash,
-        _pips_console_script_of_a_deleted_environment, _deleted_checkout_with_an_apostrophe]
+        _pips_console_script_of_a_deleted_environment,
+        _the_only_checkout_of_a_folder_that_is_empty_now, _deleted_checkout_with_an_apostrophe]
 
 
 @pytest.mark.parametrize("arrange", DEAD, ids=lambda case: case.__name__.strip("_"))
@@ -294,7 +302,7 @@ def test_uninstall_is_told_the_new_command_is_the_installers(machine):
 @pytest.mark.parametrize("remove_host", [True, False], ids=["with-the-host", "host-kept"])
 def test_uninstall_gives_the_set_aside_command_back_or_names_it(machine, remove_host):
     """The manifest a real install wrote, read by the real uninstall."""
-    from plugins.blackbox.setup import install_manifest, set_aside
+    from plugins.blackbox.setup import command_files, install_manifest
     _deleted_checkout(machine)
     before = _snapshot(machine["commands"])
     _assert_installed(machine, _install(machine, env='mkdir -p "$BLACKBOX_HOME"'))
@@ -307,8 +315,49 @@ def test_uninstall_gives_the_set_aside_command_back_or_names_it(machine, remove_
         assert _snapshot(machine["commands"]) == before, report
         assert f"put your earlier {machine['commands'] / 'hermes'} back" in report
     else:
-        said = "\n".join(set_aside.kept_lines(manifest.set_aside))
+        said = "\n".join(command_files.kept_lines(manifest.set_aside))
         assert str(machine["commands"] / "hermes.before-blackbox") in said and "hermes-acp.before-blackbox" in said
+
+
+def _read_manifest(machine):
+    from plugins.blackbox.setup import install_manifest
+    return install_manifest, install_manifest.read(machine["hermes"] / "blackbox", home=machine["home"])
+
+
+@pytest.mark.parametrize("theirs", ["another-hermes", "their-own-script"])
+def test_uninstall_leaves_a_command_the_person_put_there_since(machine, theirs):
+    """The manifest names the place; what is there now may be the person's."""
+    _assert_installed(machine, _install(machine, env='mkdir -p "$BLACKBOX_HOME"'))
+    command = machine["commands"] / "hermes"
+    if theirs == "another-hermes":
+        _launcher(machine, "hermes", _hermes_at(machine["home"] / "other-hermes"))
+    else:
+        _executable(command, "#!/bin/sh\necho mine\n")
+    text = command.read_text(encoding="utf-8")
+    install_manifest, manifest = _read_manifest(machine)
+
+    kept = install_manifest.kept_host(manifest, home=machine["home"])
+    report: list[str] = []
+    install_manifest.remove_host(manifest, report, home=machine["home"])
+
+    assert command.read_text(encoding="utf-8") == text and any(f"left {command}" in line for line in report), report
+    assert command not in kept.paths, "the printed commands do not delete it either"
+    assert not machine["root"].exists() and not (machine["commands"] / "hermes-acp").exists(), "the rest goes"
+
+
+def test_a_set_aside_command_is_still_known_after_an_uninstall_that_kept_the_host(machine):
+    """That uninstall deletes Blackbox's own folder and its list; the next install finds the file again."""
+    _deleted_checkout(machine)
+    before = _snapshot(machine["commands"])
+    _assert_installed(machine, _install(machine, env='mkdir -p "$BLACKBOX_HOME"'))
+    shutil.rmtree(machine["hermes"] / "blackbox")
+    for path in (machine["root"], machine["commands"] / "hermes", machine["commands"] / "hermes-acp"):   # the host, by hand
+        shutil.rmtree(path) if path.is_dir() else path.unlink()
+    _assert_installed(machine, _install(machine, env='mkdir -p "$BLACKBOX_HOME"'))
+
+    install_manifest, manifest = _read_manifest(machine)
+    install_manifest.remove_host(manifest, [], home=machine["home"])
+    assert _snapshot(machine["commands"]) == before
 
 
 # ── A live launcher of something else: never touched, the install stops first ───────────────────
@@ -373,20 +422,13 @@ def _through_a_link_to_a_drive(machine):
     return machine["home"] / "drive" / "hermes"
 
 
-def _in_a_folder_something_is_mounted_on(machine):
-    """An empty folder is also what a mount point looks like while nothing is mounted."""
-    (machine["home"] / "remote").mkdir()
-    return machine["home"] / "remote" / "hermes"
-
-
 def _in_a_folder_fstab_names(machine):
     (machine["home"] / "disk2" / "lost+found").mkdir(parents=True)
     (machine["home"].parent / "fstab").write_text(f"# disks\n/dev/sdz1 {machine['home']}/disk2 ext4 noauto 0 2\n", encoding="utf-8")
     return machine["home"] / "disk2" / "hermes"
 
 
-@pytest.mark.parametrize("arrange", [_on_a_drive, _on_a_network_folder, _through_a_link_to_a_drive,
-                                     _in_a_folder_something_is_mounted_on, _in_a_folder_fstab_names],
+@pytest.mark.parametrize("arrange", [_on_a_drive, _on_a_network_folder, _through_a_link_to_a_drive, _in_a_folder_fstab_names],
                          ids=lambda case: case.__name__.strip("_"))
 def test_a_program_on_a_drive_that_may_not_be_connected_is_not_called_dead(machine, arrange):
     program = Path(arrange(machine)) / ".hermes" / "bin" / "hermes"
@@ -511,6 +553,59 @@ def test_a_broken_blackbox_checkout_is_the_one_that_is_repaired(machine, name, s
     assert (ours / "my-change.txt").read_text(encoding="utf-8") == "mine\n"
     assert _snapshot(machine["commands"]) == before, "its launchers already run this checkout"
     assert ours.resolve() == machine["root"].resolve() or not machine["root"].exists(), "no second checkout"
+
+
+def _dangling(ours: Path) -> Path:
+    """venv/bin/hermes, which is not there."""
+    return ours / "venv" / "bin" / "hermes"
+
+
+def _into_a_removed_environment(ours: Path) -> Path:
+    """venv is a link into Hermes's environment store, and the environment was cleaned up."""
+    (ours / "venv").symlink_to(ours.parent / "store" / "0123" / "venv")
+    return ours / "venv" / "bin" / "hermes"
+
+
+def _into_an_emptied_environment(ours: Path) -> Path:
+    store = ours.parent / "store" / "0123" / "venv"
+    (store / "bin").mkdir(parents=True)
+    (ours / "venv").symlink_to(store)
+    return ours / "venv" / "bin" / "hermes"
+
+
+def _not_a_program_any_more(ours: Path) -> Path:
+    program = ours / "venv" / "bin" / "hermes"
+    program.parent.mkdir(parents=True)
+    program.write_text("", encoding="utf-8")
+    return program
+
+
+@pytest.mark.parametrize("target", [_dangling, _into_a_removed_environment, _into_an_emptied_environment, _not_a_program_any_more],
+                         ids=lambda case: case.__name__.strip("_"))
+def test_a_link_into_a_blackbox_checkout_means_that_checkout_whatever_its_state(machine, target):
+    ours = machine["home"] / "my-blackbox"
+    _hermes_at(ours, blackbox=True)
+    (ours / "my-change.txt").write_text("mine\n", encoding="utf-8")
+    machine["commands"].mkdir(parents=True)
+    (machine["commands"] / "hermes").symlink_to(target(ours))
+    (machine["bin"] / "hermes").symlink_to(_hermes_at(machine["home"] / "stock-hermes"))
+
+    result = _install(machine, env='PATH="$HOME/.local/bin:$PATH"\n'
+                                   'move_onto_existing_hermes() { echo "MOVED $*"; exit 0; }')
+
+    assert result.returncode == 0 and "INSTALLED" in result.stdout, result.stdout + result.stderr
+    assert "MOVED" not in result.stdout and "RAN" not in result.stdout and not machine["root"].exists()
+    assert (ours / "my-change.txt").exists()
+
+
+def test_a_damaged_blackbox_checkout_without_its_manifest_file_is_still_ours(machine):
+    ours = _broken_blackbox_checkout(machine, machine["home"] / "my-blackbox")
+    (ours / "plugins" / "blackbox" / "plugin.yaml").unlink()
+    (ours / "plugins" / "blackbox" / "kernel").mkdir()
+    (machine["bin"] / "hermes").symlink_to(_hermes_at(machine["home"] / "stock-hermes"))
+    result = _install(machine, env='PATH="$HOME/.local/bin:$PATH"')
+    assert result.returncode == 0 and "INSTALLED" in result.stdout and "RAN" not in result.stdout, result.stdout + result.stderr
+    assert (ours / "my-change.txt").exists()
 
 
 def test_a_healthy_checkout_with_an_apostrophe_in_its_path_is_our_own(machine):
