@@ -23,6 +23,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.plugins._blackbox_installer_shell import functions_with_callees
+
 INSTALL_SH = Path(__file__).resolve().parents[1] / "scripts" / "blackbox-install.sh"
 TEXT = INSTALL_SH.read_text(encoding="utf-8")
 FUNCTIONS = ("install_into_existing_hermes", "hermes_install_key", "drop_stale_hermes_install_record",
@@ -83,7 +85,8 @@ def _run(mac: dict, call: str, *, extra: str = "") -> subprocess.CompletedProces
         if not (fake_bin / tool).exists():
             (fake_bin / tool).write_text(f"#!/bin/sh\nexit {status}\n", encoding="utf-8")
             (fake_bin / tool).chmod(0o755)
-    functions = "\n".join(f"{name}() {{\n{_body(name)}\n}}" for name in FUNCTIONS)
+    functions = functions_with_callees(TEXT, FUNCTIONS, provided={"ok", "warn", "step", "err", "heading",
+                                                                  "blackbox_dashboard_supervisor", "blackbox_dkg_control"})
     script = f"""set -euo pipefail
 ok() {{ echo "OK $*"; }}; warn() {{ echo "WARN $*"; }}; step() {{ echo "STEP $*"; }}
 err() {{ echo "ERR $*"; }}; heading() {{ echo "== $*"; }}
@@ -230,3 +233,84 @@ def test_the_retired_blackboxs_services_go_with_it(mac):
     assert elsewhere.exists()
     move = _body("move_onto_existing_hermes")
     assert move.index('retire_services_pointing_into "$ours"') < move.index('install_into_existing_hermes "$other" return')
+
+
+# ── The checkout is deleted only when nothing in it can be lost ─────────────────────────────────
+
+def _git(folder: Path, *args: str) -> None:
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-C", str(folder), *args], check=True,
+                   capture_output=True, env={"PATH": "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin", "GIT_CONFIG_GLOBAL": "/dev/null",
+                                             "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(folder)})
+
+
+def _published(mac: dict) -> Path:
+    """Our checkout as a clone whose only commit is on its remote branch (no network: the ref is set here)."""
+    ours = mac["ours"]
+    (ours / ".gitignore").write_text(".dkg/\n.hermes/\n", encoding="utf-8")
+    _git(ours, "init", "-q", "-b", "main")
+    _git(ours, "add", "-A")
+    _git(ours, "commit", "-q", "-m", "published")
+    _git(ours, "update-ref", "refs/remotes/origin/main", "HEAD")
+    return ours
+
+
+def _changed_file(ours):
+    (ours / "plugins" / "blackbox" / "plugin.yaml").write_text("name: blackbox\nmine: 1\n", encoding="utf-8")
+
+
+def _new_file(ours):
+    (ours / "notes.txt").write_text("mine\n", encoding="utf-8")
+
+
+def _unpushed_commit(ours):
+    _new_file(ours)
+    _git(ours, "add", "-A")
+    _git(ours, "commit", "-q", "-m", "mine")
+
+
+def _unpushed_commit_on_another_branch(ours):
+    _git(ours, "checkout", "-q", "-b", "mine")
+    _unpushed_commit(ours)
+    _git(ours, "checkout", "-q", "main")
+
+
+def _stashed_change(ours):
+    _changed_file(ours)
+    _git(ours, "stash", "-q")
+
+
+def _settings_the_installer_does_not_know(ours):
+    _git(ours, "config", "remote.mine.url", "https://example.invalid/mine.git")
+
+
+def _no_git_folder(ours):
+    (ours / ".git").rename(ours / "not-git")
+
+
+def _move(mac: dict) -> subprocess.CompletedProcess:
+    desktop_bin = mac["desktop"] / ".hermes" / "bin" / "hermes"
+    return _run(mac, f"move_onto_existing_hermes {shlex.quote(str(desktop_bin))} {shlex.quote(str(mac['ours']))}")
+
+
+@pytest.mark.parametrize("change", [_changed_file, _new_file, _unpushed_commit, _unpushed_commit_on_another_branch,
+                                    _stashed_change, _settings_the_installer_does_not_know, _no_git_folder],
+                         ids=lambda case: case.__name__.strip("_"))
+def test_a_checkout_that_may_hold_work_is_moved_aside_and_named(mac, change):
+    change(_published(mac))
+    before = {str(p.relative_to(mac["ours"])): p.read_bytes() for p in mac["ours"].rglob("*") if p.is_file() and ".dkg" not in p.parts}
+
+    result = _move(mac)
+
+    kept = mac["home"] / "agent-blackbox.before-blackbox-moved"
+    assert result.returncode == 0 and not mac["ours"].exists(), result.stdout + result.stderr
+    after = {str(p.relative_to(kept)): p.read_bytes() for p in kept.rglob("*") if p.is_file()}
+    assert {name: after.get(name) for name in before if not name.startswith(".git/index")} == \
+        {name: data for name, data in before.items() if not name.startswith(".git/index")}
+    assert str(kept) in result.stdout
+
+
+def test_a_checkout_with_nothing_of_its_own_is_removed(mac):
+    _published(mac)
+    result = _move(mac)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert [p.name for p in mac["home"].iterdir() if p.name.startswith("agent-blackbox")] == []

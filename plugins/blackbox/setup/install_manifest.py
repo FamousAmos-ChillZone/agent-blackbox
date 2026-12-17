@@ -28,6 +28,7 @@ their first change, which of those places did not exist, and on success write
 * ``system-package <name>`` (Linux) — a system package added during the install with sudo
   (``libatomic1`` for nvm's Node): never removed (other programs may need it, and it needs an
   administrator), only named on every uninstall with the command that removes it (KI-651);
+* ``set-aside <command> <kept as>`` — a command file of the person's moved aside (:mod:`.set_aside`);
 * ``notifier <folder>`` (macOS) — Blackbox's own notifier (``Blackbox.app``): removed on every
   uninstall (KI-629: both optional components are in the one list).
 
@@ -68,7 +69,7 @@ from typing import Callable, Sequence
 
 from ..kernel import shell_path, system_helper as system_helper_paths
 from ..kernel.bounded_files import read_small_text
-from . import platform
+from . import platform, set_aside
 from .host_removal import PERSONS_PLACES, HostRemoval, PersonsPlaces, removal_for
 
 Runner = Callable[[Sequence[str]], int]
@@ -100,6 +101,7 @@ class InstallManifest:
     system_helper: bool = False                   # macOS: the install added the system protection helper
     notifier: tuple[Path, ...] = ()               # macOS: the notifier folder it added
     system_packages: tuple[str, ...] = ()         # Linux: system packages added during the install
+    set_aside: tuple[set_aside.SetAside, ...] = ()   # the person's command files the install moved aside
     installed_at: float = 0.0                     # when the first install finished (epoch seconds; 0: no manifest)
 
     @property
@@ -138,6 +140,7 @@ def read(blackbox_home: Path, home: Path | None = None, user: str | None = None)
     found: dict[str, list] = {"own-dir": [], "host": [], "host-dir": [], "host-append": [], "user-path": [], "notifier": []}
     linger_user, helper = "", False
     packages: list[str] = []
+    aside: list[set_aside.SetAside] = []
     for line in text.splitlines()[:MAX_ENTRIES]:
         parts = line.split("\t")
         if len(parts) >= 2 and parts[0] == "own-linger":
@@ -149,6 +152,8 @@ def read(blackbox_home: Path, home: Path | None = None, user: str | None = None)
         if len(parts) >= 2 and parts[0] == "system-helper":
             helper = helper or parts[1] == str(system_helper_paths.SERVICE)   # the helper's own path only
             continue
+        if moved := set_aside.read_entry(parts, lambda raw: _safe(raw, home)):
+            aside.append(moved)
         if parts[0] not in found or len(parts) < 2:
             continue
         path = _safe(parts[1], home)
@@ -169,7 +174,7 @@ def read(blackbox_home: Path, home: Path | None = None, user: str | None = None)
     installed_at = next((stamp.stat().st_mtime for stamp in stamps if stamp.is_file()), 0.0)
     return InstallManifest(unique["own-dir"], unique["host"], unique["host-dir"], unique["host-append"],
                            linger_user, unique["user-path"], helper, unique["notifier"],
-                           installed_at=installed_at, system_packages=tuple(packages))
+                           installed_at=installed_at, system_packages=tuple(packages), set_aside=tuple(dict.fromkeys(aside)))
 
 
 def host_removal(manifest: InstallManifest, home: Path | None = None) -> HostRemoval:
@@ -320,6 +325,7 @@ def remove_host(manifest: InstallManifest, report: list[str], home: Path | None 
             continue
         report.append(f"removed {path}")
     _remove_commands_into(home, tuple(folders), report)
+    set_aside.put_back(manifest.set_aside, report)
     _remove_empty(manifest.host_dirs, report)
 
 

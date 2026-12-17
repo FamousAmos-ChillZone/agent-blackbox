@@ -1,11 +1,14 @@
 """An install where ~/.local/bin already holds a hermes or hermes-acp that is not this checkout's (KI-714).
 
-A teammate's install stopped with "launcher publication failed" (2026-12-17). Hermes's setup skips a
+An install stopped with "launcher publication failed" (2026-12-17). Hermes's setup skips a
 command it does not recognise as this checkout's, counts too few published, and exits 1 — twice, with
 nothing about the cause. Now the installer looks at both names before anything is cloned or changed:
 
-* a DEAD one (its program is gone) is set aside, and comes back if the install rolls back;
-* a LIVE one of something else is never touched: the install stops, naming the file, its owner and
+* a DEAD one (exactly a launcher Hermes or this installer writes, and its program is gone) is set
+  aside, and comes back if the install rolls back, also when it is stopped by a signal;
+* a launcher that does not answer but leads to a Blackbox checkout that is still there means THAT
+  checkout is repaired, whatever other Hermes is on PATH;
+* a LIVE one of something else, or one that can not be told, is never touched: the install stops, naming the file, its owner and
   the next step;
 * a normal Hermes is still handed over to first, as before.
 
@@ -15,9 +18,11 @@ real launcher publisher as the setup step. The network, the node and the service
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -25,7 +30,9 @@ from pathlib import Path
 import pytest
 
 from tests.plugins._blackbox_installer_shell import functions_with_callees
-from tests.test_blackbox_install_all_or_nothing import RECORD, REPO, TEXT, _isolated_bin, _sandbox, _script
+from tests.test_blackbox_install_all_or_nothing import (RECORD, REPO, TEXT, _WITH_DEFAULT_SIGINT, _isolated_bin, _sandbox,
+                                                        _script)
+from tests.waiting import wait_until
 
 #: main's steps that are not under test: they only say their name.
 QUIET = ("banner detect_os check_install_user take_install_lock release_install_lock preflight_disk preflight_memory "
@@ -87,14 +94,21 @@ def _hermes_at(folder: Path, *, blackbox: bool = False, says_where: bool = True)
 def _install(machine: dict[str, Path], *, fails_at_the_end: bool = False, local_checkout: bool = False,
              env: str = "", bash: str = "/bin/bash") -> subprocess.CompletedProcess[str]:
     """main() as `curl … | bash` runs it, or from a clone with *local_checkout*."""
+    script = _program(machine, fails_at_the_end=fails_at_the_end, local_checkout=local_checkout, env=env)
+    return subprocess.run([bash, str(script)], capture_output=True, text=True, check=False, timeout=90,
+                          cwd=machine["home"])
+
+
+def _program(machine: dict[str, Path], *, fails_at_the_end: bool = False, local_checkout: bool = False, env: str = "") -> Path:
+    """The bash program :func:`_install` runs."""
     _isolated_bin(machine["bin"], machine["service_calls"])
-    for tool in ("mv", "readlink", "basename", "rmdir", "env", "uname", "shasum", "sha256sum"):
+    for tool in ("mv", "readlink", "basename", "rmdir", "env", "uname", "shasum", "sha256sum", "df"):
         real = shutil.which(tool, path="/usr/bin:/bin:/usr/sbin:/sbin")
         if real and not (machine["bin"] / tool).exists():
             (machine["bin"] / tool).symlink_to(real)
     quiet = "\n".join(f"{name}() {{ :; }}" for name in QUIET)
     body = f"""
-{functions_with_callees(TEXT, ["main"], provided=PROVIDED)}
+{functions_with_callees(TEXT, ["main", _top_level_checkout()], provided=PROVIDED)}
 {RECORD}
 {quiet}
 BLACKBOX_SETUP_ONLY=false
@@ -115,14 +129,19 @@ install_python_env() {{
 }}
 verify_install() {{ {'echo "the last check failed"; return 1' if fails_at_the_end else 'echo INSTALLED'}; }}
 {env}
-BLACKBOX_INSTALLED_CHECKOUT="$(our_installed_hermes_dir || true)"
+BLACKBOX_INSTALLED_CHECKOUT="$({_top_level_checkout()} || true)"
 [ -z "$BLACKBOX_INSTALLED_CHECKOUT" ] || BLACKBOX_INSTALL_ROOT="$BLACKBOX_INSTALLED_CHECKOUT"
 main
 """
     script = machine["home"].parent / "install.sh"
     script.write_text(_script(machine, body), encoding="utf-8")
-    return subprocess.run([bash, str(script)], capture_output=True, text=True, check=False, timeout=90,
-                          cwd=machine["home"])
+    return script
+
+
+def _top_level_checkout() -> str:
+    """The function the installer's own first lines ask for the checkout to install into."""
+    return next(line for line in TEXT.splitlines()
+                if line.strip().startswith('BLACKBOX_INSTALLED_CHECKOUT="$(')).split("$(", 1)[1].split()[0]
 
 
 def _snapshot(folder: Path) -> dict[str, str]:
@@ -181,18 +200,49 @@ def _acp_that_forwards_to_hermes(machine):
     return ["hermes-acp"]
 
 
-def _link_an_earlier_blackbox_made_into_the_environment_store(machine):
-    """KI-400's link; its checkout is gone, so the program is there and answers nothing."""
-    old = _executable(machine["hermes"] / "installs" / "0123" / "environments" / "1" / "venv" / "bin" / "hermes",
+def _link_into_this_checkouts_own_environment(machine):
+    """KI-400's link, into the environment Hermes keeps for the checkout this install uses."""
+    old = _executable(machine["hermes"] / "installs" / _key(machine["root"]) / "environments" / "1" / "venv" / "bin" / "hermes",
                       "#!/bin/sh\nexit 1\n")
     machine["commands"].mkdir(parents=True)
     (machine["commands"] / "hermes").symlink_to(old)
     return ["hermes"]
 
 
+def _key(checkout: Path) -> str:
+    """The name of *checkout*'s environment folder (pm/environments.py install_key)."""
+    return hashlib.sha256(str(checkout.resolve()).encode()).hexdigest()[:16]
+
+
+def _the_launcher_of_2026(machine):
+    """What Hermes's own installer wrote until 2026-09: two unset lines, then the exec."""
+    gone = machine["home"] / "old"
+    _executable(machine["commands"] / "hermes", "#!/usr/bin/env bash\nunset PYTHONPATH\nunset PYTHONHOME\n"
+                f'exec "{gone}/venv/bin/python" "{gone}/hermes" "$@"\n')
+    return ["hermes"]
+
+
+def _a_launcher_run_by_bash(machine):
+    _executable(machine["commands"] / "hermes", "#!/bin/" f"bash\nexec {machine['home']}/old/.hermes/bin/hermes \"$@\"\n")
+    return ["hermes"]
+
+
+def _pips_console_script_of_a_deleted_environment(machine):
+    _executable(machine["commands"] / "hermes", f"#!{machine['home']}/old/venv/bin/python3\n# -*- coding: utf-8 -*-\nimport re\n"
+                "import sys\nfrom hermes_cli.main import main\nif __name__ == '__main__':\n"
+                "    sys.argv[0] = re.sub(r'(-script\\.pyw|\\.exe)?$', '', sys.argv[0])\n    sys.exit(main())\n")
+    return ["hermes"]
+
+
+def _deleted_checkout_with_an_apostrophe(machine):
+    _launcher(machine, "hermes", machine["home"] / "it's old" / ".hermes" / "bin" / "hermes")
+    return ["hermes"]
+
+
 DEAD = [_deleted_checkout, _dead_link, _only_an_old_acp, _deleted_checkout_behind_a_living_python,
         _acp_of_this_very_checkout_in_an_old_form, _acp_that_forwards_to_hermes,
-        _link_an_earlier_blackbox_made_into_the_environment_store]
+        _link_into_this_checkouts_own_environment, _the_launcher_of_2026, _a_launcher_run_by_bash,
+        _pips_console_script_of_a_deleted_environment, _deleted_checkout_with_an_apostrophe]
 
 
 @pytest.mark.parametrize("arrange", DEAD, ids=lambda case: case.__name__.strip("_"))
@@ -239,6 +289,26 @@ def test_uninstall_is_told_the_new_command_is_the_installers(machine):
 
     manifest = (machine["hermes"] / "blackbox" / "install-manifest" / "manifest.tsv").read_text(encoding="utf-8")
     assert f"host\t{machine['commands'] / 'hermes'}\n" in manifest
+
+
+@pytest.mark.parametrize("remove_host", [True, False], ids=["with-the-host", "host-kept"])
+def test_uninstall_gives_the_set_aside_command_back_or_names_it(machine, remove_host):
+    """The manifest a real install wrote, read by the real uninstall."""
+    from plugins.blackbox.setup import install_manifest, set_aside
+    _deleted_checkout(machine)
+    before = _snapshot(machine["commands"])
+    _assert_installed(machine, _install(machine, env='mkdir -p "$BLACKBOX_HOME"'))
+
+    home = machine["home"]
+    manifest = install_manifest.read(machine["hermes"] / "blackbox", home=home)
+    if remove_host:
+        report: list[str] = []
+        install_manifest.remove_host(manifest, report, home=home)
+        assert _snapshot(machine["commands"]) == before, report
+        assert f"put your earlier {machine['commands'] / 'hermes'} back" in report
+    else:
+        said = "\n".join(set_aside.kept_lines(manifest.set_aside))
+        assert str(machine["commands"] / "hermes.before-blackbox") in said and "hermes-acp.before-blackbox" in said
 
 
 # ── A live launcher of something else: never touched, the install stops first ───────────────────
@@ -290,25 +360,56 @@ def test_a_dead_one_beside_a_live_one_is_left_alone_too(machine):
     _assert_stopped_before_any_change(machine, _install(machine), before)
 
 
-def test_a_broken_blackbox_checkout_elsewhere_is_named_with_its_own_installer(machine):
-    """It does not answer --version, so only the launcher can say which checkout it runs."""
-    other = machine["home"] / "projects" / "agent-blackbox"
-    _executable(_hermes_at(other, blackbox=True), "#!/bin/sh\nexit 127\n")
-    _launcher(machine, "hermes", other / ".hermes" / "bin" / "hermes")
+def _on_a_drive(machine):
+    return "/Volumes/blackbox-test-no-such-drive/hermes"
+
+
+def _on_a_network_folder(machine):
+    return "/net/blackbox-test-no-such-host/hermes"
+
+
+def _through_a_link_to_a_drive(machine):
+    (machine["home"] / "drive").symlink_to("/Volumes/blackbox-test-no-such-drive")
+    return machine["home"] / "drive" / "hermes"
+
+
+def _in_a_folder_something_is_mounted_on(machine):
+    """An empty folder is also what a mount point looks like while nothing is mounted."""
+    (machine["home"] / "remote").mkdir()
+    return machine["home"] / "remote" / "hermes"
+
+
+def _in_a_folder_fstab_names(machine):
+    (machine["home"] / "disk2" / "lost+found").mkdir(parents=True)
+    (machine["home"].parent / "fstab").write_text(f"# disks\n/dev/sdz1 {machine['home']}/disk2 ext4 noauto 0 2\n", encoding="utf-8")
+    return machine["home"] / "disk2" / "hermes"
+
+
+@pytest.mark.parametrize("arrange", [_on_a_drive, _on_a_network_folder, _through_a_link_to_a_drive,
+                                     _in_a_folder_something_is_mounted_on, _in_a_folder_fstab_names],
+                         ids=lambda case: case.__name__.strip("_"))
+def test_a_program_on_a_drive_that_may_not_be_connected_is_not_called_dead(machine, arrange):
+    program = Path(arrange(machine)) / ".hermes" / "bin" / "hermes"
+    _launcher(machine, "hermes", program)
     before = _snapshot(machine["commands"])
 
-    result = _install(machine)
+    result = _install(machine, env=f'BLACKBOX_FSTAB="{machine["home"].parent}/fstab"')
 
     _assert_stopped_before_any_change(machine, result, before)
-    assert f"belongs to the Agent Blackbox checkout at {other}" in result.stdout
-    assert f"{other}/scripts/blackbox-install.sh" in result.stdout
+    assert f"runs {program}, which is not there now" in result.stdout and "not connected" in result.stdout
 
 
-def test_a_program_on_a_drive_that_is_not_plugged_in_is_not_called_dead(machine):
-    _launcher(machine, "hermes", "/Volumes/blackbox-test-no-such-drive/hermes/.hermes/bin/hermes")
+def test_a_link_whose_hermes_only_fails_to_answer_is_left_alone(machine):
+    """Another checkout's environment: an error, or no answer in time, says nothing about whose it is."""
+    other = _executable(machine["hermes"] / "installs" / "0123456789abcdef" / "environments" / "1" / "venv" / "bin" / "hermes",
+                        "#!/bin/sh\nexec sleep 60\n")
+    machine["commands"].mkdir(parents=True)
+    (machine["commands"] / "hermes").symlink_to(other)
     before = _snapshot(machine["commands"])
 
-    _assert_stopped_before_any_change(machine, _install(machine), before)
+    result = _install(machine, env="BLACKBOX_HERMES_ANSWER_SECONDS=1")
+
+    _assert_stopped_before_any_change(machine, result, before)
 
 
 @pytest.mark.parametrize("text", [
@@ -316,8 +417,16 @@ def test_a_program_on_a_drive_that_is_not_plugged_in_is_not_called_dead(machine)
     "#!/bin/sh\nexec \"$HOME/my hermes\" \"$@\"\n",
     "#!/usr/bin/env python3\nprint('mine')\n",
     "#!/bin/sh\necho mine\n",
-    "#!/bin/sh\nexec '/it'\"'\"'s/hermes' \"$@\"\n",
-], ids=["two-programs", "variable", "own-script", "own-shell-script", "quoted-quote"])
+    "#!/bin/sh\n[ -x /gone/hermes ] &&\nexec /gone/hermes \"$@\"\n/bin/echo mine\n",
+    "#!/bin/sh\nif [ -x /gone/hermes ]; then exec /gone/hermes \"$@\"; fi\necho mine\n",
+    "#!/bin/sh\n/bin/echo mine\nexit 0\nexec /gone/hermes \"$@\"\n",
+    "#!/bin/sh\ncat <<'TEXT'\nexec /gone/hermes \"$@\"\nTEXT\necho mine\n",
+    "#!/bin/sh\nexec /gone/hermes \"$@\" || echo mine\n",
+    "#!/bin/sh\nexec /gone/hermes \"$@\"; echo mine\n",
+    "#!/bin/sh\n# mine\nexec /gone/hermes \"$@\"\n",
+    "#!/gone/venv/bin/python\nprint('mine')\n",
+], ids=["two-programs", "variable", "own-script", "own-shell-script", "guarded-then-fallback", "one-line-if", "call-then-exit",
+        "heredoc", "or-fallback", "then-more", "a-comment-of-ones-own", "own-python-script"])
 def test_a_launcher_that_can_not_be_read_for_certain_counts_as_live(machine, text):
     mine = _executable(machine["commands"] / "hermes", text)
     before = _snapshot(machine["commands"])
@@ -373,3 +482,70 @@ def test_a_normal_existing_hermes_is_still_handed_over_to_first(machine, elsewhe
     assert result.returncode == 0, result.stdout + result.stderr
     assert "RAN blackbox setup" in result.stdout and "CLONED" not in result.stdout
     assert _snapshot(machine["commands"]) == before
+
+
+# ── A Blackbox checkout whose launcher does not answer: that checkout is repaired ────────────────
+
+def _broken_blackbox_checkout(machine, folder: Path) -> Path:
+    """A Blackbox checkout that can not start, behind ~/.local/bin/hermes; one file of the person's in it."""
+    _executable(_hermes_at(folder, blackbox=True), "#!/bin/sh\nexit 127\n")
+    for name in ("hermes", "hermes-acp"):
+        _launcher(machine, name, folder / ".hermes" / "bin" / name)
+    (folder / "my-change.txt").write_text("mine\n", encoding="utf-8")
+    return folder
+
+
+@pytest.mark.parametrize("name", ["agent-blackbox", "projects/my checkout", "it's mine"])
+@pytest.mark.parametrize("stock", [False, True], ids=["alone", "with-a-working-hermes-on-PATH"])
+def test_a_broken_blackbox_checkout_is_the_one_that_is_repaired(machine, name, stock):
+    ours = _broken_blackbox_checkout(machine, machine["home"] / name)
+    if stock:
+        (machine["bin"] / "hermes").symlink_to(_hermes_at(machine["home"] / "stock-hermes"))
+    before = _snapshot(machine["commands"])
+
+    result = _install(machine, env='PATH="$HOME/.local/bin:$PATH"\n'
+                                   'move_onto_existing_hermes() { echo "MOVED $*"; exit 0; }')
+
+    assert result.returncode == 0 and "INSTALLED" in result.stdout, result.stdout + result.stderr
+    assert "MOVED" not in result.stdout and "RAN" not in result.stdout, "no hand-over"
+    assert (ours / "my-change.txt").read_text(encoding="utf-8") == "mine\n"
+    assert _snapshot(machine["commands"]) == before, "its launchers already run this checkout"
+    assert ours.resolve() == machine["root"].resolve() or not machine["root"].exists(), "no second checkout"
+
+
+def test_a_healthy_checkout_with_an_apostrophe_in_its_path_is_our_own(machine):
+    ours = machine["home"] / "it's mine"
+    _hermes_at(ours, blackbox=True)
+    for name in ("hermes", "hermes-acp"):
+        _launcher(machine, name, ours.resolve() / ".hermes" / "bin" / name)
+    before = _snapshot(machine["commands"])
+
+    result = _install(machine)
+
+    assert result.returncode == 0 and "INSTALLED" in result.stdout, result.stdout + result.stderr
+    assert _snapshot(machine["commands"]) == before
+
+
+# ── Stopped by a signal ─────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("stop, code", [(signal.SIGINT, 130), (signal.SIGTERM, 143)], ids=["ctrl-c", "terminated"])
+def test_a_signal_after_the_set_aside_puts_everything_back(machine, stop, code):
+    """A real signal to the installer's process group, as a terminal sends Ctrl-C."""
+    _deleted_checkout(machine)
+    before = _snapshot(machine["commands"])
+    ready = machine["home"].parent / "ready"
+    script = _program(machine, env=f"install_python_env() {{ touch {shlex.quote(str(ready))}; while :; do sleep 0.1; done; }}")
+    process = subprocess.Popen([*_WITH_DEFAULT_SIGINT, str(script)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                               start_new_session=True, cwd=machine["home"])
+    try:
+        assert wait_until(ready.exists, timeout=180), "the installer never reached Hermes's setup"
+        assert not (machine["commands"] / "hermes").exists() and (machine["commands"] / "hermes.before-blackbox").exists()
+        os.killpg(process.pid, stop)
+        stdout, stderr = process.communicate(timeout=60)
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.communicate()
+    assert process.returncode == code, stdout + stderr
+    assert _snapshot(machine["commands"]) == before
+    assert "Nothing from this install attempt was left behind." in stdout

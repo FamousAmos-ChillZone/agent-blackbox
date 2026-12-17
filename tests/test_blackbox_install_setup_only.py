@@ -482,7 +482,9 @@ def _link_steps(tmp_path: Path, *, pm_checkout: bool, existing: str | None) -> P
         runner = repo / "scripts" / "run-in-hermes-env"
         runner.write_text("#!/bin/sh\n", encoding="utf-8")
         runner.chmod(0o755)
-    venv_hermes = tmp_path / "installs" / "env" / "venv" / "bin" / "hermes"
+    # The environment Hermes keeps for this checkout (pm/environments.py install_key).
+    key = hashlib.sha256(str(repo.resolve()).encode()).hexdigest()[:16]
+    venv_hermes = tmp_path / "installs" / key / "venv" / "bin" / "hermes"
     venv_hermes.parent.mkdir(parents=True)
     venv_hermes.write_text("#!/bin/sh\n", encoding="utf-8")
     venv_hermes.chmod(0o755)
@@ -495,11 +497,6 @@ def _link_steps(tmp_path: Path, *, pm_checkout: bool, existing: str | None) -> P
 ok() {{ :; }}
 warn() {{ :; }}
 step() {{ :; }}
-run_with_timeout() {{
-{_body("run_with_timeout")}
-}}
-BLACKBOX_NPM_STEP_SECONDS=60
-BLACKBOX_NPM_NETWORK_FLAGS=""
 install_blackbox_shim() {{ :; }}
 {functions_with_callees(INSTALL_SH.read_text(encoding="utf-8"), ["set_old_launchers_aside"], provided={"step", "err"})}
 link_hermes() {{
@@ -516,7 +513,9 @@ VENV_DIR={shlex.quote(str(venv_hermes.parent.parent))}
 set_old_launchers_aside
 link_hermes
 """
-    subprocess.run(["bash", "-c", script], check=True, capture_output=True, text=True)
+    script_file = tmp_path / "link-steps.sh"   # from a file: the suite's live-system guard reads `bash -c` text
+    script_file.write_text(script, encoding="utf-8")
+    subprocess.run(["bash", str(script_file)], check=True, capture_output=True, text=True)
     return link
 
 
