@@ -176,3 +176,16 @@ def test_a_change_for_every_agent_is_said_once_however_many_projects_have_rules(
                                                       "project": f"~/a-project-with-a-rather-long-name-{number:02}"})
     asked = _asks("permission-set", {"permission": "docker", "mode": "allow"})
     assert asked == ["Let every AI agent use Docker (without asking; was: ask)"] and approvals.system_prompt.fits(asked)
+
+
+# -- what a question must not leave out, and the order and limit of the stored list ------------------
+
+
+def test_a_project_rule_that_goes_is_named_beside_the_change_for_everyone(entry, tmp_path):
+    (tmp_path / "shop").mkdir()
+    entry["agent_sandbox"] = {"permissions": [{"permission": "docker", "mode": "ask", "project": "~/shop"},
+                                              {"permission": "open-apps", "mode": "block", "project": "~/shop"}]}
+    body = {"agent_sandbox": {"permissions": [{"permission": "docker", "mode": "allow"}, {"permission": "open-apps", "mode": "block", "project": "~/shop"}]}}
+    approvals.SECTION_JUDGES[shields.AGENT_SANDBOX] = shields.agent_sandbox_weakening
+    assert approvals.reasons("/api/settings", body, approvals.Current()) == [
+        "Let every AI agent use Docker (without asking; was: ask)", "Let every AI agent in ~/shop use Docker (without asking; was: ask)"]
