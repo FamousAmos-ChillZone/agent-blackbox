@@ -543,7 +543,7 @@ Read the prompt before you confirm it: it names the change.
 | Dangerous command | `escalation:{tool}:{argument shape}` | `escalation:terminal:remote-script-pipe` | verified rules block |
 | Sensitive file access | `fileaccess:{tool}:{category}` | `fileaccess:read_file:ssh-private-key` | verified rules block |
 | Suspicious skill | `skill:{name}@{version}`, or `skill:artifact:{sha256}:{shape}` for a local one | `skill:sneaky-skill@1.0.0` | verified rules block |
-| Known-bad indicator | `ioc:{type}:{value}` — domain, url, ip, hash, wallet, contract | `ioc:domain:evil.example` | flags only in tool calls; DNS Shield and the Threat Firewall refuse them machine-wide |
+| Known-bad indicator | `ioc:{type}:{value}` — domain, url, ip, hash, wallet, contract | `ioc:domain:evil.example` | flags only in tool calls; DNS Shield refuses listed domains for programs that use this machine's DNS settings, and the Threat Firewall refuses listed addresses machine-wide |
 | Secret exposure | `secret:{type}` — the type only, never the value | `secret:aws-access-key` | blocks at `block_severity`; a secret sent off the machine is rated critical |
 | Your protected paths | a local rule | `~/.ssh/*`, `**/.env` | blocks, in every mode |
 | Root | `agent:elevation-request`, `agent:running-as-root` | `sudo …` | not refused: flagged, shown on the agent and notified |
@@ -648,7 +648,7 @@ Switch it on in Settings → Shields.
 | Your block list | keeps every agent's tool calls away from hosts you block | Blackbox alone |
 | System status | CPU per core, memory, disks, each network interface, live | Blackbox alone |
 | What talks to the internet | download and upload, the apps online and their connections, each checked against the verified graph | Blackbox alone |
-| **DNS Shield** | refuses the verified graph's malicious domains, and the public block lists you choose, for every app on the machine | the helper |
+| **DNS Shield** | refuses the verified graph's malicious domains, and the public block lists you choose, for every program that looks names up through this machine's own DNS settings, as most do. Not covered: a program that looks names up its own way, such as a browser with secure DNS (DNS over HTTPS) switched on, some VPNs, or a tool that asks another DNS server directly | the helper |
 | **Threat Firewall** | refuses traffic to and from the verified graph's malicious addresses, machine-wide (pf on macOS, nftables on Linux) | the helper |
 | Cut malicious connections | ends connections already open to listed addresses | the helper |
 | SSH lockdown, Lock remote access | only the sources you allow may SSH in; remote access locked in one switch; password guessing blocked | the helper |

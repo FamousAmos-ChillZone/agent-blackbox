@@ -263,7 +263,7 @@ Detail for each: [plugin README → The protection layers](plugins/blackbox/READ
 | Shield | What it protects | Needs the helper for |
 |---|---|---|
 | **File Shield** | the files and folders you choose, from every agent, by every route, in every mode | real-time watching |
-| **Network Shield** | agent network lockdown (allowed hosts only), your block list, live system and connection status; **DNS Shield** (malicious domains refused for every app), the **Threat Firewall** (pf on macOS, nftables on Linux), cutting malicious connections, SSH lockdown — each repairs itself within seconds with a HIGH alert | DNS Shield, the Threat Firewall, cutting connections, SSH lockdown |
+| **Network Shield** | agent network lockdown (allowed hosts only), your block list, live system and connection status; **DNS Shield** (malicious domains refused for every program that uses this machine's DNS settings; one with its own secure DNS is not covered), the **Threat Firewall** (pf on macOS, nftables on Linux), cutting malicious connections, SSH lockdown — each repairs itself within seconds with a HIGH alert | DNS Shield, the Threat Firewall, cutting connections, SSH lockdown |
 | **Trader Shield** | wallets (11 supported), seed phrases, private keys, exchange API keys, drainer approvals | — |
 
 Detail: [plugin README → Shields](plugins/blackbox/README.md#shields).
@@ -371,7 +371,7 @@ In the default audit mode every one is flagged and logged, nothing is stopped. S
 | Dangerous command | `escalation:<tool>:<arg shape>` | `escalation:terminal:remote-script-pipe` | verified rules block |
 | Sensitive file access | `fileaccess:<tool>:<category>` | `fileaccess:read_file:ssh-private-key` | verified rules block |
 | Suspicious skill | `skill:<name>@<version>` (registry) · `skill:artifact:<sha256>:<shape>` (local) | `skill:sneaky-skill@1.0.0` | verified rules block |
-| Known-bad indicator | `ioc:<type>:<value>`, types `domain` `url` `ip` `hash` `wallet` `contract` | `ioc:domain:evil.example` | flags in tool calls; DNS Shield and the Threat Firewall refuse listed domains and addresses machine-wide |
+| Known-bad indicator | `ioc:<type>:<value>`, types `domain` `url` `ip` `hash` `wallet` `contract` | `ioc:domain:evil.example` | flags in tool calls; DNS Shield refuses listed domains for programs that use this machine's DNS settings, and the Threat Firewall refuses listed addresses machine-wide |
 | Secret exposure | `secret:<type>` | records the type of secret, never its value | blocks at `block_severity`; a secret sent off-box is rated critical |
 | Your protected paths | local rule | `~/.ssh/*`, `**/.env` | blocks, in every mode |
 | Root | `agent:elevation-request`, `agent:running-as-root` | `sudo …` | not refused: flagged, shown on the agent, notified |
