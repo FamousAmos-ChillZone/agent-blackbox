@@ -21,8 +21,6 @@ thread after the agent has its answer (KI-552); :func:`record_event` does both b
 * keeps a small per-agent record (:data:`STATE_FILE`): last event, events seen, sessions (hashed
   ids only), errors — what tells HOOKED from CONNECTED.
 
-A session id is never stored as given: it is ``<agent>:<sha256 prefix>``.
-
 **Undo:** decides one call at a time with the guard; with protection off no hook calls it.
 Session records stay in Blackbox's own data folder.
 """
@@ -40,7 +38,7 @@ from ... import audit, guard
 from ...kernel import action_context, constants
 from ...kernel.bounded_files import read_json_object, write_json_object
 from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, EVENTS
-from ..observe import Sender, host_pid, why_not_sent_by_runner
+from ..observe import Sender, acting_event, host_pid, why_not_sent_by_runner
 from . import recorder, sandbox_errors, unverified
 from .own_prompt import persons_words
 from .runner import patch_files
@@ -117,7 +115,7 @@ def write_state(state: Mapping[str, Any]) -> None:
 
 
 def session_key(agent: str, raw: str, cwd: str) -> str:
-    """``<agent>:<16 hex>`` for the agent's session id (or, when it sends none, its folder + day)."""
+    """``<agent>:<16 hex>`` for the agent's session id (or, when it sends none, its folder + day): never stored as given."""
     seed = raw or f"{cwd}|{time.strftime('%Y-%m-%d')}"
     return f"{agent}:{hashlib.sha256(f'{agent}|{seed}'.encode()).hexdigest()[:16]}"
 
@@ -278,12 +276,14 @@ def judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], O
     malformed one. Only what the answer needs runs here: the checks, the verdict, the hook's ancestry
     (``tracking.capture``, microseconds). *sender*: its HTTP connection, recorded only when that agent's
     runner sent it (DEC-144, :mod:`.unverified`); None for in-process callers (the runner itself)."""
-    event = validate(body)
+    event, reported = acting_event(validate(body))   # whose it is: Devin runs Claude Code's hook file too
     state = read_state()["agents"].get(event["agent"], {})
     if state.get("disabled"):
         return {"decision": "allow", "message": "", "recorded": False}, None   # a stale hook after "Stop protecting"
     if sender is not None and (unproven := why_not_sent_by_runner(sender, event["runner_pid"], event["pid"], event["agent"])):
         return unverified.answer(event["agent"], _verdict(event), unproven), None
+    if reported:   # judged here as well, recorded once: by the agent's own hook
+        return {**unverified.told(_verdict(event)), "recorded": False}, None
     session = session_key(event["agent"], event["session"], event["cwd"])
     call_key = (event["tool_call_id"], event["event"])
     if event["tool_call_id"] and event["event"] in ("pre_tool", "post_tool"):
@@ -294,8 +294,7 @@ def judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], O
     landed = _landed(event)
     findings = [{**finding, "tool_name": event["tool_name"]} for finding in verdict.get("findings") or []]
     blocked = verdict.get("decision") == "block"
-    answer = {"decision": "block" if blocked else "allow", "message": verdict.get("message", "") if blocked else "",
-              "findings": len(findings), "recorded": True}
+    answer = {**unverified.told(verdict), "recorded": True}
     run = sandbox_errors.SandboxRun(event["sandbox_profile"], event["pid_namespace"])
     refused = sandbox_errors.refusals(event["text"], run) if event["event"] == "post_tool" and event["sandboxed"] is True \
         and sandbox_errors.read_output_of(event["tool_name"]) else []

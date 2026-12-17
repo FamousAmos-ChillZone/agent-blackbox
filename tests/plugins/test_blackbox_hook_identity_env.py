@@ -2,8 +2,8 @@
 are judged as, or have them dropped unjudged.
 
 Security finding (LOOP-002 cycle 70, map N15: identity, who is acting). The hook runner takes the
-acting agent from the command line Blackbox wrote into each agent's settings, then
-``agent_hooks/protect/identity.effective_agent`` rewrites it from the environment: a ``claude-code``
+acting agent from the command line Blackbox wrote into each agent's settings, then (until
+``observe.hook_program`` decided it from the process) rewrote it from the environment: a ``claude-code``
 event with ``DEVIN_PROJECT_DIR`` set is judged as ``devin``, and DROPPED unjudged (the runner returns
 0) when Devin's config under ``$HOME`` already carries Blackbox's hooks. That environment is the
 agent's own to set for its next sessions: Claude Code applies the ``env`` block of a project's own

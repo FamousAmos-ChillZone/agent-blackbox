@@ -274,8 +274,8 @@ HOSTS: tuple[Host, ...] = (
          programs=("windsurf", "Windsurf")),
     # Devin CLI / Devin Local (2026-11-22, docs.devin.ai/cli/extensibility/hooks): Claude-shaped
     # hooks under the "hooks" key of its own user config. It ALSO reads Claude Code's files by
-    # default, so the runner drops a Claude-config event that arrives from a Devin session once
-    # Devin's own hooks are installed (``runner.shadowed``).
+    # default, so a Claude-config event that arrives from a Devin session is judged as Devin's and, once
+    # Devin's own hooks are installed, recorded only by them (``observe.hook_program``).
     Host("devin", "Devin", "nested", ".config/devin/config.json",
          {"SessionStart": "session_start", "UserPromptSubmit": "prompt", "PreToolUse": "pre_tool",
           "PostToolUse": "post_tool", "Stop": "turn_end", "SessionEnd": "stop"},

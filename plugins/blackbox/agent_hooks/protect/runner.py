@@ -49,13 +49,13 @@ from pathlib import Path
 if __package__:
     from .answers import allow_output, deny_output, note_output, post_output, prompt_output
     from .judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, keep, payload_limit_bytes, process_age
-    from .identity import AGENT_TURN_MARKS, MODEL_EVENTS, effective_agent, identity, inside_sandbox, protection_stopped, transcript_model, workspace
+    from .identity import AGENT_TURN_MARKS, MODEL_EVENTS, identity, inside_sandbox, protection_stopped, transcript_model, workspace
     from .tool_shapes import READ_MANY_NAMES, cline_tool, many_read, parsed_json
 else:   # run with -I (isolated): its own folder is put first by hand, never PYTHONPATH or the user site
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from answers import allow_output, deny_output, note_output, post_output, prompt_output
     from judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, keep, payload_limit_bytes, process_age
-    from identity import AGENT_TURN_MARKS, MODEL_EVENTS, effective_agent, identity, inside_sandbox, protection_stopped, transcript_model, workspace
+    from identity import AGENT_TURN_MARKS, MODEL_EVENTS, identity, inside_sandbox, protection_stopped, transcript_model, workspace
     from tool_shapes import READ_MANY_NAMES, cline_tool, many_read, parsed_json
 
 #: The most of stdin read by default (a write tool's whole file, or the file Cursor's beforeReadFile is
@@ -339,9 +339,7 @@ def main(argv: list, detach: bool = False) -> int:
     started = time.time() - process_age()   # the agent's wait began when it started this process
     if len(argv) < 4:
         return 0
-    agent, event, url = effective_agent(argv[1]), argv[2], argv[3].rstrip("/")
-    if not agent:
-        return 0   # Devin's own hook reports this action
+    agent, event, url = argv[1], argv[2], argv[3].rstrip("/")
     payload, unread, stopped = {}, False, protection_stopped(STOPPED_MARK)
     try:
         read = _payload()   # read even when stopped, so the agent's write never meets a closed pipe

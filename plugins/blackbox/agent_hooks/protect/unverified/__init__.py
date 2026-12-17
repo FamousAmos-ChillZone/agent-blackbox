@@ -46,10 +46,15 @@ def answer(agent: str, verdict: Mapping[str, Any], reason: str = "") -> dict[str
     """The answer to an event no runner was proven to send, as any event's answer but never
     ``recorded``; counted after it, on the recorder thread, with *reason* — which condition of the proof
     failed (``observe.why_not_sent_by_runner``, BB-074)."""
-    blocked = verdict.get("decision") == "block"
     recorder.submit(lambda: _count(agent, reason))
+    return {**told(verdict), "recorded": False}
+
+
+def told(verdict: Mapping[str, Any]) -> dict[str, Any]:
+    """What the hook is told of *verdict*: the decision, a refusal's message, how many findings."""
+    blocked = verdict.get("decision") == "block"
     return {"decision": "block" if blocked else "allow", "message": verdict.get("message", "") if blocked else "",
-            "findings": len(verdict.get("findings") or []), "recorded": False}
+            "findings": len(verdict.get("findings") or [])}
 
 
 def counts() -> dict[str, Any]:
