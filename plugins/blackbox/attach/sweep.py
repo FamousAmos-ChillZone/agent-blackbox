@@ -18,8 +18,12 @@ the operator switched off (:mod:`.declined`).
 from __future__ import annotations
 
 import logging
+import os
+import stat
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
-from typing import Any, Iterable, NamedTuple, Optional
+from typing import Any, Iterable, Iterator, NamedTuple, Optional
 
 from ..kernel import yaml_files
 from ..kernel.config import load_blackbox_config
@@ -137,6 +141,82 @@ def set_protection(kind: str, target: str, enabled: bool) -> Optional[AttachRepo
     switch = {"hermes": (hermes_homes.detach_hermes, hermes_homes.attach_hermes),
               "openclaw": (openclaw_bridge.detach_openclaw, openclaw_bridge.attach_openclaw)}.get(str(kind).lower())
     return switch[bool(enabled)](Path(target)) if switch else None
+
+
+class FoundAgent(NamedTuple):
+    """One discovered agent (:func:`found_agent`): *path*, as discovery lists it, and *place*, the folder
+    it really is (links resolved), with what tells that folder from another one put at its path."""
+
+    kind: str
+    path: Path
+    place: str
+    identity: Optional[tuple[int, int]]
+
+    @property
+    def words(self) -> str:
+        """The folder as the person is shown it: the real one, and the listed path when that differs."""
+        return self.place if self.place == str(self.path) else f"{self.place} (listed as {self.path})"
+
+
+#: What :func:`found_agent` answered, for the duration of :func:`one_discovery` (None outside it).
+_FOUND: ContextVar[Optional[dict[tuple[str, str], Optional[FoundAgent]]]] = ContextVar("blackbox_found_agents", default=None)
+
+
+@contextmanager
+def one_discovery() -> Iterator[None]:
+    """Within this block (and the threads it hands work to) each named target is looked up once: the
+    agent the approval gate judged and showed is the agent the route switches."""
+    if _FOUND.get() is not None:
+        yield
+        return
+    token = _FOUND.set({})
+    try:
+        yield
+    finally:
+        _FOUND.reset(token)
+
+
+def _place(path: Path) -> tuple[str, Optional[tuple[int, int]]]:
+    """Where *path* really is, and for a folder its identity on the disk (a config file is replaced
+    whole by every save, so its own identity says nothing)."""
+    place = declined.same_path(path)
+    try:
+        status = os.stat(place)
+    except OSError:
+        return place, None
+    return place, (status.st_dev, status.st_ino) if stat.S_ISDIR(status.st_mode) else None
+
+
+def found_agent(kind: str, target: str | Path) -> Optional[FoundAgent]:
+    """The discovered agent *target* names, looked up once per :func:`one_discovery` block."""
+    kind, asked = str(kind).lower(), str(target)
+    memo = _FOUND.get()
+    if memo is not None and (kind, asked) in memo:
+        return memo[(kind, asked)]
+    path = discovered_target(kind, asked)
+    found = None if path is None else FoundAgent(kind, path, *_place(path))
+    if memo is not None:
+        memo[(kind, asked)] = found
+    return found
+
+
+def apply_switches(wanted: Iterable[Switch]) -> list[AttachReport]:
+    """Switch each agent of *wanted*, one report each, under the one attach lock: a sweep already under
+    way never re-attaches one switched off meanwhile. Only an agent discovery finds on this machine,
+    and only while its folder is still the one :func:`found_agent` found for this request."""
+    rows: list[AttachReport] = []
+    with serial.ATTACH_LOCK:
+        for kind, target, enabled in wanted:
+            found = found_agent(kind, target)
+            if found is None:
+                rows.append({"kind": kind, "target": target, "ok": False, "error": "not an agent Blackbox found on this machine"})
+            elif _place(found.path) != (found.place, found.identity):
+                rows.append({"kind": kind, "target": target, "ok": False,
+                             "error": "this agent's folder changed while the change was being made; nothing was changed, try again"})
+            else:
+                row = set_protection(kind, str(found.path), enabled)
+                rows += [row] if row is not None else []
+    return rows
 
 
 def discovered_target(kind: str, target: str | Path) -> Optional[Path]:

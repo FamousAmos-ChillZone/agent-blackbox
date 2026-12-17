@@ -8,13 +8,16 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
-from plugins.blackbox import attach
+from plugins.blackbox import approvals, attach
 from plugins.blackbox.dashboard import server
+from plugins.blackbox.dashboard.approval_routes import Gate
 
 
 @pytest.fixture
@@ -89,3 +92,94 @@ def test_switching_off_still_waits_and_switching_on_applies(machine):
     assert client.post("/api/agents/protection", json={"targets": [{**row, "enabled": True}]}).status_code == 200
     assert client.post("/api/agents/protection", json={"targets": [{**row, "enabled": False}]}).status_code == 428
     assert attach.is_attached("hermes", profile)
+
+
+# -- the agent the person is shown is the agent that is switched -------------------------------------
+
+
+@pytest.fixture
+def two_agents(machine, monkeypatch):
+    """Two protected profiles, ``work`` and ``main``, and ``between``: what runs at the one moment
+    between the gate's answer and the route that applies the change."""
+    _client, work, tmp_path = machine
+    main = work.parent / "main"
+    main.mkdir()
+    for home in (work, main):
+        attach.attach_hermes(home)
+    between: list = []
+    inner = Gate.__init__
+
+    def build(self, app, *args, **kwargs):
+        async def route(scope, receive, send):
+            while scope.get("method") == "POST" and between:
+                between.pop()()
+            await app(scope, receive, send)
+        inner(self, route, *args, **kwargs)
+    monkeypatch.setattr(Gate, "__init__", build)
+    monkeypatch.setattr(approvals, "STORE", approvals.Approvals())
+    client = TestClient(server.create_app(), base_url="http://127.0.0.1:9700")
+    client.headers["X-Blackbox-Token"] = client.get("/api/session").json()["token"]
+    return SimpleNamespace(client=client, work=work, main=main, link=tmp_path / "link", between=between)
+
+
+def _point(link: Path, target: Path) -> None:
+    fresh = link.with_name("link.new")
+    fresh.symlink_to(target)
+    os.replace(fresh, link)
+
+
+def _switch_off(client, target) -> object:
+    return client.post("/api/agents/protection", json={"targets": [{"kind": "hermes", "target": str(target), "enabled": False}]})
+
+
+def _yes() -> str:
+    [held] = approvals.STORE.waiting()
+    assert approvals.STORE.approve_confirmed(held.id)
+    return held.reasons[0]
+
+
+def test_the_question_names_the_folder_found_not_the_request_s_spelling(two_agents):
+    _point(two_agents.link, two_agents.main)
+    assert _switch_off(two_agents.client, two_agents.link).status_code == 428
+    assert _yes() == f"Stop protecting {two_agents.main.resolve()}" + (
+        "" if two_agents.main == two_agents.main.resolve() else f" (listed as {two_agents.main})")
+    assert _switch_off(two_agents.client, two_agents.link).status_code == 200
+    assert not attach.is_attached("hermes", two_agents.main) and attach.is_attached("hermes", two_agents.work)
+
+
+def test_a_name_that_leads_elsewhere_after_the_yes_is_a_new_question(two_agents):
+    _point(two_agents.link, two_agents.work)
+    assert _switch_off(two_agents.client, two_agents.link).status_code == 428 and "work" in _yes()
+    _point(two_agents.link, two_agents.main)
+    again = _switch_off(two_agents.client, two_agents.link)
+    assert again.status_code == 428 and "main" in again.json()["approval"]["reasons"][0]
+    assert attach.is_attached("hermes", two_agents.main) and attach.is_attached("hermes", two_agents.work)
+
+
+def test_the_route_switches_the_agent_that_was_judged(two_agents):
+    _point(two_agents.link, two_agents.work)
+    assert _switch_off(two_agents.client, two_agents.link).status_code == 428
+    _yes()
+    two_agents.between.append(lambda: _point(two_agents.link, two_agents.main))
+    assert _switch_off(two_agents.client, two_agents.link).status_code == 200 and not two_agents.between
+    assert attach.is_attached("hermes", two_agents.main) and not attach.is_attached("hermes", two_agents.work)
+
+
+def test_a_folder_replaced_while_the_change_is_made_is_left_alone(two_agents):
+    assert _switch_off(two_agents.client, two_agents.work).status_code == 428
+    _yes()
+
+    def replace() -> None:
+        two_agents.work.rename(two_agents.work.with_name("moved"))
+        two_agents.work.symlink_to(two_agents.main)
+    two_agents.between.append(replace)
+    answer = _switch_off(two_agents.client, two_agents.work)
+    assert answer.status_code == 400 and "folder changed" in answer.json()["targets"][0]["error"]
+    assert attach.is_attached("hermes", two_agents.main) and attach.is_attached("hermes", two_agents.work.with_name("moved"))
+
+
+def test_a_listed_profile_that_is_a_link_is_shown_with_the_folder_it_is(two_agents):
+    alias = two_agents.main.with_name("alias")
+    alias.symlink_to(two_agents.main)
+    words = attach.found_agent("hermes", alias).words
+    assert str(two_agents.main.resolve()) in words

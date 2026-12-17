@@ -218,8 +218,19 @@ def _describe(shield_id: str, option: str, values: list[Any], added: bool) -> st
 
 def _agents(body: Mapping[str, Any], _current: Current) -> list[str]:
     targets = body.get("targets") if isinstance(body.get("targets"), list) else []
-    return [f"Stop protecting {item.get('target') or product_name(str(item.get('kind')))}" for item in targets
+    return [f"Stop protecting {_agent_words(item)}" for item in targets
             if isinstance(item, Mapping) and item.get("enabled") is False]
+
+
+def _agent_words(item: Mapping[str, Any]) -> str:
+    """The agent *item* names, by the folder found for it (``attach.found_agent``), never by the
+    request's own spelling alone: the route switches that same agent."""
+    from .. import attach
+    kind, target = str(item.get("kind") or ""), str(item.get("target") or "").strip()
+    if not target:
+        return product_name(kind)
+    found = attach.found_agent(kind, target)
+    return found.words if found is not None else f"{target} (no agent found there)"
 
 
 #: Added to "Stop protecting <agent>" when File Shield's sandbox still starts that agent (FIX-0581):
