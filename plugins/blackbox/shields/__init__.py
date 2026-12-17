@@ -55,11 +55,11 @@ from .extensions import Registrar, ShieldExtension
 from .files.mode import one_resolution
 from .alerting import alerts
 from .json_records import JsonValue
-from .local_only import LOCAL_ONLY_SOURCE, LOCAL_ONLY_SOURCES
-from .local_only import local_only as _local_only
+from .local_only import LOCAL_ONLY_SOURCE, LOCAL_ONLY_SOURCES, local_only as _local_only
 from .network.lockdown import hosts_in   # the hosts a call names, as Network Shield reads them (watch rules)
 from .packs import TABLE_MAX_BYTES, ShieldData, load_shield_data, read_json_file
 from .self_test import SELF_TESTS, SelfTest
+from .setting_lists import removals
 from .shield_api import MAX_WRITE_BYTES as API_MAX_WRITE_BYTES
 from .shield_api import NAME_PATTERN as API_NAME_PATTERN
 from .shield_api import (
@@ -82,7 +82,7 @@ __all__ = [
     "ShieldExtension", "ShieldMode", "ShieldStatus", "ShieldsSnapshot", "addon_routes", "agent_sandbox_weakening", "alerts", "all_shields",
     "allow_lists", "allows", "apply_sandbox_default", "ask_once", "attack_table", "browser_roots", "call_api", "check", "describe_change",
     "enter_hermes_process", "events", "get", "hook_permissions", "hosts_in", "judge_git_config_with", "loaded_packs", "one_resolution", "pack_logo",
-    "package_installs_weakening", "permission_refused", "prompt_findings", "protection_name", "reload_registry", "remove_sandbox_placeholders", "run_hides_socket",
+    "package_installs_weakening", "permission_refused", "prompt_findings", "protection_name", "reload_registry", "removals", "remove_sandbox_placeholders", "run_hides_socket",
     "sandboxed_agents", "self_tests", "settings_validators", "settings_view", "shield_name", "snapshot", "statuses", "sync_sandbox", "unlocked",
     "write_weakening",
 ]
