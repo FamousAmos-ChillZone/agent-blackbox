@@ -8,7 +8,7 @@ from __future__ import annotations
 import codecs
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import io
 import os
 from pathlib import Path
@@ -272,7 +272,7 @@ def managed_environment(destination: Path, *, python: Path | None = None,
 
 
 @contextmanager
-def _fresh_build(environment: PythonEnvironment, *, sealed: bool) -> Iterator[None]:
+def _fresh_build(environment: PythonEnvironment, *, sealed: bool, lock: Path | None = None) -> Iterator[None]:
     """Own only the output claimed by this build, including failed validation."""
     out = environment.destination
     # A concurrent creator wins intact: never enter cleanup before mkdir succeeds.
@@ -280,7 +280,7 @@ def _fresh_build(environment: PythonEnvironment, *, sealed: bool) -> Iterator[No
     try:
         environment.create()
         yield
-        environment.check()
+        environment.check(lock)
         if sealed:
             prune_site_pth(out)
     except BaseException:
@@ -378,10 +378,13 @@ class PythonEnvironment:
         if result.returncode:
             raise InstallError("venv", f"uv venv failed: {result.stderr[-600:]}")
 
-    def lock(self, source: Path, *, upgrade: bool = False, timeout: int = 1800) -> None:
+    def lock(self, source: Path, *, upgrade: bool = False, upgrade_packages: Sequence[str] = (),
+             timeout: int = 1800) -> None:
         command = ["lock", "--python", str(self.python)]
         if upgrade:
             command.append("--upgrade")
+        for requirement in upgrade_packages:
+            command += ["--upgrade-package", requirement]
         result = self._run(command, cwd=source, timeout=timeout)
         if result.returncode:
             raise classify_uv_failure("lock", result.returncode, result.stderr or result.stdout)
@@ -395,14 +398,15 @@ class PythonEnvironment:
     def sync(self, source: Path, *, extras: Sequence[str] = (), groups: Sequence[str] = (),
              timeout: int = 1800, frozen: bool = True, all_extras: bool = False,
              no_install_project: bool = False, locked: bool = False,
-             no_default_groups: bool = False) -> None:
+             no_default_groups: bool = False, upgrade: Sequence[str] = ()) -> None:
         """Install the root and every member; resolve only in a writable workspace.
 
         ``frozen=False`` is reserved for the caller-owned generated workspace,
-        never the original project's lock. Seed/replay policy belongs to PM.
+        never the original project's lock. Seed/replay policy belongs to PM;
+        *upgrade* is that policy's ``uv lock -P`` list.
         """
         if not frozen:
-            self.lock(source, timeout=timeout)
+            self.lock(source, upgrade_packages=upgrade, timeout=timeout)
         # Locking members alone is insufficient: plain sync only installs root deps.
         # uv writes no __pycache__ (pip does): without --compile-bytecode the first import
         # of every module in the foreground of a user request compiles it (#100461).
@@ -451,19 +455,33 @@ class PythonEnvironment:
         if result.returncode:
             raise classify_uv_failure("export", result.returncode, result.stderr or result.stdout)
 
-    def install_requirements(self, requirements: Sequence[str], *, wheelhouse: Path | None = None) -> None:
+    def install_requirements(self, requirements: Sequence[str], *, wheelhouse: Path | None = None,
+                             lock: Path | None = None) -> None:
         if not requirements:
             return
         # A file avoids command-line length limits and shell/marker quoting.
         with tempfile.TemporaryDirectory(prefix="pm-requirements-") as temporary:
             requirements_file = Path(temporary) / "requirements.txt"
             requirements_file.write_text("\n".join(requirements) + "\n", encoding="utf-8")
-            self._install_requirements_file(requirements_file, wheelhouse=wheelhouse)
+            self._install_requirements_file(requirements_file, wheelhouse=wheelhouse, lock=lock)
 
     def _install_requirements_file(self, requirements: Path, *, wheelhouse: Path | None = None,
-                                   timeout: int = 1800) -> None:
+                                   lock: Path | None = None, timeout: int = 1800) -> None:
+        """Install *requirements*; *lock* is the uv.lock they were exported from.
+
+        `uv pip install` re-resolves the export, so the lock's manifest overrides
+        must come back as `--overrides` or the graph the lock resolved is rejected.
+        """
         command = ["pip", "install", "--no-config", "--python", str(self.executable),
                    "--requirements", str(requirements)]
+        if lock is not None:
+            from pm.pip_check import override_requirements
+
+            overrides = override_requirements(lock)
+            if overrides:
+                overrides_file = requirements.with_name("overrides.txt")
+                overrides_file.write_text("\n".join(overrides) + "\n", encoding="utf-8")
+                command += ["--overrides", str(overrides_file)]
         if wheelhouse is not None:
             command += ["--no-index", "--only-binary", ":all:",
                         "--find-links", str(wheelhouse.absolute())]
@@ -475,8 +493,9 @@ class PythonEnvironment:
         """Install rebuilt wheels whose hashes the bundle manifest owns, not uv.lock."""
         requirements = source / "requirements.txt"
         self.export_requirements(source, requirements, timeout=timeout)
-        self._install_requirements_file(requirements, wheelhouse=wheelhouse, timeout=timeout)
-        self.check()
+        self._install_requirements_file(requirements, wheelhouse=wheelhouse, lock=source / "uv.lock",
+                                        timeout=timeout)
+        self.check(source / "uv.lock")
 
     def prune_cache(self, *, ci: bool = False) -> None:
         command = ["cache", "prune", "--no-config"]
@@ -486,10 +505,23 @@ class PythonEnvironment:
         if result.returncode:
             raise InstallError("uv", f"cache pruning failed: {result.stderr[-600:]}")
 
-    def check(self) -> None:
-        result = self._run(
-            ["pip", "check", "--no-config", "--python", str(self.executable)],
+    def check(self, lock: Path | None = None) -> None:
+        """`uv pip check` the environment; *lock* is the uv.lock it was installed from.
+
+        Mismatches the lock's manifest overrides account for are expected (pm.pip_check).
+        The check is a quiet step, so it runs captured even for a streaming environment:
+        a streamed run keeps only the output's tail, which can drop the report's head.
+        """
+        result = replace(self, output=None)._run(
+            # Forced colour (FORCE_COLOR/CLICOLOR_FORCE) would wrap the report in ANSI pm.pip_check cannot read.
+            ["pip", "check", "--no-config", "--color", "never", "--python", str(self.executable)],
             cwd=self.destination.parent, timeout=60,
         )
-        if result.returncode:
+        if not result.returncode:
+            return
+        from pm.pip_check import unexpected_incompatibilities
+        unexpected = unexpected_incompatibilities(f"{result.stdout or ''}\n{result.stderr or ''}", lock)
+        if unexpected is None:
             raise InstallError("venv", f"dependency validation failed: {result.stderr[-600:]}")
+        if unexpected:
+            raise InstallError("venv", "dependency validation failed: " + "\n".join(unexpected)[-600:])
