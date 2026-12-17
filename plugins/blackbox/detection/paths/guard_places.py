@@ -44,10 +44,10 @@ from .shell_words import _home_as_tilde
 _PLUGIN_DIR = Path(__file__).resolve().parents[2]
 _MAX_EXPANDED = 200   #: at most this many real files a guarded pattern is expanded to
 _GLOB_CHARS = "*?["
-#: Text that spells a guarded place in pieces: Hermes' folder with its config, plugins or Blackbox
-#: folder; OpenClaw's config file; Blackbox's service label.
+#: Text that spells a guarded place in pieces: Hermes' folder with its config, plugins, saved plugin
+#: catalogue or Blackbox folder; OpenClaw's config file; Blackbox's service label.
 _IN_PIECES = re.compile(
-    r"\.hermes\b[^\n]{0,80}?(?:config\.yaml|\.env\b|blackbox|plugins)"
+    r"\.hermes\b[^\n]{0,80}?(?:config\.yaml|\.env\b|blackbox|plugins|plugin-catalog\.json)"
     r"|\.openclaw[\w-]*\b[^\n]{0,40}?openclaw\.json|ai\.umanitek\.blackbox|integrations\W{1,6}openclaw", re.IGNORECASE)
 #: Text that spells a place something starts from, in pieces (``Path.home() / '.ssh' / 'authorized_keys'``).
 _STARTS_IN_PIECES = re.compile(
@@ -194,7 +194,7 @@ def _read_places(places: tuple[str, ...]) -> tuple[tuple[str, ...], tuple[str, .
 def _all_places() -> tuple[str, ...]:
     """Every place an agent may not change, as absolute patterns.
 
-    Hermes' config and ``.env`` (the main home and every profile), Blackbox's plugin and data
+    Hermes' config, ``.env`` and saved plugin catalogue (main home and every profile), Blackbox's plugin and data
     folders, OpenClaw's config in every profile, the plugin files a running install loads (this
     plugin folder, its OpenClaw plugin, the checkout they are copied from), the node's folder,
     the service definitions, the ``blackbox`` command, each coding agent's hook config that
@@ -207,7 +207,7 @@ def _all_places() -> tuple[str, ...]:
         os.path.join(hermes, "config.yaml"), os.path.join(hermes, ".env"),
         os.path.join(hermes, "profiles", "*", "config.yaml"), os.path.join(hermes, "profiles", "*", ".env"),
         os.path.join(hermes, "plugins", "blackbox"), os.path.join(hermes, "profiles", "*", "plugins", "blackbox"),
-        os.path.join(hermes, "desktop-plugins", "blackbox"),
+        os.path.join(hermes, "desktop-plugins", "blackbox"), *agent_hosts.hermes_catalog.files(), *agent_hosts.hermes_catalog.globs(),
         # The node home the install recorded (kernel.config.dkg_home(): <install root>/.dkg), and the
         # fallback when they differ — read one place, the store and its token are reachable at the other.
         str(constants.blackbox_home()), *config.node_homes(), str(_PLUGIN_DIR),
