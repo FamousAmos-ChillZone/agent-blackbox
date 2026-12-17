@@ -1,4 +1,4 @@
-"""An update turns a plugin off only when its versions really conflict (FIX-1006).
+"""A dead network, a timeout or an interruption never turns a plugin off (FIX-1006).
 
 A plugin can be the user's protection. These run the real ``pm.install.sync_venv`` (real uv, temp
 homes) against a local package index that fails the way networks fail: each failure must fail the
@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from pm.environment import (
-    BuildFailure, PythonEnvironment, ResolutionConflict, _run_streaming, classify_uv_failure)
+    PythonEnvironment, ResolutionConflict, _run_streaming, classify_uv_failure)
 from pm.package import InstallError
 from tests.pm._plugin_index import Install
 
@@ -42,9 +42,8 @@ def test_a_failed_download_fails_the_update_and_the_next_one_works(installed, mo
     before = installed.state()
     installed.core_moves()
     installed.index.mode = mode
-    error = _refused_update(installed, before)
+    _refused_update(installed, before)
     assert installed.index.asked.is_set(), "the index was really asked"
-    assert "hermes plugins disable" in str(error)
 
     installed.index.mode = "ok"
     installed.index.release.set()
@@ -67,7 +66,7 @@ def test_uv_told_to_stay_offline_is_no_version_conflict(installed, monkeypatch):
     installed.core_moves()
     real_run = PythonEnvironment._run
     monkeypatch.setattr(PythonEnvironment, "_run", lambda self, args, **kwargs: real_run(
-        self, [*args, "--offline"] if args[0] == "lock" else args, **kwargs))
+        self, [*args, "--offline"] if args[0] == "lock" or args[:2] == ["pip", "compile"] else args, **kwargs))
     _refused_update(installed, before)
 
 
@@ -76,6 +75,7 @@ def test_pms_own_deadline_fails_the_update(installed, monkeypatch):
     installed.core_moves()
     installed.index.mode = "hang"
     monkeypatch.setenv("UV_HTTP_TIMEOUT", "50")
+    monkeypatch.setattr("pm.environment.INDEX_CHECK_SECONDS", 1)
     real_lock = PythonEnvironment.lock
     monkeypatch.setattr(PythonEnvironment, "lock",
                         lambda self, source, *, upgrade_packages=(), timeout=0: real_lock(
@@ -153,28 +153,8 @@ def test_an_update_killed_midway_leaves_the_previous_install(installed, tmp_path
     assert installed.plugins() == {"enabled": ["guard"]} and installed.environment_has("guard_dep")
 
 
-def test_a_build_that_breaks_fails_the_update(installed, monkeypatch):
-    before = installed.state()
-    installed.core_moves()
-
-    def broken(self, source, **kwargs):
-        raise BuildFailure("venv", "the build backend returned an error")
-
-    monkeypatch.setattr(PythonEnvironment, "lock", broken)
-    _refused_update(installed, before)
-
-
-def test_an_unreadable_plugin_fails_the_update(installed):
-    before = installed.state()
-    installed.core_moves()
-    (installed.home / "plugins" / "guard" / "pyproject.toml").write_text("[project\n", encoding="utf-8")
-    with pytest.raises(InstallError, match="plugin 'guard' could not be read"):
-        installed.update()
-    assert installed.state() == before
-
-
-def test_a_conflict_followed_by_a_failed_download_turns_nothing_off(installed, monkeypatch):
-    """The trials that find the culprit need the index too: one that fails there ends the update."""
+def test_a_conflict_followed_by_a_dead_network_turns_nothing_off(installed, monkeypatch):
+    """The trials that find the culprit need the index too: when it goes away there, the update ends."""
     installed.plugin("rival", "guard-dep==2.0")
     installed.enable("guard", "rival")
     installed.core_moves()
@@ -183,12 +163,13 @@ def test_a_conflict_followed_by_a_failed_download_turns_nothing_off(installed, m
 
     def lock(self, source, **kwargs):
         locks.append(source)
-        if len(locks) == 2:  # the first trial: guard alone
+        if len(locks) > 1:
+            installed.index.mode = "500"
             raise InstallError("venv", "Failed to fetch")
         return real_lock(self, source, **kwargs)
 
     monkeypatch.setattr(PythonEnvironment, "lock", lock)
-    with pytest.raises(InstallError, match="while adding plugin 'guard' and turned no plugin off"):
+    with pytest.raises(InstallError, match="turned no plugin off"):
         installed.update()
     assert installed.state() == before
 

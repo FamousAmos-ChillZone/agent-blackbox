@@ -46,17 +46,15 @@ _RESOLVER_MARKERS = (
 )
 
 
-# uv also says "no solution found" when the index gave it nothing to choose from: offline, a
-# 401/403/404 from a mirror, or a sign-in page answering in the index's place. Nothing was proved
-# about versions then, so these outrank _RESOLVER_MARKERS. "there is no version of x==9" reads the
-# same from an index that lacks 9 and from a page that lists nothing, so it proves nothing either;
-# two requirements that contradict each other, or "only x<=5 is available", do.
-_INDEX_UNANSWERED_MARKERS = (
+# uv also says "no solution found" when nothing it could choose from was offered. Offline, that says
+# nothing about the package. Otherwise it reads the same from an index that lacks the version and from
+# a 401/403/404 mirror or a sign-in page answering in its place, so it is NothingOffered and the caller
+# asks PythonEnvironment.index_answers which it was. Both outrank _RESOLVER_MARKERS.
+_OFFLINE_MARKERS = ("was not found in the cache", "the network was disabled")
+_NOTHING_OFFERED_MARKERS = (
     "was not found in the package registry",
-    "was not found in the cache",
     "there are no versions of",
     "there is no version of",
-    "the network was disabled",
 )
 
 
@@ -81,11 +79,27 @@ _BYTECODE_COMPILE_MARKER = "failed to bytecode-compile"
 # Streamed uv output keeps only the last 2000 characters. Resolver markers are
 # stitched back if a later verbose flood evicts them; the bytecode marker has
 # to ride the same path or repair/bootstrap never sees the retry signal.
-_STREAM_TAIL_MARKERS = _RESOLVER_MARKERS + (_BYTECODE_COMPILE_MARKER, *_INDEX_UNANSWERED_MARKERS)
+_STREAM_TAIL_MARKERS = _RESOLVER_MARKERS + (_BYTECODE_COMPILE_MARKER, *_OFFLINE_MARKERS, *_NOTHING_OFFERED_MARKERS)
+
+
+# How long an update waits to learn whether the package index works at all.
+INDEX_CHECK_SECONDS = 45
+
+# What uv says when the lock file itself is the problem, not the packages it names.
+_DAMAGED_LOCK_MARKERS = ("failed to parse `uv.lock`", "hash mismatch")
+
+
+def blames_the_lock(failure: InstallError) -> bool:
+    """Whether uv failed on the lock it was given (unreadable, or hashes no download can match)."""
+    return any(marker in _unwrapped(failure.cause) for marker in _DAMAGED_LOCK_MARKERS)
 
 
 class ResolutionConflict(InstallError):
     """uv's resolver proved the union has no valid solution."""
+
+
+class NothingOffered(InstallError):
+    """The index named no such package or version: it does not exist, or the index never answered."""
 
 
 class BuildFailure(InstallError):
@@ -117,15 +131,17 @@ def classify_uv_failure(stage: str, returncode: int, output: str) -> InstallErro
 
     Resolver-conflict output → ResolutionConflict; a build backend that ran and
     failed → BuildFailure; anything else (fetch, tooling) → plain InstallError
-    with the tail of the output. A resolver that was killed, or that the index gave no
-    answer, proved nothing about versions: plain InstallError too.
+    with the tail of the output. A resolver that was killed or offline proved nothing
+    about versions: plain InstallError too. An index without the package → NothingOffered.
     """
     cause = f"uv {stage} exited {returncode}: {output.strip()[-600:]}"
     lowered = _unwrapped(output)
     if _UNDATED_PIN in lowered or all(marker in lowered for marker in _UNDATED_FILE):
         return InstallError("venv", cause, UNDATED_INDEX_HINT)
-    if returncode < 0 or any(marker in lowered for marker in _INDEX_UNANSWERED_MARKERS):
+    if returncode < 0 or any(marker in lowered for marker in _OFFLINE_MARKERS):
         return InstallError("venv", cause)
+    if any(marker in lowered for marker in _NOTHING_OFFERED_MARKERS):
+        return NothingOffered("venv", cause)
     if any(marker in lowered for marker in _RESOLVER_MARKERS):
         return ResolutionConflict("venv", cause)
     if any(marker in lowered for marker in _BUILD_MARKERS):
@@ -413,6 +429,33 @@ class PythonEnvironment:
         result = self._run(command, cwd=source, timeout=timeout)
         if result.returncode:
             raise classify_uv_failure("lock", result.returncode, result.stderr or result.stdout)
+
+    def index_answers(self, source: Path) -> bool:
+        """Whether the package index works right now: asked, past every cache, for a package that
+        *source*'s own lock says exists. False when it does not answer for that one either, or when the
+        lock names no index package to ask for (nothing can be shown then)."""
+        import tomllib
+
+        import tomli_w
+
+        packages = tomllib.loads((source / "uv.lock").read_text(encoding="utf-8")).get("package", [])
+        known = next((f"{row['name']}=={row['version']}" for row in packages
+                      if "registry" in row.get("source", {}) and row.get("wheels")), None)
+        if known is None:
+            return False
+        policy = tomllib.loads((source / "pyproject.toml").read_text(encoding="utf-8-sig")).get("tool", {}).get("uv", {})
+        index = {key: policy[key] for key in ("index", "index-url", "extra-index-url", "find-links", "no-index")
+                 if key in policy}
+        with tempfile.TemporaryDirectory(prefix="pm-index-") as temporary:
+            root = Path(temporary)
+            (root / "pyproject.toml").write_text(tomli_w.dumps({"tool": {"uv": index}}), encoding="utf-8")
+            (root / "known.txt").write_text(known + "\n", encoding="utf-8")
+            try:
+                return replace(self, output=None)._run(
+                    ["pip", "compile", "--no-cache", "--no-deps", "--python", str(self.python), str(root / "known.txt")],
+                    cwd=root, timeout=INDEX_CHECK_SECONDS).returncode == 0
+            except InstallError:
+                return False
 
     def check_lock(self, source: Path) -> None:
         result = self._run(["lock", "--check", "--python", str(self.python)],

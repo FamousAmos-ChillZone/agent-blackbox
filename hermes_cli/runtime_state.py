@@ -91,6 +91,45 @@ def _recover_plugin_publication(project: Path, row: dict, journal: Path) -> None
     journal.unlink()
 
 
+def _set_aside_journal(journal: Path, reason: object) -> None:
+    """Move a journal nobody can act on out of the way, and say so.
+
+    It names an edit that was cut short. Every config and plugin file is written whole, so each is either
+    the old or the new one, and a selection that no longer matches the environment is rebuilt by the next
+    sync. Left in place it would fail every sync and every update until someone repaired it by hand."""
+    import sys
+
+    kept = journal.with_name(f"{journal.name}.damaged-{time.time_ns()}")
+    os.replace(journal, kept)
+    print(f"⚠ hermes: {journal} was damaged ({reason}) and could not be used to finish an interrupted plugin "
+          f"change; it was kept as {kept.name} and the environment is checked again. "
+          "Run `hermes plugins list` if a plugin is missing.", file=sys.stderr, flush=True)
+
+
+def _journal_row(data: bytes) -> dict:
+    """The journal as its writers shape it; ValueError, KeyError or TypeError when it is damaged."""
+    row = json.loads(data)
+    if not isinstance(row, dict):
+        raise TypeError("it is not a mapping")
+    row["facts_before"]  # every writer records it
+    home = dependency_home_root().resolve()
+    if row.get("kind") == "plugin":
+        for key in ("target", "backup", "metadata"):
+            if not Path(row[key]).resolve().is_relative_to(home):
+                raise ValueError("it names a path outside Hermes state")
+        for key in ("metadata_before", "metadata_after"):
+            if row[key] is not None:
+                base64.b64decode(row[key], validate=True)
+        return row
+    for entry in row["configs"] if "configs" in row else [row]:
+        config = Path(entry["config"])
+        if config.name != "config.yaml" or not config.resolve().is_relative_to(home):
+            raise ValueError("it names a path outside Hermes state")
+        if entry["previous"] is not None:
+            base64.b64decode(entry["previous"], validate=True)
+    return row
+
+
 def recover_publication(project: Path) -> None:
     """Recover while holding runtime_lock, before activation or another write."""
     journal = install_state_dir(project) / "publication.json"
@@ -98,7 +137,11 @@ def recover_publication(project: Path) -> None:
     if data is None:
         return
     try:
-        row = json.loads(data)
+        row = _journal_row(data)
+    except (ValueError, KeyError, TypeError) as exc:
+        _set_aside_journal(journal, exc)
+        return
+    try:
         if row.get("kind") == "plugin":
             _recover_plugin_publication(project, row, journal)
             return

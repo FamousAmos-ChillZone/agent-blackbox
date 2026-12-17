@@ -6,15 +6,24 @@ newer manifest contract) under a plugin that was admitted against the old core. 
 plugin is disabled in every home that enables it, the reason reaches the operator and the
 receipt, and the update continues with the rest.
 
-Only a proven version conflict disables a plugin: its requires-python against the pinned
-interpreter, its manifest contract, or the resolver's proof. A plugin may be the user's
-protection, so everything else (a download that failed, a timeout, a killed or interrupted
-resolver, a build that broke, an unreadable file) fails the sync instead: nothing is
-published, and the previous environment stays selected with every plugin on.
+A broken plugin never holds the rest back: core, the plugins Hermes marks to be kept
+(``pm.workspace.kept_on_update``) and every other plugin that builds are published without it.
+What happens to it depends on what was proved:
 
-A disabled plugin is recorded in its home's config (``plugins.disabled_by_update``). A
-resolver verdict carries a fingerprint of what was tried (core's dependency inputs, the
-plugin's and the enabled plugins beside it) and is retried once any of them changed. A
+- It cannot be built (its requirements conflict, a version it pins does not exist, its build
+  fails, its files cannot be read, it excludes this Python or manifest version): disabled.
+- Its download failed while the package index works: left out of this environment, config
+  untouched, tried again by the next update. A failed download never turns a plugin off.
+- The index does not answer: nothing is known about any plugin. The sync fails with nothing
+  published, and the previous environment stays selected with every plugin on. An interrupted
+  or killed sync ends the same way.
+
+A plugin marked to be kept is never disabled or left out: the sync fails instead.
+
+A disabled plugin is recorded in its home's config (``plugins.disabled_by_update``) and
+tried again by every update. A resolver's verdict carries a fingerprint of what was tried
+(core's dependency inputs, the plugin's and the enabled plugins beside it), and is only
+tried again once one of them changed. A
 plugin that fits again gets the edit undone; a user who re-enables, disables or removes it
 takes the decision back. Retries run on top of the enabled plugins that build, so a
 recorded plugin can never cost an enabled one its place, nor fail the update.
@@ -37,7 +46,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from pm.environment import ResolutionConflict
+from pm.environment import BuildFailure, NothingOffered, ResolutionConflict
 from pm.environments import install_state_dir, runtime_facts_path
 from pm.filesystem import durable_write_bytes, file_digest, native, read_bytes_or_none
 from pm.package import InstallError
@@ -58,32 +67,41 @@ def _interpreter_version() -> str:
     return probe.stdout.strip()
 
 
-def static_verdicts(entries: list[Entry], python_version: str) -> tuple[dict[Path, str], dict[Path, str]]:
-    """``(disable, sit out)`` reasons found without a resolver, keyed by resolved dir."""
+def static_verdicts(entries: list[Entry], python_version: str,
+                    already_off: frozenset[Entry] = frozenset()) -> tuple[dict[Path, str], dict[Path, str]]:
+    """``(disable, sit out)`` reasons found without a resolver, keyed by resolved dir. Raises for a
+    plugin that must be kept, unless it is among the *already_off* ones: off, it can block nothing."""
     from hermes_cli.plugins_manifest import requires_hermes_error
     from pm.plugin_declarations import manifest_version_error, read_python_declaration
+    from pm.workspace import kept_on_update
 
     reasons: dict[Path, str] = {}
     waiting: dict[Path, str] = {}
-    for _plugins_dir, name, plugin_dir in entries:
-        key = plugin_dir.resolve()
-        if key in reasons or key in waiting:
+
+    def verdict(found: dict[Path, str], entry: Entry, reason: str) -> None:
+        if entry not in already_off and kept_on_update(entry[1]):
+            raise InstallError("venv", f"plugin '{entry[1]}' must be kept, but {reason}")
+        found[entry[2].resolve()] = reason
+
+    for entry in entries:
+        plugin_dir = entry[2]
+        if plugin_dir.resolve() in reasons or plugin_dir.resolve() in waiting:
             continue
         try:
             declaration = read_python_declaration(plugin_dir)
         except (OSError, ValueError, TypeError) as exc:
-            # Unreadable is not "does not fit": a half-written or briefly unreadable file says nothing.
-            raise InstallError("venv", f"plugin '{name}' could not be read: {exc}") from exc
+            verdict(reasons, entry, f"its dependency declaration cannot be read: {exc}")
+            continue
         # Mirrors enabled_member_dirs, so the recorded stamp is the one boot expects.
         hermes = requires_hermes_error(declaration.manifest)
         if hermes:
-            waiting[key] = hermes
+            verdict(waiting, entry, hermes)
             continue
         manifest = manifest_version_error(declaration.manifest, plugin_dir.name)
         reason = (manifest.removeprefix(f"Plugin '{plugin_dir.name}' ") if manifest
                   else declaration.python_error(python_version))
         if reason:
-            reasons[key] = reason
+            verdict(reasons, entry, reason)
     return reasons, waiting
 
 
@@ -293,23 +311,21 @@ class PluginEviction:
 
 def _refused(failure: InstallError, plugin: str = "") -> InstallError:
     """*failure* as the update's own verdict: what it left alone comes first, the cause after it."""
-    who = f" while adding plugin '{plugin}'" if plugin else ""
+    who = f" at plugin '{plugin}', which must be kept," if plugin else ""
     return InstallError(
         failure.package,
         f"the update stopped{who} and turned no plugin off; the previous environment stays in use. "
         f"Cause: {failure.cause}",
-        "run the update again once that is solved, or turn a plugin off yourself with "
-        "`hermes plugins disable <name>`",
+        "run the update again once that is solved",
     )
 
 
 def sync_evicting(package, facts, fact: dict, *, extras, shipped, frozen, explicit: bool) -> None:
-    """Build the discovered selection, disabling only a plugin whose versions conflict.
+    """Build the discovered selection, without the plugins that cannot join it (module docstring).
 
-    Static misfits go first (no resolver needed). On a resolver conflict, core alone is built to
-    prove the plugins are the cause, then members are re-added in config order and each one that
-    conflicts is disabled too. Any other failure raises with nothing published. Plugins an earlier
-    update disabled are retried once their fingerprint changed and re-enabled when they fit.
+    Static misfits go first (no resolver needed). If the rest does not build, core and the kept plugins
+    are built alone, then the others are added in config order and each one that does not build is
+    disabled or left out. Plugins an earlier update disabled are tried again and re-enabled when they fit.
     """
     from pm import receipt
     from pm.install import _target_selection
@@ -328,7 +344,7 @@ def sync_evicting(package, facts, fact: dict, *, extras, shipped, frozen, explic
     evicted, unknown = older_evictions()
     recorded = {**recorded_evictions(), **evicted}
     try:
-        reasons, waiting = static_verdicts([*entries, *recorded], _interpreter_version())
+        reasons, waiting = static_verdicts([*entries, *recorded], _interpreter_version(), frozenset(recorded))
     except InstallError as failure:
         raise _refused(failure) from failure
     selection = dict(extras=extras, shipped=shipped, frozen=frozen)
@@ -336,37 +352,43 @@ def sync_evicting(package, facts, fact: dict, *, extras, shipped, frozen, explic
     update = _EvictingUpdate(package, facts, fact, selection, base=base, explicit=explicit, configs=configs,
                              entries=entries, recorded=recorded, reasons=reasons, waiting=waiting)
     update.run()
-    notices += _outcome_notices(entries, recorded, unknown, reasons, {**waiting, **update.postponed}, update.joined)
+    notices += _outcome_notices(entries, recorded, unknown, reasons, waiting, update.left_out, update.joined)
     for message in notices:
         print(f"⚠ {message}", file=sys.stderr, flush=True)
         receipt.record_warning(message)
 
 
 class _EvictingUpdate:
-    """One update's build: the enabled plugins first, then the recorded ones that are due."""
+    """One update's build: the plugins that must be kept, the other enabled ones, then the recorded ones."""
 
     def __init__(self, package, facts, fact: dict, selection: dict, *, base: list[str], explicit: bool, configs,
                  entries: list[Entry], recorded: dict[Entry, dict], reasons: dict[Path, str],
                  waiting: dict[Path, str]):
-        from pm.workspace import _is_member_candidate
+        from pm.workspace import _is_member_candidate, kept_on_update
 
         self.package, self.facts, self.fact, self.selection = package, facts, fact, selection
         self.base, self.explicit, self.configs = base, explicit, configs
         self.entries, self.recorded, self.reasons = entries, recorded, reasons
-        self.verdicts: list[Path] = []  # disabled on a resolver verdict: fingerprinted at commit
-        self.postponed: dict[Path, str] = {}  # already off, and this update could not find out more
+        self.conflicts: list[Path] = []  # disabled on the resolver's verdict: fingerprinted at commit
+        self.left_out: dict[Path, str] = {}  # not in this environment, and not disabled for it
+        self._index_answers: bool | None = None
 
-        def fits(plugin_dir: Path) -> bool:
-            return plugin_dir.resolve() not in reasons and plugin_dir.resolve() not in waiting
+        def fits(entry: Entry) -> bool:
+            return entry[2].resolve() not in reasons and entry[2].resolve() not in waiting
 
-        self.kept = list(dict.fromkeys(
-            plugin_dir for _plugins_dir, _name, plugin_dir in entries
-            if fits(plugin_dir) and _is_member_candidate(plugin_dir)))
+        def builds(entry: Entry) -> bool:
+            return fits(entry) and _is_member_candidate(entry[2])
+
+        # One that must be kept comes back before anything else is placed, whatever turned it off.
+        back = [entry for entry in recorded if fits(entry) and kept_on_update(entry[1])]
+        self.required = list(dict.fromkeys(
+            entry[2] for entry in [*entries, *back] if builds(entry) and kept_on_update(entry[1])))
+        self.kept = list(dict.fromkeys([*self.required, *(entry[2] for entry in entries if builds(entry))]))
         # A plugin with nothing to build rejoins on its static verdict; one with dependencies is due
-        # only when core's inputs, its own or the enabled plugins beside it changed since it failed.
-        self.joined = [entry for entry in recorded if fits(entry[2]) and not _is_member_candidate(entry[2])]
+        # unless the resolver refused exactly this combination before.
+        self.joined = back + [entry for entry in recorded if entry not in back and fits(entry) and not builds(entry)]
         self.due = [entry for entry, record in recorded.items()
-                    if fits(entry[2]) and _is_member_candidate(entry[2])
+                    if entry not in back and builds(entry)
                     and record.get("tried") != self.fingerprint(entry[2], self.kept)]
 
     def fingerprint(self, plugin_dir: Path, beside: list[Path]) -> str:
@@ -381,7 +403,7 @@ class _EvictingUpdate:
         from pm.install import _commit_selection, _runtime_state_matches, _target_selection
 
         members = list(dict.fromkeys(members))
-        tried = {member.resolve(): self.fingerprint(member, members) for member in self.verdicts}
+        tried = {member.resolve(): self.fingerprint(member, members) for member in self.conflicts}
         enabled, stamp, inputs = _target_selection(self.package, self.fact, inputs={"plugin_dirs": members},
                                                    repair=False, **self.selection)
         receipt.record_feature_list(enabled)
@@ -393,92 +415,110 @@ class _EvictingUpdate:
         _commit_selection(self.package, self.facts, edit, enabled=enabled, stamp=stamp, inputs=inputs,
                           current=_runtime_state_matches(self.fact, stamp), repair=False, explicit=self.explicit,
                           skip_invalid_secondary=True)
+        enabled_trees = {entry[2].resolve() for entry in self.entries}
+        left_out = sorted(str(tree) for tree in self.left_out if tree in enabled_trees)
+        if left_out or self.fact.get("left_out"):
+            self.facts.note_left_out("venv", left_out)
 
     def run(self) -> None:
-        """Commit the selection, or raise with nothing published."""
+        """Commit everything that builds, or raise with nothing published."""
+        if self.commit_with_due():
+            return
         try:
-            fitting = self.kept if self.commit_with_due() else None
-            if fitting is None:
+            if not self.due:
+                self.commit(self.kept)
                 return
-            if self.due and not self.postponed:
-                self.build(self.kept)  # proves the conflict is the retried plugins', not the enabled ones'
-                fitting = self.retry_due()
-            self.commit(fitting)
-        except ResolutionConflict as failure:
-            self.evict_enabled(failure)
+            self.build(self.kept)  # proves the enabled plugins are not what failed
         except InstallError as failure:
-            raise _refused(failure) from failure
+            self.commit_without_broken(failure)
+            return
+        self.commit_fitting(self.kept, [entry[2] for entry in self.due])
 
     def commit_with_due(self) -> bool:
-        """Try the enabled plugins and the due ones together; True when the enabled ones are still to commit."""
+        """Try the enabled plugins and the recorded ones together: the usual case once one is mended."""
         if not self.due:
-            return True
-        settled = list(self.joined)
+            return False
+        settled = self.joined
         self.joined = [*settled, *self.due]
         try:
             self.commit([*self.kept, *(entry[2] for entry in self.due)])
-            return False
-        except InstallError as failure:
-            self.joined = settled
-            if not isinstance(failure, ResolutionConflict):
-                # They were off before this update: not knowing more must not cost the update.
-                self.postponed = dict.fromkeys((entry[2].resolve() for entry in self.due), _undecided(failure))
             return True
+        except InstallError:
+            self.joined = settled
+            return False
 
-    def retry_due(self) -> list[Path]:
-        """Add each due plugin that builds on top of the enabled ones; the rest stay off."""
-        fitting = list(self.kept)
-        for entry in self.due:
-            member = entry[2]
-            try:
-                self.build([*fitting, member])
-            except ResolutionConflict as verdict:
-                self.evict(member, verdict)
-            except InstallError as failure:
-                self.postponed[member.resolve()] = _undecided(failure)
-            else:
-                fitting.append(member)
-                self.joined.append(entry)
-        return fitting
-
-    def evict(self, member: Path, verdict: ResolutionConflict) -> None:
-        self.reasons[member.resolve()] = f"the dependency environment no longer builds with it: {verdict.cause[-400:]}"
-        self.verdicts.append(member)
-
-    def evict_enabled(self, conflict: ResolutionConflict) -> None:
-        """Core alone must build; then each enabled member that conflicts is disabled. Nothing that
-        needs a build rejoins in such an update: a retried plugin must never take an enabled one's place."""
+    def commit_without_broken(self, failure: InstallError) -> None:
+        """Core and the kept plugins must build; then every other enabled plugin that builds joins.
+        Nothing recorded is retried here: it must never take an enabled plugin's place."""
         if not self.kept:
-            raise conflict
-        try:
-            self.build([])
-        except ResolutionConflict:
-            raise conflict from None
-        except InstallError as failure:
+            raise failure
+        if not isinstance(failure, ResolutionConflict) and not self.index_answers():
             raise _refused(failure) from failure
-        self.joined = [entry for entry in self.joined if entry not in self.due]
-        fitting: list[Path] = []
-        for member in self.kept:
+        others = [member for member in self.kept if member not in self.required]
+        self.package.use_recorded_lock = False
+        try:
             try:
-                self.build([*fitting, member])
-            except ResolutionConflict as verdict:
-                self.evict(member, verdict)
-            except InstallError as failure:
-                raise _refused(failure, member.name) from failure
-            else:
+                self.commit(self.required) if not others else self.build(self.required)
+            except InstallError as broken:
+                raise _refused(broken, self._required_names()) from broken
+            if others:
+                self.commit_fitting(self.required, others)
+        finally:
+            self.package.use_recorded_lock = True
+
+    def _required_names(self) -> str:
+        return "', '".join(member.name for member in self.required)
+
+    def commit_fitting(self, fitting: list[Path], candidates: list[Path]) -> None:
+        fitting = list(fitting)
+        for member in candidates:
+            if self.joins(member, fitting):
                 fitting.append(member)
+                self.joined += [entry for entry in self.due if entry[2] == member]
         try:
             self.commit(fitting)
         except InstallError as failure:
             raise _refused(failure) from failure
 
+    def joins(self, member: Path, fitting: list[Path]) -> bool:
+        """Whether *member* builds on top of *fitting*; else say why in ``reasons`` or ``left_out``."""
+        for _attempt in range(2):  # anything but a conflict could have been the moment: once more
+            try:
+                self.build([*fitting, member])
+                return True
+            except ResolutionConflict as conflict:
+                self.conflicts.append(member)
+                self.reasons[member.resolve()] = _unbuildable(conflict)
+                return False
+            except InstallError as exc:
+                failure = exc
+        if not self.index_answers():
+            raise _refused(failure) from failure
+        if isinstance(failure, (BuildFailure, NothingOffered)):
+            self.reasons[member.resolve()] = _unbuildable(failure)
+        else:
+            self.left_out[member.resolve()] = f"its packages could not be fetched: {' '.join(failure.cause.split())[-300:]}"
+        return False
 
-def _undecided(failure: InstallError) -> str:
-    return f"this update could not check it: {failure.cause[-300:]}"
+    def index_answers(self) -> bool:
+        """Asked once per update, and only when a plugin failed in a way the network could explain."""
+        if self._index_answers is None:
+            import tempfile
+
+            from pm.environment import managed_environment
+
+            with tempfile.TemporaryDirectory(prefix="pm-index-venv-") as scratch:
+                environment = managed_environment(Path(scratch) / "venv", explicit=True)
+                self._index_answers = environment.index_answers(self.package.project_root())
+        return self._index_answers
 
 
-def _outcome_notices(entries: list[Entry], recorded: dict[Entry, dict], unknown: list[Entry],
-                     reasons: dict[Path, str], waiting: dict[Path, str], joined: list[Entry]) -> list[str]:
+def _unbuildable(failure: InstallError) -> str:
+    return f"the dependency environment no longer builds with it: {' '.join(failure.cause.split())[-400:]}"
+
+
+def _outcome_notices(entries: list[Entry], recorded: dict[Entry, dict], unknown: list[Entry], reasons: dict[Path, str],
+                     waiting: dict[Path, str], left_out: dict[Path, str], joined: list[Entry]) -> list[str]:
     notices = []
     for plugins_dir, name, plugin_dir in entries:
         home, key = plugins_dir.parent, plugin_dir.resolve()
@@ -488,13 +528,16 @@ def _outcome_notices(entries: list[Entry], recorded: dict[Entry, dict], unknown:
         elif key in waiting:
             notices.append(f"Left plugin '{name}' in {home} out of this update: {waiting[key]}; "
                            "it stays enabled and rejoins once Hermes reports a version it accepts")
+        elif key in left_out:
+            notices.append(f"Left plugin '{name}' in {home} out of this update: {left_out[key]}; it stays enabled but "
+                           "may NOT WORK until its packages are there. The next update tries again, or run `hermes pm install`")
     for entry, record in recorded.items():
         plugins_dir, name, plugin_dir = entry
         if entry in joined:
             notices.append(f"Turned plugin '{name}' in {plugins_dir.parent} back on: an earlier update had turned it off")
             continue
         key = plugin_dir.resolve()
-        why = reasons.get(key) or waiting.get(key) or record.get("reason") or "unknown"
+        why = reasons.get(key) or waiting.get(key) or left_out.get(key) or record.get("reason") or "unknown"
         notices.append(f"Plugin '{name}' in {plugins_dir.parent} is still OFF, turned off by an earlier update: {why}; "
                        f"a later update retries it, or run `hermes plugins enable {name}`")
     for plugins_dir, name, _plugin_dir in unknown:

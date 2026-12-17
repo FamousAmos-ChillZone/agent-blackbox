@@ -206,6 +206,31 @@ def enabled_plugin_dirs(*, proposed_home=None, enabled=None, disabled=None,
     return list(dict.fromkeys(plugin_dir for _plugins_dir, _name, plugin_dir in entries))
 
 
+def _left_out_by_update() -> set[str]:
+    from pm.environments import runtime_facts_path
+    from pm.lock import Facts
+
+    fact = Facts(runtime_facts_path(paths.repo_root())).get("venv")
+    left_out = fact.get("left_out") if isinstance(fact, dict) else None
+    return {path for path in left_out if isinstance(path, str)} if isinstance(left_out, list) else set()
+
+
+def kept_on_update(name: str) -> bool:
+    """Whether an update may never go on without plugin *name*: ``keep_on_update: true`` in the manifest
+    of the plugin Hermes itself ships under that name. Read from the shipped tree only. A home's copy
+    cannot claim the mark, or editing one file there would be enough to stop every update."""
+    from pm.plugin_declarations import native_manifest_file, read_native_manifest
+
+    relative = Path(name)
+    if relative.is_absolute() or ".." in relative.parts:
+        return False
+    try:
+        manifest = native_manifest_file(paths.repo_root() / "plugins" / relative)
+        return manifest is not None and read_native_manifest(manifest).get("keep_on_update") is True
+    except ValueError:
+        return False
+
+
 def enabled_member_dirs(*, proposed_home=None, enabled=None, disabled=None) -> list[Path]:
     """Keep every selected member or refuse an incompatible selection.
 
@@ -213,7 +238,11 @@ def enabled_member_dirs(*, proposed_home=None, enabled=None, disabled=None) -> l
     verdict is only as good as our version identity (an untagged source checkout reads
     as an older release), the loader skips that plugin anyway, and the member rejoins
     as soon as the verdict flips. Enabling one is still refused at admission.
+
+    So does one the last update had to leave out of the environment (its download failed): a launch
+    would otherwise find the environment out of date and build it again on every start.
     """
+    left_out = _left_out_by_update()
     selected = enabled_plugin_dirs(proposed_home=proposed_home, enabled=enabled, disabled=disabled,
                                    skip_invalid_secondary=proposed_home is None)
     members = []
@@ -227,7 +256,7 @@ def enabled_member_dirs(*, proposed_home=None, enabled=None, disabled=None) -> l
         reason = manifest_version_error(declaration.manifest, path.name)
         if reason:
             raise InstallError("venv", reason)
-        if declaration.is_member:
+        if declaration.is_member and str(path.resolve()) not in left_out:
             members.append(path)
     return members
 

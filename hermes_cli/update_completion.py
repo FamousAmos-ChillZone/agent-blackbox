@@ -309,7 +309,19 @@ def _settle_after_commit(request: dict, result_path: Path, step: str, reason: st
     code = 0 if receipt is not None and receipt.get("outcome") == "success" else 1
     if code == 0:
         _publish_gateway_success(request)
-    return _write_bootstrap_result(request, result_path, code, receipt)
+    written = _write_bootstrap_result(request, result_path, code, receipt)
+    if step == "dependencies":
+        _say_unfinished(reason)
+    return written
+
+
+def _say_unfinished(reason: str) -> None:
+    """The run's last line when the packages did not follow the code, whole: the follow-up line above is
+    cut to fit a receipt. The exit stays 0: the chat command and the Desktop hand-off read any other
+    code as "the previous version is still running", which is no longer true once the code moved."""
+    print("\n✗ UPDATE NOT FINISHED. The new code is in place, but its packages are not: Hermes keeps running on the "
+          "previous ones, with your plugins as they were. The next launch tries again, or run `hermes update`. "
+          f"Reason: {' '.join(reason.split())}", flush=True)
 
 
 def _prepare(request: dict, request_path: Path, result_path: Path) -> int:
@@ -494,7 +506,8 @@ def _repeat_dependency_warnings(request: dict) -> None:
     The sync printed each warning once, minutes of output ago. A plugin the update turned off or back
     on can be the user's protection, so it must be what they see when the update ends."""
     warnings = (request.get("pm_receipt") or {}).get("warnings") or ()
-    messages = [str(row["message"]) for row in warnings if isinstance(row, dict) and row.get("message")]
+    messages = list(dict.fromkeys(
+        str(row["message"]) for row in warnings if isinstance(row, dict) and row.get("message")))
     if not messages:
         return
     print("\n⚠ Your plugins need a look after this update:", flush=True)

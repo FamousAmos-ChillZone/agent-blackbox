@@ -12,8 +12,6 @@ import shutil
 import hermes_yaml as yaml
 import pytest
 
-from pm.environment import PythonEnvironment
-from pm.package import InstallError
 from tests.pm import _fixtures
 from tests.pm._plugin_index import Install
 
@@ -42,7 +40,8 @@ def test_a_real_conflict_turns_the_plugin_off_says_so_and_the_fix_turns_it_back_
 
 
 def test_a_plugin_already_off_never_costs_the_update(installed, capsys):
-    """A retried plugin whose download fails stays off and recorded; the enabled ones still update."""
+    """A retried plugin whose download fails stays off and recorded; the enabled ones still update. The
+    next update tries it again although nothing about it changed."""
     _fixtures._wheel(installed.index.root, "late_dep", "1.0")
     installed.plugin("late", "late-dep==1.0")
     installed.config.write_text(yaml.safe_dump({"plugins": {
@@ -50,22 +49,12 @@ def test_a_plugin_already_off_never_costs_the_update(installed, capsys):
         "disabled_by_update": {"late": {"enabled": True, "reason": "earlier"}}}}), encoding="utf-8")
     before = installed.state()
     installed.core_moves()
-    real_lock, calls = PythonEnvironment.lock, []
-
-    def lock(self, source, **kwargs):
-        calls.append(source)
-        if len(calls) == 1:
-            raise InstallError("venv", "Failed to fetch")
-        return real_lock(self, source, **kwargs)
-
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(PythonEnvironment, "lock", lock)
-        installed.update()
+    installed.index.mode, installed.index.only = "500", "late-dep"
+    installed.update()
     assert installed.state()[2] != before[2]
     assert installed.plugins()["enabled"] == ["guard"] and "late" in installed.plugins()["disabled_by_update"]
     assert "Plugin 'late'" in capsys.readouterr().err
-    (installed.core / "pyproject.toml").write_text(
-        (installed.core / "pyproject.toml").read_text(encoding="utf-8") + "# moved\n", encoding="utf-8")
+    installed.index.mode = "ok"
     installed.update()
     assert installed.plugins()["enabled"] == ["guard", "late"]
 

@@ -19,16 +19,18 @@ import hermes_yaml as yaml
 import pytest
 
 import pm.workspace as ws
+from pm import environment
 from tests.pm import _fixtures
 
 SIGN_IN_PAGE = b"<html><body>Please sign in to use this network</body></html>"
 
 
 class Index:
-    """A package index on 127.0.0.1. ``mode`` is ``ok`` or the failure every request meets."""
+    """A package index on 127.0.0.1. ``mode`` is ``ok`` or the failure every request meets; ``only``
+    narrows that failure to the requests naming one package."""
 
     def __init__(self, root: Path):
-        self.root, self.mode = root, "ok"
+        self.root, self.mode, self.only = root, "ok", ""
         self.release, self.asked = threading.Event(), threading.Event()
         index = self
 
@@ -48,14 +50,18 @@ class Index:
 
     def answer(self, request) -> None:
         self.asked.set()
-        if self.mode == "hang":
+        if self.only and self.only not in request.path:
+            mode = "ok"
+        else:
+            mode = self.mode
+        if mode == "hang":
             self.release.wait(60)
             return
         status, kind, body = 200, "text/html", b""
-        if self.mode == "sign-in page":
+        if mode == "sign-in page":
             body = SIGN_IN_PAGE
-        elif self.mode != "ok":
-            status = int(self.mode)
+        elif mode != "ok":
+            status = int(mode)
         elif request.path.startswith("/simple/"):
             name = request.path.strip("/").split("/")[-1].replace("-", "_")
             files = sorted(self.root.glob(f"{name}-*.whl"))
@@ -99,13 +105,22 @@ class Install:
 
         sync_venv(explicit=True, evict_incompatible_plugins=True)
 
-    def core_moves(self) -> None:
+    def ship(self, name: str) -> None:
+        """Core bundles *name* marked as one an update must never drop."""
+        bundled = self.core / "plugins" / name
+        bundled.mkdir(parents=True, exist_ok=True)
+        (bundled / "plugin.yaml").write_text(f"name: {name}\nkeep_on_update: true\n", encoding="utf-8")
+
+    def core_moves(self, *, keep_cache: bool = False) -> None:
         """What every update does: core's inputs change, so a new environment has to be built."""
         manifest = self.core / "pyproject.toml"
-        manifest.write_text(manifest.read_text(encoding="utf-8").replace('version="1"', 'version="2"'), encoding="utf-8")
+        head, _, rest = manifest.read_text(encoding="utf-8").partition('version="')
+        version, _, rest = rest.partition('"')
+        manifest.write_text(f'{head}version="{int(version) + 1}"{rest}', encoding="utf-8")
         subprocess.run([shutil.which("uv"), "lock", "--python", sys.executable], cwd=self.core, check=True,
                        capture_output=True, timeout=120)
-        shutil.rmtree(Path(os.environ["UV_CACHE_DIR"]), ignore_errors=True)
+        if not keep_cache:
+            shutil.rmtree(Path(os.environ["UV_CACHE_DIR"]), ignore_errors=True)
         self.index.asked.clear()
 
     def state(self) -> tuple:
@@ -127,12 +142,16 @@ def patch_install(monkeypatch, root: Path) -> None:
     install = importlib.import_module("pm.install")
     monkeypatch.setattr(Path, "home", lambda: root)
     for name, value in {"HERMES_HOME": root / "home", "HERMES_RUNTIME_DIR": root / "tools",
-                        "UV_CACHE_DIR": root / "cache", "UV_HTTP_RETRIES": "0", "UV_HTTP_TIMEOUT": "3"}.items():
+                        "UV_CACHE_DIR": root / "cache", "UV_HTTP_TIMEOUT": "2"}.items():
         monkeypatch.setenv(name, str(value))
     monkeypatch.setattr(pm.paths, "repo_root", lambda: root / "core")
     monkeypatch.setattr(ws.paths, "repo_root", lambda: root / "core")
     monkeypatch.setattr(install, "lazy_installs_allowed", lambda: True)
     monkeypatch.setattr("pm._uv._toolchain", lambda **kwargs: (Path(shutil.which("uv")), Path(sys.executable)))
+    # PM does not pass uv's retry count on; uv's own retries would only make each failure slower here.
+    real_environment = environment._base_environment
+    monkeypatch.setattr(environment, "_base_environment",
+                        lambda env=None: {**real_environment(env), "UV_HTTP_RETRIES": "0"})
     # The sync's own cache, so a failing index is really asked and nothing is answered from this machine's.
     monkeypatch.setattr("pm.packages.uv_cache_dir", lambda *args, **kwargs: root / "cache")
 
@@ -141,6 +160,7 @@ def patch_install(monkeypatch, root: Path) -> None:
 def installed(tmp_path, monkeypatch):
     wheels = tmp_path / "wheels"
     wheels.mkdir()
+    _fixtures._wheel(wheels, "core_dep", "1.0")
     _fixtures._wheel(wheels, "guard_dep", "1.0")
     _fixtures._wheel(wheels, "guard_dep", "2.0")
     index = Index(wheels)
@@ -148,7 +168,7 @@ def installed(tmp_path, monkeypatch):
     install.core.mkdir()
     install.home.mkdir()
     (install.core / "pyproject.toml").write_text(
-        '[project]\nname="fake-core"\nversion="1"\nrequires-python=">=3.11"\ndependencies=[]\n'
+        '[project]\nname="fake-core"\nversion="1"\nrequires-python=">=3.11"\ndependencies=["core-dep==1.0"]\n'
         f'[tool.uv]\npackage=false\n[[tool.uv.index]]\nurl="{index.url}"\ndefault=true\n', encoding="utf-8")
     patch_install(monkeypatch, tmp_path)
     subprocess.run([shutil.which("uv"), "lock", "--python", sys.executable], cwd=install.core, check=True,
