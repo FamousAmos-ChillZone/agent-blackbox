@@ -218,11 +218,11 @@ def _validate_llm(raw: Any, errors: list[str]) -> dict[str, Any]:
     return llm
 
 
-def settings_problems(payload: dict[str, Any], validators: Iterable[SettingsValidator] = ()) -> list[str]:
-    """What :func:`write_settings` would refuse in *payload* (empty: it is valid), writing nothing.
-    Sharing consent is not judged here: that is the caller's (``write_settings(sharing_consent=)``)."""
-    errors = _validate(payload, sharing_consent=True)[1]
-    return errors + _shield_updates(payload, validators)[1]
+def checked_settings(payload: dict[str, Any], validators: Iterable[SettingsValidator] = ()) -> tuple[dict[str, Any], list[str]]:
+    """``(updates, problems)``: what :func:`write_settings` would save for *payload*, or why it would refuse
+    it, writing nothing. Sharing consent is the caller's to judge (``write_settings(sharing_consent=)``)."""
+    (updates, errors), (sections, shield_errors) = _validate(payload, sharing_consent=True), _shield_updates(payload, validators)
+    return {**updates, **sections}, errors + shield_errors
 
 
 def write_settings(payload: dict[str, Any], *, sharing_consent: bool | Callable[[], bool] = False,

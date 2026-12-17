@@ -11,6 +11,7 @@ string may look like when shown:
 * :func:`show_hidden` — a question the person answers (``blackbox approve``, the
   password prompt): nothing is dropped, every character that would act or hide is
   written as its code (``<U+202E>``), so what they read is all that is there.
+* :func:`counted` — a list in a sentence: the first few and the exact count.
 * :func:`log_safe` — audit lines: controls gone, CR/LF folded to a space, so a
   value can never forge a log line.
 * :func:`defang` — never auto-link: ``http://`` → ``hxxp://``, dots inside
@@ -30,7 +31,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
 _IPV4_RE = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b")
 _SCHEME_RE = re.compile(r"\b(https?)(://)", re.IGNORECASE)
@@ -64,6 +65,14 @@ def show_hidden(value: object, limit: int = 600) -> str:
     text = str(value or "")
     shown = "".join(ch if ch.isprintable() and ch not in _SHOWN_AS_NOTHING else f"<U+{ord(ch):04X}>" for ch in text[:limit])
     return shown if len(text) <= limit else f"{shown}… ({len(text) - limit} more characters)"
+
+
+def counted(values: Iterable[object], most: int = 4) -> str:
+    """*values* for a sentence: the first *most*, then exactly how many more there are and how many in
+    all (``a, b, c, d and 3 more, 7 in all``) — two lists of different length never read the same."""
+    items = [str(value) for value in values]
+    named = ", ".join(items[:most])
+    return named if len(items) <= most else f"{named} and {len(items) - most} more, {len(items)} in all"
 
 
 def log_safe(value: object, limit: int = 4000) -> str:

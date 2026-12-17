@@ -19,7 +19,7 @@ KNOWN = weakening.Current(settings={"mode": "block", "block_severity": "high", "
 
 @pytest.fixture(autouse=True)
 def _valid(monkeypatch):
-    monkeypatch.setattr(weakening, "_settings_problems", lambda body: [])
+    monkeypatch.setattr(weakening, "_checked_settings", lambda body: ({}, []))
 
 
 @pytest.mark.parametrize("spelled", ["CRITICAL", " critical ", "Critical"])

@@ -16,10 +16,10 @@ Lists have a DIRECTION: on a shield's allow-lists (``Shield.allow_lists`` — wh
 an agent may reach, names never blocked) ADDING an entry turns protection down; on every other
 list (block lists, protected paths, chosen protections, wallets) REMOVING one does.
 
-A change is checked ONCE: :func:`judge` answers both whether the route's writer would refuse it
-(``problems``) and why it weakens protection (``reasons``). The gate refuses a change with problems
-itself and never hands it on, so a body that was invalid when judged can not become valid — and be
-applied with nobody asked — when the route reads it again.
+A change is checked ONCE: :func:`judge` answers whether the route's writer would refuse it
+(``problems``), why it weakens protection (``reasons``) and the whole change it is (``meaning``). The
+gate answers a change with problems itself; a change the person approved is applied only with the
+meaning it had when they were asked.
 
 Usage::
 
@@ -34,8 +34,9 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional
 
 from ..kernel.agent_hosts import product_name
+from ..kernel.display_safety import counted
 from ..kernel.settings import CATEGORY_LABELS
-from .store import PrivacyReason
+from .store import ListReason, PrivacyReason, meaning_of
 
 #: Stronger modes rank higher.
 MODE_RANK = {"audit": 0, "block": 1}
@@ -83,10 +84,12 @@ class Current:
 class Verdict:
     """What :func:`judge` found: *problems* — why the change is invalid (it must not be applied, and
     there is nothing to confirm); *reasons* — why a valid change turns protection down (empty: it
-    does not, apply it)."""
+    does not, apply it); *meaning* — the digest of the WHOLE change (``store.meaning_of``), which an
+    approval is bound to, however the reasons are worded."""
 
     problems: tuple[str, ...] = ()
     reasons: tuple[str, ...] = ()
+    meaning: str = ""
 
 
 def _settings(body: Mapping[str, Any], current: Current) -> list[str]:
@@ -113,7 +116,8 @@ def _settings(body: Mapping[str, Any], current: Current) -> list[str]:
     elif isinstance(paths, list):
         dropped = [p for p in now.get("protected_paths") or [] if p not in paths]
         if dropped:
-            out.append(f"Stop protecting {len(dropped)} file path{'s' if len(dropped) != 1 else ''} ({', '.join(map(str, dropped[:3]))})")
+            shown = f"Stop protecting {len(dropped)} file path{'s' if len(dropped) != 1 else ''} ({counted(dropped, 3)})"
+            out.append(ListReason(shown, dropped))
     out.extend(_shield_lists(body.get("shields"), current))
     out.extend(_prompt_text(body.get("agent_activity"), now.get("agent_activity")))
     return out
@@ -152,14 +156,14 @@ def _saved_severity(raw: Any) -> Optional[str]:
     return text if text in SEVERITY_RANK else None
 
 
-def _settings_problems(body: Mapping[str, Any]) -> list[str]:
-    """Why the settings writer would refuse *body* (empty: it would save it)."""
+def _checked_settings(body: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """What the settings writer would save for *body*, and why it would refuse it (empty: it would not)."""
     from .. import shields
     from ..kernel import settings
     try:
-        return settings.settings_problems(dict(body), shields.settings_validators())
+        return settings.checked_settings(dict(body), shields.settings_validators())
     except Exception:   # health: allow BLE001 -- cannot tell: judge it (a possibly weakening change asks)
-        return []
+        return {}, []
 
 
 def _shields_off(sections: Any, current: Current) -> list[str]:
@@ -210,10 +214,10 @@ def _describe(shield_id: str, option: str, values: list[Any], added: bool) -> st
     from .. import shields
     shown = [str(value) for value in values]
     try:
-        return shields.describe_change(shield_id, option, shown, added)
+        return ListReason(shields.describe_change(shield_id, option, shown, added), shown)
     except Exception:   # health: allow BLE001 -- a describer failed: a plain sentence still asks
         verb = "Allow" if added else "Remove"
-        return f"{verb} {', '.join(shown[:4])} ({option} in {shield_id})"
+        return ListReason(f"{verb} {counted(shown)} ({option} in {shield_id})", shown)
 
 
 def _agents(body: Mapping[str, Any], _current: Current) -> list[str]:
@@ -284,8 +288,11 @@ def gated(route: str) -> bool:
 
 def judge(route: str, body: Any, current: Current) -> Verdict:
     """The one check of the change on *route*: its problems, or — when it has none — its reasons."""
-    problems = _settings_problems(body) if route == "/api/settings" and isinstance(body, Mapping) else []
-    return Verdict(problems=tuple(problems)) if problems else Verdict(reasons=tuple(_reasons(route, body, current)))
+    saved, problems = _checked_settings(body) if route == "/api/settings" and isinstance(body, Mapping) else ({}, [])
+    if problems:
+        return Verdict(problems=tuple(problems))
+    found = tuple(_reasons(route, body, current))
+    return Verdict(reasons=found, meaning=meaning_of(found, saved))
 
 
 def reasons(route: str, body: Any, current: Current) -> list[str]:

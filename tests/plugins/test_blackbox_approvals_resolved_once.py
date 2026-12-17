@@ -134,3 +134,55 @@ def test_a_folder_rule_is_saved_for_the_folder_that_was_judged(machine):
     machine.client.post("/api/shields/file-shield/api/folder-set", json={"path": "~/link", "access": "none"})
     from plugins.blackbox.shields.files.sandbox import permissions
     assert not machine.between and [rule.path for rule in permissions.current().folders] == ["~/Other"]
+
+
+# -- an approval covers the whole change, however it is worded ---------------------------------------
+
+
+def _protect_many(machine, count: int) -> list[str]:
+    names = [f"~/item-{number}" for number in range(count)]
+    for name in names:
+        assert machine.client.post("/api/shields/file-shield/api/protect", json={"path": name}).status_code == 200
+    return names
+
+
+def test_a_long_list_says_how_many_and_one_more_is_a_new_question(machine):
+    _protect_many(machine, 3)   # with Taxes and Notes: five
+    empty = {"shields": {"file-shield": {"protected": []}}}
+    assert machine.client.post("/api/settings", json=empty).status_code == HELD_STATUS
+    assert "and 1 more, 5 in all" in _approve_the_one_waiting(machine.store)
+    assert machine.client.post("/api/shields/file-shield/api/protect", json={"path": "~/Other"}).status_code == 200
+    again = machine.client.post("/api/settings", json=empty)
+    assert again.status_code == HELD_STATUS and len(_protected()) == 6
+    assert "and 2 more, 6 in all" in again.json()["approval"]["reasons"][0]
+
+
+def test_two_changes_worded_alike_are_still_two_changes(machine):
+    """The same count and the same first names: the last one differs, and that is what is compared."""
+    from plugins.blackbox.approvals import weakening
+    body = {"shields": {"file-shield": {"protected": []}}}
+    first, second = (weakening.judge("/api/settings", body, weakening.Current(
+        settings={"mode": "block"}, shields={"file-shield": {"enabled": True, "protected": ["~/a", "~/b", "~/c", "~/d", last]}},
+        allow_lists={"file-shield": frozenset()})) for last in ("~/e", "~/Taxes"))
+    assert first.reasons == second.reasons and first.meaning != second.meaning
+    held = machine.store.hold("/api/settings", b"{}", list(first.reasons), first.meaning)
+    assert machine.store.approve_confirmed(held.id)
+    assert not machine.store.consume("/api/settings", b"{}", second.meaning)
+    assert machine.store.consume("/api/settings", b"{}", first.meaning)
+
+
+def test_what_an_approved_list_adds_is_part_of_what_was_approved(machine):
+    _point(machine.link, machine.home / "Other")
+    body = {"shields": {"file-shield": {"protected": [NOTES, "~/link"]}}}   # Taxes off, the link's folder on
+    assert machine.client.post("/api/settings", json=body).status_code == HELD_STATUS
+    _approve_the_one_waiting(machine.store)
+    _point(machine.link, machine.home / "link-target")
+    assert machine.client.post("/api/settings", json=body).status_code == HELD_STATUS and _protected() == [TAXES, NOTES]
+
+
+def test_every_shortened_list_gives_its_exact_count():
+    from plugins.blackbox.kernel.display_safety import counted
+    from plugins.blackbox.shields import describe_change
+    assert counted("abcd") == "a, b, c, d" and counted("abcde") == "a, b, c, d and 1 more, 5 in all"
+    for shield, option in (("file-shield", "protected"), ("file-shield", "folders"), ("network-shield", "block"), ("none-such", "x")):
+        assert "and 2 more, 6 in all" in describe_change(shield, option, list("abcdef"), added=False), (shield, option)
