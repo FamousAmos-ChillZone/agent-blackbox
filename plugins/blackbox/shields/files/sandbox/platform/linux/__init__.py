@@ -34,9 +34,9 @@ from typing import Optional
 from ......kernel import constants
 from ......kernel.persistence_places import startup_places
 from ...places import Places
-from . import browser_roots, placeholders
+from . import browser_roots, cover_events, network, placeholders
 from .apps import APPS, ELECTRON_FLAGS, open_app
-from .network import NetworkRules, network_rules
+from .network import NetworkRules
 from .launchers import ONCE_MINUTES, ONCE_SUFFIX, PROJECT_INDEX, RUN_INFIX, command_shim, launcher_script, shell_shim
 from .opener import FOLDER_OPENER, find_app, find_person_app, is_driver, open_folder, open_url, open_with
 from . import probe
@@ -56,7 +56,16 @@ def prepare(places: Places, home: str, state: Path) -> list[str]:
     manifest; answers the ones made now."""
     made = placeholders.ensure(places, home, state / placeholders.MANIFEST)
     browser_roots.check(home, state)   # a profile root made before its browser was installed
+    cover_events.collect(state)
     return made
+
+
+def network_rules(text: str) -> Optional[NetworkRules]:
+    """What the policy *text* refuses on the network (:func:`.network.network_rules`). Also records the
+    covers the launcher reported lost: WHY here, the helper asks for these rules every few seconds
+    while it runs, and nothing else of this package is called that often."""
+    cover_events.collect(constants.blackbox_home() / "sandbox")
+    return network.network_rules(text)
 
 
 #: How many unplaced places the status row names before "and N more".

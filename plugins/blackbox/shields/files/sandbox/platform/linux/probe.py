@@ -10,11 +10,15 @@ Usage::
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import time
+from pathlib import Path
 from typing import Optional
 
+from ......kernel import constants
+from ......kernel.bounded_files import atomic_write, read_small_text
 from .profile import SANDBOX, runtime_dir
 
 TIMEOUT_SECONDS = 5.0
@@ -25,7 +29,13 @@ NOT_INSTALLED = ("Blackbox's sandbox launcher is not installed yet (it comes wit
 #: The launcher's marks, inside ``$XDG_RUNTIME_DIR``, for agent starts whose network rules the
 #: helper did not apply in time (``helper/src/platform/linux/sandbox/scope.rs`` ``UNBOUND_FOLDER``).
 UNBOUND_FOLDER = os.path.join("blackbox", "sandbox-unbound")
+#: How long an answer the launcher could not give now is stood in for before it is asked again.
+RETRY_SECONDS = 15.0
+#: The last answer that said agents can be sandboxed here, in the sandbox's folder.
+LAST_GOOD_FILE = "probe-last-good.json"
+MAX_ANSWER_BYTES = 64 * 1024
 _cache: dict[str, tuple[float, dict[str, object]]] = {}
+logger = logging.getLogger(__name__)
 
 
 def unbound_starts(runtime: str = "") -> Optional[int]:
@@ -45,7 +55,12 @@ def unbound_starts(runtime: str = "") -> Optional[int]:
 
 
 def probe(sandbox: str = SANDBOX, now: Optional[float] = None) -> dict[str, object]:
-    """The launcher's probe (``{}`` when it is missing, fails or answers no JSON)."""
+    """The launcher's probe (``{}`` when it is missing, or never answered).
+
+    A launcher that can not answer NOW (it does not start, times out, or says the machine ran ``short`` of
+    something) has not said what this machine can do: the last good answer on this kernel stands, kept
+    across processes and launcher updates. WHY: read as "agents can not be sandboxed here", it
+    took every launcher off PATH."""
     now = time.monotonic() if now is None else now
     try:
         key = f"{sandbox}:{os.stat(sandbox).st_mtime_ns}"
@@ -61,15 +76,56 @@ def probe(sandbox: str = SANDBOX, now: Optional[float] = None) -> dict[str, obje
     except (OSError, subprocess.SubprocessError, ValueError):
         answer = {}
     answer = answer if isinstance(answer, dict) else {}
+    if not answer or answer.get("short") is True:
+        kept = _last_good()
+        if kept:
+            logger.warning("blackbox: the sandbox launcher could not say what this machine can do now; its last answer stands")
+            now -= CACHE_SECONDS - RETRY_SECONDS
+            answer = kept
+    elif not _not_started_because(answer):
+        _keep(answer)
     _cache.clear()
     _cache[key] = (now, answer)
     return answer
+
+
+def _last_good_path() -> Path:
+    return constants.blackbox_home() / "sandbox" / LAST_GOOD_FILE
+
+
+def _last_good() -> dict[str, object]:
+    """The last good answer on this very kernel, else ``{}``. Not only this launcher's: right after an update
+    the new one may not have answered yet, and it reads every line an older one did."""
+    try:
+        kept = json.loads(read_small_text(str(_last_good_path()), MAX_ANSWER_BYTES) or "{}")
+    except ValueError:
+        return {}
+    if not isinstance(kept, dict) or kept.get("kernel") != os.uname().release or not isinstance(kept.get("answer"), dict):
+        return {}
+    return kept["answer"]
+
+
+def _keep(answer: dict[str, object]) -> None:
+    if _last_good() == answer:
+        return
+    try:
+        _last_good_path().parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(_last_good_path(), json.dumps({"kernel": os.uname().release, "answer": answer}), mode=0o600)
+    except OSError as error:
+        logger.warning("blackbox: the sandbox launcher's answer could not be kept (%s)", error)
 
 
 #: Why agents are not sandboxed where the launcher proved no fresh /proc mounts (below kernel 6.12).
 NO_FRESH_PROC = ("below Linux 6.12 the sandbox keeps an agent away from your other programs with its own /proc, and this "
                  "machine refuses one (an overmounted /proc, as in an LXD or LXC container), so a sandboxed agent could "
                  "still read every hidden file through them")
+
+
+#: Why agents are not sandboxed on an old kernel. These systems ship one as of 2026: RHEL 8 and its rebuilds
+#: (4.18), Ubuntu 20.04 (5.4; its newer "HWE" kernel, 5.15, works), Debian 10 (4.19), Amazon Linux 2 with its
+#: 4.14 kernel. Asked of the kernel itself, never read from its version: a vendor may carry the calls back.
+KERNEL_TOO_OLD = ("this computer's Linux kernel is older than 5.8, and the sandbox could not keep a file closed to an agent "
+                  "after another program saves it")
 
 
 def _outside_programs_kept_out(found: dict[str, object]) -> bool:
@@ -109,6 +165,8 @@ def _not_started_because(found: dict[str, object]) -> str:
     Ubuntu 24.04 machine whose AppArmor default was the cause."""
     if found.get("userns") is not True:
         return str(found.get("why") or "the launcher's probe failed")
+    if found.get("keeps_covers") is False:
+        return KERNEL_TOO_OLD
     # On 6.12+ Landlock's scope still keeps signals and ptrace in: a /proc that will not mount there
     # costs only the other programs' arguments (said on the signals row), never the whole sandbox.
     if found.get("signals") == "landlock-scope":
