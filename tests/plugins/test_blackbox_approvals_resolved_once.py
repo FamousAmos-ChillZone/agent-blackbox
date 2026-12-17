@@ -1,11 +1,9 @@
-"""A change that can turn protection down is checked once and its paths are resolved once: what the
-approval gate judged is exactly what is written, and an approval covers only what the person was shown
-(``approvals.judge``, ``shields.one_resolution``, ``Approvals.consume(reasons=)``).
+"""A change that can turn protection down is one change from the first check to the last write: checked
+once, every path in it resolved once, written as it was judged, and covered by an approval only while it
+means what the person was shown (``approvals.judge``, ``shields.one_resolution``, ``store.meaning_of``).
 
-Every test goes through the real dashboard app. The path's meaning changes at one fixed moment — the
-first time the route asks for it, or between the person's yes and the change being sent again — so
-nothing here races or sleeps.
-"""
+Every test goes through the real dashboard app. A path is given another meaning at one fixed moment —
+between the gate and the route, or between the person's yes and the second request — so nothing waits."""
 
 from __future__ import annotations
 

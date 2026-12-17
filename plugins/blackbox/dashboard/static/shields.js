@@ -484,7 +484,9 @@
         if (input.checked) chosen.push(option);
         state.drafts[id][key] = chosen;
       } else if (field.kind === "lines") {
-        state.drafts[id][key] = input.value.split(/[\s,]+/);
+        // A field whose entries may hold a space (a path) is read line by line, so "~/My Taxes" stays one entry.
+        var spaces = field.pattern && new RegExp(field.pattern).test("~/a b");
+        state.drafts[id][key] = input.value.split(spaces ? /\n+/ : /[\s,]+/);
         renderLinesNote(input.closest("[data-shield-settings]"), id, field);
       }
       deps.onSettingsChange();
