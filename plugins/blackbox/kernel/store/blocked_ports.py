@@ -1,8 +1,8 @@
-"""The ports the node's own store may listen on: the ONE list every layer reads (LES-137).
+"""The ports the node's store may listen on: the ONE list every layer reads (LES-137).
 
-WHY these: web browsers refuse to open them, so no web page can reach the store, which has no login
-and checks no ``Origin`` (``sync.store_port`` puts it there). This is a limit in the browser, not
-in the store: it does nothing against a program on this machine.
+``sync.store_port`` puts the store on one of them, and the sandbox and firewall lists close all of
+them to agents. Web browsers do not open these ports. That is a limit in the browser, not in the
+store, and does nothing about a program on this machine.
 
 Each port is on the blocked list of all three browser engines and of the fetch standard, above 1024,
 and not an IRC port (security tools flag those). Read 2026-12-17 in:

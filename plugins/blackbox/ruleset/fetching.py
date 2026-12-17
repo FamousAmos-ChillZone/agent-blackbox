@@ -70,6 +70,14 @@ def confirmed_partitions(client: DkgClient, cg_id: str) -> Optional[PartitionLis
     return PartitionListing(graphs=graphs, confirmed=confirmed)
 
 
+def _lost_records(cg_id: str, listing: PartitionListing) -> bool:
+    """True when *listing* is a store that lost records (``live.first_load.listing_lost``): a read that
+    failed, so the caller keeps the last good rules."""
+    from .live import first_load   # lazy: the live package imports this module
+
+    return bool(first_load.listing_lost(cg_id, len(listing.confirmed)))
+
+
 def fetch_tier(
     client: DkgClient,
     cg_id: str,
@@ -84,7 +92,7 @@ def fetch_tier(
     """
     if view == constants.VIEW_VERIFIABLE_MEMORY:
         listing = listing or confirmed_partitions(client, cg_id)
-        if listing is None:
+        if listing is None or _lost_records(cg_id, listing):
             return None
         data_graph = graph_queries.context_graph_data_uri(cg_id)
         small_tiers = _verified_small_tier_rows(client, cg_id, f"{data_graph}/_verifiable_memory/", listing)

@@ -130,13 +130,15 @@ def present_sparql(batch: list[str]) -> str:
 
 
 def missing_from_store(store: StoreClient, facts: Mapping[str, AssetFacts], graphs: Iterable[str]) -> str:
-    """Why a lookup that found nothing is not "clean": some of the assets this machine has verified
+    """Why what a lookup did not find is not "clean": some of the assets this machine has verified
     are gone from the store. "" when the ones asked are all there, or none is verified yet.
 
     WHY: a wiped or emptied store answers every lookup with no rows, which read as clean until the
     next refresh compared it. Asks :data:`WITNESSES` verified assets, chosen at random each time, so
-    a store that lost half of them is seen 255 times in 256. One rule cut from an asset that is
-    still there is the refresh's to find (:func:`recheck`). A yes holds :data:`WITNESS_SECONDS`."""
+    a store that lost half of them is seen 255 times in 256. It is a check for a wiped store, not for
+    a careful cut: a few whole assets gone (one of 565: noticed 1 time in 70), or one rule cut from
+    an asset that is still there, are the refresh's to find (:func:`recheck`). A yes holds
+    :data:`WITNESS_SECONDS`."""
     if not facts:
         return ""
     key = (store.url, frozenset(graphs))

@@ -28,11 +28,17 @@ in Blackbox's home, :data:`NOTE_NAME`:
 existed, or that nobody watches, would then hold every package install for good. A note expires
 when its writers stop watching, so an unwatched machine is released; health reports that apart.
 
+The second record, :data:`LISTING_NAME`, is the most verified assets the node ever listed for a
+graph here (:func:`listing_lost`). A published asset stays published, so a list that is empty, or
+under :data:`WIPED_FRACTION` of that, is a store that lost its records, not news. It has a file of
+its own so that it outlives the rule cache, and it only grows.
+
 Usage::
 
     first_load.mark_fresh(context_graph_id, node=node_identity(dkg_home))   # the installer, a node set up from nothing
     first_load.note(cfg.context_graph_id, pending=backlog_pending, held=downloaded_assets, node=node_identity(cfg.dkg_home))
     if first_load.still_loading(context_graph_id): ...   # a no-row answer is "could not tell"
+    reason = first_load.listing_lost(context_graph_id, len(listed), known=len(scope))   # "" = believe the list
 """
 
 from __future__ import annotations
@@ -40,15 +46,18 @@ from __future__ import annotations
 import json
 import logging
 import time
-from typing import Optional
+from typing import Optional, Sequence
 
 from ...kernel import constants
 from ...kernel.bounded_files import atomic_write, read_json_object
+from . import health
 
 logger = logging.getLogger(__name__)
 
 #: The record's file name, under Blackbox's home.
 NOTE_NAME = "verified-first-load.json"
+#: ``{graph: the most verified assets its node ever listed here}``, under Blackbox's home.
+LISTING_NAME = "verified-listing.json"
 #: How long a ``loading`` note stands without being written again (the meter writes about every
 #: :data:`REWRITE_SECONDS` while a dashboard watches the node).
 FRESH_SECONDS = 3600.0
@@ -71,6 +80,38 @@ LOADING, LOADED = "loading", "loaded"
 STILL_LOADING = "the verified threat graph is still downloading for the first time"
 #: What a status surface says instead of "live" meanwhile (LES-166: never protection it is not).
 STATUS_TEXT = "first download not complete — a package it has no record for yet is not checked (Block mode holds it)"
+
+
+def listing_lost(context_graph_id: str, listed: int, known: int = 0) -> str:
+    """Why a node's list of *listed* verified assets is not believed ("" = it is): it holds under
+    :data:`WIPED_FRACTION` of the most it ever held here, or of the *known* assets the caller still
+    has (a machine from before this record). Remembers a list that grew."""
+    path = constants.blackbox_home() / LISTING_NAME
+    record = read_json_object(path) or {}
+    recorded = int(_number(record.get(context_graph_id)) or 0)
+    most = max(recorded, known)
+    if listed < most * WIPED_FRACTION:
+        return f"the node lists {listed} of the {most} verified assets it held: its store lost records"
+    if context_graph_id and max(listed, most) > recorded:
+        try:
+            atomic_write(path, json.dumps({**record, context_graph_id: max(listed, most)}, sort_keys=True))
+        except OSError:
+            logger.warning("blackbox: could not record how many verified assets the node lists", exc_info=True)
+    return ""
+
+
+def believed_listing(context_graph_id: str, known: frozenset[str],
+                     listed: Optional[Sequence[str]]) -> tuple[frozenset[str], str]:
+    """``(the assets to go on with, why the list was not believed)``: *listed* (None = not read), or
+    the *known* assets and whatever it adds when it lost records, which raises the lookup alarm."""
+    if listed is None:
+        return known, ""
+    reason = listing_lost(context_graph_id, len(listed), known=len(known))
+    if not reason:
+        return frozenset(listed), ""
+    logger.warning("blackbox: SECURITY %s; the assets known before are kept", reason)
+    health.HEALTH.record(False, reason)
+    return known | frozenset(listed), reason
 
 
 def _read(context_graph_id: str) -> dict:

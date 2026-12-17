@@ -31,12 +31,12 @@ Usage::
 from .blocked_ports import BROWSER_BLOCKED_PORTS
 from .client import LOOKUP_TIMEOUT_SECONDS, StoreAnswer, StoreClient, loopback_store_url
 from .endpoints import (DEFAULT_READ_FRONT_PORT, FRONT_EXPECTED_MARK, HEALTH_PATH, QUERY_PATH, READ_FRONT_RECORD,
-                        ReaderEndpoint, StoreEndpoints, explain_failure, front_expected, front_url, prove_front,
+                        ReaderEndpoint, StoreEndpoints, current_store_url, explain_failure, front_expected, front_url, prove_front,
                         read_front_port, reader_endpoint, reader_url, store_endpoints, write_read_front_record)
 from .identity import STORE_FOLDER, node_identity, node_proof
 from .node_config import configured_ports
 
 __all__ = ["BROWSER_BLOCKED_PORTS", "DEFAULT_READ_FRONT_PORT", "FRONT_EXPECTED_MARK", "HEALTH_PATH", "LOOKUP_TIMEOUT_SECONDS", "QUERY_PATH",
            "READ_FRONT_RECORD", "STORE_FOLDER", "ReaderEndpoint", "StoreAnswer", "StoreClient", "StoreEndpoints",
-           "configured_ports", "explain_failure", "front_expected", "front_url", "loopback_store_url", "node_identity", "node_proof",
+           "configured_ports", "current_store_url", "explain_failure", "front_expected", "front_url", "loopback_store_url", "node_identity", "node_proof",
            "prove_front", "read_front_port", "reader_endpoint", "reader_url", "store_endpoints", "write_read_front_record"]
