@@ -222,11 +222,12 @@ def _describe(shield_id: str, option: str, values: list[Any], added: bool) -> st
 
 def _agents(body: Mapping[str, Any], _current: Current) -> list[str]:
     targets = body.get("targets") if isinstance(body.get("targets"), list) else []
-    return [_stop_protecting(item) for item in targets if isinstance(item, Mapping) and item.get("enabled") is False]
+    asked = [_stop_protecting(item) for item in targets if isinstance(item, Mapping) and item.get("enabled") is False]
+    return [reason for reason in asked if reason]
 
 
 def _stop_protecting(item: Mapping[str, Any]) -> str:
-    """The question for switching the agent *item* names off, by the folder found for it (``attach.found_agent``), never by the
+    """The question for switching the agent *item* names off ("": it is off already), by the folder found for it (``attach.found_agent``), never by the
     request's own spelling alone: the route switches that same agent."""
     from .. import attach
     kind, target = str(item.get("kind") or ""), str(item.get("target") or "").strip()
@@ -235,6 +236,8 @@ def _stop_protecting(item: Mapping[str, Any]) -> str:
     found = attach.found_agent(kind, target)
     if found is None:
         return Worded(f"Stop protecting {named(target)} (no agent found there)", [target])
+    if found.on is False:
+        return ""
     listed = "" if found.place == str(found.path) else f" (listed as {named(found.path)})"
     return Worded(f"Stop protecting {named(found.place)}{listed}", [found.place, found.path])
 

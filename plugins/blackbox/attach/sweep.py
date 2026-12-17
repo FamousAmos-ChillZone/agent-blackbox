@@ -145,12 +145,14 @@ def set_protection(kind: str, target: str, enabled: bool) -> Optional[AttachRepo
 
 class FoundAgent(NamedTuple):
     """One discovered agent (:func:`found_agent`): *path*, as discovery lists it, and *place*, the folder
-    it really is (links resolved), with what tells that folder from another one put at its path."""
+    it really is (links resolved), with what tells that folder from another one put at its path.
+    *on*: whether switching it off takes protection away now (:func:`_protected`; None: could not tell)."""
 
     kind: str
     path: Path
     place: str
     identity: Optional[tuple[int, int]]
+    on: Optional[bool]
 
 
 #: What :func:`found_agent` answered, for the duration of :func:`one_discovery` (None outside it).
@@ -182,6 +184,23 @@ def _place(path: Path) -> tuple[str, Optional[tuple[int, int]]]:
     return place, (status.st_dev, status.st_ino) if stat.S_ISDIR(status.st_mode) else None
 
 
+def _protected(kind: str, path: Path) -> Optional[bool]:
+    """Whether switching this agent off changes anything: Blackbox is on in its config, or
+    ``auto_attach`` is on and would protect it (the person has not switched it off). None when its
+    state can not be read."""
+    detach = {"hermes": hermes_homes.detach_hermes, "openclaw": openclaw_bridge.detach_openclaw}[kind]
+    try:
+        if kind == "hermes":
+            yaml_files.load_for_edit(path / "config.yaml")   # raises when unreadable; the detach would read it as off
+        report = detach(path, dry_run=True)
+        if not report.get("ok"):
+            return None
+        return not report.get("already") or (load_blackbox_config().auto_attach and not declined.is_declined(kind, path))
+    except Exception as exc:   # an unreadable config: the gate asks
+        logger.debug("blackbox.attach: could not read the state of %s %s: %s", kind, path, exc, exc_info=True)
+        return None
+
+
 def found_agent(kind: str, target: str | Path) -> Optional[FoundAgent]:
     """The discovered agent *target* names, looked up once per :func:`one_discovery` block."""
     kind, asked = str(kind).lower(), str(target)
@@ -189,7 +208,7 @@ def found_agent(kind: str, target: str | Path) -> Optional[FoundAgent]:
     if memo is not None and (kind, asked) in memo:
         return memo[(kind, asked)]
     path = discovered_target(kind, asked)
-    found = None if path is None else FoundAgent(kind, path, *_place(path))
+    found = None if path is None else FoundAgent(kind, path, *_place(path), _protected(kind, path))
     if memo is not None:
         memo[(kind, asked)] = found
     return found
@@ -198,13 +217,16 @@ def found_agent(kind: str, target: str | Path) -> Optional[FoundAgent]:
 def apply_switches(wanted: Iterable[Switch]) -> list[AttachReport]:
     """Switch each agent of *wanted*, one report each, under the one attach lock: a sweep already under
     way never re-attaches one switched off meanwhile. Only an agent discovery finds on this machine,
-    and only while its folder is still the one :func:`found_agent` found for this request."""
+    and only while its folder is still the one :func:`found_agent` found for this request. One that
+    was already off then is left as it is: the pages send every agent they list."""
     rows: list[AttachReport] = []
     with serial.ATTACH_LOCK:
         for kind, target, enabled in wanted:
             found = found_agent(kind, target)
             if found is None:
                 rows.append({"kind": kind, "target": target, "ok": False, "error": "not an agent Blackbox found on this machine"})
+            elif not enabled and found.on is False:
+                rows.append({"kind": kind, "target": str(found.path), "ok": True, "already": True})
             elif _place(found.path) != (found.place, found.identity):
                 rows.append({"kind": kind, "target": target, "ok": False,
                              "error": "this agent's folder changed while the change was being made; nothing was changed, try again"})

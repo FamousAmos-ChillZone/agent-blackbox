@@ -8,7 +8,10 @@
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -184,3 +187,71 @@ def test_a_listed_profile_that_is_a_link_is_shown_with_the_folder_it_is(two_agen
     alias.symlink_to(two_agents.main)
     words = weakening.judge("/api/agents/protection", {"targets": [{"kind": "hermes", "target": str(alias), "enabled": False}]}, weakening.Current()).reasons[0]
     assert str(two_agents.main.resolve()) in words
+
+
+# -- the page sends every agent it lists; only the ones a save changes are asked about --------------
+
+
+@pytest.fixture
+def many(machine):
+    """Twenty-five profiles Blackbox is off in, and ``rows`` as the page sends them (all unticked)."""
+    client, work, _ = machine
+    homes = [work, *(work.parent / f"profile-with-a-long-enough-name-{number:02}" for number in range(24))]
+    for home in homes[1:]:
+        home.mkdir()
+    return SimpleNamespace(client=client, homes=homes,
+                           rows=lambda *on: [{"kind": "hermes", "target": str(home), "enabled": home in on} for home in homes])
+
+
+def _save(client, rows):
+    return client.post("/api/agents/protection", json={"targets": rows})
+
+
+def test_switching_one_agent_on_among_many_asks_nothing(many):
+    answer = _save(many.client, many.rows(many.homes[3]))
+    assert answer.status_code == 200, answer.json()
+    assert [attach.is_attached("hermes", home) for home in many.homes] == [home == many.homes[3] for home in many.homes]
+    assert not any(attach.is_declined("hermes", home) for home in many.homes), "an agent that was off already is left as it is"
+
+
+def test_only_the_agent_that_is_protected_now_is_asked_about(many):
+    on = many.homes[7]
+    attach.attach_hermes(on)
+    held = _save(many.client, many.rows())
+    assert held.status_code == 428
+    [reason] = held.json()["approval"]["reasons"]
+    assert str(on.resolve()) in reason
+
+
+def test_an_agent_whose_state_can_not_be_read_is_asked_about(many):
+    (many.homes[2] / "config.yaml").write_text("plugins: [unclosed\n", encoding="utf-8")
+    held = _save(many.client, many.rows())
+    assert held.status_code == 428 and str(many.homes[2].resolve()) in held.json()["approval"]["reasons"][0]
+
+
+def test_keeping_out_an_agent_that_would_be_protected_by_itself_is_asked_about(many):
+    from plugins.blackbox.kernel import settings
+    assert settings.write_settings({"auto_attach": True})["ok"]
+    row = [{"kind": "hermes", "target": str(many.homes[5]), "enabled": False}]
+    assert _save(many.client, row).status_code == 428
+    attach.detach_hermes(many.homes[5])   # the person switched it off: it stays off, nothing more to ask
+    assert _save(many.client, row).status_code == 200
+
+
+def _function(source: str, name: str) -> str:
+    """The text of one function of a page script (its closing brace at the same indent)."""
+    lines = (Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / source).read_text(encoding="utf-8").splitlines()
+    start = next(number for number, line in enumerate(lines) if line.lstrip().startswith(f"function {name}("))
+    indent = lines[start][:len(lines[start]) - len(lines[start].lstrip())]
+    return "\n".join(lines[start:lines.index(indent + "}", start) + 1])
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node runs the page's functions")
+@pytest.mark.parametrize("source, name", [("dashboard/static/index.html", "saveRefusal"), ("dashboard/static/agent_coverage.js", "why"),
+                                          ("desktop/plugin.js", "refusalWords")])
+def test_each_page_says_why_a_save_was_refused(source, name):
+    bodies = [{"errors": ["too long"]}, {"error": "not a switch"}, {"targets": [{"target": "/x", "ok": True}, {"target": "/y", "error": "its folder changed"}]}]
+    script = ("const asList = v => (Array.isArray(v) ? v : []), asObject = v => (v && typeof v === 'object' ? v : {});\n"
+              f"{_function(source, name)}\nconsole.log(JSON.stringify({json.dumps(bodies)}.map({name})));")
+    said = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=60, check=True).stdout)
+    assert all(words in text for words, text in zip(("too long", "not a switch", "its folder changed"), said))
