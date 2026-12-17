@@ -38,7 +38,7 @@ mkdir -p "$CARGO_TARGET_DIR/$triple/release"
     >"$CARGO_TARGET_DIR/$triple/release/blackbox-netd" """,
     "lipo": 'case "$(head -n 1 "$2")" in *aarch64*) echo arm64 ;; *) echo x86_64 ;; esac',
     "codesign": r"""echo "codesign $*" >>"$FAKE_LOG"
-case "$1" in --force) for word in "$@"; do file="$word"; done; echo signed >>"$file" ;; esac""",
+case "$1" in --force) for word in "$@"; do file="$word"; done; echo "${FAKE_SIGNATURE:-signed}" >>"$file" ;; esac""",
     "security": f'echo "  1) ABC \\"{IDENTITY}\\""',
     "xcrun": 'echo "xcrun $*" >>"$FAKE_LOG"; echo "  status: ${FAKE_NOTARY:-Accepted}"',
     "scutil": 'echo "${FAKE_MACHINE_NAME:-Build Mac 07}"',
@@ -84,13 +84,49 @@ def test_both_processors_files_get_the_same_ad_hoc_signature(tmp_path):
     ("/home/someone/.cargo/x.rs", "inside a home or per-user folder"),
     ("C:\\Users\\someone\\x.rs", "inside a home or per-user folder"),
     ("/var/folders/wk/60s3h/T/x.rs", "inside a home or per-user folder"),
+    ("/Users/Jos\u00e9 Garc\u00eda/x.rs", "inside a home or per-user folder"),
+    ("/Volumes/someone's disk/x.rs", "inside a home or per-user folder"),
     ("built on Build Mac 07 today", "the machine's name"),
+    ("cache_Build Mac 07_2", "the machine's name"),
 ])
 def test_a_file_that_names_the_builder_is_refused(tmp_path, text, said):
     done, out, _log = _run(tmp_path, FAKE_TEXT=text)
     assert done.returncode != 0 and said in done.stderr and done.stdout == ""
     assert not list(out.glob("*")) if out.exists() else True
     assert "someone" not in done.stderr and "Build Mac 07" not in done.stderr, "the message does not repeat the name"
+
+
+def _check(path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["/bin/bash", str(HELPER / CHECK), *args, str(path)], capture_output=True, text=True, timeout=30, check=False)
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_a_path_in_two_byte_text_is_found_too(tmp_path, encoding):
+    file = tmp_path / "program"
+    file.write_bytes(b"\x7fprogram\0" + "/Users/someone/x.rs".encode(encoding))
+    assert _check(file).returncode == 1
+
+
+def test_the_helpers_own_text_names_nobody(tmp_path):
+    file = tmp_path / "program"
+    file.write_bytes(b"/Users/\0/home/\0/Volumes/\0/Users//home/\0under /Users/ or /home/ or /Volumes/\0/Users/Shared/x\0"
+                     b"/home/linuxbrew/.linuxbrew/bin\0/Users/*/Library\0/Users/<name>/Library\0/Users/{}/Library\0"
+                     b"\x07/Users/\xc0\x06/.ssh/\xc0\0\x07/Users/\xc0'/Library/Preferences/x\0")   # Rust's own format texts
+    assert _check(file).returncode == 0
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
+def test_a_file_that_can_not_be_read_is_refused(tmp_path):
+    file = tmp_path / "program"
+    file.write_bytes(b"/Users/someone/x.rs")
+    file.chmod(0)
+    assert _check(file).returncode == 2
+
+
+def test_the_signed_file_is_the_one_that_is_checked(tmp_path):
+    """What the signature adds is released too: here it adds the machine's name."""
+    done, out, _log = _run(tmp_path, FAKE_SIGNATURE="signed on Build Mac 07")
+    assert done.returncode != 0 and "the machine's name" in done.stderr and not list(out.glob("*")), done.stderr
 
 
 @pytest.mark.skipif(len(getpass.getuser()) < 4 or getpass.getuser() == "root", reason="this account's name is too short or common to look for")
@@ -120,7 +156,8 @@ def test_a_refused_build_leaves_no_earlier_result(tmp_path, env):
 
 
 def test_signing_takes_a_distribution_certificate_and_waits_for_apple(tmp_path):
-    wanted = {"BLACKBOX_SIGN_IDENTITY": IDENTITY, "BLACKBOX_NOTARY_PROFILE": "blackbox"}
+    wanted = {"BLACKBOX_SIGN_IDENTITY": IDENTITY, "BLACKBOX_NOTARY_PROFILE": "blackbox", "BLACKBOX_PUBLISH_NAME": IDENTITY,
+              "FAKE_SIGNATURE": f"signed by {IDENTITY}"}
     done, out, log = _run(tmp_path, "--sign", **wanted)
     assert done.returncode == 0 and len(done.stdout.splitlines()) == 2, done.stderr
     assert log.count(f"--options runtime --timestamp --sign {IDENTITY}") == 2 and "--keychain-profile blackbox --wait" in log
@@ -129,11 +166,28 @@ def test_signing_takes_a_distribution_certificate_and_waits_for_apple(tmp_path):
 
 
 @pytest.mark.parametrize("env", [{}, {"BLACKBOX_SIGN_IDENTITY": "Apple Development: Someone (X)", "BLACKBOX_NOTARY_PROFILE": "p"},
+                                 {"BLACKBOX_SIGN_IDENTITY": IDENTITY, "BLACKBOX_NOTARY_PROFILE": "p"},
+                                 {"BLACKBOX_SIGN_IDENTITY": IDENTITY, "BLACKBOX_NOTARY_PROFILE": "p", "BLACKBOX_PUBLISH_NAME": "yes"},
                                  {"BLACKBOX_SIGN_IDENTITY": IDENTITY}, {"BLACKBOX_SIGN_IDENTITY": IDENTITY + "x", "BLACKBOX_NOTARY_PROFILE": "p"}],
-                         ids=["nothing-set", "a-testing-certificate", "no-notary-profile", "not-in-the-keychain"])
+                         ids=["nothing-set", "a-testing-certificate", "nobody-said-yes-to-the-name", "a-yes-that-names-nothing", "no-notary-profile", "not-in-the-keychain"])
 def test_signing_without_what_it_needs_stops_before_building(tmp_path, env):
     done, _out, log = _run(tmp_path, "--sign", **env)
     assert done.returncode != 0 and "build --release" not in log
+
+
+def test_the_published_name_is_shown_in_full_before_anything_is_built(tmp_path):
+    done, _out, log = _run(tmp_path, "--sign", BLACKBOX_SIGN_IDENTITY=IDENTITY, BLACKBOX_NOTARY_PROFILE="p")
+    assert done.returncode != 0 and IDENTITY in done.stderr and "everyone who downloads" in done.stderr and "build --release" not in log
+
+
+def test_a_name_that_was_agreed_to_is_the_only_one_let_through(tmp_path):
+    """The certificate of a person names them: it may, once they said so. A path never may."""
+    file = tmp_path / "program"
+    me = getpass.getuser()
+    file.write_bytes(f"Developer ID Application: {me} (TEAM)".encode())
+    assert _check(file, "--published-name", f"Developer ID Application: {me} (TEAM)").returncode == 0
+    file.write_bytes(f"Developer ID Application: {me} (TEAM) /Users/{me}/x.rs".encode())
+    assert _check(file, "--published-name", f"Developer ID Application: {me} (TEAM)").returncode == 1
 
 
 def test_the_scripts_are_programs_and_hold_no_secret_option():

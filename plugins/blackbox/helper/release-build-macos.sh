@@ -20,7 +20,10 @@
 #   2. once, at the terminal of the person who owns the Apple account, notary credentials kept in the keychain:
 #        xcrun notarytool store-credentials <profile>
 #   3. BLACKBOX_SIGN_IDENTITY="Developer ID Application: <name> (<team id>)" and
-#      BLACKBOX_NOTARY_PROFILE=<profile> in the environment of this script: both are names, never secrets.
+#      BLACKBOX_NOTARY_PROFILE=<profile> in the environment of this script: both are names, never secrets;
+#   4. a yes to the certificate's name: everyone who downloads the helper can read it, and an individual's
+#      certificate holds that person's name. The script shows it and asks; with no terminal,
+#      BLACKBOX_PUBLISH_NAME must hold that same name.
 # Nothing secret is read, printed or written here. Apple keeps the notarisation ticket online: a bare program
 # can not carry it (stapler takes apps, disk images and packages only).
 #
@@ -70,6 +73,15 @@ if [ "$sign" = 1 ]; then   # refused now, not after twenty minutes of building
     esac
     [ -n "${BLACKBOX_NOTARY_PROFILE:-}" ] || fail "--sign needs BLACKBOX_NOTARY_PROFILE (xcrun notarytool store-credentials <profile>)"
     security find-identity -v -p codesigning | grep -qF "\"$BLACKBOX_SIGN_IDENTITY\"" || fail "that certificate is not in this Mac's keychain"
+    printf 'The released files will carry this name, and everyone who downloads them can read it:\n\n    %s\n\n' "$BLACKBOX_SIGN_IDENTITY" >&2
+    if [ "${BLACKBOX_PUBLISH_NAME:-}" != "$BLACKBOX_SIGN_IDENTITY" ]; then
+        agreed=""
+        if [ -t 0 ]; then
+            printf 'Publish it? Type yes: ' >&2
+            IFS= read -r agreed || true
+        fi
+        [ "$agreed" = yes ] || fail "nobody said yes to publishing that name (type yes, or set BLACKBOX_PUBLISH_NAME to it)"
+    fi
 fi
 
 # A release binary must match a commit: refuse uncommitted changes to the crate, ignored files included
@@ -120,7 +132,9 @@ for arch in $arches; do
         codesign --force --identifier "$IDENTIFIER" --options runtime --sign - "$work/done/$asset"
     fi
     codesign --verify --strict "$work/done/$asset" || fail "the $arch file's signature is not valid"
-    "$HELPER_DIR/release-check-private.sh" "$program" || fail "the $arch build names this machine or its person (above); nothing was written"
+    # The file as it is released, its signature included.
+    "$HELPER_DIR/release-check-private.sh" --published-name "$([ "$sign" = 0 ] || printf '%s' "$BLACKBOX_SIGN_IDENTITY")" "$work/done/$asset" ||
+        fail "the $arch file names this machine or its person (above); nothing was written"
 done
 
 if [ "$sign" = 1 ]; then
