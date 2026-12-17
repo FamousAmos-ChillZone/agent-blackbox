@@ -40,6 +40,9 @@ pub struct Probe {
     pub userns: bool,
     /// Why the sandbox can not start here ("" when it can).
     pub why: String,
+    /// Whether the machine ran short of something while this was tried: the answer then says nothing
+    /// about what it can do, and the plugin keeps the one before.
+    pub short: bool,
     pub apparmor_userns_restricted: Option<bool>,
     pub landlock_abi: i64,
     /// What keeps an agent from the programs outside, only where it holds: `landlock-scope`,
@@ -68,6 +71,11 @@ pub struct Probe {
     /// This launcher reads `pin-writable` lines (BB-LINUX-077): the plugin writes them, and the
     /// read-only `profiles/` they go with, only when this is true.
     pub pin_writable: bool,
+    /// Whether this kernel can do what keeping the covers on needs (Linux 5.8: [`super::exact::supported`]).
+    /// Without it no agent is started, and the plugin says the sandbox is not available.
+    pub keeps_covers: bool,
+    /// This launcher reads `must-close` and `accept-open` lines: the plugin writes them only then.
+    pub must_close: bool,
 }
 
 fn apparmor_restricted() -> Option<bool> {
@@ -79,6 +87,12 @@ const USERNS_OK: i32 = 0;
 const USERNS_REFUSED: i32 = 1;
 const USERNS_MOUNT_REFUSED: i32 = 3;
 const FRESH_PROC_REFUSED: i32 = 4;
+const RAN_SHORT: i32 = 5;
+
+/// *code*, or [`RAN_SHORT`] when this process ran short of something on the way to it.
+fn or_short(code: i32) -> i32 {
+    if code != USERNS_OK && system::ran_short() { RAN_SHORT } else { code }
+}
 
 /// Waits for *child*; its exit code, or *otherwise* when it did not exit normally.
 fn exit_code(child: libc::pid_t, otherwise: i32) -> i32 {
@@ -96,17 +110,17 @@ fn try_fresh_proc() -> i32 {
     match unsafe { libc::fork() } {
         0 => {
             if system::enter_namespaces(ids, libc::CLONE_NEWNS | libc::CLONE_NEWPID).is_err() || system::make_root_slave().is_err() {
-                unsafe { libc::_exit(USERNS_REFUSED) }
+                unsafe { libc::_exit(or_short(USERNS_REFUSED)) }
             }
             let code = match unsafe { libc::fork() } {
-                0 => unsafe { libc::_exit(if system::mount_fresh_proc().is_ok() { USERNS_OK } else { FRESH_PROC_REFUSED }) },
+                0 => unsafe { libc::_exit(if system::mount_fresh_proc().is_ok() { USERNS_OK } else { or_short(FRESH_PROC_REFUSED) }) },
                 first if first > 0 => exit_code(first, FRESH_PROC_REFUSED),
-                _ => FRESH_PROC_REFUSED,
+                _ => RAN_SHORT,
             };
             unsafe { libc::_exit(code) }
         }
         child if child > 0 => exit_code(child, FRESH_PROC_REFUSED),
-        _ => FRESH_PROC_REFUSED,
+        _ => RAN_SHORT,
     }
 }
 
@@ -145,10 +159,10 @@ fn try_namespaces() -> i32 {
                 Err(_) => USERNS_REFUSED,
                 Ok(()) => if system::make_root_slave().is_ok() { USERNS_OK } else { USERNS_MOUNT_REFUSED },
             };
-            unsafe { libc::_exit(code) }
+            unsafe { libc::_exit(or_short(code)) }
         }
         child if child > 0 => exit_code(child, USERNS_REFUSED),
-        _ => USERNS_REFUSED,
+        _ => RAN_SHORT,
     }
 }
 
@@ -156,6 +170,7 @@ fn try_namespaces() -> i32 {
 pub fn reason(code: i32, apparmor: Option<bool>) -> String {
     match (code, apparmor) {
         (USERNS_OK, _) => String::new(),
+        (RAN_SHORT, _) => "this computer is short of processes, memory or another limit right now".into(),
         (USERNS_MOUNT_REFUSED, Some(true)) | (USERNS_REFUSED, Some(true)) =>
             "Ubuntu's AppArmor restricts user namespaces here and Blackbox's AppArmor rule for its sandbox is not installed \
              (it comes with the system protection helper)".into(),
@@ -172,12 +187,17 @@ pub fn probe() -> Probe {
     let scoped = abi >= SCOPE_ABI;
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from);
     let user_manager = runtime.is_some_and(|dir| dir.join("systemd/private").exists() || dir.join("bus").exists());
-    let fresh_proc = fresh_proc(scoped, code == USERNS_OK, || try_fresh_proc() == USERNS_OK);
+    let mut proc_code = USERNS_OK;
+    let fresh_proc = fresh_proc(scoped, code == USERNS_OK, || {
+        proc_code = try_fresh_proc();
+        proc_code == USERNS_OK
+    });
     Probe {
         format: 1,
         kernel: system::kernel_release(),
         userns: code == USERNS_OK,
         why: reason(code, apparmor),
+        short: code == RAN_SHORT || proc_code == RAN_SHORT,
         apparmor_userns_restricted: apparmor,
         landlock_abi: abi,
         signals: signals(scoped, fresh_proc).into(),
@@ -190,6 +210,8 @@ pub fn probe() -> Probe {
         nested_switch: true,
         placeholders: true,
         pin_writable: true,
+        keeps_covers: super::exact::supported(),
+        must_close: true,
     }
 }
 

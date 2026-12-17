@@ -181,6 +181,12 @@ fn child_probe() {
             }
             "keyctl" => ok(libc::syscall(libc::SYS_keyctl, 0, -3i64, 0) >= 0),
             "io-uring" => io_uring_setup(),
+            "rename" => ok(fs::rename(&argument, format!("{argument}.renamed")).is_ok()),
+            "getrlimit" => {
+                let mut limit: libc::rlimit = std::mem::zeroed();
+                let number = if cfg!(target_arch = "aarch64") { 163 } else { 97 };   // libc names it for x86_64 only
+                ok(libc::syscall(number, libc::RLIMIT_NOFILE, &mut limit) == 0)
+            }
             "socket" => socket_of(argument.parse().unwrap_or(-1)),
             "netlink" => netlink_of(argument.parse().unwrap_or(-1)),
             "umount" => ok(libc::umount2(c(&argument).as_ptr(), libc::MNT_DETACH) == 0),
@@ -588,15 +594,56 @@ fn the_sandbox_id_names_the_scope_or_the_launch() {
     assert!(id.starts_with("blackbox-agent-0123456789ab-") || id.starts_with("noscope-"), "{all}");
 }
 
+/// The agent was not started: its exit code, the reason said, and nothing of it ran.
+fn assert_not_started(out: &Output) {
+    let all = text(out);
+    assert!(!all.contains("AGENT-RAN"), "the agent ran without its sandbox: {all}");
+    assert_eq!(out.status.code(), Some(126), "{all}");
+    assert!(all.contains("blackbox: sh was not started"), "{all}");
+}
+
 #[test]
-fn an_unreadable_policy_starts_the_program_with_the_hooks_only_line() {
-    let root = scratch("failopen", &[]);
+fn an_unreadable_policy_starts_no_agent() {
+    let root = scratch("broken", &[]);
     let path = root.join("broken.policy");
     fs::write(&path, "not a policy\n").unwrap();
-    let out = sh(&path, "echo ran");
-    let all = text(&out);
-    assert!(all.contains("ran"), "{all}");
-    assert!(all.contains("blackbox: no sandbox profile — sh runs with Blackbox's hooks only"), "{all}");
+    assert_not_started(&sh(&path, "echo AGENT-RAN"));
+    assert_not_started(&sh(&root.join("missing.policy"), "echo AGENT-RAN"));
+}
+
+#[test]
+fn with_the_process_limit_used_up_no_agent_starts_without_its_sandbox() {
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("limit", &["key"]);
+    let policy = policy(&root, "hide-file {root}/key\n");
+    // The limit counts every process of the person: 1 is used up already. The launcher itself is exec'd.
+    let line = format!("ulimit -u 1; exec {SANDBOX} run --policy {} -- /bin/sh -c 'echo AGENT-RAN; cat {}/key'", policy.display(), root.display());
+    assert_not_started(&Command::new("/bin/bash").args(["-c", &line]).output().unwrap());
+    assert!(text(&sh(&policy, "echo AGENT-RAN")).contains("AGENT-RAN"), "the control: without the limit it starts");
+}
+
+/// The masks are made where no other launch of the same policy can see them.
+#[test]
+fn a_running_agent_never_sees_the_next_launch_make_its_masks() {
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("masks", &["key", "work/"]);
+    let policy = policy(&root, "hide-file {root}/key\n");
+    let watch = format!("cd {0}; touch work/up; while [ ! -e work/stop ]; do set -- /tmp/blackbox-sandbox-*; [ -e \"$1\" ] && echo \"SEEN $1\"; done; true", root.display());
+    let watcher = Command::new(SANDBOX).arg("run").arg("--policy").arg(&policy).arg("--").args(["/bin/sh", "-c", &watch])
+        .stdout(std::process::Stdio::piped()).spawn().unwrap();
+    while !root.join("work/up").exists() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    for _ in 0..40 {
+        assert!(text(&sh(&policy, &format!("cat {}/key", root.display()))).contains("denied"));
+    }
+    fs::write(root.join("work/stop"), "").unwrap();
+    let seen = String::from_utf8_lossy(&watcher.wait_with_output().unwrap().stdout).into_owned();
+    assert!(!seen.contains("SEEN"), "{}", seen.lines().next().unwrap_or_default());
 }
 
 /// Security Critical 2026-11-24-linux-sandbox-escape-systemd-s-private-u (Linux round L2, kernel
@@ -865,4 +912,67 @@ fn a_nested_sandbox_mounts_its_own_proc_when_nested_sandboxes_are_allowed() {
     assert_eq!(out.status.code(), Some(0), "a nested sandbox could not mount its own /proc: {}", text(&out));
     let refused = policy_named(&root, "refused", "nested refuse\n");
     assert_ne!(sh(&refused, script).status.code(), Some(0), "the control: refused without the allowance");
+}
+
+/// The events the launcher wrote for a policy made by [`policy`].
+fn events(root: &Path) -> Vec<serde_json::Value> {
+    let folder = fs::read_dir(root.join("sandbox/cover-events")).into_iter().flatten().filter_map(Result::ok);
+    folder.filter(|entry| entry.path().extension().is_some_and(|kind| kind == "json"))
+        .map(|entry| serde_json::from_str(&fs::read_to_string(entry.path()).unwrap()).unwrap()).collect()
+}
+
+/// A place the kernel refuses to mount anything on, whatever the machine: the mount namespace's own file.
+const NOT_MOUNTABLE: &str = "/proc/self/ns/mnt";
+
+#[test]
+fn a_place_that_must_be_closed_and_can_not_be_starts_no_agent() {
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("must", &[]);
+    for must in [format!("must-close {NOT_MOUNTABLE}"), "must-close-glob /proc/self/ns/m*".to_string()] {
+        let out = sh(&policy(&root, &format!("hide-file {NOT_MOUNTABLE}\n{must}\n")), "echo AGENT-RAN");
+        assert_not_started(&out);
+        assert!(text(&out).contains(NOT_MOUNTABLE) && text(&out).contains("File Shield"), "the place and the way out: {}", text(&out));
+    }
+    let events = events(&root);
+    assert!(events.iter().all(|event| event["result"] == "not-started" && event["place"] == NOT_MOUNTABLE) && events.len() == 2, "{events:?}");
+}
+
+#[test]
+fn another_place_that_can_not_be_closed_is_said_and_recorded_and_the_agent_starts() {
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("other", &["key"]);
+    let out = sh(&policy(&root, &format!("hide-file {NOT_MOUNTABLE}\nhide-file {{root}}/key\nmust-close {{root}}/key\n")), "echo AGENT-RAN; cat key");
+    let all = text(&out);
+    assert!(all.contains("AGENT-RAN") && all.contains("could not be closed") && all.contains(NOT_MOUNTABLE), "{all}");
+    assert_eq!(events(&root)[0]["result"], "left-open");
+}
+
+#[test]
+fn a_place_the_person_accepted_open_stops_nothing_and_is_recorded_as_accepted() {
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("accepted", &["key"]);
+    let path = policy(&root, &format!("hide-file {NOT_MOUNTABLE}\naccept-open {NOT_MOUNTABLE}\nhide-file {{root}}/key\naccept-open {{root}}/key\n"));
+    let all = text(&sh(&path, &format!("echo AGENT-RAN; cat {}/key", root.display())));
+    assert!(all.contains("AGENT-RAN") && all.contains("denied"), "a place that CAN be closed still is: {all}");
+    assert_eq!(events(&root)[0]["result"], "accepted-open");
+}
+
+/// On arm64 the C library's `rename` is `renameat`, which the filter refused: `git init`, and every
+/// program that saves through a temporary file, failed inside the sandbox ("Operation not permitted").
+#[test]
+fn a_file_can_be_renamed_and_the_limits_read_inside() {
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("rename", &["a"]);
+    let policy = policy(&root, "");
+    assert_eq!(child(&policy, "rename", root.join("a").to_str().unwrap()), 0, "rename is refused inside");
+    assert!(root.join("a.renamed").exists());
+    assert_eq!(child(&policy, "getrlimit", ""), 0, "getrlimit is refused inside");
 }

@@ -9,7 +9,7 @@
 use std::ffi::{CString, OsStr};
 use std::fs;
 use std::io;
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
@@ -20,8 +20,42 @@ fn c_path(path: &str) -> Result<CString, String> {
     CString::new(path).map_err(|_| format!("a path holds a NUL byte: {path:?}"))
 }
 
+/// The last call's error in words. Every kernel call of this file that fails says why through here or
+/// [`mount`], so a call that failed for want of something is remembered ([`ran_short`]).
 fn last_error(what: &str) -> String {
-    format!("{what}: {}", io::Error::last_os_error())
+    let error = io::Error::last_os_error();
+    note_short(&error);
+    format!("{what}: {error}")
+}
+
+/// Remembers *error* for [`ran_short`] when it is a want of something.
+pub fn note_short(error: &io::Error) {
+    if matches!(error.raw_os_error(), Some(libc::EAGAIN | libc::ENOMEM | libc::ENOSPC | libc::EMFILE | libc::ENFILE | libc::EUSERS)) {
+        SHORT.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+static SHORT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether a call of this process (or of the one that forked it, before the fork) failed because the
+/// machine ran short of processes, memory, mounts, namespaces or handles.
+///
+/// WHY it matters: a protection lost that way is not this machine's nature, and no agent starts with less
+/// than the full sandbox.
+/// `user.max_user_namespaces` of 0 is the exception: a machine set up to allow none answers the same error.
+pub fn ran_short() -> bool {
+    SHORT.load(std::sync::atomic::Ordering::Relaxed)
+        && fs::read_to_string("/proc/sys/user/max_user_namespaces").map_or(true, |most| most.trim() != "0")
+}
+
+/// [`note_short`] for the call that just failed.
+pub fn note_last_error() {
+    note_short(&io::Error::last_os_error());
+}
+
+/// Notes a failed `fork` for [`ran_short`]; its reason in words.
+pub fn fork_failed(what: &str) -> String {
+    last_error(what)
 }
 
 /// The disk as it is, links followed (what a mount covers).
@@ -69,15 +103,24 @@ pub fn enter_namespaces(ids: Ids, extra: libc::c_int) -> Result<(), String> {
 }
 
 fn mount(source: Option<&str>, target: &str, fstype: Option<&str>, flags: libc::c_ulong, data: Option<&str>) -> Result<(), String> {
-    let source = source.map(c_path).transpose()?;
-    let target_c = c_path(target)?;
-    let fstype = fstype.map(c_path).transpose()?;
-    let data = data.map(c_path).transpose()?;
+    try_mount(source, target, fstype, flags, data).map_err(|error| {
+        note_short(&error);
+        format!("mount on {target}: {error}")
+    })
+}
+
+/// [`mount`] with the kernel's own error, for a caller that must tell one from another.
+fn try_mount(source: Option<&str>, target: &str, fstype: Option<&str>, flags: libc::c_ulong, data: Option<&str>) -> io::Result<()> {
+    let text = |text: &str| CString::new(text).map_err(io::Error::from);
+    let source = source.map(text).transpose()?;
+    let target_c = text(target)?;
+    let fstype = fstype.map(text).transpose()?;
+    let data = data.map(text).transpose()?;
     let pointer = |value: &Option<CString>| value.as_ref().map_or(std::ptr::null(), |c| c.as_ptr());
     // SAFETY: every pointer is a NUL-terminated string that outlives the call, or null.
     let done = unsafe { libc::mount(pointer(&source), target_c.as_ptr(), pointer(&fstype), flags, pointer(&data).cast()) };
     if done != 0 {
-        return Err(last_error(&format!("mount on {target}")));
+        return Err(io::Error::last_os_error());
     }
     Ok(())
 }
@@ -86,6 +129,96 @@ fn mount(source: Option<&str>, target: &str, fstype: Option<&str>, flags: libc::
 /// appear inside, and nothing the sandbox mounts ever leaks out.
 pub fn make_root_slave() -> Result<(), String> {
     mount(None, "/", None, libc::MS_SLAVE | libc::MS_REC, None)
+}
+
+/// Makes every mount below `/` pass new mounts on to the copies made from it (the agent's, and this
+/// process's own): [`super::covers`]. Still slaves of the person's ([`make_root_slave`]): nothing goes up.
+pub fn make_root_shared() -> Result<(), String> {
+    mount(None, "/", None, libc::MS_SHARED | libc::MS_REC, None)
+}
+
+/// A mount namespace of this process's own, in the same user namespace.
+pub fn own_mount_namespace() -> Result<(), String> {
+    // SAFETY: unshare takes flags only.
+    if unsafe { libc::unshare(libc::CLONE_NEWNS) } != 0 {
+        return Err(last_error("unshare (mount namespace)"));
+    }
+    Ok(())
+}
+
+const STAGE_FOLDER: &str = "stage-folder";
+const STAGE_FILE: &str = "stage-file";
+const MASK_FOLDER: &str = "mask-folder";
+const MASK_FILE: &str = "mask-file";
+/// The host's `/proc` on the stage ([`super::exact::Exact::stage_path`]).
+pub const STAGE_PROC: &str = "proc";
+
+/// Makes the place covers are prepared at, in this process's own mount namespace and nowhere else: a
+/// read-only tmpfs over the mount at *at*, which stops passing mounts on first. It becomes the working
+/// folder and is only used through it, by the names above: a mount made over *at* later hides nothing.
+pub fn stage_over(at: &str) -> Result<(), String> {
+    mount(None, at, None, libc::MS_PRIVATE, None)?;
+    let quiet = libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC;
+    mount(Some("tmpfs"), at, Some("tmpfs"), quiet, Some("mode=0700,size=16k,nr_inodes=8"))?;
+    std::env::set_current_dir(at).map_err(|error| format!("{at}: {error}"))?;
+    let made = |error: io::Error| format!("the stage for covers: {error}");
+    for folder in [STAGE_FOLDER, MASK_FOLDER, STAGE_PROC] {
+        fs::create_dir(folder).map_err(made)?;
+    }
+    for file in [STAGE_FILE, MASK_FILE] {
+        fs::File::create(file).map_err(made)?;
+    }
+    for mask in [MASK_FOLDER, MASK_FILE] {
+        fs::set_permissions(mask, std::os::unix::fs::PermissionsExt::from_mode(0)).map_err(made)?;
+    }
+    mount(Some("/proc"), STAGE_PROC, None, libc::MS_BIND | libc::MS_REC, None)?;
+    mount(None, STAGE_PROC, None, libc::MS_PRIVATE | libc::MS_REC, None)?;
+    mount(None, ".", None, libc::MS_REMOUNT | libc::MS_RDONLY | quiet, None)
+}
+
+/// The stage's mask for a place of *kind*.
+pub fn stage_mask(kind: Kind) -> &'static str {
+    if kind == Kind::Folder { MASK_FOLDER } else { MASK_FILE }
+}
+
+/// Binds *from* (a path of [`super::exact::Exact::stage_path`]) onto the stage, with every mount below it,
+/// linked to no other mount; answers the stage's path. [`clear_stage`] clears it.
+pub fn stage(from: &str, kind: Kind) -> io::Result<&'static str> {
+    let stage = if kind == Kind::Folder { STAGE_FOLDER } else { STAGE_FILE };
+    try_mount(Some(from), stage, None, libc::MS_BIND | libc::MS_REC, None)?;
+    // WHY private: a stage that stayed a peer of the mount it came from would take the new cover away
+    // with it when it is cleared.
+    try_mount(None, stage, None, libc::MS_PRIVATE | libc::MS_REC, None)?;
+    Ok(stage)
+}
+
+/// Attaches the prepared *stage*, or the stage's mask, onto *onto* (an `Exact`'s path, never a name); the
+/// agent's namespace receives it as it is.
+pub fn attach(stage: &str, onto: &str) -> io::Result<()> {
+    try_mount(Some(stage), onto, None, libc::MS_BIND | libc::MS_REC, None)
+}
+
+/// Takes what [`stage`] bound away again.
+pub fn clear_stage(stage: &'static str) {
+    if let Ok(stage) = c_path(stage) {
+        // SAFETY: umount2 on a NUL-terminated path in this process's own stage.
+        unsafe { libc::umount2(stage.as_ptr(), libc::MNT_DETACH) };
+    }
+}
+
+/// Whether the mount at *path* (an `Exact`'s path) is read-only.
+pub fn is_read_only(path: &str) -> bool {
+    let Ok(path) = c_path(path) else { return false };
+    // SAFETY: statvfs fills the zeroed struct it is handed.
+    let mut stats: libc::statvfs = unsafe { std::mem::zeroed() };
+    unsafe { libc::statvfs(path.as_ptr(), &mut stats) == 0 && stats.f_flag & libc::ST_RDONLY != 0 }
+}
+
+/// A session of this process's own: no signal sent to the terminal's, or the agent's, process group reaches
+/// it. The caller was forked, so it leads no group and this can not be refused.
+pub fn own_session() -> Result<(), String> {
+    // SAFETY: setsid has no arguments.
+    if unsafe { libc::setsid() } < 0 { Err(last_error("setsid")) } else { Ok(()) }
 }
 
 /// The flags a read-only remount must keep: in a user namespace, a mount's nosuid / nodev /
@@ -119,6 +252,11 @@ pub fn bind_self(path: &str) -> Result<(), String> {
     mount(Some(path), path, None, libc::MS_BIND | libc::MS_REC, None)
 }
 
+/// The same for exactly what an `Exact`'s path names, a link included (its path is no link to follow).
+pub fn bind_onto_itself(path: &str) -> Result<(), String> {
+    mount(Some(path), path, None, libc::MS_BIND, None)
+}
+
 /// Makes the mount at *path* writable again (a bind inside a read-only one inherits its flag).
 pub fn remount_writable(path: &str) -> Result<(), String> {
     let kept = kept_flags(path)?;
@@ -139,10 +277,14 @@ pub struct Masks {
     pub file: String,
 }
 
+/// Which files the two masks are (folder, file): how a cover is told from any other mount.
+pub type MaskFiles = [(u32, u32, u64); 2];
+
 impl Masks {
-    /// Makes the masks (inside the new mount namespace: the tmpfs never shows outside).
+    /// Makes the masks (inside the new mount namespace: the tmpfs never shows outside). WHY in /dev/shm:
+    /// that is this launch's own new tmpfs ([`private_shm`], made before), which no other launch shares.
     pub fn create() -> Result<Masks, String> {
-        let mut template = *b"/tmp/blackbox-sandbox-XXXXXX\0";
+        let mut template = *b"/dev/shm/blackbox-sandbox-XXXXXX\0";
         // SAFETY: mkdtemp rewrites the NUL-terminated template in place.
         if unsafe { libc::mkdtemp(template.as_mut_ptr().cast()) }.is_null() {
             return Err(last_error("mkdtemp"));
@@ -171,8 +313,13 @@ impl Masks {
         mount(None, target, None, libc::MS_BIND | libc::MS_REMOUNT | libc::MS_RDONLY | libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC, None)
     }
 
+    pub fn files(&self) -> Result<MaskFiles, String> {
+        let file = |path: &str| super::exact::Exact::open(path).map(|mask| mask.seen.file).map_err(|error| format!("{path}: {error}"));
+        Ok([file(&self.folder)?, file(&self.file)?])
+    }
+
     /// Detaches the tmpfs from its temporary folder and removes the folder: the masks already
-    /// bound stay (a bind keeps its file system alive), and nothing is left in `/tmp`.
+    /// bound stay (a bind keeps its file system alive), and nothing is left in the agent's `/dev/shm`.
     pub fn finish(self) {
         if let Ok(root) = c_path(&self.root) {
             // SAFETY: umount2 / rmdir on a NUL-terminated path; failure only leaves an empty folder.
@@ -436,6 +583,80 @@ fn fill_dev(sources: Vec<(String, libc::c_int, bool)>, opened: &mut Fds) -> Resu
     mount(Some("tmpfs"), "/dev/shm", Some("tmpfs"), libc::MS_NOSUID | libc::MS_NODEV, Some("mode=1777,size=25%"))?;
     mount(None, "/dev", None, libc::MS_REMOUNT | libc::MS_BIND | libc::MS_RDONLY | libc::MS_NOSUID | libc::MS_NOEXEC, None)?;
     Ok(lost)
+}
+
+/// A pipe, (read end, write end), both closed at an exec.
+pub fn pipe() -> Result<(OwnedFd, OwnedFd), String> {
+    let mut fds = [0; 2];
+    // SAFETY: pipe2 fills two descriptors, owned by what is answered.
+    if unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } != 0 {
+        return Err(last_error("pipe"));
+    }
+    Ok(unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) })
+}
+
+/// Says "go on" through the pipe *end*.
+pub fn say_ready(end: &OwnedFd) {
+    // SAFETY: a one-byte write from a static buffer.
+    unsafe { libc::write(end.as_raw_fd(), b"1".as_ptr().cast(), 1) };
+}
+
+/// Waits for [`say_ready`] on the pipe *end*; false when its other end was closed without it.
+pub fn wait_ready(end: &OwnedFd) -> bool {
+    let mut byte = [0u8; 1];
+    loop {
+        // SAFETY: a one-byte read into a local buffer; a signal only makes it start again.
+        let size = unsafe { libc::read(end.as_raw_fd(), byte.as_mut_ptr().cast(), 1) };
+        if size >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+            return size == 1;
+        }
+    }
+}
+
+/// Whether the other end of the pipe *end* is still open (nothing is read).
+pub fn still_open(end: &OwnedFd) -> bool {
+    let mut look = libc::pollfd { fd: end.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    // SAFETY: one valid pollfd; answers at once.
+    unsafe { libc::poll(&mut look, 1, 0) };
+    look.revents & libc::POLLHUP == 0
+}
+
+/// This process is killed when the one that forked it ends, however that ends. WHY for the agent's
+/// process 1: with the launcher's outer process gone nothing puts a lost cover back; the end of
+/// process 1 ends every program of the agent.
+pub fn die_with_parent() {
+    // SAFETY: prctl with plain arguments.
+    unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) };
+}
+
+/// The folder *name* (made, 0700, when missing) in the person's folder *path*, open for making files in
+/// it: reached without following a link, and the person's own.
+pub fn own_folder(path: &str, name: &str) -> Result<OwnedFd, String> {
+    let mut opened = Fds::default();
+    // SAFETY: getuid has no preconditions.
+    let uid = unsafe { libc::getuid() };
+    let top = opened.keep(open_folder(libc::AT_FDCWD, path, false)?);
+    let folder = open_folder(top, name, true)?;
+    // SAFETY: a descriptor just opened, owned from here on.
+    let folder = unsafe { OwnedFd::from_raw_fd(folder) };
+    made_right(folder.as_raw_fd(), uid, super::plan::Level::Private).map(|()| folder)
+}
+
+/// Whether program *pid* has the file (device, inode) open: in any way when *any*, else for writing.
+/// What can not be read (a program that just ended) answers false.
+pub fn holds_open(pid: u32, file: (u32, u32, u64), any: bool) -> bool {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let Ok(handles) = fs::read_dir(format!("/proc/{pid}/fd")) else { return false };
+    handles.filter_map(Result::ok).any(|handle| {
+        // The link's own mode says how it was opened (proc(5)): w for writing.
+        let allowed = any || handle.metadata().is_ok_and(|link| link.permissions().mode() & 0o200 != 0);
+        allowed && fs::metadata(handle.path()).is_ok_and(|held| (libc::major(held.dev()) as u32, libc::minor(held.dev()) as u32, held.ino()) == file)
+    })
+}
+
+/// The name of program *pid*, as the kernel shortens it.
+pub fn name_of(pid: u32) -> String {
+    fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default().trim().to_string()
 }
 
 /// The home folder passwd names for *uid* (never `$HOME`: the environment is the caller's to set).

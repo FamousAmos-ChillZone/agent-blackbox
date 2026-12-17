@@ -1,8 +1,7 @@
 //! The agent sandbox's policy file on Linux, read STRICTLY: the plugin renders it
 //! (`shields/files/sandbox/platform/linux/profile.py`), the launcher hands its path to
 //! `blackbox-sandbox run --policy`, and anything this parser does not understand refuses the
-//! whole file — the agent then starts with Blackbox's hooks only and says so (fail-open, never a
-//! half-read policy).
+//! whole file — the agent is then not started, and the launcher says why (never a half-read policy).
 //!
 //! The format is line-oriented, one directive per line:
 //!
@@ -28,13 +27,17 @@
 //! local-ports block
 //! allow-port 5432
 //! dashboard-port 9700
+//! must-close /home/me/.hermes/config.yaml
+//! must-close-glob /home/me/.ssh/*.pem
+//! accept-open /home/me/odd/mount
 //! ```
 //!
 //! Line 1 names the format and its version; line 2 carries the digest the launcher exports
 //! (`BLACKBOX_SANDBOX_PROFILE=<file>#<digest>`, the same line the macOS profile has). Paths are
 //! absolute and canonical (the plugin resolves them: LES-105) — never `/`, never a `.` / `..` or
 //! empty part; a `\` is written `\\` and a newline `\n`. A glob's `*` / `?` never cross a `/` and
-//! never sit in its first part. Comments (`#`) and blank lines are skipped.
+//! never sit in its first part. `must-close` names a place (closed by a line of its own) without which no
+//! agent starts; `accept-open` one the person accepted open on this machine should it not close. Comments (`#`) and blank lines are skipped.
 //!
 //! Pure: no system call here, so the parser's tests run on any OS.
 
@@ -116,6 +119,10 @@ pub struct Policy {
     pub placeholders: Vec<Placeholder>,
     /// The folders it makes when missing (`placeholder-dir <path>`).
     pub placeholder_folders: Vec<String>,
+    /// The places no agent starts without (`must-close`, `must-close-glob`).
+    pub must_close: Vec<Target>,
+    /// The places the person accepted open where this machine can not close them (`accept-open`).
+    pub accept_open: BTreeSet<String>,
 }
 
 /// A closed file's "no-op" form: made when missing so the mount closing it has something to cover.
@@ -227,6 +234,11 @@ fn directive(policy: &mut Policy, name: &str, value: &str) -> Result<(), String>
         "placeholder" => return placeholder(value).map(|made| policy.placeholders.push(made)),
         "placeholder-dir" => return checked_path(&unescape(value)?, false).map(|path| policy.placeholder_folders.push(path)),
         "pin-writable" => place(Action::PinWritable, false)?,
+        "must-close" | "must-close-glob" if policy.must_close.len() >= MAX_ENTRIES => return Err(format!("more than {MAX_ENTRIES} places to close")),
+        "must-close" | "must-close-glob" => {
+            return place(Action::Hide, name.ends_with("-glob")).map(|entry| policy.must_close.push(entry.target));
+        }
+        "accept-open" => return checked_path(&unescape(value)?, false).map(|path| { policy.accept_open.insert(path); }),
         "display" => return switch(value, "refuse").map(|on| policy.display = on),
         "bus" => return switch(value, "refuse").map(|on| policy.bus = on),
         "docker" => return switch(value, "refuse").map(|on| policy.docker = on),
@@ -376,6 +388,16 @@ mod tests {
         assert_eq!(read.placeholder_folders, vec!["/h/.config/autostart".to_string()]);
         for bad in ["placeholder 4755 00 /h/x", "placeholder 644 0 /h/x", "placeholder 644 zz /h/x", "placeholder 644 00 h/x"] {
             assert!(parse(format!("# blackbox-sandbox policy 1\n#\n{bad}\n").as_bytes()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_places_no_agent_starts_without_and_the_accepted_ones_are_read() {
+        let read = policy("must-close /h/.hermes/.env\nmust-close-glob /h/.ssh/*.pem\naccept-open /h/odd\n").unwrap();
+        assert_eq!(read.must_close, vec![Target::Path("/h/.hermes/.env".into()), Target::Glob("/h/.ssh/*.pem".into())]);
+        assert!(read.accept_open.contains("/h/odd") && read.entries.is_empty(), "they close nothing themselves");
+        for bad in ["must-close h", "must-close-glob /h/x", "accept-open /h/../x"] {
+            assert!(policy(bad).is_err(), "{bad}");
         }
     }
 
