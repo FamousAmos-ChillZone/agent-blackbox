@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ... import agent_hooks, approvals
-from ...kernel import constants, session_token
+from ...kernel import constants, display_safety, session_token
 from ...kernel.bounded_files import atomic_write, read_json_object
 from ...kernel.browser_boundary import LOOPBACK_HOSTS, BrowserBoundary
 
@@ -170,7 +170,7 @@ class _Pairings:
 
 def _reason(label: str, code: str) -> str:
     """What the person is shown, in the prompt and in ``blackbox approve``: WHO asks, and the code."""
-    return f"Pair the web browser {label} with Blackbox's dashboard (code {code[:19]}) - only if you opened it just now"
+    return f"Pair the web browser {display_safety.named(label)} with Blackbox's dashboard (code {code[:19]}) - only if you opened it just now"
 
 
 def _install_pairing(app: Any) -> None:

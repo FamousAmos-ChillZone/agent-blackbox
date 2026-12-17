@@ -34,9 +34,9 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional
 
 from ..kernel.agent_hosts import product_name
-from ..kernel.display_safety import counted
+from ..kernel.display_safety import Worded, counted, named
 from ..kernel.settings import CATEGORY_LABELS
-from .store import ListReason, PrivacyReason, meaning_of
+from .store import PrivacyReason, meaning_of
 
 #: Stronger modes rank higher.
 MODE_RANK = {"audit": 0, "block": 1}
@@ -117,7 +117,7 @@ def _settings(body: Mapping[str, Any], current: Current) -> list[str]:
         dropped = [p for p in now.get("protected_paths") or [] if p not in paths]
         if dropped:
             shown = f"Stop protecting {len(dropped)} file path{'s' if len(dropped) != 1 else ''} ({counted(dropped, 3)})"
-            out.append(ListReason(shown, dropped))
+            out.append(Worded(shown, dropped))
     out.extend(_shield_lists(body.get("shields"), current))
     out.extend(_prompt_text(body.get("agent_activity"), now.get("agent_activity")))
     return out
@@ -214,27 +214,29 @@ def _describe(shield_id: str, option: str, values: list[Any], added: bool) -> st
     from .. import shields
     shown = [str(value) for value in values]
     try:
-        return ListReason(shields.describe_change(shield_id, option, shown, added), shown)
+        return Worded(shields.describe_change(shield_id, option, shown, added), shown)
     except Exception:   # health: allow BLE001 -- a describer failed: a plain sentence still asks
         verb = "Allow" if added else "Remove"
-        return ListReason(f"{verb} {counted(shown)} ({option} in {shield_id})", shown)
+        return Worded(f"{verb} {counted(shown)} ({option} in {shield_id})", shown)
 
 
 def _agents(body: Mapping[str, Any], _current: Current) -> list[str]:
     targets = body.get("targets") if isinstance(body.get("targets"), list) else []
-    return [f"Stop protecting {_agent_words(item)}" for item in targets
-            if isinstance(item, Mapping) and item.get("enabled") is False]
+    return [_stop_protecting(item) for item in targets if isinstance(item, Mapping) and item.get("enabled") is False]
 
 
-def _agent_words(item: Mapping[str, Any]) -> str:
-    """The agent *item* names, by the folder found for it (``attach.found_agent``), never by the
+def _stop_protecting(item: Mapping[str, Any]) -> str:
+    """The question for switching the agent *item* names off, by the folder found for it (``attach.found_agent``), never by the
     request's own spelling alone: the route switches that same agent."""
     from .. import attach
     kind, target = str(item.get("kind") or ""), str(item.get("target") or "").strip()
     if not target:
-        return product_name(kind)
+        return f"Stop protecting {product_name(kind)}"
     found = attach.found_agent(kind, target)
-    return found.words if found is not None else f"{target} (no agent found there)"
+    if found is None:
+        return Worded(f"Stop protecting {named(target)} (no agent found there)", [target])
+    listed = "" if found.place == str(found.path) else f" (listed as {named(found.path)})"
+    return Worded(f"Stop protecting {named(found.place)}{listed}", [found.place, found.path])
 
 
 #: Added to "Stop protecting <agent>" when File Shield's sandbox still starts that agent (FIX-0581):

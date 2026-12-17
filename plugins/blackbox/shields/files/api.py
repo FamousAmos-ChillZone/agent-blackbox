@@ -44,6 +44,7 @@ from typing import Any, Callable, Mapping, Optional
 
 from ...kernel import agent_hosts
 from ...kernel.config import load_blackbox_config
+from ...kernel.display_safety import Worded, named
 from ...kernel.settings import write_settings
 from .. import helper_link
 from ..shield_api import ShieldApi, ShieldApiError, ShieldContext
@@ -144,8 +145,8 @@ def unprotect_weakens(body: Mapping[str, Any]) -> list[str]:
     if item is None:
         return []
     place = getattr(item, "place", item)
-    now = "" if place == item else f", which protects {place} now" if place else ", which protects nothing now"
-    return [f"Stop protecting {item}{now} from AI agents (File Shield)"]
+    now = "" if place == item else f", which protects {named(place)} now" if place else ", which protects nothing now"
+    return [Worded(f"Stop protecting {named(item)}{now} from AI agents (File Shield)", [item, place])]
 
 
 def hits(context: ShieldContext, params: Mapping[str, str]) -> dict[str, Any]:

@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import Optional
 
 from .....kernel.agent_hosts import product_name
+from .....kernel.display_safety import Worded, named
 from .catalogue import PERMISSIONS, THIS_MACHINE
 from .model import Access, Mode, Scope, Settings
 
@@ -32,6 +33,11 @@ def _points(*settings: Settings) -> list[Scope]:
     scopes = [Scope()] + [rule.scope for each in settings for rule in each.rules] \
         + [folder.scope for each in settings for folder in each.folders]
     return list(dict.fromkeys(scopes))
+
+
+def _who(scope: Scope) -> str:
+    """Who *scope* means, for the question: a project of any length by its start, end and length."""
+    return Scope(agent=scope.agent).words(product_name) + (f" in {named(scope.project)}" if scope.project else "")
 
 
 def _folder_of(scope: Scope) -> str:
@@ -48,21 +54,21 @@ def loosened(before: Optional[Settings], after: Settings) -> list[str]:
         for permission in PERMISSIONS:
             was, now = before.mode(permission, scope.agent, folder), after.mode(permission, scope.agent, folder)
             if now.rank > was.rank:
-                reasons.append(f"Let {scope.words(product_name)} use {permission.name} "
-                               f"({'ask you each time' if now is Mode.ASK else 'without asking'}; was: {was.value})")
+                reasons.append(Worded(f"Let {_who(scope)} use {permission.name} "
+                                      f"({'ask you each time' if now is Mode.ASK else 'without asking'}; was: {was.value})", [scope.project]))
             elif permission.ports and now is Mode.BLOCK:
                 added = set(after.ports(permission.id, scope.agent, folder)) - set(before.ports(permission.id, scope.agent, folder))
                 if added:
-                    reasons.append(f"Let {scope.words(product_name)} reach port{'s' if len(added) > 1 else ''} "
-                                   f"{', '.join(map(str, sorted(added)))} on {THIS_MACHINE}")
+                    reasons.append(Worded(f"Let {_who(scope)} reach port{'s' if len(added) > 1 else ''} "
+                                          f"{', '.join(map(str, sorted(added)))} on {THIS_MACHINE}", [scope.project]))
     kept = {(each.path, each.scope): each.access for each in after.folders}
     for each in before.folders:
         access = kept.get((each.path, each.scope))
         if access is None:
-            reasons.append(f"Stop keeping {each.path} from {each.scope.words(product_name)}")
+            reasons.append(Worded(f"Stop keeping {named(each.path)} from {_who(each.scope)}", [each.path, each.scope.project]))
         elif each.access is Access.NONE and access is Access.READ:
-            reasons.append(f"Let {each.scope.words(product_name)} read {each.path}")
-    return list(dict.fromkeys(reasons))
+            reasons.append(Worded(f"Let {_who(each.scope)} read {named(each.path)}", [each.path, each.scope.project]))
+    return list({getattr(reason, "whole", reason): reason for reason in reasons}.values())
 
 
 __all__ = ["UNREADABLE", "loosened"]

@@ -16,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from plugins.blackbox import approvals, attach
+from plugins.blackbox.approvals import weakening
 from plugins.blackbox.dashboard import server
 from plugins.blackbox.dashboard.approval_routes import Gate
 
@@ -181,5 +182,5 @@ def test_a_folder_replaced_while_the_change_is_made_is_left_alone(two_agents):
 def test_a_listed_profile_that_is_a_link_is_shown_with_the_folder_it_is(two_agents):
     alias = two_agents.main.with_name("alias")
     alias.symlink_to(two_agents.main)
-    words = attach.found_agent("hermes", alias).words
+    words = weakening.judge("/api/agents/protection", {"targets": [{"kind": "hermes", "target": str(alias), "enabled": False}]}, weakening.Current()).reasons[0]
     assert str(two_agents.main.resolve()) in words

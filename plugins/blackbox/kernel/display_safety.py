@@ -11,7 +11,8 @@ string may look like when shown:
 * :func:`show_hidden` — a question the person answers (``blackbox approve``, the
   password prompt): nothing is dropped, every character that would act or hide is
   written as its code (``<U+202E>``), so what they read is all that is there.
-* :func:`counted` — a list in a sentence: the first few and the exact count.
+* :func:`named`, :func:`counted` — a name of any length, and a list, in a sentence: start and end with
+  the exact length, the first few with the exact count (:class:`Worded` keeps them whole beside it).
 * :func:`log_safe` — audit lines: controls gone, CR/LF folded to a space, so a
   value can never forge a log line.
 * :func:`defang` — never auto-link: ``http://`` → ``hxxp://``, dots inside
@@ -29,6 +30,7 @@ Every scanning regex here is bounded (G6).
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from typing import Callable, Iterable, Optional
@@ -69,12 +71,48 @@ def show_hidden(value: object, limit: int = 600) -> str:
     return shown if len(text) <= limit else f"{shown}… ({len(text) - limit} more characters)"
 
 
+class Worded(str):
+    """A sentence about *values* that may show them shortened; *whole* carries every one in full, so two
+    sentences that read alike about different values can be told apart. A plain ``str`` elsewhere."""
+
+    whole: str
+
+    def __new__(cls, shown: str, values: Iterable[object]) -> Worded:
+        text = super().__new__(cls, shown)
+        text.whole = json.dumps([shown, [str(value) for value in values]])
+        return text
+
+
+def _width(ch: str) -> int:
+    """The room *ch* takes in a question: itself, or its code (a quote or backslash too: the password prompt)."""
+    return 1 if ch.isprintable() and ch not in _SHOWN_AS_NOTHING and ch not in "\"\\" else len(f"<U+{ord(ch):04X}>")
+
+
+def _fitting(text: str, room: int) -> int:
+    """How many characters at the start of *text* fit in *room*."""
+    for index, ch in enumerate(text):
+        room -= _width(ch)
+        if room < 0:
+            return index
+    return len(text)
+
+
+def named(value: object, room: int = 220) -> str:
+    """One name (a path, a host) for a question: whole when it fits in *room*, however its characters
+    are shown; else its start and its end with its exact length, so a name of any length can be asked about."""
+    text = str(value)
+    if _fitting(text, room) == len(text):
+        return text
+    start, end = _fitting(text, room // 2), _fitting(text[::-1], room // 2)
+    return f"{text[:start]}…{text[len(text) - end:]} ({len(text)} characters long)"
+
+
 def counted(values: Iterable[object], most: int = 4) -> str:
-    """*values* for a sentence: the first *most*, then exactly how many more there are and how many in
+    """*values* for a sentence, each as :func:`named` writes it: the first *most*, then exactly how many more there are and how many in
     all (``a, b, c, d and 3 more, 7 in all``) — two lists of different length never read the same."""
-    items = [str(value) for value in values]
-    named = ", ".join(items[:most])
-    return named if len(items) <= most else f"{named} and {len(items) - most} more, {len(items)} in all"
+    items = list(values)
+    shown = ", ".join(named(value) for value in items[:most])
+    return shown if len(items) <= most else f"{shown} and {len(items) - most} more, {len(items)} in all"
 
 
 def log_safe(value: object, limit: int = 4000) -> str:

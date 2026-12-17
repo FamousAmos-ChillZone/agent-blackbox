@@ -152,11 +152,6 @@ class FoundAgent(NamedTuple):
     place: str
     identity: Optional[tuple[int, int]]
 
-    @property
-    def words(self) -> str:
-        """The folder as the person is shown it: the real one, and the listed path when that differs."""
-        return self.place if self.place == str(self.path) else f"{self.place} (listed as {self.path})"
-
 
 #: What :func:`found_agent` answered, for the duration of :func:`one_discovery` (None outside it).
 _FOUND: ContextVar[Optional[dict[tuple[str, str], Optional[FoundAgent]]]] = ContextVar("blackbox_found_agents", default=None)

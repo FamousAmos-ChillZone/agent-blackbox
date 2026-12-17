@@ -8,9 +8,8 @@ password. So the page's "Confirm" asks the core to show that prompt, naming the 
 change is approved only when the person types the password.
 
 * macOS: ``osascript -e 'do shell script "/usr/bin/true" with prompt "…" with administrator privileges'``
-* Linux: ``pkexec /bin/true`` (the desktop's polkit agent asks; its dialog names the command, not the
-  change: polkit takes a dialog's words only from an action file root installed, see pkexec(1). The
-  page and ``blackbox approve`` do show the reasons there)
+* Linux: ``pkexec /bin/true`` (the desktop's polkit agent asks, in the system's own words; the page and
+  ``blackbox approve`` show the reasons)
 * anywhere else: unavailable. The change then waits for a paired companion app.
 
 Nothing privileged runs: the authenticated command is ``true``. One prompt at a time, and each

@@ -76,20 +76,8 @@ class PrivacyReason(str):
     A plain ``str`` everywhere else."""
 
 
-class ListReason(str):
-    """A reason about a list, worded with a count when the list is long: *whole* carries every value, so
-    two changes that read alike are still two changes (:func:`meaning_of`). A plain ``str`` elsewhere."""
-
-    whole: str
-
-    def __new__(cls, shown: str, values: Sequence[object]) -> ListReason:
-        reason = super().__new__(cls, shown)
-        reason.whole = json.dumps([shown, [str(value) for value in values]])
-        return reason
-
-
 def meaning_of(reasons: Sequence[str], saved: object = None) -> str:
-    """The digest of what a change means as judged now: every reason with ALL its values, and *saved*,
+    """The digest of what a change means as judged now: every reason with ALL its values (``display_safety.Worded``), and *saved*,
     what the settings writer would store (paths resolved). Compared after the person's yes; only the
     digest is kept, because *saved* may hold a secret."""
     whole = [getattr(reason, "whole", str(reason)) for reason in reasons]
