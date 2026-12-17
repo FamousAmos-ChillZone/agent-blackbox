@@ -154,11 +154,66 @@ def as_section(settings: Settings) -> dict[str, list[dict[str, Any]]]:
 
 
 def validate_section(raw: Any, errors: list[str]) -> dict[str, Any]:
-    """The settings writer's validator for ``agent_sandbox``: the clean section, or ``{}`` with *errors*."""
+    """The settings writer's validator for ``agent_sandbox``: the section to write, or ``{}`` with *errors*.
+
+    A save never changes a rule it was not asked to change: a rule of *raw* that is stored already is
+    written as it is stored, and a stored row that can not be read now (its project's folder is a link
+    at the moment, say) stays, as it is, after the others."""
     found: list[str] = []
+    held = shield_entry().get(SECTION)
+    held = held if isinstance(held, Mapping) else {}
+    if isinstance(raw, Mapping):   # a kept row is never asked for: it stays whether the request names it or not
+        raw = {**raw, **{key: _without(raw[key], _kept(held.get(key), key)) for key in (RULES, FOLDERS) if key in raw}}
     settings = parse(raw, found)
     errors.extend(found)
-    return {} if found else as_section(settings)
+    if found:
+        return {}
+    rows = as_section(settings)
+    return {RULES: _as_stored(settings.rules, rows[RULES], held.get(RULES), RULES),
+            FOLDERS: _as_stored(settings.folders, rows[FOLDERS], held.get(FOLDERS), FOLDERS)}
+
+
+def _readable(row: Any, key: str) -> Optional[Rule | FolderRule]:
+    """The stored *row* of list *key* as it reads now, or None."""
+    return (_rule if key == RULES else _folder)(row, [], "")
+
+
+def _stored_rows(rows: Any) -> list[Any]:
+    return rows if isinstance(rows, list) else [] if rows is None else [rows]
+
+
+def _kept(rows: Any, key: str) -> list[Any]:
+    """The stored rows no request can mean, because the setting in force leaves them out: those that
+    can not be read now, and those past the limit."""
+    stored_rows, limit = _stored_rows(rows), MAX_RULES if key == RULES else MAX_FOLDERS
+    return [row for index, row in enumerate(stored_rows) if index >= limit or _readable(row, key) is None]
+
+
+def _without(rows: Any, left_out: list[Any]) -> Any:
+    return [row for row in rows if row not in left_out] if isinstance(rows, list) else rows
+
+
+def _identity(rule: Rule | FolderRule) -> tuple[str, Scope]:
+    return (rule.permission if isinstance(rule, Rule) else rule.path), rule.scope
+
+
+def _as_stored(wanted: tuple[Any, ...], rows: list[dict[str, Any]], stored_rows: Any, key: str) -> list[Any]:
+    """The rows to write for the rules *wanted* (*rows*: the same ones, written out): each one whose
+    meaning is stored already as its stored row (every one, when it is stored twice), then every
+    stored row to keep (:func:`_kept`)."""
+    held: dict[tuple[str, Scope], list[tuple[Any, Any]]] = {}
+    kept_rows = _kept(stored_rows, key)
+    for row in _stored_rows(stored_rows):
+        rule = None if row in kept_rows else _readable(row, key)
+        if rule is not None:
+            held.setdefault(_identity(rule), []).append((rule, row))
+    out: list[Any] = []
+    for rule, row in zip(wanted, rows):
+        same = held.get(_identity(rule), [])
+        one = tuple(each for each, _ in same)
+        in_force = (_most_protective(one) if key == RULES else one)[:1]
+        out += [stored_row for _, stored_row in same] if in_force == (rule,) else [row]
+    return out + kept_rows
 
 
 def stored() -> Optional[Settings]:
@@ -190,6 +245,11 @@ def _salvaged(raw: Any, errors: list[str]) -> Settings:
         trimmed[key] = rows[:limit]
     settings = parse(trimmed, errors)
     return Settings(_most_protective(settings.rules), tuple(dict.fromkeys(settings.folders)))
+
+
+def in_force(raw: Any) -> Settings:
+    """What *raw*, a section as written, puts in force: every row that reads cleanly."""
+    return _salvaged(raw, [])
 
 
 def _most_protective(rules: tuple[Rule, ...]) -> tuple[Rule, ...]:
@@ -236,5 +296,5 @@ def with_legacy(settings: Settings) -> Settings:
     return Settings(settings.rules + (Rule("homebrew", _LEGACY[value]),), settings.folders)
 
 
-__all__ = ["FOLDERS", "MAX_FOLDERS", "MAX_PORTS", "MAX_RULES", "RULES", "SECTION", "as_section", "current", "known_agent", "parse",
+__all__ = ["FOLDERS", "MAX_FOLDERS", "MAX_PORTS", "MAX_RULES", "RULES", "SECTION", "as_section", "current", "in_force", "known_agent", "parse",
            "problems", "stored", "validate_section", "with_legacy"]

@@ -38,7 +38,7 @@ from .catalogue import BY_ID, NEVER, NOT_CONTROLLABLE, PERMISSIONS, profile_perm
 from .judge import loosened
 from .model import (Access, Allowances, Choice, FolderLimits, FolderRule, HookPermissions, Mode, Permission, PermissionRequest, Route, Rule,
                     Scope, Settings)
-from .section import SECTION, current, parse, stored, validate_section, with_legacy
+from .section import SECTION, current, in_force, stored, validate_section, with_legacy
 
 kernel_settings.SECTION_VALIDATORS[SECTION] = validate_section
 
@@ -166,10 +166,10 @@ def _spelling(folder: str) -> str:
 
 def section_weakening(raw: Any) -> list[str]:
     """Why writing *raw* as the ``agent_sandbox`` section turns protection down (``[]`` when it does
-    not, or when the writer will refuse it anyway)."""
+    not, or when the writer will refuse it anyway): judged on the section the writer would write."""
     errors: list[str] = []
-    after = parse(raw, errors)
-    return [] if errors else loosened(stored(), with_legacy(after))
+    section = validate_section(raw, errors)
+    return [] if errors else loosened(stored(), with_legacy(in_force(section)))
 
 
 __all__ = [
