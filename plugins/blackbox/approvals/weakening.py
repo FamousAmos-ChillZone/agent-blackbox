@@ -16,8 +16,14 @@ Lists have a DIRECTION: on a shield's allow-lists (``Shield.allow_lists`` — wh
 an agent may reach, names never blocked) ADDING an entry turns protection down; on every other
 list (block lists, protected paths, chosen protections, wallets) REMOVING one does.
 
+A change is checked ONCE: :func:`judge` answers both whether the route's writer would refuse it
+(``problems``) and why it weakens protection (``reasons``). The gate refuses a change with problems
+itself and never hands it on, so a body that was invalid when judged can not become valid — and be
+applied with nobody asked — when the route reads it again.
+
 Usage::
 
+    judge("/api/settings", {"mode": "audit"}, Current.read())     # Verdict(problems=(), reasons=("Switch Blackbox …",))
     reasons("/api/settings", {"mode": "audit"}, Current.read())   # ["Switch Blackbox from Block to Audit mode …"]
 """
 
@@ -73,9 +79,17 @@ class Current:
         return Current(view, modes, allow)
 
 
+@dataclass(frozen=True)
+class Verdict:
+    """What :func:`judge` found: *problems* — why the change is invalid (it must not be applied, and
+    there is nothing to confirm); *reasons* — why a valid change turns protection down (empty: it
+    does not, apply it)."""
+
+    problems: tuple[str, ...] = ()
+    reasons: tuple[str, ...] = ()
+
+
 def _settings(body: Mapping[str, Any], current: Current) -> list[str]:
-    if _invalid(body):
-        return []   # refused by the route with its 400: nothing to confirm
     now = current.settings
     out: list[str] = []
     mode = body.get("mode")
@@ -128,14 +142,14 @@ def _saved_severity(raw: Any) -> Optional[str]:
     return text if text in SEVERITY_RANK else None
 
 
-def _invalid(body: Mapping[str, Any]) -> bool:
-    """True when the settings writer would refuse *body* (so it would change nothing)."""
+def _settings_problems(body: Mapping[str, Any]) -> list[str]:
+    """Why the settings writer would refuse *body* (empty: it would save it)."""
     from .. import shields
     from ..kernel import settings
     try:
-        return bool(settings.settings_problems(dict(body), shields.settings_validators()))
+        return settings.settings_problems(dict(body), shields.settings_validators())
     except Exception:   # health: allow BLE001 -- cannot tell: judge it (a possibly weakening change asks)
-        return False
+        return []
 
 
 def _shields(sections: Any, current: Current) -> list[str]:
@@ -243,13 +257,23 @@ def gated(route: str) -> bool:
     return shields.write_weakening(write[0], write[1], {}) is not None
 
 
+def judge(route: str, body: Any, current: Current) -> Verdict:
+    """The one check of the change on *route*: its problems, or — when it has none — its reasons."""
+    problems = _settings_problems(body) if route == "/api/settings" and isinstance(body, Mapping) else []
+    return Verdict(problems=tuple(problems)) if problems else Verdict(reasons=tuple(_reasons(route, body, current)))
+
+
 def reasons(route: str, body: Any, current: Current) -> list[str]:
-    """Why the change on *route* weakens protection (empty: it does not, apply it)."""
+    """Why the change on *route* weakens protection (empty: it does not, or it is invalid)."""
+    return list(judge(route, body, current).reasons)
+
+
+def _reasons(route: str, body: Any, current: Current) -> list[str]:
     if not isinstance(body, Mapping):
         return []
-    judge = JUDGES.get(route)
-    if judge is not None:
-        return judge(body, current)
+    route_judge = JUDGES.get(route)
+    if route_judge is not None:
+        return route_judge(body, current)
     write = _shield_write(route)
     if write is None:
         return []

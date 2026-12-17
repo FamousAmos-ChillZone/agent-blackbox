@@ -1,0 +1,92 @@
+"""A change that can turn protection down is checked once and its paths are resolved once: what the
+approval gate judged is exactly what is written, and an approval covers only what the person was shown
+(``approvals.judge``, ``shields.one_resolution``, ``Approvals.consume(reasons=)``).
+
+Every test goes through the real dashboard app. The path's meaning changes at one fixed moment — the
+first time the route asks for it, or between the person's yes and the change being sent again — so
+nothing here races or sleeps.
+"""
+
+from __future__ import annotations
+
+import os
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from plugins.blackbox import approvals
+from plugins.blackbox.dashboard import server
+from plugins.blackbox.dashboard.approval_routes import HELD_STATUS, Gate
+from plugins.blackbox.kernel import settings
+from plugins.blackbox.shields.files import mode as files_mode
+
+TAXES, NOTES = "~/Taxes", "~/Notes"
+UNPROTECT = "/api/shields/file-shield/api/unprotect"
+
+
+@pytest.fixture
+def machine(tmp_path, monkeypatch):
+    """The dashboard over a home with File Shield on and Taxes and Notes protected, in Block mode.
+    ``link``: a link in the home that a test points somewhere else. ``between``: what a test runs at
+    the one moment between the gate's answer and the route that applies the change (each run once)."""
+    between: list = []
+    inner = Gate.__init__
+
+    def build(self, app, *args, **kwargs):   # set before the app is made: the stack is built on its first request
+        async def route(scope, receive, send):
+            while scope.get("method") == "POST" and between:
+                between.pop()()
+            await app(scope, receive, send)
+        inner(self, route, *args, **kwargs)
+    monkeypatch.setattr(Gate, "__init__", build)
+    home = tmp_path.resolve() / "home"
+    (home / "Taxes").mkdir(parents=True)
+    (home / "Notes").mkdir()
+    (home / "Other").mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    store = approvals.Approvals()
+    monkeypatch.setattr(approvals, "STORE", store)
+    from plugins.blackbox import shields
+    assert settings.write_settings({"mode": "block", "shields": {"file-shield": {"enabled": True, "protected": [TAXES, NOTES]}}},
+                                   validators=shields.settings_validators())["ok"]
+    client = TestClient(server.create_app(), base_url="http://127.0.0.1:9700")   # no start-up: no background loops
+    client.headers["X-Blackbox-Token"] = client.get("/api/session").json()["token"]
+    return SimpleNamespace(client=client, home=home, store=store, link=home / "link", between=between)
+
+
+def _point(link, target) -> None:
+    """*link* now names *target* (swapped in one step, as a rename does)."""
+    fresh = link.with_name("link.new")
+    fresh.symlink_to(target)
+    os.replace(fresh, link)
+
+
+def _protected() -> list[str]:
+    return list(files_mode.current().options[files_mode.OPT_PROTECTED])
+
+
+def test_a_settings_change_refused_as_invalid_stays_refused(machine):
+    _point(machine.link, "/")   # the whole disk: never a protected item, so the change is invalid
+    machine.between.append(lambda: _point(machine.link, machine.home / "Other"))
+    answer = machine.client.post("/api/settings", json={
+        "mode": "audit", "shields": {"file-shield": {"enabled": False, "protected": ["~/link"]}}})
+    assert answer.status_code == 400 and answer.json()["ok"] is False and answer.json()["errors"]
+    assert settings.read_settings()["mode"] == "block"
+    assert files_mode.current().enabled and _protected() == [TAXES, NOTES]
+
+
+def test_a_settings_list_is_saved_with_the_paths_that_were_judged(machine):
+    _point(machine.link, machine.home / "Taxes")
+    machine.between.append(lambda: _point(machine.link, machine.home / "Other"))
+    body = {"shields": {"file-shield": {"protected": [NOTES, "~/link", TAXES]}}}
+    assert machine.client.post("/api/settings", json=body).status_code == 200
+    assert _protected() == [NOTES, TAXES], "the link is saved as the folder it named when it was judged"
+
+
+def test_a_valid_weakening_still_waits_and_a_stronger_change_still_applies(machine):
+    held = machine.client.post("/api/settings", json={"mode": "audit"})
+    assert held.status_code == HELD_STATUS
+    added = machine.client.post("/api/settings", json={"shields": {"file-shield": {"protected": [TAXES, NOTES, "~/Other"]}}})
+    assert added.status_code == 200 and _protected() == [TAXES, NOTES, "~/Other"]

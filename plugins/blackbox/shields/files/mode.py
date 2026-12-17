@@ -34,6 +34,8 @@ agent from working at all.
 Usage::
 
     mode = current()
+    with one_resolution():   # a change judged and applied here names the same places throughout
+        ...
     protected(mode)        # ("~/Documents/Taxes",)
     watch_paths(mode)      # absolute paths the system protection helper watches in real time
 """
@@ -41,9 +43,11 @@ Usage::
 from __future__ import annotations
 
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, Mapping, Optional
+from typing import Any, Iterator, Mapping, Optional
 
 from ..contract import SettingField, SettingOption, ShieldMode
 from ..setting_lists import kept, strict
@@ -88,10 +92,43 @@ def _home() -> str:
     return os.path.realpath(os.path.expanduser("~"))
 
 
+#: What each path resolved to, for the duration of :func:`one_resolution` (None outside it).
+_RESOLVED: ContextVar[Optional[dict[str, Optional[str]]]] = ContextVar("blackbox_resolved_items", default=None)
+
+
+@contextmanager
+def one_resolution() -> Iterator[None]:
+    """Within this block (and the threads it hands work to) :func:`canonical_item` resolves each path
+    ONCE and keeps that answer. WHY: a link can name another place a moment later, so a change judged
+    on one resolution and written on the next is not the change that was judged. The approval gate
+    holds one block around judging AND applying a request. A block inside another joins the outer one."""
+    if _RESOLVED.get() is not None:
+        yield
+        return
+    token = _RESOLVED.set({})
+    try:
+        yield
+    finally:
+        _RESOLVED.reset(token)
+
+
 def canonical_item(value: Any) -> Optional[str]:
     """*value* as ONE spelling of a protected item (see the module doc); None when it is not a path
-    from the home folder or the root, or names a place too broad to protect."""
+    from the home folder or the root, or names a place too broad to protect. Resolved once per
+    :func:`one_resolution` block."""
     text = str(value or "").strip()
+    kept_answers = _RESOLVED.get()
+    if kept_answers is None:
+        return _resolve_item(text)
+    if text not in kept_answers:
+        item = kept_answers[text] = _resolve_item(text)
+        if item is not None:
+            kept_answers.setdefault(item, item)   # the answer is canonical itself: never followed again
+    return kept_answers[text]
+
+
+def _resolve_item(text: str) -> Optional[str]:
+    """:func:`canonical_item` of the trimmed *text*, read from the disk now."""
     if not text or len(text) > MAX_ITEM_CHARS or "\x00" in text or "\n" in text:
         return None
     for variable in ("${HOME}", "$HOME"):
