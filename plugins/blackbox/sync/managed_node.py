@@ -20,7 +20,7 @@ from typing import Dict, List, Optional
 from ..kernel import constants, node_pause
 from ..kernel.config import BlackboxConfig
 from ..kernel.dkg_client import DkgClient, DkgError
-from . import node_process, node_service, process_limits
+from . import node_process, node_service, process_limits, store_port
 # The node's sync profile lives in node_profile. These names stay reachable as
 # managed_node.<name>: sync/command.py calls them through this module and tests
 # patch them here.
@@ -249,11 +249,9 @@ def _restart_managed_dkg(cfg: BlackboxConfig) -> None:
     process (systemd records a failure and restarts it), and the unit's
     ``ExecStartPre`` ``dkg stop`` then kills the detached daemon this function
     just started, so the node flaps and in-flight syncs hit a dead API
-    (KI-059/KI-065). When a service is REGISTERED for this install's node (the
-    macOS LaunchAgent, or an enabled unit while no node runs under it), the
-    restart goes through it too — a node started here instead is one the service
-    cannot supervise, and launchd's copy then fails "Daemon already running" for
-    ever (KI-426). See :func:`_restart_through_service`.
+    (KI-059/KI-065). A service REGISTERED for this install's node (the macOS LaunchAgent, or an
+    enabled unit while no node runs under it) restarts it too: it cannot supervise a node started
+    here, and launchd's copy then fails "Daemon already running" for ever (KI-426).
     """
     _refuse_while_paused()
     env = _dkg_sync_environment(cfg)
@@ -267,6 +265,7 @@ def _restart_managed_dkg(cfg: BlackboxConfig) -> None:
         return
     try:
         _stop_managed_dkg(cfg, old_pid, env, command)
+        env["NODE_OPTIONS"] = store_port.prepare(cfg.dkg_home, env.get("NODE_OPTIONS", ""))
         started = subprocess.run(
             [command, "start"],
             env=env,
@@ -275,7 +274,7 @@ def _restart_managed_dkg(cfg: BlackboxConfig) -> None:
             timeout=60,
             check=False,
         )
-    except (OSError, subprocess.SubprocessError) as exc:
+    except (OSError, subprocess.SubprocessError, store_port.StorePortError) as exc:
         raise RuntimeError(f"could not restart the managed DKG node: {exc}") from exc
 
     if started.returncode != 0:
@@ -298,13 +297,24 @@ def _restart_through_service(cfg: BlackboxConfig, service: node_service.NodeServ
     try:
         if stray_pid is not None and not service.owns(stray_pid):
             _stop_managed_dkg(cfg, stray_pid, env, command)
+        _prepare_store_port_for_service(cfg, _daemon_pid(cfg))
         restarted = service.restart()
-    except (OSError, subprocess.SubprocessError) as exc:
+    except (OSError, subprocess.SubprocessError, store_port.StorePortError) as exc:
         raise RuntimeError(f"could not restart {service.name}: {exc}") from exc
     if restarted.returncode != 0:
         detail = (restarted.stderr or restarted.stdout or "").strip()
         raise RuntimeError(f"could not restart {service.name}" + (f": {detail[-500:]}" if detail else ""))
     _wait_for_managed_dkg_ready(cfg, "")
+
+
+def _prepare_store_port_for_service(cfg: BlackboxConfig, pid: Optional[int]) -> None:
+    """Before a service restart: the preload it may name is in place and current. The service starts
+    the node with its OWN environment, so only the installer can add the preload to it; until it
+    has, the store stays on an ordinary port, and this says so."""
+    store_port.prepare(cfg.dkg_home)
+    if pid is not None and not store_port.is_closed(cfg.dkg_home):
+        logger.warning("blackbox: the threat graph's store may be open to web pages on this computer; "
+                       "run the Blackbox installer again to close it")
 
 
 def _stop_managed_dkg(cfg: BlackboxConfig, old_pid: Optional[int], env: dict[str, str], command: str) -> None:

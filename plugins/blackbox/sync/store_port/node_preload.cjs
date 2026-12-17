@@ -1,0 +1,131 @@
+'use strict';
+// Keeps the DKG node's store on a port web browsers refuse, and lets the node reach it there.
+// Written into the node's home by Blackbox; plugins/blackbox/sync/store_port/port.py says why.
+//
+// Loaded through NODE_OPTIONS, so every Node program the service starts loads it. It acts only in
+// the process that starts the store, and takes itself out of what that process's children inherit.
+// It changes nothing but that process's requests to http://127.0.0.1:<the store's port>.
+//
+// Fails closed. A store it cannot move keeps the node from starting. If a Node.js update breaks the
+// part that reaches the port, Node's own fetch still refuses it, and the node stops its store.
+
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const net = require('node:net');
+const path = require('node:path');
+
+const BLOCKED_PORTS = /*BLOCKED_PORTS*/[];
+const STORE_PROCESSES = ['daemon-worker', 'daemon-foreground-worker'];   // dkg's own command names
+const CONFIG = path.join(__dirname, 'config.json');   // this file sits in the node's home
+const CONNECT_TIMEOUT_MS = 10_000;
+// A name that never resolves: if Node ever ignored our connector, the request would fail rather
+// than reach another program.
+const STAND_IN_ORIGIN = 'http://blackbox-store.invalid';
+
+function leaveChildrenAlone() {
+  const quoted = '"' + __filename.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  const options = [`--require=${quoted}`, `--require=${__filename}`]
+    .reduce((rest, own) => rest.split(own).join(''), process.env.NODE_OPTIONS ?? '').trim();
+  if (options) process.env.NODE_OPTIONS = options;
+  else delete process.env.NODE_OPTIONS;
+}
+
+function firstFreePort() {
+  const probe = `const net = require('node:net');
+    const next = ([port, ...rest]) => port && net.createServer().once('error', () => next(rest))
+      .listen(Number(port), '127.0.0.1', () => { console.log(port); process.exit(0); });
+    next(process.argv.slice(1));`;
+  const answer = execFileSync(process.execPath, ['-e', probe, ...BLOCKED_PORTS.map(String)], { encoding: 'utf8', timeout: 30_000 });
+  const port = Number(answer.trim());
+  if (!BLOCKED_PORTS.includes(port)) throw new Error(`ports ${BLOCKED_PORTS.join(', ')} are all in use`);
+  return port;
+}
+
+/** The store's port, moved in the config first when a browser would open it; null: not the node's store. */
+function closedStorePort() {
+  const config = JSON.parse(fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, ''));
+  const store = config?.store;
+  if (store?.backend !== 'oxigraph-server') return null;
+  if (BLOCKED_PORTS.includes(store.options?.port)) return store.options.port;
+  const port = firstFreePort();
+  store.options = { ...store.options, port };
+  const target = fs.realpathSync(CONFIG);
+  const written = `${target}.${process.pid}.tmp`;
+  fs.writeFileSync(written, JSON.stringify(config, null, 2) + '\n', { mode: fs.statSync(target).mode & 0o777 });
+  fs.renameSync(written, target);
+  return port;
+}
+
+function connectTo(port) {
+  return (_options, callback) => {
+    const socket = net.connect({ host: '127.0.0.1', port });
+    socket.setNoDelay(true);
+    const timer = setTimeout(() => {
+      socket.destroy(Object.assign(new Error('store connect timeout'), { code: 'UND_ERR_CONNECT_TIMEOUT' }));
+    }, CONNECT_TIMEOUT_MS);
+    let settled = false;
+    const settle = (error) => {
+      clearTimeout(timer);
+      if (settled) return;
+      settled = true;
+      if (error) callback(error, null);
+      else callback(null, socket);
+    };
+    socket.once('connect', () => settle(null));
+    socket.once('error', settle);
+    return socket;
+  };
+}
+
+function storeDispatcher(port) {
+  void new Request('http://127.0.0.1/');   // loads Node's fetch, which creates its dispatcher
+  // The newest first: Node 26 keeps the older name for older callers.
+  const current = ['undici.globalDispatcher.2', 'undici.globalDispatcher.1']
+    .map((name) => globalThis[Symbol.for(name)])
+    .find((found) => typeof found?.dispatch === 'function');
+  // The plain Agent class, whatever was set over it (a proxy agent is not for a loopback store).
+  for (let type = current?.constructor; typeof type === 'function'; type = Object.getPrototypeOf(type)) {
+    if (type.name === 'Agent') return new type({ connect: connectTo(port) });
+  }
+  throw new Error(`Blackbox cannot reach the store's port with Node.js ${process.version}`);
+}
+
+function pathInStore(input, port) {
+  let url;
+  try {
+    url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+  } catch {
+    return null;
+  }
+  const inStore = url.protocol === 'http:' && url.hostname === '127.0.0.1' && Number(url.port) === port;
+  return inStore ? url.pathname + url.search : null;
+}
+
+function letFetchReach(port) {
+  const plainFetch = globalThis.fetch;
+  let dispatcher;
+  globalThis.fetch = function fetch(input, init) {
+    const target = pathInStore(input, port);
+    if (target === null) return plainFetch.apply(this, arguments);
+    try {
+      dispatcher ??= storeDispatcher(port);
+    } catch (error) {
+      return Promise.reject(new TypeError('fetch failed', { cause: error }));
+    }
+    const url = STAND_IN_ORIGIN + target;
+    return plainFetch(input instanceof Request ? new Request(url, input) : url, { ...init, dispatcher });
+  };
+}
+
+if (STORE_PROCESSES.includes(process.argv[2])) {
+  leaveChildrenAlone();
+  let port = null;
+  try {
+    port = closedStorePort();
+  } catch (error) {
+    process.stderr.write('[blackbox] DKG node not started: its store could not be put on a port web pages '
+      + `cannot reach (${error.message}).\n`);
+    process.exit(78);   // EX_CONFIG
+  }
+  if (port !== null) letFetchReach(port);
+}
