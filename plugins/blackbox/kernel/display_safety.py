@@ -40,8 +40,10 @@ _SCHEME_RE = re.compile(r"\b(https?)(://)", re.IGNORECASE)
 _ANY_HOST_RE = re.compile(r"(?<![\w.])(?:[^\W_](?:(?:[^\W_]|-){0,61}[^\W_])?\.){1,10}[^\W\d_]{2,24}(?![\w.])")
 
 
-#: Characters Python calls printable that show as nothing (joiners and fillers), written as their code too.
-_SHOWN_AS_NOTHING = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u2800\u3164\uffa0")
+#: Characters Python calls printable that show as nothing (joiners, fillers and the variation
+#: selectors), written as their code too.
+_SHOWN_AS_NOTHING = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u180b\u180c\u180d\u180f\u2800\u3164\uffa0") | frozenset(
+    map(chr, (*range(0xFE00, 0xFE10), *range(0xE0100, 0xE01F0))))
 
 
 def strip_controls(value: object) -> str:

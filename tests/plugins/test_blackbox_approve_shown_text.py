@@ -82,3 +82,19 @@ def test_approve_and_stop_show_an_error_the_same_way(monkeypatch):
 def test_the_password_prompt_shows_it_the_same_way():
     text = system_prompt.prompt_text([REASON])
     assert _nothing_hidden(text) and "\n" not in text and "<U+202E>" in text and text.endswith("Only if YOU asked for it.")
+
+
+@pytest.mark.parametrize("char", "\u180b\u180d\ufe00\ufe0f\U000e0100\U000e01ef", ids=lambda char: f"U+{ord(char):04X}")
+def test_a_variation_selector_is_shown_as_its_code(char):
+    assert display_safety.show_hidden(f"a{char}b") == f"a<U+{ord(char):04X}>b"
+
+
+def test_the_protect_every_agent_question_lists_folders_the_same_way(monkeypatch, capsys):
+    from plugins.blackbox.attach import command
+    row = {"target": f"/home/me/{HIDDEN}work", "kind": "hermes", "protected": False}
+    monkeypatch.setattr(command.attach, "attach_all", lambda **_kinds: {"hermes": [row], "openclaw": []})
+    monkeypatch.setattr(command.attach, "is_declined", lambda *_a: False)
+    monkeypatch.setattr(command, "_ask_terminal", lambda _question: "n")
+    assert command._confirm_every_agent({}) == "no"
+    listed = capsys.readouterr().out
+    assert _nothing_hidden(listed) and "/home/me/<U+001B>" in listed and "work (hermes, not protected)" in listed
