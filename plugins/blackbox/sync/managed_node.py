@@ -308,13 +308,16 @@ def _restart_through_service(cfg: BlackboxConfig, service: node_service.NodeServ
 
 
 def _prepare_store_port_for_service(cfg: BlackboxConfig, pid: Optional[int]) -> None:
-    """Before a service restart: the preload it may name is in place and current. The service starts
-    the node with its OWN environment, so only the installer can add the preload to it; until it
-    has, the store stays on an ordinary port, and this says so."""
+    """Before a service restart: the preload is in place. The service's OWN environment has to name it;
+    when it does not, the store is not moved yet or (after an OLDER installer) out of reach: said here."""
     store_port.prepare(cfg.dkg_home)
-    if pid is not None and not store_port.is_closed(cfg.dkg_home):
-        logger.warning("blackbox: the threat graph's store may be open to web pages on this computer; "
-                       "run the Blackbox installer again to close it")
+    if pid is None or store_port.preloaded(_service_environment(pid).get("NODE_OPTIONS", ""), cfg.dkg_home):
+        return
+    if store_port.state(cfg.dkg_home) == store_port.LISTED:
+        logger.error("blackbox: the DKG node's service was written by an older Blackbox installer, so the node can not reach "
+                     "its store and stays down. Run the newest Blackbox installer once; the data is kept")
+    elif store_port.SUPPORTED and store_port.state(cfg.dkg_home) == store_port.ORDINARY:
+        logger.warning("blackbox: the DKG node's store is not on its listed port yet; run the Blackbox installer once")
 
 
 def _stop_managed_dkg(cfg: BlackboxConfig, old_pid: Optional[int], env: dict[str, str], command: str) -> None:

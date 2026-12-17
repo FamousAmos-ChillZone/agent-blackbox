@@ -1,13 +1,14 @@
 'use strict';
-// Keeps the DKG node's store on a port web browsers refuse, and lets the node reach it there.
-// Written into the node's home by Blackbox; plugins/blackbox/sync/store_port/port.py says why.
+// Keeps the DKG node's store on its listed port, and lets the node reach it there. Written into the
+// node's home by Blackbox; plugins/blackbox/sync/store_port/port.py describes it.
 //
-// Loaded through NODE_OPTIONS, so every Node program the service starts loads it. It acts only in
-// the process that starts the store, and takes itself out of what that process's children inherit.
-// It changes nothing but that process's requests to http://127.0.0.1:<the store's port>.
+// THE NODE DOES NOT START, or says it cannot reach its store? Run the NEWEST Blackbox installer once.
+// The node has to be started with this file named in NODE_OPTIONS, and an older installer leaves it out.
 //
-// Fails closed. A store it cannot move keeps the node from starting. If a Node.js update breaks the
-// part that reaches the port, Node's own fetch still refuses it, and the node stops its store.
+// Every Node program the node's service starts loads this file. It acts only in the process that
+// runs the store, and takes itself out of what that process's children inherit. It changes nothing
+// but that process's requests to http://127.0.0.1:<the store's port>. Where it cannot do its part,
+// the node does not start. Blackbox's own Blazegraph script uses the functions it exports.
 
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -18,8 +19,7 @@ const BLOCKED_PORTS = /*BLOCKED_PORTS*/[];
 const STORE_PROCESSES = ['daemon-worker', 'daemon-foreground-worker'];   // dkg's own command names
 const CONFIG = path.join(__dirname, 'config.json');   // this file sits in the node's home
 const CONNECT_TIMEOUT_MS = 10_000;
-// A name that never resolves: if Node ever ignored our connector, the request would fail rather
-// than reach another program.
+// A name that never resolves: if Node ever ignored our connector, the request fails.
 const STAND_IN_ORIGIN = 'http://blackbox-store.invalid';
 
 function leaveChildrenAlone() {
@@ -30,24 +30,58 @@ function leaveChildrenAlone() {
   else delete process.env.NODE_OPTIONS;
 }
 
-function firstFreePort() {
+/** The first of *ports* nothing listens on, or null. */
+function firstFreePort(ports) {
   const probe = `const net = require('node:net');
     const next = ([port, ...rest]) => port && net.createServer().once('error', () => next(rest))
       .listen(Number(port), '127.0.0.1', () => { console.log(port); process.exit(0); });
     next(process.argv.slice(1));`;
-  const answer = execFileSync(process.execPath, ['-e', probe, ...BLOCKED_PORTS.map(String)], { encoding: 'utf8', timeout: 30_000 });
-  const port = Number(answer.trim());
-  if (!BLOCKED_PORTS.includes(port)) throw new Error(`ports ${BLOCKED_PORTS.join(', ')} are all in use`);
-  return port;
+  const answer = execFileSync(process.execPath, ['-e', probe, ...ports.map(String)], { encoding: 'utf8', timeout: 30_000 });
+  return Number(answer.trim()) || null;
 }
 
-/** The store's port, moved in the config first when a browser would open it; null: not the node's store. */
+/** True when what listens on *port* is this node's own store, left from its last run: the node stops
+ *  that one itself, so the port is kept. Told by the store's command line, which names both. */
+function ownStoreHolds(port, store) {
+  const data = store.options?.location?.trim() || path.join(__dirname, 'oxigraph-data');
+  const running = execFileSync('ps', ['-axww', '-o', 'command='], { encoding: 'utf8', timeout: 30_000, maxBuffer: 64 * 1024 * 1024 });
+  return running.split('\n').some((line) => `${line} `.includes(` --location ${data} `)
+    && `${line} `.includes(` --bind 127.0.0.1:${port} `));
+}
+
+/** Settle a move of the Blazegraph container that was cut short (blackbox-blazegraph-move.mjs), before
+ *  the node reads its config. Throws while Docker does not answer: the service tries again. */
+function finishContainerMove() {
+  const record = path.join(__dirname, 'blackbox-store-move.json');
+  if (!fs.existsSync(record)) return;
+  const { script, switched, path: PATH } = JSON.parse(fs.readFileSync(record, 'utf8'));
+  if (!script || switched) return;
+  execFileSync(process.execPath, [script, 'finish', __dirname],
+    { env: { ...process.env, PATH: PATH || process.env.PATH }, stdio: ['ignore', 'ignore', 'inherit'], timeout: 900_000 });
+}
+
+/** The listed port a Blazegraph container on this computer is published on, or null. */
+function blazegraphPort(store) {
+  try {
+    const url = new URL(store.options.url);
+    return url.hostname === '127.0.0.1' && BLOCKED_PORTS.includes(Number(url.port)) ? Number(url.port) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The listed port the node's store is on. The node's own store is put on one first, in the config:
+ *  from an ordinary port, or from a listed one another program has taken. null: nothing to reach. */
 function closedStorePort() {
+  finishContainerMove();
   const config = JSON.parse(fs.readFileSync(CONFIG, 'utf8').replace(/^\uFEFF/, ''));
   const store = config?.store;
+  if (store?.backend === 'blazegraph') return blazegraphPort(store);
   if (store?.backend !== 'oxigraph-server') return null;
-  if (BLOCKED_PORTS.includes(store.options?.port)) return store.options.port;
-  const port = firstFreePort();
+  const now = store.options?.port;
+  if (BLOCKED_PORTS.includes(now) && (firstFreePort([now]) || ownStoreHolds(now, store))) return now;
+  const port = firstFreePort(BLOCKED_PORTS);
+  if (port === null) throw new Error(`ports ${BLOCKED_PORTS.join(', ')} are all in use`);
   store.options = { ...store.options, port };
   const target = fs.realpathSync(CONFIG);
   const written = `${target}.${process.pid}.tmp`;
@@ -117,14 +151,17 @@ function letFetchReach(port) {
   };
 }
 
-if (STORE_PROCESSES.includes(process.argv[2])) {
+module.exports = { LISTED_PORTS: BLOCKED_PORTS, firstFreePort, letFetchReach };
+
+// Windows keeps its store where it is: nothing there starts the node with this file every time.
+if (process.platform !== 'win32' && STORE_PROCESSES.includes(process.argv[2])) {
   leaveChildrenAlone();
   let port = null;
   try {
     port = closedStorePort();
   } catch (error) {
-    process.stderr.write('[blackbox] DKG node not started: its store could not be put on a port web pages '
-      + `cannot reach (${error.message}).\n`);
+    process.stderr.write('[blackbox] DKG node not started: its store could not be put on one of its listed ports '
+      + `(${error.message}).\n`);
     process.exit(78);   // EX_CONFIG
   }
   if (port !== null) letFetchReach(port);

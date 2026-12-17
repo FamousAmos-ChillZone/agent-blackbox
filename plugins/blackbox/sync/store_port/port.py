@@ -1,36 +1,32 @@
-"""Keep the node's writable store on a port web browsers refuse to open.
+"""Keep the node's store on a port from the kernel's one list (``kernel.store.blocked_ports``).
 
-WHY: the node runs its store (Oxigraph ``serve``) on a loopback port that takes SPARQL updates with
-no login and checks no ``Origin`` or ``Host``. A web page in any browser could send one. Browsers
-refuse a fixed list of ports for pages, forms, ``fetch``, WebSockets and redirects. The refusal is
-by port, so a renamed host (DNS rebinding) does not pass it, and neither does trying every port.
+Those are ports web browsers do not open, so only programs on this machine reach the store. This is
+a limit in the browser, not in the store: the sandbox and firewall lists are what keep agents away
+from it, and they close the same ports.
 
-THIS IS A BROWSER-SIDE LIMIT. The store itself still accepts anything that reaches it. It does not
-stop a program on this machine (the sandbox and firewall lists do that, from the same configured
-port), nor a person who unblocks the port in their browser's own settings. The lasting fix is a store
-that refuses requests with an ``Origin``, or has a login.
-
-How: Node.js's own ``fetch``, which the node uses to reach its store, refuses the same ports. So the
-node gets a preload (``node_preload.cjs``, through ``NODE_OPTIONS``). In the process that starts the
+Node.js's own ``fetch``, which the node uses to reach its store, does not open them either. So the
+node gets a preload (``node_preload.cjs``, through ``NODE_OPTIONS``). In the process that runs the
 store, and only there, it
 
-1. moves the port in the node's config when it is not one of ``BROWSER_BLOCKED_PORTS``, and does not
-   let the node start when it cannot;
+1. moves the port in the node's config when it is not on the list, or when another program has taken
+   it, and does not let the node start when it cannot;
 2. lets ``fetch`` reach that one port.
 
-Without the preload the node cannot reach a store on such a port and stops it: no verified lookups,
-never an open store. WHY the preload moves the port, and not an installer: the config and the node's
-environment are two writes. An update cut between them would leave a node that cannot start; this
-way it runs as before until its first start with the preload, and that start does both.
+Without the preload the node cannot reach a store on a listed port, and stays down. WHY the preload
+moves the port, and not an installer: the config and the node's environment are two writes. An
+update cut between them would leave a node that cannot start; this way it runs as before until its
+first start with the preload, and that start does both.
 
-Only a store the node runs itself (``oxigraph-server``) is moved; a Blazegraph store's port belongs
-to its container. Nothing but the port changes: the data folder stays, so nothing is synced again.
+A Blazegraph store's port belongs to its container, which the installer publishes again on a listed
+port with the same data volume (``blackbox-blazegraph-move.mjs``, :data:`MOVE_RECORD`); the preload
+settles such a move when it was cut short. Nothing but the port changes, so nothing is synced again. On Windows nothing starts
+the node with the preload every time, so its store stays where it is (:data:`SUPPORTED`).
 
 The installer runs this file by path, before the plugin can be imported, so it uses the standard
 library only::
 
     python port.py prepare <dkg_home> "<NODE_OPTIONS>"   # prints the NODE_OPTIONS to start the node with
-    python port.py check <dkg_home>                      # exit 0: closed to browsers; 1: open
+    python port.py check <dkg_home>                      # exit 0: on a listed port; 1: not yet; 3: not Blackbox's store
 """
 
 from __future__ import annotations
@@ -40,8 +36,9 @@ import os
 import runpy
 import sys
 import tempfile
+import urllib.parse
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 if __package__:
     from ...kernel.store import BROWSER_BLOCKED_PORTS
@@ -49,9 +46,16 @@ else:   # run by path, by the installer
     BROWSER_BLOCKED_PORTS = runpy.run_path(
         str(Path(__file__).resolve().parents[2] / "kernel" / "store" / "blocked_ports.py"))["BROWSER_BLOCKED_PORTS"]
 
-MANAGED_BACKEND = "oxigraph-server"
+MANAGED_BACKEND, BLAZEGRAPH_BACKEND = "oxigraph-server", "blazegraph"
+#: Whether this system's starts of the node carry the preload: macOS and Linux services do. On Windows
+#: the sign-in task is written by its installer without it, and a moved store would be out of reach.
+SUPPORTED = sys.platform != "win32"
+#: Where the node's store is (:func:`state`): on a listed port, on another one, or not Blackbox's to move.
+LISTED, ORDINARY, NOT_OURS = "listed", "ordinary", "not ours"
 #: The preload's name in the node's home, where every start of the node finds it.
 PRELOAD_NAME = "blackbox-store-port.cjs"
+#: The record of a Blazegraph container's move, in the node's home while it is under way.
+MOVE_RECORD = "blackbox-store-move.json"
 _PRELOAD_SOURCE = Path(__file__).with_name("node_preload.cjs")
 _PORTS_PLACEHOLDER = "/*BLOCKED_PORTS*/[]"
 
@@ -63,7 +67,10 @@ class StorePortError(RuntimeError):
 def prepare(dkg_home: str | Path, node_options: str = "") -> str:
     """Put the preload in *dkg_home* and return the ``NODE_OPTIONS`` to start its node with:
     *node_options* plus the preload. Run it before every start; it writes nothing when nothing
-    changed. The port itself moves when the node starts. Raises :class:`StorePortError`."""
+    changed. The port itself moves when the node starts. Where the system's own starts of the node do
+    not carry the preload (:data:`SUPPORTED`) it does nothing. Raises :class:`StorePortError`."""
+    if not SUPPORTED:
+        return node_options
     home = Path(dkg_home).expanduser().absolute()
     try:
         source = _PRELOAD_SOURCE.read_text(encoding="utf-8-sig")
@@ -82,18 +89,47 @@ def preloaded(node_options: str, dkg_home: str | Path) -> bool:
     return _require_option(Path(dkg_home).expanduser().absolute()) in str(node_options or "")
 
 
-def is_closed(dkg_home: str | Path) -> bool:
-    """True when no browser opens the port the node's config gives its own store, or the node runs
-    no store of its own. False for an ordinary port and for a config that cannot be read."""
+def state(dkg_home: str | Path) -> str:
+    """Where the config in *dkg_home* puts the node's store: :data:`LISTED`, :data:`ORDINARY` (also
+    for a config that cannot be read) or :data:`NOT_OURS` (a store the person runs themselves)."""
     try:
         config: Any = json.loads((Path(dkg_home).expanduser() / "config.json").read_text(encoding="utf-8-sig"))
         store = config.get("store") or {}
-        if store.get("backend") != MANAGED_BACKEND:
-            return True
-        port = (store.get("options") or {}).get("port")
+        options = store.get("options") or {}
+        port: Any = options.get("port")   # the node reads an integer only
+        ours = store.get("backend") == MANAGED_BACKEND
+        if not ours:
+            url = urllib.parse.urlsplit(str(options.get("url") or options.get("queryEndpoint") or ""))
+            port = url.port if url.hostname == "127.0.0.1" else None
+            ours = store.get("backend") == BLAZEGRAPH_BACKEND and options.get("managedByDkg") is True
     except (OSError, ValueError, AttributeError):
-        return False
-    return type(port) is int and port in BROWSER_BLOCKED_PORTS   # the node reads an integer only
+        return ORDINARY
+    if type(port) is int and port in BROWSER_BLOCKED_PORTS:
+        return LISTED
+    return ORDINARY if ours else NOT_OURS
+
+
+def exposure(dkg_home: str | Path) -> Optional[tuple[str, str]]:
+    """``(what is open, what to do)`` while the node's store is not on a listed port; None when it is,
+    when no node is set up here, and where the store is not moved (:data:`SUPPORTED`)."""
+    home = Path(dkg_home).expanduser()
+    where = state(home)
+    if not SUPPORTED or where == LISTED or not (home / "config.json").is_file():
+        return None
+    ports = ", ".join(map(str, BROWSER_BLOCKED_PORTS))
+    if where == NOT_OURS:
+        return ("the DKG node uses a store you run yourself, and Blackbox can not close its port: web pages and other "
+                "programs on this computer may be able to change the threat rules in it",
+                f"publish that store on 127.0.0.1 only, on one of the ports {ports}, then run the Blackbox installer with "
+                "BLACKBOX_DKG_STORE_URL set to its new address")
+    record = home / MOVE_RECORD
+    if record.is_file() and '"refused"' in record.read_text(encoding="utf-8-sig", errors="replace"):
+        return ("the DKG node's Blazegraph container is still on its old port, where web pages may be able to change the "
+                "threat rules in it: its data is not in the named volume, so Blackbox does not replace it",
+                "run the Blackbox installer with --store oxigraph (the threat graph is downloaded again), or move the "
+                "container's data into its named volume first")
+    return ("the DKG node's store is still on its old port, where web pages may be able to change the threat rules in it",
+            "run the newest Blackbox installer once; nothing is downloaded again")
 
 
 def _write(path: Path, text: str) -> None:
@@ -125,12 +161,13 @@ def _require_option(home: Path) -> str:
 
 def main(argv: list[str]) -> int:
     if argv[:1] == ["check"] and len(argv) == 2:
-        return 0 if is_closed(argv[1]) else 1
-    if argv[:1] != ["prepare"] or len(argv) not in (2, 3):
-        print("usage: port.py prepare <dkg_home> [NODE_OPTIONS] | check <dkg_home>", file=sys.stderr)
-        return 2
+        return {LISTED: 0, ORDINARY: 1, NOT_OURS: 3}[state(argv[1])]
     try:
-        print(prepare(*argv[1:]))
+        if argv[:1] == ["prepare"] and len(argv) in (2, 3):
+            print(prepare(*argv[1:]))
+        else:
+            print("usage: port.py prepare <dkg_home> [NODE_OPTIONS] | check <dkg_home>", file=sys.stderr)
+            return 2
     except StorePortError as exc:
         print(f"blackbox: {exc}", file=sys.stderr)
         return 1

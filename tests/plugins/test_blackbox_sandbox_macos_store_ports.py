@@ -78,7 +78,7 @@ def ends(tmp_path, monkeypatch):
     monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
     (tmp_path / "bb").mkdir(mode=0o700)
     store.write_read_front_record(front_port)
-    assert store.store_endpoints() == store.StoreEndpoints((store_port,), front_port)
+    assert store.store_endpoints() == store.StoreEndpoints(tuple(sorted({store_port, *store.BROWSER_BLOCKED_PORTS})), front_port)
     return store_port, front_port, other
 
 

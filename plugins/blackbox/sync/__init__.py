@@ -32,7 +32,7 @@ from .snapshot_readiness import defaults as snapshot_defaults, validate_requeste
 
 __all__ = ["LAUNCHD_LABELS", "SYSTEMD_UNITS", "SYSTEM_UNIT_DIR", "WAIT_CEILING_SECONDS", "WINDOWS_TASKS", "cmd_sync", "disk_floor_check", "is_node_process", "memory_kill_check",
            "node_starting", "progress", "read_durable_progress", "read_recovery_backlog", "snapshot_defaults",
-           "state", "store_damage", "unfinished_reason", "validate_snapshot_profile", "write_node_profile"]
+           "state", "store_damage", "store_open", "unfinished_reason", "validate_snapshot_profile", "write_node_profile"]
 
 
 def node_starting(cfg) -> bool:
@@ -87,6 +87,14 @@ def memory_kill_check(cfg) -> int:
         return 0
     parent = str(Path(seen[0]).parent)
     return memory_kills.note(*seen, process=pid, parent=parent, around=platform.cgroup_kills(parent))
+
+
+def store_open(cfg) -> tuple[str, str] | None:
+    """What is open about the port the node's store is on, and what to do (``store_port.exposure``), or
+    None: for health, so `blackbox status` and the dashboard say it."""
+    from .store_port import exposure
+
+    return exposure(cfg.dkg_home)
 
 
 def store_damage(cfg) -> str:

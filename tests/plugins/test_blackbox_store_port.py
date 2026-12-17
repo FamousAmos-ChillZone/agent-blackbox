@@ -1,11 +1,8 @@
-"""No web page can write to the node's rule store, and the node still can.
+"""The node's store is only on a port from the kernel's one list, and only the node's own start reaches it.
 
-The store the node runs takes updates on a loopback port with no login and no ``Origin`` check, so a
-page in any browser could change it. ``sync.store_port`` gives the node a preload that moves the store
-to a port browsers refuse and lets the node, alone, reach it there.
-
-Node's ``fetch`` stands in for the browser here: it follows the fetch standard's blocked-port list,
-the same list browsers carry. The browsers themselves are tested in a VM.
+``sync.store_port`` gives the node a preload that moves the store's port and lets the node's ``fetch``
+reach it there. Other clients that follow the fetch standard, as web browsers do, do not open these
+ports; Node's own ``fetch`` without the preload is such a client and stands in for them here.
 """
 
 from __future__ import annotations
@@ -26,8 +23,8 @@ NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None, reason="Node.js is not installed")
 
 #: A stand-in DKG CLI with dkg's own process names. ``start`` runs ``daemon-worker``, which runs a
-#: stand-in store on the port the config names, writes to it and reads from it with ``fetch``, as the
-#: node does. Then a "web page", a process with none of the node's options, tries the same port.
+#: stand-in store on the port the config names, and writes to it and reads from it with ``fetch``, as
+#: the node does. Then a process with none of the node's options asks the same port.
 FAKE_DKG = r"""
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const { execFile, spawnSync } = require('node:child_process');
@@ -35,29 +32,21 @@ const home = process.env.DKG_HOME, command = process.argv[2];
 if (command === 'start') process.exit(spawnSync(process.execPath, [__filename, 'daemon-worker'], { stdio: 'inherit' }).status);
 if (command !== 'daemon-worker') process.exit(0);
 const port = JSON.parse(fs.readFileSync(path.join(home, 'config.json'))).store.options?.port ?? 7878;
-const writes = [];
+const reachedBy = [];
 const store = http.createServer((request, response) => {
-  let body = '';
-  request.on('data', (part) => { body += part; });
-  request.on('end', () => {
-    if (request.url === '/update') writes.push(body);
-    response.end(request.url === '/query' ? 'rows' : '');
-  });
+  reachedBy.push(request.headers['x-who']);
+  response.end('rows');
 });
-const PAGE = `
-  const post = (host) => fetch('http://' + host + ':${port}/update', { method: 'POST', mode: 'no-cors',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'update=page@' + host });
-  Promise.allSettled([post('127.0.0.1'), post('localhost')]).then(() => process.exit(0));`;
+const OTHER = `fetch('http://127.0.0.1:${port}/', { headers: { 'x-who': 'other' } }).finally(() => process.exit(0));`;
 store.listen(port, () => (async () => {
   const at = 'http://127.0.0.1:' + port;
   let read = '';
   try {
-    await fetch(at + '/update', { method: 'POST', headers: { 'Content-Type': 'application/sparql-update' }, body: 'node' });
-    read = await (await fetch(at + '/query', { method: 'POST', body: 'SELECT' })).text();
+    read = await (await fetch(at + '/query', { method: 'POST', body: 'SELECT', headers: { 'x-who': 'node' } })).text();
   } catch (error) { read = String(error.cause?.message ?? error.message); }
   const { NODE_OPTIONS, ...plain } = process.env;
-  await new Promise((done) => { execFile(process.execPath, ['-e', PAGE], { env: plain }, done); });
-  fs.writeFileSync(path.join(home, 'seen.json'), JSON.stringify({ port, writes, read, options: NODE_OPTIONS ?? '' }));
+  await new Promise((done) => { execFile(process.execPath, ['-e', OTHER], { env: plain }, done); });
+  fs.writeFileSync(path.join(home, 'seen.json'), JSON.stringify({ port, reachedBy, read, options: NODE_OPTIONS ?? '' }));
   process.exit(0);
 })());
 """
@@ -113,12 +102,12 @@ def restart(tmp_path, monkeypatch):
     return run
 
 
-# ------------------------------------------------ the finding: a page's write never lands
+# ------------------------------------------------ who reaches the store
 
 @needs_node
-def test_a_web_page_can_not_write_to_the_store_and_the_node_still_can(restart, tmp_path):
+def test_only_the_node_reaches_its_store(restart, tmp_path):
     seen = restart(_home(tmp_path, _free_port()))
-    assert seen["writes"] == ["node"], "a web page wrote to the rule store"
+    assert seen["reachedBy"] == ["node"], "a client that follows the fetch standard reached the store"
     assert seen["read"] == "rows", "the node can not read its own store"
     assert "--max-old-space-size" in seen["options"] and "--require" not in seen["options"], \
         "the store's process passes the preload on to its children, or lost its own options"
@@ -127,7 +116,7 @@ def test_a_web_page_can_not_write_to_the_store_and_the_node_still_can(restart, t
 @needs_node
 def test_a_node_home_with_a_space_in_its_path_works_too(restart, tmp_path):
     seen = restart(_home(tmp_path, _free_port(), name="a home with spaces"))
-    assert seen["writes"] == ["node"] and "--require" not in seen["options"]
+    assert seen["reachedBy"] == ["node"] and "--require" not in seen["options"]
 
 
 # ------------------------------------------------ the preload, process by process
@@ -142,11 +131,11 @@ def _node(home: Path, node_options: str, *arguments: str, code: str = "console.l
 @needs_node
 @pytest.mark.parametrize("command", ["daemon-worker", "daemon-foreground-worker"])
 @pytest.mark.parametrize("port", [7879, None, "10080"], ids=["ordinary", "the node's default", "not a number the node reads"])
-def test_every_start_puts_the_store_back_on_a_closed_port(tmp_path, command, port):
+def test_every_start_puts_the_store_back_on_a_listed_port(tmp_path, command, port):
     from plugins.blackbox.sync import store_port
     home = _home(tmp_path, port)
     assert _node(home, store_port.prepare(home), command).stdout == "started\n"
-    assert store_port.is_closed(home)
+    assert store_port.state(home) == store_port.LISTED
 
 
 @needs_node
@@ -199,6 +188,37 @@ def test_a_taken_port_is_skipped_and_with_none_free_the_node_does_not_start(tmp_
 
 
 @needs_node
+def test_a_listed_port_another_program_took_is_left_for_the_next_one(tmp_path, monkeypatch):
+    """The config already names a listed port, and the node was down while something else took it."""
+    from plugins.blackbox.sync.store_port import port as module
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        busy, free = taken.getsockname()[1], _free_port()
+        monkeypatch.setattr(module, "BROWSER_BLOCKED_PORTS", (busy, free))
+        home = _home(tmp_path, busy)
+        assert _node(home, module.prepare(home), "daemon-worker").stdout == "started\n"
+    assert _port(home) == free
+
+
+@needs_node
+def test_the_nodes_own_store_left_from_its_last_run_keeps_its_port(tmp_path, monkeypatch):
+    """DKG stops such a store itself; moving would leave it running beside a second one on the same data."""
+    from plugins.blackbox.sync.store_port import port as module
+    port = _free_port()
+    monkeypatch.setattr(module, "BROWSER_BLOCKED_PORTS", (port, _free_port()))
+    home = _home(tmp_path, port)
+    stand_in = ("import socket, sys; s = socket.socket(); s.bind(('127.0.0.1', int(sys.argv[-1].split(':')[1]))); s.listen(); "
+                "print('up', flush=True); sys.stdin.read()")
+    command = [sys.executable, "-c", stand_in, "serve", "--location", str(home / "data"), "--bind", f"127.0.0.1:{port}"]
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as store:
+        assert store.stdout.readline() == "up\n"
+        assert _node(home, module.prepare(home), "daemon-worker").stdout == "started\n"
+        store.communicate("")
+    assert _port(home) == port
+
+
+@needs_node
 def test_a_config_that_can_not_be_read_keeps_the_node_from_starting(tmp_path):
     from plugins.blackbox.sync import store_port
     home = _home(tmp_path, 7879)
@@ -210,7 +230,7 @@ def test_a_config_that_can_not_be_read_keeps_the_node_from_starting(tmp_path):
 @needs_node
 def test_a_store_the_node_does_not_run_is_left_alone(tmp_path):
     from plugins.blackbox.sync import store_port
-    home = _home(tmp_path, None, backend="blazegraph")
+    home = _home(tmp_path, None, backend="sparql-http")
     text = (home / "config.json").read_text(encoding="utf-8")
     assert _node(home, store_port.prepare(home), "daemon-worker").stdout == "started\n"
     assert (home / "config.json").read_text(encoding="utf-8") == text
@@ -249,6 +269,95 @@ def test_every_port_on_the_list_is_one_fetch_refuses():
     assert json.loads(answer.stdout) == ["bad port"] * len(BROWSER_BLOCKED_PORTS)
 
 
+# ------------------------------------------------ a Blazegraph container, and Windows
+
+def _blazegraph(tmp_path: Path, port: int, *, managed: bool = True, host: str = "127.0.0.1", name: str = "dkg") -> Path:
+    home = tmp_path / name
+    home.mkdir()
+    store = {"backend": "blazegraph", "options": {"url": f"http://{host}:{port}/bigdata/namespace/n/sparql", "managedByDkg": managed}}
+    (home / "config.json").write_text(json.dumps({"name": "n", "store": store}), encoding="utf-8")
+    return home
+
+
+@needs_node
+@pytest.mark.parametrize("port, reached", [(10080, "ECONNREFUSED"), (6566, "ECONNREFUSED")])
+def test_the_node_reaches_a_blazegraph_container_on_a_listed_port_and_moves_nothing(tmp_path, port, reached):
+    from plugins.blackbox.sync import store_port
+    home = _blazegraph(tmp_path, port)
+    text = (home / "config.json").read_text(encoding="utf-8")
+    ask = f"fetch('http://127.0.0.1:{port}/').catch(e => console.log(e.cause.code ?? e.cause.message))"
+    assert _node(home, store_port.prepare(home), "daemon-worker", code=ask).stdout == f"{reached}\n"
+    assert (home / "config.json").read_text(encoding="utf-8") == text
+
+
+def test_where_the_store_is_for_every_kind_of_store(tmp_path):
+    from plugins.blackbox.sync import store_port
+    assert store_port.state(_blazegraph(tmp_path, 9999, name="a")) == store_port.ORDINARY
+    assert store_port.state(_blazegraph(tmp_path, 10080, name="b")) == store_port.LISTED
+    assert store_port.state(_blazegraph(tmp_path, 10080, host="192.0.2.7", name="c")) == store_port.ORDINARY
+    assert store_port.state(_blazegraph(tmp_path, 9999, managed=False, name="d")) == store_port.NOT_OURS
+    assert store_port.state(_blazegraph(tmp_path, 10080, managed=False, name="f")) == store_port.LISTED
+    assert store_port.state(_home(tmp_path, None, backend="sparql-http", name="e")) == store_port.NOT_OURS
+    assert store_port.state(tmp_path / "nowhere") == store_port.ORDINARY
+
+
+def test_status_and_the_dashboard_say_what_is_still_open_and_what_to_do(tmp_path, monkeypatch):
+    from plugins.blackbox.kernel.health import store_open
+    from plugins.blackbox.sync import store_open as open_for
+    from plugins.blackbox.sync.store_port import port as module
+
+    def said(home: Path) -> str:
+        return " ".join(part for alarm in store_open.alarms(open_for(_cfg(home))) for part in alarm)
+    assert said(_home(tmp_path, 10080, name="listed")) == said(_blazegraph(tmp_path, 10080, managed=False, name="own, listed")) == ""
+    assert said(tmp_path / "no node") == ""
+    assert "run the newest Blackbox installer once" in said(_home(tmp_path, 7879, name="old"))
+    assert "a store you run yourself" in (own := said(_blazegraph(tmp_path, 9999, managed=False, name="own"))) and "10080" in own
+    kept = _blazegraph(tmp_path, 9999, name="kept")
+    (kept / module.MOVE_RECORD).write_text('{"refused":"volume"}', encoding="utf-8")
+    assert "--store oxigraph" in said(kept) and said(kept).startswith("security ")
+    monkeypatch.setattr(module, "SUPPORTED", False)
+    assert said(_home(tmp_path, 7879, name="windows")) == "", "Windows is as it was"
+
+
+@needs_node
+@pytest.mark.parametrize("finishes", [True, False])
+def test_a_container_move_that_was_cut_short_is_settled_before_the_node_reads_its_config(tmp_path, finishes):
+    from plugins.blackbox.sync import store_port
+    home = _blazegraph(tmp_path, 9999)
+    script = tmp_path / "move.mjs"
+    script.write_text("""import fs from 'node:fs'; const [, , mode, home] = process.argv;
+        if (mode !== 'finish' || process.env.PATH !== '/where/docker/is') process.exit(1);
+        const file = home + '/config.json'; fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('9999', '10080'));""", encoding="utf-8")
+    record = {"script": str(script), "path": "/where/docker/is" if finishes else "/elsewhere"}
+    (home / "blackbox-store-move.json").write_text(json.dumps(record), encoding="utf-8")
+    ask = "fetch('http://127.0.0.1:10080/').catch(e => console.log(e.cause.code ?? e.cause.message))"
+    done = _node(home, store_port.prepare(home), "daemon-worker", code=ask)
+    if finishes:
+        assert done.stdout == "ECONNREFUSED\n", "the node reaches the port the move ended on"
+    else:
+        assert done.returncode == 78 and done.stdout == "", "the service starts it again later"
+
+
+def test_on_windows_nothing_moves(tmp_path, monkeypatch):
+    """Its sign-in task starts the node without the preload, so a moved store would be out of reach."""
+    from plugins.blackbox.sync.store_port import port as module
+    monkeypatch.setattr(module, "SUPPORTED", False)
+    home = _home(tmp_path, 7879)
+    assert module.prepare(home, "--max-old-space-size=1") == "--max-old-space-size=1"
+    assert [path.name for path in home.iterdir()] == ["config.json"] and _port(home) == 7879
+
+
+@needs_node
+def test_on_windows_the_preload_itself_does_nothing_either(tmp_path):
+    from plugins.blackbox.sync import store_port
+    home = _home(tmp_path, 7879)
+    options = store_port.prepare(home)
+    windows = home / "windows.cjs"
+    windows.write_text("Object.defineProperty(process, 'platform', { value: 'win32' });", encoding="utf-8")
+    assert _node(home, f"--require={windows} {options}", "daemon-worker").stdout == "started\n"
+    assert _port(home) == 7879
+
+
 # ------------------------------------------------ an update, whole or cut short
 
 @needs_node
@@ -258,7 +367,7 @@ def test_an_update_cut_at_any_point_leaves_a_node_that_starts(tmp_path):
     options = store_port.prepare(home)                                      # cut here: the old service, the old config
     assert _node(home, "", "daemon-worker").stdout == "started\n" and _port(home) == 7879
     assert _node(home, options, "daemon-worker").stdout == "started\n"      # the new service: its first start moves the store
-    assert store_port.is_closed(home)
+    assert store_port.state(home) == store_port.LISTED
 
 
 def test_the_installer_runs_it_by_path_before_the_plugin_can_be_imported(tmp_path):
@@ -274,16 +383,36 @@ def test_the_installer_runs_it_by_path_before_the_plugin_can_be_imported(tmp_pat
     assert run("check", str(home)).returncode == 1                          # no config: not known to be closed
     assert run("check", str(_home(tmp_path, 7879))).returncode == 1
     assert run("check", str(_home(tmp_path, 10080, name="closed"))).returncode == 0
-    assert run("check", str(_home(tmp_path, None, backend="blazegraph", name="other"))).returncode == 0
+    assert run("check", str(_home(tmp_path, None, backend="sparql-http", name="other"))).returncode == 3
+    assert run("check", str(_blazegraph(tmp_path, 9999, name="container"))).returncode == 1
 
 
-@pytest.mark.parametrize("port, says_so", [(7879, True), (10080, False)])
-def test_a_service_restart_refreshes_the_preload_and_says_when_the_installer_is_needed(tmp_path, caplog, port, says_so):
+@pytest.mark.parametrize("port, names_it, said", [
+    (7879, False, "is not on its listed port yet"),
+    (10080, False, "older Blackbox installer"),     # an older installer rewrote the service after the move
+    (10080, True, ""), (7879, True, ""),
+])
+def test_a_service_without_the_preload_is_said_with_what_to_do(tmp_path, monkeypatch, caplog, port, names_it, said):
     from plugins.blackbox.sync import store_port
     home = _home(tmp_path, port)
+    options = f"--require={home / store_port.PRELOAD_NAME}" if names_it else "--max-old-space-size=1"
+    monkeypatch.setattr(managed_node, "_service_environment", lambda _pid: {"NODE_OPTIONS": options})
     managed_node._prepare_store_port_for_service(_cfg(home), 123)
     assert (home / store_port.PRELOAD_NAME).is_file() and _port(home) == port
-    assert ("open to web pages" in caplog.text) is says_so
+    assert (said in caplog.text and "installer once" in caplog.text) if said else not caplog.records
+
+
+def test_a_lookup_follows_the_store_to_its_new_port_before_the_next_refresh(tmp_path, monkeypatch):
+    from plugins.blackbox.kernel import store
+    from plugins.blackbox.kernel.store import node_config
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path))
+    home = _home(tmp_path, 10080)
+    monkeypatch.setattr(node_config.config, "dkg_home", lambda: home)
+    assert store.current_store_url("http://127.0.0.1:7879/query") == "http://127.0.0.1:10080/query"
+    assert store.current_store_url("http://127.0.0.1:10080/query") == "http://127.0.0.1:10080/query"
+    assert store.current_store_url("") == ""
+    store.write_read_front_record(7980)
+    assert store.current_store_url("http://127.0.0.1:7980/query") == "http://127.0.0.1:7980/query", "the front stays the front"
 
 
 # ------------------------------------------------ one list, and every layer follows it
@@ -301,12 +430,17 @@ def test_every_layer_closes_whichever_port_the_store_is_on(tmp_path, monkeypatch
     for port in BROWSER_BLOCKED_PORTS:
         home = _home(tmp_path, port, name=f"dkg-{port}")
         monkeypatch.setattr(node_config.config, "dkg_home", lambda home=home: home)
-        ends = store.StoreEndpoints(store.configured_ports(), store.DEFAULT_READ_FRONT_PORT)
-        assert ends.store_ports == (port,)
-        assert network.store_ports_closed(ends) == (port,)
-        assert f'(remote ip "localhost:{port}")' in "\n".join(profile.store_lines(ends))
+        ends = store.StoreEndpoints(store.store_endpoints().store_ports, store.DEFAULT_READ_FRONT_PORT)
+        assert store.configured_ports() == (port,)
+        lines = "\n".join(profile.store_lines(ends))
+        for listed in BROWSER_BLOCKED_PORTS:   # all of them, whichever is in use: the store may move under a running agent
+            assert listed in network.store_ports_closed(ends) and f'(remote ip "localhost:{listed}")' in lines
         with pytest.raises(ValueError):
             store.write_read_front_record(port)
+    ordinary = _home(tmp_path, 7879, name="before the move")
+    monkeypatch.setattr(node_config.config, "dkg_home", lambda: ordinary)
+    assert set(store.store_endpoints().store_ports) == {7879, *BROWSER_BLOCKED_PORTS}
+    home = ordinary
     (home / "config.json").write_text("{not json", encoding="utf-8")
     assert set(BROWSER_BLOCKED_PORTS) < set(store.configured_ports()), "a config that can not be read closes them all"
     assert config.dkg_home() == home

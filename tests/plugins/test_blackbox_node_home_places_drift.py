@@ -77,7 +77,7 @@ def test_the_store_ports_are_read_from_the_recorded_node_home(installed):
     _root, node = installed
     (node / "config.json").write_text(json.dumps({"store": {"backend": "oxigraph-server", "options": {"port": 47111}}}),
                                       encoding="utf-8")
-    assert store.store_endpoints().store_ports == (47111,)
+    assert 47111 in store.store_endpoints().store_ports and store.configured_ports() == (47111,)
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="the Seatbelt profile is written on macOS")
