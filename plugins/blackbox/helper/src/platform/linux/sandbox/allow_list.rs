@@ -4,6 +4,9 @@
 //! ptrace, process_vm_readv: those checks belong to the enforcing phase), minus the design's
 //! removals (name_to_handle_at, adjtimex, clock_adjtime*). Numbers from the libc crate's tables, and
 //! for calls newer than it the kernel's unified numbers (451-466; io_pgetevents and uretprobe per arch).
+//! The libc crate names no `renameat` (38), `sync_file_range` (84), `getrlimit` (163), `setrlimit` (164) or
+//! `fchmodat2` (452) for arm64, so the script left them out there and every `rename()` failed: added by the
+//! kernel's own numbers (include/uapi/asm-generic/unistd.h). The test below holds both lists together.
 //! A call missing here is REFUSED (EPERM; clone3 ENOSYS: `filter::OffList::Refuse`, design step 3,
 //! the founder's decision after the census found no other call off it).
 
@@ -26,19 +29,41 @@ pub const ALLOWED_X86_64: &[u32] = &[
     434, 436, 437, 439, 441, 444, 445, 446, 447, 448, 449, 451, 452, 453, 454, 455, 456, 457, 458, 462,
     463, 464, 465, 466,
 ];
-/// aarch64: 257 calls.
+/// aarch64: 262 calls.
 pub const ALLOWED_AARCH64: &[u32] = &[
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20,
-    21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 43, 44, 45,
-    46, 47, 48, 49, 50, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67, 68,
-    69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 85, 86, 87, 88, 90,
-    91, 92, 93, 94, 95, 96, 98, 99, 100, 101, 102, 103, 107, 108, 109, 110, 111, 113, 114, 115,
-    117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136,
-    137, 138, 139, 140, 141, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157,
-    158, 159, 160, 165, 166, 167, 168, 169, 172, 173, 174, 175, 176, 177, 178, 179, 180, 181, 182, 183,
-    184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203,
-    204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 220, 221, 222, 223, 226, 227, 228,
-    229, 230, 231, 232, 233, 234, 240, 242, 243, 260, 261, 263, 267, 269, 270, 274, 275, 276, 277, 278,
-    279, 281, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 424, 434, 436, 437, 439, 441, 444,
-    445, 446, 447, 448, 449, 451, 453, 454, 455, 456, 457, 458, 462, 463, 464, 465, 466,
+    21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 43, 44,
+    45, 46, 47, 48, 49, 50, 52, 53, 54, 55, 56, 57, 59, 61, 62, 63, 64, 65, 66, 67,
+    68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87,
+    88, 90, 91, 92, 93, 94, 95, 96, 98, 99, 100, 101, 102, 103, 107, 108, 109, 110, 111, 113,
+    114, 115, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134,
+    135, 136, 137, 138, 139, 140, 141, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155,
+    156, 157, 158, 159, 160, 163, 164, 165, 166, 167, 168, 169, 172, 173, 174, 175, 176, 177, 178, 179,
+    180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199,
+    200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 220, 221, 222,
+    223, 226, 227, 228, 229, 230, 231, 232, 233, 234, 240, 242, 243, 260, 261, 263, 267, 269, 270, 274,
+    275, 276, 277, 278, 279, 281, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 424, 434, 436,
+    437, 439, 441, 444, 445, 446, 447, 448, 449, 451, 452, 453, 454, 455, 456, 457, 458, 462, 463, 464,
+    465, 466,
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The calls every program makes to save, rename and look at files, by each architecture's number
+    /// (x86_64, arm64). A call left out of one list only shows on that machine.
+    const EVERYDAY: [(&str, u32, u32); 12] = [("openat", 257, 56), ("renameat", 264, 38), ("renameat2", 316, 276), ("unlinkat", 263, 35),
+        ("linkat", 265, 37), ("symlinkat", 266, 36), ("mkdirat", 258, 34), ("fchmodat", 268, 53), ("sync_file_range", 277, 84),
+        ("getrlimit", 97, 163), ("setrlimit", 160, 164), ("prlimit64", 302, 261)];
+
+    #[test]
+    fn both_architectures_allow_the_same_everyday_calls() {
+        for (name, x86_64, aarch64) in EVERYDAY {
+            assert!(ALLOWED_X86_64.contains(&x86_64) && ALLOWED_AARCH64.contains(&aarch64), "{name}");
+        }
+        // From 424 on, one number means the same call everywhere.
+        let shared = |list: &[u32]| list.iter().copied().filter(|number| *number >= 424).collect::<Vec<_>>();
+        assert_eq!(shared(ALLOWED_X86_64), shared(ALLOWED_AARCH64));
+    }
+}
