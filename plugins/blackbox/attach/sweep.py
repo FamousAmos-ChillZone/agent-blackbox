@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable, NamedTuple, Optional
 
 from ..kernel import yaml_files
 from ..kernel.config import load_blackbox_config
@@ -109,6 +109,24 @@ def attach_named(paths: Iterable[str | Path], *, hermes: bool = True, openclaw: 
 
 #: One discovered target: (kind, path) with kind ``"hermes"`` or ``"openclaw"``.
 Target = tuple[str, str]
+
+
+class Switch(NamedTuple):
+    """One agent to protect or not, as a request asked for it (:func:`switches`)."""
+
+    kind: str
+    target: str
+    enabled: bool
+
+
+def switches(rows: Any) -> list[Switch]:
+    """*rows* (``[{"kind", "target", "enabled"}]``, from a request) as :class:`Switch`; a row naming
+    no target is left out. Raises ValueError when ANY row is not an object whose ``enabled`` is a
+    plain true or false: what can not be read plainly is never guessed, and then nothing changes."""
+    if not isinstance(rows, list) or not all(isinstance(row, dict) and isinstance(row.get("enabled"), bool) for row in rows):
+        raise ValueError("targets must be a list of agents, each with enabled true or false")
+    read = [Switch(str(row.get("kind") or "").lower(), str(row.get("target") or "").strip(), row["enabled"]) for row in rows]
+    return [switch for switch in read if switch.target]
 
 
 @serial.serialized

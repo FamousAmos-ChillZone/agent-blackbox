@@ -1371,19 +1371,17 @@ def create_app(*, manage_blackbox: bool = False):
     def save_agent_protection(payload: dict[str, Any] = Body(...)) -> Any:
         """Apply desired protection for selected targets — under the one attach lock, so a sweep already under way never re-attaches a target switched off meanwhile."""
         rows: list[dict[str, Any]] = []
+        try:
+            wanted = attach.switches(payload.get("targets"))   # every row read before any is applied
+        except ValueError as exc:
+            return JSONResponse({"ok": False, "error": str(exc), "targets": []}, status_code=400)
         with attach.ATTACH_LOCK:
-            for item in payload.get("targets") or []:
-                if not isinstance(item, dict):
-                    continue
-                kind = str(item.get("kind") or "").lower()
-                target = str(item.get("target") or "").strip()
-                if not target:
-                    continue
+            for kind, target, enabled in wanted:
                 found = attach.discovered_target(kind, target)   # only an agent this machine has, by its discovered folder
                 if found is None:
                     rows.append({"kind": kind, "target": target, "ok": False, "error": "not an agent Blackbox found on this machine"})
                     continue
-                row = attach.set_protection(kind, str(found), bool(item.get("enabled")))
+                row = attach.set_protection(kind, str(found), enabled)
                 if row is not None:
                     rows.append(row)
         ok = all(row.get("ok") for row in rows) if rows else False

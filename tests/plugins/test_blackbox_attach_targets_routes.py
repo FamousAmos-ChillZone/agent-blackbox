@@ -59,3 +59,33 @@ def test_a_discovered_agent_named_another_way_is_switched_on(machine):
     answer = client.post("/api/agents/protection", json={"targets": [{"kind": "hermes", "target": spelled, "enabled": True}]})
     assert answer.status_code == 200, answer.json()
     assert attach.is_attached("hermes", profile)
+
+
+#: What is not a plain true or false. Every page sends ``!!checked`` or a literal, so none of these is a real button.
+NOT_A_SWITCH = [0, 1, "", "false", "true", None, [], {}]
+
+
+@pytest.mark.parametrize("enabled", [*NOT_A_SWITCH, "left out"], ids=repr)
+def test_a_switch_that_is_not_true_or_false_is_refused_and_changes_nothing(machine, enabled):
+    client, profile, _ = machine
+    attach.attach_hermes(profile)
+    target = {"kind": "hermes", "target": str(profile)} | ({} if enabled == "left out" else {"enabled": enabled})
+    answer = client.post("/api/agents/protection", json={"targets": [target]})
+    assert answer.status_code == 400 and answer.json()["ok"] is False and "true or false" in answer.json()["error"]
+    assert attach.is_attached("hermes", profile)
+
+
+def test_one_bad_row_stops_the_whole_change(machine):
+    client, profile, _ = machine
+    good = {"kind": "hermes", "target": str(profile), "enabled": True}
+    for bad in ({**good, "enabled": 1}, "hermes", None):
+        assert client.post("/api/agents/protection", json={"targets": [good, bad]}).status_code == 400
+        assert not attach.is_attached("hermes", profile), "nothing is applied when a row can not be read"
+
+
+def test_switching_off_still_waits_and_switching_on_applies(machine):
+    client, profile, _ = machine
+    row = {"kind": "hermes", "target": str(profile)}
+    assert client.post("/api/agents/protection", json={"targets": [{**row, "enabled": True}]}).status_code == 200
+    assert client.post("/api/agents/protection", json={"targets": [{**row, "enabled": False}]}).status_code == 428
+    assert attach.is_attached("hermes", profile)

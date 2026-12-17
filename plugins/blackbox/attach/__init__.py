@@ -58,7 +58,7 @@ from .plugin_copy import copy_plugin_tree, repo_root
 from .declined import is_declined
 from .report import AttachReport
 from .serial import ATTACH_LOCK
-from .sweep import attach_all, attach_named, automatic_targets, detach_all, discovered_target, is_attached, set_protection
+from .sweep import attach_all, attach_named, automatic_targets, detach_all, discovered_target, is_attached, set_protection, switches
 
 def is_protected(row: Mapping[str, Any]) -> bool:
     """Whether an attach row says Blackbox loads there: ``protected``, or for rows that do not
@@ -97,4 +97,5 @@ __all__ = [
     "refresh_hermes",
     "repo_root",
     "set_protection",
+    "switches",
 ]
