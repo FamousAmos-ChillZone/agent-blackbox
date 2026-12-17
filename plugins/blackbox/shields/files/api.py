@@ -116,6 +116,8 @@ def protect(_context: ShieldContext, body: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def unprotect(_context: ShieldContext, body: Mapping[str, Any]) -> dict[str, Any]:
+    """Take one item off the list: the item :func:`unprotect_weakens` judged for this request, because the
+    gate holds one ``mode.one_resolution`` block around both (the path is resolved once)."""
     item = _item(body)
     items = _stored()
     if item not in items:

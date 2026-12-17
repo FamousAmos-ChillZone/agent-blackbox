@@ -90,3 +90,47 @@ def test_a_valid_weakening_still_waits_and_a_stronger_change_still_applies(machi
     assert held.status_code == HELD_STATUS
     added = machine.client.post("/api/settings", json={"shields": {"file-shield": {"protected": [TAXES, NOTES, "~/Other"]}}})
     assert added.status_code == 200 and _protected() == [TAXES, NOTES, "~/Other"]
+
+
+# -- taking one item off the protected list ---------------------------------------------------------
+
+
+def _approve_the_one_waiting(store) -> str:
+    """The person says yes to the one change that waits; what they were shown."""
+    [held] = store.waiting()
+    assert store.approve_confirmed(held.id)
+    return "; ".join(held.reasons)
+
+
+def test_unprotect_acts_on_the_item_that_was_judged(machine):
+    _point(machine.link, machine.home / "Other")   # on no list: nothing to ask about
+    machine.between.append(lambda: _point(machine.link, machine.home / "Taxes"))
+    answer = machine.client.post(UNPROTECT, json={"path": "~/link"})
+    assert not machine.between, "the link was moved after the gate answered"
+    assert answer.status_code == 404 and _protected() == [TAXES, NOTES]
+
+
+def test_a_yes_covers_only_the_item_the_person_was_shown(machine):
+    _point(machine.link, machine.home / "Notes")
+    assert machine.client.post(UNPROTECT, json={"path": "~/link"}).status_code == HELD_STATUS
+    assert NOTES in _approve_the_one_waiting(machine.store)
+    _point(machine.link, machine.home / "Taxes")
+    again = machine.client.post(UNPROTECT, json={"path": "~/link"})
+    assert again.status_code == HELD_STATUS and _protected() == [TAXES, NOTES]
+    assert TAXES in again.json()["approval"]["reasons"][0], "asked again, with the item it names now"
+
+
+def test_the_item_the_person_approved_is_removed_once(machine):
+    assert machine.client.post(UNPROTECT, json={"path": TAXES}).status_code == HELD_STATUS
+    assert TAXES in _approve_the_one_waiting(machine.store)
+    assert machine.client.post(UNPROTECT, json={"path": TAXES}).status_code == 200
+    assert _protected() == [NOTES]
+
+
+def test_a_folder_rule_is_saved_for_the_folder_that_was_judged(machine):
+    """The sandbox's folder rules are paths behind the same gate: opening a protected folder asks."""
+    _point(machine.link, machine.home / "Other")
+    machine.between.append(lambda: _point(machine.link, machine.home / "Taxes"))
+    machine.client.post("/api/shields/file-shield/api/folder-set", json={"path": "~/link", "access": "none"})
+    from plugins.blackbox.shields.files.sandbox import permissions
+    assert not machine.between and [rule.path for rule in permissions.current().folders] == ["~/Other"]

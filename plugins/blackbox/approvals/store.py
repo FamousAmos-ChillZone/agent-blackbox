@@ -5,7 +5,8 @@ paired companion app asks the person in a native dialog. The app proves the answ
 key only it holds — an HMAC-SHA256 over the answer, the request id, the route and the exact body
 — so a program that can call the dashboard (an agent that got hold of its token) cannot approve
 its own request. An approved request is applied when the same body is sent again to the same
-route, once, within :data:`USE_WINDOW_SECONDS`.
+route, once, within :data:`USE_WINDOW_SECONDS` — and only while it still means what the person was
+shown (the same reasons).
 
 The key is paired once per dashboard run. The FIRST key is itself a change that turns protection
 down (it can approve every later weakening), so it is held like one: :meth:`Approvals.hold_pair`
@@ -40,7 +41,7 @@ import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 #: How long a held request waits for the person's answer.
 APPROVAL_TTL_SECONDS = 300
@@ -201,12 +202,13 @@ class Approvals:
     # ------------------------------------------------------------------ requests
 
     def hold(self, route: str, body: bytes, reasons: list[str]) -> Held:
-        """Hold the change (the same route + body already waiting is the same request)."""
+        """Hold the change (the same route + body already waiting for the same *reasons* is the same
+        request: the person must be shown what the change means NOW, see :meth:`consume`)."""
         digest = body_digest(body)
         with self._lock:
             self._expire()
             for held in self._held.values():
-                if held.route == route and held.body_sha256 == digest and held.approved_at is None:
+                if held.route == route and held.body_sha256 == digest and held.approved_at is None and held.reasons == tuple(reasons):
                     return held
             held = Held(secrets.token_hex(12), route, digest, tuple(reasons), self._clock(), kind=kind_of(reasons))
             self._held[held.id] = held
@@ -305,17 +307,21 @@ class Approvals:
         with self._lock:
             self._prompted.discard(str(request_id))
 
-    def consume(self, route: str, body: bytes) -> bool:
-        """True ONCE for an approved request with this route and exact body (then it is gone)."""
+    def consume(self, route: str, body: bytes, reasons: Optional[Sequence[str]] = None) -> bool:
+        """True ONCE for an approved request with this route and exact body (then it is gone).
+        *reasons*: why the change weakens protection as judged NOW — the approval counts only when
+        they are the ones the person was shown. WHY: the same body can mean something else later (a
+        path in it names another place, the setting it changes moved); that is a new question."""
         with self._lock:
             self._expire()
-            return self._take_approved(route, body)
+            return self._take_approved(route, body, reasons)
 
-    def _take_approved(self, route: str, body: bytes) -> bool:
+    def _take_approved(self, route: str, body: bytes, reasons: Optional[Sequence[str]] = None) -> bool:
         """Remove and report the approved request for *route* + *body* (hold the lock)."""
         digest = body_digest(body)
         for held in list(self._held.values()):
-            if held.approved_at is not None and held.route == route and held.body_sha256 == digest:
+            if held.approved_at is not None and held.route == route and held.body_sha256 == digest \
+                    and (reasons is None or held.reasons == tuple(reasons)):
                 del self._held[held.id]
                 return True
         return False

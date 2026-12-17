@@ -6,7 +6,7 @@ refused by the boundary and raises no dialog). For a gated route (``approvals.ga
 
 * invalid → refused here, **400** with its problems: the route never reads it again;
 * not weakening → applied at once (strengthening is never delayed);
-* weakening, approved before with this exact body → applied, once;
+* weakening, approved before with this exact body and for these same reasons → applied, once;
 * weakening otherwise → held, answered **428** ``{"ok": false, "approval": {...}, "errors": [why]}``.
   A paired companion app sees it, asks the person in a native dialog and answers with its key.
 
@@ -101,7 +101,7 @@ class Gate:
             await _json(send, 400, {"ok": False, "errors": list(verdict.problems)})
             return
         reasons = list(verdict.reasons)
-        if not reasons or self.store.consume(route, body):
+        if not reasons or self.store.consume(route, body, reasons):
             await self.app(scope, _replay(body, False), send)
             return
         held = self.store.hold(route, body, reasons)
