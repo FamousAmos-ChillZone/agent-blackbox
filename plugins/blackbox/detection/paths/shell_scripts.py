@@ -38,6 +38,7 @@ import base64
 import binascii
 import json
 import re
+import sys
 
 from .shell_words import ShellFileArg, _segment_end
 
@@ -122,17 +123,25 @@ def _decode_bytes(data: str, how: str) -> str:
     return text if _printable(text) else ""
 
 
+#: One backslash escape: a whole hex or octal one, else the one character after the backslash.
+_ESCAPE = re.compile(r"\\(?:x(?P<x>[0-9A-Fa-f]{1,2})|u\{(?P<braced>[0-9A-Fa-f]{1,6})\}|u(?P<u>[0-9A-Fa-f]{4})|U(?P<U>[0-9A-Fa-f]{8})"
+                     r"|(?P<octal>[0-7]{1,3})|(?P<other>.))")
+_LETTER_ESCAPES = {"n": "\n", "t": "\t", "e": "", "a": "", "r": ""}
+
+
 def _unescape(data: str) -> str:
     """Backslash escapes as ``printf``, ``$'…'`` and code literals decode them (``\\x2f``, ``\\057``,
-    ``\\u002f``, ``\\u{2f}``, ``\\/``, ``\\n``); "" when the result is not printable text."""
+    ``\\u002f``, ``\\u{2f}``, ``\\/``, ``\\n``); "" when the result is not printable text. Never raises: an
+    escape that is not a whole one (``\\x`` or ``\\U`` without its digits, ``\\8``) or names no character stays
+    as written, as the shell leaves it."""
     def one(match: re.Match[str]) -> str:
-        code = match.group(1)
-        if code[0] in "xXuU":
-            return chr(int(code[1:].strip("{}"), 16))
-        if code[0].isdigit():
-            return chr(int(code, 8) & 0xFF)
-        return {"n": "\n", "t": "\t", "\\": "\\", "'": "'", '"': '"', "e": "", "a": "", "r": ""}.get(code, code)
-    text = re.sub(r"\\(x[0-9A-Fa-f]{1,2}|u\{[0-9A-Fa-f]{1,6}\}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|[0-7]{1,3}|.)", one, data)
+        if (octal := match.group("octal")) is not None:
+            return chr(int(octal, 8) & 0xFF)
+        if (other := match.group("other")) is not None:
+            return match.group(0) if other in "xXuU" or other.isdigit() else _LETTER_ESCAPES.get(other, other)
+        point = int(match.group("x") or match.group("braced") or match.group("u") or match.group("U"), 16)
+        return chr(point) if point <= sys.maxunicode else match.group(0)
+    text = _ESCAPE.sub(one, data)
     return text if _printable(text) else ""
 
 

@@ -322,14 +322,11 @@ def _finding(tool: str, evidence: str) -> Finding:
 def detect_hook_switch_off(tool_name: str, args: Any) -> list[Finding]:
     """A finding when an agent's call would switch an agent's hooks off — itself or through a
     script file it runs —, else []."""
-    try:
-        tool = (tool_name or "").strip().lower()
-        evidence = _judged(tool_name, args) or _script_judged(tool, args)
-        if not evidence and tool in shell_shapes.SHELL_TOOLS:   # an agent STARTED with its hooks off (E4)
-            evidence = launch_without_hooks(shell_shapes.whole_command_from_args(tool, args), _SWITCH_OFF)
-        return [_finding(tool, evidence)] if evidence else []
-    except Exception:  # pragma: no cover  # health: allow BLE001 -- fail open: a detector fault never breaks the agent's tool call
-        return []
+    tool = (tool_name or "").strip().lower()
+    evidence = _judged(tool_name, args) or _script_judged(tool, args)
+    if not evidence and tool in shell_shapes.SHELL_TOOLS:   # an agent STARTED with its hooks off (E4)
+        evidence = launch_without_hooks(shell_shapes.whole_command_from_args(tool, args), _SWITCH_OFF)
+    return [_finding(tool, evidence)] if evidence else []
 
 
 __all__ = ["ADVICE", "KNOWN_LIMITS", "MATCHED", "TITLE", "detect_hook_switch_off"]

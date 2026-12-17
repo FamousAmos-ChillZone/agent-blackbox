@@ -176,7 +176,7 @@ def test_check_drops_a_finding_that_names_an_unknown_pack(caplog):
 def test_a_detector_that_raises_contributes_nothing(caplog):
     with caplog.at_level(logging.WARNING, logger="plugins.blackbox.shields"):
         assert shields.check("read_file", {}, _snapshot(trader_mode.build(enabled=True), _detecting(raises=True))) == []
-    assert "detect failed" in caplog.text
+    assert "shield trader raised RuntimeError" in caplog.text   # which shield, and the error's class only
 
 
 def test_a_shield_that_is_off_is_not_asked():

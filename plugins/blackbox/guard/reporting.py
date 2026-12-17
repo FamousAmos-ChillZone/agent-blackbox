@@ -169,6 +169,7 @@ _GRAPH_SOURCES = frozenset({"public", "community"})
 #: What a LOCAL rule is, in the person's words (finding ``source`` / ``matched``).
 _LOCAL_RULE_NAMES = {"user-protected": "your protected-path rule", detection.PERSON_PROTECTED: "your File Shield protection",
                      detection.MANAGER_ORDER: "an order from the organisation that manages this machine",
+                     detection.UNREAD_CALL: "Blackbox, which could not read it in full",
                      "secret": "Blackbox's built-in secret protection",
                      "heuristic": "Blackbox's built-in checks", "llm": "Blackbox's AI review",
                      constants.UNCHECKED_PACKAGE: "Blackbox's rule for packages it could not check"}
@@ -232,16 +233,16 @@ def hook_failed(hook: str, exc: BaseException, *, tool_name: str = "", consequen
 
 def core_refusals(tool_name: str, args: Any) -> list[detection.Finding]:
     """What Blackbox refuses in EVERY mode, judged with nothing but the call itself — for when the
-    full judgement raised. Each check runs on its own (``detection.run_isolated``) and reads no
+    full judgement raised. Each check runs on its own (``detection.run_call_check``) and reads no
     ruleset, shield or graph, so whatever broke the judgement does not take these down with it:
     switching Blackbox or an agent's hooks off, a startup place, the default protected paths."""
     from ..kernel import config as config_mod   # late: only on the failure path
-    checks = (("detect_guard_tamper", lambda: detection.detect_guard_tamper(tool_name, args)),
-              ("detect_hook_switch_off", lambda: detection.detect_hook_switch_off(tool_name, args)),
-              ("detect_persistence_write", lambda: detection.detect_persistence_write(tool_name, args)),
-              ("detect_custom_fileaccess", lambda: detection.detect_custom_fileaccess(
-                  tool_name, args, config_mod.load_blackbox_config().protected_paths)))
-    found = [finding for label, check in checks for finding in detection.run_isolated(label, check)]
+    checks = (("detect_guard_tamper", detection.detect_guard_tamper), ("detect_hook_switch_off", detection.detect_hook_switch_off),
+              ("detect_persistence_write", detection.detect_persistence_write),
+              ("detect_custom_fileaccess", lambda tool, call: detection.detect_custom_fileaccess(
+                  tool, call, config_mod.load_blackbox_config().protected_paths)))
+    found = detection.refusing_unread(tool_name, lambda: [
+        finding for label, check in checks for finding in detection.run_call_check(label, check, tool_name, args, every_mode=True)])
     return [finding for finding in found if finding.matched in detection.ALWAYS_BLOCKED_MATCHES]
 
 
