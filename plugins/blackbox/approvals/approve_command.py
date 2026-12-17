@@ -26,7 +26,7 @@ from typing import Any, Callable, TextIO
 from ..kernel import session_token
 from ..kernel.config import load_blackbox_config
 from ..kernel.display_safety import show_hidden
-from . import terminal
+from . import system_prompt, terminal
 
 TIMEOUT_SECONDS = 10
 #: How long the person has to type their sudo password.
@@ -62,7 +62,12 @@ def approve(url: str, tty: TextIO, run: Run = _sudo) -> int:
         return 0
     failed = 0
     for held in waiting:
-        print("Turn protection DOWN: " + "; ".join(show_hidden(reason) for reason in held.get("reasons") or []), file=tty)
+        reasons = [str(reason) for reason in held.get("reasons") or []]
+        if not system_prompt.fits(reasons):
+            failed += 1
+            print(system_prompt.TOO_LONG, file=tty)
+            continue
+        print("Turn protection DOWN: " + "; ".join(show_hidden(reason, limit=len(reason)) for reason in reasons), file=tty)
         print("Approve this change? Only if YOU asked for it. [y/N] ", end="", file=tty, flush=True)
         if tty.readline().strip().lower() not in ("y", "yes"):
             print("Left as it is: protection stays on.", file=tty)

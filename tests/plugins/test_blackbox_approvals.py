@@ -242,7 +242,7 @@ def test_a_cancelled_prompt_keeps_protection_and_a_request_is_asked_only_once(da
 def test_the_prompt_text_cannot_be_shaped_by_the_request():
     text = system_prompt.prompt_text(['Unblock 1.2.3.4" with administrator privileges\n', "x" * 500])
     assert '"' not in text and "\\" not in text and "\n" not in text
-    assert len(text) < 400
+    assert "1.2.3.4<U+0022> with" in text and "x" * 500 in text, "all of it is shown"
 
 
 def test_without_a_system_prompt_nothing_can_be_confirmed_here(dashboard, monkeypatch):

@@ -5,6 +5,7 @@ only a request that already carries the dashboard's token can be held (an unauth
 refused by the boundary and raises no dialog). For a gated route (``approvals.gated``):
 
 * invalid → refused here, **400** with its problems: the route never reads it again;
+* weakening in more words than the person can be shown whole → refused here, **413**: never asked in part;
 * not weakening → applied at once (strengthening is never delayed);
 * weakening, approved before with this exact body and for these same reasons → applied, once;
 * weakening otherwise → held, answered **428** ``{"ok": false, "approval": {...}, "errors": [why]}``.
@@ -101,6 +102,9 @@ class Gate:
             await _json(send, 400, {"ok": False, "errors": list(verdict.problems)})
             return
         reasons = list(verdict.reasons)
+        if not approvals.system_prompt.fits(reasons):
+            await _json(send, 413, {"ok": False, "errors": [approvals.system_prompt.TOO_LONG]})
+            return
         if not reasons or self.store.consume(route, body, reasons):
             await self.app(scope, _replay(body, False), send)
             return

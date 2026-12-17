@@ -90,36 +90,20 @@ class Verdict:
 
 
 def _settings(body: Mapping[str, Any], current: Current) -> list[str]:
+    """Every weakening in *body*, the most serious first (the person is always shown all of them)."""
     now = current.settings
     out: list[str] = []
     mode = body.get("mode")
     if isinstance(mode, str) and MODE_RANK.get(mode.lower(), -1) < MODE_RANK.get(str(now.get("mode", "block")).lower(), 1):
         out.append(f"Switch Blackbox to {mode.capitalize()} mode (threats are recorded, no longer stopped)")
+    out.extend(_shields_off(body.get("shields"), current))
     severity = _saved_severity(body.get("block_severity"))
     if severity and SEVERITY_RANK[severity] > SEVERITY_RANK.get(str(now.get("block_severity", "info")), 0):
         out.append(f"Block only {severity} threats and above")
     for key, what in PROTECTING_SWITCHES.items():
         if body.get(key) is False and now.get(key, True) is not False:
             out.append(f"Stop {what}")
-    categories = body.get("categories")
-    if isinstance(categories, Mapping):
-        current_categories = now.get("categories") or {}
-        for name, policy in categories.items():
-            if not isinstance(policy, Mapping):
-                continue
-            was = current_categories.get(name) if isinstance(current_categories, Mapping) else None
-            was = was if isinstance(was, Mapping) else {}
-            if policy.get("enabled") is False and was.get("enabled", True) is not False:
-                out.append(f"Turn off {CATEGORY_LABELS.get(name, name)} detection")   # FIX-0587: the screen's name
-            floor = _saved_severity(policy.get("min_severity"))
-            if floor and SEVERITY_RANK[floor] > SEVERITY_RANK.get(str(was.get("min_severity", "info")), 0):
-                out.append(f"Flag {CATEGORY_LABELS.get(name, name)} only at {floor} and above")
-    activity = body.get("agent_activity")
-    if isinstance(activity, Mapping) and activity.get("record_prompt_text") is True:
-        was = now.get("agent_activity") if isinstance(now.get("agent_activity"), Mapping) else {}
-        if was.get("record_prompt_text") is not True:   # a privacy change: the person confirms it, in plain words
-            days = activity.get("history_days") or was.get("history_days") or 30
-            out.append(PrivacyReason(f"Start keeping the text of the prompts you send to AI agents — on this Mac only, with secrets removed, for {days} days"))
+    out.extend(_categories(body.get("categories"), now.get("categories")))
     for key, judge in SECTION_JUDGES.items():   # a section another package owns (notifications)
         if key in body:
             out.extend(judge(body[key]))
@@ -130,8 +114,34 @@ def _settings(body: Mapping[str, Any], current: Current) -> list[str]:
         dropped = [p for p in now.get("protected_paths") or [] if p not in paths]
         if dropped:
             out.append(f"Stop protecting {len(dropped)} file path{'s' if len(dropped) != 1 else ''} ({', '.join(map(str, dropped[:3]))})")
-    out.extend(_shields(body.get("shields"), current))
+    out.extend(_shield_lists(body.get("shields"), current))
+    out.extend(_prompt_text(body.get("agent_activity"), now.get("agent_activity")))
     return out
+
+
+def _categories(categories: Any, current: Any) -> list[str]:
+    """Each detection switched off, or flagging only from a higher severity than now."""
+    out: list[str] = []
+    for name, policy in (categories.items() if isinstance(categories, Mapping) else ()):
+        if not isinstance(policy, Mapping):
+            continue
+        was = current.get(name) if isinstance(current, Mapping) else None
+        was = was if isinstance(was, Mapping) else {}
+        if policy.get("enabled") is False and was.get("enabled", True) is not False:
+            out.append(f"Turn off {CATEGORY_LABELS.get(name, name)} detection")   # FIX-0587: the screen's name
+        floor = _saved_severity(policy.get("min_severity"))
+        if floor and SEVERITY_RANK[floor] > SEVERITY_RANK.get(str(was.get("min_severity", "info")), 0):
+            out.append(f"Flag {CATEGORY_LABELS.get(name, name)} only at {floor} and above")
+    return out
+
+
+def _prompt_text(proposed: Any, current: Any) -> list[str]:
+    """Starting to keep the text of prompts: a privacy change the person confirms, in plain words."""
+    was = current if isinstance(current, Mapping) else {}
+    if not isinstance(proposed, Mapping) or proposed.get("record_prompt_text") is not True or was.get("record_prompt_text") is True:
+        return []
+    days = proposed.get("history_days") or was.get("history_days") or 30
+    return [PrivacyReason(f"Start keeping the text of the prompts you send to AI agents — on this Mac only, with secrets removed, for {days} days")]
 
 
 def _saved_severity(raw: Any) -> Optional[str]:
@@ -152,7 +162,13 @@ def _settings_problems(body: Mapping[str, Any]) -> list[str]:
         return []
 
 
-def _shields(sections: Any, current: Current) -> list[str]:
+def _shields_off(sections: Any, current: Current) -> list[str]:
+    return [f"Turn off {_name(shield_id)}" for shield_id, section in (sections.items() if isinstance(sections, Mapping) else ())
+            if isinstance(section, Mapping) and section.get("enabled") is False
+            and (current.shields.get(shield_id) or {}).get("enabled", True) is not False]
+
+
+def _shield_lists(sections: Any, current: Current) -> list[str]:
     if not isinstance(sections, Mapping):
         return []
     out: list[str] = []
@@ -160,8 +176,6 @@ def _shields(sections: Any, current: Current) -> list[str]:
         if not isinstance(section, Mapping):
             continue
         now = current.shields.get(shield_id) or {}
-        if section.get("enabled") is False and now.get("enabled", True) is not False:
-            out.append(f"Turn off {_name(shield_id)}")
         allow = current.allow_lists.get(shield_id)
         for option, chosen in section.items():
             if not isinstance(chosen, list):
