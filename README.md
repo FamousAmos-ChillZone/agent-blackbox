@@ -108,7 +108,7 @@ How each protection is enforced and tested: the [threat model](plugins/blackbox/
 **macOS and Linux**
 
 ```bash
-curl -fsSL blackbox.umanitek.ai | bash
+curl -fsSL https://blackbox.umanitek.ai | bash
 ```
 
 **Windows PowerShell** ([installer source](scripts/blackbox-install.ps1); hooks only, see above)
@@ -141,7 +141,7 @@ OpenClaw 2026.6.11+. Every option, prompt and platform detail: [plugin README �
 Download the script, read it, then run it:
 
 ```bash
-curl -fsSL blackbox.umanitek.ai -o blackbox-install.sh
+curl -fsSL https://blackbox.umanitek.ai -o blackbox-install.sh
 less blackbox-install.sh
 bash blackbox-install.sh          # --help lists every option
 ```
@@ -841,7 +841,7 @@ agent-blackbox/
 │
 ├── ◆ plugins/blackbox/                 the product: Python plugin, 671 files, 103,640 lines, + the Rust helper
 ├── ◆ integrations/openclaw/            the OpenClaw bridge: TypeScript, 24 source files, 6,531 lines
-├── ◆ scripts/blackbox-install.sh       what `curl blackbox.umanitek.ai | bash` runs
+├── ◆ scripts/blackbox-install.sh       what `curl https://blackbox.umanitek.ai | bash` runs
 ├── ◆ scripts/blackbox-install.ps1      the same installer for Windows
 ├── ◆ scripts/blackbox-*                node store launcher, runtime fingerprint, curator helpers
 ├── ◆ scripts/sync_blackbox_plugin.py   refresh the installed plugin copy after editing the source

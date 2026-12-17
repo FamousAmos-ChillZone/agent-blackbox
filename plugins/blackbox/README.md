@@ -203,7 +203,7 @@ install in the Ubuntu shell).
 macOS and Linux:
 
 ```bash
-curl -fsSL blackbox.umanitek.ai | bash
+curl -fsSL https://blackbox.umanitek.ai | bash
 ```
 
 Windows PowerShell:
