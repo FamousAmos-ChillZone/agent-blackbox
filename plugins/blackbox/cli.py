@@ -249,6 +249,20 @@ def _print_health(cfg: Any, rs: Any, client: DkgClient, reachable: bool) -> None
             print(line)
     for line in health.render_lines(items):
         print(line)
+    _print_shield_warnings()
+
+
+def _print_shield_warnings() -> None:
+    """Each warning an engaged shield's card shows (a list that blocks nothing, a protection not applied): said here
+    too, so a terminal never reads a shield as working when its card does not."""
+    try:
+        cards = shields.statuses()
+    except Exception as exc:  # health: allow BLE001 -- status never crashes on a shield; the dashboard still shows it
+        logger.debug("blackbox status: shield cards skipped: %s", exc)
+        return
+    for card in (card for card in cards if card.mode.enabled):
+        for row in (row for section in card.sections for row in section.rows if row.state == "warn"):
+            print(f"  !! {shields.shield_name(card.shield_id)}: {row.text}" + (f" — {row.sub}" if row.sub else ""))
 
 
 def _print_attached_targets() -> None:
