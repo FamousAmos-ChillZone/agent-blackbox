@@ -193,3 +193,44 @@ def test_a_list_may_name_its_own_minimum(monkeypatch):
     assert len(blocklists.domains(small)) == 20
     for bad in (0, -1, "10", 2_000_000, True):
         assert "min_names" in blocklists.validate_pack({"list": {**_pack().data["list"], "min_names": bad}})
+
+
+# ------------------------------------------------------------------ the accept is one attempt, never a lingering pass
+
+def _accept(monkeypatch, answer: bytes | None, content_type: str = "text/plain") -> None:
+    from plugins.blackbox.shields.network import api as network_api
+    _answer(monkeypatch, answer, content_type)
+    network_api.API.writes["list-accept-size"](None, {"list": "hagezi-multi"})
+
+
+def _halved_later(monkeypatch) -> int:
+    _answer(monkeypatch, _names(2000))
+    monkeypatch.setattr(blocklists, "_memory", {})
+    import os
+    os.utime(blocklists._cache_path(_pack()), (0, 0))
+    return len(blocklists.domains(_pack()))
+
+
+@pytest.mark.parametrize("answer, content_type", [(None, "text/plain"), (b"<html>portal.example.com</html>", "text/html")],
+                         ids=["network-error", "web-page"])
+def test_an_accept_whose_attempt_fails_is_used_up(monkeypatch, answer, content_type):
+    _good_copy(monkeypatch, 5000)
+    _accept(monkeypatch, answer, content_type)
+    assert not blocklists._accept_path(_pack()).exists()
+    assert _halved_later(monkeypatch) == 5000, "a halved list days later asks again"
+
+
+def test_an_accept_runs_out_after_a_day(monkeypatch):
+    _good_copy(monkeypatch, 5000)
+    blocklists._accept_path(_pack()).parent.mkdir(parents=True, exist_ok=True)
+    blocklists._accept_path(_pack()).write_text(str(1.0), encoding="utf-8")   # accepted long ago, never attempted
+    assert _halved_later(monkeypatch) == 5000
+
+
+def test_accepting_keeps_the_copys_real_date(monkeypatch):
+    import time
+    _good_copy(monkeypatch, 5000)
+    import os
+    os.utime(blocklists._cache_path(_pack()), None)   # downloaded today
+    _accept(monkeypatch, None)
+    assert blocklists.state(_pack()).copy_date == time.strftime("%Y-%m-%d", time.gmtime())

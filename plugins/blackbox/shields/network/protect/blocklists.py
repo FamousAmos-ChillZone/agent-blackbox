@@ -39,7 +39,6 @@ from __future__ import annotations
 
 import ipaddress
 import logging
-import os
 import time
 import urllib.error
 import urllib.parse
@@ -70,6 +69,8 @@ TIMEOUT_SECONDS = 60
 #: copy's names. WHY: a captive portal or an error page answers 200 with a line or two that read as names, and
 #: once it replaced the good copy the card read as working while the list blocked next to nothing.
 MIN_LIST_NAMES = 1000
+#: How long the person's "accept the new size" waits for its one download attempt.
+ACCEPT_SECONDS = 24 * 60 * 60
 #: Names a hosts file lists for itself; never blocked.
 _NEVER_BLOCKED = frozenset({"localhost.localdomain", "local.host", "broadcasthost.local"})
 _memory: dict[str, tuple[float, frozenset[str]]] = {}
@@ -161,28 +162,37 @@ def state(pack: Pack) -> ListState:
 
 
 def accept_smaller(pack: Pack) -> None:
-    """Have the next download of *pack* taken without the halving check, once (the person accepted that the list
-    really is smaller now), and make it happen at the next read. The minimum still holds."""
+    """Have the next download of *pack* taken without the halving check (the person accepted that the list really is
+    smaller now), and make it happen at the next read. One attempt only, within :data:`ACCEPT_SECONDS`: whatever it
+    ends in, the acceptance is used up, so a list halved days later asks again. The minimum still holds."""
     _accept_path(pack).parent.mkdir(parents=True, exist_ok=True)
-    atomic_write(_accept_path(pack), b"accepted\n")
+    atomic_write(_accept_path(pack), str(time.time()).encode("ascii"))
     _memory.pop(pack.id, None)
-    if _cache_path(pack).exists():
-        os.utime(_cache_path(pack), (0, 0))   # stale: the next read downloads
+
+
+def _accepted(pack: Pack) -> bool:
+    """Whether the person's acceptance of a smaller *pack* is waiting for its attempt (and not out of time)."""
+    text = read_small_text(str(_accept_path(pack)), 64, nofollow=True)
+    try:
+        return text is not None and 0 <= time.time() - float(text) < ACCEPT_SECONDS
+    except ValueError:
+        return False
 
 
 def domains(pack: Pack, now: Optional[float] = None) -> frozenset[str]:
     """The names list *pack* blocks: fresh from memory or disk, else downloaded; the last good
     copy when a download fails; empty when there has never been one."""
     now = time.time() if now is None else now
+    accepted = _accepted(pack)   # the person accepted a smaller list: download now, whatever the copy's age
     cached = _memory.get(pack.id)
-    if cached and now - cached[0] < FRESH_SECONDS:
+    if cached and now - cached[0] < FRESH_SECONDS and not accepted:
         return cached[1]
     path = _cache_path(pack)
     try:
         age = now - path.stat().st_mtime
     except OSError:
         age = None
-    if age is None or age >= FRESH_SECONDS:
+    if age is None or age >= FRESH_SECONDS or accepted:
         if _download(pack, path):
             age = 0
     text = read_small_text(str(path), MAX_LIST_BYTES, nofollow=True) if age is not None else None
@@ -225,6 +235,14 @@ _OPENER = urllib.request.build_opener(_StayOnAllowedHosts)
 
 
 def _download(pack: Pack, path: Path) -> bool:
+    """Downloads list *pack* into *path* (True when a new copy was taken); any acceptance of a smaller list is used up."""
+    try:
+        return _attempt(pack, path)
+    finally:
+        _accept_path(pack).unlink(missing_ok=True)
+
+
+def _attempt(pack: Pack, path: Path) -> bool:
     url = str((pack.data.get("list") or {}).get("url") or "")   # type: ignore[union-attr]
     if validate_pack(pack.data) is not None:
         return False
@@ -247,7 +265,6 @@ def _download(pack: Pack, path: Path) -> bool:
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write(path, body)
     _failed_path(pack).unlink(missing_ok=True)
-    _accept_path(pack).unlink(missing_ok=True)   # accepted once: the halving holds again
     return True
 
 
@@ -255,7 +272,7 @@ def _least_names(pack: Pack, path: Path) -> int:
     """The fewest names a download of *pack* must hold to replace the copy at *path*: its minimum, and half the
     copy's names unless the person accepted a smaller list (:func:`accept_smaller`)."""
     least = _minimum(pack.data)
-    if _accept_path(pack).exists():
+    if _accepted(pack):
         return least
     text = read_small_text(str(path), MAX_LIST_BYTES, nofollow=True)
     return max(least, len(parse(text)) // 2 if text else 0)
