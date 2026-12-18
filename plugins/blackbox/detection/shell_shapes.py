@@ -46,19 +46,19 @@ ESCALATION_SHAPES = frozenset(SHAPE_ORDER)
 SHELL_TOOLS = {"terminal", "shell", "bash", "run_command", "exec", "command", "powershell", "pwsh", "powershell.exe", "pwsh.exe"}
 _COMMAND_KEYS = ("command", "cmd", "shell", "script", "input")
 
-#: A command is read whole up to twice this many characters; a longer one by its first and
-#: its last this-many (the secret scanners' rule, KI-376): harmless text before or after an
-#: action never moves it out of the checks, and the cost stays bounded on any input. An
-#: action in the middle of a command longer than twice this is a known gap.
-COMMAND_SCAN_WINDOW = 50_000
+#: A command is read whole up to this many characters (the cost grows with its length, about 15 µs a character); a
+#: longer one by its first and last half of that, and the call is refused: what lies between was not read.
+MAX_COMMAND_CHARS = 1_000_000
 
 
 def _bounded(command: str) -> str:
-    """*command* as the checks read it (see :data:`COMMAND_SCAN_WINDOW`); the two halves of a
-    long one are joined by a newline, which ends a shell command."""
-    if len(command) <= 2 * COMMAND_SCAN_WINDOW:
+    """*command* as the checks read it: whole, or past :data:`MAX_COMMAND_CHARS` its two ends — joined by a newline,
+    which ends a shell command — with the call noted as not read to its end (``unread.cut_short``)."""
+    if len(command) <= MAX_COMMAND_CHARS:
         return command
-    return command[:COMMAND_SCAN_WINDOW] + "\n" + command[-COMMAND_SCAN_WINDOW:]
+    unread.cut_short("the command reader", "a command of over a million characters", every_mode=True)
+    half = MAX_COMMAND_CHARS // 2
+    return command[:half] + "\n" + command[-half:]
 
 
 #: Shells that run the code handed to them after ``-c`` (``sh -c 'cat x'``, ``bash -lc "…"``).
@@ -198,6 +198,13 @@ def with_nested_commands(command: str, depth: int = _NESTING_DEPTH) -> str:
     Never raises: every command check reads through here, so a text this can not expand is handed on as written —
     the checks still judge its own words — and the call is noted as unread (:mod:`.command_line.unread`), which
     refuses it. So is one that hides commands deeper, or more of them, than is read here."""
+    kept = unread.kept()   # every check of one judgement reads the same command: expanded once
+    if (command, depth) not in kept:
+        kept[command, depth] = _with_nested(command, depth)
+    return kept[command, depth]
+
+
+def _with_nested(command: str, depth: int) -> str:
     blocks, seen = [command], {command}
     room = max(_MOST_CHARS, _MOST_LENGTHS * len(command))
     waiting = [(code, 1) for code in _read_on(command)] if depth > 0 else []
@@ -257,8 +264,8 @@ def _carried(tool_name: str, args: Any, any_tool: bool) -> str:
 
 
 def command_from_args(tool_name: str, args: Any, *, any_tool: bool = False) -> str:
-    """The shell command a tool call carries, as the checks read it (bounded, see
-    :data:`COMMAND_SCAN_WINDOW`, with the commands it hands to other shells added): see
+    """The shell command a tool call carries, as the checks read it (see
+    :func:`_bounded`, with the commands it hands to other shells added): see
     :func:`whole_command_from_args` for which argument that is.
 
     The ONE reader of "the command of this call" — every check asks it, so no two checks can

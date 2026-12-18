@@ -43,7 +43,6 @@ def _home(tmp_path, monkeypatch, mode: str) -> None:
     monkeypatch.setattr(ruleset, "get", lambda cfg=None: rules)
     monkeypatch.setattr(background, "_spawn_llm_review", lambda *a, **k: None)
     monkeypatch.setattr(hooks, "_config", lambda: config.BlackboxConfig(mode=mode, report=False))
-    failure._told.clear()
 
 
 @pytest.fixture(params=["audit", "block"])
@@ -107,6 +106,41 @@ def test_a_check_broken_for_every_call_lets_the_agent_work_and_is_told_once(mode
         assert guard.tool_call_verdict("terminal", {"command": "npm install x"})["decision"] == ""
     broken = [row for row in told if row["event"] == "guard_broken"]
     assert len(broken) == 1 and broken[0]["findings"][0]["severity"] == "high"
+    failure.broken("detector detect_dependency", "OSError")   # another cause is told at once: one never hides another
+    failure.broken("detector detect_dependency", "NameError")
+    assert [row["detail"]["error"] for row in told if row["event"] == "guard_broken"] == ["NameError", "OSError"]
+
+
+def test_a_deeply_nested_command_is_refused_without_a_false_alarm(mode, monkeypatch):
+    told = []
+    monkeypatch.setattr(audit, "record", lambda **row: told.append(row))
+    for depth in (330, 2_000):
+        command = "echo " + '"$(echo ' * depth + "x" + ')"' * depth
+        assert guard.tool_call_verdict("terminal", {"command": command})["decision"] == "block"
+    assert [row for row in told if row["event"] == "guard_broken"] == []
+
+
+def test_a_listed_package_is_found_wherever_it_stands_in_a_long_command(mode):
+    command = "echo " + "a " * 60_000 + "\nnpm install left-pad@6.6.6\necho " + "b " * 60_000
+    found = guard.tool_call_verdict("terminal", {"command": command})
+    assert "dep:" + LISTED in {finding["identifier"] for finding in found["findings"]}
+
+
+def _patch(files: list[tuple[str, str]]) -> dict:
+    lines = [f"*** Update File: {path}\n@@\n-old\n+{text}\n" for path, text in files]
+    return {"agent": "codex", "event": "pre_tool", "tool_name": "apply_patch", "args": {"patch": "*** Begin Patch\n" + "".join(lines) + "*** End Patch"}}
+
+
+def test_every_file_of_a_patch_is_judged_on_its_own_lines(mode, monkeypatch):
+    far = runner.summary("codex", "pre_tool", {"tool_name": "apply_patch", "tool_input": {"input": _patch([("src/a.py", "x" * 250_000), ("~/.zshrc", "y")])["args"]["patch"]}})
+    assert events.judge(far)[0]["decision"] == "block"   # the last file of a long patch
+    asked = []
+    real = guard.tool_call_verdict
+    monkeypatch.setattr(events.guard, "tool_call_verdict", lambda **call: (asked.append(call), real(**call))[1])
+    events.judge(_patch([(f"src/{number}.py", f"line {number}") for number in range(40)]))
+    each = [call["args"] for call in asked if call["tool_name"] == "write_file"]
+    assert [call["path"] for call in each] == [f"src/{number}.py" for number in range(40)]
+    assert all(call["patch"].count("*** Update File") == 1 for call in each)   # what differs, never the whole again
 
 
 OUTSIDE = [(hooks.graph_rules, "detection_rules"), (hooks.reporting, "_flag_worthy"), (hooks, "_split"), (hooks, "raw_findings")]

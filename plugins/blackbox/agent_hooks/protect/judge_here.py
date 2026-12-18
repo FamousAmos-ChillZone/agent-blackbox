@@ -25,7 +25,6 @@ import os
 import signal
 import sys
 import time
-import urllib.request
 from pathlib import Path
 
 #: Beside the runner: where the plugin that installed it lives, and its homes —
@@ -149,31 +148,21 @@ NOT_READ = "Blackbox could not read this action in full (it is too large or malf
 RECORD_SECONDS = 120
 
 
-#: The kernel's record of this process (its start time, field 22) and the time since boot, where the
-#: system keeps them as files (Linux); elsewhere the budget counts from the runner's own start.
-_SELF_STAT, _UPTIME = "/proc/self/stat", "/proc/uptime"
-
-
-def process_age() -> float:
-    """Seconds since this process started (0.0 where that can not be read). WHY (bb-l7-u24, load
-    10): the interpreter's own start took up to 5 s there, and the agent's 10 s wait began before
-    it — a budget counted from ``main()`` answered at 11.8 s, after the agent had stopped waiting."""
-    try:
-        with open(_SELF_STAT, "rb") as handle:
-            fields = handle.read(4096).rsplit(b")", 1)[1].split()
-        with open(_UPTIME, "rb") as handle:
-            up = float(handle.read(256).split()[0])
-        return max(0.0, up - int(fields[19]) / os.sysconf("SC_CLK_TCK"))
-    except (OSError, ValueError, IndexError):
-        return 0.0
-
-
 def _left(deadline: float) -> float:
     """Seconds until *deadline*; raises TimeoutError once it passed (no request is started late)."""
     left = deadline - time.time()
     if left <= 0.05:
         raise TimeoutError("the dashboard's time is up")
     return left
+
+
+def _direct():
+    """An opener that goes straight to the dashboard, never through a proxy the agent's environment or the system names
+    (``kernel.local_http``'s rule). WHY imported here and not at the top: on macOS ``urllib.request`` loads the system's
+    proxy frameworks when it is imported, and the hook's frame forks before it asks anything (``judge_apart.framed``);
+    a framework loaded before a fork can bring the forked process down."""
+    import urllib.request
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def ask(url: str, body: dict, deadline: float = 0.0) -> dict:
@@ -189,9 +178,10 @@ def ask(url: str, body: dict, deadline: float = 0.0) -> dict:
     # dashboard records it as decided too late, never as stopped (KI-PENDING-f5765e).
     body = {**body, "answer_by": round(deadline, 3)}
     # UTF-8 as read (never ASCII-escaped, which is up to 6x larger): an event within the payload limit stays within the route's.
+    import urllib.request
     request = urllib.request.Request(f"{url}/api/agent-hooks/event", data=json.dumps(body, ensure_ascii=False).encode("utf-8"), method="POST",
                                      headers={"content-type": "application/json"})   # no token: DEC-144 proves the sender
-    with urllib.request.urlopen(request, timeout=_left(deadline)) as response:
+    with _direct().open(request, timeout=_left(deadline)) as response:
         answer = json.loads(response.read(65536))
     return answer if isinstance(answer, dict) else {}
 
@@ -387,7 +377,6 @@ __all__ = [
     "keep",
     "load_events",
     "payload_limit_bytes",
-    "process_age",
     "record_detached",
     "records_here",
 ]

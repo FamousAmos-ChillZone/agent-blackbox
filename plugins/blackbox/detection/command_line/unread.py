@@ -41,29 +41,32 @@ PLAIN_LOOKUP = "pip install requests==2.31.0 && curl -s https://example.com/"
 
 @dataclass
 class _Noted:
-    """One judgement under way: what could not be read (label -> refused in every mode), and what is broken."""
+    """One judgement under way: what stopped (label -> refused in every mode), what raised (label -> the error, its
+    plain question, refused in every mode), and what its readers keep (:func:`kept`)."""
 
     unread: dict[str, bool] = field(default_factory=dict)
-    broken: dict[str, str] = field(default_factory=dict)
+    raised: dict[str, tuple[BaseException, Callable[[], Any], bool]] = field(default_factory=dict)
+    kept: dict[Any, Any] = field(default_factory=dict)
 
 
 _NOTED: contextvars.ContextVar[Optional[_Noted]] = contextvars.ContextVar("blackbox_unread", default=None)
 
 
+def kept() -> dict[Any, Any]:
+    """What a reader worked out in this judgement, to answer the next check without working it out again; outside a
+    judgement an empty one each time."""
+    noted = _NOTED.get()
+    return {} if noted is None else noted.kept
+
+
 def note(label: str, exc: BaseException, plain: Callable[[], Any], *, every_mode: bool) -> None:
-    """Say that *label* raised *exc* on this call, and hold the call for it unless *plain* — the same reader on a
-    plain call — raises too. Only the exception's class is logged: its text may quote the call."""
+    """Say that *label* raised *exc* on this call: the call is held for it unless *plain* — the same reader on a plain
+    call — raises too, asked once the judgement is over. Only the exception's class is logged: its text may quote
+    the call."""
     logger.warning("blackbox: %s raised %s; its findings are missing for this call", label, type(exc).__name__)
     noted = _NOTED.get()
-    if noted is None:
-        return
-    try:
-        plain()
-    except Exception as broken:   # health: allow BLE001 -- the documented fail-open: Blackbox is broken for every call
-        logger.warning("blackbox: %s fails on a plain call too (%s); fail-open", label, type(broken).__name__)
-        noted.broken[label] = type(broken).__name__
-        return
-    noted.unread[label] = noted.unread.get(label, False) or every_mode
+    if noted is not None:
+        noted.raised[label] = (exc, plain, every_mode or (label in noted.raised and noted.raised[label][2]))
 
 
 def cut_short(label: str, why: str, *, every_mode: bool) -> None:
@@ -103,10 +106,19 @@ def refusing_unread(tool_name: str, judge: Callable[[], list[Finding]],
         findings = judge()
     finally:
         _NOTED.reset(token)
-    for label, error in noted.broken.items() if broken is not None else ():
-        broken(label, error)
+    for label, (_exc, plain, every_mode) in noted.raised.items():
+        # WHY only now: asked where it raised, deep inside the reading of a deeply nested call, a plain question ran out
+        # of the same stack, and a check that works was reported broken.
+        try:
+            plain()
+        except Exception as error:   # health: allow BLE001 -- the documented fail-open: Blackbox is broken for every call
+            logger.warning("blackbox: %s fails on a plain call too (%s); fail-open", label, type(error).__name__)
+            if broken is not None:
+                broken(label, type(error).__name__)
+            continue
+        noted.unread[label] = noted.unread.get(label, False) or every_mode
     return [*findings, unread_finding(tool_name, noted.unread, every_mode=any(noted.unread.values()))] if noted.unread else findings
 
 
-__all__ = ["ADVICE", "MATCHED", "PARTLY", "PLAIN_COMMAND", "PLAIN_LOOKUP", "TITLE", "cut_short", "note", "refusing_unread", "run_call_check",
+__all__ = ["ADVICE", "MATCHED", "PARTLY", "PLAIN_COMMAND", "PLAIN_LOOKUP", "TITLE", "cut_short", "kept", "note", "refusing_unread", "run_call_check",
            "unread_finding"]

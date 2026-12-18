@@ -1,21 +1,24 @@
-"""The runner's own judgement in a process of its own, stopped when the hook's time is up (standard library only;
-copied beside ``runner.py``, ``agent_hooks.RUNNER_FILES``).
+"""The runner's processes: an answer to a tool call that nothing in the call can keep back, and the judgement in a
+process of its own (standard library only; copied beside ``runner.py``, ``agent_hooks.RUNNER_FILES``).
 
-WHY a process and not a thread: most agents RUN a call whose hook did not answer in time. A thread can not be stopped,
-and one that is inside a single long operation of the interpreter (one regular expression) keeps the whole process from
-answering: measured, a 6.5 s budget answered after 29.7 s. Nothing inside a process of its own can hold the runner up:
-at the deadline it is killed and the call is refused.
+**The frame** (:func:`framed`, every tool call). WHY: most agents RUN a call whose hook said nothing, so a hook that
+ends without a word is an allow nobody gave. The process the agent started never looks into the call: it holds the
+bytes, has the refusal ready before anything else, and lets a fork of itself read and judge. Only a whole answer from
+the fork replaces the refusal. The fork dying, running out of time or of memory, or never starting leaves the refusal.
+A broken Blackbox still lets the agent work: the fork says so, after it failed on an empty call too (``runner.decide``).
 
-What each end means (:func:`judge_apart`): an answer is passed on; no answer by the deadline REFUSES a tool call
-(``judge_here.NOT_CHECKED_IN_TIME``) and passes a prompt or an output; the process ending without an answer once the
-plugin was up REFUSES a tool call too (this call ended it: it was not checked); a plugin that can not be loaded, or a
-judgement that says it failed, is broken Blackbox and passes (fail-open). The process records the event itself after
-its answer, letting go of the runner first, so recording never delays an answer.
+**The judgement** (:func:`judge_apart`, when the dashboard does not answer) is a fresh interpreter with the plugin
+loaded. It says ``ready`` or ``broken`` before it reads the call. A thread would not do: one inside a single long
+operation of the interpreter keeps its whole process from answering (a 6.5 s budget answered after 29.7 s).
+
+Every process here ends by itself (:func:`_ends_by`) even when the agent stops the hook early. After its answer a
+process lets go of the agent's pipes and records, so recording never delays an answer.
 
 Usage::
 
-    judge_apart("pre_tool", body, deadline)     # -> judge_here.Verdict, by *deadline* (epoch seconds)
-    python3 -I -S judge_apart.py < body.json    # the process itself: "ready", then one line of JSON
+    framed(sys.argv, started, decide, keep, refusal)   # answers and ends this process
+    judge_apart("pre_tool", body, deadline)            # -> judge_here.Verdict, by *deadline* (epoch seconds)
+    python3 -I -S judge_apart.py < body.json           # the judgement itself: "ready", then one line of JSON
 """
 
 from __future__ import annotations
@@ -24,16 +27,61 @@ import json
 import os
 import select
 import signal
+import struct
 import subprocess
 import sys
 import threading
 import time
 
-READY = b"ready"
+READY, BROKEN = b"ready", b"broken"
+#: The runner's last argument when it is run without the frame (by :func:`_again`).
+UNFRAMED = "--unframed"
+#: How long past the budget the frame waits for its fork: the fork refuses in better words, and keeps more, by itself.
+FRAME_GRACE_SECONDS = 0.7
+#: How long past the budget a process of the runner may live before the system ends it.
+ENDS_AFTER_SECONDS = 4
+#: What the fork sends before its answer: exit code, length of stdout, length of stderr.
+_HEAD = struct.Struct(">iII")
 #: The most of an answer read (an answer is a decision and a short message).
 MAX_ANSWER_BYTES = 256 * 1024
 #: What the agent is told when the judgement ended without an answer.
 ENDED = "Blackbox could not finish checking this action, so it was refused. Try a simpler or shorter form of it."
+
+
+#: The kernel's record of this process (its start time, field 22) and the time since boot, where the
+#: system keeps them as files (Linux); elsewhere the budget counts from the runner's own start.
+_SELF_STAT, _UPTIME = "/proc/self/stat", "/proc/uptime"
+
+
+def process_age() -> float:
+    """Seconds since this process started (0.0 where that can not be read). WHY (bb-l7-u24, load
+    10): the interpreter's own start took up to 5 s there, and the agent's 10 s wait began before
+    it — a budget counted from ``main()`` answered at 11.8 s, after the agent had stopped waiting."""
+    if sys.platform == "darwin":
+        return _age_on_a_mac()
+    try:
+        with open(_SELF_STAT, "rb") as handle:
+            fields = handle.read(4096).rsplit(b")", 1)[1].split()
+        with open(_UPTIME, "rb") as handle:
+            up = float(handle.read(256).split()[0])
+        return max(0.0, up - int(fields[19]) / os.sysconf("SC_CLK_TCK"))
+    except (OSError, ValueError, IndexError):
+        return 0.0
+
+
+def _age_on_a_mac() -> float:
+    """Seconds since this process started, from the kernel's record of it (``sysctl kern.proc.pid``)."""
+    try:
+        import ctypes
+        record, size = ctypes.create_string_buffer(1024), ctypes.c_size_t(1024)
+        asked = (ctypes.c_int * 4)(1, 14, 1, os.getpid())   # CTL_KERN, KERN_PROC, KERN_PROC_PID
+        if ctypes.CDLL(None).sysctl(asked, 4, record, ctypes.byref(size), None, 0) != 0:
+            return 0.0
+        seconds, micros = struct.unpack_from("@qi", record.raw)   # the record opens with the start time
+        age = time.time() - seconds - micros / 1e6
+        return age if 0.0 <= age < 86400 else 0.0
+    except (OSError, ValueError, ImportError, AttributeError, struct.error):
+        return 0.0
 
 
 def possible() -> bool:
@@ -41,20 +89,152 @@ def possible() -> bool:
     return not __package__ and os.name == "posix" and bool(sys.executable)
 
 
+def _ends_by(deadline: float) -> None:
+    """Let the system end this process a little after *deadline*, whatever it is doing then (the default action of the
+    alarm needs no turn of the interpreter): the agent may have stopped the hook, with nobody left to end this one."""
+    signal.signal(signal.SIGALRM, signal.SIG_DFL)   # windows-footgun: ok -- POSIX only (possible())
+    signal.alarm(max(1, int(deadline - time.time()) + ENDS_AFTER_SECONDS))
+
+
+def _let_go(seconds: int) -> None:
+    """After the answer: no pipe of the agent's, a session of our own, and at most *seconds* to record."""
+    quiet = os.open(os.devnull, os.O_RDWR)
+    for stream in (0, 1, 2):
+        os.dup2(quiet, stream)
+    if os.getpid() != os.getsid(0):
+        os.setsid()   # windows-footgun: ok -- POSIX only (possible())
+    signal.alarm(seconds)
+
+
+def framed(argv: list, started: float, decide, keep, refusal, again=None) -> None:
+    """Answer the tool call on stdin and end this process. *decide*, *keep*: the runner's, run in a fork; *refusal*:
+    a reason -> (exit code, stdout, stderr) in this agent's format, worked out here before the call is touched.
+    *again* (:func:`_again` by default): when the fork crashed before it said anything, the same call — then a plain
+    one — judged in a fresh process, so a crash the system caused is never taken for one this call caused."""
+    from judge_here import BUDGET_SECONDS, NOT_CHECKED_IN_TIME, Verdict, payload_limit_bytes
+    said, late, answered, trouble = refusal(ENDED), refusal(NOT_CHECKED_IN_TIME), False, ""
+    deadline = started + BUDGET_SECONDS + FRAME_GRACE_SECONDS
+    try:
+        raw = sys.stdin.buffer.read(payload_limit_bytes() + 1)
+        reader, writer = os.pipe()
+        fork = os.fork()   # windows-footgun: ok -- POSIX only (possible())
+        if not fork:
+            _worked(writer, argv, raw, started, decide, keep)   # never returns
+        os.close(writer)
+        found, timed_out = _whole_answer(reader, deadline)
+        if found is None and not timed_out and _crashed(fork):
+            found = (again or _again)(argv, raw, deadline)
+        if found is not None:
+            said, answered = found, True
+        else:
+            said = late if timed_out else said
+            os.kill(fork, signal.SIGKILL)   # windows-footgun: ok -- POSIX only (possible())
+    except BaseException as exc:   # health: allow BLE001 -- no fork, no memory, no stdin: the refusal stands
+        trouble = f"Blackbox: its hook could not check this ({type(exc).__name__}).\n"
+    code, out, err = said
+    _send(1, out.encode("utf-8", "replace"))
+    _send(2, (trouble + err).encode("utf-8", "replace"))
+    if not answered:
+        try:   # on record without the call's text: the dashboard shows that a call was refused unchecked
+            keep(Verdict({"decision": "block"}, late=True, unrecorded=True), {"agent": argv[1], "event": "pre_tool", "tool_name": "unread", "args": {}})
+        except BaseException as exc:   # health: allow BLE001 -- the answer was given
+            _send(2, f"Blackbox: this refusal could not be recorded ({type(exc).__name__}).\n".encode())
+    os._exit(code)
+
+
+#: Signals a process gets when it crashes, rather than when it is ended.
+_CRASHES = {getattr(signal, name) for name in ("SIGSEGV", "SIGBUS", "SIGILL", "SIGABRT", "SIGTRAP", "SIGSYS", "SIGFPE") if hasattr(signal, name)}
+
+
+def _crashed(fork: int) -> bool:
+    """Whether the fork, which closed its end without an answer, crashed."""
+    try:
+        _pid, status = os.waitpid(fork, 0)   # windows-footgun: ok -- POSIX only (possible())
+    except ChildProcessError:
+        return False
+    return os.WIFSIGNALED(status) and os.WTERMSIG(status) in _CRASHES
+
+
+def _again(argv: list, raw: bytes, deadline: float) -> tuple[int, str, str] | None:
+    """The call judged once more by the runner in a fresh interpreter; when that crashes too, a plain call: when the
+    plain call crashes as well, Blackbox is broken here (the agent works on, and is told so); else this call was the
+    cause and the refusal stands (None)."""
+    def run(payload: bytes):
+        left = deadline - time.time()
+        if left <= 0.05:
+            return None
+        try:
+            done = subprocess.run([sys.executable, "-I", "-S", os.path.abspath(argv[0]), *argv[1:4], UNFRAMED], input=payload,  # health: allow HX011 -- our own runner
+                                  capture_output=True, timeout=left, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return None if done.returncode < 0 else (done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace"))
+    answered = run(raw)
+    if answered is not None:
+        return answered
+    if run(b"{}") is None:
+        return 0, "", "Blackbox: its hook process crashes on this computer, also on an empty call; this was not checked.\n"
+    return None
+
+
+def _send(stream: int, data: bytes) -> None:
+    while data:
+        try:
+            data = data[os.write(stream, data):]
+        except OSError:
+            return   # nobody reads it any more
+
+
+def _worked(writer: int, argv: list, raw: bytes, started: float, decide, keep) -> None:
+    """The fork: the answer to the frame in one piece, then what is left to record."""
+    try:
+        from judge_here import BUDGET_SECONDS, RECORD_SECONDS
+        _ends_by(started + BUDGET_SECONDS)
+        said = decide(argv, raw, started)
+        out, err = said.out.encode("utf-8", "replace"), said.err.encode("utf-8", "replace")
+        _send(writer, _HEAD.pack(said.code, len(out), len(err)) + out + err)
+        os.close(writer)
+        _let_go(RECORD_SECONDS)
+        if said.body:
+            keep(said.verdict, said.body)
+    finally:
+        os._exit(0)
+
+
+def _whole_answer(reader: int, deadline: float) -> tuple[tuple[int, str, str] | None, bool]:
+    """The fork's answer (None when it sent none whole), and whether *deadline* came first."""
+    data, wanted = b"", _HEAD.size
+    while len(data) < wanted:
+        ready, _, _ = select.select([reader], [], [], max(0.0, deadline - time.time()))
+        if not ready:
+            return None, True
+        chunk = os.read(reader, 65536)
+        if not chunk:
+            return None, False
+        data += chunk
+        if len(data) >= _HEAD.size:
+            wanted = _HEAD.size + sum(_HEAD.unpack(data[:_HEAD.size])[1:])
+    code, out, _err = _HEAD.unpack(data[:_HEAD.size])
+    text = data[_HEAD.size:wanted]
+    return (code, text[:out].decode("utf-8", "replace"), text[out:].decode("utf-8", "replace")), False
+
+
 def judge_apart(event: str, body: dict, deadline: float):
-    """:func:`judge_here.judge_here` in a process of its own, answered by *deadline* whatever it does."""
+    """:func:`judge_here.judge_here` in a process of its own, answered by *deadline* whatever it does. Raises OSError
+    when no process can be started (``runner.decide`` then refuses a tool call)."""
     from judge_here import NOT_CHECKED_IN_TIME, Verdict
-    child = subprocess.Popen([sys.executable, "-I", "-S", os.path.abspath(__file__)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,  # health: allow HX011 -- our own file, the running interpreter
-                             stderr=subprocess.DEVNULL, start_new_session=True)
     raw = json.dumps(body, ensure_ascii=False).encode("utf-8", "surrogatepass")
+    child = subprocess.Popen([sys.executable, "-I", "-S", os.path.abspath(__file__), str(deadline)], stdin=subprocess.PIPE,  # health: allow HX011 -- our own file, the running interpreter
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     threading.Thread(target=_feed, args=(child.stdin, raw), daemon=True).start()   # health: allow HX012 -- stdlib-only runner: no profile scope to carry
     lines, late = _lines(child.stdout.fileno(), deadline)
     answer = _answer(lines)
     if answer is not None:
         return Verdict(answer["answer"], unrecorded=not answer.get("recorded"))
-    _stop(child)
-    if not late and lines[:1] != [READY]:
-        return Verdict({}, unrecorded=True)   # the plugin could not be loaded: broken Blackbox, fail open
+    child.kill()
+    if lines[:1] == [BROKEN]:
+        sys.stderr.write("Blackbox: its plugin could not be loaded; this was not checked.\n")
+        return Verdict({}, unrecorded=True)   # broken Blackbox: fail open
     sys.stderr.write("Blackbox: the check did not finish in time on this computer.\n" if late else "Blackbox: the check ended without an answer.\n")
     if event != "pre_tool":
         return Verdict({}, late=late, unrecorded=True)
@@ -91,17 +271,6 @@ def _answer(lines: list) -> dict | None:
     return found if isinstance(found, dict) and isinstance(found.get("answer"), dict) else None
 
 
-def _stop(child: subprocess.Popen) -> None:
-    try:
-        os.killpg(child.pid, signal.SIGKILL)   # windows-footgun: ok -- POSIX only (possible())
-    except OSError:
-        pass
-    try:
-        child.wait(timeout=0.2)
-    except subprocess.TimeoutExpired:
-        pass   # the system ends it: the answer does not wait
-
-
 def judge_on_a_thread(event: str, body: dict, deadline: float):
     """The same where there is no process of its own (:func:`possible`): in this process, on a thread waited for until
     *deadline*. Not finished by then: a tool call is refused, a prompt or an output passes. Raised: broken, fail open."""
@@ -136,29 +305,30 @@ def _judge_here_module():
 
 
 def _main() -> None:
-    """The process: load the plugin, say so, judge the event on stdin, answer in one line, let go of the runner, record."""
+    """The judgement's process: load the plugin and say so, then read the event, judge it, answer in one line, record."""
+    _ends_by(float(sys.argv[1]) if len(sys.argv) > 1 else time.time())
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import judge_here
-    body = json.loads(sys.stdin.buffer.read().decode("utf-8", "surrogatepass"))
     out = os.dup(1)   # ours alone: what the plugin prints never mixes with the answer
-    quiet = os.open(os.devnull, os.O_RDWR)
-    os.dup2(quiet, 1)
-    events = judge_here.load_events()
+    os.dup2(os.open(os.devnull, os.O_RDWR), 1)
+    try:
+        events = judge_here.load_events()
+    except Exception:   # health: allow BLE001 -- a plugin that does not load is broken, whatever the reason
+        events = None
+    os.write(out, (BROKEN if events is None else READY) + b"\n")
     if events is None:
         return
-    os.write(out, READY + b"\n")
+    body = json.loads(sys.stdin.buffer.read().decode("utf-8", "surrogatepass"))
     try:
         answer, judged = events.judge(body)
-    except Exception as broken:   # health: allow BLE001 -- said to the runner, which fails open as for any breakage
-        os.write(out, json.dumps({"answer": {}, "broken": type(broken).__name__}).encode() + b"\n")
+    except Exception as broken:   # health: allow BLE001 -- it raises only when a plain call fails too (events.judge)
+        _send(out, json.dumps({"answer": {}, "broken": type(broken).__name__}).encode() + b"\n")
         return
     records = judged is not None and judge_here.records_here()
-    with os.fdopen(out, "wb") as stream:   # closed with the answer: the runner waits for nothing more
-        stream.write(json.dumps({"answer": answer, "recorded": records}, default=str).encode() + b"\n")
-    for stream in (0, 2):
-        os.dup2(quiet, stream)
+    _send(out, json.dumps({"answer": answer, "recorded": records}, default=str).encode() + b"\n")
+    os.close(out)
+    _let_go(judge_here.RECORD_SECONDS)
     if records:
-        signal.alarm(judge_here.RECORD_SECONDS)
         events.bookkeep(judged)
 
 

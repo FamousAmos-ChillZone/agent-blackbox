@@ -35,7 +35,8 @@ const a = await p.hooks.afterTool({ toolCall: { toolName: "bash" }, input: {}, r
 }
 ALLOWS = "print('{}')"
 STAND_INS = {"slow": [sys.executable, "-c", "import threading; threading.Event().wait(60)"], "allows": [sys.executable, "-c", ALLOWS],
-             "missing": ["/nonexistent/python"]}
+             "missing": ["/nonexistent/python"], "fails": [sys.executable, "-c", "raise SystemExit(3)"],
+             "is killed": [sys.executable, "-c", "import os; os.kill(os.getpid(), 9)"], "says nonsense": [sys.executable, "-c", "print('{')"]}
 
 
 def _plugin_file(form: str, home) -> str:
@@ -48,7 +49,8 @@ def _plugin_file(form: str, home) -> str:
 
 
 @pytest.mark.parametrize("form", sorted(DRIVE))
-@pytest.mark.parametrize("runner,first", [("slow", "refused"), ("allows", "ran"), ("missing", "ran")])
+@pytest.mark.parametrize("runner,first", [("slow", "refused"), ("allows", "ran"), ("missing", "ran"), ("fails", "refused"), ("is killed", "refused"),
+                                          ("says nonsense", "refused")])
 def test_a_call_not_checked_in_time_is_refused_and_every_other_goes_on(tmp_path, monkeypatch, form, runner, first):
     monkeypatch.setattr(own_files, "PLUGIN_WAIT_MS", 400 if runner == "slow" else 20_000)
     host = hosts.BY_ID["opencode" if form.startswith("opencode") else "cline"]

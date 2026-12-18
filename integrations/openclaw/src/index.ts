@@ -52,7 +52,8 @@ import {
 } from "./detection.js";
 import { DkgClient, DkgError } from "./dkgClient.js";
 import { recordEvent, recordFinding, type ConvTurn, type FindingContext, type FindingOutcome } from "./audit.js";
-import { LATE, LATE_MESSAGE, VerdictClient, type RemoteFinding } from "./verdictClient.js";
+import { nestedPastLimit } from "./shellFiles.js";
+import { LATE, LATE_MESSAGE, UNREAD, UNREAD_MESSAGE, VerdictClient, type RemoteFinding } from "./verdictClient.js";
 import { OUTAGE_MESSAGE, OWN_RULE, ownCoreTouched } from "./selfProtection.js";
 import { BlackboxConfig, categoryAllows, resolveConfig } from "./config.js";
 import { RulesetCache } from "./ruleset.js";
@@ -80,7 +81,7 @@ let registeredApis = new WeakSet<object>();
 interface BlackboxRuntime {
   cfg: BlackboxConfig;
   client: DkgClient;
-  /** Asks the Blackbox on this machine for its verdict on a tool call (null = use the built-in checks). */
+  /** Asks the Blackbox on this machine for its verdict on a tool call (null = the plugin's own checks decide). */
   verdicts: VerdictClient;
   ruleset: RulesetCache;
   /** Cached reporter agent address, resolved lazily from the node (never the token). */
@@ -526,19 +527,23 @@ interface Judged {
 }
 
 /**
- * Judge one tool call. Blackbox's own service is asked first — the same judgement a Hermes agent
- * gets (verified threat graph, shields, local overrides). When it cannot answer in time, the
- * plugin's built-in checks decide: detectAll + the protected paths, then policy (flagWorthy) and
- * the block rule (meetsBlock), as before — plus the stand-in that keeps Blackbox's own core shut.
+ * Judge one tool call. Blackbox's own service is asked first — the same judgement a Hermes agent gets (verified threat
+ * graph, shields, local overrides). A call it did not answer in time, or could not read, is refused. When the service
+ * is not running or broken, the plugin's own checks decide, and the log says so: detectAll + the protected paths, then
+ * policy (flagWorthy) and the block rule (meetsBlock), plus the stand-in that keeps Blackbox's own core shut.
  */
 async function judgeToolCall(rt: BlackboxRuntime, toolName: string, params: Record<string, unknown>, ruleset: Ruleset): Promise<Judged> {
   const remote = await rt.verdicts.ask(toolName, params);
   if (remote === LATE) return refused(toolName, "no answer in time", LATE_MESSAGE);
+  if (remote === UNREAD) return refused(toolName, "could not be read", UNREAD_MESSAGE);
   if (remote) {
     const findings = remote.findings.map((row) => findingFromRemote(row, toolName));
     const blocked = new Set(remote.blocked);
     return { findings, blocking: findings.filter((f) => blocked.has(f.identifier)), message: remote.message };
   }
+  rt.log("warn", "blackbox: the service did not judge this call; the plugin's own checks did");
+  const command = typeof params.command === "string" ? params.command : "";
+  if (command && nestedPastLimit(command)) return refused(toolName, "nested too deep to read", UNREAD_MESSAGE);
   const raw = detectAll(toolName, params, ruleset, rt.cfg.discover);
   raw.push(...detectCustomFileAccess(toolName, params, rt.cfg.protectedPaths));
   const findings = flagWorthy(rt.cfg, raw);
@@ -578,7 +583,7 @@ async function judgedOrRefused(rt: BlackboxRuntime, toolName: string, params: Re
   } catch (err) {
     await judgeToolCall(rt, "exec", { command: "ls" }, rt.ruleset.get());
     return refused(toolName, `the judgement (${(err as Error)?.name ?? "error"})`,
-      "Blackbox could not read this action in full, so it was refused. Write it more simply, or split it into smaller steps, and try again.");
+      UNREAD_MESSAGE);
   }
 }
 

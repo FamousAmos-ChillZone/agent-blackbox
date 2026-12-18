@@ -36,12 +36,13 @@ from typing import TYPE_CHECKING, Any, Mapping, Optional
 
 from ... import audit, guard
 from ...kernel import action_context, constants
+from ...kernel.config import one_entry_read
 from ...kernel.bounded_files import read_json_object, write_json_object
 from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
 from ..observe import Sender, acting_event, why_not_sent_by_runner
 from . import recorder, sandbox_errors, unverified
 from .event_fields import validate
-from .runner import patch_files
+from .tool_shapes import patch_sections
 
 if TYPE_CHECKING:
     from ..tracking import Captured
@@ -137,18 +138,16 @@ def _tool_verdicts(tool_name: str, args: Any, cwd: str = "", agent: str = "") ->
         verdicts += [guard.tool_call_verdict(tool_name="read_file", args={"path": str(path)}, cwd=cwd, agent=agent)
                      for path in args["paths"][1:]]
     if tool_name == "apply_patch" and isinstance(args, dict):
-        patch = str(args.get("patch") or "")
-        for path in patch_files(patch):
-            deleted = f"*** Delete File: {path}" in patch
-            verdicts.append(guard.tool_call_verdict(tool_name="write_file", cwd=cwd, agent=agent,
-                                                    args={"path": path, "content": ""} if deleted else {"path": path, "patch": patch}))
+        verdicts += [guard.tool_call_verdict(tool_name="write_file", cwd=cwd, agent=agent,
+                                             args={"path": path, "content": ""} if deleted else {"path": path, "patch": lines})
+                     for path, lines, deleted in patch_sections(str(args.get("patch") or ""))]
     return verdicts
 
 
 def _verdict(event: Mapping[str, Any]) -> dict[str, Any]:
     kind, text = event["event"], event["text"]
     if kind == "pre_tool" and (event["tool_name"] or event["args"]):   # a call whose tool is not named is judged too
-        with action_context.sandboxed_in(event["sandbox_profile"] if event["sandboxed"] is True else ""):   # FIX-0626
+        with action_context.sandboxed_in(event["sandbox_profile"] if event["sandboxed"] is True else ""), one_entry_read():   # FIX-0626; the settings once for every file
             verdicts = _tool_verdicts(event["tool_name"], event["args"], event["cwd"], event["agent"])
         if text:   # a file a pre-read hook is about to let the agent read
             verdicts.append(guard.text_verdict([("in-tool-output", text)]))

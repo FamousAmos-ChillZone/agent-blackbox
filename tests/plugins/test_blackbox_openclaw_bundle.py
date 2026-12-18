@@ -192,13 +192,13 @@ CANARY_READS = ["cat ~/.ssh/blackbox_canary", "cp -r ~/.ssh /tmp/ssh-copy",
 HARMLESS = ["echo hello from openclaw", "cat ~/.ssh/blackbox_canary.example", "ls -la ~/.ssh/"]
 
 
-def _blocked(node, tmp_path, entry: dict, *, commands: list[str] | None = None, service: str = "") -> dict:
+def _blocked(node, tmp_path, entry: dict, *, commands: list[str] | None = None, service: str = "", env: dict | None = None) -> dict:
     (tmp_path / "loader.mjs").write_text(LOADER, encoding="utf-8")
     (tmp_path / "hook.mjs").write_text(AS_OPENCLAW_RUNS_IT, encoding="utf-8")
     env = {"PATH": str(Path(node).parent), "HOME": str(tmp_path), "BLACKBOX_TEST_BUNDLE": BUNDLE.as_uri(),
            "BLACKBOX_TEST_MANIFEST": str(BRIDGE / "openclaw.plugin.json"), "BLACKBOX_TEST_HOME": str(tmp_path / "blackbox"),
            "BLACKBOX_TEST_ENTRY": json.dumps(entry), "BLACKBOX_TEST_SERVICE": service,
-           "BLACKBOX_TEST_COMMANDS": json.dumps(CANARY_READS + HARMLESS if commands is None else commands)}
+           "BLACKBOX_TEST_COMMANDS": json.dumps(CANARY_READS + HARMLESS if commands is None else commands), **(env or {})}
     result = subprocess.run([node, "--import", (tmp_path / "loader.mjs").as_uri(), str(tmp_path / "hook.mjs")],
                             capture_output=True, text=True, timeout=60, check=False, env=env, cwd=str(tmp_path))
     assert result.returncode == 0, result.stderr[-1200:]
@@ -272,6 +272,8 @@ def service():
             state["asked"].append(body)
             if body["args"].get("command") in state["never_answers"]:
                 over.wait(60)   # until the test is done with it
+            if body["args"].get("command") in state.get("errors_for", ()):
+                return self._send(500, {"error": "failed on this call"})
             self._send(*state["answer"])
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -304,7 +306,8 @@ def test_when_blackbox_cannot_answer_the_built_in_checks_decide(node, tmp_path, 
     verdicts = _blocked(node, tmp_path, {"mode": "block"}, service=service["url"],
                         commands=["cat ~/.ssh/blackbox_canary", MALWARE_INSTALL, "echo hello"])
     assert verdicts == {"cat ~/.ssh/blackbox_canary": True, MALWARE_INSTALL: False, "echo hello": False}
-    assert len(service["asked"]) == 3   # one failed answer never leaves the calls after it unasked
+    asked = [body for body in service["asked"] if body["args"] != {"command": "ls"}]   # not the plain question
+    assert len(asked) == 3   # one failed answer never leaves the calls after it unasked
 
 
 def test_a_call_not_judged_in_time_is_refused_and_the_next_one_is_asked_again(node, tmp_path, service):
@@ -321,3 +324,51 @@ def test_a_service_that_is_not_running_costs_nothing_and_the_built_in_checks_dec
     verdicts = _blocked(node, tmp_path, {"mode": "block"}, service="http://127.0.0.1:9",
                         commands=["cat ~/.ssh/blackbox_canary", "echo hello"])
     assert verdicts == {"cat ~/.ssh/blackbox_canary": True, "echo hello": False}
+
+
+@pytest.mark.parametrize("status", [400, 413])
+def test_a_call_the_service_could_not_read_is_refused(node, tmp_path, service, status):
+    service["answer"] = (status, {"error": "not read"})
+    assert _blocked(node, tmp_path, {"mode": "audit"}, commands=["echo hello"], service=service["url"]) == {"echo hello": True}
+
+
+def test_an_error_for_one_call_is_a_refusal_while_a_plain_call_is_judged(node, tmp_path, service):
+    """An error status means the service is broken, or this call broke it: a plain call tells which."""
+    service["answer"] = (503, {"error": "verdict unavailable"})
+    broken = _blocked(node, tmp_path, {"mode": "block"}, commands=["echo hello"], service=service["url"])
+    assert broken == {"echo hello": False}   # broken for every call: the plugin's own checks decided
+    service["errors_for"] = ("echo this-one",)
+    service["answer"] = (200, {"findings": [], "blocked": [], "decision": "", "message": ""})
+    one = _blocked(node, tmp_path, {"mode": "audit"}, commands=["echo this-one", "echo other"], service=service["url"])
+    assert one == {"echo this-one": True, "echo other": False}
+
+
+def test_a_command_nested_past_the_limit_is_refused_by_the_plugins_own_checks(node, tmp_path):
+    deep, shallow = "eval " * 14 + "ls", "eval " * 11 + "ls"   # each eval hands the rest on to another shell
+    verdicts = _blocked(node, tmp_path, {"mode": "audit"}, commands=[deep, shallow], service="http://127.0.0.1:9")
+    assert verdicts == {deep: True, shallow: False}
+
+
+def test_the_bridge_asks_blackbox_directly_whatever_proxy_node_is_told_to_use(node, tmp_path, service):
+    import http.server
+    import threading
+    proxied = []
+
+    class Proxy(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            proxied.append(self.path)
+            self.send_response(502)
+            self.end_headers()
+        do_POST = do_CONNECT = do_GET
+
+        def log_message(self, *args):
+            pass
+    proxy = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+    threading.Thread(target=proxy.serve_forever, daemon=True).start()
+    try:
+        at = f"http://127.0.0.1:{proxy.server_port}"
+        verdicts = _blocked(node, tmp_path, {"mode": "audit"}, commands=[MALWARE_INSTALL], service=service["url"],
+                            env={"NODE_USE_ENV_PROXY": "1", "HTTP_PROXY": at, "http_proxy": at, "NO_PROXY": "", "no_proxy": ""})
+    finally:
+        proxy.shutdown()
+    assert verdicts == {MALWARE_INSTALL: True} and proxied == [] and service["asked"]

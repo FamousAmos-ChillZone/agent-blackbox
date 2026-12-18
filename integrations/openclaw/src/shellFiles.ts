@@ -867,6 +867,19 @@ function nestedCode(command: string): string[] {
  * sees a wrapped command as it sees any other. Port of Python `detection/shell_shapes.py::with_nested_commands`.
  */
 export function withNestedCommands(command: string, depth = NESTING_DEPTH): string {
+  return readNested(command, depth).text;
+}
+
+/**
+ * Whether `command` hands commands on deeper than `depth` shells: it can not be read to its end, and the caller refuses
+ * it as Blackbox does (`detection/command_line/unread.py`).
+ */
+export function nestedPastLimit(command: string, depth = NESTING_DEPTH): boolean {
+  return readNested(command, depth).cut;
+}
+
+function readNested(command: string, depth: number): { text: string; cut: boolean } {
+  let cut = false;
   const blocks = [command];
   const seen = new Set(blocks);
   const handedOn = (text: string): string[] =>
@@ -877,9 +890,14 @@ export function withNestedCommands(command: string, depth = NESTING_DEPTH): stri
     if (seen.has(code)) continue;
     seen.add(code);
     blocks.push(code);
-    if (level < depth) waiting.push(...handedOn(code).reverse().map((inner): [string, number] => [inner, level + 1]));
+    const inner = handedOn(code).filter((each) => !seen.has(each));
+    if (level >= depth) {
+      cut = cut || inner.length > 0;
+      continue;
+    }
+    waiting.push(...inner.reverse().map((each): [string, number] => [each, level + 1]));
   }
-  return blocks.length > 1 ? [...new Set(blocks.join("\n").split("\n"))].join("\n") : command;
+  return { text: blocks.length > 1 ? [...new Set(blocks.join("\n").split("\n"))].join("\n") : command, cut };
 }
 
 /** The paths a piece of `code` reads, for tools that run code directly (as `python3 -c CODE`). */

@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:c29d8edf50f4bbbfd79fd5fb597e9a7b9881e3c10398acf4396bcdd4a63a2559 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:84ec26f83b302dccb2eacfd6bc64907db8ee48fc33aea5bdc1ae8319ecb5f622 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -876,6 +876,13 @@ function nestedCode(command) {
   return found.filter((code) => code.trim());
 }
 function withNestedCommands(command, depth = NESTING_DEPTH) {
+  return readNested(command, depth).text;
+}
+function nestedPastLimit(command, depth = NESTING_DEPTH) {
+  return readNested(command, depth).cut;
+}
+function readNested(command, depth) {
+  let cut = false;
   const blocks = [command];
   const seen = new Set(blocks);
   const handedOn = (text) => [" -c", "c ", "eval"].some((marker2) => text.includes(marker2)) ? [...new Set(nestedCode(text))] : [];
@@ -885,9 +892,14 @@ function withNestedCommands(command, depth = NESTING_DEPTH) {
     if (seen.has(code)) continue;
     seen.add(code);
     blocks.push(code);
-    if (level < depth) waiting.push(...handedOn(code).reverse().map((inner) => [inner, level + 1]));
+    const inner = handedOn(code).filter((each) => !seen.has(each));
+    if (level >= depth) {
+      cut = cut || inner.length > 0;
+      continue;
+    }
+    waiting.push(...inner.reverse().map((each) => [each, level + 1]));
   }
-  return blocks.length > 1 ? [...new Set(blocks.join("\n").split("\n"))].join("\n") : command;
+  return { text: blocks.length > 1 ? [...new Set(blocks.join("\n").split("\n"))].join("\n") : command, cut };
 }
 function codeFileArgs(code, language = "python") {
   return pathsInCode(language, code || "").map((arg) => fromFolder(arg, ""));
@@ -2765,6 +2777,44 @@ function loadOrCreateReporterKey(blackboxHome) {
 // src/index.ts
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 
+// src/localHttp.ts
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
+function localFetch(url, init = {}) {
+  return new Promise((resolve2, reject) => {
+    const target = new URL(url);
+    if (target.protocol !== "http:" && target.protocol !== "https:") {
+      reject(new Error("only http or https"));
+      return;
+    }
+    const send = target.protocol === "https:" ? httpsRequest : httpRequest;
+    const req = send(
+      {
+        hostname: target.hostname,
+        port: target.port || 80,
+        path: target.pathname + target.search,
+        method: init.method ?? "GET",
+        headers: init.body === void 0 ? init.headers : { ...init.headers, "content-length": String(Buffer.byteLength(init.body)) },
+        signal: init.signal,
+        agent: false
+      },
+      (res) => {
+        const parts = [];
+        res.on("data", (part) => parts.push(part));
+        res.on("error", reject);
+        res.on("end", () => {
+          const text = Buffer.concat(parts).toString("utf8");
+          const status = res.statusCode ?? 0;
+          resolve2({ ok: status >= 200 && status < 300, status, text: async () => text, json: async () => JSON.parse(text) });
+        });
+      }
+    );
+    req.on("error", reject);
+    if (init.body !== void 0) req.write(init.body);
+    req.end();
+  });
+}
+
 // src/dkgClient.ts
 import { readFileSync as readFileSync3 } from "node:fs";
 import { homedir } from "node:os";
@@ -2843,7 +2893,8 @@ var DkgClient = class {
     try {
       const headers = { "content-type": "application/json" };
       if (this.token) headers.authorization = `Bearer ${this.token}`;
-      const res = await fetch(`${this.url}${path2}`, {
+      const res = await localFetch(`${this.url}${path2}`, {
+        // never through a proxy (localHttp.ts)
         method,
         headers,
         body: body === void 0 ? void 0 : JSON.stringify(body),
@@ -3582,6 +3633,9 @@ var VERDICT_TIMEOUT_MS = 6500;
 var LATE = "late";
 var LATE_MESSAGE = "Blackbox could not check this action in time, so it was refused. The computer may be very busy, or the action takes long to read: try it again, or in smaller steps.";
 var REFUSED = 403;
+var NOT_READ = /* @__PURE__ */ new Set([400, 413]);
+var UNREAD = "unread";
+var UNREAD_MESSAGE = "Blackbox could not read this action in full, so it was refused. Write it more simply, or split it into smaller steps, and try again.";
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -3612,13 +3666,13 @@ var VerdictClient = class {
   /** `fetchImpl` and `timeoutMs` are seams for tests; an empty `baseUrl` means "never ask". */
   constructor(baseUrl, fetchImpl, timeoutMs = VERDICT_TIMEOUT_MS) {
     this.baseUrl = (baseUrl || "").replace(/\/+$/, "");
-    this.fetchImpl = fetchImpl ?? globalThis.fetch;
+    this.fetchImpl = fetchImpl ?? localFetch;
     this.timeoutMs = timeoutMs;
   }
   /**
-   * Blackbox's verdict for this call; `LATE` when the service was there and did not answer in time; null when it is
-   * not running or could not judge (the built-in checks then decide). Every call asks again: one slow or failed
-   * answer never leaves the calls after it to the smaller checks.
+   * Blackbox's verdict for this call; `LATE` when the service was there and did not answer in time; `UNREAD` when it
+   * could not read this call; null when it is not running or is broken (the plugin's own checks then decide). Every
+   * call asks again.
    */
   async ask(toolName, args) {
     if (!this.baseUrl || typeof this.fetchImpl !== "function") return null;
@@ -3643,9 +3697,21 @@ var VerdictClient = class {
         this.token = "";
         continue;
       }
-      return response.ok ? readVerdict(await response.json()) : null;
+      if (NOT_READ.has(response.status)) return UNREAD;
+      if (response.ok) return readVerdict(await response.json());
+      return await this.plainCallJudged(signal) ? UNREAD : null;
     }
     return null;
+  }
+  /** Whether the service judges a plain, harmless call now. */
+  async plainCallJudged(signal) {
+    const response = await this.fetchImpl(`${this.baseUrl}/api/guard/verdict`, {
+      method: "POST",
+      signal,
+      headers: { "content-type": "application/json", accept: "application/json", "x-blackbox-token": this.token },
+      body: JSON.stringify({ tool_name: "exec", args: { command: "ls" } })
+    });
+    return response.ok && readVerdict(await response.json()) !== null;
   }
   async fetchToken(signal) {
     const response = await this.fetchImpl(`${this.baseUrl}/api/session`, { signal, headers: { accept: "application/json" } });
@@ -4688,11 +4754,15 @@ var UNREAD_RULE = "unread-call";
 async function judgeToolCall(rt, toolName, params, ruleset) {
   const remote = await rt.verdicts.ask(toolName, params);
   if (remote === LATE) return refused(toolName, "no answer in time", LATE_MESSAGE);
+  if (remote === UNREAD) return refused(toolName, "could not be read", UNREAD_MESSAGE);
   if (remote) {
     const findings2 = remote.findings.map((row) => findingFromRemote(row, toolName));
     const blocked = new Set(remote.blocked);
     return { findings: findings2, blocking: findings2.filter((f) => blocked.has(f.identifier)), message: remote.message };
   }
+  rt.log("warn", "blackbox: the service did not judge this call; the plugin's own checks did");
+  const command = typeof params.command === "string" ? params.command : "";
+  if (command && nestedPastLimit(command)) return refused(toolName, "nested too deep to read", UNREAD_MESSAGE);
   const raw = detectAll(toolName, params, ruleset, rt.cfg.discover);
   raw.push(...detectCustomFileAccess(toolName, params, rt.cfg.protectedPaths));
   const findings = flagWorthy(rt.cfg, raw);
@@ -4725,7 +4795,7 @@ async function judgedOrRefused(rt, toolName, params) {
     return refused(
       toolName,
       `the judgement (${err?.name ?? "error"})`,
-      "Blackbox could not read this action in full, so it was refused. Write it more simply, or split it into smaller steps, and try again."
+      UNREAD_MESSAGE
     );
   }
 }

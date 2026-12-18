@@ -144,7 +144,7 @@ def could_reach(candidates: list[str], mode: str, patterns: tuple[str, ...]) -> 
     """False only when NONE of *patterns* can protect what an access in *mode* reaches through *candidates*, so
     asking :func:`_protects` about each is not needed. WHY: 720 plain ``cp`` lines against 560 protected places made
     800,000 pairs, about 8 ms a line, on the check between an agent and its action. True says nothing yet."""
-    if any(path == action_parsing.NOT_READ or any(ch in os.path.basename(path) for ch in _GLOB_CHARS) for path in candidates):
+    if any(path == action_parsing.NOT_READ or any(ch in path for ch in _GLOB_CHARS) for path in candidates):
         return True
     asked = _together(patterns, (os.environ.get("HOME"), os.environ.get("USERPROFILE")))
     if asked is None:
@@ -171,10 +171,9 @@ def _candidates(path: str) -> list[str]:
         if not (start := action_context.working_folder()):   # unknown folder: the text itself is still checked
             return found
         found.append(expanded := os.path.normpath(os.path.join(start, expanded)))
-    if path_spelling.on_demand(expanded):
-        return found
+    far = path_spelling.on_demand(expanded)   # a share mounted on demand: links followed with a time limit, no listing
     try:
-        if any(ch in expanded for ch in _GLOB_CHARS):
+        if any(ch in expanded for ch in _GLOB_CHARS) and not far:
             found += [match for _, match in zip(range(_MAX_GLOB_FILES), glob.iglob(expanded, include_hidden=True))]
         # Where each ANCHORED one really is (``..`` folded, a link anywhere along it followed, KI-472).
         found += [real for each in list(found) if os.path.isabs(os.path.expanduser(each))
@@ -187,7 +186,7 @@ def _candidates(path: str) -> list[str]:
 def _name_glob_hits(path: str, pattern: str) -> bool:
     """True when *path* is a wildcard that could name a file a glob-free *pattern* protects:
     ``cat .env*`` reaches ``.env`` wherever it is (KI-471), with no file on disk to look at."""
-    if not any(ch in os.path.basename(str(path or "")) for ch in _GLOB_CHARS):
+    if not any(ch in os.path.basename(os.path.normpath(str(path or ""))) for ch in _GLOB_CHARS):
         return False   # no wildcard in its name: nothing to look at (this runs once per pattern)
     expanded = os.path.normpath(os.path.expanduser(str(path or "")))
     if not os.path.isabs(expanded) and (start := action_context.working_folder()):   # anchored as _candidates reads it

@@ -20,7 +20,7 @@ from plugins.blackbox.detection import detect_custom_fileaccess, protected_path_
 from plugins.blackbox.detection.paths.protected import matching, rule
 from plugins.blackbox.kernel import path_spelling
 
-ON_DEMAND = ("/home/", "/net/", "/Network/Servers/")
+ON_DEMAND = ("/home", "/net", "/Network/Servers")
 
 
 @pytest.fixture
@@ -59,11 +59,43 @@ def test_a_path_is_looked_up_the_same_number_of_times_for_one_pattern_and_for_fo
 
 
 @pytest.mark.parametrize("path", ["/home/ubuntu/app/x", "/net/some-host/x", "/Network/Servers/h/x", "/home/ubuntu/*.pem", "/System/Volumes/Data/home/u/x"])
-def test_a_folder_mounted_on_demand_is_never_looked_up(looked_up, monkeypatch, path):
+def test_a_folder_mounted_on_demand_is_looked_up_once_with_a_time_limit_and_never_listed(looked_up, monkeypatch, path):
     monkeypatch.setattr(path_spelling, "ON_DEMAND", ON_DEMAND, raising=False)
+    monkeypatch.setattr(path_spelling, "_mounted", lambda _root: True)
+    listed = []
+    monkeypatch.setattr(matching.glob, "iglob", lambda *a, **k: listed.append(a) or iter(()))
+    path_spelling._kept.clear()
+    looked_up.clear()
     _touches(f"cat {path}", MANY)
     protected_path_touches("read_file", {"path": path}, MANY)
-    assert [each for each in looked_up if each.startswith(("/home/", "/net/", "/Network/Servers/", "/System/Volumes/Data/home"))] == []
+    far = sum(count for each, count in looked_up.items() if path_spelling.compared(path_spelling.absolute(each)).startswith(("/home/", "/net/", "/network/", "/system/volumes/data/home/")))
+    assert far <= 16 and listed == []   # a lookup or two (its steps), never one per pattern: 1,707 for 40 patterns before
+
+
+def test_a_share_that_does_not_answer_is_judged_by_name_in_time(monkeypatch):
+    import threading
+    monkeypatch.setattr(path_spelling, "ON_DEMAND", ON_DEMAND, raising=False)
+    monkeypatch.setattr(path_spelling, "_mounted", lambda _root: True)
+    hangs = threading.Event()
+    real = os.path.realpath
+    monkeypatch.setattr(os.path, "realpath", lambda each, *a, **k: hangs.wait(30) and real(each) if each.startswith("/net/") else real(each, *a, **k))
+    path_spelling._kept.clear()
+    try:
+        for _ in range(20):   # one lookup is under way; the rest do not wait for it
+            assert path_spelling.resolved("/net/h/x") == "/net/h/x"
+        assert path_spelling.resolved("/net/h/../x") != ""   # a path with ``..`` is looked up as any other
+    finally:
+        hangs.set()
+
+
+def test_only_a_real_automount_counts_and_never_a_path_that_climbs_or_ones_own_home(monkeypatch, tmp_path):
+    monkeypatch.setattr(path_spelling, "ON_DEMAND", ON_DEMAND, raising=False)
+    path_spelling._mounted.cache_clear()
+    monkeypatch.setattr(path_spelling, "_mounted", lambda root: root == "/home")
+    assert path_spelling.on_demand("/home/u/x") and path_spelling.on_demand("/HOME/u/x") and not path_spelling.on_demand("/net/h/x")
+    assert not path_spelling.on_demand("/home/u/../../etc/x") and not path_spelling.on_demand("/home/u/link/../x")
+    monkeypatch.setenv("HOME", "/home/Me")
+    assert not path_spelling.on_demand("/home/me/x") and not path_spelling.on_demand("/HOME/ME")
 
 
 def test_a_protected_place_there_is_still_judged_by_its_text(monkeypatch):
@@ -82,7 +114,8 @@ def test_a_home_that_is_itself_mounted_there_keeps_every_protection(monkeypatch,
     (home / "link").symlink_to(home / "kept")
     (tmp_path / "meg").mkdir()
     monkeypatch.setenv("HOME", f"{root}/me")
-    monkeypatch.setattr(path_spelling, "ON_DEMAND", (root + "/",), raising=False)
+    monkeypatch.setattr(path_spelling, "ON_DEMAND", (root,), raising=False)
+    monkeypatch.setattr(path_spelling, "_mounted", lambda _root: True)
     for command in ("cat ~/link/key", f"cat {root}/me/link/key", "cat ~/ke*/k*", "cat ~/kept/key"):
         assert _touches(command, ["~/kept/*"]) == ["~/kept/*"], command
     assert path_spelling.on_demand(f"{root}/meg/x") and path_spelling.on_demand(f"{root}/other") and not path_spelling.on_demand("~/x")
@@ -116,20 +149,45 @@ def test_a_word_no_pattern_can_name_is_not_compared_with_each_of_them(monkeypatc
     assert _touches("cp ~/kept-7/x out/", MANY) == ["~/kept-7/*"] and asked
 
 
-PARTS = ["~", "", "..", ".", "kept", "Kept", "a", "b.pem", ".env", ".env.example", "x*", "*", "?", "[ab]", "**", "deep", "\u00e9", "e\u0301", " s p", "$HOME", "a+b", "(", "c|d"]
+def _tree(root) -> None:
+    """A home with protected places, links into them from beside and above, and folders in other letter cases."""
+    for folder in (".ssh", ".aws", "secrets/deep", "work/proj", "Work", "share/mounted"):
+        (root / folder).mkdir(parents=True, exist_ok=True)
+    for name, text in ((".ssh/id_rsa", "k"), (".aws/credentials", "k"), ("secrets/deep/key.pem", "k"), ("work/.env", "k"), ("work/notes.md", "n")):
+        (root / name).write_text(text, encoding="utf-8")
+    for link, target in (("work/proj/up", ".."), ("work/keys", ".ssh"), ("share/mounted/home", "."), ("lnk", "secrets"), ("work/proj/aws", ".aws")):
+        (root / link).symlink_to(target if target in ("..", ".") else root / target)
 
 
-def test_the_quick_question_never_says_no_where_one_pattern_protects(monkeypatch, tmp_path):
-    """The one combined question against the exact answer of every pattern, on seeded random paths and patterns."""
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setattr(matching, "_names_overlap", lambda *_: True)   # the widest exact answer, without its search of real folders
-    source, yes, no = random.Random(20261217), 0, 0
-    for _ in range(6000):
-        patterns = ["/".join(source.choice(PARTS) for _ in range(source.randint(1, 4))) or "x" for _ in range(source.randint(1, 6))]
-        path, mode = "/".join(source.choice(PARTS) for _ in range(source.randint(1, 4))), source.choice(["read", "write", "copy", "tree", "copy-names:*.pem"])
-        found = [path, f"{tmp_path}/{path}"] if source.random() < 0.5 else [path]
-        exact = [pattern for pattern in patterns if matching._protects(path, found, mode, pattern)]
-        quick = matching.could_reach(found, mode, tuple(patterns))
-        assert quick or not exact, (path, mode, exact)
-        yes, no = yes + bool(exact), no + (not quick)
-    assert yes > 300 and no > 300   # both answers were really tried
+PATTERNS = ["~/.ssh/*", "~/.aws/", "~/secrets/", "~/secrets", ".env", "*.pem", "~/.ssh/id_rsa", "~/work/*.md", "~/.AWS/credentials"]
+PARTS = ["~", "{root}", "..", ".", "work", "proj", "up", "keys", "aws", "lnk", "share", "mounted", "home", ".ssh", ".SSH", ".aws", "secrets",
+         "deep", "id_rsa", "credentials", "key.pem", ".env", "notes.md", "x*", "*", "k*", "Work", "e\u0301", ""]
+MODES = ["read", "write", "copy", "tree", "copy-names:*.pem", "copy-names:notes.md"]
+
+
+def test_the_matcher_answers_as_it_did_before_its_cost_was_cut(monkeypatch, tmp_path):
+    """Equal to the frozen matcher on seeded random paths: links, ``..``, trailing slashes, letter case, relative paths
+    with and without a known working folder — and with the folders above treated as mounted on demand."""
+    from plugins.blackbox.kernel import action_context
+    import _blackbox_old_protected_matching as old
+    root = os.path.realpath(tmp_path)
+    _tree(tmp_path)
+    monkeypatch.setenv("HOME", root)
+    source, differ, matched = random.Random(20261218), [], 0
+    for round_ in range(4000):
+        on_demand = round_ % 2 == 1
+        monkeypatch.setattr(path_spelling, "ON_DEMAND", (root + "/share", root + "/work") if on_demand else (), raising=False)
+        monkeypatch.setattr(path_spelling, "_mounted", lambda _root: True)
+        words = [source.choice(PARTS).format(root=root) for _ in range(source.randint(1, 5))]
+        path = "/".join(words) + ("/" if source.random() < 0.2 else "")
+        mode, folder = source.choice(MODES), source.choice(["", root + "/work/proj", root + "/share/mounted"])
+        with action_context.working_in(folder):
+            new = [pattern for pattern in PATTERNS if matching._protects(path, matching._candidates(path), mode, pattern)]
+            before = [pattern for pattern in PATTERNS if old._protects(path, mode, pattern)]
+            quick = matching.could_reach(matching._candidates(path), mode, tuple(PATTERNS))
+        if new != before and not (on_demand and path_spelling.on_demand(os.path.join(folder, os.path.expanduser(path)))):
+            differ.append((path, mode, folder, before, new))
+        assert quick or not new, (path, mode)
+        matched += bool(before)
+    assert differ == []
+    assert matched > 400   # protected places were really reached

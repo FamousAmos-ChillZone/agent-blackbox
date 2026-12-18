@@ -25,7 +25,7 @@ import pytest
 
 from plugins.blackbox import agent_hooks, audit
 from plugins.blackbox import ruleset as ruleset_mod
-from plugins.blackbox.agent_hooks.protect import events, judge_here, runner, spool
+from plugins.blackbox.agent_hooks.protect import events, judge_apart, judge_here, runner, spool
 from plugins.blackbox.guard import background as guard_background
 from plugins.blackbox.guard import hooks as guard_hooks
 from plugins.blackbox.guard import reporting as guard_reporting
@@ -243,8 +243,9 @@ def test_the_budget_counts_from_the_process_start_the_agent_waited_from(tmp_path
     ticks = os.sysconf("SC_CLK_TCK")
     stat.write_bytes(b"4242 (python3 (odd) name) S " + b" ".join(b"0" for _ in range(18)) + f" {100 * ticks} 0 0".encode())
     uptime.write_bytes(b"104.5 300.0\n")
-    monkeypatch.setattr(judge_here, "_SELF_STAT", str(stat))
-    monkeypatch.setattr(judge_here, "_UPTIME", str(uptime))
-    assert abs(judge_here.process_age() - 4.5) < 0.01          # started 100 s after boot, now 104.5
-    monkeypatch.setattr(judge_here, "_UPTIME", str(tmp_path / "missing"))
-    assert judge_here.process_age() == 0.0                       # unreadable: the runner's own start
+    monkeypatch.setattr(judge_apart.sys, "platform", "linux")
+    monkeypatch.setattr(judge_apart, "_SELF_STAT", str(stat))
+    monkeypatch.setattr(judge_apart, "_UPTIME", str(uptime))
+    assert abs(judge_apart.process_age() - 4.5) < 0.01          # started 100 s after boot, now 104.5
+    monkeypatch.setattr(judge_apart, "_UPTIME", str(tmp_path / "missing"))
+    assert judge_apart.process_age() == 0.0                       # unreadable: the runner's own start

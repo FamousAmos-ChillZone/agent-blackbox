@@ -8,15 +8,16 @@
  * second copy, the plugin asks Blackbox's local service (`POST /api/guard/verdict`, the SAME
  * judgement a Hermes agent's hook makes) and applies the answer.
  *
- * A service that is not running never stops the agent: a refused connection or an odd answer returns null and the
- * plugin's own built-in checks decide. One that is there and does not answer in time returns LATE, and the caller
- * refuses the call: it was not checked, and the built-in checks know less. Each call asks again.
+ * A service that is not running never stops the agent: a refused connection returns null and the plugin's own checks
+ * decide. A service that is there and does not answer in time returns LATE, and one that could not read the call
+ * (it was too large, or answered with an error while it judges a plain call) returns UNREAD: the caller refuses both,
+ * as Blackbox refuses a call it did not judge. Each call asks again.
  *
  * The service only answers local processes: a POST needs the session token from
  * `GET /api/session`, which a web page cannot obtain. The token is fetched once and re-fetched
  * when refused.
  *
- * No imports: Node can load this file as it is.
+ * Its only import is the loopback request (localHttp.ts).
  *
  * Usage:
  *   const verdicts = new VerdictClient("http://127.0.0.1:9700");
@@ -25,6 +26,8 @@
  *   if (verdict === null) { ...use the built-in checks... }
  *   verdict.findings, verdict.blocked, verdict.decision, verdict.message
  */
+
+import { localFetch } from "./localHttp.js";
 
 /** One finding as Blackbox's Python writes it (`Finding.to_dict()`); only these fields are read. */
 export interface RemoteFinding {
@@ -56,12 +59,19 @@ type Fetch = (url: string, init?: Record<string, unknown>) => Promise<{ ok: bool
 
 /** How long one question may take: the same budget every other agent's hook has (`judge_here.BUDGET_SECONDS`). */
 export const VERDICT_TIMEOUT_MS = 6500;
-/** The answer to a call that could not be judged in time: refused, never judged by the smaller built-in checks. */
+/** The answer to a call that could not be judged in time: refused. */
 export const LATE = "late";
 /** What the agent is told then (the hook runner's `NOT_CHECKED_IN_TIME`). */
 export const LATE_MESSAGE =
   "Blackbox could not check this action in time, so it was refused. The computer may be very busy, or the action takes long to read: try it again, or in smaller steps.";
 const REFUSED = 403;
+/** The service could not read the call: too large, or not a body it can parse. It was not judged. */
+const NOT_READ = new Set([400, 413]);
+/** The answer to a call the service could not read: refused, as a late one. */
+export const UNREAD = "unread";
+/** What the agent is told then. */
+export const UNREAD_MESSAGE =
+  "Blackbox could not read this action in full, so it was refused. Write it more simply, or split it into smaller steps, and try again.";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -97,16 +107,16 @@ export class VerdictClient {
   /** `fetchImpl` and `timeoutMs` are seams for tests; an empty `baseUrl` means "never ask". */
   constructor(baseUrl: string, fetchImpl?: Fetch, timeoutMs: number = VERDICT_TIMEOUT_MS) {
     this.baseUrl = (baseUrl || "").replace(/\/+$/, "");
-    this.fetchImpl = fetchImpl ?? (globalThis.fetch as unknown as Fetch);
+    this.fetchImpl = fetchImpl ?? (localFetch as unknown as Fetch);   // never through a proxy (localHttp.ts)
     this.timeoutMs = timeoutMs;
   }
 
   /**
-   * Blackbox's verdict for this call; `LATE` when the service was there and did not answer in time; null when it is
-   * not running or could not judge (the built-in checks then decide). Every call asks again: one slow or failed
-   * answer never leaves the calls after it to the smaller checks.
+   * Blackbox's verdict for this call; `LATE` when the service was there and did not answer in time; `UNREAD` when it
+   * could not read this call; null when it is not running or is broken (the plugin's own checks then decide). Every
+   * call asks again.
    */
-  async ask(toolName: string, args: unknown): Promise<RemoteVerdict | typeof LATE | null> {
+  async ask(toolName: string, args: unknown): Promise<RemoteVerdict | typeof LATE | typeof UNREAD | null> {
     if (!this.baseUrl || typeof this.fetchImpl !== "function") return null;
     const signal = AbortSignal.timeout(this.timeoutMs);
     try {
@@ -116,7 +126,7 @@ export class VerdictClient {
     }
   }
 
-  private async askOnce(toolName: string, args: unknown, signal: AbortSignal): Promise<RemoteVerdict | null> {
+  private async askOnce(toolName: string, args: unknown, signal: AbortSignal): Promise<RemoteVerdict | typeof UNREAD | null> {
     for (const attempt of [1, 2]) {
       if (!this.token) this.token = await this.fetchToken(signal);
       if (!this.token) return null;
@@ -127,9 +137,23 @@ export class VerdictClient {
         body: JSON.stringify({ tool_name: toolName, args }),
       });
       if (response.status === REFUSED && attempt === 1) { this.token = ""; continue; }   // the service restarted
-      return response.ok ? readVerdict(await response.json()) : null;
+      if (NOT_READ.has(response.status)) return UNREAD;
+      if (response.ok) return readVerdict(await response.json());
+      // An error for this call: Blackbox's service is broken (null: the plugin's checks decide), or this call broke it.
+      return (await this.plainCallJudged(signal)) ? UNREAD : null;
     }
     return null;
+  }
+
+  /** Whether the service judges a plain, harmless call now. */
+  private async plainCallJudged(signal: AbortSignal): Promise<boolean> {
+    const response = await this.fetchImpl(`${this.baseUrl}/api/guard/verdict`, {
+      method: "POST",
+      signal,
+      headers: { "content-type": "application/json", accept: "application/json", "x-blackbox-token": this.token },
+      body: JSON.stringify({ tool_name: "exec", args: { command: "ls" } }),
+    });
+    return response.ok && readVerdict(await response.json()) !== null;
   }
 
   private async fetchToken(signal: AbortSignal): Promise<string> {

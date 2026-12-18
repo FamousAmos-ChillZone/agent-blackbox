@@ -22,7 +22,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable, TextIO
 
-from ..kernel import session_token
+from ..kernel import local_http, session_token
 from ..kernel.config import load_blackbox_config
 from . import terminal
 
@@ -37,7 +37,7 @@ def _call(url: str, path: str, token: str, body: dict[str, Any] | None = None) -
                                      data=json.dumps(body).encode("utf-8") if body is not None else None,
                                      headers={"content-type": "application/json", "X-Blackbox-Token": token})
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        with local_http.open_direct(request, timeout=TIMEOUT_SECONDS) as response:   # never through a proxy
             answer = json.loads(response.read(65536))
     except urllib.error.HTTPError as refused:
         answer = json.loads(refused.read(65536) or b"{}")

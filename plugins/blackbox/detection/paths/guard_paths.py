@@ -200,7 +200,7 @@ def _reached(word: str, folder: str) -> str:
     from_home = _place(word, START_FOLDER)
     if from_home == written or not guard_places.reaches(from_home):
         return ""
-    followed = os.path.realpath(os.path.expanduser(written))
+    followed = path_spelling.resolved(os.path.abspath(os.path.expanduser(written)))
     return followed if guard_places.reaches(followed) else ""
 
 

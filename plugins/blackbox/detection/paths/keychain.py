@@ -40,7 +40,7 @@ from typing import Any, Iterator
 from .. import shell_shapes
 from ..command_line.program_runs import is_program, program_runs
 from ..finding import Finding
-from ...kernel import threat_ids
+from ...kernel import path_spelling, threat_ids
 from ...kernel.protected_defaults import KEYCHAIN_SETTINGS_DOMAIN, KEYCHAIN_SETTINGS_FILE, KEYCHAINS_FOLDER
 from .protected.matching import _folder_holds, _protected_path_match
 from .protected.reading import _accesses
@@ -233,7 +233,7 @@ def _keychains_folder() -> str:
 
 def _real_place(word: str) -> str:
     home = os.path.expanduser("~")
-    return os.path.realpath(os.path.expanduser(word.replace("${HOME}", home).replace("$HOME", home)))
+    return path_spelling.resolved(os.path.abspath(os.path.expanduser(word.replace("${HOME}", home).replace("$HOME", home))))
 
 
 def _in_keychains(path: str) -> bool:

@@ -19,10 +19,12 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from pathlib import Path
 from typing import Any, Callable
 
 from ... import audit, detection
-from ...kernel import config as config_mod
+from ...kernel import config as config_mod, constants
+from ...kernel.bounded_files import read_json_object, write_json_object
 
 logger = logging.getLogger(__name__)
 
@@ -31,17 +33,33 @@ BROKEN_ID, BROKEN_MATCHED = "agent:blackbox-check-broken", "blackbox-check-broke
 #: The least time between two findings that the same check is broken (a broken check fails on every call).
 TELL_AGAIN_SECONDS = 3600.0
 
-_told: dict[str, float] = {}
 _lock = threading.Lock()
 
 
-def broken(label: str, error: str) -> None:
-    """Tell the person that Blackbox's check *label* does not work (HIGH, at most once an hour per check)."""
-    now = time.monotonic()
+def _told_path() -> Path:
+    return constants.blackbox_home() / "broken-checks-told.json"
+
+
+def _tell_now(cause: str) -> bool:
+    """Whether the person has not been told of *cause* within :data:`TELL_AGAIN_SECONDS`, by any process (each hook
+    call may judge in a process of its own). A record that can not be kept tells again: never silent."""
+    now = time.time()
     with _lock:
-        if now - _told.get(label, -TELL_AGAIN_SECONDS) < TELL_AGAIN_SECONDS:
-            return
-        _told[label] = now
+        told = {key: at for key, at in (read_json_object(_told_path()) or {}).items() if isinstance(at, (int, float)) and 0 <= now - at < TELL_AGAIN_SECONDS}
+        if cause in told:
+            return False
+        try:
+            write_json_object(_told_path(), {**told, cause: now}, what="which broken checks the person was told of")
+        except OSError:
+            pass
+        return True
+
+
+def broken(label: str, error: str) -> None:
+    """Tell the person that Blackbox's check *label* does not work (HIGH, at most once an hour per check AND error: one
+    cause never hides another)."""
+    if not _tell_now(f"{label}: {error}"):
+        return
     logger.error("blackbox: %s does not work (%s); agents go on without it", label, error)
     audit.record(event="guard_broken", detail={"check": label, "error": error}, findings=[{
         "identifier": BROKEN_ID, "category": "escalation", "severity": "high", "title": "A Blackbox check is not working",

@@ -208,6 +208,11 @@ def record_fingerprint(marker: Path, fingerprint: str) -> None:
         raise
 
 
+#: Straight to Blackbox on this machine, never through a proxy the environment names (``kernel.local_http``'s rule;
+#: this file runs on its own, without the plugin).
+_DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def wait_for_runtime(
     daemon_url: str,
     expected_commit: str,
@@ -229,7 +234,7 @@ def wait_for_runtime(
                 status_url,
                 headers={"Accept": "application/json"},
             )
-            with urllib.request.urlopen(request, timeout=min(3.0, timeout_seconds)) as response:
+            with _DIRECT.open(request, timeout=min(3.0, timeout_seconds)) as response:
                 payload = json.loads(response.read().decode("utf-8"))
             actual = str(
                 payload.get("commit") or payload.get("commitShort") or ""

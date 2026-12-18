@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable, TextIO
 
-from ..kernel import protection_stop, session_token
+from ..kernel import local_http, protection_stop, session_token
 from ..kernel.config import load_blackbox_config
 from .approve_command import TIMEOUT_SECONDS, add_approve_parser, approve, open_terminal
 
@@ -42,7 +42,7 @@ def _send(url: str, token: str, stopped: bool) -> tuple[int, dict[str, Any]]:
     request = urllib.request.Request(url + ROUTE, method="POST", data=json.dumps({"stopped": stopped}).encode("utf-8"),
                                      headers={"content-type": "application/json", "X-Blackbox-Token": token})
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        with local_http.open_direct(request, timeout=TIMEOUT_SECONDS) as response:   # never through a proxy
             status, raw = response.status, response.read(65536)
     except urllib.error.HTTPError as refused:
         status, raw = refused.code, refused.read(65536)
