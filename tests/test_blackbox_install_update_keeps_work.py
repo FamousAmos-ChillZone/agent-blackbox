@@ -130,3 +130,21 @@ def test_the_command_printed_for_another_origin_works_as_it_stands(installed, ur
     subprocess.run(["bash", "-c", command], check=True, capture_output=True)
     assert _git(install, "config", "--get-all", "remote.origin.url") == source.as_uri()
     assert _resolve_repo(install, source, "main").returncode == 0
+
+
+def test_a_clean_install_whose_history_was_deepened_once_still_updates_twice(tmp_path):
+    """A deeper fetch (KI-417's check, or a full clone) leaves the installed commit and those below it no longer
+    shallow boundaries; they were fetched all the same, and are not the person's."""
+    source = _source_repo(tmp_path)
+    for number in range(8):
+        (source / "RELEASE").write_text(f"v{number}\n", encoding="utf-8")
+        _commit_all(source, f"release {number}")
+    install = tmp_path / "agent-blackbox"
+    assert _resolve_repo(install, source, "main").returncode == 0
+    _git(install, "fetch", "-q", "--deepen=5", "origin", "main")
+    for update in ("first", "second"):
+        (source / "RELEASE").write_text(f"{update}\n", encoding="utf-8")
+        _commit_all(source, f"the {update} update")
+        updated = _resolve_repo(install, source, "main")
+        assert updated.returncode == 0, (update, updated.stderr)
+        assert (install / "RELEASE").read_text(encoding="utf-8") == f"{update}\n"

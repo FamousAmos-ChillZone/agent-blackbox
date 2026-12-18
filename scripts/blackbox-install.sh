@@ -1777,11 +1777,16 @@ move_broken_blackbox_repo_aside() {
     step "Preserved it at $backup"
 }
 
-# The commits made in the checkout $1, one per line: on a local branch or HEAD, on no remote branch, and not
-# fetched (a commit a depth-1 fetch brought is listed in .git/shallow).
+# The commits made in the checkout $1, one per line: on a local branch or HEAD, and not fetched. Fetched is: on a
+# remote branch now, below any tip a remote branch ever had (its reflog: a deeper fetch made those commits whole
+# history, no longer shallow boundaries) or below $2 (the tip before this run's fetch), or a shallow boundary
+# itself (listed in .git/shallow).
 commits_made_here() {
-    local shallow="$1/.git/shallow"
-    blackbox_git -C "$1" rev-list HEAD --branches --not --remotes 2>/dev/null |
+    local shallow="$1/.git/shallow" fetched
+    fetched="$(blackbox_git -C "$1" for-each-ref --format='%(refname)' refs/remotes 2>/dev/null |
+        while IFS= read -r ref; do blackbox_git -C "$1" reflog show --format=%H "$ref" -- 2>/dev/null || true; done)"
+    # shellcheck disable=SC2086 # one commit name per word
+    blackbox_git -C "$1" rev-list HEAD --branches --not --remotes ${2:-} $fetched 2>/dev/null |
         if [ -f "$shallow" ]; then grep -vxF -f "$shallow" || true; else cat; fi
 }
 
@@ -2029,7 +2034,7 @@ resolve_repo() {
         # ancestor the new tip shows, however far behind; a commit that was FETCHED is a shallow boundary
         # (.git/shallow), one made here is not.
         local own_work=""
-        own_work="$(commits_made_here "$REPO_DIR")"
+        own_work="$(commits_made_here "$REPO_DIR" "$fetched_before")"
         if [ -n "$own_work" ]; then
             err "Nothing was updated: $REPO_DIR holds commits that are not on that branch, or on any branch of $REPO_URL:"
             blackbox_git -C "$REPO_DIR" log --oneline --no-walk=sorted $own_work 2>/dev/null | head -n 5 >&2
