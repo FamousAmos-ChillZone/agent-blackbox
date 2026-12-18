@@ -197,3 +197,15 @@ def test_the_agents_a_sandboxed_caller_starts_and_that_act_for_it_are_refused(tm
         assert inside == [REFUSED] * len(names)
     reason = on_request_agents.reviewed()["com.apple.mlruntimed"]
     assert "computation only" in reason and "NOT yet proven" not in reason
+
+
+#: A commit sha, or a person's review ("<Name>'s review", "<Name>'s G4.1"): neither says why to someone who installs Blackbox.
+WHO_NOT_WHY = re.compile(r"\b[0-9a-f]{10,40}\b|\b[A-Z][a-z]+'s (?:re-review|review|verifier|G\d)")
+
+
+def test_every_shipped_reason_says_why_without_naming_who_reviewed_it():
+    """A reason is shown to the person and ships in the public core: it says why the agent is refused or
+    kept, never which colleague or commit reviewed it."""
+    reasons = {agent.label: agent.why for agent in on_request_agents.ON_REQUEST_AGENTS}
+    reasons |= on_request_agents.reviewed() | on_request_agents.REVIEWED_XPC_SERVICES | dict(on_request_agents.ON_REQUEST_XPC_SERVICES)
+    assert not {label: why for label, why in reasons.items() if WHO_NOT_WHY.search(why)}

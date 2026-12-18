@@ -284,7 +284,7 @@
   "com.apple.midiserver": "reviewed in DOM-007 N2.12 (one-by-one pass of the stock Mach services, 2026-12-13): serves its own data or the person's session, starts no program for its caller",
   "com.apple.milod": "reviewed in DOM-007 N2.12 (one-by-one pass of the stock Mach services, 2026-12-13): serves its own data or the person's session, starts no program for its caller",
   "com.apple.mlhostd": "reviewed in DOM-007 N2.12 (one-by-one pass of the stock Mach services, 2026-12-13): serves its own data or the person's session, starts no program for its caller",
-  "com.apple.mlruntimed": "runs a Core ML model its caller hands it and returns the answer: computation only, no account, network, notification or program start (BB-073 re-review of Mira's G4.1: started by a sandboxed caller, kept)",
+  "com.apple.mlruntimed": "runs a Core ML model its caller hands it and returns the answer: computation only, no account, network, notification or program start (re-reviewed: a sandboxed caller can start it, and it is kept because it only computes)",
   "com.apple.mobilerepaird": "reviewed in DOM-007 N2.12 (one-by-one pass of the stock Mach services, 2026-12-13): serves its own data or the person's session, starts no program for its caller",
   "com.apple.mobiletimerd": "reviewed in DOM-007 N2.12 (one-by-one pass of the stock Mach services, 2026-12-13): serves its own data or the person's session, starts no program for its caller",
   "com.apple.naturallanguaged": "reviewed in DOM-007 N2.12 (one-by-one pass of the stock Mach services, 2026-12-13): serves its own data or the person's session, starts no program for its caller",

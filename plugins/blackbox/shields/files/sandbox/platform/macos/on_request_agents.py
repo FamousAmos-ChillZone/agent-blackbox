@@ -118,7 +118,7 @@ ON_REQUEST_AGENTS = (
                    "Notes' links and document workflows: opens notes and acts on documents for its caller"),
     OnRequestAgent("com.apple.UserNotificationCenterAgent", ("com.apple.UNCUserNotificationAgent",),
                    "CFUserNotificationDisplayAlert's dialogs in the caller's name, a PASSWORD field included: an agent could show "
-                   "a fake system password prompt (Owen's review of acd95d9541)"),
+                   "a fake system password prompt the person cannot tell from a real one"),
     OnRequestAgent("com.apple.UserNotificationCenterAgent-LoginWindow", ("com.apple.UNCUserNotificationAgent",),
                    "the same dialogs at the login window"),
     OnRequestAgent("com.apple.stickersd", (*(f"com.apple.stickers.{name}" for name in ("StarmojiIndexerService", "api", "aps", "launch-state-manager", "recency")),
