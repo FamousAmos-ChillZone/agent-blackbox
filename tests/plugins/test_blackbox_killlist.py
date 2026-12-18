@@ -24,7 +24,7 @@ import pytest
 from plugins.blackbox import killlist, ruleset
 from plugins.blackbox.curate import verbs
 from plugins.blackbox.curate.proposals.proposal import ProposalStore
-from plugins.blackbox.guard import hooks
+from plugins.blackbox.guard import hooks, judgement
 from plugins.blackbox.kernel import signing
 from plugins.blackbox.kernel.config import BlackboxConfig
 from plugins.blackbox.ruleset import compiler, curator_tier, disk_cache
@@ -156,7 +156,7 @@ def test_the_kill_finding_is_local_policy_never_a_sighting_and_a_bad_cache_kills
     assert killlist.KillList.from_cache({"version": 1, "entries": [{"registry": "bogus"}]}) is None
     rs = compiler.Ruleset(synced_at=NOW)
     rs.kill_list = {"version": 1, "entries": [{"registry": "bogus"}]}
-    assert hooks._kill_list_findings(rs, "skill_install", _install()) == []
+    assert judgement._kill_list_findings(rs, "skill_install", _install()) == []
     publisher_wide = killlist.KillEntry("skill", "*", killlist.KillAction.DISABLE, publisher="EvilCorp")
     assert killlist.match([publisher_wide], "skill_install", {**_install("anything"), "publisher": "evilcorp"}) is publisher_wide
     assert killlist.match([publisher_wide], "skill_install", _install("anything")) is None

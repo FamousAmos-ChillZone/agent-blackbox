@@ -243,14 +243,26 @@ def _told_broken() -> list:
     return [row for row in audit.read_audit(limit=200) if row.get("event") == "guard_broken"]
 
 
-def test_a_runner_that_crashes_on_a_plain_call_too_is_broken_blackbox_not_a_hostile_call(machine, tmp_path, monkeypatch):
-    _broken_here(tmp_path)   # the stand-in plugin can not record: the note for the dashboard
-    wait_until(lambda: list(Path(spool.folder()).glob("*.json")), timeout=30, what="the hook's note")
+def test_a_runner_that_crashes_on_a_plain_call_too_is_broken_blackbox_not_a_hostile_call(machine, tmp_path):
+    _broken_here(tmp_path)   # the agent works on, and is told this call was not checked (the answer is asserted inside)
+
+
+def test_a_spooled_note_claiming_blackbox_is_broken_raises_no_alert(machine, monkeypatch):
+    """Any process that can write the spool can write such a note; its HIGH would mute that hour's real alert for the
+    same cause. Only the hook's own connection, the direct write or the journal carries that news."""
+    Path(os.environ["BLACKBOX_HOME"]).mkdir(parents=True, exist_ok=True)   # the replay runs only in an installed home
+    folder = Path(spool.folder())
+    folder.mkdir(parents=True, exist_ok=True)
+    note = {"body": {"agent": "claude-code", "event": "pre_tool", "tool_name": "unread", "args": {}}, "decided": "allow",
+            "late": False, "at": 1.0, "broken": judge_apart.BROKEN_HERE}
+    (folder / "1000-1-aaaaaaaa.json").write_text(json.dumps(note), encoding="utf-8")
+    os.chmod(folder / "1000-1-aaaaaaaa.json", 0o600)
     told = []
     from plugins.blackbox import audit
     monkeypatch.setattr(audit, "record", lambda **row: told.append(row))
-    assert spool.replay() >= 1   # the dashboard reads the note the hook left
-    assert [row["findings"][0]["severity"] for row in told if row["event"] == "guard_broken"] == ["high"]
+    spool.replay()
+    assert not list(folder.glob("*.json"))   # the note was read (and taken)
+    assert [row for row in told if row["event"] == "guard_broken"] == []
 
 
 PLUGIN = Path(agent_hooks.__file__).resolve().parent.parent

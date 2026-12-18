@@ -196,19 +196,18 @@ def again(argv: list, raw: bytes, deadline: float, tell=None) -> tuple[int, str,
 def keep_broken(agent: str, why: str) -> None:
     """Tell the person, after the agent has its answer, that the hook let a call pass because Blackbox did not work here
     (*why*): the HIGH broken-check finding (``guard.check_broken``) written straight into Blackbox's data folder when this
-    process may write it; else — or when that fails — a note the dashboard replays, with a journal mark (Linux) so a
-    note removed before it is read, or never written (no spool, a full one), is still reported. Never the call's text."""
+    process may write it; else — or when that fails — a journal mark (Linux) the replay reports. Never a spool note: a
+    note the agent can write itself is no proof (the replay drops one), so this news travels only by the dashboard (the
+    runner's ``tell_broken``, first), this write, or the journal. Never the call's text."""
     here = _judge_here_module()
     here.record_detached(lambda: _broken_noted(here, agent, why))
 
 
 def _broken_noted(here, agent: str, why: str) -> None:
-    home, spool = here._homes()
+    home, _spool = here._homes()
     if home and here._may_write(home) and _told_directly(here, why):
         return
-    body = {"agent": agent, "event": "pre_tool", "tool_name": "unread", "args": {}}
-    name = here._spooled(spool, body, "allow", False, why) if spool else ""
-    here._journal_mark(name, body, False, broken=True)
+    here._journal_mark("", {"agent": agent, "event": "pre_tool", "tool_name": "unread", "args": {}}, False, broken=True)
 
 
 def _told_directly(here, why: str) -> bool:
