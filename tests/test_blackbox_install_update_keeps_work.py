@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_blackbox_install_repo_resolution import _commit_all, _resolve_repo, _source_repo
+from tests.test_blackbox_install_repo_resolution import _commit_all, _releases, _resolve_repo, _source_repo
 
 pytestmark = [pytest.mark.skipif(shutil.which("git") is None or shutil.which("bash") is None, reason="requires git and bash"),
               pytest.mark.live_system_guard_bypass]
@@ -92,9 +92,7 @@ def test_a_depth_one_install_far_behind_still_updates(tmp_path):
     install = tmp_path / "agent-blackbox"
     assert _resolve_repo(install, source, "main").returncode == 0
     assert _git(install, "rev-parse", "--is-shallow-repository") == "true"
-    for number in range(230):
-        (source / "RELEASE").write_text(f"v{number}\n", encoding="utf-8")
-        _commit_all(source, f"release {number}")
+    _releases(source, 230)
 
     updated = _resolve_repo(install, source, "main")
 
@@ -108,9 +106,7 @@ def test_a_commit_made_here_on_a_depth_one_install_far_behind_still_stops_it(tmp
     assert _resolve_repo(install, source, "main").returncode == 0
     (install / "MINE").write_text("mine\n", encoding="utf-8")
     _commit_all(install, "my work")
-    for number in range(230):
-        (source / "RELEASE").write_text(f"v{number}\n", encoding="utf-8")
-        _commit_all(source, f"release {number}")
+    _releases(source, 230)
     before = _look(install)
 
     refused = _resolve_repo(install, source, "main")
