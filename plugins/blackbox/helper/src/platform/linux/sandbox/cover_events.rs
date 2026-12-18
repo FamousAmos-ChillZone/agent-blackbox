@@ -9,8 +9,8 @@
 //!  "cover":"read-only","open_ms":1,"result":"closed","content":"as-left","held":[{"pid":7,"program":"node"}]}
 //! ```
 //!
-//! `content` says whether the file is as the program that replaced it left it: `as-left`, or `could-not-tell`
-//! (something else happened to the name, or the kernel's report ran over; null: no cover was put back).
+//! `content` says what happened to the file while it was open ([`super::watches::Content`]): `as-left`,
+//! `opened`, `changed` or `could-not-tell` (null: no cover was put back).
 //! `open_ms` is the MOST it can have been open (null: not known); `result` is an [`Outcome`]; `held` names the agent's programs that still
 //! had the place open afterwards in a way its cover forbids.
 
@@ -39,16 +39,15 @@ pub struct Event {
     pub action: Action,
     pub open_ms: Option<u64>,
     pub outcome: Outcome,
-    /// Whether nothing but the one replacement happened to the place while it was open (None: it was not
-    /// covered again).
-    pub untouched: Option<bool>,
+    /// What happened to the place while it was open (None: it was not covered again).
+    pub content: Option<super::watches::Content>,
     pub held: Vec<Holder>,
 }
 
 impl Event {
     /// A cover lost and put back at *place*, the rest not known yet.
     pub fn of(place: &str, action: Action) -> Event {
-        Event { place: place.to_string(), action, open_ms: None, outcome: Outcome::Closed, untouched: None, held: Vec::new() }
+        Event { place: place.to_string(), action, open_ms: None, outcome: Outcome::Closed, content: None, held: Vec::new() }
     }
 }
 
@@ -89,7 +88,7 @@ pub fn json(event: &Event, at: u64, run: &str) -> String {
     let held: Vec<_> = event.held.iter().map(|one| serde_json::json!({"pid": one.pid, "program": one.program})).collect();
     serde_json::json!({"version": 1, "at": at, "run": run, "place": event.place, "cover": cover, "open_ms": event.open_ms,
                        "result": event.outcome.word(), "held": held,
-                       "content": event.untouched.map(|untouched| if untouched { "as-left" } else { "could-not-tell" })}).to_string()
+                       "content": event.content.map(super::watches::Content::word)}).to_string()
 }
 
 /// Writes this launch's events.
@@ -140,6 +139,7 @@ impl Log {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::watches::Content;
 
     #[test]
     fn an_event_is_written_as_the_plugin_reads_it() {
@@ -148,8 +148,8 @@ mod tests {
         let held = vec![Holder { pid: 7, program: "node".into() }];
         let of = |place: &str, action| Event::of(&format!("/home/me/{place}"), action);
         let events = [
-            Event { open_ms: Some(1), untouched: Some(true), ..of(".bashrc", Action::ReadOnly) },
-            Event { untouched: Some(false), held, ..of(".hermes/.env", Action::Hide) },
+            Event { open_ms: Some(1), content: Some(Content::AsLeft), ..of(".bashrc", Action::ReadOnly) },
+            Event { content: Some(Content::Changed), held, ..of(".hermes/.env", Action::Hide) },
             Event { open_ms: Some(3), outcome: Outcome::Stopped, ..of("Documents", Action::Pin) },
             Event { outcome: Outcome::NotStarted, ..of(".hermes/config.yaml", Action::ReadOnly) },
             Event { outcome: Outcome::LeftOpen, ..of(".bash_history", Action::Hide) },

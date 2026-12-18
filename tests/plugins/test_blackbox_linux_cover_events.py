@@ -54,7 +54,7 @@ def test_the_launchers_own_events_are_recorded_once_and_only_four_need_the_perso
     by_place = {row["detail"]["place"]: row["detail"] for row in records}
     assert by_place["/home/me/.bashrc"]["open_ms"] == 1 and by_place["/home/me/.bashrc"]["put_back"] is True
     assert by_place["/home/me/Documents"]["put_back"] is False
-    assert by_place["/home/me/.bashrc"]["content"] == "as-left" and by_place["/home/me/.hermes/.env"]["content"] == "could-not-tell"
+    assert by_place["/home/me/.bashrc"]["content"] == "as-left" and by_place["/home/me/.hermes/.env"]["content"] == "changed"
     assert by_place["/home/me/odd"]["result"] == "accepted-open"
 
 
@@ -76,3 +76,21 @@ def test_the_helpers_regular_question_records_them(state):
 
 def test_nothing_is_there_before_the_first_event(tmp_path):
     assert cover_events.collect(tmp_path) == 0
+
+
+def _one(state, **row):
+    good = json.loads(FIXTURE.read_text(encoding="utf-8"))[0]
+    _write(state, {**good, "place": "/home/me/.bashrc", **row})
+    cover_events.collect(state)
+    return _found()
+
+
+@pytest.mark.parametrize(("cover", "content", "finding", "severity"), [
+    ("read-only", "as-left", None, None), ("read-only", "opened", None, None), ("hidden", "as-left", None, None),
+    ("read-only", "changed", cover_events.CHANGED_ID, "high"), ("hidden", "opened", cover_events.CHANGED_ID, "high"),
+    ("hidden", "changed", cover_events.CHANGED_ID, "high"), ("read-only", "could-not-tell", cover_events.UNTOLD_ID, "medium"),
+])
+def test_a_place_used_in_its_moment_open_is_a_finding_even_when_nobody_holds_it_now(state, cover, content, finding, severity):
+    found = _one(state, cover=cover, content=content)
+    assert ([finding] if finding else []) == list(found) and (not finding or found[finding]["severity"] == severity), found
+

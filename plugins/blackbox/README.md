@@ -459,7 +459,7 @@ agent runs, most programs replace the file, and Blackbox has to close the new on
 usually within a millisecond (a few on a busy machine), but in that moment an agent could open the file,
 change it or put another in its place, and what it opened or wrote stays. Blackbox records every such
 moment: for how long at most, and whether the file is as the saving program left it or that it could not
-tell. It raises a HIGH alert when it still finds the agent holding the file open afterwards. If it can not
+tell. It raises a HIGH alert when the file was written, renamed or (for a hidden file) opened in that moment, or the agent still holds it open afterwards, and a lower one when it could not tell (an editor that writes a file anew at every save does this). If it can not
 close the file again, or finds a link in its place, it stops the agent. A file inside a closed
 folder is not affected, so Blackbox closes whole folders where nothing in them is an agent's to write:
 your git, tmux, window-manager and REPL settings, systemd's, and your shell history's folders (an agent can

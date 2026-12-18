@@ -3,8 +3,8 @@
 //! * [`Watches`] sits on each place ITSELF and on the folders above it: moved, deleted, its link count
 //!   changed. It wakes the launcher, and only a program outside the agent can make it speak.
 //! * [`Names`] sits on the folder each place is in and tells what happened to its NAME, opening included.
-//!   It is read after a cover is back, to say whether anything but the one replacement happened to the place
-//!   while it was open ([`Names::untouched`]). It is drained at most once a second, so a busy folder costs
+//!   It is read after a cover is back, to say what happened to the place while it was open ([`Names::content`]):
+//!   only the replacement, an open, a write or another change of the name, or that it can not be told. It is drained at most once a second, so a busy folder costs
 //!   little, and a queue that ran over answers "can not tell".
 
 use std::collections::{BTreeSet, HashMap};
@@ -226,13 +226,12 @@ impl Names {
         self.drained = Instant::now();
     }
 
-    /// Whether, as far as the kernel told, the one thing that happened to place *index* is that a file was
-    /// renamed to its name: then it holds what the program that replaced it left, and nobody opened it. Call
-    /// it once the cover is back; it forgets what it knew of the place.
-    pub fn untouched(&mut self, index: usize) -> bool {
+    /// What happened to place *index* while it was open, as far as the kernel told. Call it once the cover is
+    /// back; it forgets what it knew of the place.
+    pub fn content(&mut self, index: usize) -> Content {
         self.drain();
         let happened = self.happened.remove(&index).unwrap_or_default();
-        !self.ran_over && only_replaced(&happened)
+        if self.ran_over { Content::CouldNotTell } else { content_of(&happened) }
     }
 
     /// Every cover is on: a queue that ran over before now hid nothing that matters later.
@@ -241,13 +240,51 @@ impl Names {
     }
 }
 
-/// Events kept for one place: more than one is "can not tell" already.
-const MAX_REMEMBERED: usize = 4;
+/// Events kept for one place; one more than this is "can not tell".
+const MAX_REMEMBERED: usize = 16;
 const OF_THE_NAME: u32 = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_FROM | libc::IN_MOVED_TO;
 
-/// Whether *happened* (from the first event of the name on) is one rename to the name and nothing else.
-fn only_replaced(happened: &[u32]) -> bool {
-    matches!(happened, [one] if one & libc::IN_MOVED_TO != 0)
+/// What happened to a place's file between its replacement and its new cover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Content {
+    /// A file was renamed to its name and nothing else happened: what the saving program left.
+    AsLeft,
+    /// The same, then it was opened, not written: read, perhaps.
+    Opened,
+    /// After the replacement it was written, or its name changed again: not what the saving program left.
+    Changed,
+    /// It was made under its name and written there (so no write can be told from the saving program's),
+    /// nothing was seen, or the report ran over.
+    CouldNotTell,
+}
+
+impl Content {
+    pub fn word(self) -> &'static str {
+        match self {
+            Content::AsLeft => "as-left",
+            Content::Opened => "opened",
+            Content::Changed => "changed",
+            Content::CouldNotTell => "could-not-tell",
+        }
+    }
+}
+
+/// What *happened* (from the first event of the name on) says.
+fn content_of(happened: &[u32]) -> Content {
+    let written = libc::IN_MODIFY | libc::IN_CLOSE_WRITE | OF_THE_NAME;
+    match happened.split_first() {
+        _ if happened.len() >= MAX_REMEMBERED => Content::CouldNotTell,
+        Some((first, rest)) if first & libc::IN_MOVED_TO != 0 => {
+            if rest.iter().any(|what| what & written != 0) {
+                Content::Changed
+            } else if rest.iter().any(|what| what & libc::IN_OPEN != 0) {
+                Content::Opened
+            } else {
+                Content::AsLeft
+            }
+        }
+        _ => Content::CouldNotTell,
+    }
 }
 
 #[cfg(test)]
@@ -278,12 +315,17 @@ mod tests {
     }
 
     #[test]
-    fn only_one_rename_and_nothing_after_it_is_untouched() {
-        use libc::{IN_CREATE, IN_DELETE, IN_MODIFY, IN_MOVED_FROM, IN_MOVED_TO, IN_OPEN};
-        assert!(only_replaced(&[IN_MOVED_TO]));
-        for other in [&[][..], &[IN_MOVED_TO, IN_OPEN], &[IN_MOVED_TO, IN_MODIFY], &[IN_MOVED_TO, IN_MOVED_TO], &[IN_DELETE, IN_CREATE],
-                      &[IN_MOVED_FROM, IN_CREATE, IN_MODIFY]] {
-            assert!(!only_replaced(other), "{other:?}");
+    fn what_happened_after_a_replacement_is_told_apart() {
+        use libc::{IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, IN_MODIFY, IN_MOVED_FROM, IN_MOVED_TO, IN_OPEN};
+        for (happened, content) in [
+            (&[IN_MOVED_TO][..], Content::AsLeft), (&[IN_MOVED_TO, IN_OPEN], Content::Opened),
+            (&[IN_MOVED_TO, IN_OPEN, IN_MODIFY, IN_CLOSE_WRITE], Content::Changed), (&[IN_MOVED_TO, IN_OPEN, IN_CLOSE_WRITE], Content::Changed),
+            (&[IN_MOVED_TO, IN_MOVED_TO], Content::Changed), (&[IN_MOVED_TO, IN_DELETE], Content::Changed),
+            (&[], Content::CouldNotTell), (&[IN_DELETE, IN_CREATE], Content::CouldNotTell), (&[IN_MOVED_FROM, IN_CREATE, IN_MODIFY], Content::CouldNotTell),
+            (&[IN_MOVED_TO, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN],
+             Content::CouldNotTell),
+        ] {
+            assert_eq!(content_of(happened), content, "{happened:?}");
         }
     }
 }

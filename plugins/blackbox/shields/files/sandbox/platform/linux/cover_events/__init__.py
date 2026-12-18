@@ -8,9 +8,11 @@ per case in ``<BLACKBOX_HOME>/sandbox/cover-events/`` (``cover_events.rs`` docum
 ``helper/src/platform/linux/fixtures/cover_events.json`` holds both sides to them); the folder is
 read-only to the agent. :func:`collect` turns each into an audit record and removes it:
 
-* closed again, and no program of the agent holds it open: a record, no finding (ordinary: every save).
-  The record's ``content`` says whether the file is as the program that replaced it left it
-  (``as-left``) or that this could not be told (``could-not-tell``): never read the second as fine;
+* closed again, untouched in between (``content`` ``as-left``, or ``opened`` for a place closed only to
+  changes) and held by none of the agent's programs: a record, no finding (ordinary: every save);
+* closed again, but written or renamed in between (``changed``), or opened when it is hidden: a HIGH
+  finding; when what happened can not be told (``could-not-tell``: a file made under its name and written
+  there, as vim saves, or the kernel's report ran over): a MEDIUM finding, never read as fine;
 * the agent still had it open afterwards: a HIGH finding naming the place and the programs;
 * it could not be closed again, so the agent was stopped: a HIGH finding;
 * at an agent's start the kernel refused to close it: a HIGH finding, and the agent was not started when
@@ -39,6 +41,8 @@ from .......kernel.bounded_files import read_small_text
 FOLDER = "cover-events"
 OPENED_ID = "files:sandbox-cover-opened"
 STOPPED_ID = "files:sandbox-cover-stopped"
+CHANGED_ID = "files:sandbox-cover-changed"
+UNTOLD_ID = "files:sandbox-cover-not-told"
 NOT_STARTED_ID = "files:sandbox-place-not-closed"
 LEFT_OPEN_ID = "files:sandbox-place-left-open"
 VERSION = 1
@@ -48,7 +52,7 @@ MAX_AT_ONCE = 500
 #: Programs named in one finding.
 MAX_NAMED = 5
 _COVERS = {"hidden": "closed to reading", "read-only": "closed to changes", "pinned": "held in place"}
-_CONTENTS = ("as-left", "could-not-tell", None)
+_CONTENTS = ("as-left", "opened", "changed", "could-not-tell", None)
 _RESULTS = ("closed", "stopped", "not-started", "left-open", "accepted-open")
 logger = logging.getLogger(__name__)
 
@@ -137,7 +141,7 @@ def _finding(event: CoverEvent) -> Optional[dict[str, Any]]:
                 "advice": (f"{shown} is {state} for agents. Another program replaced it while the agent ran, and Blackbox could "
                            "not close it again, so it stopped the agent. Start the agent again: a new start closes every place.")}
     if not event.held:
-        return None
+        return _content_finding(event, shown, state, common)
     who = ", ".join(event.held[:MAX_NAMED]) + (f" and {len(event.held) - MAX_NAMED} more" if len(event.held) > MAX_NAMED else "")
     did = "read it" if event.cover == "hidden" else "change it"
     return {**common, "identifier": OPENED_ID, "matched": "sandbox-cover-opened", "evidence": f"{shown} held by {who}"[:300],
@@ -147,4 +151,23 @@ def _finding(event: CoverEvent) -> Optional[dict[str, Any]]:
                        + ("If it holds a key, make a new one." if event.cover == "hidden" else "Check that its contents are yours."))}
 
 
-__all__ = ["FOLDER", "LEFT_OPEN_ID", "NOT_STARTED_ID", "OPENED_ID", "STOPPED_ID", "CoverEvent", "collect", "parse"]
+def _content_finding(event: CoverEvent, shown: str, state: str, common: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """The finding for what happened to a place while it was open, when that needs the person."""
+    happened = event.content == "changed" or (event.content == "opened" and event.cover == "hidden")
+    if happened:
+        did = "written to, or put in another file's place," if event.content == "changed" else "opened"
+        return {**common, "identifier": CHANGED_ID, "matched": "sandbox-cover-changed", "evidence": shown[:300],
+                "title": "A protected place was used while it was open for a moment",
+                "advice": (f"{shown} is {state} for agents. Another program replaced it while an agent ran, and before Blackbox closed it "
+                           f"again it was {did}. Look at the file: " + ("if it holds a key, make a new one."
+                                                                        if event.cover == "hidden" else "check that its contents are yours."))}
+    if event.content == "could-not-tell":
+        return {**common, "severity": "medium", "identifier": UNTOLD_ID, "matched": "sandbox-cover-not-told", "evidence": shown[:300],
+                "title": "Blackbox could not tell whether a protected place was used while it was open for a moment",
+                "advice": (f"{shown} is {state} for agents. Another program replaced it while an agent ran (an editor that writes the file "
+                           "anew does this at every save), and Blackbox could not tell whether only that program wrote it before it "
+                           "was closed again. If you did not just save it yourself, look at the file.")}
+    return None
+
+
+__all__ = ["CHANGED_ID", "FOLDER", "LEFT_OPEN_ID", "NOT_STARTED_ID", "OPENED_ID", "STOPPED_ID", "UNTOLD_ID", "CoverEvent", "collect", "parse"]
