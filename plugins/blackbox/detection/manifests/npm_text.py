@@ -9,11 +9,11 @@ each package's name and exact version, and the names it depends on.
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Optional
 
-from .model import DependencyGraph, Package, by_name
+from ...kernel.whole_numbers import load_json
+from .model import DependencyGraph, Package, by_name, table
 from .npm_json import ECOSYSTEM
 
 # --------------------------------------------------------------------- pnpm-lock.yaml
@@ -165,7 +165,7 @@ def _bun_resolve(requirer: str, name: str, nodes: dict[str, Package]) -> Optiona
 
 def read_bun_lock(text: str, source: str) -> DependencyGraph:
     """bun.lock (bun's text lockfile; the older binary bun.lockb is not readable — see :mod:`.registry`)."""
-    lock = json.loads(_TRAILING_COMMA.sub(r"\1", text))
+    lock = load_json(_TRAILING_COMMA.sub(r"\1", text))
     graph = DependencyGraph(source=source)
     entries = lock.get("packages") if isinstance(lock, dict) else None
     wants: dict[str, list[str]] = {}
@@ -178,12 +178,12 @@ def read_bun_lock(text: str, source: str) -> DependencyGraph:
         graph.nodes[key] = Package(ECOSYSTEM, name, version)
         info = next((part for part in entry[1:] if isinstance(part, dict)), {})
         wants[key] = [str(dep) for field in ("dependencies", "optionalDependencies")
-                      for dep in (info.get(field) or {})]
+                      for dep in table(info.get(field))]
     for key, names in wants.items():
         graph.requires[key] = tuple(child for child in (_bun_resolve(key, n, graph.nodes) for n in names) if child)
     workspaces = lock.get("workspaces") if isinstance(lock, dict) else None
     root_names = [str(dep) for space in (workspaces.values() if isinstance(workspaces, dict) else ())
                   if isinstance(space, dict) for field in ("dependencies", "devDependencies", "optionalDependencies")
-                  for dep in (space.get(field) or {})]
+                  for dep in table(space.get(field))]
     graph.roots = tuple(dict.fromkeys(n for n in root_names if n in graph.nodes)) or _unrequired(graph)
     return graph

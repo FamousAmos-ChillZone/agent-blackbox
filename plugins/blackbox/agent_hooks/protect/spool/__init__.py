@@ -142,6 +142,10 @@ def _take(where: Folder, name: str) -> Optional[dict[str, Any]]:
 def _record(entry: dict[str, Any]) -> bool:
     """Judge a spooled event again and record it with the decision the agent was told."""
     from .. import events   # late: events imports the guard
+    if isinstance(entry.get("broken"), str) and entry["broken"]:   # the hook let a call pass: Blackbox did not work there
+        from .... import guard
+        guard.check_broken("the agent's hook", entry["broken"])
+        return True
     try:
         _answer, judged = events.judge(entry["body"])
     except ValueError:
@@ -159,7 +163,12 @@ def _record(entry: dict[str, Any]) -> bool:
 
 def _removed_finding(mark: dict[str, str]) -> dict[str, Any]:
     agent = mark.get("BLACKBOX_AGENT", "")
-    if mark.get("BLACKBOX_SPOOL_ID") == UNSPOOLED:   # the hook could not write its file (spool full, disk full)
+    if mark.get("BLACKBOX_BROKEN") == "1":   # the hook let a call pass because Blackbox did not work there
+        title, advice = "Blackbox did not work for an agent's action, and the note saying so is missing", (
+            "An agent's hook let an action pass because Blackbox's check crashed on this computer, also on a plain call. "
+            "The system journal kept that it happened; the hook's note for the dashboard was never written or was "
+            "removed. Run `blackbox status`, update or reinstall Blackbox, and look at what that agent did around this time.")
+    elif mark.get("BLACKBOX_SPOOL_ID") == UNSPOOLED:   # the hook could not write its file (spool full, disk full)
         title, advice = "A refused action was recorded from the system journal only", (
             "While Blackbox's dashboard was not running, an agent was refused an action and its hook could not keep the "
             "details; the system journal kept that it happened.")

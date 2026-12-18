@@ -36,6 +36,7 @@ import re
 from dataclasses import dataclass
 from typing import Callable, Optional
 
+from ..whole_numbers import whole_number
 from . import base58
 
 logger = logging.getLogger(__name__)
@@ -65,8 +66,8 @@ _SEED_BYTES = 32
 
 
 def _json_bytes(text: str) -> Optional[bytes]:
-    values = [int(part) for part in re.findall(r"\d+", text)]
-    return bytes(values) if all(value < 256 for value in values) else None
+    values = [whole_number(part, 256) for part in re.findall(r"\d+", text)]   # 256: no byte, however long
+    return bytes(values) if all(value is not None and value < 256 for value in values) else None
 
 
 def _public_key(seed: bytes) -> Optional[bytes]:

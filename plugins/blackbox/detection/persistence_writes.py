@@ -56,7 +56,7 @@ from typing import Any
 
 from . import script_files, shell_shapes
 from .finding import KIND_FLAG_ONLY, Finding
-from ..kernel import persistence_places, threat_ids
+from ..kernel import path_spelling, persistence_places, threat_ids
 from .paths import guard_paths, guard_places, guard_settings, shell_words
 
 git_settings = persistence_places.git_settings
@@ -105,7 +105,7 @@ def _flags_repository(name: str, rest: list[str]) -> bool:
 def _place_named(args: Any) -> str:
     """The words for the persistence place the call names first ("an SSH login file"), or a
     general phrase when it can not be told."""
-    text = os.path.expandvars(os.path.expanduser(str(args)))
+    text = path_spelling.variables_expanded(path_spelling.home_expanded(str(args)))
     home = os.path.expanduser("~")
     places = persistence_places.hook_places(home)
     for place in (*places.starts, *places.programs, *persistence_places.flagged_places(home)):
@@ -162,7 +162,7 @@ def _moved(folder: str | None, target: str) -> str | None:
     can not follow (``cd -``, ``+1``, any option such as ``-P`` / ``--`` / ``pushd -n``, an unknown
     variable): a ``git config -f`` with a relative path after it is then judged as writing the
     person's settings file (fail closed, LES-159; review of d20071275c: an option is never the folder)."""
-    written = os.path.expanduser(os.path.expandvars(target))
+    written = path_spelling.home_expanded(path_spelling.variables_expanded(target))
     if folder is None or target.startswith(("-", "+")) or "$" in written:
         return None
     return os.path.normpath(os.path.join(folder, written))

@@ -263,13 +263,19 @@ _MAX_SKILL_SCAN = 20_000
 
 
 def _stringify(value: Any) -> str:
-    if isinstance(value, str):
-        return value
-    if isinstance(value, (list, tuple)):
-        return " ".join(_stringify(v) for v in value)
-    if isinstance(value, dict):
-        return " ".join(f"{k} {_stringify(v)}" for k, v in value.items())
-    return str(value) if value is not None else ""
+    """Every key and value in *value*, in order, joined by one space (an empty container is ""). A stack of
+    its own, not recursion: a value nested past Python's recursion limit is still read whole."""
+    words: list[str] = []
+    pending: list[Any] = [value]
+    while pending:
+        item = pending.pop()
+        if item and isinstance(item, (list, tuple)):
+            pending.extend(reversed(item))
+        elif item and isinstance(item, dict):
+            pending.extend(part for key, held in reversed(item.items()) for part in (held, str(key)))
+        else:
+            words.append("" if item is None or isinstance(item, (list, tuple, dict)) else str(item))
+    return " ".join(words)
 
 
 def skill_install_arg(tool_name: str, args: Any) -> Optional[dict[str, str]]:

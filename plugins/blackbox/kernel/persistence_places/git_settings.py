@@ -40,6 +40,8 @@ from __future__ import annotations
 import os
 import re
 
+from .. import path_spelling
+
 #: Keys whose value git runs as a command (section.name, any case).
 COMMAND_KEYS = frozenset({
     "core.pager", "core.sshcommand", "core.editor", "core.fsmonitor", "core.askpass", "core.gitproxy",
@@ -147,7 +149,7 @@ def _git_folder(before: list[str], folder: str | None) -> str | None:
     by ``-C <dir>``."""
     for at, word in enumerate(before[:-1]):
         if word == "-C" and folder is not None:
-            folder = os.path.join(folder or os.getcwd(), os.path.expanduser(before[at + 1]))
+            folder = os.path.join(folder or os.getcwd(), path_spelling.home_expanded(before[at + 1]))
     return folder
 
 
@@ -156,11 +158,11 @@ def _is_wide_file(path: str, folder: str | None = "") -> bool:
     as git will open it (``~``, ``$HOME``, relative to the folder, through links), in any letter case.
     WHY (review of f58a57a0bb): ``cd ~ && git config -f .gitconfig``, ``-f ../.gitconfig``, ``-f link``
     and ``-f$HOME/.gitconfig`` all wrote ~/.gitconfig and passed as a repository's write."""
-    written = os.path.expanduser(os.path.expandvars(path))
+    written = path_spelling.home_expanded(path_spelling.variables_expanded(path))
     if folder is None and not os.path.isabs(written):
         return True   # a relative -f from a folder that could not be followed: fail closed (LES-159)
-    real = os.path.realpath(os.path.join(folder or os.getcwd(), written)).lower()
-    return any(real == os.path.realpath(os.path.expanduser(place)).lower() for place in _WIDE_FILES)
+    real = path_spelling.links_followed(os.path.join(folder or os.getcwd(), written)).lower()
+    return any(real == path_spelling.links_followed(os.path.expanduser(place)).lower() for place in _WIDE_FILES)
 
 
 #: What :func:`wide_file_write` decides for a harmless key written to the person's settings file.

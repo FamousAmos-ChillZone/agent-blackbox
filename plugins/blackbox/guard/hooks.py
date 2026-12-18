@@ -14,12 +14,13 @@ import json
 import logging
 from dataclasses import dataclass
 from typing import Any, Callable, Optional, TypedDict
-from .. import audit, detection, killlist, overrides, shields, watch
-from ..kernel import action_context, agent_hosts, config as config_mod, constants, scan_windows
+from .. import audit, detection, overrides, shields
+from ..kernel import action_context, agent_hosts, config as config_mod, constants
 from ..kernel.config import BlackboxConfig
 from . import api_request, background, graph_rules
 from . import injection_sites
 from . import reporting
+from .judgement import failure, raw_findings
 from .reporting import blackbox_block_message
 from .graph_rules import ALLOWED_BY_PERMISSION, held as _held_unchecked
 from . import dependency_files, effects, host_process, session_context
@@ -35,16 +36,6 @@ def _config() -> BlackboxConfig:
 # ---------------------------------------------------------------------------
 # Hook handlers
 # ---------------------------------------------------------------------------
-
-
-def _kill_list_findings(rs: Any, tool_name: str, args: Any) -> list[detection.Finding]:
-    """R14: the kill-list finding for this call, if any (fail-open: a bad cached list kills nothing)."""
-    try:
-        found = killlist.finding_for(killlist.KillList.from_cache(getattr(rs, "kill_list", None)), tool_name, args)
-    except Exception as exc:  # pragma: no cover - fail open
-        logger.debug("blackbox: kill-list check skipped: %s", exc)
-        return []
-    return [found] if found is not None else []
 
 
 def _decision(cfg: BlackboxConfig, findings: list[detection.Finding], blocking: list[detection.Finding],
@@ -124,35 +115,6 @@ def _would_block(cfg: BlackboxConfig, findings: list[detection.Finding],
     ] + _held_unchecked(findings, permissions, action_context.acting_agent(), action_context.working_folder())   # FIX-0619
 
 
-def _raw_findings(cfg: BlackboxConfig, rs: Any, tool_name: str, args: Any,
-                  active: shields.ShieldsSnapshot, notes: Optional[list[str]] = None) -> list[detection.Finding]:
-    """All raw findings for one call, gathered here so new detectors join without growing the hook body.
-    What could not be checked is added to *notes* (None: not kept)."""
-    notes = [] if notes is None else notes
-    isolated = detection.run_isolated   # each check on its own: one that raises costs only its findings
-    core = functools.partial(detection.run_call_check, tool_name=tool_name, args=args, every_mode=True)   # … and refuses the call
-    raw = detection.detect_all(tool_name, args, rs, discover=cfg.discover)
-    notes += scan_windows.unread_note(detection.injection_scan_text(args))   # a text too long to read in full says so
-    raw += core("detect_custom_fileaccess", lambda tool, call: detection.detect_custom_fileaccess(tool, call, cfg.protected_paths))
-    raw += shields.check(tool_name, args, active)
-    # KI-473: an agent never switches its guard off.
-    raw += core("detect_guard_tamper", lambda tool, call: detection.detect_guard_tamper(tool, call, cfg))
-    # Nor switches any agent's hooks off, its own or another's, user-level or in a project (R8, High).
-    raw += core("detect_hook_switch_off", detection.detect_hook_switch_off)
-    # Nothing an agent leaves may start by itself later, outside its checks (the sandbox's own list).
-    raw += core("detect_persistence_write", detection.detect_persistence_write)
-    # An agent's sudo write to the machine's own folders: refused in Block mode (the Linux sudo policy).
-    raw += detection.run_call_check("detect_privileged_write", detection.detect_privileged_write, tool_name, args)
-    # An agent asking for root is made visible (a flag, never a refusal: D7 leaves sudo alone).
-    raw += isolated("detect_elevation", lambda: detection.detect_elevation(tool_name, args))
-    # R14: curator-signed DISABLE / WARN, last-good list.
-    raw += isolated("kill_list", lambda: _kill_list_findings(rs, tool_name, args))
-    raw += isolated("watch", lambda: watch.check(tool_name, args, agent=action_context.acting_agent()))   # flag first, then block
-    # KI-595: the manifests and lockfiles an install installs from, and packages a write adds to them.
-    raw += isolated("dependency_files", lambda: dependency_files.before_call(cfg, rs, tool_name, args, notes))
-    return raw
-
-
 def _normalised_call(tool_name: Any, args: Any) -> tuple[str, Any]:
     """``(tool_name, args)`` the checks can read: the name as text, and *args* as the object it
     encodes when a host hands the arguments over as JSON text (Hermes passes a dict; another host,
@@ -201,10 +163,30 @@ def _judge(tool_name: str, args: Any, cwd: str = "", agent: str = "") -> _Judgem
         rs, graph_evidence = graph_rules.detection_rules(cfg, tool_name, args)
         notes: list[str] = []
         active = shields.snapshot()   # every shield's mode, read once for this call
-        raw = detection.refusing_unread(tool_name, lambda: _raw_findings(cfg, rs, tool_name, args, active, notes))
+        raw = detection.refusing_unread(tool_name, lambda: raw_findings(cfg, rs, tool_name, args, active, notes), failure.broken)
         findings = [*reporting._flag_worthy(cfg, raw, active), *outside]
         blocking, overridden = _split(cfg, findings)   # the acting agent's permissions, in its folder
     return _Judgement(cfg, rs, graph_evidence, findings, blocking, overridden, notes)
+
+
+def _refusals_after(exc: BaseException, tool_name: str, args: Any) -> list[detection.Finding]:
+    """Why a call whose judgement raised is refused; [] when Blackbox can not judge a plain call either (:mod:`.judgement.failure`)."""
+    return failure.refusals_after(exc, tool_name, args, lambda: _judge(*failure.PLAIN_CALL))
+
+
+def refused_unjudged(exc: BaseException, tool_name: str, judge_plain: Callable[[], Any]) -> Optional[dict[str, Any]]:
+    """For a caller of the guard whose own handling of a tool call raised *exc*: the verdict that refuses the call,
+    recorded as a guard error; None when *judge_plain* (the caller's own path on ``PLAIN_CALL``) raises too."""
+    if not failure.works(judge_plain):
+        return None
+    reporting.hook_failed("pre_tool_call", exc, tool_name=tool_name, consequence="the action was refused")
+    found = [detection.unread_finding(tool_name, [f"the judgement ({type(exc).__name__})"], every_mode=True)]
+    return reporting.verdict_after_failure(exc, tool_name, found)
+
+
+PLAIN_CALL = failure.PLAIN_CALL
+#: Tell the person a check of Blackbox's does not work (HIGH, once an hour per cause): :func:`.judgement.failure.broken`.
+check_broken = failure.broken
 
 
 class ToolCallVerdict(TypedDict):
@@ -240,8 +222,8 @@ def tool_call_verdict(tool_name: str = "", args: Any = None, cwd: str = "", agen
     """
     try:
         judged = _judge(tool_name, args, cwd, agent)
-    except Exception as exc:   # health: allow BLE001 -- raised again by verdict_after_failure unless the every-mode rules refuse the call (logged there)
-        return ToolCallVerdict(**reporting.verdict_after_failure(exc, tool_name, args))
+    except Exception as exc:   # health: allow BLE001 -- raised again by verdict_after_failure when Blackbox itself is broken
+        return ToolCallVerdict(**reporting.verdict_after_failure(exc, tool_name, _refusals_after(exc, tool_name, args)))
     decision = _decision(judged.cfg, judged.findings, judged.blocking, judged.overridden) if judged.findings else ""
     return ToolCallVerdict(findings=[finding.to_dict() for finding in judged.findings],
                            blocked=[finding.identifier for finding in judged.blocking], decision=decision,
@@ -297,7 +279,7 @@ def on_pre_tool_call(
             return {"action": "block", "message": blackbox_block_message(blocking)}
         return None
     except Exception as exc:  # fail open, said out loud (FIX-0160) — but never past what is refused in every mode
-        return reporting.after_pre_tool_failure(exc, tool_name, args, blocking)
+        return reporting.after_pre_tool_failure(exc, tool_name, _refusals_after(exc, tool_name, args) if blocking is None else blocking)
 
 
 def _is_blackbox_assistant() -> bool:

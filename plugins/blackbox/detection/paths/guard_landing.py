@@ -42,6 +42,7 @@ import shlex
 from typing import Optional
 
 from . import guard_places, shell_files
+from ...kernel import path_spelling
 
 #: Commands whose destination is a folder things are dropped into.
 LANDING_COPIES = frozenset({"cp", "rsync", "scp", "ditto", "mv", "ln"})
@@ -62,7 +63,7 @@ def _joined(word: str, folder: str) -> str:
 
 def _on_disk(word: str) -> str:
     """*word* as an absolute path on this machine (``~``/``$HOME`` expanded), or "" when it is not one."""
-    path = os.path.expanduser(os.path.expandvars(shell_files._home_as_tilde(str(word or "").strip())))
+    path = path_spelling.home_expanded(path_spelling.variables_expanded(shell_files._home_as_tilde(str(word or "").strip())))
     return os.path.normpath(path) if os.path.isabs(path) else ""
 
 
@@ -91,7 +92,7 @@ def _landing_names(name: str, source: str, folder: str) -> Optional[list[str]]:
         try:
             with os.scandir(found) as entries:
                 names = [entry.name for _, entry in zip(range(MAX_LISTED + 1), entries)]
-        except OSError:
+        except (OSError, ValueError):   # ValueError: characters no path may hold
             return None
         return None if len(names) > MAX_LISTED else names
     base = os.path.basename(path.rstrip("/").removesuffix("/."))

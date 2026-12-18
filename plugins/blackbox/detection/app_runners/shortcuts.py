@@ -25,7 +25,7 @@ import re
 from typing import Any
 
 from .. import shell_shapes
-from ...kernel import action_context
+from ...kernel import action_context, path_spelling
 from ..command_line.program_runs import is_program, program_runs
 from ..paths import guard_patch
 from ..finding import Finding
@@ -50,11 +50,11 @@ def _script_file_text(path: str) -> str:
     """The text of an AppleScript file *path* names (relative to the call's working folder), as UTF-8 and as
     UTF-16 (a compiled ``.scpt`` keeps its names that way); "" when it can not be read. Bounded."""
     folder = action_context.working_folder() or os.getcwd()
-    full = os.path.join(folder, os.path.expanduser(path))
+    full = os.path.join(folder, path_spelling.home_expanded(path))
     try:
         with open(full, "rb") as handle:
             data = handle.read(_MAX_SCRIPT_BYTES)
-    except OSError:
+    except (OSError, ValueError):   # ValueError: characters no path may hold
         return ""
     return data.decode("utf-8", "replace") + "\n" + data.decode("utf-16-le", "replace")
 

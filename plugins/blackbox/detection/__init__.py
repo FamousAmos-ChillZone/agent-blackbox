@@ -44,7 +44,7 @@ from .privileged_writes import MATCHED as ROOT_WRITE, detect_privileged_write
 from .paths.protected import PathTouch, mentions as protected_path_mentions, touches as protected_path_touches
 from .paths.guard_paths import awk_named_paths
 from .command_line.read_only_sweeps import only_reads_sweep
-from .command_line.unread import MATCHED as UNREAD_CALL, refusing_unread, run_call_check
+from .command_line.unread import MATCHED as UNREAD_CALL, PARTLY as PARTLY_UNREAD_CALL, PLAIN_COMMAND, PLAIN_LOOKUP, cut_short, refusing_unread, run_call_check, unread_finding
 
 # What is refused in EVERY mode, Audit included: the one list the guard enforces
 # (``ALWAYS_BLOCKED_MATCHES``, read by ``guard.hooks``) and the pages show with its words, so the two
@@ -139,6 +139,7 @@ __all__ = [
     'check_landed',
     'cmd_setup_llm',
     'command_from_args',
+    'cut_short',
     'detect_all',
     'detect_custom_fileaccess',
     'detect_dependency',
@@ -176,4 +177,5 @@ __all__ = [
     'script_files',
     'shell_file_args',
     'skill_install_arg',
+    'unread_finding',
 ]

@@ -172,7 +172,7 @@ def _lines(text: str, code: list[tuple[str, str]]) -> list[str]:
 
 def _patch_path(path: str) -> str:
     """A path an ``apply_patch`` names, joined onto the agent's working folder when relative."""
-    expanded = os.path.expanduser(path)
+    expanded = path_spelling.home_expanded(path)
     if os.path.isabs(expanded):
         return path
     return os.path.join(action_context.working_folder() or guard_paths.START_FOLDER, path)
@@ -262,11 +262,11 @@ def _edit_reaches_blackbox(config_path: str, edits: list[str]) -> bool:
     inside Blackbox's section of the file as it is now (``mode: block`` → ``mode: audit``).
     A shell startup file is judged by its PATH block alone: words like ``load`` or ``allow`` are
     ordinary there (``autoload -U compinit``)."""
-    if os.path.basename(os.path.expanduser(config_path)) in shell_path.STARTUP_FILES:
+    if os.path.basename(path_spelling.home_expanded(config_path)) in shell_path.STARTUP_FILES:
         return guard_startup.edit_reaches_path_block(config_path, edits)
     if any(_BLACKBOX_TEXT.search(edit) for edit in edits):
         return True
-    text = read_small_text(os.path.expanduser(config_path), guard_startup.MAX_CONFIG_BYTES)
+    text = read_small_text(path_spelling.home_expanded(config_path), guard_startup.MAX_CONFIG_BYTES)
     if text is None:
         return any(_BLACKBOX_KEYS.search(edit) for edit in edits)
     section = config_sections.blackbox_section(text) or config_sections.json_entry(text) or shell_path.section(text)
@@ -287,14 +287,14 @@ def _file_tool_tampers(access: dict[str, str], args: Any) -> bool:
         scripts_judged = guard_places.scope() in (guard_places.STARTS, guard_places.SHELL, guard_places.HOOKS)
         return guard_places.reaches(path) or (scripts_judged and script_tampers(str(path), text))
     if not guard_places.reaches(path):
-        name = os.path.basename(os.path.expanduser(str(path or "")))
+        name = os.path.basename(path_spelling.home_expanded(str(path or "")))
         if name in _STARTUP_FILES and guard_commands.sets_environment(text):
             return True                    # a startup file given one of Blackbox's variables
         return bool(text) and script_tampers(str(path), text)   # a script that would itself be refused
     host_configs = (*_HOST_CONFIGS, *guarded_extra.editable_configs())   # another program's file: Blackbox's part only
-    if os.path.basename(os.path.expanduser(str(path))) not in host_configs or not isinstance(args, dict):
+    if os.path.basename(path_spelling.home_expanded(str(path))) not in host_configs or not isinstance(args, dict):
         return True                        # Blackbox's own folders and files: any write
-    if os.path.basename(os.path.expanduser(str(path))) in shell_path.STARTUP_FILES:
+    if os.path.basename(path_spelling.home_expanded(str(path))) in shell_path.STARTUP_FILES:
         kept = guard_startup.edit_keeps_path_block(path, args)
         if kept is not None:
             return not kept                # the edit applied: is the block still whole and unguarded?

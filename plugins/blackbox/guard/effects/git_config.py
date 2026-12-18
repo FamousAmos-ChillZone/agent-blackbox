@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ...detection import KIND_FLAG_ONLY, Finding
-from ...kernel import constants, persistence_places, threat_ids
+from ...kernel import constants, path_spelling, persistence_places, threat_ids
 from ...kernel.bounded_files import atomic_write, read_json_object, read_small_text
 from ...kernel.persistence_places import git_settings
 
@@ -65,7 +65,7 @@ def settings_files(folder: str) -> list[Path]:
     worktree or submodule (its ``.git`` a ``gitdir:`` pointer) the shared repository's ``config`` (through
     ``commondir``) and its own ``config.worktree``. A ``config.worktree`` is listed even before it exists (a call
     may create it). [] outside a repository."""
-    current = Path(folder or ".").expanduser()
+    current = Path(path_spelling.home_expanded(folder or "."))
     for _ in range(MAX_CLIMB):
         dot_git = current / ".git"
         if dot_git.is_dir():

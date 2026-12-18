@@ -247,7 +247,8 @@ HOSTS: tuple[Host, ...] = (
           "beforeSubmitPrompt": "prompt", "stop": "turn_end", "sessionStart": "session_start", "sessionEnd": "stop",
           "subagentStart": "subagent_start", "subagentStop": "subagent_stop"},
          signs=(".cursor", "/Applications/Cursor.app"), commands=("cursor-agent",), extra={"version": 1},
-         programs=("cursor-agent", "Cursor"), project_files=(".cursor/hooks.json",)),
+         programs=("cursor-agent", "Cursor"), project_files=(".cursor/hooks.json",),
+         hook_timeout=HookTimeout("timeout")),   # its own default is not documented, and it runs a call that got no answer
     Host("gemini-cli", "Gemini CLI", "nested", ".gemini/settings.json",
          {"SessionStart": "session_start", "BeforeAgent": "prompt", "BeforeTool": "pre_tool",
           "AfterTool": "post_tool", "AfterAgent": "turn_end", "SessionEnd": "stop", "Notification": "attention"},
@@ -279,7 +280,8 @@ HOSTS: tuple[Host, ...] = (
     Host("devin", "Devin", "nested", ".config/devin/config.json",
          {"SessionStart": "session_start", "UserPromptSubmit": "prompt", "PreToolUse": "pre_tool",
           "PostToolUse": "post_tool", "Stop": "turn_end", "SessionEnd": "stop"},
-         signs=(".config/devin",), commands=("devin",), programs=("devin",), project_files=(".devin/hooks.v1.json",)),
+         signs=(".config/devin",), commands=("devin",), programs=("devin",), project_files=(".devin/hooks.v1.json",),
+         hook_timeout=HookTimeout("timeout")),   # as Cursor's
     # Cline (re-read 2026-11-22 against the CLI/SDK 3.0.75 itself): the hook SCRIPTS still run —
     # the SDK searches ~/Documents/Cline/Hooks and <its home>/hooks (resolveHooksConfigSearchPaths)
     # — and its payload names the instance (agent_id, parent_agent_id). The CLI, SDK and Kanban

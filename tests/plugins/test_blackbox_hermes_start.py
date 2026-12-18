@@ -24,6 +24,7 @@ from pathlib import Path
 import pytest
 
 from _blackbox_loader import load_blackbox
+from tests.waiting import wait_until
 
 startup = load_blackbox("guard.startup")
 audit = load_blackbox("audit")
@@ -188,6 +189,42 @@ def test_a_guard_that_cannot_load_lets_calls_pass_and_says_so_in_hermess_log(mon
     assert startup.HERMES_HOOKS["pre_tool_call"](tool_name="terminal", args={}) is None
     assert startup.BROKEN_LINE in caplog.text and "SyntaxError" in caplog.text
     assert startup.BROKEN_LINE == hermes_load.BROKEN_LINE
+
+
+def test_a_judgement_past_its_time_is_refused_in_blackboxs_words_and_recorded(monkeypatch):
+    """Hermes stops a call whose hook overruns and says only that a plugin timed out: Blackbox answers first."""
+    import threading
+    release, said, calls = threading.Event(), [], []
+
+    class Guard:
+        class reporting:
+            hook_failed = staticmethod(lambda hook, exc, **more: said.append((hook, type(exc).__name__, more)))
+
+        @staticmethod
+        def on_pre_tool_call(tool_name="", args=None, **_more):
+            calls.append(tool_name)
+            if tool_name == "slow":
+                release.wait(30)
+            if tool_name == "raises":
+                raise RuntimeError("guard")
+            return {"action": "block", "message": "its own"} if tool_name == "refused" else None
+    ready = startup._Start()
+    ready.hooks, ready.state = Guard, startup.READY
+    monkeypatch.setattr(startup, "START", ready)
+    monkeypatch.setattr(startup, "wait_seconds", lambda: 0.2)
+    monkeypatch.setattr(startup, "_OVERDUE", threading.Semaphore(startup.MAX_OVERDUE))
+    gate = startup.HERMES_HOOKS["pre_tool_call"]
+    try:
+        assert gate(tool_name="ls", args={}) is None and gate(tool_name="refused", args={})["message"] == "its own"
+        with pytest.raises(RuntimeError):
+            gate(tool_name="raises", args={})   # Hermes fails closed on it
+        for _ in range(startup.MAX_OVERDUE + 1):   # the last one never starts: the overdue ones still run
+            assert gate(tool_name="slow", args={}) == {"action": "block", "message": startup.NOT_JUDGED_MESSAGE}
+    finally:
+        release.set()
+    assert calls.count("slow") == startup.MAX_OVERDUE
+    assert said == [("pre_tool_call", "TimeoutError", {"tool_name": "slow", "consequence": "the action was refused"})] * (startup.MAX_OVERDUE + 1)
+    wait_until(lambda: gate(tool_name="ls", args={}) is None, timeout=10)   # they ended: work goes on
 
 
 def test_the_wait_stays_below_hermess_own_hook_timeout(monkeypatch):

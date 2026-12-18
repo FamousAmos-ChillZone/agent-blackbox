@@ -145,7 +145,7 @@ def _without_a_run_folder(segment: list[str], folder: str) -> list[str]:
 def _place(word: str, folder: str) -> str:   # *word* as a path, joined onto the folder an earlier ``cd`` moved to when relative
     if folder == START_FOLDER and word.strip("./") == "":
         return word      # "." with no ``cd`` before it: the folder the agent works in is not known
-    if folder and not os.path.isabs(os.path.expanduser(os.path.expandvars(shell_files._home_as_tilde(word)))):   # undecided: ANY folder, for
+    if folder and not os.path.isabs(path_spelling.home_expanded(path_spelling.variables_expanded(shell_files._home_as_tilde(word)))):   # undecided: ANY folder, for
         any_folder = _DECIDED_LATER.search(folder) and guard_places._SCOPE.get() == guard_places.HOOKS   # hook settings only (9a9cebda0e review)
         return ("/**" if any_folder else folder.rstrip("/")) + "/" + word.removeprefix("./")
     return word
@@ -200,7 +200,7 @@ def _reached(word: str, folder: str) -> str:
     from_home = _place(word, START_FOLDER)
     if from_home == written or not guard_places.reaches(from_home):
         return ""
-    followed = os.path.realpath(os.path.expanduser(written))
+    followed = path_spelling.resolved(os.path.abspath(path_spelling.home_expanded(written)))
     return followed if guard_places.reaches(followed) else ""
 
 
