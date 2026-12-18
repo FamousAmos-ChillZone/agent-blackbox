@@ -28,6 +28,9 @@ FOLDS_CASE = sys.platform in ("darwin", "win32")
 #: A path that climbs: ``..`` before a name (``../x``, ``./../x``, ``-f../x``), or ``..`` / ``../..`` as a whole
 #: word. Never an ellipsis, nor a bare ``'..'`` handed to a function (``sys.path.insert(0, '..')``).
 _CLIMBS = re.compile(r"(?<!\.)\.\.(?:/+(?!\.{1,2}/*(?:[\s;&|<>),]|$))[^\s;&|<>),]|(?:/+\.\.)*/*(?=[\s;&|<>]|$))")
+#: Folders macOS mounts on demand (``/etc/auto_master``): only LOOKING at a name in one asks the directory service,
+#: or a server on the network. No agent can put a file there.
+ON_DEMAND = ("/home/", "/net/", "/Network/Servers/") if sys.platform == "darwin" else ()
 _QUOTING = str.maketrans("", "", "'\"\\")
 
 
@@ -54,13 +57,21 @@ def climbs(text: str) -> bool:
     return ".." in (bare := text.translate(_QUOTING)) and bool(_CLIMBS.search(bare))
 
 
+def on_demand(path: str) -> bool:
+    """True when looking *path* (absolute) up on disk would make macOS mount something: judge such a path by its
+    text. ``cat /home/ubuntu/x`` (a server's path, named on a Mac) took 25 s of directory lookups on the hot path.
+    Never the person's OWN home: where a company keeps homes there it is mounted already, and links in it must lead on."""
+    text = absolute(path) if ON_DEMAND else ""
+    return text.startswith(ON_DEMAND) and not (text + "/").startswith(absolute("~").rstrip("/") + "/")
+
+
 def resolved(path: str) -> str:
     """Absolute *path* with the links of its EXISTING leading part resolved (``os.path.realpath``, not
     strict: the part that does not exist yet is kept as written): ``~/proj/h/config.yaml`` with
     ``~/proj/h`` → ``~/.hermes`` is ``~/.hermes/config.yaml``. WHY (review of 9da7156c96): a cloned repo or
     an unpacked archive can carry such a link, and a write through it reached Blackbox's settings.
-    *path* itself when it is not absolute. Bounded by the OS (a link loop ends ``realpath``)."""
-    return os.path.realpath(path) if path and os.path.isabs(path) else path
+    *path* itself when it is not absolute, or :func:`on_demand`. Bounded by the OS (a link loop ends ``realpath``)."""
+    return os.path.realpath(path) if path and os.path.isabs(path) and not on_demand(path) else path
 
 
 def compared(path: str) -> str:
@@ -70,4 +81,4 @@ def compared(path: str) -> str:
     return normal.casefold() if FOLDS_CASE else normal
 
 
-__all__ = ["FIRMLINK", "FOLDS_CASE", "absolute", "climbs", "compared", "resolved"]
+__all__ = ["FIRMLINK", "FOLDS_CASE", "absolute", "climbs", "compared", "on_demand", "resolved"]

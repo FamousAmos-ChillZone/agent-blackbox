@@ -12,7 +12,7 @@ from ... import shell_shapes
 from ...finding import Finding
 from ....kernel import path_spelling, protected_defaults, threat_ids
 from .. import shell_words
-from .matching import _protected_path_match, _protects
+from .matching import _candidates, _protected_path_match, _protects, could_reach
 from .reading import _accesses
 
 class PathTouch(NamedTuple):
@@ -37,6 +37,7 @@ def touches(tool_name: str, args: Any, patterns: Iterable[str], *, whole: bool =
     found: list[PathTouch] = []
     if not wanted:
         return found
+    together = tuple(wanted)
     for tool, path, mode in _accesses(tool_name, args, whole=whole, every_route=every_route or changes, changes=changes):
         if changes and mode not in ("write", "tree"):
             continue
@@ -44,8 +45,11 @@ def touches(tool_name: str, args: Any, patterns: Iterable[str], *, whole: bool =
         # A file or MCP tool's path also through the links its existing part holds (~/proj/k -> ~/.ssh;
         # review of 9da7156c96); a shell's every word is not resolved (the hot path's cost).
         spellings = [path] if tool in shell_shapes.SHELL_TOOLS else list(dict.fromkeys((path, path_spelling.resolved(path_spelling.absolute(path) or path))))
+        read = [(spelling, _candidates(spelling)) for spelling in spellings]   # the disk once per path, not per pattern
+        if not any(could_reach(candidates, mode, together) for _spelling, candidates in read):
+            continue
         for pattern in wanted:
-            if any(_protects(spelling, mode, pattern) for spelling in spellings):
+            if any(_protects(spelling, candidates, mode, pattern) for spelling, candidates in read):
                 found.append(PathTouch(tool, path, "copy" if mode.startswith("copy") else mode, pattern))
                 if first_only:
                     return found
