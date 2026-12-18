@@ -77,6 +77,12 @@ def _launcher(machine: dict[str, Path], name: str, program: Path | str) -> Path:
     return _executable(machine["commands"] / name, f'#!/bin/sh\nexec {shlex.quote(str(program))} "$@"\n')
 
 
+def _installed_by_this_installer(folder: Path) -> None:
+    """The mark an install leaves in its own checkout: the proof that it is Blackbox's, not a developer's clone."""
+    (folder / ".git").mkdir(parents=True, exist_ok=True)
+    (folder / ".git" / "blackbox-installed").touch()
+
+
 def _hermes_at(folder: Path, *, blackbox: bool = False, says_where: bool = True) -> Path:
     """A working Hermes in *folder*; returns its program."""
     (folder / "plugins" / "blackbox").mkdir(parents=True, exist_ok=True)
@@ -191,6 +197,7 @@ def _acp_of_this_very_checkout_in_an_old_form(machine):
     """This checkout's own, but in a form Hermes's setup does not recognise."""
     old = _executable(machine["root"] / "venv" / "bin" / "hermes-acp", "#!/bin/sh\n")
     _launcher(machine, "hermes-acp", old)
+    _installed_by_this_installer(machine["root"])
     return ["hermes-acp"]
 
 
@@ -489,6 +496,7 @@ def test_a_clean_machine_installs(machine):
 
 def test_a_healthy_rerun_changes_no_command(machine):
     _hermes_at(machine["root"], blackbox=True)
+    _installed_by_this_installer(machine["root"])
     for name in ("hermes", "hermes-acp"):
         _launcher(machine, name, machine["root"].resolve() / ".hermes" / "bin" / name)
     before = _snapshot(machine["commands"])
@@ -531,6 +539,7 @@ def test_a_normal_existing_hermes_is_still_handed_over_to_first(machine, elsewhe
 def _broken_blackbox_checkout(machine, folder: Path) -> Path:
     """A Blackbox checkout that can not start, behind ~/.local/bin/hermes; one file of the person's in it."""
     _executable(_hermes_at(folder, blackbox=True), "#!/bin/sh\nexit 127\n")
+    _installed_by_this_installer(folder)
     for name in ("hermes", "hermes-acp"):
         _launcher(machine, name, folder / ".hermes" / "bin" / name)
     (folder / "my-change.txt").write_text("mine\n", encoding="utf-8")
@@ -585,6 +594,7 @@ def _not_a_program_any_more(ours: Path) -> Path:
 def test_a_link_into_a_blackbox_checkout_means_that_checkout_whatever_its_state(machine, target):
     ours = machine["home"] / "my-blackbox"
     _hermes_at(ours, blackbox=True)
+    _installed_by_this_installer(ours)
     (ours / "my-change.txt").write_text("mine\n", encoding="utf-8")
     machine["commands"].mkdir(parents=True)
     (machine["commands"] / "hermes").symlink_to(target(ours))
@@ -611,6 +621,7 @@ def test_a_damaged_blackbox_checkout_without_its_manifest_file_is_still_ours(mac
 def test_a_healthy_checkout_with_an_apostrophe_in_its_path_is_our_own(machine):
     ours = machine["home"] / "it's mine"
     _hermes_at(ours, blackbox=True)
+    _installed_by_this_installer(ours)
     for name in ("hermes", "hermes-acp"):
         _launcher(machine, name, ours.resolve() / ".hermes" / "bin" / name)
     before = _snapshot(machine["commands"])

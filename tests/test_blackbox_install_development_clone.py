@@ -104,7 +104,7 @@ def _proof_command(machine, ours):
     _launcher(machine, "hermes-acp", ours / ".hermes" / "bin" / "hermes-acp")
 
 
-@pytest.mark.parametrize("proof", [_proof_mark, _proof_manifest, _proof_service, _proof_unit, _proof_command],
+@pytest.mark.parametrize("proof", [_proof_mark, _proof_manifest, _proof_service, _proof_unit],
                          ids=lambda case: case.__name__.removeprefix("_proof_"))
 def test_with_proof_of_an_earlier_install_it_is_blackboxs_own(machine, proof):
     """The move that stopped half-way: the hermes command already runs the other Hermes."""
@@ -113,6 +113,15 @@ def test_with_proof_of_an_earlier_install_it_is_blackboxs_own(machine, proof):
     _stock_hermes(machine)
     result = _install(machine, env=MOVED)
     assert f"MOVED {ours}" in result.stdout, result.stdout + result.stderr
+
+
+def test_a_hermes_command_alone_is_no_proof(machine):
+    ours = _clone(machine["home"] / "agent-blackbox").resolve()
+    _proof_command(machine, ours)
+    _stock_hermes(machine)
+    before = _state(ours)
+    result = _install(machine, env=MOVED)
+    assert "MOVED" not in result.stdout and _state(ours) == before, result.stdout + result.stderr
 
 
 def test_a_move_the_installer_had_begun_is_finished_from_anywhere(machine):
@@ -153,3 +162,33 @@ def test_the_version_question_never_ends_the_install(machine):
     result = _install(machine)
     assert result.returncode == 0 and "RAN blackbox setup" in result.stdout, (result.returncode, result.stdout[-300:], result.stderr[-300:])
     assert os.access(program, os.X_OK)
+
+
+# ── A developer's own Hermes command proves nothing by itself ────────────────────────────────────
+
+def _setup_hermes_ran_in(clone: Path, machine: dict[str, Path]) -> None:
+    """What ./setup-hermes.sh in a clone leaves: ~/.local/bin/hermes and hermes-acp running that clone."""
+    for name in ("hermes", "hermes-acp"):
+        _launcher(machine, name, clone.resolve() / ".hermes" / "bin" / name)
+
+
+@pytest.mark.parametrize("where", ["inside-the-clone", "beside-it"])
+def test_a_clone_whose_own_setup_made_the_hermes_command_is_not_installed_into(machine, where):
+    place, cwd = WHERE[where]
+    clone = _clone(machine["home"] / place)
+    _setup_hermes_ran_in(clone, machine)
+    before = _state(clone)
+
+    result = _install(machine, cwd=machine["home"] / cwd)
+
+    assert _state(clone) == before and "CLONED" not in result.stdout.split("left as it is")[0], result.stdout + result.stderr
+    assert not (clone / ".git" / "blackbox-installed").exists()
+
+
+def test_a_hermes_command_with_the_mark_still_finds_the_install(machine):
+    ours = _clone(machine["home"] / "projects" / "agent-blackbox")
+    (ours / ".git" / "blackbox-installed").touch()
+    _setup_hermes_ran_in(ours, machine)
+    result = _install(machine)
+    assert result.returncode == 0 and "INSTALLED" in result.stdout, result.stdout + result.stderr
+    assert not (machine["home"] / "agent-blackbox").exists(), "no second checkout"

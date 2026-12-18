@@ -16,6 +16,7 @@ The real functions run under macOS bash 3.2 with fakes for Hermes, the service h
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import shlex
 import subprocess
@@ -358,3 +359,22 @@ def test_a_move_that_stops_after_the_command_changed_leaves_a_note_and_a_finishe
     assert _move(mac).returncode == 1 and note.read_text(encoding="utf-8") == f"{mac['ours']}\n"
     _hermes(mac["desktop"] / ".hermes" / "bin" / "hermes", install_dir=mac["desktop"], calls=mac["calls"])
     assert _move(mac).returncode == 0 and not note.exists()
+
+
+def test_a_node_with_a_socket_and_a_dangling_link_is_moved_across_disks(mac):
+    import socket
+    here = Path.cwd()
+    os.chdir(mac["ours"] / ".dkg")
+    try:
+        server = socket.socket(socket.AF_UNIX)
+        server.bind("node.sock")
+    finally:
+        os.chdir(here)
+    (mac["ours"] / ".dkg" / "old-log").symlink_to(mac["tmp"] / "gone.log")
+    try:
+        result = _move(mac, extra=ANOTHER_DISK)
+    finally:
+        server.close()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (_node(mac) / "wallets.key").read_text(encoding="utf-8") == "node key"
+    assert os.readlink(_node(mac) / "old-log") == str(mac["tmp"] / "gone.log") and not (_node(mac) / "node.sock").exists()

@@ -238,13 +238,19 @@ our_installed_hermes_dir() {
 }
 
 # The checkout a re-run installs into: the one that answers, or the one a hermes command that does
-# not answer leads to — a broken Blackbox is repaired where it is, never replaced or handed over.
+# not answer leads to — a broken Blackbox is repaired where it is, never replaced or handed over —
+# when this installer can prove it made it.
 installed_blackbox_checkout() {
     local launcher="$HOME/.local/bin/hermes" dir=""
-    our_installed_hermes_dir && return 0
-    [ ! -x "$launcher" ] || dir="$(hermes_install_dir "$launcher")"
-    [ -z "$dir" ] || [ ! -d "$dir" ] || return 1   # it answers: another Hermes
-    launcher_blackbox_checkout "$launcher"
+    if ! dir="$(our_installed_hermes_dir)"; then
+        dir=""
+        [ ! -x "$launcher" ] || dir="$(hermes_install_dir "$launcher")"
+        [ -z "$dir" ] || [ ! -d "$dir" ] || return 1   # it answers: another Hermes
+        dir="$(launcher_blackbox_checkout "$launcher")" || return 1
+    fi
+    # The command only points there; a developer's own clone has one too. Only the installer's proof counts.
+    installer_made_checkout "$dir" || return 1
+    printf '%s\n' "$dir"
 }
 
 # Written into an install's own checkout when it is done (inside .git: no file of the checkout changes),
@@ -253,7 +259,7 @@ BLACKBOX_CHECKOUT_MARK=".git/blackbox-installed"
 blackbox_moving_from_file() { printf '%s\n' "${BLACKBOX_HOME:-$HERMES_HOME/blackbox}/moving-from"; }
 
 # Whether an earlier run of this installer put the folder $1 there. Only proof counts: the mark, the install
-# manifest, a move it had begun, or a hermes command or a service of Blackbox's that leads into it. That it
+# manifest, a move it had begun, or a service of Blackbox's that leads into it. That it
 # holds Blackbox's source proves nothing: it can be the person's own clone, with work in it.
 installer_made_checkout() {
     local dir="$1" real home="${BLACKBOX_HOME:-$HERMES_HOME/blackbox}" name file
@@ -268,12 +274,7 @@ installer_made_checkout() {
             ! grep -qF -- "$name/" "$file" 2>/dev/null || return 0
         done
     done
-    for name in hermes hermes-acp; do   # a hermes command that leads into it, whatever its state
-        file="$(launcher_program "$HOME/.local/bin/$name" || true)"
-        [ -z "$file" ] || [ "${file#"$real"/}" = "$file" ] || return 0
-        file="$(launcher_blackbox_checkout "$HOME/.local/bin/$name" || true)"
-        [ -z "$file" ] || [ "$(real_path_of "$file")" != "$real" ] || return 0
-    done
+    # A hermes command that leads into it is not proof: a clone's own ./setup-hermes.sh makes one.
     return 1
 }
 
@@ -1973,15 +1974,21 @@ resolve_repo() {
         # first of several, `config --get` reads the last), and the URL git will really fetch from
         # (`ls-remote --get-url`, after url.<base>.insteadOf rewrites and included config files) must
         # equal it too. A rewrite can not be undone by resetting origin, so it refuses the update.
-        local origin_url origin_count fetch_url
+        local origin_url origin_count fetch_url changed
         origin_url="$(blackbox_git -C "$REPO_DIR" config --get-all remote.origin.url 2>/dev/null)" || origin_url=""
         origin_count="$(printf '%s' "$origin_url" | grep -c .)" || origin_count=0
+        # An origin other than REPO_URL is not reset: it can be the person's fork, and a fork's work is not ours
+        # to move. Nothing in the checkout changes; the person says which repository they mean.
         if [ "$origin_count" != 1 ] || [ "$(blackbox_same_repo_url "$origin_url")" != "$(blackbox_same_repo_url "$REPO_URL")" ]; then
-            warn "This checkout's origin was ${origin_url:-not set}, not $REPO_URL: it is set back to $REPO_URL before updating."
-            if ! blackbox_git -C "$REPO_DIR" config --replace-all remote.origin.url "$REPO_URL"; then
-                err "Could not set $REPO_DIR's origin to $REPO_URL; nothing was updated."
-                return 1
-            fi
+            err "Nothing was updated: this checkout's origin is ${origin_url:-not set}, not $REPO_URL, the repository this installer installs from."
+            step "To update it from there, run: git -C $(printf '%q' "$REPO_DIR") remote set-url origin $REPO_URL — then run the installer again. To install from your own repository, set BLACKBOX_REPO_URL to it."
+            return 1
+        fi
+        if changed="$(blackbox_git -C "$REPO_DIR" status --porcelain --untracked-files=no 2>&1)" && [ -z "$changed" ]; then :; else
+            err "Nothing was updated: $REPO_DIR has changes that are not committed:"
+            printf '%s\n' "$changed" | head -n 10 >&2
+            step "Commit or put them aside, then run the installer again."
+            return 1
         fi
         fetch_url="$(blackbox_git -C "$REPO_DIR" ls-remote --get-url origin 2>/dev/null)" || fetch_url=""
         if [ "$(blackbox_same_repo_url "$fetch_url")" != "$(blackbox_same_repo_url "$REPO_URL")" ]; then
@@ -2005,6 +2012,15 @@ resolve_repo() {
         fi
         if ! blackbox_git -C "$REPO_DIR" fetch --depth 1 origin "$REPO_BRANCH"; then
             err "Could not fetch $REPO_BRANCH from $REPO_URL."
+            return 1
+        fi
+        # Commits of its own (on any local branch, not on a remote branch) stop the update before the checkout is
+        # narrowed or switched. A HEAD the depth-1 clone can not place is checked against more history (KI-417).
+        if [ -n "$(blackbox_git -C "$REPO_DIR" rev-list -n 1 HEAD --branches --not --remotes 2>/dev/null)" ] &&
+            { blackbox_head_in_branch; [ -n "$(blackbox_git -C "$REPO_DIR" rev-list -n 1 HEAD --branches --not --remotes 2>/dev/null)" ]; }; then
+            err "Nothing was updated: $REPO_DIR holds commits that are not on that branch, or on any branch of $REPO_URL:"
+            blackbox_git -C "$REPO_DIR" log --oneline -5 HEAD --branches --not --remotes >&2
+            step "Push them, or move them to a branch of your own elsewhere, then run the installer again."
             return 1
         fi
         BLACKBOX_CHECKOUT_MANAGED=true
@@ -6266,6 +6282,21 @@ disk_of() {
     df -P "$path" 2>/dev/null | awk 'NR == 2 { print $1, $NF }'
 }
 
+# Whether $2 holds everything of $1 but sockets: each file with the same bytes, each link as the same link.
+node_copy_is_whole() {
+    local from="$1" to="$2" path
+    [ -d "$to" ] || return 1
+    while IFS= read -r path; do
+        if [ -L "$from/$path" ]; then
+            [ -L "$to/$path" ] && [ "$(readlink "$from/$path")" = "$(readlink "$to/$path")" ] || return 1
+        elif [ -d "$from/$path" ]; then
+            [ -d "$to/$path" ] && [ ! -L "$to/$path" ] || return 1
+        elif [ -f "$from/$path" ]; then
+            [ -f "$to/$path" ] && [ ! -L "$to/$path" ] && cmp -s "$from/$path" "$to/$path" || return 1
+        fi
+    done < <(cd "$from" && find . ! -type s)
+}
+
 # Moves the node's folder $1 (its identity, keys and graph) to $2, where nothing is yet. On one disk that is
 # one step, done or not done. Across disks it is a copy that can stop half-way, so it is made beside the
 # place, compared, and only then given its name; $1 stays where it is until the person deletes it. Fails with
@@ -6280,7 +6311,8 @@ move_node_folder() {
     fi
     rm -rf "${incoming:?}"   # a copy an earlier run did not finish
     step "Copying the DKG node's folder to another disk; the old one is kept ..."
-    if cp -pR "$from" "$incoming" && diff -r "$from" "$incoming" >/dev/null 2>&1 && mv "$incoming" "$to"; then
+    cp -pR "$from" "$incoming" 2>/dev/null || true   # a socket is not copied: a running node made it, and makes it again
+    if node_copy_is_whole "$from" "$incoming" && mv "$incoming" "$to"; then
         return 0
     fi
     rm -rf "${incoming:?}"
