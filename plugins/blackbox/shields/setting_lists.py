@@ -29,6 +29,7 @@ Usage::
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
@@ -123,9 +124,22 @@ class StoredLists:
         return tuple(entry for option, rule in self.rules.items() for entry in unreadable(option, self.stored.get(option), rule))
 
     def fold(self, option: str, values: Iterable[Any]) -> list[str]:
-        """*values* each as the list *option* reads it (``A.com`` and ``a.com`` alike); one it can not read, as written."""
+        """*values* each by the text the list *option* lists it by — the key its save matches on (``A.com`` and
+        ``a.com`` alike) — never a place a reader resolves (a link and its target stay two entries); one it can
+        not read, as written."""
         rule = self.rules.get(option)
-        return [(rule.read(value) if rule else None) or str(value).strip() for value in values]
+        return [(rule.listed_by(value) if rule else None) or str(value).strip() for value in values]
+
+
+def entry_text(raw: Any) -> str:
+    """A stored entry as one text: itself when it is text, else its JSON (keys sorted) — what Settings shows and a
+    removal (:data:`REMOVE_UNREADABLE`) names it by."""
+    if isinstance(raw, str):
+        return raw
+    try:
+        return json.dumps(raw, sort_keys=True, ensure_ascii=False)
+    except (TypeError, ValueError):   # not JSON (YAML can store a date): its plain text
+        return str(raw)
 
 
 def _stored_rows(stored: Any) -> list[Any]:
@@ -152,7 +166,7 @@ def unreadable(option: str, stored: Any, rule: ListRule) -> list[Unread]:
             continue
         why = (f"past the limit of {rule.limit}" if text else f"can not be read as {rule.what}" if rule.what
                else "can not be read")
-        out.setdefault(str(raw), Unread(option, str(raw), why))
+        out.setdefault(entry_text(raw), Unread(option, entry_text(raw), why))
     return list(out.values())
 
 
@@ -231,7 +245,7 @@ def saved(chosen: Any, stored: Any, name: EntryReader, read: EntryReader, limit:
         if text in listed:
             out += [raw] if wanted.get(text) else []   # as stored, once; left out: removed
             wanted.update({text: False} if text in wanted else {})
-        elif str(raw) not in gone:
+        elif entry_text(raw) not in gone:
             out.append(raw)
             past_limit = past_limit or bool(text)
     new = [text for text, to_write in wanted.items() if to_write]

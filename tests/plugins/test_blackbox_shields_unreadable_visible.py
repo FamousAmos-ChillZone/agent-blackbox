@@ -182,3 +182,33 @@ def test_the_page_shows_each_entry_escaped_with_why_and_a_remove_button(tmp_path
 def test_its_remove_button_sends_the_entry_as_stored_and_nothing_else(tmp_path):
     drawn = _draw(tmp_path, {"remove": {"id": NET, "index": 0}})
     assert drawn["posted"] == [{"url": "/api/settings", "body": {"shields": {NET: {"remove_unreadable": {"block": ["<img src=x onerror=alert(1)>"]}}}}}]
+
+
+# ------------------------------------------------------------------ approvals compare as the save does
+
+def test_a_protected_item_that_became_a_link_is_never_dropped_unasked(entry, tmp_path):
+    """The save matches File Shield's items by their stored text, never the place a link leads to: a body
+    that names the link's target instead of the link drops the link, and that is asked."""
+    home = tmp_path.resolve()
+    (home / "Other").mkdir()
+    (home / "Notes").symlink_to(home / "Other")
+    entry["shields"][FILES]["protected"] = ["~/Notes"]
+    asked = _asks(FILES, {"protected": ["~/Other"]})
+    assert any("~/Notes" in reason for reason in asked), asked
+
+
+def test_two_items_that_lead_to_one_place_are_each_asked_about(entry, tmp_path):
+    home = tmp_path.resolve()
+    (home / "Taxes").mkdir()
+    (home / "Taxes-link").symlink_to(home / "Taxes")
+    entry["shields"][FILES]["protected"] = ["~/Taxes", "~/Taxes-link"]
+    for kept, dropped in (("~/Taxes", "~/Taxes-link"), ("~/Taxes-link", "~/Taxes")):
+        asked = _asks(FILES, {"protected": [kept]})
+        assert any(dropped in reason for reason in asked), (kept, asked)
+
+
+def test_an_ssh_entry_out_of_force_is_shown_readably_and_still_removed_by_it(entry):
+    row = ssh_api.view()["unreadable"][0]
+    assert row["shown"] == '{"fingerprint": "not-a-fingerprint", "kind": "key"}' and "'" not in row["shown"]
+    ssh_api._settings_write({"remove_unreadable": [row["text"]]})
+    assert entry["shields"][NET]["ssh_approved"] == [KEY]
