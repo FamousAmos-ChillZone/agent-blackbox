@@ -116,7 +116,7 @@ def test_the_page_offers_a_place_that_was_not_closed_until_it_is_accepted(home, 
     audit.record_for("agent-sandbox", event="sandbox_cover_lost", detail={"place": f"{home}/.bashrc", "result": "closed"})
     assert api.view()["not_closed"] == [{"path": "~/odd", "refused": True}]
     monkeypatch.setattr(api, "current", lambda: Settings(open_places=("~/odd",)))
-    assert api.view()["not_closed"] == [] and api.view()["open_places"] == ["~/odd"]
+    assert api.view()["not_closed"] == [] and api.view()["open_places"] == [{"path": "~/odd"}]
 
 
 def test_every_folder_above_one_closed_whole_is_pinned_up_to_the_home_folder(home, monkeypatch):
@@ -128,4 +128,20 @@ def test_every_folder_above_one_closed_whole_is_pinned_up_to_the_home_folder(hom
         assert f"ro {path}" in lines or f"hide-dir {path}" in lines, folder
         for parent in [*path.parents][: len(Path(folder).parts)]:
             assert f"pin {parent}" in lines, (folder, parent)
+
+
+def test_a_save_of_any_other_rule_keeps_the_accepted_places(monkeypatch):
+    """The section's writer writes back only the lists it is asked for: an accepted place went with the next save."""
+    stored = {"permissions": [{"permission": "docker", "mode": "block"}], "open_places": ["~/odd"]}
+    monkeypatch.setattr(section, "shield_entry", lambda: {section.SECTION: stored})
+    changed = section.as_section(api._with_rule(section.current(), Rule("docker", Mode.ASK)))
+    errors: list[str] = []
+    written = section.validate_section(changed, errors)
+    assert not errors and written[section.OPEN_PLACES] == ["~/odd"] and written[section.RULES] == [{"permission": "docker", "mode": "ask"}]
+    assert section.validate_section({**changed, "open_places": []}, []).get(section.OPEN_PLACES) is None, "taking one back is written too"
+
+
+def test_accepting_a_place_is_still_held_beside_a_rule_that_loosens():
+    reasons = permissions.section_weakening({"permissions": [{"permission": "docker", "mode": "allow"}], "open_places": ["~/odd"]})
+    assert any("~/odd can not be closed" in reason for reason in reasons) and any("Docker" in reason for reason in reasons), reasons
 
