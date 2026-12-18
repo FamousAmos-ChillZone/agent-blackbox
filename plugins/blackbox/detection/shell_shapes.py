@@ -19,6 +19,7 @@ from .paths.shell_words import _words as _command_words   # ONE way of splitting
 from .command_line import unread
 from .command_line.escalation_shapes import SHAPE_ORDER, shapes_of
 from .hidden_commands import hidden_commands
+from ..kernel.linear_search import Chain
 
 # ---------------------------------------------------------------------------
 # Arg-shape normalization
@@ -77,28 +78,39 @@ _COMMAND_ENDS = frozenset({";", "&&", "||", "|", "&"})
 _SCRIPT_COMMAND = "--command"
 
 
-def _script_code(words: list[str]) -> str:
-    """The command util-linux ``script`` runs from *words* (the words after ``script``), or ""."""
+#: The most text one command's ``eval`` words may evaluate together (or 64 times its own length): each holds all that
+#: follows it, so a chain of them comes to the square. Past it the call is refused as not read in full.
+_MOST_EVALUATED_CHARS = 512 * 1024
+
+
+def _script_code(words: list[str]) -> tuple[str, int]:
+    """The command util-linux ``script`` runs from *words* (the words after ``script``), or "", and how many of
+    *words* give that same answer to a ``script`` standing among them."""
     for offset, option in enumerate(words):
         if option.startswith(_SCRIPT_COMMAND + "="):
-            return option.split("=", 1)[1]
+            return option.split("=", 1)[1], offset
         if offset + 1 < len(words) and (option == _SCRIPT_COMMAND or (option[:1] == "-" and option[1:2] != "-" and option.endswith("c"))):
-            return words[offset + 1]
+            return words[offset + 1], offset
         if option in _COMMAND_ENDS:
-            break
-    return ""
+            return "", offset
+    return "", len(words)
 
 
 def _nested_code(command: str) -> list[str]:
     """The commands *command* hands to another shell: the word after a shell's ``-c`` (or
     ``script -c``), and what follows ``eval`` up to the end of that command (split as every path
-    check splits it)."""
+    check splits it). Raises ValueError past :data:`_MOST_EVALUATED_CHARS`."""
     words = _command_words(command)
     found: list[str] = []
+    room, script_read_to = max(_MOST_EVALUATED_CHARS, 64 * len(command)), 0
     for position, word in enumerate(words):
         name = word.rsplit("/", 1)[-1].lower()
         if name == "script":
-            found.append(_script_code(words[position + 1:]))
+            if position < script_read_to:   # a word of the ``script`` command read already
+                continue
+            code, read = _script_code(words[position + 1:])
+            found.append(code)
+            script_read_to = position + 1 + read
         elif name in _NESTED_SHELLS:
             for offset in range(position + 1, len(words) - 1):
                 option = words[offset]
@@ -111,12 +123,15 @@ def _nested_code(command: str) -> list[str]:
             rest = words[position + 1:]
             end = next((index for index, each in enumerate(rest) if each in _COMMAND_ENDS), len(rest))
             found.append(" ".join(rest[:end]))
+            room -= len(found[-1])
+            if room < 0:
+                raise ValueError("too many commands evaluated inside each other")
     return [code for code in found if code.strip()]
 
 
 #: Signs that a command line may hand something hidden on: a shell's ``-c``, ``eval``, inline code
 #: (``-e``, ``-p``, ``-r``, ``-E``, ``eval``), a substitution, a decode, ANSI-C quoting or a wrapper.
-_MAY_HIDE = re.compile(r" -[a-zA-Z]*[cepErSIFP]\b|\beval\b|[Pp]roxy[Cc]ommand|[Ll]ocal[Cc]ommand|[Kk]nown[Hh]osts[Cc]ommand|[A-Z_]*(?:OPEN|CLOSE|PAGER|EDITOR|VISUAL|SSH|DIFF|ASKPASS|BROWSER|RSH|COMMAND|_ENV|ENV)=|"
+_MAY_HIDE = re.compile(r" -[a-zA-Z]*[cepErSIFP]\b|\beval\b|[Pp]roxy[Cc]ommand|[Ll]ocal[Cc]ommand|[Kk]nown[Hh]osts[Cc]ommand|(?:OPEN|CLOSE|PAGER|EDITOR|VISUAL|SSH|DIFF|ASKPASS|BROWSER|RSH|COMMAND|_ENV|ENV)=|"
                        # the first letters are enough: GNU programs take a long option's unambiguous prefix (--to-comman=)
                        r"--(?:page|pre|rsh|to-c|use-c|comp|chec|new-|info|edit)|\$\(|`|\$'|base64|base32|xxd|printf|\b(?:env|nohup|nice|stdbuf|caffeinate|time|"
                        r"command|exec|sudo|doas|g?timeout|script|arch|flock|unbuffer|taskpolicy)\b")
@@ -127,7 +142,11 @@ _MAY_HIDE = re.compile(r" -[a-zA-Z]*[cepErSIFP]\b|\beval\b|[Pp]roxy[Cc]ommand|[L
 #: variable and is at most :data:`_MAX_LOOP_BODY` long, for at most :data:`_MAX_LOOP_WORDS` words: an
 #: ordinary loop costs nothing (review of b831334224: an 80-command body cost 8x). A check that must see
 #: every word reads :func:`loops` itself (``detection.hook_switches``: past the cap, a cheap scan).
-_LOOP = re.compile(r"\b(?:for|select)\s+([A-Za-z_]\w*)\s+in\s+([^;\n]*?)\s*[;\n]\s*do\s+(.*?)\s*;?\s*\bdone\b", re.DOTALL)
+#: The words run to the end of their command; a list with nothing in it may have the ``do`` on a later line.
+_LOOP = re.compile(r"\b(?:for|select)\s+(?P<name>[A-Za-z_]\w*)\s+in"
+                   r"(?:\s++(?P<words>[^;\n]*+)\s*+(?:;\s*+)?do\s+|\s[^\S\n]*+\n\s*+do\s+|\s++(?P<endless>[^;\n]*+))")
+_EMPTY_LOOP = re.compile(r"(?:for|select)\s+(?P<name>[A-Za-z_]\w*)\s+in(?P<words>)\s[^\S\n]*+\n\s*+do\s+")
+_DONE = re.compile(r"\bdone\b")
 _MAX_LOOP_WORDS, _MAX_LOOP_BODY = 16, 4000
 _PLAIN_WORD = re.compile(r"[\w./~@+:,=-]+")
 #: What writes a file named after it, up to the next command: a redirect or a writing program.
@@ -143,20 +162,33 @@ class Loop:
     body: str
 
     def writes_through_its_variable(self) -> bool:
-        return bool(re.search(rf"{_WRITER}[^;\n|&]*\$\{{?{self.name}\b", self.body))
+        return Chain(_WRITER, r"[^;\n|&]", rf"\$\{{?{self.name}\b").search(self.body)
 
 
 def loops(command: str) -> list[Loop]:
     """Every loop of *command* ("" scanned only when it holds a ``done``), its words read as the shell splits them."""
     if "done" not in command:
         return []
-    out = []
-    for found in _LOOP.finditer(command):
+    out, at = [], 0
+    while found := _LOOP.search(command, at):
+        if found["endless"] is not None:
+            # No ``do`` after these words: no loop named IN them has one either, but for one that goes on to the
+            # next line, and that one starts in the last three words.
+            parts = found["endless"].rsplit(None, 3)
+            at = found.start("endless") + (len(parts[0]) if len(parts) > 3 else 0)
+            continue
+        done = _DONE.search(command, found.end())
+        if done is None and (found := _EMPTY_LOOP.match(command, found.start())):
+            done = _DONE.search(command, found.end())
+        if done is None:
+            break
         try:
-            words = tuple(shlex.split(found.group(2)))
+            words = tuple(shlex.split(found["words"] or ""))
         except ValueError:
-            words = tuple(found.group(2).split())
-        out.append(Loop(found.group(1), words, found.group(3)))
+            words = tuple((found["words"] or "").split())
+        body = command[found.end():done.start()].rstrip()
+        out.append(Loop(found["name"], words, body.removesuffix(";").rstrip()))
+        at = done.end()
     return out
 
 

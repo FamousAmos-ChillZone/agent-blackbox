@@ -39,7 +39,7 @@ ADVICE = ("A shortcut or an Automator workflow can run a shell script in another
 _SHORTCUTS_HARMLESS = frozenset({"list", "sign", "help", "-h", "--help"})
 #: Shortcuts addressed by AppleScript or JavaScript for Automation (``tell application "Shortcuts Events"``,
 #: ``Application("Shortcuts")``, by bundle id too).
-_SHORTCUTS_ADDRESSED = re.compile(r"""application\s*(?:id\s*)?\(?\s*["']\s*(?:Shortcuts(?:\s+Events)?|com\.apple\.shortcuts(?:\.events)?)\s*["']""",
+_SHORTCUTS_ADDRESSED = re.compile(r"""application\s*+(?:id\s*+)?\(?\s*+["']\s*(?:Shortcuts(?:\s+Events)?|com\.apple\.shortcuts(?:\.events)?)\s*["']""",
                                   re.IGNORECASE)
 #: The most of a script file read to judge it.
 _MAX_SCRIPT_BYTES = 256 * 1024

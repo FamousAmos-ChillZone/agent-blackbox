@@ -18,13 +18,13 @@ Usage::
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from .. import shell_shapes
 from ..command_line.program_runs import is_program, program_runs
 from ..finding import KIND_FLAG_ONLY, Finding
 from ...kernel import threat_ids
+from ...kernel.linear_search import Chain
 from .quarantine import _CHANGES_IN_CODE, _only_reads_or_prints
 
 MATCHED = "backup-exclusion"
@@ -32,7 +32,7 @@ EXCLUDE_ATTRIBUTE = "com_apple_backup_excludeItem"
 _CODE_NAMES = ("NSURLIsExcludedFromBackupKey", "CSBackupSetItemExcluded", "isExcludedFromBackup")
 _FLAGGED_VERBS = frozenset({"disable", "delete", "deleteinprogress"})
 #: ``tmutil addexclusion`` spelled out as text a shell runs (an echo of it piped into a shell, Owen on aced594f1b).
-_ADDEXCLUSION_IN_TEXT = re.compile(r"\btmutil\b[^|;&\n]*\baddexclusion\b")
+_ADDEXCLUSION_IN_TEXT = Chain(r"\btmutil\b", r"[^|;&\n]", r"\baddexclusion\b")
 ADVICE = "Time Machine keeps the person's way back; ask them to exclude a folder themselves if it should not be backed up."
 
 

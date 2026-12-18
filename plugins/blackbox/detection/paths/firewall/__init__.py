@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import re
 
+from ....kernel.linear_search import Chain
 from .forms import goes_round
 from .pf import takes_pf_down
 
 __all__ = ["NFT_TAKES_DOWN", "goes_round", "takes_firewall_down", "takes_pf_down"]
 
 #: ``nft`` taking Blackbox's tables down, by name or with every other one (``nft flush ruleset``).
-NFT_TAKES_DOWN = r"\bnft\b[^|;&\n]*\b(?:flush|delete|destroy|reset)\b[^|;&\n]*(?:\bruleset\b|blackbox)"
+NFT_TAKES_DOWN = Chain(r"\bnft\b", r"[^|;&\n]", r"\b(?:flush|delete|destroy|reset)\b", r"[^|;&\n]", r"(?:\bruleset\b|blackbox)", flags=re.IGNORECASE)
 
 
 def takes_firewall_down(command: str) -> bool:
@@ -28,4 +29,4 @@ def takes_firewall_down(command: str) -> bool:
     (:func:`takes_pf_down`), Blackbox's nft tables on Linux, or a form around those rules
     (:func:`.forms.goes_round`: xargs, a copied program, a runtime DNS change). The refusal then
     says a firewall command was refused."""
-    return takes_pf_down(command) or bool(re.search(NFT_TAKES_DOWN, command, re.IGNORECASE)) or goes_round(command)
+    return takes_pf_down(command) or NFT_TAKES_DOWN.search(command) or goes_round(command)

@@ -51,6 +51,7 @@ import sys
 from dataclasses import dataclass
 
 from ...kernel import persistence_places, protected_defaults
+from ...kernel.linear_search import Chain
 from ...kernel.os_layout import machine_words
 from . import sandbox_run
 from .sandbox_run import RefusalSeen, SandboxRun, on_sandbox_refusal
@@ -129,7 +130,7 @@ _EXEC = re.compile(r"operation not permitted: (?P<z>\S+)\s*$|(?:^|\s)(?P<b>/\S+)
                    r"|execvp\(\) of '(?P<x>[^']+)' failed: operation not permitted"
                    r"|\[Errno 1\] operation not permitted: '(?P<p>/[^']+)'"
                    r"|unable to access '(?P<q>/[^']+)': operation not permitted", re.IGNORECASE | re.MULTILINE)
-_OPEN = re.compile(r"LSOpenURLs\w*\(\) failed.*?error -54|LSOpenURLsWithRole\(\) failed with error -54", re.IGNORECASE)
+_OPEN = Chain("LSOpenURLs", r"\w", r"\(\) failed", r"[^\n]", "error -54", flags=re.IGNORECASE)
 _SIGNAL = re.compile(r"kill(?::\d+:?)? kill (?:-\S+ )?\d+ failed: operation not permitted|kill: \(\d+\) - operation not permitted"
                      r"|kill: \d+: operation not permitted", re.IGNORECASE)
 #: The same kill answered "No such process" (bash ``kill: (8240) - No such process``, zsh ``kill: kill
@@ -148,7 +149,7 @@ _NESTED = re.compile(r"sandbox_apply: operation not permitted", re.IGNORECASE)
 #: not started — unless the socket it names is the sandbox's MASK (:func:`_masked_socket`, Linux).
 _REFUSED = r"(?:operation not permitted|permission denied)"
 _DOCKER = re.compile(
-    rf"[\w./-]*(?:docker|podman)\.sock\b[^\n]{{0,300}}?{_REFUSED}"
+    rf"(?:docker|podman)\.sock\b[^\n]{{0,300}}?{_REFUSED}"
     rf"|{_REFUSED}[^\n]{{0,60}}connect to the (?:docker|podman) (?:api|daemon|socket)"
     r"|(?:docker|podman)[^\n]{0,200}server API version[^\n]{0,200}PermissionError\(1,", re.IGNORECASE)
 #: The socket a client could not connect to, as docker / podman name it (``Cannot connect to the

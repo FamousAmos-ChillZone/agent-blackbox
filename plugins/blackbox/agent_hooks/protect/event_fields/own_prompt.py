@@ -32,7 +32,7 @@ def _patterns(agent: str) -> tuple[re.Pattern[str] | None, tuple[re.Pattern[str]
     if host is None:
         return None, ()
     wrapper = re.compile(rf"\s*{host.prompt_wrapper}\s*", re.DOTALL) if host.prompt_wrapper else None
-    additions = tuple(re.compile(rf"(?:^|\s+)(?:{addition})\s*$") for addition in host.prompt_additions)
+    additions = tuple(re.compile(rf"(?:^|(?<!\s)\s+)(?:{addition})\s*$") for addition in host.prompt_additions)
     return wrapper, additions
 
 

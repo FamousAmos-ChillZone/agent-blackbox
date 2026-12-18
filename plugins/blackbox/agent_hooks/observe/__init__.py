@@ -44,7 +44,7 @@ from .sender import Sender, checked_chain
 __all__ = ["Proc", "Sender", "acting_event", "agent_of", "ancestry", "classify", "descendants", "hook_program", "hooks_switched_off", "host_pid", "launch_of", "read_table",
            "read_users", "running", "sent_by_runner", "why_not_sent_by_runner"]
 
-_LINE = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\w{3} +\w{3} +\d+ +[\d:]+ +\d{4})\s+(.*)$")
+_LINE = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\w{3} +\w{3} +\d+ +[\d:]+ +\d{4})\s++(.*)$")
 #: argv words that say an agent runs without a person at the keyboard, per agent.
 _HEADLESS = {"claude-code": ("-p", "--print"), "gemini-cli": ("-p", "--prompt"), "codex": ("exec", "e"),
              "copilot-cli": ("-p", "--prompt"), "cursor": ("-p", "--print"), "opencode": ("run",), "devin": ("-p",),

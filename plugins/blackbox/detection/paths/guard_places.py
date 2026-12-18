@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Callable, Generic, Hashable, Iterator, TypeVar
 
 from ...kernel import action_context, addons as guarded_extra, agent_hosts, config, constants, path_spelling, persistence_places, protected_defaults, shell_path, system_helper
+from ..command_line.globs import overlaps
 from .shell_words import _home_as_tilde
 
 #: The plugin folder this code runs from: an installed copy, or a source checkout.
@@ -250,32 +251,6 @@ def _real(place: str) -> list[str]:
         return [match for _, match in zip(range(_MAX_EXPANDED), glob.iglob(place, include_hidden=True))]
     except (OSError, ValueError):
         return []
-
-
-#: A part standing for any number of folders: ``**`` in a word (zsh, bash globstar), and a bare ``*``
-#: part in a guarded pattern (written for fnmatch: ``/*/.claude/settings.json`` is a project at any depth).
-_ANY_DEPTH_WORD, _ANY_DEPTH_PLACE = "**", "*"
-
-
-def overlaps(word: str, place: str) -> bool:
-    """True when the absolute glob *word* can name *place*, a folder above it or a path inside it,
-    matched part by part so a ``*`` never crosses a ``/`` (as the shell expands it). WHY against the
-    PATTERNS, not only existing files (LOOP-002/26): ``rm ~/.herme?/blackbo?/config.yaml`` names a file
-    no list of existing files held. The one matcher of every place set (:func:`judging`)."""
-    return _parts_overlap(tuple(word.strip(os.sep).split(os.sep)), tuple(place.strip(os.sep).split(os.sep)))
-
-
-@functools.lru_cache(maxsize=4096)
-def _parts_overlap(words: tuple[str, ...], parts: tuple[str, ...]) -> bool:
-    if not words or not parts:                         # the word is a folder above the place, or inside it
-        return True
-    if words[0] == _ANY_DEPTH_WORD:
-        return _parts_overlap(words[1:], parts) or _parts_overlap(words, parts[1:])
-    if parts[0] == _ANY_DEPTH_PLACE:   # it never takes the word's last part: the rest must still match
-        return _parts_overlap(words, parts[1:]) or (len(words) > 1 and _parts_overlap(words[1:], parts))
-    word, part = words[0].lower(), parts[0].lower()   # in any letter case (a Mac disk's)
-    same = word == part or fnmatch.fnmatchcase(part, word) or fnmatch.fnmatchcase(word, part)
-    return same and _parts_overlap(words[1:], parts[1:])
 
 
 def reaches(word: str) -> bool:

@@ -103,13 +103,12 @@ def stable_hash(value: str, length: int = 24) -> str:
 
 
 _SLUG_RE = re.compile(r"[^a-z0-9._-]+")
-_SLUG_TRIM_RE = re.compile(r"^-+|-+$")
 
 
 def slug(value: str) -> str:
     """Lowercase, replace runs of non ``[a-z0-9._-]`` with ``-``, cap at 96 chars."""
     lowered = _SLUG_RE.sub("-", str(value).lower())
-    trimmed = _SLUG_TRIM_RE.sub("", lowered)[:96]
+    trimmed = lowered.strip("-")[:96]   # WHY not ``-+$``: tried from every dash of a run, it read the run again each time
     return trimmed or "unknown"
 
 
@@ -188,7 +187,9 @@ def dependency_key(ecosystem: str, name: str, version: str) -> str:
     return f"{ecosystem.strip().lower()}:{canonical_package_name(ecosystem, name)}@{version.strip()}"
 
 
-_PYPI_RELEASE = re.compile(r"v?(\d+(?:\.\d+)*)(.*)")
+#: Possessive: the rest takes what the digits leave, so digits given back never make a match (they made it cost the
+#: square of a long run of them).
+_PYPI_RELEASE = re.compile(r"v?(\d++(?:\.\d++)*+)(.*)")
 
 
 def version_spellings(ecosystem: str, version: str) -> list[str]:

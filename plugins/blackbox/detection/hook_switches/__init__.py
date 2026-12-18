@@ -49,6 +49,7 @@ import tomllib
 from typing import Any, Optional
 
 from .. import action_parsing, script_files, shell_shapes
+from ..command_line import globs
 from ..finding import Finding
 from ...kernel import action_context, path_spelling, threat_ids
 from ...kernel.agent_hosts import hook_switches, product_name
@@ -178,14 +179,15 @@ def _place_named(args: Any) -> str:
 
 
 #: ``env -C dir …`` / ``env --chdir=dir …``: the command after it runs in *dir*, as after a ``cd``.
-_ENV_CHDIR = re.compile(r"\benv\b((?:\s+-[^C\s-]\S*)*)\s+(?:-C\s*|--chdir[=\s]\s*)(\S+)")
+#: Without one, ``env`` and its options are still read past: the same options are not read again from inside.
+_ENV_CHDIR = re.compile(r"\benv\b((?:\s+-[^C\s-]\S*)*)(?:\s+(?:-C\s*|--chdir[=\s]\s*)(\S+))?")
 #: A ``cd`` target this can not name: a variable or command substitution, a glob.
 _UNNAMED_TARGET = re.compile(r"[$`*?\[]")
 
 
 def _with_env_chdir_as_cd(command: str) -> str:
     """*command* with ``env -C dir`` written as the ``cd dir && env`` it amounts to."""
-    return _ENV_CHDIR.sub(lambda found: f"cd {found.group(2)} && env{found.group(1)}", command)
+    return _ENV_CHDIR.sub(lambda found: f"cd {found.group(2)} && env{found.group(1)}" if found.group(2) else found.group(0), command)
 
 
 def _named_switch_files(command: str) -> tuple[list[str], bool]:
@@ -227,7 +229,7 @@ def _loop_names_project_settings(command: str) -> bool:
             continue
         for word in loop.words:
             tail = "/".join(os.path.normpath(word.removeprefix("./")).lower().split("/")[-2:])
-            if any(fnmatch.fnmatchcase(tail, path) or fnmatch.fnmatchcase(path, tail) for path in project):
+            if any(fnmatch.fnmatchcase(tail, path) or globs.names(tail, path) for path in project):
                 return True
     return False
 

@@ -31,8 +31,9 @@ import os
 import re
 from typing import Any
 
+from ..command_line import heredocs
 from ...kernel import config, constants, system_helper
-from . import guard_places, protected, shell_files
+from . import guard_places, protected
 
 EVIDENCE = "a read of Blackbox's keys"
 #: The refusal's title and what the agent can do instead. WHY (2026-11-21): a whole-folder read
@@ -80,8 +81,7 @@ def _code_of(tool: str, args: Any) -> list[str]:
         return [args["code"]]
     command = next((value for key, value in args.items() if key in ("command", "cmd") and isinstance(value, str)), "")
     from .guard_settings import _inline_code   # the one reader of ``-c`` code on a command line
-    heredocs = [found.group("body") for found in shell_files._HEREDOC.finditer(command)] if "<<" in command else []
-    return [*(_inline_code(command) if command else []), *heredocs]
+    return [*(_inline_code(command) if command else []), *(found.body for found in heredocs.interpreted(command))]
 
 
 def reads_a_secret(tool_name: str, args: Any) -> str:

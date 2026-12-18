@@ -31,7 +31,9 @@ RANGE_ECOSYSTEMS = frozenset({"npm"})
 _EXACT = re.compile(r"=?v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?")
 _PART = r"(?:\d+|[xX*])"
 _PARTIAL = re.compile(rf"v?(?P<major>{_PART})(?:\.(?P<minor>{_PART})(?:\.(?P<patch>{_PART})(?:-(?P<pre>[0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?)?)?")
-_COMPARATOR = re.compile(r"\s*(?P<op><=|>=|<|>|=|~|\^)?\s*(?P<version>[^\s<>=~^]\S*)")
+#: Possessive, and never started inside a run of spaces: a version never starts with one, so giving them back finds
+#: nothing, and a start one space later fails as the one before it did; tried from each, a run was read again each time.
+_COMPARATOR = re.compile(r"(?<!\s)\s*+(?P<op><=|>=|<|>|=|~|\^)?\s*+(?P<version>[^\s<>=~^]\S*+)")
 #: (release, pre-release): a release sorts above its pre-releases; "" = a release.
 Version = tuple[tuple[int, int, int], str]
 #: The largest number one part of a version is read as. A longer one IS this number: it sorts above every

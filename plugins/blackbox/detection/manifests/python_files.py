@@ -19,7 +19,7 @@ from .model import DependencyGraph, Package, by_name, rows, table
 ECOSYSTEM = "pypi"
 
 #: A PEP 508 requirement: name, optional extras, then the rest (a version spec, ``@ url`` or a marker).
-_REQUIREMENT = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(.*)$")
+_REQUIREMENT = re.compile(r"^\s*+([A-Za-z0-9][A-Za-z0-9._-]*+)\s*+(?:\[[^\]]*\])?\s*+(.*)$")
 _EXACT = re.compile(r"^===?\s*([A-Za-z0-9][A-Za-z0-9._+!-]*)$")
 _INCLUDE = re.compile(r"^(?:-r|--requirement|-c|--constraint)(?:\s+|=)(\S+)")
 #: Lines that install from somewhere other than the index by name: an editable, a URL, a VCS, a local path.
