@@ -194,15 +194,26 @@ def _shield_lists(sections: Any, current: Current) -> list[str]:
             if was is None:
                 continue
             # Unknown direction (allow-lists not readable) judges both ways: fails toward asking.
+            # Compared as the shield reads each entry: "A.com" for a stored "a.com" changes nothing, so asks nothing.
+            was_read, chosen_read = _folded(shield_id, option, was), _folded(shield_id, option, chosen)
             if allow is None or option in allow:
-                added = [value for value in chosen if value not in was]
+                added = [value for value, read in zip(chosen, chosen_read) if read not in was_read]
                 if added:
                     out.append(_describe(shield_id, option, added, True))
             if allow is None or option not in allow:
-                dropped = [value for value in was if value not in chosen]
+                dropped = [value for value, read in zip(was, was_read) if read not in chosen_read]
                 if dropped:
                     out.append(_describe(shield_id, option, dropped, False))
     return out
+
+
+def _folded(shield_id: str, option: str, values: list[Any]) -> list[str]:
+    from .. import shields
+    try:
+        shield = shields.get(shield_id)
+        return shield.lists().fold(option, values) if shield else [str(value) for value in values]
+    except Exception:   # health: allow BLE001 -- no rule to read by: compared as written, which asks more, never less
+        return [str(value) for value in values]
 
 
 def _name(shield_id: str) -> str:

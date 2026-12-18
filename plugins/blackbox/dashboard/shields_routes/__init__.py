@@ -106,7 +106,7 @@ def refresh_after_save(store: CacheStore) -> None:
 
 
 def with_shields(result: dict[str, Any]) -> dict[str, Any]:
-    """*result* with ``shields`` (``{id: {mode, fields}}``) added to its settings view.
+    """*result* with ``shields`` (``{id: {mode, fields, unreadable}}``) added to its settings view.
 
     A ``write_settings`` result carries the view under ``settings``; a ``read_settings``
     result is the view. Fail-open: when a shield's view cannot be built, the settings are

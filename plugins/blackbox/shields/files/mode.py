@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Any, Iterator, Mapping, Optional
 
 from ..contract import SettingField, SettingOption, ShieldMode
-from ..setting_lists import EVERY_CHOICE, ListRule, kept, saved, saved_lists
+from ..setting_lists import EVERY_CHOICE, ListRule, StoredLists, asked_wrongly, full, kept, saved, saved_lists
 
 SHIELD_ID = "file-shield"
 OPT_PROTECTED = "protected"
@@ -290,14 +290,14 @@ def validate(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any], list[str]
     Anything invalid is refused with a sentence and nothing is stored. A section that changes
     anything is written COMPLETE: a field the payload leaves out, and every entry of a list that the
     payload does not take off it, is written as it is stored (``setting_lists.saved_lists``)."""
-    from ...kernel.config import shield_entry
     shields = payload.get("shields")
     raw = shields.get(SHIELD_ID) if isinstance(shields, Mapping) else None
     if raw is None or raw == {}:
         return SHIELD_ID, {}, []
     if not isinstance(raw, Mapping):
         return SHIELD_ID, {}, [f"shields.{SHIELD_ID} must be an object"]
-    stored = _section(shield_entry())
+    lists = stored_lists()
+    stored = lists.stored
     updates: dict[str, Any] = {}
     errors: list[str] = []
     if "enabled" in raw:
@@ -306,11 +306,11 @@ def validate(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any], list[str]
         else:
             errors.append(f"shields.{SHIELD_ID}.enabled must be true or false")
     now = current()
-    rules = {OPT_PROTECTED: ListRule(canonical_item, MAX_PROTECTED, name=listed_text), OPT_FOLDERS: ListRule(normalise_folder, MAX_FOLDERS),
-             OPT_SANDBOXED: ListRule(_agent_id, EVERY_CHOICE)}
-    for key, chosen in saved_lists(raw, raw, stored, now.options, rules).items():
+    for key, chosen in saved_lists(raw, raw, stored, now.options, lists.rules).items():
         if chosen is None:
-            errors.append(f"shields.{SHIELD_ID}.{_REFUSED[key]}")
+            # Said as it is: an entry that is not valid, or a list with no room for what is new.
+            errors.append(f"shields.{SHIELD_ID}.{_REFUSED[key]}" if asked_wrongly(raw.get(key, []), stored.get(key), lists.rules[key])
+                          else full(f"shields.{SHIELD_ID}.{key}", lists.rules[key].limit, [entry for entry in lists.unreadable() if entry.option == key]))
         else:
             updates[key] = chosen
     if errors or not updates:
@@ -319,6 +319,15 @@ def validate(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any], list[str]
                OPT_FOLDERS: list(folders(now)), OPT_SANDBOXED: list(now.options.get(OPT_SANDBOXED, ())), **stored, **updates}
     section[OPT_DECLINED] = saved(declined_after(now, section[OPT_SANDBOXED]), stored.get(OPT_DECLINED), _agent_id, _agent_id, EVERY_CHOICE)
     return SHIELD_ID, section, []
+
+
+def stored_lists() -> StoredLists:
+    """Each list option the person changes on Settings, as stored, with how it is stored."""
+    from ...kernel.config import shield_entry
+    return StoredLists(_section(shield_entry()), {
+        OPT_PROTECTED: ListRule(canonical_item, MAX_PROTECTED, name=listed_text, what="a file or folder written from ~/ or /"),
+        OPT_FOLDERS: ListRule(normalise_folder, MAX_FOLDERS, what="a folder inside your home folder, written from ~/"),
+        OPT_SANDBOXED: ListRule(_agent_id, EVERY_CHOICE, what="a coding agent Blackbox knows")})
 
 
 def declined_after(now: ShieldMode, sandboxed: list[str]) -> list[str]:

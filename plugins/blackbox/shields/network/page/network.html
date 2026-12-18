@@ -80,6 +80,7 @@
     <div id="ssh-status" class="muted note">Reading SSH access…</div>
     <h2>Keys that can log in</h2>
     <div id="ssh-keys" class="muted"></div>
+    <div id="ssh-unread"></div>
     <h2>Logged in now</h2>
     <div id="ssh-sessions" class="muted"></div>
     <h2>Recent</h2>
@@ -227,6 +228,17 @@
       line.appendChild(right); host.appendChild(line);
     });
   }
+  // Approved entries stored but out of force (not valid, or past the limit): they let nobody in. Each by its
+  // text (shown safely by the server) with why, and a Remove button that names it as stored.
+  function renderUnread(view) {
+    var host = document.getElementById("ssh-unread"); host.textContent = "";
+    (view.unreadable || []).forEach(function (row) {
+      var line = el("div", "row");
+      line.appendChild(el("span", null, "Not in force · " + String(row.shown) + " · " + String(row.why)));
+      line.appendChild(button("Remove", function () { post("ssh-settings", { remove_unreadable: [String(row.text)] }); }));
+      host.appendChild(line);
+    });
+  }
   function renderSessions(view) {
     var host = document.getElementById("ssh-sessions"); host.textContent = "";
     var list = view.sessions || [];
@@ -252,7 +264,7 @@
       if (c.supported === false) status.push(String(c.error || "Not supported on this system."));
       else if (view.effective_level !== "flag") status.push(c.in_effect && c.fresh ? "sshd is held to the approved keys." : "Not confirmed in effect yet" + (c.error ? ": " + String(c.error) : "."));
       document.getElementById("ssh-status").textContent = status.join(" ");
-      renderKeys(view); renderSessions(view);
+      renderKeys(view); renderSessions(view); renderUnread(view);
       var events = document.getElementById("ssh-events"); events.textContent = "";
       (view.events || []).slice(0, 8).forEach(function (e) { events.appendChild(el("div", "row", when(e.ts) + " · " + String(e.text || e.kind))); });
     }).catch(function () { document.getElementById("ssh-status").textContent = "SSH access could not be read."; });

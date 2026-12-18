@@ -147,7 +147,7 @@ def test_an_allowed_host_past_the_limit_never_comes_into_force_by_itself(entry, 
     _save(NET, {"allow": ["a.example", "b.example"]})
     assert entry["shields"][NET]["allow"] == ["a.example", "b.example", "c.example"]
     refused = kernel_settings.write_settings({"shields": {NET: {"allow": ["a.example"]}}}, validators=shields.settings_validators())
-    assert not refused["ok"] and "take one of those out" in refused["errors"][0]
+    assert not refused["ok"] and "c.example" in refused["errors"][0] and "Remove" in refused["errors"][0]
     assert network.option(network.current(), "allow") == ("a.example", "b.example")
 
 
@@ -159,7 +159,7 @@ def test_a_new_entry_never_pushes_a_stored_one_past_the_limit(entry, monkeypatch
     else:
         monkeypatch.setattr(trader, limits, 2)
     full = kernel_settings.write_settings({"shields": {shield: {option: [*_view(shield)[option], new]}}}, validators=shields.settings_validators())
-    assert not full["ok"] and "can not be read" in full["errors"][0] and entry["shields"][shield][option] == [good, bad]
+    assert not full["ok"] and str(bad) in full["errors"][0] and "Remove" in full["errors"][0] and entry["shields"][shield][option] == [good, bad]
 
 
 def test_a_choice_that_is_not_known_never_keeps_the_others_from_being_chosen(entry):

@@ -308,9 +308,9 @@ def write_weakening(shield_id: str, name: str, body: Mapping[str, Any]) -> Optio
 
 
 def settings_view() -> dict[str, Any]:
-    """``{shield id: {mode, fields}}`` for the Settings page (the one view that shows personal options)."""
+    """``{shield id: {mode, fields, unreadable}}`` for the Settings page (the one view that shows personal options)."""
     return {shield.id: {"mode": _mode_of(shield).as_json(include_personal=True),
-                        "fields": [item.as_json() for item in shield.settings_fields()]}
+                        "fields": [item.as_json() for item in shield.settings_fields()], "unreadable": [entry.as_json() for entry in shield.lists().unreadable()]}
             for shield in all_shields()}
 
 
