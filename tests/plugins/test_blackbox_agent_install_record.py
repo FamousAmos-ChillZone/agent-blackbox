@@ -1,4 +1,4 @@
-"""BB-074, the cause (Mira, M4 re-run with c25e977fdc on a SIP-on VM): ``"claude-code's program
+"""BB-074, the cause (M4 re-run with c25e977fdc on a SIP-on VM): ``"claude-code's program
 /Users/admin/m5/node/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe is not its own install"``.
 Claude Code was an npm global under Node's official tarball unpacked at ``~/m5/node`` — no version manager, no
 known prefix — so DEC-144's condition 4 refused every real event. Any Node outside the listed places (a tarball,
@@ -27,7 +27,7 @@ PACKAGE = "@anthropic-ai/claude-code"
 
 @pytest.fixture
 def tarball(tmp_path, monkeypatch):
-    """Mira's layout: ~/m5/node (Node's tarball), the package's bin/claude.exe, ~/m5/node/bin/claude and
+    """The layout: ~/m5/node (Node's tarball), the package's bin/claude.exe, ~/m5/node/bin/claude and
     ~/.local/bin/claude linked to it; PATH as the person's."""
     home = tmp_path.resolve()
     monkeypatch.setenv("HOME", str(home))
@@ -95,7 +95,7 @@ def test_the_recorded_install_is_a_guarded_hook_caller_place(tarball):
     assert str(program.parent.parent) in places
 
 
-# -- review of 66eee235f7 (Theo): the trust-on-first-use window is ONE person-run moment -------------------------
+# -- review of 66eee235f7: the trust-on-first-use window is ONE person-run moment -------------------------
 # to_record ran inside every periodic hook-watch look and recorded every PATH candidate: a fake package planted
 # first on PATH before the first recording was recorded beside the real one, and an agent never recorded (codex)
 # got a planted fake at the next look.
@@ -155,7 +155,7 @@ def test_the_refusal_reason_names_parent_programs_never_their_arguments(monkeypa
     assert "s3cr3t" not in said and "Authorization" not in said and "bash" in said
 
 
-# -- review of 3e8c41de49 (Theo, Medium): Protect of ONE agent re-trusts only that agent, from the command the ------
+# -- review of 3e8c41de49 (Medium): Protect of ONE agent re-trusts only that agent, from the command the ------
 # person's attach resolved — never the PATH of the process running it (the dashboard's may differ from the shell's).
 
 

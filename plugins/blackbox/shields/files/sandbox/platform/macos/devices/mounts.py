@@ -9,7 +9,7 @@ volume outlives the agent.
 Two routes, both refused while the switch is on (measured on macOS 27.2.1, 2026-12-14, 3 runs):
 - a mount the sandboxed process makes itself (``hdiutil attach -mountpoint``, ``mount_*``): Seatbelt's
   ``file-mount``;
-- a mount made FOR it by the system's daemons, outside the sandbox (Owen's review of 05bc294909:
+- a mount made FOR it by the system's daemons, outside the sandbox (the review of 05bc294909:
   ``hdiutil attach -nobrowse`` mounted in /Volumes and ``-nomount`` attached with ``file-mount`` alone):
   their services, :data:`MOUNT_SERVICES` (the disk-image daemons, DiskArbitration, FSKit's user-space
   filesystems, NetAuth for shares). Then ``hdiutil attach``, ``-nobrowse``, ``-nomount`` and ``diskutil image

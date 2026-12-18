@@ -99,7 +99,7 @@ def test_the_same_refusal_again_within_a_minute_is_a_repeat_not_a_new_record(hom
 
 
 def test_held_back_counts_reach_the_person_once_a_minute_and_on_the_card(home, recorded):
-    """Theo's review: the counts only reached a log line and were lost on a restart. Now one summary
+    """The review: the counts only reached a log line and were lost on a restart. Now one summary
     record per label a minute, kept across a restart, shown on File Shield's card."""
     from plugins.blackbox.shields.files import status
     mode = files_mode.build(True)
@@ -126,7 +126,7 @@ def test_the_agent_timeline_names_the_kind_not_a_protected_item():
 
 
 def test_a_held_count_that_can_not_be_saved_never_fails_the_batch(home, recorded):
-    """Theo's review / LES-PENDING-d0a9dd: saving the held-back counts raised through changes.record,
+    """The review / LES-PENDING-d0a9dd: saving the held-back counts raised through changes.record,
     and the whole batch failed, a real change with it. A folder where the file goes makes the save fail."""
     (home / "bb" / "file-shield" / "refusals-held.json").mkdir(parents=True)
     kept = changes.record([{"kind": "sandbox_refusal_held", "ts": 50, "refused": "internet", "count": 7},

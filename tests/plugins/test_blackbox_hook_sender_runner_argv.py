@@ -195,7 +195,7 @@ def test_the_config_library_imports_in_the_launchers_run(tmp_path, monkeypatch):
 
 
 
-# -- review of 78d482474c (Owen, HIGH): the believed interpreter's own folder ------------------------------
+# -- review of 78d482474c (HIGH): the believed interpreter's own folder ------------------------------
 # The recorded base interpreter lives in a folder the PERSON owns (~/.hermes/tools/python-3.14…): an agent
 # that edits its encodings/__init__.py, a lib/ file, a pyvenv.cfg or the binary was believed under -I -S.
 # Now its install folder is one of the places every layer keeps unchanged (install_root_places: refused
@@ -279,7 +279,7 @@ def test_the_runners_record_keys_match_the_kernels():
     assert judge_here.INTERPRETERS_KEY == runner_record.INTERPRETERS_KEY
 
 
-# -- review of 7caff01659 (Theo, FIX FIRST): the watch re-hashed a swapped interpreter ----------------------
+# -- review of 7caff01659 (FIX FIRST): the watch re-hashed a swapped interpreter ----------------------
 # keep_hooks() (the periodic watch) rewrote judge-here.json and RE-HASHED whatever binary was on disk, so a
 # swap was laundered after one look. A recorded interpreter's hash is kept; only a person's own Protect
 # re-trusts it. A changed binary is one HIGH finding and stays unbelieved until then.

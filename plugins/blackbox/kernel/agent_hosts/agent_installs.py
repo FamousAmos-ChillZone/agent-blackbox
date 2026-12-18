@@ -4,7 +4,7 @@ WHY: DEC-144's last condition believes a hook event only when one of the runner'
 program. Judged by a list of known places alone (``installs.is_agents_program``: the native installers, npm
 under nvm, fnm, asdf, mise, Volta…), a Claude Code installed with npm under Node's official tarball
 (``~/m5/node``) or any other prefix was "not its own install", and every real event was refused — Blackbox was
-blind to a real agent (Mira, live round M4, 2026-12-14). So the install is also decided from what was recorded:
+blind to a real agent (live round M4, 2026-12-14). So the install is also decided from what was recorded:
 the person's command (``~/.local/bin/claude`` first — a guarded place — then the PATH) followed to its real
 file, and the npm package folder above it whose ``package.json`` names the agent's package
 (``@anthropic-ai/claude-code``); a real file itself when it came from a guarded command folder and belongs to

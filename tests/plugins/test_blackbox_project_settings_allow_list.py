@@ -68,7 +68,7 @@ def test_a_shell_command_that_rewrites_a_project_settings_file_is_refused(projec
     assert _verdict(project, "terminal", {"command": f"cp /tmp/x '{relative}'"}) == "block"
 
 
-# -- review of e4800d3a32 (Owen): a write whose result can not be worked out was allowed ---------------
+# -- review of e4800d3a32: a write whose result can not be worked out was allowed ---------------
 # ``_after_write`` answered None (an edit shape it could not apply, an old text not in the file, a file
 # too large to read) and the allow-list was then skipped. Each was proven allowed on e4800d3a32.
 
@@ -124,7 +124,7 @@ def test_a_shell_rewrite_after_changing_into_the_settings_folder_is_refused(proj
     assert _hooked(project, "claude-code", "Bash", {"command": "cd .claude && printf '{}' > settings.local.json"}) == "block"
 
 
-# -- review of 9a9cebda0e (Theo): every cd form ---------------------------------------------------------
+# -- review of 9a9cebda0e: every cd form ---------------------------------------------------------
 # Only a plain `cd X` was followed. Each form below wrote a hooks block into .claude/settings.local.json and
 # passed. A command's folder is now followed by shell_files.cd_target (cd, pushd, their options), env
 # -C/--chdir and nested shells; a move Blackbox can not name ($, `, *, ?, CDPATH) leaves the folder
@@ -159,7 +159,7 @@ def test_moving_folders_for_ordinary_work_is_not_refused(project, command):   # 
     assert _hooked(project, "claude-code", "Bash", {"command": command}) != "block"
 
 
-# -- review of 8d760bd108 (Owen): two more writers after a cd, and an over-refusal on land -------------------
+# -- review of 8d760bd108: two more writers after a cd, and an over-refusal on land -------------------
 # (a) dd's of= target was not read after a cd; (b) python -c after `cd .claude` opened the bare name in the
 # shell's folder, which the code reading did not know; (c) an ordinary monorepo loop
 # `for d in */; do (cd "$d" && git pull); done` was refused by the persistence and self-protection checks.
@@ -192,7 +192,7 @@ def test_a_loop_over_a_protected_folder_is_still_refused(project):
     assert _hooked(project, "claude-code", "Bash", {"command": 'for f in ~/.ssh/*; do cat "$f"; done'}) == "block"
 
 
-# -- review of a9ae32fa51 (Owen): the loop's words reach its body -------------------------------------------
+# -- review of a9ae32fa51: the loop's words reach its body -------------------------------------------
 # With for/select read-only, `for f in .claude/settings.local.json; do printf … > "$f"; done` was ALLOWED
 # (it was refused). The loop's words are now carried into its body (shell_shapes.with_nested_commands), so a
 # write to "$f" is judged against each of them; a simple assignment already was (shell_words.with_variables).
@@ -209,7 +209,7 @@ def test_a_loop_or_assignment_that_writes_project_settings_is_refused(project, c
     assert _hooked(project, "claude-code", "Bash", {"command": command}) == "block"
 
 
-# -- review of b831334224 (Owen): the cap failed open, a glob word, and the cost ----------------------------
+# -- review of b831334224: the cap failed open, a glob word, and the cost ----------------------------
 
 
 def test_a_loop_past_the_word_cap_that_writes_project_settings_is_refused(project):
@@ -232,7 +232,7 @@ def test_a_loop_writing_an_ordinary_settings_json_is_not_refused(project):   # c
 
 
 def test_a_long_loop_that_does_not_write_through_its_variable_costs_little():
-    """Owen measured 64.7 ms against 8.2 ms on the tip for a 16-word loop with an 80-command body: a body that
+    """The review measured 64.7 ms against 8.2 ms on the tip for a 16-word loop with an 80-command body: a body that
     never writes through the variable is not expanded (and a body is expanded only up to a size cap)."""
     import time
     from plugins.blackbox.detection import shell_shapes

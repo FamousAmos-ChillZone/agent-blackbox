@@ -53,7 +53,7 @@ def key_folder_problem() -> str:
 
     Walks ``~/.config/blackbox/helper`` part by part with ``home_folder::open_below``'s rule: a link
     is followed when its target belongs to the home's owner, wherever it is (a dotfiles set-up, or
-    ``~/.config`` on another disk: Theo's review, decided); a link into a folder root or another user
+    ``~/.config`` on another disk: the review, decided); a link into a folder root or another user
     owns, or a part that can not be read, is the problem. WHY: with ``~/.config`` linked to
     ``/root/.config`` the key gave "Permission denied", the dashboard served unsigned plans and the
     root helper obeyed none, so every agent lost its network and nobody was told. The dashboard

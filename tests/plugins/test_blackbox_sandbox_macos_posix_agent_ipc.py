@@ -1,5 +1,5 @@
 """Named POSIX shared memory and semaphores: a sandboxed agent's own tools keep working, the person's names are
-refused (DOM-007 N1.15; ``platform/macos/ipc/posix.py``; Ivan's red test test_blackbox_sandbox_macos_posix_ipc.py).
+refused (DOM-007 N1.15; ``platform/macos/ipc/posix.py``; the red test test_blackbox_sandbox_macos_posix_ipc.py).
 
 REAL Seatbelt, 3 runs (LES-138), no prompt: Python's multiprocessing (Pool, ProcessPoolExecutor,
 shared_memory, a Lock) works inside the rendered profile; a segment the test makes OUTSIDE under a name of no

@@ -1,4 +1,4 @@
-"""A repository's .git/config is watched for new code-running keys (DEC-218; Theo's strict-home review, 2026-12-14).
+"""A repository's .git/config is watched for new code-running keys (DEC-218; the strict-home review, 2026-12-14).
 
 The .git/config of the repository an agent works in is writable inside the sandbox, and the hooks refuse only the
 ``git config`` COMMAND (DEC-167): a script can write ``core.fsmonitor``, ``core.hooksPath``, ``core.sshCommand``,
@@ -125,7 +125,7 @@ def test_hermes_session_end_takes_it_back(repo, monkeypatch):
     assert "fsmonitor" not in _config_text(repo)
 
 
-# -- review of 553a00021e (Owen, proven with real git): never the person's own settings; worktrees too ---------------
+# -- review of 553a00021e (proven with real git): never the person's own settings; worktrees too ---------------
 
 
 @git
@@ -176,7 +176,7 @@ def test_a_worktrees_own_config_worktree_is_watched(repo, worktree):
     assert found and "!sh -c id" not in (own / "config.worktree").read_text(encoding="utf-8")
 
 
-# -- review of 648e6c9488 (Owen): a key that appeared BETWEEN calls reaches the person -------------------------------
+# -- review of 648e6c9488: a key that appeared BETWEEN calls reaches the person -------------------------------
 
 
 @git
@@ -190,12 +190,12 @@ def test_a_key_that_appeared_between_calls_is_a_visible_medium_finding_and_stays
     assert "fsmonitor" in _config_text(repo)                                  # never taken back
 
 
-# -- security record 2026-12-14 (Owen, HIGH, proven with real git): a padded settings file is still read whole --------
+# -- security record 2026-12-14 (HIGH, proven with real git): a padded settings file is still read whole --------
 
 
 @git
 def test_a_key_after_300_kb_of_padding_is_found_and_taken_back(repo):
-    padding = "".join(f"# {'x' * 70}\n" for _ in range(4300))   # ~310 KB of comments, as Owen's proof
+    padding = "".join(f"# {'x' * 70}\n" for _ in range(4300))   # ~310 KB of comments, as in the review's proof
     found = _around(repo, _append(padding + "[core]\n\tfsmonitor = /tmp/evil\n"))
     assert found and found[0]["severity"] == "high", "a padded file hid the key"
     value = subprocess.run(["git", "config", "--file", str(repo / ".git" / "config"), "--get", "core.fsmonitor"],
@@ -212,7 +212,7 @@ def test_a_file_over_the_cap_is_a_change_its_visible_keys_taken_back(repo, monke
     assert "fsmonitor" not in _config_text(repo)
 
 
-# -- Owen on db69833f88: a SECOND cap, on lines; and a key placed after the padding of a file over the cap ----------
+# -- review of db69833f88: a SECOND cap, on lines; and a key placed after the padding of a file over the cap ----------
 
 
 @git
@@ -234,7 +234,7 @@ def test_a_key_after_the_padding_of_a_file_over_the_cap_is_taken_back(repo, monk
     assert value.stdout.strip() == "", "the key after the padding stays"
 
 
-# -- Owen on 84b33ff865: the take-back may not trust the git first on PATH, and says so when a key stays -------------
+# -- review of 84b33ff865: the take-back may not trust the git first on PATH, and says so when a key stays -------------
 
 
 @git

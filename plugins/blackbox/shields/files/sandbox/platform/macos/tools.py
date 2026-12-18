@@ -36,12 +36,12 @@ SETUID_TOOLS = ("/usr/bin/top", "/usr/bin/crontab", "/usr/bin/sudo", "/usr/bin/s
 SETUID_NOTE = "macOS doesn't allow setuid programs inside the agent sandbox; run it in your own terminal"
 #: The sandbox refuses ScreenCaptureKit (profile.SCREEN_CAPTURE_SERVICES) and running /usr/sbin/screencapture
 #: itself; this stand-in, first on the sandboxed PATH, answers at once. It says what THIS tool does, never
-#: that screen capture is closed: the older CoreGraphics calls stay open (Owen's review of bf36ec362e).
+#: that screen capture is closed: the older CoreGraphics calls stay open (the review of bf36ec362e).
 SCREEN_TOOLS = ("/usr/sbin/screencapture",)
 SCREEN_NOTE = "screencapture won't run inside Blackbox's agent sandbox; take the screenshot yourself"
 #: SwiftPM compiles and runs Package.swift and plugins inside a sandbox of its own (``sandbox-exec``), which macOS
 #: refuses to start inside another (``sandbox_apply: Operation not permitted``: every ``swift package resolve`` /
-#: ``swift build`` failed, BB-078, Mira's live round M7). The agent's run is already inside Blackbox's sandbox,
+#: ``swift build`` failed, BB-078, the live round M7). The agent's run is already inside Blackbox's sandbox,
 #: which keeps applying to the manifest and plugins, so the stand-in adds SwiftPM's own ``--disable-sandbox`` to
 #: the commands that build (measured 2026-12-14: resolve and build complete; a second flag is harmless).
 #: ``swift`` alone, a script or the REPL run unchanged; calling ``swift-build`` directly is not covered.

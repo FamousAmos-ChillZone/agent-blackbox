@@ -1,5 +1,5 @@
 """The terminal's privacy grants an agent inherits, said once per agent (LOOP-007; DOM-007 N1.16 / N5.4 /
-N8; Mira's live round M2 on a SIP-on VM: synthetic input escapes ONLY when the terminal holds
+N8; the live round M2 on a SIP-on VM: synthetic input escapes ONLY when the terminal holds
 Accessibility).
 
 The agent attack: macOS judges privacy by the RESPONSIBLE process, so an agent started from a terminal

@@ -9,8 +9,8 @@ opens the folder the agent starts in to its writes and reads, on the profile's
   agent can write the ``.git`` file, never the other repository's record, so it can not aim the next
   launch at a folder of its choice. The pointer must be absolute with no ``.`` or ``..`` part, and the
   record, resolved (``pwd -P``), must be exactly ``<resolved repository>/worktrees/<name>``: a pointer
-  that walks out of a repository through ``..`` into a record the agent wrote opens nothing (Owen's
-  review of 5c1f501e5e, private record 2026-12-14-macos-strict-home-a-forged-git-worktree-).
+  that walks out of a repository through ``..`` into a record the agent wrote opens nothing (the
+  review of 5c1f501e5e, a private record).
 - A folder whose name holds a quote, a backslash or a line break is not opened (said): its rule could
   not be written safely.
 

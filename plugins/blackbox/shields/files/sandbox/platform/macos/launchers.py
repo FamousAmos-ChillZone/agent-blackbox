@@ -40,14 +40,14 @@ STARTED_UNRECORDED = "this launch could not be recorded: its sandbox refusals wi
 #: which wins over init.templateDir): the sandbox refuses every write in a repository's hooks folder
 #: (profile.git_hooks_lines), and git init / clone would stop copying the template's sample hooks there.
 GIT_TEMPLATE_FOLDER = "git-template"
-#: cargo's own setting (``cargo-new.vcs``) the launcher sets to ``none`` unless the person set it (BB-076, Mira's live
+#: cargo's own setting (``cargo-new.vcs``) the launcher sets to ``none`` unless the person set it (BB-076, the live
 #: round M5: ``cargo new`` failed 3/3). WHY: cargo initialises a repository through libgit2, which always makes
 #: ``.git/hooks`` and ignores the empty template, and the sandbox refuses that folder; allowing it would let a
 #: prepared hooks folder be renamed in (measured 2026-12-14). With ``none`` the crate is made and a plain
 #: ``git init`` (the empty template, no hooks folder) works; ``cargo new --vcs git`` still fails, stated.
 #: Left alone when the environment sets it, or when the person's own cargo config names a cargo-new vcs OTHER than git or
 #: none (``$CARGO_HOME/config.toml`` or ``config``, ~/.cargo by default): hg, fossil, pijul are theirs to keep, while git
-#: fails inside the sandbox as before and none is what this sets (Owen's and Theo's reviews of dffe9dc054 and
+#: fails inside the sandbox as before and none is what this sets (the reviews of dffe9dc054 and
 #: 5cb2c9fa07). Every TOML spelling is read: ``[cargo-new]`` / ``[ cargo-new ]`` / ``["cargo-new"]`` with ``vcs = …``,
 #: ``cargo-new.vcs = …`` and ``cargo-new = { vcs = … }``, either quote, a trailing comment. A project's own
 #: ``.cargo/config.toml`` is not read (an agent writes those).
@@ -101,7 +101,7 @@ EGRESS_WAIT_SECONDS = 1
 #: WHY the nonce: every start draws one and runs the profile with its tags as ``blackbox:<kind>:<nonce>``
 #: (``-p``: the text with the nonce never touches a file), recorded in ``<sandbox>/started/<nonce>``.
 #: Every child inherits the profile and so the nonce: a refusal line names the launch it came from,
-#: which a program's own sandbox with a copied tag can not (Theo's review of 8e01139343).
+#: which a program's own sandbox with a copied tag can not (the review of 8e01139343).
 #: WHY the owner check: the port is the limit's only way out, and the root helper's proxy is the only
 #: program meant to hold it. While the helper is not listening, any program of the person's (another
 #: agent with no limit) could take the port and relay the agent everywhere with the limit reading "on".

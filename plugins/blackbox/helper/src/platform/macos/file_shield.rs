@@ -259,7 +259,7 @@ mod tests {
                    json!({"kind": "sandbox_refusal", "ts": 9, "program": "curl", "pid": 7, "refused": "internet", "host": "93.184.216.34:443"}));
     }
 
-    /// Theo's review: held-back counts go out per label, as their own announced kind.
+    /// The review: held-back counts go out per label, as their own announced kind.
     #[test]
     fn held_back_counts_are_sent_per_label_only_to_a_plugin_that_reads_them() {
         let counts = vec![("internet".to_string(), 312), ("keychain".to_string(), 2)];

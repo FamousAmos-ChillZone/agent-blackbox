@@ -260,7 +260,7 @@ def test_reading_an_apps_settings_and_a_projects_own_settings_stay_allowed(entry
         assert _bash(command)["decision"] != "block", command
 
 
-# -- review of 76a5ec475e (Owen, LES-207: same-class places) and the Linux engineer's placeholder note --------------
+# -- review of 76a5ec475e (LES-207: same-class places) and a placeholder note --------------
 # The whole editor family, in ONE list (kernel.persistence_places.editors): profiles' settings, User/mcp.json and
 # tasks.json, Cursor's and Windsurf's own MCP files, the extension folders, `<editor> --install-extension`, and
 # Flatpak VS Code — every one relaxed by startup-items; a placeholder only for an editor that is on the machine.

@@ -1,6 +1,6 @@
 """A folder kept in place above a closed file can not be CREATED inside the macOS sandbox while it is
-missing: not as a symlink, not as a folder, not by renaming a link or a prepared folder onto it (Ivan's
-HIGH, c76's macOS form; Theo's option 2; the red tests are ``test_blackbox_macos_missing_parent_link.py``).
+missing: not as a symlink, not as a folder, not by renaming a link or a prepared folder onto it (the
+HIGH, c76's macOS form; the review's option 2; the red tests are ``test_blackbox_macos_missing_parent_link.py``).
 
 Seatbelt matches the RESOLVED path. A closed file's missing parent made a symlink to the agent's own
 folder let the agent write the file at a path no rule names, and the host read it through the
@@ -102,7 +102,7 @@ def test_a_real_folder_holding_a_closed_file_can_not_be_renamed_into_place(home,
 
 
 def test_a_sync_in_an_empty_home_makes_no_agent_read_as_installed(tmp_path, monkeypatch):
-    """Theo's FIX FIRST (DEC-189): the folders the sync used to make (26 in an empty home) made seven
+    """The review's FIX FIRST (DEC-189): the folders the sync used to make (26 in an empty home) made seven
     agents read as installed, so hooks would be swept into them. Nothing is made now."""
     from plugins.blackbox.kernel import agent_hosts
     real = tmp_path.resolve()

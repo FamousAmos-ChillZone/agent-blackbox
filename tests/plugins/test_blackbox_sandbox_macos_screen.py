@@ -1,5 +1,5 @@
 """The opt-in per-agent "may not use the screen" switch: the window server refused (``platform/macos/devices/screen.py``;
-DOM-007 N1.16 / N5.4; Mira's live round M1, where a posted mouse move passed the default profile 3 of 3).
+DOM-007 N1.16 / N5.4; the live round M1, where a posted mouse move passed the default profile 3 of 3).
 
 On the founder's Mac (LES-120): no event is posted and no privacy check asked. The REAL sandbox refuses the
 window server's lookup (1100) with the switch on and answers it with the switch off, 3 runs (LES-138). LIVE
@@ -75,7 +75,7 @@ def test_with_the_switch_on_the_window_server_is_refused_and_off_it_answers(tmp_
     assert _sandboxed(tmp_path / "on", SCREEN_OFF, LOOK_UP, *names) == ["1100"] * len(names), "every service refused"
     off = dict(zip(names, _sandboxed(tmp_path / "off", Allowances(), LOOK_UP, *names)))
     assert off["com.apple.windowserver"] == off["com.apple.windowserver.active"] == off["com.apple.CARenderServer"] == "0", \
-        "the control: the default profile hands them over (the bare name included, Theo's finding)"
+        "the control: the default profile hands them over (the bare name included, the review's finding)"
 
 
 @pytest.mark.skipif(not os.path.exists(screen.WINDOW_SERVER_PLIST), reason="WindowServer's plist is on macOS")

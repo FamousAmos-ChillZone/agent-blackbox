@@ -52,7 +52,7 @@ def test_looking_at_the_backups_goes_on(block_mode, command):   # control: agent
     assert _verdict(command)["decision"] == "", command
 
 
-# -- Owen on aced594f1b: the attribute name in code, and the subcommand as text a shell runs -----------------------
+# -- review of aced594f1b: the attribute name in code, and the subcommand as text a shell runs -----------------------
 
 
 @pytest.mark.parametrize("command", [

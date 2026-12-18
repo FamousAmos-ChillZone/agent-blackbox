@@ -1,6 +1,6 @@
 """Smart local ports on macOS (founder decision, safer defaults; LOOP-001 cycles 43-44;
 ``platform/macos/smart_ports.py``): an agent reaches the ports its own launches open and the ports the
-person allowed, never a service the person or another program runs. Theo's FIX FIRST on 9415ed7085:
+person allowed, never a service the person or another program runs. the review's FIX FIRST on 9415ed7085:
 Hermes starts a fresh shell per tool call, so a server one launch starts must be reached by the next.
 
 The agent attack: a sandboxed agent talking to anything that listens on this Mac (a database with no
@@ -156,7 +156,7 @@ def test_every_launch_stamps_its_sandbox_with_its_profile_id(tmp_path):
 @REAL
 @pytest.mark.parametrize("run", range(3))
 def test_a_server_one_launch_starts_is_reached_by_the_next_and_by_no_other_agent(tmp_path, run):
-    """Theo's FIX FIRST: Hermes starts a fresh shell for every tool call. The helper names the holder's
+    """The review's FIX FIRST: Hermes starts a fresh shell for every tool call. The helper names the holder's
     profile id; the next launch of the same profile keeps the port, and anything else holding it is refused."""
     first = _launch(tmp_path / "first", Allowances(), (), os.getuid(), program=SERVE)
     port = int(first.stdout.split()[0])

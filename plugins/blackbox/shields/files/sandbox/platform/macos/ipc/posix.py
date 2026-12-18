@@ -1,5 +1,5 @@
 """Named POSIX shared memory and semaphores: a sandboxed agent reaches only the families its own tools make
-(DOM-007 N1.15; LOOP-007 cycle 6; Ivan's red test cd714d0271; the macOS twin of Linux's own IPC namespace).
+(DOM-007 N1.15; LOOP-007 cycle 6; the red test cd714d0271; the macOS twin of Linux's own IPC namespace).
 
 The agent attack: the person's programs share memory and semaphores by NAME (``shm_open``, ``sem_open``).
 The agent profile started ``(allow default)`` with no IPC rule, so an agent could read or rewrite what they

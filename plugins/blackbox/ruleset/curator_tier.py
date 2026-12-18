@@ -141,7 +141,7 @@ def _apply_kill_list(rs: compiler.Ruleset, client: DkgClient, config: BlackboxCo
         rs.kill_list = previous.as_cache() if previous is not None else {}
         return
     try:
-        # Roots are looked up for THIS node's network, never the manifest's own claim (Theo, review of
+        # Roots are looked up for THIS node's network, never the manifest's own claim (review of
         # a018bfda8f): a manifest for another network is not this node's, and its list is not applied.
         node = signing.NodeNetwork.from_status(client.status())
         if view.manifest.environment != node.environment:

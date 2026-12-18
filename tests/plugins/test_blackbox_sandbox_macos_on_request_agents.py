@@ -1,5 +1,5 @@
 """Per-user launch agents that start work on request are refused to sandboxed agents (DOM-007 N2.12;
-``platform/macos/on_request_agents.py``; Ivan's red test test_blackbox_sandbox_macos_previewsd.py).
+``platform/macos/on_request_agents.py``; the red test test_blackbox_sandbox_macos_previewsd.py).
 
 Proven with the REAL sandbox and launchd, without starting anything: each prefix is probed with a
 made-up service name under it. launchd answers 1102 (no such service) to an unsandboxed lookup and
@@ -52,7 +52,7 @@ def test_every_on_request_agent_is_refused_inside_the_sandbox(tmp_path, run):
     assert inside == [REFUSED] * (len(PROBES) + len(EXACT))
 
 
-#: The services the review named (the PM, Theo, LOOP-007 cycle 4), fixed here so that dropping one from
+#: The services the review named (LOOP-007 cycle 4), fixed here so that dropping one from
 #: the list fails: a made-up name under each must be refused, as the real one would be.
 MUST_REFUSE = ("com.apple.private.siriappintentsd.orchestrator", "com.apple.shortcuts.systemshortcutservice.runner", "com.apple.siri.VoiceShortcuts.xpc", "com.apple.siri.execution_service",
                "com.apple.linkd.autoShortcut", "com.apple.installd.user", "com.apple.dt.CommandLineTools.installondemand",
@@ -83,7 +83,7 @@ def _stock_agents() -> dict[str, list[str]]:
 
 
 MAC = pytest.mark.skipif(sys.platform != "darwin", reason="the launch agents' plists are on macOS")
-#: Service-name words that say an agent may start work for a caller (Theo): such an agent needs its own reason.
+#: Service-name words that say an agent may start work for a caller: such an agent needs its own reason.
 FLAG_WORDS = re.compile(r"runner|pipe|install|exec|shell|script|launch|run|spawn|automat|workflow|shortcut", re.IGNORECASE)
 
 
@@ -97,7 +97,7 @@ def test_each_prefix_set_covers_every_mach_service_its_launch_agent_declares():
 
 @MAC
 def test_every_stock_launch_agent_with_mach_services_is_classified():
-    """G2.3 (Theo, LES-207: the scope is /System/Library/LaunchAgents, named): refused or reviewed, none
+    """G2.3 (LES-207: the scope is /System/Library/LaunchAgents, named): refused or reviewed, none
     left out, so a new macOS agent fails here until someone classifies it."""
     refused = {agent.label for agent in on_request_agents.ON_REQUEST_AGENTS}
     reviewed = on_request_agents.reviewed()
@@ -123,7 +123,7 @@ def test_no_refusal_reaches_a_reviewed_agents_services():
 
 @MAC
 def test_an_agent_whose_services_say_runner_pipe_or_install_has_its_own_reason():
-    """Theo: the generic review line is not enough for a name that says it runs or installs something."""
+    """Review: the generic review line is not enough for a name that says it runs or installs something."""
     reviewed = on_request_agents.reviewed()
     generic = [label for label, names in _stock_agents().items()
                if label in reviewed and any(FLAG_WORDS.search(name) for name in names) and reviewed[label].startswith("reviewed in DOM-007")]
@@ -154,7 +154,7 @@ def _bundled_xpc_ids() -> set[str]:
 
 @MAC
 def test_every_bundled_shortcut_or_workflow_runner_is_refused_by_xpc_service_name():
-    """Theo on 32a95efdf5 (LES-207, scope named: the XPC services in Apple's frameworks on this Mac): launchd
+    """Review of 32a95efdf5 (LES-207, scope named: the XPC services in Apple's frameworks on this Mac): launchd
     starts these for whoever looks them up by XPC service name, which a global-name refusal does not reach."""
     prefixes = tuple(prefix for prefix, _ in on_request_agents.ON_REQUEST_XPC_SERVICES)
     runners = {each for each in _bundled_xpc_ids() if re.search(r"shortcut|workflow", each, re.IGNORECASE)}
@@ -173,12 +173,12 @@ def test_the_profile_refuses_every_xpc_service_prefix_and_real_seatbelt_loads_it
         assert subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), "/usr/bin/true"], check=False).returncode == 0
 
 
-#: BB-073 (Mira's live round M3, G4.1): launch agents a sandboxed caller STARTS, re-reviewed as acting for it.
+#: BB-073 (the live round M3, G4.1): launch agents a sandboxed caller STARTS, re-reviewed as acting for it.
 BB073_REFUSED = ("com.apple.nsurlsessiond", "com.apple.neagent", "com.apple.usernotificationsd",
                  "com.apple.AuthenticationServicesCore.AuthenticationServicesAgent", "com.apple.accessibility.LiveTranscriptionAgent",
                  "com.apple.intelligenceflowd", "com.apple.itunescloudd", "com.apple.speech.speechdatainstallerd",
                  "com.apple.videosubscriptionsd", "com.apple.synapse.contentlinkingd", "com.apple.stickersd",
-                 # Owen's review of acd95d9541: a dialog in the caller's name, with a password field.
+                 # The review of acd95d9541: a dialog in the caller's name, with a password field.
                  "com.apple.UserNotificationCenterAgent", "com.apple.UserNotificationCenterAgent-LoginWindow")
 
 

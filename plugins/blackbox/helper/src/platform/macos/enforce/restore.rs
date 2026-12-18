@@ -15,7 +15,7 @@ pub const RESOLVER: &str = "127.0.0.1";
 
 /// True when *servers* (the Mac's first resolver's name servers) are anything but Blackbox's resolver alone.
 /// WHY every server, not the first: macOS falls back to a second server whenever the first is slow or fails,
-/// so `127.0.0.1 1.1.1.1` lets queries past DNS Shield (Ivan's red test 9219b1675c).
+/// so `127.0.0.1 1.1.1.1` lets queries past DNS Shield (the red test 9219b1675c).
 pub fn drifted(servers: &[String]) -> bool {
     servers.iter().any(|server| server != RESOLVER)
 }
@@ -44,7 +44,7 @@ mod tests {
         assert!(drifted(&["8.8.8.8".into()]) && !drifted(&["127.0.0.1".into()]));
     }
 
-    /// Ivan's red test 9219b1675c (N39 depth 2): `networksetup -setdnsservers Wi-Fi 127.0.0.1 1.1.1.1` kept reading
+    /// The red test 9219b1675c (N39 depth 2): `networksetup -setdnsservers Wi-Fi 127.0.0.1 1.1.1.1` kept reading
     /// as on, because only the first server was compared; macOS falls back to the second whenever Blackbox's
     /// resolver is slow or fails, which an agent can make happen.
     #[test]

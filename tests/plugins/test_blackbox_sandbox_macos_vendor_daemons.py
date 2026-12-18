@@ -75,7 +75,7 @@ def test_every_vendor_helper_on_this_mac_is_refused_inside(tmp_path):
 
 
 def test_an_app_bundles_own_daemon_is_listed_too(tmp_path, monkeypatch):
-    """Owen's review of d30e2fd0cf: an SMAppService daemon lives in <app>/Contents/Library/LaunchDaemons, not in
+    """The review of d30e2fd0cf: an SMAppService daemon lives in <app>/Contents/Library/LaunchDaemons, not in
     /Library/LaunchDaemons (Tailscale's tssentineld on the founder's Mac)."""
     embedded = tmp_path / "Applications/Vendor.app/Contents/Library/LaunchDaemons"
     embedded.mkdir(parents=True)

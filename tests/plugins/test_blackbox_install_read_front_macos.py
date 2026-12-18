@@ -8,7 +8,7 @@ store as before (fail-open). The function runs for real here, with ``launchctl``
 stubbed and a local HTTP server standing in for the front; nothing reaches the person's launchd.
 
 Red on the base d3479619cc: the installer had no such step (BB-040 open). The upgrade-edge and
-rollback tests are Vera's review follow-ups.
+rollback tests are review follow-ups.
 
 BB-045: the front ran with the install root as its working folder and nothing else, so the root came
 first on its import path and a json.py or a package folder planted there ran inside the front. It

@@ -1,5 +1,5 @@
 """Hooks-only agents may not have Shortcuts or Automator run work outside Blackbox (DOM-007 N25;
-``detection/app_runners.py``; Theo's residual on the on-request launch agents, LOOP-007 cycle 5).
+``detection/app_runners.py``; the review's residual on the on-request launch agents, LOOP-007 cycle 5).
 
 A shortcut or an Automator workflow can run a shell script in another app's process, where no hook sees
 it. Unit level: nothing here runs shortcuts, osascript, open or automator.
@@ -69,7 +69,7 @@ def test_the_finding_is_a_blockable_built_in_rule():
 
 
 #: Codex's plain patch spelling (test_blackbox_guard_patch.py K645): its ``***`` marker lines are a patch, not a
-#: program; Rhea backed out c974095620 because the rule read them as the automator glob.
+#: program; the release backed out c974095620 because the rule read them as the automator glob.
 K645_DESCRIPTION = ('apply_patch\n*** Begin Patch\n*** Update File: package.json\n@@\n-  "description": "",\n'
                     '+  "description": "round seven",\n*** End Patch')
 K645_IS_ODD = ('apply_patch\n*** Begin Patch\n*** Add File: web/package.json\n+{ "name": "web", "version": "1.0.0", '
@@ -83,6 +83,6 @@ def test_a_plain_patch_is_not_an_app_runner(command):
 
 @pytest.mark.parametrize("command", ["touch shortcuts && shortcut? run x", "shortcut? run x", "/usr/bin/automat?r w.workflow"])
 def test_a_glob_that_could_name_the_program_counts_whatever_is_on_disk(command):
-    """Owen on f1b4aa73f7 (LES-260): judged by what is on disk at CHECK time, a command that makes the file first
+    """Review of f1b4aa73f7 (LES-260): judged by what is on disk at CHECK time, a command that makes the file first
     passed; a glob that could match the program's name fails closed."""
     assert _found(command) == [app_runners.MATCHED]

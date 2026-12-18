@@ -1,4 +1,4 @@
-"""What the hooks decide for a repository's own git run-later places (LOOP-004 N5; Sara's v2 row).
+"""What the hooks decide for a repository's own git run-later places (LOOP-004 N5; the v2 row).
 
 The working default (``kernel.persistence_places.git_settings``; the founder's question on repository
 git hooks is open): a write to ``.git/hooks`` and a command set as ``core.fsmonitor`` are refused; a

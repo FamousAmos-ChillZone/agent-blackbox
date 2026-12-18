@@ -1,4 +1,4 @@
-"""The forms around Network Shield's firewall rule (Ivan, LOOP-002 cycle 21), refused like the plain ones.
+"""The forms around Network Shield's firewall rule (LOOP-002 cycle 21), refused like the plain ones.
 
 Usage::
 
@@ -119,7 +119,7 @@ def _copies_firewall_program(segment: list[str], at: int, folder: Optional[str])
 
 def _is_firewall_program_path(word: str, folder: Optional[str]) -> bool:
     """True when the copy source *word*, run in *folder* (None: unknown), is or may be ``pfctl`` or
-    ``nft`` (Theo's review of ebe19cb1d0):
+    ``nft`` (the review of ebe19cb1d0):
 
     * its last part is literally ``pfctl`` or ``nft``: refused anywhere (``cd /usr && cp sbin/nft …``);
     * a name only the shell decides (a variable, a substitution) naming one: refused;
@@ -173,7 +173,7 @@ def _braces(word: str) -> list[str]:
 
 
 def goes_round(command: str) -> bool:
-    """The forms around the firewall rules (Ivan, LOOP-002 cycle 21): ``xargs`` feeding ``pfctl`` or
+    """The forms around the firewall rules (LOOP-002 cycle 21): ``xargs`` feeding ``pfctl`` or
     ``nft`` options the command line does not hold (any options: fail closed); copying or linking a
     firewall program (its copy runs under a name no rule knows); and changing the system's DNS at run
     time (``resolvectl dns|domain|default-route <link> <value>``, ``resolvectl revert <link>``,

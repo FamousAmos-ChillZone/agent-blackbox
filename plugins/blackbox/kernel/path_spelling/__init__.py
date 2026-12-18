@@ -1,6 +1,6 @@
 """One spelling of a path, whatever way an agent wrote it: the ONE canonicaliser the place checks share.
 
-WHY (security finding, LOOP-002; Ivan's "other spellings of Hermes' config path"; CWE-41, CWE-22):
+WHY (security finding, LOOP-002; "other spellings of Hermes' config path"; CWE-41, CWE-22):
 self-protection and the protected-place check compared paths as TEXT, so the same file written
 another way passed in Block mode — ``/System/Volumes/Data`` + the home path (macOS' APFS data-volume
 firmlink), a leading ``//``, a path relative to the working folder. One function answers for all of

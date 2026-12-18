@@ -80,7 +80,7 @@ def test_rebuild_refuses_a_store_that_is_not_damaged(dkg_home, monkeypatch):
 
 
 def test_a_rebuilt_store_has_its_verified_assets_fingerprinted_afresh(dkg_home, monkeypatch, tmp_path):
-    """Owen G1 (2026-12-12): the rebuilt copy is a new download, so the fingerprints saved from the old
+    """Review G1 (2026-12-12): the rebuilt copy is a new download, so the fingerprints saved from the old
     one are forgotten (``ruleset.live.asset_integrity``) — never compared with the new content."""
     from plugins.blackbox.ruleset.live import asset_integrity
     monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))

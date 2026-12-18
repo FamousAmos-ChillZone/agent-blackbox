@@ -157,7 +157,7 @@ mod tests {
         assert_eq!(raise_text(small, Load { tables: OWN_TABLES, entries: 10 }).as_deref(), Some("set limit { tables 208 }\n"));
     }
 
-    /// DEC-184's capacity part (Owen's must-do): once the address-and-port pairs are loaded, their
+    /// DEC-184's capacity part (the review's must-do): once the address-and-port pairs are loaded, their
     /// ~24,001 tables and their addresses count, doubled for the replace, against the tables limit,
     /// the table-entries limit and the ceiling. While they are not, they count for nothing.
     #[test]

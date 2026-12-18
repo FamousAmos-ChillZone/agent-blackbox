@@ -5,7 +5,7 @@ used it silently. The launcher now starts the agent with its responsibility disc
 
 Proven here through the kernel's own answer (responsibility_get_pid_responsible_for_pid), never by
 opening a protected folder: that would make macOS ask the person on this Mac (LES-120). The TCC
-effect itself (a granted terminal, an agent refused ~/Documents and ~/Desktop) is Mira's VM proof.
+effect itself (a granted terminal, an agent refused ~/Documents and ~/Desktop) is the VM proof.
 Every test runs the REAL launcher and sandbox, 3 runs where it decides (LES-138).
 """
 

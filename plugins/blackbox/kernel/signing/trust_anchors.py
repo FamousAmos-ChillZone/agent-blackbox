@@ -23,7 +23,7 @@ or chain ids on the allow-list :data:`DEVELOPMENT_CONFIGS` /
 :data:`DEVELOPMENT_CHAIN_IDS`). Anything else — mainnet, a network the list does
 not know, a status that names none — takes NO root from the environment, so
 until the root ceremony pins one there is no root and no curator statement
-counts (fail closed). WHY (LOOP-002 cycle 15, Theo's review): a list of
+counts (fail closed). WHY (LOOP-002 cycle 15, the review): a list of
 production NAMES let an id the list did not know read the variable; an
 allow-list of what is known to be development cannot. An unpinned community
 graph may take ``BLACKBOX_COMMUNITY_ROOT_KEYS``. A root is deliberately NOT a config-file

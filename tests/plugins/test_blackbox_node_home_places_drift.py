@@ -1,7 +1,7 @@
 """Every layer that keeps the node's state Blackbox's own reads ONE kernel answer for where the node
 is: ``kernel.config.node_homes()`` (the install's recorded ``dkg_home``, then the fallback), on the
-INSTALLED layout (LES-241, LES-137, LES-155; Ivan's LOOP-002 cycle 13 CRITICAL, private record
-2026-12-12-installed-node-home-install-root-dkg-ung).
+INSTALLED layout (LES-241, LES-137, LES-155; LOOP-002 cycle 13 CRITICAL, a private
+record).
 
 The installer puts the node in ``<install root>/.dkg`` and records it as the config's ``dkg_home``.
 The hooks' places (``guard_places``), the hooks' secrets (``guard_secrets``), the agent sandbox's own

@@ -9,7 +9,7 @@ helper can tell its agents' refusals from the system's and say what was refused 
 clipboard, a protected place …), live. The canary's no-report rule stays silent (KI-600).
 
 The kind is a LABEL, never evidence: any program may sandbox itself with a profile carrying the same
-text, and the kernel then writes the same line (Theo's review of 8e01139343). What ties a line to a
+text, and the kernel then writes the same line (the review of 8e01139343). What ties a line to a
 Blackbox launch is the launch's nonce: the launcher adds ``:<nonce>`` to every tag of the profile it
 starts (``sandbox-exec -p``) and records ``<sandbox>/started/<nonce>``; the helper reports a refusal
 only when its tag names a recorded launch (DEC-171).

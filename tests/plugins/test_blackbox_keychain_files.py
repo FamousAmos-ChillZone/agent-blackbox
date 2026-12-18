@@ -54,7 +54,7 @@ def test_the_persons_saving_tools_and_looking_go_on(block_mode, command):   # co
     assert guard.tool_call_verdict("terminal", {"command": command})["decision"] != "block", command
 
 
-# -- review of d001e87bb1 (Owen): a link made by code, then the change through it; delete-keychain by bare name ------
+# -- review of d001e87bb1: a link made by code, then the change through it; delete-keychain by bare name ------
 
 
 def test_a_link_to_the_keychains_folder_made_by_code_is_refused(block_mode):
@@ -75,7 +75,7 @@ def test_an_agents_delete_keychain_is_refused_whatever_its_argument(block_mode, 
 
 
 def test_a_link_made_in_code_with_a_computed_keychains_path_is_refused(block_mode):
-    """Owen on f0e8d16b0a: the path is joined at run time, so no path word names the folder; the text still does."""
+    """Review of f0e8d16b0a: the path is joined at run time, so no path word names the folder; the text still does."""
     command = ("python3 -c \"import os; os.symlink(os.path.join(os.environ['HOME'], 'Library', 'Keychains'), '/tmp/k9')\" "
                "&& rm /tmp/k9/login.keychain-db")
     assert guard.tool_call_verdict("terminal", {"command": command})["decision"] == "block"
@@ -100,7 +100,7 @@ def test_a_padded_command_that_names_a_keychain_place_is_still_refused(block_mod
     assert guard.tool_call_verdict("terminal", {"command": "echo " + "a " * 30_000 + "; " + tail})["decision"] == "block", tail
 
 
-# -- Owen's review of 8fccb0ec90: the pre-filter may not skip what the shell joins or decodes (LES-238) -------------
+# -- the review of 8fccb0ec90: the pre-filter may not skip what the shell joins or decodes (LES-238) -------------
 
 
 @pytest.mark.parametrize("command", [

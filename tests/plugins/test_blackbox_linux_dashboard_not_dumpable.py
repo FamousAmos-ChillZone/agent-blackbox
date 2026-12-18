@@ -1,4 +1,4 @@
-"""The dashboard's memory is kept from other programs of the same user (Sara's inventory L-S-52,
+"""The dashboard's memory is kept from other programs of the same user (the inventory L-S-52,
 L-S-51; LOOP-003 cycle 30). An agent outside the sandbox runs as the person; with Linux's
 ``ptrace_scope=0`` it could attach to the dashboard and read its change token from memory, or make
 it dump core. The dashboard makes itself non-dumpable before its app (and token) exists.

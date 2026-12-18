@@ -53,7 +53,7 @@ def test_the_hooks_protect_the_developer_credential_by_default(home, name):
 
 
 
-# -- agents stay functional (Engine Lead, on Ivan's contract) ---------------------------------------------------
+# -- agents stay functional (on the security contract) ---------------------------------------------------
 # gh reads hosts.yml to know it is signed in; with the keyring (gh's default) the file holds no token. It is
 # closed in the sandbox only while it holds a plain-text token, and refused to an agent's own read always.
 
@@ -101,7 +101,7 @@ def test_the_tools_that_use_the_tokens_are_not_refused(block_mode, command):   #
     assert guard.tool_call_verdict("terminal", {"command": command})["decision"] != "block"
 
 
-# -- review of 0b8192e6fd (Theo) ----------------------------------------------------------------------------------
+# -- review of 0b8192e6fd ----------------------------------------------------------------------------------
 # (1) git and gh read the token files themselves: a hooks-only agent asks THEM to print the token.
 
 
@@ -159,7 +159,7 @@ def test_the_sandbox_refusal_of_a_developer_token_names_the_permission(home, out
     assert "Developer tokens" in sandbox_errors.note(found)
 
 
-# -- review of 510163aa53 (Theo): every helper's get, as a pattern (osxkeychain is most Mac users' helper) -------
+# -- review of 510163aa53: every helper's get, as a pattern (osxkeychain is most Mac users' helper) -------
 
 
 @pytest.mark.parametrize("command", [

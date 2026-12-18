@@ -119,7 +119,7 @@ NEVER_PORTS = (22,)
 #: kperf refuse an unprivileged caller in the kernel (the agent cannot gain root: privilege row).
 KERNEL_DEVICES = r'#"^/dev/bpf[0-9]*$"'
 #: The screen-capture service (ScreenCaptureKit and ReplayKit, which `screencapture` and every modern
-#: capture use): refused in every profile, labelled "screen" in the log (Sara's scorecard M-A6).
+#: capture use): refused in every profile, labelled "screen" in the log (the scorecard M-A6).
 #: Measured on macOS 27.2.1 (LOOP-001 cycle 24): `screencapture` looks it up once WindowServer is
 #: reached. Not closed by it: the older CoreGraphics capture calls, which go to WindowServer itself
 #: (GUI editors in the sandbox need WindowServer); both need the terminal's Screen Recording grant.
@@ -130,9 +130,9 @@ SCREENCAPTURE = "/usr/sbin/screencapture"
 #: The services behind macOS's own administrator-password dialog (Authorization Services: authd decides,
 #: authhost draws the dialog). Refused in every profile: a program the agent builds could otherwise raise
 #: a GENUINE system password dialog, and a person who approves it hands that program administrator
-#: rights (the password itself goes to authd, never to the asker; Ivan's G46.1). Not the
+#: rights (the password itself goes to authd, never to the asker; G46.1). Not the
 #: Security server (com.apple.SecurityServer): the keychain and TLS need it. Probed on macOS 27.2.1:
-#: both answer a bootstrap lookup outside the sandbox. Mira's VM proves agents and tools still work.
+#: both answer a bootstrap lookup outside the sandbox. the VM proves agents and tools still work.
 AUTH_DIALOG_SERVICES = ("com.apple.authd", "com.apple.security.authhost")
 #: The kind the never-list's refusals name in the log (``sbpl.tagged``): what no permission opens.
 PROTECTED = "protected"
@@ -300,7 +300,7 @@ def _write_closed(places: Places) -> list[str]:
     if places.no_rename:
         kept = "\n    ".join(f"(literal {_quote(p)})" for p in places.no_rename)
         lines.append("(deny file-write-unlink\n  " + "\n  ".join(f"(literal {_quote(p)})" for p in places.no_rename) + ")")
-        # Nor CREATED, of any type, while missing (Ivan's HIGH, c76's macOS form; Theo's option 2): Seatbelt
+        # Nor CREATED, of any type, while missing (the HIGH, c76's macOS form; the review's option 2): Seatbelt
         # matches the resolved path, so a missing parent made a symlink to the agent's own folder, or a
         # prepared folder renamed into place (a rename-in is a create at that path), put a closed file
         # where no rule names it. An existing folder is unaffected; a missing one is not made for the agent.

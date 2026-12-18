@@ -1,6 +1,6 @@
 """A repository's git hooks and run-later settings an agent writes are at least seen by the hooks.
 
-Security finding (LOOP-002 cycle 12, Sara's v2 row: repository git hooks and fsmonitor; map N3).
+Security finding (LOOP-002 cycle 12, the v2 row: repository git hooks and fsmonitor; map N3).
 git runs what a repository holds at the person's NEXT git command in that repository, in their own
 terminal, outside the agent's sandbox and session: an executable in ``.git/hooks/`` (pre-commit,
 post-checkout…), ``core.fsmonitor`` (run by ``git status``), and ``core.hooksPath`` pointed at a folder

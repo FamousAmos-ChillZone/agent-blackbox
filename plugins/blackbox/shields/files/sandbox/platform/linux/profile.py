@@ -65,7 +65,7 @@ DEVICE_PLACES = ("/dev/snd", "{runtime}/pipewire-0", "{runtime}/pulse/native")
 #: and `fido2-token` do not work; signing through an agent that holds the key (gpg-agent, ssh-agent,
 #: gcr) still does, because the agent runs outside.
 INPUT_DEVICES = ("/dev/uinput", "/dev/uhid", "/dev/input", "/dev/hidraw*")   # uhid: a virtual HID keyboard, as uinput (audit #10)
-#: Raw USB and the GPU's render nodes (Sara's inventory L-S-85, L-S-86): ``/dev/bus/usb`` talks to any
+#: Raw USB and the GPU's render nodes (the inventory L-S-85, L-S-86): ``/dev/bus/usb`` talks to any
 #: USB device directly through libusb — a FIDO key, a phone, a hardware wallet — and is hidden as a
 #: FOLDER, so a device plugged in after the agent started is hidden too; ``/dev/dri/renderD*`` runs
 #: GPU work and can read memory other programs left on the GPU. What it costs: GPU compute inside the

@@ -1,6 +1,6 @@
 """The store read front relays the readers' own query shapes and nothing else, and caps its store queries.
 
-Fix for Ivan's LOOP-002 cycle 32 Medium (red test ``test_blackbox_read_front_cost.py``): the front
+Fix for LOOP-002 cycle 32 Medium (red test ``test_blackbox_read_front_cost.py``): the front
 relayed any read, and a read can cost the whole store. ``sync.read_front.shapes`` now relays a query
 only when its shape is one ``ruleset.reader_queries`` lists, within that reader's caps, and the front
 sends at most ``MAX_STORE_QUERIES`` to the store at once.
@@ -188,7 +188,7 @@ def test_a_shape_is_the_same_whatever_the_values():
     assert one is not None and many is not None and one.text == many.text and many.longest_run == 60
 
 
-# ------------------------------------------------ per-slot value rules (Theo's review of 6ddd8cdeee)
+# ------------------------------------------------ per-slot value rules (the review of 6ddd8cdeee)
 
 DATA = f"did:dkg:context-graph:{CG}/"
 

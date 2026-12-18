@@ -1,7 +1,7 @@
 """Every query shape Blackbox's readers send to the node's store, built by the readers' own builders.
 
 The store read front (``sync.read_front``, DEC-140) is a sandboxed agent's only route to the rule
-store, so it relays only these shapes (Ivan, LOOP-002 cycle 32: any read could cost the whole store,
+store, so it relays only these shapes (LOOP-002 cycle 32: any read could cost the whole store,
 and the store does not cancel a query its client gave up on, LES-186). Each entry is ONE sample of a
 reader's query, made by the builder that reader calls, plus the most the reader ever puts in it:
 

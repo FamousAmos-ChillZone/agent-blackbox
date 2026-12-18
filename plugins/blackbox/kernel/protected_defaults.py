@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import constants
 
-#: The person's developer tokens (DOM-006 N8.9 / DOM-007 N8.10, Ivan 27ef1d799f): git's stored passwords, the
+#: The person's developer tokens (DOM-006 N8.9 / DOM-007 N8.10, 27ef1d799f): git's stored passwords, the
 #: package registries' upload tokens (PyPI, crates.io, RubyGems), HashiCorp Vault's and Terraform Cloud's token,
 #: and the GitHub CLI's token file. With one an agent pushes code, publishes a package or reads a vault as the
 #: person. The hooks refuse an agent's read of every one (:data:`DEFAULT_PROTECTED_PATHS`); every sandbox closes
@@ -31,12 +31,12 @@ from . import constants
 DEV_CREDENTIALS: tuple[str, ...] = (".git-credentials", ".pypirc", ".cargo/credentials.toml", ".cargo/credentials", ".gem/credentials",
                                     ".vault-token", ".terraform.d/credentials.tfrc.json", ".config/gh/hosts.yml")
 GH_HOSTS = ".config/gh/hosts.yml"
-#: The person's shell and REPL histories (DOM-006/007 N8.10, N7; Ivan fdc18253bc): people type tokens and passwords
+#: The person's shell and REPL histories (DOM-006/007 N8.10, N7; fdc18253bc): people type tokens and passwords
 #: into shells and REPLs and the history keeps them. macOS Terminal also keeps each window's history in
 #: ``~/.zsh_sessions`` / ``~/.bash_sessions``. An agent's own shell is not interactive, so closing these costs it
 #: nothing. The hooks refuse an agent's read (:data:`DEFAULT_PROTECTED_PATHS`); every sandbox closes them
 #: (:func:`sandbox_closed_secrets`). ``~/``-relative, ``*`` for a folder's files.
-#: Owen's review of d7848bb70a: zsh's ZDOTDIR and the XDG history places, and the history tools' stores (atuin keeps
+#: The review of d7848bb70a: zsh's ZDOTDIR and the XDG history places, and the history tools' stores (atuin keeps
 #: its database and key in its folder, mcfly its database). Built into the protected-path rule too, so a person's
 #: own saved list (which replaces the defaults) can not drop them (``detection.paths.protected``).
 SHELL_HISTORY: tuple[str, ...] = (".bash_history", ".zsh_history", ".sh_history", ".local/share/fish/fish_history", ".python_history",
@@ -45,7 +45,7 @@ SHELL_HISTORY: tuple[str, ...] = (".bash_history", ".zsh_history", ".sh_history"
                                   ".local/state/zsh/history", ".local/share/zsh/history", ".local/state/bash/history",
                                   ".local/share/bash/history", ".local/share/atuin/*", ".local/share/mcfly/*",
                                   "Library/Application Support/McFly/*")
-#: The kind of sandbox refusal, and the per-agent sandbox permission, that opens :data:`DEV_CREDENTIALS` (Theo's
+#: The kind of sandbox refusal, and the per-agent sandbox permission, that opens :data:`DEV_CREDENTIALS` (the
 #: review of 0b8192e6fd): blocked by default; allowing it opens the files to that agent's sandbox profile only.
 DEV_TOKENS = "dev-tokens"
 
@@ -176,7 +176,7 @@ _CHROMIUM_ROOTS = ("~/Library/Application Support/Google/Chrome", "~/Library/App
                    "~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser",
                    "~/.var/app/com.microsoft.Edge/config/microsoft-edge", "~/.var/app/com.vivaldi.Vivaldi/config/vivaldi")
 #: Opera on Linux keeps its one profile in the root itself (no profile folder): stores sit right there,
-#: and in its ``Network`` folder (review of the Linux sandbox's closing, Owen).
+#: and in its ``Network`` folder (review of the Linux sandbox's closing).
 _ROOT_PROFILES = ("~/.config/opera", "~/.var/app/com.opera.Opera/config/opera")
 _CHROMIUM_STORES = ("Cookies", "Cookies-journal", "Login Data", "Login Data-journal", "Login Data For Account", "Web Data",
                     "Web Data-journal")

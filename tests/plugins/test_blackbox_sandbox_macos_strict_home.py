@@ -123,7 +123,7 @@ def test_a_worktree_opens_its_repository_only_when_the_repository_points_back(ho
 @pytest.mark.parametrize("pointer", ["{home}/victim/.git/worktrees/../../../project/fake", "{home}/victim/.git/./worktrees/w",
                                      "victim/.git/worktrees/w", "{home}/project/link/worktrees/w"])
 def test_a_forged_worktree_pointer_never_opens_another_repository(home, pointer):
-    """Owen's HIGH on 5c1f501e5e (private record 2026-12-14-macos-strict-home-a-forged-git-worktree-): a
+    """The HIGH on 5c1f501e5e (a private record): a
     pointer that walks out of a repository through ``..`` into a record the agent wrote opened
     ``victim/.git`` for writing (its hooks and config run outside the sandbox). Also a ``.`` step, a
     relative pointer and a link the agent made into the repository."""

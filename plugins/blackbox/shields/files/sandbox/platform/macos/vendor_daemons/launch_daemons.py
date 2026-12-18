@@ -11,7 +11,7 @@ daemon (read 2026-12-14).
 Every Mach service a NON-Apple LaunchDaemon on this Mac registers is refused by exact name, read from the
 plists when the profile is rendered (a vendor installed later is refused at the next render): the classic ones
 in :data:`LAUNCH_DAEMONS`, and those an app registers with ``SMAppService`` from INSIDE its bundle
-(:data:`EMBEDDED`, ``<app>/Contents/Library/LaunchDaemons``; Owen's review of d30e2fd0cf: Tailscale's
+(:data:`EMBEDDED`, ``<app>/Contents/Library/LaunchDaemons``; the review of d30e2fd0cf: Tailscale's
 ``tssentineld`` on the founder's Mac). Every embedded plist is read, registered or not: refusing a name nothing
 serves costs nothing. Apps outside ``/Applications`` and ``~/Applications`` are not looked in (stated). Apple's own
 daemons live in ``/System/Library/LaunchDaemons`` and are not touched here; Blackbox's own helper

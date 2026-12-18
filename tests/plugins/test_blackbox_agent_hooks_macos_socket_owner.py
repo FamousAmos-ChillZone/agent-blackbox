@@ -153,7 +153,7 @@ def test_the_fake_holder_is_named_when_everything_reads(monkeypatch):
 
 
 def test_a_process_list_that_fills_every_slot_is_could_not_tell(monkeypatch):
-    """Owen's follow-up (Linux's rule): the real owner could be past a full list, so a holder found in
+    """The follow-up (Linux's rule): the real owner could be past a full list, so a holder found in
     it is not proof."""
     full = list(range(1, observe_macos.MAX_PIDS + 1))
     monkeypatch.setattr(observe_macos, "_libc", lambda: _FakeLibc(full, lambda _pid: (0, 0), holders=[5]))
@@ -161,7 +161,7 @@ def test_a_process_list_that_fills_every_slot_is_could_not_tell(monkeypatch):
 
 
 def test_a_process_whose_sockets_can_not_be_listed_is_could_not_tell_but_a_gone_one_is_not(monkeypatch):
-    """Owen's follow-up: another process failing PIDLISTFDS (not ESRCH) might hold a second listener."""
+    """The follow-up: another process failing PIDLISTFDS (not ESRCH) might hold a second listener."""
     import errno
     monkeypatch.setattr(observe_macos, "_libc", lambda: _FakeLibc([10, 11], lambda pid: (0, errno.EPERM), holders=[10]))
     assert observe_macos._socket_owner(LISTENING_8080) is None, "an unreadable process: could not tell"

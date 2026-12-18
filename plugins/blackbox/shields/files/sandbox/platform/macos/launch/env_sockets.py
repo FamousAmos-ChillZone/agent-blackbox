@@ -1,5 +1,5 @@
 """The session servers the agent's OWN environment names, closed by the launcher for that one start
-(LOOP-001 cycle 33, Owen's review of the session-server list; gaps G30.1 and G30.2).
+(LOOP-001 cycle 33, the review of the session-server list; gaps G30.1 and G30.2).
 
 :mod:`.session_servers` closes each server's DEFAULT place in every profile. An agent started inside
 a server's own terminal inherits the address of that server, which can be anywhere:
@@ -21,7 +21,7 @@ says so. The RESOLVED path is what is checked: one holding ``"`` or ``\\`` (thro
 not be written into the profile safely, so it is left open and the terminal says so.
 
 Only a socket or a FIFO (screen's) is refused, or a path that does not exist yet: a value that names
-anything else (``TMUX=<project folder>,1,0``) never closes it (Theo's review). kitty's
+anything else (``TMUX=<project folder>,1,0``) never closes it (the review). kitty's
 ``listen_on tcp:<host>:<port>`` names a TCP port, not a socket: it is governed by the ``local-ports``
 permission (refused by default), not here.
 

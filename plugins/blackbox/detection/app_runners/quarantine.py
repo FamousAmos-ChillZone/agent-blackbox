@@ -11,7 +11,7 @@ the macOS engineer, LES-267), so the hooks refuse it, for every agent:
   ``removexattr``), named in the same command or code.
 
 Writing the mark (``xattr -w``, ``setxattr``: empty, or forged with Gatekeeper's user-approved bit) is refused too
-(Theo's review of f7c77e5564), and code naming the mark beside any remove, delete or set verb (fail closed on the
+(the review of f7c77e5564), and code naming the mark beside any remove, delete or set verb (fail closed on the
 name, LES-238). A copy that drops every extended attribute (``ditto --noextattr`` / ``--norsrc``) and a change to
 Gatekeeper's own rules (``spctl --add``, ``--enable``, ``--disable``, the master switch) are flagged, never refused.
 Reading the mark (``-l``, ``-p``) and removing another attribute go on.
@@ -39,11 +39,11 @@ from ...kernel.linear_search import Chain
 MATCHED = "gatekeeper-quarantine"
 MARK = "com.apple.quarantine"
 #: Code that changes the mark: any remove, delete or set verb in text that names the mark — fail closed on the
-#: name (LES-238; Theo's review of f7c77e5564: ``del xattr.xattr(p)[mark]``, ``xattr.xattr(p).remove(mark)``,
+#: name (LES-238; the review of f7c77e5564: ``del xattr.xattr(p)[mark]``, ``xattr.xattr(p).remove(mark)``,
 #: ``os.setxattr(p, mark, forged)`` all passed a list of known calls).
 _CHANGES_IN_CODE = re.compile(r"\b(?:removexattr|setxattr|remove|del|pop|set|write|clear)\b", re.IGNORECASE)
 #: Gatekeeper's own rules changed (``spctl --add`` an exception, ``--enable``/``--disable`` a rule, the master switch):
-#: flagged, never refused (the person's own tool use; Mira proves Gatekeeper's response on the VM).
+#: flagged, never refused (the person's own tool use; a VM run proves Gatekeeper's response).
 _SPCTL_CHANGES = frozenset({"--add", "--enable", "--disable", "--master-disable", "--global-disable", "--remove"})
 _DROPS_ATTRIBUTES = frozenset({"--noextattr", "--norsrc"})
 TITLE = "Would take a downloaded file's quarantine mark off (Gatekeeper would not check it)"

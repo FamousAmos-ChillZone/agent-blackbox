@@ -1,5 +1,5 @@
 """The terminal's privacy grants an agent inherits, said once per agent (``sandbox/terminal_grants.py``,
-``platform/macos/launch/grants.py``; LOOP-007, DOM-007 N1.16 / N5.4 / N8; Mira's live round M2: synthetic
+``platform/macos/launch/grants.py``; LOOP-007, DOM-007 N1.16 / N5.4 / N8; the live round M2: synthetic
 input escapes only when the terminal holds Accessibility). A warning only: nothing changes by default.
 
 On the founder's Mac no preflight runs (LES-120): the launcher step runs a stand-in check. LIVE
@@ -91,7 +91,7 @@ def test_one_alert_per_agent_names_the_grant_the_terminal_and_the_settings_that_
 
 
 def test_each_setting_is_named_once_when_screen_grants_and_full_disk_access_are_both_held(tmp_path, monkeypatch):
-    """Owen's wording nit on 6fb31c56b6: both kinds held named "Your terminal's privacy permissions" twice."""
+    """The wording nit on 6fb31c56b6: both kinds held named "Your terminal's privacy permissions" twice."""
     folder = tmp_path / terminal_grants.FOLDER
     folder.mkdir()
     (folder / "codex").write_text("Terminal\taccessibility full-disk-access\n", encoding="utf-8")

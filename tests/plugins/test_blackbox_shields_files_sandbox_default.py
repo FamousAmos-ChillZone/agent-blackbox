@@ -106,7 +106,7 @@ def test_attach_applies_the_default(monkeypatch):
 
 
 def test_attach_renders_the_sandbox_profiles_again(monkeypatch):
-    """BB-074 round (Mira): after a config edit the profile stayed stale (the screen switch silently off) until
+    """BB-074 round: after a config edit the profile stayed stale (the screen switch silently off) until
     something else re-rendered it; ``blackbox attach`` — run on install and upgrade — renders them again."""
     calls = []
     monkeypatch.setattr(cli.attach, "cmd_attach", lambda args: 0)

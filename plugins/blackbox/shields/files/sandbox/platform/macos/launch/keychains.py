@@ -1,4 +1,4 @@
-"""The launcher refreshes which keychains the person has, at each start (BB-079, Mira's live round M8: a save
+"""The launcher refreshes which keychains the person has, at each start (BB-079, the live round M8: a save
 into an existing non-login keychain was refused 3/3, because the list of keychains kept was read only when
 the profile was rendered, ``credentials/keychain_creation.py``).
 

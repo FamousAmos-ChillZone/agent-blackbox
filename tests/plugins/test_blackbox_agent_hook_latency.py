@@ -57,7 +57,7 @@ def _event(number: int) -> dict:
                                                       "tool_input": {"command": f"echo {number}"}, "tool_use_id": f"t{number}"})
 
 
-#: The 40-in-flight budget is measured where it means something: a quiet test VM (Mira's and Tomas's), with
+#: The 40-in-flight budget is measured where it means something: a quiet test VM (the testers' VMs), with
 #: ``BLACKBOX_LIVE_PROBES=1``. On a loaded developer Mac p95 passes 600 ms whatever the code (the same on the tip
 #: before the night's merges, the manager's decision 2026-12-14), so there it hid a real slowdown behind a red gate.
 LIVE_BENCH = pytest.mark.skipif(os.environ.get("BLACKBOX_LIVE_PROBES") != "1",

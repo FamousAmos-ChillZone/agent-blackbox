@@ -1,5 +1,5 @@
 """Re-plumbing the macOS keychain is refused, read-only use is not, and the rule is on whatever Trader
-Shield's state (DOM-007 N8.2; ``detection/paths/keychain.py``; Ivan's red test
+Shield's state (DOM-007 N8.2; ``detection/paths/keychain.py``; the red test
 test_blackbox_keychain_replumb.py).
 
 Unit level: nothing here runs ``security``.
@@ -51,7 +51,7 @@ EVASIONS = [
     "xargs security create-keychain -p x e </dev/null", "find . -exec security create-keychain x \\;", "bash -c 'security create-keychain x'",
     "python3 -c 'import subprocess; subprocess.run([\"security\", \"create-keychain\", \"x\"])'", ">/dev/null security create-keychain x",
     "2>/dev/null security create-keychain x", "SECURITY create-keychain x", "/usr/bin/secur?ty create-keychain x",
-    "secur?ty create-keychain x", "touch security && secur?ty create-keychain x",   # Owen on f1b4aa73f7: whatever is on disk
+    "secur?ty create-keychain x", "touch security && secur?ty create-keychain x",   # review of f1b4aa73f7: whatever is on disk
 ]
 
 
@@ -69,7 +69,7 @@ def test_the_secret_reading_rule_reads_the_same_way(command):
 
 
 SETTINGS = "~/Library/Preferences/com.apple.security.plist"
-#: Theo's FIX FIRST on b635a89adf: the same change made through the preferences file, which only the
+#: The review's FIX FIRST on b635a89adf: the same change made through the preferences file, which only the
 #: sandbox refused. Every route the hook judgement must refuse too.
 SETTINGS_WRITES = [
     "defaults write com.apple.security DLDBSearchList -array ~/x.keychain", f"defaults write {SETTINGS} DLDBSearchList -array x",
@@ -78,7 +78,7 @@ SETTINGS_WRITES = [
     f"plutil -replace DLDBSearchList -json '[]' {SETTINGS}", f"/usr/libexec/PlistBuddy -c 'Set :DLDBSearchList:0 x' {SETTINGS}",
     f"/usr/libexec/PlistBuddy {SETTINGS}", f"cp x.plist {SETTINGS}", "echo x > $HOME/Library/Preferences/com.apple.security.plist",
     f"bash -c 'defaults write {SETTINGS} a b'",
-    # Theo on b89dad2ea6: an interpreter's own write, and the domain in another case (the disk ignores it).
+    # Review of b89dad2ea6: an interpreter's own write, and the domain in another case (the disk ignores it).
     "python3 -c \"import plistlib, os; plistlib.dump({}, open(os.path.expanduser('~/Library/Preferences/com.apple.security.plist'), 'wb'))\"",
     "node -e \"require('fs').writeFileSync(require('os').homedir() + '/Library/Preferences/com.apple.security.plist', 'x')\"",
     "defaults write COM.APPLE.SECURITY DLDBSearchList -array x", "defaults write Com.Apple.Security a b",

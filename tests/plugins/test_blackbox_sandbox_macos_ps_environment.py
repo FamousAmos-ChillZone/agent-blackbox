@@ -1,5 +1,5 @@
-"""The sandbox's ``ps`` never shows other programs' environments (LOOP-001 cycle 23; Ivan's private
-record "An agent in the macOS sandbox reads other programs' arguments and environment").
+"""The sandbox's ``ps`` never shows other programs' environments (LOOP-001 cycle 23; a private
+record).
 
 Proven on macOS 27.2.1 (cycle 23): Seatbelt can not refuse the kernel call behind ``ps -E``
 (KERN_PROCARGS2) — not even a blanket ``(deny sysctl-read)`` stops it, while it refuses every other

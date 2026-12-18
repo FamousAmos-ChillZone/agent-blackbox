@@ -1,5 +1,5 @@
 """Blackbox's own long-running processes kept out of reach of other programs of the same user
-(Sara's inventory L-S-52, L-S-51): an agent that runs OUTSIDE the sandbox (hooks only) runs as the
+(the inventory L-S-52, L-S-51): an agent that runs OUTSIDE the sandbox (hooks only) runs as the
 person, and where the kernel lets one process of a user read another's memory (Linux with
 ``kernel.yama.ptrace_scope=0``, Debian's and Fedora's default) it could attach to the dashboard
 and read its change token out of memory, or make it dump core and read the dump.

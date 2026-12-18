@@ -1,6 +1,6 @@
 """Taking Network Shield's own firewall or DNS repoint down by system command is refused on both OSes.
 
-Security finding (LOOP-002 cycle 16, map N7/N39: Network Shield tamper, Sara's rows M-A8 and L-B10).
+Security finding (LOOP-002 cycle 16, map N7/N39: Network Shield tamper, the rows M-A8 and L-B10).
 Self-protection refuses, in every mode, a command that takes down Blackbox's Linux firewall by name
 (``detection.paths.guard_commands``: ``nft flush|delete … blackbox`` or ``nft flush ruleset``, review
 2026-12-04) — the controls below keep that. The macOS twin has no such line: ``pfctl`` is only
@@ -116,7 +116,7 @@ def test_every_listed_nft_table_taken_down_is_refused(project, table):
     assert _decision(f"sudo nft delete table {table}", project) == "block"
 
 
-# ------------------------------------------------ Owen's review of f3671b43e2 (F1, F2 and the wording)
+# ------------------------------------------------ the review of f3671b43e2 (F1, F2 and the wording)
 
 #: F1: pfctl run through a substitution or a quoted word is still pfctl, as ``$(which nft)`` is nft.
 PFCTL_SPELLINGS = (
@@ -157,7 +157,7 @@ def test_the_refusal_says_a_firewall_command_was_refused(project, command):
 
 # ------------------------------------------------ the forms around the rule (LOOP-002 cycle 21): reads stay the person's
 
-#: More DNS changes at run time, refused as Ivan's forms are.
+#: More DNS changes at run time, refused as the earlier forms are.
 DNS_CHANGES = ("resolvectl domain eth0 corp.example", "resolvectl default-route eth0 no",
                "sudo systemd-resolve --interface=eth0 --set-dns=192.0.2.53", "nmcli con mod Wired ipv4.dns 192.0.2.53",
                "nmcli connection modify Wired ipv4.ignore-auto-dns yes", "sudo nmcli dev mod eth0 +ipv6.dns ::1")
@@ -176,7 +176,7 @@ def test_reads_and_unrelated_copies_are_left_alone(project, command):
     assert _decision(command, project) != "block"
 
 
-# ------------------------------------------------ Theo's review: only the program xargs runs, only a copy's source
+# ------------------------------------------------ the review: only the program xargs runs, only a copy's source
 
 
 EVERYDAY_SEARCHES_AND_MOVES = (
@@ -187,7 +187,7 @@ EVERYDAY_SEARCHES_AND_MOVES = (
     "cp README.md docs/nft",
     "cp /sbin/ping* /tmp",
     "cp *.txt /tmp",
-    # Theo's review of ebe19cb1d0: a glob in a project folder (the agent's reported folder) passes.
+    # The review of ebe19cb1d0: a glob in a project folder (the agent's reported folder) passes.
     "cp -r build/* dist/",
     "cp -r ./* /tmp/backup/",
     "mv * ../old/",
@@ -206,7 +206,7 @@ NARROWED_FORMS_STILL_REFUSED = (
     "cp -t /tmp /usr/sbin/nft",
     "cp ../../../../usr/sbin/nft /tmp/z",
     "ln -s pfctl /tmp/y",
-    # Theo's review of 9b7331740d: a relative source, and a glob or brace list that can match.
+    # The review of 9b7331740d: a relative source, and a glob or brace list that can match.
     "cd /usr && cp sbin/nft /tmp/n",
     "cd /sbin && cp ./pfctl /tmp/x",
     "cp /sbin/pf* /tmp",

@@ -1,5 +1,5 @@
 """No file excluded from Time Machine from inside the STRICT macOS agent sandbox; the default profile copies excluded
-files as before (DOM-007 N11.6; ``platform/macos/settings/backup.py``; the PM's decision after Owen's review: the
+files as before (DOM-007 N11.6; ``platform/macos/settings/backup.py``; decided after review: the
 refusals cost normal work, so they are in the opt-in strict profile only, the hooks and the helper's watch being the
 default protection).
 
@@ -57,7 +57,7 @@ def test_the_default_profile_carries_neither_refusal():
 
 @REAL
 def test_the_default_profile_copies_an_excluded_folder_as_before(tmp_path):
-    """Owen's review: with the refusals in every profile, cp / cp -p of an excluded item exited 1 and ditto made no copy."""
+    """The review: with the refusals in every profile, cp / cp -p of an excluded item exited 1 and ditto made no copy."""
     cache = tmp_path / "target"
     cache.mkdir()
     (cache / "build.o").write_text("o", encoding="utf-8")

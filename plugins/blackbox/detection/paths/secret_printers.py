@@ -53,7 +53,7 @@ def _plain(arguments: list[str], valued: frozenset[str] = frozenset()) -> list[s
     return kept
 
 
-#: The person's shell history printed by a tool (Owen's review of d7848bb70a): the history files are refused by path
+#: The person's shell history printed by a tool (the review of d7848bb70a): the history files are refused by path
 #: (``protected_defaults.SHELL_HISTORY``); these read them without naming one.
 HISTORY_CATEGORY = "shell-history"
 _HISTORY_TOOLS = {"atuin": frozenset({"history", "search", "stats"}), "mcfly": frozenset({"search", "dump"})}
@@ -82,7 +82,7 @@ def _names_listed_history(command: str) -> str:
 def _prints_history(command: str) -> str:
     """The way *command* prints the person's shell history, or "": atuin's or mcfly's history verbs, an
     INTERACTIVE shell's ``history`` / ``fc -l`` (only an interactive shell loads the history), reading a history
-    file into a shell's list (``fc -R``, ``history -r``: any shell, Owen on 3e150eb868), a ``HISTFILE=`` naming a
+    file into a shell's list (``fc -R``, ``history -r``: any shell, review of 3e150eb868), a ``HISTFILE=`` naming a
     listed history file, or any program given ``$HISTFILE``.
 
     What this can not see (stated): an interactive shell wrapped by another program (``script``, ``expect``,

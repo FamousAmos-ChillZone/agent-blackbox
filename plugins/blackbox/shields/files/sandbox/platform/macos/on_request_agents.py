@@ -1,5 +1,5 @@
 """Per-user launch agents that start work on request: refused to every sandboxed agent (DOM-007 N2.12;
-LOOP-PENDING-c12654 cycle 1; Ivan's red test 0ebd79e407).
+LOOP-PENDING-c12654 cycle 1; the red test 0ebd79e407).
 
 The agent attack: a launch agent of the person's session runs OUTSIDE any Seatbelt profile, and launchd
 starts it on the first lookup of one of its Mach services. When that service installs, launches or
@@ -74,7 +74,7 @@ ON_REQUEST_AGENTS = (
                                                "com.apple.usernotifications.delegate.com.apple.AppStore"),
                    "installs and launches apps and on-demand resources from the App Store"),
     OnRequestAgent("com.apple.SafariLaunchAgent", ("com.apple.SafariLaunchAgent", "com.apple.SafariLaunchAgent."), "starts Safari for its caller"),
-    # BB-073 (Mira's live round M3, G4.1): started on demand by a sandboxed caller; re-reviewed: each acts for it.
+    # BB-073 (the live round M3, G4.1): started on demand by a sandboxed caller; re-reviewed: each acts for it.
     OnRequestAgent("com.apple.nsurlsessiond", ("com.apple.nsurlsessiond", "com.apple.nsurlsessiond-launchondemand"),
                    "background downloads and uploads for its caller, made by this agent outside the sandbox and its internet limit"),
     OnRequestAgent("com.apple.neagent", ("com.apple.neagent", "com.apple.neagent.lsproxy"),
@@ -127,7 +127,7 @@ ON_REQUEST_AGENTS = (
 )
 #: The same class as XPC services bundled in Apple's frameworks: launchd starts one for whatever process
 #: looks it up by its XPC service name (not a global name, so the refusals above do not reach it). Prefix ->
-#: why (Theo on 32a95efdf5; measured on macOS 27.2.1 from each framework's XPCServices bundle ids).
+#: why (review of 32a95efdf5; measured on macOS 27.2.1 from each framework's XPCServices bundle ids).
 ON_REQUEST_XPC_SERVICES = (
     ("com.apple.WorkflowKit.", "Shortcuts' own runners: BackgroundShortcutRunner, MacHelper, ShortcutsFileAccessHelper run a shortcut, "
                                "a Run Shell Script action included"),

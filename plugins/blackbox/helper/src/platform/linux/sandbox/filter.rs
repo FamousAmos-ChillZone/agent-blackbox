@@ -255,7 +255,7 @@ pub fn program_for(off_list: OffList, nested: Switch) -> Vec<Instruction> {
     for (numbers, hop) in ARCHES.iter().zip(&hops) {
         asm.jump_if(JEQ_K, numbers.arch, *hop);
     }
-    // An architecture this filter does not know: refused once calls off the list are (Theo's note).
+    // An architecture this filter does not know: refused once calls off the list are (the review's note).
     asm.ret(if off_list == OffList::Refuse { RET_ERRNO | EPERM } else { RET_ALLOW });
     // A hop per architecture: its block may be further than a conditional jump reaches.
     for (hop, block) in hops.iter().zip(&blocks) {

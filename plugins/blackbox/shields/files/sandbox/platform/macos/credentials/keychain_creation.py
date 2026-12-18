@@ -1,4 +1,4 @@
-"""No NEW keychain is made in the person's keychains folder from inside the agent sandbox (DOM-007 N8.2; Mira's
+"""No NEW keychain is made in the person's keychains folder from inside the agent sandbox (DOM-007 N8.2; the
 live round M4 on a SIP-on VM: ``security create-keychain`` still made a keychain file inside 3/3 after the
 search-list refusal, :mod:`.keychain_settings`, landed).
 
@@ -10,7 +10,7 @@ keychain is a write by the saving process itself (git's keychain helper, gh, ``s
 add-generic-password``): it creates ``<keychain>.sb-<random>`` beside it and renames that ONTO the keychain,
 and Seatbelt counts both as creating a name. Nothing else is created (a ``.fl…`` file appears only when that
 rename fails). So the rule refuses creating ANY name in the keychains folder (a keychain with or without its
-extension, any other file or folder: Owen's review of 3dc4a643ea) EXCEPT, for each keychain there when the
+extension, any other file or folder: the review of 3dc4a643ea) EXCEPT, for each keychain there when the
 profile is rendered (and the login keychain by name), its own name and its ``.sb-`` companion. ONE deny with
 ``require-not``: no allow line, so it never re-opens a keychain the ``keychain`` permission closes (LES-262).
 
@@ -21,7 +21,7 @@ the person's tool from the agent; that needs a judgement outside the profile (th
 watch, handed to their owners). DELETING a keychain is the same: saving's rename onto the keychain is, to
 Seatbelt, an unlink of the keychain's name (measured 2026-12-14: a refusal of unlinks there, the ``.sb-``
 files excepted, stopped every save, ``mv x.sb-… k.keychain-db`` refused), so ``rm login.keychain-db`` can not
-be refused without refusing every password save (Theo's review (d)); the helper's watch reports it.
+be refused without refusing every password save (the review (d)); the helper's watch reports it.
 
 What an agent loses: making any new file or folder in ``~/Library/Keychains``. The keychains kept are read
 when the profile is rendered, and again by the launcher at each start (``launch/keychains.py``, BB-079: a
@@ -46,13 +46,13 @@ FOLDER_MARK = "; keychain-creation-folder "
 #: The person's keychains folder, home-relative.
 KEYCHAINS = "Library/Keychains"
 #: Kept even when the folder can not be read: Apple's default keychain (only its current name: the legacy
-#: ``login.keychain`` is kept only when it exists, Theo's review (a)).
+#: ``login.keychain`` is kept only when it exists, the review (a)).
 LOGIN = ("login.keychain-db",)
 #: The most existing keychains named (a person has a handful).
 MAX_KEYCHAINS = 64
 _NAME = re.compile(r".+\.keychain(-db)?")
 #: What saving creates beside a keychain before renaming it onto the keychain, exactly (measured 2026-12-14:
-#: ``login.keychain-db.sb-96cf3f06-cuFGgk``; Theo's review (b): ``.sb-<anything>`` was a staging spot).
+#: ``login.keychain-db.sb-96cf3f06-cuFGgk``; the review (b): ``.sb-<anything>`` was a staging spot).
 #: Seatbelt regexes take no ``{n}`` counts, so each character is its own class.
 SAVE_SUFFIX = r"\.sb-" + "[0-9a-f]" * 8 + "-" + "[A-Za-z0-9]" * 6
 

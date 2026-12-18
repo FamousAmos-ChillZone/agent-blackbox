@@ -224,7 +224,7 @@ def test_every_linux_place_in_the_one_list_is_watched_by_the_helper():
                                    ".config/user-tmpfiles.d/evil.conf", ".local/share/user-tmpfiles.d/evil.conf",
                                    ".local/share/flatpak/evil", ".config/systemd/user.conf.d/env.conf"])
 def test_the_user_managers_own_folders_are_startup_places(home, place):
-    """Sara's inventory L-S-04 (~/.config/systemd/user.control, the user manager's highest-precedence
+    """The inventory L-S-04 (~/.config/systemd/user.control, the user manager's highest-precedence
     unit folder) and L-S-05 (user-tmpfiles.d: `systemd-tmpfiles --user` writes or links files at
     login, outside any sandbox) and L-S-27 (~/.local/share/flatpak: a user app or its exported .desktop file
     the person starts later): an agent's write there is refused by the hook, and the Linux

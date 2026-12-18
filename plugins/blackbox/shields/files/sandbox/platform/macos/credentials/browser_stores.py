@@ -1,4 +1,4 @@
-"""Browsers' credential stores closed to an agent's reads AND writes in the macOS sandbox (BB-075, Mira's live
+"""Browsers' credential stores closed to an agent's reads AND writes in the macOS sandbox (BB-075, the live
 round M4 on a SIP-on VM: Chrome's Cookies and Login Data were READ inside the sandbox 3/3 on land 7d5311fe78).
 
 Why they were readable: only the hooks read ``kernel.protected_defaults.BROWSER_CREDENTIAL_STORES``; no
@@ -11,7 +11,7 @@ The globs mean what they mean to the hooks (``fnmatch``: ``*`` crosses ``/``), s
 helper (``*`` within one part) would have missed the last. Each entry becomes one regex, ``*`` as ``.*``.
 
 Renames: a rule names a path, so renaming a folder ABOVE a store (``mv "~/Library/Application Support/Google" G2``)
-would walk the store out from under it, to be read at its new path (Owen's HIGH on 7f9c9136cf). Every folder from
+would walk the store out from under it, to be read at its new path (the HIGH on 7f9c9136cf). Every folder from
 each store's fixed root up to the home folder is refused renaming or removing (``file-write-unlink``), as the
 keychain's are (LOOP-001 cycle 34). A folder BELOW a root (a profile's own) may be renamed: the store's regex
 matches at any depth under the root, so the store stays closed under its new name.

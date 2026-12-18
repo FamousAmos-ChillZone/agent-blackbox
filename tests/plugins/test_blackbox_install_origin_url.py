@@ -92,7 +92,7 @@ def test_a_rewrite_or_a_second_origin_url_never_moves_the_install(tmp_path):
 
 
 def test_a_planted_hook_or_fsmonitor_never_runs_during_an_update(tmp_path):
-    """Review (Theo): the write that changes origin can as well plant .git/hooks/post-checkout or set
+    """Review: the write that changes origin can as well plant .git/hooks/post-checkout or set
     core.fsmonitor to a command; the update's own git status / checkout ran them, as the person,
     before the tree was installed. Every git of the update now runs with hooks and fsmonitor off."""
     source = _source_repo(tmp_path)

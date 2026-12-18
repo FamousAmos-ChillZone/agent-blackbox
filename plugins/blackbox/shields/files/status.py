@@ -64,7 +64,7 @@ def _watch_section(mode: ShieldMode) -> StatusSection:
                      sub=system_helper.INSTALL_HOW))
     held = refusals.held_counts()
     rows = (row,)
-    if held:   # Theo's review: a flood of refusals reaches the person on the card, not only the log
+    if held:   # the review: a flood of refusals reaches the person on the card, not only the log
         top = ", ".join(f"{count} {label}" for label, count in sorted(held.items(), key=lambda pair: -pair[1])[:4])
         rows += (StatusRow(icon="!", state="warn", text="Sandbox refusals held back (an agent kept retrying)", sub=top),)
     return StatusSection("Real-time watch", "Changes inside protected items and new files in watched folders.", rows)

@@ -1,4 +1,4 @@
-"""BB-074 (Mira, M4 on a fresh SIP-on Mac VM, land 7d5311fe78): REAL Claude Code hook events were refused as
+"""BB-074 (M4 on a fresh SIP-on Mac VM, land 7d5311fe78): REAL Claude Code hook events were refused as
 "not its hook runner; not recorded", so Blackbox was blind to a genuine agent on a fresh install.
 
 Two contracts:

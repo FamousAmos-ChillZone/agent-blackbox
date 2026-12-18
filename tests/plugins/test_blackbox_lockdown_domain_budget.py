@@ -60,7 +60,7 @@ def test_a_short_call_with_no_host_still_passes_lockdown():   # control: nothing
     assert NETWORK.detect("terminal", {"command": "cat f1.py f2.py notes.md"}, _mode()) == []
 
 
-# -- review (Owen): the size bound itself is part of the contract ---------------------------------------
+# -- review: the size bound itself is part of the contract ---------------------------------------
 # Under lockdown a call the scan does not read whole is refused, whatever it holds: its unread middle may
 # name a host. The scan reads ``kernel.scan_windows.FULL_READ_CHARS`` (500,000 characters) in windows
 # and always the text's last window, so with today's windows the first length not read whole is

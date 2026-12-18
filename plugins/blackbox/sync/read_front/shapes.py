@@ -1,6 +1,6 @@
 """The read front relays a query only when it has the shape of one Blackbox's readers send (LES-238).
 
-Ivan, LOOP-002 cycle 32: a read can cost the whole store (a whole-store aggregate, an unbounded scan,
+LOOP-002 cycle 32: a read can cost the whole store (a whole-store aggregate, an unbounded scan,
 a cross join), and the store does not cancel a query its client gave up on (LES-186), so a program
 in the agent sandbox could keep the node busy until it is killed. A text check cannot tell an
 expensive query from a cheap one. So the front classifies by what is KNOWN safe and refuses the
@@ -14,7 +14,7 @@ the ``LIMIT`` / ``OFFSET`` numbers (``max_limit`` / ``max_offset``). An IRI in a
 place and a literal in a function call are values too: the store's regex engine is linear time, and
 every shape that reads by a graph without a VALUES list reads one asset, as its reader does.
 
-Some values name WHERE the query reads (Theo's review: a fingerprint's ``VALUES ?g`` naming
+Some values name WHERE the query reads (the review: a fingerprint's ``VALUES ?g`` naming
 ``<graph>/_meta`` or ``_shared_memory``, or a ``STRSTARTS`` prefix of ``""``, read far more than an
 asset). Each value slot keeps the rule its reader's sample shows: a slot that held the sample
 graph's asset IRI must hold an asset IRI under the verified graph's ``_verifiable_memory/`` prefix;

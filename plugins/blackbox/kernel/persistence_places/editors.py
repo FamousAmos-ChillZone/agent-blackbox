@@ -1,6 +1,6 @@
 """The editor family: every place a code editor runs something from later, in ONE list (LES-207).
 
-WHY (Owen's review of 76a5ec475e): an editor runs what its settings name (a terminal profile, a task, a formatter's
+WHY (the review of 76a5ec475e): an editor runs what its settings name (a terminal profile, a task, a formatter's
 path, an MCP server) and the extensions in its extension folder, the next time the person opens it — as the person,
 outside every sandbox. Listing one settings file per editor missed the rest of the same class: profiles' settings,
 ``User/mcp.json`` and ``tasks.json``, Cursor's and Windsurf's own MCP files, the extension folders, an extension

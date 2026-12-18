@@ -1,5 +1,5 @@
 """The macOS agent sandbox refuses the services behind the system's administrator-password dialog
-(LOOP-001 cycle 25; Ivan's G46.1, hardening).
+(LOOP-001 cycle 25; G46.1, hardening).
 
 ``com.apple.authd`` and ``com.apple.security.authhost`` answer a bootstrap lookup from anywhere on
 macOS 27.2.1, the sandbox included: a program an agent builds could raise a GENUINE macOS password

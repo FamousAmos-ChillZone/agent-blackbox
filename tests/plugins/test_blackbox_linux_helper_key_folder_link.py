@@ -51,7 +51,7 @@ def test_a_dotfiles_link_inside_the_home_is_followed(home):
 
 
 def test_a_config_folder_on_another_disk_the_person_owns_is_followed(home, tmp_path):
-    """Theo's FIX FIRST on 59e487898b (b), decided: ~/.config -> /data/me/config, the person's own
+    """The review's FIX FIRST on 59e487898b (b), decided: ~/.config -> /data/me/config, the person's own
     folder elsewhere, must work (home_folder::open_below's owner rule)."""
     elsewhere = tmp_path.resolve() / "data" / "config"
     key = _install_key(elsewhere / "blackbox" / "helper")
@@ -85,7 +85,7 @@ def test_an_unreadable_key_folder_raises_one_high_finding_per_episode(home, tmp_
     (lambda folder: os.chmod(folder, 0), "can not be read"),
 ])
 def test_any_unreadable_key_raises_the_high_finding_naming_why(home, monkeypatch, break_it, words):
-    """Theo's FIX FIRST on 59e487898b (a): with no link at all (a key deleted, cut short, or its folder
+    """The review's FIX FIRST on 59e487898b (a): with no link at all (a key deleted, cut short, or its folder
     closed with chmod 000) the plans still went unsigned in silence."""
     folder = home / ".config" / "blackbox" / "helper"
     _install_key(folder)

@@ -310,7 +310,7 @@ mod tests {
         assert_eq!(parse_killed("no states\n"), 0);
     }
 
-    /// DEC-184 / G32.2 (Owen's must-do for wiring the address-and-port pairs): their gate
+    /// DEC-184 / G32.2 (the review's must-do for wiring the address-and-port pairs): their gate
     /// (`anchor "endpoints" out to <bb_ep_hosts>`) is reached only if no earlier rule passes the
     /// traffic with `quick`. With every protection on, the anchor holds no outbound pass at all, so
     /// the gate, appended last, sees every outbound connection.

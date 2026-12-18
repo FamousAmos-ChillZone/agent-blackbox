@@ -57,7 +57,7 @@ def test_reading_setting_and_other_attributes_go_on(block_mode, command):   # co
     assert _verdict(command)["decision"] == "", (command, _verdict(command))
 
 
-# -- Theo's review of f7c77e5564 (one fix-first): the xattr module's other forms, writing the mark, spctl -------------
+# -- the review of f7c77e5564 (one fix-first): the xattr module's other forms, writing the mark, spctl -------------
 
 
 @pytest.mark.parametrize("command", [

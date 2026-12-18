@@ -1,5 +1,5 @@
 """The launcher closes the session servers the agent's own environment names (LOOP-001 cycle 33,
-Owen's review of the session-server list; gaps G30.1 and G30.2; ``platform/macos/launch/env_sockets.py``). The named-socket
+the review of the session-server list; gaps G30.1 and G30.2; ``platform/macos/launch/env_sockets.py``). The named-socket
 cases are in ``test_blackbox_sandbox_macos_env_sockets_{editors,vscode,terminals}.py`` (split: one file ran past the
 runner's 300 s per-file cap).
 
@@ -76,7 +76,7 @@ def test_a_quote_reached_through_a_link_is_said_and_never_written_into_the_profi
 @REAL
 @pytest.mark.parametrize("through_link", [False, True], ids=["direct", "through-a-link"])
 def test_a_socket_in_a_folder_that_can_not_be_entered_is_still_refused(tmp_path, through_link):
-    """Cycle 33 review (Low): a mode-000 folder was skipped silently. Theo's review (Low): refused by a
+    """Cycle 33 review (Low): a mode-000 folder was skipped silently. A later review (Low): refused by a
     LINK's name, it would not hold, because Seatbelt matches the resolved path. The folder is now
     resolved with ``readlink -f``, which needs no entry. The agent opens it again inside the sandbox
     and is still refused, through the link too, 3 runs."""
@@ -101,7 +101,7 @@ def test_a_socket_in_a_folder_that_can_not_be_entered_is_still_refused(tmp_path,
 
 @REAL
 def test_a_variable_naming_a_folder_never_closes_the_folder(tmp_path):
-    """Theo's review (Low): TMUX=<project folder>,1,0 refused the folder itself. Only a socket, a FIFO
+    """The review (Low): TMUX=<project folder>,1,0 refused the folder itself. Only a socket, a FIFO
     or a path not there yet is refused."""
     project = Path(os.path.realpath(tmp_path)) / "project"
     project.mkdir()

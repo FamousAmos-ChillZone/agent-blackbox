@@ -55,7 +55,7 @@ def test_the_hooks_protect_the_history_file_by_default(home, name):
     assert f"~/{name}" in protected_defaults.default_protected_paths(), f"~/{name} is not protected by default"
 
 
-# -- the same class (Engine Lead, on Ivan's contract): macOS Terminal's per-session histories and the other REPLs ---
+# -- the same class (on the security contract): macOS Terminal's per-session histories and the other REPLs ---
 # macOS Terminal saves each window's history under ~/.zsh_sessions (and ~/.bash_sessions): the same typed tokens.
 
 MORE_HISTORY = (".sh_history", ".sqlite_history", ".irb_history", ".rediscli_history")
@@ -98,7 +98,7 @@ def test_the_agents_own_work_goes_on(block_mode, command):   # control: agents s
     assert guard.tool_call_verdict("terminal", {"command": command})["decision"] != "block", command
 
 
-# -- review of d7848bb70a (Owen): ZDOTDIR and XDG places, atuin and mcfly, the history builtins, built in -------------
+# -- review of d7848bb70a: ZDOTDIR and XDG places, atuin and mcfly, the history builtins, built in -------------
 
 XDG_AND_TOOLS = (".config/zsh/.zsh_history", ".local/state/zsh/history", ".local/share/zsh/history", ".local/state/bash/history",
                  ".local/share/bash/history", ".local/share/atuin/history.db", ".local/share/mcfly/history.db",
@@ -137,7 +137,7 @@ def test_a_persons_own_protected_list_can_not_drop_the_history(block_mode, monke
     assert guard.tool_call_verdict("terminal", {"command": "cat ~/.zsh_history"})["decision"] == "block"
 
 
-# -- Owen on 3e150eb868: reading a history file into a shell's list prints it without an interactive shell -----------
+# -- review of 3e150eb868: reading a history file into a shell's list prints it without an interactive shell -----------
 
 
 @pytest.mark.parametrize("command", ["zsh -c 'HISTFILE=~/.zsh_history; fc -R; fc -l 1'", "bash -c 'history -r ~/.bash_history; history'",

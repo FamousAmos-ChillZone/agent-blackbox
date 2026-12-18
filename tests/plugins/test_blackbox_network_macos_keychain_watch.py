@@ -26,7 +26,7 @@ def test_the_helpers_keychain_event_is_accepted_whole():
 def test_a_replaced_keychain_is_high_and_said_plainly():
     assert startup_items.grade(EVENT, None) == "high"
     assert startup_items.grade({**EVENT, "kind": "persistence-new"}, None) == "high"
-    # Theo's review (d): a delete can not be refused in the sandbox (saving's rename is the same unlink), so it is loud
+    # The review (d): a delete can not be refused in the sandbox (saving's rename is the same unlink), so it is loud
     assert startup_items.grade({**EVENT, "kind": "persistence-removed"}, None) == "high"
     assert startup_items.text_of({**EVENT, "kind": "persistence-removed"}, None).startswith("Keychain removed: “login.keychain-db”")
     text = startup_items.text_of(EVENT, None)

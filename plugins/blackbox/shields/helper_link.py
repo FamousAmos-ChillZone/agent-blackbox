@@ -102,7 +102,7 @@ def read_key() -> Optional[bytes]:
 def key_problem() -> str:
     """Why :func:`read_key` gives no key, in the person's words, or "" when it gives one: the folder
     (``system_helper.key_folder_problem``), no file, one that can not be read, or not a plain file of
-    exactly KEY_BYTES (Theo's FIX FIRST on 59e487898b: without a link the plans went unsigned in
+    exactly KEY_BYTES (the review's FIX FIRST on 59e487898b: without a link the plans went unsigned in
     silence too)."""
     folder = system_helper.key_folder_problem()
     if folder:

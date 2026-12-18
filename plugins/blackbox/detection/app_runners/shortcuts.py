@@ -1,5 +1,5 @@
 """Programs that make another macOS app run work OUTSIDE Blackbox for an agent: Shortcuts and Automator
-(LOOP-007 cycle 5, Theo's residual on the on-request launch agents; DOM-007 N25).
+(LOOP-007 cycle 5, the review's residual on the on-request launch agents; DOM-007 N25).
 
 The agent attack (hooks-only agents, with no sandbox to refuse the launch agents): a shortcut or an
 Automator workflow can run a shell script, and it runs in Shortcuts' or Automator's process, so no hook

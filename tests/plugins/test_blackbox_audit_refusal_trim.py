@@ -108,7 +108,7 @@ def json_text(entries: list[dict]) -> str:
     return json.dumps(entries)
 
 
-# ------------------------------------------------ an unwritable protection log never costs a tamper count (Theo, FIX FIRST)
+# ------------------------------------------------ an unwritable protection log never costs a tamper count (FIX FIRST)
 
 def test_an_unreadable_protection_log_still_counts_every_tamper_and_keeps_the_refusal(home):
     from plugins.blackbox.audit import tamper

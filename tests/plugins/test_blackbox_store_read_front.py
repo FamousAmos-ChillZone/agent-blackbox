@@ -202,7 +202,7 @@ def test_a_front_that_is_down_is_could_not_tell_and_the_alarm_names_it(homes, tm
     assert state.degraded and f"read front on port {port} did not answer" in state.problem()
 
 
-# ---------------------------------------------- review fixes (Theo, 2026-12-12, on 7ac1945e8b)
+# ---------------------------------------------- review fixes (2026-12-12, on 7ac1945e8b)
 
 
 @pytest.mark.parametrize("query", [
@@ -210,7 +210,7 @@ def test_a_front_that_is_down_is_could_not_tell_and_the_alarm_names_it(homes, tm
     "select * where { service silent <http://127.0.0.1:1/x> { ?s ?p ?o } }",
     "SELECT * WHERE { ?a ?b ?c .SERVICE ?where { ?s ?p ?o } }",
     "SELECT * WHERE {\n  Service\t<http://127.0.0.1:1/x> { ?s ?p ?o } }",
-    # re-review (Theo, 2026-12-12, on 3963175bcf):
+    # re-review (2026-12-12, on 3963175bcf):
     "PREFIX : <http://127.0.0.1:1/> SELECT * WHERE { SERVICE:query { ?s ?p ?o } }",
     "SELECT * WHERE { ?s ?p ?o FILTER(1<2)SERVICE#>\n<http://127.0.0.1:1/x>{ ?a ?b ?c } }",
     "SELECT * WHERE { ?s ?p ?o FILTER(?o<?s)SERVICE#>\n<http://127.0.0.1:1/x>{ ?a ?b ?c } }",
@@ -220,7 +220,7 @@ def test_a_front_that_is_down_is_could_not_tell_and_the_alarm_names_it(homes, tm
     "SELECT * WHERE { ?s ?p ?o FILTER(1<'>' ) SERVICE<http://127.0.0.1:1/x>{ ?a ?b ?c }#'\n}",
     'SELECT * WHERE { ?s ?p "\\u0022 } SERVICE <http://127.0.0.1:1/x> { ?a ?b ?c } { \\u0022" }',
     "SELECT * WHERE { ?s ?p ?o ) SERVICE <http://127.0.0.1:1/x> { ?a ?b ?c } }",
-    # re-review (Theo, 2026-12-12, on cf3d2154aa): a prefixed name ending in ':', '-' or '·'
+    # re-review (2026-12-12, on cf3d2154aa): a prefixed name ending in ':', '-' or '·'
     "PREFIX ex: <urn:x:> SELECT * WHERE { ?s ?p ?o FILTER(ex:<ex:)SERVICE#>)\n<http://127.0.0.1:1/x>{ ?a ?b ?c } }",
     "PREFIX ex: <urn:x:> SELECT * WHERE { ?s ?p ?o FILTER(ex:a-<ex:)SERVICE#>)\n<http://127.0.0.1:1/x>{ ?a ?b ?c } }",
     "PREFIX ex: <urn:x:> SELECT * WHERE { ?s ?p ?o FILTER(ex:a\u00b7<ex:)SERVICE#>)\n<http://127.0.0.1:1/x>{ ?a ?b ?c } }",   # a real middle dot, not an escape
@@ -263,7 +263,7 @@ def test_requests_past_the_concurrency_cap_are_turned_away_at_once(monkeypatch):
     from plugins.blackbox.sync.read_front import server
     monkeypatch.setattr(server, "MAX_CONNECTIONS", 2)
     monkeypatch.setattr(server, "UPSTREAM_TIMEOUT_SECONDS", 120.0)   # the front's own wait frees no slot either
-    # Event-based (Rhea saw a flake in a loaded run): the two held requests stay held until the test
+    # Event-based (a flake seen in a loaded run): the two held requests stay held until the test
     # lets them go — no timer on either side can free a slot before the third request is judged.
     release, both_held = threading.Event(), threading.Event()
     held_count, count_lock = [0], threading.Lock()
@@ -391,11 +391,11 @@ def test_a_keyword_spelled_with_a_codepoint_escape_is_refused(stand_in, front):
 
 
 
-# ---------------------------------------------- re-review fixes (Theo, 2026-12-12, on 3963175bcf)
+# ---------------------------------------------- re-review fixes (2026-12-12, on 3963175bcf)
 
 
 def test_a_request_dribbled_a_byte_at_a_time_is_closed_at_the_deadline_from_accept(stand_in, monkeypatch):
-    """Theo's probe held a slot by sending one byte every 0.5 s: a per-read timeout never fires."""
+    """The probe held a slot by sending one byte every 0.5 s: a per-read timeout never fires."""
     import socket as sockets
     import time
     from plugins.blackbox.sync.read_front import server

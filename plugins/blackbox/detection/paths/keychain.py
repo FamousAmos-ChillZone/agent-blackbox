@@ -16,7 +16,7 @@ both are covered:
 The same way round, a developer token: ``~/.git-credentials`` and ``gh``'s token are refused to an agent's
 read (``kernel.protected_defaults.DEV_CREDENTIALS``), and git and gh read them themselves, so the verbs that
 PRINT one are refused too — ``git credential fill|approve``, the store and cache helpers' ``get``, ``gh auth
-token``, ``gh auth status -t|--show-token`` (Theo's review of 0b8192e6fd). Never mode-gated.
+token``, ``gh auth status -t|--show-token`` (the review of 0b8192e6fd). Never mode-gated.
 
 A built-in Trader Shield rule, not an entry in the operator's protected-path list:
 Settings saves that list in full the first time it is saved, so a default added to
@@ -245,7 +245,7 @@ def _changes_keychain_files(tool_name: str, args: Any, command: str) -> bool:
     """Whether the call changes the person's keychain files: by any route the guard places judge
     (:func:`_tampers_settings`), through a link that leads there (each path word resolved to its real
     location and the call judged again with it), by making a link to the folder in code, or by
-    ``security delete-keychain`` whatever its argument (Owen's review of d001e87bb1)."""
+    ``security delete-keychain`` whatever its argument (the review of d001e87bb1)."""
     if _tampers_settings(tool_name, args, files=True):
         return True
     if not command:
@@ -253,7 +253,7 @@ def _changes_keychain_files(tool_name: str, args: Any, command: str) -> bool:
     if any(verb == "delete-keychain" for verb, _options in _security_runs(command)):
         return True
     words = set(_PATH_WORD.findall(command))
-    # A link call whose text names the folder, its path computed at run time too (Owen on f0e8d16b0a: os.path.join(HOME,
+    # A link call whose text names the folder, its path computed at run time too (review of f0e8d16b0a: os.path.join(HOME,
     # 'Library', 'Keychains') names no path word): refused as ``ln`` is.
     if _LINK_CALL.search(command) and (any(_in_keychains(_real_place(word)) for word in words) or "keychains" in command.lower()):
         return True
@@ -271,7 +271,7 @@ def _changes_keychain_files(tool_name: str, args: Any, command: str) -> bool:
 #: above them, the settings domain, a way to spell a path the text check can not see whole (a wildcard, a variable or
 #: substitution, a brace), or a program that builds or runs another command (a decoder, a here-doc, a shell's -c, an
 #: interpreter). Matched on the command with every quote and backslash taken out, as the shell joins the pieces
-#: (Owen's review of 8fccb0ec90: ``~/Lib''rary/Key''chains`` split the names; LES-238). WHY a pre-filter at all (the
+#: (the review of 8fccb0ec90: ``~/Lib''rary/Key''chains`` split the names; LES-238). WHY a pre-filter at all (the
 #: long-command file stalled on the land tip): the place checks walk every word of the WHOLE command, ~11 s for
 #: 150,000 characters with two scopes; a command with none of these can name no keychain place.
 _COULD_NAME_A_PLACE = re.compile(

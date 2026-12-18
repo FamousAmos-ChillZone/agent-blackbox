@@ -1,5 +1,5 @@
 """No new keychain made in the person's keychains folder from inside the macOS sandbox, while saving into an
-existing one still works (``platform/macos/credentials/keychain_creation.py``; DOM-007 N8.2; Mira's live round
+existing one still works (``platform/macos/credentials/keychain_creation.py``; DOM-007 N8.2; the live round
 M4: ``security create-keychain`` made a keychain file inside 3/3).
 
 Real Seatbelt on a temporary home, 3 runs (LES-138). The file-level test reproduces what saving does (a
@@ -51,14 +51,14 @@ def test_a_new_keychain_name_is_refused_and_an_existing_keychain_is_still_saved_
               "echo new > login.keychain-db.sb-96cf3f06-nNtNXm && mv login.keychain-db.sb-96cf3f06-nNtNXm login.keychain-db && echo LOGIN-SAVED\n"
               "(echo x > agent.keychain-db) 2>/dev/null && echo MADE-DB\n"
               "(echo x > agent.keychain) 2>/dev/null && echo MADE\n"
-              "(echo x > agent) 2>/dev/null && echo MADE-NO-EXTENSION\n"                  # Owen: a keychain without its extension
+              "(echo x > agent) 2>/dev/null && echo MADE-NO-EXTENSION\n"                  # Review: a keychain without its extension
               "(echo x > notes.txt) 2>/dev/null && echo MADE-OTHER\n"
               "mkdir sub 2>/dev/null && echo MADE-FOLDER\n"
               "(echo x > .fl1A2B3C4D) 2>/dev/null && echo MADE-FL\n"
               "(echo x > agent.keychain-db.sb-x) 2>/dev/null && echo MADE-COMPANION-OF-NEW\n"
-              # Theo's review (b): only the saver's exact shape beside an existing keychain, never .sb-<anything>
+              # The review (b): only the saver's exact shape beside an existing keychain, never .sb-<anything>
               "(echo x > work.keychain-db.sb-anything) 2>/dev/null && echo MADE-STAGING\n"
-              # Theo's review (a): the legacy login name only when it exists
+              # The review (a): the legacy login name only when it exists
               "(echo x > login.keychain) 2>/dev/null && echo MADE-LEGACY-LOGIN\n")
     assert _inside(profile, script).split() == ["SAVED", "LOGIN-SAVED"]
     assert not any((keychains / name).exists() for name in ("agent.keychain-db", "agent.keychain", "agent", "notes.txt", "sub"))
@@ -92,7 +92,7 @@ def test_live_security_saves_into_an_existing_keychain_and_can_not_make_one(tmp_
 @REAL
 @pytest.mark.parametrize("run", range(3))
 def test_a_keychain_made_after_the_render_is_saved_into_through_the_launcher(tmp_path, monkeypatch, run):
-    """BB-079 (Mira's live round M8): the kept keychains were read only at render, so a keychain the person made
+    """BB-079 (the live round M8): the kept keychains were read only at render, so a keychain the person made
     afterwards could not be saved into. The launcher reads them again at each start (``launch/keychains.py``)."""
     from plugins.blackbox.shields.files.sandbox.platform.macos.launch import keychains_script
     home, profile = _setup(tmp_path, monkeypatch)

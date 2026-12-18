@@ -1,4 +1,4 @@
-"""Agents may not write a browser's profile folders (review of 4910c1aa14, Owen; DOM-004 N2.1).
+"""Agents may not write a browser's profile folders (review of 4910c1aa14; DOM-004 N2.1).
 
 An agent that writes ``<Chrome's folder>/AgentMade`` (forged Preferences or Secure Preferences install an
 extension), Chrome's ``Local State``, a profile's ``Extensions`` or Firefox's ``profiles.ini`` prepares a

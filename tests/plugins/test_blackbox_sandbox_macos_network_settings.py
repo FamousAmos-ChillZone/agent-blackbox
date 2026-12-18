@@ -5,7 +5,7 @@ dialog shows.
 
 Safe on the founder's Mac: each set writes the service's CURRENT value, so even a broken refusal would change nothing
 (LES-120). Real Seatbelt, 3 runs. A setting written by something outside the sandbox is the helper's in-effect check
-(``enforce/system.rs`` in_effect_from: every name server must be Blackbox's, Ivan's 9219b1675c).
+(``enforce/system.rs`` in_effect_from: every name server must be Blackbox's, 9219b1675c).
 """
 
 from __future__ import annotations

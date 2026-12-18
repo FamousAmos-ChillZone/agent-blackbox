@@ -154,7 +154,7 @@ def test_no_test_can_show_the_person_a_real_password_dialog():
 
 
 
-# -- review of 313eec5957 (Theo, HIGH): an agent paired ITSELF ---------------------------------------------
+# -- review of 313eec5957 (HIGH): an agent paired ITSELF ---------------------------------------------
 # POST /api/browser-pair was open to any local program, and the prompt said only "Pair a web browser",
 # not who asked: a person who typed their password gave the agent the cookie, then the token. A pairing
 # is now tied to the process holding the connection (agent_hooks.who_asks), only a browser no agent
@@ -230,7 +230,7 @@ def test_only_the_process_that_asked_can_confirm_or_claim(client, monkeypatch):
     assert client.post("/api/browser-pair/claim", json={"id": held["id"]}).status_code == 200
 
 
-# -- review of 7388e6377b (Theo, HIGH): a FAKE browser paired ------------------------------------------
+# -- review of 7388e6377b (HIGH): a FAKE browser paired ------------------------------------------
 # A binary an agent built and NAMED firefox (…/Firefox.app/Contents/MacOS/firefox, or just …/firefox),
 # started detached, was a "browser": the name and path were the whole check. And WebKit's network
 # process serves every app's web view, an agent's own included. A browser is now judged by what an
@@ -290,7 +290,7 @@ def test_a_real_connection_names_the_process_that_holds_it():
         server.close()
 
 
-# -- review of 313eec5957 (Theo, HIGH regression): the sandbox broker lost its token -------------------
+# -- review of 313eec5957 (HIGH regression): the sandbox broker lost its token -------------------
 # The sandbox's broker client (shields/files/sandbox/packages/client.py) took its token from /api/session,
 # now gets "", and every POST to …/brew, /install and the brokered actions was the boundary's 403: brew,
 # npm, pip, cargo, gem, uv, open and osascript inside the sandbox all failed. Their handlers decide the
@@ -314,7 +314,7 @@ def test_a_web_page_still_can_not_reach_the_broker(bare_client, endpoint):
     assert answer.status_code == 403 and answer.json().get("error") == "forbidden origin"
 
 
-# -- review of 7388e6377b (Theo, MEDIUM): an asker the broker can not name took the GLOBAL mode ----------
+# -- review of 7388e6377b (MEDIUM): an asker the broker can not name took the GLOBAL mode ----------
 # permissions.broker_decision decided an unnamed asker (agent "") by the everywhere rule, so a detached
 # helper escaped a stricter per-agent rule. An unnamed asker now gets the most protective mode any agent
 # gets (LES-159), and a named one its own.
@@ -358,7 +358,7 @@ def test_a_restarted_dashboard_refuses_the_change_token_of_the_one_before(bare_c
     assert restarted.post("/api/settings", json={"mode": "audit"}, headers={"X-Blackbox-Token": old}).status_code == 403
 
 
-# -- G2.3 (review of 1c31786fa3, Theo): a REAL signed browser in automation mode paired ---------------------
+# -- G2.3 (review of 1c31786fa3): a REAL signed browser in automation mode paired ---------------------
 # `open -na 'Google Chrome' --args --remote-debugging-port=9222 --headless=new http://127.0.0.1:9700/`: a real,
 # signed browser that an agent drives over DevTools (or Marionette, Playwright's pipe) can click the card.
 # A browser whose process tree runs with an automation flag or an injection variable may not pair.
@@ -402,7 +402,7 @@ def test_the_persons_own_browser_may_pair(monkeypatch):   # control
     assert asker.may_pair, asker.why_not
 
 
-# -- review of af9d1e6339 (Owen): extensions, a prepared profile, and the person's own preload --------------
+# -- review of af9d1e6339: extensions, a prepared profile, and the person's own preload --------------
 
 
 @pytest.mark.parametrize("flag", ["--load-extension=/tmp/agent-ext", "--disable-extensions-except=/tmp/agent-ext"])
@@ -444,7 +444,7 @@ def test_a_preload_added_below_the_login_session_refuses(monkeypatch):
 
 
 
-# -- review of 4910c1aa14 (Owen), the last flag round: a profile is EXACTLY the browser's own; the scope ------------
+# -- review of 4910c1aa14, the last flag round: a profile is EXACTLY the browser's own; the scope ------------
 
 
 def test_a_profile_folder_the_agent_made_inside_the_browsers_folder_may_not_pair(monkeypatch):
@@ -489,7 +489,7 @@ def test_firefox_on_a_profile_the_agent_named_may_not_pair(monkeypatch, ff_home,
 
 
 def test_a_browser_in_an_agents_sandbox_scope_may_not_pair(monkeypatch):
-    """Lina's agent_scope (1868dbf87c): a browser an agent started detached (setsid, nohup) keeps the agent's scope."""
+    """agent_scope (1868dbf87c): a browser an agent started detached (setsid, nohup) keeps the agent's scope."""
     asker = _scenario(monkeypatch, {800: MAIN, 812: [CHROME, "--type=utility"]}, {}, scope="blackbox-agent-0a1b2c-7.scope")
     assert not asker.may_pair and "sandbox" in asker.why_not
 
@@ -502,7 +502,7 @@ def test_a_browser_whose_scope_can_not_be_read_may_not_pair(monkeypatch):   # LE
 def test_where_no_scope_exists_the_seam_says_so_and_the_browser_pairs(monkeypatch):   # LES-160
     from plugins.blackbox.agent_hooks.observe import platform
     if platform.__name__ and __import__("sys").platform.startswith("linux"):
-        pytest.skip("Linux reads the scope (Lina's own test)")
+        pytest.skip("Linux reads the scope (the Linux test)")
     assert platform.agent_scope(1).startswith("not-supported")
     asker = _scenario(monkeypatch, {800: MAIN, 812: [CHROME, "--type=utility"]}, {}, scope=platform.agent_scope(1))
     assert asker.may_pair, asker.why_not

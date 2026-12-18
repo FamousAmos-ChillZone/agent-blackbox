@@ -1,5 +1,5 @@
 """No synthetic or captured HID input from inside the macOS agent sandbox (DOM-007 N1.16, N5.4;
-``platform/macos/devices/hid.py``; Ivan's red test test_blackbox_sandbox_macos_synthetic_input.py).
+``platform/macos/devices/hid.py``; the red test test_blackbox_sandbox_macos_synthetic_input.py).
 
 The REAL sandbox and kernel, 3 runs (LES-138), with no event posted and no TCC asked (LES-120):
 - the kernel's own sandbox_check says ``hid-control`` is refused inside and allowed outside;

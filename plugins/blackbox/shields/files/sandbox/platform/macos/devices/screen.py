@@ -1,9 +1,9 @@
 """The opt-in per-agent switch "may not use the screen": the window server refused (LOOP-007; DOM-007 N1.16 /
-N5.4; Mira's live round M1, private record 2026-12-14-macos-a-sandboxed-agent-can-still-post-m).
+N5.4; the live round M1, a private record).
 
 The agent attack: a sandboxed agent posts keyboard and mouse events (CGEventPost) into the person's other
 apps, its Terminal included, which runs them unsandboxed. Posting goes to the WINDOW SERVER, which judges the
-poster itself: the HID refusals (:mod:`.hid`) do not reach it. Measured on Mira's VM (macOS 26.6.2, 3 runs per
+poster itself: the HID refusals (:mod:`.hid`) do not reach it. Measured on the VM (macOS 26.6.2, 3 runs per
 case): the default profile let a posted mouse move through 6 of 6; refusing tccd did not stop it; refusing
 the window server did, 6 of 6. Seatbelt can not split posting from the rest of the window server.
 
@@ -25,7 +25,7 @@ from ..sbpl import quote, tagged
 KIND = "screen"
 #: The window server's Mach services, by family: the connection every window, event and screen read goes through.
 WINDOW_SERVER_PREFIXES = ("com.apple.windowserver.",)
-#: EVERY Mach service WindowServer's launchd plist registers, by exact name (Theo's review of 4c85bfb01d: the
+#: EVERY Mach service WindowServer's launchd plist registers, by exact name (the review of 4c85bfb01d: the
 #: plist registers ``com.apple.windowserver`` with no dot, which the prefix missed, and real Seatbelt handed it
 #: over with the switch on). A drift test reads the plist's MachServices: a name it adds is a reviewed change.
 #: Judged: CARenderServer is Core Animation's render server (drawing a window), VirtualDisplay makes a virtual

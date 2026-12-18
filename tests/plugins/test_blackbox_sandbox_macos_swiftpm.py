@@ -1,4 +1,4 @@
-"""SwiftPM inside the macOS agent sandbox (BB-078, Mira's live round M7: ``swift package resolve`` failed 3/3, its own
+"""SwiftPM inside the macOS agent sandbox (BB-078, the live round M7: ``swift package resolve`` failed 3/3, its own
 nested sandbox refused by macOS). The sandbox's ``swift`` stand-in (``platform/macos/tools.py``), first on the sandboxed
 PATH, adds SwiftPM's ``--disable-sandbox`` to the commands that build; Blackbox's sandbox still applies.
 
@@ -57,7 +57,7 @@ def test_a_package_resolves_and_builds_inside_the_sandbox_through_the_stand_in(t
 
     control = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(profile), tools.SWIFT, "package", "resolve"], cwd=package,
                              capture_output=True, text=True, timeout=300, check=False)
-    assert control.returncode != 0 and "sandbox_apply" in control.stdout + control.stderr, "the control: BB-078 as Mira saw it"
+    assert control.returncode != 0 and "sandbox_apply" in control.stdout + control.stderr, "the control: BB-078 as seen on the test VM"
     for _ in range(3):   # LES-138
         assert inside("package", "resolve").returncode == 0
     done = inside("build")

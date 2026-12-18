@@ -1,5 +1,5 @@
 """No synthetic or captured keyboard and mouse input from inside the agent sandbox (DOM-007 N1.16 and
-N5.4; LOOP-007 cycle 2; Ivan's red test 4ff512cf3c).
+N5.4; LOOP-007 cycle 2; the red test 4ff512cf3c).
 
 The agent attack: input an agent synthesises lands in another app OUTSIDE the sandbox. The person's
 Terminal runs the keystrokes unsandboxed. Input an agent reads from the HID system is a keylogger. The

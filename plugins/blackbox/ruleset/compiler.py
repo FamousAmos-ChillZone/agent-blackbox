@@ -155,7 +155,7 @@ class Ruleset(live.LiveAnswering):
         A generation compiled later than now (past :data:`CLOCK_SKEW_SECONDS`), or at a time that is
         not a number (NaN, infinity: ``now > NaN`` is never true, review of cfa9fb5277), is due NOW,
         with one WARNING: no real compile has such a time, and trusting it would never refresh the
-        cache, freezing whatever it holds (Ivan, LOOP-002 cycle 58; LES-159: an impossible value
+        cache, freezing whatever it holds (LOOP-002 cycle 58; LES-159: an impossible value
         takes the protective branch)."""
         now = time.time()
         if not math.isfinite(self.synced_at) or self.synced_at > now + CLOCK_SKEW_SECONDS:

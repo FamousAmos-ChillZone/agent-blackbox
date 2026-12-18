@@ -1,4 +1,4 @@
-"""Browsers' cookies and saved sign-ins closed to reads and writes in the macOS sandbox (BB-075, Mira's live
+"""Browsers' cookies and saved sign-ins closed to reads and writes in the macOS sandbox (BB-075, the live
 round M4: Chrome's Cookies and Login Data were read inside 3/3 on land 7d5311fe78;
 ``platform/macos/credentials/browser_stores.py``; the ONE list ``protected_defaults.BROWSER_CREDENTIAL_STORES``).
 
@@ -46,7 +46,7 @@ def _put(path) -> None:
 @REAL
 @pytest.mark.parametrize("run", range(3))
 def test_chromes_cookies_and_sign_ins_are_not_read_inside_but_its_other_files_are(tmp_path, monkeypatch, run):
-    """Mira's case: Default/Cookies, Network/Cookies (Chrome 96+), Login Data, a profile name with a space."""
+    """The case: Default/Cookies, Network/Cookies (Chrome 96+), Login Data, a profile name with a space."""
     home = _home(tmp_path)
     monkeypatch.setenv("HOME", str(home))
     stores = [f"{CHROME}/Default/Cookies", f"{CHROME}/Default/Network/Cookies", f"{CHROME}/Profile 1/Login Data",
@@ -78,7 +78,7 @@ def test_every_kernel_entry_is_closed_whatever_the_profile_folder(tmp_path, monk
 @REAL
 @pytest.mark.parametrize("level", ["Library", "Library/Application Support", "Library/Application Support/Google", CHROME])
 def test_renaming_a_folder_above_a_store_never_walks_it_out_of_its_rule(tmp_path, monkeypatch, level):
-    """Owen's HIGH on 7f9c9136cf: ``mv "~/Library/Application Support/Google" G2`` then read G2/Chrome/Default/Cookies.
+    """The HIGH on 7f9c9136cf: ``mv "~/Library/Application Support/Google" G2`` then read G2/Chrome/Default/Cookies.
     Every level from the store's root up to the home folder is kept in place; a profile folder below the root
     may move, and its store stays closed under the new name."""
     home = _home(tmp_path)

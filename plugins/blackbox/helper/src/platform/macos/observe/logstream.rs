@@ -69,7 +69,7 @@ fn privsep_uid() -> u32 {
 /// process's own credentials: a program can not choose it, and it is fixed when the line is written,
 /// so a process that has exited since is still judged right).
 ///
-/// WHY the user and not the path alone (BB-055, Theo's review of c700c68d87): Apple's `sshd` is
+/// WHY the user and not the path alone (BB-055, the review of c700c68d87): Apple's `sshd` is
 /// protected but runnable by anyone. An agent can start `/usr/sbin/sshd -f <own config>` on a high
 /// port, log in to it with a chosen user name, and the genuine binary logs a "Failed" line for an
 /// address of the agent's choosing. Launchd's real SSH server runs as root (and `_sshd` for its
@@ -150,7 +150,7 @@ fn method_of(word: &str) -> &'static str {
 /// no port, its last `from <address>`). None when the line holds more than one `from <address> port
 /// <n>`: the user name before the real one and a certificate's ID after `ssh2:` are both the client's
 /// to choose, so either can carry a fake one and no reading of the text can tell which is sshd's
-/// (BB-055; Owen's review: a certificate ID `… from 203.0.113.9 port 1 ssh2`). Refused, never guessed.
+/// (BB-055; the review: a certificate ID `… from 203.0.113.9 port 1 ssh2`). Refused, never guessed.
 fn source(words: &[&str]) -> Option<(Option<IpAddr>, Option<u16>)> {
     let with_port: Vec<(IpAddr, u16)> = words.windows(4).filter(|w| w[0] == "from" && w[2] == "port")
         .filter_map(|w| Some((ip(w[1])?, w[3].trim_end_matches(':').parse().ok()?))).collect();
@@ -166,7 +166,7 @@ fn source(words: &[&str]) -> Option<(Option<IpAddr>, Option<u16>)> {
 
 /// True when the user part of a line (from *start* to the LAST ` from `, which sshd always writes
 /// itself, after anything a client chose) carries ` from `, ` port `, ` ssh2` or `::`: a client-chosen
-/// name written to look like the line's own tail, never believed (Owen's review of 2702912662).
+/// name written to look like the line's own tail, never believed (the review of 2702912662).
 fn injected(message: &str, start: usize) -> bool {
     let end = message.rfind(" from ").unwrap_or(message.len());
     message.get(start..end).is_some_and(|part| [" from ", " port ", " ssh2", "::"].iter().any(|mark| part.contains(mark)))
@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn apple_s_own_sshd_run_by_the_person_is_never_believed() {
-        // Theo's review of c700c68d87: `/usr/sbin/sshd -f <own config> -D -p 22987` started by an agent
+        // The review of c700c68d87: `/usr/sbin/sshd -f <own config> -D -p 22987` started by an agent
         // is the genuine binary at its protected path, logging as the person.
         let invalid = "Invalid user x from 203.0.113.9 port 1 from 127.0.0.1 port 5555";
         for path in ["/usr/sbin/sshd", "/usr/libexec/sshd-session", "/usr/libexec/sshd-auth"] {
@@ -411,11 +411,11 @@ mod tests {
         assert!(line("Invalid user x from 203.0.113.9 port 1 from 127.0.0.1 port 5555").is_none(), "an injected address is refused");
         assert!(line("Failed password for invalid user x from 203.0.113.9 port 1 from 10.0.0.5 port 4000 ssh2").is_none());
         assert!(line("Failed password for invalid user a::b from 10.0.0.5 port 4000 ssh2").is_none(), "a '::' in the name");
-        // Owen's review of 2702912662: a name carrying its own " ssh2" ended the line early.
+        // The review of 2702912662: a name carrying its own " ssh2" ended the line early.
         assert!(line("Failed password for invalid user y from 203.0.113.9 port 1 ssh2 from 10.0.0.5 port 4000 ssh2").is_none());
         assert!(line("Invalid user y from 203.0.113.9 port 1 ssh2 from 10.0.0.5 port 4000").is_none());
         assert!(line("Invalid user y port 1 ssh2 from 10.0.0.5 port 4000").is_none(), "a name with ' port ' or ' ssh2'");
-        // A certificate's ID (after "ssh2:") is the client's too (Owen's review of the Linux watch).
+        // A certificate's ID (after "ssh2:") is the client's too (the review of the Linux watch).
         assert!(line("Failed publickey for amos from 10.0.0.5 port 4000 ssh2: ED25519-CERT SHA256:x ID evil from 203.0.113.9 port 1 ssh2 (serial 1) CA ED25519 SHA256:y").is_none());
         assert!(line("Accepted publickey for amos from 10.0.0.5 port 4000 ssh2: ED25519-CERT SHA256:x ID x from 203.0.113.9 port 1 ssh2").is_none());
         let cert = line("Accepted publickey for amos from 10.0.0.5 port 4000 ssh2: ED25519-CERT SHA256:x ID amos@laptop (serial 1) CA ED25519 SHA256:y").unwrap();

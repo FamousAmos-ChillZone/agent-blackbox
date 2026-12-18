@@ -102,7 +102,7 @@ def _cmd_attach(args: argparse.Namespace) -> int:
     if added:
         print(f"  agent sandbox: {', '.join(added)} will start inside Blackbox's sandbox (turn off per agent in Settings)")
     try:
-        shields.sync_sandbox()   # the profiles rendered again from the settings as they are now (Mira, BB-074 round)
+        shields.sync_sandbox()   # the profiles rendered again from the settings as they are now (BB-074 round)
     except Exception:   # health: allow BLE001 -- attach reports its own result; the dashboard renders them on its next look
         logger.warning("blackbox attach: the agent sandbox profiles could not be rendered again", exc_info=True)
     _print_coding_agents(only_unseen=True)

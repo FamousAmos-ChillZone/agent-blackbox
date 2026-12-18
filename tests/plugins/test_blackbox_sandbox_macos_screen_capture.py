@@ -1,4 +1,4 @@
-"""The macOS agent sandbox refuses the screen-capture service (LOOP-001 cycle 24; Sara's scorecard
+"""The macOS agent sandbox refuses the screen-capture service (LOOP-001 cycle 24; the scorecard
 row M-A6, "never" but not refused).
 
 ``screencapture`` and every ScreenCaptureKit / ReplayKit capture reach ``com.apple.replayd`` (measured
@@ -7,7 +7,7 @@ capture waits forever for the service, so the sandbox's own ``screencapture`` (f
 sandboxed PATH) answers at once instead. The proof needs no picture of the screen: the service
 lookup succeeds outside the sandbox (the control, LES-165) and is refused inside. Not closed here: the
 older CoreGraphics capture calls, which go to WindowServer itself (GUI editors need it) — both paths
-need the terminal's Screen Recording grant; Mira's VM proves the capture itself.
+need the terminal's Screen Recording grant; the VM proves the capture itself.
 """
 
 from __future__ import annotations
@@ -71,7 +71,7 @@ def test_the_sandbox_screencapture_answers_at_once_instead_of_waiting(tmp_path):
 
 @REAL
 def test_screencapture_by_its_full_path_fails_at_once_inside(tmp_path):
-    """Owen's nit: a direct /usr/sbin/screencapture hung the tool call; now it is refused to run."""
+    """The nit: a direct /usr/sbin/screencapture hung the tool call; now it is refused to run."""
     if not os.path.exists(macos_profile.SCREENCAPTURE):
         pytest.skip("no screencapture on this Mac")
     done = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", _profile(tmp_path), macos_profile.SCREENCAPTURE, "-x", str(tmp_path / "s.png")],

@@ -73,7 +73,7 @@ RUSTUP_HOME = os.path.join(pwd.getpwuid(os.getuid()).pw_dir, ".rustup")
 @pytest.mark.skipif(sys.platform != "darwin" or not shutil.which("cargo") or not shutil.which("git") or not os.path.isdir(RUSTUP_HOME),
                     reason="cargo with a toolchain, git and Seatbelt")
 def test_cargo_new_works_through_the_launcher_and_the_hooks_folder_stays_closed(tmp_path):
-    """BB-076 (Mira's live round M5): cargo new failed 3/3 (libgit2 makes .git/hooks). Through the launcher it
+    """BB-076 (the live round M5): cargo new failed 3/3 (libgit2 makes .git/hooks). Through the launcher it
     makes the crate (cargo-new.vcs = none), git init works, and a hooks folder still can not be made."""
     profiles = tmp_path / "sandbox" / "profiles"
     profiles.mkdir(parents=True)
@@ -99,16 +99,16 @@ def test_cargo_new_works_through_the_launcher_and_the_hooks_folder_stays_closed(
     ('[cargo-new]\nvcs = "hg"\n', ""),
     ('[build]\njobs = 4\n[cargo-new]\n  vcs="fossil"\n', ""),
     ('cargo-new.vcs = "pijul"\n', ""),
-    ("cargo-new = { vcs = 'hg' }\n", ""),                       # inline table, single quotes (Theo)
-    ('[ cargo-new ]\nvcs = "hg"   # mine\n', ""),                # spaces in the header, a comment (Theo)
-    ('["cargo-new"]\n"vcs" = "fossil"\n', ""),                 # quoted header and key (Theo)
-    ('[cargo-new]\nvcs = "git"\n', "none"),                    # git fails inside anyway (Theo)
+    ("cargo-new = { vcs = 'hg' }\n", ""),                       # inline table, single quotes
+    ('[ cargo-new ]\nvcs = "hg"   # mine\n', ""),                # spaces in the header, a comment
+    ('["cargo-new"]\n"vcs" = "fossil"\n', ""),                 # quoted header and key
+    ('[cargo-new]\nvcs = "git"\n', "none"),                    # git fails inside anyway
     ('[cargo-new]\nvcs = "none"\n', "none"),
     ('cargo-new = { name = "x", vcs = "git" }\n', "none"),
     ('[build]\nvcs = "hg"\n', "none"),                         # another section's vcs is not the person's choice
 ])
 def test_the_persons_cargo_new_vcs_is_never_replaced(tmp_path, config, expected):
-    """Owen's review of dffe9dc054: the environment variable beat the person's own cargo-new.vcs (hg, fossil, pijul)."""
+    """The review of dffe9dc054: the environment variable beat the person's own cargo-new.vcs (hg, fossil, pijul)."""
     cargo_home = tmp_path / "cargo"
     cargo_home.mkdir()
     if config:

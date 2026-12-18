@@ -127,7 +127,7 @@ def record(events: Sequence[Any], mode: ShieldMode, now: Optional[float] = None,
 def _take_held(event: Mapping[str, Any], now: float) -> None:
     """Adds a held-back count to :data:`held_back` (kept across restarts, File Shield's card shows it)
     and, at most once a minute per label, writes ONE ``sandbox_deny`` summary record ("312 internet
-    refusals held back"), so a flood reaches the person, never only a log line (Theo's review)."""
+    refusals held back"), so a flood reaches the person, never only a log line (the review)."""
     global dropped
     from ... import audit
     from .protect import SANDBOX_AGENT, sandbox_held_hit
@@ -172,7 +172,7 @@ def _load_held() -> None:
 def _save_held() -> None:
     """Saves the 64 largest counts. A failed write (a full disk, a folder that can not be written) is
     logged and the in-memory total kept: bookkeeping never fails the batch that carries real refusals
-    and changes (LES-PENDING-d0a9dd, Theo's review)."""
+    and changes (LES-PENDING-d0a9dd, the review)."""
     from ...kernel.bounded_files import atomic_write
     largest = dict(sorted(held_back.items(), key=lambda pair: -pair[1])[:64])
     try:

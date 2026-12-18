@@ -175,7 +175,7 @@ def test_an_asset_still_empty_at_its_first_read_is_fingerprinted_when_its_data_a
     assert _refresh(node, arrived, {**GRAPHS, PART_B: []}).changed_assets == frozenset({PART_B})   # then emptied: a cut
 
 
-# ------------------------------------------------- review fixes (Owen, 2026-12-12, on 67b029f41a)
+# ------------------------------------------------- review fixes (2026-12-12, on 67b029f41a)
 
 
 def _settled(node, graphs, times=2):

@@ -19,7 +19,7 @@ Readers:
   :data:`REPOSITORY_HOOKS` / :data:`REPOSITORY_SETTINGS`, a repository's own files git runs or reads
   at the person's next git there (``persistence_places.hook_places`` / ``flagged_places``).
 
-A repository's run-later places (LOOP-002 cycle 12, Sara's v2 row; githooks(5), git-config(1)):
+A repository's run-later places (LOOP-002 cycle 12, the v2 row; githooks(5), git-config(1)):
 git runs an executable in ``.git/hooks/`` at the matching git command, and ``core.fsmonitor`` at
 every ``git status``, in the person's own terminal, outside the agent's session and sandbox
 (CVE-2024-32002 used exactly a planted hook). Working default (DEC-167; the founder's question on
@@ -225,7 +225,7 @@ def run_later_entries(text: str) -> frozenset[tuple[str, str]]:
     continued with a backslash (DEC-218: the repository watch compares these around a tool call)."""
     found: set[tuple[str, str]] = set()
     section, pending = "", ""
-    # Every line: a cap on lines hid a key after 300,000 short comments (Owen on db69833f88); the caller bounds the
+    # Every line: a cap on lines hid a key after 300,000 short comments (review of db69833f88); the caller bounds the
     # text by bytes, as it reads the file.
     for raw in text.splitlines():
         line = pending + raw

@@ -136,7 +136,7 @@ pub fn install_into(args: &InstallArgs, layout: &Layout, launchd: &dyn Launchd,
 }
 
 /// Makes *dir* and every missing folder above it 0755, set explicitly on each level it creates (a
-/// level that already exists is left as it is). WHY (LES-206, Owen's review): `create_dir_all` under
+/// level that already exists is left as it is). WHY (LES-206, the review): `create_dir_all` under
 /// a 077 umask makes every new level 0700. The helper's parent folder also holds the egress status
 /// file every launcher reads as the person, so a level they can not cross closes every agent's
 /// internet.
@@ -157,7 +157,7 @@ fn create_crossable(dir: &Path) -> std::io::Result<()> {
 
 /// Makes Blackbox's own folder *dir* (the helper's parent) crossable by everyone when an older
 /// install left it closed, or open to others' writes: an upgrade fixes what a 077 umask made before [`create_crossable`] existed
-/// (LES-206 asks for every install AND upgrade, Theo's review). Only this folder, never the system
+/// (LES-206 asks for every install AND upgrade, the review). Only this folder, never the system
 /// folders above it; a symlink there is refused.
 fn widen_own(dir: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -172,7 +172,7 @@ fn widen_own(dir: &Path) -> std::io::Result<()> {
 }
 
 /// Makes *dir* (Blackbox's own folder) owned by user *owner* (and group wheel when that is root), or refuses, naming
-/// the owner found, when it can not be changed. WHY (Theo's review): a folder the person owns (made
+/// The owner found, when it can not be changed. WHY (the review): a folder the person owns (made
 /// by hand or by an older tool) lets the person, and every agent they run, write beside the root
 /// helper's staging and `netd` folders and replace the egress status file launchers trust.
 fn own_by(dir: &Path, owner: u32) -> Result<(), String> {

@@ -60,7 +60,7 @@ def _detach_all(image) -> None:
 @REAL
 @pytest.mark.parametrize("run", range(3))
 def test_blocked_nothing_is_attached_by_any_route(tmp_path, run):
-    """Owen's review of 05bc294909: with file-mount alone, -nobrowse mounted in /Volumes and -nomount attached,
+    """The review of 05bc294909: with file-mount alone, -nobrowse mounted in /Volumes and -nomount attached,
     because the system's daemons do it for the caller outside its sandbox."""
     image = _image(tmp_path)
     profile = _profile(tmp_path, BLOCKED)

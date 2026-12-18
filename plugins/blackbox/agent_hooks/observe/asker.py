@@ -214,7 +214,7 @@ def who_asks(client_port: int, server_port: int) -> Asker:
 
 def agent_scope_of(pids: list[int]) -> tuple[str, bool]:
     """The agent sandbox scope any of *pids* runs in, and whether every one could be read. A child keeps its
-    agent's scope through setsid, a double fork and nohup (Linux's cgroup, Lina's ``agent_scope``); an OS with
+    agent's scope through setsid, a double fork and nohup (Linux's cgroup, ``agent_scope``); an OS with
     no scope answers "not-supported" and is read as none (an agent run WITHOUT the sandbox has no scope
     either: there only the ancestry ties its browser to it)."""
     for pid in dict.fromkeys(pids):

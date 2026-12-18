@@ -69,7 +69,7 @@ POLICY = "# blackbox-sandbox policy 1\n# generated sha256:0123456789abcdef\nloca
 
 
 def test_both_layers_refuse_every_store_port_from_the_one_definition():
-    """LES-137 drift guard (Ivan, BB-040 Linux): the plugin's plan for a policy that even LISTS the
+    """LES-137 drift guard (BB-040 Linux): the plugin's plan for a policy that even LISTS the
     store ports as allowed is exactly the fixture the helper's own test proves its nft table refuses
     every one of (agent_guard.rs every_store_port_in_the_plugins_plan_is_refused): a field renamed or
     dropped on either side fails one of the two."""

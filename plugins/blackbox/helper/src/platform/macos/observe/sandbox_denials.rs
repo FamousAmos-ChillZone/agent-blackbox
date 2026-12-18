@@ -455,7 +455,7 @@ mod tests {
         assert_eq!(parse_refusal(line).unwrap().path, "/tmp/a[31mb");   // no-tmp: ok — a parsed string
     }
 
-    /// Theo's review: one kind's flood never hides another kind, and what was held back is counted
+    /// The review: one kind's flood never hides another kind, and what was held back is counted
     /// per label (taken by the report loop, then zero).
     #[test]
     fn each_kind_has_its_own_budget_and_its_held_back_count() {

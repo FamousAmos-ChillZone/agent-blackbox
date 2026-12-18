@@ -37,7 +37,7 @@ def test_every_agent_is_refused_the_input_devices_whatever_its_permissions(tmp_p
 
 
 def test_raw_usb_and_the_gpus_render_nodes_are_hidden_from_every_agent(tmp_path):
-    """Sara's inventory L-S-85 (raw USB through libusb: a FIDO key, a phone, a hardware wallet; G24.3)
+    """The inventory L-S-85 (raw USB through libusb: a FIDO key, a phone, a hardware wallet; G24.3)
     and L-S-86 (GPU render nodes: GPU work and memory other programs left on the GPU). /dev/bus/usb
     is hidden as a FOLDER, so a device plugged in after the start is hidden too; every line is a
     directive the launcher reads (an unknown one refuses the whole policy)."""

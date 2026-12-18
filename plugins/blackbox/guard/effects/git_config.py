@@ -146,7 +146,7 @@ def before(folder: str) -> list[Finding]:
     """Before EVERY call: each settings file's snapshot taken again (:func:`outside_change`). A key that appeared
     since — outside any agent's call, an agent's leftover background job or the person — is a VISIBLE finding in
     this call's verdict (MEDIUM, flag-only: it never blocks the call it is found in) and is never taken back
-    (Owen's review of 648e6c9488). Never raises."""
+    (the review of 648e6c9488). Never raises."""
     return [_outside_finding(settings, entry["key"]) for settings in settings_files(folder) for entry in outside_change(str(settings))]
 
 
@@ -218,7 +218,7 @@ def _after_one(settings: Path, permissions: Any, tool_name: str) -> list[Finding
 
 
 #: The git the take-back runs: a root-owned binary from this list, resolved once — never whichever ``git`` comes first
-#: on the inherited PATH (Owen on 84b33ff865: a fake ``git`` made the finding say "taken back" while the key stayed).
+#: on the inherited PATH (review of 84b33ff865: a fake ``git`` made the finding say "taken back" while the key stayed).
 #: On macOS the Command Line Tools' or Xcode's own binary, never the ``/usr/bin/git`` shim (with the tools missing it
 #: opens an install dialog in front of the person: LES-120).
 GIT_CANDIDATES = ("/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git",
