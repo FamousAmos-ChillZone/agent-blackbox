@@ -326,7 +326,8 @@ def _list_rules() -> dict[str, ListRule]:
 #: every other field is greyed out while it is off).
 ENGAGE_HELP = ("Keep AI agents to the hosts you allow and away from the ones you block, in Blackbox's own "
                "guard. With the system protection helper it also refuses the verified threat graph's malicious "
-               "domains and addresses for every app, cuts malicious connections and locks SSH. Off stops all of it.")
+               "addresses for every app and its malicious domains for apps that use this machine's DNS settings, "
+               "cuts malicious connections and locks SSH. Off stops all of it.")
 
 
 def fields() -> list[SettingField]:

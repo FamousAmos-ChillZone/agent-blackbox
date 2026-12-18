@@ -26,7 +26,8 @@ HELPER_HOW = system_helper.INSTALL_HOW
 
 #: What each protection does, for its row.
 WHAT = {
-    mode_module.DNS: "Refuses the verified threat graph's malicious domains (and the lists you chose) for every app.",
+    mode_module.DNS: ("Refuses the verified threat graph's malicious domains (and the lists you chose) "
+                     "for every app that uses this machine's DNS settings."),
     mode_module.FIREWALL: ("Drops traffic to and from the verified threat graph's malicious IP addresses, and refuses "
                            "the address-and-port pairs it lists on that port."),
     mode_module.CUT: "Ends connections already open to listed addresses.",

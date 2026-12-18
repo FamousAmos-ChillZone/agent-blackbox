@@ -108,7 +108,7 @@ How each protection is enforced and tested: the [threat model](plugins/blackbox/
 **macOS and Linux**
 
 ```bash
-curl -fsSL blackbox.umanitek.ai | bash
+curl -fsSL https://blackbox.umanitek.ai | bash
 ```
 
 **Windows PowerShell** ([installer source](scripts/blackbox-install.ps1); hooks only, see above)
@@ -141,7 +141,7 @@ OpenClaw 2026.6.11+. Every option, prompt and platform detail: [plugin README �
 Download the script, read it, then run it:
 
 ```bash
-curl -fsSL blackbox.umanitek.ai -o blackbox-install.sh
+curl -fsSL https://blackbox.umanitek.ai -o blackbox-install.sh
 less blackbox-install.sh
 bash blackbox-install.sh          # --help lists every option
 ```
@@ -262,7 +262,7 @@ Detail for each: [plugin README → The protection layers](plugins/blackbox/READ
 | Shield | What it protects | Needs the helper for |
 |---|---|---|
 | **File Shield** | the files and folders you choose, from every agent, by every route, in every mode | real-time watching |
-| **Network Shield** | agent network lockdown (allowed hosts only), your block list, live system and connection status; **DNS Shield** (malicious domains refused for every app), the **Threat Firewall** (pf on macOS, nftables on Linux), cutting malicious connections, SSH lockdown — each repairs itself within seconds with a HIGH alert | DNS Shield, the Threat Firewall, cutting connections, SSH lockdown |
+| **Network Shield** | agent network lockdown (allowed hosts only), your block list, live system and connection status; **DNS Shield** (malicious domains refused for every program that uses this machine's DNS settings; one with its own secure DNS is not covered), the **Threat Firewall** (pf on macOS, nftables on Linux), cutting malicious connections, SSH lockdown — each repairs itself within seconds with a HIGH alert | DNS Shield, the Threat Firewall, cutting connections, SSH lockdown |
 | **Trader Shield** | wallets (11 supported), seed phrases, private keys, exchange API keys, drainer approvals | — |
 
 Detail: [plugin README → Shields](plugins/blackbox/README.md#shields).
@@ -370,7 +370,7 @@ In the default audit mode every one is flagged and logged, nothing is stopped. S
 | Dangerous command | `escalation:<tool>:<arg shape>` | `escalation:terminal:remote-script-pipe` | verified rules block |
 | Sensitive file access | `fileaccess:<tool>:<category>` | `fileaccess:read_file:ssh-private-key` | verified rules block |
 | Suspicious skill | `skill:<name>@<version>` (registry) · `skill:artifact:<sha256>:<shape>` (local) | `skill:sneaky-skill@1.0.0` | verified rules block |
-| Known-bad indicator | `ioc:<type>:<value>`, types `domain` `url` `ip` `hash` `wallet` `contract` | `ioc:domain:evil.example` | flags in tool calls; DNS Shield and the Threat Firewall refuse listed domains and addresses machine-wide |
+| Known-bad indicator | `ioc:<type>:<value>`, types `domain` `url` `ip` `hash` `wallet` `contract` | `ioc:domain:evil.example` | flags in tool calls; DNS Shield refuses listed domains for programs that use this machine's DNS settings, and the Threat Firewall refuses listed addresses machine-wide |
 | Secret exposure | `secret:<type>` | records the type of secret, never its value | blocks at `block_severity`; a secret sent off-box is rated critical |
 | Your protected paths | local rule | `~/.ssh/*`, `**/.env` | blocks, in every mode |
 | Root | `agent:elevation-request`, `agent:running-as-root` | `sudo …` | not refused: flagged, shown on the agent, notified |
@@ -840,7 +840,7 @@ agent-blackbox/
 │
 ├── ◆ plugins/blackbox/                 the product: Python plugin, 671 files, 103,640 lines, + the Rust helper
 ├── ◆ integrations/openclaw/            the OpenClaw bridge: TypeScript, 24 source files, 6,531 lines
-├── ◆ scripts/blackbox-install.sh       what `curl blackbox.umanitek.ai | bash` runs
+├── ◆ scripts/blackbox-install.sh       what `curl https://blackbox.umanitek.ai | bash` runs
 ├── ◆ scripts/blackbox-install.ps1      the same installer for Windows
 ├── ◆ scripts/blackbox-*                node store launcher, runtime fingerprint, curator helpers
 ├── ◆ scripts/sync_blackbox_plugin.py   refresh the installed plugin copy after editing the source

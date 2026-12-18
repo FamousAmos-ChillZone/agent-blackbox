@@ -56,6 +56,9 @@ def _function(name: str) -> str:
     raise AssertionError(f"{name}() has no end")
 
 
+RECORD = _function("run_with_timeout") + RECORD   # docker_answers calls it; it is defined at the installer's top
+
+
 # The ONLY folder on the sandbox's PATH (LES-064). The rollback under test really runs
 # `launchctl bootout`, `systemctl disable --now`, `docker rm`: with /bin on PATH after the
 # stubs, one unstubbed call reached the real launchd and unloaded a real Blackbox node on

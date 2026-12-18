@@ -157,7 +157,7 @@ def test_a_fresh_install_below_the_floor_is_still_refused(tmp_path):
 #: Every step main runs, stood in for by one that only says its name (main's ORDER is what is tested).
 MAIN_STEPS = ("banner detect_os check_install_user take_install_lock move_onto_existing_hermes install_into_existing_hermes "
               "our_installed_hermes_dir install_record_begin check_git check_python ensure_node "
-              "resolve_repo drop_stale_hermes_install_record release_old_hermes_link install_python_env "
+              "resolve_repo drop_stale_hermes_install_record set_old_launchers_aside install_python_env "
               "narrow_checkout_after_setup link_hermes refresh_blackbox_plugin_copy run_hermes_setup use_running_hermes "
               "install_dkg enable_and_configure configure_blackbox_mode attach_all_agents confirm_plugin_enabled setup_llm "
               "sync_ruleset register_boot_service start_dashboard register_dashboard_service register_curator_service "

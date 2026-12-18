@@ -8,7 +8,7 @@
 # sensible config defaults — so onboarding is one command and dead simple.
 #
 # Usage:
-#   curl -fsSL blackbox.umanitek.ai | bash
+#   curl -fsSL https://blackbox.umanitek.ai | bash
 #   # or, from a clone:
 #   ./scripts/blackbox-install.sh [--help]
 #
@@ -31,19 +31,294 @@ REPO_BRANCH="${BLACKBOX_REPO_BRANCH:-main}"
 BLACKBOX_SETUP_ONLY="${BLACKBOX_SETUP_ONLY:-false}"
 REPO_DIR=""   # set by resolve_repo; setup-only mode has no checkout
 HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
+# Run a command, giving up after SECONDS (macOS has no timeout(1)). Returns its exit code,
+# or non-zero when it had to be stopped (and then says so on stderr: "blackbox: stopped after …").
+run_with_timeout() {
+    local seconds="$1" pid watcher rc
+    shift
+    "$@" &
+    pid=$!
+    # The watcher takes its sleep down with it when it is stopped: a sleep left behind would keep a
+    # caller's $(…) or pipe open for the whole limit after the command had already finished.
+    ( trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
+      sleep "$seconds" >/dev/null 2>&1 & sleeper=$!
+      wait "$sleeper"
+      kill "$pid" 2>/dev/null && echo "blackbox: stopped after ${seconds}s: $1" >&2 ) >/dev/null &
+    watcher=$!
+    wait "$pid"
+    rc=$?
+    kill "$watcher" 2>/dev/null
+    wait "$watcher" 2>/dev/null
+    return "$rc"
+}
+
+# How long a hermes command may take to say where it is installed.
+BLACKBOX_HERMES_ANSWER_SECONDS=30
+
+# The folder the hermes command $1 says it is installed in (`--version`: "Install directory: …");
+# nothing when it fails, says nothing or does not answer in time.
+hermes_install_dir() {
+    local answer
+    answer="$(mktemp)" || return 0
+    run_with_timeout "$BLACKBOX_HERMES_ANSWER_SECONDS" "$1" --version </dev/null >"$answer" 2>/dev/null || true
+    sed -n -e '/^Install directory: */{' -e 's///p' -e 'q' -e '}' "$answer"
+    rm -f "$answer"
+}
+
+# ── Reading a command file without running it ────────────────────────────────────────────────
+# Hermes and this installer write launchers of one shape only, and only that shape is read:
+#
+#     #!/bin/sh                      (or bash, or either through /usr/bin/env)
+#     unset PYTHONPATH               (Hermes until 2026-09; PYTHONHOME too)
+#     exec <program> <fixed words> "$@"
+#
+# Every word is fixed text, so nothing but <program> can run. A file with anything else in it — a
+# condition, a second command, a variable, a comment — is the person's own and is never read as a
+# launcher. Pip's console scripts (a Python shebang and pip's own lines) are the one other shape.
+LAUNCHER_REST=""      # what is still to be read
+LAUNCHER_WORD=""      # the word just read, its quotes taken away
+LAUNCHER_PROGRAM=""   # launcher_read's answer: the program, as an absolute path
+LAUNCHER_CODE=""      # … and the Python code handed to it with -c, when it is given any
+
+# Reads one fixed shell word and the space after it off LAUNCHER_REST; fails on anything the shell
+# would expand or act on.
+launcher_next_word() {
+    local LC_ALL=C rest="$LAUNCHER_REST" part
+    LAUNCHER_WORD=""
+    while :; do
+        case "$rest" in
+            \'*\'*) rest="${rest#?}"; part="${rest%%\'*}"; rest="${rest#*\'}" ;;
+            \"*\"*)
+                rest="${rest#?}"; part="${rest%%\"*}"; rest="${rest#*\"}"
+                case "$part" in *[\$\`\\]*) return 1 ;; esac ;;
+            [A-Za-z0-9_@%+=:,./-]*) part="${rest%%[!A-Za-z0-9_@%+=:,./-]*}"; rest="${rest#"$part"}" ;;
+            *) break ;;
+        esac
+        LAUNCHER_WORD="$LAUNCHER_WORD$part"
+    done
+    [ "$rest" != "$LAUNCHER_REST" ] && [ "${rest# }" != "$rest" ] || return 1
+    LAUNCHER_REST="${rest# }"
+}
+
+# Reads the command file $1 into LAUNCHER_PROGRAM and LAUNCHER_CODE; fails, leaving both empty,
+# when it is not exactly one of the shapes above.
+launcher_read() {
+    local text first previous="" program="" code=""
+    LAUNCHER_PROGRAM="" LAUNCHER_CODE=""
+    [ -f "$1" ] && [ ! -L "$1" ] && [ -r "$1" ] || return 1
+    text="$(LC_ALL=C head -c 65536 "$1" 2>/dev/null | LC_ALL=C tr -d '\000'; printf .)"   # the dot keeps the last line end
+    text="${text%.}"
+    first="${text%%$'\n'*}"
+    LAUNCHER_REST="${text#*$'\n'}"
+    case "$first" in
+        '#!/bin/sh'|'#!/bin/'bash|'#!/usr/bin/env sh'|'#!/usr/bin/env bash') ;;
+        '#!/bin/'*|'#!/usr/bin/'*) return 1 ;;   # the system's own python3, env …: says nothing
+        '#!/'*)
+            launcher_is_console_script "$LAUNCHER_REST" || return 1
+            LAUNCHER_PROGRAM="${first#\#!}"
+            return 0 ;;
+        *) return 1 ;;
+    esac
+    while :; do
+        case "$LAUNCHER_REST" in
+            $'unset PYTHONPATH\n'*|$'unset PYTHONHOME\n'*) LAUNCHER_REST="${LAUNCHER_REST#*$'\n'}" ;;
+            'exec /'*|'exec "/'*|"exec '/"*) LAUNCHER_REST="${LAUNCHER_REST#exec }"; break ;;
+            *) return 1 ;;
+        esac
+    done
+    while [ "$LAUNCHER_REST" != $'"$@"\n' ] && [ "$LAUNCHER_REST" != '"$@"' ]; do
+        launcher_next_word || return 1
+        [ -n "$program" ] || program="$LAUNCHER_WORD"
+        [ "$previous" != -c ] || code="$LAUNCHER_WORD"
+        previous="$LAUNCHER_WORD"
+    done
+    LAUNCHER_PROGRAM="$program" LAUNCHER_CODE="$code"
+    [ -n "$program" ]
+}
+
+# Whether the text $1 is what pip or uv write under the shebang of a hermes console script: only
+# their lines, and the import of Hermes's own entry point among them.
+launcher_is_console_script() {
+    grep -qxE 'from (hermes_cli\.main|acp_adapter\.entry) import main' <<<"$1" &&
+        ! grep -qvxE "from (hermes_cli\.main|acp_adapter\.entry) import main|import (re|sys)|# -\*- coding: utf-8 -\*-|if __name__ == ['\"]__main__['\"]:| +(el)?if sys\.argv\[0\]\.endswith\(\"(-script\.pyw|\.exe)\"\):| +sys\.argv\[0\] = (sys\.argv\[0\]\[:-(11|4)\]|re\.sub\(r'\(-script\\\.pyw\|\\\.exe\)\?\\$', '', sys\.argv\[0\]\))| +sys\.exit\(main\(\)\)|" <<<"$1"
+}
+
+# PATH with the links of its existing folders resolved; a part that does not exist stays as written.
+real_path_of() {
+    local path="$1" rest=""
+    while [ "$path" != / ] && [ "$path" != . ] && [ ! -d "$path" ]; do
+        rest="/$(basename "$path")$rest"
+        path="$(dirname "$path")"
+    done
+    path="$(cd "$path" 2>/dev/null && pwd -P || printf '%s' "$path")"
+    printf '%s\n' "${path%/}$rest"
+}
+
+# The program the command file or link $1 runs, as an absolute path; nothing when that is not certain.
+launcher_program() {
+    local path="$1" target hops=0
+    if [ -L "$path" ]; then
+        while [ -L "$path" ] && [ "$hops" -lt 40 ]; do
+            target="$(readlink "$path")"
+            [ "${target#/}" != "$target" ] || target="$(dirname "$path")/$target"
+            path="$target"
+            hops=$((hops + 1))
+        done
+        real_path_of "$path"
+    elif launcher_read "$path"; then
+        printf '%s\n' "$LAUNCHER_PROGRAM"
+    fi
+}
+
+# The checkout an earlier Hermes launcher loads: those run the store's Python, which outlives the
+# checkout, with `sys.path.insert(0, '<checkout>')` in their code. Nothing for any other file.
+launcher_loaded_checkout() {
+    launcher_read "$1" && [ -n "$LAUNCHER_CODE" ] || return 0
+    LC_ALL=C sed -n -e "s/.*sys\.path\.insert(0, '\(\/[^']*\)').*/\1/p" \
+        -e 's/.*sys\.path\.insert(0, "\(\/[^"]*\)").*/\1/p' <<<"$LAUNCHER_CODE" | sed -n 1p
+}
+
+# The folder the live launcher $1 belongs to, or its program when that is in no Hermes layout.
+launcher_owner() {
+    local program owner part
+    owner="$(launcher_loaded_checkout "$1")"
+    program="$(launcher_program "$1")"
+    for part in /.hermes/bin/ /.venv/bin/ /venv/bin/; do
+        [ -n "$owner" ] || [ "${program%"$part"*}" = "$program" ] || owner="${program%"$part"*}"
+    done
+    printf '%s\n' "${owner:-$program}"
+}
+
+# Whether the folder $1 is an Agent Blackbox checkout, whole or damaged. Blackbox's own files say so; any
+# Hermes may have a folder of that name.
+is_blackbox_checkout() {
+    [ -f "$1/plugins/blackbox/plugin.yaml" ] || [ -d "$1/plugins/blackbox/kernel" ]
+}
+
+# The Blackbox checkout the command $1 leads to, read from the command itself, so it counts whatever its
+# state: a link whose program is missing, a file that is no program any more. A link is judged at each
+# step as written, because a checkout's venv can itself be a link into Hermes's environment store.
+# Fails when it leads nowhere certain or that checkout is gone.
+launcher_blackbox_checkout() {
+    local path="$1" target owner part hops=0
+    while [ -L "$path" ] && [ "$hops" -lt 40 ]; do
+        target="$(readlink "$path")"
+        [ "${target#/}" != "$target" ] || target="$(dirname "$path")/$target"
+        path="$target"
+        hops=$((hops + 1))
+        for part in /.hermes/bin/ /.venv/bin/ /venv/bin/; do
+            owner="${path%"$part"*}"
+            [ "$owner" != "$path" ] && is_blackbox_checkout "$owner" || continue
+            real_path_of "$owner"
+            return 0
+        done
+    done
+    owner="$(launcher_owner "$1")"
+    [ -n "$owner" ] && is_blackbox_checkout "$owner" || return 1
+    printf '%s\n' "$owner"
+}
+
+# A name beside $1 that nothing has: "$1<suffix>", then "$1<suffix>.2", …
+free_name_beside() {
+    local name="$1$2" number=2
+    while install_path_exists "$name"; do
+        name="$1$2.$number"
+        number=$((number + 1))
+    done
+    printf '%s\n' "$name"
+}
+
 # The Hermes this installer put here earlier (an Agent Blackbox checkout behind ~/.local/bin/hermes).
 our_installed_hermes_dir() {
     local launcher="$HOME/.local/bin/hermes" dir=""
     [ -x "$launcher" ] || return 1
-    dir="$("$launcher" --version 2>/dev/null | sed -n 's/^Install directory: *//p' | head -n 1)"
+    dir="$(hermes_install_dir "$launcher")"
     [ -n "$dir" ] && [ -f "$dir/plugins/blackbox/plugin.yaml" ] || return 1
     printf '%s\n' "$dir"
+}
+
+# The checkout a re-run installs into: the one that answers, or the one a hermes command that does
+# not answer leads to — a broken Blackbox is repaired where it is, never replaced or handed over —
+# when this installer can prove it made it.
+installed_blackbox_checkout() {
+    local launcher="$HOME/.local/bin/hermes" dir=""
+    if ! dir="$(our_installed_hermes_dir)"; then
+        dir=""
+        [ ! -x "$launcher" ] || dir="$(hermes_install_dir "$launcher")"
+        [ -z "$dir" ] || [ ! -d "$dir" ] || return 1   # it answers: another Hermes
+        dir="$(launcher_blackbox_checkout "$launcher")" || return 1
+    fi
+    # The command only points there; a developer's own clone has one too. Only the installer's proof counts.
+    installer_made_checkout "$dir" || return 1
+    printf '%s\n' "$dir"
+}
+
+# Written into an install's own checkout when it is done (inside .git: no file of the checkout changes),
+# and, while Blackbox moves onto another Hermes, the folder it is leaving: proof that they are ours.
+BLACKBOX_CHECKOUT_MARK=".git/blackbox-installed"
+blackbox_moving_from_file() { printf '%s\n' "${BLACKBOX_HOME:-$HERMES_HOME/blackbox}/moving-from"; }
+
+# Whether an earlier run of this installer put the folder $1 there. Only proof counts: the mark, the install
+# manifest, a move it had begun, or a service of Blackbox's that leads into it. That it
+# holds Blackbox's source proves nothing: it can be the person's own clone, with work in it.
+installer_made_checkout() {
+    local dir="$1" real home="${BLACKBOX_HOME:-$HERMES_HOME/blackbox}" name file
+    [ -d "$dir" ] || return 1
+    real="$(real_path_of "$dir")"
+    [ ! -e "$dir/$BLACKBOX_CHECKOUT_MARK" ] || return 0
+    for name in "$dir" "$real"; do
+        ! grep -qxF -- "$(printf 'host\t%s' "$name")" "$home/install-manifest/manifest.tsv" 2>/dev/null || return 0
+        ! grep -qxF -- "$name" "$(blackbox_moving_from_file)" 2>/dev/null || return 0
+        for file in "$HOME"/Library/LaunchAgents/ai.umanitek.blackbox-*.plist "$HOME"/.config/systemd/user/blackbox-*.service \
+            /etc/systemd/system/blackbox-*.service; do
+            ! grep -qF -- "$name/" "$file" 2>/dev/null || return 0
+        done
+    done
+    # A hermes command that leads into it is not proof: a clone's own ./setup-hermes.sh makes one.
+    return 1
+}
+
+# Whether nothing is in the way at $1: no such path, or an empty folder.
+install_place_is_free() {
+    { [ ! -e "$1" ] && [ ! -L "$1" ]; } || { [ -d "$1" ] && [ -z "$(ls -A "$1" 2>/dev/null)" ]; }
+}
+
+# Sets BLACKBOX_INSTALL_ROOT, the checkout this run installs into: the folder the person named; else a
+# Blackbox of ours right here; else the one already installed; else a new ./agent-blackbox. A folder that is
+# there without proof that it is ours is left alone (BLACKBOX_LEFT_ALONE, said by main), and Blackbox goes
+# to the installed one, or to a free place in the home folder.
+BLACKBOX_LEFT_ALONE=""
+choose_install_root() {
+    local here="$PWD/agent-blackbox"
+    BLACKBOX_LEFT_ALONE=""
+    if [ -n "${BLACKBOX_INSTALL_DIR:-}" ]; then
+        BLACKBOX_INSTALL_ROOT="$BLACKBOX_INSTALL_DIR"
+        return 0
+    fi
+    if [ -f "$PWD/pyproject.toml" ] && [ -d "$PWD/plugins/blackbox" ]; then
+        here="$PWD"
+    elif [ -n "$BLACKBOX_INSTALLED_CHECKOUT" ]; then
+        BLACKBOX_INSTALL_ROOT="$BLACKBOX_INSTALLED_CHECKOUT"
+        return 0
+    fi
+    if install_place_is_free "$here" || installer_made_checkout "$here"; then
+        BLACKBOX_INSTALL_ROOT="$here"
+        return 0
+    fi
+    BLACKBOX_LEFT_ALONE="$here"
+    if [ -n "$BLACKBOX_INSTALLED_CHECKOUT" ]; then
+        BLACKBOX_INSTALL_ROOT="$BLACKBOX_INSTALLED_CHECKOUT"
+    elif install_place_is_free "$HOME/agent-blackbox" || installer_made_checkout "$HOME/agent-blackbox"; then
+        BLACKBOX_INSTALL_ROOT="$HOME/agent-blackbox"
+    else
+        BLACKBOX_INSTALL_ROOT="$(free_name_beside "$HOME/agent-blackbox" -installed)"
+    fi
 }
 
 # The checkout an earlier run of this installer installed ("" = none): a re-run installs THERE.
 BLACKBOX_INSTALLED_CHECKOUT=""
 if [ "$BLACKBOX_SETUP_ONLY" != true ]; then
-    BLACKBOX_INSTALLED_CHECKOUT="$(our_installed_hermes_dir || true)"
+    BLACKBOX_INSTALLED_CHECKOUT="$(installed_blackbox_checkout || true)"
 fi
 # Keep the managed npm DKG package and node state inside the Agent Blackbox
 # checkout. For a local script this is the current repository; when Blackbox is
@@ -52,21 +327,14 @@ fi
 # failed in Hermes's launcher step); for a first curl | bash install the default
 # is ./agent-blackbox beneath the directory where the user invoked the
 # installer. BLACKBOX_INSTALL_DIR remains the explicit override.
-if [ -n "${BLACKBOX_INSTALL_DIR:-}" ]; then
-    BLACKBOX_INSTALL_ROOT="$BLACKBOX_INSTALL_DIR"
-elif [ -f "$PWD/pyproject.toml" ] && [ -d "$PWD/plugins/blackbox" ]; then
-    BLACKBOX_INSTALL_ROOT="$PWD"
-elif [ -n "$BLACKBOX_INSTALLED_CHECKOUT" ]; then
-    BLACKBOX_INSTALL_ROOT="$BLACKBOX_INSTALLED_CHECKOUT"
-else
-    BLACKBOX_INSTALL_ROOT="$PWD/agent-blackbox"
-fi
+choose_install_root
 BLACKBOX_INSTALL_SCRIPT="${BASH_SOURCE[0]:-}"
 if [ -n "$BLACKBOX_INSTALL_SCRIPT" ] && [ -f "$BLACKBOX_INSTALL_SCRIPT" ]; then
     _blackbox_script_root="$(cd "$(dirname "$BLACKBOX_INSTALL_SCRIPT")/.." && pwd)"
     if [ -f "$_blackbox_script_root/pyproject.toml" ] &&
         [ -d "$_blackbox_script_root/plugins/blackbox" ]; then
         BLACKBOX_INSTALL_ROOT="$_blackbox_script_root"
+        BLACKBOX_LEFT_ALONE=""   # run from that checkout on purpose
     fi
     unset _blackbox_script_root
 fi
@@ -771,8 +1039,12 @@ migrate_legacy_blackbox_dkg_home() {
     fi
 
     if [ ! -e "$BLACKBOX_DKG_HOME" ]; then
-        mkdir -p "$(dirname "$BLACKBOX_DKG_HOME")"
-        mv "$legacy_home" "$BLACKBOX_DKG_HOME"
+        if ! move_node_folder "$legacy_home" "$BLACKBOX_DKG_HOME"; then
+            BLACKBOX_INSTALL_INCOMPLETE=true
+            BLACKBOX_THREAT_GRAPH_INCOMPLETE=true
+            warn "The Blackbox DKG at $legacy_home could not be moved to $BLACKBOX_DKG_HOME; it is whole where it was, with its keys."
+            return 1
+        fi
         ok "Migrated the Blackbox DKG identity and graph state into this checkout"
     else
         warn "Deprecated DKG state remains at $legacy_home (stopped); current state is $BLACKBOX_DKG_HOME."
@@ -1325,7 +1597,22 @@ if not isinstance(priorities, dict):
     priorities = {}
 priorities.update({context_graph_id: 100, "agents": -100, "ontology": -100})
 data["syncContextGraphPriorities"] = priorities
-data.setdefault("autoUpdate", {"enabled": False})
+# Auto-update off: it would replace the DKG release this installer checked by its sha512 with
+# whatever the registry serves next. The node reads every entry but `enabled: false` as on, and
+# nothing says who wrote one. So one found on is turned off ONCE, and said; the mark records that
+# Blackbox did it. Found on again beside the mark, somebody turned it on since: their choice, kept.
+auto_update_mark = home / ".blackbox-auto-update-off"
+auto_update = data.get("autoUpdate")
+auto_update_settings = auto_update if isinstance(auto_update, dict) else {}
+auto_update_on = auto_update is not None and auto_update_settings.get("enabled") is not False
+if auto_update_on and auto_update_mark.exists():
+    print(f"The DKG node's auto-update stays on, as it was set in {cfg_path}.", file=sys.stderr)
+else:
+    data["autoUpdate"] = {**auto_update_settings, "enabled": False}
+    if auto_update_on:
+        print("The DKG node's auto-update is now off: Blackbox installs one DKG release and checks it. "
+              f"To keep auto-update on, set autoUpdate.enabled to true in {cfg_path}; "
+              "the installer will not turn it off again.", file=sys.stderr)
 data["chain"] = {
     "type": "evm",
     "rpcUrl": "https://mainnet.base.org",
@@ -1362,6 +1649,8 @@ rendered = json.dumps(data, indent=2) + "\n"
 changed = rendered != original
 if changed:
     cfg_path.write_text(rendered, encoding="utf-8")
+if not auto_update_mark.exists():
+    auto_update_mark.write_text("Blackbox turned this node's auto-update off.\n", encoding="utf-8")
 
 token_path = home / "auth.token"
 if not token_path.exists():
@@ -1486,6 +1775,19 @@ move_broken_blackbox_repo_aside() {
     warn "Existing install at $repo is incomplete or not an Agent Blackbox checkout."
     mv -- "$repo" "$backup"
     step "Preserved it at $backup"
+}
+
+# The commits made in the checkout $1, one per line: on a local branch or HEAD, and not fetched. Fetched is: on a
+# remote branch now, below any tip a remote branch ever had (its reflog: a deeper fetch made those commits whole
+# history, no longer shallow boundaries) or below $2 (the tip before this run's fetch), or a shallow boundary
+# itself (listed in .git/shallow).
+commits_made_here() {
+    local shallow="$1/.git/shallow" fetched
+    fetched="$(blackbox_git -C "$1" for-each-ref --format='%(refname)' refs/remotes 2>/dev/null |
+        while IFS= read -r ref; do blackbox_git -C "$1" reflog show --format=%H "$ref" -- 2>/dev/null || true; done)"
+    # shellcheck disable=SC2086 # one commit name per word
+    blackbox_git -C "$1" rev-list HEAD --branches --not --remotes ${2:-} $fetched 2>/dev/null |
+        if [ -f "$shallow" ]; then grep -vxF -f "$shallow" || true; else cat; fi
 }
 
 # Whether the checkout's HEAD is already part of origin/$REPO_BRANCH's history — then moving
@@ -1685,15 +1987,23 @@ resolve_repo() {
         # first of several, `config --get` reads the last), and the URL git will really fetch from
         # (`ls-remote --get-url`, after url.<base>.insteadOf rewrites and included config files) must
         # equal it too. A rewrite can not be undone by resetting origin, so it refuses the update.
-        local origin_url origin_count fetch_url
+        local origin_url origin_count fetch_url changed
         origin_url="$(blackbox_git -C "$REPO_DIR" config --get-all remote.origin.url 2>/dev/null)" || origin_url=""
         origin_count="$(printf '%s' "$origin_url" | grep -c .)" || origin_count=0
+        # An origin other than REPO_URL is not reset: it can be the person's fork, and a fork's work is not ours
+        # to move. Nothing in the checkout changes; the person says which repository they mean.
         if [ "$origin_count" != 1 ] || [ "$(blackbox_same_repo_url "$origin_url")" != "$(blackbox_same_repo_url "$REPO_URL")" ]; then
-            warn "This checkout's origin was ${origin_url:-not set}, not $REPO_URL: it is set back to $REPO_URL before updating."
-            if ! blackbox_git -C "$REPO_DIR" config --replace-all remote.origin.url "$REPO_URL"; then
-                err "Could not set $REPO_DIR's origin to $REPO_URL; nothing was updated."
-                return 1
-            fi
+            err "Nothing was updated: this checkout's origin is ${origin_url:-not set}, not $REPO_URL, the repository this installer installs from."
+            step "To update it from there, run this, then the installer again:"
+            printf '    %s\n' "git -C $(printf '%q' "$REPO_DIR") config --replace-all remote.origin.url $(printf '%q' "$REPO_URL")" >&2
+            step "To install from your own repository instead, set BLACKBOX_REPO_URL to it."
+            return 1
+        fi
+        if changed="$(blackbox_git -C "$REPO_DIR" status --porcelain --untracked-files=no 2>&1)" && [ -z "$changed" ]; then :; else
+            err "Nothing was updated: $REPO_DIR has changes that are not committed:"
+            printf '%s\n' "$changed" | head -n 10 >&2
+            step "Commit or put them aside, then run the installer again."
+            return 1
         fi
         fetch_url="$(blackbox_git -C "$REPO_DIR" ls-remote --get-url origin 2>/dev/null)" || fetch_url=""
         if [ "$(blackbox_same_repo_url "$fetch_url")" != "$(blackbox_same_repo_url "$REPO_URL")" ]; then
@@ -1717,6 +2027,18 @@ resolve_repo() {
         fi
         if ! blackbox_git -C "$REPO_DIR" fetch --depth 1 origin "$REPO_BRANCH"; then
             err "Could not fetch $REPO_BRANCH from $REPO_URL."
+            return 1
+        fi
+        # Commits made here (on any local branch, on no remote branch) stop the update before the checkout is
+        # narrowed or switched. WHY not by reachable history: an install is a depth-1 clone, so its commit is no
+        # ancestor the new tip shows, however far behind; a commit that was FETCHED is a shallow boundary
+        # (.git/shallow), one made here is not.
+        local own_work=""
+        own_work="$(commits_made_here "$REPO_DIR" "$fetched_before")"
+        if [ -n "$own_work" ]; then
+            err "Nothing was updated: $REPO_DIR holds commits that are not on that branch, or on any branch of $REPO_URL:"
+            blackbox_git -C "$REPO_DIR" log --oneline --no-walk=sorted $own_work 2>/dev/null | head -n 5 >&2
+            step "Push them, or move them to a branch of your own elsewhere, then run the installer again."
             return 1
         fi
         BLACKBOX_CHECKOUT_MANAGED=true
@@ -2290,21 +2612,144 @@ inside_app_bundle() {
     return 1
 }
 
-# Earlier runs of this installer linked ~/.local/bin/hermes to a Hermes Python environment.
-# Hermes 0.21.7+ publishes its own launcher there and will not replace a link that points
-# outside its checkout ("launcher publication failed"), so every re-run stopped in Hermes's
-# setup. Such a link (into some venv/bin/hermes) is removed before that setup runs; any other
-# file there is left alone.
-release_old_hermes_link() {
-    local link="$HOME/.local/bin/hermes" target
-    [ -L "$link" ] || return 0
-    target="$(readlink "$link")"
-    case "$target" in
-        */venv/bin/hermes)
-            rm -f "$link"
-            step "Removed the hermes link an earlier Blackbox install made ($target); Hermes publishes its own."
-            ;;
+# ── The hermes and hermes-acp commands already in ~/.local/bin (KI-714) ──────────────────────
+# Hermes's setup publishes both and skips a file it does not recognise as this checkout's; with one
+# skipped it fails as "launcher publication failed", which names neither the file nor the way out.
+# So both are judged here first, by READING them (hermes-acp is a server: running it could hang):
+#   absent | kept   nothing to do: Hermes's setup writes or rewrites it
+#   old             this checkout's own, in a form Hermes does not take
+#   dead            exactly a launcher (launcher_read) or a link, and what it runs is gone
+#   away            the same, but what it runs may be on a drive or network that is not connected
+#   live            anything else, also when it can not be read for certain
+# away and live are never touched.
+# old and dead are set aside (set_old_launchers_aside) and come back on rollback; away and live stop
+# the install in the pre-flight (preflight_other_launchers).
+BLACKBOX_HERMES_COMMANDS="hermes hermes-acp"
+
+# Whether Hermes's setup replaces launcher $1 (running $2, loading checkout $3) with the one of the
+# checkout $4: the forms its own _owns_launcher knows (hermes_cli/_launchers.py).
+hermes_replaces_launcher() {
+    local program="$2" loaded="$3" root="$4"
+    [ "$loaded" != "$root" ] || return 0
+    if [ -L "$1" ]; then   # Hermes follows every link on the way, also to a place that is gone
+        while [ "${program#"$root"/}" != "$program" ]; do
+            [ ! -L "$program" ] || return 1
+            program="$(dirname "$program")"
+        done
+        [ "$program" = "$root" ]
+        return
+    fi
+    case "${program#"$root"/}" in
+        hermes|run_agent.py|venv/bin/python|venv/bin/python3|venv/bin/hermes|.hermes/bin/hermes|.hermes/bin/hermes-acp) return 0 ;;
     esac
+    return 1
+}
+
+# An earlier run of this installer linked hermes into Hermes's environment store (KI-400). Such a
+# link is ours when the environment is the one Hermes keeps for the checkout $3, or when it answers
+# as installed there. A link that only fails to answer says nothing about whose it is.
+old_blackbox_hermes_link() {
+    local link="$1" program="$2" root="$3" store key dir
+    [ -L "$link" ] || return 1
+    store="$(real_path_of "$HERMES_HOME")/installs"
+    case "$program" in
+        "$store"/*/venv/bin/hermes) ;;
+        *) return 1 ;;
+    esac
+    key="${program#"$store"/}"
+    [ "${key%%/*}" != "$(hermes_path_key "$root")" ] || return 0
+    dir="$(hermes_install_dir "$link")"
+    [ -n "$dir" ] && [ "$(real_path_of "$dir")" = "$root" ]
+}
+
+# The places the system connects drives and network folders at when something asks for them, and the
+# file that names the others.
+BLACKBOX_FSTAB=/etc/fstab
+
+# Whether $1 may only be out of reach: on a drive or network folder that is not connected now. True
+# for the places drives appear in, for a mount point /etc/fstab names that nothing is mounted on, and
+# when the last folder that does exist is closed to us. A folder missing on a disk that is here is gone,
+# also when its parent is empty now: that is what a deleted checkout most often leaves.
+path_may_be_disconnected() {
+    local path="$1" hops="${2:-0}" rest="" target point
+    case "$path" in /Volumes/*|/mnt/*|/media/*|/run/media/*|/net/*|/Network/*|/misc/*|/run/user/*) return 0 ;; esac
+    [ "$hops" -lt 40 ] || return 0
+    while read -r _ point _; do
+        case "$point" in /?*) ;; *) continue ;; esac
+        [ "${path#"$point"/}" != "$path" ] || continue
+        [ "$(df -P "$point" 2>/dev/null | awk 'NR == 2 { print $NF }')" = "$point" ] || return 0
+    done < <(grep -v '^[[:space:]]*#' "$BLACKBOX_FSTAB" 2>/dev/null || true)
+    while [ ! -e "$path" ]; do
+        if [ -L "$path" ]; then   # a link on the way that leads nowhere now: judged where it leads
+            target="$(readlink "$path")"
+            [ "${target#/}" != "$target" ] || target="$(dirname "$path")/$target"
+            path_may_be_disconnected "$target$rest" "$((hops + 1))"
+            return
+        fi
+        rest="/$(basename "$path")$rest"
+        path="$(dirname "$path")"
+    done
+    ! { [ -d "$path" ] && [ -r "$path" ] && [ -x "$path" ]; }
+}
+
+# What the command file $1 is: absent | kept | old | dead | away | live (see above).
+launcher_state() {
+    local path="$1" root program real loaded gone=""
+    install_path_exists "$path" || { echo absent; return 0; }
+    root="$(real_path_of "$BLACKBOX_INSTALL_ROOT")"
+    program="$(launcher_program "$path")"
+    real="$(real_path_of "${program:-/}")"
+    loaded="$(launcher_loaded_checkout "$path")"
+    if hermes_replaces_launcher "$path" "$program" "$loaded" "$root"; then
+        echo kept
+    elif [ -n "$loaded" ] && [ "$(real_path_of "$loaded")" = "$root" ]; then
+        echo old
+    elif [ -z "$program" ]; then
+        echo live
+    elif [ "$program" = "$BLACKBOX_USER_BIN_DIR/hermes" ] && [ "$path" != "$program" ]; then
+        echo old   # only forwards to the hermes command, which is judged itself
+    elif [ "${real#"$root"/}" != "$real" ] ||
+        old_blackbox_hermes_link "$path" "$program" "$root"; then
+        echo old
+    else
+        [ -e "$program" ] || gone="$program"
+        [ -n "$gone" ] || [ -z "$loaded" ] || [ -e "$loaded" ] || gone="$loaded"
+        if [ -z "$gone" ]; then
+            echo live
+        elif path_may_be_disconnected "$gone"; then
+            echo away
+        else
+            echo dead
+        fi
+    fi
+}
+
+# Moves the old and dead launchers out of Hermes's way, just before its setup publishes its own.
+# Kept beside the original, never deleted; rollback_launchers puts them back when the install fails.
+set_old_launchers_aside() {
+    local name path aside state program
+    for name in $BLACKBOX_HERMES_COMMANDS; do
+        path="$BLACKBOX_USER_BIN_DIR/$name"
+        state="$(launcher_state "$path")"
+        [ "$state" = old ] || [ "$state" = dead ] || continue
+        program="$(launcher_program "$path")"
+        aside="$(free_name_beside "$path" .before-blackbox)"
+        # Noted before the move: an install stopped in between still knows where the file went, and
+        # the rollback's sweep of new files in this folder never takes the person's own for one.
+        printf '%s\t%s\n' "$path" "$aside" >>"$INSTALL_RECORD_DIR/launchers-aside"
+        basename "$aside" >>"$INSTALL_RECORD_DIR/user-bin-before"
+        # The command published in its place is this install's: `blackbox uninstall` takes it.
+        printf 'host\t%s\n' "$path" >>"$INSTALL_RECORD_DIR/made"
+        if ! mv "$path" "$aside"; then
+            err "Could not move $path out of the way (the reason is above)."
+            exit 1
+        fi
+        if [ "$state" = dead ]; then
+            step "Set aside $path: what it runs is gone (${program:-unknown}). It is kept as $aside."
+        else
+            step "Set aside $path: an earlier install made it, and Hermes publishes its own now. It is kept as $aside."
+        fi
+    done
 }
 
 link_hermes() {
@@ -3718,6 +4163,7 @@ BLACKBOX_NPM_REGISTRY_PING="https://registry.npmjs.org/-/ping"
 preflight_install() {
     heading "Checking this machine can take the whole install"
     preflight_one_checkout
+    preflight_other_launchers
     preflight_disk
     preflight_memory
     preflight_network
@@ -3738,6 +4184,42 @@ preflight_one_checkout() {
     err "Blackbox is already installed from $BLACKBOX_INSTALLED_CHECKOUT; this run would install a second copy at $BLACKBOX_INSTALL_ROOT."
     step "To install into it again, run: $BLACKBOX_INSTALLED_CHECKOUT/scripts/blackbox-install.sh (or the one-line installer without BLACKBOX_INSTALL_DIR)."
     step "To install somewhere else, remove the existing install first: blackbox uninstall"
+    exit 1
+}
+
+# A hermes or hermes-acp command that works and belongs to something else is never taken over, and
+# Hermes's setup can not finish while it is there: the install stops HERE, before anything is cloned
+# or changed, with the file, what it belongs to and the next step (KI-714). Both names are judged
+# before either is touched. Setup-only mode publishes no hermes command.
+preflight_other_launchers() {
+    [ "$BLACKBOX_SETUP_ONLY" != true ] || return 0
+    local name path state owner quoted moves=""
+    for name in $BLACKBOX_HERMES_COMMANDS; do
+        path="$BLACKBOX_USER_BIN_DIR/$name"
+        state="$(launcher_state "$path")"
+        [ "$state" = live ] || [ "$state" = away ] || continue
+        [ -n "$moves" ] || err "Blackbox can not be installed yet: a command it needs in $BLACKBOX_USER_BIN_DIR is already taken."
+        quoted="$(printf '%q' "$path")"
+        owner="$(launcher_owner "$path")"
+        if [ "$state" = away ]; then
+            err "$path is already there. It runs $(launcher_program "$path"), which is not there now; it may be on a drive or a network folder that is not connected."
+            step "If it is, connect it and run this installer again."
+        elif [ -z "$owner" ]; then
+            err "$path is already there, and Blackbox could not tell what it belongs to."
+        elif [ -f "$owner/plugins/blackbox/plugin.yaml" ]; then
+            err "$path already belongs to the Agent Blackbox checkout at $owner."
+            step "To repair or update that install, run: $(printf '%q' "$owner/scripts/blackbox-install.sh")"
+        elif [ -d "$owner" ]; then
+            err "$path already belongs to the Hermes at $owner."
+            [ "$name" != hermes ] ||
+                step "To put Blackbox into that Hermes instead, run: $quoted plugins install blackbox --yes-deps --enable && $quoted blackbox setup"
+        else
+            err "$path already belongs to something else: it runs $owner."
+        fi
+        moves="${moves:+$moves && }mv $quoted $(printf '%q' "$(free_name_beside "$path" .old)")"
+    done
+    [ -n "$moves" ] || return 0
+    step "To install Blackbox with its own Hermes, move it out of the way, then run this installer again: $moves"
     exit 1
 }
 
@@ -4061,7 +4543,7 @@ install_rewritten_files() {
         printf '%s\n' "$HOME/$name"
     done
     printf '%s\n' "$HERMES_HOME/config.yaml" "$HERMES_HOME/.env" "$HERMES_HOME/plugins/blackbox" \
-        "$BLACKBOX_DKG_HOME/config.json" \
+        "$BLACKBOX_DKG_HOME/config.json" "$BLACKBOX_DKG_HOME/.blackbox-auto-update-off" \
         "$BLACKBOX_DKG_CLI_DIR/package.json" "$BLACKBOX_DKG_CLI_DIR/package-lock.json" \
         "$BLACKBOX_HOME/bin/Blackbox" "$BLACKBOX_HOME/bin/Blackbox Node" \
         "$BLACKBOX_HOME/notifier" \
@@ -4117,27 +4599,6 @@ install_record_note() {
 # fetch limits (KI-665: a cut network hung `npm install` for 16 minutes with no timeout at all).
 BLACKBOX_NPM_STEP_SECONDS="${BLACKBOX_NPM_STEP_SECONDS:-600}"
 BLACKBOX_NPM_NETWORK_FLAGS="--fetch-timeout=60000 --fetch-retries=2 --fetch-retry-maxtimeout=30000"
-
-# Run a command, giving up after SECONDS (macOS has no timeout(1)). Returns its exit code,
-# or non-zero when it had to be stopped (and then says so on stderr: "blackbox: stopped after …").
-run_with_timeout() {
-    local seconds="$1" pid watcher rc
-    shift
-    "$@" &
-    pid=$!
-    # The watcher takes its sleep down with it when it is stopped: a sleep left behind would keep a
-    # caller's $(…) or pipe open for the whole limit after the command had already finished.
-    ( trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
-      sleep "$seconds" >/dev/null 2>&1 & sleeper=$!
-      wait "$sleeper"
-      kill "$pid" 2>/dev/null && echo "blackbox: stopped after ${seconds}s: $1" >&2 ) >/dev/null &
-    watcher=$!
-    wait "$pid"
-    rc=$?
-    kill "$watcher" 2>/dev/null
-    wait "$watcher" 2>/dev/null
-    return "$rc"
-}
 
 # A half-started Docker Desktop can leave `docker info` hanging; ten seconds is an answer.
 BLACKBOX_DOCKER_PROBE_SECONDS=10
@@ -4336,6 +4797,15 @@ install_manifest_write() {
         fi
         grep -qxF "$kind	$path" "$folder/manifest.tsv" || printf '%s\t%s\n' "$kind" "$path" >>"$folder/manifest.tsv"
     done <"$INSTALL_RECORD_DIR/made"
+    # The commands moved aside, uninstall puts them back: every one that is there, so one from an earlier
+    # install whose list is gone (an uninstall that kept Hermes) is known again.
+    for path in $BLACKBOX_HERMES_COMMANDS; do
+        for before in "$BLACKBOX_USER_BIN_DIR/$path".before-blackbox*; do
+            install_path_exists "$before" || continue
+            key="$(printf 'set-aside\t%s\t%s' "$BLACKBOX_USER_BIN_DIR/$path" "$before")"
+            grep -qxF -- "$key" "$folder/manifest.tsv" || printf '%s\n' "$key" >>"$folder/manifest.tsv"
+        done
+    done
     while IFS= read -r path; do
         [ -f "$path" ] || continue
         key="$(printf '%s' "$path" | cksum | cut -d' ' -f1)"
@@ -4365,6 +4835,9 @@ install_record_started_pid() {
 
 install_record_commit() {
     install_manifest_write || true   # the uninstall's list; a failure here never undoes a good install
+    if [ "${BLACKBOX_CHECKOUT_MANAGED:-false}" = true ] && [ -d "$BLACKBOX_INSTALL_ROOT/.git" ]; then
+        : >"$BLACKBOX_INSTALL_ROOT/$BLACKBOX_CHECKOUT_MARK" 2>/dev/null || true   # this checkout is the installer's
+    fi
     INSTALL_RECORD_COMMITTED=true
     trap - EXIT INT TERM
     trap release_install_lock EXIT   # the rest of the run (dashboard, next steps) still holds the lock
@@ -4393,6 +4866,7 @@ rollback_install() {
     rollback_services
     rollback_docker_store
     rollback_docker_desktop
+    rollback_launchers   # before rollback_files: a set-aside command goes back over the new one
     rollback_files
     rollback_repo_head
     rollback_checkout_layout
@@ -4424,6 +4898,9 @@ rollback_leftovers() {
         fi
     done <"$INSTALL_RECORD_DIR/saved"
     rollback_new_in_hermes_home
+    while IFS="$(printf '\t')" read -r path copy; do
+        install_path_exists "$copy" && printf '%s (not restored; kept as %s)\n' "$path" "$copy"
+    done < <(cat "$INSTALL_RECORD_DIR/launchers-aside" 2>/dev/null)
     if [ -e "$INSTALL_RECORD_DIR/helper-was-absent" ] && install_path_exists "$BLACKBOX_HELPER_DAEMON"; then
         printf '%s (the system protection helper)\n' "$BLACKBOX_HELPER_DAEMON"
     fi
@@ -4533,6 +5010,18 @@ rollback_put_back() {
     mkdir -p "$(dirname "$path")"
     cp -pRP "$copy" "$path" || warn "Could not restore $path (a copy is in $copy)."
     [ -n "$aside" ] && rm -rf "$aside" 2>/dev/null
+    return 0
+}
+
+# The commands set_old_launchers_aside moved go back under their own names.
+rollback_launchers() {
+    local path aside
+    [ -f "$INSTALL_RECORD_DIR/launchers-aside" ] || return 0
+    while IFS="$(printf '\t')" read -r path aside; do
+        install_path_exists "$aside" || continue
+        rm -f "$path"   # first: `mv` onto a link to a folder would move INTO that folder
+        mv "$aside" "$path" || warn "Could not put $path back; it is kept as $aside."
+    done <"$INSTALL_RECORD_DIR/launchers-aside"
     return 0
 }
 
@@ -5632,18 +6121,22 @@ CONSOLE_UNIT
 existing_foreign_hermes() {
     [ "${BLACKBOX_USE_EXISTING_HERMES:-1}" = 0 ] && return 1
     local hermes="" dir=""
-    if [ -x "$HOME/.local/bin/hermes" ]; then
-        hermes="$HOME/.local/bin/hermes"
-    else
-        hermes="$(command -v hermes 2>/dev/null || true)"
-    fi
-    [ -n "$hermes" ] || return 1
-    dir="$("$hermes" --version 2>/dev/null | sed -n 's/^Install directory: *//p' | head -n 1)"
-    # Hermes did not say where it is installed: we cannot tell whose it is, so nothing is decided
-    # on a guess and the standalone install runs as before (LES-011).
-    [ -n "$dir" ] && [ -d "$dir" ] || return 1
-    [ -f "$dir/plugins/blackbox/plugin.yaml" ] && return 1   # an Agent Blackbox checkout: ours
-    printf '%s\n' "$hermes"
+    # The first hermes that says where it is installed decides. One that does not answer is passed
+    # over when its checkout is gone, so it does not hide the working Hermes further along PATH
+    # (KI-714). Asked first of each, whatever state it is in: does it lead to a Blackbox checkout that
+    # is still here? That Blackbox is ours and is repaired (installed_blackbox_checkout), not handed over.
+    while IFS= read -r hermes; do
+        ! launcher_blackbox_checkout "$hermes" >/dev/null || return 1
+        [ -x "$hermes" ] || continue
+        dir="$(hermes_install_dir "$hermes")"
+        [ -n "$dir" ] && [ -d "$dir" ] || continue
+        [ -f "$dir/plugins/blackbox/plugin.yaml" ] && return 1   # an Agent Blackbox checkout: ours
+        printf '%s\n' "$hermes"
+        return 0
+    done < <(printf '%s\n' "$HOME/.local/bin/hermes"; type -ap hermes 2>/dev/null || true)
+    # None said where it is installed: we cannot tell whose it is, so nothing is decided on a guess
+    # and the standalone install runs (LES-011).
+    return 1
 }
 
 # Installs Blackbox into the Hermes that is already here and hands over to its setup; never returns.
@@ -5652,7 +6145,7 @@ existing_foreign_hermes() {
 install_into_existing_hermes() {
     local hermes="$1" then="${2:-exec}"
     local version
-    version="$("$hermes" --version 2>/dev/null | head -n 1)"
+    version="$("$hermes" --version 2>/dev/null </dev/null | sed -n 1p || true)"   # sed reads it all: head would break the pipe
     heading "Using your Hermes"
     ok "Found ${version:-Hermes} ($hermes)"
     step "Blackbox installs into this Hermes as a plugin; no second Hermes is installed and your hermes command is not changed."
@@ -5693,11 +6186,16 @@ install_into_existing_hermes() {
 hermes_install_key() {
     local resolved
     resolved="$(cd "$1" 2>/dev/null && pwd -P)" || return 1
+    hermes_path_key "$resolved"
+}
+
+# The same key for the path $1 as written: for a checkout that may not exist.
+hermes_path_key() {
     # LC_ALL=C: macOS's shasum is a Perl script that panics on a locale it cannot set.
     if command -v sha256sum >/dev/null 2>&1; then
-        printf '%s' "$resolved" | sha256sum | cut -c1-16
+        printf '%s' "$1" | sha256sum | cut -c1-16
     else
-        printf '%s' "$resolved" | LC_ALL=C shasum -a 256 | cut -c1-16
+        printf '%s' "$1" | LC_ALL=C shasum -a 256 | cut -c1-16
     fi
 }
 
@@ -5766,6 +6264,8 @@ retire_services_pointing_into() {
         if grep -qF "$folder/" "$unit" 2>/dev/null && [ -w "$BLACKBOX_SYSTEMD_DIR" ]; then
             systemctl disable --now "$name" >/dev/null 2>&1 || true
             rm -f "$unit"
+        elif grep -qF "$folder/" "$unit" 2>/dev/null; then   # root's: this account can not take it away
+            warn "The system service $name still starts Blackbox from $folder, which is not used any more. Remove it with: sudo systemctl disable --now $name && sudo rm $(printf '%q' "$unit")"
         fi
     done
     systemctl --user daemon-reload >/dev/null 2>&1 || true
@@ -5773,17 +6273,82 @@ retire_services_pointing_into() {
     return 0
 }
 
+# Takes the checkout $1 out of use: moved aside under a name of its own, never deleted — it can hold
+# the person's own files, committed or not, ignored by git or not. They are told where it is, how big
+# it is and how to delete it.
+retire_checkout() {
+    local repo="$1" kept size=""
+    kept="$(free_name_beside "$repo" .before-blackbox-moved)"
+    if ! mv "$repo" "$kept"; then
+        warn "The folder Blackbox ran from stays at $repo: it could not be moved aside (the reason is above)."
+        return 0
+    fi
+    # Said at once: nothing that can fail comes before it.
+    ok "The folder Blackbox ran from is kept: $kept"
+    step "Look through it for files of your own. When you no longer need it: rm -rf $(printf '%q' "$kept")"
+    if [ -d "$kept/.dkg" ]; then
+        warn "It also holds a DKG node's folder, with that node's KEYS, in $kept/.dkg. Blackbox's node is at $HERMES_HOME/blackbox/node/.dkg. Delete the old one only when Blackbox works and you are sure you do not need those keys."
+    fi
+    size="$(du -sh "$kept" 2>/dev/null | awk '{ print $1 }' || true)"
+    [ -z "$size" ] || step "Its size: $size"
+}
+
+# Where the path $1 (or its nearest folder that exists) is mounted: two paths with one answer are on one disk.
+disk_of() {
+    local path="$1"
+    while [ ! -e "$path" ]; do path="$(dirname "$path")"; done
+    df -P "$path" 2>/dev/null | awk 'NR == 2 { print $1, $NF }'
+}
+
+# Whether $2 holds everything of $1 but sockets: each file with the same bytes, each link as the same link.
+node_copy_is_whole() {
+    local from="$1" to="$2" path
+    [ -d "$to" ] || return 1
+    while IFS= read -r path; do
+        if [ -L "$from/$path" ]; then
+            [ -L "$to/$path" ] && [ "$(readlink "$from/$path")" = "$(readlink "$to/$path")" ] || return 1
+        elif [ -d "$from/$path" ]; then
+            [ -d "$to/$path" ] && [ ! -L "$to/$path" ] || return 1
+        elif [ -f "$from/$path" ]; then
+            [ -f "$to/$path" ] && [ ! -L "$to/$path" ] && cmp -s "$from/$path" "$to/$path" || return 1
+        fi
+    done < <(cd "$from" && find . ! -type s)
+}
+
+# Moves the node's folder $1 (its identity, keys and graph) to $2, where nothing is yet. On one disk that is
+# one step, done or not done. Across disks it is a copy that can stop half-way, so it is made beside the
+# place, compared, and only then given its name; $1 stays where it is until the person deletes it. Fails with
+# $1 untouched and nothing at $2.
+move_node_folder() {
+    local from="$1" to="$2" incoming="$2.incoming" disk
+    mkdir -p "$(dirname "$to")" || return 1
+    disk="$(disk_of "$from")"
+    if [ -n "$disk" ] && [ "$disk" = "$(disk_of "$(dirname "$to")")" ]; then
+        mv "$from" "$to"
+        return
+    fi
+    rm -rf "${incoming:?}"   # a copy an earlier run did not finish
+    step "Copying the DKG node's folder to another disk; the old one is kept ..."
+    cp -pR "$from" "$incoming" 2>/dev/null || true   # a socket is not copied: a running node made it, and makes it again
+    if node_copy_is_whole "$from" "$incoming" && mv "$incoming" "$to"; then
+        return 0
+    fi
+    rm -rf "${incoming:?}"
+    return 1
+}
+
 # Blackbox was installed first (with its own Hermes) and the user then installed Hermes Desktop:
 # two Hermes programs now share one ~/.hermes, the `hermes` command runs ours and the app runs
 # Hermes Desktop's (found 2026-11-03). Blackbox moves onto that Hermes, so there is one Hermes again:
 # the node (its identity, keys and synced graph) moves to where `hermes blackbox setup` keeps it,
 # the hermes command runs that Hermes, Blackbox is installed into it and set up, and only then is
-# the Hermes this installer put here retired (its checkout and its environment record). Never returns.
+# the Hermes this installer put here retired (its checkout moved aside, its environment record removed).
+# Never returns.
 move_onto_existing_hermes() {
     local other="$1" ours="$2"
     local node_home="$HERMES_HOME/blackbox/node/.dkg" launcher="$HOME/.local/bin/hermes" pid="" waited=0
     heading "Moving Blackbox onto your Hermes"
-    ok "Found $("$other" --version 2>/dev/null | head -n 1) ($other) beside the Hermes Blackbox installed ($ours)"
+    ok "Found $("$other" --version 2>/dev/null </dev/null | sed -n 1p || true) ($other) beside the Hermes Blackbox installed ($ours)"
     step "Blackbox moves into that Hermes and the Hermes it installed is retired; your node, its graph and keys move with it."
     stop_blackbox_dashboard
     blackbox_dkg_control stop >/dev/null 2>&1 || true
@@ -5797,10 +6362,15 @@ move_onto_existing_hermes() {
         exit 1
     fi
     if [ -d "$ours/.dkg" ] && [ ! -e "$node_home" ]; then
-        mkdir -p "$(dirname "$node_home")"
-        mv "$ours/.dkg" "$node_home"
-        ok "Moved Blackbox's DKG node to $node_home"
+        if ! move_node_folder "$ours/.dkg" "$node_home"; then
+            err "Blackbox's DKG node could not be moved to $node_home. It is whole, with its keys, at $ours/.dkg."
+            step "Make room on that disk (the reason is above), then run this installer again."
+            exit 1
+        fi
+        ok "Blackbox's DKG node is now at $node_home"
     fi
+    # Noted before the hermes command changes: a run stopped from here on still knows this folder is ours.
+    mkdir -p "$(dirname "$(blackbox_moving_from_file)")" && printf '%s\n' "$ours" >"$(blackbox_moving_from_file)"
     retire_services_pointing_into "$ours"
     # The copy `blackbox attach` placed is Blackbox's own; Hermes's plugin install wants the folder free.
     if [ -d "$HERMES_HOME/plugins/blackbox" ] &&
@@ -5820,9 +6390,10 @@ move_onto_existing_hermes() {
     fi
     local key=""
     key="$(hermes_install_key "$ours" 2>/dev/null || true)"
-    rm -rf "$ours"
+    retire_checkout "$ours"
+    rm -f "$(blackbox_moving_from_file)"
     [ -n "$key" ] && rm -rf "$HERMES_HOME/installs/$key"
-    ok "Retired the Hermes Blackbox installed ($ours); there is one Hermes again, with Blackbox in it."
+    ok "Done: there is one Hermes again, with Blackbox in it."
     exit 0
 }
 
@@ -5982,8 +6553,8 @@ want_system_protection() {
     if ! { exec 9<>/dev/tty; } 2>/dev/null; then
         return 1
     fi
-    step "Turn on system protection? DNS Shield blocks known-bad domains for the whole machine and the"
-    step "Threat Firewall blocks known-bad addresses. A small helper runs as root to do it, so $BLACKBOX_ADMIN_PROMPT."
+    step "Turn on system protection? DNS Shield refuses known-bad domains for programs that use this"
+    step "machine's DNS settings, the Threat Firewall known-bad addresses. A small helper runs as root to do it, so $BLACKBOX_ADMIN_PROMPT."
     step "Skip it now and the dashboard's Network Shield offers it later."
     printf "Turn on system protection? DNS Shield + Threat Firewall (needs your admin password) [Y/n] (no in %ss) " \
         "$BLACKBOX_SYSTEM_PROTECTION_PROMPT_SECONDS" >&9
@@ -6313,6 +6884,25 @@ remove_system_protection() {
     return 1
 }
 
+# Tells the person about the folder choose_install_root left alone; $1 says where Blackbox goes instead.
+say_what_is_left_alone() {
+    [ -n "$BLACKBOX_LEFT_ALONE" ] || return 0
+    step "There is already a folder at $BLACKBOX_LEFT_ALONE, and this installer did not put it there: it is left as it is."
+    step "$1"
+    BLACKBOX_LEFT_ALONE=""
+}
+
+# The Blackbox checkout a move onto another Hermes was leaving when it stopped ("" = none): the one that move
+# noted, or the one this run would install into when it is ours.
+checkout_of_a_stopped_move() {
+    local dir
+    for dir in "$(head -n 1 "$(blackbox_moving_from_file)" 2>/dev/null || true)" "$BLACKBOX_INSTALL_ROOT"; do
+        [ -n "$dir" ] && is_blackbox_checkout "$dir" && installer_made_checkout "$dir" || continue
+        printf '%s\n' "$dir"
+        return 0
+    done
+}
+
 main() {
     banner
     heading "Checking your system"
@@ -6323,17 +6913,20 @@ main() {
         local existing_hermes=""
         local ours_dir=""
         if existing_hermes="$(existing_foreign_hermes)"; then
+            say_what_is_left_alone "Blackbox goes into your Hermes at $existing_hermes instead."
             preflight_memory node-set-up-anyway   # before the plugin is installed or the node moved (BBD-015)
             # A move that stopped half-way (the hermes command already runs the other Hermes, our
             # checkout is still here) finishes as a move, so our checkout is retired after setup.
-            if [ -f "$BLACKBOX_INSTALL_ROOT/plugins/blackbox/plugin.yaml" ]; then
-                move_onto_existing_hermes "$existing_hermes" "$BLACKBOX_INSTALL_ROOT"
+            ours_dir="$(checkout_of_a_stopped_move)"
+            if [ -n "$ours_dir" ]; then
+                move_onto_existing_hermes "$existing_hermes" "$ours_dir"
             fi
             install_into_existing_hermes "$existing_hermes"
-        elif existing_hermes="$(other_hermes_in_home)" && ours_dir="$(our_installed_hermes_dir)"; then
+        elif existing_hermes="$(other_hermes_in_home)" && ours_dir="$BLACKBOX_INSTALLED_CHECKOUT" && [ -n "$ours_dir" ]; then   # with proof
             preflight_memory node-set-up-anyway
             move_onto_existing_hermes "$existing_hermes" "$ours_dir"
         fi
+        say_what_is_left_alone "Blackbox goes to $BLACKBOX_INSTALL_ROOT instead."
     fi
     install_record_begin
     preflight_install
@@ -6347,7 +6940,7 @@ main() {
 
         resolve_repo
         drop_stale_hermes_install_record
-        release_old_hermes_link
+        set_old_launchers_aside
         install_python_env
         narrow_checkout_after_setup
         link_hermes

@@ -66,7 +66,7 @@ def test_an_untouched_install_still_updates_from_its_repository(tmp_path):
 def test_a_rewrite_or_a_second_origin_url_never_moves_the_install(tmp_path):
     """Review of the fix: git fetches from the FIRST of several remote.origin.url values and applies
     url.<base>.insteadOf rewrites after the value is read, so a check of `config --get` alone was
-    passed by both. A second value is put back to the one URL; a rewrite refuses the update."""
+    passed by both. A second value, or a rewrite, refuses the update and changes nothing."""
     source = _source_repo(tmp_path)
     install = tmp_path / "agent-blackbox"
     assert _resolve_repo(install, source, "main").returncode == 0
@@ -78,10 +78,11 @@ def test_a_rewrite_or_a_second_origin_url_never_moves_the_install(tmp_path):
 
     subprocess.run([*git, "--replace-all", "remote.origin.url", other.as_uri()], check=True)
     subprocess.run([*git, "--add", "remote.origin.url", source.as_uri()], check=True)   # fetch would use the first
-    _resolve_repo(install, source, "main")
+    assert _resolve_repo(install, source, "main").returncode != 0
     assert _head(install) != _head(other) and not (install / "plugins" / "blackbox" / "CHOSEN").exists()
     urls = subprocess.run([*git, "--get-all", "remote.origin.url"], capture_output=True, text=True, check=True).stdout.split()
-    assert urls == [source.as_uri()]
+    assert urls == [other.as_uri(), source.as_uri()], "nothing in the checkout is changed"
+    subprocess.run([*git, "--replace-all", "remote.origin.url", source.as_uri()], check=True)
 
     subprocess.run([*git, f"url.{other.as_uri()}.insteadOf", source.as_uri()], check=True)
     rewritten = _resolve_repo(install, source, "main")

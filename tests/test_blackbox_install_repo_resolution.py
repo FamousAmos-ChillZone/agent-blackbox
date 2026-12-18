@@ -23,8 +23,9 @@ STUBBED = ("step", "ok", "warn", "err")
 def test_shell_installer_defaults_to_invocation_directory() -> None:
     text = INSTALL_SH.read_text(encoding="utf-8")
 
-    assert 'BLACKBOX_INSTALL_ROOT="$PWD/agent-blackbox"' in text
-    assert 'BLACKBOX_INSTALL_ROOT="$HOME/agent-blackbox"' not in text
+    assert 'local here="$PWD/agent-blackbox"' in text
+    # The home folder only when the folder here is somebody else's (test_blackbox_install_development_clone.py).
+    assert text.count('BLACKBOX_INSTALL_ROOT="$HOME/agent-blackbox"') == 1 and 'BLACKBOX_LEFT_ALONE="$here"' in text
 
 
 def test_shell_installer_rejects_incomplete_existing_checkout() -> None:
