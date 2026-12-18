@@ -71,11 +71,11 @@ def confirmed_partitions(client: DkgClient, cg_id: str) -> Optional[PartitionLis
 
 
 def _lost_records(cg_id: str, listing: PartitionListing) -> bool:
-    """True when *listing* is a store that lost records (``live.first_load.listing_lost``): a read that
+    """True when *listing* is a store that lost records (``live.asset_listing.lost``): a read that
     failed, so the caller keeps the last good rules."""
-    from .live import first_load   # lazy: the live package imports this module
+    from .live import asset_listing   # lazy: the live package imports this module
 
-    return bool(first_load.listing_lost(cg_id, len(listing.confirmed)))
+    return bool(asset_listing.lost(cg_id, listing.confirmed))
 
 
 def fetch_tier(

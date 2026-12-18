@@ -128,7 +128,7 @@ def test_a_full_wipe_is_still_not_clean_after_the_next_refresh(verified, monkeyp
 def test_after_a_restart_with_the_rule_cache_gone_a_wiped_store_is_not_clean(verified, monkeypatch):
     """The largest list has a file of its own in Blackbox's home."""
     after = _refreshed(None, {}, [])
-    assert not after.assertion_graphs
+    assert after.assertion_graphs == verified.assertion_graphs, "the assets come back from the record"
     assert _ask_all(after, {}, monkeypatch) == (live.COULD_NOT_TELL, live.COULD_NOT_TELL)
 
 
@@ -136,7 +136,7 @@ def test_a_lost_list_raises_the_alarm_without_any_lookup(verified):
     from plugins.blackbox.ruleset.live import health
     for _ in range(health.DEGRADED_AFTER if hasattr(health, "DEGRADED_AFTER") else 3):
         _refreshed(verified, GRAPHS, [])
-    assert "its store lost records" in health.HEALTH.read().problem()
+    assert "its store may have lost records" in health.HEALTH.read().problem()
 
 
 def test_the_list_coming_back_ends_it(verified, monkeypatch):
@@ -146,12 +146,57 @@ def test_the_list_coming_back_ends_it(verified, monkeypatch):
     assert _ask_all(back, GRAPHS, monkeypatch) == (live.HIT, live.CLEAN)
 
 
-def test_a_list_worn_down_step_by_step_is_compared_with_the_most_it_ever_held(tmp_path, monkeypatch):
+def test_one_asset_gone_from_both_the_list_and_the_store_is_not_clean(verified, monkeypatch):
+    """Review 2026-12-18: 275 of 565 gone read "clean" under the rule of half. Any known asset counts."""
+    after = _refreshed(verified, {PART_A: GRAPHS[PART_A]}, [PART_A])
+    assert PART_B in after.assertion_graphs and PART_B in after.listing_problem
+    assert _ask_all(after, {PART_A: GRAPHS[PART_A]}, monkeypatch)[1] == live.COULD_NOT_TELL
+
+
+def test_a_drop_the_node_proves_with_a_full_sync_is_believed(verified, monkeypatch):
+    """The curator withdrew an asset: the same smaller list after a full sync finished since it was missed."""
+    import time as clock
     from plugins.blackbox.ruleset.live import first_load
+    from tests.plugins.test_blackbox_live_lookup import CG
+    left = {PART_A: GRAPHS[PART_A]}
+    first_load.note(CG, pending=0, held=2, now=clock.time() - 3600)    # a full sync from BEFORE the drop proves nothing
+    assert _refreshed(verified, left, [PART_A]).listing_problem
+    assert _refreshed(verified, left, [PART_A]).listing_problem, "still not proven"
+    monkeypatch.setattr(first_load, "COMPLETE_REWRITE_SECONDS", 0.0)
+    first_load.note(CG, pending=0, held=1, now=clock.time() + 1)
+    after = _refreshed(verified, left, [PART_A])
+    assert after.listing_problem == "" and after.assertion_graphs == frozenset({PART_A})
+    assert _ask_all(after, left, monkeypatch) == (live.HIT, live.CLEAN), "answered again, from the asset left"
+
+
+def test_a_drop_the_person_accepts_is_believed_and_only_that_drop(verified, monkeypatch):
+    """No node proof: `blackbox accept-listing` (approved) accepts exactly what is missing now."""
+    from plugins.blackbox.ruleset.live import asset_listing
+    assert "blackbox accept-listing" in _refreshed(verified, {PART_A: GRAPHS[PART_A]}, [PART_A]).listing_problem
+    assert asset_listing.accept_all() == 1
+    after = _refreshed(verified, {PART_A: GRAPHS[PART_A]}, [PART_A])
+    assert after.listing_problem == "" and after.assertion_graphs == frozenset({PART_A})
+    assert _refreshed(after, {}, []).listing_problem, "losing the rest later is a new drop"
+
+
+def test_a_record_from_before_with_only_a_count_still_catches_a_list_under_half(tmp_path, monkeypatch):
+    import json
+    from plugins.blackbox.ruleset.live import asset_listing
     monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path))
-    assert first_load.listing_lost("g", 100) == ""
-    assert [bool(first_load.listing_lost("g", count)) for count in (70, 50, 49, 0)] == [False, False, True, True]
-    assert first_load.listing_lost("another graph", 1) == "", "each graph has its own count"
+    (tmp_path / asset_listing.LISTING_NAME).write_text(json.dumps({"g": 100}), encoding="utf-8")
+    assert asset_listing.lost("g", [f"a{n}" for n in range(60)]) == ""
+    assert asset_listing.lost("g", [f"a{n}" for n in range(59)]), "one of the 60 now known is gone"
+    assert asset_listing.lost("other", ["x"]) == "", "each graph has its own record"
+
+
+def test_on_a_first_install_with_nothing_listed_yet_a_lookup_is_not_ready(monkeypatch):
+    """Review 2026-12-18 point 7: the first download is running and no asset is listed yet."""
+    from plugins.blackbox.ruleset.live import first_load
+    from tests.plugins.test_blackbox_live_lookup import CG
+    first_load.mark_fresh(CG)
+    rules = _rules(_refreshed(None, {}, []))
+    answer = rules.dependency_rules([WATCHED])
+    assert (answer.outcome, answer.reason) == (live.COULD_NOT_TELL, first_load.STILL_LOADING)
 
 
 def test_a_refresh_with_a_lost_list_keeps_the_last_good_rules(verified):
@@ -189,3 +234,27 @@ def test_another_version_of_the_same_package_does_not_make_this_one_clean(verifi
     """The store answers with rows for the package, none of them for the version asked."""
     answer = live.VerifiedLookup(verified, _RealStore({PART_A: GRAPHS[PART_A]})).dependencies([(*WATCHED[:2], "99.0.0")])
     assert answer.outcome == live.COULD_NOT_TELL
+
+
+# ------------------------------------------------ the person's acceptance waits for their approval
+
+def test_accepting_a_smaller_list_is_held_for_the_persons_approval():
+    from plugins.blackbox import approvals
+    from plugins.blackbox.approvals import weakening
+    assert approvals.gated("/api/verified/accept-listing")
+    assert approvals.reasons("/api/verified/accept-listing", {}, weakening.Current()) == [weakening.ACCEPT_LISTING_REASON]
+
+
+def test_the_command_sends_again_only_after_the_person_confirms(monkeypatch):
+    import io
+    from plugins.blackbox.approvals import accept_listing_command as command
+    sent = []
+    answers = iter([(428, {}), (200, {"accepted": 3})])
+    monkeypatch.setattr(command, "token", lambda _url: "t")
+    monkeypatch.setattr(command, "send", lambda *args: sent.append(args) or next(answers))
+    tty = io.StringIO()
+    assert command.accept_listing("http://dashboard", tty, confirm=lambda _url, _tty: 1) == 1 and len(sent) == 1
+    sent.clear()
+    answers = iter([(428, {}), (200, {"accepted": 3})])
+    assert command.accept_listing("http://dashboard", tty, confirm=lambda _url, _tty: 0) == 0 and len(sent) == 2
+    assert "3 verified asset(s)" in tty.getvalue()

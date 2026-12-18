@@ -217,12 +217,22 @@ def _protection_stop(body: Mapping[str, Any], _current: Current) -> list[str]:
     return [STOP_REASON] if body.get("stopped") is True else []
 
 
+#: What the person confirms to believe a smaller list of verified threat assets the node has not proven.
+ACCEPT_LISTING_REASON = ("Accept that verified threat records the DKG node listed before are gone: lookups stop "
+                         "checking against them, even if the node's store lost them")
+
+
+def _accept_listing(_body: Mapping[str, Any], _current: Current) -> list[str]:
+    return [ACCEPT_LISTING_REASON]
+
+
 Judge = Callable[[Mapping[str, Any], Current], list[str]]
 JUDGES: dict[str, Judge] = {
     "/api/settings": _settings,
     "/api/agents/protection": _agents,
     "/api/agent-hooks/protection": _agent_hooks,
     "/api/protection/stop": _protection_stop,
+    "/api/verified/accept-listing": _accept_listing,
 }
 SHIELD_API = re.compile(r"/api/shields/([a-z0-9-]{1,48})/api/([a-z][a-z0-9-]{0,47})")
 

@@ -30,7 +30,7 @@ from ...kernel.config import BlackboxConfig
 from ...kernel.dkg_client import DkgClient, DkgError
 from ...kernel.signing import GraphMigration
 from ...kernel.store import StoreClient, reader_endpoint
-from . import asset_integrity, first_load, health
+from . import asset_integrity, asset_listing, health
 from .asset_facts import (ECOSYSTEM_COUNT_PREFIX, AssetFacts, AssetTier,
                           read_new_asset_facts, tier_assets, totals)
 from .envelope_tier import decide_by_envelope, rule_disagrees
@@ -87,7 +87,7 @@ class VerifiedScope:
     changed_assets: frozenset[str] = frozenset()
     #: Epoch seconds the last catch-up was asked because an asset changed (rate limit).
     refetch_at: float = 0.0
-    listing_problem: str = ""   #: why the node's last asset list was not believed (first_load), "" = it was
+    listing_problem: str = ""   #: why the node's last asset list was not believed (asset_listing), "" = it was
 
     @property
     def ready(self) -> bool:
@@ -287,8 +287,8 @@ def _listed_assets(graph_id: str, previous: VerifiedScope, confirmed: Optional[S
     known = previous.assertion_graphs | (frozenset(previous.asset_facts) if migration is not None else frozenset())
     successor = migration.to_graph if migration is not None else ""
     had, had_new = _by_graph(known, successor)
-    graphs, problem = first_load.believed_listing(graph_id, had, confirmed)
-    new_graphs, new_problem = first_load.believed_listing(successor, had_new, successor_confirmed)
+    graphs, problem = asset_listing.believed(graph_id, had, confirmed)
+    new_graphs, new_problem = asset_listing.believed(successor, had_new, successor_confirmed)
     return graphs, new_graphs, problem or new_problem
 
 

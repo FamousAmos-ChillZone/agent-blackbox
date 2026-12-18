@@ -28,17 +28,16 @@ in Blackbox's home, :data:`NOTE_NAME`:
 existed, or that nobody watches, would then hold every package install for good. A note expires
 when its writers stop watching, so an unwatched machine is released; health reports that apart.
 
-The second record, :data:`LISTING_NAME`, is the most verified assets the node ever listed for a
-graph here (:func:`listing_lost`). A published asset stays published, so a list that is empty, or
-under :data:`WIPED_FRACTION` of that, is a store that lost its records, not news. It has a file of
-its own so that it outlives the rule cache, and it only grows.
+``completed_since`` says whether a watcher saw the node finish a full sync (nothing left to fetch,
+the store holding what it held) after a time: proof that an asset left the node's list because the
+graph no longer has it (``asset_listing``). Such a reading is kept as ``complete_at``.
 
 Usage::
 
     first_load.mark_fresh(context_graph_id, node=node_identity(dkg_home))   # the installer, a node set up from nothing
     first_load.note(cfg.context_graph_id, pending=backlog_pending, held=downloaded_assets, node=node_identity(cfg.dkg_home))
     if first_load.still_loading(context_graph_id): ...   # a no-row answer is "could not tell"
-    reason = first_load.listing_lost(context_graph_id, len(listed), known=len(scope))   # "" = believe the list
+    if first_load.completed_since(context_graph_id, missed_at): ...   # a full sync since then
 """
 
 from __future__ import annotations
@@ -46,18 +45,17 @@ from __future__ import annotations
 import json
 import logging
 import time
-from typing import Optional, Sequence
+from typing import Optional
 
 from ...kernel import constants
 from ...kernel.bounded_files import atomic_write, read_json_object
-from . import health
 
 logger = logging.getLogger(__name__)
 
 #: The record's file name, under Blackbox's home.
 NOTE_NAME = "verified-first-load.json"
-#: ``{graph: the most verified assets its node ever listed here}``, under Blackbox's home.
-LISTING_NAME = "verified-listing.json"
+#: How often a ``loaded`` record is written again to say a full sync was seen (``complete_at``).
+COMPLETE_REWRITE_SECONDS = 600.0
 #: How long a ``loading`` note stands without being written again (the meter writes about every
 #: :data:`REWRITE_SECONDS` while a dashboard watches the node).
 FRESH_SECONDS = 3600.0
@@ -80,38 +78,6 @@ LOADING, LOADED = "loading", "loaded"
 STILL_LOADING = "the verified threat graph is still downloading for the first time"
 #: What a status surface says instead of "live" meanwhile (LES-166: never protection it is not).
 STATUS_TEXT = "first download not complete — a package it has no record for yet is not checked (Block mode holds it)"
-
-
-def listing_lost(context_graph_id: str, listed: int, known: int = 0) -> str:
-    """Why a node's list of *listed* verified assets is not believed ("" = it is): it holds under
-    :data:`WIPED_FRACTION` of the most it ever held here, or of the *known* assets the caller still
-    has (a machine from before this record). Remembers a list that grew."""
-    path = constants.blackbox_home() / LISTING_NAME
-    record = read_json_object(path) or {}
-    recorded = int(_number(record.get(context_graph_id)) or 0)
-    most = max(recorded, known)
-    if listed < most * WIPED_FRACTION:
-        return f"the node lists {listed} of the {most} verified assets it held: its store lost records"
-    if context_graph_id and max(listed, most) > recorded:
-        try:
-            atomic_write(path, json.dumps({**record, context_graph_id: max(listed, most)}, sort_keys=True))
-        except OSError:
-            logger.warning("blackbox: could not record how many verified assets the node lists", exc_info=True)
-    return ""
-
-
-def believed_listing(context_graph_id: str, known: frozenset[str],
-                     listed: Optional[Sequence[str]]) -> tuple[frozenset[str], str]:
-    """``(the assets to go on with, why the list was not believed)``: *listed* (None = not read), or
-    the *known* assets and whatever it adds when it lost records, which raises the lookup alarm."""
-    if listed is None:
-        return known, ""
-    reason = listing_lost(context_graph_id, len(listed), known=len(known))
-    if not reason:
-        return frozenset(listed), ""
-    logger.warning("blackbox: SECURITY %s; the assets known before are kept", reason)
-    health.HEALTH.record(False, reason)
-    return known | frozenset(listed), reason
 
 
 def _read(context_graph_id: str) -> dict:
@@ -152,7 +118,8 @@ def note(context_graph_id: str, *, pending: Optional[int], held: int, node: str 
     elif pending <= 0:
         if held <= 0:                       # nothing held and nothing pending: the node has not looked yet
             return state
-        new = {"graph": context_graph_id, "state": LOADED, "at": now, "held": int(held), **({"node": node} if node else {})}
+        new = {"graph": context_graph_id, "state": LOADED, "at": now, "held": int(held), "complete_at": now,
+               **({"node": node} if node else {})}
     elif state == LOADING and record.get("pending") == pending and now - (_number(record.get("at")) or 0) < REWRITE_SECONDS:
         return state
     else:
@@ -186,6 +153,8 @@ def _loaded_reading(record: dict, context_graph_id: str, *, pending: Optional[in
     else:
         kept.pop(LOW_READINGS_KEY, None)    # a good reading ends the run
         kept.pop(LOW_READ_AT_KEY, None)
+        if pending == 0 and now - (_number(record.get("complete_at")) or 0) >= COMPLETE_REWRITE_SECONDS:
+            kept["complete_at"] = now       # a full sync seen again (``completed_since``)
     if node and not record.get("node"):     # a record from before notes named their node: adopted
         kept.update(node=node, held=max(int(held), int(_number(record.get("held")) or 0)))
     return LOADED if kept == record else _write(record, kept)
@@ -227,3 +196,10 @@ def still_loading(context_graph_id: str, now: Optional[float] = None) -> bool:
     at = _number(record.get("at"))
     now = time.time() if now is None else now
     return at is not None and 0 <= now - at < FRESH_SECONDS
+
+
+def completed_since(context_graph_id: str, since: float) -> bool:
+    """True when a watcher saw *context_graph_id*'s node finish a full sync after *since* (epoch seconds)."""
+    record = _read(context_graph_id)
+    complete = _number(record.get("complete_at"))
+    return record.get("state") == LOADED and complete is not None and complete > since

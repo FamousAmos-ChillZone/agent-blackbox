@@ -53,12 +53,15 @@ class LiveAnswering:
 
     def _without_lookup(self) -> LookupAnswer:
         """The answer beside the compiled rules when no live lookup can run. "Clean" only for a graph
-        that has nothing to look up: no graph, or one whose node has never listed an asset here. A
+        that has nothing to look up: no graph, or one whose node has never listed an asset here and is
+        not still on its first download. A
         scope that lost its assets, or has no store to ask, could not tell."""
         scope = self.verified_scope
         if scope is None or not self.context_graph_id:
             return LookupAnswer({}, CLEAN)
         reason = scope.listing_problem or ("" if scope.store_url else NO_STORE)
+        if not reason and first_load.still_loading(self.context_graph_id):
+            reason = first_load.STILL_LOADING   # nothing listed yet on a first install: not ready, never "clean"
         return LookupAnswer({}, COULD_NOT_TELL if reason else CLEAN, reason)
 
     def dependency_rules(self, candidates: Sequence[tuple[str, str, str]]) -> LookupAnswer:
