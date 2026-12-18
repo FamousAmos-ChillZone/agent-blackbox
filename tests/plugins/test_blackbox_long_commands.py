@@ -14,7 +14,7 @@ import pytest
 
 from plugins.blackbox import shields
 from plugins.blackbox.detection import shell_shapes
-from plugins.blackbox.guard import hooks
+from plugins.blackbox.guard import judgement
 from plugins.blackbox.kernel import constants
 from plugins.blackbox.kernel.config import BlackboxConfig
 from plugins.blackbox.ruleset import Ruleset
@@ -28,7 +28,7 @@ PROTECTED = [
 
 
 def _identifiers(command: str) -> set[str]:
-    found = hooks._raw_findings(BlackboxConfig(mode="block"), Ruleset(), "terminal", {"command": command},
+    found = judgement.raw_findings(BlackboxConfig(mode="block"), Ruleset(), "terminal", {"command": command},
                                 shields.ShieldsSnapshot())
     return {finding.identifier for finding in found}
 

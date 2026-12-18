@@ -37,17 +37,15 @@ from typing import TYPE_CHECKING, Any, Mapping, Optional
 from ... import audit, guard
 from ...kernel import action_context, constants
 from ...kernel.bounded_files import read_json_object, write_json_object
-from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, EVENTS
-from ..observe import Sender, acting_event, host_pid, why_not_sent_by_runner
+from ...kernel.agent_hosts import DECISION_TOO_LATE
+from ..observe import Sender, acting_event, why_not_sent_by_runner
 from . import recorder, sandbox_errors, unverified
-from .own_prompt import persons_words
+from .event_fields import validate
 from .runner import patch_files
 
 if TYPE_CHECKING:
     from ..tracking import Captured
 
-#: The most text one event carries for the injection check (the runner bounds it the same).
-MAX_CHECK_TEXT = 256 * 1024
 #: Tools whose output is a fetched web page (an injection there names its site).
 _FETCH_TOOLS = ("webfetch", "web_fetch", "fetch", "web_extract", "browse", "read_url", "url")
 _EMPTY = {"findings": [], "blocked": [], "decision": "", "message": "", "notes": []}
@@ -62,7 +60,6 @@ LATE_MARGIN_SECONDS = 0.25
 
 #: Sessions kept per agent (the oldest go first).
 MAX_SESSIONS = 40
-MAX_TEXT = 500
 #: The audit event each hook event is written as (Agent activity's own vocabulary).
 AUDIT_EVENT = {"session_start": "session_start", "prompt": "user_prompt", "pre_tool": "pre_tool_call",
                "post_tool": "post_tool_call", "turn_end": "agent_turn_end", "stop": "session_end",
@@ -118,56 +115,6 @@ def session_key(agent: str, raw: str, cwd: str) -> str:
     """``<agent>:<16 hex>`` for the agent's session id (or, when it sends none, its folder + day): never stored as given."""
     seed = raw or f"{cwd}|{time.strftime('%Y-%m-%d')}"
     return f"{agent}:{hashlib.sha256(f'{agent}|{seed}'.encode()).hexdigest()[:16]}"
-
-
-def _text(value: Any, limit: int = MAX_TEXT) -> str:
-    return value[:limit] if isinstance(value, str) else ""
-
-
-def validate(body: Any) -> dict[str, Any]:
-    """The event as checked fields; raises ValueError (a 400) for anything else."""
-    if not isinstance(body, dict):
-        raise ValueError("the event must be a JSON object")
-    agent, event = body.get("agent"), body.get("event")
-    if agent not in BY_ID:
-        raise ValueError("unknown agent")
-    if event not in EVENTS:
-        raise ValueError("unknown event")
-    tool_name = body.get("tool_name", "")
-    if not isinstance(tool_name, str) or len(tool_name) > 120:
-        raise ValueError("tool_name must be a short string")
-    chars = body.get("prompt_chars", 0)
-    text = body.get("text", "")
-    if not isinstance(text, str):
-        raise ValueError("text must be a string")
-    if event in ("prompt", "session_start"):   # the person's words: the agent's own wrapper and boilerplate set aside (KI-573, KI-579)
-        text = persons_words(agent, text[:MAX_CHECK_TEXT])
-        chars = len(text) if event == "prompt" else 0
-    return {"agent": agent, "event": event, "session": _text(body.get("session"), 200), "cwd": _text(body.get("cwd")),
-            "tool_name": tool_name, "args": body.get("args"), "tool_call_id": _text(body.get("tool_call_id"), 200),
-            "prompt_chars": chars if isinstance(chars, int) and chars >= 0 else 0, "text": text[:MAX_CHECK_TEXT],
-            "sandboxed": body.get("sandboxed") is True, "sandbox_profile": _text(body.get("sandbox_profile"), 600),
-            "answer_by": _answer_by(body.get("answer_by")), "unproven": unverified.dashboard_reason(body), **_identity(body)}
-
-
-def _answer_by(value: Any) -> float:
-    """When the hook stops waiting (the runner's ``answer_by``, epoch seconds); 0 when not said."""
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0 else 0.0
-
-
-def _identity(body: Mapping[str, Any]) -> dict[str, Any]:
-    """Which instance the event belongs to (the runner's ``identity``), as bounded fields."""
-    pid, runner_pid = (value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
-                       for value in (body.get("pid"), body.get("runner_pid")))
-    sandbox_id, reported = _text(body.get("sandbox_id"), 120), pid
-    if sandbox_id and body.get("sandboxed") is True:   # Linux below 6.12: the sandbox's own PID namespace
-        pid, runner_pid = (host_pid(sandbox_id, value) if value else 0 for value in (pid, runner_pid))
-    return {"sub": _text(body.get("sub"), 200), "sub_type": _text(body.get("sub_type"), 80), "task": _text(body.get("task"), 200),
-            "parents_named": body.get("parents_named") is True, "parent": _text(body.get("parent"), 200),
-            "model": _text(body.get("model"), 80), "why": _text(body.get("why"), 40), "background": body.get("background") is True,
-            "profile": _text(body.get("profile")), "entry": _text(body.get("entry"), 40), "pid": pid, "runner_pid": runner_pid,
-            "pid_namespace": pid != reported,   # NSpid mapped the hook's pid to another: KI-687's "No such process"
-            "prompt_id": _text(body.get("prompt_id"), 80), "agent_turn": body.get("agent_turn") is True}
 
 
 def _merge(verdicts: list[Mapping[str, Any]]) -> dict[str, Any]:
