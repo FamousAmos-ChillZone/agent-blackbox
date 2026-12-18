@@ -111,7 +111,6 @@ def test_the_helpers_own_text_names_nobody(tmp_path):
     assert _check(file).returncode == 0
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
 def _check(path: Path, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["/bin/bash", str(HELPER / CHECK), *args, str(path)], capture_output=True, text=True, timeout=30,
                           check=False, env=env)
@@ -159,12 +158,22 @@ def test_other_build_machine_names_come_from_outside_the_repository(tmp_path, gi
 def test_a_listed_name_is_looked_for_whatever_its_length(tmp_path):
     """The four-letter floor is for this account's own names; a name the person listed is always looked for."""
     file = tmp_path / "program"
-    file.write_bytes(b"\x7fELF\0built by ci-07 as qa\0")
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "BLACKBOX_RELEASE_PRIVATE_NAMES": "qa"}
+    file.write_bytes(b"\x7fELF\0built by ci-07 as qat\0")
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "BLACKBOX_RELEASE_PRIVATE_NAMES": "qat"}
     done = _check(file, env=env)
     assert done.returncode == 1 and "a listed private name" in done.stderr, done.stderr
+    assert "WARNING" not in done.stderr
 
 
+def test_a_listed_name_of_one_or_two_characters_is_warned_about_and_still_looked_for(tmp_path):
+    file = tmp_path / "program"
+    file.write_bytes(b"\x7fELF\0built by q\0")
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "BLACKBOX_RELEASE_PRIVATE_NAMES": "q"}
+    done = _check(file, env=env)
+    assert done.returncode == 1 and done.stderr.count("WARNING") == 1 and "two characters" in done.stderr, done.stderr
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
 def test_a_file_that_can_not_be_read_is_refused(tmp_path):
     file = tmp_path / "program"
     file.write_bytes(b"/Users/someone/x.rs")

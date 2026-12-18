@@ -86,6 +86,13 @@ two_byte_texts() {
     perl -0777 -ne 'while (/((?:[\x20-\xff]\x00){6,})|((?:\x00[\x20-\xff]){6,})/g) { my $text = $1 // $2; $text =~ tr/\x00//d; print "$text\n" }' "$1"
 }
 
+# A listed name of one or two characters is looked for, but it matches nearly every program: say so once.
+while IFS="$(printf '\t')" read -r kind name; do
+    if [ "$kind" = "a listed private name" ] && [ "${#name}" -le 2 ]; then
+        printf 'release-check-private: WARNING: a listed private name is only one or two characters long; it is looked for, but nearly every program holds it.\n' >&2
+    fi
+done < <(own_names)
+
 two_byte="$(mktemp "${TMPDIR:-/tmp}/release-check.XXXXXX")"
 trap 'rm -f "${two_byte:?}"' EXIT
 for file in "$@"; do
