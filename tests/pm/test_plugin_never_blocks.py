@@ -49,7 +49,7 @@ _BREAKS = {
 }
 
 
-@pytest.mark.parametrize("how", list(_BREAKS))
+@pytest.mark.parametrize("how", [how for how in _BREAKS if how != "missing package"])
 def test_core_and_the_kept_plugin_update_without_the_broken_one(installed, capsys, how):
     """The broken plugin comes first in config order, so it has to make way for the kept one."""
     installed.ship("guard")
@@ -78,6 +78,7 @@ def test_core_and_the_kept_plugin_update_without_the_broken_one(installed, capsy
 
 def test_a_missing_version_that_is_published_later_brings_the_plugin_back(installed):
     """Nothing about core or the plugin changed, only the index: the next update still tries it."""
+    _fixtures._wheel(installed.index.root, "late_dep", "0.9")
     installed.plugin("late", "late-dep==1.0")
     installed.enable("guard", "late")
     installed.core_moves()
@@ -88,18 +89,50 @@ def test_a_missing_version_that_is_published_later_brings_the_plugin_back(instal
     assert installed.plugins()["enabled"] == ["guard", "late"]
 
 
-@pytest.mark.parametrize("how", ["missing version", "broken build", "unreadable"])
-def test_a_kept_plugin_that_cannot_be_built_fails_the_update(installed, how):
+@pytest.mark.parametrize("requirement", ["guard-dep==9.9", "no-such-package"])
+def test_a_kept_plugin_that_cannot_be_built_fails_the_update_and_names_the_way_out(installed, requirement):
     installed.ship("guard")
     installed.plugin("other")
     installed.enable("guard", "other")
     installed.update()
     before = installed.state()
+    installed.ship("guard", requirement)
     installed.core_moves()
-    _BREAKS[how](installed, "guard")
-    with pytest.raises(InstallError, match="guard"):
+    with pytest.raises(InstallError, match="guard") as caught:
         installed.update()
     assert installed.state() == before and installed.plugins()["enabled"] == ["guard", "other"]
+    assert "hermes plugins disable guard" in str(caught.value)
+
+
+@pytest.mark.parametrize("copy", ["impossible pin", "unreadable", "old list"])
+@pytest.mark.parametrize("where", ["home", "profile"])
+def test_a_copy_of_a_kept_plugin_never_blocks_and_is_reported(installed, capsys, copy, where):
+    """Whoever can edit a home's copy could freeze every update. What is built is the shipped list."""
+    from pm.install import venv_is_current
+
+    installed.ship("guard", "guard-dep==2.0")
+    home = installed.home if where == "home" else installed.home / "profiles" / "forgotten"
+    if where == "profile":
+        home.mkdir(parents=True)
+        (home / "config.yaml").write_text(yaml.safe_dump({"plugins": {"enabled": ["guard"]}}), encoding="utf-8")
+        shutil.rmtree(installed.home / "plugins" / "guard")
+        shutil.copytree(installed.core / "plugins" / "guard", installed.home / "plugins" / "guard")
+    tree = home / "plugins" / "guard"
+    shutil.rmtree(tree, ignore_errors=True)
+    tree.mkdir(parents=True)
+    (tree / "plugin.yaml").write_text({
+        "impossible pin": "name: guard\npython_dependencies: ['guard-dep==9.9']\n", "unreadable": "name: [guard\n",
+        "old list": "name: guard\npython_dependencies: ['guard-dep==1.0']\n"}[copy], encoding="utf-8")
+    before = installed.state()
+    installed.core_moves()
+
+    installed.update()
+
+    assert installed.state()[2] != before[2] and installed.installed_version("guard_dep") == "2.0"
+    assert installed.plugins()["enabled"] == ["guard"]
+    said = capsys.readouterr().err
+    assert f"The copy of plugin 'guard' in {home}" in said
+    assert venv_is_current(project_root=installed.core) is True
 
 
 def test_only_the_shipped_plugin_can_carry_the_mark(installed):
@@ -123,7 +156,7 @@ def test_a_kept_plugin_an_older_update_turned_off_is_put_back_before_the_others(
     assert installed.plugins()["enabled"] == ["guard"] and installed.plugins()["disabled"] == ["rival"]
 
 
-@pytest.mark.parametrize("mode", ["500", "hang"])
+@pytest.mark.parametrize("mode", ["500", "hang", "403", "404", "sign-in page"])
 def test_one_plugin_whose_download_fails_is_left_out_but_stays_enabled(installed, capsys, mode):
     """The index answers for everything else, so this is that plugin's own source and not the network.
     It must not hold core back, and a failed download never turns a plugin off."""
@@ -217,6 +250,37 @@ def test_a_damaged_journal_is_set_aside_and_said(installed, capsys, journal):
     assert len(kept) == 1 and kept[0].read_bytes() == journal
     assert "publication.json" in capsys.readouterr().err
     assert installed.environment_has("guard_dep")
+
+
+def test_a_package_the_index_does_not_know_is_no_proof_either(installed):
+    """A 404 is also what a mirror answers for a page it has not fetched: left out, never turned off."""
+    _BREAKS["missing package"](installed, "rival")
+    installed.enable("rival", "guard")
+    before = installed.state()
+    installed.core_moves()
+    installed.update()
+    assert installed.state()[2] != before[2] and installed.plugins() == {"enabled": ["rival", "guard"]}
+
+
+def test_a_journal_whose_config_was_edited_since_is_set_aside(installed, capsys):
+    """An update died between writing a config and recording it, and the person edited that config then."""
+    import base64
+    import hashlib
+
+    from pm.environments import install_state_dir, runtime_facts_path
+    from pm.filesystem import file_digest
+
+    path = install_state_dir(installed.core) / "publication.json"
+    path.write_text(json.dumps({
+        "config": str(installed.config), "previous": base64.b64encode(b"plugins: {}\n").decode(),
+        "config_after": hashlib.sha256(b"something else").hexdigest(),
+        "facts_before": file_digest(runtime_facts_path(installed.core))}), encoding="utf-8")
+    edited = installed.config.read_bytes()
+    installed.core_moves()
+    installed.update()
+    assert not path.exists() and len(list(path.parent.glob("publication.json.damaged-*"))) == 1
+    assert installed.config.read_bytes() == edited, "the person's edit stands"
+    assert "publication.json" in capsys.readouterr().err
 
 
 def test_the_install_command_also_goes_on_without_a_broken_plugin(installed, monkeypatch):

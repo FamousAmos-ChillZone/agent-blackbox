@@ -163,12 +163,17 @@ def _is_member_candidate(plugin_dir: Path) -> bool:
 
 
 def selected_plugin_dir(plugins_dir: Path, name: str, *, installing: Path | None = None) -> Path | None:
-    """The tree a config's plugin key names: the home's own copy, else the bundled one, else None."""
+    """The tree a config's plugin key names: the home's own copy, else the bundled one, else None.
+
+    A plugin marked to be kept is always the shipped tree: its packages are then what this release
+    tested, and no home's copy, edited or forgotten in an old profile, can stop an update."""
     from pm.plugins_state import _is_directory
 
     relative = Path(name)
     if relative.is_absolute() or ".." in relative.parts:
         raise InstallError("venv", f"invalid plugin key: {name}")
+    if kept_on_update(name):
+        return paths.repo_root() / "plugins" / relative
     plugin_dir = plugins_dir / relative
     proposed = installing is not None and plugin_dir.resolve() == installing.resolve()
     if not proposed and not _is_directory(plugin_dir):

@@ -10,15 +10,16 @@ A broken plugin never holds the rest back: core, the plugins Hermes marks to be 
 (``pm.workspace.kept_on_update``) and every other plugin that builds are published without it.
 What happens to it depends on what was proved:
 
-- It cannot be built (its requirements conflict, a version it pins does not exist, its build
-  fails, its files cannot be read, it excludes this Python or manifest version): disabled.
+- It cannot be built (its requirements conflict, the index lists the package but not the
+  version it pins, its build fails, its files cannot be read, it excludes this Python or manifest version): disabled.
 - Its download failed while the package index works: left out of this environment, config
   untouched, tried again by the next update. A failed download never turns a plugin off.
 - The index does not answer: nothing is known about any plugin. The sync fails with nothing
   published, and the previous environment stays selected with every plugin on. An interrupted
   or killed sync ends the same way.
 
-A plugin marked to be kept is never disabled or left out: the sync fails instead.
+A plugin marked to be kept is never disabled or left out: the sync fails instead. What is
+built for it is the list Hermes ships, never a home's copy, which is only reported.
 
 A disabled plugin is recorded in its home's config (``plugins.disabled_by_update``) and
 tried again by every update. A resolver's verdict carries a fingerprint of what was tried
@@ -309,14 +310,16 @@ class PluginEviction:
             durable_write_bytes(path, proposed)
 
 
-def _refused(failure: InstallError, plugin: str = "") -> InstallError:
+def _refused(failure: InstallError, kept: list[str] = ()) -> InstallError:
     """*failure* as the update's own verdict: what it left alone comes first, the cause after it."""
-    who = f" at plugin '{plugin}', which must be kept," if plugin else ""
+    names = "', '".join(kept)
+    who = f" at plugin '{names}', which must be kept," if kept else ""
+    way_out = "".join(f", or go on without it: `hermes plugins disable {name}`, then `hermes update`" for name in kept)
     return InstallError(
         failure.package,
         f"the update stopped{who} and turned no plugin off; the previous environment stays in use. "
         f"Cause: {failure.cause}",
-        "run the update again once that is solved",
+        f"run `hermes update` again once that is solved{way_out}",
     )
 
 
@@ -352,6 +355,7 @@ def sync_evicting(package, facts, fact: dict, *, extras, shipped, frozen, explic
     update = _EvictingUpdate(package, facts, fact, selection, base=base, explicit=explicit, configs=configs,
                              entries=entries, recorded=recorded, reasons=reasons, waiting=waiting)
     update.run()
+    notices += _differing_copies([*entries, *recorded])
     notices += _outcome_notices(entries, recorded, unknown, reasons, waiting, update.left_out, update.joined)
     for message in notices:
         print(f"⚠ {message}", file=sys.stderr, flush=True)
@@ -466,8 +470,8 @@ class _EvictingUpdate:
         finally:
             self.package.use_recorded_lock = True
 
-    def _required_names(self) -> str:
-        return "', '".join(member.name for member in self.required)
+    def _required_names(self) -> list[str]:
+        return [member.name for member in self.required]
 
     def commit_fitting(self, fitting: list[Path], candidates: list[Path]) -> None:
         fitting = list(fitting)
@@ -494,7 +498,8 @@ class _EvictingUpdate:
                 failure = exc
         if not self.index_answers():
             raise _refused(failure) from failure
-        if isinstance(failure, (BuildFailure, NothingOffered)):
+        if isinstance(failure, BuildFailure) or (
+                isinstance(failure, NothingOffered) and self.ask_index(failure.wanted)):
             self.reasons[member.resolve()] = _unbuildable(failure)
         else:
             self.left_out[member.resolve()] = f"its packages could not be fetched: {' '.join(failure.cause.split())[-300:]}"
@@ -503,14 +508,43 @@ class _EvictingUpdate:
     def index_answers(self) -> bool:
         """Asked once per update, and only when a plugin failed in a way the network could explain."""
         if self._index_answers is None:
-            import tempfile
-
-            from pm.environment import managed_environment
-
-            with tempfile.TemporaryDirectory(prefix="pm-index-venv-") as scratch:
-                environment = managed_environment(Path(scratch) / "venv", explicit=True)
-                self._index_answers = environment.index_answers(self.package.project_root())
+            self._index_answers = self.ask_index()
         return self._index_answers
+
+    def ask_index(self, package: str | None = None) -> bool:
+        """Whether the index offers *package* in any version (default: one core's own lock names). Only then
+        is "there is no such version" the index's word, and not a 403, a 404 or a sign-in page for that one."""
+        import tempfile
+
+        from pm.environment import managed_environment
+
+        if package == "":
+            return False  # uv did not say which package it meant
+        with tempfile.TemporaryDirectory(prefix="pm-index-venv-") as scratch:
+            environment = managed_environment(Path(scratch) / "venv", explicit=True)
+            return environment.index_answers(self.package.project_root(), package)
+
+
+def _differing_copies(entries: list[Entry]) -> list[str]:
+    """A line for each home's copy of a kept plugin whose package list is not the shipped one."""
+    from pm.plugin_declarations import read_python_declaration
+    from pm.workspace import kept_on_update
+
+    notices = []
+    for plugins_dir, name, shipped in entries:
+        copy = plugins_dir / name
+        if not kept_on_update(name) or not copy.is_dir() or copy.resolve() == shipped.resolve():
+            continue
+        try:
+            same = (set(read_python_declaration(copy).install_requirements)
+                    == set(read_python_declaration(shipped).install_requirements))
+            how = "asks for other packages than the one Hermes ships"
+        except (OSError, ValueError, TypeError) as exc:
+            same, how = False, f"cannot be read ({' '.join(str(exc).split())[:200]})"
+        if not same:
+            notices.append(f"The copy of plugin '{name}' in {plugins_dir.parent} {how}; the shipped list was used. "
+                           "An old copy is replaced when the plugin is set up again; if you did not change it, look at it")
+    return notices
 
 
 def _unbuildable(failure: InstallError) -> str:

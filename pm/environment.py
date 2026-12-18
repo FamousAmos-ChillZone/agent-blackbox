@@ -99,7 +99,10 @@ class ResolutionConflict(InstallError):
 
 
 class NothingOffered(InstallError):
-    """The index named no such package or version: it does not exist, or the index never answered."""
+    """The index named no such package or version: it does not exist, or the index never answered.
+    ``wanted`` is the package uv could not find ("" when its report does not say)."""
+
+    wanted = ""
 
 
 class BuildFailure(InstallError):
@@ -141,7 +144,12 @@ def classify_uv_failure(stage: str, returncode: int, output: str) -> InstallErro
     if returncode < 0 or any(marker in lowered for marker in _OFFLINE_MARKERS):
         return InstallError("venv", cause)
     if any(marker in lowered for marker in _NOTHING_OFFERED_MARKERS):
-        return NothingOffered("venv", cause)
+        import re
+
+        failure = NothingOffered("venv", cause)
+        named = re.search(r"there (?:is no version|are no versions) of ([a-z0-9][a-z0-9._-]*)", lowered)
+        failure.wanted = named.group(1) if named else ""
+        return failure
     if any(marker in lowered for marker in _RESOLVER_MARKERS):
         return ResolutionConflict("venv", cause)
     if any(marker in lowered for marker in _BUILD_MARKERS):
@@ -430,16 +438,16 @@ class PythonEnvironment:
         if result.returncode:
             raise classify_uv_failure("lock", result.returncode, result.stderr or result.stdout)
 
-    def index_answers(self, source: Path) -> bool:
-        """Whether the package index works right now: asked, past every cache, for a package that
-        *source*'s own lock says exists. False when it does not answer for that one either, or when the
+    def index_answers(self, source: Path, package: str | None = None) -> bool:
+        """Whether the package index works right now: asked, past every cache, for any version of *package*,
+        or for a package that *source*'s own lock says exists. False when it does not answer for that one either, or when the
         lock names no index package to ask for (nothing can be shown then)."""
         import tomllib
 
         import tomli_w
 
         packages = tomllib.loads((source / "uv.lock").read_text(encoding="utf-8")).get("package", [])
-        known = next((f"{row['name']}=={row['version']}" for row in packages
+        known = package or next((f"{row['name']}=={row['version']}" for row in packages
                       if "registry" in row.get("source", {}) and row.get("wheels")), None)
         if known is None:
             return False
@@ -452,7 +460,7 @@ class PythonEnvironment:
             (root / "known.txt").write_text(known + "\n", encoding="utf-8")
             try:
                 return replace(self, output=None)._run(
-                    ["pip", "compile", "--no-cache", "--no-deps", "--python", str(self.python), str(root / "known.txt")],
+                    ["pip", "compile", "--no-cache", "--no-deps", "--prerelease", "allow", "--python", str(self.python), str(root / "known.txt")],
                     cwd=root, timeout=INDEX_CHECK_SECONDS).returncode == 0
             except InstallError:
                 return False

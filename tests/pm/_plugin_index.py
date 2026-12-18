@@ -105,11 +105,14 @@ class Install:
 
         sync_venv(explicit=True, evict_incompatible_plugins=True)
 
-    def ship(self, name: str) -> None:
-        """Core bundles *name* marked as one an update must never drop."""
+    def ship(self, name: str, *requirements: str) -> Path:
+        """Core bundles *name* marked as one an update must never drop, needing *requirements*."""
         bundled = self.core / "plugins" / name
         bundled.mkdir(parents=True, exist_ok=True)
-        (bundled / "plugin.yaml").write_text(f"name: {name}\nkeep_on_update: true\n", encoding="utf-8")
+        (bundled / "plugin.yaml").write_text(yaml.safe_dump({
+            "name": name, "keep_on_update": True,
+            "python_dependencies": list(requirements or ["guard-dep==1.0"])}), encoding="utf-8")
+        return bundled
 
     def core_moves(self, *, keep_cache: bool = False) -> None:
         """What every update does: core's inputs change, so a new environment has to be built."""
@@ -127,6 +130,13 @@ class Install:
         from pm.environments import runtime_facts_path, selected_venv
 
         return self.config.read_bytes(), runtime_facts_path(self.core).read_bytes(), selected_venv(self.core)
+
+    def installed_version(self, package: str) -> str:
+        from pm.environments import selected_venv, venv_python
+
+        return subprocess.run([str(venv_python(selected_venv(self.core))), "-I", "-c",
+                               f"import {package}; print({package}.__version__)"],
+                              capture_output=True, text=True, timeout=60, check=False).stdout.strip()
 
     def environment_has(self, package: str) -> bool:
         from pm.environments import selected_venv, venv_python

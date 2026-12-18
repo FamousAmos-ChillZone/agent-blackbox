@@ -77,7 +77,9 @@ def _recover_plugin_publication(project: Path, row: dict, journal: Path) -> None
         current = _bytes(metadata)
         new = base64.b64decode(row["metadata_after"], validate=True)
         if current not in (old, new):
-            raise ValueError("plugin metadata changed after publication; preserve it for manual recovery")
+            if backup.exists() and not target.exists():
+                os.replace(backup, target)  # the swap itself was cut short: the plugin must not be missing
+            raise _EditedSince("the plugin records were changed after that")
         if backup.exists():
             if target.exists():
                 rmtree_force(target)
@@ -91,6 +93,10 @@ def _recover_plugin_publication(project: Path, row: dict, journal: Path) -> None
     journal.unlink()
 
 
+class _EditedSince(ValueError):
+    """What the journal would restore was edited after the change it records was cut short."""
+
+
 def _set_aside_journal(journal: Path, reason: object) -> None:
     """Move a journal nobody can act on out of the way, and say so.
 
@@ -101,8 +107,8 @@ def _set_aside_journal(journal: Path, reason: object) -> None:
 
     kept = journal.with_name(f"{journal.name}.damaged-{time.time_ns()}")
     os.replace(journal, kept)
-    print(f"⚠ hermes: {journal} was damaged ({reason}) and could not be used to finish an interrupted plugin "
-          f"change; it was kept as {kept.name} and the environment is checked again. "
+    print(f"⚠ hermes: {journal} could not be used to undo an interrupted plugin change ({reason}); "
+          f"it was kept as {kept.name} and the environment is checked again. "
           "Run `hermes plugins list` if a plugin is missing.", file=sys.stderr, flush=True)
 
 
@@ -158,7 +164,7 @@ def recover_publication(project: Path) -> None:
             for config, previous, after in configs:
                 prior = hashlib.sha256(previous).hexdigest() if previous is not None else None
                 if _digest(config) not in (prior, after):
-                    raise ValueError("config changed after publication began; preserve it for manual recovery")
+                    raise _EditedSince(f"{config} was changed after that")  # the later edit stands
             # No selection was published. Roll back before any plugin is loaded.
             for config, previous, _after in configs:
                 if previous is None:
@@ -166,6 +172,8 @@ def recover_publication(project: Path) -> None:
                 else:
                     _atomic_bytes(config, previous)
         journal.unlink()
+    except _EditedSince as exc:
+        _set_aside_journal(journal, exc)
     except (ValueError, KeyError, TypeError, OSError) as exc:
         raise RuntimeError(f"cannot recover dependency publication: {journal}: {exc}") from exc
 
