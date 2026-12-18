@@ -107,7 +107,8 @@ PERMISSIONS: tuple[Permission, ...] = (
                "the kernel code those calls reach is a frequent way out of a sandbox, and the kernel's machine-wide /proc files "
                "(its keyrings, timers and kernel addresses) are no longer hidden from that agent: its own sandbox could not mount "
                "/proc over them. Even allowed, Blackbox's netlink limits hold inside it: nft and conntrack in the agent's own "
-               "network fail, and hot-plug listeners (udevadm monitor) hear nothing",
+               "network fail, and hot-plug listeners (udevadm monitor) hear nothing. A protected file that another program saves while "
+               "that agent runs may stay open to it: its own sandbox can keep Blackbox from closing the new file",
                Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
                controllable=LINUX, note=NESTED_PODMAN_NOTE if LINUX else "Linux only",
                when_blocked="the agent's own sandboxing fails inside: run a browser with --no-sandbox, or allow this for the agent"),

@@ -163,7 +163,7 @@ Blackbox itself has a problem, the agent keeps working.
 | Part | Uses | Notes |
 |---|---|---|
 | Services (DKG node, dashboard, helper) | systemd (`blackbox-dkg`, `blackbox-dashboard`, `blackbox-netd.service`) | in a container or WSL2 without systemd, the services cannot start at boot and the installer says so |
-| Agent sandbox | Blackbox's own launcher `blackbox-sandbox`: a user and mount namespace per agent, `no_new_privs`, a seccomp filter, its own cgroup scope (`systemd-run --user`), and Landlock scopes (kernel 6.12+) or a PID namespace below that | falls back to hooks only, with one line saying why, where the kernel refuses namespaces. `blackbox-sandbox probe` prints what this machine allows |
+| Agent sandbox | Blackbox's own launcher `blackbox-sandbox`: a user and mount namespace per agent, `no_new_privs`, a seccomp filter, its own cgroup scope (`systemd-run --user`), and Landlock scopes (kernel 6.12+) or a PID namespace below that | where the kernel refuses namespaces or is older than 5.8 (RHEL 8 and its rebuilds, Ubuntu 20.04 without its newer HWE kernel, Debian 10), agents run with the hooks only and File Shield's page says why. Where the sandbox works, an agent whose sandbox cannot be set up (the computer is out of processes or memory, say) is **not started**, with a line saying why and what to do. `blackbox-sandbox probe` prints what this machine allows |
 | AppArmor | on Ubuntu 23.10+ (which restricts unprivileged user namespaces) the helper adds one rule, `/etc/apparmor.d/blackbox-sandbox`, that lets only the launcher make its namespaces; it adds a right and takes none, and is removed with the helper. Older AppArmor (Ubuntu 22.04) gets no rule because it has no such restriction | |
 | Threat Firewall, cutting connections, SSH lockdown | one nftables table of Blackbox's own (`inet blackbox_netd`), replaced in one transaction | traffic to a listed address is refused at once (a TCP reset), traffic from it dropped |
 | DNS Shield | systemd-resolved, NetworkManager or a plain `/etc/resolv.conf`, whichever this machine uses | put back exactly as it was on uninstall |
@@ -453,6 +453,23 @@ show them, but a program the agent runs can still read them, until each agent ru
 user (being decided). A refusal is shown to the agent ("Blackbox's sandbox refused this (…)")
 and counted on its session. A running agent keeps the protection it started with: restart it after
 you change the protected list or a permission.
+
+On Linux there is one moment to know about. When you or another program saves a closed file while an
+agent runs, most programs replace the file, and Blackbox has to close the new one. It does so at once,
+usually within a millisecond (a few on a busy machine), but in that moment an agent could open the file,
+change it or put another in its place, and what it opened or wrote stays. Blackbox records every such
+moment: for how long at most, and whether the file is as the saving program left it or that it could not
+tell. It raises a HIGH alert when the file was written, renamed or (for a hidden file) opened in that moment, or the agent still holds it open afterwards, and a lower one when more happened than a save does, or a hidden file was opened right after its save, because it can not tell which program did it. If it can not
+close the file again, or finds a link in its place, it stops the agent. A file inside a closed
+folder is not affected, so Blackbox closes whole folders where nothing in them is an agent's to write:
+your git, tmux, window-manager and REPL settings, systemd's, and your shell history's folders (an agent can
+read the settings, but not add a file beside them). An agent you allow sandboxes of its own (off by default)
+can keep a newly saved file open to itself.
+
+If this computer refuses to close a place when an agent starts, the agent is **not started** when the place
+is one it must never reach: Blackbox's own files, an agent's hooks and settings, or something you protect.
+For any other place it starts, and Blackbox says so on screen and raises a HIGH alert. On an unusual
+computer you can accept one such place on File Shield's page; Blackbox asks you to approve it first.
 
 Taking an agent out of the sandbox (File Shield's page) asks you first, and your choice is kept
 across upgrades.

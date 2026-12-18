@@ -154,10 +154,13 @@ class FolderRule:
 
 @dataclass(frozen=True)
 class Settings:
-    """Every rule and folder rule the person set (``agent_sandbox`` in the config)."""
+    """Every rule and folder rule the person set (``agent_sandbox`` in the config). *open_places*: the
+    places the person accepted open to agents on a machine whose kernel can not close them (Linux).
+    Change one part with ``dataclasses.replace``, so the others stay."""
 
     rules: tuple[Rule, ...] = ()
     folders: tuple[FolderRule, ...] = ()
+    open_places: tuple[str, ...] = ()
 
     def rule(self, permission: str, agent: str, folder: str) -> Optional[Rule]:
         """The rule that decides *permission* for *agent* in *folder*: the most specific one (F6)."""
@@ -219,6 +222,8 @@ class Allowances:
     read_only: tuple[str, ...] = ()
     tool_folders: tuple[str, ...] = ()
     tool_globs: tuple[str, ...] = ()
+    #: Canonical places the person accepted open where this machine can not close them (Linux).
+    open_places: tuple[str, ...] = ()
     #: The agent the profile is for ("" = the shared profile): strict home opens only its own folders.
     agent: str = ""
 

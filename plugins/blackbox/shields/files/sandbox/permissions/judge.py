@@ -1,8 +1,8 @@
 """Which change of the sandbox permissions turns protection DOWN — and so waits for the person.
 
 A change loosens when, at any scope either side names (and everywhere), a permission's effective
-mode moves up (block → ask → allow), local-ports gains a reachable port, or a folder rule is
-removed or widened (none → read). Clearing a "block" rule is a loosening when the mode it falls
+mode moves up (block → ask → allow), local-ports gains a reachable port, a folder rule is
+removed or widened (none → read), or a place is accepted open. Clearing a "block" rule is a loosening when the mode it falls
 back to is higher. When the current setting can not be read at all, any change of it is held. The reasons are built here from the catalogue, never from the caller's
 words.
 
@@ -73,6 +73,8 @@ def loosened(before: Optional[Settings], after: Settings) -> list[str]:
             reasons.append(Worded(f"Stop keeping {named(each.path)} from {_who(each.scope)}", [each.path, each.scope.project]))
         elif each.access is Access.NONE and access is Access.READ:
             reasons.append(Worded(f"Let {_who(each.scope)} read {named(each.path)}", [each.path, each.scope.project]))
+    reasons += [Worded(f"Let agents start although {named(place)} can not be closed to them on {THIS_MACHINE}", [place])
+                for place in after.open_places if place not in before.open_places]
     return list({getattr(reason, "whole", reason): reason for reason in reasons}.values())
 
 

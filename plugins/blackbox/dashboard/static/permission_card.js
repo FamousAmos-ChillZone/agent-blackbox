@@ -130,6 +130,21 @@
         remove.addEventListener("click", function () { change(row.list === "folders" ? "folder-clear" : "permission-clear", { row: row.id }); });
         line.appendChild(remove); rules.appendChild(line);
       });
+      (view.not_closed || []).forEach(function (row) {
+        var line = el("div", "row");
+        line.appendChild(el("span", null, shown(row, "path") + " · this computer could not close it to agents" +
+          (row.refused ? "; the agent was not started" : "; the agent runs with it open")));
+        var accept = el("button", null, "Accept it open");
+        accept.addEventListener("click", function () { change("open-place-accept", { path: row.path }); });
+        line.appendChild(accept); rules.appendChild(line);
+      });
+      (view.open_places || []).forEach(function (row) {
+        var line = el("div", "row");
+        line.appendChild(el("span", null, shown(row, "path") + " · accepted open where this computer can not close it · every agent"));
+        var remove = el("button", null, "Remove");
+        remove.addEventListener("click", function () { change("open-place-clear", { path: row.path }); });
+        line.appendChild(remove); rules.appendChild(line);
+      });
       rules.className = rules.children.length ? "" : "muted";
       if (!rules.children.length) rules.textContent = "No exceptions: every agent follows the list above.";
     }

@@ -19,6 +19,9 @@ Writes (POST), each through the ONE settings writer with the section's validator
 * ``folder-set`` ``{path, access, agent?, project?}`` / ``folder-clear`` ``{path, agent?, project?}``;
 * either clear with ``{row}`` — takes out a stored row that can not be read now (``unread`` in the
   read lists them, with their id); it always waits for the person, named.
+* ``open-place-accept`` ``{path}`` / ``open-place-clear`` ``{path}`` — a place agents may start with
+  although this machine could not close it (Linux). The read names the accepted ones (``open_places``)
+  and the ones lately not closed (``not_closed``, each with whether the agent was refused its start).
 
 A write that loosens (:func:`weakening`) is held by the approval gate (428) until the person
 approves it with the companion app's key or their password; the session token alone is not
@@ -33,6 +36,7 @@ Usage::
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import Any, Callable, Mapping
 
 from ..... import audit, detection
@@ -50,6 +54,11 @@ from .section import FOLDERS, REMOVE, RULES, SECTION, as_section, current, known
 logger = logging.getLogger(__name__)
 #: The longest name the page shows (a path's own limit).
 MAX_SHOWN = mode_module.MAX_ITEM_CHARS
+#: The audit record of a sandbox place that was lost or could not be closed (``platform/linux/cover_events``),
+#: and its results that a person can accept.
+NOT_CLOSED_EVENT = "sandbox_cover_lost"
+NOT_CLOSED = ("not-started", "left-open")
+AUDIT_SCANNED, MAX_NOT_CLOSED = 500, 20
 #: When a change reaches an agent, per route.
 APPLIES = {Route.BROKER: "now", Route.PROFILE: "after restart", Route.HOOK: "now"}
 #: When a change reaches an agent, per route, in the person's words (shown next to every control).
@@ -100,20 +109,39 @@ def _folder(body: Mapping[str, Any], access_needed: bool = True) -> FolderRule:
 
 def _with_rule(settings: Settings, rule: Rule) -> Settings:
     kept = tuple(each for each in settings.rules if (each.permission, each.scope) != (rule.permission, rule.scope))
-    return Settings(kept + (rule,), settings.folders)
+    return replace(settings, rules=kept + (rule,))
 
 
 def _without_rule(settings: Settings, permission: str, scope: Scope) -> Settings:
-    return Settings(tuple(each for each in settings.rules if (each.permission, each.scope) != (permission, scope)), settings.folders)
+    return replace(settings, rules=tuple(each for each in settings.rules if (each.permission, each.scope) != (permission, scope)))
 
 
 def _with_folder(settings: Settings, folder: FolderRule) -> Settings:
     kept = tuple(each for each in settings.folders if (each.path, each.scope) != (folder.path, folder.scope))
-    return Settings(settings.rules, kept + (folder,))
+    return replace(settings, folders=kept + (folder,))
 
 
 def _without_folder(settings: Settings, folder: FolderRule) -> Settings:
-    return Settings(settings.rules, tuple(each for each in settings.folders if (each.path, each.scope) != (folder.path, folder.scope)))
+    return replace(settings, folders=tuple(each for each in settings.folders if (each.path, each.scope) != (folder.path, folder.scope)))
+
+
+def _open_place(body: Mapping[str, Any]) -> str:
+    path = mode_module.canonical_item(body.get("path"))
+    if path is None:
+        raise ShieldApiError(400, "Name one file or folder, written from ~/ or / — not the whole disk or your whole home folder.")
+    return path
+
+
+def not_closed() -> list[dict[str, Any]]:
+    """The places the launcher lately could not close at an agent's start, newest first, one row each:
+    ``{"path", "refused"}`` (*refused*: the agent was not started for it)."""
+    found: dict[str, dict[str, Any]] = {}
+    for row in audit.read_audit(limit=AUDIT_SCANNED):
+        detail = row.get("detail") if row.get("event") == NOT_CLOSED_EVENT else None
+        path = mode_module.canonical_item(detail.get("place")) if isinstance(detail, Mapping) and detail.get("result") in NOT_CLOSED else None
+        if path:
+            found.setdefault(path, {"path": path, "refused": detail.get("result") == "not-started"})
+    return list(found.values())[:MAX_NOT_CLOSED]
 
 
 def _planned(name: str, body: Mapping[str, Any]) -> Settings:
@@ -126,6 +154,10 @@ def _planned(name: str, body: Mapping[str, Any]) -> Settings:
         return _without_rule(now, rule.permission, rule.scope)
     if name == "folder-set":
         return _with_folder(now, _folder(body))
+    if name == "open-place-accept":
+        return replace(now, open_places=tuple(dict.fromkeys((*now.open_places, _open_place(body)))))
+    if name == "open-place-clear":
+        return replace(now, open_places=tuple(each for each in now.open_places if each != _open_place(body)))
     return _without_folder(now, _folder(body, access_needed=False))
 
 
@@ -229,6 +261,8 @@ def view(sandboxed: tuple[str, ...] = (), scoped: Mapping[str, Any] | None = Non
         "not_controllable": _listed(NOT_CONTROLLABLE),
         "loosening_note": LOOSENING_NOTE,
         "rules": [_shown(row) for row in rules["permissions"]], "folders": [_shown(row) for row in rules["folders"]],
+        "open_places": [_shown({"path": path}) for path in settings.open_places],
+        "not_closed": [_shown(row) for row in not_closed() if row["path"] not in settings.open_places],
         "agents": [{"id": agent, "name": product_name(agent), "sandboxed": True, "modes": _mode_row(settings, agent)}
                    for agent in sandboxed],
         # every agent a rule may name (a HOOK permission reaches agents outside the sandbox too)
@@ -263,7 +297,7 @@ def _writer(name: str) -> Callable[[ShieldContext, Mapping[str, Any]], dict[str,
     return write
 
 
-WRITES = ("permission-set", "permission-clear", "folder-set", "folder-clear")
+WRITES = ("permission-set", "permission-clear", "folder-set", "folder-clear", "open-place-accept", "open-place-clear")
 API_WRITES = {name: _writer(name) for name in WRITES}
 API_WEAKENING = {name: weakening(name) for name in WRITES}
 

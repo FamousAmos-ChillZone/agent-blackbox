@@ -95,6 +95,14 @@ pub fn expand(glob: &str, disk: &dyn Disk) -> Vec<String> {
     found
 }
 
+/// Whether *path* is one of *targets*: the path itself, or a glob that names it (part by part).
+pub fn names(targets: &[Target], path: &str) -> bool {
+    targets.iter().any(|target| match target {
+        Target::Path(one) => one == path,
+        Target::Glob(glob) => depth(glob) == depth(path) && glob.split('/').zip(path.split('/')).all(|(part, name)| matches(part, name)),
+    })
+}
+
 fn depth(path: &str) -> usize {
     path.matches('/').count()
 }
@@ -453,6 +461,14 @@ pub fn repository_hook_places(git_dir: &str, kind: &dyn Fn(&str) -> Option<Kind>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_target_names_its_own_path_and_a_glob_the_paths_it_expands_to() {
+        let targets = [Target::Path("/h/a".into()), Target::Glob("/h/.ssh/*.pem".into())];
+        for (path, named) in [("/h/a", true), ("/h/a/b", false), ("/h/.ssh/x.pem", true), ("/h/.ssh/x.pub", false), ("/h/.ssh/d/x.pem", false)] {
+            assert_eq!(names(&targets, path), named, "{path}");
+        }
+    }
     use crate::platform::linux::sandbox::policy::{parse, HEADER};
     use std::collections::BTreeSet;
 

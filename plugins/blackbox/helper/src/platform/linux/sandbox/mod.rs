@@ -14,6 +14,9 @@
 //!    [`plan::runtime_keeps`]; not started when either can not be made): the servers that run
 //!    commands in the person's session (tmux, screen, VS Code, Emacs, Neovim, WezTerm…) listen in the
 //!    shared ones, and one started after the agent could not be hidden by name;
+//!    The launcher's process outside puts a cover back when the person's own program replaces the file
+//!    under it ([`covers`]: an atomic save, a service's restart), records it, and ends the agent when it
+//!    can not; the agent also ends when that process does;
 //! 3. a second, nested user + mount namespace, which LOCKS every mount above (the kernel refuses to
 //!    unmount or remount a mount inherited from a more privileged namespace) — so nested sandboxes
 //!    (Claude Code's own bubblewrap, Flatpak, an Electron app) still work and none can lift ours;
@@ -33,9 +36,11 @@
 //! and renaming in `~` (Claude Code's atomic rename of `~/.claude.json`). Mounts express "everything
 //! but these", the policy Seatbelt has on macOS.
 //!
-//! Fail-open: a policy it can not read, or a namespace the machine refuses, starts the agent with
-//! Blackbox's hooks only and one line on stderr — an agent always starts. The supervisor
-//! ([`supervisor`]) passes the agent's exit code and the signals sent to it.
+//! Fail closed: a policy it can not read, a namespace the machine refuses, or anything the machine ran
+//! short of on the way ([`system::ran_short`]) starts NO agent: it says why and answers
+//! [`NOT_STARTED`]. A machine that can not sandbox agents at all never gets here: the plugin reads
+//! [`probe`] and puts no launcher on PATH there. The supervisor ([`supervisor`]) passes the agent's exit
+//! code and the signals sent to it.
 //!
 //! `blackbox-sandbox probe` prints what this machine allows ([`probe`]). On Ubuntu 23.10+ the
 //! helper's install adds the AppArmor rule that lets the launcher make its namespaces ([`apparmor`]).
@@ -45,6 +50,9 @@
 
 pub mod allow_list;
 pub mod apparmor;
+mod cover_events;
+mod covers;
+mod exact;
 pub mod dev;
 mod egress_env;
 pub mod filter;
@@ -55,6 +63,7 @@ pub mod probe;
 pub mod scope;
 mod supervisor;
 mod system;
+mod watches;
 
 use std::ffi::{CString, OsString};
 use std::os::unix::ffi::OsStringExt;
@@ -117,15 +126,25 @@ pub fn main(args: Vec<OsString>) -> i32 {
     }
 }
 
-/// The standard fail-open line, then the program itself with Blackbox's hooks only.
-fn fail_open(program: &[OsString], why: &str) -> i32 {
-    let name = system::program_name(&program[0]);
-    if why.is_empty() {
-        eprintln!("blackbox: no sandbox profile — {name} runs with Blackbox's hooks only");
+/// The exit code of an agent that was not started (a shell's "found, but can not be run").
+pub const NOT_STARTED: i32 = 126;
+
+/// Says why the program was not started and what to do; answers [`NOT_STARTED`].
+fn refuse(program: &[OsString], why: &str) -> i32 {
+    eprintln!("{}", refusal(&system::program_name(&program[0]), why, system::ran_short()));
+    NOT_STARTED
+}
+
+/// The words of [`refuse`]: *short* when the machine ran out of something on the way.
+fn refusal(name: &str, why: &str, short: bool) -> String {
+    let next = if short {
+        "This computer ran short of processes, memory or another limit. Close programs you do not need, or restart the \
+         computer, then start it again"
     } else {
-        eprintln!("blackbox: no sandbox ({why}) — {name} runs with Blackbox's hooks only");
-    }
-    exec(program)
+        "Start it again; if this stays, open File Shield in Blackbox's dashboard, which says what the sandbox needs here"
+    };
+    format!("blackbox: {name} was not started: Blackbox could not set up its sandbox ({why}), and never runs an agent without \
+             the sandbox you chose for it. {next}.")
 }
 
 fn exec(program: &[OsString]) -> i32 {
@@ -144,7 +163,7 @@ fn read_policy(path: &str) -> Result<Policy, String> {
 fn run(command: Run) -> i32 {
     let policy = match read_policy(&command.policy) {
         Ok(policy) => policy,
-        Err(_) => return fail_open(&command.program, ""),
+        Err(why) => return refuse(&command.program, &format!("its policy can not be read: {why}")),
     };
     let mut guarded = false;
     let helper = std::path::Path::new(scope::HELPER).exists();
@@ -173,14 +192,26 @@ fn run(command: Run) -> i32 {
         }
         format!("noscope-{}", system::random_id())
     };
+    // WHY a process of its own in front, where no scope's supervisor is: the one that keeps the covers
+    // leaves the terminal's session, and the shell must still have a job to wait for.
+    if command.in_scope {
+        // systemd-run --scope runs this launcher in its own process: its parent is the front.
+        system::set_front(std::os::unix::process::parent_id() as libc::pid_t);
+    } else {
+        match supervisor::in_front() {
+            Ok(Some(code)) => return code,
+            Ok(None) => {}
+            Err(why) => return refuse(&command.program, &why),
+        }
+    }
     std::env::set_var(SANDBOX_ID, &unit);
     let held = policy.egress_port.is_some_and(super::egress_ports::held);
     let confined = egress_env::confinement(policy.egress_port, policy.internet_closed, guarded, held, helper);
     say_and_set(confined, policy.egress_port);
-    match enter(&policy, &command.policy, confined == egress_env::Confinement::Alone) {
+    match enter(&policy, &command.policy, confined == egress_env::Confinement::Alone, &command.program) {
         Ok(Entered::Exec) => exec(&command.program),
         Ok(Entered::Ended(code)) => code,
-        Err(why) => fail_open(&command.program, &why),
+        Err(why) => refuse(&command.program, &why),
     }
 }
 
@@ -264,9 +295,9 @@ fn start_in_scope(command: &Run, unit: &str) -> Option<i32> {
     None
 }
 
-/// Steps 2–5 of the module doc. Only a namespace the machine refuses fails it (the agent then
-/// starts with the hooks only); a place that could not be closed is said on stderr and the rest
-/// still holds — a partial sandbox is always more than none.
+/// Steps 2–5 of the module doc. Err: the agent is not started. A step that fails for a reason of this
+/// machine's own is said on stderr and the rest still holds; one that fails because the machine ran short
+/// of something starts no agent either (looked at once, before the program: [`system::ran_short`]).
 ///
 /// The agent gets its own PID namespace on every kernel, with a fresh `/proc`: no process outside is
 /// visible, so none can be signalled, traced or read through `/proc/<pid>` — its arguments included,
@@ -276,14 +307,16 @@ fn start_in_scope(command: &Run, unit: &str) -> Option<i32> {
 /// ignore Ctrl-C.
 /// *alone*: also a new, empty network namespace (only its own loopback, brought up), for a confined
 /// agent whose network rules are not in force (`egress_env::Confinement::Alone`).
-fn enter(policy: &Policy, policy_path: &str, alone: bool) -> Result<Entered, String> {
+fn enter(policy: &Policy, policy_path: &str, alone: bool, program: &[OsString]) -> Result<Entered, String> {
     let ids = Ids::current();
     // Every start, before the plan drops missing places (BB-LINUX-PENDING-7649fb): a closed file the
     // person deleted since the last sync is made again, so its mount has something to cover.
-    if let Some(home) = system::passwd_home(ids.uid) {
-        placeholders::make(&home, &policy.placeholders, &policy.placeholder_folders);
+    let home = system::passwd_home(ids.uid);
+    if let Some(home) = &home {
+        placeholders::make(home, &policy.placeholders, &policy.placeholder_folders);
     }
     let mut mounts = plan::build(policy, &SystemDisk);
+    let unseen = unseen(policy);
     mounts.extend(repository_hooks_closed());
     mounts.extend(session_sockets_closed());
     let abi = system::landlock_abi();
@@ -317,6 +350,7 @@ fn enter(policy: &Policy, policy_path: &str, alone: bool) -> Result<Entered, Str
                                 started_in.as_deref().and_then(std::path::Path::to_str));
     let own = std::fs::canonicalize(policy_path).ok().and_then(|path| plan::agent_tmp(path.to_str()?, &policy.digest))
         .ok_or_else(|| format!("{policy_path} is not in a Blackbox sandbox folder"));
+    let own_sandbox = own.clone().map(|(sandbox, _)| sandbox).unwrap_or_default();
     let own_tmp = own.clone().and_then(|(sandbox, name)| system::private_folder(&sandbox, plan::AGENT_TMP_FOLDER, &name, plan::TMP, &keeps));
     match own_tmp {
         Ok(lost) if lost.is_empty() => {}
@@ -355,17 +389,49 @@ fn enter(policy: &Policy, policy_path: &str, alone: bool) -> Result<Entered, Str
                    holds other programs' shared memory");
         return Ok(Entered::Ended(126));
     }
-    close_places(&mounts)?;
+    let run = std::env::var(SANDBOX_ID).unwrap_or_default();
+    let mut events = cover_events::Log::open(&own_sandbox, &run)?;   // before the covers: they close this folder too
+    let unseen = look_again(unseen, &mut mounts, &mut events);
+    let places = places_of(&mounts);
+    let (watches, names) = covers::watch(&places)?;
+    let closed = close_places(&mounts, &unseen, places, policy, &mut events)?;
+    let shared = covers::share_mounts();
     stand_on_the_new_mounts(started_in.as_deref());
     let blocked = supervisor::block();
+    let Ok((ready, tell)) = system::pipe() else {
+        supervisor::unblock(&blocked);
+        return Err("pipe".into());
+    };
     // SAFETY: single-threaded; each side only makes the calls below.
     let init = unsafe { libc::fork() };
     if init < 0 {
         supervisor::unblock(&blocked);
-        return Err("fork (PID namespace)".into());
+        return Err(system::fork_failed("fork (PID namespace)"));
     }
     if init > 0 {
-        return Ok(Entered::Ended(supervisor::supervise(init, false)));
+        drop(ready);
+        let keeper = shared.and_then(|()| {
+            covers::Keeper::start(closed, watches, names, home, &policy.placeholders, &policy.placeholder_folders, events)
+        });
+        return Ok(Entered::Ended(match keeper {
+            Ok(keeper) => {
+                system::say_ready(&tell);   // and held open: the agent's side sees this process end by it
+                let code = supervisor::supervise_and_keep(init, keeper);
+                drop(tell);
+                code
+            }
+            // WHY not started: the first file the person saves would stay open to it.
+            Err(why) => {
+                supervisor::end(init);
+                return Err(why);
+            }
+        }));
+    }
+    drop((watches, names, tell, events));
+    system::die_with_parent();
+    // The keeper stands on its own mounts before this side changes /proc and /dev.
+    if !system::wait_ready(&ready) {
+        unsafe { libc::_exit(126) };
     }
     // Process 1 of the new PID namespace.
     // Below 6.12, WHY refuse rather than run on (security finding, fresh /proc below 6.12): without
@@ -415,6 +481,15 @@ fn enter(policy: &Policy, policy_path: &str, alone: bool) -> Result<Entered, Str
     if let Err(why) = lock_and_restrict(ids, abi, policy.nested) {
         eprintln!("blackbox: the sandbox could not be locked ({why})");
         unsafe { libc::_exit(126) };
+    }
+    system::die_with_parent();   // again: a change of credentials clears it
+    if !system::still_open(&ready) {
+        unsafe { libc::_exit(NOT_STARTED) };   // the launcher ended in between: no signal will come
+    }
+    if system::ran_short() {
+        let why = "a part of it could not be made, see above";
+        eprintln!("{}", refusal(&system::program_name(&program[0]), why, true));
+        unsafe { libc::_exit(NOT_STARTED) };
     }
     // SAFETY: as above.
     let program = unsafe { libc::fork() };
@@ -473,35 +548,149 @@ fn stand_on_the_new_mounts(started_in: Option<&std::path::Path>) {
     }
 }
 
-/// Step 2's mounts (see [`enter`]).
-fn close_places(mounts: &[plan::Mount]) -> Result<(), String> {
+/// Step 2's mounts (see [`enter`]), and a cover on every link a place is named through: without one the link
+/// itself could be swapped for a file. Err: a place no agent starts without could not be closed. Any other
+/// one is said and recorded, and the agent starts with it open.
+fn close_places(mounts: &[plan::Mount], unseen: &[(plan::Mount, String)], mut places: Vec<Option<covers::Place>>, policy: &Policy,
+                events: &mut cover_events::Log) -> Result<covers::Closed, String> {
     let masks = Masks::create()?;
-    let mut failed: Vec<String> = Vec::new();
-    for mount in mounts {
-        let done = match mount.action {
-            policy::Action::Hide => masks.cover(&mount.path, mount.kind),
-            policy::Action::ReadOnly => system::bind_self(&mount.path).and_then(|()| system::remount_read_only(&mount.path)),
-            policy::Action::Pin => system::bind_self(&mount.path),
-            // Writable again under its read-only parent; when the remount fails it stays read-only,
-            // the safe side (the agent loses writes there, never a closed place).
-            policy::Action::PinWritable => system::bind_self(&mount.path).map(|()| {
-                if let Err(why) = system::remount_writable(&mount.path) {
-                    eprintln!("blackbox: {} stays read-only in the sandbox ({why})", mount.path);
-                }
-            }),
-        };
-        // A place that vanished between the plan and its mount needs nothing.
+    let files = masks.files()?;
+    let mut failed: Vec<(&plan::Mount, String)> = unseen.iter().map(|(mount, why)| (mount, why.clone())).collect();
+    for (index, mount) in mounts.iter().enumerate() {
+        // WHY more than once: a program saving the file right now replaces it between two of these calls.
+        let mut done = close_place(mount, &masks);
+        for _ in 1..CLOSE_TRIES {
+            if done.is_ok() || !std::path::Path::new(&mount.path).exists() {
+                break;
+            }
+            done = close_place(mount, &masks);
+        }
         if let Err(why) = done {
+            places[index] = None;
+            // A place that vanished between the plan and its mount needs nothing.
             if std::path::Path::new(&mount.path).exists() {
-                failed.push(why);
+                failed.push((mount, why));
             }
         }
     }
-    masks.finish();
-    if let Some(first) = failed.first() {
-        eprintln!("blackbox: {} sandbox place(s) could not be closed ({first}); the rest of the sandbox holds", failed.len());
+    for place in places.iter_mut().skip(mounts.len()) {
+        let Some(link) = place.as_ref().map(|place| place.path.clone()) else { continue };
+        let done = exact::Exact::open(&link).map_err(|why| why.to_string())
+            .and_then(|there| system::bind_onto_itself(&there.proc_path()));
+        if let Err(why) = done {
+            eprintln!("blackbox: WARNING: the link {link} could not be held in place ({why})");
+            *place = None;
+        }
     }
-    Ok(())
+    masks.finish();
+    left_open(&failed, policy, events)?;
+    Ok(covers::Closed { places, masks: files })
+}
+
+/// The places of *policy* the plan leaves out because the person can not look at them, where the folder that
+/// keeps them from view is the person's own: an agent, as the person, could open that folder and reach them.
+/// Each with why. A folder of another user's (root's 0700 service folders) keeps the agent out as well. Asked
+/// BEFORE the namespaces: inside its own user namespace the launcher sees through the person's folders.
+fn unseen(policy: &Policy) -> Vec<(plan::Mount, String)> {
+    use std::os::unix::fs::MetadataExt;
+    // SAFETY: getuid has no preconditions.
+    let uid = unsafe { libc::getuid() };
+    policy.entries.iter().filter_map(|entry| {
+        let policy::Target::Path(path) = &entry.target else { return None };
+        let refused = std::fs::symlink_metadata(path).err()?.raw_os_error() == Some(libc::EACCES);
+        let shut = refused.then(|| std::path::Path::new(path).ancestors().skip(1).collect::<Vec<_>>())?.into_iter().rev()
+            .find(|folder| std::fs::metadata(folder).is_ok_and(|meta| meta.is_dir() && meta.uid() == uid && meta.mode() & 0o100 == 0))?;
+        let why = format!("it can not be looked at: you closed the folder {} with its mode, and an agent could open it again", shut.display());
+        Some((plan::Mount { action: entry.action, path: path.clone(), kind: plan::Kind::Other }, why))
+    }).collect()
+}
+
+/// Splits *unseen* once inside the namespaces, where the launcher can look at them: the ones there to close
+/// join *mounts* (each with its kind), one that is not there is recorded, the others stay unseen, with why.
+fn look_again(unseen: Vec<(plan::Mount, String)>, mounts: &mut Vec<plan::Mount>, events: &mut cover_events::Log) -> Vec<(plan::Mount, String)> {
+    unseen.into_iter().filter_map(|(mount, why)| match std::fs::metadata(&mount.path) {
+        Ok(meta) => {
+            mounts.push(plan::Mount { kind: if meta.is_dir() { plan::Kind::Folder } else { plan::Kind::Other }, ..mount });
+            None
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            // Nothing to close, but said: the plan could not see it.
+            events.write(&cover_events::Event { outcome: cover_events::Outcome::Absent, ..cover_events::Event::of(&mount.path, mount.action) });
+            None
+        }
+        Err(_) => Some((mount, why)),
+    }).collect()
+}
+
+/// How often one place is tried at the start before the kernel's refusal is believed.
+const CLOSE_TRIES: usize = 50;
+
+fn close_place(mount: &plan::Mount, masks: &Masks) -> Result<(), String> {
+    match mount.action {
+        policy::Action::Hide => masks.cover(&mount.path, mount.kind),
+        policy::Action::ReadOnly => system::bind_self(&mount.path).and_then(|()| system::remount_read_only(&mount.path)),
+        policy::Action::Pin => system::bind_self(&mount.path),
+        // Writable again under its read-only parent; when the remount fails it stays read-only, the safe
+        // side (the agent loses writes there, never a closed place).
+        policy::Action::PinWritable => system::bind_self(&mount.path).map(|()| {
+            if let Err(why) = system::remount_writable(&mount.path) {
+                eprintln!("blackbox: {} stays read-only in the sandbox ({why})", mount.path);
+            }
+        }),
+    }
+}
+
+/// Where each mount of the plan really is, one entry per mount and no path twice (the strongest action
+/// kept), then every link the policy names a place through.
+fn places_of(mounts: &[plan::Mount]) -> Vec<Option<covers::Place>> {
+    let mut places: Vec<Option<covers::Place>> = Vec::new();
+    let mut links = std::collections::BTreeSet::new();
+    for mount in mounts {
+        let place = covers::place_of(mount);
+        let twin = place.as_ref().and_then(|new| places.iter().position(|old| old.as_ref().is_some_and(|old| old.path == new.path)));
+        match (twin, &place) {
+            (Some(twin), Some(new)) => {
+                if let Some(old) = places[twin].as_mut() {
+                    old.action = old.action.max(new.action);
+                }
+                places.push(None);
+            }
+            _ => places.push(place),
+        }
+        links.extend(covers::links_on(&mount.path));
+    }
+    places.extend(links.into_iter().map(|path| Some(covers::Place { path, action: policy::Action::Pin, link: true })));
+    places
+}
+
+/// What the places in *failed* (each with why it could not be closed) mean for the start; each is recorded.
+fn left_open(failed: &[(&plan::Mount, String)], policy: &Policy, events: &mut cover_events::Log) -> Result<(), String> {
+    use cover_events::Outcome;
+    let mut refused = None;
+    for (mount, why) in failed {
+        let outcome = if policy.accept_open.contains(&mount.path) {
+            Outcome::AcceptedOpen
+        } else if plan::names(&policy.must_close, &mount.path) {
+            Outcome::NotStarted
+        } else {
+            Outcome::LeftOpen
+        };
+        events.write(&cover_events::Event { outcome, ..cover_events::Event::of(&mount.path, mount.action) });
+        match outcome {
+            Outcome::NotStarted => { refused.get_or_insert_with(|| must_close_words(&mount.path, why)); }
+            Outcome::AcceptedOpen => eprintln!("blackbox: {} stays open to this agent, as you accepted", mount.path),
+            _ => eprintln!("blackbox: WARNING: {} could not be closed to this agent ({why}): it runs with that place open; the rest of \
+                            the sandbox holds", mount.path),
+        }
+    }
+    refused.map_or(Ok(()), Err)
+}
+
+/// Why no agent starts with *path* open, and the way out on a machine where it can not be closed.
+fn must_close_words(path: &str, why: &str) -> String {
+    format!("{path} could not be closed to it ({why}), and it is one of the places an agent must never reach: Blackbox's own files, \
+             an agent's hooks and settings, or something you protect. If this computer can not close it, you can accept that for this \
+             one place on File Shield's page in Blackbox's dashboard; Blackbox asks you to approve it")
 }
 
 /// Steps 3–5: the nested namespace that locks the mounts, no new privileges, Landlock's scopes
@@ -533,6 +722,13 @@ mod tests {
         let run = parse_run(&words(&["--in-scope", "--ready-fd", "5", "--unit", "u.scope", "--policy", "/p", "--", "claude", "--", "-x"])).unwrap();
         assert_eq!(run, Run { policy: "/p".into(), in_scope: true, ready_fd: Some(5), unit: "u.scope".into(),
                               program: words(&["claude", "--", "-x"]) });
+    }
+
+    #[test]
+    fn a_refusal_names_the_program_the_reason_and_a_next_step() {
+        let short = refusal("codex", "fork: Resource temporarily unavailable", true);
+        assert!(short.starts_with("blackbox: codex was not started") && short.contains("Resource temporarily") && short.contains("Close programs"), "{short}");
+        assert!(refusal("codex", "x", false).contains("File Shield"));
     }
 
     #[test]
