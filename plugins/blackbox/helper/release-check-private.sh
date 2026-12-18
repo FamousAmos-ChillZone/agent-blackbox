@@ -13,7 +13,9 @@
 # /home/<name>/…, C:\Users\<name>\…, /root/…), on a named disk (/Volumes/<name>/…) or in a per-user
 # temporary folder (/var/folders/…); and this machine's account name, the account's full name and the
 # machine's names, wherever no letter or digit touches them. Names shorter than four letters, and root, are
-# not looked for that way (they are in every program); the paths still are.
+# not looked for that way (they are in every program); the paths still are. Other names of the build machines
+# are listed outside the repository: BLACKBOX_RELEASE_PRIVATE_NAMES (comma or line separated) or the file
+# ~/.config/blackbox/release-private-names (BLACKBOX_RELEASE_PRIVATE_NAMES_FILE), one per line.
 # --published-name: a text that is published on purpose (the signing certificate's name); a name that is
 # part of it is let through, a path never is.
 
@@ -30,13 +32,19 @@ export LC_ALL=C   # bytes: a name may hold any letter, and the files are program
 NO_TEXT=$'\xc0\xc1\xf5-\xff'
 NAMED='[^][/[:space:][:cntrl:]*<>{}"$%|()'"'"'\\'"$NO_TEXT"'][^/[:cntrl:]*<>{}"|\\'"$NO_TEXT"']{0,60}'
 HOME_PATHS="(/Users/|/home/|/Volumes/)$NAMED/[^/[:space:][:cntrl:]]|[A-Za-z]:\\\\Users\\\\$NAMED\\\\[^[:space:][:cntrl:]]|/root/[A-Za-z0-9._-]|/var/folders/[A-Za-z0-9._+-]"
-# Shared folders that name nobody; and a system folder right after a home root, which is a program's own text:
-# its strings lie side by side with no separator, so "/home" then "/usr/libexec/sshd-session" reads as a path
-# into a home folder called "usr" (the first real Linux build). An account with such a name is not looked for.
-SYSTEM_TOPS='(usr|bin|sbin|lib|lib32|lib64|libexec|etc|var|opt|proc|sys|dev|run|tmp|srv|mnt|media|snap|boot|nix|System|Library|Applications)'
-NOBODYS="^(/Users/Shared/|/home/linuxbrew/|(/Users|/home|/Volumes)/$SYSTEM_TOPS/)"
+# Shared folders that name nobody.
+NOBODYS='^(/Users/Shared/|/home/linuxbrew/)'
+# The helper's own texts that lie side by side with no separator and so read as a home path: the Linux helper's
+# "/home" (the homes it watches) right before "/usr/libexec/sshd-session" (an SSH program it knows), seen in both
+# architectures' first real builds. Only that exact pair is split apart before the paths are looked for, so a
+# real home with any other name, and whatever follows the pair, is still found. Add a pair only as seen.
+SEEN_PAIRS='s{/home(?=/usr/libexec/sshd-session)}{/home\n}g'
 
-# One "<kind><tab><name>" line per name this machine and account have.
+# Other names of the build machines (a CI runner's account, another machine's name), one per line or comma:
+# from BLACKBOX_RELEASE_PRIVATE_NAMES or from a local file outside the repository, never from this script.
+PRIVATE_NAMES_FILE="${BLACKBOX_RELEASE_PRIVATE_NAMES_FILE:-${XDG_CONFIG_HOME:-${HOME:-}/.config}/blackbox/release-private-names}"
+
+# One "<kind><tab><name>" line per name this machine and account have, and per listed private name.
 own_names() {
     printf "the account's name\t%s\n" "$(id -un 2>/dev/null || true)"
     printf "the account's full name\t%s\n" "$(id -F 2>/dev/null || getent passwd "$(id -u)" 2>/dev/null | cut -d: -f5 | cut -d, -f1 || true)"
@@ -45,6 +53,9 @@ own_names() {
         printf "the machine's name\t%s\n" "$(scutil --get ComputerName 2>/dev/null || true)"
         printf "the machine's name\t%s\n" "$(scutil --get LocalHostName 2>/dev/null || true)"
     fi
+    { printf '%s\n' "${BLACKBOX_RELEASE_PRIVATE_NAMES:-}" | tr ',' '\n'
+      if [ -f "$PRIVATE_NAMES_FILE" ]; then grep -v '^[[:space:]]*#' "$PRIVATE_NAMES_FILE" || true; fi
+    } | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | grep -v '^$' | sed "s/^/a listed private name\t/" || true
 }
 
 # The text of $1 as a pattern that matches only itself.
@@ -54,7 +65,7 @@ literally() { printf '%s' "$1" | sed 's/[][\\.^$*+?(){}|]/\\&/g'; }
 bad=0
 look_through() {
     local text="$1" called="$2" paths kind name
-    paths="$(grep -aoE "$HOME_PATHS" "$text" | grep -avcE "$NOBODYS" || true)"
+    paths="$(perl -0777 -pe "$SEEN_PAIRS" "$text" | grep -aoE "$HOME_PATHS" | grep -avcE "$NOBODYS" || true)"
     if [ "${paths:-0}" -gt 0 ]; then
         printf 'release-check-private: %s holds %s path(s) inside a home or per-user folder.\n' "$called" "$paths" >&2
         bad=1

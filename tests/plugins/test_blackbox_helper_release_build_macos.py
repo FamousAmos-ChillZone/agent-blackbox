@@ -96,10 +96,6 @@ def test_a_file_that_names_the_builder_is_refused(tmp_path, text, said):
     assert "someone" not in done.stderr and "Build Mac 07" not in done.stderr, "the message does not repeat the name"
 
 
-def _check(path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["/bin/bash", str(HELPER / CHECK), *args, str(path)], capture_output=True, text=True, timeout=30, check=False)
-
-
 @pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
 def test_a_path_in_two_byte_text_is_found_too(tmp_path, encoding):
     file = tmp_path / "program"
@@ -116,16 +112,48 @@ def test_the_helpers_own_text_names_nobody(tmp_path):
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
+def _check(path: Path, *args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["/bin/bash", str(HELPER / CHECK), *args, str(path)], capture_output=True, text=True, timeout=30,
+                          check=False, env=env)
+
+
+#: The Linux helper's own texts lie side by side with no separator: its "/home" (the homes it watches) and then
+#: "/usr/libexec/sshd-session" (the SSH programs it knows), exactly as both architectures' programs hold them.
+SEEN_PAIR = b".config/fish/conf.d/home/usr/libexec/sshd-session/usr/libexec/sshd-auth"
+
+
 @pytest.mark.parametrize(("text", "refused"), [
-    # The Linux helper's own texts lie side by side with no separator: "/home" then "/usr/libexec/sshd-session".
-    (b"/home/usr/libexec/sshd-session/usr/lib/openssh", False), (b"/home/etc/ssh/sshd_config", False), (b"/Users/bin/sh", False),
-    (b"/home/someone/project/src/main.rs", True), (b"/home/usrname/x.rs", True),
+    (SEEN_PAIR, False),
+    # Only that pair: a real home whose name is a system word is still one (a CI account called dev, run, nix…),
+    (b"/home/dev/agent-blackbox/src/main.rs", True), (b"/home/run/x.rs", True), (b"/Users/media/x.rs", True),
+    (b"/home/usr/src/x.rs", True),
+    # a per-user temporary folder right after a home root is still found,
+    (b"/home/var/folders/wk/60s3h/T/x.rs", True), (b"/Users/var/folders/wk/T/x.rs", True),
+    # and so is anything after the seen pair.
+    (SEEN_PAIR + b"/home/someone/x.rs", True), (b"/home/usr/libexec/sshd-session/var/folders/wk/T", True),
 ])
-def test_a_system_folder_right_after_a_home_root_is_the_programs_own_text(tmp_path, text, refused):
-    """Found in the first real Linux release build (x86_64): one such pair refused a build that named nobody."""
+def test_only_the_seen_pair_after_a_home_root_is_the_programs_own_text(tmp_path, text, refused):
+    """Found in the first real Linux release build (x86_64): that one pair refused a build that named nobody (FIX-1032)."""
     file = tmp_path / "program"
     file.write_bytes(b"\x7fELF\0" + text + b"\0")
     assert _check(file).returncode == (1 if refused else 0)
+
+
+@pytest.mark.parametrize("given", ["env", "file"])
+def test_other_build_machine_names_come_from_outside_the_repository(tmp_path, given):
+    """The script names nobody: a build machine's other names come from BLACKBOX_RELEASE_PRIVATE_NAMES or a local file."""
+    file = tmp_path / "program"
+    file.write_bytes(b"\x7fELF\0built on bench-runner-07 by ci\0")
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)}
+    assert _check(file, env=env).returncode == 0, "not listed: not looked for"
+    if given == "env":
+        env["BLACKBOX_RELEASE_PRIVATE_NAMES"] = "someone else,bench-runner-07"
+    else:
+        names = tmp_path / ".config" / "blackbox" / "release-private-names"
+        names.parent.mkdir(parents=True)
+        names.write_text("# build machines\nsomeone else\nbench-runner-07\n", encoding="utf-8")
+    done = _check(file, env=env)
+    assert done.returncode == 1 and "a listed private name" in done.stderr and "bench-runner-07" not in done.stderr, done.stderr
 
 
 def test_a_file_that_can_not_be_read_is_refused(tmp_path):
