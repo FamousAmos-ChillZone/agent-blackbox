@@ -2,8 +2,9 @@
 drop is proven.
 
 A published asset stays published, so an asset that leaves the node's list is a store that lost its
-records until something proves otherwise: a full sync the node finished after the asset was first
-missed, with the same assets still missing (``first_load.completed_since``), or the person's own
+records until something proves otherwise: the node listing it again, a full sync that STARTED after
+the asset was first missed, with the same assets still missing (``first_load.completed_since``:
+reconcile passes, never a reading of "nothing pending"), or the person's own
 ``blackbox accept-listing``, approved like any change that weakens protection (:func:`accept_all`).
 Until then the assets known before stay in the scope and every lookup could not tell, with the
 lookup alarm raised: one asset gone is enough (review 2026-12-18: 275 of 565 gone from the store

@@ -28,14 +28,23 @@ in Blackbox's home, :data:`NOTE_NAME`:
 existed, or that nobody watches, would then hold every package install for good. A note expires
 when its writers stop watching, so an unwatched machine is released; health reports that apart.
 
-``completed_since`` says whether a watcher saw the node finish a full sync (nothing left to fetch,
-the store holding what it held) after a time: proof that an asset left the node's list because the
-graph no longer has it (``asset_listing``). Such a reading is kept as ``complete_at``.
+``completed_since`` says whether the node finished a full sync that STARTED after a time: proof that
+an asset left the node's list because the graph no longer has it (``asset_listing``). A watcher's
+reading of "nothing pending" is not enough (review of bc4754549d): assets deleted from the store
+together with their own records may never count as pending again. What counts is a run of
+:data:`PASSES_TO_PROVE` reconcile passes in a row, each new (``pass_id``, the node's own time of the
+pass), each first seen after that time, each stating the graph's on-chain size (``from_head``: the
+node logs ``head=``, and the meter counts what is missing as ``head - held``) with nothing to fetch.
+The third started after the second ended, and the second was logged only after a pass first seen
+after that time, so it started after it, whatever the watcher missed while it was not running and
+whichever clock the node logs in. A pass with something to fetch, or without the size, starts the
+run again. The run is kept as ``complete_passes`` (``[pass_id, first seen]``).
 
 Usage::
 
     first_load.mark_fresh(context_graph_id, node=node_identity(dkg_home))   # the installer, a node set up from nothing
-    first_load.note(cfg.context_graph_id, pending=backlog_pending, held=downloaded_assets, node=node_identity(cfg.dkg_home))
+    first_load.note(cfg.context_graph_id, pending=backlog_pending, held=downloaded_assets, node=node_identity(cfg.dkg_home),
+                    pass_id=backlog.logged_at, from_head=backlog.head is not None)
     if first_load.still_loading(context_graph_id): ...   # a no-row answer is "could not tell"
     if first_load.completed_since(context_graph_id, missed_at): ...   # a full sync since then
 """
@@ -54,8 +63,10 @@ logger = logging.getLogger(__name__)
 
 #: The record's file name, under Blackbox's home.
 NOTE_NAME = "verified-first-load.json"
-#: How often a ``loaded`` record is written again to say a full sync was seen (``complete_at``).
-COMPLETE_REWRITE_SECONDS = 600.0
+#: New complete reconcile passes in a row, first seen after a time, that prove a full sync STARTED
+#: after it (module doc); kept under :data:`PASSES_KEY`.
+PASSES_TO_PROVE = 3
+PASSES_KEY = "complete_passes"
 #: How long a ``loading`` note stands without being written again (the meter writes about every
 #: :data:`REWRITE_SECONDS` while a dashboard watches the node).
 FRESH_SECONDS = 3600.0
@@ -96,17 +107,19 @@ def mark_fresh(context_graph_id: str, *, node: str = "", now: Optional[float] = 
 
 
 def note(context_graph_id: str, *, pending: Optional[int], held: int, node: str = "",
-         read_at: Optional[float] = None, now: Optional[float] = None) -> str:
+         read_at: Optional[float] = None, now: Optional[float] = None,
+         pass_id: str = "", from_head: bool = False) -> str:
     """Record what a watcher saw on *node*: *pending* assets it still has to fetch (None: it could
     not tell) while holding *held*, as counted on the node at *read_at* (epoch seconds; None when
-    the watcher can not say, and then every call is a new reading). Returns the state now on
-    record ("" when none)."""
+    the watcher can not say, and then every call is a new reading), from the node's reconcile pass
+    *pass_id* ("" = not known), whose *pending* came from the graph's on-chain size when
+    *from_head*. Returns the state now on record ("" when none)."""
     record = _read(context_graph_id)
     state = str(record.get("state") or "")
     now = time.time() if now is None else now
     if context_graph_id and state == LOADED:
         return _loaded_reading(record, context_graph_id, pending=pending, held=held, node=node,
-                               read_at=read_at, now=now)
+                               read_at=read_at, now=now, passes=_passes(record, pending, pass_id, from_head, now))
     if not context_graph_id:
         return state
     since = _number(record.get("since")) if state == LOADING else None
@@ -118,8 +131,8 @@ def note(context_graph_id: str, *, pending: Optional[int], held: int, node: str 
     elif pending <= 0:
         if held <= 0:                       # nothing held and nothing pending: the node has not looked yet
             return state
-        new = {"graph": context_graph_id, "state": LOADED, "at": now, "held": int(held), "complete_at": now,
-               **({"node": node} if node else {})}
+        new = {"graph": context_graph_id, "state": LOADED, "at": now, "held": int(held),
+               PASSES_KEY: _passes({}, pending, pass_id, from_head, now), **({"node": node} if node else {})}
     elif state == LOADING and record.get("pending") == pending and now - (_number(record.get("at")) or 0) < REWRITE_SECONDS:
         return state
     else:
@@ -127,8 +140,18 @@ def note(context_graph_id: str, *, pending: Optional[int], held: int, node: str 
     return _write(record, new)
 
 
+def _passes(record: dict, pending: Optional[int], pass_id: str, from_head: bool, now: float) -> list:
+    """*record*'s run of complete passes after this reading (module doc)."""
+    run = [entry for entry in record.get(PASSES_KEY) or () if isinstance(entry, list) and len(entry) == 2]
+    if not pass_id or (run and run[-1][0] == pass_id):
+        return run                          # no pass named, or the same pass read again
+    if pending != 0 or not from_head:
+        return []
+    return [*run, [pass_id, now]][-PASSES_TO_PROVE:]
+
+
 def _loaded_reading(record: dict, context_graph_id: str, *, pending: Optional[int], held: int,
-                    node: str, read_at: Optional[float], now: float) -> str:
+                    node: str, read_at: Optional[float], now: float, passes: list) -> str:
     """A watcher's reading on a ``loaded`` *record*: keep it, count a low reading, or demote it.
 
     Another node demotes at once (a reinstall). A store under :data:`WIPED_FRACTION` of what it
@@ -140,7 +163,9 @@ def _loaded_reading(record: dict, context_graph_id: str, *, pending: Optional[in
     seen again is not a second reading (BB-034)."""
     if node and record.get("node") and record["node"] != node:
         return _demote(record, context_graph_id, pending=pending, now=now)
-    kept = dict(record)
+    kept = {**record, PASSES_KEY: passes}
+    if not passes:
+        kept.pop(PASSES_KEY)
     if _under_wiped_fraction(record, held):
         if read_at is not None and _number(record.get(LOW_READ_AT_KEY)) == float(read_at):
             return LOADED                   # this count was counted already: polled again, not read again
@@ -153,8 +178,6 @@ def _loaded_reading(record: dict, context_graph_id: str, *, pending: Optional[in
     else:
         kept.pop(LOW_READINGS_KEY, None)    # a good reading ends the run
         kept.pop(LOW_READ_AT_KEY, None)
-        if pending == 0 and now - (_number(record.get("complete_at")) or 0) >= COMPLETE_REWRITE_SECONDS:
-            kept["complete_at"] = now       # a full sync seen again (``completed_since``)
     if node and not record.get("node"):     # a record from before notes named their node: adopted
         kept.update(node=node, held=max(int(held), int(_number(record.get("held")) or 0)))
     return LOADED if kept == record else _write(record, kept)
@@ -199,7 +222,9 @@ def still_loading(context_graph_id: str, now: Optional[float] = None) -> bool:
 
 
 def completed_since(context_graph_id: str, since: float) -> bool:
-    """True when a watcher saw *context_graph_id*'s node finish a full sync after *since* (epoch seconds)."""
+    """True when *context_graph_id*'s node finished a full sync that started after *since* (epoch
+    seconds): :data:`PASSES_TO_PROVE` complete passes in a row, all first seen after it (module doc)."""
     record = _read(context_graph_id)
-    complete = _number(record.get("complete_at"))
-    return record.get("state") == LOADED and complete is not None and complete > since
+    run = [entry for entry in record.get(PASSES_KEY) or () if isinstance(entry, list) and len(entry) == 2]
+    seen_after = [entry for entry in run if (_number(entry[1]) or 0) > since]
+    return record.get("state") == LOADED and len(seen_after) >= PASSES_TO_PROVE

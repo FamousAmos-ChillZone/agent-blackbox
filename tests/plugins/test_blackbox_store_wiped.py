@@ -153,17 +153,39 @@ def test_one_asset_gone_from_both_the_list_and_the_store_is_not_clean(verified, 
     assert _ask_all(after, {PART_A: GRAPHS[PART_A]}, monkeypatch)[1] == live.COULD_NOT_TELL
 
 
-def test_a_drop_the_node_proves_with_a_full_sync_is_believed(verified, monkeypatch):
-    """The curator withdrew an asset: the same smaller list after a full sync finished since it was missed."""
+def test_a_reading_of_nothing_pending_does_not_prove_a_drop(verified, monkeypatch):
+    """Review of bc4754549d: assets deleted from the store with their `_meta` may never count as
+    pending again, so the meter's next "pending 0" proved them gone with no approval."""
     import time as clock
     from plugins.blackbox.ruleset.live import first_load
     from tests.plugins.test_blackbox_live_lookup import CG
     left = {PART_A: GRAPHS[PART_A]}
-    first_load.note(CG, pending=0, held=2, now=clock.time() - 3600)    # a full sync from BEFORE the drop proves nothing
     assert _refreshed(verified, left, [PART_A]).listing_problem
-    assert _refreshed(verified, left, [PART_A]).listing_problem, "still not proven"
-    monkeypatch.setattr(first_load, "COMPLETE_REWRITE_SECONDS", 0.0)
-    first_load.note(CG, pending=0, held=1, now=clock.time() + 1)
+    for later in (1, 700, 1400):                                     # the meter, every ten minutes
+        first_load.note(CG, pending=0, held=1, now=clock.time() + later)
+    assert _refreshed(verified, left, [PART_A]).listing_problem, "proved by a reading, not by a sync"
+
+
+def test_a_drop_is_proven_only_by_a_sync_that_started_after_it_was_seen(verified, monkeypatch):
+    """Three new reconcile passes seen after the drop, each with the chain's size held: the third
+    started after the drop was seen. A pass already seen, or one without the chain's size, counts
+    for nothing, and a pass with something to fetch starts the count again."""
+    from plugins.blackbox.ruleset.live import first_load
+    from tests.plugins.test_blackbox_live_lookup import CG
+    left = {PART_A: GRAPHS[PART_A]}
+    first_load.note(CG, pending=0, held=2, pass_id="before", from_head=True)
+    assert _refreshed(verified, left, [PART_A]).listing_problem
+
+    def passes(*names, pending=0, from_head=True):
+        for name in names:
+            first_load.note(CG, pending=pending, held=1, pass_id=name, from_head=from_head)
+    passes("before", "p1", "p1", "p2")                               # the same pass seen again is one pass
+    passes("p3", from_head=False)                                    # no chain size: not a full sync
+    assert _refreshed(verified, left, [PART_A]).listing_problem
+    passes("p4", pending=3)                                          # something to fetch: count again
+    passes("p5", "p6")
+    assert _refreshed(verified, left, [PART_A]).listing_problem, "two passes: the first may have begun before"
+    passes("p7")
     after = _refreshed(verified, left, [PART_A])
     assert after.listing_problem == "" and after.assertion_graphs == frozenset({PART_A})
     assert _ask_all(after, left, monkeypatch) == (live.HIT, live.CLEAN), "answered again, from the asset left"
