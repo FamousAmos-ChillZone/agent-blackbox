@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d53cb1fe5a937a4bc620620a024e9889811f255d9706aabe2f616d0e755a55ae */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:cf5dcd5c85e7a30b8055f1c2333fd1c95597e002705ac6a336c1175da0be9ad1 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3719,14 +3719,22 @@ var VerdictClient = class {
   /** "judged" when the service judges a plain, harmless call now; "error-status" when it answers it with an error
    * status (broken for every call); throws, or "not-a-verdict", when that can not be told. */
   async plainCall(signal) {
-    const response = await this.fetchImpl(`${this.baseUrl}/api/guard/verdict`, {
-      method: "POST",
-      signal,
-      headers: { "content-type": "application/json", accept: "application/json", "x-blackbox-token": this.token },
-      body: JSON.stringify({ tool_name: "exec", args: { command: "ls" } })
-    });
-    if (!response.ok) return "error-status";
-    return readVerdict(await response.json()) !== null ? "judged" : "not-a-verdict";
+    for (const attempt of [1, 2]) {
+      if (!this.token) this.token = await this.fetchToken(signal);
+      const response = await this.fetchImpl(`${this.baseUrl}/api/guard/verdict`, {
+        method: "POST",
+        signal,
+        headers: { "content-type": "application/json", accept: "application/json", "x-blackbox-token": this.token },
+        body: JSON.stringify({ tool_name: "exec", args: { command: "ls" } })
+      });
+      if (response.status === REFUSED && attempt === 1) {
+        this.token = "";
+        continue;
+      }
+      if (!response.ok) return "error-status";
+      return readVerdict(await response.json()) !== null ? "judged" : "not-a-verdict";
+    }
+    return "error-status";
   }
   async fetchToken(signal) {
     const response = await this.fetchImpl(`${this.baseUrl}/api/session`, { signal, headers: { accept: "application/json" } });

@@ -163,7 +163,7 @@ BROKEN_HERE = "its hook process crashes on this computer, also on an empty call"
 def _again(argv: list, raw: bytes, deadline: float) -> tuple[int, str, str] | None:
     """The call judged once more by the runner in a fresh interpreter; when that CRASHES too, a plain call: only when the
     plain call crashes as well (a crash signal, within the time) is Blackbox broken here — the agent works on, and the
-    person is told (``judge_here.keep_broken``). Every other end (an answer to the plain call, no answer in time, no
+    person is told (:func:`keep_broken`). Every other end (an answer to the plain call, no answer in time, no
     process) leaves the refusal standing (None): a slow rerun is never taken for a broken Blackbox."""
     def run(payload: bytes):
         left = deadline - time.time()
@@ -183,14 +183,54 @@ def _again(argv: list, raw: bytes, deadline: float) -> tuple[int, str, str] | No
     if run(b"{}") != _CRASHED:
         return None
     try:
-        if __package__:
-            from .judge_here import keep_broken
-        else:   # the copied runner's sibling
-            from judge_here import keep_broken
         keep_broken(str(argv[1]) if len(argv) > 1 else "", BROKEN_HERE)
     except Exception as exc:   # health: allow BLE001 -- the agent is told below either way
         _send(2, f"Blackbox: this could not be recorded ({type(exc).__name__}).\n".encode())
     return 0, "", f"Blackbox: {BROKEN_HERE}; this was not checked.\n"
+
+
+def keep_broken(agent: str, why: str) -> None:
+    """Tell the person, after the agent has its answer, that the hook let a call pass because Blackbox did not work here
+    (*why*): the HIGH broken-check finding (``guard.check_broken``) written straight into Blackbox's data folder when this
+    process may write it; else — or when that fails — a note the dashboard replays, with a journal mark (Linux) so a
+    note removed before it is read, or never written (no spool, a full one), is still reported. Never the call's text."""
+    here = _judge_here_module()
+    here.record_detached(lambda: _broken_noted(here, agent, why))
+
+
+def _broken_noted(here, agent: str, why: str) -> None:
+    home, spool = here._homes()
+    if home and here._may_write(home) and _told_directly(here, why):
+        return
+    body = {"agent": agent, "event": "pre_tool", "tool_name": "unread", "args": {}}
+    name = here._spooled(spool, body, "allow", False, why) if spool else ""
+    here._journal_mark(name, body, False, broken=True)
+
+
+def _told_directly(here, why: str) -> bool:
+    """Write the broken-check finding with the installed plugin, in a process of its own (the plugin may be what crashes
+    here); True when it ended cleanly."""
+    if not hasattr(os, "fork"):
+        return False
+    try:
+        child = os.fork()   # windows-footgun: ok -- guarded above
+    except OSError:
+        return False
+    if not child:
+        code = 1
+        try:
+            if __package__:
+                from ... import guard
+            else:   # the installed runner: the plugin its install names
+                events = here.load_events()
+                guard = getattr(events, "guard", None)
+            if guard is not None:
+                guard.check_broken("the agent's hook", why)
+                code = 0
+        finally:
+            os._exit(code)
+    _pid, status = os.waitpid(child, 0)   # windows-footgun: ok -- POSIX only (fork above)
+    return os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0
 
 
 def _send(stream: int, data: bytes) -> None:

@@ -207,22 +207,83 @@ def test_a_crash_of_the_fork_is_judged_again_in_a_fresh_process(machine, tmp_pat
     assert done.stdout.decode().startswith(said), done.stdout + done.stderr
 
 
-def test_a_runner_that_crashes_on_a_plain_call_too_is_broken_blackbox_not_a_hostile_call(machine, tmp_path, monkeypatch):
-    folder = _installed(tmp_path, ALLOWS).parent   # as installed: it knows where the dashboard's notes go
-    monkeypatch.syspath_prepend(str(folder))
-    for name in ("judge_apart", "judge_here"):
-        monkeypatch.delitem(sys.modules, name, raising=False)
-    import judge_apart as installed
+BROKEN_HERE = """
+import json, os, signal, sys, time
+sys.path[:0] = [sys.argv[1], sys.argv[2]]   # the installed runner's folder; the checkout (Hermes' own modules)
+import judge_apart, judge_here
+if sys.argv[3]:
+    judge_here.JOURNAL_SOCKET = sys.argv[3]
+crashing = sys.argv[4]
+print(json.dumps(judge_apart._again([crashing, "claude-code", "pre_tool", "http://127.0.0.1:9"], b'{"tool_name": "Bash"}', time.time() + 20)))
+"""
+
+
+def _broken_here(tmp_path, *, plugin: Path | None = None, spool_folder: str | None = "default", journal: str = ""):
+    """The installed runner's crash rerun, crashing on a plain call too (Blackbox broken here), in a process of its own as
+    the hook runs it. *plugin*: the plugin the install names (the stand-in, which can not record, by default);
+    *spool_folder*: None for an install that names none; *journal*: a socket standing in for the system journal."""
+    runner = _installed(tmp_path, ALLOWS)
+    where = json.loads((runner.parent / judge_here.JUDGE_HERE_FILE).read_text(encoding="utf-8"))
+    if plugin is not None:
+        where["plugin"] = str(plugin)
+    if spool_folder is None:
+        where.pop(judge_here.SPOOL_KEY)
+    (runner.parent / judge_here.JUDGE_HERE_FILE).write_text(json.dumps(where), encoding="utf-8")
     crashing = tmp_path / "runner.py"
     crashing.write_text("import os, signal\nos.kill(os.getpid(), signal.SIGSEGV)\n", encoding="utf-8")
-    import time as clock
-    answer = installed._again([str(crashing), "claude-code", "pre_tool", DOWN], b'{"tool_name": "Bash"}', clock.time() + 20)
-    assert answer is not None and answer[0] == 0 and answer[1] == "" and "also on an empty call" in answer[2]
+    (tmp_path / "broken_here.py").write_text(BROKEN_HERE, encoding="utf-8")
+    done = subprocess.run([sys.executable, str(tmp_path / "broken_here.py"), str(runner.parent), str(Path.cwd()), journal, str(crashing)],
+                          capture_output=True, text=True, timeout=60, check=False)
+    answer = json.loads(done.stdout.strip().splitlines()[-1])
+    assert answer[0] == 0 and answer[1] == "" and "also on an empty call" in answer[2], done.stderr[-800:]
+
+
+def _told_broken() -> list:
+    from plugins.blackbox import audit
+    return [row for row in audit.read_audit(limit=200) if row.get("event") == "guard_broken"]
+
+
+def test_a_runner_that_crashes_on_a_plain_call_too_is_broken_blackbox_not_a_hostile_call(machine, tmp_path, monkeypatch):
+    _broken_here(tmp_path)   # the stand-in plugin can not record: the note for the dashboard
+    wait_until(lambda: list(Path(spool.folder()).glob("*.json")), timeout=30, what="the hook's note")
     told = []
     from plugins.blackbox import audit
     monkeypatch.setattr(audit, "record", lambda **row: told.append(row))
     assert spool.replay() >= 1   # the dashboard reads the note the hook left
     assert [row["findings"][0]["severity"] for row in told if row["event"] == "guard_broken"] == ["high"]
+
+
+PLUGIN = Path(agent_hooks.__file__).resolve().parent.parent
+
+
+@pytest.mark.parametrize("spool_state", ["full", "named by no install"])
+def test_a_broken_blackbox_is_told_straight_into_its_data_folder_whatever_the_spool_holds(machine, tmp_path, monkeypatch, spool_state):
+    """The agent can fill the spool (the sandbox leaves it writable) or the install may name none: the finding never
+    depends on it when Blackbox's own folder can be written."""
+    if spool_state == "full":
+        folder = Path(spool.folder())
+        folder.mkdir(parents=True, exist_ok=True)
+        for number in range(judge_here.MAX_SPOOLED):
+            (folder / f"{number:06d}-1-aaaaaaaa.json").write_text("{}", encoding="utf-8")
+    _broken_here(tmp_path, plugin=PLUGIN, spool_folder=None if spool_state != "full" else "default")
+    rows = wait_until(_told_broken, timeout=60, what="the broken-check finding")
+    assert rows[0]["findings"][0]["severity"] == "high"
+
+
+def test_a_note_that_could_not_be_kept_leaves_a_journal_mark_the_replay_reports(machine, tmp_path, monkeypatch):
+    import socket
+    import tempfile
+    short = tempfile.mkdtemp(prefix="bbj", dir="/tmp")   # a unix socket path must be short
+    path = os.path.join(short, "j")
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as journal:
+        journal.bind(path)
+        journal.settimeout(30)
+        _broken_here(tmp_path, spool_folder=None, journal=path)   # the stand-in can not record, no spool
+        mark = dict(line.split("=", 1) for line in journal.recv(65536).decode().splitlines())
+    os.unlink(path)
+    os.rmdir(short)
+    assert mark["BLACKBOX_BROKEN"] == "1" and mark["BLACKBOX_SPOOL_ID"] == judge_here.UNSPOOLED and mark["BLACKBOX_AGENT"] == "claude-code"
+    assert "did not work" in spool._removed_finding(mark)["title"]
 
 
 def test_a_rerun_of_the_plain_call_that_is_only_slow_refuses_never_lets_the_call_pass(machine, tmp_path):
@@ -240,3 +301,21 @@ def test_a_rerun_of_the_plain_call_that_is_only_slow_refuses_never_lets_the_call
     began = clock.time()
     answer = installed._again([str(crashes_then_slow), "claude-code", "pre_tool", DOWN], b'{"tool_name": "Bash"}', began + 3)
     assert answer is None and clock.time() - began < 10   # None: the frame's refusal stands
+
+
+OLD_PROCESS = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from plugins.blackbox.agent_hooks.protect import runner
+runner.process_age = lambda: 3600.0   # this process began an hour ago (a dashboard, a test session)
+sys.stdin = type("In", (), {"buffer": type("B", (), {"read": lambda self, n: json.dumps({"session_id": "s", "tool_name": "Bash", "tool_input": {"command": "ls"}}).encode()})()})()
+print("ANSWERED", runner.main(["runner.py", "claude-code", "pre_tool", "http://127.0.0.1:9"]))
+"""
+
+
+def test_a_caller_in_a_long_running_process_waits_from_its_call_not_from_its_process_start(machine, tmp_path):
+    """Only the script the agent starts counts the wait from its own process's start; a caller in a process that began
+    long ago (the plugin's own callers, a test session) is judged, never taken as late and ended (FIX-PENDING, LES-284)."""
+    (tmp_path / "old.py").write_text(OLD_PROCESS, encoding="utf-8")
+    done = subprocess.run([sys.executable, str(tmp_path / "old.py"), str(Path.cwd())], capture_output=True, text=True, timeout=60, check=False)
+    assert "ANSWERED 0" in done.stdout, (done.stdout[-500:], done.stderr[-800:])

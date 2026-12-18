@@ -256,15 +256,7 @@ def keep(verdict: Verdict, body: dict, detach: bool = False) -> None:
     decided = str(verdict.answer.get("decision") or "allow")
     name = _spooled(spool, body, decided, verdict.late) if spool else ""
     if decided == "block":
-        _journal_mark(name, body, verdict)
-
-
-def keep_broken(agent: str, why: str) -> None:
-    """Leave the dashboard a note that the hook let a call pass because Blackbox did not work here (*why*): it tells
-    the person (HIGH, ``guard.check_broken``). Never the call's text."""
-    _home, spool = _homes()
-    if spool:
-        _spooled(spool, {"agent": agent, "event": "pre_tool", "tool_name": "unread", "args": {}}, "allow", False, why)
+        _journal_mark(name, body, verdict.late)
 
 
 def _may_write(folder: str) -> bool:
@@ -315,15 +307,17 @@ def _spooled(folder: str, body: dict, decided: str, late: bool, broken: str = ""
         return ""
 
 
-def _journal_mark(name: str, body: dict, verdict: Verdict) -> None:
-    """A refusal's line in the system journal (Linux; nothing where there is none): agent, event,
-    tool and the spool name — never the call's arguments or text."""
+def _journal_mark(name: str, body: dict, late: bool, broken: bool = False) -> None:
+    """A refusal's line in the system journal (Linux; nothing where there is none) — or, *broken*, the line that the hook
+    let a call pass because Blackbox did not work: agent, event, tool and the spool name — never the call's arguments or
+    text. The replay reports a mark whose note is gone."""
     if not os.path.exists(JOURNAL_SOCKET):
         return
-    fields = {"MESSAGE": f"Blackbox refused a {body.get('agent')} action ({'not checked in time' if verdict.late else 'judged here'})",
+    said = "let a {} action pass: Blackbox did not work here" if broken else "refused a {} action"
+    fields = {"MESSAGE": f"Blackbox {said.format(body.get('agent'))} ({'not checked in time' if late else 'judged here'})",
               "SYSLOG_IDENTIFIER": JOURNAL_TAG, "PRIORITY": "5", "BLACKBOX_SPOOL_ID": name or UNSPOOLED,
               "BLACKBOX_AGENT": body.get("agent"), "BLACKBOX_EVENT": body.get("event"), "BLACKBOX_TOOL": body.get("tool_name"),
-              "BLACKBOX_SESSION": body.get("session"), "BLACKBOX_LATE": "1" if verdict.late else "0"}
+              "BLACKBOX_SESSION": body.get("session"), "BLACKBOX_LATE": "1" if late else "0", **({"BLACKBOX_BROKEN": "1"} if broken else {})}
     lines = "".join(f"{key}={str(value or '').replace(chr(10), ' ')[:300]}\n" for key, value in fields.items())
     try:
         import socket

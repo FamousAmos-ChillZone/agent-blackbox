@@ -271,15 +271,19 @@ def service():
             self.wfile.write(raw)
 
         def do_GET(self):
-            self._send(200, {"token": "session-token"}) if self.path == "/api/session" else self._send(404, {})
+            self._send(200, {"token": state.get("token", "session-token")}) if self.path == "/api/session" else self._send(404, {})
 
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
             state["tokens"].append(self.headers.get("x-blackbox-token"))
+            if state.get("check_tokens") and self.headers.get("x-blackbox-token") != state.get("token", "session-token"):
+                return self._send(403, {"error": "bad token"})
             state["asked"].append(body)
             if body["args"].get("command") in state["never_answers"]:
                 over.wait(60)   # until the test is done with it
             if body["args"].get("command") in state.get("errors_for", ()):
+                if state.get("restarts_on_error"):   # the service restarted with a new session token
+                    state["token"] = "token-after-restart"
                 return self._send(500, {"error": "failed on this call"})
             if body["args"].get("command") in state.get("garbage_for", ()):   # 200, and not JSON at all
                 self.send_response(200)
@@ -411,3 +415,13 @@ def test_a_call_nested_deeper_than_node_can_write_out_is_refused_never_judged_by
     verdicts = _blocked(node, tmp_path, {"mode": "audit"}, commands=["echo other"], service=service["url"],
                         env={"BLACKBOX_TEST_DEEP": "10000"})
     assert verdicts == {"echo other": False, "deep": True}
+
+
+def test_a_plain_call_refused_for_an_old_token_asks_again_with_a_new_one(node, tmp_path, service):
+    """A service that restarted between the call and the plain question answers the old token with 403: that is not
+    'broken for every call' (fail-open); the plain call is asked again with a fresh token, as every call is."""
+    service.update(check_tokens=True, restarts_on_error=True, errors_for=("echo this-one",))
+    service["answer"] = (200, {"findings": [], "blocked": [], "decision": "", "message": ""})
+    verdicts = _blocked(node, tmp_path, {"mode": "audit"}, commands=["echo this-one"], service=service["url"])
+    assert verdicts == {"echo this-one": True}
+    assert {"tool_name": "exec", "args": {"command": "ls"}} in service["asked"]   # the plain call, with the new token

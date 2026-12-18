@@ -327,11 +327,12 @@ def _decided(agent: str, event: str, url: str, raw: bytes, started: float) -> Sa
     return Said(*_answer(agent, event, payload or {}, verdict.answer), verdict, body)
 
 
-def main(argv: list, detach: bool = False) -> int:
+def main(argv: list, detach: bool = False, started: float = 0.0) -> int:
     """Answer one hook call in this process: the plugin's own callers, Windows, and the events that can not stop
     anything (a tool call goes through :func:`judge_apart.framed`). *detach*: record a locally judged event in a
-    child process after the answer."""
-    started = time.time() - process_age()   # the agent's wait began when it started this process
+    child process after the answer. *started*: when the agent began to wait — the script the agent starts passes its
+    own process's start; an in-process caller (0) waits from this call, never from when its own process began."""
+    started = started or time.time()
     if len(argv) < 4:
         return 0
     said = decide(argv, sys.stdin.buffer.read(payload_limit_bytes() + 1), started)
@@ -372,4 +373,4 @@ def _answer(agent: str, event: str, payload: dict, answer: dict) -> tuple[int, s
 if __name__ == "__main__":
     if len(sys.argv) > 3 and sys.argv[2] == "pre_tool" and possible() and UNFRAMED not in sys.argv[4:]:
         framed(sys.argv, time.time() - process_age(), decide, keep, lambda reason: _answer(sys.argv[1], "pre_tool", {}, {"decision": "block", "message": reason}))
-    sys.exit(main(sys.argv, detach=True))
+    sys.exit(main(sys.argv, detach=True, started=time.time() - process_age()))   # the agent's wait began when it started this process

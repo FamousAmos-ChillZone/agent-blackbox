@@ -167,14 +167,19 @@ export class VerdictClient {
   /** "judged" when the service judges a plain, harmless call now; "error-status" when it answers it with an error
    * status (broken for every call); throws, or "not-a-verdict", when that can not be told. */
   private async plainCall(signal: AbortSignal): Promise<"judged" | "error-status" | "not-a-verdict"> {
-    const response = await this.fetchImpl(`${this.baseUrl}/api/guard/verdict`, {
-      method: "POST",
-      signal,
-      headers: { "content-type": "application/json", accept: "application/json", "x-blackbox-token": this.token },
-      body: JSON.stringify({ tool_name: "exec", args: { command: "ls" } }),
-    });
-    if (!response.ok) return "error-status";
-    return readVerdict(await response.json()) !== null ? "judged" : "not-a-verdict";
+    for (const attempt of [1, 2]) {
+      if (!this.token) this.token = await this.fetchToken(signal);
+      const response = await this.fetchImpl(`${this.baseUrl}/api/guard/verdict`, {
+        method: "POST",
+        signal,
+        headers: { "content-type": "application/json", accept: "application/json", "x-blackbox-token": this.token },
+        body: JSON.stringify({ tool_name: "exec", args: { command: "ls" } }),
+      });
+      if (response.status === REFUSED && attempt === 1) { this.token = ""; continue; }   // the service restarted: as askOnce
+      if (!response.ok) return "error-status";
+      return readVerdict(await response.json()) !== null ? "judged" : "not-a-verdict";
+    }
+    return "error-status";
   }
 
   private async fetchToken(signal: AbortSignal): Promise<string> {
