@@ -27,7 +27,6 @@ Usage::
 from __future__ import annotations
 
 import os
-from typing import Any
 
 from .....kernel import constants, persistence_places, settings as kernel_settings
 from .....kernel.config import load_blackbox_config
