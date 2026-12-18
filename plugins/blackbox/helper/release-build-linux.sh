@@ -8,7 +8,7 @@
 # blackbox-netd-linux-arm64. The sandbox launcher and the investigators' collector are the SAME
 # program installed under other names (src/platform/linux/install.rs), so there is nothing else to ship.
 # It prints the two `<sha256>  <asset>` lines for release-manifest.txt and writes them to
-# DIR/SHA256SUMS-linux. It never uploads anything and never edits the manifest: the release does
+# DIR/SHA256SUMS-linux (its work folder is inside DIR too, removed at the end). It never uploads anything and never edits the manifest: the release does
 # both, assets first (see the manifest's own header).
 #
 # What a run leaves: an earlier run's binaries and SHA256SUMS-linux are removed first, and the new
@@ -20,6 +20,9 @@
 # `--locked` dependencies. Each architecture is built TWICE, each time in a fresh container from a
 # fresh copy, and the script refuses to print a line unless both builds are byte-identical. Anyone
 # can re-run it on the release commit and must get the hashes in the manifest.
+#
+# Each program is also checked on the host for a home-folder path or this machine's or account's name
+# (release-check-private.sh): such a build is refused before anything is written.
 #
 # Needs: a running Docker (or a compatible CLI: BLACKBOX_DOCKER=podman) able to run linux/amd64 and
 # linux/arm64 images (natively, or through emulation), and network access to crates.io. Runs on a
@@ -116,8 +119,19 @@ build_once() {   # build_once ARCH DEST_DIR
     [ -f "$dest/blackbox-netd" ] || fail "the $arch build left no program"
 }
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/blackbox-helper-release.XXXXXX")"
-trap 'rm -rf "$work"' EXIT
+# WHY beside the output, not in TMPDIR: the builder mounts this folder, and on a Mac Docker runs in a VM that
+# shares only some folders (Colima: the home folder, not /var/folders). A folder it does not share is an empty
+# one inside the VM, so every build "left no program" (LES-288). The output folder is one the person chose.
+mkdir -p "$out_dir"
+out_dir="$(cd "$out_dir" && pwd)"   # Docker mounts only absolute paths
+work="$(mktemp -d "$out_dir/.work.XXXXXX")"
+# WHY said loudly: the builder runs as root. What it writes lands in folders this script made, so the person
+# can remove it; a folder the container made itself could not be, and must not sit unseen in the output folder.
+remove_work() {
+    rm -rf "$work" 2>/dev/null || [ ! -e "$work" ] \
+        || printf 'release-build-linux: WARNING: could not remove its work folder %s (the builder ran as root): remove it with sudo rm -rf\n' "$work" >&2
+}
+trap remove_work EXIT
 lines=""
 for arch in $arches; do
     asset="blackbox-netd-linux-$arch"
@@ -127,6 +141,8 @@ for arch in $arches; do
         printf 'Building %s (build %s of %s) in %s\n' "$asset" "$run" "$builds_per_arch" "$BUILDER_IMAGE" >&2
         build_once "$arch" "$work/$arch-$run"
         elf_machine_ok "$work/$arch-$run/blackbox-netd" "$machine" || fail "the $arch build is not a 64-bit ELF for $arch"
+        # On the host, not in the builder: the names to look for are the build machine's own.
+        "$HELPER_DIR/release-check-private.sh" "$work/$arch-$run/blackbox-netd" || fail "the $arch build names the machine or person that built it"
         sha="$(sha256_of "$work/$arch-$run/blackbox-netd")"
         if [ -z "$first" ]; then
             first="$sha"
@@ -138,7 +154,6 @@ for arch in $arches; do
 done
 
 # Every architecture passed: only now does anything reach the output folder (a failed run leaves none).
-mkdir -p "$out_dir"
 for arch in $arches; do
     install -m 755 "$work/$arch-1/blackbox-netd" "$out_dir/blackbox-netd-linux-$arch"
 done

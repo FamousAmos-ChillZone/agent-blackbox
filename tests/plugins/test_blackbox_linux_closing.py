@@ -145,3 +145,28 @@ def test_accepting_a_place_is_still_held_beside_a_rule_that_loosens():
     reasons = permissions.section_weakening({"permissions": [{"permission": "docker", "mode": "allow"}], "open_places": ["~/odd"]})
     assert any("~/odd can not be closed" in reason for reason in reasons) and any("Docker" in reason for reason in reasons), reasons
 
+
+def _stored_with(monkeypatch, section_value):
+    monkeypatch.setattr(section, "shield_entry", lambda: {section.SECTION: section_value})
+
+
+def test_an_accepted_place_that_no_longer_reads_cleanly_is_listed_and_kept_through_other_saves(monkeypatch):
+    """Like a rule whose project folder became a link: not in force, shown, kept until the person takes it out."""
+    odd = "~/a/../odd"   # not the one spelling any more
+    _stored_with(monkeypatch, {"permissions": [{"permission": "docker", "mode": "block"}], "open_places": ["~/kept", odd]})
+    assert section.current().open_places == ("~/kept",)
+    listed = [row for row in section.unread() if row.key == section.OPEN_PLACES]
+    assert [row.row for row in listed] == [odd] and listed[0].as_json()["list"] == section.OPEN_PLACES
+    changed = section.as_section(api._with_rule(section.current(), Rule("docker", Mode.ASK)))
+    errors: list[str] = []
+    assert section.validate_section(changed, errors)[section.OPEN_PLACES] == ["~/kept", odd] and not errors
+    assert section.validate_section({**changed, section.REMOVE: [listed[0].id]}, [])[section.OPEN_PLACES] == ["~/kept"]
+
+
+def test_the_page_takes_an_unreadable_accepted_place_out_by_its_id_or_its_words(monkeypatch):
+    odd = "~/a/../odd"
+    _stored_with(monkeypatch, {"open_places": [odd]})
+    row = next(row for row in section.unread() if row.key == section.OPEN_PLACES)
+    for body in ({"row": row.id}, {"path": odd}):
+        assert api._section("open-place-clear", body)[section.REMOVE] == [row.id], body
+

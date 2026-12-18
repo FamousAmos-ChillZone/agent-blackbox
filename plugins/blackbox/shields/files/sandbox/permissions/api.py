@@ -49,7 +49,7 @@ from ... import mode as mode_module
 from .catalogue import ALWAYS_ON, BY_ID, NEVER, NOT_CONTROLLABLE, PERMISSIONS
 from .judge import section_weakening
 from .model import Access, FolderRule, Mode, Never, Permission, Route, Rule, Scope, Settings
-from .section import FOLDERS, REMOVE, RULES, SECTION, as_section, current, known_agent, problems, unread
+from .section import FOLDERS, OPEN_PLACES, REMOVE, RULES, SECTION, as_section, current, known_agent, problems, unread
 
 logger = logging.getLogger(__name__)
 #: The longest name the page shows (a path's own limit).
@@ -164,8 +164,14 @@ def _planned(name: str, body: Mapping[str, Any]) -> Settings:
 def _unread_named(name: str, body: Mapping[str, Any]) -> list[str]:
     """The ids of the stored rows that can not be read now which a clear names: by ``row``, the id the
     ``permissions`` read gives, or by the very words they are stored with (nothing resolved)."""
-    if name not in ("permission-clear", "folder-clear"):
+    if name not in ("permission-clear", "folder-clear", "open-place-clear"):
         return []
+    if name == "open-place-clear":   # a place is stored as its words alone
+        rows = [row for row in unread() if row.key == OPEN_PLACES]
+        named = [row.id for row in rows if row.id == body.get("row") or row.row == body.get("path")]
+        if body.get("row") and not named:
+            raise ShieldApiError(404, "no such stored place (it was removed, or it can be read again)")
+        return named
     key, field = (RULES, "permission") if name == "permission-clear" else (FOLDERS, "path")
     rows = [row for row in unread() if row.key == key]
     if body.get("row"):

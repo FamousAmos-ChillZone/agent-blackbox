@@ -14,7 +14,9 @@ so the contract is checked without Docker, a network or a Linux machine:
 * (review F1) an earlier run's binaries and SHA256SUMS-linux are cleared before building, and the
   output folder receives binaries only once EVERY architecture passed: a failed run leaves nothing
   a release could pick up; --allow-dirty prints no manifest line; a gitignored file in the crate
-  (it is mounted into the builder like any other) counts as an uncommitted change.
+  (it is mounted into the builder like any other) counts as an uncommitted change;
+* a build whose program names a home folder, or this machine or account, is refused, on the host
+  (release-check-private.sh), with nothing written.
 """
 
 from __future__ import annotations
@@ -26,6 +28,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "plugins" / "blackbox" / "helper" / "release-build-linux.sh"
+#: The privacy check the build runs on each program, beside it in the crate.
+CHECK = SCRIPT.with_name("release-check-private.sh")
 
 # The fake builder: `docker info` answers by FAKE_INFO_RC; `docker run` logs its words (one line per
 # run) and writes /out/blackbox-netd: an ELF header for the machine its TRIPLE names (or FAKE_MACHINE),
@@ -41,6 +45,8 @@ for word in "$@"; do
     esac
     prev="$word"
 done
+# A Docker VM shares only some of the host's folders (FAKE_SHARED): any other mount is an empty folder of its own.
+case "$out" in "${FAKE_SHARED:-/}"*) ;; *) out="$(mktemp -d)" ;; esac
 count=$(( $(cat "$FAKE_COUNTER" 2>/dev/null || echo 0) + 1 ))
 echo "$count" > "$FAKE_COUNTER"
 case "${FAKE_MACHINE:-$triple}" in
@@ -52,6 +58,9 @@ esac
     printf "$machine"
     printf 'program for %s' "$triple"
     if [ -n "${FAKE_VARY:-}" ]; then printf ' run %s' "$count"; fi
+    printf '%s' "${FAKE_TEXT:-}"
+# FAKE_STUCK: leave a folder in /out that the person can not empty (as a root container's own folder would be).
+if [ -n "${FAKE_STUCK:-}" ]; then mkdir -p "$out/stuck"; : > "$out/stuck/file"; chmod 500 "$out/stuck"; fi
 } > "$out/blackbox-netd"
 """
 
@@ -65,6 +74,7 @@ def _crate_in_git(tmp_path: Path) -> Path:
     crate = tmp_path / "helper"
     crate.mkdir()
     shutil.copy(SCRIPT, crate / SCRIPT.name)
+    shutil.copy(CHECK, crate / CHECK.name)
     (crate / ".gitignore").write_text("target/\nnotes.local\n", encoding="utf-8")
     env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), **GIT_ENV}
     for command in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "crate"]):
@@ -81,6 +91,7 @@ def _run(tmp_path: Path, *args: str, **fake: str) -> tuple[subprocess.CompletedP
     if not crate.exists():
         crate.mkdir()
         shutil.copy(SCRIPT, crate / SCRIPT.name)
+        shutil.copy(CHECK, crate / CHECK.name)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     docker = bin_dir / "docker"
@@ -194,3 +205,37 @@ def test_a_gitignored_file_mounted_into_the_builder_counts_as_uncommitted(tmp_pa
     (tmp_path / "docker-runs").unlink()
     refused, _out, runs = _run(tmp_path)
     assert refused.returncode != 0 and "notes.local" in refused.stderr and runs == [], refused.stderr
+
+
+def test_a_build_that_names_a_home_folder_is_refused_and_nothing_is_written(tmp_path):
+    """A program carries its source paths: one built in a home folder would publish the account's name."""
+    done, out, _runs = _run(tmp_path, FAKE_TEXT="/home/builder/agent-blackbox/src/main.rs")
+    assert done.returncode != 0 and "names the machine or person that built it" in done.stderr, done.stderr
+    assert done.stdout == "" and not list(out.glob("blackbox-netd-linux-*")), "nothing reaches the output folder"
+
+
+def test_a_clean_build_passes_the_privacy_check(tmp_path):
+    done, _out, _runs = _run(tmp_path, FAKE_TEXT="helper/src/main.rs cargo/registry/src")
+    assert done.returncode == 0, done.stderr
+
+
+def test_the_work_folder_is_beside_the_output_so_a_docker_vm_that_shares_only_it_still_sees_the_builds(tmp_path):
+    """On a Mac the builder runs in a VM that shares the home folder, not the system's temporary folder (LES-288):
+    with its work folder there, every build "left no program"."""
+    shared, elsewhere = tmp_path / "shared", tmp_path / "private-tmp"
+    elsewhere.mkdir()
+    done, _out, _runs = _run(tmp_path, "--out", str(shared / "out"), "--arch", "arm64", TMPDIR=str(elsewhere), FAKE_SHARED=str(shared))
+    assert done.returncode == 0, done.stderr
+    assert (shared / "out" / "blackbox-netd-linux-arm64").is_file() and not list((shared / "out").glob(".work*"))
+
+
+def test_a_work_folder_that_can_not_be_removed_is_said_loudly(tmp_path):
+    """A container that runs as root can leave what the person can not delete: the run says where, never silently."""
+    done, out, _runs = _run(tmp_path, "--arch", "arm64", FAKE_STUCK="1")
+    stuck = list(out.glob(".work.*"))
+    for folder in stuck:
+        for inner in folder.rglob("stuck"):
+            inner.chmod(0o700)
+    assert done.returncode == 0, done.stderr
+    assert stuck and "could not remove its work folder" in done.stderr and str(stuck[0]) in done.stderr, done.stderr
+

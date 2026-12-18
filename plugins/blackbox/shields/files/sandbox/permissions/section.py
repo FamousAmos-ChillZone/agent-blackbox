@@ -191,13 +191,17 @@ def validate_section(raw: Any, errors: list[str]) -> dict[str, Any]:
     remove = raw.get(REMOVE) if isinstance(raw, Mapping) else None
     if isinstance(raw, Mapping):   # a kept row is never asked for: it stays unless :data:`REMOVE` names it
         raw = {**{key: value for key, value in raw.items() if key != REMOVE},
-               **{key: _without(raw[key], [row for row, rule in _read_rows(held.get(key), key) if rule is None]) for key in (RULES, FOLDERS) if key in raw}}
+               **{key: _without(raw[key], [row for row, rule in _read_rows(held.get(key), key) if rule is None]) for key in (RULES, FOLDERS) if key in raw},
+               **({OPEN_PLACES: _without(raw[OPEN_PLACES], _unreadable_places(held))} if OPEN_PLACES in raw else {})}
     settings = parse(raw, found)
     rows, gone = as_section(settings), remove if isinstance(remove, list) else []
     out: dict[str, Any] = {key: _as_stored(wanted, rows[key], held.get(key), key, gone, found)
                            for key, wanted in ((RULES, settings.rules), (FOLDERS, settings.folders))}
-    if settings.open_places:   # WHY here too: the lists above are the only ones written, and an accepted place would go
-        out[OPEN_PLACES] = list(settings.open_places)
+    # WHY here too: the lists above are the only ones written, and an accepted place would go. One stored that
+    # does not read cleanly now stays, as a rule does, unless the request names it.
+    places = [*settings.open_places, *(row for row in _unreadable_places(held) if _row_id(OPEN_PLACES, row) not in gone)]
+    if places:
+        out[OPEN_PLACES] = list(dict.fromkeys(places))
     errors.extend(found)
     return {} if found else out
 
@@ -229,6 +233,11 @@ def unread() -> list[UnreadRow]:
     """Every stored row the setting in force leaves out, each listed once."""
     held = shield_entry().get(SECTION)
     found: dict[str, UnreadRow] = {}
+    for row in _unreadable_places(held if isinstance(held, Mapping) else {}):
+        why: list[str] = []
+        _open_place(row, why, "")
+        found.setdefault(_row_id(OPEN_PLACES, row), UnreadRow(_row_id(OPEN_PLACES, row), OPEN_PLACES, row,
+                                                              why[0].lstrip(": ") if why else "past the limit of places"))
     for key in (RULES, FOLDERS) if isinstance(held, Mapping) else ():
         for index, (row, rule) in enumerate(_read_rows(held.get(key), key)):
             if rule is not None and index < _LIMIT[key]:
@@ -237,6 +246,13 @@ def unread() -> list[UnreadRow]:
             (_rule if key == RULES else _folder)(row, why, "")
             found.setdefault(_row_id(key, row), UnreadRow(_row_id(key, row), key, row, why[0].lstrip(": ") if why else "past the limit of rules"))
     return list(found.values())
+
+
+def _unreadable_places(held: Mapping[str, Any]) -> list[Any]:
+    """The stored accepted places the setting in force leaves out: not in their one spelling now, or past the limit."""
+    rows = held.get(OPEN_PLACES)
+    rows = rows if isinstance(rows, list) else []
+    return [row for index, row in enumerate(rows) if index >= MAX_OPEN_PLACES or _open_place(row, [], "") is None]
 
 
 def _read_rows(rows: Any, key: str) -> list[tuple[Any, Optional[Rule | FolderRule]]]:
