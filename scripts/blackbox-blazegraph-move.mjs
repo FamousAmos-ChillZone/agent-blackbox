@@ -4,27 +4,36 @@
 // data volume. The container is replaced; its volume is never removed, by any path through this file.
 //
 //   node blackbox-blazegraph-move.mjs move   <node home> <dkg checkout> <namespace>   with the node stopped
-//   node blackbox-blazegraph-move.mjs finish <node home>   a move that was cut short: complete it, or undo it
-//   node blackbox-blazegraph-move.mjs back   <node home>   undo it
+//   node blackbox-blazegraph-move.mjs finish <node home>   complete a move that was cut short or did not succeed
+//   node blackbox-blazegraph-move.mjs back   <node home>   undo it for good: only the run that moved it
+//                                       (BLACKBOX_STORE_MOVE_RUN, the same in both) when its install is undone
 //   node blackbox-blazegraph-move.mjs done   <node home>   the install is kept: remove the old container
 //
-// A record in the node's home (RECORD) is written before anything changes and removed at the end, so
-// a power cut at any point is settled by `finish`, which the node's preload runs at its next start.
-// The old container is set aside, stopped, never started by Docker, until `done`. The node is only
-// pointed at the new one when it shows the same number of records and the same sample.
+// A record in the node's home (RECORD) is written before anything changes and stays until `done` or
+// `back`. The node's preload runs `finish` at every start, so a move always goes forward from wherever
+// a power cut left it. A Docker or provisioner error keeps the record as it is (the node does not
+// start, and its service tries again); only a new container proven to hold other records puts the old
+// one back, `pending`, for the next start to try anew. The old container is set aside stopped, never
+// started by Docker. The node is only pointed at the new one when it shows the same number of records
+// and holds every record of a sample taken from the old one. What happened is kept in LOG, in the node's home.
 
 import { spawn } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, existsSync, fsyncSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';   // in every Node.js the DKG node runs on
 import { fileURLToPath } from 'node:url';
 
 const RECORD = 'blackbox-store-move.json';
+const LOG = 'blackbox-store-move.log';
+const LOCK = 'blackbox-store-move.lock';
 const PROVISIONER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'blackbox-blazegraph.mjs');
 const SAMPLE = 'SELECT ?g ?s ?p ?o WHERE { GRAPH ?g { ?s ?p ?o } } LIMIT 50';
 const READY_TIMEOUT_MS = 300_000;   // the first start of the store's JVM can take minutes
 const READ_TIMEOUT_MS = 120_000;
 const SETTLE_MS = 2000;
+const LOCK_TIMEOUT_MS = 600_000;
+const GIVE_UP_TRIES = 5;
 
 const [mode, homeText, dkgCheckout, namespace] = process.argv.slice(2);
 const home = path.resolve(homeText ?? '');
@@ -33,7 +42,11 @@ const recordPath = path.join(home, RECORD);
 // Said to the installer, and kept in the node's home: at the node's own start nobody is watching.
 function log(message) {
   process.stderr.write(`  ${message}\n`);
-  appendFileSync(path.join(home, 'blackbox-store-move.log'), `${new Date().toISOString()} ${message}\n`, { mode: 0o600 });
+  try {
+    appendFileSync(path.join(home, LOG), `${new Date().toISOString()} ${message}\n`, { mode: 0o600 });
+  } catch {
+    // A full disk: what was said stands, and the step after it still runs.
+  }
 }
 
 function run(command, args, { timeoutMs = 60_000, env = process.env } = {}) {
@@ -62,22 +75,42 @@ async function inspect(name) {
 
 const publishedPort = (container) => Number(Object.values(container?.HostConfig?.PortBindings ?? {}).flat()[0]?.HostPort ?? 0);
 
+/** *text* in *file*, whole or not at all, and still there after a power cut: the folder is flushed too,
+ *  or the rename itself may be lost while Docker has already renamed the container. */
 function writeWhole(file, text, mode) {
   const written = `${file}.${process.pid}.tmp`;
   writeFileSync(written, text, { mode, flush: true });
   chmodSync(written, mode);
   renameSync(written, file);
+  const folder = openSync(path.dirname(file), 'r');
+  try {
+    fsyncSync(folder);
+  } finally {
+    closeSync(folder);
+  }
 }
 
 const saveRecord = (record) => writeWhole(recordPath, `${JSON.stringify(record)}\n`, 0o600);
 const readRecord = () => (existsSync(recordPath) ? JSON.parse(readFileSync(recordPath, 'utf8')) : null);
 
+const readConfig = () => JSON.parse(readFileSync(configPath, 'utf8').replace(/^\uFEFF/, ''));
+
 function pointNodeAt(url) {
   const file = realpathSync(configPath);
-  const config = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  const config = readConfig();
   if (config.store.options.url === url) return;
   config.store.options.url = url;
   writeWhole(file, `${JSON.stringify(config, null, 2)}\n`, statSync(file).mode & 0o777);
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Wait until no other run of this script works on this home. A database file only for its lock: the
+ *  system lets go of it however the process ends, and a lock file of our own would outlive a kill. */
+function beAlone() {
+  const lock = new DatabaseSync(path.join(home, LOCK), { timeout: LOCK_TIMEOUT_MS });
+  lock.exec('BEGIN EXCLUSIVE');
+  return lock;
 }
 
 const storePorts = createRequire(import.meta.url)(path.join(home, 'blackbox-store-port.cjs'));
@@ -103,9 +136,41 @@ async function contents(url) {
       return { records: Number(records), sample: JSON.stringify(sample) };
     } catch (error) {
       if (Date.now() > deadline) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await sleep(1000);
     }
   }
+}
+
+/** One sampled row as SPARQL terms, or null for a row that cannot be asked for exactly (a blank node). */
+function asTerms(row) {
+  const terms = [];
+  for (const name of ['g', 's', 'p', 'o']) {
+    const term = row[name];
+    if (!term || term.type === 'bnode') return null;
+    if (term.type === 'uri') {
+      if (/[\s<>"{}|^`\\]/.test(term.value)) return null;
+      terms.push(`<${term.value}>`);
+      continue;
+    }
+    const text = `"${term.value.replace(/[\\"\n\r\t]/g, (c) => ({ '\\': '\\\\', '"': '\\"', '\n': '\\n', '\r': '\\r', '\t': '\\t' })[c])}"`;
+    const type = term.datatype && !/[\s<>"{}|^`\\]/.test(term.datatype) ? `^^<${term.datatype}>` : '';
+    terms.push(term['xml:lang'] ? `${text}@${term['xml:lang']}` : text + type);
+  }
+  return `(${terms.join(' ')})`;
+}
+
+/** How many of the *sample*'s rows the store at *url* holds. WHY not compare the rows it returns: a
+ *  sample without an order comes back in another order from a store just started (reboot runs). The
+ *  rows found are counted here: Blazegraph 2.1 answers COUNT over VALUES with one count per row. */
+async function samplePresent(url, sample) {
+  const rows = [...new Set(JSON.parse(sample).map(asTerms).filter(Boolean))];
+  if (!rows.length) return { asked: 0, found: 0 };
+  const query = `SELECT DISTINCT ?g ?s ?p ?o WHERE { VALUES (?g ?s ?p ?o) { ${rows.join(' ')} } GRAPH ?g { ?s ?p ?o } }`;
+  const answer = JSON.parse(await read(url, {
+    method: 'POST', body: query,
+    headers: { 'Content-Type': 'application/sparql-query', Accept: 'application/sparql-results+json' },
+  }));
+  return { asked: rows.length, found: answer.results.bindings.length };
 }
 
 /** {@link contents} once two readings agree: a write the node sent before it stopped may still be
@@ -113,7 +178,7 @@ async function contents(url) {
 async function settledContents(url) {
   let before = await contents(url);
   for (let reading = 0; reading < 30; reading += 1) {
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    await sleep(SETTLE_MS);
     const now = await contents(url);
     if (now.records === before.records && now.sample === before.sample) return now;
     before = now;
@@ -121,86 +186,154 @@ async function settledContents(url) {
   throw new Error('the store is still being written to');
 }
 
-async function provision(checkout, name, port, env = process.env) {
-  const answer = await run(process.execPath, [PROVISIONER, checkout, name, String(port)],
-    { timeoutMs: 420_000, env: { ...env, BLACKBOX_STORE_PORT_PRELOAD: path.join(home, 'blackbox-store-port.cjs') } });
+/** Blackbox's provisioner: the node's container is there and answers, reused or made on *port*. */
+async function provision(record, port) {
+  const answer = await run(process.execPath, [PROVISIONER, record.checkout, record.namespace, String(port)], { timeoutMs: 420_000,
+    env: { ...process.env, BLACKBOX_BLAZEGRAPH_HEAP: record.heap, BLACKBOX_STORE_PORT_PRELOAD: path.join(home, 'blackbox-store-port.cjs') } });
   process.stderr.write(answer.stderr);
-  if (answer.exitCode !== 0) throw new Error('the container could not be started');
+  if (answer.exitCode !== 0) throw new Error(`the container could not be started: ${answer.stderr.trim().slice(-200)}`);
   return JSON.parse(answer.stdout);
 }
 
-/** The node may use the new container: it holds what the old one held. */
-async function useNew(record) {
-  await docker('start', record.name);
+/** Plan the move with the old container serving: which containers and ports, and what the store holds. */
+async function plan(record) {
+  const oldUrl = readConfig().store.options.url;
+  const { containerName: name } = await provision(record, Number(new URL(oldUrl).port));
+  const container = await inspect(name);
+  if (!container?.Mounts?.some((mount) => mount.Type === 'volume' && mount.Name === `${name}-data`)) {
+    saveRecord({ refused: 'volume' });
+    throw Object.assign(new Error(`container "${name}" keeps its data outside the volume "${name}-data", so it is not touched`), { refused: true });
+  }
+  const port = storePorts.firstFreePort(storePorts.LISTED_PORTS);
+  if (!port) throw new Error('every listed store port is in use');
+  const newUrl = new URL(oldUrl);
+  newUrl.port = String(port);
+  const planned = { ...record, name, aside: `${name}-pre-move-${Date.now()}`, oldUrl, newUrl: newUrl.href, held: await settledContents(oldUrl) };
+  delete planned.pending;
+  saveRecord(planned);
+  return planned;
+}
+
+/** Every step of the move that is still to do, whatever was done before. */
+async function forward(record) {
+  const port = Number(new URL(record.newUrl).port);
+  const container = await inspect(record.name);
+  if (container && publishedPort(container) !== port) {
+    await docker('stop', '-t', '60', record.name);
+    await docker('update', '--restart', 'no', record.name);   // Docker never starts it again by itself
+    await docker('rename', record.name, record.aside);
+  }
+  // Two stores on one volume would damage it.
+  for (const name of (await docker('ps', '--filter', `volume=${record.name}-data`, '--format', '{{.Names}}')).split('\n')) {
+    if (name && name !== record.name) await docker('stop', '-t', '60', name);
+  }
+  await provision(record, port);
   const now = await contents(record.newUrl);
-  if (now.records !== record.held.records || now.sample !== record.held.sample) {
-    throw new Error(`the new container shows ${now.records} records, not the ${record.held.records} the old one held`);
+  const sample = await samplePresent(record.newUrl, record.held.sample);
+  if (now.records !== record.held.records || sample.found !== sample.asked) {
+    const what = now.records === record.held.records ? `${sample.found} of ${sample.asked} sampled records` : `${now.records} records`;
+    throw Object.assign(new Error(`the new container shows ${what}, not the ${record.held.records} the old one held`), { otherRecords: true });
   }
   pointNodeAt(record.newUrl);
   saveRecord({ ...record, switched: true });
-  log(`The store is on port ${new URL(record.newUrl).port}; its ${now.records} records are the same.`);
+  log(`The store is on port ${port}; its ${now.records} records are the same.`);
 }
 
-/** The old container is the store again, as before the move. */
-async function back(record) {
-  if (await inspect(record.aside)) {
-    if (await inspect(record.name)) await docker('rm', '-f', record.name);   // never with its volume (-v)
+/** The old container is the store again, as before the move. Its record is the caller's to write. */
+async function serveFromOld(record) {
+  if (!record.name) return;   // nothing was changed yet
+  if (record.aside && !await inspect(record.aside)) {
+    const now = await inspect(record.name);
+    const port = publishedPort(now);
+    if (now && port !== Number(new URL(record.oldUrl).port)) {   // the old one is gone: the new one is the store
+      const url = new URL(record.oldUrl);
+      url.port = String(port);
+      pointNodeAt(url.href);
+      log(`The old container is gone; the store stays on port ${port}.`);
+      return;
+    }
+  }
+  if (record.aside && await inspect(record.aside)) {
+    if (await inspect(record.name)) {
+      await docker('stop', '-t', '60', record.name);
+      await docker('rm', record.name);   // never with its volume (-v)
+    }
     await docker('rename', record.aside, record.name);
   }
   await docker('update', '--restart', 'unless-stopped', record.name);
   await docker('start', record.name);
   pointNodeAt(record.oldUrl);
-  rmSync(recordPath, { force: true });
   log(`The store is back on port ${new URL(record.oldUrl).port}.`);
 }
 
-async function finish(record) {
+/** Bring the move to its end. Throws while Docker or the provisioner fails: the record stays as it is
+ *  and the next start goes on from there. Only a new container PROVEN to hold other records puts the
+ *  old one back (they are counted anew once): false, and the next start tries again. After
+ *  GIVE_UP_TRIES failures in a row the old one serves too, so the node is never kept down for good. */
+async function complete(record) {
+  for (let recounted = false; ; recounted = true) {
+    try {
+      await forward(record.held ? record : await plan(record));
+      return true;
+    } catch (error) {
+      if (error.refused) throw error;
+      log(`Not moved: ${error.message}`);
+      const now = readRecord();
+      const tries = (now.tries ?? 0) + 1;
+      if (!error.otherRecords && now.held && tries < GIVE_UP_TRIES) {
+        saveRecord({ ...now, tries });
+        throw error;
+      }
+      const { held, aside, newUrl, tries: _tries, ...kept } = now;
+      await serveFromOld({ aside, ...kept });
+      record = { ...kept, pending: true };
+      saveRecord(record);
+      if (recounted || !error.otherRecords) return false;
+    }
+  }
+}
+
+/** True while the node's config names a Blazegraph store on a port that is not a listed one. */
+function onOldPort() {
+  const { backend, options } = readConfig().store ?? {};
+  return backend === 'blazegraph' && URL.canParse(options?.url) && !storePorts.LISTED_PORTS.includes(Number(new URL(options.url).port));
+}
+
+async function finish() {
+  const record = readRecord();
   if (!record || record.refused || record.switched) return;
-  const container = await inspect(record.name);
-  if (!container || publishedPort(container) !== Number(new URL(record.newUrl).port)) {
-    await back(record);   // cut short before the new container was made
-    return;
-  }
-  try {
-    await useNew(record);
-  } catch (error) {
-    log(`${error.message}; going back.`);
-    await back(record);
-  }
+  if (record.pending && !onOldPort()) rmSync(recordPath, { force: true });   // the person chose another store since
+  else await complete(record);
 }
 
 async function move() {
-  await finish(readRecord());
-  const url = JSON.parse(readFileSync(configPath, 'utf8').replace(/^\uFEFF/, '')).store.options.url;
-  const oldPort = Number(new URL(url).port);
-  if (storePorts.LISTED_PORTS.includes(oldPort)) return;
-  const { containerName: name } = await provision(dkgCheckout, namespace, oldPort);   // running, whatever it was
-  const container = await inspect(name);
-  if (!container?.Mounts?.some((mount) => mount.Type === 'volume' && mount.Name === `${name}-data`)) {
-    saveRecord({ refused: 'volume' });
-    throw new Error(`container "${name}" keeps its data outside the volume "${name}-data", so it is not touched`);
-  }
-  const port = storePorts.firstFreePort(storePorts.LISTED_PORTS);
-  if (!port) throw new Error('every listed store port is in use');
-  const next = new URL(url);
-  next.port = String(port);
-  const record = { name, aside: `${name}-pre-move-${Date.now()}`, oldUrl: url, newUrl: next.href, held: await settledContents(url),
-    path: process.env.PATH, script: fileURLToPath(import.meta.url) };
+  const found = readRecord();
+  const unfinished = found && !found.refused && !found.switched;
+  if (!onOldPort() && !(unfinished && found.held)) return;
+  // What the node's start needs to try again: its service has neither this PATH nor this heap setting.
+  const record = { ...(unfinished ? found : { pending: true }), checkout: path.resolve(dkgCheckout), namespace,
+    heap: process.env.BLACKBOX_BLAZEGRAPH_HEAP ?? '', path: process.env.PATH, script: fileURLToPath(import.meta.url),
+    run: process.env.BLACKBOX_STORE_MOVE_RUN ?? '' };
   saveRecord(record);
-  try {
-    await docker('stop', '-t', '60', name);
-    await docker('update', '--restart', 'no', name);   // Docker never starts it again by itself
-    await docker('rename', name, record.aside);
-    await provision(dkgCheckout, namespace, port);
-    await useNew(record);
-  } catch (error) {
-    await back(record);
-    throw error;
+  if (!await complete(record)) process.exitCode = 1;
+}
+
+/** Undo the move for good: only one this install run made (BLACKBOX_STORE_MOVE_RUN), never an earlier
+ *  run's, whose new container the node may already be using. */
+async function back() {
+  const record = readRecord();
+  if (!record || record.refused) return;
+  if (!record.run || record.run !== process.env.BLACKBOX_STORE_MOVE_RUN) {
+    log('Not undone: this install run did not move the store.');
+    return;
   }
+  await serveFromOld(record);
+  rmSync(recordPath, { force: true });
 }
 
 /** Every container set aside for this one, also by a run that was cut short. Their data is in the volume. */
-async function done(record) {
+async function done() {
+  const record = readRecord();
   if (!record?.switched) return;
   for (const name of (await docker('ps', '-a', '--format', '{{.Names}}')).split('\n')) {
     if (name.startsWith(`${record.name}-pre-move-`)) await docker('rm', name);
@@ -208,11 +341,13 @@ async function done(record) {
   rmSync(recordPath, { force: true });
 }
 
-const modes = { move, finish: () => finish(readRecord()), done: () => done(readRecord()),
-  back: async () => { const record = readRecord(); if (record && !record.refused) await back(record); } };
+const modes = { move, finish, back, done };
 try {
   if (!modes[mode] || !homeText || (mode === 'move' && !(dkgCheckout && namespace))) throw new Error('usage: move <home> <checkout> <namespace> | finish|back|done <home>');
+  if (!existsSync(configPath)) throw new Error(`${home} is not a DKG node's home`);
+  const lock = beAlone();
   await modes[mode]();
+  lock.close();
 } catch (error) {
   if (existsSync(configPath)) log(`Not moved: ${error.message}`);
   else process.stderr.write(`Blazegraph port move: ${error.message}\n`);

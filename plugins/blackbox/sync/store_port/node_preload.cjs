@@ -49,13 +49,14 @@ function ownStoreHolds(port, store) {
     && `${line} `.includes(` --bind 127.0.0.1:${port} `));
 }
 
-/** Settle a move of the Blazegraph container that was cut short (blackbox-blazegraph-move.mjs), before
- *  the node reads its config. Throws while Docker does not answer: the service tries again. */
+/** Complete a move of the Blazegraph container that was cut short or did not succeed
+ *  (blackbox-blazegraph-move.mjs), before the node reads its config. Throws while Docker does not
+ *  answer: the service tries again. A `pending` move has the old container serving as before. */
 function finishContainerMove() {
   const record = path.join(__dirname, 'blackbox-store-move.json');
   if (!fs.existsSync(record)) return;
-  const { script, switched, path: PATH } = JSON.parse(fs.readFileSync(record, 'utf8'));
-  if (!script || switched) return;
+  const { script, switched, pending, path: PATH } = JSON.parse(fs.readFileSync(record, 'utf8'));
+  if (!script || switched || (pending && !fs.existsSync(script))) return;
   execFileSync(process.execPath, [script, 'finish', __dirname],
     { env: { ...process.env, PATH: PATH || process.env.PATH }, stdio: ['ignore', 'ignore', 'inherit'], timeout: 900_000 });
 }

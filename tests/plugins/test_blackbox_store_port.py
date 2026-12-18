@@ -315,8 +315,11 @@ def test_status_and_the_dashboard_say_what_is_still_open_and_what_to_do(tmp_path
     kept = _blazegraph(tmp_path, 9999, name="kept")
     (kept / module.MOVE_RECORD).write_text('{"refused":"volume"}', encoding="utf-8")
     assert "--store oxigraph" in said(kept) and said(kept).startswith("security ")
+    (kept / module.MOVE_RECORD).write_text('{"pending":true}', encoding="utf-8")
+    assert "every start tries again" in said(kept) and "blackbox-store-move.log" in said(kept)
     monkeypatch.setattr(module, "SUPPORTED", False)
-    assert said(_home(tmp_path, 7879, name="windows")) == "", "Windows is as it was"
+    assert "on Windows the DKG node's store stays on its usual port" in said(_home(tmp_path, 7879, name="windows"))
+    assert said(_home(tmp_path, 10080, name="windows, listed")) == ""
 
 
 @needs_node
@@ -336,6 +339,9 @@ def test_a_container_move_that_was_cut_short_is_settled_before_the_node_reads_it
         assert done.stdout == "ECONNREFUSED\n", "the node reaches the port the move ended on"
     else:
         assert done.returncode == 78 and done.stdout == "", "the service starts it again later"
+        (home / "blackbox-store-move.json").write_text(json.dumps({**record, "script": str(tmp_path / "gone"), "pending": True}), encoding="utf-8")
+        assert _node(home, store_port.prepare(home), "daemon-worker", code="console.log('started')").stdout == "started\n", \
+            "the old container serves, and Blackbox's script is not there any more"
 
 
 def test_on_windows_nothing_moves(tmp_path, monkeypatch):
@@ -413,6 +419,11 @@ def test_a_lookup_follows_the_store_to_its_new_port_before_the_next_refresh(tmp_
     assert store.current_store_url("") == ""
     store.write_read_front_record(7980)
     assert store.current_store_url("http://127.0.0.1:7980/query") == "http://127.0.0.1:7980/query", "the front stays the front"
+    record = tmp_path / store.READ_FRONT_RECORD
+    record.chmod(0o666)                      # not believed: the front is still expected
+    assert store.current_store_url("http://127.0.0.1:7980/query") == "http://127.0.0.1:7980/query", "never round the front"
+    record.unlink()                          # missing, while the install mark says a front is expected
+    assert store.current_store_url("http://127.0.0.1:7980/query") == "http://127.0.0.1:7980/query"
 
 
 # ------------------------------------------------ one list, and every layer follows it

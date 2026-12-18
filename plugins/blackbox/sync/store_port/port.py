@@ -110,12 +110,16 @@ def state(dkg_home: str | Path) -> str:
 
 
 def exposure(dkg_home: str | Path) -> Optional[tuple[str, str]]:
-    """``(what is open, what to do)`` while the node's store is not on a listed port; None when it is,
-    when no node is set up here, and where the store is not moved (:data:`SUPPORTED`)."""
+    """``(what is open, what to do)`` while the node's store is not on a listed port, also where the
+    store is not moved (:data:`SUPPORTED`: Windows); None when it is on one, or no node is set up here."""
     home = Path(dkg_home).expanduser()
     where = state(home)
-    if not SUPPORTED or where == LISTED or not (home / "config.json").is_file():
+    if where == LISTED or not (home / "config.json").is_file():
         return None
+    if not SUPPORTED:
+        return ("on Windows the DKG node's store stays on its usual port, where web pages may be able to change the "
+                "threat rules in it: Windows starts the node without the part that moves it",
+                "nothing to run yet: a later Blackbox version moves it on Windows too")
     ports = ", ".join(map(str, BROWSER_BLOCKED_PORTS))
     if where == NOT_OURS:
         return ("the DKG node uses a store you run yourself, and Blackbox can not close its port: web pages and other "
@@ -123,11 +127,16 @@ def exposure(dkg_home: str | Path) -> Optional[tuple[str, str]]:
                 f"publish that store on 127.0.0.1 only, on one of the ports {ports}, then run the Blackbox installer with "
                 "BLACKBOX_DKG_STORE_URL set to its new address")
     record = home / MOVE_RECORD
-    if record.is_file() and '"refused"' in record.read_text(encoding="utf-8-sig", errors="replace"):
+    moving = record.read_text(encoding="utf-8-sig", errors="replace") if record.is_file() else ""
+    if '"refused"' in moving:
         return ("the DKG node's Blazegraph container is still on its old port, where web pages may be able to change the "
                 "threat rules in it: its data is not in the named volume, so Blackbox does not replace it",
                 "run the Blackbox installer with --store oxigraph (the threat graph is downloaded again), or move the "
                 "container's data into its named volume first")
+    if moving:
+        return ("the DKG node's Blazegraph container is still on its old port, where web pages may be able to change the "
+                "threat rules in it: moving it did not succeed yet",
+                f"restart the DKG node or this computer, every start tries again; the reason is in {home / 'blackbox-store-move.log'}")
     return ("the DKG node's store is still on its old port, where web pages may be able to change the threat rules in it",
             "run the newest Blackbox installer once; nothing is downloaded again")
 
