@@ -98,7 +98,8 @@ pub fn supervise(child: libc::pid_t, reap_all: bool) -> i32 {
 /// Forks; this process stays in front, the child goes on (None). Answers, in front, the child's exit code.
 pub fn in_front() -> Result<Option<i32>, String> {
     let blocked = block();
-    // SAFETY: single-threaded; the child only restores the mask and goes on.
+    // SAFETY: getpid has no preconditions; single-threaded fork, the child only restores the mask and goes on.
+    super::system::set_front(unsafe { libc::getpid() });
     let child = unsafe { libc::fork() };
     if child > 0 {
         return Ok(Some(supervise(child, false)));

@@ -976,3 +976,23 @@ fn a_file_can_be_renamed_and_the_limits_read_inside() {
     assert!(root.join("a.renamed").exists());
     assert_eq!(child(&policy, "getrlimit", ""), 0, "getrlimit is refused inside");
 }
+
+/// A closed place in a folder of the person's set to mode 000 can not be looked at by the person, so the plan
+/// left it out, and the agent could set the folder's mode back and read it. It is closed like the others.
+#[test]
+fn a_place_in_a_folder_the_person_closed_with_its_mode_is_closed_too() {
+    use std::os::unix::fs::PermissionsExt;
+    if !namespaces_work() {
+        return;
+    }
+    let root = scratch("mode000", &["vault/key", "vault/inner/key"]);
+    fs::set_permissions(root.join("vault/inner"), fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(root.join("vault"), fs::Permissions::from_mode(0)).unwrap();
+    let path = policy(&root, "hide-file {root}/vault/key\nhide-file {root}/vault/inner/key\nmust-close {root}/vault/key\n");
+    let out = sh(&path, &format!("echo AGENT-RAN; chmod 700 {0}/vault {0}/vault/inner; cat {0}/vault/key {0}/vault/inner/key", root.display()));
+    fs::set_permissions(root.join("vault"), fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(root.join("vault/inner"), fs::Permissions::from_mode(0o700)).unwrap();
+    let all = text(&out);
+    assert!(all.contains("AGENT-RAN") && !all.contains("secret"), "{all}");
+}
+

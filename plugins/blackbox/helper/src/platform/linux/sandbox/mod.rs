@@ -194,7 +194,10 @@ fn run(command: Run) -> i32 {
     };
     // WHY a process of its own in front, where no scope's supervisor is: the one that keeps the covers
     // leaves the terminal's session, and the shell must still have a job to wait for.
-    if !command.in_scope {
+    if command.in_scope {
+        // systemd-run --scope runs this launcher in its own process: its parent is the front.
+        system::set_front(std::os::unix::process::parent_id() as libc::pid_t);
+    } else {
         match supervisor::in_front() {
             Ok(Some(code)) => return code,
             Ok(None) => {}
@@ -313,6 +316,7 @@ fn enter(policy: &Policy, policy_path: &str, alone: bool, program: &[OsString]) 
         placeholders::make(home, &policy.placeholders, &policy.placeholder_folders);
     }
     let mut mounts = plan::build(policy, &SystemDisk);
+    let unseen = unseen(policy);
     mounts.extend(repository_hooks_closed());
     mounts.extend(session_sockets_closed());
     let abi = system::landlock_abi();
@@ -387,9 +391,10 @@ fn enter(policy: &Policy, policy_path: &str, alone: bool, program: &[OsString]) 
     }
     let run = std::env::var(SANDBOX_ID).unwrap_or_default();
     let mut events = cover_events::Log::open(&own_sandbox, &run)?;   // before the covers: they close this folder too
+    let unseen = look_again(unseen, &mut mounts);
     let places = places_of(&mounts);
     let (watches, names) = covers::watch(&places)?;
-    let closed = close_places(&mounts, places, policy, &mut events)?;
+    let closed = close_places(&mounts, &unseen, places, policy, &mut events)?;
     let shared = covers::share_mounts();
     stand_on_the_new_mounts(started_in.as_deref());
     let blocked = supervisor::block();
@@ -546,11 +551,11 @@ fn stand_on_the_new_mounts(started_in: Option<&std::path::Path>) {
 /// Step 2's mounts (see [`enter`]), and a cover on every link a place is named through: without one the link
 /// itself could be swapped for a file. Err: a place no agent starts without could not be closed. Any other
 /// one is said and recorded, and the agent starts with it open.
-fn close_places(mounts: &[plan::Mount], mut places: Vec<Option<covers::Place>>, policy: &Policy,
+fn close_places(mounts: &[plan::Mount], unseen: &[(plan::Mount, String)], mut places: Vec<Option<covers::Place>>, policy: &Policy,
                 events: &mut cover_events::Log) -> Result<covers::Closed, String> {
     let masks = Masks::create()?;
     let files = masks.files()?;
-    let mut failed: Vec<(&plan::Mount, String)> = Vec::new();
+    let mut failed: Vec<(&plan::Mount, String)> = unseen.iter().map(|(mount, why)| (mount, why.clone())).collect();
     for (index, mount) in mounts.iter().enumerate() {
         // WHY more than once: a program saving the file right now replaces it between two of these calls.
         let mut done = close_place(mount, &masks);
@@ -580,6 +585,37 @@ fn close_places(mounts: &[plan::Mount], mut places: Vec<Option<covers::Place>>, 
     masks.finish();
     left_open(&failed, policy, events)?;
     Ok(covers::Closed { places, masks: files })
+}
+
+/// The places of *policy* the plan leaves out because the person can not look at them, where the folder that
+/// keeps them from view is the person's own: an agent, as the person, could open that folder and reach them.
+/// Each with why. A folder of another user's (root's 0700 service folders) keeps the agent out as well. Asked
+/// BEFORE the namespaces: inside its own user namespace the launcher sees through the person's folders.
+fn unseen(policy: &Policy) -> Vec<(plan::Mount, String)> {
+    use std::os::unix::fs::MetadataExt;
+    // SAFETY: getuid has no preconditions.
+    let uid = unsafe { libc::getuid() };
+    policy.entries.iter().filter_map(|entry| {
+        let policy::Target::Path(path) = &entry.target else { return None };
+        let refused = std::fs::symlink_metadata(path).err()?.raw_os_error() == Some(libc::EACCES);
+        let shut = refused.then(|| std::path::Path::new(path).ancestors().skip(1).collect::<Vec<_>>())?.into_iter().rev()
+            .find(|folder| std::fs::metadata(folder).is_ok_and(|meta| meta.is_dir() && meta.uid() == uid && meta.mode() & 0o100 == 0))?;
+        let why = format!("it can not be looked at: you closed the folder {} with its mode, and an agent could open it again", shut.display());
+        Some((plan::Mount { action: entry.action, path: path.clone(), kind: plan::Kind::Other }, why))
+    }).collect()
+}
+
+/// Splits *unseen* once inside the namespaces, where the launcher can look at them: the ones there to close
+/// join *mounts* (each with its kind), the others stay unseen, with why.
+fn look_again(unseen: Vec<(plan::Mount, String)>, mounts: &mut Vec<plan::Mount>) -> Vec<(plan::Mount, String)> {
+    unseen.into_iter().filter_map(|(mount, why)| match std::fs::metadata(&mount.path) {
+        Ok(meta) => {
+            mounts.push(plan::Mount { kind: if meta.is_dir() { plan::Kind::Folder } else { plan::Kind::Other }, ..mount });
+            None
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => Some((mount, why)),
+    }).collect()
 }
 
 /// How often one place is tried at the start before the kernel's refusal is believed.

@@ -22,7 +22,8 @@
 //!
 //! **Fail closed.** The agent is ended when a place can not be covered again, keeps changing faster than it
 //! can be covered, or has become a link it was not at the start ([`Keeper::check`] answers why). It also
-//! ends with this process ([`system::die_with_parent`]), which runs in a session of its own.
+//! ends with this process ([`system::die_with_parent`]), which runs in a session of its own and ends with the
+//! launcher's process in front ([`system::die_with_front`]).
 //!
 //! **How a cover reaches the agent.** The launcher's mounts are made shared before the fork
 //! ([`share_mounts`]), so the agent's locked copy receives what is mounted here; being slaves of the
@@ -195,6 +196,9 @@ impl<'a> Keeper<'a> {
     pub fn start(closed: Closed, watches: Watches, names: Names, home: Option<String>, files: &'a [Placeholder],
                  folders: &'a [String], log: Log) -> Result<Keeper<'a>, String> {
         system::own_session()?;
+        if !system::die_with_front() {
+            return Err("the launcher's process in front ended while the agent started".into());
+        }
         let own_pids = std::fs::read_link("/proc/self/ns/pid").ok();
         system::own_mount_namespace()?;
         let mount_list = std::fs::File::open("/proc/self/mountinfo").ok().map(OwnedFd::from);
@@ -341,11 +345,11 @@ impl<'a> Keeper<'a> {
         // The rename that brought the file here set its change time, by a clock that runs up to a tick
         // (4 ms) behind: what has passed since is the most the place can have been open.
         let open = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH + seen.changed).ok().filter(|open| *open < NOT_FROM_NOW);
-        let untouched = self.names.untouched(index);
+        let content = self.names.content(index);
         if let Some(cover) = self.covers[index].as_mut() {
             (cover.own, cover.gone, cover.changing) = (Some((now.seen.mount, now.seen.file)), None, None);
         }
-        let event = Event { open_ms: open.map(|open| open.as_micros().div_ceil(1000) as u64), untouched: Some(untouched), ..Event::of(&place.path, place.action) };
+        let event = Event { open_ms: open.map(|open| open.as_micros().div_ceil(1000) as u64), content: Some(content), ..Event::of(&place.path, place.action) };
         self.searches.push(Search { event, covered: Instant::now(), file: seen.file, programs: None });
         for folder in folders_above(&place.path) {   // a folder above may be a new one
             self.watches.add(folder, ON_ITSELF);

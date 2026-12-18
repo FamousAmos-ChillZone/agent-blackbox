@@ -555,3 +555,89 @@ fn a_launcher_killed_while_it_starts_leaves_no_agent_behind() {
     let _ = fs::remove_dir_all(&root);
     assert!(left.is_empty(), "{} agents run on without a launcher", left.len());
 }
+
+/// A program of the agent's own session keeps writing a mark while *end* ends things; answers whether it
+/// still writes afterwards, and whether the launcher in front still runs. Without a scope (*scoped* false)
+/// the launcher forks a front of its own. Once `go` exists the agent's shell leaves its group and a
+/// program left in it sends the whole group SIGKILL.
+fn after_the_end(name: &str, scoped: bool, end: impl FnOnce(&mut Child, &Path)) -> (bool, bool) {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("bb-covers-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(root.join("sandbox")).unwrap();
+    let root = fs::canonicalize(&root).unwrap();
+    fs::write(root.join("rc"), "old\n").unwrap();
+    let policy = root.join("sandbox/agent.policy");
+    fs::write(&policy, format!("{HEADER}ro-file {}/rc\n", root.display())).unwrap();
+    let script = "setsid sh -c 'while :; do touch alive; sleep 0.02; done' & while [ ! -e go ]; do sleep 0.02; done; (sleep 0.2; kill -KILL 0) & exec setsid sleep 60";
+    let mut command = Command::new(SANDBOX);
+    command.arg("run").arg("--policy").arg(&policy).arg("--").args(["/bin/sh", "-c", script]).current_dir(&root).process_group(0);
+    if !scoped {
+        command.env("XDG_RUNTIME_DIR", root.join("no-runtime")).env_remove("DBUS_SESSION_BUS_ADDRESS");
+    }
+    let mut front = command.spawn().unwrap();
+    let started = Instant::now() + Duration::from_secs(10);
+    while !root.join("alive").exists() {
+        assert!(Instant::now() < started, "the agent did not start");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    end(&mut front, &root);
+    std::thread::sleep(Duration::from_millis(800));
+    let _ = fs::remove_file(root.join("alive"));
+    std::thread::sleep(Duration::from_millis(500));
+    let (writes, front_runs) = (root.join("alive").exists(), front.try_wait().unwrap().is_none());
+    for pid in launchers(&policy) {
+        // SAFETY: a launcher this test started.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+    let _ = front.wait();
+    let _ = fs::remove_dir_all(&root);
+    (writes, front_runs)
+}
+
+#[test]
+fn the_agent_ends_when_the_launcher_in_front_is_killed() {
+    if !namespaces_work() {
+        return;
+    }
+    for scoped in [true, false] {
+        let (writes, _) = after_the_end(&format!("front-killed-{scoped}"), scoped, |front, _| {
+            let _ = front.kill();
+            let _ = front.wait();
+        });
+        assert!(!writes, "the agent runs on without its launchers (scope: {scoped})");
+    }
+}
+
+#[test]
+fn an_agent_that_kills_its_own_process_group_does_not_run_on_unkept() {
+    if !namespaces_work() {
+        return;
+    }
+    for scoped in [true, false] {
+        // Below 6.12 the signal reaches the launcher in front; from 6.12 Landlock keeps it inside the agent.
+        let (writes, front_runs) = after_the_end(&format!("group-killed-{scoped}"), scoped, |_, root| fs::write(root.join("go"), "").unwrap());
+        assert!(front_runs || !writes, "the agent runs on without its launchers (scope: {scoped})");
+    }
+}
+
+#[test]
+fn a_write_in_the_moment_and_closed_again_is_recorded_as_a_change() {
+    if !namespaces_work() {
+        return;
+    }
+    let agent = Agent::start("wrote", &["rc"], "ro-file {root}/rc\n");
+    assert!(!agent.writes("rc"));
+    // Writes whenever it can and closes the file again at once: nothing of it is held afterwards.
+    agent.ask("(while [ ! -e work/stop ]; do (echo AGENT >> rc) 2>/dev/null && echo x >> work/won; done) >/dev/null 2>&1 &");
+    for round in 0..300 {
+        agent.save("rc", &format!("person {round}\n"));
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    fs::write(agent.path("work/stop"), "").unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    let won = fs::read_to_string(agent.path("work/won")).unwrap_or_default().lines().count();
+    assert!(won > 0, "the agent never wrote in the moment: nothing to test here");
+    let changed = agent.event(|event| event["content"] == "changed");
+    assert!(changed["held"].as_array().unwrap().is_empty(), "{changed}");
+}
+

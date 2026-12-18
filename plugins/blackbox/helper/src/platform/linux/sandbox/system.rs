@@ -621,6 +621,26 @@ pub fn still_open(end: &OwnedFd) -> bool {
     look.revents & libc::POLLHUP == 0
 }
 
+/// The launcher's process in front of the person (the terminal's job): the one the keeper must die with.
+static FRONT: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+/// Names *pid* as the launcher's process in front ([`die_with_front`]).
+pub fn set_front(pid: libc::pid_t) {
+    FRONT.store(pid, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// This process is killed when the launcher's process in front ends, however that ends. False when that
+/// process is already gone, or is not this one's parent (then nothing would tell its end).
+///
+/// WHY: the keeper runs in a session of its own, and below Linux 6.12 the agent can send the front's process
+/// group a signal. With the front gone and the keeper left, the agent ran on, detached from the terminal.
+pub fn die_with_front() -> bool {
+    die_with_parent();
+    let front = FRONT.load(std::sync::atomic::Ordering::Relaxed);
+    // SAFETY: getppid has no preconditions.
+    front > 0 && unsafe { libc::getppid() } == front
+}
+
 /// This process is killed when the one that forked it ends, however that ends. WHY for the agent's
 /// process 1: with the launcher's outer process gone nothing puts a lost cover back; the end of
 /// process 1 ends every program of the agent.
