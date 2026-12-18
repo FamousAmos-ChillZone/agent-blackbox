@@ -123,6 +123,7 @@ pub fn install(args: &InstallArgs) -> Result<(), String> {
 /// running at all (the old one kept them in place for the hand-over, [`crate::handover`]).
 pub fn install_into(args: &InstallArgs, layout: &Layout, launchd: &dyn Launchd,
                     put_back: &dyn Fn() -> Vec<String>) -> Result<(), String> {
+    crate::install_steps::refuse_downgrade(&layout.receipt, args.allow_downgrade)?;   // before anything changes
     let parent = layout.home.parent().ok_or("the helper's folder has no parent")?;
     create_crossable(parent).and_then(|()| widen_own(parent)).map_err(|error| format!("{}: {error}", parent.display()))?;
     own_by(parent, layout.owner).map_err(|error| format!("{}: {error}", parent.display()))?;
@@ -508,7 +509,7 @@ mod tests {
         assert_eq!(fs::read(layout.home.join(BINARY)).unwrap(), b"new helper");
         assert_eq!(launchd.state.borrow().bootstraps, 1, "it waited for the old job instead of failing a bootstrap");
         assert_eq!(link::load_key(&layout.home).usable().unwrap(), key, "an upgrade never replaces the plan key");
-        assert_eq!(fs::read_to_string(&layout.receipt).unwrap(), format!("sha256 {}\n", hex::encode(Sha256::digest(b"new helper"))));
+        assert_eq!(fs::read_to_string(&layout.receipt).unwrap(), format!("sha256 {}\nversion {}\n", hex::encode(Sha256::digest(b"new helper")), crate::install_steps::VERSION));
         assert_eq!(fs::metadata(&layout.receipt).unwrap().permissions().mode() & 0o777, 0o644, "readable without root");
         let _ = fs::remove_dir_all(&dir);
     }

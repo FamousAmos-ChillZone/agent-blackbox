@@ -113,6 +113,7 @@ pub fn install_into(args: &InstallArgs, layout: &Layout, systemd: &dyn Systemd, 
     if args.team_id.is_some() {
         return Err("--team-id is a macOS signature check; Linux checks the SHA-256 only".into());
     }
+    crate::install_steps::refuse_downgrade(&layout.receipt, args.allow_downgrade)?;   // before anything changes
     ensure_lib(&layout.lib).map_err(|error| format!("{}: {error}", layout.lib.display()))?;
     let staging = layout.lib.join(format!(".netd-staging-{}", std::process::id()));
     let _ = fs::remove_dir_all(&staging);
@@ -368,7 +369,7 @@ mod tests {
         assert!(unit.contains("Restart=always") && unit.contains("NoNewPrivileges=yes"), "{unit}");
         assert!(unit.contains(&format!("ExecStart={}", layout.binary.display())));
         assert!(link::load_key(&layout.home).usable().is_some_and(|key| key.len() == link::KEY_BYTES));
-        assert_eq!(fs::read_to_string(&layout.receipt).unwrap(), format!("sha256 {}\n", hex::encode(Sha256::digest(b"new helper"))));
+        assert_eq!(fs::read_to_string(&layout.receipt).unwrap(), format!("sha256 {}\nversion {}\n", hex::encode(Sha256::digest(b"new helper")), crate::install_steps::VERSION));
         assert!(systemd.state.borrow().active && systemd.state.borrow().relabelled.len() == 2, "labelled for SELinux, started");
         assert!(fs::read_dir(&layout.lib).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with(".netd-staging")));
         let _ = fs::remove_dir_all(&dir);

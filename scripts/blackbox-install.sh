@@ -6422,7 +6422,7 @@ move_onto_existing_hermes() {
 BLACKBOX_SYSTEM_PROTECTION="${BLACKBOX_SYSTEM_PROTECTION:-}"   # yes | no; "no" (--no-system-protection) is for tests only
 # THE switch per system: where a new install must have the helper. A system taken out of this list
 # installs without it and says so (--system-protection still installs one there).
-BLACKBOX_HELPER_SYSTEMS="macos linux"
+BLACKBOX_HELPER_SYSTEMS="macos"   # "linux" goes on in the commit that adds its files to the values below (a test holds that)
 # The helper this installer's release carries: the lines of plugins/blackbox/helper/release-manifest.txt
 # (a test keeps them equal). WHY here too: a first install has no checkout yet when the helper must be
 # checked, and this script already is what the person trusts; nothing else is fetched to learn them.
@@ -6446,17 +6446,17 @@ case "$(uname -s 2>/dev/null)" in
         # ONE fixed place, whatever XDG_CONFIG_HOME says (BB-LINUX-094: a key written under the value of
         # the moment was not found once the person moved it, and every agent lost its network).
         BLACKBOX_HELPER_KEY_DIR="$HOME/.config/blackbox/helper"
-        BLACKBOX_ADMIN_PROMPT="sudo asks for your password once" ;;
+        BLACKBOX_ADMIN_PROMPT="your password is asked here in the terminal, for sudo" ;;
     *)
         BLACKBOX_HELPER_HOME="/Library/Application Support/Blackbox/netd"
         BLACKBOX_HELPER_PROGRAM="$BLACKBOX_HELPER_HOME/blackbox-netd"
         BLACKBOX_HELPER_DAEMON="/Library/LaunchDaemons/ai.umanitek.blackbox.netd.plist"
         BLACKBOX_HELPER_RECEIPT="/Library/Application Support/Blackbox/netd-installed"
         BLACKBOX_HELPER_KEY_DIR="$HOME/Library/Application Support/Blackbox/helper"
-        BLACKBOX_ADMIN_PROMPT="macOS asks for your admin password" ;;
+        BLACKBOX_ADMIN_PROMPT="Your Mac's password is asked here in the terminal" ;;
 esac
 # pending (checked, to be installed) | installed | kept (an update left the one that was there) |
-# missing (an update could not add one) | off (not part of this install): for the summary
+# missing (an update could not add one) | off (not part of this install) | skipped (left out for a test)
 BLACKBOX_SYSTEM_PROTECTION_STATE=""
 BLACKBOX_HELPER_FOLDER=""   # the private folder with the checked download, and its SHA-256
 BLACKBOX_HELPER_CHECKED_SHA=""
@@ -6542,6 +6542,35 @@ blackbox_terminal_here() {
     exec 9>&-
 }
 
+# Whether the helper is left out on purpose, for a test (BLACKBOX_SYSTEM_PROTECTION=no, --no-system-protection).
+helper_skipped_for_tests() {
+    case "$(printf '%s' "$BLACKBOX_SYSTEM_PROTECTION" | tr '[:upper:]' '[:lower:]')" in
+        no|n|0|false|off) return 0 ;;
+    esac
+    return 1
+}
+
+# Leaves the mark the dashboard reads when the helper was left out on purpose (and takes it away when not).
+note_system_protection_skipped() {
+    local mark="$BLACKBOX_HOME/system-protection-skipped"
+    if [ "$BLACKBOX_SYSTEM_PROTECTION_STATE" = skipped ]; then
+        mkdir -p "$BLACKBOX_HOME" && : >"$mark"
+    else
+        rm -f "$mark"
+    fi
+}
+
+# The version of the helper installed here (its receipt's "version" line; nothing when it predates it).
+helper_installed_version() {
+    awk '$1 == "version" { print $2; exit }' "$BLACKBOX_HELPER_RECEIPT" 2>/dev/null || true
+}
+
+# Whether version $1 is older than version $2 (dotted numbers; a part that is not a number counts as 0).
+version_older() {
+    awk -v a="$1" -v b="$2" 'BEGIN { n = split(a, x, "."); m = split(b, y, "."); if (m > n) n = m;
+        for (i = 1; i <= n; i++) { if (x[i] + 0 < y[i] + 0) exit 0; if (x[i] + 0 > y[i] + 0) exit 1 } exit 1 }'
+}
+
 # Whether this install is to have the helper: on the systems of BLACKBOX_HELPER_SYSTEMS, or asked for
 # by name. Not when the caller ships its own engine (hermes_is_engine_runtime): that app installs the
 # helper itself, through its own screen.
@@ -6622,6 +6651,12 @@ preflight_system_protection() {
     local reason expected
     BLACKBOX_NEW_INSTALL=true
     ! blackbox_was_installed || BLACKBOX_NEW_INSTALL=false
+    if helper_skipped_for_tests; then
+        BLACKBOX_SYSTEM_PROTECTION_STATE=skipped
+        [ ! -f "$BLACKBOX_HELPER_DAEMON" ] || BLACKBOX_SYSTEM_PROTECTION_STATE=installed
+        warn "SYSTEM PROTECTION IS SKIPPED (BLACKBOX_SYSTEM_PROTECTION=no, for tests only): DNS Shield and the Threat Firewall are not installed, and this is not a whole Blackbox."
+        return 0
+    fi
     if ! helper_wanted; then
         BLACKBOX_SYSTEM_PROTECTION_STATE=off
         [ ! -f "$BLACKBOX_HELPER_DAEMON" ] || BLACKBOX_SYSTEM_PROTECTION_STATE=installed
@@ -6631,6 +6666,16 @@ preflight_system_protection() {
     if [ -f "$BLACKBOX_HELPER_DAEMON" ] && [ -n "$expected" ] && [ "$expected" = "$(helper_installed_sha)" ]; then
         BLACKBOX_SYSTEM_PROTECTION_STATE=installed
         ok "The system protection helper is installed and up to date."
+        return 0
+    fi
+    local installed carried
+    installed="$(helper_installed_version)"
+    carried="$(helper_release_values 2>/dev/null | helper_manifest_version /dev/stdin || true)"
+    if [ -f "$BLACKBOX_HELPER_DAEMON" ] && [ -n "$installed" ] && [ -n "$carried" ] && version_older "$carried" "$installed" &&
+        [ "${BLACKBOX_HELPER_ALLOW_DOWNGRADE:-}" != 1 ]; then
+        BLACKBOX_SYSTEM_PROTECTION_STATE=installed
+        ok "Kept the newer system protection helper ($installed is installed; this Blackbox carries $carried, which is older)."
+        step "To put the older one in its place on purpose, run this again with BLACKBOX_HELPER_ALLOW_DOWNGRADE=1."
         return 0
     fi
     reason="$(helper_obstacle)"
@@ -6676,7 +6721,11 @@ install_required_helper() {
     if install_system_protection "$mode"; then
         BLACKBOX_SYSTEM_PROTECTION_STATE=installed
     else
-        helper_unavailable "it was not installed (no password, or the reason above)"
+        if [ "$(id -u)" = 0 ]; then
+            helper_unavailable "it was not installed (the reason is above)"
+        else
+            helper_unavailable "it was not installed (no password, or the reason above)"
+        fi
     fi
 }
 
@@ -6783,12 +6832,16 @@ install_system_protection() {
     local mode="${1:-}" folder="$BLACKBOX_HELPER_FOLDER" sha="$BLACKBOX_HELPER_CHECKED_SHA" owner
     [ "$(uname -s)" = Linux ] && move_helper_key_to_its_place
     owner="$(id -u)"
-    step "Installing Blackbox's system protection helper: $BLACKBOX_ADMIN_PROMPT."
+    if [ "$(id -u)" = 0 ]; then
+        step "Installing Blackbox's system protection helper."
+    else
+        step "Installing Blackbox's system protection helper. $BLACKBOX_ADMIN_PROMPT."
+    fi
     # Root never runs the file in this (the person's) folder: it copies it to a root-only place,
     # checks that copy's checksum itself and runs the copy (helper_as_root_script); the helper's own
     # `install` then checks it once more before anything on the machine changes.
     if sudo_with_tty /bin/sh -c "$(helper_as_root_script)" blackbox-netd "$folder/blackbox-netd" "$sha" install \
-        --key-for "$BLACKBOX_HELPER_KEY_DIR" --owner "$owner"; then
+        --key-for "$BLACKBOX_HELPER_KEY_DIR" --owner "$owner" ${BLACKBOX_HELPER_ALLOW_DOWNGRADE:+--allow-downgrade}; then
         forget_sudo
         forget_helper_download
         ok "System protection is installed. Turn on DNS Shield and the Threat Firewall in the dashboard's Network Shield."
@@ -6999,6 +7052,7 @@ main() {
     # by itself, but a later failure takes it and the helper this run added away again, and the
     # manifest names both for `blackbox uninstall`.
     linux_hooks_only_notice
+    note_system_protection_skipped
     install_native_notifier
     verify_install
     install_record_commit

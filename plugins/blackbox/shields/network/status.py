@@ -86,8 +86,10 @@ def _helper_rows(applied: Mapping[str, Any]) -> tuple[StatusRow, ...]:
 def _helper_section(applied: Mapping[str, Any]) -> StatusSection:
     pairing = helper_link.pairing()
     if not helper.installed():
-        row = StatusRow(icon="↓", state=mode_module.NEEDS_HELPER, text="System protection helper not installed",
-                        sub=HELPER_HOW)
+        skipped = system_helper.skipped_on_purpose()
+        row = StatusRow(icon="↓", state=mode_module.NEEDS_HELPER,
+                        text="System protection helper not installed" + (" (skipped on purpose)" if skipped else ""),
+                        sub=("The install left it out on purpose (for tests). " if skipped else "") + HELPER_HOW)
     elif pairing != helper_link.PAIRED:
         # A keyed helper refuses every plan this Blackbox cannot sign: say so, with the fix.
         text = ("System protection helper not paired" if pairing == helper_link.NOT_PAIRED

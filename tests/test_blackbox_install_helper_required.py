@@ -59,7 +59,7 @@ def _blackbox_installed(machine: dict[str, Path]) -> None:
 
 
 def _run(machine: dict[str, Path], *, os_name: str = "macos", terminal: bool = True, admin: bool = True, password: bool = True,
-         systemd: bool = True, server: bool = True, extra: str = "", **install):
+         systemd: bool = True, server: bool = True, extra: str = "", uid: int = 501, **install):
     bin_dir, log = machine["bin"], shlex.quote(str(machine["asked"]))
     daemon, receipt = (shlex.quote(str(machine[name])) for name in ("daemon", "receipt"))
     (bin_dir / "curl").write_text(
@@ -85,7 +85,7 @@ system_sudo() {{ printf '%s' {shlex.quote(str(bin_dir / "sudo"))}; }}
 blackbox_terminal_here() {{ return {0 if terminal else 1}; }}
 systemd_unavailable() {{ {'return 1' if systemd else 'echo "systemd is not installed"'}; }}
 blackbox_has_dkg_state() {{ return 1; }}
-id() {{ case "$1" in -Gn) echo "staff{' admin' if admin else ''}" ;; *) echo 501 ;; esac; }}
+id() {{ case "$1" in -Gn) echo "staff{' admin' if admin else ''}" ;; *) echo {uid} ;; esac; }}
 TMPDIR={shlex.quote(str(machine["tmp"]))}
 OS={os_name}
 REPO_DIR=""
@@ -95,7 +95,8 @@ BLACKBOX_HELPER_FOLDER="" BLACKBOX_HELPER_CHECKED_SHA="" BLACKBOX_NEW_INSTALL=""
 BLACKBOX_HELPER_PATH="" BLACKBOX_HELPER_SHA256=""
 BLACKBOX_HELPER_RECEIPT={receipt}
 BLACKBOX_HELPER_KEY_DIR="$HOME/key"
-BLACKBOX_ADMIN_PROMPT="macOS asks for your admin password"
+BLACKBOX_HELPER_SYSTEMS="macos linux"   # both, whatever the release ships: these tests bring their own values
+{_mac_password_line()}
 BLACKBOX_INSTALL_SCRIPT=""
 REPO_URL="https://github.com/umanitek/agent-blackbox.git"
 REPO_BRANCH=main
@@ -103,6 +104,11 @@ BLACKBOX_HELPER_RELEASE={shlex.quote(_values(SHA))}
 {extra}
 """
     return _install(machine, env=env, **install)
+
+
+def _mac_password_line() -> str:
+    """The installer's own BLACKBOX_ADMIN_PROMPT for a Mac."""
+    return next(line.strip().rstrip(";").strip() for line in TEXT.splitlines() if "BLACKBOX_ADMIN_PROMPT=\"Your Mac" in line)
 
 
 def _asked(machine: dict[str, Path]) -> list[str]:
@@ -120,8 +126,8 @@ def test_a_new_install_checks_the_download_then_asks_for_the_password_then_begin
     said = result.stdout
     assert result.returncode == 0 and "INSTALLED" in said, said + result.stderr
     assert _asked(machine)[0].startswith("DOWNLOAD ") and _asked(machine)[1:] == ["ROOT install"]
-    assert said.index("asks for your admin password") < said.index("CLONED"), "the person is still there for the password"
-    assert said.count("admin password") == 1 and "[Y/n]" not in said and "Skip" not in said, "one plain line, no question"
+    assert said.index("password is asked here in the terminal") < said.index("CLONED"), "the person is still there for the password"
+    assert said.count("password") == 1 and "[Y/n]" not in said and "Skip" not in said, "one plain line, no question"
     assert machine["daemon"].read_text(encoding="utf-8") == "new helper\n"
     assert not list(machine["tmp"].iterdir()), "the private download folder is gone"
 
@@ -284,12 +290,58 @@ def test_a_release_published_during_the_install_does_not_stop_it(machine):
 
 def test_a_system_taken_off_the_list_installs_without_it_and_says_so(machine):
     result = _run(machine, os_name="linux", systemd=False, terminal=False, extra='BLACKBOX_HELPER_SYSTEMS="macos"')
+    assert "SKIPPED" not in result.stdout
     assert result.returncode == 0 and _asked(machine) == [], result.stdout + result.stderr
     assert "hooks only, without the agent sandbox" in result.stdout
 
 
-def test_both_systems_are_on_the_one_list():
-    assert re.findall(r"^BLACKBOX_HELPER_SYSTEMS=.*$", TEXT, re.MULTILINE) == ['BLACKBOX_HELPER_SYSTEMS="macos linux"']
+ASSET_SYSTEM = {"macos": "darwin", "linux": "linux"}
+
+
+def test_every_system_that_requires_the_helper_has_its_files_in_the_release():
+    """A system on the list whose files the release does not name would stop every new install there. Linux goes on
+    the list in the commit that adds its files."""
+    systems = re.search(r'^BLACKBOX_HELPER_SYSTEMS="([^"]*)"', TEXT, re.MULTILINE)
+    carried = re.search(r'^BLACKBOX_HELPER_RELEASE="([^"]*)"$', TEXT, re.MULTILINE)
+    assert systems is not None and carried is not None and systems[1].split()
+    for values in (carried[1], MANIFEST.read_text(encoding="utf-8")):
+        named = {line.split()[1] for line in values.splitlines() if re.fullmatch(r"[0-9a-f]{64}  \S+", line)}
+        for system in systems[1].split():
+            assert {f"blackbox-netd-{ASSET_SYSTEM[system]}-{arch}" for arch in ("arm64", "x86_64")} <= named, system
+
+
+def test_the_password_line_says_where_the_password_is_asked(machine):
+    assert "Your Mac's password is asked here in the terminal" in _run(machine).stdout
+
+
+def test_as_root_nothing_is_said_about_a_password(machine):
+    said = _run(machine, uid=0, extra='sudo_with_tty() { "$(system_sudo)" "$@"; }').stdout   # the stand-in records it
+    assert "password" not in said.lower() and "ROOT install" in _asked(machine), said
+
+
+def test_an_older_helper_is_never_installed_over_a_newer_one(machine):
+    _blackbox_installed(machine)
+    _helper_installed(machine)
+    machine["receipt"].write_text(f"sha256 {'a' * 64}\nversion 10.0.0\n", encoding="utf-8")
+    result = _run(machine)
+    assert result.returncode == 0 and _asked(machine) == [], result.stdout
+    assert "Kept the newer system protection helper (10.0.0" in result.stdout and "9.9.9" in result.stdout
+
+
+def test_a_downgrade_is_done_only_when_asked_for_by_name(machine):
+    _blackbox_installed(machine)
+    _helper_installed(machine)
+    machine["receipt"].write_text(f"sha256 {'a' * 64}\nversion 10.0.0\n", encoding="utf-8")
+    result = _run(machine, extra="BLACKBOX_HELPER_ALLOW_DOWNGRADE=1")
+    assert result.returncode == 0 and _asked(machine)[-1] == "ROOT install", result.stdout
+
+
+def test_an_install_without_the_helper_for_tests_says_so_loudly_and_leaves_a_mark(machine):
+    result = _run(machine, extra="BLACKBOX_SYSTEM_PROTECTION=no")
+    said = result.stdout
+    assert result.returncode == 0 and _asked(machine) == [], said
+    assert "SKIPPED" in said and "for tests only" in said
+    assert (machine["hermes"] / "blackbox" / "system-protection-skipped").is_file()
 
 
 def test_setup_with_nobody_at_a_terminal_says_which_command_to_run(machine):
