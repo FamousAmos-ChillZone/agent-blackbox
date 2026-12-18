@@ -9,6 +9,7 @@ Mac (LES-120). 3 runs (LES-138).
 
 from __future__ import annotations
 
+import json
 import os
 import plistlib
 import re
@@ -126,7 +127,7 @@ def test_an_agent_whose_services_say_runner_pipe_or_install_has_its_own_reason()
     """Review: the generic review line is not enough for a name that says it runs or installs something."""
     reviewed = on_request_agents.reviewed()
     generic = [label for label, names in _stock_agents().items()
-               if label in reviewed and any(FLAG_WORDS.search(name) for name in names) and reviewed[label].startswith("reviewed in DOM-007")]
+               if label in reviewed and any(FLAG_WORDS.search(name) for name in names) and reviewed[label].startswith("reviewed one by one in a pass of the stock Mach services")]
     assert not generic, generic
 
 
@@ -197,3 +198,19 @@ def test_the_agents_a_sandboxed_caller_starts_and_that_act_for_it_are_refused(tm
         assert inside == [REFUSED] * len(names)
     reason = on_request_agents.reviewed()["com.apple.mlruntimed"]
     assert "computation only" in reason and "NOT yet proven" not in reason
+
+
+#: A commit sha, a person's review ("<Name>'s review", "<Name>'s G4.1"), an internal loop or gap id
+#: (LOOP-007, G4.1) or a domain map id or node (DOM-007, N2.12): none says why to someone who installs Blackbox.
+WHO_NOT_WHY = re.compile(r"\b[0-9a-f]{10,40}\b|\b[A-Z][a-z]+'s (?:re-review|review|verifier|G\d)"
+                         r"|\bLOOP-\d+|\bG\d+\.\d+\b|\bDOM-\d+|\bN\d+\.\d+\b")
+
+
+def test_every_shipped_reason_says_why_without_naming_who_reviewed_it():
+    """A reason is shown to the person and ships in the public core: it says why the agent is refused or
+    kept, never which colleague or commit reviewed it."""
+    reasons = {agent.label: agent.why for agent in on_request_agents.ON_REQUEST_AGENTS}
+    reasons |= on_request_agents.reviewed() | on_request_agents.REVIEWED_XPC_SERVICES | dict(on_request_agents.ON_REQUEST_XPC_SERVICES)
+    reasons["(the reviewed list's about)"] = json.loads(
+        (Path(on_request_agents.__file__).with_name(on_request_agents.REVIEWED_FILE)).read_text(encoding="utf-8-sig"))["about"]
+    assert not {label: why for label, why in reasons.items() if WHO_NOT_WHY.search(why)}
