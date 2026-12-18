@@ -125,7 +125,13 @@ build_once() {   # build_once ARCH DEST_DIR
 mkdir -p "$out_dir"
 out_dir="$(cd "$out_dir" && pwd)"   # Docker mounts only absolute paths
 work="$(mktemp -d "$out_dir/.work.XXXXXX")"
-trap 'rm -rf "$work"' EXIT
+# WHY said loudly: the builder runs as root. What it writes lands in folders this script made, so the person
+# can remove it; a folder the container made itself could not be, and must not sit unseen in the output folder.
+remove_work() {
+    rm -rf "$work" 2>/dev/null || [ ! -e "$work" ] \
+        || printf 'release-build-linux: WARNING: could not remove its work folder %s (the builder ran as root): remove it with sudo rm -rf\n' "$work" >&2
+}
+trap remove_work EXIT
 lines=""
 for arch in $arches; do
     asset="blackbox-netd-linux-$arch"

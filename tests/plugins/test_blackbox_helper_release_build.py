@@ -59,6 +59,8 @@ esac
     printf 'program for %s' "$triple"
     if [ -n "${FAKE_VARY:-}" ]; then printf ' run %s' "$count"; fi
     printf '%s' "${FAKE_TEXT:-}"
+# FAKE_STUCK: leave a folder in /out that the person can not empty (as a root container's own folder would be).
+if [ -n "${FAKE_STUCK:-}" ]; then mkdir -p "$out/stuck"; : > "$out/stuck/file"; chmod 500 "$out/stuck"; fi
 } > "$out/blackbox-netd"
 """
 
@@ -225,4 +227,15 @@ def test_the_work_folder_is_beside_the_output_so_a_docker_vm_that_shares_only_it
     done, _out, _runs = _run(tmp_path, "--out", str(shared / "out"), "--arch", "arm64", TMPDIR=str(elsewhere), FAKE_SHARED=str(shared))
     assert done.returncode == 0, done.stderr
     assert (shared / "out" / "blackbox-netd-linux-arm64").is_file() and not list((shared / "out").glob(".work*"))
+
+
+def test_a_work_folder_that_can_not_be_removed_is_said_loudly(tmp_path):
+    """A container that runs as root can leave what the person can not delete: the run says where, never silently."""
+    done, out, _runs = _run(tmp_path, "--arch", "arm64", FAKE_STUCK="1")
+    stuck = list(out.glob(".work.*"))
+    for folder in stuck:
+        for inner in folder.rglob("stuck"):
+            inner.chmod(0o700)
+    assert done.returncode == 0, done.stderr
+    assert stuck and "could not remove its work folder" in done.stderr and str(stuck[0]) in done.stderr, done.stderr
 

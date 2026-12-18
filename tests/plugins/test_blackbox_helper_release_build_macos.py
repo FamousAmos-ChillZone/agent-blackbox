@@ -156,6 +156,15 @@ def test_other_build_machine_names_come_from_outside_the_repository(tmp_path, gi
     assert done.returncode == 1 and "a listed private name" in done.stderr and "bench-runner-07" not in done.stderr, done.stderr
 
 
+def test_a_listed_name_is_looked_for_whatever_its_length(tmp_path):
+    """The four-letter floor is for this account's own names; a name the person listed is always looked for."""
+    file = tmp_path / "program"
+    file.write_bytes(b"\x7fELF\0built by ci-07 as qa\0")
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "BLACKBOX_RELEASE_PRIVATE_NAMES": "qa"}
+    done = _check(file, env=env)
+    assert done.returncode == 1 and "a listed private name" in done.stderr, done.stderr
+
+
 def test_a_file_that_can_not_be_read_is_refused(tmp_path):
     file = tmp_path / "program"
     file.write_bytes(b"/Users/someone/x.rs")

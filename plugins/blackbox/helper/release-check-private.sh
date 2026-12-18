@@ -12,8 +12,8 @@
 # Refused, in one-byte and in two-byte (UTF-16) text: a path inside a home folder (/Users/<name>/…,
 # /home/<name>/…, C:\Users\<name>\…, /root/…), on a named disk (/Volumes/<name>/…) or in a per-user
 # temporary folder (/var/folders/…); and this machine's account name, the account's full name and the
-# machine's names, wherever no letter or digit touches them. Names shorter than four letters, and root, are
-# not looked for that way (they are in every program); the paths still are. Other names of the build machines
+# machine's names, wherever no letter or digit touches them. This account's names shorter than four letters,
+# and root, are not looked for that way (they are in every program); the paths still are. Other names of the build machines
 # are listed outside the repository: BLACKBOX_RELEASE_PRIVATE_NAMES (comma or line separated) or the file
 # ~/.config/blackbox/release-private-names (BLACKBOX_RELEASE_PRIVATE_NAMES_FILE), one per line.
 # --published-name: a text that is published on purpose (the signing certificate's name); a name that is
@@ -71,7 +71,8 @@ look_through() {
         bad=1
     fi
     while IFS="$(printf '\t')" read -r kind name; do
-        [ "${#name}" -ge 4 ] && [ "$name" != root ] || continue
+        # The floor is for this account's own names (short ones are in every program); a listed name is always looked for.
+        [ "$kind" = "a listed private name" ] || { [ "${#name}" -ge 4 ] && [ "$name" != root ]; } || continue
         if printf '%s' "$published" | grep -qiF -- "$name"; then continue; fi
         if grep -aiqE "(^|[^[:alnum:]])$(literally "$name")([^[:alnum:]]|\$)" "$text"; then
             printf 'release-check-private: %s holds %s.\n' "$called" "$kind" >&2
