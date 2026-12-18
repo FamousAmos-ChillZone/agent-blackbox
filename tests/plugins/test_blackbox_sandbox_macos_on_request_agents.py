@@ -127,7 +127,7 @@ def test_an_agent_whose_services_say_runner_pipe_or_install_has_its_own_reason()
     """Review: the generic review line is not enough for a name that says it runs or installs something."""
     reviewed = on_request_agents.reviewed()
     generic = [label for label, names in _stock_agents().items()
-               if label in reviewed and any(FLAG_WORDS.search(name) for name in names) and reviewed[label].startswith("reviewed in DOM-007")]
+               if label in reviewed and any(FLAG_WORDS.search(name) for name in names) and reviewed[label].startswith("reviewed one by one in a pass of the stock Mach services")]
     assert not generic, generic
 
 
@@ -200,9 +200,10 @@ def test_the_agents_a_sandboxed_caller_starts_and_that_act_for_it_are_refused(tm
     assert "computation only" in reason and "NOT yet proven" not in reason
 
 
-#: A commit sha, a person's review ("<Name>'s review", "<Name>'s G4.1") or an internal loop or gap id
-#: (LOOP-007, G4.1): none says why to someone who installs Blackbox.
-WHO_NOT_WHY = re.compile(r"\b[0-9a-f]{10,40}\b|\b[A-Z][a-z]+'s (?:re-review|review|verifier|G\d)|\bLOOP-\d+|\bG\d+\.\d+\b")
+#: A commit sha, a person's review ("<Name>'s review", "<Name>'s G4.1"), an internal loop or gap id
+#: (LOOP-007, G4.1) or a domain map id or node (DOM-007, N2.12): none says why to someone who installs Blackbox.
+WHO_NOT_WHY = re.compile(r"\b[0-9a-f]{10,40}\b|\b[A-Z][a-z]+'s (?:re-review|review|verifier|G\d)"
+                         r"|\bLOOP-\d+|\bG\d+\.\d+\b|\bDOM-\d+|\bN\d+\.\d+\b")
 
 
 def test_every_shipped_reason_says_why_without_naming_who_reviewed_it():
