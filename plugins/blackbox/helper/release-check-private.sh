@@ -30,8 +30,11 @@ export LC_ALL=C   # bytes: a name may hold any letter, and the files are program
 NO_TEXT=$'\xc0\xc1\xf5-\xff'
 NAMED='[^][/[:space:][:cntrl:]*<>{}"$%|()'"'"'\\'"$NO_TEXT"'][^/[:cntrl:]*<>{}"|\\'"$NO_TEXT"']{0,60}'
 HOME_PATHS="(/Users/|/home/|/Volumes/)$NAMED/[^/[:space:][:cntrl:]]|[A-Za-z]:\\\\Users\\\\$NAMED\\\\[^[:space:][:cntrl:]]|/root/[A-Za-z0-9._-]|/var/folders/[A-Za-z0-9._+-]"
-# Shared folders that name nobody.
-NOBODYS='^(/Users/Shared/|/home/linuxbrew/)'
+# Shared folders that name nobody; and a system folder right after a home root, which is a program's own text:
+# its strings lie side by side with no separator, so "/home" then "/usr/libexec/sshd-session" reads as a path
+# into a home folder called "usr" (the first real Linux build). An account with such a name is not looked for.
+SYSTEM_TOPS='(usr|bin|sbin|lib|lib32|lib64|libexec|etc|var|opt|proc|sys|dev|run|tmp|srv|mnt|media|snap|boot|nix|System|Library|Applications)'
+NOBODYS="^(/Users/Shared/|/home/linuxbrew/|(/Users|/home|/Volumes)/$SYSTEM_TOPS/)"
 
 # One "<kind><tab><name>" line per name this machine and account have.
 own_names() {

@@ -116,6 +116,18 @@ def test_the_helpers_own_text_names_nobody(tmp_path):
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
+@pytest.mark.parametrize(("text", "refused"), [
+    # The Linux helper's own texts lie side by side with no separator: "/home" then "/usr/libexec/sshd-session".
+    (b"/home/usr/libexec/sshd-session/usr/lib/openssh", False), (b"/home/etc/ssh/sshd_config", False), (b"/Users/bin/sh", False),
+    (b"/home/someone/project/src/main.rs", True), (b"/home/usrname/x.rs", True),
+])
+def test_a_system_folder_right_after_a_home_root_is_the_programs_own_text(tmp_path, text, refused):
+    """Found in the first real Linux release build (x86_64): one such pair refused a build that named nobody."""
+    file = tmp_path / "program"
+    file.write_bytes(b"\x7fELF\0" + text + b"\0")
+    assert _check(file).returncode == (1 if refused else 0)
+
+
 def test_a_file_that_can_not_be_read_is_refused(tmp_path):
     file = tmp_path / "program"
     file.write_bytes(b"/Users/someone/x.rs")
