@@ -20,7 +20,7 @@ from .npm_json import ECOSYSTEM
 
 #: A package key at two spaces under ``packages:`` / ``snapshots:``: ``/name/1.2.3`` (v5),
 #: ``/name@1.2.3(peer@1)`` (v6), ``name@1.2.3`` or ``'@scope/name@1.2.3'`` (v9).
-_PNPM_KEY = re.compile(r"^  '?/?((?:@[^/@\s']+/)?[^/@\s'(]+)[@/]([0-9][^()\s':]*)[^:]*'?:\s*$")
+_PNPM_KEY = re.compile(r"^  '?/?((?:@[^/@\s']+/)?[^/@\s'(]+)[@/]([0-9][^()\s':]*+)[^:]*+:\s*$")
 _PNPM_SECTION = re.compile(r"^(\w[\w-]*):")
 _PNPM_DEPENDENCY_BLOCK = re.compile(r"^    (?:dependencies|optionalDependencies):\s*$")
 _PNPM_DEPENDENCY = re.compile(r"^      '?((?:@[^/\s']+/)?[^\s':]+)'?:\s*'?([0-9][^()\s']*)")
@@ -70,7 +70,7 @@ _YARN_HEADER = re.compile(r"^(\S.*):\s*$")
 _YARN_VERSION = re.compile(r'^  version:?\s+"?([^"\s]+)"?\s*$')
 _YARN_RESOLUTION = re.compile(r'^  resolution:\s+"?([^"\s]+)"?\s*$')
 _YARN_DEPENDENCY_BLOCK = re.compile(r"^  (?:dependencies|optionalDependencies):\s*$")
-_YARN_DEPENDENCY = re.compile(r'^    "?((?:@[^@\s"]+/)?[^@\s":]+)"?:?\s+"?([^"\s]+)"?\s*$')
+_YARN_DEPENDENCY = re.compile(r'^    "?((?:@(?>[^@\s"]+/(?=[^@\s":])))?[^@\s":]++)"?:?\s+"?([^"\s]+)"?\s*$')
 #: Berry protocols that are not the registry: the project itself, a patch, a git or file source.
 _YARN_LOCAL = ("@workspace:", "@link:", "@portal:", "@file:", "@patch:", "@git", "@https:", "@http:", "@exec:")
 

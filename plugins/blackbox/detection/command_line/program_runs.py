@@ -13,11 +13,11 @@ Usage::
 
 from __future__ import annotations
 
-import fnmatch
 from typing import Iterator
 
 from ..hidden_commands import program_index
 from ..paths.shell_words import segments, with_variables
+from . import globs
 from .lexer import split_words
 
 #: Shell keywords a program may follow in one simple command (``if x; then security …``, ``{ security …; }``).
@@ -73,7 +73,7 @@ def is_program(word: str, program: str) -> bool:
     (``*** Begin Patch``) is taken out before a rule reads its command (``guard_patch.split``), so its markers
     are never read as programs."""
     name = word.rsplit("/", 1)[-1].lower()
-    return name == program or (any(char in name for char in "*?[") and fnmatch.fnmatchcase(program, name))
+    return name == program or (any(char in name for char in "*?[") and globs.names(name, program))
 
 
 def program_runs(command: str) -> Iterator[tuple[str, list[str], bool]]:

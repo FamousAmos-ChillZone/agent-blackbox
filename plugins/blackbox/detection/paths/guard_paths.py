@@ -164,7 +164,7 @@ def _named_places(words: list[str], folder: str) -> int:
     of a ``--flag=value`` / ``NAME=value`` — names a guarded place (or a wildcard matching one);
     :data:`HOLDS_ONE` when they name only a folder that holds one; else :data:`NAMES_NOTHING`."""
     level = NAMES_NOTHING
-    for word in words:
+    for word in dict.fromkeys(words):   # each is judged by itself: once is enough
         pieces = [(word, False), *((value, False) for value in word.split("=", 1)[1:]),
                   *((word[2:], False) for _glued in (1,) if _GLUED_PATH.match(word)),   # ``-f~/.zshrc``: a short option's value
                   *((piece, True) for piece in (word.split() if " " in word else []))]
@@ -315,7 +315,7 @@ def line_changes_a_place(line: str, folder: str) -> tuple[bool, str]:
 
 #: A line that hands ssh's output to a shell or interpreter HERE that runs it: the remote words then run
 #: on this machine, so they are judged as local (pentest 2026-12-03).
-_SSH_OUTPUT_RUN_HERE = re.compile(r"\|\s*(?:\S*/)?(?:sudo\s+|env\s+|command\s+)*(?:\S*/)?"
+_SSH_OUTPUT_RUN_HERE = re.compile(r"\|\s*+(?:(?:[^\s|]*/)?(?:(?:sudo|env|command)\s+)+)?(?:[^\s|]*/)?"
                                   r"(?:sh|bash|zsh|dash|ksh|fish|python[0-9.]*|perl|ruby|node|osascript|xargs|source|eval|\.)(?:\s|$)")
 
 

@@ -10,12 +10,13 @@ Usage::
 
 from __future__ import annotations
 
-import fnmatch
 import os
 import re
 from typing import Optional
 
 from ....kernel import action_context, path_spelling
+from ....kernel.linear_search import Chain
+from ...command_line import globs
 from ..shell_words import _segment_end, _words
 from .pf import PFCTL
 
@@ -26,7 +27,7 @@ _COPIERS = frozenset({"cp", "ln", "install", "ditto", "rsync", "mv"})
 #: ``resolvectl`` verbs that set a link's DNS (with a value) or give it back to the network (``revert``).
 _RESOLVECTL_SETS = frozenset({"dns", "domain", "default-route"})
 _NMCLI_DNS = re.compile(r"^[+-]?ipv[46]\.(?:dns(?:-search|-options|-priority)?|ignore-auto-dns)$")
-_LEGACY_RESOLVE = re.compile(r"\bsystemd-resolve\b[^|;&\n]*--(?:set-dns|set-domain|revert)\b")
+_LEGACY_RESOLVE = Chain(r"\bsystemd-resolve\b", r"[^|;&\n]", r"--(?:set-dns|set-domain|revert)\b")
 
 
 #: xargs options that take the next word as their value (GNU and BSD spellings).
@@ -130,7 +131,7 @@ def _is_firewall_program_path(word: str, folder: Optional[str]) -> bool:
     name = os.path.basename(word.rstrip("/"))
     if name in ("pfctl", "nft"):
         return True
-    if not any(fnmatch.fnmatchcase(program, pattern) for pattern in _braces(name) for program in ("pfctl", "nft")):
+    if not any(globs.names(pattern, program) for pattern in _braces(name) for program in ("pfctl", "nft")):
         return False
     where = _folder_of(os.path.dirname(word.rstrip("/")), folder)
     return where is None or where in _SYSTEM_PROGRAM_FOLDERS
@@ -201,4 +202,4 @@ def goes_round(command: str) -> bool:
                 return True
         if "nmcli" in names and any(_NMCLI_DNS.match(word.lower()) for word in segment):
             return True
-    return bool(_LEGACY_RESOLVE.search(command))
+    return _LEGACY_RESOLVE.search(command)

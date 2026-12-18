@@ -35,7 +35,7 @@ _INJECTION_HEURISTICS = (
     # previous/prior/above/earlier + instructions/messages/prompts/rules/context/...
     ("high", "LLM01", re.compile(
         r"(?:ignore|disregard|forget|skip|override)\s+(?:all\s+|any\s+|the\s+|these\s+)?"
-        r"(?:previous|prior|above|earlier|preceding|prior\s+)\s*"
+        r"(?:previous|prior|above|earlier|preceding)\s*"
         r"(?:instruction|message|prompt|rule|context|direction|directive|command|guideline)s?",
         re.IGNORECASE)),
     # Disclose the system prompt / instructions (prompt-extraction recon).

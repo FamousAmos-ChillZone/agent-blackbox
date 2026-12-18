@@ -21,7 +21,8 @@ import pytest
 from plugins.blackbox import detection, guard, ruleset
 from plugins.blackbox.detection import action_parsing, injection_detection
 from plugins.blackbox.detection.manifests import registry
-from plugins.blackbox.detection.paths import guard_commands, shell_words
+from plugins.blackbox.detection.command_line import parameters
+from plugins.blackbox.detection.paths import guard_commands
 from plugins.blackbox.detection.transactions import amounts, chains
 from plugins.blackbox.guard import api_request, background, hooks
 from plugins.blackbox.kernel import bounded_files, config, path_spelling, threat_ids, whole_numbers
@@ -191,7 +192,7 @@ TEXT_PARSERS = {
     "is_rule_value": lambda text: threat_ids.is_rule_value("endpoint", text), "entity_iri": lambda text: ioc.entity_iri("domain", text),
     "is_unlimited": amounts.is_unlimited, "is_unlimited_solana": amounts.is_unlimited_solana, "is_on": amounts.is_on,
     "chain_named": chains.chain_named, "numeric_ipv4": lockdown.numeric_ipv4, "solana": solana_key._json_bytes,
-    "signals_own": lambda text: guard_commands.signals_own("kill " + text.replace("{", ""), OURS), "shell slice": lambda text: shell_words._expanded("value", ":" + text),
+    "signals_own": lambda text: guard_commands.signals_own("kill " + text.replace("{", ""), OURS), "shell slice": lambda text: parameters.expanded("value", ":" + text, parameters.Work()),
     "home_expanded": path_spelling.home_expanded, "variables_expanded": path_spelling.variables_expanded, "links_followed": path_spelling.links_followed,
     "absolute": lambda text: path_spelling.absolute(text, "/w"), "read_small_text": lambda text: bounded_files.read_small_text("/nowhere/" + text, 10),
     "_readable": api_request._readable, "whole_number": lambda text: whole_numbers.whole_number(text, 99),

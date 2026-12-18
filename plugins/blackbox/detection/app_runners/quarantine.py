@@ -34,6 +34,7 @@ from .. import shell_shapes
 from ..command_line.program_runs import is_program, program_runs
 from ..finding import KIND_FLAG_ONLY, Finding
 from ...kernel import threat_ids
+from ...kernel.linear_search import Chain
 
 MATCHED = "gatekeeper-quarantine"
 MARK = "com.apple.quarantine"
@@ -76,7 +77,7 @@ _READS_ONLY = frozenset({"rg", "grep", "egrep", "fgrep", "ag", "ack", "head", "t
                          "more", "cat", "nl", "tr"})
 _GIT_READS = frozenset({"grep", "log", "show", "diff", "blame"})
 #: An ``xattr`` change spelled out as text a shell will run (an echo of the xattr delete, piped into a shell).
-_XATTR_IN_TEXT = re.compile(r"\bxattr\b[^|;&\n]*\s-\w*[dcw]", re.IGNORECASE)
+_XATTR_IN_TEXT = Chain(r"\bxattr\b", r"[^|;&\n]", r"\s-\w*[dcw]", flags=re.IGNORECASE)
 
 
 def _only_reads_or_prints(command: str) -> bool:

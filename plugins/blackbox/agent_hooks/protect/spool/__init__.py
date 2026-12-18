@@ -142,10 +142,10 @@ def _take(where: Folder, name: str) -> Optional[dict[str, Any]]:
 def _record(entry: dict[str, Any]) -> bool:
     """Judge a spooled event again and record it with the decision the agent was told."""
     from .. import events   # late: events imports the guard
-    if isinstance(entry.get("broken"), str) and entry["broken"]:   # the hook let a call pass: Blackbox did not work there
-        from .... import guard
-        guard.check_broken("the agent's hook", entry["broken"])
-        return True
+    if "broken" in entry:   # WHY dropped: any process that can write the spool can write one, and the HIGH it would raise
+        # mutes that hour's real alert for the same cause. The hook's own news comes over its proven connection instead.
+        logger.warning("blackbox: a spooled note claiming Blackbox does not work was dropped: only the hook's own connection carries that")
+        return False
     try:
         _answer, judged = events.judge(entry["body"])
     except ValueError:

@@ -99,9 +99,16 @@ def test_each_agent_says_plainly_how_it_is_protected(home):
     assert levels["gemini-cli"] == levels["codex"] == agent_hosts.PROTECTION_HOOKS
 
 
+def _sandboxed_saved(agents: list) -> tuple:
+    """What a File Shield settings save makes of *agents* for the sandbox: (the list stored, the errors)."""
+    _shield, section, errors = files_mode.validate({"shields": {files_mode.SHIELD_ID: {files_mode.OPT_SANDBOXED: agents}}})
+    return section.get(files_mode.OPT_SANDBOXED), errors
+
+
 def test_the_hermes_agent_can_be_picked(home):
-    assert files_mode._sandboxed(["hermes", "gemini-cli"]) == ("hermes", "gemini-cli")
-    assert files_mode._sandboxed(["not-an-agent"]) is None
+    assert _sandboxed_saved(["hermes", "gemini-cli"]) == (["hermes", "gemini-cli"], [])   # in the order picked
+    stored, errors = _sandboxed_saved(["not-an-agent"])
+    assert stored is None and errors   # an agent the sandbox can not start is refused, and nothing is stored
 
 
 # -- inside: nothing against Blackbox -------------------------------------------------------

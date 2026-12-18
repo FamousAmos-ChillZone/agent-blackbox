@@ -20,6 +20,7 @@ import binascii
 import re
 
 from .crypto_secrets import redact_bitcoin_keys, redact_own_keys, redact_seed_phrases, redact_solana_keys, text_view
+from .linear_search.runs import FirstInRun
 
 # ---------------------------------------------------------------------------
 # Secret VALUE detection — an actual key/token/private-key present in tool args.
@@ -29,6 +30,8 @@ from .crypto_secrets import redact_bitcoin_keys, redact_own_keys, redact_seed_ph
 # recognizable provider key or a private-key block is).
 # ---------------------------------------------------------------------------
 
+#: What follows the first part of a signed web token: its claims and its signature.
+_JWT_REST = r"\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"
 SECRET_VALUE_RULES = (
     # The WHOLE block — through its END line, or to the end of the text when the
     # block was cut off — so redaction removes the key material, not just the
@@ -49,7 +52,7 @@ SECRET_VALUE_RULES = (
     ("google-api-key", "high", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
     ("stripe-key", "high", re.compile(r"\b(?:sk|rk)_live_[0-9a-zA-Z]{20,}")),
     ("gcp-service-account-key", "high", re.compile(r'"type"\s*:\s*"service_account"')),
-    ("jwt", "medium", re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")),
+    ("jwt", "medium", FirstInRun(r"\beyJ[A-Za-z0-9_-]{8,}" + _JWT_REST, run="[A-Za-z0-9_-]", rest=_JWT_REST)),
     # A raw wallet key (MetaMask "Export private key": 64 hex) is shaped exactly
     # like a transaction hash, so it counts only right after a key LABEL —
     # PRIVATE_KEY=, "privateKey": "…", private key: …, PK= (Polymarket's env

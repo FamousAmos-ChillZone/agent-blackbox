@@ -52,7 +52,7 @@ _JSON_KEY = re.compile(r"\[\s*(?:\d{1,3}\s*,\s*){63}\d{1,3}\s*\]")
 #: A cut run must start a token (no letter or digit before it) and hold a non-hex letter:
 #: a hash, or the tail of one, at the end of a line is not a key.
 _CUT_BASE58 = re.compile(r"(?<![0-9A-Za-z])(?=[0-9A-Za-z]{0,107}[g-km-zG-HJ-NP-Z])[1-9A-HJ-NP-Za-km-z]{45,89}\Z")
-_CUT_JSON = re.compile(r"\[\s*(?:\d{1,3}\s*,\s*){31,63}\d{0,3}\s*\Z")
+_CUT_JSON = re.compile(r"\[\s*+(?:\d{1,3}\s*+,\s*+){31,63}\d{0,3}\s*+\Z")
 #: …and the hex form cut off (65+ hex: a lone 64-hex value is a hash, left alone). A cut
 #: base64 key is NOT removed: its alphabet is a URL path's, so the rule would eat the end
 #: of ordinary log lines (a known gap; whole base64 keys are verified and removed).

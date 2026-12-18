@@ -144,7 +144,7 @@ def _firefox_profile_named(name: str) -> str:
     for listed in protected_defaults.FIREFOX_PROFILE_INIS:
         ini = _real(listed)
         text = read_small_text(ini, _MAX_PROFILES_INI) or ""
-        for section in re.split(r"(?m)^\s*\[", text):
+        for section in re.split(r"(?m)^[^\S\n]*\[", text):
             fields = dict(line.split("=", 1) for line in section.splitlines() if "=" in line)
             fields = {key.strip(): value.strip() for key, value in fields.items()}
             if fields.get("Name") == name and fields.get("Path"):
@@ -154,8 +154,9 @@ def _firefox_profile_named(name: str) -> str:
 
 
 #: A profile flag and its value, up to the next flag: a command line read from the process table is one
-#: string, and a profile path holds spaces (``Application Support``, ``Profile 2``).
-_PROFILE = re.compile(r"(?:^|\s)(--user-data-dir|--profile|-profile|-P)(?:=|\s+)(.+?)(?=\s+--?[A-Za-z]|$)")
+#: string, and a profile path holds spaces (``Application Support``, ``Profile 2``). The space before the next flag is
+#: read from where it starts, never again from its middle.
+_PROFILE = re.compile(r"(?:^|\s)(--user-data-dir|--profile|-profile|-P)(?:=|\s++)(.+?)(?=(?:(?<!\s)|(?<==\s))\s+--?[A-Za-z]|$)")
 
 
 def _profile_elsewhere(command: str) -> str:
