@@ -92,11 +92,11 @@ def _hermes_at(folder: Path, *, blackbox: bool = False, says_where: bool = True)
 
 
 def _install(machine: dict[str, Path], *, fails_at_the_end: bool = False, local_checkout: bool = False,
-             env: str = "", bash: str = "/bin/bash") -> subprocess.CompletedProcess[str]:
+             env: str = "", bash: str = "/bin/bash", cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     """main() as `curl … | bash` runs it, or from a clone with *local_checkout*."""
     script = _program(machine, fails_at_the_end=fails_at_the_end, local_checkout=local_checkout, env=env)
     return subprocess.run([bash, str(script)], capture_output=True, text=True, check=False, timeout=90,
-                          cwd=machine["home"])
+                          cwd=cwd or machine["home"])
 
 
 def _program(machine: dict[str, Path], *, fails_at_the_end: bool = False, local_checkout: bool = False, env: str = "") -> Path:
@@ -108,7 +108,7 @@ def _program(machine: dict[str, Path], *, fails_at_the_end: bool = False, local_
             (machine["bin"] / tool).symlink_to(real)
     quiet = "\n".join(f"{name}() {{ :; }}" for name in QUIET)
     body = f"""
-{functions_with_callees(TEXT, ["main", _top_level_checkout()], provided=PROVIDED)}
+{functions_with_callees(TEXT, ["main", _top_level_checkout(), *(["choose_install_root"] if "choose_install_root() {" in TEXT else [])], provided=PROVIDED)}
 {RECORD}
 {quiet}
 BLACKBOX_SETUP_ONLY=false
@@ -130,7 +130,7 @@ install_python_env() {{
 verify_install() {{ {'echo "the last check failed"; return 1' if fails_at_the_end else 'echo INSTALLED'}; }}
 {env}
 BLACKBOX_INSTALLED_CHECKOUT="$({_top_level_checkout()} || true)"
-[ -z "$BLACKBOX_INSTALLED_CHECKOUT" ] || BLACKBOX_INSTALL_ROOT="$BLACKBOX_INSTALLED_CHECKOUT"
+{'choose_install_root' if 'choose_install_root() {' in TEXT else '[ -z "$BLACKBOX_INSTALLED_CHECKOUT" ] || BLACKBOX_INSTALL_ROOT="$BLACKBOX_INSTALLED_CHECKOUT"'}
 main
 """
     script = machine["home"].parent / "install.sh"

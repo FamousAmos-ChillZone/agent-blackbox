@@ -247,6 +247,73 @@ installed_blackbox_checkout() {
     launcher_blackbox_checkout "$launcher"
 }
 
+# Written into an install's own checkout when it is done (inside .git: no file of the checkout changes),
+# and, while Blackbox moves onto another Hermes, the folder it is leaving: proof that they are ours.
+BLACKBOX_CHECKOUT_MARK=".git/blackbox-installed"
+blackbox_moving_from_file() { printf '%s\n' "${BLACKBOX_HOME:-$HERMES_HOME/blackbox}/moving-from"; }
+
+# Whether an earlier run of this installer put the folder $1 there. Only proof counts: the mark, the install
+# manifest, a move it had begun, or a hermes command or a service of Blackbox's that leads into it. That it
+# holds Blackbox's source proves nothing: it can be the person's own clone, with work in it.
+installer_made_checkout() {
+    local dir="$1" real home="${BLACKBOX_HOME:-$HERMES_HOME/blackbox}" name file
+    [ -d "$dir" ] || return 1
+    real="$(real_path_of "$dir")"
+    [ ! -e "$dir/$BLACKBOX_CHECKOUT_MARK" ] || return 0
+    for name in "$dir" "$real"; do
+        ! grep -qxF -- "$(printf 'host\t%s' "$name")" "$home/install-manifest/manifest.tsv" 2>/dev/null || return 0
+        ! grep -qxF -- "$name" "$(blackbox_moving_from_file)" 2>/dev/null || return 0
+        for file in "$HOME"/Library/LaunchAgents/ai.umanitek.blackbox-*.plist "$HOME"/.config/systemd/user/blackbox-*.service \
+            /etc/systemd/system/blackbox-*.service; do
+            ! grep -qF -- "$name/" "$file" 2>/dev/null || return 0
+        done
+    done
+    for name in hermes hermes-acp; do   # a hermes command that leads into it, whatever its state
+        file="$(launcher_program "$HOME/.local/bin/$name" || true)"
+        [ -z "$file" ] || [ "${file#"$real"/}" = "$file" ] || return 0
+        file="$(launcher_blackbox_checkout "$HOME/.local/bin/$name" || true)"
+        [ -z "$file" ] || [ "$(real_path_of "$file")" != "$real" ] || return 0
+    done
+    return 1
+}
+
+# Whether nothing is in the way at $1: no such path, or an empty folder.
+install_place_is_free() {
+    { [ ! -e "$1" ] && [ ! -L "$1" ]; } || { [ -d "$1" ] && [ -z "$(ls -A "$1" 2>/dev/null)" ]; }
+}
+
+# Sets BLACKBOX_INSTALL_ROOT, the checkout this run installs into: the folder the person named; else a
+# Blackbox of ours right here; else the one already installed; else a new ./agent-blackbox. A folder that is
+# there without proof that it is ours is left alone (BLACKBOX_LEFT_ALONE, said by main), and Blackbox goes
+# to the installed one, or to a free place in the home folder.
+BLACKBOX_LEFT_ALONE=""
+choose_install_root() {
+    local here="$PWD/agent-blackbox"
+    BLACKBOX_LEFT_ALONE=""
+    if [ -n "${BLACKBOX_INSTALL_DIR:-}" ]; then
+        BLACKBOX_INSTALL_ROOT="$BLACKBOX_INSTALL_DIR"
+        return 0
+    fi
+    if [ -f "$PWD/pyproject.toml" ] && [ -d "$PWD/plugins/blackbox" ]; then
+        here="$PWD"
+    elif [ -n "$BLACKBOX_INSTALLED_CHECKOUT" ]; then
+        BLACKBOX_INSTALL_ROOT="$BLACKBOX_INSTALLED_CHECKOUT"
+        return 0
+    fi
+    if install_place_is_free "$here" || installer_made_checkout "$here"; then
+        BLACKBOX_INSTALL_ROOT="$here"
+        return 0
+    fi
+    BLACKBOX_LEFT_ALONE="$here"
+    if [ -n "$BLACKBOX_INSTALLED_CHECKOUT" ]; then
+        BLACKBOX_INSTALL_ROOT="$BLACKBOX_INSTALLED_CHECKOUT"
+    elif install_place_is_free "$HOME/agent-blackbox" || installer_made_checkout "$HOME/agent-blackbox"; then
+        BLACKBOX_INSTALL_ROOT="$HOME/agent-blackbox"
+    else
+        BLACKBOX_INSTALL_ROOT="$(free_name_beside "$HOME/agent-blackbox" -installed)"
+    fi
+}
+
 # The checkout an earlier run of this installer installed ("" = none): a re-run installs THERE.
 BLACKBOX_INSTALLED_CHECKOUT=""
 if [ "$BLACKBOX_SETUP_ONLY" != true ]; then
@@ -259,21 +326,14 @@ fi
 # failed in Hermes's launcher step); for a first curl | bash install the default
 # is ./agent-blackbox beneath the directory where the user invoked the
 # installer. BLACKBOX_INSTALL_DIR remains the explicit override.
-if [ -n "${BLACKBOX_INSTALL_DIR:-}" ]; then
-    BLACKBOX_INSTALL_ROOT="$BLACKBOX_INSTALL_DIR"
-elif [ -f "$PWD/pyproject.toml" ] && [ -d "$PWD/plugins/blackbox" ]; then
-    BLACKBOX_INSTALL_ROOT="$PWD"
-elif [ -n "$BLACKBOX_INSTALLED_CHECKOUT" ]; then
-    BLACKBOX_INSTALL_ROOT="$BLACKBOX_INSTALLED_CHECKOUT"
-else
-    BLACKBOX_INSTALL_ROOT="$PWD/agent-blackbox"
-fi
+choose_install_root
 BLACKBOX_INSTALL_SCRIPT="${BASH_SOURCE[0]:-}"
 if [ -n "$BLACKBOX_INSTALL_SCRIPT" ] && [ -f "$BLACKBOX_INSTALL_SCRIPT" ]; then
     _blackbox_script_root="$(cd "$(dirname "$BLACKBOX_INSTALL_SCRIPT")/.." && pwd)"
     if [ -f "$_blackbox_script_root/pyproject.toml" ] &&
         [ -d "$_blackbox_script_root/plugins/blackbox" ]; then
         BLACKBOX_INSTALL_ROOT="$_blackbox_script_root"
+        BLACKBOX_LEFT_ALONE=""   # run from that checkout on purpose
     fi
     unset _blackbox_script_root
 fi
@@ -978,8 +1038,12 @@ migrate_legacy_blackbox_dkg_home() {
     fi
 
     if [ ! -e "$BLACKBOX_DKG_HOME" ]; then
-        mkdir -p "$(dirname "$BLACKBOX_DKG_HOME")"
-        mv "$legacy_home" "$BLACKBOX_DKG_HOME"
+        if ! move_node_folder "$legacy_home" "$BLACKBOX_DKG_HOME"; then
+            BLACKBOX_INSTALL_INCOMPLETE=true
+            BLACKBOX_THREAT_GRAPH_INCOMPLETE=true
+            warn "The Blackbox DKG at $legacy_home could not be moved to $BLACKBOX_DKG_HOME; it is whole where it was, with its keys."
+            return 1
+        fi
         ok "Migrated the Blackbox DKG identity and graph state into this checkout"
     else
         warn "Deprecated DKG state remains at $legacy_home (stopped); current state is $BLACKBOX_DKG_HOME."
@@ -4737,6 +4801,9 @@ install_record_started_pid() {
 
 install_record_commit() {
     install_manifest_write || true   # the uninstall's list; a failure here never undoes a good install
+    if [ "${BLACKBOX_CHECKOUT_MANAGED:-false}" = true ] && [ -d "$BLACKBOX_INSTALL_ROOT/.git" ]; then
+        : >"$BLACKBOX_INSTALL_ROOT/$BLACKBOX_CHECKOUT_MARK" 2>/dev/null || true   # this checkout is the installer's
+    fi
     INSTALL_RECORD_COMMITTED=true
     trap - EXIT INT TERM
     trap release_install_lock EXIT   # the rest of the run (dashboard, next steps) still holds the lock
@@ -6044,7 +6111,7 @@ existing_foreign_hermes() {
 install_into_existing_hermes() {
     local hermes="$1" then="${2:-exec}"
     local version
-    version="$("$hermes" --version 2>/dev/null | head -n 1)"
+    version="$("$hermes" --version 2>/dev/null </dev/null | sed -n 1p || true)"   # sed reads it all: head would break the pipe
     heading "Using your Hermes"
     ok "Found ${version:-Hermes} ($hermes)"
     step "Blackbox installs into this Hermes as a plugin; no second Hermes is installed and your hermes command is not changed."
@@ -6163,6 +6230,8 @@ retire_services_pointing_into() {
         if grep -qF "$folder/" "$unit" 2>/dev/null && [ -w "$BLACKBOX_SYSTEMD_DIR" ]; then
             systemctl disable --now "$name" >/dev/null 2>&1 || true
             rm -f "$unit"
+        elif grep -qF "$folder/" "$unit" 2>/dev/null; then   # root's: this account can not take it away
+            warn "The system service $name still starts Blackbox from $folder, which is not used any more. Remove it with: sudo systemctl disable --now $name && sudo rm $(printf '%q' "$unit")"
         fi
     done
     systemctl --user daemon-reload >/dev/null 2>&1 || true
@@ -6174,18 +6243,48 @@ retire_services_pointing_into() {
 # the person's own files, committed or not, ignored by git or not. They are told where it is, how big
 # it is and how to delete it.
 retire_checkout() {
-    local repo="$1" kept size
+    local repo="$1" kept size=""
     kept="$(free_name_beside "$repo" .before-blackbox-moved)"
     if ! mv "$repo" "$kept"; then
         warn "The folder Blackbox ran from stays at $repo: it could not be moved aside (the reason is above)."
         return 0
     fi
-    size="$(du -sh "$kept" 2>/dev/null | awk '{ print $1 }')"
-    ok "The folder Blackbox ran from is kept: $kept (${size:-size unknown})"
+    # Said at once: nothing that can fail comes before it.
+    ok "The folder Blackbox ran from is kept: $kept"
     step "Look through it for files of your own. When you no longer need it: rm -rf $(printf '%q' "$kept")"
     if [ -d "$kept/.dkg" ]; then
-        warn "It also holds a DKG node of its own, with that node's KEYS, in $kept/.dkg: Blackbox already has a node in its new place, so that one was not moved. Keep it unless you are sure you do not need those keys."
+        warn "It also holds a DKG node's folder, with that node's KEYS, in $kept/.dkg. Blackbox's node is at $HERMES_HOME/blackbox/node/.dkg. Delete the old one only when Blackbox works and you are sure you do not need those keys."
     fi
+    size="$(du -sh "$kept" 2>/dev/null | awk '{ print $1 }' || true)"
+    [ -z "$size" ] || step "Its size: $size"
+}
+
+# Where the path $1 (or its nearest folder that exists) is mounted: two paths with one answer are on one disk.
+disk_of() {
+    local path="$1"
+    while [ ! -e "$path" ]; do path="$(dirname "$path")"; done
+    df -P "$path" 2>/dev/null | awk 'NR == 2 { print $1, $NF }'
+}
+
+# Moves the node's folder $1 (its identity, keys and graph) to $2, where nothing is yet. On one disk that is
+# one step, done or not done. Across disks it is a copy that can stop half-way, so it is made beside the
+# place, compared, and only then given its name; $1 stays where it is until the person deletes it. Fails with
+# $1 untouched and nothing at $2.
+move_node_folder() {
+    local from="$1" to="$2" incoming="$2.incoming" disk
+    mkdir -p "$(dirname "$to")" || return 1
+    disk="$(disk_of "$from")"
+    if [ -n "$disk" ] && [ "$disk" = "$(disk_of "$(dirname "$to")")" ]; then
+        mv "$from" "$to"
+        return
+    fi
+    rm -rf "${incoming:?}"   # a copy an earlier run did not finish
+    step "Copying the DKG node's folder to another disk; the old one is kept ..."
+    if cp -pR "$from" "$incoming" && diff -r "$from" "$incoming" >/dev/null 2>&1 && mv "$incoming" "$to"; then
+        return 0
+    fi
+    rm -rf "${incoming:?}"
+    return 1
 }
 
 # Blackbox was installed first (with its own Hermes) and the user then installed Hermes Desktop:
@@ -6199,7 +6298,7 @@ move_onto_existing_hermes() {
     local other="$1" ours="$2"
     local node_home="$HERMES_HOME/blackbox/node/.dkg" launcher="$HOME/.local/bin/hermes" pid="" waited=0
     heading "Moving Blackbox onto your Hermes"
-    ok "Found $("$other" --version 2>/dev/null | head -n 1) ($other) beside the Hermes Blackbox installed ($ours)"
+    ok "Found $("$other" --version 2>/dev/null </dev/null | sed -n 1p || true) ($other) beside the Hermes Blackbox installed ($ours)"
     step "Blackbox moves into that Hermes and the Hermes it installed is retired; your node, its graph and keys move with it."
     stop_blackbox_dashboard
     blackbox_dkg_control stop >/dev/null 2>&1 || true
@@ -6213,10 +6312,15 @@ move_onto_existing_hermes() {
         exit 1
     fi
     if [ -d "$ours/.dkg" ] && [ ! -e "$node_home" ]; then
-        mkdir -p "$(dirname "$node_home")"
-        mv "$ours/.dkg" "$node_home"
-        ok "Moved Blackbox's DKG node to $node_home"
+        if ! move_node_folder "$ours/.dkg" "$node_home"; then
+            err "Blackbox's DKG node could not be moved to $node_home. It is whole, with its keys, at $ours/.dkg."
+            step "Make room on that disk (the reason is above), then run this installer again."
+            exit 1
+        fi
+        ok "Blackbox's DKG node is now at $node_home"
     fi
+    # Noted before the hermes command changes: a run stopped from here on still knows this folder is ours.
+    mkdir -p "$(dirname "$(blackbox_moving_from_file)")" && printf '%s\n' "$ours" >"$(blackbox_moving_from_file)"
     retire_services_pointing_into "$ours"
     # The copy `blackbox attach` placed is Blackbox's own; Hermes's plugin install wants the folder free.
     if [ -d "$HERMES_HOME/plugins/blackbox" ] &&
@@ -6237,6 +6341,7 @@ move_onto_existing_hermes() {
     local key=""
     key="$(hermes_install_key "$ours" 2>/dev/null || true)"
     retire_checkout "$ours"
+    rm -f "$(blackbox_moving_from_file)"
     [ -n "$key" ] && rm -rf "$HERMES_HOME/installs/$key"
     ok "Done: there is one Hermes again, with Blackbox in it."
     exit 0
@@ -6729,6 +6834,25 @@ remove_system_protection() {
     return 1
 }
 
+# Tells the person about the folder choose_install_root left alone; $1 says where Blackbox goes instead.
+say_what_is_left_alone() {
+    [ -n "$BLACKBOX_LEFT_ALONE" ] || return 0
+    step "There is already a folder at $BLACKBOX_LEFT_ALONE, and this installer did not put it there: it is left as it is."
+    step "$1"
+    BLACKBOX_LEFT_ALONE=""
+}
+
+# The Blackbox checkout a move onto another Hermes was leaving when it stopped ("" = none): the one that move
+# noted, or the one this run would install into when it is ours.
+checkout_of_a_stopped_move() {
+    local dir
+    for dir in "$(head -n 1 "$(blackbox_moving_from_file)" 2>/dev/null || true)" "$BLACKBOX_INSTALL_ROOT"; do
+        [ -n "$dir" ] && is_blackbox_checkout "$dir" && installer_made_checkout "$dir" || continue
+        printf '%s\n' "$dir"
+        return 0
+    done
+}
+
 main() {
     banner
     heading "Checking your system"
@@ -6739,17 +6863,20 @@ main() {
         local existing_hermes=""
         local ours_dir=""
         if existing_hermes="$(existing_foreign_hermes)"; then
+            say_what_is_left_alone "Blackbox goes into your Hermes at $existing_hermes instead."
             preflight_memory node-set-up-anyway   # before the plugin is installed or the node moved (BBD-015)
             # A move that stopped half-way (the hermes command already runs the other Hermes, our
             # checkout is still here) finishes as a move, so our checkout is retired after setup.
-            if [ -f "$BLACKBOX_INSTALL_ROOT/plugins/blackbox/plugin.yaml" ]; then
-                move_onto_existing_hermes "$existing_hermes" "$BLACKBOX_INSTALL_ROOT"
+            ours_dir="$(checkout_of_a_stopped_move)"
+            if [ -n "$ours_dir" ]; then
+                move_onto_existing_hermes "$existing_hermes" "$ours_dir"
             fi
             install_into_existing_hermes "$existing_hermes"
         elif existing_hermes="$(other_hermes_in_home)" && ours_dir="$(our_installed_hermes_dir)"; then
             preflight_memory node-set-up-anyway
             move_onto_existing_hermes "$existing_hermes" "$ours_dir"
         fi
+        say_what_is_left_alone "Blackbox goes to $BLACKBOX_INSTALL_ROOT instead."
     fi
     install_record_begin
     preflight_install

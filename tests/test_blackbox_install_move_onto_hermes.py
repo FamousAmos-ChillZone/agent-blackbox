@@ -195,14 +195,8 @@ def test_the_windows_hand_over_carries_the_node_across_and_retires_the_checkout(
 def test_a_move_that_stopped_half_way_finishes_as_a_move(mac):
     """Live 2026-11-04: the first move's setup rolled back (the 90 s node wait, KI-457) after the
     hermes command already ran Hermes Desktop's Hermes and the node had moved; a re-run must still retire
-    our checkout, so with our checkout present the foreign-Hermes path goes through the move."""
-    main = _body("main")
-    foreign = main.index('if existing_hermes="$(existing_foreign_hermes)"; then')
-    branch = main[foreign:main.index("elif", foreign)]
-    assert 'if [ -f "$BLACKBOX_INSTALL_ROOT/plugins/blackbox/plugin.yaml" ]; then' in branch
-    assert branch.index('move_onto_existing_hermes "$existing_hermes" "$BLACKBOX_INSTALL_ROOT"') < \
-        branch.index('install_into_existing_hermes "$existing_hermes"')
-    # and the move itself tolerates what is already done: node moved, launcher already switched
+    our checkout (that it is found again: test_blackbox_install_development_clone.py). The move itself
+    tolerates what is already done: node moved, launcher already switched."""
     desktop_bin = mac["desktop"] / ".hermes" / "bin" / "hermes"
     node = mac["hermes_home"] / "blackbox" / "node" / ".dkg"
     node.parent.mkdir(parents=True)
@@ -259,7 +253,7 @@ def test_the_old_checkout_is_moved_aside_whole_and_the_person_is_told(mac):
     assert result.returncode == 0 and not ours.exists(), result.stdout + result.stderr
     assert {str(p.relative_to(kept)) for p in kept.rglob("*")} == before
     assert (kept / ".env").read_text(encoding="utf-8") == "MINE=1\n"
-    assert f"{kept} (" in result.stdout and re.search(r"\([0-9.,]+ ?[KMGB]+\)", result.stdout), "where it is, and its size"
+    assert f"is kept: {kept}" in result.stdout and re.search(r"Its size: [0-9.,]+ ?[KMGB]+", result.stdout), "where it is, and its size"
     assert f"rm -rf {kept}" in result.stdout, "how to delete it"
 
 
@@ -291,3 +285,76 @@ def test_a_checkout_that_can_not_be_moved_stays_where_it_is(mac):
 def test_the_installer_has_no_line_that_deletes_a_checkout():
     for name in ("move_onto_existing_hermes", "retire_checkout"):
         assert not re.search(r'rm -rf "\$\{?(ours|repo|kept)', _body(name)), name
+
+
+def test_what_matters_is_said_before_anything_that_can_fail(mac):
+    """A folder `du` can not read ended the run after the move, with nothing said."""
+    result = _move(mac, extra='du() { echo "du: cannot read" >&2; return 1; }')
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert str(_aside(mac)) in result.stdout and f"rm -rf {_aside(mac)}" in result.stdout and "Done:" in result.stdout
+
+
+# ── The node's folder (its keys and graph) ──────────────────────────────────────────────────────
+
+ANOTHER_DISK = """df() { case "$*" in *agent-blackbox*) d=disk1 ;; *) d=disk2 ;; esac; printf 'Filesystem 1024-blocks Used Available Capacity Mounted\\n/dev/%s 1 1 99999999 1%% /%s\\n' "$d" "$d"; }"""
+
+
+def _node(mac: dict) -> Path:
+    return mac["hermes_home"] / "blackbox" / "node" / ".dkg"
+
+
+def test_on_the_same_disk_the_node_is_moved_in_one_step(mac):
+    result = _move(mac)
+    assert result.returncode == 0 and (_node(mac) / "wallets.key").read_text(encoding="utf-8") == "node key"
+    assert not (_aside(mac) / ".dkg").exists()
+
+
+def test_across_disks_the_node_is_copied_checked_and_the_old_one_kept(mac):
+    result = _move(mac, extra=ANOTHER_DISK)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (_node(mac) / "wallets.key").read_text(encoding="utf-8") == "node key"
+    assert (_aside(mac) / ".dkg" / "wallets.key").read_text(encoding="utf-8") == "node key", "the old one stays until it is proven"
+    assert [p.name for p in _node(mac).parent.iterdir()] == [".dkg"], "no half copy is left"
+
+
+@pytest.mark.parametrize("broken", ['cp() { mkdir -p "${@: -1}"; echo half >"${@: -1}/wallets.key"; return 1; }',
+                                    'cp() { mkdir -p "${@: -1}"; echo half >"${@: -1}/wallets.key"; }'],
+                         ids=["the-disk-is-full", "the-copy-differs"])
+def test_a_copy_that_is_not_whole_never_takes_the_nodes_place(mac, broken):
+    result = _move(mac, extra=f"{ANOTHER_DISK}\n{broken}")
+    assert result.returncode == 1 and not _node(mac).exists(), result.stdout + result.stderr
+    assert (mac["ours"] / ".dkg" / "wallets.key").read_text(encoding="utf-8") == "node key"
+    assert "keys" in result.stdout and str(mac["ours"] / ".dkg") in result.stdout
+    again = _move(mac, extra=ANOTHER_DISK)
+    assert again.returncode == 0 and (_node(mac) / "wallets.key").read_text(encoding="utf-8") == "node key", again.stdout
+
+
+def test_a_half_copy_an_interrupted_run_left_is_not_taken_for_the_node(mac):
+    half = _node(mac).with_name(".dkg.incoming")
+    half.mkdir(parents=True)
+    (half / "wallets.key").write_text("hal", encoding="utf-8")
+    assert _move(mac, extra=ANOTHER_DISK).returncode == 0
+    assert (_node(mac) / "wallets.key").read_text(encoding="utf-8") == "node key" and not half.exists()
+
+
+def test_a_system_service_that_still_points_at_the_old_folder_is_named(mac):
+    """Root's unit: this account can not take it away, so the person is told, with the command."""
+    units = mac["tmp"] / "etc-systemd"
+    units.mkdir()
+    unit = units / "blackbox-dkg.service"
+    unit.write_text(f"Environment=DKG_HOME={mac['ours']}/.dkg\n", encoding="utf-8")
+    units.chmod(0o555)
+    try:
+        result = _move(mac)
+    finally:
+        units.chmod(0o755)
+    assert result.returncode == 0 and unit.exists()
+    assert "WARN" in result.stdout and f"sudo systemctl disable --now blackbox-dkg && sudo rm {unit}" in result.stdout, result.stdout
+
+
+def test_a_move_that_stops_after_the_command_changed_leaves_a_note_and_a_finished_one_does_not(mac):
+    note = mac["hermes_home"] / "blackbox" / "moving-from"
+    _hermes(mac["desktop"] / ".hermes" / "bin" / "hermes", install_dir=mac["desktop"], calls=mac["calls"], setup_ok=False)
+    assert _move(mac).returncode == 1 and note.read_text(encoding="utf-8") == f"{mac['ours']}\n"
+    _hermes(mac["desktop"] / ".hermes" / "bin" / "hermes", install_dir=mac["desktop"], calls=mac["calls"])
+    assert _move(mac).returncode == 0 and not note.exists()
