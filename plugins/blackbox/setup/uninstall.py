@@ -34,7 +34,6 @@ import argparse
 import datetime as _dt
 import os
 import platform
-import shutil
 import signal
 import subprocess
 from dataclasses import dataclass, field

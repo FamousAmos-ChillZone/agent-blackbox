@@ -114,6 +114,8 @@ BLACKBOX_LINGER_DIR="$HOME/linger"
 BLACKBOX_HELPER_HOME="$HOME/helper"
 BLACKBOX_HELPER_DAEMON="$HOME/LaunchDaemons/netd.plist"
 BLACKBOX_HELPER_PROGRAM="$BLACKBOX_HELPER_HOME/blackbox-netd"
+BLACKBOX_HELPER_KEY_DIR="$HOME/helper-key"
+BLACKBOX_ADMIN_PROMPT="asks for your password"
 sudo_with_tty() {{ echo "sudo $*" >>"$HOME/calls"; rm -f "$BLACKBOX_HELPER_DAEMON"; }}
 step() {{ echo "step: $1"; }}
 ok() {{ echo "ok: $1"; }}

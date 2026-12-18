@@ -88,6 +88,7 @@ blackbox_has_dkg_state() {{ return 1; }}
 id() {{ case "$1" in -Gn) echo "staff{' admin' if admin else ''}" ;; *) echo 501 ;; esac; }}
 TMPDIR={shlex.quote(str(machine["tmp"]))}
 OS={os_name}
+REPO_DIR=""
 BLACKBOX_SYSTEM_PROTECTION=""
 BLACKBOX_SYSTEM_PROTECTION_STATE=""
 BLACKBOX_HELPER_FOLDER="" BLACKBOX_HELPER_CHECKED_SHA="" BLACKBOX_NEW_INSTALL=""
