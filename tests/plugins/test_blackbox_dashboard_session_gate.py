@@ -1,6 +1,6 @@
 """The dashboard's change token goes only to a browser the person paired, and to Blackbox's own programs.
 
-Open security record 2026-12-03-dev-node-dashboard-get-surface-readable- (scorecard M-A7 / X1): ``GET
+Private security finding (2026-12-03) (scorecard M-A7 / X1): ``GET
 /api/session`` gave the change token to any local program sending ``Host: 127.0.0.1``, and the dashboard
 port is open to sandboxed agents (DEC-193): any agent could take it and switch Blackbox off. Contract:
 no caller without a paired browser's cookie gets the token, whatever headers it sends; pairing needs the

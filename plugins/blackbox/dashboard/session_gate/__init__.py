@@ -1,6 +1,6 @@
 """Who gets the dashboard's change token: a browser the person paired, and Blackbox's own programs.
 
-WHY (open security record 2026-12-03-dev-node-dashboard-get-surface-readable-; scorecard M-A7 / X1;
+WHY (private security finding (2026-12-03); scorecard M-A7 / X1;
 CWE-306, CWE-352; OWASP ASVS V3.4, V4.2.2): ``GET /api/session`` handed the change token to any local
 program that sent ``Host: 127.0.0.1``, and the dashboard port stays open to sandboxed agents (DEC-193),
 so any agent could take it and switch Blackbox off. What a browser sends (``Origin``,

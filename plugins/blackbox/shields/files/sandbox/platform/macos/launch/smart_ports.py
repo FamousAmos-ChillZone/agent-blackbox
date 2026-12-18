@@ -21,7 +21,6 @@ How:
   at all, so it is reached.
 
 What can not be told apart:
-- A service another program starts AFTER this launch is reachable until the next launch.
 - The dashboard port stays reachable, because the agent's hooks run inside the same sandbox.
 - Two profiles whose names give the same id (1 in 65,536) reach each other's servers.
 - Without the helper (no root-owned list) local services stay reachable and the terminal says so

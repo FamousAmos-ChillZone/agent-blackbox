@@ -383,7 +383,7 @@ fn enter(policy: &Policy, policy_path: &str, alone: bool, program: &[OsString]) 
         }
     }
     // Its own /dev/shm (L-S-64): the person's programs' POSIX shared memory is neither read nor
-    // poisoned. Not started when it can not be made, as for /tmp: the shared one is the gap.
+    // poisoned. Not started when it can not be made, as for /tmp: it never shares the person's.
     if let Err(why) = system::private_shm(own_ipc != 0) {
         eprintln!("blackbox: the agent was not started: its own /dev/shm could not be made ({why}), and the shared one \
                    holds other programs' shared memory");

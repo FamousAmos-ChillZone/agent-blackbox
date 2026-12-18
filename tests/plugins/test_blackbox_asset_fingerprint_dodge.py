@@ -1,10 +1,10 @@
 """A verified asset changed in the local store stays distrusted however the writer dodges the fingerprint.
 
 Security finding (LOOP-002 cycle 23, depth under map N1: rule store write protection). The fix
-for 2026-12-12-live-lookup-trusts-verified-assets-by-gr (graph/asset-content-fingerprint,
+for a private security finding (2026-12-12) (graph/asset-content-fingerprint,
 ``ruleset/live/asset_integrity.py``) records each confirmed asset's ``"<triples>:<sum of a 24-bit
 MD5 slice per triple>"`` and distrusts the asset when the store disagrees. Any local program can
-still write the store (2026-12-03-graph-store-accepts-unauthenticated-spar). Two routes keep a
+still write the store (private security finding (2026-12-03)). Two routes keep a
 changed asset believed:
 
 * **Timeout dodge.** A fingerprint read that times out only backs the asset off (2 h, doubling to

@@ -1,7 +1,7 @@
 """A verified asset whose content changed in the local store after it was read is never answered as clean or as verified.
 
-Security finding (LOOP-002 cycle 4, depth under map N1; extends 2026-12-03-graph-store-accepts-
-unauthenticated-spar and cycle 1's 2026-12-12-rule-store-write-guard-e7-is-passed-by-a): any local
+Security finding (LOOP-002 cycle 4, depth under map N1; extends a private
+security finding (2026-12-03) and cycle 1's (2026-12-12)): any local
 program can send SPARQL UPDATE to the node's store. The live lookup trusts a verified asset by its
 graph NAME only (``VerifiedScope.assertion_graphs``). The facts it recorded when it first read the
 asset (``AssetFacts.counts``) are never compared with the store again. So:

@@ -4,7 +4,7 @@ the iPhone backups, every Photos library and the others Full Disk Access opens
 (plugins/blackbox/kernel/protected_defaults.py ``MACOS_PRIVATE_STORES`` and
 ``MACOS_PRIVATE_STORE_NAMES``, rendered by plugins/blackbox/shields/files/sandbox/platform/macos/profile.py).
 
-Security finding 2026-12-12-macos-the-agent-sandbox-does-not-close-t: an agent run from a terminal
+Private security finding (2026-12-12): an agent run from a terminal
 that holds Full Disk Access inherits it, and nothing in the sandbox refused ``~/Library/Messages``
 or the TCC database. Review BB-PENDING-2a6848 added the iPhone backups, Voice Memos, Find My, the
 iMessage identities, the SYSTEM TCC database and every Photos library by name. Seatbelt's refusal

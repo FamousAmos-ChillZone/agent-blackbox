@@ -14,14 +14,9 @@ extension, any other file or folder: the review of 3dc4a643ea) EXCEPT, for each 
 profile is rendered (and the login keychain by name), its own name and its ``.sb-`` companion. ONE deny with
 ``require-not``: no allow line, so it never re-opens a keychain the ``keychain`` permission closes (LES-262).
 
-Residual (stated; security record 2026-12-14-macos-sandbox-an-agent-can-replace-an-ex): an agent can still
-REPLACE an existing keychain the way saving does (its own ``<keychain>.sb-x`` renamed onto it), or rename a
-file from elsewhere onto the keychain's name. Seatbelt sees the same operations either way and can not tell
-the person's tool from the agent; that needs a judgement outside the profile (the hook rule and the helper's
-watch, handed to their owners). DELETING a keychain is the same: saving's rename onto the keychain is, to
-Seatbelt, an unlink of the keychain's name (measured 2026-12-14: a refusal of unlinks there, the ``.sb-``
-files excepted, stopped every save, ``mv x.sb-… k.keychain-db`` refused), so ``rm login.keychain-db`` can not
-be refused without refusing every password save (the review (d)); the helper's watch reports it.
+Replacing or deleting an EXISTING keychain is judged outside the profile, by the hook rule and the helper's
+watch, which reports it: to Seatbelt it is the same rename or unlink as the person's own password save
+(measured 2026-12-14), so this profile covers making new keychains only.
 
 What an agent loses: making any new file or folder in ``~/Library/Keychains``. The keychains kept are read
 when the profile is rendered, and again by the launcher at each start (``launch/keychains.py``, BB-079: a

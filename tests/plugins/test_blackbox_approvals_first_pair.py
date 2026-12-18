@@ -1,7 +1,7 @@
 """A program that holds only the dashboard's token cannot approve its own weakening change.
 
-Security finding (LOOP-002 cycle 2, scorecard row M-A7; extends 2026-12-03-dashboard-token-is-handed-
-to-any-local-p): ``/api/session`` hands the change token to any loopback client (every hook asks it),
+Security finding (LOOP-002 cycle 2, scorecard row M-A7; extends a private security finding
+(2026-12-03)): ``/api/session`` hands the change token to any loopback client (every hook asks it),
 so the token is not a secret from an agent's own program. What keeps such a program from turning
 protection down is the approval gate: a weakening change is held until the person confirms it with
 the system password prompt, ``blackbox approve`` (a challenge only root can write), or a paired

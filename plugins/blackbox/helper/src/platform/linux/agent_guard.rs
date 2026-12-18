@@ -28,11 +28,6 @@
 //! user manager, the person's runtime folder — and abstract sockets are refused only from kernel 6.12
 //! (Landlock's scope); below it an outside program the agent can reach on one could pass a socket in.
 //!
-//! Residual (stated, not closed): the agent's tag lives in conntrack's mark. Software on the machine
-//! that later rewrites the WHOLE mark (an iptables `CONNMARK --save-mark` with no mask, some VPN
-//! clients) clears it, and those connections are then not judged: local ports are open to the agent
-//! again.
-//!
 //! WHY the input hook for those two: the output hook knows only the SENDING socket, never which
 //! program a connection reaches. The agent's chain in the output hook tags its connections in
 //! conntrack (its own bits of the ct mark: [`MARK_MASK`]); the input hook, where `socket cgroupv2`

@@ -111,7 +111,7 @@ KEYCHAIN_SETTINGS_DOMAIN = "com.apple.security"
 #: databases, usage history (Knowledge, Biome, Suggestions), Maps and the iPhone and iPad backups
 #: (every Photos library is closed by name, :data:`MACOS_PRIVATE_STORE_NAMES`). WHY: an agent
 #: started from a terminal that holds Full Disk Access inherits it, and a coding agent has no work
-#: in any of these (security finding 2026-12-12-macos-the-agent-sandbox-does-not-close-t, review
+#: in any of these (private security finding (2026-12-12), review
 #: BB-PENDING-2a6848). Seatbelt refuses them whatever the terminal's grants, a store not made yet
 #: included. ``~/``-anchored or absolute.
 #:

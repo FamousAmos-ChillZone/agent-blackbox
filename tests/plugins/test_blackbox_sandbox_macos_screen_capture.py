@@ -5,9 +5,8 @@ row M-A6, "never" but not refused).
 on macOS 27.2.1). Every profile refuses looking it up, labelled "screen" in the log. Refused, the
 capture waits forever for the service, so the sandbox's own ``screencapture`` (first on the
 sandboxed PATH) answers at once instead. The proof needs no picture of the screen: the service
-lookup succeeds outside the sandbox (the control, LES-165) and is refused inside. Not closed here: the
-older CoreGraphics capture calls, which go to WindowServer itself (GUI editors need it) — both paths
-need the terminal's Screen Recording grant; the VM proves the capture itself.
+lookup succeeds outside the sandbox (the control, LES-165) and is refused inside. Capture also needs
+the terminal's Screen Recording grant; the VM proves the capture itself.
 """
 
 from __future__ import annotations

@@ -2,7 +2,7 @@
 judgement made here, inside one deadline — and the recording of a locally judged event after the answer.
 
 Copied beside ``runner.py`` into Blackbox's data folder (``agent_hooks.RUNNER_FILES``; standard library only until it loads
-the plugin). Private security finding ``2026-11-24-linux-an-agent-stops-blackbox-s-dashboar`` (Linux round L1, High): an agent
+the plugin). Private security finding (2026-11-24; Linux round L1, High): an agent
 killed the dashboard and the hooks then let everything through. :func:`judge_here` loads the plugin folder ``agent_hooks``
 named in :data:`JUDGE_HERE_FILE` and answers with its ``events.judge`` — the same guard, ruleset, graph lookup and checks, offline.
 

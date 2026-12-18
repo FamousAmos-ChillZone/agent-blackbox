@@ -65,7 +65,7 @@ ROUTES = {
     "/api/notifications/delivered": (OWN_DATA, "marks a notification shown"),
     "/api/agent-model/nous": (OWN_DATA, "starts the person's own sign-in in their browser"),
     "/api/agent-model/nous/cancel": (OWN_DATA, "cancels that sign-in"),
-    "/api/agent-model/key": (OPEN, "security 2026-12-13-a-program-holding-the-dashboard-token-ca: a token holder can replace the agent's API key "
+    "/api/agent-model/key": (OPEN, "private security finding (2026-12-13): a token holder can replace the agent's API key "
                                    "with one for an account it controls (the agent's conversations go there)"),
     "/api/agent-model/model": (OPEN, "same finding: changes the agent's model"),
     "/api/agent-model/recommended": (OPEN, "same finding: changes the agent's model"),

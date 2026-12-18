@@ -80,8 +80,7 @@ INPUT_DEVICES = ("/dev/uinput", "/dev/uhid", "/dev/input", "/dev/hidraw*")   # u
 #: Wi-Fi and Bluetooth off through it — an agent cutting the machine's network). What it costs
 #: inside the sandbox: serial consoles and flashers (screen, minicom, esptool, arduino-cli),
 #: hardware-accelerated graphics in an app started there (it falls back to software rendering),
-#: and rfkill. Still open: a serial adapter, display node or hidraw plugged in after the start
-#: (only the folders follow hot-plug; G24.4), and the built-in 16550 ports /dev/ttyS*.
+#: and rfkill. The raw device folders are hidden whole, so a device plugged in later there is too.
 RAW_DEVICE_FOLDERS = ("/dev/bus/usb", "/dev/usb")
 #: The vhost back ends and tun (audit #10): refused with Docker (``docker`` covers containers: rootless
 #: Podman and its network helpers need /dev/net/tun). /dev/fuse stays: a FUSE mount lives only in the
@@ -138,7 +137,7 @@ SNAP_LOGIN_FILES = ("{home}/.snap/auth.json",)
 #: where the name carries a uid, user, pid or id. The launcher ALSO gives the agent a private /tmp
 #: (``helper/src/platform/linux/sandbox/system.rs`` ``private_tmp``), which hides a /tmp server the
 #: person starts after the agent; a name here hides what exists when the agent starts, whatever the
-#: launcher's version. The runtime folder's servers started later stay a known gap (LOOP-003 G2.x).
+#: launcher's version.
 #: A glob is matched by the launcher one path part at a time (``plan::matches``).
 SESSION_SERVER_PLACES = ("/tmp/tmux-*", "/run/screen/S-*", "/tmp/screens/S-*", "/tmp/zellij-*",   # no-tmp: ok — servers' own places
                          "/tmp/vscode-ipc-*.sock", "/tmp/vscode-git-*.sock", "{runtime}/vscode-ipc-*.sock",   # no-tmp: ok — servers' own places

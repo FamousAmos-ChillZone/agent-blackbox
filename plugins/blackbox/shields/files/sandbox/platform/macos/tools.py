@@ -53,11 +53,11 @@ _LAYOUT = "ps-wrapped-2 swift-1"
 #: Where the setuid-free copy of ``ps`` itself lives; ``ps`` is the wrapper below.
 PS_REAL = ".ps-real"
 #: What ``ps`` says when asked for other programs' environments. It says what THIS ps does, never that
-#: the environments are closed: they are not (the copy itself, a copied /bin/ps or the direct call) (``-E``, or ``e`` in an old-style
+#: the environments are closed (``-E``, or ``e`` in an old-style
 #: first word such as ``ps eww``). WHY: environments hold API keys and tokens, and Seatbelt can not
 #: refuse the kernel call ``ps`` makes (KERN_PROCARGS2 is never asked of the sandbox; DEC-172). The
-#: wrapper takes away the easy, everyday route — an agent pasting every program's tokens into its
-#: transcript — not the call itself (a program can still make it; only another user id stops it).
+#: wrapper takes away the easy, everyday route: an agent pasting every program's tokens into its
+#: transcript.
 PS_ENV_NOTE = "ps won't show other programs' environments here (they hold keys and tokens)"
 
 

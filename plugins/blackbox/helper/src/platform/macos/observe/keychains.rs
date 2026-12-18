@@ -1,5 +1,5 @@
-//! The person's keychains, watched for being REPLACED (observing only; the macOS agent sandbox's residual,
-//! security record 2026-12-14-macos-sandbox-an-agent-can-replace-an-ex).
+//! The person's keychains, watched for being REPLACED (observing only; what the macOS agent sandbox
+//! leaves to this watch, private security finding (2026-12-14)).
 //!
 //! An agent inside the sandbox can replace an existing keychain the way saving does (its own
 //! `<keychain>.sb-…` renamed onto it): Seatbelt sees the same operations as the person's own tool. A save

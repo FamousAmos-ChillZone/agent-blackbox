@@ -1,7 +1,7 @@
 """The store read front: a write through it is refused, a read answers as the store does (DEC-140).
 
 Root fix under the 2026-12-03 store finding (the node's store takes SPARQL updates on loopback
-with no authentication) and the 2026-12-12 E7 bypass: Blackbox's readers ask a query-only front,
+with no authentication) and a 2026-12-12 finding that went round it: Blackbox's readers ask a query-only front,
 so the store's own port can be closed to everyone but the node. The store here is a stand-in on
 loopback that answers ``/query`` and records every request it gets, so "refused" means the store
 was never asked. Loopback only: no live network.

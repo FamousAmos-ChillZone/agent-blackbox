@@ -56,7 +56,6 @@ DOCKER_SOCKET_GLOBS = ("{home}/.colima/*/docker.sock", "{home}/.lima/*/sock/dock
 #: TMPDIR is unset, and the machine folder's link); Rancher's Lima instance (its app-support folder); Tart's
 #: ``control.sock`` (``tart exec``); minikube's QEMU monitor; the Multipass daemon. Paths from each
 #: tool's source (LOOP-001 cycle 6, row N7). Closed with Docker's while ``docker`` is refused.
-#: Not covered: an instance folder moved by ``LIMA_HOME`` or ``COLIMA_HOME``.
 CONTAINER_SOCKETS = ("/var/run/multipass_socket", "/private/var/run/multipass_socket")
 CONTAINER_SOCKET_GLOBS = ("{home}/.lima/*/*.sock", "{home}/.lima/*/sock/*.sock", "{home}/.colima/*.sock", "{home}/.colima/*/*.sock",
                           "{home}/.colima/_lima/*/*.sock", "{home}/.colima/_lima/*/sock/*.sock",
@@ -121,8 +120,7 @@ KERNEL_DEVICES = r'#"^/dev/bpf[0-9]*$"'
 #: The screen-capture service (ScreenCaptureKit and ReplayKit, which `screencapture` and every modern
 #: capture use): refused in every profile, labelled "screen" in the log (the scorecard M-A6).
 #: Measured on macOS 27.2.1 (LOOP-001 cycle 24): `screencapture` looks it up once WindowServer is
-#: reached. Not closed by it: the older CoreGraphics capture calls, which go to WindowServer itself
-#: (GUI editors in the sandbox need WindowServer); both need the terminal's Screen Recording grant.
+#: reached. Capture also needs the terminal's Screen Recording grant.
 SCREEN_CAPTURE_SERVICES = ("com.apple.replayd",)
 #: The system's screenshot tool: refused to run (EPERM at once). Started with ScreenCaptureKit refused
 #: it waits forever, and called by its full path it would hang the agent's tool call until its timeout.

@@ -4,7 +4,7 @@ Written with the read front (DEC-140); the sandbox network list, the ``StoreClie
 and the Linux firewall rule read THIS, never their own copy (LES-137: one protection, several
 layers, one definition).
 
-WHY (2026-12-03 store finding, E7 bypass 2026-12-12): the DKG node runs its store (Oxigraph
+WHY (store findings of 2026-12-03 and 2026-12-12): the DKG node runs its store (Oxigraph
 ``serve``, or Blazegraph) on a loopback port that takes SPARQL updates with no authentication, and
 no text check sees a compiled program or another local user writing to it. Blackbox itself only
 ever READS the store. So:

@@ -1,5 +1,5 @@
-"""A person's keychain replaced by another is a HIGH alert (the macOS sandbox residual, security record
-2026-12-14-macos-sandbox-an-agent-can-replace-an-ex; the root helper's ``observe/keychains.rs`` marks each
+"""A person's keychain replaced by another is a HIGH alert (what the macOS sandbox leaves to the watch,
+private security finding (2026-12-14); the root helper's ``observe/keychains.rs`` marks each
 keychain by its DbBlob signature, which a save keeps and a replacement changes).
 
 The helper's side is proven by its own Rust tests (a save is quiet; a replacement, garbage, and a forged
