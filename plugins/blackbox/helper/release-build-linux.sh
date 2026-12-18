@@ -8,7 +8,7 @@
 # blackbox-netd-linux-arm64. The sandbox launcher and the investigators' collector are the SAME
 # program installed under other names (src/platform/linux/install.rs), so there is nothing else to ship.
 # It prints the two `<sha256>  <asset>` lines for release-manifest.txt and writes them to
-# DIR/SHA256SUMS-linux. It never uploads anything and never edits the manifest: the release does
+# DIR/SHA256SUMS-linux (its work folder is inside DIR too, removed at the end). It never uploads anything and never edits the manifest: the release does
 # both, assets first (see the manifest's own header).
 #
 # What a run leaves: an earlier run's binaries and SHA256SUMS-linux are removed first, and the new
@@ -119,7 +119,12 @@ build_once() {   # build_once ARCH DEST_DIR
     [ -f "$dest/blackbox-netd" ] || fail "the $arch build left no program"
 }
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/blackbox-helper-release.XXXXXX")"
+# WHY beside the output, not in TMPDIR: the builder mounts this folder, and on a Mac Docker runs in a VM that
+# shares only some folders (Colima: the home folder, not /var/folders). A folder it does not share is an empty
+# one inside the VM, so every build "left no program" (LES-288). The output folder is one the person chose.
+mkdir -p "$out_dir"
+out_dir="$(cd "$out_dir" && pwd)"   # Docker mounts only absolute paths
+work="$(mktemp -d "$out_dir/.work.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 lines=""
 for arch in $arches; do
@@ -143,7 +148,6 @@ for arch in $arches; do
 done
 
 # Every architecture passed: only now does anything reach the output folder (a failed run leaves none).
-mkdir -p "$out_dir"
 for arch in $arches; do
     install -m 755 "$work/$arch-1/blackbox-netd" "$out_dir/blackbox-netd-linux-$arch"
 done

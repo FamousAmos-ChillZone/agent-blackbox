@@ -45,6 +45,8 @@ for word in "$@"; do
     esac
     prev="$word"
 done
+# A Docker VM shares only some of the host's folders (FAKE_SHARED): any other mount is an empty folder of its own.
+case "$out" in "${FAKE_SHARED:-/}"*) ;; *) out="$(mktemp -d)" ;; esac
 count=$(( $(cat "$FAKE_COUNTER" 2>/dev/null || echo 0) + 1 ))
 echo "$count" > "$FAKE_COUNTER"
 case "${FAKE_MACHINE:-$triple}" in
@@ -213,4 +215,14 @@ def test_a_build_that_names_a_home_folder_is_refused_and_nothing_is_written(tmp_
 def test_a_clean_build_passes_the_privacy_check(tmp_path):
     done, _out, _runs = _run(tmp_path, FAKE_TEXT="helper/src/main.rs cargo/registry/src")
     assert done.returncode == 0, done.stderr
+
+
+def test_the_work_folder_is_beside_the_output_so_a_docker_vm_that_shares_only_it_still_sees_the_builds(tmp_path):
+    """On a Mac the builder runs in a VM that shares the home folder, not the system's temporary folder (LES-288):
+    with its work folder there, every build "left no program"."""
+    shared, elsewhere = tmp_path / "shared", tmp_path / "private-tmp"
+    elsewhere.mkdir()
+    done, _out, _runs = _run(tmp_path, "--out", str(shared / "out"), "--arch", "arm64", TMPDIR=str(elsewhere), FAKE_SHARED=str(shared))
+    assert done.returncode == 0, done.stderr
+    assert (shared / "out" / "blackbox-netd-linux-arm64").is_file() and not list((shared / "out").glob(".work*"))
 
