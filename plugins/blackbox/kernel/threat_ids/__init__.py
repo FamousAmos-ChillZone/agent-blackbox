@@ -17,6 +17,7 @@ from typing import Iterable, Mapping, Optional
 
 # IOC identifiers (network + crypto indicators) live in :mod:`.ioc`; re-exported here so
 # ``threat_ids.ioc_identifier`` and the other names keep working for every caller.
+from ..whole_numbers import plain_digits
 from . import versions  # version ranges: versions.is_range / versions.admits (FIX-0568)
 from .address_spellings import bracketed_url_hosts, written_address  # an address written another way (E12)
 from .ioc import (  # re-exported: listed in __all__
@@ -96,7 +97,7 @@ def is_hex64(value: object) -> bool:
 
 def stable_hash(value: str, length: int = 24) -> str:
     """SHA-256 hex digest of *value*, truncated to *length* chars."""
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:length]
+    return hashlib.sha256(value.encode("utf-8", "surrogatepass")).hexdigest()[:length]   # total: any text has an id
 
 
 _SLUG_RE = re.compile(r"[^a-z0-9._-]+")
@@ -200,7 +201,7 @@ def version_spellings(ecosystem: str, version: str) -> list[str]:
     match = _PYPI_RELEASE.fullmatch(given.lower()) if ecosystem.strip().lower() == "pypi" else None
     if not given or match is None:
         return [given]
-    parts = [str(int(part)) for part in match.group(1).split(".")]
+    parts = [plain_digits(part) or "0" for part in match.group(1).split(".")]   # text, never int(): any length
     while len(parts) > 1 and parts[-1] == "0":
         parts.pop()
     rest = match.group(2)

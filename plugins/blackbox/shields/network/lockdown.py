@@ -34,6 +34,7 @@ from urllib.parse import urlsplit
 
 from ...detection import Finding, injection_scan_text, ioc_candidates
 from ...kernel import public_suffix, scan_windows
+from ...kernel.whole_numbers import whole_number
 from ..contract import FindingKind, ShieldMode
 from . import mode as mode_module
 
@@ -81,7 +82,7 @@ def _part_value(part: str) -> Optional[int]:
         return int(part[2:] or "0", 16)
     if len(part) > 1 and part.startswith("0"):
         return int(part, 8) if all(digit in "01234567" for digit in part) else None
-    return int(part)
+    return whole_number(part, 1 << 32)   # a longer number is past every address: no IPv4, so unreadable
 
 
 def numeric_ipv4(name: str) -> Optional[str]:

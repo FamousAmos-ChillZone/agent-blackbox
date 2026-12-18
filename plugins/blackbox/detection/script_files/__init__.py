@@ -56,7 +56,7 @@ import time
 from collections import OrderedDict
 from typing import Any, Callable, Iterable, NamedTuple, Optional, TypeVar
 
-from ...kernel import action_context
+from ...kernel import action_context, path_spelling
 from ...kernel.bounded_files import read_small_text
 from ..shell_shapes import command_from_args
 from .fed import fed_scripts
@@ -95,7 +95,7 @@ def is_script(path: str, content: str = "") -> bool:
 
 
 def _expanded(path: str) -> str:
-    return os.path.normpath(os.path.expanduser(path.replace("$HOME", "~").replace("${HOME}", "~")))
+    return os.path.normpath(path_spelling.home_expanded(path.replace("$HOME", "~").replace("${HOME}", "~")))
 
 
 def _tool_write(tool_name: str, args: Any) -> list[tuple[str, str]]:

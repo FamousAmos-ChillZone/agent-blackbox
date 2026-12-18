@@ -228,12 +228,12 @@ _PATH_WORD = re.compile(r"""(?:~|\$HOME|\$\{HOME\}|/)[^\s'"`;|&()<>,]*""")
 
 
 def _keychains_folder() -> str:
-    return os.path.realpath(os.path.expanduser(KEYCHAINS_FOLDER))
+    return path_spelling.links_followed(os.path.expanduser(KEYCHAINS_FOLDER))
 
 
 def _real_place(word: str) -> str:
     home = os.path.expanduser("~")
-    return path_spelling.resolved(os.path.abspath(os.path.expanduser(word.replace("${HOME}", home).replace("$HOME", home))))
+    return path_spelling.resolved(os.path.abspath(path_spelling.home_expanded(word.replace("${HOME}", home).replace("$HOME", home))))
 
 
 def _in_keychains(path: str) -> bool:
@@ -258,7 +258,7 @@ def _changes_keychain_files(tool_name: str, args: Any, command: str) -> bool:
     if _LINK_CALL.search(command) and (any(_in_keychains(_real_place(word)) for word in words) or "keychains" in command.lower()):
         return True
     through = {word: _real_place(word) for word in words if _in_keychains(_real_place(word))
-               and not _in_keychains(os.path.normpath(os.path.expanduser(word)))}
+               and not _in_keychains(os.path.normpath(path_spelling.home_expanded(word)))}
     if not through:
         return False
     resolved = command

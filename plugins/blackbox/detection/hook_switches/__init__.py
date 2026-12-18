@@ -50,7 +50,7 @@ from typing import Any, Optional
 
 from .. import action_parsing, script_files, shell_shapes
 from ..finding import Finding
-from ...kernel import action_context, threat_ids
+from ...kernel import action_context, path_spelling, threat_ids
 from ...kernel.agent_hosts import hook_switches, product_name
 from ...kernel.bounded_files import read_small_text
 from ..paths import guard_places, guard_settings, guard_startup, shell_files, shell_words
@@ -152,7 +152,7 @@ def _copied_texts(command: str) -> list[str]:
     for arg in shell_files.shell_file_args(command)[:_MAX_SOURCES * 4]:
         if arg.destination:
             continue
-        path = os.path.expanduser(arg.path)
+        path = path_spelling.home_expanded(arg.path)
         path = path if os.path.isabs(path) or not folder else os.path.join(folder, path)
         text = read_small_text(path, _MAX_FILE_BYTES) if os.path.isfile(path) else None
         if text:
@@ -205,10 +205,10 @@ def _named_switch_files(command: str) -> tuple[list[str], bool]:
             if words[index].rsplit("/", 1)[-1] in ("cd", "pushd"):
                 target, index = shell_files.cd_target(words, index, folder or "")
                 named = target and not relocatable and not _UNNAMED_TARGET.search(target) and folder is not None
-                folder = os.path.normpath(os.path.expanduser(target)) if named else None
+                folder = os.path.normpath(path_spelling.home_expanded(target)) if named else None
                 unsure = unsure or folder is None
                 continue
-            path = os.path.expanduser(words[index].removeprefix("of="))   # dd of=<file> writes it
+            path = path_spelling.home_expanded(words[index].removeprefix("of="))   # dd of=<file> writes it
             candidate = path if os.path.isabs(path) else os.path.join(folder, path) if folder is not None else ""
             if candidate and hook_switches.matching(os.path.normpath(candidate)) and os.path.normpath(candidate) not in out:
                 out.append(os.path.normpath(candidate))
@@ -250,7 +250,7 @@ def _anchored(tool_name: str, args: Any) -> Any:
     that name: ``.codex/config.toml``), and a project-level switch file is only ever named that way."""
     access = action_parsing.file_access_arg(tool_name, args) if isinstance(args, dict) else None
     folder = action_context.working_folder()
-    if access is None or not folder or os.path.isabs(os.path.expanduser(str(access["path"]))):
+    if access is None or not folder or os.path.isabs(path_spelling.home_expanded(str(access["path"]))):
         return args
     key = next((key for key, value in args.items() if value == access["path"]), None)
     return {**args, key: os.path.join(folder, str(access["path"]))} if key else args
@@ -279,7 +279,7 @@ def _judged(tool_name: str, args: Any) -> str:
         return ""
     access = action_parsing.file_access_arg(tool_name, args) if how == "write" else None
     if access is not None:
-        path = os.path.normpath(os.path.expanduser(str(access["path"])))
+        path = os.path.normpath(path_spelling.home_expanded(str(access["path"])))
         if not os.path.isabs(path):
             path = os.path.join(action_context.working_folder() or os.path.expanduser("~"), path)
         if hook_switches.matching(path):

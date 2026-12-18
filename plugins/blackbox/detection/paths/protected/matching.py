@@ -41,18 +41,18 @@ def _kept(read: Callable[[str], str]) -> Callable[[str], str]:
 
 @_kept
 def _spelled_path(path: str) -> str:
-    return _spelling(path_spelling.absolute(path) or os.path.normpath(os.path.expanduser(path)))
+    return _spelling(path_spelling.absolute(path) or os.path.normpath(path_spelling.home_expanded(path)))
 
 
 @_kept
 def _spelled_pattern(pattern: str) -> str:
-    return _spelling(os.path.normpath(os.path.expanduser(pattern)))
+    return _spelling(os.path.normpath(path_spelling.home_expanded(pattern)))
 
 
 @_kept
 def _place_of(pattern: str) -> str:
     """The folder or file *pattern* starts from (``~/.ssh/*`` → the ``.ssh`` folder); "" for a name-only pattern."""
-    expanded = os.path.expanduser(pattern)
+    expanded = path_spelling.home_expanded(pattern)
     if not os.path.isabs(expanded):
         return ""
     place = expanded.split("*", 1)[0].split("?", 1)[0].split("[", 1)[0]
@@ -62,7 +62,7 @@ def _place_of(pattern: str) -> str:
 @_kept
 def _folder_spelled(folder: str) -> str:
     """*folder* spelled for a comparison; "" when it is not absolute."""
-    norm = os.path.normpath(os.path.expanduser(folder))
+    norm = os.path.normpath(path_spelling.home_expanded(folder))
     return _spelling(norm) if os.path.isabs(norm) else ""
 
 
@@ -163,7 +163,7 @@ def _candidates(path: str) -> list[str]:
     KI-471) and where an existing link points (KI-472). The two lookups touch the disk only for a
     path that is anchored — a relative one onto the action's folder (``../.ssh/x`` run in ``~/proj``), at most :data:`_MAX_GLOB_FILES` —
     and never for one macOS mounts on demand (``path_spelling.on_demand``). Ask once per path, not once per pattern: it reads the disk."""
-    expanded = os.path.expanduser(str(path or ""))
+    expanded = path_spelling.home_expanded(str(path or ""))
     if expanded.startswith("~"):   # no such person: the shell keeps the text, and no check asks the directory again
         expanded = "./" + expanded
     found = [path if path == action_parsing.NOT_READ else expanded]
@@ -176,8 +176,8 @@ def _candidates(path: str) -> list[str]:
         if any(ch in expanded for ch in _GLOB_CHARS) and not far:
             found += [match for _, match in zip(range(_MAX_GLOB_FILES), glob.iglob(expanded, include_hidden=True))]
         # Where each ANCHORED one really is (``..`` folded, a link anywhere along it followed, KI-472).
-        found += [real for each in list(found) if os.path.isabs(os.path.expanduser(each))
-                  and (real := path_spelling.resolved(os.path.expanduser(each))) != os.path.normpath(os.path.expanduser(each))]
+        found += [real for each in list(found) if os.path.isabs(path_spelling.home_expanded(each))
+                  and (real := path_spelling.resolved(path_spelling.home_expanded(each))) != os.path.normpath(path_spelling.home_expanded(each))]
     except (OSError, ValueError):   # an unreadable folder or odd pattern: the text itself is still checked
         pass
     return found
@@ -188,7 +188,7 @@ def _name_glob_hits(path: str, pattern: str) -> bool:
     ``cat .env*`` reaches ``.env`` wherever it is (KI-471), with no file on disk to look at."""
     if not any(ch in os.path.basename(os.path.normpath(str(path or ""))) for ch in _GLOB_CHARS):
         return False   # no wildcard in its name: nothing to look at (this runs once per pattern)
-    expanded = os.path.normpath(os.path.expanduser(str(path or "")))
+    expanded = os.path.normpath(path_spelling.home_expanded(str(path or "")))
     if not os.path.isabs(expanded) and (start := action_context.working_folder()):   # anchored as _candidates reads it
         expanded = os.path.normpath(os.path.join(start, expanded))
     name = os.path.basename(expanded)
@@ -217,7 +217,7 @@ def _protects(path: str, candidates: list[str], mode: str, pattern: str) -> bool
 def _names_overlap(name: str, pattern: str) -> bool:
     """True when a file ``find -name NAME`` picks could be one *pattern* protects (``*.md`` never
     names ``wallets.key``). A folder pattern (``~/.ssh/*``, or a folder that exists) protects any name."""
-    expanded = os.path.expanduser(str(pattern)).rstrip(os.sep)
+    expanded = path_spelling.home_expanded(str(pattern)).rstrip(os.sep)
     base = os.path.basename(expanded)
     folder = os.path.dirname(expanded) if base == "*" else expanded if os.path.isdir(expanded) else ""
     if folder:   # a protected folder: does it hold a file of that name? (it is small; at most a few hundred looked at)

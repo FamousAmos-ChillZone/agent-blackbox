@@ -26,6 +26,7 @@ import os
 import re
 from dataclasses import dataclass
 
+from ...kernel.whole_numbers import whole_number
 from ..command_line.lexer import split_words
 
 #: The words that end one simple command: the list operators, pipes, redirects and a subshell's brackets.
@@ -123,7 +124,8 @@ def _expanded(value: str, operation: str) -> str:
         return operation.split("+", 1)[1] if value else ""
     if operation[0] == ":" and re.match(r"^:\s*\d+(?::\d+)?$", operation):
         start, _, length = operation[1:].strip().partition(":")
-        return value[int(start):int(start) + int(length)] if length else value[int(start):]
+        first = whole_number(start, len(value)) or 0   # past the end is the end, however long the number
+        return value[first:first + (whole_number(length, len(value)) or 0)] if length else value[first:]
     for marker, longest, strip_end in (("##", True, False), ("#", False, False), ("%%", True, True), ("%", False, True)):
         if operation.startswith(marker):
             pattern = operation[len(marker):]

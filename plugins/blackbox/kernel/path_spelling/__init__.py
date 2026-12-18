@@ -42,20 +42,54 @@ LOOKUP_SECONDS = 0.25
 #: How long a lookup's answer is kept (a link made later must still be followed).
 KEEP_SECONDS = 5.0
 _MAX_KEPT = 4096
+#: Characters no name on the system can hold: NUL, and half of a surrogate pair.
+_NO_NAME_CHARS = re.compile("([\x00\ud800-\udfff]+)")
 _QUOTING = str.maketrans("", "", "'\"\\")
+
+
+def home_expanded(path: str) -> str:
+    """*path* with a leading ``~`` / ``~name`` as that home folder; as written when there is none.
+
+    Total, unlike ``os.path.expanduser``: that raises on a ``~name`` holding a character no account name
+    may have (NUL, half of a surrogate pair), and the check that asked then judged nothing. No file can
+    have such a path, so the text as written is what is left to judge."""
+    try:
+        return os.path.expanduser(path)
+    except ValueError:   # an embedded NUL, or UnicodeEncodeError (a ValueError)
+        return path
+
+
+def variables_expanded(path: str) -> str:
+    """*path* with ``$NAME`` / ``${NAME}`` as their values; a name no variable can have stays as written.
+
+    Total, as :func:`home_expanded`: ``os.path.expandvars`` raises on half of a surrogate pair in braces. The
+    text around such a character is still expanded, so one odd name never hides what the others spell."""
+    try:
+        return os.path.expandvars(path)
+    except ValueError:
+        return "".join(part if _NO_NAME_CHARS.match(part) else os.path.expandvars(part) for part in _NO_NAME_CHARS.split(path))
+
+
+def links_followed(path: str) -> str:
+    """``os.path.realpath`` of *path*, or its plain ``normpath`` when the system refuses the characters in
+    it (nothing is there to follow). Total, as :func:`home_expanded`."""
+    try:
+        return os.path.realpath(path)
+    except ValueError:
+        return os.path.normpath(path)
 
 
 def absolute(path: str, cwd: str = "") -> str:
     """*path* as one absolute path: ``~`` and variables expanded, a relative one joined onto *cwd*,
     a leading ``//`` and the firmlink prefix folded, ``.`` and ``..`` resolved (normpath, no disk
     read); "" when it is relative and no *cwd* is given."""
-    text = os.path.expanduser(os.path.expandvars(str(path or "").strip()))
+    text = home_expanded(variables_expanded(str(path or "").strip()))
     if not text:
         return ""
     if not os.path.isabs(text):
         if not cwd:
             return ""
-        text = os.path.join(os.path.expanduser(str(cwd)), text)
+        text = os.path.join(home_expanded(str(cwd)), text)
     text = "/" + text.lstrip("/") if text.startswith("//") else text   # POSIX may keep a leading // apart; macOS and Linux do not
     if text == FIRMLINK or text.startswith(FIRMLINK + "/"):
         text = text[len(FIRMLINK):] or "/"
@@ -72,7 +106,7 @@ def on_demand(path: str) -> bool:
     """True when looking *path* up on disk could make macOS mount something (:data:`ON_DEMAND`): :func:`resolved` then
     looks it up with a time limit. Never a path with ``..`` in it (what it names is only known once its links are
     followed), never the person's OWN home, in any letter case."""
-    raw = os.path.expanduser(os.path.expandvars(str(path or "").strip()))
+    raw = home_expanded(variables_expanded(str(path or "").strip()))
     if not ON_DEMAND or ".." in raw.split("/"):
         return False
     text, own = compared(absolute(raw)), compared(absolute("~")).rstrip("/") + "/"
@@ -85,7 +119,7 @@ def on_demand(path: str) -> bool:
 def _mounted(root: str) -> bool:
     """Whether *root* is a mount of its own now (an automount), not a folder or a link someone made there."""
     try:
-        return os.path.ismount(os.path.realpath(root))
+        return os.path.ismount(links_followed(root))
     except (OSError, ValueError):
         return False
 
@@ -100,7 +134,7 @@ def resolved(path: str) -> str:
     if not path or not os.path.isabs(path):
         return path
     if not on_demand(path):
-        return os.path.realpath(path)
+        return links_followed(path)
     found = _looked_up(path)
     return path if found is None else found
 
@@ -123,7 +157,7 @@ def _looked_up(path: str):
 
     def look() -> None:
         try:
-            answer.append(os.path.realpath(path))
+            answer.append(links_followed(path))
         except (OSError, ValueError):
             answer.append(path)
         finally:
@@ -151,4 +185,4 @@ def compared(path: str) -> str:
     return normal.casefold() if FOLDS_CASE else normal
 
 
-__all__ = ["FIRMLINK", "FOLDS_CASE", "absolute", "climbs", "compared", "on_demand", "resolved"]
+__all__ = ["FIRMLINK", "FOLDS_CASE", "absolute", "climbs", "compared", "home_expanded", "links_followed", "on_demand", "resolved", "variables_expanded"]

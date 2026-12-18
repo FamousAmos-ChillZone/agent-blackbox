@@ -385,7 +385,7 @@ def code_names(path: str, code: str, argv: tuple[str, ...] = ()) -> bool:
     path = _in_call_folder(path)
     if not reaches(path):
         return False
-    bare = os.path.normpath(os.path.expanduser(path))
+    bare = os.path.normpath(path_spelling.home_expanded(path))
     if bare not in (os.sep, os.path.normpath(os.path.expanduser("~"))):
         return scope() == OWN or not holds(path)
     uses = list(re.finditer(rf"""(['"]){re.escape(path)}\1""", code))

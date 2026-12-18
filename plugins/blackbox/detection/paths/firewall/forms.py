@@ -15,7 +15,7 @@ import os
 import re
 from typing import Optional
 
-from ....kernel import action_context
+from ....kernel import action_context, path_spelling
 from ..shell_words import _segment_end, _words
 from .pf import PFCTL
 
@@ -142,7 +142,7 @@ def _folder_of(path: str, folder: Optional[str]) -> Optional[str]:
     if any(char in path for char in "*?[{$`"):
         return None
     if path == "~" or path.startswith("~/"):
-        return os.path.normpath(os.path.expanduser(path))
+        return os.path.normpath(path_spelling.home_expanded(path))
     if path.startswith("~"):   # another person's home: not known here
         return None
     if os.path.isabs(path):

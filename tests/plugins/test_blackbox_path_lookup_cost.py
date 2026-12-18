@@ -69,7 +69,7 @@ def test_a_folder_mounted_on_demand_is_looked_up_once_with_a_time_limit_and_neve
     _touches(f"cat {path}", MANY)
     protected_path_touches("read_file", {"path": path}, MANY)
     far = sum(count for each, count in looked_up.items() if path_spelling.compared(path_spelling.absolute(each)).startswith(("/home/", "/net/", "/network/", "/system/volumes/data/home/")))
-    assert far <= 16 and listed == []   # a lookup or two (its steps), never one per pattern: 1,707 for 40 patterns before
+    assert far <= 32 and listed == []   # one lookup per spelling (a few steps each), never one per pattern: 1,707 for 40 patterns before
 
 
 def test_a_share_that_does_not_answer_is_judged_by_name_in_time(monkeypatch):

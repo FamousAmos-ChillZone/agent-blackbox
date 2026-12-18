@@ -31,9 +31,10 @@ from __future__ import annotations
 import fnmatch
 import os
 import re
-from typing import Iterable, Optional
+from typing import Iterable
 
 from ...kernel import own_processes
+from ...kernel.whole_numbers import whole_number
 from . import firewall
 from .shell_words import _segment_end, _words
 
@@ -100,6 +101,10 @@ def switches_off(command: str) -> bool:
         if plugin is None or "blackbox" in plugin.lower() or _DYNAMIC.search(command):
             return True
     return False
+
+
+#: No process has this id or a larger one (a process id is a signed 32-bit number on every system).
+_NO_PID = 1 << 31
 
 
 def _names_port(command: str, ports: Iterable[int]) -> bool:
@@ -205,8 +210,11 @@ def signals_own(command: str, processes: Iterable[own_processes.OwnProcess]) -> 
         if name == "killall5":
             return True
         if name == "kill":
-            numbers = [int(word) for word in operands if re.fullmatch(r"-?\d+", word)]
-            if any(n == -1 or n in {p.pid for p in ours} or (n < -1 and -n in {p.group for p in ours}) for n in numbers):
+            numbers = [(whole_number(word.lstrip("-"), _NO_PID) or 0) * (-1 if word.startswith("-") else 1)
+                       for word in operands if re.fullmatch(r"-?\d+", word)]
+            # A number past every process id is cut to one by some kills: which one it is can not be told.
+            if any(n == -1 or abs(n) == _NO_PID or n in {p.pid for p in ours} or (n < -1 and -n in {p.group for p in ours})
+                   for n in numbers):
                 return True
             continue
         if not operands:   # ``pkill -u me`` / ``killall -u me``: every program it may signal

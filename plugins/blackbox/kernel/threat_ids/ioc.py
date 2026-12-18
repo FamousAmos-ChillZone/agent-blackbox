@@ -19,6 +19,8 @@ import ipaddress
 import re
 from typing import Optional
 
+from ..whole_numbers import whole_number
+
 __all__ = ['ADDRESS_TYPES', 'EVM_ADDRESS_RE', 'IOC_TYPES', 'MAX_IOC_VALUE_CHARS', 'OWN_NETWORKS', 'entity_iri', 'ioc_identifier', 'ioc_value_is_well_formed', 'is_rule_value', 'normalize_ioc_value', 'parse_ioc_identifier']
 
 
@@ -110,7 +112,8 @@ def _endpoint_text(raw: str) -> Optional[str]:
     inside ``[ ]``), the port a plain number in :data:`PORT_RANGE` — or None when *raw* is not
     an IP address with such a port (a host name, a bare IP, an IPv6 address without brackets)."""
     host, sep, port = raw.rpartition(":")
-    if not sep or not port.isdigit() or int(port) not in PORT_RANGE:
+    number = whole_number(port, PORT_RANGE.stop)   # a longer number is the ceiling: no port
+    if not sep or number is None or number not in PORT_RANGE:
         return None
     bracketed = host.startswith("[") and host.endswith("]")
     try:
@@ -119,7 +122,7 @@ def _endpoint_text(raw: str) -> Optional[str]:
         return None
     if (address.version == 6) != bracketed:
         return None
-    return f"[{_ipv6_text(address)}]:{int(port)}" if bracketed else f"{address}:{int(port)}"
+    return f"[{_ipv6_text(address)}]:{number}" if bracketed else f"{address}:{number}"
 
 
 def _canonical_endpoint(raw: str) -> str:
@@ -195,7 +198,7 @@ def entity_iri(canonical_type: str, normalized_value: str) -> str:
     exactly as the publisher mints ``bb:observes``, so every source that lists the threat (and a
     correction naming it) points at the same entity. *normalized_value* is the canonical value."""
     kind = (canonical_type or "").strip().lower()
-    return f"urn:blackbox:entity:{kind}:" + hashlib.sha256(f"{kind}\x00{normalized_value}".encode()).hexdigest()
+    return f"urn:blackbox:entity:{kind}:" + hashlib.sha256(f"{kind}\x00{normalized_value}".encode("utf-8", "surrogatepass")).hexdigest()
 
 
 #: The indicator types that name a network address.
