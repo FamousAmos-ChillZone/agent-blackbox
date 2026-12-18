@@ -234,10 +234,12 @@ def _held_by_node_user(port: int, node_uid: Optional[int]) -> str:
 
 def current_store_url(url: str) -> str:
     """*url*, as a rule generation recorded it, on the port the node's store is on now: the store may
-    have moved since (``sync.store_port``). The read front's own address never changes here."""
+    have moved since (``sync.store_port``). Unchanged while a read front is expected: readers then
+    ask only the front, and a front whose record is missing or not believed must stay "no reader",
+    never become the store's own port (DEC-140)."""
     ports = configured_ports()
     parts = urllib.parse.urlsplit(url)
-    if len(ports) != 1 or parts.port in (None, ports[0]) or parts.port == read_front_port():
+    if front_expected() or len(ports) != 1 or parts.port in (None, ports[0]) or parts.port == read_front_port():
         return url
     return urllib.parse.urlunsplit(parts._replace(netloc=f"{parts.hostname}:{ports[0]}"))
 
