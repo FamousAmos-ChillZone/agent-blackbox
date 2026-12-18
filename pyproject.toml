@@ -713,7 +713,7 @@ plugins = ["**/plugin.yaml", "**/plugin.yml", "blackbox/kernel/public_suffix/*.d
            "blackbox/dashboard/static/**/*", "blackbox/dashboard/assets/**/*",
            "blackbox/dashboard/docs_routes/*.html", "blackbox/dashboard/docs_routes/*.css",
            "blackbox/dashboard/docs_routes/*.js", "blackbox/dashboard/docs_routes/*.json", "blackbox/dashboard/session_gate/*.js",
-           "blackbox/docs/REPORTER_TERMS.md",
+           "blackbox/docs/REPORTER_TERMS.md", "blackbox/sync/store_port/node_preload.cjs",
            "blackbox/shields/**/*.json", "blackbox/shields/**/*.svg", "blackbox/shields/**/*.md",
            "blackbox/shields/**/*.html",
            "blackbox/setup/*.sh", "blackbox/setup/*.ps1", "blackbox/setup/*.mjs", "blackbox/setup/blackbox-*.py"]

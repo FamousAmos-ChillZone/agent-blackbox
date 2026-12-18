@@ -175,12 +175,12 @@ def test_readers_ask_the_front_once_it_is_in_service_and_the_store_until_then(ho
 def test_one_definition_names_the_store_ports_and_the_front_and_they_never_meet(homes):
     (homes / "dkg" / "config.json").write_text(json.dumps({"store": {"backend": "oxigraph-server",
                                                                      "options": {"port": 7879}}}), encoding="utf-8")
-    assert store.store_endpoints() == store.StoreEndpoints((7879,), None)
+    assert store.store_endpoints() == store.StoreEndpoints(tuple(sorted({7879, *store.BROWSER_BLOCKED_PORTS})), None)
     with pytest.raises(ValueError):
         read_front.enable(7879)                              # a front on the store's own port
     read_front.enable(7980)
     ends = store.store_endpoints()
-    assert ends.store_ports == (7879,) and ends.front_port == 7980
+    assert 7879 in ends.store_ports and 7980 not in ends.store_ports and ends.front_port == 7980
     assert ends.front_url == "http://127.0.0.1:7980/query"
 
 

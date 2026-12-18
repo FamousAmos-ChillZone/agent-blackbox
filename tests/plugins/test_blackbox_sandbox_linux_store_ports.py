@@ -92,17 +92,18 @@ def test_a_record_that_is_there_but_not_believed_keeps_the_ports_closed(tmp_path
     assert network.store_ports_closed(NOT_YET) == ()
 
 
-def test_a_node_config_that_is_there_but_unreadable_names_the_default_store_port(tmp_path, monkeypatch):
+def test_a_node_config_that_is_there_but_unreadable_names_every_port_the_store_may_be_on(tmp_path, monkeypatch):
     """Fail closed (LES-159): "no port" from a spoilt config.json reopened the store; a config that is
-    there but can not be read names the default store port, and only a missing one names none."""
-    from plugins.blackbox.kernel.store import node_config
+    there but can not be read names every port the store may be on, and only a missing one names none."""
+    from plugins.blackbox.kernel.store import BROWSER_BLOCKED_PORTS, node_config
     dkg = tmp_path / "dkg"
     dkg.mkdir()
     monkeypatch.setattr(node_config.config, "dkg_home", lambda: dkg)
     assert node_config.configured_ports() == ()
+    every = tuple(sorted({node_config.DEFAULT_OXIGRAPH_PORT, *BROWSER_BLOCKED_PORTS}))
     (dkg / "config.json").write_text("{not json", encoding="utf-8")
-    assert node_config.configured_ports() == (node_config.DEFAULT_OXIGRAPH_PORT,)
+    assert node_config.configured_ports() == every
     (dkg / "config.json").write_text("[1, 2]", encoding="utf-8")   # JSON, but the wrong shape
-    assert node_config.configured_ports() == (node_config.DEFAULT_OXIGRAPH_PORT,)
+    assert node_config.configured_ports() == every
     (dkg / "config.json").write_text('{"store": {"backend": "oxigraph", "options": {"port": 7999}}}', encoding="utf-8")
     assert node_config.configured_ports() == (7999,)

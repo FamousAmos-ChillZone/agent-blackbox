@@ -232,7 +232,7 @@ says setup is still needed.
 |---|---|
 | Hermes and this plugin | the agent runtime; `blackbox` becomes a shortcut for `hermes blackbox` |
 | Blackbox's own DKG node | `@origintrail-official/dkg` **10.1.2**, checked against its published sha512 before it is installed, on DKG mainnet (`mainnet-base`), listening on `127.0.0.1:9320` in its own home. It never touches another DKG installation, and reading needs no funds |
-| The node's store | Blazegraph in Docker when Docker works; otherwise the DKG-managed **Oxigraph** store, which needs no Docker (at a terminal you are asked first, yes by default; `--store oxigraph` picks it directly). Oxigraph takes a free port from 7879, never another node's 7878 |
+| The node's store | Blazegraph in Docker when Docker works; otherwise the DKG-managed **Oxigraph** store, which needs no Docker (at a terminal you are asked first, yes by default; `--store oxigraph` picks it directly). Either store runs on port 10080, or the next free one of 6566, 3659, 4045, 1720 and 1719 (on Windows: Blazegraph on 9999, Oxigraph on a free port from 7879) |
 | The verified threat graph | Umanitek's curated graph, synced to your node. The first sync starts with the dashboard and runs in the background (about half an hour) |
 | The community | your node asks to join the graph's shared reports once; the graph owner admits it. Sharing stays off |
 | Protection for your agents | the Hermes home it set up, and — at one prompt — every agent, now and later (below) |
@@ -1139,9 +1139,13 @@ keeps the protection it started with: restart it.
 <details>
 <summary><b>Port 9320, 9700 or 7878 is taken, or there is another DKG node</b></summary>
 
-Blackbox runs its own DKG node in its own home and never touches another one. Its Oxigraph store
-never takes 7878 (it searches from 7879). If 9320 or 9700 is taken, re-run the installer with
-`BLACKBOX_DKG_PORT=…` or `BLACKBOX_DASHBOARD_PORT=…` set to a free port.
+Blackbox runs its own DKG node in its own home and never touches another one. Its store
+never takes 7878: on macOS and Linux it runs on port 10080, or the next free one of 6566, 3659, 4045,
+1720 and 1719. If 9320 or 9700 is taken, re-run the installer with `BLACKBOX_DKG_PORT=…` or
+`BLACKBOX_DASHBOARD_PORT=…` set to a free port.
+
+**The node stays down after you ran an older Blackbox installer?** Run the newest one once. An older
+installer starts the node without the setting that reaches the store's port. Your data is kept.
 
 </details>
 

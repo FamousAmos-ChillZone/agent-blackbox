@@ -32,7 +32,7 @@ from .snapshot_readiness import defaults as snapshot_defaults, validate_requeste
 
 __all__ = ["LAUNCHD_LABELS", "SYSTEMD_UNITS", "SYSTEM_UNIT_DIR", "WAIT_CEILING_SECONDS", "WINDOWS_TASKS", "cmd_sync", "disk_floor_check", "is_node_process", "memory_kill_check",
            "node_starting", "progress", "read_durable_progress", "read_recovery_backlog", "snapshot_defaults",
-           "state", "store_damage", "unfinished_reason", "validate_snapshot_profile", "write_node_profile"]
+           "state", "store_damage", "store_fallback_check", "store_open", "unfinished_reason", "validate_snapshot_profile", "write_node_profile"]
 
 
 def node_starting(cfg) -> bool:
@@ -87,6 +87,36 @@ def memory_kill_check(cfg) -> int:
         return 0
     parent = str(Path(seen[0]).parent)
     return memory_kills.note(*seen, process=pid, parent=parent, around=platform.cgroup_kills(parent))
+
+
+def store_open(cfg) -> tuple[str, str] | None:
+    """What is open about the port the node's store is on, and what to do (``store_port.exposure``), or
+    None: for health, so `blackbox status` and the dashboard say it."""
+    from .store_port import exposure
+
+    return exposure(cfg.dkg_home)
+
+
+#: In Blackbox's home: when the last fallback of the store's move was reported (``store_fallback_check``).
+FALLBACK_REPORTED = "store-move-fallback-reported.json"
+
+
+def store_fallback_check(cfg) -> str:
+    """Why the move of the node's Blazegraph container gave up and its old container serves on the old,
+    open port again, ONCE per such fallback (for a HIGH event on the dashboard's beat); "" otherwise.
+    `blackbox status` and the dashboard say it for as long as it lasts (``store_open``)."""
+    import json
+
+    from ..kernel import constants
+    from ..kernel.bounded_files import atomic_write, read_json_object
+    from .store_port import fell_back
+
+    back_on_old = fell_back(cfg.dkg_home)
+    reported = constants.blackbox_home() / FALLBACK_REPORTED
+    if back_on_old is None or (read_json_object(reported) or {}).get("at") == back_on_old[0]:
+        return ""
+    atomic_write(reported, json.dumps({"at": back_on_old[0]}))
+    return back_on_old[1] or "the move did not succeed"
 
 
 def store_damage(cfg) -> str:

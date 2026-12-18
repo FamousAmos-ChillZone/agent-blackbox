@@ -33,6 +33,7 @@ ROUTES = {
     "/api/agents/protection": (GATED, "switching an agent's protection off"),
     "/api/agent-hooks/protection": (GATED, "removing an agent's hooks"),
     "/api/protection/stop": (GATED, "the person's Stop"),
+    "/api/verified/accept-listing": (GATED, "believing a smaller verified list the node has not proven"),
     "/api/shields/{shield_id}/api/{name}": (GATED, "each shield judges its own writes (ShieldApi.weakening)"),
     "/api/agent-coverage/protect-all": (STRENGTHENS, "installs hooks in every agent found"),
     "/api/protection/watch": (STRENGTHENS, "a new rule starts in watch; taking one off goes through /api/settings"),

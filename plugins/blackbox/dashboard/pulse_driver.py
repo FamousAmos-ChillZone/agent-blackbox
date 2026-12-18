@@ -50,6 +50,10 @@ def beat_once() -> None:
     if killed:
         audit.record(event="node_memory_killed", detail={"severity": "high", "kills": killed,
                                                          "reason": memory_kills.reason()})
+    # A Blazegraph store moved back to its old, open port is never silent either (review 2026-12-18).
+    fell_back = sync.store_fallback_check(cfg)
+    if fell_back:
+        audit.record(event="store_moved_back_to_open_port", detail={"severity": "high", "reason": fell_back})
     ruleset.pulse(cfg)
 
 

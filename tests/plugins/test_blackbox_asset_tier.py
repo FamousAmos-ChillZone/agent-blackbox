@@ -789,9 +789,11 @@ def test_an_old_asset_with_no_known_day_is_out_of_scope_until_one_is_read(monkey
     assert PART_A not in scope.assertion_graphs                                 # could not tell is never "before"
     failed, _store = _cut_refresh(monkeypatch, tmp_path, store=TierStore(fail_uals=True), confirmed=[PART_A],
                                   successor=())
-    assert failed.assertion_graphs == frozenset()                                # _meta unreadable: nothing believed
+    assert PART_A not in failed.assertion_graphs                                 # _meta unreadable: nothing believed
     retried, _store = _cut_refresh(monkeypatch, tmp_path, previous=failed, confirmed=[PART_A], successor=())
-    assert retried.assertion_graphs == {PART_A} and retried.tier_of(PART_A) is AssetTier.BLOCK
+    assert PART_A in retried.assertion_graphs and retried.tier_of(PART_A) is AssetTier.BLOCK
+    # The successor's assets left its (empty) list unproven: they stay, distrusted (asset_listing).
+    assert retried.listing_problem
 
 
 def test_unreadable_listings_keep_the_last_scope_and_the_cut_without_re_reading(monkeypatch, tmp_path):

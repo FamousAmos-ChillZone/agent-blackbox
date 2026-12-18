@@ -80,6 +80,8 @@ class HealthInputs:
     #: Why the node's graph store will not open ("" = not known to be damaged): it never starts again
     #: by itself, so health says so and names the one action that rebuilds it.
     store_damage: str = ""
+    #: What is open about the node's store port, and what to do (None = nothing): ``sync.store_open(cfg)``.
+    store_open: Optional[tuple[str, str]] = None
     #: Why config.yaml could not be read at the last read ("" = it read): the last good settings stand.
     config_problem: str = ""
     #: Why the last verified-graph sync stopped before the graph was complete ("" = it did not, or

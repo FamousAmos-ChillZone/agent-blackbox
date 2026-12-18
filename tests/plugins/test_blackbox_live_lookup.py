@@ -438,11 +438,15 @@ def test_a_failed_read_keeps_known_facts_and_retries_the_rest_later(monkeypatch)
 
 
 def test_an_asset_no_longer_confirmed_drops_out_of_the_totals(monkeypatch):
-    from plugins.blackbox.ruleset.live import asset_facts
+    """Once the drop is proven: here the person accepted it (``asset_listing``; review 2026-12-18)."""
+    from plugins.blackbox.ruleset.live import asset_facts, asset_listing
     monkeypatch.setattr(asset_facts, "PAUSE_SECONDS", 0)
     node = _Node({"storeUrl": "http://127.0.0.1:7878/query"})
     both = live.refresh_scope(node, CG, previous=None, confirmed=[PART_A, PART_B], suppressed=set(), revoked=set(),
                               store=FactStore(FACT_ROWS))
+    assert live.refresh_scope(node, CG, previous=both, confirmed=[PART_A], suppressed=set(), revoked=set(),
+                              store=FactStore(FACT_ROWS)).listing_problem, "not before it is proven"
+    asset_listing.accept_all()
     one = live.refresh_scope(node, CG, previous=both, confirmed=[PART_A], suppressed=set(), revoked=set(),
                              store=FactStore(FACT_ROWS))
     assert one.verified_counts["dependency"] == 3 and set(one.asset_facts) == {PART_A}

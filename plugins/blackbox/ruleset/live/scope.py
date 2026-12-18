@@ -30,7 +30,7 @@ from ...kernel.config import BlackboxConfig
 from ...kernel.dkg_client import DkgClient, DkgError
 from ...kernel.signing import GraphMigration
 from ...kernel.store import StoreClient, reader_endpoint
-from . import asset_integrity, health
+from . import asset_integrity, asset_listing, health
 from .asset_facts import (ECOSYSTEM_COUNT_PREFIX, AssetFacts, AssetTier,
                           read_new_asset_facts, tier_assets, totals)
 from .envelope_tier import decide_by_envelope, rule_disagrees
@@ -87,6 +87,7 @@ class VerifiedScope:
     changed_assets: frozenset[str] = frozenset()
     #: Epoch seconds the last catch-up was asked because an asset changed (rate limit).
     refetch_at: float = 0.0
+    listing_problem: str = ""   #: why the node's last asset list was not believed (asset_listing), "" = it was
 
     @property
     def ready(self) -> bool:
@@ -152,6 +153,7 @@ class VerifiedScope:
             "legacy_refused": self.legacy_refused,
             "built_at": self.built_at,
             "refetch_at": self.refetch_at,
+            "listing_problem": self.listing_problem,
         }
 
     @classmethod
@@ -179,6 +181,7 @@ class VerifiedScope:
             built_at=float(data.get("built_at") or 0.0),
             changed_assets=asset_integrity.changed_assets(facts, graphs),
             refetch_at=float(data.get("refetch_at") or 0.0) if isinstance(data.get("refetch_at"), (int, float)) else 0.0,
+            listing_problem=str(data.get("listing_problem") or ""),
         )
 
 
@@ -215,7 +218,7 @@ def refresh_scope(
     """
     previous = previous or VerifiedScope()
     store_url, store = _store(client, previous, store)
-    old_graphs, new_graphs = _listed_assets(previous, confirmed, migration, successor_confirmed)
+    old_graphs, new_graphs, problem = _listed_assets(context_graph_id, previous, confirmed, migration, successor_confirmed)
     legacy = anchors.verified_legacy_assets(legacy_assets_hash) if legacy_assets_hash is not None else None
     graphs, facts = _scoped_assets(client, context_graph_id, store, old_graphs, new_graphs, dict(previous.asset_facts),
                                    legacy.uals if legacy is not None else None, migration)
@@ -234,7 +237,7 @@ def refresh_scope(
         asset_facts=facts,
         legacy_refused=legacy.refused if legacy is not None else previous.legacy_refused,
         built_at=time.time(),
-        changed_assets=changed, refetch_at=refetch_at,
+        changed_assets=changed, refetch_at=refetch_at, listing_problem=problem,
     )
 
 
@@ -275,16 +278,18 @@ def _scoped_assets(client: DkgClient, context_graph_id: str, store: Optional[Sto
     return graphs, facts
 
 
-def _listed_assets(previous: VerifiedScope, confirmed: Optional[Sequence[str]], migration: Optional[GraphMigration],
-                   successor_confirmed: Optional[Sequence[str]]) -> tuple[frozenset[str], frozenset[str]]:
-    """(the configured graph's listed assets, the successor's). A listing that
+def _listed_assets(graph_id: str, previous: VerifiedScope, confirmed: Optional[Sequence[str]], migration: Optional[GraphMigration],
+                   successor_confirmed: Optional[Sequence[str]]) -> tuple[frozenset[str], frozenset[str], str]:
+    """(the configured graph's listed assets, the successor's, why a list was not believed). A listing that
     could not be read (None) takes what the previous scope knew of: its
     in-scope assets — and, with a migration, also those it held facts for
     (assets left out by the cut-off), so their facts are carried, not re-read."""
     known = previous.assertion_graphs | (frozenset(previous.asset_facts) if migration is not None else frozenset())
-    old_graphs, new_graphs = _by_graph(known, migration.to_graph if migration is not None else "")
-    return (frozenset(confirmed) if confirmed is not None else old_graphs,
-            frozenset(successor_confirmed) if successor_confirmed is not None else new_graphs)
+    successor = migration.to_graph if migration is not None else ""
+    had, had_new = _by_graph(known, successor)
+    graphs, problem = asset_listing.believed(graph_id, had, confirmed)
+    new_graphs, new_problem = asset_listing.believed(successor, had_new, successor_confirmed)
+    return graphs, new_graphs, problem or new_problem
 
 
 def _by_graph(assets: frozenset[str], successor: str) -> tuple[frozenset[str], frozenset[str]]:

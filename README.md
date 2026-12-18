@@ -693,7 +693,7 @@ Start with `blackbox status`: every alarm names what to do.
 | "Needs the system protection helper" | run the installer again: it adds the helper. Details: [plugin README → The system protection helper](plugins/blackbox/README.md#the-system-protection-helper) |
 | Codex shows **not protected** | run `codex`, type `/hooks` and trust Blackbox's hooks |
 | An agent is not shown as protected, or shows "hooks only" | press **Protect** on the dashboard's line, or `blackbox attach --all`; open a new terminal and start the agent by name so its sandbox launcher is used; restart a running agent |
-| Port 9320 or 9700 taken, or another DKG node on the machine | Blackbox's node lives in its own home and never touches another (its Oxigraph store never takes 7878). Re-run the installer with `BLACKBOX_DKG_PORT=…` or `BLACKBOX_DASHBOARD_PORT=…` |
+| Port 9320 or 9700 taken, or another DKG node on the machine | Blackbox's node lives in its own home and never touches another (its store runs on port 10080, or the next free one of 6566, 3659, 4045, 1720 and 1719, never on 7878). Re-run the installer with `BLACKBOX_DKG_PORT=…` or `BLACKBOX_DASHBOARD_PORT=…` |
 | Minimal Linux: Node.js fails on `libatomic` | `sudo apt install libatomic1` (or `sudo dnf install libatomic`), then run the installer again |
 | Logs | the DKG node: `.dkg/daemon.log` in the install folder; the installer: `~/.hermes/logs/`; Linux services: `journalctl --user -u blackbox-dashboard`, `journalctl -u blackbox-netd`; the macOS helper: `/Library/Application Support/Blackbox/netd/netd.log` |
 | Anything else | run the one-line install again: it is safe to re-run, keeps your identity, graph and choices, and repairs what is missing (catalog installs: `hermes blackbox setup`) |

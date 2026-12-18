@@ -55,6 +55,7 @@ from typing import Any, NamedTuple, Optional
 
 from .. import config, constants, local_http
 from ..bounded_files import atomic_write
+from .blocked_ports import BROWSER_BLOCKED_PORTS
 from .client import loopback_store_url
 from . import platform
 from .identity import node_proof
@@ -83,8 +84,8 @@ _WRITABLE_BY_OTHERS = stat.S_IWGRP | stat.S_IWOTH
 
 @dataclass(frozen=True)
 class StoreEndpoints:
-    """``store_ports`` — the loopback ports of the node's writable store (only the node may reach
-    them); ``front_port`` — the read front's port while it is in service, else None."""
+    """``store_ports`` — the loopback ports the node's writable store is or may be on (only the node
+    may reach them); ``front_port`` — the read front's port while it is in service, else None."""
 
     store_ports: tuple[int, ...]
     front_port: Optional[int]
@@ -128,7 +129,7 @@ def write_read_front_record(port: int, node_uid: Optional[int] = None) -> None:
     """Put the front in service on *port* (the installer's step): the record (owner-only) and the
     install mark. Refuses a store port: a front on the store's own port would make every reader a
     writer's neighbour again."""
-    if not 0 < int(port) < 65536 or int(port) in configured_ports():
+    if not 0 < int(port) < 65536 or int(port) in _store_ports():
         raise ValueError(f"not a port the read front may take: {port}")
     if node_uid is not None and int(node_uid) < 0:
         raise ValueError(f"not a user id: {node_uid}")
@@ -166,7 +167,7 @@ def _record() -> _Record:
         node_uid = fields.get("node_uid")
     except (ValueError, TypeError, AttributeError, UnicodeDecodeError):
         return _Record(None, problem="its record does not name a port")
-    if len(data) > _MAX_RECORD_BYTES or not 0 < port < 65536 or port in configured_ports():
+    if len(data) > _MAX_RECORD_BYTES or not 0 < port < 65536 or port in _store_ports():
         return _Record(None, problem="its record does not name a port the front may take")
     if node_uid is not None and not (isinstance(node_uid, int) and not isinstance(node_uid, bool) and node_uid >= 0):
         return _Record(None, problem="its record names no valid node user")
@@ -231,9 +232,27 @@ def _held_by_node_user(port: int, node_uid: Optional[int]) -> str:
     return ""
 
 
+def current_store_url(url: str) -> str:
+    """*url*, as a rule generation recorded it, on the port the node's store is on now: the store may
+    have moved since (``sync.store_port``). Unchanged while a read front is expected: readers then
+    ask only the front, and a front whose record is missing or not believed must stay "no reader",
+    never become the store's own port (DEC-140)."""
+    ports = configured_ports()
+    parts = urllib.parse.urlsplit(url)
+    if front_expected() or len(ports) != 1 or parts.port in (None, ports[0]) or parts.port == read_front_port():
+        return url
+    return urllib.parse.urlunsplit(parts._replace(netloc=f"{parts.hostname}:{ports[0]}"))
+
+
+def _store_ports() -> tuple[int, ...]:
+    """Every port the node's store is or may be on: the configured one and all the listed ones. WHY all:
+    an agent started before the store moved keeps the list it started with."""
+    return tuple(sorted({*configured_ports(), *BROWSER_BLOCKED_PORTS}))
+
+
 def store_endpoints() -> StoreEndpoints:
     """Both sides at once, for the layers that enforce the boundary."""
-    return StoreEndpoints(configured_ports(), read_front_port())
+    return StoreEndpoints(_store_ports(), read_front_port())
 
 
 def reader_url(node_status: dict[str, Any]) -> str:
