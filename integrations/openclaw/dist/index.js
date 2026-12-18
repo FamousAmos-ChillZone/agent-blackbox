@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:cf5dcd5c85e7a30b8055f1c2333fd1c95597e002705ac6a336c1175da0be9ad1 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:fe48057186a8931615d1980838bff83bf0c5999236561e7f0af78087ad2ff8d8 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
