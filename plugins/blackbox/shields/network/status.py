@@ -18,7 +18,7 @@ from ...kernel.config import load_blackbox_config
 from ..contract import ShieldMode, ShieldStatus, StatusRow, StatusSection
 from . import helper, mode as mode_module
 from .. import helper_link
-from .protect import enforcer_status
+from .protect import blocklists, enforcer_status
 
 #: How a person installs the helper on this OS (KI-661).
 HELPER_HOW = system_helper.INSTALL_HOW
@@ -106,10 +106,25 @@ def _helper_section(applied: Mapping[str, Any]) -> StatusSection:
                          "Firewall, cutting and SSH lockdown.", (row, *_helper_rows(applied)))
 
 
+def _list_rows(mode: ShieldMode) -> tuple[StatusRow, ...]:
+    """A row per public list chosen: the names it blocks, or — loudly — that it blocks nothing and why (BB-092)."""
+    chosen = set(mode_module.option(mode, mode_module.OPT_LISTS)) if mode.enabled else set()
+    rows = []
+    for pack in (pack for pack in mode_module.list_packs() if pack.id in chosen):
+        now = blocklists.state(pack)
+        rows.append(StatusRow(icon="●", state="active", text=f"{pack.name}: {now.names:,} names",
+                              sub="Refused through DNS Shield and the agents' guard.") if now.names else
+                    StatusRow(icon="!", state="warn", text=f"{pack.name} could not be downloaded: it blocks nothing",
+                              sub=f"The list {now.problem}. Blackbox tries again every day."))
+    return tuple(rows)
+
+
 def build(mode: ShieldMode) -> ShieldStatus:
     """The card for *mode*."""
     applied = enforcer_status.summary(wanted=mode_module.protections(mode))
     rows = tuple(_row(protection, mode, applied) for protection in mode_module.PROTECTIONS)
+    lists = _list_rows(mode)
     return ShieldStatus(shield_id=mode_module.SHIELD_ID, mode=mode, blocking=load_blackbox_config().mode == "block",
                         sections=(StatusSection("Protections", "What Network Shield runs on this machine.", rows),
+                                  *((StatusSection("Lists you chose", "The public lists Network Shield also blocks.", lists),) if lists else ()),
                                   _helper_section(applied)))

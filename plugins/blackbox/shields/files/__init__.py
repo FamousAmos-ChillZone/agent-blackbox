@@ -110,5 +110,5 @@ FILES = Shield(
     finding_kinds=FINDING_KINDS, capabilities=CAPABILITIES, packs=HERE / "packs",
     page=HERE / "page" / "files.html", attacks=HERE / "attacks.json", api=api.API,
     prompt_check=protect.prompt_check, describe_change=describe_change, alerts=alerts.shield_alerts,
-    allow_lists=frozenset({mode.OPT_DECLINED}),
+    allow_lists=frozenset({mode.OPT_DECLINED}), stored_lists=mode.stored_lists,
 )

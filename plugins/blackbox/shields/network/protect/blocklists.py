@@ -16,10 +16,14 @@ another :data:`ALLOWED_HOSTS` host (:class:`_StayOnAllowedHosts`; review 2026-11
 otherwise a compromised or hijacked list host could hand the Shield any server's content. What a
 list asks for is still held to ``never_block`` when the plan is built.
 
+A download that fails leaves a note beside the copy (``<id>.failed``: why), taken away by the next good one, so a
+list with no copy is never read as on (BB-092): :func:`state` says it could not be downloaded and blocks nothing.
+
 Usage::
 
     domains(pack)          # frozenset of normalised names, from cache when it is fresh
     cached_domains(pack)   # the same, from memory or disk only (the guard's hot path)
+    state(pack)            # ListState(names=0, problem="could not be downloaded (HTTP Error 404: Not Found)")
 
 **Undo:** changes no system state — lists are downloaded into Blackbox's own data folder and
 only reach DNS Shield through the plan; a list switched off leaves the next plan.
@@ -33,6 +37,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
@@ -103,6 +108,31 @@ def _cache_path(pack: Pack) -> Path:
     return constants.blackbox_home() / "network-shield" / "lists" / f"{pack.id}.txt"
 
 
+def _failed_path(pack: Pack) -> Path:
+    return _cache_path(pack).with_suffix(".failed")
+
+
+@dataclass(frozen=True)
+class ListState:
+    """How a chosen list stands: the *names* it blocks now, and *problem* when that is none (why, for the card)."""
+
+    names: int
+    problem: str = ""
+
+
+#: The longest reason a failed download's note keeps.
+MAX_REASON_CHARS = 200
+
+
+def state(pack: Pack) -> ListState:
+    """List *pack* as the guard has it (memory or disk, never a download): its names, or why it has none."""
+    names = len(cached_domains(pack))
+    if names:
+        return ListState(names)
+    reason = (read_small_text(str(_failed_path(pack)), MAX_REASON_CHARS * 4, nofollow=True) or "").strip()
+    return ListState(0, f"could not be downloaded ({reason})" if reason else "not downloaded yet")
+
+
 def domains(pack: Pack, now: Optional[float] = None) -> frozenset[str]:
     """The names list *pack* blocks: fresh from memory or disk, else downloaded; the last good
     copy when a download fails; empty when there has never been one."""
@@ -166,11 +196,21 @@ def _download(pack: Pack, path: Path) -> bool:
         with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as response:
             body = response.read(MAX_LIST_BYTES + 1)
     except OSError as exc:
-        logger.info("blackbox network shield: list %s not downloaded: %s", pack.id, exc)
-        return False
+        logger.warning("blackbox network shield: list %s not downloaded: %s", pack.id, exc)
+        return _failed(pack, str(exc))
     if len(body) > MAX_LIST_BYTES:
         logger.warning("blackbox network shield: list %s is over %d bytes; not used", pack.id, MAX_LIST_BYTES)
-        return False
+        return _failed(pack, f"over {MAX_LIST_BYTES} bytes")
+    if not parse(body.decode("utf-8", "replace")):
+        return _failed(pack, "it held no names")   # an empty answer is no list: the last good copy stays
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write(path, body)
+    _failed_path(pack).unlink(missing_ok=True)
     return True
+
+
+def _failed(pack: Pack, reason: str) -> bool:
+    """Notes why list *pack* was not downloaded (for :func:`state`); always False."""
+    _failed_path(pack).parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(_failed_path(pack), " ".join(reason.split())[:MAX_REASON_CHARS].encode("utf-8"))
+    return False
