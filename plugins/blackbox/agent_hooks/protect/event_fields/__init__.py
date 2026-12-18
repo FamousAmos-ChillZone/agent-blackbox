@@ -58,7 +58,8 @@ def validate(body: Any) -> dict[str, Any]:
             "tool_name": tool_name, "args": body.get("args"), "tool_call_id": _text(body.get("tool_call_id"), 200),
             "prompt_chars": chars if isinstance(chars, int) and chars >= 0 else 0, "text": text[:MAX_READ_TEXT if event == "pre_tool" else MAX_CHECK_TEXT],
             "sandboxed": body.get("sandboxed") is True, "sandbox_profile": _text(body.get("sandbox_profile"), 600),
-            "answer_by": _answer_by(body.get("answer_by")), "unproven": unverified.dashboard_reason(body), **_identity(body)}
+            "answer_by": _answer_by(body.get("answer_by")), "unproven": unverified.dashboard_reason(body),
+            "broken": _text(body.get("broken"), 200), **_identity(body)}
 
 
 def _answer_by(value: Any) -> float:

@@ -244,6 +244,9 @@ def _judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], 
         return {"decision": "allow", "message": "", "recorded": False}, None   # a stale hook after "Stop protecting"
     if sender is not None and (unproven := why_not_sent_by_runner(sender, event["runner_pid"], event["pid"], event["agent"])):
         return unverified.answer(event["agent"], _verdict(event), unproven), None
+    if event["broken"]:   # the agent's own hook let a call pass: Blackbox's check crashes there (judge_apart.again)
+        guard.check_broken("the agent's hook", event["broken"])
+        return {"decision": "allow", "message": "", "recorded": True}, None
     if reported:   # judged here as well, recorded once: by the agent's own hook
         return {**unverified.told(_verdict(event)), "recorded": False}, None
     session = session_key(event["agent"], event["session"], event["cwd"])

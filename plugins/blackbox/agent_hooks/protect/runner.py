@@ -48,16 +48,16 @@ from typing import NamedTuple
 # imported as a module by the plugin and its tests.
 if __package__:
     from .answers import allow_output, deny_output, note_output, post_output, prompt_output
-    from .judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, keep, payload_limit_bytes
+    from .judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, ask, keep, payload_limit_bytes
     from .identity import AGENT_TURN_MARKS, MODEL_EVENTS, identity, inside_sandbox, protection_stopped, transcript_model, workspace
-    from .judge_apart import UNFRAMED, framed, possible, process_age
+    from .judge_apart import UNFRAMED, again, framed, possible, process_age
     from .tool_shapes import READ_MANY_NAMES, cline_tool, edit_shape, first as _first, many_read, parsed_json, patch_text, plain_body
 else:   # run with -I (isolated): its own folder is put first by hand, never PYTHONPATH or the user site
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from answers import allow_output, deny_output, note_output, post_output, prompt_output
-    from judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, keep, payload_limit_bytes
+    from judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, ask, keep, payload_limit_bytes
     from identity import AGENT_TURN_MARKS, MODEL_EVENTS, identity, inside_sandbox, protection_stopped, transcript_model, workspace
-    from judge_apart import UNFRAMED, framed, possible, process_age
+    from judge_apart import UNFRAMED, again, framed, possible, process_age
     from tool_shapes import READ_MANY_NAMES, cline_tool, edit_shape, first as _first, many_read, parsed_json, patch_text, plain_body
 
 #: The most of stdin read by default (a write tool's whole file, or the file Cursor's beforeReadFile is
@@ -340,11 +340,23 @@ def main(argv: list, detach: bool = False, started: float = 0.0) -> int:
     sys.stderr.write(said.err)
     if said.body:   # what the dashboard did not record: here, or spooled for it
         keep(said.verdict, said.body, detach)
-    if said.verdict.late:   # the unfinished judgement holds the interpreter: end without waiting for it
+    if said.verdict.late and detach:   # the script only: the unfinished judgement holds its interpreter, end without it
         sys.stdout.flush()
         sys.stderr.flush()
         os._exit(said.code)
-    return said.code
+    return said.code   # an in-process caller goes on (its own process is not this hook's to end)
+
+
+def tell_broken(argv: list, why: str, deadline: float) -> bool:
+    """Tell the dashboard, over the hook's own direct connection, that this agent's hook let a call pass because
+    Blackbox's check crashes here (*why*); True when it recorded the finding. WHY the dashboard first: inside an agent's
+    sandbox Blackbox's data folder is read-only and the spool is the agent's to fill or empty, and macOS keeps no
+    journal mark; the dashboard proves the sender is this agent's hook runner (DEC-144)."""
+    try:
+        answer = ask(argv[3].rstrip("/"), {**plain_body(summary, argv[1], "pre_tool"), "broken": why}, deadline)
+    except Exception:   # health: allow BLE001 -- not answered: the direct write, then the spool
+        return False
+    return answer.get("recorded") is True
 
 
 def _payload(raw: bytes) -> dict | None:
@@ -372,5 +384,6 @@ def _answer(agent: str, event: str, payload: dict, answer: dict) -> tuple[int, s
 
 if __name__ == "__main__":
     if len(sys.argv) > 3 and sys.argv[2] == "pre_tool" and possible() and UNFRAMED not in sys.argv[4:]:
-        framed(sys.argv, time.time() - process_age(), decide, keep, lambda reason: _answer(sys.argv[1], "pre_tool", {}, {"decision": "block", "message": reason}))
+        framed(sys.argv, time.time() - process_age(), decide, keep, lambda reason: _answer(sys.argv[1], "pre_tool", {}, {"decision": "block", "message": reason}),
+               lambda argv, raw, deadline: again(argv, raw, deadline, tell_broken))
     sys.exit(main(sys.argv, detach=True, started=time.time() - process_age()))   # the agent's wait began when it started this process

@@ -34,7 +34,7 @@ import threading
 import time
 
 READY, BROKEN = b"ready", b"broken"
-#: The runner's last argument when it is run without the frame (by :func:`_again`).
+#: The runner's last argument when it is run without the frame (by :func:`again`).
 UNFRAMED = "--unframed"
 #: How long past the budget the frame waits for its fork: the fork refuses in better words, and keeps more, by itself.
 FRAME_GRACE_SECONDS = 0.7
@@ -106,10 +106,10 @@ def _let_go(seconds: int) -> None:
     signal.alarm(seconds)
 
 
-def framed(argv: list, started: float, decide, keep, refusal, again=None) -> None:
+def framed(argv: list, started: float, decide, keep, refusal, rerun=None) -> None:
     """Answer the tool call on stdin and end this process. *decide*, *keep*: the runner's, run in a fork; *refusal*:
     a reason -> (exit code, stdout, stderr) in this agent's format, worked out here before the call is touched.
-    *again* (:func:`_again` by default): when the fork crashed before it said anything, the same call — then a plain
+    *rerun* (:func:`again` by default): when the fork crashed before it said anything, the same call — then a plain
     one — judged in a fresh process, so a crash the system caused is never taken for one this call caused."""
     from judge_here import BUDGET_SECONDS, NOT_CHECKED_IN_TIME, Verdict, payload_limit_bytes
     said, late, answered, trouble = refusal(ENDED), refusal(NOT_CHECKED_IN_TIME), False, ""
@@ -123,7 +123,7 @@ def framed(argv: list, started: float, decide, keep, refusal, again=None) -> Non
         os.close(writer)
         found, timed_out = _whole_answer(reader, deadline)
         if found is None and not timed_out and _crashed(fork):
-            found = (again or _again)(argv, raw, deadline)
+            found = (rerun or again)(argv, raw, deadline)
         if found is not None:
             said, answered = found, True
         else:
@@ -155,15 +155,18 @@ def _crashed(fork: int) -> bool:
     return os.WIFSIGNALED(status) and os.WTERMSIG(status) in _CRASHES
 
 
-#: How a rerun in a fresh interpreter ended without an answer (:func:`_again`).
+#: How a rerun in a fresh interpreter ended without an answer (:func:`again`).
 _CRASHED, _NOT_ANSWERED = "crashed", "not answered"
 BROKEN_HERE = "its hook process crashes on this computer, also on an empty call"
+#: The most the hook waits for the dashboard to take that news (the agent is still waiting for its answer).
+TELL_SECONDS = 1.0
 
 
-def _again(argv: list, raw: bytes, deadline: float) -> tuple[int, str, str] | None:
+def again(argv: list, raw: bytes, deadline: float, tell=None) -> tuple[int, str, str] | None:
     """The call judged once more by the runner in a fresh interpreter; when that CRASHES too, a plain call: only when the
     plain call crashes as well (a crash signal, within the time) is Blackbox broken here — the agent works on, and the
-    person is told (:func:`keep_broken`). Every other end (an answer to the plain call, no answer in time, no
+    person is told: by *tell* (the runner's ``tell_broken``: the dashboard, over the hook's own connection) when it
+    records the finding, else :func:`keep_broken`. Every other end (an answer to the plain call, no answer in time, no
     process) leaves the refusal standing (None): a slow rerun is never taken for a broken Blackbox."""
     def run(payload: bytes):
         left = deadline - time.time()
@@ -182,8 +185,9 @@ def _again(argv: list, raw: bytes, deadline: float) -> tuple[int, str, str] | No
         return answered if isinstance(answered, tuple) else None
     if run(b"{}") != _CRASHED:
         return None
-    try:
-        keep_broken(str(argv[1]) if len(argv) > 1 else "", BROKEN_HERE)
+    try:   # *tell* never raises (False when not told)
+        if not (tell and tell(argv, BROKEN_HERE, min(deadline, time.time() + TELL_SECONDS))):
+            keep_broken(str(argv[1]) if len(argv) > 1 else "", BROKEN_HERE)
     except Exception as exc:   # health: allow BLE001 -- the agent is told below either way
         _send(2, f"Blackbox: this could not be recorded ({type(exc).__name__}).\n".encode())
     return 0, "", f"Blackbox: {BROKEN_HERE}; this was not checked.\n"

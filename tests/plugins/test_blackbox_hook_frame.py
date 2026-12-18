@@ -214,7 +214,7 @@ import judge_apart, judge_here
 if sys.argv[3]:
     judge_here.JOURNAL_SOCKET = sys.argv[3]
 crashing = sys.argv[4]
-print(json.dumps(judge_apart._again([crashing, "claude-code", "pre_tool", "http://127.0.0.1:9"], b'{"tool_name": "Bash"}', time.time() + 20)))
+print(json.dumps(judge_apart.again([crashing, "claude-code", "pre_tool", "http://127.0.0.1:9"], b'{"tool_name": "Bash"}', time.time() + 20)))
 """
 
 
@@ -299,7 +299,7 @@ def test_a_rerun_of_the_plain_call_that_is_only_slow_refuses_never_lets_the_call
                                  "os.kill(os.getpid(), signal.SIGSEGV)\n", encoding="utf-8")
     import time as clock
     began = clock.time()
-    answer = installed._again([str(crashes_then_slow), "claude-code", "pre_tool", DOWN], b'{"tool_name": "Bash"}', began + 3)
+    answer = installed.again([str(crashes_then_slow), "claude-code", "pre_tool", DOWN], b'{"tool_name": "Bash"}', began + 3)
     assert answer is None and clock.time() - began < 10   # None: the frame's refusal stands
 
 
@@ -319,3 +319,71 @@ def test_a_caller_in_a_long_running_process_waits_from_its_call_not_from_its_pro
     (tmp_path / "old.py").write_text(OLD_PROCESS, encoding="utf-8")
     done = subprocess.run([sys.executable, str(tmp_path / "old.py"), str(Path.cwd())], capture_output=True, text=True, timeout=60, check=False)
     assert "ANSWERED 0" in done.stdout, (done.stdout[-500:], done.stderr[-800:])
+
+
+TELLS_DASHBOARD = """
+import json, sys, time
+sys.path[:0] = [sys.argv[1], sys.argv[2]]
+import runner, judge_apart
+print(json.dumps(judge_apart.again([sys.argv[4], "claude-code", "pre_tool", sys.argv[3]], b'{"tool_name": "Bash"}', time.time() + 20, runner.tell_broken)))
+"""
+
+
+def test_a_broken_hook_tells_the_dashboard_over_its_own_connection_before_any_note(machine, tmp_path):
+    """Inside an agent's sandbox Blackbox's folder is read-only and the spool is the agent's to fill or empty (macOS
+    keeps no journal mark): the hook tells the dashboard first, and leaves no note when it was told."""
+    told: list = []
+
+    class Dashboard(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            told.append(json.loads(self.rfile.read(int(self.headers["content-length"]))))
+            raw = json.dumps({"decision": "allow", "message": "", "recorded": True}).encode()
+            self.send_response(200)
+            self.send_header("content-length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *args):
+            pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Dashboard)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    runner_path = _installed(tmp_path, ALLOWS)
+    crashing = tmp_path / "crashes.py"
+    crashing.write_text("import os, signal\nos.kill(os.getpid(), signal.SIGSEGV)\n", encoding="utf-8")
+    (tmp_path / "tells.py").write_text(TELLS_DASHBOARD, encoding="utf-8")
+    try:
+        done = subprocess.run([sys.executable, str(tmp_path / "tells.py"), str(runner_path.parent), str(Path.cwd()),
+                               f"http://127.0.0.1:{server.server_port}", str(crashing)], capture_output=True, text=True, timeout=60, check=False)
+    finally:
+        server.shutdown()
+    assert "also on an empty call" in done.stdout, done.stderr[-800:]
+    assert [body["broken"] for body in told] == [judge_apart.BROKEN_HERE] and told[0]["agent"] == "claude-code"
+    assert not list(Path(spool.folder()).glob("*.json"))   # told: no note for the agent to fill or delete
+
+
+def test_the_dashboard_turns_a_hooks_broken_news_into_the_high_finding(machine, monkeypatch):
+    from plugins.blackbox import audit
+    from plugins.blackbox.agent_hooks.protect import events
+    told = []
+    monkeypatch.setattr(audit, "record", lambda **row: told.append(row))
+    answer = events.record_event({"agent": "claude-code", "event": "pre_tool", "tool_name": "unread", "args": {}, "broken": judge_apart.BROKEN_HERE})
+    assert answer["recorded"] is True and answer["decision"] == "allow"
+    assert [row["findings"][0]["severity"] for row in told if row["event"] == "guard_broken"] == ["high"]
+
+
+IN_PROCESS_LATE = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from plugins.blackbox.agent_hooks.protect import runner
+runner.answer_in_time = lambda url, event, body, started=0.0: runner.Verdict({}, late=True)   # a judgement that did not finish
+sys.stdin = type("In", (), {"buffer": type("B", (), {"read": lambda self, n: json.dumps({"session_id": "s", "tool_name": "Bash", "tool_input": {"command": "ls"}}).encode()})()})()
+runner.main(["runner.py", "claude-code", "post_tool", "http://127.0.0.1:9"])
+print("STILL HERE")
+"""
+
+
+def test_a_late_judgement_never_ends_an_in_process_callers_process(machine, tmp_path):
+    """Only the script an agent starts ends itself without waiting for an unfinished judgement (LES-284)."""
+    (tmp_path / "late.py").write_text(IN_PROCESS_LATE, encoding="utf-8")
+    done = subprocess.run([sys.executable, str(tmp_path / "late.py"), str(Path.cwd())], capture_output=True, text=True, timeout=60, check=False)
+    assert "STILL HERE" in done.stdout, (done.stdout[-400:], done.stderr[-800:])
