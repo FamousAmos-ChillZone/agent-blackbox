@@ -127,7 +127,7 @@
         var line = el("div", "row");
         line.appendChild(el("span", null, "Can not be read now, not in force · " + row.text + " · " + row.why));
         var remove = el("button", null, "Remove");
-        remove.addEventListener("click", function () { change(row.list === "folders" ? "folder-clear" : "permission-clear", { row: row.id }); });
+        remove.addEventListener("click", function () { change({ folders: "folder-clear", open_places: "open-place-clear" }[row.list] || "permission-clear", { row: row.id }); });
         line.appendChild(remove); rules.appendChild(line);
       });
       (view.not_closed || []).forEach(function (row) {
