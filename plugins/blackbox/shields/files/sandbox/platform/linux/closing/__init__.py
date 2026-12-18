@@ -66,6 +66,23 @@ def apart(lines: list[str], whole: tuple[str, ...], folders: tuple[str, ...]) ->
     return [line for line in lines if not single(line)]
 
 
+def whole(home: str) -> list[tuple[str, str]]:
+    """``(directive, path)`` of the folders closed whole, and a ``pin`` on every folder above each up to the home
+    folder. WHY the pins: a parent moved aside, with a prepared folder of the same name put in its place, would
+    leave the person's tools reading the prepared one, and the launcher would cover it as if it were theirs."""
+    read_only, hidden = read_only_folders(home), hidden_folders(home)
+    above = [parent for folder in (*read_only, *hidden) for parent in _above(folder, home)]
+    return [*(("ro", path) for path in read_only), *(("hide-dir", path) for path in hidden), *(("pin", path) for path in dict.fromkeys(above))]
+
+
+def _above(folder: str, home: str) -> list[str]:
+    out, parent = [], os.path.dirname(folder)
+    while parent.startswith(home.rstrip("/") + "/"):
+        out.append(parent)
+        parent = os.path.dirname(parent)
+    return [*out, home]
+
+
 def hidden_folders(home: str) -> tuple[str, ...]:
     return _plain(home, HIDDEN + tuple(name for name, beginning in HIDDEN_WHILE_ALONE.items() if _holds_only(os.path.join(home, name), beginning)))
 
@@ -91,4 +108,4 @@ def must_close(places: Places, home: str) -> list[tuple[str, str]]:
     return [("must-close", path) for path in dict.fromkeys(paths) if path] + [("must-close-glob", glob) for glob in globs]
 
 
-__all__ = ["HIDDEN", "HIDDEN_WHILE_ALONE", "READ_ONLY", "apart", "hidden_folders", "must_close", "read_only_folders"]
+__all__ = ["HIDDEN", "HIDDEN_WHILE_ALONE", "READ_ONLY", "apart", "hidden_folders", "must_close", "read_only_folders", "whole"]

@@ -117,3 +117,15 @@ def test_the_page_offers_a_place_that_was_not_closed_until_it_is_accepted(home, 
     assert api.view()["not_closed"] == [{"path": "~/odd", "refused": True}]
     monkeypatch.setattr(api, "current", lambda: Settings(open_places=("~/odd",)))
     assert api.view()["not_closed"] == [] and api.view()["open_places"] == ["~/odd"]
+
+
+def test_every_folder_above_one_closed_whole_is_pinned_up_to_the_home_folder(home, monkeypatch):
+    """Not left to the pins other places bring: with no hook or history place there, they are still made."""
+    monkeypatch.setattr(sandbox, "policy", lambda mode: sandbox.places.build([], [], [], str(home / "canary")))
+    lines = set(_policy(home))
+    for folder in (".config/git", ".config/opencode/plugins/blackbox", "Documents/Cline/Hooks", ".local/share/atuin", ".snap"):
+        path = home / folder
+        assert f"ro {path}" in lines or f"hide-dir {path}" in lines, folder
+        for parent in [*path.parents][: len(Path(folder).parts)]:
+            assert f"pin {parent}" in lines, (folder, parent)
+
