@@ -259,6 +259,14 @@ def keep(verdict: Verdict, body: dict, detach: bool = False) -> None:
         _journal_mark(name, body, verdict)
 
 
+def keep_broken(agent: str, why: str) -> None:
+    """Leave the dashboard a note that the hook let a call pass because Blackbox did not work here (*why*): it tells
+    the person (HIGH, ``guard.check_broken``). Never the call's text."""
+    _home, spool = _homes()
+    if spool:
+        _spooled(spool, {"agent": agent, "event": "pre_tool", "tool_name": "unread", "args": {}}, "allow", False, why)
+
+
 def _may_write(folder: str) -> bool:
     """True when this process may write *folder* (or, before it exists, the folder it would be made
     in). ``access`` answers False on a read-only mount (``EROFS``) — the sandbox's — whatever the modes say."""
@@ -282,11 +290,12 @@ def _homes() -> tuple:
     return str(where.get("blackbox_home") or ""), str(where.get(SPOOL_KEY) or "")
 
 
-def _spooled(folder: str, body: dict, decided: str, late: bool) -> str:
-    """Write one event into the spool *folder* (whole or not at all); its name, "" when not written."""
+def _spooled(folder: str, body: dict, decided: str, late: bool, broken: str = "") -> str:
+    """Write one event into the spool *folder* (whole or not at all); its name, "" when not written. *broken*: why
+    Blackbox did not work for it (the dashboard then tells the person, ``guard.check_broken``)."""
     import secrets
     body = {**body, "text": ""} if body.get("event") in _PERSONS_WORDS else body
-    entry = {"body": body, "decided": decided, "late": late, "at": time.time()}
+    entry = {"body": body, "decided": decided, "late": late, "at": time.time(), **({"broken": broken[:200]} if broken else {})}
     raw = json.dumps(entry, default=str)
     if len(raw) > MAX_SPOOLED_BYTES:
         entry["body"] = {**body, "text": "", "args": {"dropped": "too long to keep"}}

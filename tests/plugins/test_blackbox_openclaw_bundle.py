@@ -183,6 +183,13 @@ for (const command of JSON.parse(process.env.BLACKBOX_TEST_COMMANDS)) {
                                                  { sessionKey: "agent:research:main" });
   verdicts[command] = Boolean(answer && answer.block);
 }
+if (process.env.BLACKBOX_TEST_DEEP) {   // a call nested deeper than Node can write out again (OpenClaw read it in)
+  let nested = { command: "ls" };
+  for (let depth = 0; depth < Number(process.env.BLACKBOX_TEST_DEEP); depth++) nested = { inner: nested };
+  const answer = await handlers.before_tool_call({ toolName: "exec", params: { command: "echo deep", nested }, toolCallId: "t", runId: "r" },
+                                                 { sessionKey: "agent:research:main" });
+  verdicts.deep = Boolean(answer && answer.block);
+}
 console.log(JSON.stringify(verdicts));
 process.exit(0);
 """
@@ -274,6 +281,14 @@ def service():
                 over.wait(60)   # until the test is done with it
             if body["args"].get("command") in state.get("errors_for", ()):
                 return self._send(500, {"error": "failed on this call"})
+            if body["args"].get("command") in state.get("garbage_for", ()):   # 200, and not JSON at all
+                self.send_response(200)
+                self.send_header("content-length", "9")
+                self.end_headers()
+                return self.wfile.write(b"<garbage>")
+            if body["args"].get("command") in state.get("cut_for", ()):   # the connection ends with no answer
+                self.close_connection = True
+                return None
             self._send(*state["answer"])
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -296,11 +311,7 @@ def test_what_blackbox_says_is_what_the_openclaw_agent_gets(node, tmp_path, serv
     assert row["detail"]["decision"] == "block" and row["detail"]["agent"] == "research"   # which agent, and what was done
 
 
-@pytest.mark.parametrize("answer", [
-    (503, {"error": "verdict unavailable"}),                                   # the service could not tell
-    (200, {"findings": "nonsense"}),                                           # not a verdict
-    (200, {"findings": [], "blocked": ["dep:npm:not-among-the-findings@*"]}),   # a block that names no finding
-])
+@pytest.mark.parametrize("answer", [(503, {"error": "verdict unavailable"})])   # an error status for every call, the plain one too
 def test_when_blackbox_cannot_answer_the_built_in_checks_decide(node, tmp_path, service, answer):
     service["answer"] = answer
     verdicts = _blocked(node, tmp_path, {"mode": "block"}, service=service["url"],
@@ -372,3 +383,31 @@ def test_the_bridge_asks_blackbox_directly_whatever_proxy_node_is_told_to_use(no
     finally:
         proxy.shutdown()
     assert verdicts == {MALWARE_INSTALL: True} and proxied == [] and service["asked"]
+
+
+@pytest.mark.parametrize("answer", [
+    (200, {"findings": "nonsense"}),                                           # not a verdict
+    (200, {"findings": [], "blocked": ["dep:npm:not-among-the-findings@*"]}),   # a block that names no finding
+])
+def test_an_answer_that_is_not_a_verdict_is_a_refusal_even_for_the_plain_call(node, tmp_path, service, answer):
+    """Only a refused connection (nothing running) or an error status for a plain call too (broken for every call) hands
+    a call to the plugin's own, shallower checks; an answer that is not a verdict can not be told from a call made to fail."""
+    service["answer"] = answer
+    verdicts = _blocked(node, tmp_path, {"mode": "audit"}, service=service["url"], commands=[MALWARE_INSTALL, "echo hello"])
+    assert verdicts == {MALWARE_INSTALL: True, "echo hello": True}
+
+
+@pytest.mark.parametrize("failure", ["garbage_for", "cut_for"])
+def test_a_call_that_gets_garbage_or_a_cut_connection_is_refused_while_a_plain_call_is_judged(node, tmp_path, service, failure):
+    service[failure] = ("echo this-one",)
+    service["answer"] = (200, {"findings": [], "blocked": [], "decision": "", "message": ""})
+    verdicts = _blocked(node, tmp_path, {"mode": "audit"}, commands=["echo this-one", "echo other"], service=service["url"])
+    assert verdicts == {"echo this-one": True, "echo other": False}
+    assert {"tool_name": "exec", "args": {"command": "ls"}} in service["asked"]   # the plain question was asked
+
+
+def test_a_call_nested_deeper_than_node_can_write_out_is_refused_never_judged_by_the_shallower_checks(node, tmp_path, service):
+    service["answer"] = (200, {"findings": [], "blocked": [], "decision": "", "message": ""})
+    verdicts = _blocked(node, tmp_path, {"mode": "audit"}, commands=["echo other"], service=service["url"],
+                        env={"BLACKBOX_TEST_DEEP": "10000"})
+    assert verdicts == {"echo other": False, "deep": True}

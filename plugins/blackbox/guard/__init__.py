@@ -38,7 +38,7 @@ from typing import Any
 # Hermes the hooks of :mod:`.startup` in microseconds (Linux round L7: Hermes dropped Blackbox when
 # its import overran Hermes's 10 s load deadline). Each name below is loaded on first use.
 _FROM = {
-    "PLAIN_CALL": "hooks", "refused_unjudged": "hooks", "ToolCallVerdict": "hooks", "after_tool_call_verdict": "hooks", "blackbox_block_message": "hooks",
+    "PLAIN_CALL": "hooks", "check_broken": "hooks", "refused_unjudged": "hooks", "ToolCallVerdict": "hooks", "after_tool_call_verdict": "hooks", "blackbox_block_message": "hooks",
     "on_post_tool_call": "hooks", "on_pre_api_request": "hooks", "on_pre_tool_call": "hooks",
     "on_session_end": "hooks", "on_session_start": "hooks", "tool_call_verdict": "hooks",
     "text_verdict": "text_verdict", "collecting_shares": "reporting",
@@ -76,6 +76,7 @@ __all__ = [
     "ToolCallVerdict",
     "after_tool_call_verdict",
     "blackbox_block_message",
+    "check_broken",
     "collecting_shares",
     "git_config_before",
     "git_config_outside_change",

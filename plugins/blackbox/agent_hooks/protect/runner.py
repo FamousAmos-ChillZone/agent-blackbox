@@ -67,6 +67,9 @@ MAX_INPUT_BYTES = 16 * 1024 * 1024
 #: The most text (a prompt, a tool's output, a file about to be read) sent for the injection check,
 #: and how much of a longer text's end is kept in it.
 MAX_TEXT_CHARS, TAIL_CHARS = 256 * 1024, 64 * 1024
+#: A file a pre-read hook is about to let the agent read is carried whole up to the text check's full read
+#: (``kernel.scan_windows.FULL_READ_CHARS``, a test holds them equal), one character more so a longer one shows it is longer.
+READ_TEXT_CHARS = 500_000 + 1
 #: Events whose TEXT is checked for prompt injection.
 TEXT_EVENTS = frozenset({"prompt", "post_tool"})
 #: Shell tools, PowerShell too (Copilot CLI's ``powershell``, Claude Code's ``PowerShell``: they once skipped every shell check).
@@ -115,7 +118,7 @@ def _canonical(tool_name: str, args: object) -> tuple[str, object]:
     return name or "tool", args
 
 
-def _text(value: object, depth: int = 0) -> str:
+def _text(value: object, depth: int = 0, limit: int = MAX_TEXT_CHARS) -> str:
     """Any value as text for the injection check, bounded: a dict's or list's strings one per line, their
     own line breaks kept. WHY not ``json.dumps`` (security review 2026-12-03): it writes a line break as
     the two characters backslash-n, so a phrase split over two lines of a tool's output passed unseen."""
@@ -123,6 +126,8 @@ def _text(value: object, depth: int = 0) -> str:
         items = (value.values() if isinstance(value, dict) else value) if depth < 8 else ()
         value = "\n".join(_text(item, depth + 1) for item in items)
     text = "" if value is None else str(value)   # a longer one: its head and tail (the guard notes the unread middle)
+    if limit != MAX_TEXT_CHARS:   # a whole text, cut only past *limit* (the guard then knows it is longer)
+        return text[:limit]
     return text if len(text) <= MAX_TEXT_CHARS else text[:MAX_TEXT_CHARS - TAIL_CHARS - 1] + "\n" + text[-TAIL_CHARS:]
 
 
@@ -169,14 +174,14 @@ def read_text(agent: str, payload: dict) -> str:
     Cursor sends it (``beforeReadFile`` ``content``); Windsurf sends only the path, so the file is
     read here (bounded, a regular file only)."""
     if agent == "cursor" and "file_path" in payload and "tool_name" not in payload:
-        return _text(payload.get("content"))
+        return _text(payload.get("content"), limit=READ_TEXT_CHARS)
     if agent == "windsurf" and str(payload.get("agent_action_name") or "") == "pre_read_code":
         path = str((payload.get("tool_info") or {}).get("file_path") or "")
         try:
             info = os.stat(path)
             if stat.S_ISREG(info.st_mode):
                 with open(path, encoding="utf-8-sig", errors="replace") as handle:
-                    return handle.read(MAX_TEXT_CHARS)
+                    return handle.read(READ_TEXT_CHARS)
         except OSError:
             return ""
     return ""

@@ -108,7 +108,27 @@ def test_a_check_broken_for_every_call_lets_the_agent_work_and_is_told_once(mode
     assert len(broken) == 1 and broken[0]["findings"][0]["severity"] == "high"
     failure.broken("detector detect_dependency", "OSError")   # another cause is told at once: one never hides another
     failure.broken("detector detect_dependency", "NameError")
-    assert [row["detail"]["error"] for row in told if row["event"] == "guard_broken"] == ["NameError", "OSError"]
+    errors = [row["detail"]["error"] for row in told if row["event"] == "guard_broken"]
+    assert errors[0].startswith("NameError at ") and errors[1:] == ["OSError", "NameError"]   # a cause named apart is apart
+
+
+def test_two_faults_of_one_class_in_different_places_are_each_told(mode, monkeypatch):
+    """The cause is the check, the error's class AND where it was raised: one fault never mutes another for an hour."""
+    told = []
+    monkeypatch.setattr(audit, "record", lambda **row: told.append(row))
+
+    def first():
+        raise KeyError("one")
+
+    def second():
+        raise KeyError("two")
+    for fault in (first, second, first):
+        try:
+            fault()
+        except KeyError as error:
+            failure.broken("the judgement", error)
+    places = [row["detail"]["error"] for row in told if row["event"] == "guard_broken"]
+    assert len(places) == 2 and places[0] != places[1] and all(place.startswith("KeyError at ") for place in places)
 
 
 def test_a_deeply_nested_command_is_refused_without_a_false_alarm(mode, monkeypatch):

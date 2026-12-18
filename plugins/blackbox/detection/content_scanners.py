@@ -374,7 +374,7 @@ def ioc_candidates(text: str) -> tuple[list[str], frozenset[str]]:
             add("hash", f"sha1:{h}")
         for h in _MD5_RE.findall(part):
             add("hash", f"md5:{h}")
-        for addr in threat_ids.EVM_ADDRESS_RE.findall(part) + _BTC_RE.findall(part) + _SOL_RE.findall(part):
+        for addr in threat_ids.EVM_ADDRESS_WRITTEN_RE.findall(part) + _BTC_RE.findall(part) + _SOL_RE.findall(part):
             add("wallet", addr)
             add("contract", addr)
     return out, frozenset(cut)

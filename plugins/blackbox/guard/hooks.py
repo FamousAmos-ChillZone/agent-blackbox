@@ -185,6 +185,8 @@ def refused_unjudged(exc: BaseException, tool_name: str, judge_plain: Callable[[
 
 
 PLAIN_CALL = failure.PLAIN_CALL
+#: Tell the person a check of Blackbox's does not work (HIGH, once an hour per cause): :func:`.judgement.failure.broken`.
+check_broken = failure.broken
 
 
 class ToolCallVerdict(TypedDict):

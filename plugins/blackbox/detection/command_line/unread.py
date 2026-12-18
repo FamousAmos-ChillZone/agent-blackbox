@@ -97,9 +97,9 @@ def unread_finding(tool_name: str, labels: Iterable[str], *, every_mode: bool) -
 
 
 def refusing_unread(tool_name: str, judge: Callable[[], list[Finding]],
-                    broken: Optional[Callable[[str, str], None]] = None) -> list[Finding]:
+                    broken: Optional[Callable[[str, BaseException], None]] = None) -> list[Finding]:
     """*judge*'s findings, and one more when something noted the call as unread while it ran. *broken* is told each
-    check that does not work at all, with the error's class."""
+    check that does not work at all, with the error it raised (its class and where)."""
     noted = _Noted()
     token = _NOTED.set(noted)
     try:
@@ -114,7 +114,7 @@ def refusing_unread(tool_name: str, judge: Callable[[], list[Finding]],
         except Exception as error:   # health: allow BLE001 -- the documented fail-open: Blackbox is broken for every call
             logger.warning("blackbox: %s fails on a plain call too (%s); fail-open", label, type(error).__name__)
             if broken is not None:
-                broken(label, type(error).__name__)
+                broken(label, error)
             continue
         noted.unread[label] = noted.unread.get(label, False) or every_mode
     return [*findings, unread_finding(tool_name, noted.unread, every_mode=any(noted.unread.values()))] if noted.unread else findings

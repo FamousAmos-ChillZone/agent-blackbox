@@ -207,15 +207,36 @@ def test_a_crash_of_the_fork_is_judged_again_in_a_fresh_process(machine, tmp_pat
     assert done.stdout.decode().startswith(said), done.stdout + done.stderr
 
 
-def test_a_runner_that_crashes_on_a_plain_call_too_is_broken_blackbox_not_a_hostile_call(machine, tmp_path):
+def test_a_runner_that_crashes_on_a_plain_call_too_is_broken_blackbox_not_a_hostile_call(machine, tmp_path, monkeypatch):
+    folder = _installed(tmp_path, ALLOWS).parent   # as installed: it knows where the dashboard's notes go
+    monkeypatch.syspath_prepend(str(folder))
+    for name in ("judge_apart", "judge_here"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    import judge_apart as installed
+    crashing = tmp_path / "runner.py"
+    crashing.write_text("import os, signal\nos.kill(os.getpid(), signal.SIGSEGV)\n", encoding="utf-8")
+    import time as clock
+    answer = installed._again([str(crashing), "claude-code", "pre_tool", DOWN], b'{"tool_name": "Bash"}', clock.time() + 20)
+    assert answer is not None and answer[0] == 0 and answer[1] == "" and "also on an empty call" in answer[2]
+    told = []
+    from plugins.blackbox import audit
+    monkeypatch.setattr(audit, "record", lambda **row: told.append(row))
+    assert spool.replay() >= 1   # the dashboard reads the note the hook left
+    assert [row["findings"][0]["severity"] for row in told if row["event"] == "guard_broken"] == ["high"]
+
+
+def test_a_rerun_of_the_plain_call_that_is_only_slow_refuses_never_lets_the_call_pass(machine, tmp_path):
+    """A late crash of the judging fork and a slow plain rerun are not a broken Blackbox: the refusal stands."""
     folder = Path(agent_hooks._runner()).parent
     sys.path.insert(0, str(folder))
     try:
         import judge_apart as installed
     finally:
         sys.path.remove(str(folder))
-    crashing = tmp_path / "runner.py"
-    crashing.write_text("import os, signal\nos.kill(os.getpid(), signal.SIGSEGV)\n", encoding="utf-8")
+    crashes_then_slow = tmp_path / "runner.py"
+    crashes_then_slow.write_text("import os, signal, sys, time\nif sys.stdin.buffer.read() == b'{}':\n    time.sleep(30)\n"
+                                 "os.kill(os.getpid(), signal.SIGSEGV)\n", encoding="utf-8")
     import time as clock
-    answer = installed._again([str(crashing), "claude-code", "pre_tool", DOWN], b'{"tool_name": "Bash"}', clock.time() + 20)
-    assert answer is not None and answer[0] == 0 and answer[1] == "" and "also on an empty call" in answer[2]
+    began = clock.time()
+    answer = installed._again([str(crashes_then_slow), "claude-code", "pre_tool", DOWN], b'{"tool_name": "Bash"}', began + 3)
+    assert answer is None and clock.time() - began < 10   # None: the frame's refusal stands

@@ -20,6 +20,9 @@ MAX_TEXT = 500
 MAX_TOOL_NAME = 120
 #: The most text one event carries for the injection check (the runner bounds it the same).
 MAX_CHECK_TEXT = 256 * 1024
+#: The most of a file a pre-read hook carries (the runner's ``READ_TEXT_CHARS``): read whole up to the text check's
+#: full read, a longer one judged as not read (``guard.text_verdict``'s *before_tool*).
+MAX_READ_TEXT = 500_000 + 1
 
 
 def _text(value: Any, limit: int = MAX_TEXT) -> str:
@@ -53,7 +56,7 @@ def validate(body: Any) -> dict[str, Any]:
         chars = len(text) if event == "prompt" else 0
     return {"agent": agent, "event": event, "session": _text(body.get("session"), 200), "cwd": _text(body.get("cwd")),
             "tool_name": tool_name, "args": body.get("args"), "tool_call_id": _text(body.get("tool_call_id"), 200),
-            "prompt_chars": chars if isinstance(chars, int) and chars >= 0 else 0, "text": text[:MAX_CHECK_TEXT],
+            "prompt_chars": chars if isinstance(chars, int) and chars >= 0 else 0, "text": text[:MAX_READ_TEXT if event == "pre_tool" else MAX_CHECK_TEXT],
             "sandboxed": body.get("sandboxed") is True, "sandbox_profile": _text(body.get("sandbox_profile"), 600),
             "answer_by": _answer_by(body.get("answer_by")), "unproven": unverified.dashboard_reason(body), **_identity(body)}
 
@@ -78,4 +81,4 @@ def _identity(body: Mapping[str, Any]) -> dict[str, Any]:
             "prompt_id": _text(body.get("prompt_id"), 80), "agent_turn": body.get("agent_turn") is True}
 
 
-__all__ = ["MAX_CHECK_TEXT", "validate"]
+__all__ = ["MAX_CHECK_TEXT", "MAX_READ_TEXT", "validate"]

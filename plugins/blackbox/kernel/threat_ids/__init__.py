@@ -24,6 +24,7 @@ from .ioc import (  # re-exported: listed in __all__
     ADDRESS_TYPES,
     IOC_TYPES,
     EVM_ADDRESS_RE,
+    EVM_ADDRESS_WRITTEN_RE,
     MAX_IOC_VALUE_CHARS,
     entity_iri,
     ioc_identifier,
@@ -36,6 +37,7 @@ from .ioc import (  # re-exported: listed in __all__
 __all__ = [
     "ADDRESS_TYPES",
     "EVM_ADDRESS_RE",
+    "EVM_ADDRESS_WRITTEN_RE",
     "HEX64_PATTERN",
     "IOC_TYPES",
     "MAX_IOC_VALUE_CHARS",

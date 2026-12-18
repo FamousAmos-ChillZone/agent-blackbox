@@ -150,7 +150,7 @@ def _verdict(event: Mapping[str, Any]) -> dict[str, Any]:
         with action_context.sandboxed_in(event["sandbox_profile"] if event["sandboxed"] is True else ""), one_entry_read():   # FIX-0626; the settings once for every file
             verdicts = _tool_verdicts(event["tool_name"], event["args"], event["cwd"], event["agent"])
         if text:   # a file a pre-read hook is about to let the agent read
-            verdicts.append(guard.text_verdict([("in-tool-output", text)]))
+            verdicts.append(guard.text_verdict([("in-tool-output", text)], before_tool=event["tool_name"] or "read_file"))
         return _merge(verdicts)
     if kind in ("prompt", "session_start") and text:   # a task's first message comes with its start (Cline, KI-604)
         return _merge([guard.text_verdict([("in-user-prompt", text)])])

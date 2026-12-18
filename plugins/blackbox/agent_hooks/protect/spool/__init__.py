@@ -142,6 +142,10 @@ def _take(where: Folder, name: str) -> Optional[dict[str, Any]]:
 def _record(entry: dict[str, Any]) -> bool:
     """Judge a spooled event again and record it with the decision the agent was told."""
     from .. import events   # late: events imports the guard
+    if isinstance(entry.get("broken"), str) and entry["broken"]:   # the hook let a call pass: Blackbox did not work there
+        from .... import guard
+        guard.check_broken("the agent's hook", entry["broken"])
+        return True
     try:
         _answer, judged = events.judge(entry["body"])
     except ValueError:

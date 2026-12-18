@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:84ec26f83b302dccb2eacfd6bc64907db8ee48fc33aea5bdc1ae8319ecb5f622 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d53cb1fe5a937a4bc620620a024e9889811f255d9706aabe2f616d0e755a55ae */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3633,6 +3633,7 @@ var VERDICT_TIMEOUT_MS = 6500;
 var LATE = "late";
 var LATE_MESSAGE = "Blackbox could not check this action in time, so it was refused. The computer may be very busy, or the action takes long to read: try it again, or in smaller steps.";
 var REFUSED = 403;
+var NOT_RUNNING = "ECONNREFUSED";
 var NOT_READ = /* @__PURE__ */ new Set([400, 413]);
 var UNREAD = "unread";
 var UNREAD_MESSAGE = "Blackbox could not read this action in full, so it was refused. Write it more simply, or split it into smaller steps, and try again.";
@@ -3671,16 +3672,27 @@ var VerdictClient = class {
   }
   /**
    * Blackbox's verdict for this call; `LATE` when the service was there and did not answer in time; `UNREAD` when it
-   * could not read this call; null when it is not running or is broken (the plugin's own checks then decide). Every
-   * call asks again.
+   * did not judge this call while it judges others (or that can not be told); null only when it is not running, or
+   * answers every call with an error (the plugin's own checks then decide). Every call asks again.
    */
   async ask(toolName, args) {
     if (!this.baseUrl || typeof this.fetchImpl !== "function") return null;
     const signal = AbortSignal.timeout(this.timeoutMs);
     try {
       return await this.askOnce(toolName, args, signal);
-    } catch {
-      return signal.aborted ? LATE : null;
+    } catch (error) {
+      if (signal.aborted) return LATE;
+      if (notRunning(error)) return null;
+    }
+    return this.afterFailure(signal);
+  }
+  /** What a failure for one call means, told by a plain call (see the module doc). */
+  async afterFailure(signal) {
+    try {
+      return await this.plainCall(signal) === "error-status" ? null : UNREAD;
+    } catch (error) {
+      if (signal.aborted) return LATE;
+      return notRunning(error) ? null : UNREAD;
     }
   }
   async askOnce(toolName, args, signal) {
@@ -3698,20 +3710,23 @@ var VerdictClient = class {
         continue;
       }
       if (NOT_READ.has(response.status)) return UNREAD;
-      if (response.ok) return readVerdict(await response.json());
-      return await this.plainCallJudged(signal) ? UNREAD : null;
+      const verdict = response.ok ? readVerdict(await response.json()) : null;
+      if (verdict) return verdict;
+      return this.afterFailure(signal);
     }
     return null;
   }
-  /** Whether the service judges a plain, harmless call now. */
-  async plainCallJudged(signal) {
+  /** "judged" when the service judges a plain, harmless call now; "error-status" when it answers it with an error
+   * status (broken for every call); throws, or "not-a-verdict", when that can not be told. */
+  async plainCall(signal) {
     const response = await this.fetchImpl(`${this.baseUrl}/api/guard/verdict`, {
       method: "POST",
       signal,
       headers: { "content-type": "application/json", accept: "application/json", "x-blackbox-token": this.token },
       body: JSON.stringify({ tool_name: "exec", args: { command: "ls" } })
     });
-    return response.ok && readVerdict(await response.json()) !== null;
+    if (!response.ok) return "error-status";
+    return readVerdict(await response.json()) !== null ? "judged" : "not-a-verdict";
   }
   async fetchToken(signal) {
     const response = await this.fetchImpl(`${this.baseUrl}/api/session`, { signal, headers: { accept: "application/json" } });
@@ -3720,6 +3735,10 @@ var VerdictClient = class {
     return isRecord(body) && typeof body.token === "string" ? body.token : "";
   }
 };
+function notRunning(error) {
+  const code = error;
+  return code?.code === NOT_RUNNING || code?.cause?.code === NOT_RUNNING;
+}
 
 // src/selfProtection.ts
 var OWN_RULE = "blackbox-settings";

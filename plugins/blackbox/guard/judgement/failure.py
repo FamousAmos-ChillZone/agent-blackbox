@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import traceback
 from pathlib import Path
 from typing import Any, Callable
 
@@ -55,9 +56,20 @@ def _tell_now(cause: str) -> bool:
         return True
 
 
-def broken(label: str, error: str) -> None:
-    """Tell the person that Blackbox's check *label* does not work (HIGH, at most once an hour per check AND error: one
-    cause never hides another)."""
+def _named(error: str | BaseException) -> str:
+    """*error* as a cause: its class and the place it was raised (file, function, line), so two faults of one class in
+    one check are two causes."""
+    if isinstance(error, str):
+        return error
+    frames = traceback.extract_tb(error.__traceback__) if error.__traceback__ else []
+    place = f" at {Path(frames[-1].filename).name}:{frames[-1].name}:{frames[-1].lineno}" if frames else ""
+    return type(error).__name__ + place
+
+
+def broken(label: str, error: str | BaseException) -> None:
+    """Tell the person that Blackbox's check *label* does not work (HIGH, at most once an hour per check, error class
+    AND the place it was raised: one cause never hides another). *error*: the exception, or a cause already named."""
+    error = _named(error)
     if not _tell_now(f"{label}: {error}"):
         return
     logger.error("blackbox: %s does not work (%s); agents go on without it", label, error)
@@ -73,7 +85,7 @@ def works(judge_plain: Callable[[], Any]) -> bool:
     try:
         judge_plain()
     except Exception as exc:   # health: allow BLE001 -- the answer IS whether it raises
-        broken("the judgement", type(exc).__name__)
+        broken("the judgement", exc)
         return False
     return True
 

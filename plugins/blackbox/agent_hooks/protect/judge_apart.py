@@ -155,26 +155,42 @@ def _crashed(fork: int) -> bool:
     return os.WIFSIGNALED(status) and os.WTERMSIG(status) in _CRASHES
 
 
+#: How a rerun in a fresh interpreter ended without an answer (:func:`_again`).
+_CRASHED, _NOT_ANSWERED = "crashed", "not answered"
+BROKEN_HERE = "its hook process crashes on this computer, also on an empty call"
+
+
 def _again(argv: list, raw: bytes, deadline: float) -> tuple[int, str, str] | None:
-    """The call judged once more by the runner in a fresh interpreter; when that crashes too, a plain call: when the
-    plain call crashes as well, Blackbox is broken here (the agent works on, and is told so); else this call was the
-    cause and the refusal stands (None)."""
+    """The call judged once more by the runner in a fresh interpreter; when that CRASHES too, a plain call: only when the
+    plain call crashes as well (a crash signal, within the time) is Blackbox broken here — the agent works on, and the
+    person is told (``judge_here.keep_broken``). Every other end (an answer to the plain call, no answer in time, no
+    process) leaves the refusal standing (None): a slow rerun is never taken for a broken Blackbox."""
     def run(payload: bytes):
         left = deadline - time.time()
         if left <= 0.05:
-            return None
+            return _NOT_ANSWERED
         try:
             done = subprocess.run([sys.executable, "-I", "-S", os.path.abspath(argv[0]), *argv[1:4], UNFRAMED], input=payload,  # health: allow HX011 -- our own runner
                                   capture_output=True, timeout=left, check=False)
-        except (OSError, subprocess.SubprocessError):
-            return None
-        return None if done.returncode < 0 else (done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace"))
+        except (OSError, subprocess.SubprocessError):   # TimeoutExpired among them
+            return _NOT_ANSWERED
+        if done.returncode < 0:
+            return _CRASHED if -done.returncode in _CRASHES else _NOT_ANSWERED
+        return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
     answered = run(raw)
-    if answered is not None:
-        return answered
-    if run(b"{}") is None:
-        return 0, "", "Blackbox: its hook process crashes on this computer, also on an empty call; this was not checked.\n"
-    return None
+    if answered != _CRASHED:
+        return answered if isinstance(answered, tuple) else None
+    if run(b"{}") != _CRASHED:
+        return None
+    try:
+        if __package__:
+            from .judge_here import keep_broken
+        else:   # the copied runner's sibling
+            from judge_here import keep_broken
+        keep_broken(str(argv[1]) if len(argv) > 1 else "", BROKEN_HERE)
+    except Exception as exc:   # health: allow BLE001 -- the agent is told below either way
+        _send(2, f"Blackbox: this could not be recorded ({type(exc).__name__}).\n".encode())
+    return 0, "", f"Blackbox: {BROKEN_HERE}; this was not checked.\n"
 
 
 def _send(stream: int, data: bytes) -> None:
