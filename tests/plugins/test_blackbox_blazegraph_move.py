@@ -45,7 +45,7 @@ if args[0] == "ps":
 elif args[0] == "inspect":
     box = need(args[1])
     print(json.dumps([{"HostConfig": {"PortBindings": {"8080/tcp": [{"HostIp": "127.0.0.1", "HostPort": str(box["port"])}]},
-        "RestartPolicy": {"Name": box["restart"]}}, "State": {"Running": box["up"]}, "Mounts": [{"Type": "volume", "Name": box["volume"]}]}]))
+        "RestartPolicy": {"Name": box["restart"]}}, "State": {"Running": box["up"]}, "Mounts": [{"Type": "volume", "Name": box["volume"], "Destination": "/data"}]}]))
 elif args[0] == "stop": need(args[-1])["up"] = False; save()
 elif args[0] == "start":
     box = need(args[-1]); box["up"] = True; save()
@@ -53,7 +53,9 @@ elif args[0] == "start":
 elif args[0] == "update": need(args[-1])["restart"] = args[2]; save()
 elif args[0] == "rename": boxes[args[2]] = boxes.pop(args[1]) if args[1] in boxes else need(args[1]); save()
 elif args[0] == "rm": need(args[-1]); del boxes[args[-1]]; save()
-elif args[0] == "run": boxes[args[1]] = {"port": int(args[2]), "restart": "unless-stopped", "up": True, "volume": args[1] + "-data"}; save()
+elif args[0] == "run":   # NEW_VOLUME: a provisioner that made the container on another volume
+    boxes[args[1]] = {"port": int(args[2]), "restart": "unless-stopped", "up": True,
+                      "volume": os.environ.get("NEW_VOLUME") or args[1] + "-data"}; save()
 if args[0] == os.environ.get("CUT_AFTER"): os.kill(os.getppid(), 9)
 '''
 #: The provisioner's place: reuses the named container, else makes it on the port it is given.
@@ -101,7 +103,6 @@ class _Bench:
         self.state.write_text(json.dumps(self.boxes), encoding="utf-8")
         self.env = {"PATH": f"{tools}:{os.environ['PATH']}", "DOCKER_STATE": str(self.state)}
         self.held = {self.old: 473, self.new: 473}
-        self.sample = {self.old: "a", self.new: "a"}
 
     def url(self, port: int) -> str:
         return f"http://127.0.0.1:{port}{PATH_IN_STORE}"
@@ -146,16 +147,9 @@ def bench(tmp_path, monkeypatch):
     class _Store(http.server.BaseHTTPRequestHandler):
         def _answer(self) -> None:
             port = self.server.server_address[1]
-            body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
             up = any(box["up"] and box["port"] == port for box in made.containers().values())
-            row = f"urn:{made.sample[port]}"
-            if "ESTCARD" in self.path:
-                text = f'<data rangeCount="{made.held[port]}" milliseconds="1"/>'
-            elif "VALUES" in body:   # which of the sampled rows it holds: its one row, or none
-                found = [{name: {"type": "uri", "value": row} for name in "gspo"}] if f"<{row}>" in body else []
-                text = json.dumps({"results": {"bindings": found}})
-            else:
-                text = json.dumps({"results": {"bindings": [{name: {"type": "uri", "value": row} for name in "gspo"}]}})
+            text = f'<data rangeCount="{made.held[port]}" milliseconds="1"/>' if "ESTCARD" in self.path else "{}"
             self.send_response(200 if up else 503)
             self.end_headers()
             self.wfile.write(text.encode())
@@ -194,7 +188,7 @@ def bench(tmp_path, monkeypatch):
 def test_the_container_moves_with_its_volume_and_the_old_one_never_starts_by_itself(bench):
     done = bench.run("move")
     assert done.returncode == 0, done.stderr
-    assert bench.node_url() == bench.url(bench.new) and "473 records are the same" in done.stderr
+    assert bench.node_url() == bench.url(bench.new) and "from the same data volume: 473 records (473 before the move)" in done.stderr
     boxes = bench.containers()
     aside = next(name for name in boxes if name != NAME)
     assert boxes[NAME] == {"port": bench.new, "restart": "unless-stopped", "up": True, "volume": f"{NAME}-data"}
@@ -204,38 +198,39 @@ def test_the_container_moves_with_its_volume_and_the_old_one_never_starts_by_its
     assert bench.run("move").returncode == 0 and list(bench.containers()) == [NAME], "a second run changes nothing"
 
 
-def test_a_container_that_shows_other_records_is_not_used_and_the_next_start_tries_again(bench):
-    bench.held[bench.new] = 0
+def test_a_writer_on_the_old_port_during_the_move_can_not_keep_the_store_there(bench):
+    """Review 2026-12-18 (LES-167, a concurrent writer): a web page writes to the old, open port
+    throughout the move. The old container is stopped before anything is decided, so its writes
+    are in the volume the new container opens, and they never send the store back."""
+    over = threading.Event()
+
+    def write() -> None:
+        written = 473
+        while not over.is_set():
+            written += 1
+            bench.held[bench.old] = written
+            over.wait(0.01)
+    writer = threading.Thread(target=write, daemon=True)
+    writer.start()
     done = bench.run("move")
-    assert done.returncode == 1 and "shows 0 records, not the 473" in done.stderr and bench.serves_from_old()
-    assert bench.run("finish").returncode == 0 and bench.serves_from_old(), "the node starts on the old port meanwhile"
-    assert "shows 0 records" in (bench.home / "blackbox-store-move.log").read_text(encoding="utf-8")
-    bench.held[bench.new] = 473
+    over.set()
+    writer.join()
+    assert done.returncode == 0 and bench.moved(), done.stderr
+
+
+def test_a_container_on_another_volume_is_not_used_and_the_next_start_tries_again(bench):
+    done = bench.run("move", NEW_VOLUME="another")
+    assert done.returncode == 1 and "does not open the old one's data volume" in done.stderr and bench.serves_from_old()
+    assert bench.run("finish", NEW_VOLUME="another").returncode == 0 and bench.serves_from_old(), "on the old port meanwhile"
+    assert "does not open" in (bench.home / "blackbox-store-move.log").read_text(encoding="utf-8")
     assert bench.run("finish").returncode == 0 and bench.moved()
 
 
-def test_the_same_count_with_a_sampled_record_missing_is_not_used(bench):
-    bench.sample[bench.new] = "b"
+def test_counts_that_differ_are_told_and_never_decide(bench):
+    """Records written before the old container stopped are in the volume the new one opens."""
+    bench.held[bench.new] = 480
     done = bench.run("move")
-    assert done.returncode == 1 and "shows 0 of 1 sampled records" in done.stderr and bench.serves_from_old()
-
-
-def test_records_written_after_the_count_are_counted_anew_in_the_same_run(bench):
-    """A count that was already old when a power cut came: the old container is asked again."""
-    assert bench.run("move", CUT_AFTER="rename").returncode == -9
-    bench.held.update({bench.old: 480, bench.new: 480})
-    done = bench.run("finish")
-    assert done.returncode == 0 and "shows 480 records, not the 473" in done.stderr and bench.moved(), done.stderr
-
-
-def test_the_count_is_taken_once_the_last_writes_are_in(bench):
-    """A write the node sent before it stopped finishes after the first reading."""
-    bench.held[bench.old] = 470
-    timer = threading.Timer(1.0, lambda: bench.held.update({bench.old: 473}))
-    timer.start()
-    done = bench.run("move")
-    timer.join()
-    assert done.returncode == 0 and bench.node_url() == bench.url(bench.new), done.stderr
+    assert done.returncode == 0 and bench.moved() and "480 records (473 before the move)" in done.stderr, done.stderr
 
 
 @pytest.mark.parametrize("step", ["stop", "update", "rename", "run"])
@@ -263,13 +258,12 @@ def test_the_old_port_serving_again_is_loud_once_per_fallback(bench, tmp_path, m
     monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
     cfg = SimpleNamespace(dkg_home=str(bench.home))
     assert sync.store_fallback_check(cfg) == "" and store_port.fell_back(bench.home) is None
-    bench.sample[bench.new] = "b"
-    assert bench.run("move").returncode == 1 and bench.serves_from_old()
+    assert bench.run("move", NEW_VOLUME="another").returncode == 1 and bench.serves_from_old()
     assert "moved BACK to its old port" in store_port.exposure(bench.home)[0]
-    assert "sampled records" in sync.store_fallback_check(cfg)
+    assert "data volume" in sync.store_fallback_check(cfg)
     assert sync.store_fallback_check(cfg) == "", "once per fallback"
-    assert bench.run("finish").returncode == 0 and "sampled records" in sync.store_fallback_check(cfg), "a new one is said again"
-    bench.sample[bench.new] = "a"
+    assert bench.run("finish", NEW_VOLUME="another").returncode == 0 and "data volume" in sync.store_fallback_check(cfg), \
+        "a new one is said again"
     assert bench.run("finish").returncode == 0 and bench.moved() and sync.store_fallback_check(cfg) == ""
 
 
@@ -283,9 +277,7 @@ def test_a_power_cut_after_any_step_is_completed_at_the_nodes_next_start(bench, 
 
 
 def test_a_cut_while_going_back_still_goes_forward(bench):
-    bench.held[bench.new] = 0
-    assert bench.run("move", CUT_AFTER="rm").returncode == -9
-    bench.held[bench.new] = 473
+    assert bench.run("move", CUT_AFTER="rm", NEW_VOLUME="another").returncode == -9
     assert bench.run("finish").returncode == 0 and bench.moved()
 
 
@@ -344,8 +336,7 @@ def test_while_docker_does_not_answer_nothing_is_decided(bench):
 
 
 def test_another_store_chosen_since_ends_it(bench):
-    bench.held[bench.new] = 0
-    assert bench.run("move").returncode == 1
+    assert bench.run("move", NEW_VOLUME="another").returncode == 1
     bench.config.write_text(json.dumps({"store": {"backend": "oxigraph-server", "options": {"port": 10080}}}), encoding="utf-8")
     assert bench.run("finish").returncode == 0 and bench.record() == {} and bench.containers() == bench.boxes
 

@@ -12,10 +12,12 @@
 // A record in the node's home (RECORD) is written before anything changes and stays until `done` or
 // `back`. The node's preload runs `finish` at every start, so a move always goes forward from wherever
 // a power cut left it. A Docker or provisioner error keeps the record as it is (the node does not
-// start, and its service tries again); only a new container proven to hold other records puts the old
-// one back, `pending`, for the next start to try anew. The old container is set aside stopped, never
-// started by Docker. The node is only pointed at the new one when it shows the same number of records
-// and holds every record of a sample taken from the old one. What happened is kept in LOG, in the node's home.
+// start, and its service tries again); only a new container proven not to open the old one's data
+// volume puts the old one back, `pending`, for the next start to try anew. The old container is set
+// aside stopped, never started by Docker, BEFORE anything is decided: the node is only pointed at the
+// new one once it answers from the very data volume the old one used. Record counts are told, never
+// decided on, so a web page writing to the old port can not keep the store there. What happened is
+// kept in LOG, in the node's home.
 
 import { spawn } from 'node:child_process';
 import { appendFileSync, chmodSync, closeSync, existsSync, fsyncSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -31,7 +33,6 @@ const PROVISIONER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'bla
 const SAMPLE = 'SELECT ?g ?s ?p ?o WHERE { GRAPH ?g { ?s ?p ?o } } LIMIT 50';
 const READY_TIMEOUT_MS = 300_000;   // the first start of the store's JVM can take minutes
 const READ_TIMEOUT_MS = 120_000;
-const SETTLE_MS = 2000;
 const LOCK_TIMEOUT_MS = 600_000;
 const GIVE_UP_TRIES = 5;
 
@@ -122,18 +123,14 @@ async function read(url, options) {
   return response.text();
 }
 
-/** What the store at *url* holds: its number of records (from its index, no scan) and a sample. */
-async function contents(url) {
-  const deadline = Date.now() + READY_TIMEOUT_MS;
+/** How many records the store at *url* holds (from its index, no scan), once it answers. */
+async function records(url, waitMs = READY_TIMEOUT_MS) {
+  const deadline = Date.now() + waitMs;
   for (;;) {
     try {
-      const records = /rangeCount="(\d+)"/.exec(await read(`${url}?ESTCARD`))?.[1];
-      if (records === undefined) throw new Error('the store did not say how many records it holds');
-      const sample = JSON.parse(await read(url, {
-        method: 'POST', body: SAMPLE,
-        headers: { 'Content-Type': 'application/sparql-query', Accept: 'application/sparql-results+json' },
-      })).results.bindings;
-      return { records: Number(records), sample: JSON.stringify(sample) };
+      const count = /rangeCount="(\d+)"/.exec(await read(`${url}?ESTCARD`))?.[1];
+      if (count === undefined) throw new Error('the store did not say how many records it holds');
+      return Number(count);
     } catch (error) {
       if (Date.now() > deadline) throw error;
       await sleep(1000);
@@ -141,49 +138,10 @@ async function contents(url) {
   }
 }
 
-/** One sampled row as SPARQL terms, or null for a row that cannot be asked for exactly (a blank node). */
-function asTerms(row) {
-  const terms = [];
-  for (const name of ['g', 's', 'p', 'o']) {
-    const term = row[name];
-    if (!term || term.type === 'bnode') return null;
-    if (term.type === 'uri') {
-      if (/[\s<>"{}|^`\\]/.test(term.value)) return null;
-      terms.push(`<${term.value}>`);
-      continue;
-    }
-    const text = `"${term.value.replace(/[\\"\n\r\t]/g, (c) => ({ '\\': '\\\\', '"': '\\"', '\n': '\\n', '\r': '\\r', '\t': '\\t' })[c])}"`;
-    const type = term.datatype && !/[\s<>"{}|^`\\]/.test(term.datatype) ? `^^<${term.datatype}>` : '';
-    terms.push(term['xml:lang'] ? `${text}@${term['xml:lang']}` : text + type);
-  }
-  return `(${terms.join(' ')})`;
-}
-
-/** How many of the *sample*'s rows the store at *url* holds. WHY not compare the rows it returns: a
- *  sample without an order comes back in another order from a store just started (reboot runs). The
- *  rows found are counted here: Blazegraph 2.1 answers COUNT over VALUES with one count per row. */
-async function samplePresent(url, sample) {
-  const rows = [...new Set(JSON.parse(sample).map(asTerms).filter(Boolean))];
-  if (!rows.length) return { asked: 0, found: 0 };
-  const query = `SELECT DISTINCT ?g ?s ?p ?o WHERE { VALUES (?g ?s ?p ?o) { ${rows.join(' ')} } GRAPH ?g { ?s ?p ?o } }`;
-  const answer = JSON.parse(await read(url, {
-    method: 'POST', body: query,
-    headers: { 'Content-Type': 'application/sparql-query', Accept: 'application/sparql-results+json' },
-  }));
-  return { asked: rows.length, found: answer.results.bindings.length };
-}
-
-/** {@link contents} once two readings agree: a write the node sent before it stopped may still be
- *  finishing in the store, and a count taken meanwhile would not match the new container's. */
-async function settledContents(url) {
-  let before = await contents(url);
-  for (let reading = 0; reading < 30; reading += 1) {
-    await sleep(SETTLE_MS);
-    const now = await contents(url);
-    if (now.records === before.records && now.sample === before.sample) return now;
-    before = now;
-  }
-  throw new Error('the store is still being written to');
+/** The data volume *container* keeps its store in, as `{name, destination}`, or null. */
+function dataVolume(container, name) {
+  const mount = container?.Mounts?.find((each) => each.Type === 'volume' && each.Name === `${name}-data`);
+  return mount ? { name: mount.Name, destination: mount.Destination ?? '' } : null;
 }
 
 /** Blackbox's provisioner: the node's container is there and answers, reused or made on *port*. */
@@ -199,8 +157,8 @@ async function provision(record, port) {
 async function plan(record) {
   const oldUrl = readConfig().store.options.url;
   const { containerName: name } = await provision(record, Number(new URL(oldUrl).port));
-  const container = await inspect(name);
-  if (!container?.Mounts?.some((mount) => mount.Type === 'volume' && mount.Name === `${name}-data`)) {
+  const volume = dataVolume(await inspect(name), name);
+  if (!volume) {
     saveRecord({ refused: 'volume' });
     throw Object.assign(new Error(`container "${name}" keeps its data outside the volume "${name}-data", so it is not touched`), { refused: true });
   }
@@ -208,7 +166,10 @@ async function plan(record) {
   if (!port) throw new Error('every listed store port is in use');
   const newUrl = new URL(oldUrl);
   newUrl.port = String(port);
-  const planned = { ...record, name, aside: `${name}-pre-move-${Date.now()}`, oldUrl, newUrl: newUrl.href, held: await settledContents(oldUrl) };
+  // The count is only told, never decided on: the old port is open until the container stops, and
+  // a web page writing to it must not be able to keep the store there (review 2026-12-18).
+  const before = await records(oldUrl, 10_000).catch(() => null);
+  const planned = { ...record, name, aside: `${name}-pre-move-${Date.now()}`, oldUrl, newUrl: newUrl.href, volume, held: { records: before } };
   delete planned.pending;
   saveRecord(planned);
   return planned;
@@ -228,15 +189,18 @@ async function forward(record) {
     if (name && name !== record.name) await docker('stop', '-t', '60', name);
   }
   await provision(record, port);
-  const now = await contents(record.newUrl);
-  const sample = await samplePresent(record.newUrl, record.held.sample);
-  if (now.records !== record.held.records || sample.found !== sample.asked) {
-    const what = now.records === record.held.records ? `${sample.found} of ${sample.asked} sampled records` : `${now.records} records`;
-    throw Object.assign(new Error(`the new container shows ${what}, not the ${record.held.records} the old one held`), { otherRecords: true });
+  // The old container is stopped by now, so nothing can write to it: what decides is that the new
+  // one opened the very volume the old one kept its store in (records from before the volume was
+  // named in the record: its name only). Then the store is the same, whatever was written before.
+  const expected = record.volume ?? { name: `${record.name}-data` };
+  const opened = dataVolume(await inspect(record.name), record.name);
+  if (!opened || opened.name !== expected.name || (expected.destination && opened.destination !== expected.destination)) {
+    throw Object.assign(new Error(`the new container does not open the old one's data volume "${expected.name}"`), { otherRecords: true });
   }
+  const now = await records(record.newUrl);   // it answers, on a port no web page can reach
   pointNodeAt(record.newUrl);
   saveRecord({ ...record, switched: true });
-  log(`The store is on port ${port}; its ${now.records} records are the same.`);
+  log(`The store is on port ${port}, from the same data volume: ${now} records (${record.held.records ?? 'not counted'} before the move).`);
 }
 
 /** The old container is the store again, as before the move. Its record is the caller's to write. */
@@ -267,8 +231,8 @@ async function serveFromOld(record) {
 }
 
 /** Bring the move to its end. Throws while Docker or the provisioner fails: the record stays as it is
- *  and the next start goes on from there. Only a new container PROVEN to hold other records puts the
- *  old one back (they are counted anew once): false, and the next start tries again. After
+ *  and the next start goes on from there. Only a new container PROVEN not to open the old one's data
+ *  volume puts the old one back (planned anew once): false, and the next start tries again. After
  *  GIVE_UP_TRIES failures in a row the old one serves too, so the node is never kept down for good. */
 async function complete(record) {
   for (let recounted = false; ; recounted = true) {
