@@ -83,3 +83,50 @@ def test_an_update_stops_before_it_changes_a_checkout_with_work_of_its_own(insta
 def test_a_clean_checkout_still_updates_and_moves_branches(installed):
     source, install = installed
     assert _resolve_repo(install, source, "main").returncode == 0 and (install / "RELEASE").exists()
+
+
+def test_a_depth_one_install_far_behind_still_updates(tmp_path):
+    """Real installs are depth-1 clones: the installed commit is no ancestor the update can see, and more
+    than 200 commits behind no deeper fetch reaches it. Nothing is the person's, so it updates."""
+    source = _source_repo(tmp_path)
+    install = tmp_path / "agent-blackbox"
+    assert _resolve_repo(install, source, "main").returncode == 0
+    assert _git(install, "rev-parse", "--is-shallow-repository") == "true"
+    for number in range(230):
+        (source / "RELEASE").write_text(f"v{number}\n", encoding="utf-8")
+        _commit_all(source, f"release {number}")
+
+    updated = _resolve_repo(install, source, "main")
+
+    assert updated.returncode == 0, updated.stderr
+    assert (install / "RELEASE").read_text(encoding="utf-8") == "v229\n"
+
+
+def test_a_commit_made_here_on_a_depth_one_install_far_behind_still_stops_it(tmp_path):
+    source = _source_repo(tmp_path)
+    install = tmp_path / "agent-blackbox"
+    assert _resolve_repo(install, source, "main").returncode == 0
+    (install / "MINE").write_text("mine\n", encoding="utf-8")
+    _commit_all(install, "my work")
+    for number in range(230):
+        (source / "RELEASE").write_text(f"v{number}\n", encoding="utf-8")
+        _commit_all(source, f"release {number}")
+    before = _look(install)
+
+    refused = _resolve_repo(install, source, "main")
+
+    assert refused.returncode != 0 and "my work" in refused.stderr and _look(install) == before, refused.stderr
+
+
+@pytest.mark.parametrize("urls", [[], ["https://github.com/someone/agent-blackbox.git", "https://example.invalid/other.git"]],
+                         ids=["no-origin-url", "two-origin-urls"])
+def test_the_command_printed_for_another_origin_works_as_it_stands(installed, urls):
+    source, install = installed
+    _git(install, "config", "--unset-all", "remote.origin.url")
+    for url in urls:
+        _git(install, "config", "--add", "remote.origin.url", url)
+    refused = _resolve_repo(install, source, "main")
+    command = next(line.strip() for line in refused.stderr.splitlines() + refused.stdout.splitlines() if line.strip().startswith("git -C"))
+    subprocess.run(["bash", "-c", command], check=True, capture_output=True)
+    assert _git(install, "config", "--get-all", "remote.origin.url") == source.as_uri()
+    assert _resolve_repo(install, source, "main").returncode == 0

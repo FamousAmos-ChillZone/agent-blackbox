@@ -1777,6 +1777,14 @@ move_broken_blackbox_repo_aside() {
     step "Preserved it at $backup"
 }
 
+# The commits made in the checkout $1, one per line: on a local branch or HEAD, on no remote branch, and not
+# fetched (a commit a depth-1 fetch brought is listed in .git/shallow).
+commits_made_here() {
+    local shallow="$1/.git/shallow"
+    blackbox_git -C "$1" rev-list HEAD --branches --not --remotes 2>/dev/null |
+        if [ -f "$shallow" ]; then grep -vxF -f "$shallow" || true; else cat; fi
+}
+
 # Whether the checkout's HEAD is already part of origin/$REPO_BRANCH's history — then moving
 # to the new tip loses nothing. A depth-1 clone holds none of that history, so a bounded
 # stretch more is fetched to check (never the whole repository); an answer it cannot give is
@@ -1981,7 +1989,9 @@ resolve_repo() {
         # to move. Nothing in the checkout changes; the person says which repository they mean.
         if [ "$origin_count" != 1 ] || [ "$(blackbox_same_repo_url "$origin_url")" != "$(blackbox_same_repo_url "$REPO_URL")" ]; then
             err "Nothing was updated: this checkout's origin is ${origin_url:-not set}, not $REPO_URL, the repository this installer installs from."
-            step "To update it from there, run: git -C $(printf '%q' "$REPO_DIR") remote set-url origin $REPO_URL — then run the installer again. To install from your own repository, set BLACKBOX_REPO_URL to it."
+            step "To update it from there, run this, then the installer again:"
+            printf '    %s\n' "git -C $(printf '%q' "$REPO_DIR") config --replace-all remote.origin.url $(printf '%q' "$REPO_URL")" >&2
+            step "To install from your own repository instead, set BLACKBOX_REPO_URL to it."
             return 1
         fi
         if changed="$(blackbox_git -C "$REPO_DIR" status --porcelain --untracked-files=no 2>&1)" && [ -z "$changed" ]; then :; else
@@ -2014,12 +2024,15 @@ resolve_repo() {
             err "Could not fetch $REPO_BRANCH from $REPO_URL."
             return 1
         fi
-        # Commits of its own (on any local branch, not on a remote branch) stop the update before the checkout is
-        # narrowed or switched. A HEAD the depth-1 clone can not place is checked against more history (KI-417).
-        if [ -n "$(blackbox_git -C "$REPO_DIR" rev-list -n 1 HEAD --branches --not --remotes 2>/dev/null)" ] &&
-            { blackbox_head_in_branch; [ -n "$(blackbox_git -C "$REPO_DIR" rev-list -n 1 HEAD --branches --not --remotes 2>/dev/null)" ]; }; then
+        # Commits made here (on any local branch, on no remote branch) stop the update before the checkout is
+        # narrowed or switched. WHY not by reachable history: an install is a depth-1 clone, so its commit is no
+        # ancestor the new tip shows, however far behind; a commit that was FETCHED is a shallow boundary
+        # (.git/shallow), one made here is not.
+        local own_work=""
+        own_work="$(commits_made_here "$REPO_DIR")"
+        if [ -n "$own_work" ]; then
             err "Nothing was updated: $REPO_DIR holds commits that are not on that branch, or on any branch of $REPO_URL:"
-            blackbox_git -C "$REPO_DIR" log --oneline -5 HEAD --branches --not --remotes >&2
+            blackbox_git -C "$REPO_DIR" log --oneline --no-walk=sorted $own_work 2>/dev/null | head -n 5 >&2
             step "Push them, or move them to a branch of your own elsewhere, then run the installer again."
             return 1
         fi
@@ -6904,7 +6917,7 @@ main() {
                 move_onto_existing_hermes "$existing_hermes" "$ours_dir"
             fi
             install_into_existing_hermes "$existing_hermes"
-        elif existing_hermes="$(other_hermes_in_home)" && ours_dir="$(our_installed_hermes_dir)"; then
+        elif existing_hermes="$(other_hermes_in_home)" && ours_dir="$BLACKBOX_INSTALLED_CHECKOUT" && [ -n "$ours_dir" ]; then   # with proof
             preflight_memory node-set-up-anyway
             move_onto_existing_hermes "$existing_hermes" "$ours_dir"
         fi

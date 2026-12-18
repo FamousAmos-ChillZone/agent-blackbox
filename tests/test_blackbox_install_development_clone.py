@@ -192,3 +192,13 @@ def test_a_hermes_command_with_the_mark_still_finds_the_install(machine):
     result = _install(machine)
     assert result.returncode == 0 and "INSTALLED" in result.stdout, result.stdout + result.stderr
     assert not (machine["home"] / "agent-blackbox").exists(), "no second checkout"
+
+
+def test_a_clone_with_its_own_hermes_beside_hermes_desktops_is_not_moved(machine):
+    """./setup-hermes.sh in a clone, and Hermes Desktop's Hermes in ~/.hermes/hermes-agent."""
+    clone = _clone(machine["home"] / "projects" / "agent-blackbox")
+    _setup_hermes_ran_in(clone, machine)
+    _hermes_at(machine["hermes"] / "hermes-agent")
+    before = _state(clone)
+    result = _install(machine, env=MOVED)
+    assert "MOVED" not in result.stdout and _state(clone) == before, result.stdout + result.stderr
