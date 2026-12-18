@@ -59,6 +59,10 @@ MAX_DOMAINS = 1_500_000
 #: How long a downloaded list is used before it is fetched again.
 FRESH_SECONDS = 24 * 60 * 60
 TIMEOUT_SECONDS = 60
+#: The fewest names a download must hold to replace the copy in force; also never under half the last good
+#: copy's names. WHY: a captive portal or an error page answers 200 with a line or two that read as names, and
+#: once it replaced the good copy the card read as working while the list blocked next to nothing.
+MIN_LIST_NAMES = 1000
 #: Names a hosts file lists for itself; never blocked.
 _NEVER_BLOCKED = frozenset({"localhost.localdomain", "local.host", "broadcasthost.local"})
 _memory: dict[str, tuple[float, frozenset[str]]] = {}
@@ -195,18 +199,28 @@ def _download(pack: Pack, path: Path) -> bool:
         request = urllib.request.Request(url, headers={"User-Agent": "Blackbox-Network-Shield"})
         with _OPENER.open(request, timeout=TIMEOUT_SECONDS) as response:
             body = response.read(MAX_LIST_BYTES + 1)
+            content_type = response.headers.get_content_type() if getattr(response, "headers", None) else ""
     except OSError as exc:
         logger.warning("blackbox network shield: list %s not downloaded: %s", pack.id, exc)
         return _failed(pack, str(exc))
     if len(body) > MAX_LIST_BYTES:
         logger.warning("blackbox network shield: list %s is over %d bytes; not used", pack.id, MAX_LIST_BYTES)
         return _failed(pack, f"over {MAX_LIST_BYTES} bytes")
-    if not parse(body.decode("utf-8", "replace")):
-        return _failed(pack, "it held no names")   # an empty answer is no list: the last good copy stays
+    if content_type == "text/html":
+        return _failed(pack, "the answer was a web page, not a list (a sign-in page on this network?)")
+    names, least = len(parse(body.decode("utf-8", "replace"))), _least_names(path)
+    if names < least:   # no list: the last good copy stays in force
+        return _failed(pack, f"it held {names} names, fewer than {least}")
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write(path, body)
     _failed_path(pack).unlink(missing_ok=True)
     return True
+
+
+def _least_names(path: Path) -> int:
+    """The fewest names a download must hold to replace the copy at *path* (:data:`MIN_LIST_NAMES`)."""
+    text = read_small_text(str(path), MAX_LIST_BYTES, nofollow=True)
+    return max(MIN_LIST_NAMES, len(parse(text)) // 2 if text else 0)
 
 
 def _failed(pack: Pack, reason: str) -> bool:

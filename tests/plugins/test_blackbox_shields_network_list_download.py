@@ -4,6 +4,7 @@ nothing; once a download works the row counts its names. An integration check (`
 
 from __future__ import annotations
 
+import email.message
 import io
 import urllib.error
 
@@ -26,11 +27,20 @@ def _pack():
     return next(pack for pack in network_mode.list_packs() if pack.id == "hagezi-multi")
 
 
-def _answer(monkeypatch, body: bytes | None) -> None:
+class _Answer(io.BytesIO):
+    """A 200 answer with its content type."""
+
+    def __init__(self, body: bytes, content_type: str) -> None:
+        super().__init__(body)
+        self.headers = email.message.Message()
+        self.headers["Content-Type"] = content_type
+
+
+def _answer(monkeypatch, body: bytes | None, content_type: str = "text/plain; charset=utf-8") -> None:
     def opened(request, timeout):
         if body is None:
             raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO(b""))
-        return io.BytesIO(body)
+        return _Answer(body, content_type)
     monkeypatch.setattr(blocklists._OPENER, "open", opened)
 
 
@@ -47,6 +57,7 @@ def test_a_list_that_answers_404_is_never_read_as_on(monkeypatch):
 
 
 def test_once_it_downloads_its_row_counts_its_names(monkeypatch):
+    monkeypatch.setattr(blocklists, "MIN_LIST_NAMES", 2)
     _answer(monkeypatch, None)
     blocklists.domains(_pack())
     _answer(monkeypatch, b"# list\nads.example.com\ntrack.example.net\n")
@@ -79,3 +90,48 @@ def test_blackbox_status_says_it_loudly(monkeypatch, capsys):
 def test_every_shipped_list_still_downloads_names(pack):
     blocklists._memory.clear()
     assert len(blocklists.domains(pack)) > 1000, f"{pack.id} downloads nothing from its url"
+
+
+# ------------------------------------------------------------------ a download that is no list never replaces one
+
+def _names(count: int) -> bytes:
+    return "".join(f"host{index}.example.com\n" for index in range(count)).encode()
+
+
+def _good_copy(monkeypatch, count: int) -> None:
+    _answer(monkeypatch, _names(count))
+    assert len(blocklists.domains(_pack())) == count
+    monkeypatch.setattr(blocklists, "_memory", {})
+    blocklists._cache_path(_pack()).touch()
+    import os
+    os.utime(blocklists._cache_path(_pack()), (0, 0))   # stale: the next read downloads again
+
+
+@pytest.mark.parametrize("body, content_type, why", [
+    (b"<html><body>Sign in to the Wi-Fi<br>portal.example.com</body></html>", "text/html", "a web page"),
+    (b"portal.example.com\n", "text/plain", "1 names"),
+    (_names(1500), "text/html; charset=utf-8", "a web page"),
+], ids=["captive-portal", "one-name", "html-with-names"])
+def test_a_download_that_is_no_list_keeps_the_good_copy(monkeypatch, body, content_type, why):
+    _good_copy(monkeypatch, 4000)
+    _answer(monkeypatch, body, content_type)
+    assert len(blocklists.domains(_pack())) == 4000, "the last good copy stays in force"
+    assert why in blocklists._failed_path(_pack()).read_text(encoding="utf-8")
+
+
+def test_a_list_far_smaller_than_the_last_good_one_is_refused(monkeypatch):
+    _good_copy(monkeypatch, 5000)
+    _answer(monkeypatch, _names(2400))   # under half of 5000
+    assert len(blocklists.domains(_pack())) == 5000
+    _answer(monkeypatch, _names(2600))   # a real list may shrink a little
+    monkeypatch.setattr(blocklists, "_memory", {})
+    import os
+    os.utime(blocklists._cache_path(_pack()), (0, 0))
+    assert len(blocklists.domains(_pack())) == 2600 and not blocklists._failed_path(_pack()).exists()
+
+
+def test_a_fresh_install_needs_the_minimum_too(monkeypatch):
+    _answer(monkeypatch, _names(999))
+    assert blocklists.domains(_pack()) == frozenset()
+    row = _list_rows(network_mode.build(enabled=True, lists=("hagezi-multi",)))[0]
+    assert row.state == "warn" and "999 names" in row.sub
