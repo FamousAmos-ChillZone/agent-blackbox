@@ -52,7 +52,7 @@ import {
 } from "./detection.js";
 import { DkgClient, DkgError } from "./dkgClient.js";
 import { recordEvent, recordFinding, type ConvTurn, type FindingContext, type FindingOutcome } from "./audit.js";
-import { VerdictClient, type RemoteFinding } from "./verdictClient.js";
+import { LATE, LATE_MESSAGE, VerdictClient, type RemoteFinding } from "./verdictClient.js";
 import { OUTAGE_MESSAGE, OWN_RULE, ownCoreTouched } from "./selfProtection.js";
 import { BlackboxConfig, categoryAllows, resolveConfig } from "./config.js";
 import { RulesetCache } from "./ruleset.js";
@@ -515,6 +515,9 @@ function findingFromRemote(remote: RemoteFinding, toolName: string): Finding {
   };
 }
 
+/** The rule an unread call is refused under (`detection.command_line.unread.MATCHED`). */
+const UNREAD_RULE = "unread-call";
+
 /** What the checks make of one tool call: the findings to flag, the ones that block, and what to tell the agent. */
 interface Judged {
   findings: Finding[];
@@ -530,6 +533,7 @@ interface Judged {
  */
 async function judgeToolCall(rt: BlackboxRuntime, toolName: string, params: Record<string, unknown>, ruleset: Ruleset): Promise<Judged> {
   const remote = await rt.verdicts.ask(toolName, params);
+  if (remote === LATE) return refused(toolName, "no answer in time", LATE_MESSAGE);
   if (remote) {
     const findings = remote.findings.map((row) => findingFromRemote(row, toolName));
     const blocked = new Set(remote.blocked);
@@ -545,6 +549,37 @@ async function judgeToolCall(rt: BlackboxRuntime, toolName: string, params: Reco
   if (!touched) return { findings, blocking, message: "" };
   const own = ownCoreFinding(toolName, touched);
   return { findings: [...findings, own], blocking: [...blocking, own], message: OUTAGE_MESSAGE };
+}
+
+/** A call that was not judged: refused, and shown to the person under the rule every agent's unread call has. */
+function refused(toolName: string, evidence: string, message: string): Judged {
+  const finding: Finding = {
+    identifier: `fileaccess:${(toolName || "tool").trim().toLowerCase()}:${UNREAD_RULE}`,
+    category: "escalation",
+    severity: "critical",
+    title: "Blackbox could not read this action in full, so it was not checked",
+    toolName,
+    matched: UNREAD_RULE,
+    evidence,
+    confirmed: false,
+    source: "custom",
+    fields: {},
+  };
+  return { findings: [finding], blocking: [finding], message };
+}
+
+/**
+ * `judgeToolCall`, and a refusal when it fails on this call while a plain one is judged: the call's own content was
+ * the cause, and it was not checked. Throws when a plain call fails too (Blackbox itself is broken: fail-open).
+ */
+async function judgedOrRefused(rt: BlackboxRuntime, toolName: string, params: Record<string, unknown>): Promise<Judged> {
+  try {
+    return await judgeToolCall(rt, toolName, params, rt.ruleset.get());
+  } catch (err) {
+    await judgeToolCall(rt, "exec", { command: "ls" }, rt.ruleset.get());
+    return refused(toolName, `the judgement (${(err as Error)?.name ?? "error"})`,
+      "Blackbox could not read this action in full, so it was refused. Write it more simply, or split it into smaller steps, and try again.");
+  }
 }
 
 function ownCoreFinding(toolName: string, evidence: string): Finding {
@@ -569,9 +604,11 @@ function makeBeforeToolCall(rt: BlackboxRuntime) {
     event: PluginHookBeforeToolCallEvent,
     hookCtx: AuditHookContext = {},
   ): Promise<PluginHookBeforeToolCallResult | void> => {
+    let judged: Judged | undefined;   // known before anything is recorded: a failed record never drops a refusal
     try {
       const ruleset: Ruleset = rt.ruleset.get();
       const params = (event.params ?? {}) as Record<string, unknown>;
+      judged = await judgedOrRefused(rt, event.toolName, params);
       recordEvent(rt.cfg.blackboxHome, "pre_tool_call", {
         agent: agentOf(event, hookCtx),
         session_id: sessionRefOf(event, hookCtx),
@@ -581,7 +618,6 @@ function makeBeforeToolCall(rt: BlackboxRuntime) {
         args: params,
       });
       recordToolActivity(rt, event, hookCtx, params);
-      const judged = await judgeToolCall(rt, event.toolName, params, ruleset);
       const findings = judged.findings;
 
       // OSV auto-discovery runs OFF the blocking path so a network lookup never
@@ -621,6 +657,7 @@ function makeBeforeToolCall(rt: BlackboxRuntime) {
       return;
     } catch (err) {
       rt.log("debug", `blackbox: before_tool_call error: ${(err as Error).message}`);
+      if (judged?.blocking.length) return { block: true, blockReason: judged.message || blockMessage(judged.blocking) };
       return; // fail-open
     }
   };

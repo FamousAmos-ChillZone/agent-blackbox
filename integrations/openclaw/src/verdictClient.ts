@@ -8,10 +8,9 @@
  * second copy, the plugin asks Blackbox's local service (`POST /api/guard/verdict`, the SAME
  * judgement a Hermes agent's hook makes) and applies the answer.
  *
- * It is a coordination layer, never a gate on the agent: one short timeout, and ANY failure —
- * service not running, slow, an odd answer — returns null so the caller falls back to the
- * plugin's own built-in checks. After a failure it does not ask again for RETRY_AFTER_MS, so a
- * stopped service costs one timeout, not one per tool call.
+ * A service that is not running never stops the agent: a refused connection or an odd answer returns null and the
+ * plugin's own built-in checks decide. One that is there and does not answer in time returns LATE, and the caller
+ * refuses the call: it was not checked, and the built-in checks know less. Each call asks again.
  *
  * The service only answers local processes: a POST needs the session token from
  * `GET /api/session`, which a web page cannot obtain. The token is fetched once and re-fetched
@@ -22,6 +21,7 @@
  * Usage:
  *   const verdicts = new VerdictClient("http://127.0.0.1:9700");
  *   const verdict = await verdicts.ask("exec", { command: "npm install left-pad" });
+ *   if (verdict === LATE) { ...refuse the call... }
  *   if (verdict === null) { ...use the built-in checks... }
  *   verdict.findings, verdict.blocked, verdict.decision, verdict.message
  */
@@ -54,10 +54,13 @@ export interface RemoteVerdict {
 
 type Fetch = (url: string, init?: Record<string, unknown>) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
-/** How long one question may take before the built-in checks are used instead. */
-export const VERDICT_TIMEOUT_MS = 1500;
-/** After a failure, how long before the service is asked again. */
-export const RETRY_AFTER_MS = 15_000;
+/** How long one question may take: the same budget every other agent's hook has (`judge_here.BUDGET_SECONDS`). */
+export const VERDICT_TIMEOUT_MS = 6500;
+/** The answer to a call that could not be judged in time: refused, never judged by the smaller built-in checks. */
+export const LATE = "late";
+/** What the agent is told then (the hook runner's `NOT_CHECKED_IN_TIME`). */
+export const LATE_MESSAGE =
+  "Blackbox could not check this action in time, so it was refused. The computer may be very busy, or the action takes long to read: try it again, or in smaller steps.";
 const REFUSED = 403;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -88,27 +91,28 @@ export function readVerdict(body: unknown): RemoteVerdict | null {
 export class VerdictClient {
   private readonly baseUrl: string;
   private readonly fetchImpl: Fetch;
-  private readonly now: () => number;
   private token = "";
-  private silentUntil = 0;
+  private readonly timeoutMs: number;
 
-  /** `fetchImpl` and `now` are seams for tests; an empty `baseUrl` means "never ask". */
-  constructor(baseUrl: string, fetchImpl?: Fetch, now?: () => number) {
+  /** `fetchImpl` and `timeoutMs` are seams for tests; an empty `baseUrl` means "never ask". */
+  constructor(baseUrl: string, fetchImpl?: Fetch, timeoutMs: number = VERDICT_TIMEOUT_MS) {
     this.baseUrl = (baseUrl || "").replace(/\/+$/, "");
     this.fetchImpl = fetchImpl ?? (globalThis.fetch as unknown as Fetch);
-    this.now = now ?? Date.now;
+    this.timeoutMs = timeoutMs;
   }
 
-  /** Blackbox's verdict for this call, or null when it could not be had in time. */
-  async ask(toolName: string, args: unknown): Promise<RemoteVerdict | null> {
-    if (!this.baseUrl || typeof this.fetchImpl !== "function" || this.now() < this.silentUntil) return null;
+  /**
+   * Blackbox's verdict for this call; `LATE` when the service was there and did not answer in time; null when it is
+   * not running or could not judge (the built-in checks then decide). Every call asks again: one slow or failed
+   * answer never leaves the calls after it to the smaller checks.
+   */
+  async ask(toolName: string, args: unknown): Promise<RemoteVerdict | typeof LATE | null> {
+    if (!this.baseUrl || typeof this.fetchImpl !== "function") return null;
+    const signal = AbortSignal.timeout(this.timeoutMs);
     try {
-      const verdict = await this.askOnce(toolName, args, AbortSignal.timeout(VERDICT_TIMEOUT_MS));
-      if (verdict === null) this.silentUntil = this.now() + RETRY_AFTER_MS;
-      return verdict;
+      return await this.askOnce(toolName, args, signal);
     } catch {
-      this.silentUntil = this.now() + RETRY_AFTER_MS;
-      return null;
+      return signal.aborted ? LATE : null;
     }
   }
 

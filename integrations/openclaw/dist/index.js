@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:78304adf4f47c7a9bc04756689dc83f7cf67d532f716beaed6ffedfe2885b72d */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:c29d8edf50f4bbbfd79fd5fb597e9a7b9881e3c10398acf4396bcdd4a63a2559 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -851,7 +851,7 @@ function shellFileArgs(command) {
   return out;
 }
 var NESTED_SHELLS = /* @__PURE__ */ new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
-var NESTING_DEPTH = 3;
+var NESTING_DEPTH = 12;
 var COMMAND_ENDS = /* @__PURE__ */ new Set([";", "&&", "||", "|", "&"]);
 function nestedCode(command) {
   const words = splitWords(command);
@@ -876,9 +876,18 @@ function nestedCode(command) {
   return found.filter((code) => code.trim());
 }
 function withNestedCommands(command, depth = NESTING_DEPTH) {
-  if (depth <= 0 || ![" -c", "c ", "eval"].some((marker2) => command.includes(marker2))) return command;
-  const inner = nestedCode(command).map((code) => withNestedCommands(code, depth - 1));
-  return inner.length ? [command, ...inner].join("\n") : command;
+  const blocks = [command];
+  const seen = new Set(blocks);
+  const handedOn = (text) => [" -c", "c ", "eval"].some((marker2) => text.includes(marker2)) ? [...new Set(nestedCode(text))] : [];
+  const waiting = depth > 0 ? handedOn(command).reverse().map((code) => [code, 1]) : [];
+  for (let next = waiting.pop(); next; next = waiting.pop()) {
+    const [code, level] = next;
+    if (seen.has(code)) continue;
+    seen.add(code);
+    blocks.push(code);
+    if (level < depth) waiting.push(...handedOn(code).reverse().map((inner) => [inner, level + 1]));
+  }
+  return blocks.length > 1 ? [...new Set(blocks.join("\n").split("\n"))].join("\n") : command;
 }
 function codeFileArgs(code, language = "python") {
   return pathsInCode(language, code || "").map((arg) => fromFolder(arg, ""));
@@ -3569,8 +3578,9 @@ function trimIfNeeded(path2) {
 }
 
 // src/verdictClient.ts
-var VERDICT_TIMEOUT_MS = 1500;
-var RETRY_AFTER_MS = 15e3;
+var VERDICT_TIMEOUT_MS = 6500;
+var LATE = "late";
+var LATE_MESSAGE = "Blackbox could not check this action in time, so it was refused. The computer may be very busy, or the action takes long to read: try it again, or in smaller steps.";
 var REFUSED = 403;
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -3597,25 +3607,26 @@ function readVerdict(body) {
 var VerdictClient = class {
   baseUrl;
   fetchImpl;
-  now;
   token = "";
-  silentUntil = 0;
-  /** `fetchImpl` and `now` are seams for tests; an empty `baseUrl` means "never ask". */
-  constructor(baseUrl, fetchImpl, now) {
+  timeoutMs;
+  /** `fetchImpl` and `timeoutMs` are seams for tests; an empty `baseUrl` means "never ask". */
+  constructor(baseUrl, fetchImpl, timeoutMs = VERDICT_TIMEOUT_MS) {
     this.baseUrl = (baseUrl || "").replace(/\/+$/, "");
     this.fetchImpl = fetchImpl ?? globalThis.fetch;
-    this.now = now ?? Date.now;
+    this.timeoutMs = timeoutMs;
   }
-  /** Blackbox's verdict for this call, or null when it could not be had in time. */
+  /**
+   * Blackbox's verdict for this call; `LATE` when the service was there and did not answer in time; null when it is
+   * not running or could not judge (the built-in checks then decide). Every call asks again: one slow or failed
+   * answer never leaves the calls after it to the smaller checks.
+   */
   async ask(toolName, args) {
-    if (!this.baseUrl || typeof this.fetchImpl !== "function" || this.now() < this.silentUntil) return null;
+    if (!this.baseUrl || typeof this.fetchImpl !== "function") return null;
+    const signal = AbortSignal.timeout(this.timeoutMs);
     try {
-      const verdict = await this.askOnce(toolName, args, AbortSignal.timeout(VERDICT_TIMEOUT_MS));
-      if (verdict === null) this.silentUntil = this.now() + RETRY_AFTER_MS;
-      return verdict;
+      return await this.askOnce(toolName, args, signal);
     } catch {
-      this.silentUntil = this.now() + RETRY_AFTER_MS;
-      return null;
+      return signal.aborted ? LATE : null;
     }
   }
   async askOnce(toolName, args, signal) {
@@ -4673,8 +4684,10 @@ function findingFromRemote(remote, toolName) {
     fields: remote.fields ?? {}
   };
 }
+var UNREAD_RULE = "unread-call";
 async function judgeToolCall(rt, toolName, params, ruleset) {
   const remote = await rt.verdicts.ask(toolName, params);
+  if (remote === LATE) return refused(toolName, "no answer in time", LATE_MESSAGE);
   if (remote) {
     const findings2 = remote.findings.map((row) => findingFromRemote(row, toolName));
     const blocked = new Set(remote.blocked);
@@ -4688,6 +4701,33 @@ async function judgeToolCall(rt, toolName, params, ruleset) {
   if (!touched) return { findings, blocking, message: "" };
   const own = ownCoreFinding(toolName, touched);
   return { findings: [...findings, own], blocking: [...blocking, own], message: OUTAGE_MESSAGE };
+}
+function refused(toolName, evidence, message) {
+  const finding = {
+    identifier: `fileaccess:${(toolName || "tool").trim().toLowerCase()}:${UNREAD_RULE}`,
+    category: "escalation",
+    severity: "critical",
+    title: "Blackbox could not read this action in full, so it was not checked",
+    toolName,
+    matched: UNREAD_RULE,
+    evidence,
+    confirmed: false,
+    source: "custom",
+    fields: {}
+  };
+  return { findings: [finding], blocking: [finding], message };
+}
+async function judgedOrRefused(rt, toolName, params) {
+  try {
+    return await judgeToolCall(rt, toolName, params, rt.ruleset.get());
+  } catch (err) {
+    await judgeToolCall(rt, "exec", { command: "ls" }, rt.ruleset.get());
+    return refused(
+      toolName,
+      `the judgement (${err?.name ?? "error"})`,
+      "Blackbox could not read this action in full, so it was refused. Write it more simply, or split it into smaller steps, and try again."
+    );
+  }
 }
 function ownCoreFinding(toolName, evidence) {
   return {
@@ -4705,9 +4745,11 @@ function ownCoreFinding(toolName, evidence) {
 }
 function makeBeforeToolCall(rt) {
   return async (event, hookCtx = {}) => {
+    let judged;
     try {
       const ruleset = rt.ruleset.get();
       const params = event.params ?? {};
+      judged = await judgedOrRefused(rt, event.toolName, params);
       recordEvent(rt.cfg.blackboxHome, "pre_tool_call", {
         agent: agentOf(event, hookCtx),
         session_id: sessionRefOf(event, hookCtx),
@@ -4717,7 +4759,6 @@ function makeBeforeToolCall(rt) {
         args: params
       });
       recordToolActivity(rt, event, hookCtx, params);
-      const judged = await judgeToolCall(rt, event.toolName, params, ruleset);
       const findings = judged.findings;
       if (rt.cfg.discover && rt.cfg.osvLookup) {
         void discoverDependencyCandidates(event.toolName, params, ruleset, lookup).then((candidates2) => {
@@ -4744,6 +4785,7 @@ function makeBeforeToolCall(rt) {
       return;
     } catch (err) {
       rt.log("debug", `blackbox: before_tool_call error: ${err.message}`);
+      if (judged?.blocking.length) return { block: true, blockReason: judged.message || blockMessage(judged.blocking) };
       return;
     }
   };

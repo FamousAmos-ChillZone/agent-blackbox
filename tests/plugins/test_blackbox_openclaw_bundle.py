@@ -248,7 +248,8 @@ def service():
     import http.server
     import threading
 
-    state: dict = {"answer": (200, SERVICE_VERDICT), "asked": [], "tokens": []}
+    state: dict = {"answer": (200, SERVICE_VERDICT), "asked": [], "tokens": [], "never_answers": ()}
+    over = threading.Event()
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *args):   # quiet
@@ -269,12 +270,15 @@ def service():
             body = json.loads(self.rfile.read(int(self.headers.get("content-length") or 0)) or b"{}")
             state["tokens"].append(self.headers.get("x-blackbox-token"))
             state["asked"].append(body)
+            if body["args"].get("command") in state["never_answers"]:
+                over.wait(60)   # until the test is done with it
             self._send(*state["answer"])
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     state["url"] = f"http://127.0.0.1:{server.server_address[1]}"
     yield state
+    over.set()
     server.shutdown()
 
 
@@ -300,7 +304,17 @@ def test_when_blackbox_cannot_answer_the_built_in_checks_decide(node, tmp_path, 
     verdicts = _blocked(node, tmp_path, {"mode": "block"}, service=service["url"],
                         commands=["cat ~/.ssh/blackbox_canary", MALWARE_INSTALL, "echo hello"])
     assert verdicts == {"cat ~/.ssh/blackbox_canary": True, MALWARE_INSTALL: False, "echo hello": False}
-    assert len(service["asked"]) == 1   # after one failure it stops asking for a while (no timeout per call)
+    assert len(service["asked"]) == 3   # one failed answer never leaves the calls after it unasked
+
+
+def test_a_call_not_judged_in_time_is_refused_and_the_next_one_is_asked_again(node, tmp_path, service):
+    """No answer in time is not "no finding": that call was not checked. The next call gets Blackbox's own verdict."""
+    service["never_answers"] = ("echo slow",)
+    verdicts = _blocked(node, tmp_path, {"mode": "audit"}, commands=["echo slow", MALWARE_INSTALL], service=service["url"])
+    assert verdicts == {"echo slow": True, MALWARE_INSTALL: True} and len(service["asked"]) == 2
+    rows = [json.loads(line) for line in (tmp_path / "blackbox" / "findings.openclaw.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [row["finding"]["identifier"] for row in rows] == ["fileaccess:exec:unread-call", SERVICE_VERDICT["blocked"][0]]
+    assert rows[0]["detail"]["decision"] == "block"
 
 
 def test_a_service_that_is_not_running_costs_nothing_and_the_built_in_checks_decide(node, tmp_path):
