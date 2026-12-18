@@ -24,10 +24,12 @@ from __future__ import annotations
 
 import logging
 import time
+from dataclasses import replace
 from typing import Any, Callable, Mapping
 
 from ..... import audit
 from .....kernel.agent_hosts import product_name
+from .....kernel.display_safety import Worded, named
 from .....kernel.settings import write_settings
 from ....shield_api import ShieldApiError
 from . import grants, requests
@@ -87,10 +89,10 @@ def weakening(body: Mapping[str, Any]) -> list[str]:
         return []
     if choice is Choice.KEEP_BLOCKED:
         return []
-    who = asker(request)
+    who = asker(replace(request, project=named(request.project)))
     how = "once" if choice is Choice.ONCE else "from now on"
-    quoted = f' ("{request.what}")' if request.what else ""
-    return [f"Let {who} use {BY_ID[request.permission].name} {how}{quoted}"]
+    quoted = f' ("{named(request.what)}")' if request.what else ""
+    return [Worded(f"Let {who} use {BY_ID[request.permission].name} {how}{quoted}", [request.project, request.what])]
 
 
 def answer(body: Mapping[str, Any], act: Act) -> dict[str, Any]:

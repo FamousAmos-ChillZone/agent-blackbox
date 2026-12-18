@@ -16,7 +16,9 @@ Writes (POST), each through the ONE settings writer with the section's validator
 
 * ``permission-set`` ``{permission, mode, agent?, project?, ports?}`` — sets one rule;
 * ``permission-clear`` ``{permission, agent?, project?}`` — removes one;
-* ``folder-set`` ``{path, access, agent?, project?}`` / ``folder-clear`` ``{path, agent?, project?}``.
+* ``folder-set`` ``{path, access, agent?, project?}`` / ``folder-clear`` ``{path, agent?, project?}``;
+* either clear with ``{row}`` — takes out a stored row that can not be read now (``unread`` in the
+  read lists them, with their id); it always waits for the person, named.
 
 A write that loosens (:func:`weakening`) is held by the approval gate (428) until the person
 approves it with the companion app's key or their password; the session token alone is not
@@ -40,9 +42,9 @@ from .....kernel.settings import write_settings
 from ....shield_api import ShieldApiError, ShieldContext
 from ... import mode as mode_module
 from .catalogue import ALWAYS_ON, BY_ID, NEVER, NOT_CONTROLLABLE, PERMISSIONS
-from .judge import loosened
+from .judge import section_weakening
 from .model import Access, FolderRule, Mode, Never, Permission, Route, Rule, Scope, Settings
-from .section import SECTION, as_section, current, known_agent, problems, stored
+from .section import FOLDERS, REMOVE, RULES, SECTION, as_section, current, known_agent, problems, unread
 
 logger = logging.getLogger(__name__)
 #: When a change reaches an agent, per route.
@@ -124,22 +126,48 @@ def _planned(name: str, body: Mapping[str, Any]) -> Settings:
     return _without_folder(now, _folder(body, access_needed=False))
 
 
+def _unread_named(name: str, body: Mapping[str, Any]) -> list[str]:
+    """The ids of the stored rows that can not be read now which a clear names: by ``row``, the id the
+    ``permissions`` read gives, or by the very words they are stored with (nothing resolved)."""
+    if name not in ("permission-clear", "folder-clear"):
+        return []
+    key, field = (RULES, "permission") if name == "permission-clear" else (FOLDERS, "path")
+    rows = [row for row in unread() if row.key == key]
+    if body.get("row"):
+        found = [row.id for row in rows if row.id == body["row"]]
+        if not found:
+            raise ShieldApiError(404, "no such stored rule (it was removed, or it can be read again)")
+        return found
+    wanted = (body.get(field), body.get("agent") or "", body.get("project") or "")
+    readable = as_section(current())[key]
+    if any((row[field], row.get("agent", ""), row.get("project", "")) == wanted for row in readable):
+        return []   # a rule in force is what these words mean
+    return [row.id for row in rows if isinstance(row.row, Mapping)
+            and (row.row.get(field), row.row.get("agent") or "", row.row.get("project") or "") == wanted]
+
+
+def _section(name: str, body: Mapping[str, Any]) -> dict[str, Any]:
+    """The section write *name* with *body* asks the settings writer to save (its judge reads the same)."""
+    gone = _unread_named(name, body)
+    return {**as_section(current()), REMOVE: gone} if gone else as_section(_planned(name, body))
+
+
 def _write(name: str, body: Mapping[str, Any]) -> dict[str, Any]:
-    before, after = current(), _planned(name, body)
-    result = write_settings({SECTION: as_section(after)})
+    loosens, section = bool(weakening(name)(body)), _section(name, body)
+    result = write_settings({SECTION: section})
     if not result.get("ok"):
         raise ShieldApiError(400, "; ".join(result.get("errors") or ["the sandbox permissions could not be saved"]))
-    _audit(name, body, before, after)
+    _audit(name, body, loosens)
     return view()
 
 
-def _audit(name: str, body: Mapping[str, Any], before: Settings, after: Settings) -> None:
+def _audit(name: str, body: Mapping[str, Any], loosens: bool) -> None:
     try:
         audit.record_for(audit.SANDBOX_RECORDER, event="permission_changed",
                          detail={"change": name, "permission": str(body.get("permission") or ""), "path": str(body.get("path") or ""),
                                  "agent": str(body.get("agent") or ""), "project": str(body.get("project") or ""),
                                  "mode": str(body.get("mode") or body.get("access") or ""),
-                                 "loosened": bool(loosened(before, after))})
+                                 "loosened": loosens})
     except Exception:   # health: allow BLE001 -- the change is saved; a failed record is logged
         logger.warning("blackbox: a sandbox permission change was not recorded", exc_info=True)
 
@@ -148,7 +176,7 @@ def weakening(name: str) -> Callable[[Mapping[str, Any]], list[str]]:
     """The approval gate's judge for write *name*: why it turns protection down (``[]``: it does not)."""
     def judge(body: Mapping[str, Any]) -> list[str]:
         try:
-            return loosened(stored(), _planned(name, body))
+            return section_weakening(_section(name, body))
         except ShieldApiError:
             return []   # refused by the endpoint itself: nothing to confirm
     return judge
@@ -201,6 +229,7 @@ def view(sandboxed: tuple[str, ...] = (), scoped: Mapping[str, Any] | None = Non
         "sandbox_unavailable": "",
         # rows of the stored setting that could not be read: each dropped alone, the rest in force
         "problems": list(problems()),
+        "unread": [row.as_json() for row in unread()],   # the same rows, each with the id a clear takes as ``row``
     }
 
 

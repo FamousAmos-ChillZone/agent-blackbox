@@ -4,7 +4,8 @@ For a machine where the system draws no password dialog (a Linux server without 
 companion app is paired: lists what is waiting, asks yes / no on the terminal itself
 (``/dev/tty`` — never a pipe, so a script or an agent can not answer), and proves each yes with
 the person's sudo password (:mod:`.terminal`: ``sudo -k`` then ``sudo`` writes the dashboard's
-one-time challenge where only root can). Exit 0 when every yes was approved, 1 otherwise,
+one-time challenge where only root can). A reason can quote text an agent chose (a path, a host), so
+it is shown through ``kernel.display_safety.show_hidden``: on its one line, nothing hidden. Exit 0 when every yes was approved, 1 otherwise,
 2 when there is no terminal.
 
 Usage::
@@ -24,7 +25,8 @@ from typing import Any, Callable, TextIO
 
 from ..kernel import session_token
 from ..kernel.config import load_blackbox_config
-from . import terminal
+from ..kernel.display_safety import show_hidden
+from . import system_prompt, terminal
 
 TIMEOUT_SECONDS = 10
 #: How long the person has to type their sudo password.
@@ -60,7 +62,12 @@ def approve(url: str, tty: TextIO, run: Run = _sudo) -> int:
         return 0
     failed = 0
     for held in waiting:
-        print("Turn protection DOWN: " + "; ".join(held.get("reasons") or []), file=tty)
+        reasons = [str(reason) for reason in held.get("reasons") or []]
+        if not system_prompt.fits(reasons):
+            failed += 1
+            print(system_prompt.TOO_LONG, file=tty)
+            continue
+        print("Turn protection DOWN: " + "; ".join(show_hidden(reason, limit=len(reason)) for reason in reasons), file=tty)
         print("Approve this change? Only if YOU asked for it. [y/N] ", end="", file=tty, flush=True)
         if tty.readline().strip().lower() not in ("y", "yes"):
             print("Left as it is: protection stays on.", file=tty)
@@ -70,7 +77,7 @@ def approve(url: str, tty: TextIO, run: Run = _sudo) -> int:
         folder, nonce, request_id = str(terminal.ROOT_FOLDER), challenge.get("nonce", ""), str(held.get("id", ""))
         if not challenge.get("ok") or not terminal.REQUEST_ID.fullmatch(request_id):
             failed += 1
-            print(f"Not confirmed: {challenge.get('error', 'the dashboard refused')}.", file=tty)
+            print(f"Not confirmed: {show_hidden(challenge.get('error', 'the dashboard refused'))}.", file=tty)
             continue
         run(["-k"], tty)   # sudo asks for the password again, whatever this terminal had cached
         wrote = run(["/bin/sh", "-c", terminal.WRITE_PROOF, "sh", folder, request_id, nonce], tty) == 0

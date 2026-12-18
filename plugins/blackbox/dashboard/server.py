@@ -981,7 +981,7 @@ def create_app(*, manage_blackbox: bool = False):
         malformed body can't corrupt config.
         """
         try:
-            result = settings.write_settings(payload, sharing_consent=community.consent.for_settings(payload), validators=shields.settings_validators())   # on = opt back in
+            result = community.consent.save_settings(payload, validators=shields.settings_validators())   # turning sharing on = opting in
             if result.get("ok"):
                 shields_routes.refresh_after_save(_swr_store)
             return JSONResponse(shields_routes.with_shields(community_routes.effective_sharing(result)), status_code=200 if result.get("ok") else 400)
@@ -1369,23 +1369,12 @@ def create_app(*, manage_blackbox: bool = False):
 
     @app.post("/api/agents/protection")
     def save_agent_protection(payload: dict[str, Any] = Body(...)) -> Any:
-        """Apply desired protection for selected targets — under the one attach lock, so a sweep already under way never re-attaches a target switched off meanwhile."""
-        rows: list[dict[str, Any]] = []
-        with attach.ATTACH_LOCK:
-            for item in payload.get("targets") or []:
-                if not isinstance(item, dict):
-                    continue
-                kind = str(item.get("kind") or "").lower()
-                target = str(item.get("target") or "").strip()
-                if not target:
-                    continue
-                found = attach.discovered_target(kind, target)   # only an agent this machine has, by its discovered folder
-                if found is None:
-                    rows.append({"kind": kind, "target": target, "ok": False, "error": "not an agent Blackbox found on this machine"})
-                    continue
-                row = attach.set_protection(kind, str(found), bool(item.get("enabled")))
-                if row is not None:
-                    rows.append(row)
+        """Apply desired protection for selected targets (``attach.apply_switches``: the agents the approval gate judged)."""
+        try:
+            wanted = attach.switches(payload.get("targets"))   # every row read before any is applied
+        except ValueError as exc:
+            return JSONResponse({"ok": False, "error": str(exc), "targets": []}, status_code=400)
+        rows = attach.apply_switches(wanted)
         ok = all(row.get("ok") for row in rows) if rows else False
         return JSONResponse({"ok": ok, "targets": rows}, status_code=200 if ok else 400)
 

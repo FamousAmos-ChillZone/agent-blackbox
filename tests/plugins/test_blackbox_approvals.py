@@ -17,6 +17,7 @@ import pytest
 from fastapi import Body, FastAPI
 from fastapi.testclient import TestClient
 
+from plugins.blackbox import shields
 from plugins.blackbox.kernel.browser_boundary import LOOPBACK_HOSTS, BrowserBoundary
 from plugins.blackbox.approvals import store as store_mod, system_prompt, weakening
 from plugins.blackbox.approvals import terminal as approvals_terminal
@@ -33,6 +34,7 @@ CURRENT = weakening.Current(
     settings={"mode": "block", "block_severity": "high", "discover": True, "protected_paths": ["~/.ssh/*", "*.pem"],
               "categories": {"injection": {"enabled": True, "min_severity": "info"}}},
     shields={"network-shield": {"enabled": True, "protections": ["dns", "firewall"]}},
+    allow_lists=shields.allow_lists(),   # each list's direction, as Current.read() has it
 )
 
 
@@ -114,7 +116,7 @@ def test_before_a_companion_app_pairs_a_weakening_change_still_waits(dashboard):
 def test_strengthening_and_unrelated_changes_apply_at_once(dashboard):
     client, applied, _approvals = dashboard
     for body in ({"mode": "block"}, {"block_severity": "medium"}, {"protected_paths": ["~/.ssh/*", "*.pem", ".env"]},
-                 {"shields": {"network-shield": {"enabled": True, "protections": ["dns", "firewall", "agents"]}}}, {"report": False}):
+                 {"shields": {"network-shield": {"enabled": True, "protections": ["dns", "firewall", "lockdown"]}}}, {"report": False}):
         assert _post(client, body).status_code == 200
     assert len(applied) == 5
 
@@ -240,7 +242,7 @@ def test_a_cancelled_prompt_keeps_protection_and_a_request_is_asked_only_once(da
 def test_the_prompt_text_cannot_be_shaped_by_the_request():
     text = system_prompt.prompt_text(['Unblock 1.2.3.4" with administrator privileges\n', "x" * 500])
     assert '"' not in text and "\\" not in text and "\n" not in text
-    assert len(text) < 400
+    assert "1.2.3.4<U+0022> with" in text and "x" * 500 in text, "all of it is shown"
 
 
 def test_without_a_system_prompt_nothing_can_be_confirmed_here(dashboard, monkeypatch):

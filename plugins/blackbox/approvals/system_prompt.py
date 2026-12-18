@@ -8,7 +8,8 @@ password. So the page's "Confirm" asks the core to show that prompt, naming the 
 change is approved only when the person types the password.
 
 * macOS: ``osascript -e 'do shell script "/usr/bin/true" with prompt "…" with administrator privileges'``
-* Linux: ``pkexec /bin/true`` (the desktop's polkit agent asks)
+* Linux: ``pkexec /bin/true`` (the desktop's polkit agent asks, in the system's own words; the page and
+  ``blackbox approve`` show the reasons)
 * anywhere else: unavailable. The change then waits for a paired companion app.
 
 Nothing privileged runs: the authenticated command is ``true``. One prompt at a time, and each
@@ -38,11 +39,18 @@ import subprocess
 import threading
 from typing import Callable, Sequence
 
+from ..kernel.display_safety import show_hidden
+
 #: How long the person has to answer the prompt.
 PROMPT_TIMEOUT_SECONDS = 120
-#: At most this much of each reason is shown (a reason can quote a value from the request).
-MAX_REASON_CHARS = 120
-_UNSAFE = re.compile(r"[\x00-\x1f\x7f\"\\]")
+#: The most text the reasons of one change may take in the prompt. A change whose reasons take more is
+#: refused before it is held (:func:`fits`): nobody is asked to confirm what they can not read whole.
+MAX_REASONS_CHARS = 1000
+#: What AppleScript reads inside a quoted text, shown as its code (``<U+0022>``) like anything hidden.
+_UNSAFE = re.compile(r"[\"\\]")
+#: What a change too long to show answers.
+TOO_LONG = ("This change is too long to show you whole, so it can not be confirmed in one go. "
+            "Nothing was changed: make it in smaller parts.")
 _one_at_a_time = threading.Lock()
 
 #: What :func:`ask` answers: the person passed the prompt; dismissed it or failed it; or no prompt
@@ -57,10 +65,24 @@ _MAC_NO_INTERACTION = (b"(-1713)", b"no user interaction allowed")
 Prompter = Callable[[str], str]
 
 
+def _shown(reasons: Sequence[str]) -> str:
+    """Every reason, whole: anything hidden in it as its code (``display_safety.show_hidden``, as
+    ``blackbox approve`` shows it), quotes and backslashes too."""
+    whole = "; ".join(show_hidden(reason, limit=len(str(reason))) for reason in reasons)
+    return _UNSAFE.sub(lambda match: f"<U+{ord(match.group()):04X}>", whole)
+
+
+def fits(reasons: Sequence[str]) -> bool:
+    """Whether the person can be shown every one of *reasons*, whole (:data:`MAX_REASONS_CHARS`)."""
+    return len(_shown(reasons)) <= MAX_REASONS_CHARS
+
+
 def prompt_text(reasons: Sequence[str]) -> str:
-    """What the prompt says: a fixed header and each reason, cleaned (no quotes or control characters)."""
-    lines = [_UNSAFE.sub("", str(reason))[:MAX_REASON_CHARS] for reason in list(reasons)[:6]]
-    return "Blackbox: allow turning protection DOWN? " + "; ".join(lines) + ". Only if YOU asked for it."
+    """What the prompt says: a fixed header and EVERY reason, whole. Raises ValueError when they do not
+    fit: the prompt is then not shown, never shown in part."""
+    if not fits(reasons):
+        raise ValueError(TOO_LONG)
+    return "Blackbox: allow turning protection DOWN? " + _shown(reasons) + ". Only if YOU asked for it."
 
 
 def _mac(text: str) -> str:
@@ -104,6 +126,8 @@ def ask(reasons: Sequence[str]) -> str:
     :data:`REFUSED` when dismissed, failed or timed out; :data:`NOT_SHOWN` when no prompt appeared
     (none here, one already open, or the system has nothing to draw it — remembered, see
     :data:`NO_PROMPT_SEEN`)."""
+    if not fits(reasons):
+        return REFUSED   # the gate refuses such a change before it is held; never asked in part
     prompter = _prompter() if available() else None
     if prompter is None or not _one_at_a_time.acquire(blocking=False):
         return NOT_SHOWN

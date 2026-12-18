@@ -10,6 +10,9 @@ text — a protected path is the person's own), and the problems ride on the mod
 (``ShieldMode.problems``) for the card to show. A settings WRITE stays strict (:func:`strict`:
 refused with its sentence and nothing stored), over the same reading.
 
+A save never changes an entry it was not asked to change (:func:`saved`): an entry that stays is
+written back exactly as it is stored, and one that could not be read is kept as it is.
+
 Usage::
 
     found = kept(raw, canonical_item, MAX_PROTECTED, "file-shield.protected")
@@ -59,4 +62,33 @@ def strict(raw: Any, read: EntryReader, limit: int) -> Optional[tuple[str, ...]]
     return None if found.problems else found.values
 
 
-__all__ = ["EntryReader", "KeptList", "kept", "strict"]
+def saved(chosen: Any, stored: Any, name: EntryReader, read: EntryReader, limit: int) -> Optional[list[Any]]:
+    """The list to write for the request *chosen* over the *stored* one; None when *chosen* is refused.
+
+    *name* gives the text a stored entry is listed (and asked for) by — "" or None: it is not listed, so
+    no request can mean it and it is kept. An entry of *chosen* with a listed name is that stored entry,
+    as stored; any other is new and read by *read*. A listed entry *chosen* leaves out is removed."""
+    if not isinstance(chosen, list):
+        return None
+    listed: dict[str, Any] = {}
+    unlisted: list[Any] = []
+    for raw in stored if isinstance(stored, list) else [] if stored is None else [stored]:
+        text = name(raw)
+        if not text or (text not in listed and len(listed) >= limit):
+            unlisted.append(raw)
+        else:
+            listed.setdefault(text, raw)
+    entries: dict[str, Any] = {}
+    for item in chosen:
+        text = str(item or "").strip()
+        if text not in listed:
+            value = read(item)
+            if value is None:
+                return None
+            text = value
+        if text:
+            entries.setdefault(text, listed.get(text, text))
+    return [*entries.values(), *unlisted] if len(entries) <= limit else None
+
+
+__all__ = ["EntryReader", "KeptList", "kept", "saved", "strict"]

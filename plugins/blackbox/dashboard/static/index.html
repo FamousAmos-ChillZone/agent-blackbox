@@ -4383,6 +4383,15 @@
       .catch(function () { renderAttachTargets([], "Could not scan local agents."); });
   }
 
+  // Why the server refused a change, in its own words: its errors, its error, or each agent's.
+  function saveRefusal(body) {
+    body = body || {};
+    var why = (Array.isArray(body.errors) ? body.errors : []).concat(body.error || [],
+      (Array.isArray(body.targets) ? body.targets : []).filter(function (row) { return row && row.error; })
+        .map(function (row) { return (row.target || row.kind || "") + ": " + row.error; }));
+    return why.length ? "Not saved. " + why.join(" · ") : "Save failed.";
+  }
+
   function attachSelected() {
     var checks = document.querySelectorAll(".attach-enabled");
     var targets = Array.prototype.map.call(checks, function (c) {
@@ -4398,7 +4407,7 @@
         closeAttachModal();
         poll();
       } else if (note) {
-        note.textContent = "Save failed.";
+        note.textContent = saveRefusal(res.body);
       }
     }).catch(function (err) {
       if (note) note.textContent = err && err.readOnly ? err.message : "Save failed.";

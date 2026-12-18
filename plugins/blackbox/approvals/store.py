@@ -5,7 +5,7 @@ paired companion app asks the person in a native dialog. The app proves the answ
 key only it holds — an HMAC-SHA256 over the answer, the request id, the route and the exact body
 — so a program that can call the dashboard (an agent that got hold of its token) cannot approve
 its own request. An approved request is applied when the same body is sent again to the same
-route, once, within :data:`USE_WINDOW_SECONDS`.
+route, once, within :data:`USE_WINDOW_SECONDS`, and means the same whole change (:func:`meaning_of`).
 
 The key is paired once per dashboard run. The FIRST key is itself a change that turns protection
 down (it can approve every later weakening), so it is held like one: :meth:`Approvals.hold_pair`
@@ -35,12 +35,13 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import secrets
 import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 #: How long a held request waits for the person's answer.
 APPROVAL_TTL_SECONDS = 300
@@ -75,6 +76,14 @@ class PrivacyReason(str):
     A plain ``str`` everywhere else."""
 
 
+def meaning_of(reasons: Sequence[str], saved: object = None) -> str:
+    """The digest of what a change means as judged now: every reason with ALL its values (``display_safety.Worded``), and *saved*,
+    what the settings writer would store (paths resolved). Compared after the person's yes; only the
+    digest is kept, because *saved* may hold a secret."""
+    whole = [getattr(reason, "whole", str(reason)) for reason in reasons]
+    return hashlib.sha256(json.dumps([whole, saved], sort_keys=True, default=lambda value: type(value).__name__).encode("utf-8")).hexdigest()
+
+
 #: What a held change is: a loosening of protection, or a privacy choice the person makes.
 PROTECTION, PRIVACY = "protection", "privacy"
 
@@ -105,6 +114,8 @@ class Held:
     approved_at: Optional[float] = None
     #: :data:`PROTECTION` or :data:`PRIVACY` (:func:`kind_of` its reasons when it was held).
     kind: str = PROTECTION
+    #: :func:`meaning_of` the change when it was held ("" when the caller compares route and body only).
+    meaning: str = ""
 
     def as_json(self) -> dict[str, object]:
         return {"id": self.id, "route": self.route, "body_sha256": self.body_sha256, "kind": self.kind,
@@ -200,15 +211,16 @@ class Approvals:
 
     # ------------------------------------------------------------------ requests
 
-    def hold(self, route: str, body: bytes, reasons: list[str]) -> Held:
-        """Hold the change (the same route + body already waiting is the same request)."""
+    def hold(self, route: str, body: bytes, reasons: list[str], meaning: str = "") -> Held:
+        """Hold the change. The same route, body and *meaning* (:func:`meaning_of`) already waiting is the
+        same request; a body that means something else now is a request of its own."""
         digest = body_digest(body)
         with self._lock:
             self._expire()
             for held in self._held.values():
-                if held.route == route and held.body_sha256 == digest and held.approved_at is None:
+                if held.route == route and held.body_sha256 == digest and held.approved_at is None and held.meaning == meaning:
                     return held
-            held = Held(secrets.token_hex(12), route, digest, tuple(reasons), self._clock(), kind=kind_of(reasons))
+            held = Held(secrets.token_hex(12), route, digest, tuple(reasons), self._clock(), kind=kind_of(reasons), meaning=meaning)
             self._held[held.id] = held
             while len(self._held) > MAX_HELD:
                 self._held.popitem(last=False)
@@ -305,17 +317,19 @@ class Approvals:
         with self._lock:
             self._prompted.discard(str(request_id))
 
-    def consume(self, route: str, body: bytes) -> bool:
-        """True ONCE for an approved request with this route and exact body (then it is gone)."""
+    def consume(self, route: str, body: bytes, meaning: str = "") -> bool:
+        """True ONCE for an approved request with this route, exact body and *meaning* (then it is
+        gone): an approval covers the whole change as it was judged when the person was asked."""
         with self._lock:
             self._expire()
-            return self._take_approved(route, body)
+            return self._take_approved(route, body, meaning)
 
-    def _take_approved(self, route: str, body: bytes) -> bool:
+    def _take_approved(self, route: str, body: bytes, meaning: str = "") -> bool:
         """Remove and report the approved request for *route* + *body* (hold the lock)."""
         digest = body_digest(body)
         for held in list(self._held.values()):
-            if held.approved_at is not None and held.route == route and held.body_sha256 == digest:
+            if held.approved_at is not None and held.route == route and held.body_sha256 == digest \
+                    and held.meaning == meaning:
                 del self._held[held.id]
                 return True
         return False

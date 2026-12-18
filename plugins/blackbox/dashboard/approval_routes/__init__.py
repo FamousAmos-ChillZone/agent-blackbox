@@ -4,10 +4,16 @@
 only a request that already carries the dashboard's token can be held (an unauthenticated one is
 refused by the boundary and raises no dialog). For a gated route (``approvals.gated``):
 
+* invalid → refused here, **400** with its problems: the route never reads it again;
+* weakening in more words than the person can be shown whole → refused here, **413**: never asked in part;
 * not weakening → applied at once (strengthening is never delayed);
-* weakening, approved before with this exact body → applied, once;
+* weakening, approved before with this exact body and the same whole meaning (``Verdict.meaning``) → applied, once;
 * weakening otherwise → held, answered **428** ``{"ok": false, "approval": {...}, "errors": [why]}``.
   A paired companion app sees it, asks the person in a native dialog and answers with its key.
+
+The change is judged and applied inside one ``shields.one_resolution`` and one
+``attach.one_discovery`` block: every path and every agent in it is the same one to the judge, to the
+person and to the route that writes it.
 
 Routes (the POSTs behind the boundary's token):
 ``GET  /api/companion/approvals``           ``{"paired": bool, "confirm_here": bool, "waiting": [held …]}``
@@ -33,7 +39,7 @@ import json
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
-from ... import approvals
+from ... import approvals, attach, shields
 from ...approvals import Approvals
 
 #: The most of a gated request's body read (the dashboard's settings bodies are small).
@@ -85,12 +91,25 @@ class Gate:
         except (UnicodeDecodeError, ValueError, RecursionError):
             await _json(send, 400, {"ok": False, "errors": ["a change to protection must be a JSON body in UTF-8"]})
             return
+        with shields.one_resolution(), attach.one_discovery():
+            await self._judged(scope, body, payload, send)
+
+    async def _judged(self, scope: Scope, body: bytes, payload: Any, send: Send) -> None:
+        """Refuse, hold or apply the change *payload* (its exact bytes: *body*)."""
         from starlette.concurrency import run_in_threadpool
-        reasons = await run_in_threadpool(lambda: approvals.reasons(route, payload, self.current()))
-        if not reasons or self.store.consume(route, body):
+        route = scope["path"]
+        verdict = await run_in_threadpool(lambda: approvals.judge(route, payload, self.current()))
+        if verdict.problems:   # checked once, here: the route could read the same body another way later
+            await _json(send, 400, {"ok": False, "errors": list(verdict.problems)})
+            return
+        reasons = list(verdict.reasons)
+        if not approvals.system_prompt.fits(reasons):
+            await _json(send, 413, {"ok": False, "errors": [approvals.system_prompt.TOO_LONG]})
+            return
+        if not reasons or self.store.consume(route, body, verdict.meaning):
             await self.app(scope, _replay(body, False), send)
             return
-        held = self.store.hold(route, body, reasons)
+        held = self.store.hold(route, body, reasons, verdict.meaning)
         message = ASK if self.store.paired() else not_paired()
         await _json(send, HELD_STATUS, {"ok": False, "approval": held.as_json(), "errors": [message, *reasons]})
 
