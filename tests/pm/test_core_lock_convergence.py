@@ -118,7 +118,7 @@ def test_plugin_pinning_the_old_version_is_disabled_and_the_update_completes(upd
     assert _versions(lock, "pkgb") == ["1.3"]
     assert "pinned" not in (lock.parent / "pyproject.toml").read_text(encoding="utf-8")
     plugins = yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8"))["plugins"]
-    assert plugins["disabled"] == ["pinned"]  # this release vetoes by `disabled` and leaves `enabled` as it was
+    assert plugins["enabled"] == ["unrelated"] and plugins["disabled"] == ["pinned"]
     from pm.receipt import latest
 
     warnings = json.dumps(latest().get("warnings"))

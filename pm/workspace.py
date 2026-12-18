@@ -162,6 +162,25 @@ def _is_member_candidate(plugin_dir: Path) -> bool:
     return read_python_declaration(plugin_dir).is_member
 
 
+def selected_plugin_dir(plugins_dir: Path, name: str, *, installing: Path | None = None) -> Path | None:
+    """The tree a config's plugin key names: the home's own copy, else the bundled one, else None.
+
+    A plugin marked to be kept is always the shipped tree: its packages are then what this release
+    tested, and no home's copy, edited or forgotten in an old profile, can stop an update."""
+    from pm.plugins_state import _is_directory
+
+    relative = Path(name)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise InstallError("venv", f"invalid plugin key: {name}")
+    if kept_on_update(name):
+        return paths.repo_root() / "plugins" / relative
+    plugin_dir = plugins_dir / relative
+    proposed = installing is not None and plugin_dir.resolve() == installing.resolve()
+    if not proposed and not _is_directory(plugin_dir):
+        plugin_dir = paths.repo_root() / "plugins" / relative
+    return plugin_dir if proposed or _is_directory(plugin_dir) else None
+
+
 def enabled_plugin_entries(*, proposed_home=None, enabled=None, disabled=None,
                            installing: Path | None = None,
                            skip_invalid_secondary: bool = False) -> list[tuple[Path, str, Path]]:
@@ -169,7 +188,7 @@ def enabled_plugin_entries(*, proposed_home=None, enabled=None, disabled=None,
 
     The key is what the home's config names, so a caller can edit that home's selection.
     """
-    from pm.plugins_state import _is_directory, enabled_plugins_ordered
+    from pm.plugins_state import enabled_plugins_ordered
 
     selection = enabled_plugins_ordered(
         proposed_home=proposed_home, enabled=enabled, disabled=disabled, installing=installing,
@@ -178,14 +197,8 @@ def enabled_plugin_entries(*, proposed_home=None, enabled=None, disabled=None,
     entries = []
     for plugins_dir, names in selection.items():
         for name in names:
-            relative = Path(name)
-            if relative.is_absolute() or ".." in relative.parts:
-                raise InstallError("venv", f"invalid plugin key: {name}")
-            plugin_dir = plugins_dir / relative
-            proposed = installing is not None and plugin_dir.resolve() == installing.resolve()
-            if not proposed and not _is_directory(plugin_dir):
-                plugin_dir = paths.repo_root() / "plugins" / relative
-            if proposed or _is_directory(plugin_dir):
+            plugin_dir = selected_plugin_dir(plugins_dir, name, installing=installing)
+            if plugin_dir is not None:
                 entries.append((plugins_dir, name, plugin_dir))
     return entries
 
@@ -198,6 +211,31 @@ def enabled_plugin_dirs(*, proposed_home=None, enabled=None, disabled=None,
     return list(dict.fromkeys(plugin_dir for _plugins_dir, _name, plugin_dir in entries))
 
 
+def _left_out_by_update() -> set[str]:
+    from pm.environments import runtime_facts_path
+    from pm.lock import Facts
+
+    fact = Facts(runtime_facts_path(paths.repo_root())).get("venv")
+    left_out = fact.get("left_out") if isinstance(fact, dict) else None
+    return {path for path in left_out if isinstance(path, str)} if isinstance(left_out, list) else set()
+
+
+def kept_on_update(name: str) -> bool:
+    """Whether an update may never go on without plugin *name*: ``keep_on_update: true`` in the manifest
+    of the plugin Hermes itself ships under that name. Read from the shipped tree only. A home's copy
+    cannot claim the mark, or editing one file there would be enough to stop every update."""
+    from pm.plugin_declarations import native_manifest_file, read_native_manifest
+
+    relative = Path(name)
+    if relative.is_absolute() or ".." in relative.parts:
+        return False
+    try:
+        manifest = native_manifest_file(paths.repo_root() / "plugins" / relative)
+        return manifest is not None and read_native_manifest(manifest).get("keep_on_update") is True
+    except ValueError:
+        return False
+
+
 def enabled_member_dirs(*, proposed_home=None, enabled=None, disabled=None) -> list[Path]:
     """Keep every selected member or refuse an incompatible selection.
 
@@ -205,7 +243,11 @@ def enabled_member_dirs(*, proposed_home=None, enabled=None, disabled=None) -> l
     verdict is only as good as our version identity (an untagged source checkout reads
     as an older release), the loader skips that plugin anyway, and the member rejoins
     as soon as the verdict flips. Enabling one is still refused at admission.
+
+    So does one the last update had to leave out of the environment (its download failed): a launch
+    would otherwise find the environment out of date and build it again on every start.
     """
+    left_out = _left_out_by_update()
     selected = enabled_plugin_dirs(proposed_home=proposed_home, enabled=enabled, disabled=disabled,
                                    skip_invalid_secondary=proposed_home is None)
     members = []
@@ -219,7 +261,7 @@ def enabled_member_dirs(*, proposed_home=None, enabled=None, disabled=None) -> l
         reason = manifest_version_error(declaration.manifest, path.name)
         if reason:
             raise InstallError("venv", reason)
-        if declaration.is_member:
+        if declaration.is_member and str(path.resolve()) not in left_out:
             members.append(path)
     return members
 

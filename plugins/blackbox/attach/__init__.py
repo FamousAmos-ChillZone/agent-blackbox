@@ -49,6 +49,7 @@ from .hermes_homes import (
     detach_hermes,
     discover_hermes_homes,
     enabled_list_has,
+    forget_update_record,
     is_managed_blackbox_chat_profile,
     refresh_hermes,
 )
@@ -89,6 +90,7 @@ __all__ = [
     "discover_openclaw_workspaces",
     "discovered_target",
     "enabled_list_has",
+    "forget_update_record",
     "found_agent",
     "is_attached",
     "is_declined",
