@@ -130,7 +130,7 @@ iwr -useb blackbox-w.umanitek.ai | iex
 | The dashboard | `http://127.0.0.1:9700`, this computer only, started at login |
 | The system protection helper | a small root helper for DNS Shield and the Threat Firewall (on Linux also the agent sandbox); it is part of Blackbox, so the install asks for your administrator password once |
 
-Needs: Python 3.11–3.13; Docker only for the Blazegraph store. Linux needs systemd and nftables;
+Needs: Python 3.14 (installed for you); Docker only for the Blazegraph store. Linux needs systemd and nftables;
 on Ubuntu 23.10+ the helper adds one AppArmor rule for the sandbox launcher. Hermes 0.21.7+,
 OpenClaw 2026.6.11+. Every option, prompt and platform detail: [plugin README → Install](plugins/blackbox/README.md#install).
 

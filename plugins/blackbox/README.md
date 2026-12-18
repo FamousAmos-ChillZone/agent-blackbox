@@ -153,7 +153,7 @@ Blackbox itself has a problem, the agent keeps working.
 
 | | What you get | What it needs |
 |---|---|---|
-| **macOS** | everything: hooks, the agent sandbox (Seatbelt), all three shields, the system protection helper, approvals by your password, native notifications | Python 3.11–3.13, Node.js (installed for you), Docker Desktop for the default store or none with Oxigraph |
+| **macOS** | everything: hooks, the agent sandbox (Seatbelt), all three shields, the system protection helper, approvals by your password, native notifications | Python 3.14 (installed for you), Node.js (installed for you), Docker Desktop for the default store or none with Oxigraph |
 | **Linux** | everything macOS has, built on Linux's own tools (below). Tested on Ubuntu 24.04 and 22.04 | systemd, nftables, a kernel with user namespaces and seccomp; Landlock where present |
 | **Windows** | the hooks, threat detection and dependency checks, the dashboard and agent tracking | PowerShell; Hermes runs best under WSL2 |
 
@@ -232,7 +232,7 @@ says setup is still needed.
 |---|---|
 | Hermes and this plugin | the agent runtime; `blackbox` becomes a shortcut for `hermes blackbox` |
 | Blackbox's own DKG node | `@origintrail-official/dkg` **10.1.2**, checked against its published sha512 before it is installed, on DKG mainnet (`mainnet-base`), listening on `127.0.0.1:9320` in its own home. It never touches another DKG installation, and reading needs no funds |
-| The node's store | Blazegraph in Docker when Docker works; otherwise the DKG-managed **Oxigraph** store, which needs no Docker (at a terminal you are asked first, yes by default; `--store oxigraph` picks it directly). Either store runs on port 10080, or the next free one of 6566, 3659, 4045, 1720 and 1719 (on Windows: Blazegraph on 9999, Oxigraph on a free port from 7879) |
+| The node's store | Blazegraph in Docker when Docker works; otherwise the DKG-managed **Oxigraph** store, which needs no Docker (at a terminal you are asked first, yes by default; `--store oxigraph` picks it directly). Either store runs on port 10080, or the next free one of 6566, 3659, 4045, 1720 and 1719 (on Windows: Blazegraph on 9999, Oxigraph on a free port from 7879). These are ports web browsers refuse to reach, so no web page can talk to the store; a store running elsewhere is reported |
 | The verified threat graph | Umanitek's curated graph, synced to your node. The first sync starts with the dashboard and runs in the background (about half an hour) |
 | The community | your node asks to join the graph's shared reports once; the graph owner admits it. Sharing stays off |
 | Protection for your agents | the Hermes home it set up, and — at one prompt — every agent, now and later (below) |
@@ -373,7 +373,8 @@ Read this before installing. Blackbox sends **no telemetry or usage data**.
 - **Background processes.**
   - The DKG node (127.0.0.1:9320) and the dashboard (127.0.0.1:9700) run as login
     services and restart if they stop.
-  - The system protection helper, if you installed it, runs as root.
+  - The system protection helper runs as root. On macOS it is part of every install; on Linux, once you
+    installed it.
 - **Files outside its own folder.** To protect wallets and keys, Blackbox
   matches the paths an agent touches against protected locations: browser
   wallet-extension folders, wallet apps, `~/.ssh`, `~/.aws`, `.env` files. To
@@ -636,7 +637,9 @@ starting or stuck:
 ## Shields
 
 Shields are protection packs for one kind of risk, on top of Blackbox's checks for everyone. Each
-has its own page in the dashboard (`/shields/…`) and its own switch in Settings → Shields.
+has its own page in the dashboard (`/shields/…`) and its own switch in Settings → Shields. An entry
+that is stored but not in force (one Blackbox could not read, for example) is shown there by its text,
+with why and a Remove button; removing an entry that protects something asks you first.
 
 | Shield | What it protects | Needs the helper for |
 |---|---|---|
