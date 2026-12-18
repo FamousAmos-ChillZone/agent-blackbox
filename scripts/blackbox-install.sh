@@ -358,7 +358,9 @@ BLACKBOX_DKG_PORT_EXPLICIT=false
 BLACKBOX_DKG_STORE_URL_EXPLICIT=false
 [ -n "${BLACKBOX_DKG_STORE_URL+x}" ] && BLACKBOX_DKG_STORE_URL_EXPLICIT=true
 BLACKBOX_DKG_PORT="${BLACKBOX_DKG_PORT:-9320}"
-BLACKBOX_DKG_STORE_PORT="${BLACKBOX_DKG_STORE_PORT:-9999}"
+# The Blazegraph container's port: `listed` is the first free one of the store's listed ports
+# (sync/store_port). A container still on another port is recovered there, and moved at the end.
+BLACKBOX_DKG_STORE_PORT="${BLACKBOX_DKG_STORE_PORT:-listed}"
 BLACKBOX_DKG_STORE_URL="${BLACKBOX_DKG_STORE_URL:-}"
 BLACKBOX_DKG_STORE_MANAGED_BY_DKG=false
 BLACKBOX_DKG_STORE_NAMESPACE="agent-blackbox"
@@ -524,6 +526,10 @@ blackbox_dkg_memory_cap_lines() {
         "$BLACKBOX_DKG_MEMORY_HIGH_MB" "$BLACKBOX_DKG_MEMORY_MAX_MB" "$malloc_arenas"
 }
 
+blackbox_store_port_tool() {
+    printf '%s\n' "${BLACKBOX_PLUGIN_DIR:-$REPO_DIR/plugins/blackbox}/sync/store_port/port.py"
+}
+
 prepare_blackbox_dkg_process_environment() {
     local helper="$(blackbox_helper blackbox-dkg-runtime-fingerprint.py)"
     local heap_mb
@@ -564,6 +570,16 @@ prepare_blackbox_dkg_process_environment() {
         "$BLACKBOX_DKG_STORE_QUEUE_LIMIT" >/dev/null; then
         warn "Could not record the DKG node limits; Blackbox restarts will recompute them."
     fi
+    # The node's store listens only on a port from one list (sync/store_port/port.py). This puts the
+    # part that moves it into the node's home and names it in the options every start of the node
+    # gets; the port moves when the node next starts with them, never before. The same file lets
+    # Blackbox's Blazegraph scripts (blackbox-blazegraph*.mjs) reach a listed port.
+    if ! BLACKBOX_DKG_NODE_OPTIONS="$("$VENV_DIR/bin/python" -I "$(blackbox_store_port_tool)" prepare \
+        "$BLACKBOX_DKG_HOME" "$BLACKBOX_DKG_NODE_OPTIONS")"; then
+        warn "Could not prepare the DKG node's store port."
+        return 1
+    fi
+    export BLACKBOX_STORE_PORT_PRELOAD="$BLACKBOX_DKG_HOME/blackbox-store-port.cjs"
     ok "DKG safety limits: V8 heap ${heap_mb}MB; $BLACKBOX_DKG_SYNC_GLOBAL_MAX_INFLIGHT syncs at once${BLACKBOX_DKG_MEMORY_MAX_MB:+; memory capped at ${BLACKBOX_DKG_MEMORY_MAX_MB}MB}"
 }
 
@@ -1411,6 +1427,10 @@ PYEOF
         return 1
     fi
 
+    if [ "$BLACKBOX_DKG_STORE_PORT" = listed ] && [ "$existing_backend" = blazegraph ] &&
+        [ "$(store_port_state)" = ordinary ]; then
+        BLACKBOX_DKG_STORE_PORT=9999
+    fi
     step "Provisioning Blazegraph through the DKG Docker provisioner ..."
     if ! provisioned="$(node "$helper" "$BLACKBOX_DKG_CLI_DIR" "$namespace" "$BLACKBOX_DKG_STORE_PORT")"; then
         if [ "$BLACKBOX_DKG_STORE_BACKEND" = "auto" ] &&
@@ -3291,7 +3311,7 @@ dkg_manual_hint() {
     echo "      export BLACKBOX_DKG_STORE_URL=\"$BLACKBOX_DKG_STORE_URL\""
     echo "      export BLACKBOX_DKG_DAEMON_URL=\"$BLACKBOX_DKG_DAEMON_URL\""
     echo "      # create config.json/auth.token as in scripts/blackbox-install.sh, then:"
-    echo "      NODE_OPTIONS=\"$BLACKBOX_DKG_NODE_OPTIONS\" DKG_HOME=\"\$BLACKBOX_DKG_HOME\" DKG_SYNC_GLOBAL_MAX_INFLIGHT=\"$BLACKBOX_DKG_SYNC_GLOBAL_MAX_INFLIGHT\" DKG_STORE_QUEUE_LIMIT=\"$BLACKBOX_DKG_STORE_QUEUE_LIMIT\" DKG_EXACT_BATCH_STREAM_ENABLED=\"$BLACKBOX_DKG_EXACT_BATCH_STREAM_ENABLED\" DKG_VM_RECOVERY_PREFETCH_ENABLED=\"$BLACKBOX_DKG_VM_RECOVERY_PREFETCH_ENABLED\" \"\$BLACKBOX_DKG_BIN\" start"
+    echo "      NODE_OPTIONS=$(printf '%q' "$BLACKBOX_DKG_NODE_OPTIONS") DKG_HOME=\"\$BLACKBOX_DKG_HOME\" DKG_SYNC_GLOBAL_MAX_INFLIGHT=\"$BLACKBOX_DKG_SYNC_GLOBAL_MAX_INFLIGHT\" DKG_STORE_QUEUE_LIMIT=\"$BLACKBOX_DKG_STORE_QUEUE_LIMIT\" DKG_EXACT_BATCH_STREAM_ENABLED=\"$BLACKBOX_DKG_EXACT_BATCH_STREAM_ENABLED\" DKG_VM_RECOVERY_PREFETCH_ENABLED=\"$BLACKBOX_DKG_VM_RECOVERY_PREFETCH_ENABLED\" \"\$BLACKBOX_DKG_BIN\" start"
     echo "      # then re-run:  blackbox sync --wait --require-rules"
 }
 
@@ -4605,11 +4625,17 @@ docker_answers() {
         run_with_timeout "$BLACKBOX_DOCKER_PROBE_SECONDS" docker info >/dev/null 2>&1
 }
 
-# Names of Docker containers and volumes that look like a DKG store, one per line.
+# Names of Docker containers and volumes that look like a DKG store, one per line. Fails, printing
+# nothing, unless Docker answered BOTH listings: a list missing the volumes would let a rollback take
+# an existing store's volume for this run's (review 2026-12-18).
 blackbox_store_docker_objects() {
-    docker_answers || return 0
-    docker ps -a --format '{{.Names}}' 2>/dev/null | grep "^$BLACKBOX_STORE_CONTAINER_PREFIX" | sed 's/^/container /'
-    docker volume ls --format '{{.Name}}' 2>/dev/null | grep "^$BLACKBOX_STORE_CONTAINER_PREFIX" | sed 's/^/volume /'
+    local containers volumes
+    docker_answers || return 1
+    containers="$(docker ps -a --format '{{.Names}}' 2>/dev/null)" || return 1
+    volumes="$(docker volume ls --format '{{.Name}}' 2>/dev/null)" || return 1
+    printf '%s\n' "$containers" | grep "^$BLACKBOX_STORE_CONTAINER_PREFIX" | sed 's/^/container /'
+    printf '%s\n' "$volumes" | grep "^$BLACKBOX_STORE_CONTAINER_PREFIX" | sed 's/^/volume /'
+    return 0
 }
 
 # ── One install at a time (FIX-0570) ──────────────────────────────────────────────────────────
@@ -4667,7 +4693,13 @@ install_record_begin() {
     while IFS= read -r path; do install_record_note "$path" created; done < <(install_created_paths)
     while IFS= read -r path; do install_record_note "$path" rewritten; done < <(install_rewritten_files)
     system_packages_absent >"$INSTALL_RECORD_DIR/packages-absent"
-    blackbox_store_docker_objects >"$INSTALL_RECORD_DIR/docker-before" || true
+    # WHY only when Docker answers both listings: a run that then opens Docker Desktop itself, or a
+    # listing that failed, would take the store that was always there for its own, and a rollback
+    # would delete it with its data volume. No file: a rollback removes nothing from Docker.
+    local docker_before
+    if docker_before="$(blackbox_store_docker_objects)"; then
+        printf '%s\n' "$docker_before" >"$INSTALL_RECORD_DIR/docker-before"
+    fi
     if [ -d "$BLACKBOX_USER_BIN_DIR" ]; then
         ls -A "$BLACKBOX_USER_BIN_DIR" >"$INSTALL_RECORD_DIR/user-bin-before"
     fi
@@ -4863,6 +4895,7 @@ rollback_install() {
     rollback_system_protection   # first: the helper puts DNS and the firewall back before anything stops
     rollback_stop_started
     rollback_services
+    move_blazegraph back || warn "Could not bring back the Blazegraph container; the node's next start settles it."
     rollback_docker_store
     rollback_docker_desktop
     rollback_launchers   # before rollback_files: a set-aside command goes back over the new one
@@ -4979,6 +5012,7 @@ rollback_services() {
 # Remove the Docker store containers and volumes this run created (never one that existed).
 rollback_docker_store() {
     local kind name
+    [ -f "$INSTALL_RECORD_DIR/docker-before" ] || return 0   # not known what was there before: nothing is removed
     docker_answers || return 0
     blackbox_store_docker_objects | while read -r kind name; do
         grep -qxF -- "$kind $name" "$INSTALL_RECORD_DIR/docker-before" && continue
@@ -5211,7 +5245,7 @@ register_boot_service() {
                 warn "No boot services on this Linux: $reason."
                 warn "Blackbox's DKG node and dashboard will NOT start at boot, or restart if they stop."
                 step "After a restart, start them yourself:"
-                echo "    DKG_HOME=\"$BLACKBOX_DKG_HOME\" \"$BLACKBOX_DKG_BIN\" start && blackbox dashboard"
+                printf '    NODE_OPTIONS=%q DKG_HOME=%q %q start && blackbox dashboard\n' "$BLACKBOX_DKG_NODE_OPTIONS" "$BLACKBOX_DKG_HOME" "$BLACKBOX_DKG_BIN"
                 BLACKBOX_BOOT_SERVICES=none
                 return 0
             fi
@@ -5352,6 +5386,69 @@ PLIST
             ;;
     esac
     hand_dkg_node_to_service
+}
+
+# Where the node's store is (sync/store_port): `listed` (on a listed port), `ordinary` (not yet), or
+# `other` (a store the person runs, on another port).
+store_port_state() {
+    local code=0
+    "$VENV_DIR/bin/python" -I "$(blackbox_store_port_tool)" check "$BLACKBOX_DKG_HOME" || code=$?
+    case "$code" in 0) echo listed ;; 3) echo other ;; *) echo ordinary ;; esac
+}
+
+# A Blazegraph container published again on a listed port (blackbox-blazegraph-move.mjs): `move`
+# (the node stopped), `back` (undo it: a later step failed) or `done` (the install is kept: the old
+# container is removed). Its data volume is never removed, and a run cut short is settled by the
+# node's next start. Nothing to do = nothing happens.
+move_blazegraph() {
+    [ -f "$BLACKBOX_DKG_HOME/blackbox-store-port.cjs" ] || return 0
+    # The run's own record folder names the run: `back` undoes only a move this run made.
+    BLACKBOX_STORE_MOVE_RUN="${INSTALL_RECORD_DIR:-}" node "$(blackbox_helper blackbox-blazegraph-move.mjs)" "$1" "$BLACKBOX_DKG_HOME" \
+        "$BLACKBOX_DKG_CLI_DIR" "${BLACKBOX_DKG_STORE_NAMESPACE:-}"
+}
+
+# The node's store is on its listed port before the install is done. WHY a step of its own: on Linux
+# a rewritten unit does not restart a running node, so after an update the old process would keep
+# the old port until the next reboot. The runtime fingerprint is recorded again, as the port is in
+# the node's config; without that the next update restarts the node for nothing.
+confirm_dkg_store_port() {
+    [ "${DKG_READY:-false}" = true ] || return 0
+    local problem=""
+    case "$(store_port_state)" in
+        other)
+            warn "The DKG node uses a store you run yourself, and Blackbox cannot close its port: web pages and other programs on this computer may be able to change the threat rules in it."
+            step "\`blackbox status\` says what to do."
+            return 0
+            ;;
+        ordinary)
+            step "Moving the DKG node's store to its listed port (one restart, nothing is downloaded again) ..."
+            if [ "$BLACKBOX_DKG_SELECTED_STORE_BACKEND" = blazegraph ]; then
+                blackbox_dkg_control stop || true
+                # It says why it could not, and has put everything back; one more try for a passing cause.
+                move_blazegraph move || move_blazegraph move || true
+                blackbox_dkg_control start || true
+            else
+                blackbox_dkg_control restart || true
+            fi
+            if ! wait_for_blackbox_dkg_runtime; then
+                blackbox_dkg_control stop || true
+                move_blazegraph back || true
+                blackbox_dkg_control start || true
+                problem="The DKG node did not answer after its store moved. Run the installer again."
+            fi
+            if [ "$(store_port_state)" != listed ]; then
+                problem="The DKG node's store is STILL on its old port, where web pages may be able to change the threat rules in it. \`blackbox status\` says what to do."
+            fi
+            if [ -n "$problem" ]; then
+                BLACKBOX_INSTALL_INCOMPLETE=true
+                BLACKBOX_THREAT_GRAPH_INCOMPLETE=true
+                warn "$problem"
+                return 0
+            fi
+            ;;
+    esac
+    prepare_blackbox_dkg_runtime_fingerprint && record_blackbox_dkg_runtime_fingerprint || return 0
+    ok "The DKG node's store is on its listed port"
 }
 
 # Boot persistence for the DASHBOARD (KI-296). The dashboard is what keeps a
@@ -7041,6 +7138,7 @@ main() {
     # behind the service, and the handover below then met a second copy it could not stop. With
     # the service registered and holding the node, every restart goes through it.
     register_boot_service
+    confirm_dkg_store_port
     register_read_front_service
     start_dashboard
     register_dashboard_service
@@ -7056,6 +7154,7 @@ main() {
     install_native_notifier
     verify_install
     install_record_commit
+    move_blazegraph done || true
     next_steps
     offer_model_connect
 }
