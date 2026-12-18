@@ -16,7 +16,7 @@ from typing import Any
 import time
 from . import attach, audit, community, ruleset, shields, sync
 from .approvals import add_terminal_parsers
-from .kernel import agent_hosts, health
+from .kernel import agent_hosts, health, system_helper
 from .kernel.config import load_blackbox_config, reads_graph_directly
 from .kernel.dkg_client import DkgClient, DkgError
 from .attach import add_attach_parsers
@@ -193,11 +193,19 @@ def _cmd_status(args: argparse.Namespace) -> int:
         # KI-023: an empty ruleset is a LOUD state, never a quiet day.
         print("  !! UNPROTECTED:    threat ruleset is EMPTY — detection has no rules.")
         print("                     Run 'hermes blackbox sync --wait' to load the threat graph.")
-    print(f"  findings logged:   {audit.count_findings()}")
-    print(f"  dashboard:         http://127.0.0.1:{cfg.dashboard_port}")
+    _print_this_machine(cfg)
     _print_attached_targets()
     _print_coding_agents()
     return 0
+
+
+def _print_this_machine(cfg: Any) -> None:
+    """The system protection helper (where installs carry it), the findings logged and the dashboard's address."""
+    helper = system_helper.status_text()
+    if helper:
+        print(f"  system protection: {helper}")
+    print(f"  findings logged:   {audit.count_findings()}")
+    print(f"  dashboard:         http://127.0.0.1:{cfg.dashboard_port}")
 
 
 def _verified_lookups_text(rs: Any) -> str:

@@ -16,12 +16,14 @@ Usage::
 
 from __future__ import annotations
 
+import sys
+
 from .. import constants
 from . import shield_places
 from .platform import (BINARY, HOME, INSTALL_HOW, LABEL, RECEIPT, SERVICE, SERVICE_KIND, key_folder_problem,
                        user_key_folder, user_key_folders)
 
-__all__ = ["BINARY", "HOME", "INSTALL_HOW", "KEY_FILE_NAME", "LABEL", "RECEIPT", "SERVICE", "SERVICE_KIND", "installed", "key_folder_problem", "shield_places", "skipped_on_purpose", "user_key_folder", "user_key_folders"]
+__all__ = ["BINARY", "HOME", "INSTALL_HOW", "KEY_FILE_NAME", "LABEL", "RECEIPT", "SERVICE", "SERVICE_KIND", "installed", "key_folder_problem", "shield_places", "skipped_on_purpose", "status_text", "user_key_folder", "user_key_folders"]
 
 #: The key file in the person's key folder (the helper keeps its own root-only copy).
 KEY_FILE_NAME = "plan.key"
@@ -37,6 +39,20 @@ def skipped_on_purpose() -> bool:
         return (constants.blackbox_home() / SKIPPED_MARK).is_file()
     except OSError:
         return False
+
+
+#: The systems whose installs carry the helper; elsewhere `blackbox status` says nothing about it.
+HELPER_PLATFORMS = ("darwin", "linux")
+
+
+def status_text(platform: str = sys.platform) -> str:
+    """One line for `blackbox status`: "installed", "not installed (skipped on purpose)" or "not installed";
+    empty on a system whose installs do not carry the helper."""
+    if installed():
+        return "installed"
+    if skipped_on_purpose():
+        return "not installed (skipped on purpose)"
+    return "not installed" if platform.startswith(HELPER_PLATFORMS) else ""
 
 
 def installed() -> bool:
