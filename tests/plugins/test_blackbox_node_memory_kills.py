@@ -109,9 +109,31 @@ def test_the_dashboards_beat_records_a_high_event_for_each_new_kill(monkeypatch)
     monkeypatch.setattr(memory_kills, "reason", lambda home=None, now=None: "2 kills so far")
     killed = iter([2, 0])
     monkeypatch.setattr(sync, "memory_kill_check", lambda cfg: next(killed))
+    monkeypatch.setattr(sync, "store_fallback_check", lambda cfg: "")
 
     REAL_BEAT()
     REAL_BEAT()
 
     assert events == [{"event": "node_memory_killed",
                        "detail": {"severity": "high", "kills": 2, "reason": "2 kills so far"}}]
+
+
+def test_the_dashboards_beat_records_a_high_event_when_the_store_went_back_to_its_open_port(monkeypatch):
+    """Review 2026-12-18: the Blazegraph move gave up and the old container serves on the old port."""
+    from plugins.blackbox import audit, ruleset
+    from plugins.blackbox.kernel import config
+
+    events = []
+    monkeypatch.setattr(config, "load_blackbox_config", lambda: SimpleNamespace())
+    monkeypatch.setattr(sync, "disk_floor_check", lambda cfg: "")
+    monkeypatch.setattr(sync, "memory_kill_check", lambda cfg: 0)
+    monkeypatch.setattr(ruleset, "pulse", lambda cfg: None)
+    monkeypatch.setattr(audit, "record", lambda **kwargs: events.append(kwargs))
+    said = iter(["the container could not be started", ""])
+    monkeypatch.setattr(sync, "store_fallback_check", lambda cfg: next(said))
+
+    REAL_BEAT()
+    REAL_BEAT()
+
+    assert events == [{"event": "store_moved_back_to_open_port",
+                       "detail": {"severity": "high", "reason": "the container could not be started"}}]

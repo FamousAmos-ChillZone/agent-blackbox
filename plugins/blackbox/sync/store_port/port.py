@@ -133,12 +133,28 @@ def exposure(dkg_home: str | Path) -> Optional[tuple[str, str]]:
                 "threat rules in it: its data is not in the named volume, so Blackbox does not replace it",
                 "run the Blackbox installer with --store oxigraph (the threat graph is downloaded again), or move the "
                 "container's data into its named volume first")
+    back_on_old = fell_back(home)
+    if back_on_old:
+        return ("the DKG node's Blazegraph container was moved BACK to its old port, where web pages may be able to "
+                f"change the threat rules in it: {back_on_old[1]}",
+                f"restart the DKG node or this computer, every start tries again; the reason is in {home / 'blackbox-store-move.log'}")
     if moving:
         return ("the DKG node's Blazegraph container is still on its old port, where web pages may be able to change the "
                 "threat rules in it: moving it did not succeed yet",
                 f"restart the DKG node or this computer, every start tries again; the reason is in {home / 'blackbox-store-move.log'}")
     return ("the DKG node's store is still on its old port, where web pages may be able to change the threat rules in it",
             "run the newest Blackbox installer once; nothing is downloaded again")
+
+
+def fell_back(dkg_home: str | Path) -> Optional[tuple[float, str]]:
+    """``(when, why)`` the move of the node's Blazegraph container last gave up and its old container
+    serves again on the old port (blackbox-blazegraph-move.mjs ``servedOld``), while it is so; else None."""
+    try:
+        record = json.loads((Path(dkg_home).expanduser() / MOVE_RECORD).read_text(encoding="utf-8-sig"))
+        served = record.get("servedOld") if record.get("pending") else None
+        return (float(served["at"]) / 1000, str(served.get("why") or "")) if served else None
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return None
 
 
 def _write(path: Path, text: str) -> None:

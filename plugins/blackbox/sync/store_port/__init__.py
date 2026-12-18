@@ -7,6 +7,6 @@ Usage::
     store_port.state(cfg.dkg_home) == store_port.ORDINARY                                # not moved yet
 """
 
-from .port import LISTED, NOT_OURS, ORDINARY, PRELOAD_NAME, SUPPORTED, StorePortError, exposure, preloaded, prepare, state
+from .port import LISTED, NOT_OURS, ORDINARY, PRELOAD_NAME, SUPPORTED, StorePortError, exposure, fell_back, preloaded, prepare, state
 
-__all__ = ["LISTED", "NOT_OURS", "ORDINARY", "PRELOAD_NAME", "SUPPORTED", "StorePortError", "exposure", "preloaded", "prepare", "state"]
+__all__ = ["LISTED", "NOT_OURS", "ORDINARY", "PRELOAD_NAME", "SUPPORTED", "StorePortError", "exposure", "fell_back", "preloaded", "prepare", "state"]

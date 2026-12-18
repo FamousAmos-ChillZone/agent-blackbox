@@ -286,7 +286,8 @@ async function complete(record) {
       }
       const { held, aside, newUrl, tries: _tries, ...kept } = now;
       await serveFromOld({ aside, ...kept });
-      record = { ...kept, pending: true };
+      // Said loudly by Blackbox (sync.store_fallback_check): the store is on its old, open port again.
+      record = { ...kept, pending: true, servedOld: { at: Date.now(), why: error.message } };
       saveRecord(record);
       if (recounted || !error.otherRecords) return false;
     }

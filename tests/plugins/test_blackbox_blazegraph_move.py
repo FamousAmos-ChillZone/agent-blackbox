@@ -250,7 +250,27 @@ def test_a_failure_that_lasts_lets_the_old_container_serve_so_the_node_is_not_do
     for _ in range(4):
         assert bench.run("finish" if bench.record() else "move", DOCKER_FAILS="run").returncode == 1
     assert bench.run("finish", DOCKER_FAILS="run").returncode == 0 and bench.serves_from_old()
+    assert "the container could not be started" in bench.record()["servedOld"]["why"], "said, for the HIGH event"
     assert bench.run("finish").returncode == 0 and bench.moved(), "and a later start still moves it"
+
+
+def test_the_old_port_serving_again_is_loud_once_per_fallback(bench, tmp_path, monkeypatch, caplog):
+    """Review 2026-12-18: `blackbox status` and the dashboard say it, and the dashboard's beat records a
+    HIGH event once for each time the old container served again."""
+    from types import SimpleNamespace
+    from plugins.blackbox import sync
+    from plugins.blackbox.sync import store_port
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    cfg = SimpleNamespace(dkg_home=str(bench.home))
+    assert sync.store_fallback_check(cfg) == "" and store_port.fell_back(bench.home) is None
+    bench.sample[bench.new] = "b"
+    assert bench.run("move").returncode == 1 and bench.serves_from_old()
+    assert "moved BACK to its old port" in store_port.exposure(bench.home)[0]
+    assert "sampled records" in sync.store_fallback_check(cfg)
+    assert sync.store_fallback_check(cfg) == "", "once per fallback"
+    assert bench.run("finish").returncode == 0 and "sampled records" in sync.store_fallback_check(cfg), "a new one is said again"
+    bench.sample[bench.new] = "a"
+    assert bench.run("finish").returncode == 0 and bench.moved() and sync.store_fallback_check(cfg) == ""
 
 
 @pytest.mark.parametrize("step", ["start", "inspect", "ps", "stop", "update", "rename", "run"])
