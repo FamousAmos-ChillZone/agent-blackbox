@@ -21,6 +21,9 @@
 # fresh copy, and the script refuses to print a line unless both builds are byte-identical. Anyone
 # can re-run it on the release commit and must get the hashes in the manifest.
 #
+# Each program is also checked on the host for a home-folder path or this machine's or account's name
+# (release-check-private.sh): such a build is refused before anything is written.
+#
 # Needs: a running Docker (or a compatible CLI: BLACKBOX_DOCKER=podman) able to run linux/amd64 and
 # linux/arm64 images (natively, or through emulation), and network access to crates.io. Runs on a
 # Linux build machine or CI; on a Mac only with a Linux VM behind Docker.
@@ -127,6 +130,8 @@ for arch in $arches; do
         printf 'Building %s (build %s of %s) in %s\n' "$asset" "$run" "$builds_per_arch" "$BUILDER_IMAGE" >&2
         build_once "$arch" "$work/$arch-$run"
         elf_machine_ok "$work/$arch-$run/blackbox-netd" "$machine" || fail "the $arch build is not a 64-bit ELF for $arch"
+        # On the host, not in the builder: the names to look for are the build machine's own.
+        "$HELPER_DIR/release-check-private.sh" "$work/$arch-$run/blackbox-netd" || fail "the $arch build names the machine or person that built it"
         sha="$(sha256_of "$work/$arch-$run/blackbox-netd")"
         if [ -z "$first" ]; then
             first="$sha"
