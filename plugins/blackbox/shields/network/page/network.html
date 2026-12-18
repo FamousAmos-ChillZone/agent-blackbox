@@ -86,6 +86,10 @@
     <h2>Recent</h2>
     <div id="ssh-events" class="muted"></div>
   </section>
+  <section class="card" id="public-lists">
+    <h2>Public lists</h2>
+    <div id="lists" class="muted">Reading the lists…</div>
+  </section>
   <section class="card" id="remote">
     <h2>Remote access</h2>
     <div id="remote-status" class="muted note">Reading remote access…</div>
@@ -239,6 +243,22 @@
       host.appendChild(line);
     });
   }
+  // Each public list: its names, or why it has none; a refused download beside a good copy can be accepted
+  // (a list that really shrank) — that waits for the person (approvals.js), as fewer names is less protection.
+  function readLists() {
+    getJSON(API + "lists").then(function (lists) {
+      var host = document.getElementById("lists"); host.textContent = "";
+      (lists || []).forEach(function (l) {
+        var line = el("div", "row");
+        line.appendChild(el("span", l.names && !l.refused ? null : "alert", !l.names ? String(l.name) + " — " + String(l.problem) + ": it blocks nothing"
+          : l.refused ? String(l.name) + " — using the copy from " + String(l.copy_date) + " (" + l.names + " names); the newest was not taken: " + String(l.refused)
+          : String(l.name) + " — " + l.names + " names"));
+        if (l.names && l.refused) line.appendChild(button("Accept the new size", function () { post("list-accept-size", { list: l.id }, "lists").then(readLists); }));
+        host.appendChild(line);
+      });
+      if (!host.children.length) host.textContent = "No public list is available.";
+    }).catch(function () { document.getElementById("lists").textContent = "The lists could not be read."; });
+  }
   function renderSessions(view) {
     var host = document.getElementById("ssh-sessions"); host.textContent = "";
     var list = view.sessions || [];
@@ -319,7 +339,7 @@
     }).catch(start);
   }
   whenOn(function () {
-    readSystem(); readConnections(); readSsh(); readRemote();
+    readSystem(); readConnections(); readSsh(); readRemote(); readLists();
     setInterval(readSystem, 3000); setInterval(readConnections, 4000); setInterval(readSsh, 5000); setInterval(readRemote, 5000);
   });
   getJSON("attacks.json").then(function (t) { renderProven(t); })

@@ -112,10 +112,16 @@ def _list_rows(mode: ShieldMode) -> tuple[StatusRow, ...]:
     rows = []
     for pack in (pack for pack in mode_module.list_packs() if pack.id in chosen):
         now = blocklists.state(pack)
-        rows.append(StatusRow(icon="●", state="active", text=f"{pack.name}: {now.names:,} names",
-                              sub="Refused through DNS Shield and the agents' guard.") if now.names else
-                    StatusRow(icon="!", state="warn", text=f"{pack.name} could not be downloaded: it blocks nothing",
-                              sub=f"The list {now.problem}. Blackbox tries again every day."))
+        if now.names and now.refused:
+            rows.append(StatusRow(icon="!", state="warn", text=f"{pack.name}: using the copy from {now.copy_date} ({now.names:,} names)",
+                                  sub=f"The newest download was not taken: {now.refused}. If the list really is smaller now, "
+                                      "accept its new size on Network Shield's page."))
+        elif now.names:
+            rows.append(StatusRow(icon="●", state="active", text=f"{pack.name}: {now.names:,} names",
+                                  sub="Refused through DNS Shield and the agents' guard."))
+        else:
+            rows.append(StatusRow(icon="!", state="warn", text=f"{pack.name} could not be downloaded: it blocks nothing",
+                                  sub=f"The list {now.problem}. Blackbox tries again every day."))
     return tuple(rows)
 
 
