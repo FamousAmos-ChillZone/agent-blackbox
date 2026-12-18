@@ -24,7 +24,7 @@ surfaces), see the root `SECURITY.md`. This document covers Blackbox only.
   agent inside the operating system's own sandbox, built from the protected list. The kernel then
   refuses the open, the write or the job, whatever a program computes at run time. It is on by
   default where it is available.
-- **The system protection helper.** An optional root helper watches protected items with the
+- **The system protection helper.** A root helper watches protected items with the
   operating system's file events and enforces some Network Shield plans. Its reports are signed.
 
 Layer 1 judges what a call says. Layer 2 judges what a process does. Only Layer 2 is a guarantee

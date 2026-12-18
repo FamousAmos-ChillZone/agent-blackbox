@@ -238,7 +238,7 @@ says setup is still needed.
 | Protection for your agents | the Hermes home it set up, and — at one prompt — every agent, now and later (below) |
 | The agent sandbox | every agent Blackbox finds starts inside it by default (macOS; Linux with the helper) |
 | The dashboard | at http://127.0.0.1:9700, reachable from this computer only, started at login |
-| The system protection helper | optional, offered at the end (below) |
+| The system protection helper | a part of Blackbox, installed first (below) |
 
 **What it asks you** (each question has a time limit; with no terminal to ask, Oxigraph is taken
 and the other answers are no):
@@ -248,7 +248,6 @@ and the other answers are no):
 | Continue with Oxigraph? (only when Docker cannot run the Blazegraph store) | yes |
 | Turn on Block mode now? | no: Blackbox starts in **Audit** mode |
 | Protect every agent, now and later, automatically? | yes: every Hermes profile and OpenClaw workspace, and each one added later within a minute |
-| Turn on system protection? (DNS Shield + Threat Firewall, needs your admin password) | yes (no when the time runs out) |
 
 **Audit or Block.** Audit mode records what your agents do and flags threats, but stops only what
 self-protection, File Shield and the startup places always stop. Block mode also stops what the
@@ -272,21 +271,24 @@ runs as you; the helper does the few things only root can:
 
 It obeys only plans Blackbox signs with its install key, reports only to Blackbox, signs its
 reports, installs only a binary whose checksum matched first, and checks every few seconds that
-what it set is really in effect. It is optional: skip it and the rest of Blackbox works, and each
-part that needs it says "needs the system protection helper".
+what it set is really in effect.
 
-- **Add it later:** the dashboard's Network Shield offers it, or re-run the installer with
-  `--system-protection`.
+- **It is part of every install.** The installer downloads the helper and checks it before anything on
+  your machine changes, then asks for your administrator password once. Without it (no password, no
+  administrator account, no terminal, a download that does not match) a new install stops, leaves
+  nothing behind and says what to do.
+- **An update never takes protection away.** If the helper can not be updated, the one you have keeps
+  running, the rest of the update goes on, and the installer says what was not updated. An older
+  Blackbox without the helper gets it by running the installer again.
 - **Remove only it:** `--remove-system-protection` (DNS and the firewall go back exactly as they
   were; macOS hardening it applied stays unless you add `--undo-hardening`).
-- **Linux today:** no Linux build is published yet, so the installer says "no published system
-  protection helper for this machine" and goes on. To install one you built:
+- **One you built yourself:**
 
   ```bash
   cd plugins/blackbox/helper && cargo build --release --locked
   BLACKBOX_HELPER_PATH="$PWD/target/release/blackbox-netd" \
   BLACKBOX_HELPER_SHA256="$(sha256sum target/release/blackbox-netd | cut -d' ' -f1)" \
-    ../../../scripts/blackbox-install.sh --system-protection
+    ../../../scripts/blackbox-install.sh
   ```
 
 **Compatibility:** Hermes 0.21.7 or later. OpenClaw 2026.6.11 or later (older releases lack the
@@ -299,13 +301,11 @@ config changes; for a remote or containerised agent, install Blackbox on the Gat
 | Option | What it does |
 |---|---|
 | `--store auto\|blazegraph\|oxigraph` | the node's store (default `auto`: Blazegraph when Docker works, else Oxigraph after asking) |
-| `--system-protection` / `--no-system-protection` | install the helper without asking / do not offer it |
 | `--remove-system-protection [--undo-hardening]` | remove only the helper |
 | `--skip-dkg` | skip the DKG node (the install then ends incomplete) |
 | `BLACKBOX_DKG_PORT`, `BLACKBOX_DASHBOARD_PORT` | other ports when 9320 or 9700 are taken |
 | `BLACKBOX_INSTALL_DIR` | where the checkout and the node live (default `./agent-blackbox` beneath the folder you run it from) |
 | `BLACKBOX_AUTO_DASHBOARD=0` | do not start the dashboard (nothing syncs until you run `blackbox sync --wait --require-rules`) |
-| `BLACKBOX_SYSTEM_PROTECTION=ask\|yes\|no` | the helper question answered in advance |
 
 `scripts/blackbox-install.sh --help` lists every option and variable. The install is all or
 nothing: a failed step rolls back what that run did. It is safe to run again.
@@ -425,7 +425,7 @@ plugins:
 |---|---|---|
 | **1. Hooks** | judge every action an agent announces: the command, the path, the code, the package, the prompt, the tool's output | every agent, every OS |
 | **2. Agent sandbox** | the operating system refuses what the agent and everything it starts actually do — whatever a script computes at run time | macOS (Seatbelt); Linux (Blackbox's own namespace sandbox) with the helper |
-| **System protection helper** | DNS Shield, the Threat Firewall, real-time file watching | optional, root |
+| **System protection helper** | DNS Shield, the Threat Firewall, real-time file watching | root |
 
 Layer 1 judges what a call says. Layer 2 judges what a process does. Only Layer 2 is a guarantee
 against code whose behaviour is decided at run time; that is why the sandbox is **on by default**.
@@ -1112,9 +1112,8 @@ report the problem. A store that stays down raises the "Threat graph unavailable
 <summary><b>"Needs the system protection helper"</b></summary>
 
 DNS Shield, the Threat Firewall, cutting connections, SSH lockdown, real-time watching and (on
-Linux) the agent sandbox need the helper. Install it from the dashboard's Network Shield, or re-run
-the installer with `--system-protection`. On Linux, build it first (see
-[The system protection helper](#the-system-protection-helper)).
+Linux) the agent sandbox need the helper. Run the installer again: it
+adds it (see [The system protection helper](#the-system-protection-helper)).
 
 </details>
 

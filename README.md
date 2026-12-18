@@ -128,7 +128,7 @@ iwr -useb blackbox-w.umanitek.ai | iex
 | Your agents | **"Protect every agent, now and later?"** (yes at Enter); each agent found starts inside the sandbox |
 | The mode | **Audit**, unless you say yes to "Turn on Block mode now?" |
 | The dashboard | `http://127.0.0.1:9700`, this computer only, started at login |
-| The system protection helper (optional) | **"Turn on system protection?"** — a small root helper for DNS Shield and the Threat Firewall; add it later from the dashboard's Network Shield or with `--system-protection` |
+| The system protection helper | a small root helper for DNS Shield and the Threat Firewall (on Linux also the agent sandbox); it is part of Blackbox, so the install asks for your administrator password once |
 
 Needs: Python 3.11–3.13; Docker only for the Blazegraph store. Linux needs systemd and nftables;
 on Ubuntu 23.10+ the helper adds one AppArmor rule for the sandbox launcher. Hermes 0.21.7+,
@@ -233,7 +233,7 @@ agent: every boundary fails open.
 |---|---|
 | **1. Hooks** | judge every action an agent announces: the command, the path, the code, the package, the prompt, the tool's output. Every agent, every OS |
 | **2. Agent sandbox** (on by default) | the operating system refuses what the agent, and everything it starts, actually does. macOS: Seatbelt. Linux: Blackbox's own namespace sandbox with seccomp, Landlock or a PID namespace, and an AppArmor rule on Ubuntu |
-| **System protection helper** (optional, root) | DNS Shield, the Threat Firewall and real-time file watching; on Linux also the sandbox launcher |
+| **System protection helper** (root) | DNS Shield, the Threat Firewall and real-time file watching; on Linux also the sandbox launcher |
 
 **What the sandbox closes:** your protected files and keys; Blackbox's own files and settings
 (Hermes's `config.yaml` and `.env`); startup places (launchd, systemd, cron, `at`, `~/.ssh` login
@@ -690,7 +690,7 @@ Start with `blackbox status`: every alarm names what to do.
 | Problem | What to do |
 |---|---|
 | `DEGRADED: verified rules cannot be looked up`, or the first sync is slow | right after an install the store is still starting and the first sync still running (about half an hour, longer on a slow machine); follow it on the dashboard's Threat graph panel. Stuck? `blackbox sync --wait --timeout 180`, and include the peer ID and DKG log it shows when you report it |
-| "Needs the system protection helper" | install it from the dashboard's Network Shield, or re-run the installer with `--system-protection`. On Linux, build it first: [plugin README → The system protection helper](plugins/blackbox/README.md#the-system-protection-helper) |
+| "Needs the system protection helper" | run the installer again: it adds the helper. Details: [plugin README → The system protection helper](plugins/blackbox/README.md#the-system-protection-helper) |
 | Codex shows **not protected** | run `codex`, type `/hooks` and trust Blackbox's hooks |
 | An agent is not shown as protected, or shows "hooks only" | press **Protect** on the dashboard's line, or `blackbox attach --all`; open a new terminal and start the agent by name so its sandbox launcher is used; restart a running agent |
 | Port 9320 or 9700 taken, or another DKG node on the machine | Blackbox's node lives in its own home and never touches another (its Oxigraph store never takes 7878). Re-run the installer with `BLACKBOX_DKG_PORT=…` or `BLACKBOX_DASHBOARD_PORT=…` |
