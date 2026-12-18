@@ -135,3 +135,61 @@ def test_a_fresh_install_needs_the_minimum_too(monkeypatch):
     assert blocklists.domains(_pack()) == frozenset()
     row = _list_rows(network_mode.build(enabled=True, lists=("hagezi-multi",)))[0]
     assert row.state == "warn" and "999 names" in row.sub
+
+
+# ------------------------------------------------------------------ a refused download beside a good copy
+
+def _refused_shrink(monkeypatch) -> None:
+    _good_copy(monkeypatch, 5000)
+    _answer(monkeypatch, _names(2000))   # under half: refused, the 5000 stay
+    assert len(blocklists.domains(_pack())) == 5000
+
+
+def test_a_refused_download_beside_a_good_copy_is_a_warning(monkeypatch):
+    _refused_shrink(monkeypatch)
+    now = blocklists.state(_pack())
+    assert now.names == 5000 and "2000 names" in now.refused and now.copy_date
+    row = _list_rows(network_mode.build(enabled=True, lists=("hagezi-multi",)))[0]
+    assert row.state == "warn" and f"using the copy from {now.copy_date}" in row.text and "2000 names" in row.sub
+    assert "accept" in row.sub.lower()
+
+
+def test_blackbox_status_says_the_copy_in_use(monkeypatch, capsys):
+    from plugins.blackbox import cli
+    from plugins.blackbox.kernel import config as config_mod
+    _refused_shrink(monkeypatch)
+    stored = {"mode": "block", "shields": {"network-shield": {"enabled": True, "lists": ["hagezi-multi"]}}}
+    monkeypatch.setattr(config_mod, "_blackbox_entry", lambda: stored)
+    cli._print_shield_warnings()
+    assert "using the copy from" in capsys.readouterr().out
+
+
+def test_accepting_the_new_size_asks_then_takes_it_once(monkeypatch):
+    from plugins.blackbox.shields.network import api as network_api
+    _refused_shrink(monkeypatch)
+    body = {"list": "hagezi-multi"}
+    asked = network_api.API.weakening["list-accept-size"](body)
+    assert len(asked) == 1 and _pack().name in asked[0] and "fewer" in asked[0]
+    network_api.API.writes["list-accept-size"](None, body)
+    assert len(blocklists.domains(_pack())) == 2000 and blocklists.state(_pack()).refused == ""
+    _answer(monkeypatch, _names(900))   # once only: the halving and the minimum hold again
+    monkeypatch.setattr(blocklists, "_memory", {})
+    import os
+    os.utime(blocklists._cache_path(_pack()), (0, 0))
+    assert len(blocklists.domains(_pack())) == 2000
+
+
+def test_accepting_a_list_that_is_not_there_is_refused(monkeypatch):
+    from plugins.blackbox.shields.network import api as network_api
+    from plugins.blackbox.shields.shield_api import ShieldApiError
+    with pytest.raises(ShieldApiError):
+        network_api.API.writes["list-accept-size"](None, {"list": "no-such-list"})
+
+
+def test_a_list_may_name_its_own_minimum(monkeypatch):
+    import dataclasses
+    small = dataclasses.replace(_pack(), data={**_pack().data, "list": {**_pack().data["list"], "min_names": 10}})
+    _answer(monkeypatch, _names(20))
+    assert len(blocklists.domains(small)) == 20
+    for bad in (0, -1, "10", 2_000_000, True):
+        assert "min_names" in blocklists.validate_pack({"list": {**_pack().data["list"], "min_names": bad}})
