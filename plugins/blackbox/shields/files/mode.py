@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Any, Iterator, Mapping, Optional
 
 from ..contract import SettingField, SettingOption, ShieldMode
-from ..setting_lists import kept, saved
+from ..setting_lists import EVERY_CHOICE, ListRule, kept, saved, saved_lists
 
 SHIELD_ID = "file-shield"
 OPT_PROTECTED = "protected"
@@ -274,12 +274,22 @@ def current() -> ShieldMode:
     return from_entry(shield_entry())
 
 
+#: Why a list is refused, per option.
+_REFUSED = {
+    OPT_PROTECTED: (f"protected must be a list of up to {MAX_PROTECTED} files or folders, "
+                    "each written from ~/ or / — not the whole disk or your whole home folder"),
+    OPT_FOLDERS: (f"folders must be a list of up to {MAX_FOLDERS} folders inside your "
+                  "home folder, each written from ~/ (for example ~/Downloads)"),
+    OPT_SANDBOXED: "sandboxed must list coding agents Blackbox knows (for example claude-code)",
+}
+
+
 def validate(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any], list[str]]:
     """``("file-shield", section, errors)`` for ``payload["shields"]["file-shield"]``.
 
     Anything invalid is refused with a sentence and nothing is stored. A section that changes
     anything is written COMPLETE: a field the payload leaves out, and every entry of a list that the
-    payload does not take off it, is written as it is stored (``setting_lists.saved``)."""
+    payload does not take off it, is written as it is stored (``setting_lists.saved_lists``)."""
     from ...kernel.config import shield_entry
     shields = payload.get("shields")
     raw = shields.get(SHIELD_ID) if isinstance(shields, Mapping) else None
@@ -295,32 +305,19 @@ def validate(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any], list[str]
             updates["enabled"] = raw["enabled"]
         else:
             errors.append(f"shields.{SHIELD_ID}.enabled must be true or false")
-    if OPT_PROTECTED in raw:
-        chosen = saved(raw[OPT_PROTECTED], stored.get(OPT_PROTECTED), listed_text, canonical_item, MAX_PROTECTED)
+    now = current()
+    rules = {OPT_PROTECTED: ListRule(canonical_item, MAX_PROTECTED, name=listed_text), OPT_FOLDERS: ListRule(normalise_folder, MAX_FOLDERS),
+             OPT_SANDBOXED: ListRule(_agent_id, EVERY_CHOICE)}
+    for key, chosen in saved_lists(raw, raw, stored, now.options, rules).items():
         if chosen is None:
-            errors.append(f"shields.{SHIELD_ID}.protected must be a list of up to {MAX_PROTECTED} files or folders, "
-                          "each written from ~/ or / — not the whole disk or your whole home folder")
+            errors.append(f"shields.{SHIELD_ID}.{_REFUSED[key]}")
         else:
-            updates[OPT_PROTECTED] = chosen
-    if OPT_FOLDERS in raw:
-        chosen = saved(raw[OPT_FOLDERS], stored.get(OPT_FOLDERS), normalise_folder, normalise_folder, MAX_FOLDERS)
-        if chosen is None:
-            errors.append(f"shields.{SHIELD_ID}.folders must be a list of up to {MAX_FOLDERS} folders inside your "
-                          "home folder, each written from ~/ (for example ~/Downloads)")
-        else:
-            updates[OPT_FOLDERS] = chosen
-    if OPT_SANDBOXED in raw:
-        chosen = saved(raw[OPT_SANDBOXED], stored.get(OPT_SANDBOXED), _agent_id, _agent_id, _max_agents())
-        if chosen is None:
-            errors.append(f"shields.{SHIELD_ID}.sandboxed must list coding agents Blackbox knows (for example claude-code)")
-        else:
-            updates[OPT_SANDBOXED] = chosen
+            updates[key] = chosen
     if errors or not updates:
         return SHIELD_ID, {}, errors
-    now = current()
     section = {"enabled": now.enabled, OPT_PROTECTED: [str(item) for item in now.options.get(OPT_PROTECTED, ())],
                OPT_FOLDERS: list(folders(now)), OPT_SANDBOXED: list(now.options.get(OPT_SANDBOXED, ())), **stored, **updates}
-    section[OPT_DECLINED] = saved(declined_after(now, section[OPT_SANDBOXED]), stored.get(OPT_DECLINED), _agent_id, _agent_id, _max_agents())
+    section[OPT_DECLINED] = saved(declined_after(now, section[OPT_SANDBOXED]), stored.get(OPT_DECLINED), _agent_id, _agent_id, EVERY_CHOICE)
     return SHIELD_ID, section, []
 
 

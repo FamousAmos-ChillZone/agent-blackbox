@@ -61,7 +61,7 @@ from typing import Any, Iterable, Mapping, Optional
 from ...kernel import threat_ids
 from .. import extensions
 from ..contract import Pack, SettingField, SettingOption, ShieldMode
-from ..setting_lists import EntryReader, kept, strict
+from ..setting_lists import EVERY_CHOICE, EntryReader, ListRule, kept, saved_lists, strict
 
 SHIELD_ID = "network-shield"
 DNS, FIREWALL, LOCKDOWN, CUT, SSH_LOCKDOWN = "dns", "firewall", "lockdown", "cut", "ssh-lockdown"
@@ -287,6 +287,12 @@ def validate(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any], list[str]
                           "IP addresses or networks (like 192.168.1.0/24)")
         else:
             updates[OPT_SSH_ALLOW] = list(sources)
+    for key, rows in saved_lists(raw, {key: value for key, value in updates.items() if key != "enabled"}, stored_section(),
+                                 current().options, _list_rules()).items():
+        if rows is None:
+            errors.append(f"shields.network-shield.{key} is full, counting the stored entries that can not be read or are past its limit: take one of those out of config.yaml first")
+        else:
+            updates[key] = rows
     errors += [f"shields.network-shield.{key} is changed on the SSH access panel, not here" for key in SSH_ACCESS_KEYS if key in raw]
     if errors or not updates:
         return SHIELD_ID, {}, errors
@@ -302,11 +308,18 @@ def stored_section() -> dict[str, Any]:
 
 
 def complete_section(updates: Mapping[str, Any]) -> dict[str, Any]:
-    """The whole section to write for *updates*: every option in force now, SSH access's own keys
-    as stored, then *updates* (a section is always written complete)."""
-    now, stored = current(), stored_section()
-    carried = {key: stored[key] for key in SSH_ACCESS_KEYS if key in stored}
-    return {"enabled": now.enabled, **{key: list(option(now, key)) for key in now.options}, **carried, **updates}
+    """The whole section to write for *updates*: every option as it is stored (SSH access's own keys
+    too), or as it is in force when it never was, then *updates* (a section is always written complete)."""
+    now = current()
+    return {"enabled": now.enabled, **{key: list(option(now, key)) for key in now.options}, **stored_section(), **updates}
+
+
+def _list_rules() -> dict[str, ListRule]:
+    """How each list option is stored (``setting_lists.saved_lists``)."""
+    return {OPT_PROTECTIONS: ListRule(_choice_reader(PROTECTIONS), EVERY_CHOICE), OPT_LISTS: ListRule(_choice_reader(supported_lists()), EVERY_CHOICE),
+            OPT_BLOCK: ListRule(normalise_entry, MAX_ENTRIES[OPT_BLOCK]), OPT_ALLOW: ListRule(normalise_entry, MAX_ENTRIES[OPT_ALLOW], opens=True),
+            OPT_AGENT_HOSTS: ListRule(normalise_entry, MAX_ENTRIES[OPT_AGENT_HOSTS], opens=True),
+            OPT_SSH_ALLOW: ListRule(normalise_source, MAX_SSH_ALLOW, opens=True)}
 
 
 #: The engage switch's help, as Trader Shield's (Settings draws a shield's first field as its switch;

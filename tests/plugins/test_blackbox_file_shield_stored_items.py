@@ -72,9 +72,9 @@ def _off(machine, path: str):
 def test_adding_and_removing_leaves_every_other_entry_as_stored(machine, target):
     _leads_to(machine.home, "Notes", target if target == "/" else str(machine.home / target))
     assert machine.client.post(API + "protect", json={"path": "~/New"}).status_code == 200
-    assert _section()["protected"] == ["$HOME/Taxes", "~/Notes", "~/My Photos", "~/New", "not a path"]
+    assert _section()["protected"] == [*STORED, "~/New"]
     assert "~/Taxes" in _off(machine, "~/Taxes")
-    assert _section()["protected"] == ["~/Notes", "~/My Photos", "~/New", "not a path"]
+    assert _section()["protected"] == [*STORED[1:], "~/New"]
 
 
 def test_a_settings_save_of_something_else_changes_no_entry(machine):
@@ -82,7 +82,7 @@ def test_a_settings_save_of_something_else_changes_no_entry(machine):
     assert machine.client.post("/api/settings", json={"shields": {"file-shield": {"enabled": True, "sandboxed": ["codex"]}}}).status_code == 200
     section = _section()
     assert section["protected"] == STORED and section["folders"] == ["~/Downloads/"]
-    assert section["sandboxed"] == ["codex", "an-agent-of-tomorrow"]
+    assert section["sandboxed"] == ["an-agent-of-tomorrow", "codex"]
 
 
 def test_the_list_as_the_page_reads_it_saves_unchanged_and_asks_nothing(machine):
@@ -91,7 +91,7 @@ def test_the_list_as_the_page_reads_it_saves_unchanged_and_asks_nothing(machine)
     assert view["protected"] == ["~/Taxes", "~/Notes", "~/My Photos"] and view["problems"]
     body = {"shields": {"file-shield": {key: view[key] for key in ("enabled", "protected", "sandboxed", "folders")}}}
     assert machine.client.post("/api/settings", json=json.loads(json.dumps(body))).status_code == 200
-    assert sorted(map(str, _section()["protected"])) == sorted(STORED)
+    assert _section()["protected"] == STORED
 
 
 def test_leaving_out_an_entry_that_protects_nothing_now_still_asks(machine):

@@ -62,7 +62,8 @@
         });
       }).catch(function () { say("Not changed."); });
     }
-    function scopeWords(row) { return (row.agent || "every agent") + (row.project ? " in " + row.project : ""); }
+    function scopeWords(row) { return (row.agent || "every agent") + (row.project ? " in " + shown(row, "project") : ""); }
+    function shown(row, field) { return (row.shown && row.shown[field]) || row[field]; }   // hidden characters as their code
 
     function explained(permission) {
       var box = el("div", "permission-why");
@@ -117,7 +118,7 @@
       });
       (view.folders || []).forEach(function (row) {
         var line = el("div", "row");
-        line.appendChild(el("span", null, row.path + " · " + (row.access === "read" ? "read only" : "kept out") + " · " + scopeWords(row)));
+        line.appendChild(el("span", null, shown(row, "path") + " · " + (row.access === "read" ? "read only" : "kept out") + " · " + scopeWords(row)));
         var remove = el("button", null, "Remove");
         remove.addEventListener("click", function () { change("folder-clear", { path: row.path, agent: row.agent || "", project: row.project || "" }); });
         line.appendChild(remove); rules.appendChild(line);

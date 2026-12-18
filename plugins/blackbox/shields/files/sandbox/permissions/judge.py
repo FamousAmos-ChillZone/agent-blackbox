@@ -49,14 +49,16 @@ def loosened(before: Optional[Settings], after: Settings) -> list[str]:
     if before is None:
         return [UNREADABLE]
     reasons: list[str] = []
-    everywhere: dict[str, tuple[Mode, Mode]] = {}   # what already changes for every agent is not said again per project
+    # What already changes for every agent is not said again per project, unless a rule of its own goes or loosens there.
+    everywhere: dict[str, tuple[Mode, Mode]] = {}
+    own = {(rule.permission, rule.scope) for rule in before.rules}
     for scope in _points(before, after):
         folder = _folder_of(scope)
         for permission in PERMISSIONS:
             was, now = before.mode(permission, scope.agent, folder), after.mode(permission, scope.agent, folder)
             if scope == Scope():
                 everywhere[permission.id] = (was, now)
-            if now.rank > was.rank and (scope == Scope() or everywhere.get(permission.id) != (was, now)):
+            if now.rank > was.rank and (scope == Scope() or (permission.id, scope) in own or everywhere.get(permission.id) != (was, now)):
                 reasons.append(Worded(f"Let {_who(scope)} use {permission.name} "
                                       f"({'ask you each time' if now is Mode.ASK else 'without asking'}; was: {was.value})", [scope.project]))
             elif permission.ports and now is Mode.BLOCK:

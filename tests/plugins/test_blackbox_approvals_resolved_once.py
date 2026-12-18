@@ -80,7 +80,7 @@ def test_a_settings_list_is_saved_with_the_paths_that_were_judged(machine):
     machine.between.append(lambda: _point(machine.link, machine.home / "Other"))
     body = {"shields": {"file-shield": {"protected": [NOTES, "~/link", TAXES]}}}
     assert machine.client.post("/api/settings", json=body).status_code == 200
-    assert _protected() == [NOTES, TAXES], "the link is saved as the folder it named when it was judged"
+    assert _protected() == [TAXES, NOTES], "the link is saved as the folder it named when it was judged, in the stored order"
 
 
 def test_a_valid_weakening_still_waits_and_a_stronger_change_still_applies(machine):

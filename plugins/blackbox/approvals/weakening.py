@@ -173,6 +173,7 @@ def _shields_off(sections: Any, current: Current) -> list[str]:
 
 
 def _shield_lists(sections: Any, current: Current) -> list[str]:
+    from .. import shields
     if not isinstance(sections, Mapping):
         return []
     out: list[str] = []
@@ -181,6 +182,9 @@ def _shield_lists(sections: Any, current: Current) -> list[str]:
             continue
         now = current.shields.get(shield_id) or {}
         allow = current.allow_lists.get(shield_id)
+        # An entry that can not be read now, taken out on purpose: a removal like any other.
+        out += [_describe(shield_id, option, texts, False) for option, texts in shields.removals(section).items()
+                if texts and (allow is None or option not in allow)]
         for option, chosen in section.items():
             if not isinstance(chosen, list):
                 continue

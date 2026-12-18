@@ -44,6 +44,7 @@ import re
 from typing import Any, Iterable, Mapping, Optional
 
 from ..contract import Pack, ShieldMode
+from ..setting_lists import EVERY_CHOICE, ListRule, removals, saved_lists
 
 #: How a key-store finding's identifier ends (it names its pack in ``fields["pack"]``).
 WALLET_FILE_SUFFIX = ":crypto-wallet"
@@ -208,11 +209,19 @@ def validate(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any], list[str]
     if not isinstance(raw, Mapping):
         return "trader", {}, ["shields.trader must be an object"], LEGACY_KEYS
     updates, errors = _validated_fields(raw)
-    if errors or not updates:
+    if errors or not (updates or removals(raw)):
         return "trader", {}, errors, LEGACY_KEYS
-    now = current()
-    section = {"enabled": now.enabled, WALLETS: list(wallets(now)), ADDRESSES: list(addresses(now)), **updates,
-               OFFERED: list(supported_wallets())}   # what this save offered (never taken from the payload)
+    from ...kernel.config import shield_entry
+    now, stored = current(), _saved_section(shield_entry())   # the legacy keys' lists too: this save retires them
+    # Both lists every time: the wallets guarded because they were never offered are written with what is now offered.
+    chosen = {WALLETS: list(wallets(now)), ADDRESSES: list(addresses(now)), **updates}
+    rules = {WALLETS: ListRule(lambda item: next(iter(_wallet_list([item])), None), EVERY_CHOICE),
+             ADDRESSES: ListRule(lambda item: next(iter(_address_list([item])), None), MAX_WALLET_ADDRESSES)}
+    lists = saved_lists(raw, chosen, stored, {}, rules)
+    if None in lists.values():
+        return "trader", {}, [f"shields.trader.addresses is full ({MAX_WALLET_ADDRESSES}), counting the stored ones that can not be read: "
+                              "take one of those out of config.yaml first"], LEGACY_KEYS
+    section = {"enabled": updates.get("enabled", now.enabled), **lists, OFFERED: list(supported_wallets())}   # what this save offered (never taken from the payload)
     return "trader", section, [], LEGACY_KEYS
 
 

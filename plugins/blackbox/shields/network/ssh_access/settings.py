@@ -25,10 +25,12 @@ Usage::
 
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional
 
+from ...setting_lists import saved
 from .. import mode as mode_module
 from .keys import INSPECT_USER, entry_json, read_entry
 from .model import CONTROLLED_LEVELS, DEFAULT_LEVEL, LEVELS, ApprovedEntry, rank
@@ -89,6 +91,19 @@ def _strict_entries(raw: Iterable[ApprovedEntry | Mapping[str, Any]]) -> tuple[A
     if len(entries) > MAX_LOCAL_ENTRIES:
         raise SettingsRefused(f"at most {MAX_LOCAL_ENTRIES} approved entries")
     return tuple(entries.values())
+
+
+def _rows(entries: tuple[ApprovedEntry, ...]) -> list[Any]:
+    """The rows to store for *entries*: one stored already as its stored row, and every stored row that
+    can not be read kept as it is (``setting_lists.saved``) — it approves nobody until it reads cleanly."""
+    def text(raw: Any) -> Optional[str]:
+        entry = read_entry(raw, origin="local")
+        return None if entry is None else json.dumps(entry_json(entry), sort_keys=True)
+    written = {json.dumps(entry_json(entry), sort_keys=True): entry_json(entry) for entry in entries}
+    rows = saved(list(written), mode_module.stored_section().get(mode_module.OPT_SSH_APPROVED), text, str, MAX_LOCAL_ENTRIES, opens=True)
+    if rows is None:
+        raise SettingsRefused(f"ssh_approved is full ({MAX_LOCAL_ENTRIES}), counting the stored entries that can not be read: take one of those out of config.yaml first")
+    return [written.get(row, row) if isinstance(row, str) else row for row in rows]
 
 
 def _writes_for_a_person(entry: ApprovedEntry, found: frozenset[tuple[str, str]]) -> bool:
@@ -165,7 +180,7 @@ def save_settings(level: str, local_entries: Iterable[ApprovedEntry | Mapping[st
     if reason:
         raise SettingsRefused(reason)
     section = mode_module.complete_section({mode_module.OPT_SSH_LEVEL: level,
-                                            mode_module.OPT_SSH_APPROVED: [entry_json(entry) for entry in entries]})
+                                            mode_module.OPT_SSH_APPROVED: _rows(entries)})
     from ....kernel.settings import write_settings
     result = write_settings({"shields": {mode_module.SHIELD_ID: section}},
                             validators=(lambda _payload: (mode_module.SHIELD_ID, section, []),))

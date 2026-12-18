@@ -33,14 +33,14 @@ Usage::
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 from dataclasses import dataclass, replace
 from typing import Any, Mapping, Optional
 
 from .....kernel import agent_hosts, constants
 from .....kernel.config import shield_entry
-from .....kernel.display_safety import named
+from .....kernel.canonical_json import canonical_json
+from .....kernel.display_safety import named, show_hidden
 from ... import mode as mode_module
 from .catalogue import BY_ID, THIS_MACHINE
 from .model import Access, FolderRule, Mode, Rule, Scope, Settings
@@ -50,6 +50,7 @@ RULES, FOLDERS = "permissions", "folders"
 #: In a section to SAVE only, never stored: the ids (:class:`UnreadRow`) of the unreadable rows to take out.
 REMOVE = "remove"
 MAX_RULES, MAX_FOLDERS, MAX_PORTS = 200, 100, 32
+_LIMIT = {RULES: MAX_RULES, FOLDERS: MAX_FOLDERS}
 #: ssh into this Mac: in the never-list (F7), so no local-ports rule may list it.
 NEVER_PORT = 22
 _RULE_KEYS = frozenset({"permission", "mode", "agent", "project", "ports"})
@@ -163,22 +164,21 @@ def validate_section(raw: Any, errors: list[str]) -> dict[str, Any]:
 
     A save never changes a rule it was not asked to change: a rule of *raw* that is stored already is
     written as it is stored, and a stored row that can not be read now (its project's folder is a link
-    at the moment, say) stays, as it is, after the others."""
+    at the moment, say) stays as it is, in its place. A rule that would not fit within the limit beside
+    them is refused, never pushed past it."""
     found: list[str] = []
     held = shield_entry().get(SECTION)
     held = held if isinstance(held, Mapping) else {}
     remove = raw.get(REMOVE) if isinstance(raw, Mapping) else None
     if isinstance(raw, Mapping):   # a kept row is never asked for: it stays unless :data:`REMOVE` names it
-        raw = {**{key: value for key, value in raw.items() if key != REMOVE}, **{key: _without(raw[key], _kept(held.get(key), key)) for key in (RULES, FOLDERS) if key in raw}}
+        raw = {**{key: value for key, value in raw.items() if key != REMOVE},
+               **{key: _without(raw[key], [row for row, rule in _read_rows(held.get(key), key) if rule is None]) for key in (RULES, FOLDERS) if key in raw}}
     settings = parse(raw, found)
+    rows, gone = as_section(settings), remove if isinstance(remove, list) else []
+    out = {key: _as_stored(wanted, rows[key], held.get(key), key, gone, found)
+           for key, wanted in ((RULES, settings.rules), (FOLDERS, settings.folders))}
     errors.extend(found)
-    if found:
-        return {}
-    rows = as_section(settings)
-    gone = remove if isinstance(remove, list) else []
-    return {key: [row for row in _as_stored(wanted, rows[key], held.get(key), key)
-                  if not (row in _kept(held.get(key), key) and _row_id(key, row) in gone)]
-            for key, wanted in ((RULES, settings.rules), (FOLDERS, settings.folders))}
+    return {} if found else out
 
 
 @dataclass(frozen=True)
@@ -197,11 +197,11 @@ class UnreadRow:
         return named(shown)
 
     def as_json(self) -> dict[str, str]:
-        return {"id": self.id, "list": self.key, "text": self.text, "why": self.why}
+        return {"id": self.id, "list": self.key, "text": show_hidden(self.text), "why": show_hidden(self.why)}
 
 
 def _row_id(key: str, row: Any) -> str:
-    return hashlib.sha256(json.dumps([key, row], sort_keys=True, default=str).encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(canonical_json([key, row]).encode("utf-8")).hexdigest()[:16]
 
 
 def unread() -> list[UnreadRow]:
@@ -209,27 +209,19 @@ def unread() -> list[UnreadRow]:
     held = shield_entry().get(SECTION)
     found: dict[str, UnreadRow] = {}
     for key in (RULES, FOLDERS) if isinstance(held, Mapping) else ():
-        for row in _kept(held.get(key), key):
+        for index, (row, rule) in enumerate(_read_rows(held.get(key), key)):
+            if rule is not None and index < _LIMIT[key]:
+                continue
             why: list[str] = []
             (_rule if key == RULES else _folder)(row, why, "")
             found.setdefault(_row_id(key, row), UnreadRow(_row_id(key, row), key, row, why[0].lstrip(": ") if why else "past the limit of rules"))
     return list(found.values())
 
 
-def _readable(row: Any, key: str) -> Optional[Rule | FolderRule]:
-    """The stored *row* of list *key* as it reads now, or None."""
-    return (_rule if key == RULES else _folder)(row, [], "")
-
-
-def _stored_rows(rows: Any) -> list[Any]:
-    return rows if isinstance(rows, list) else [] if rows is None else [rows]
-
-
-def _kept(rows: Any, key: str) -> list[Any]:
-    """The stored rows no request can mean, because the setting in force leaves them out: those that
-    can not be read now, and those past the limit."""
-    stored_rows, limit = _stored_rows(rows), MAX_RULES if key == RULES else MAX_FOLDERS
-    return [row for index, row in enumerate(stored_rows) if index >= limit or _readable(row, key) is None]
+def _read_rows(rows: Any, key: str) -> list[tuple[Any, Optional[Rule | FolderRule]]]:
+    """Every stored row of list *key*, in order, with the rule it reads as now (None: it can not be read)."""
+    stored_rows = rows if isinstance(rows, list) else [] if rows is None else [rows]
+    return [(row, (_rule if key == RULES else _folder)(row, [], "")) for row in stored_rows]
 
 
 def _without(rows: Any, left_out: list[Any]) -> Any:
@@ -240,23 +232,29 @@ def _identity(rule: Rule | FolderRule) -> tuple[str, Scope]:
     return (rule.permission if isinstance(rule, Rule) else rule.path), rule.scope
 
 
-def _as_stored(wanted: tuple[Any, ...], rows: list[dict[str, Any]], stored_rows: Any, key: str) -> list[Any]:
-    """The rows to write for the rules *wanted* (*rows*: the same ones, written out): each one whose
-    meaning is stored already as its stored row (every one, when it is stored twice), then every
-    stored row to keep (:func:`_kept`)."""
-    held: dict[tuple[str, Scope], list[tuple[Any, Any]]] = {}
-    kept_rows = _kept(stored_rows, key)
-    for row in _stored_rows(stored_rows):
-        rule = None if row in kept_rows else _readable(row, key)
+def _as_stored(wanted: tuple[Any, ...], rows: list[dict[str, Any]], stored_rows: Any, key: str, gone: list[Any],
+               errors: list[str]) -> list[Any]:
+    """The list to write for the rules *wanted* (*rows*: the same ones, written out), in the stored order:
+    a rule stored already as its stored row (every one, when it is stored twice), a changed one in its
+    place, every row the setting in force leaves out as it is (unless *gone* has its id), new ones last."""
+    read = _read_rows(stored_rows, key)
+    held: dict[tuple[str, Scope], list[Any]] = {}
+    for _, rule in read[:_LIMIT[key]]:
         if rule is not None:
-            held.setdefault(_identity(rule), []).append((rule, row))
+            held.setdefault(_identity(rule), []).append(rule)
+    same = {_identity(rule): (_most_protective(tuple(held[_identity(rule)])) if key == RULES else held[_identity(rule)])[0] == rule
+            for rule in wanted if _identity(rule) in held}
+    new = {_identity(rule): row for rule, row in zip(wanted, rows)}
     out: list[Any] = []
-    for rule, row in zip(wanted, rows):
-        same = held.get(_identity(rule), [])
-        one = tuple(each for each, _ in same)
-        in_force = (_most_protective(one) if key == RULES else one)[:1]
-        out += [stored_row for _, stored_row in same] if in_force == (rule,) else [row]
-    return out + kept_rows
+    for index, (row, rule) in enumerate(read):
+        if rule is None or index >= _LIMIT[key]:
+            out += [] if _row_id(key, row) in gone else [row]
+        elif _identity(rule) in new or same.get(_identity(rule)):
+            replacement = new.pop(_identity(rule), None)
+            out += [row] if same[_identity(rule)] else [] if replacement is None else [replacement]
+    if new and len(out) + len(new) > _LIMIT[key]:
+        errors.append(f"{SECTION}.{key}: at most {_LIMIT[key]}, and the stored ones that can not be read count too: take one out first")
+    return out + list(new.values())
 
 
 def stored() -> Optional[Settings]:

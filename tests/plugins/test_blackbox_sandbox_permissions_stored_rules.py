@@ -22,6 +22,7 @@ from plugins.blackbox.kernel import config as config_mod, settings as kernel_set
 from plugins.blackbox.shields.files import api, sandbox
 from plugins.blackbox.shields.files.sandbox import permissions
 from plugins.blackbox.shields.files.sandbox.permissions import grants, requests
+from plugins.blackbox.shields.shield_api import ShieldApiError
 
 LINKED = {"permission": "docker", "mode": "block", "project": "~/team/shop"}
 TOMORROW = {"permission": "a-permission-of-tomorrow", "mode": "block"}
@@ -176,3 +177,54 @@ def test_a_change_for_every_agent_is_said_once_however_many_projects_have_rules(
                                                       "project": f"~/a-project-with-a-rather-long-name-{number:02}"})
     asked = _asks("permission-set", {"permission": "docker", "mode": "allow"})
     assert asked == ["Let every AI agent use Docker (without asking; was: ask)"] and approvals.system_prompt.fits(asked)
+
+
+# -- what a question must not leave out, and the order and limit of the stored list ------------------
+
+
+def test_a_project_rule_that_goes_is_named_beside_the_change_for_everyone(entry, tmp_path):
+    (tmp_path / "shop").mkdir()
+    entry["agent_sandbox"] = {"permissions": [{"permission": "docker", "mode": "ask", "project": "~/shop"},
+                                              {"permission": "open-apps", "mode": "block", "project": "~/shop"}]}
+    body = {"agent_sandbox": {"permissions": [{"permission": "docker", "mode": "allow"}, {"permission": "open-apps", "mode": "block", "project": "~/shop"}]}}
+    approvals.SECTION_JUDGES[shields.AGENT_SANDBOX] = shields.agent_sandbox_weakening
+    assert approvals.reasons("/api/settings", body, approvals.Current()) == [
+        "Let every AI agent use Docker (without asking; was: ask)", "Let every AI agent in ~/shop use Docker (without asking; was: ask)"]
+
+
+def test_the_stored_order_is_kept(entry):
+    api.API.writes["permission-set"](None, {"permission": "open-apps", "mode": "block"})
+    assert entry["agent_sandbox"]["permissions"] == [LINKED, PORTS, TOMORROW, {"permission": "open-apps", "mode": "block"}]
+    api.API.writes["permission-set"](None, {"permission": "local-ports", "mode": "block", "ports": [8080]})
+    assert entry["agent_sandbox"]["permissions"][1] == {"permission": "local-ports", "mode": "block", "ports": [8080]}
+
+
+def test_a_new_rule_never_pushes_a_stored_one_past_the_limit(entry):
+    from plugins.blackbox.shields.files.sandbox.permissions import section
+    rules = [{"path": f"~/folder-{number}", "access": "none"} for number in range(section.MAX_FOLDERS - 1)]
+    entry["agent_sandbox"]["folders"] = [*rules, FOLDER]
+    with pytest.raises(ShieldApiError, match="take one out first"):
+        api.API.writes["folder-set"](None, {"path": "~/one-more", "access": "none"})
+    assert entry["agent_sandbox"]["folders"] == [*rules, FOLDER]
+    api.API.writes["folder-clear"](None, {"path": "~/folder-3"})
+    api.API.writes["folder-set"](None, {"path": "~/one-more", "access": "none"})
+    assert FOLDER in entry["agent_sandbox"]["folders"] and len(entry["agent_sandbox"]["folders"]) == section.MAX_FOLDERS
+
+
+def test_a_row_with_a_key_that_is_not_text_is_a_row_that_can_not_be_read(entry):
+    odd = {True: "x", "path": "~/clients", 3: None}   # YAML reads "on:" as true
+    entry["agent_sandbox"]["folders"] = [odd]
+    [listed] = [row for row in permissions.view()["unread"] if row["list"] == "folders"]
+    approvals.SECTION_JUDGES[shields.AGENT_SANDBOX] = shields.agent_sandbox_weakening
+    change = {"agent_sandbox": {"permissions": [{"permission": "open-apps", "mode": "allow"}]}}
+    assert approvals.judge("/api/settings", change, approvals.Current()).meaning
+    assert len(_asks("permission-set", {"permission": "docker", "mode": "allow"})) == 2
+    api.API.writes["folder-clear"](None, {"row": listed["id"]})
+    assert entry["agent_sandbox"]["folders"] == []
+
+
+def test_the_page_reads_hidden_characters_as_their_code(entry):
+    entry["agent_sandbox"] = {"permissions": [], "folders": [{"path": "~/a\u202eb", "access": "none"}, "x\u202ey"]}
+    view = permissions.view()
+    assert view["folders"][0]["shown"] == {"path": "~/a<U+202E>b"} and view["folders"][0]["path"] == "~/a\u202eb"
+    assert view["unread"][0]["text"] == "x<U+202E>y"
