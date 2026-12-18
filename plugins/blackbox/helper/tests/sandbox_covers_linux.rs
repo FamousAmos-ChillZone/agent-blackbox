@@ -519,7 +519,7 @@ fn what_is_under_a_new_cover_is_said_to_be_as_left_only_when_that_is_known() {
     assert_eq!(agent.event(|event| event["place"].as_str().unwrap().ends_with("/rc"))["content"], "as-left");
     fs::rename(agent.path("vim"), agent.path("vim~")).unwrap();
     fs::write(agent.path("vim"), "new\n").unwrap();
-    assert_eq!(agent.event(|event| event["place"].as_str().unwrap().ends_with("/vim"))["content"], "could-not-tell");
+    assert_eq!(agent.event(|event| event["place"].as_str().unwrap().ends_with("/vim"))["content"], "written-anew");
 }
 
 #[test]

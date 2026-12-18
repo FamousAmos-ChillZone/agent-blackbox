@@ -87,10 +87,16 @@ def _one(state, **row):
 
 @pytest.mark.parametrize(("cover", "content", "finding", "severity"), [
     ("read-only", "as-left", None, None), ("read-only", "opened", None, None), ("hidden", "as-left", None, None),
-    ("read-only", "changed", cover_events.CHANGED_ID, "high"), ("hidden", "opened", cover_events.CHANGED_ID, "high"),
+    ("read-only", "written-anew", None, None), ("hidden", "written-anew", None, None),
+    ("read-only", "changed", cover_events.CHANGED_ID, "high"), ("hidden", "opened", cover_events.UNTOLD_ID, "medium"),
     ("hidden", "changed", cover_events.CHANGED_ID, "high"), ("read-only", "could-not-tell", cover_events.UNTOLD_ID, "medium"),
 ])
 def test_a_place_used_in_its_moment_open_is_a_finding_even_when_nobody_holds_it_now(state, cover, content, finding, severity):
     found = _one(state, cover=cover, content=content)
     assert ([finding] if finding else []) == list(found) and (not finding or found[finding]["severity"] == severity), found
+
+
+def test_a_place_not_there_at_the_start_is_recorded_without_a_finding(state):
+    assert _one(state, result="absent", content=None) == {}
+    assert any(row["detail"].get("result") == "absent" for row in audit.read_audit(limit=20) if row.get("event") == "sandbox_cover_lost")
 

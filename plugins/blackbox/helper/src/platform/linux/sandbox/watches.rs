@@ -244,17 +244,23 @@ impl Names {
 const MAX_REMEMBERED: usize = 16;
 const OF_THE_NAME: u32 = libc::IN_CREATE | libc::IN_DELETE | libc::IN_MOVED_FROM | libc::IN_MOVED_TO;
 
-/// What happened to a place's file between its replacement and its new cover.
+/// What happened to a place's file between its replacement and its new cover. inotify says what happened,
+/// never which program did it; so a pattern is called the person's save only when it is exactly what a save
+/// does, and anything more is "could not tell", never "fine".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Content {
-    /// A file was renamed to its name and nothing else happened: what the saving program left.
+    /// A file was renamed to its name, perhaps more than once, and nothing else happened: a saving program's
+    /// whole file (an atomic save).
     AsLeft,
-    /// The same, then it was opened, not written: read, perhaps.
+    /// Made under its name and written by ONE open, nothing after its close: an editor writing the file anew
+    /// (vim's save).
+    WrittenAnew,
+    /// Renamed to its name, then opened and not written: read once, by the program that saved it or another.
     Opened,
-    /// After the replacement it was written, or its name changed again: not what the saving program left.
+    /// Renamed to its name, then written: not what the saving program left.
     Changed,
-    /// It was made under its name and written there (so no write can be told from the saving program's),
-    /// nothing was seen, or the report ran over.
+    /// Anything else: a second open of a file written anew, something after its close, a rename after a
+    /// write, nothing seen, or the report ran over.
     CouldNotTell,
 }
 
@@ -262,6 +268,7 @@ impl Content {
     pub fn word(self) -> &'static str {
         match self {
             Content::AsLeft => "as-left",
+            Content::WrittenAnew => "written-anew",
             Content::Opened => "opened",
             Content::Changed => "changed",
             Content::CouldNotTell => "could-not-tell",
@@ -269,21 +276,38 @@ impl Content {
     }
 }
 
-/// What *happened* (from the first event of the name on) says.
+/// What *happened* (from the first event of the name on) says (see [`Content`]).
 fn content_of(happened: &[u32]) -> Content {
-    let written = libc::IN_MODIFY | libc::IN_CLOSE_WRITE | OF_THE_NAME;
-    match happened.split_first() {
-        _ if happened.len() >= MAX_REMEMBERED => Content::CouldNotTell,
-        Some((first, rest)) if first & libc::IN_MOVED_TO != 0 => {
-            if rest.iter().any(|what| what & written != 0) {
-                Content::Changed
-            } else if rest.iter().any(|what| what & libc::IN_OPEN != 0) {
-                Content::Opened
-            } else {
-                Content::AsLeft
-            }
-        }
-        _ => Content::CouldNotTell,
+    use libc::{IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, IN_MODIFY, IN_MOVED_FROM, IN_MOVED_TO, IN_OPEN};
+    let is = |what: &u32, kind: u32| what & kind != 0;
+    if happened.is_empty() || happened.len() >= MAX_REMEMBERED {
+        return Content::CouldNotTell;
+    }
+    // An atomic save: one or more files renamed in, each whole. A write after one of them is a change.
+    let renamed = happened.iter().take_while(|what| is(what, IN_MOVED_TO)).count();
+    if renamed > 0 {
+        let rest = &happened[renamed..];
+        return if rest.iter().any(|what| is(what, IN_MODIFY | IN_CLOSE_WRITE)) {
+            Content::Changed
+        } else if rest.iter().any(|what| is(what, OF_THE_NAME)) {
+            Content::CouldNotTell
+        } else if rest.iter().any(|what| is(what, IN_OPEN)) {
+            Content::Opened
+        } else {
+            Content::AsLeft
+        };
+    }
+    // Written anew: the old file moved away or deleted, made again, ONE open, writes, at most one close, last.
+    let made = happened.iter().position(|what| is(what, IN_CREATE));
+    let before_ok = made.is_some_and(|at| happened[..at].iter().all(|what| is(what, IN_MOVED_FROM | IN_DELETE)));
+    let after = made.map_or(&[][..], |at| &happened[at + 1..]);
+    let opens = after.iter().filter(|what| is(what, IN_OPEN)).count();
+    let closed_at = after.iter().position(|what| is(what, IN_CLOSE_WRITE));
+    let only_writes = after.iter().all(|what| is(what, IN_OPEN | IN_MODIFY | IN_CLOSE_WRITE));
+    if before_ok && only_writes && opens <= 1 && closed_at.is_none_or(|at| at + 1 == after.len()) {
+        Content::WrittenAnew
+    } else {
+        Content::CouldNotTell
     }
 }
 
@@ -316,16 +340,18 @@ mod tests {
 
     #[test]
     fn what_happened_after_a_replacement_is_told_apart() {
-        use libc::{IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, IN_MODIFY, IN_MOVED_FROM, IN_MOVED_TO, IN_OPEN};
+        use libc::{IN_CLOSE_WRITE as CW, IN_CREATE as CR, IN_DELETE as DE, IN_MODIFY as MO, IN_MOVED_FROM as MF, IN_MOVED_TO as MT, IN_OPEN as OP};
         for (happened, content) in [
-            (&[IN_MOVED_TO][..], Content::AsLeft), (&[IN_MOVED_TO, IN_OPEN], Content::Opened),
-            (&[IN_MOVED_TO, IN_OPEN, IN_MODIFY, IN_CLOSE_WRITE], Content::Changed), (&[IN_MOVED_TO, IN_OPEN, IN_CLOSE_WRITE], Content::Changed),
-            (&[IN_MOVED_TO, IN_MOVED_TO], Content::Changed), (&[IN_MOVED_TO, IN_DELETE], Content::Changed),
-            (&[], Content::CouldNotTell), (&[IN_DELETE, IN_CREATE], Content::CouldNotTell), (&[IN_MOVED_FROM, IN_CREATE, IN_MODIFY], Content::CouldNotTell),
-            (&[IN_MOVED_TO, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN, IN_OPEN],
-             Content::CouldNotTell),
+            (&[MT][..], Content::AsLeft), (&[MT, MT], Content::AsLeft), (&[MT, OP], Content::Opened), (&[MT, MT, OP], Content::Opened),
+            (&[MT, OP, MO, CW], Content::Changed), (&[MT, OP, CW], Content::Changed), (&[MT, DE], Content::CouldNotTell),
+            (&[MF, CR, OP, MO, MO, CW], Content::WrittenAnew), (&[DE, CR, OP, MO, CW], Content::WrittenAnew), (&[MF, CR], Content::WrittenAnew),
+            (&[MF, CR, OP, MO], Content::WrittenAnew),
+            (&[MF, CR, OP, MO, OP, MO, CW], Content::CouldNotTell), (&[MF, CR, OP, MO, CW, OP], Content::CouldNotTell),
+            (&[MF, CR, OP, CW, MO], Content::CouldNotTell), (&[MF, CR, OP, CW, MT], Content::CouldNotTell), (&[OP, CR], Content::CouldNotTell),
+            (&[], Content::CouldNotTell), (&[MT; 16], Content::CouldNotTell),
         ] {
             assert_eq!(content_of(happened), content, "{happened:?}");
         }
     }
+
 }

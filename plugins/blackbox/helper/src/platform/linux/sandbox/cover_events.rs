@@ -62,6 +62,8 @@ pub enum Outcome {
     NotStarted,
     /// It could not be closed at the start: the agent runs with it open.
     LeftOpen,
+    /// It was not there when the agent started, although the person could not tell from outside.
+    Absent,
     /// The same, and the person accepted it.
     AcceptedOpen,
 }
@@ -73,6 +75,7 @@ impl Outcome {
             Outcome::Stopped => "stopped",
             Outcome::NotStarted => "not-started",
             Outcome::LeftOpen => "left-open",
+            Outcome::Absent => "absent",
             Outcome::AcceptedOpen => "accepted-open",
         }
     }

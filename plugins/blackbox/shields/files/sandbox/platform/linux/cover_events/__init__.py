@@ -10,9 +10,14 @@ read-only to the agent. :func:`collect` turns each into an audit record and remo
 
 * closed again, untouched in between (``content`` ``as-left``, or ``opened`` for a place closed only to
   changes) and held by none of the agent's programs: a record, no finding (ordinary: every save);
-* closed again, but written or renamed in between (``changed``), or opened when it is hidden: a HIGH
-  finding; when what happened can not be told (``could-not-tell``: a file made under its name and written
-  there, as vim saves, or the kernel's report ran over): a MEDIUM finding, never read as fine;
+* closed again, untouched but as a save does it: renamed in whole (``as-left``) or made anew and written by
+  one open (``written-anew``, vim's save): a record, no finding;
+* closed again, but written to after a file was renamed in (``changed``): a HIGH finding;
+* anything a save does not do (``could-not-tell``: a second open of a file written anew, something after its
+  close, a rename after a write, the kernel's report ran over), and a hidden place opened once after its
+  save (``opened``: by the saving program or another, inotify does not say): a MEDIUM finding, never fine.
+  Who did it is told only by the root helper watching opens (BB-LINUX-PENDING-1ba581);
+* not there at the start, though the person could not look (``absent``): a record;
 * the agent still had it open afterwards: a HIGH finding naming the place and the programs;
 * it could not be closed again, so the agent was stopped: a HIGH finding;
 * at an agent's start the kernel refused to close it: a HIGH finding, and the agent was not started when
@@ -52,8 +57,8 @@ MAX_AT_ONCE = 500
 #: Programs named in one finding.
 MAX_NAMED = 5
 _COVERS = {"hidden": "closed to reading", "read-only": "closed to changes", "pinned": "held in place"}
-_CONTENTS = ("as-left", "opened", "changed", "could-not-tell", None)
-_RESULTS = ("closed", "stopped", "not-started", "left-open", "accepted-open")
+_CONTENTS = ("as-left", "written-anew", "opened", "changed", "could-not-tell", None)
+_RESULTS = ("closed", "stopped", "not-started", "left-open", "accepted-open", "absent")
 logger = logging.getLogger(__name__)
 
 
@@ -153,20 +158,21 @@ def _finding(event: CoverEvent) -> Optional[dict[str, Any]]:
 
 def _content_finding(event: CoverEvent, shown: str, state: str, common: dict[str, Any]) -> Optional[dict[str, Any]]:
     """The finding for what happened to a place while it was open, when that needs the person."""
-    happened = event.content == "changed" or (event.content == "opened" and event.cover == "hidden")
-    if happened:
-        did = "written to, or put in another file's place," if event.content == "changed" else "opened"
+    if event.content == "changed":
+        did = "written to"
         return {**common, "identifier": CHANGED_ID, "matched": "sandbox-cover-changed", "evidence": shown[:300],
                 "title": "A protected place was used while it was open for a moment",
                 "advice": (f"{shown} is {state} for agents. Another program replaced it while an agent ran, and before Blackbox closed it "
                            f"again it was {did}. Look at the file: " + ("if it holds a key, make a new one."
                                                                         if event.cover == "hidden" else "check that its contents are yours."))}
-    if event.content == "could-not-tell":
+    opened = event.content == "opened" and event.cover == "hidden"
+    if event.content == "could-not-tell" or opened:
+        what = ("it was opened once right after the save, by the program that saved it or by another"
+                if opened else "more happened to it than a save does")
         return {**common, "severity": "medium", "identifier": UNTOLD_ID, "matched": "sandbox-cover-not-told", "evidence": shown[:300],
                 "title": "Blackbox could not tell whether a protected place was used while it was open for a moment",
-                "advice": (f"{shown} is {state} for agents. Another program replaced it while an agent ran (an editor that writes the file "
-                           "anew does this at every save), and Blackbox could not tell whether only that program wrote it before it "
-                           "was closed again. If you did not just save it yourself, look at the file.")}
+                "advice": (f"{shown} is {state} for agents. A program saved it while an agent ran, and before Blackbox closed it again {what}. "
+                           "Blackbox can not tell which program. If you did not just save it yourself, look at the file.")}
     return None
 
 

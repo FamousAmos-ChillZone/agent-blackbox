@@ -391,7 +391,7 @@ fn enter(policy: &Policy, policy_path: &str, alone: bool, program: &[OsString]) 
     }
     let run = std::env::var(SANDBOX_ID).unwrap_or_default();
     let mut events = cover_events::Log::open(&own_sandbox, &run)?;   // before the covers: they close this folder too
-    let unseen = look_again(unseen, &mut mounts);
+    let unseen = look_again(unseen, &mut mounts, &mut events);
     let places = places_of(&mounts);
     let (watches, names) = covers::watch(&places)?;
     let closed = close_places(&mounts, &unseen, places, policy, &mut events)?;
@@ -606,14 +606,18 @@ fn unseen(policy: &Policy) -> Vec<(plan::Mount, String)> {
 }
 
 /// Splits *unseen* once inside the namespaces, where the launcher can look at them: the ones there to close
-/// join *mounts* (each with its kind), the others stay unseen, with why.
-fn look_again(unseen: Vec<(plan::Mount, String)>, mounts: &mut Vec<plan::Mount>) -> Vec<(plan::Mount, String)> {
+/// join *mounts* (each with its kind), one that is not there is recorded, the others stay unseen, with why.
+fn look_again(unseen: Vec<(plan::Mount, String)>, mounts: &mut Vec<plan::Mount>, events: &mut cover_events::Log) -> Vec<(plan::Mount, String)> {
     unseen.into_iter().filter_map(|(mount, why)| match std::fs::metadata(&mount.path) {
         Ok(meta) => {
             mounts.push(plan::Mount { kind: if meta.is_dir() { plan::Kind::Folder } else { plan::Kind::Other }, ..mount });
             None
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            // Nothing to close, but said: the plan could not see it.
+            events.write(&cover_events::Event { outcome: cover_events::Outcome::Absent, ..cover_events::Event::of(&mount.path, mount.action) });
+            None
+        }
         Err(_) => Some((mount, why)),
     }).collect()
 }
