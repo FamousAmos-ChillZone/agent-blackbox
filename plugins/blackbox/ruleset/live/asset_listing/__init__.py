@@ -132,8 +132,8 @@ def _reason(gone: frozenset[str], lingering: frozenset[str] = frozenset()) -> st
              f"store may have lost records. Lookups could not tell until the node finishes a full sync without them, "
              f"or you run `{ACCEPT_COMMAND}`"] if gone else []
     if lingering:
-        parts.append(f"{len(lingering)} verified asset(s) the node still lists unconfirmed ({_names(lingering)}): it "
-                     f"re-confirms them after a full sync or a node restart; lookups could not tell until it does")
+        parts.append(f"{len(lingering)} verified asset(s) the node still lists unconfirmed ({_names(lingering)}): the "
+                     f"node usually re-confirms them after a full sync or a node restart; until it does, lookups could not tell")
     return "; ".join(parts)
 
 

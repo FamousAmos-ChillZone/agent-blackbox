@@ -290,7 +290,9 @@ def test_a_gone_asset_is_proven_on_its_own_while_another_lingers_unconfirmed(ver
 def test_the_alarm_never_offers_to_accept_an_asset_the_node_still_lists(verified):
     from plugins.blackbox.ruleset.live import asset_listing
     only_b = _refreshed(verified, GRAPHS, [PART_A], listed=ASSETS).listing_problem
-    assert PART_B in only_b and "still lists" in only_b and "unconfirmed" in only_b and "re-confirms" in only_b
+    assert PART_B in only_b and "still lists" in only_b and "unconfirmed" in only_b
+    assert "the node usually re-confirms them after a full sync or a node restart; until it does, lookups could not tell" \
+        in only_b, "the alarm promises a re-confirmation BB-097 can not guarantee"
     assert "accept-listing" not in only_b, "the alarm tells the person to accept what accepting can not take"
     _probe(verified)
     result = asset_listing.accept_all()
@@ -314,7 +316,12 @@ def test_accept_listing_reports_what_it_accepted_and_what_the_node_still_lists(m
     tty = io.StringIO()
     assert command.accept_listing("http://dashboard", tty) == 0
     said = tty.getvalue()
-    assert "1 verified asset(s)" in said and "1 not" in said and "still lists" in said
+    assert "Accepted: 1 verified asset(s)" in said and "Not accepted: 1 asset the node still lists unconfirmed" in said
+    monkeypatch.setattr(command, "send", lambda *args: (200, {"accepted": 0, "still_listed": 2}))
+    nothing = io.StringIO()
+    assert command.accept_listing("http://dashboard", nothing) == 0
+    assert nothing.getvalue().startswith("Not accepted: 2 assets the node still lists unconfirmed"), nothing.getvalue()
+    assert "usually re-confirms" in nothing.getvalue()
 
 
 def test_a_drop_the_person_accepts_is_believed_and_only_that_drop(verified, monkeypatch):
