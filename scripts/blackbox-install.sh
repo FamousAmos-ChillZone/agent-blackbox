@@ -6523,7 +6523,7 @@ BLACKBOX_HELPER_SYSTEMS="macos"   # "linux" goes on in the commit that adds its 
 # The helper this installer's release carries: the lines of plugins/blackbox/helper/release-manifest.txt
 # (a test keeps them equal). WHY here too: a first install has no checkout yet when the helper must be
 # checked, and this script already is what the person trusts; nothing else is fetched to learn them.
-BLACKBOX_HELPER_RELEASE="version 0.1.0
+BLACKBOX_HELPER_RELEASE="version 0.2.0
 82fc8d2bbf3429ebb74202abd9c39065b2d894d01da42f5faaa68f02c511651c  blackbox-netd-darwin-arm64
 7e9c9ddec0b63bd778cba2379fa166a2bc38ad3353531cdac99279741894b74c  blackbox-netd-darwin-x86_64"
 BLACKBOX_HELPER_PATH="${BLACKBOX_HELPER_PATH:-}"

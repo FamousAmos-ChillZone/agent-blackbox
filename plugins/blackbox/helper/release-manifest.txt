@@ -1,5 +1,5 @@
 # blackbox-netd release binaries — the installer checks each download against these SHA-256 values.
-# Release tag: blackbox-helper-v0.1.0 (assets named as below). Regenerate this file with every new build.
+# Release tag: blackbox-helper-v0.2.0 (assets named as below). Regenerate this file with every new build.
 #
 # HOW IT IS REGENERATED. No script writes it: this file is the installer's trust anchor (the
 # repository, not the download server), so it changes only together with a release the owner
@@ -33,6 +33,6 @@
 # among them the KI-606 DNS-thread fix); the binaries below are 0.1.0's. An install from the release
 # gets 0.1.0 until a new release is published; a locally built helper is installed with
 # BLACKBOX_HELPER_PATH + BLACKBOX_HELPER_SHA256.
-version 0.1.0
+version 0.2.0
 82fc8d2bbf3429ebb74202abd9c39065b2d894d01da42f5faaa68f02c511651c  blackbox-netd-darwin-arm64
 7e9c9ddec0b63bd778cba2379fa166a2bc38ad3353531cdac99279741894b74c  blackbox-netd-darwin-x86_64
