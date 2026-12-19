@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-867 Python files, 132,898 lines, counted from the code on 2026-12-19 (`scripts/blackbox-readme-inventory.py`).
+867 Python files, 132,940 lines, counted from the code on 2026-12-19 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,15 +936,15 @@ plugins/blackbox/
 | `detection/` | 89 | 14,581 | `███████████` |
 | `agent_hooks/` | 56 | 11,104 | `████████` |
 | `community/` | 72 | 10,805 | `████████` |
-| `ruleset/` | 44 | 8,097 | `██████` |
-| `dashboard/` | 48 | 7,727 | `██████` |
+| `ruleset/` | 44 | 8,134 | `██████` |
+| `dashboard/` | 48 | 7,729 | `██████` |
 | `sync/` | 31 | 4,969 | `████` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,668 | `██` |
 | `attach/` | 13 | 2,375 | `██` |
 | `audit/` | 12 | 2,095 | `██` |
 | `notify/` | 12 | 1,614 | `█` |
-| `approvals/` | 8 | 1,269 | `█` |
+| `approvals/` | 8 | 1,272 | `█` |
 | `desktop/` | 4 | 884 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
@@ -1084,7 +1084,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 44 files · 8,097 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 44 files · 8,134 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1481,7 +1481,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 48 files · 7,727 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 48 files · 7,729 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1885,7 +1885,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 8 files · 1,269 lines</summary>
+<summary><b><code>approvals/</code></b> · 8 files · 1,272 lines</summary>
 
 | File | What it does |
 |---|---|
