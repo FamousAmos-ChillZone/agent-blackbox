@@ -257,15 +257,71 @@ def test_an_asset_the_node_still_lists_under_any_status_is_never_a_proven_drop(v
     asset_listing.accept_all()
     accepted = _refreshed(verified, GRAPHS, [PART_A], listed=ASSETS)
     assert accepted.listing_problem and PART_B in accepted.assertion_graphs, "accepted away while the node still lists it"
+    assert PART_B in _refreshed(verified, GRAPHS, [PART_A], listed=[PART_A]).listing_problem, "its drop starts when it leaves"
+    for name in ("p4", "p5", "p6"):
+        first_load.note(CG, pending=0, held=1, pass_id=name, from_head=True)
     gone = _refreshed(verified, GRAPHS, [PART_A], listed=[PART_A])
-    assert gone.listing_problem == "" and gone.assertion_graphs == frozenset({PART_A}), "once it leaves the list, the proof stands"
+    assert gone.listing_problem == "" and gone.assertion_graphs == frozenset({PART_A}), "once it left the list, full syncs prove it"
+
+
+def _probe(verified):
+    """Theo's probe (review of 43cb96bfff): X (PART_A) leaves the node's list, B (PART_B) stays listed
+    unconfirmed, and a newer confirmed asset keeps the list from being empty (BB-096)."""
+    from tests.plugins.test_blackbox_live_lookup import VM
+    newer = f"{VM}999"
+    return newer, _refreshed(verified, GRAPHS, [newer], listed=[newer, PART_B])
+
+
+def test_a_gone_asset_is_proven_on_its_own_while_another_lingers_unconfirmed(verified):
+    """One asset still listed unconfirmed never holds the rest hostage: X's drop is proven by full syncs
+    as before, and only B stays alarmed."""
+    from plugins.blackbox.ruleset.live import first_load
+    from tests.plugins.test_blackbox_live_lookup import CG
+    first_load.note(CG, pending=0, held=2, pass_id="before", from_head=True)
+    newer, first = _probe(verified)
+    assert PART_A in first.listing_problem and PART_B in first.listing_problem
+    for name in ("p1", "p2", "p3"):
+        first_load.note(CG, pending=0, held=2, pass_id=name, from_head=True)
+    after = _refreshed(verified, GRAPHS, [newer], listed=[newer, PART_B])
+    assert PART_A not in after.assertion_graphs, "X's drop was held hostage by B"
+    assert PART_B in after.assertion_graphs and PART_B in after.listing_problem and PART_A not in after.listing_problem
+
+
+def test_the_alarm_never_offers_to_accept_an_asset_the_node_still_lists(verified):
+    from plugins.blackbox.ruleset.live import asset_listing
+    only_b = _refreshed(verified, GRAPHS, [PART_A], listed=ASSETS).listing_problem
+    assert PART_B in only_b and "still lists" in only_b and "unconfirmed" in only_b and "re-confirms" in only_b
+    assert "accept-listing" not in only_b, "the alarm tells the person to accept what accepting can not take"
+    _probe(verified)
+    result = asset_listing.accept_all()
+    assert (result.accepted, result.still_listed) == (1, 1), "X accepted, B not: the node still lists it"
+
+
+def test_accept_listing_reports_what_it_accepted_and_what_the_node_still_lists(monkeypatch):
+    import io
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from plugins.blackbox.approvals import accept_listing_command as command
+    from plugins.blackbox.dashboard import verified_listing_routes
+    from plugins.blackbox.ruleset.live import asset_listing
+    monkeypatch.setattr(asset_listing, "accept_all", lambda: asset_listing.Acceptance(accepted=1, still_listed=1))
+    app = FastAPI()
+    verified_listing_routes.register(app)
+    answer = TestClient(app).post(verified_listing_routes.ROUTE).json()   # no `with`: no start-up loops
+    assert answer == {"accepted": 1, "still_listed": 1}
+    monkeypatch.setattr(command, "token", lambda _url: "t")
+    monkeypatch.setattr(command, "send", lambda *args: (200, answer))
+    tty = io.StringIO()
+    assert command.accept_listing("http://dashboard", tty) == 0
+    said = tty.getvalue()
+    assert "1 verified asset(s)" in said and "1 not" in said and "still lists" in said
 
 
 def test_a_drop_the_person_accepts_is_believed_and_only_that_drop(verified, monkeypatch):
     """No node proof: `blackbox accept-listing` (approved) accepts exactly what is missing now."""
     from plugins.blackbox.ruleset.live import asset_listing
     assert "blackbox accept-listing" in _refreshed(verified, {PART_A: GRAPHS[PART_A]}, [PART_A]).listing_problem
-    assert asset_listing.accept_all() == 1
+    assert asset_listing.accept_all().accepted == 1
     after = _refreshed(verified, {PART_A: GRAPHS[PART_A]}, [PART_A])
     assert after.listing_problem == "" and after.assertion_graphs == frozenset({PART_A})
     assert _refreshed(after, {}, []).assertion_graphs == frozenset({PART_A}), "an empty list later is not read (BB-096)"

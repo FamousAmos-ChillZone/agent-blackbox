@@ -13,21 +13,23 @@ with no earlier scope to carry them (the rule cache gone), lookups could not tel
 An asset the node still lists under any status (``still_listed``: its reply holds the asset, not as
 confirmed) is never proven gone, by full syncs or by the person's acceptance (BB-097: after a node
 restart the Mac's node listed 264 assets without "confirmed", and a full sync would have taken
-them out of the scope though the node holds them); the alarm stays until it reads confirmed again.
+them out of the scope though the node holds them); it is alarmed apart (``lingering``), never
+offered to `blackbox accept-listing`, until it reads confirmed again. Each missing asset is judged on
+its own: one that lingers never holds up the proof of one that left the list.
 Until then the assets known before stay in the scope and every lookup could not tell, with the
 lookup alarm raised: one asset gone is enough (review 2026-12-18: 275 of 565 gone from the store
 and the list read "clean" under the earlier rule of half).
 
 The record, :data:`LISTING_NAME` in Blackbox's home, is per graph: ``assets`` (every asset believed
-listed), and while some are missing ``missing`` (which), ``missing_since`` and ``accepted`` (what
-the person accepted). It outlives the rule cache, so a restart with the cache gone still compares.
+listed), and while some are missing ``missing`` (gone from the list), ``missing_since``,
+``lingering`` (still listed, not as confirmed) and ``accepted`` (what the person accepted). It outlives the rule cache, so a restart with the cache gone still compares.
 A record from before (a bare count) is read as that count: a list under half of it is lost.
 
 Usage::
 
     assets, problem = asset_listing.believed(graph, known=previous_assets, listed=node_list)   # problem "" = believed
     asset_listing.lost(graph, node_list)        # the same check, for a read that keeps the last good rules
-    asset_listing.accept_all()                  # the dashboard, once the person approved it
+    done = asset_listing.accept_all()           # the dashboard, once the person approved it: Acceptance
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from dataclasses import dataclass
 from typing import Any, Optional, Sequence
 
 from ....kernel import constants
@@ -56,6 +59,15 @@ NOT_READ = ("the node answered with no verified asset after listing some, and no
             "lookups could not tell until it lists them again")
 
 
+@dataclass(frozen=True)
+class Acceptance:
+    """What :func:`accept_all` did: ``accepted`` assets are taken as gone at the next refresh;
+    ``still_listed`` were not, the node still lists them unconfirmed (BB-097)."""
+
+    accepted: int
+    still_listed: int
+
+
 def believed(graph: str, known: frozenset[str], listed: Optional[Sequence[str]],
              still_listed: frozenset[str] = frozenset()) -> tuple[frozenset[str], str]:
     """``(the assets to go on with, why the list was not believed)``: *listed* (None = not read: *known*;
@@ -66,48 +78,63 @@ def believed(graph: str, known: frozenset[str], listed: Optional[Sequence[str]],
     entry = _record(graph)
     if _not_read(entry, known, listed):
         logger.info("blackbox: the node's verified asset list came back empty after listing assets: not read")
-        standing = _reason(entry["missing"]) if entry.get("missing") else ("" if known else NOT_READ)
-        return known | entry.get("assets", frozenset()), standing
-    was_missing = bool(missing(graph))
-    reason = lost(graph, listed, known, still_listed)
+        standing = _reason(entry.get("missing", frozenset()), entry.get("lingering", frozenset()))
+        return known | entry.get("assets", frozenset()), standing or ("" if known else NOT_READ)
+    was_missing = bool(entry.get("missing") or entry.get("lingering"))
+    reason, assets = _check(graph, listed, known, still_listed)
     if not reason:
         if was_missing:
             health.HEALTH.record(True)   # the alarm ends with the drop proven, not at the breaker's next probe
-        return frozenset(listed), ""
+        return assets, ""
     logger.warning("blackbox: SECURITY %s", reason)
     health.HEALTH.record(False, reason, store_answers=True)   # the store answers: an alarm, never the breaker (BB-095)
-    return known | _record(graph).get("assets", frozenset()) | frozenset(listed), reason
+    return assets, reason
 
 
 def lost(graph: str, listed: Sequence[str], known: frozenset[str] = frozenset(),
          still_listed: frozenset[str] = frozenset()) -> str:
     """Why the node's list *listed* (its confirmed assets) of *graph* is not believed ("" = it is), with
     *still_listed* every asset the node lists under any status. Records what it saw."""
-    if not graph:
-        return ""
+    return _check(graph, listed, known, still_listed)[0] if graph else ""
+
+
+def _check(graph: str, listed: Sequence[str], known: frozenset[str],
+           still_listed: frozenset[str]) -> tuple[str, frozenset[str]]:
+    """``(why the list is not believed, "" = it is; the assets to go on with)`` (:func:`lost`). Each
+    missing asset is judged on its own: one still listed (``lingering``) is never proven gone, and
+    never holds up the proof of one that left the list."""
     entry = _record(graph)
-    if _not_read(entry, known, listed):
-        return NOT_READ   # nothing recorded: the next list is compared with everything listed before
-    now_listed = frozenset(listed)
     before = entry.get("assets", frozenset()) | known
+    if _not_read(entry, known, listed):
+        return NOT_READ, before   # nothing recorded: the next list is compared with everything listed before
+    now_listed = frozenset(listed)
     missing = before - now_listed
     if entry.get("count") and len(now_listed) < entry["count"] * OLD_COUNT_FRACTION:
         missing = missing or frozenset({f"{entry['count'] - len(now_listed)} not named"})
-    if not missing or (not missing & still_listed and _proven(graph, entry, missing)):
-        if missing:
-            logger.info("blackbox: %d verified asset(s) left the node's list, proven: %s", len(missing), _names(missing))
-        _save(graph, {"assets": sorted(now_listed if missing else before | now_listed)}, entry)
-        return ""
-    since = entry["missing_since"] if entry.get("missing") == missing and entry.get("missing_since") else time.time()
-    _save(graph, {**_plain(entry), "assets": sorted(before), "missing": sorted(missing), "missing_since": since,
+    lingering = missing & still_listed
+    gone = missing - lingering
+    if gone and _proven(graph, entry, gone):
+        logger.info("blackbox: %d verified asset(s) left the node's list, proven: %s", len(gone), _names(gone))
+        before, gone = before - gone, frozenset()
+    if not gone and not lingering:
+        _save(graph, {"assets": sorted(before | now_listed)}, entry)
+        return "", now_listed
+    since = entry["missing_since"] if gone and entry.get("missing") == gone and entry.get("missing_since") else time.time()
+    _save(graph, {"assets": sorted(before), **({"missing": sorted(gone), "missing_since": since} if gone else {}),
+                  **({"lingering": sorted(lingering)} if lingering else {}),
                   **({"accepted": sorted(entry["accepted"])} if entry.get("accepted") else {})}, entry)
-    return _reason(missing)
+    return _reason(gone, lingering), before | now_listed
 
 
-def _reason(missing: frozenset[str]) -> str:
-    return (f"{len(missing)} verified asset(s) the node listed before are no longer in its list ({_names(missing)}): its "
-            f"store may have lost records. Lookups could not tell until the node finishes a full sync without them, "
-            f"or you run `{ACCEPT_COMMAND}`")
+def _reason(gone: frozenset[str], lingering: frozenset[str] = frozenset()) -> str:
+    """The alarm's text: *gone* may be accepted by the person; *lingering* never is (BB-097)."""
+    parts = [f"{len(gone)} verified asset(s) the node listed before are no longer in its list ({_names(gone)}): its "
+             f"store may have lost records. Lookups could not tell until the node finishes a full sync without them, "
+             f"or you run `{ACCEPT_COMMAND}`"] if gone else []
+    if lingering:
+        parts.append(f"{len(lingering)} verified asset(s) the node still lists unconfirmed ({_names(lingering)}): it "
+                     f"re-confirms them after a full sync or a node restart; lookups could not tell until it does")
+    return "; ".join(parts)
 
 
 def _not_read(entry: dict[str, Any], known: frozenset[str], listed: Sequence[str]) -> bool:
@@ -120,18 +147,20 @@ def missing(graph: str) -> frozenset[str]:
     return _record(graph).get("missing", frozenset())
 
 
-def accept_all() -> int:
-    """The person accepted that the assets now missing from every graph's list are gone: the next
-    refresh believes the lists. Returns how many. Only after the person's approval (``approvals``)."""
+def accept_all() -> Acceptance:
+    """The person accepted that the assets now gone from every graph's list are gone: the next refresh
+    believes the lists. Assets the node still lists unconfirmed are never accepted, and are counted
+    apart. Only after the person's approval (``approvals``)."""
     record = read_json_object(_path()) or {}
-    total = 0
+    accepted = still_listed = 0
     for graph in sorted(record):
         entry = _record(graph)
+        still_listed += len(entry.get("lingering", ()))
         if entry.get("missing"):
             _save(graph, {**_plain(entry), "assets": sorted(entry["assets"]), "missing": sorted(entry["missing"]),
                           "accepted": sorted(entry["missing"])}, entry, strict=True)
-            total += len(entry["missing"])
-    return total
+            accepted += len(entry["missing"])
+    return Acceptance(accepted=accepted, still_listed=still_listed)
 
 
 def _proven(graph: str, entry: dict[str, Any], missing: frozenset[str]) -> bool:
@@ -159,13 +188,14 @@ def _record(graph: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         return {}
     entry = {key: frozenset(str(item) for item in value.get(key) or () if isinstance(item, str))
-             for key in ("assets", "missing", "accepted")}
+             for key in ("assets", "missing", "accepted", "lingering")}
     entry["missing_since"] = value.get("missing_since") if isinstance(value.get("missing_since"), (int, float)) else 0
     return entry
 
 
 def _plain(entry: dict[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in entry.items() if key in ("missing_since",)}
+    return {key: sorted(value) if isinstance(value, frozenset) else value
+            for key, value in entry.items() if key in ("missing_since", "lingering")}
 
 
 def _save(graph: str, new: dict[str, Any], entry: dict[str, Any], strict: bool = False) -> None:

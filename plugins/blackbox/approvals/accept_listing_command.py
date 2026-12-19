@@ -40,9 +40,12 @@ def accept_listing(url: str, tty: TextIO, confirm: Approve = approve) -> int:
               "then run `blackbox accept-listing` again.", file=tty)
         return 2
     if status == 200:
-        accepted = int(answer.get("accepted") or 0)
-        print(f"Accepted: {accepted} verified asset(s) are taken as gone at the next refresh." if accepted
-              else "Nothing to accept: no verified asset is missing from the node's list.", file=tty)
+        accepted, still_listed = int(answer.get("accepted") or 0), int(answer.get("still_listed") or 0)
+        said = [f"Accepted: {accepted} verified asset(s) are taken as gone at the next refresh."] if accepted else []
+        if still_listed:   # BB-097: never accepted while the node still lists them
+            said.append(f"{still_listed} not: the node still lists them unconfirmed; it re-confirms them after a full "
+                        "sync or a node restart.")
+        print(" ".join(said) or "Nothing to accept: no verified asset is missing from the node's list.", file=tty)
         return 0
     print(f"Not accepted: {'; '.join(str(item) for item in answer.get('errors') or []) or 'the dashboard refused'}.", file=tty)
     return 1
