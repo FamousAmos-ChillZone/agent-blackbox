@@ -5,6 +5,10 @@
   to do.
 * An UPDATE never removes or weakens protection: what it had keeps running and the update goes on.
 * One list says on which systems it is required; another repository or branch brings its own helper.
+* BB-LINUX-109 (clean-machine round, 1.9): off umanitek main the release's helper is known only from the
+  checkout, and the step after the checkout never compared versions again, so an older helper was
+  downloaded and handed over (the helper refused it) and the person was told "no password". The checks
+  run again once the checkout names its helper.
 
 These run the installer's real main(), install record and rollback in a temporary HOME. sudo, the helper, the
 download server and the machine's answers (systemd, administrator, terminal) are stand-ins: nothing runs as root.
@@ -334,6 +338,35 @@ def test_a_downgrade_is_done_only_when_asked_for_by_name(machine):
     machine["receipt"].write_text(f"sha256 {'a' * 64}\nversion 10.0.0\n", encoding="utf-8")
     result = _run(machine, extra="BLACKBOX_HELPER_ALLOW_DOWNGRADE=1")
     assert result.returncode == 0 and _asked(machine)[-1] == "ROOT install", result.stdout
+
+
+@pytest.mark.parametrize("os_name", ["macos", "linux"])
+def test_a_branch_carrying_an_older_helper_keeps_the_newer_one_without_a_download(machine, os_name):
+    """BB-LINUX-109: a fork, a branch or a local clone learns its helper only from the checkout."""
+    _blackbox_installed(machine)
+    _helper_installed(machine)
+    machine["receipt"].write_text(f"sha256 {'a' * 64}\nversion 10.0.0\n", encoding="utf-8")
+    result = _run(machine, os_name=os_name, extra=_checkout_with(_values(SHA, "9.9.9")))
+    assert result.returncode == 0 and _asked(machine) == [], result.stdout + result.stderr
+    assert "Kept the newer system protection helper (10.0.0 is installed; this Blackbox carries 9.9.9" in result.stdout
+    assert "password" not in result.stdout.split("Kept the newer")[1].lower(), result.stdout
+
+
+@pytest.mark.parametrize("os_name", ["macos", "linux"])
+def test_a_branch_carrying_the_installed_helper_leaves_it_alone(machine, os_name):
+    _blackbox_installed(machine)
+    _helper_installed(machine, sha=SHA)
+    result = _run(machine, os_name=os_name, extra=_checkout_with(_values(SHA, "9.9.9")))
+    assert result.returncode == 0 and _asked(machine) == [], result.stdout + result.stderr
+    assert "The system protection helper is installed and up to date." in result.stdout
+
+
+def test_a_branch_downgrade_is_done_only_when_asked_for_by_name(machine):
+    _blackbox_installed(machine)
+    _helper_installed(machine)
+    machine["receipt"].write_text(f"sha256 {'a' * 64}\nversion 10.0.0\n", encoding="utf-8")
+    result = _run(machine, extra=_checkout_with(_values(SHA, "9.9.9")) + "BLACKBOX_HELPER_ALLOW_DOWNGRADE=1\n")
+    assert result.returncode == 0 and _asked(machine)[-1] == "ROOT install", result.stdout + result.stderr
 
 
 def test_an_install_without_the_helper_for_tests_says_so_loudly_and_leaves_a_mark(machine):

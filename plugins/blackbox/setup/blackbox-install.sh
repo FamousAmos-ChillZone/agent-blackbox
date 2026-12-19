@@ -6752,10 +6752,35 @@ helper_unavailable() {
     step "$(helper_advice "$1")"
 }
 
+# Whether the helper this release names needs no install: the installed one is it, or is newer (kept unless
+# BLACKBOX_HELPER_ALLOW_DOWNGRADE=1). Says so and sets the state when it needs none. Asked in the pre-flight,
+# and again once a checkout of its own names the helper: off umanitek main that is the first time the
+# release's version is known (BB-LINUX-109: an older helper was downloaded and handed over, and the person
+# was told "no password").
+helper_already_in_place() {
+    local expected installed carried
+    expected="$(helper_expected_sha)"
+    if [ -f "$BLACKBOX_HELPER_DAEMON" ] && [ -n "$expected" ] && [ "$expected" = "$(helper_installed_sha)" ]; then
+        BLACKBOX_SYSTEM_PROTECTION_STATE=installed
+        ok "The system protection helper is installed and up to date."
+        return 0
+    fi
+    installed="$(helper_installed_version)"
+    carried="$(helper_release_values 2>/dev/null | helper_manifest_version /dev/stdin || true)"
+    if [ -f "$BLACKBOX_HELPER_DAEMON" ] && [ -n "$installed" ] && [ -n "$carried" ] && version_older "$carried" "$installed" &&
+        [ "${BLACKBOX_HELPER_ALLOW_DOWNGRADE:-}" != 1 ]; then
+        BLACKBOX_SYSTEM_PROTECTION_STATE=installed
+        ok "Kept the newer system protection helper ($installed is installed; this Blackbox carries $carried, which is older)."
+        step "To put the older one in its place on purpose, run this again with BLACKBOX_HELPER_ALLOW_DOWNGRADE=1."
+        return 0
+    fi
+    return 1
+}
+
 # Before anything on the machine changes: is this a new install, can the helper be installed here, and
 # is its download the one this release names? Leaves the checked file in BLACKBOX_HELPER_FOLDER.
 preflight_system_protection() {
-    local reason expected
+    local reason
     BLACKBOX_NEW_INSTALL=true
     ! blackbox_was_installed || BLACKBOX_NEW_INSTALL=false
     if helper_skipped_for_tests; then
@@ -6769,22 +6794,7 @@ preflight_system_protection() {
         [ ! -f "$BLACKBOX_HELPER_DAEMON" ] || BLACKBOX_SYSTEM_PROTECTION_STATE=installed
         return 0
     fi
-    expected="$(helper_expected_sha)"
-    if [ -f "$BLACKBOX_HELPER_DAEMON" ] && [ -n "$expected" ] && [ "$expected" = "$(helper_installed_sha)" ]; then
-        BLACKBOX_SYSTEM_PROTECTION_STATE=installed
-        ok "The system protection helper is installed and up to date."
-        return 0
-    fi
-    local installed carried
-    installed="$(helper_installed_version)"
-    carried="$(helper_release_values 2>/dev/null | helper_manifest_version /dev/stdin || true)"
-    if [ -f "$BLACKBOX_HELPER_DAEMON" ] && [ -n "$installed" ] && [ -n "$carried" ] && version_older "$carried" "$installed" &&
-        [ "${BLACKBOX_HELPER_ALLOW_DOWNGRADE:-}" != 1 ]; then
-        BLACKBOX_SYSTEM_PROTECTION_STATE=installed
-        ok "Kept the newer system protection helper ($installed is installed; this Blackbox carries $carried, which is older)."
-        step "To put the older one in its place on purpose, run this again with BLACKBOX_HELPER_ALLOW_DOWNGRADE=1."
-        return 0
-    fi
+    helper_already_in_place && return 0
     reason="$(helper_obstacle)"
     if [ -n "$reason" ]; then
         helper_unavailable "$reason"
@@ -6820,6 +6830,7 @@ install_required_helper() {
     if [ -z "$BLACKBOX_HELPER_FOLDER" ]; then
         [ -n "${REPO_DIR:-}" ] || return 0
         heading "System protection"
+        helper_already_in_place && return 0   # the checkout is the first to name this release's helper
         download_helper || { helper_unavailable "it could not be downloaded and checked (the reason is above)"; return 0; }
     else
         heading "System protection"

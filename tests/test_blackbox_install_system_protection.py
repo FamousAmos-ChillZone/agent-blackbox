@@ -20,7 +20,7 @@ INSTALL_SH = REPO_ROOT / "scripts" / "blackbox-install.sh"
 PLUGIN_COPY = REPO_ROOT / "plugins" / "blackbox" / "setup" / "blackbox-install.sh"
 FUNCTIONS = (
     "helper_release_values", "helper_asset_name", "helper_manifest_version", "helper_manifest_sha256", "sha256_of",
-    "helper_wanted", "helper_obstacle", "helper_advice", "helper_unavailable", "preflight_system_protection", "download_helper",
+    "helper_wanted", "helper_obstacle", "helper_advice", "helper_unavailable", "helper_already_in_place", "preflight_system_protection", "download_helper",
     "forget_helper_download", "install_required_helper", "fetch_helper_binary", "sudo_with_tty", "helper_as_root_script",
     "install_system_protection", "helper_installed_sha", "helper_expected_sha", "forget_sudo", "linux_hooks_only_notice",
 )
