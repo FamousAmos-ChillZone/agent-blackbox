@@ -4839,7 +4839,10 @@ install_manifest_write() {
     done <"$INSTALL_RECORD_DIR/made"
     # Inside a ~/.hermes that was there before (the person's: install_record_begin listed it), each entry this
     # run added: a host removal takes Hermes's machinery it put there and names the rest (BB-LINUX-108).
-    if [ -f "$INSTALL_RECORD_DIR/hermes-home-before" ] && [ -d "$HERMES_HOME" ]; then
+    # Only for a host this installer set up (its checkout is in the list): in `blackbox setup`, or on a host
+    # that was there before, what the person's own Hermes makes is theirs.
+    if [ -f "$INSTALL_RECORD_DIR/hermes-home-before" ] && [ -d "$HERMES_HOME" ] && [ "${BLACKBOX_SETUP_ONLY:-false}" != true ] &&
+        grep -qxF "host	$BLACKBOX_INSTALL_ROOT" "$folder/manifest.tsv"; then
         for path in "$HERMES_HOME"/* "$HERMES_HOME"/.[!.]*; do
             install_path_exists "$path" && [ "$path" != "$BLACKBOX_HOME" ] || continue   # Blackbox's own home: purge's
             grep -qxF -- "$(basename "$path")" "$INSTALL_RECORD_DIR/hermes-home-before" && continue

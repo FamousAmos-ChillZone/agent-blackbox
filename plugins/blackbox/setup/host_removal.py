@@ -18,8 +18,8 @@ Usage::
     removal.remove        # remove these whole
     removal.kept          # ((folder, what the person added), ...): say so, keep them
     removal.keeps_block(block)   # True: leave these startup lines in place
-    parts = parts_removal(manifest.hermes_parts)   # inside a Hermes home the person had (BB-LINUX-108)
-    parts.remove; parts.kept                       # remove these whole; keep and name these
+    parts = parts_removal(manifest.hermes_parts, manifest.hermes_home)   # inside a Hermes home the person had (BB-LINUX-108)
+    parts.remove; parts.kept; parts.ignored        # remove these whole; keep and name these; only name these
 """
 
 from __future__ import annotations
@@ -122,18 +122,28 @@ HERMES_MACHINERY = {"tools": (), "installs": (), "cache": ("scratch",)}
 
 @dataclass(frozen=True)
 class PartsRemoval:
-    """What to do with the parts an install added inside the person's Hermes home: ``remove`` (whole) and
-    ``kept`` (may hold the person's files: named with their size and the command that removes them)."""
+    """What to do with the parts an install added inside the person's Hermes home: ``remove`` (whole),
+    ``kept`` (may hold the person's files: named with their size and the command that removes them) and
+    ``ignored`` (not a direct child of the Hermes home: never touched, only said)."""
 
     remove: tuple[Path, ...] = ()
     kept: tuple[Path, ...] = ()
+    ignored: tuple[Path, ...] = ()
 
 
-def parts_removal(parts: tuple[Path, ...]) -> PartsRemoval:
-    """:class:`PartsRemoval` for *parts* (``hermes-part`` entries) as they are now. Reads only."""
+def parts_removal(parts: tuple[Path, ...], hermes_home: Path) -> PartsRemoval:
+    """:class:`PartsRemoval` for *parts* (``hermes-part`` entries) as they are now. Reads only. WHY a part
+    must be a direct child of *hermes_home*, compared as written (no link followed): the manifest is
+    writable by anything running as the person, and a planted ``hermes-part ~/project/cache`` must never
+    be deleted; only ``<hermes home>/tools|installs|cache`` ever are."""
     remove: list[Path] = []
     kept: list[Path] = []
+    ignored: list[Path] = []
+    root = os.path.normpath(hermes_home)
     for part in parts:
+        if os.path.normpath(part.parent) != root:
+            ignored.append(part)
+            continue
         if part.is_symlink():
             remove += [part] if part.name in HERMES_MACHINERY else []
             continue
@@ -148,7 +158,7 @@ def parts_removal(parts: tuple[Path, ...]) -> PartsRemoval:
             continue
         kept += theirs
         remove += [entry for entry in sorted(part.iterdir()) if entry not in theirs]
-    return PartsRemoval(tuple(remove), tuple(kept))
+    return PartsRemoval(tuple(remove), tuple(kept), tuple(ignored))
 
 
 def _holds_anything(path: Path) -> bool:

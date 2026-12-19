@@ -430,7 +430,7 @@ def _installed_beside_a_hermes_home_the_person_had(machine) -> Path:
 
 def test_the_parts_an_install_added_to_a_hermes_home_the_person_had_are_listed(machine):
     home = _installed_beside_a_hermes_home_the_person_had(machine)
-    manifest = install_manifest.read(home / ".hermes" / "blackbox", home=home)
+    manifest = install_manifest.read(home / ".hermes" / "blackbox", home=home, hermes_home=home / ".hermes")
     hermes = home / ".hermes"
     assert set(manifest.hermes_parts) == {hermes / "tools", hermes / "installs", hermes / "cache", hermes / "skills"}
     assert hermes not in manifest.host
@@ -441,7 +441,7 @@ def test_removing_the_host_takes_hermes_machinery_and_names_what_may_be_the_pers
     hermes = home / ".hermes"
     (hermes / "cache" / "scratch").mkdir()
     (hermes / "cache" / "scratch" / "report.csv").write_text("the agent wrote this for the person\n", encoding="utf-8")
-    manifest = install_manifest.read(hermes / "blackbox", home=home)
+    manifest = install_manifest.read(hermes / "blackbox", home=home, hermes_home=hermes)
     report: list[str] = []
     install_manifest.remove_host(manifest, report, home=home)
     assert not (hermes / "tools").exists() and not (hermes / "installs").exists() and not (hermes / "cache" / "uv").exists()
@@ -456,5 +456,51 @@ def test_machinery_with_nothing_of_the_persons_goes_whole(machine):
     home = _installed_beside_a_hermes_home_the_person_had(machine)
     hermes = home / ".hermes"
     (hermes / "cache" / "scratch").mkdir()                       # the agent's scratch, empty
-    install_manifest.remove_host(install_manifest.read(hermes / "blackbox", home=home), [], home=home)
+    install_manifest.remove_host(install_manifest.read(hermes / "blackbox", home=home, hermes_home=hermes), [], home=home)
     assert not (hermes / "cache").exists()
+
+
+def test_a_planted_part_outside_the_hermes_homes_own_three_is_never_removed(machine):
+    """The manifest is writable by anything running as the person: a line naming another folder called
+    cache (a project's, or one deeper in the Hermes home) is ignored and said, never deleted."""
+    home = _installed_beside_a_hermes_home_the_person_had(machine)
+    hermes = home / ".hermes"
+    planted = [home / "project" / "cache", hermes / "memories" / "cache"]
+    for folder in planted:
+        folder.mkdir(parents=True)
+        (folder / "keep.txt").write_text("the person's\n", encoding="utf-8")
+    with (hermes / "blackbox" / install_manifest.FOLDER / install_manifest.MANIFEST).open("a", encoding="utf-8") as listed:
+        listed.writelines(f"hermes-part\t{folder}\n" for folder in planted)
+    manifest = install_manifest.read(hermes / "blackbox", home=home, hermes_home=hermes)
+    report: list[str] = []
+    install_manifest.remove_host(manifest, report, home=home)
+    for folder in planted:
+        assert (folder / "keep.txt").is_file()
+        assert any(line.startswith(f"ignored {folder}") for line in report), report
+        assert not any(f"rm -rf -- {folder}" in line for line in report), report
+    assert not (hermes / "tools").exists()              # the real machinery still goes
+
+
+def test_setup_on_a_hermes_the_person_had_records_no_parts(machine):
+    """blackbox setup (the person's own Hermes): what that Hermes makes during setup is theirs."""
+    home, record, linger_dir, fake_bin = machine
+    (home / ".hermes").mkdir()
+    (record / "hermes-home-before").write_text("", encoding="utf-8")
+    _shell(home, record, linger_dir, fake_bin, "BLACKBOX_SETUP_ONLY=true; install_manifest_begin")
+    for part in ("tools", "installs", "blackbox"):
+        (home / ".hermes" / part).mkdir()
+    (home / "agent-blackbox").mkdir()
+    _shell(home, record, linger_dir, fake_bin, "BLACKBOX_SETUP_ONLY=true; install_manifest_write")
+    assert install_manifest.read(home / ".hermes" / "blackbox", home=home, hermes_home=home / ".hermes").hermes_parts == ()
+
+
+def test_an_install_into_a_hermes_host_it_did_not_set_up_records_no_parts(machine):
+    home, record, linger_dir, fake_bin = machine
+    (home / ".hermes").mkdir()
+    (home / "agent-blackbox").mkdir()                   # the host was there before this run
+    (record / "hermes-home-before").write_text("", encoding="utf-8")
+    _shell(home, record, linger_dir, fake_bin, "install_manifest_begin")
+    for part in ("tools", "blackbox"):
+        (home / ".hermes" / part).mkdir()
+    _shell(home, record, linger_dir, fake_bin, "install_manifest_write")
+    assert install_manifest.read(home / ".hermes" / "blackbox", home=home, hermes_home=home / ".hermes").hermes_parts == ()
