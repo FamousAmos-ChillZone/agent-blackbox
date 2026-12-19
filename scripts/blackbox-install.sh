@@ -6519,13 +6519,15 @@ move_onto_existing_hermes() {
 BLACKBOX_SYSTEM_PROTECTION="${BLACKBOX_SYSTEM_PROTECTION:-}"   # yes | no; "no" (--no-system-protection) is for tests only
 # THE switch per system: where a new install must have the helper. A system taken out of this list
 # installs without it and says so (--system-protection still installs one there).
-BLACKBOX_HELPER_SYSTEMS="macos"   # "linux" goes on in the commit that adds its files to the values below (a test holds that)
+BLACKBOX_HELPER_SYSTEMS="macos linux"   # each needs its files in the values below (a test holds that)
 # The helper this installer's release carries: the lines of plugins/blackbox/helper/release-manifest.txt
 # (a test keeps them equal). WHY here too: a first install has no checkout yet when the helper must be
 # checked, and this script already is what the person trusts; nothing else is fetched to learn them.
 BLACKBOX_HELPER_RELEASE="version 0.2.0
-82fc8d2bbf3429ebb74202abd9c39065b2d894d01da42f5faaa68f02c511651c  blackbox-netd-darwin-arm64
-7e9c9ddec0b63bd778cba2379fa166a2bc38ad3353531cdac99279741894b74c  blackbox-netd-darwin-x86_64"
+6e5a2364d82c3a69548f655ea918e399cd80de3336c21af98bfeaf1c9fbed7dc  blackbox-netd-darwin-arm64
+faf1f26fdd36461812beef4f1f94083c0f89f14da5bd320fdede71fc24b6e765  blackbox-netd-darwin-x86_64
+652e9043b36eaaeb1b13496b0c1d3c89fae9fab02850a036c6fecde600b98bfa  blackbox-netd-linux-arm64
+37f718541fbd5c336a23d0de106e141ac5249b933b209cffa60f63702289e40d  blackbox-netd-linux-x86_64"
 BLACKBOX_HELPER_PATH="${BLACKBOX_HELPER_PATH:-}"
 BLACKBOX_HELPER_SHA256="${BLACKBOX_HELPER_SHA256:-}"
 # Where the helper lives, per OS (the plugin's kernel/system_helper/platform/<os>.py names the same):
