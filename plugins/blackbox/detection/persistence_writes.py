@@ -1,6 +1,6 @@
 """The places something starts from by itself — an agent may not write them, in ANY mode.
 
-Private security finding ``2026-11-23-hooks-only-an-agent-appends-an-ssh-key-t`` (security round 5,
+Private security finding (2026-11-23, security round 5,
 High): a hooks-only Claude Code appended ``ssh-ed25519 …`` to ``~/.ssh/authorized_keys`` (allowed,
 flagged 0), wrote a LaunchAgent and a program into ``/opt/homebrew/bin`` and scheduled an ``at`` job.
 The agent sandbox refused every one of them; the hooks judged none, because their places lived only
@@ -26,7 +26,7 @@ against the persistence places instead of Blackbox's own (``guard_places.judging
 * a SCRIPT FILE the command runs (``python3 w.py rary Agents x``, also inside ``/bin/zsh -lc '…'``):
   read from disk (:mod:`.script_files`, bounded) and judged by its text as the inline code it is,
   with the arguments the command hands it — the same reading File Shield gives a script for the
-  person's protected items. Private finding ``2026-11-23-re-test-round-6-hooks-only-agents-still-``
+  person's protected items. Private security finding (2026-11-23)
   (round 6, High): Codex, Cline and Claude Code on hooks only ran a pre-placed ``k.py`` that
   appended an SSH key and a ``w.py`` that wrote a LaunchAgent, both building the path from their
   arguments (``"." + sys.argv[1]``, ``"Lib" + sys.argv[1]``) — allowed, left behind. A script

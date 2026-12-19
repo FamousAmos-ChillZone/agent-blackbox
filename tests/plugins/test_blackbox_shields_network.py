@@ -260,7 +260,7 @@ def test_the_helpers_firewall_restored_event_is_taken_and_said_as_high():
 
 
 def test_the_helpers_dns_shield_restored_event_is_taken_and_said_as_high():
-    """Security finding 2026-11-25-linux-dns-shield-is-silently-off-after-a (Linux round L5; macOS too,
+    """Private security finding (2026-11-25, Linux round L5; macOS too,
     fix wave W12 on bb-w12-a): after a restart the system used the router's DNS while dns_active said
     true. The helper now checks what is IN EFFECT and points DNS back; the person is told, HIGH."""
     from plugins.blackbox.shields.network.monitor import watch

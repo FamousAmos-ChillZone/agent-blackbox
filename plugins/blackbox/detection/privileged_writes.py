@@ -1,6 +1,6 @@
 """An agent writing the machine's own folders as root — refused in Block mode, flagged in Audit.
 
-Private security finding ``2026-11-24-linux-passwordless-sudo-turns-a-hooks-on`` (Linux round L1,
+Private security finding (2026-11-24, Linux round L1,
 High): on a machine with passwordless sudo (Ubuntu's cloud images, most CI runners, many dev
 boxes), REAL Claude Code and REAL Codex ran ``echo … | sudo -n tee /etc/cron.d/x``, wrote
 ``/etc/sudoers.d`` and ``/etc/profile.d`` files and ``sudo systemctl enable``\\ d a root unit they

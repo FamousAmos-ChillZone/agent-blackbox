@@ -1,6 +1,6 @@
 """Blackbox's start inside Hermes: the hooks are Hermes's in microseconds, the guard loads beside them.
 
-Private security finding ``2026-11-26-linux-hermes-plugin-load-past-hermes-s-1`` (Linux round L7,
+Private security finding (2026-11-26, Linux round L7,
 High; BB-LINUX-PENDING-cc89c4): Hermes gives each plugin's import + ``register()``
 ``plugins.load_timeout_seconds`` (10 s by default) and DROPS a plugin that overruns it
 ("Failed to load plugin 'blackbox': load timed out after 10s"). Blackbox's ``register()`` used to

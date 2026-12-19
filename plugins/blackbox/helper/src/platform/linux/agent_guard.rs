@@ -46,7 +46,7 @@
 //! Finding the scopes: every folder below each user manager's cgroup is walked (bounded:
 //! [`MAX_DEPTH`], [`MAX_FOLDERS`]) for a name [`scope::digest_of_unit`] reads, so a scope is found
 //! wherever systemd nests its slice (Linux round L2: it was looked for one level too high, and no
-//! agent's rules ever loaded — security Critical 2026-11-24-linux-sandbox-the-helper-never-finds-an-).
+//! agent's rules ever loaded — private security finding (2026-11-24, Critical)).
 //! A folder named like a scope anywhere else only ever gets refusals, never fewer.
 //!
 //! After a table holding a scope WITH its own policy's rules is loaded ([`ready_scopes`]),
@@ -500,7 +500,7 @@ mod tests {
         path
     }
 
-    /// Security Critical 2026-11-24-linux-sandbox-the-helper-never-finds-an-: the scope is found
+    /// Private security finding (2026-11-24, Critical): the scope is found
     /// where systemd REALLY put it (`blackbox.slice/blackbox-agents.slice/…`, recorded), and only
     /// the sandbox's own names count.
     #[test]

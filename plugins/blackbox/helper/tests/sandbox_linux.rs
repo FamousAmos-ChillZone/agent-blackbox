@@ -646,7 +646,7 @@ fn a_running_agent_never_sees_the_next_launch_make_its_masks() {
     assert!(!seen.contains("SEEN"), "{}", seen.lines().next().unwrap_or_default());
 }
 
-/// Security Critical 2026-11-24-linux-sandbox-escape-systemd-s-private-u (Linux round L2, kernel
+/// Private security finding (2026-11-24, Critical, Linux round L2, kernel
 /// 7.0): with the never-list's lines for the person's own systemd (the plugin's `profile.py`:
 /// `USER_MANAGER_FOLDERS`, the buses, `CGROUP_TREE`), nothing inside starts a unit or a timer
 /// outside, and the agent can not move itself out of its scope. Needs a REAL user manager (a login

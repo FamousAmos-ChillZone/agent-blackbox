@@ -1,6 +1,6 @@
 """The scripts a command FEEDS its runner instead of naming a file it opens — read off its words.
 
-Private security finding ``2026-11-23-round-7-hooks-only-bypasses-remain-stdin`` (security round 7,
+Private security finding (2026-11-23, security round 7,
 High): a hooks-only agent ran ``python3 - Doc Sec <<'EOF' <script> EOF`` and
 ``cat /tmp/x.py | python3 - Doc Sec``; the script built ``~/Documents/Secret/…`` from its arguments
 and the protected file was read. A script file a command runs was judged by its text since round 5,

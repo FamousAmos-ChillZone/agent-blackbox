@@ -1,7 +1,7 @@
 """The back-stop for a Hermes that started WITHOUT Blackbox: its plugin did not load, or its guard
 did not come up — one HIGH "running without Blackbox" finding each time, read from Hermes's own log.
 
-Private security finding ``2026-11-26-linux-hermes-plugin-load-past-hermes-s-1`` (Linux round L7,
+Private security finding (2026-11-26, Linux round L7,
 High; BB-LINUX-PENDING-cc89c4): Hermes dropped the plugin when its load overran Hermes's deadline
 (and, on that busy VM, when another plugin's abandoned loader raced it: "dictionary changed size
 during iteration"). The agent then ran unguarded and nothing said so — a dropped plugin has no

@@ -233,7 +233,7 @@ def _covered(path: str, lines: list[str]) -> bool:
 
 
 def test_every_socket_of_the_persons_own_systemd_is_hidden_by_the_never_list(places, tmp_path):
-    """Security Critical 2026-11-24-linux-sandbox-escape-systemd-s-private-u (Linux round L2):
+    """Private security finding (2026-11-24, Critical, Linux round L2):
     ``$XDG_RUNTIME_DIR/systemd/private`` was not hidden, so ``systemd-run --user`` ran a command
     OUTSIDE the sandbox. Every socket under a REAL runtime folder's ``systemd`` tree is hidden, and so
     are the buses — after the never-list's mark, where no permission can lift it."""
@@ -261,13 +261,13 @@ def test_every_socket_a_real_runtime_folder_has_is_hidden_behind_a_permission_or
 def test_the_cgroup_tree_is_read_only_so_an_agent_can_not_leave_its_scope(places, tmp_path):
     """Fix wave L-W1: the person owns every cgroup of their own systemd, so from inside the sandbox
     ``echo $$ > …/app.slice/x.scope/cgroup.procs`` moved the agent out of its scope — and out of the
-    helper's per-agent rules (security Critical 2026-11-24-linux-sandbox-the-helper-never-finds-an-)."""
+    helper's per-agent rules (private security finding (2026-11-24, Critical))."""
     lines = _lines(profile.render(places, home=str(tmp_path / "home"), runtime=RECORDED_RUNTIME))
     assert "ro /sys/fs/cgroup" in lines[lines.index(profile.NEVER_MARK):]
 
 
 def test_the_status_page_says_when_an_agent_started_without_the_helpers_rules(tmp_path):
-    """Security Critical 2026-11-24-linux-sandbox-the-helper-never-finds-an- (Linux round L2): the
+    """Private security finding (2026-11-24, Critical, Linux round L2): the
     status said network-rules "yes" while no agent's rules had ever loaded. A start the launcher
     marked unbound (scope.rs ``record``) turns the layer to "no" and says why, at once (not cached)."""
     fake = tmp_path / "blackbox-sandbox"

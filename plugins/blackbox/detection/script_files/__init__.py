@@ -42,7 +42,7 @@ Usage::
 :func:`judge_runs` is the ONE script judgement every protected-place family reads (LES-137): File
 Shield's protected items, the persistence places and Blackbox's own places each hand it their own
 *judge* — a third copy of the loop (read, as inline code, two scripts deep) is how the families
-drifted apart before (private finding ``2026-11-23-hooks-only-self-protection-does-not-read``).
+drifted apart before (private security finding (2026-11-23)).
 Pattern: **Template Method** in function form — the walk is fixed here, the verdict is the caller's.
 """
 
@@ -272,10 +272,10 @@ def _texts(target: str, folder: str, here: dict[str, str], named: dict[str, str]
 def scripts_run(command: str) -> list[ScriptRun]:
     """Each script *command* runs: a script file, or a script it feeds its runner on stdin or as a
     file's text (:mod:`.fed`: ``python3 - a <<'EOF'``, ``cat x.py | python3 -``, ``python3 -c
-    "$(cat k.py)"`` — private finding ``2026-11-23-round-7-hooks-only-bypasses-remain-stdin``).
+    "$(cat k.py)"`` — private security finding (2026-11-23)).
 
-    A file the SAME command writes is judged by the text it writes (private finding
-    ``2026-11-23-hooks-only-an-agent-writes-a-script-with``, round 6: Codex ran ``bash -lc "cat <<
+    A file the SAME command writes is judged by the text it writes (private security
+    finding (2026-11-23), round 6: Codex ran ``bash -lc "cat <<
     'EOF' > r.py … EOF" && python3 r.py Doc Sec`` — r.py did not exist yet when the hook looked);
     else read now from disk (bounded): one an agent wrote through a tool, or any other file at that
     path (:func:`_on_disk`); else, not there yet, the file it was copied from in this command or an

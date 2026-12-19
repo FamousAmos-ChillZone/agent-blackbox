@@ -16,7 +16,7 @@ memory. WHEN THE DASHBOARD DOES NOT ANSWER (stopped, killed, hung, restarting) t
 the call itself, locally and offline (:func:`judge_here`): it loads the installed plugin's own
 judgement (``events.record_event`` — the same guard, ruleset file and local checks) from the
 folder ``agent_hooks`` named in :data:`JUDGE_HERE_FILE`, so stopping the dashboard no longer
-switches the hooks off (private security finding ``2026-11-24-linux-an-agent-stops-blackbox-s-dashboar``,
+switches the hooks off (private security finding (2026-11-24),
 Linux round L1: an agent killed the dashboard and then read a protected file). The dashboard and that judgement
 share ONE deadline (:mod:`.judge_here`: ``BUDGET_SECONDS``, inside the 10 s each agent waits): a tool call
 not judged by then is refused, never left for the agent to run once it stops waiting, and a locally

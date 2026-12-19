@@ -43,8 +43,8 @@ def unbound_starts(runtime: str = "") -> Optional[int]:
     rules: 0 when the launcher left no mark folder, None when the folder is there and can NOT be
     read (could not tell — the status then says "no", never "yes"; security review 2026-12-03: an
     unreadable folder read as 0 and the layer showed enforced). Read fresh on every call, never
-    cached: a start without its rules must show on the next page view (security Critical
-    2026-11-24-linux-sandbox-the-helper-never-finds-an-: the old status said "yes" while no rule
+    cached: a start without its rules must show on the next page view (private security
+    finding (2026-11-24, Critical): the old status said "yes" while no rule
     had ever loaded)."""
     try:
         return len(os.listdir(os.path.join(runtime or runtime_dir(), UNBOUND_FOLDER)))

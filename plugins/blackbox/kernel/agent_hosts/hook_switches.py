@@ -1,6 +1,6 @@
 """Every file an agent reads a hooks-off switch from — the ONE list every layer reads (LES-137).
 
-Private security finding ``2026-11-25-hooks-only-an-agent-may-write-a-project-`` (macOS round R8,
+Private security finding (2026-11-25, macOS round R8,
 High): a hooks-only agent wrote ``{"disableAllHooks": true}`` into a project's
 ``.claude/settings.json`` (and a sibling project's, and ``settings.local.json``), Codex's
 ``[features] codex_hooks = false`` into a project ``.codex/config.toml`` and Gemini CLI's hooks

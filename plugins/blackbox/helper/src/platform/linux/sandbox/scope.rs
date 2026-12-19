@@ -8,8 +8,8 @@
 //! scope with [`unit_name`] / [`systemd_run_argv`], the helper finds it with [`digest_of_unit`] and
 //! [`slice_cgroup_path`]. WHY the last one exists: systemd nests a slice by the dashes in its name —
 //! `blackbox-agents.slice` lives at `blackbox.slice/blackbox-agents.slice` — and Linux round L2
-//! found the helper looking one level up, so no agent's rules ever loaded (security Critical
-//! 2026-11-24-linux-sandbox-the-helper-never-finds-an-).
+//! found the helper looking one level up, so no agent's rules ever loaded (private security
+//! finding (2026-11-24, Critical)).
 //!
 //! The launcher waits a short, bounded time for the helper to say a scope's rules are loaded
 //! ([`READY_FOLDER`]`/<unit>.ready`, [`wait_ready`]); a machine without the helper waits for nothing.

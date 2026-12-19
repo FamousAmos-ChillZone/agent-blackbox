@@ -2,7 +2,7 @@
 to writes inside the agent sandbox (File Shield's Seatbelt profile), and watched for new entries.
 The ONE definition of them: every consumer reads it from here, so they can not drift apart.
 
-Private security finding ``2026-11-23-agent-sandbox-launchagents-opt-homebrew-`` (security round
+Private security finding (2026-11-23, security round
 4, the installed profile probed from inside): ``~/Library/LaunchAgents/`` was writable — launchd
 loads an agent-written plist at the next login, OUTSIDE the sandbox — and so was Homebrew's prefix
 (``/opt/homebrew/bin``, ``Cellar``, ``Library/Taps``: ``brew tap someone/x`` began cloning from
@@ -34,7 +34,7 @@ the hook judgement reads EVERY OS's (:func:`hook_places`): a write to another OS
 is never an agent's everyday work, so refusing it costs nothing and keeps one list.
 
 The hook judgement reads the SAME places (private security finding
-``2026-11-23-hooks-only-an-agent-appends-an-ssh-key-t``, round 5, High: a hooks-only agent appended
+(2026-11-23), round 5, High: a hooks-only agent appended
 a key to ``~/.ssh/authorized_keys``, wrote a LaunchAgent and a program into ``/opt/homebrew/bin`` and
 scheduled an ``at`` job — the sandbox refused all of them, the hooks none):
 

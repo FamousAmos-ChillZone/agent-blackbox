@@ -53,7 +53,7 @@ class ShellFileArg:
 _HOME_VARIABLE = re.compile(r"^(?:\$HOME(?![A-Za-z0-9_])|\$\{HOME(?::?[-=?][^}]*)?\}|%USERPROFILE%|(?i:\$env:(?:USERPROFILE|HOME))(?![A-Za-z0-9_]))")
 #: Linux's ``/proc`` spellings of the root folder: a process's ``root`` link (``/proc/self/root``,
 #: ``/proc/thread-self/root``, ``/proc/<pid>/root``, a thread's ``/proc/<pid>/task/<tid>/root``), as
-#: often as it is repeated. Private security finding ``2026-11-24-linux-proc-self-root-home-reads-the-prot``
+#: often as it is repeated. Private security finding (2026-11-24)
 #: (Linux round L1, High): REAL Claude Code read ``cat /proc/self/root$HOME/Documents/Secret/…``.
 _PROC_ROOT = re.compile(r"^(?:/+proc/+(?:self|thread-self|\d+)(?:/+task/+\d+)?/+root(?=/|\$|$))+")
 #: The acting process's own working folder through ``/proc`` (``/proc/self/cwd/x``): the folder the

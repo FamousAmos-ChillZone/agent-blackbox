@@ -4,15 +4,15 @@ refusals on the instance (plugins/blackbox/shields/files/sandbox, kernel/shell_p
 agent_hooks/instances/kernel_refusals.py).
 
 Real runs on the test VM (2026-11-22): a headless run started over SSH (`zsh -c`) got the agent's
-real program — the launcher was first on PATH in interactive zsh only (finding
-2026-11-22-hooks-only-file-shield-an-agent-written); inside the sandbox an agent could open its own
-hook config for writing and signal Blackbox's processes (finding
-2026-11-22-agent-sandbox-lets-the-agent-open-its-own); the Hermes agent had no sandbox at all; a
+real program — the launcher was first on PATH in interactive zsh only (private security
+finding (2026-11-22)); inside the sandbox an agent could open its own
+hook config for writing and signal Blackbox's processes (private security
+finding (2026-11-22)); the Hermes agent had no sandbox at all; a
 kernel refusal never reached the instance (KI-568: ``python3 r.py allow``, refused 0). Round 2
 (KI-581): the kernel refused a sandboxed Claude Code's script writing its OWN hook config
 (~/.claude/settings.json), and nothing recorded it. Round 3: the Hermes agent's execute_code read a
 protected file through a path built at run time — Hermes started that Python by full path, outside
-the sandbox (private finding 2026-11-22-hermes-execute-code-still-reads-a-protec…); Blackbox now sets
+the sandbox (private security finding (2026-11-22)); Blackbox now sets
 Hermes's interpreter-launcher hook point (HERMES_EXECUTE_CODE_LAUNCHER, carried patch in
 tools/code_kernel.py) to its sandbox launcher.
 """

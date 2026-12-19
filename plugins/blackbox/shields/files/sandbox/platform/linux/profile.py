@@ -100,8 +100,8 @@ BUS_SOCKETS = ("{runtime}/bus", "/run/dbus/system_bus_socket", "/var/run/dbus/sy
 #: sockets — ``private`` (what ``systemctl --user`` and ``systemd-run --user`` fall back to when the
 #: bus is hidden), ``notify`` and, on newer systemd, its varlink endpoints. Linux round L2 (kernel
 #: 7.0): through ``private`` a sandboxed agent ran ``systemd-run --user`` OUTSIDE and read a
-#: protected file, made a timer and restarted Blackbox's dashboard (security Critical
-#: 2026-11-24-linux-sandbox-escape-systemd-s-private-u). Also: the accessibility bus (a D-Bus bus that
+#: protected file, made a timer and restarted Blackbox's dashboard (private security
+#: finding (2026-11-24, Critical)). Also: the accessibility bus (a D-Bus bus that
 #: reads and drives every window), snapd's session agent (starts snap user services) and
 #: PackageKit's debconf socket. No agent's work needs any of them.
 USER_MANAGER_FOLDERS = ("{runtime}/systemd", "{runtime}/at-spi")

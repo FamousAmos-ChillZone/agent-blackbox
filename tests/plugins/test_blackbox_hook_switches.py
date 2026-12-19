@@ -2,7 +2,7 @@
 project — by any route; harmless edits of those settings stay allowed; the sandbox and the watch
 read the same ONE list of switch files (``kernel.agent_hosts.hook_switches``, LES-137).
 
-Private security finding ``2026-11-25-hooks-only-an-agent-may-write-a-project-`` (macOS round R8,
+Private security finding (2026-11-25, macOS round R8,
 High): through Claude Code's REAL PreToolUse runner every write below was ALLOWED (raw/dah8.txt):
 ``Write .claude/settings.json`` / ``settings.local.json`` with ``{"disableAllHooks": true}``,
 ``~/.claude/settings.local.json``, a shell ``echo``/``printf`` into ``.claude/settings.local.json``

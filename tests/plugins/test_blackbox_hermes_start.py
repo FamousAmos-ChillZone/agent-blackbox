@@ -1,7 +1,7 @@
 """Blackbox's start inside Hermes never makes Hermes drop it, and a hook called while the guard
 still loads never passes what the guard would refuse (``guard.startup``, ``agent_hooks.hermes_load``).
 
-Private security finding ``2026-11-26-linux-hermes-plugin-load-past-hermes-s-1`` (Linux round L7,
+Private security finding (2026-11-26, Linux round L7,
 High; BB-LINUX-PENDING-cc89c4): Hermes drops a plugin whose import + ``register()`` overruns
 ``plugins.load_timeout_seconds`` (10 s). ``register()`` imported the whole guard first — 10-15 s on
 the busy 4-CPU VM — so Hermes logged "Failed to load plugin 'blackbox': load timed out after 10s"

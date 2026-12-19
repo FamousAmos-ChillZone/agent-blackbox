@@ -1,5 +1,5 @@
 """Every agent gets Blackbox's hook time limit in ITS OWN unit, and a limit the agent would read
-wrongly is found and rewritten (KI-570, security finding 2026-11-22-gemini-cli-runs-unprotected).
+wrongly is found and rewritten (KI-570, private security finding (2026-11-22)).
 
 The real Gemini CLI 0.70.0 printed "Hook execution error: Hook timed out after 10ms" for every
 Blackbox hook: Blackbox wrote ``"timeout": 10`` (seconds, as Claude Code reads it) and Gemini reads
