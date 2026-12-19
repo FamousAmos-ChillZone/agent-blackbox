@@ -6,6 +6,10 @@ records until something proves otherwise: the node listing it again, a full sync
 the asset was first missed, with the same assets still missing (``first_load.completed_since``:
 reconcile passes, never a reading of "nothing pending"), or the person's own
 ``blackbox accept-listing``, approved like any change that weakens protection (:func:`accept_all`).
+A list with no asset, when assets were listed before, is a read that failed, never the node's list
+(BB-096): a node that denies the query (starting, the graph not yet held) answers with an empty list.
+The assets believed listed stay, any drop already on record stays raised, and nothing is recorded;
+with no earlier scope to carry them (the rule cache gone), lookups could not tell (:data:`NOT_READ`).
 Until then the assets known before stay in the scope and every lookup could not tell, with the
 lookup alarm raised: one asset gone is enough (review 2026-12-18: 275 of 565 gone from the store
 and the list read "clean" under the earlier rule of half).
@@ -43,13 +47,22 @@ ACCEPT_COMMAND = "blackbox accept-listing"
 OLD_COUNT_FRACTION = 0.5
 #: How many missing assets a message names.
 NAMED = 3
+#: Why a list is not believed when it holds no asset and assets were listed before (BB-096).
+NOT_READ = ("the node answered with no verified asset after listing some, and no earlier list of them is at hand: "
+            "lookups could not tell until it lists them again")
 
 
 def believed(graph: str, known: frozenset[str], listed: Optional[Sequence[str]]) -> tuple[frozenset[str], str]:
-    """``(the assets to go on with, why the list was not believed)``: *listed* (None = not read: *known*),
-    or *known* with whatever it adds while assets are missing, which raises the lookup alarm."""
+    """``(the assets to go on with, why the list was not believed)``: *listed* (None = not read: *known*;
+    empty after assets were listed: not read either, the assets believed listed, BB-096), or *known* with
+    whatever it adds while assets are missing, which raises the lookup alarm."""
     if listed is None:
         return known, ""
+    entry = _record(graph)
+    if _not_read(entry, known, listed):
+        logger.info("blackbox: the node's verified asset list came back empty after listing assets: not read")
+        standing = _reason(entry["missing"]) if entry.get("missing") else ("" if known else NOT_READ)
+        return known | entry.get("assets", frozenset()), standing
     was_missing = bool(missing(graph))
     reason = lost(graph, listed, known)
     if not reason:
@@ -66,6 +79,8 @@ def lost(graph: str, listed: Sequence[str], known: frozenset[str] = frozenset())
     if not graph:
         return ""
     entry = _record(graph)
+    if _not_read(entry, known, listed):
+        return NOT_READ   # nothing recorded: the next list is compared with everything listed before
     now_listed = frozenset(listed)
     before = entry.get("assets", frozenset()) | known
     missing = before - now_listed
@@ -79,9 +94,18 @@ def lost(graph: str, listed: Sequence[str], known: frozenset[str] = frozenset())
     since = entry["missing_since"] if entry.get("missing") == missing and entry.get("missing_since") else time.time()
     _save(graph, {**_plain(entry), "assets": sorted(before), "missing": sorted(missing), "missing_since": since,
                   **({"accepted": sorted(entry["accepted"])} if entry.get("accepted") else {})}, entry)
+    return _reason(missing)
+
+
+def _reason(missing: frozenset[str]) -> str:
     return (f"{len(missing)} verified asset(s) the node listed before are no longer in its list ({_names(missing)}): its "
             f"store may have lost records. Lookups could not tell until the node finishes a full sync without them, "
             f"or you run `{ACCEPT_COMMAND}`")
+
+
+def _not_read(entry: dict[str, Any], known: frozenset[str], listed: Sequence[str]) -> bool:
+    """True when *listed* holds no asset although some were listed before (module doc, BB-096)."""
+    return not listed and bool(entry.get("assets") or entry.get("count") or known)
 
 
 def missing(graph: str) -> frozenset[str]:

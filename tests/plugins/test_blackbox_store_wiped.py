@@ -150,8 +150,22 @@ def test_status_the_dashboard_and_health_say_checks_still_run_and_name_the_missi
     assert panel["state"] != "paused"
 
 
+def test_an_empty_list_after_assets_were_listed_is_not_read_never_a_drop(verified):
+    """BB-096: a node that denies the listing query (starting, the graph not yet held) answers with an
+    empty list. With assets listed before, that is a read that failed: no alarm, the assets stay, and
+    the next good list is compared with everything listed before."""
+    from plugins.blackbox.ruleset.live import asset_listing, health
+    from tests.plugins.test_blackbox_live_lookup import CG
+    after = _refreshed(verified, GRAPHS, [])
+    assert after.listing_problem == "" and after.assertion_graphs == verified.assertion_graphs
+    assert "no longer in its list" not in health.HEALTH.read().problem()
+    assert asset_listing.missing(CG) == frozenset(), "an unread list recorded a drop"
+    assert PART_B in _refreshed(after, GRAPHS, [PART_A]).listing_problem, "the next list still compares with all"
+
+
 def test_a_full_wipe_is_still_not_clean_after_the_next_refresh(verified, monkeypatch):
-    """The node's own list is wiped with the rest: it reads as an empty list, not as a failed read."""
+    """The node's own list is wiped with the rest: an empty list is not read (BB-096), so the assets stay,
+    and every lookup finds them gone from the store."""
     after = _refreshed(verified, {}, [])
     assert after.assertion_graphs == verified.assertion_graphs, "an empty list replaced the verified scope"
     assert _ask_all(after, {}, monkeypatch) == (live.COULD_NOT_TELL, live.COULD_NOT_TELL)
@@ -169,12 +183,13 @@ def test_after_a_restart_with_the_rule_cache_gone_a_wiped_store_is_not_clean(ver
 def test_a_lost_list_raises_the_alarm_without_any_lookup(verified):
     from plugins.blackbox.ruleset.live import health
     for _ in range(health.DEGRADED_AFTER if hasattr(health, "DEGRADED_AFTER") else 3):
-        _refreshed(verified, GRAPHS, [])
+        _refreshed(verified, GRAPHS, [PART_A])
     assert "its store may have lost records" in health.HEALTH.read().problem()
 
 
 def test_the_list_coming_back_ends_it(verified, monkeypatch):
-    lost = _refreshed(verified, {}, [])
+    lost = _refreshed(verified, {}, [PART_A])
+    assert lost.listing_problem
     back = _refreshed(_refreshed(lost, GRAPHS, ASSETS), GRAPHS, ASSETS)
     assert back.listing_problem == ""
     assert _ask_all(back, GRAPHS, monkeypatch) == (live.HIT, live.CLEAN)
@@ -232,7 +247,7 @@ def test_a_drop_the_person_accepts_is_believed_and_only_that_drop(verified, monk
     assert asset_listing.accept_all() == 1
     after = _refreshed(verified, {PART_A: GRAPHS[PART_A]}, [PART_A])
     assert after.listing_problem == "" and after.assertion_graphs == frozenset({PART_A})
-    assert _refreshed(after, {}, []).listing_problem, "losing the rest later is a new drop"
+    assert _refreshed(after, {}, []).assertion_graphs == frozenset({PART_A}), "an empty list later is not read (BB-096)"
 
 
 def test_a_record_from_before_with_only_a_count_still_catches_a_list_under_half(tmp_path, monkeypatch):
