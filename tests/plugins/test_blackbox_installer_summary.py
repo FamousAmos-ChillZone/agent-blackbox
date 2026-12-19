@@ -119,7 +119,7 @@ def test_an_unsupported_processor_stops_before_anything_changes(machine):
 
 
 ROLLBACK = ("ok", "warn", "install_path_exists", "install_path_removable", "system_package_installed",
-            "system_package_removal", "rollback_leftovers")
+            "system_package_removal", "rollback_left", "rollback_leftovers")
 
 
 def test_a_rollback_that_could_not_remove_something_names_it(tmp_path):

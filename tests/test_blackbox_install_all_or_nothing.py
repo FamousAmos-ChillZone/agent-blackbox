@@ -66,6 +66,9 @@ RECORD = _function("run_with_timeout") + RECORD   # docker_answers calls it; it 
 # tool that can touch the machine's services is a stub that only records its call.
 _ORDINARY_TOOLS = ("awk", "cat", "chmod", "cksum", "cp", "cut", "dirname", "grep", "head", "ls", "mkdir",
                    "mktemp", "ps", "rm", "sed", "sleep", "sort", "tail", "touch", "tr", "id", "wc", "date",
+                   # the lock's release takes the folders it made (rmdir); the rollback looks inside a
+                   # folder that holds the lock (find): without them both silently did nothing here.
+                   "rmdir", "find",
                    # rollback_leftovers compares each restored file with its copy (diff) and the
                    # checkout layout with the one before (cmp): without them every file read as
                    # "not restored" (fix wave 7).
@@ -185,6 +188,44 @@ false   # any failing step (set -e)
     assert "Nothing from this install attempt was left behind." in result.stdout
     assert _tree(paths["home"]) - {"calls"} == before
     assert zshrc.read_text(encoding="utf-8") == "export MINE=1\n"
+
+
+def test_a_failed_clean_install_leaves_no_hermes_home_its_lock_made(tmp_path: Path) -> None:
+    """The lock is taken first (FIX-0570) inside $BLACKBOX_HOME, so on a clean machine it makes ~/.hermes
+    before the install record looks: ~/.hermes read as there before, and a failed install left it with
+    everything written into ~/.hermes/blackbox (the rollback side of BB-LINUX-108)."""
+    paths = _sandbox(tmp_path)
+    before = _tree(paths["home"])
+
+    result = _run(paths, """
+take_install_lock
+install_record_begin
+mkdir -p "$HERMES_HOME/installs/venv" "$BLACKBOX_HOME/install-manifest"
+echo setting >"$BLACKBOX_HOME/config.yaml"
+echo skill >"$HERMES_HOME/SOUL.md"
+false   # any failing step (set -e)
+""")
+
+    assert result.returncode != 0
+    assert "Nothing from this install attempt was left behind." in result.stdout, result.stdout + result.stderr
+    assert _tree(paths["home"]) - {"calls"} == before
+
+
+def test_a_failed_install_keeps_a_hermes_home_the_person_had(tmp_path: Path) -> None:
+    paths = _sandbox(tmp_path)
+    (paths["hermes"] / "memories").mkdir(parents=True)          # theirs; the lock makes only blackbox/ in it
+    (paths["hermes"] / "memories" / "MEMORY.md").write_text("mine\n", encoding="utf-8")
+    before = _tree(paths["home"])
+
+    result = _run(paths, """
+take_install_lock
+install_record_begin
+echo setting >"$BLACKBOX_HOME/config.yaml"
+false
+""")
+
+    assert result.returncode != 0
+    assert _tree(paths["home"]) - {"calls"} == before, result.stdout + result.stderr
 
 
 def test_an_upgrade_that_fails_keeps_existing_state_and_restores_rewritten_files(tmp_path: Path) -> None:

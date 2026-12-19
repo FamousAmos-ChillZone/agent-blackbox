@@ -4606,9 +4606,9 @@ install_path_removable() {
 # folder too (~/.local when even that is missing), so rollback leaves no empty folders behind.
 install_record_note() {
     local path="$1" kind="$2" copy top
-    if ! install_path_exists "$path"; then
+    if ! install_existed_before "$path"; then
         top="$path"
-        while ! install_path_exists "$(dirname "$top")" && install_path_removable "$(dirname "$top")"; do
+        while ! install_existed_before "$(dirname "$top")" && install_path_removable "$(dirname "$top")"; do
             top="$(dirname "$top")"
         done
         printf '%s\n' "$top" >>"$INSTALL_RECORD_DIR/absent"
@@ -4716,7 +4716,9 @@ install_record_begin() {
     # and a package cache, 1.9 GB, stayed while the rollback said nothing was left). `blackbox
     # setup` says which entries were the person's before it or its Hermes wrote there (FIX-PENDING-8460a7:
     # Hermes's start-up skeleton and the engine-link record stayed); a direct run lists the home.
-    if [ -d "$HERMES_HOME" ] && [ -n "${BLACKBOX_AGENT_HOME_BEFORE+given}" ]; then
+    if ! install_existed_before "$HERMES_HOME"; then
+        :   # made by this run (its lock): in the absent list, it goes whole
+    elif [ -d "$HERMES_HOME" ] && [ -n "${BLACKBOX_AGENT_HOME_BEFORE+given}" ]; then
         printf '%s\n' "$BLACKBOX_AGENT_HOME_BEFORE" | grep -v '^$' >"$INSTALL_RECORD_DIR/hermes-home-before" || true
     elif [ -d "$HERMES_HOME" ]; then
         ls -A "$HERMES_HOME" >"$INSTALL_RECORD_DIR/hermes-home-before"
@@ -4930,14 +4932,16 @@ rollback_install() {
 rollback_leftovers() {
     local path copy before
     while IFS= read -r path; do
-        [ -n "$path" ] && install_path_removable "$path" && install_path_exists "$path" && printf '%s\n' "$path"
+        [ -n "$path" ] && install_path_removable "$path" && rollback_left "$path" && printf '%s\n' "$path"
     done <"$INSTALL_RECORD_DIR/absent"
     while IFS="$(printf '\t')" read -r path copy; do
         if [ -n "$path" ] && install_path_removable "$path" && ! diff -rq "$copy" "$path" >/dev/null 2>&1; then
             printf '%s (not restored)\n' "$path"
         fi
     done <"$INSTALL_RECORD_DIR/saved"
-    rollback_new_in_hermes_home
+    rollback_new_in_hermes_home | while IFS= read -r path; do
+        rollback_left "$path" && printf '%s\n' "$path"
+    done
     while IFS="$(printf '\t')" read -r path copy; do
         install_path_exists "$copy" && printf '%s (not restored; kept as %s)\n' "$path" "$copy"
     done < <(cat "$INSTALL_RECORD_DIR/launchers-aside" 2>/dev/null)
@@ -5088,13 +5092,47 @@ rollback_files() {
     fi
     sort -r "$INSTALL_RECORD_DIR/absent" | while IFS= read -r path; do
         if install_path_removable "$path"; then
-            rm -rf "$path"
+            rollback_remove "$path"
         fi
     done
     rollback_new_in_hermes_home | while IFS= read -r path; do
-        install_path_removable "$path" && rm -rf "$path"
+        install_path_removable "$path" && rollback_remove "$path"
     done
     return 0
+}
+
+# Removes $1 whole, except the install lock when it lies inside: the lock is held until this run ends, and
+# release_install_lock then takes it and the folders it made (on a clean machine ~/.hermes and
+# ~/.hermes/blackbox: they were not there before, so they go; BB-LINUX-108's rollback side).
+rollback_remove() {
+    local entry
+    case "$INSTALL_LOCK_DIR/" in
+        "$1"/*) ;;
+        *) rm -rf "$1"; return 0 ;;
+    esac
+    [ "$1" != "$INSTALL_LOCK_DIR" ] || return 0
+    for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+        install_path_exists "$entry" && rollback_remove "$entry"
+    done
+    rmdir "$1" 2>/dev/null || true   # empty: no lock is held in it
+    return 0
+}
+
+# Whether $1 is still here after the rollback: a folder on the way to the lock counts only when it holds
+# more than the way to the lock (release_install_lock takes that right after).
+rollback_left() {
+    local entry
+    install_path_exists "$1" || return 1
+    case "$INSTALL_LOCK_DIR/" in
+        "$1"/*) ;;
+        *) return 0 ;;
+    esac
+    while IFS= read -r entry; do
+        case "$INSTALL_LOCK_DIR/" in "$entry"/*) continue ;; esac   # a folder on the way, or the lock
+        case "$entry" in "$INSTALL_LOCK_DIR"/*) continue ;; esac   # inside the lock (its pid)
+        return 0
+    done < <(find "$1" -mindepth 1 2>/dev/null)
+    return 1
 }
 
 # The entries of an agent home that existed before this attempt and that the attempt added.
