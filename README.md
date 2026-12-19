@@ -926,18 +926,18 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-867 Python files, 132,825 lines, counted from the code on 2026-12-18 (`scripts/blackbox-readme-inventory.py`).
+867 Python files, 132,874 lines, counted from the code on 2026-12-19 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 198 | 27,425 | `████████████████████` |
-| `kernel/` | 125 | 16,119 | `████████████` |
+| `kernel/` | 125 | 16,122 | `████████████` |
 | `curate/` | 88 | 14,850 | `███████████` |
 | `detection/` | 89 | 14,581 | `███████████` |
 | `agent_hooks/` | 56 | 11,104 | `████████` |
 | `community/` | 72 | 10,805 | `████████` |
-| `ruleset/` | 44 | 8,047 | `██████` |
-| `dashboard/` | 48 | 7,712 | `██████` |
+| `ruleset/` | 44 | 8,073 | `██████` |
+| `dashboard/` | 48 | 7,727 | `██████` |
 | `sync/` | 31 | 4,969 | `████` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,668 | `██` |
@@ -1084,7 +1084,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 44 files · 8,047 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 44 files · 8,073 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1481,7 +1481,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 48 files · 7,712 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 48 files · 7,727 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1688,7 +1688,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 125 files · 16,119 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 125 files · 16,122 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
