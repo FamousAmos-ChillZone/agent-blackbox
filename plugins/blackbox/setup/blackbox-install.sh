@@ -4578,6 +4578,14 @@ install_path_exists() {
     [ -e "$1" ] || [ -L "$1" ]
 }
 
+# Whether $1 was there before this run: it exists, and this run's own lock did not make it. WHY: the
+# lock is taken first (FIX-0570) inside $BLACKBOX_HOME, so on a clean machine it makes ~/.hermes, which
+# then read as the person's and was never listed for uninstall (BB-LINUX-108: 2.5 GB stayed).
+install_existed_before() {
+    install_path_exists "$1" || return 1
+    ! printf '%s' "${INSTALL_LOCK_MADE_FOLDERS:-}" | grep -qxF -- "$1"
+}
+
 # Whether rollback may delete PATH: absolute, at least two levels deep, never $HOME or a
 # protected top-level folder. A guard against an empty or wrong variable, not a policy.
 install_path_removable() {
@@ -4780,10 +4788,10 @@ install_manifest_begin() {
     mkdir -p "$INSTALL_RECORD_DIR/startup"
     : >"$INSTALL_RECORD_DIR/made"
     while IFS= read -r path; do
-        install_path_exists "$path" && continue
+        install_existed_before "$path" && continue
         printf 'host\t%s\n' "$path" >>"$INSTALL_RECORD_DIR/made"
         parent="$(dirname "$path")"
-        while [ "$parent" != "$HOME" ] && [ "$parent" != "/" ] && ! install_path_exists "$parent"; do
+        while [ "$parent" != "$HOME" ] && [ "$parent" != "/" ] && ! install_existed_before "$parent"; do
             printf 'host-dir\t%s\n' "$parent" >>"$INSTALL_RECORD_DIR/made"
             parent="$(dirname "$parent")"
         done

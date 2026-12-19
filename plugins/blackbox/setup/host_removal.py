@@ -22,6 +22,7 @@ Usage::
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,12 +60,28 @@ class HostRemoval:
         return any(marker in block for marker in self.kept_markers)
 
 
+def _bookkeeping(entry: Path) -> bool:
+    """Whether *entry* is the tool's own bookkeeping, never something a person installs: a dot entry
+    (uv's ``.lock``, npm's ``.package-lock.json``), or a link to a sibling (uv's minor-version link
+    ``cpython-3.14-…`` → ``cpython-3.14.2-…``, re-pointed whenever uv makes an environment). WHY:
+    both change after the install on their own, and read as "you added to it" (BB-LINUX-108); the
+    sibling a link leads to is judged itself."""
+    if entry.name.startswith("."):
+        return True
+    if not entry.is_symlink():
+        return False
+    target = Path(os.path.realpath(entry))
+    return target.parent == Path(os.path.realpath(entry.parent)) and target.exists()
+
+
 def _added_since(folder: Path, places: PersonsPlaces, since: float) -> tuple[Path, ...]:
     """The entries under *folder* in *places* that appeared or changed after *since* (their status
-    time: a copy or an unpack can not set it back)."""
+    time: a copy or an unpack can not set it back), the tools' own bookkeeping left out."""
     found = []
     for pattern in places.watch:
         for entry in sorted(folder.glob(pattern)):
+            if _bookkeeping(entry):
+                continue
             try:
                 if entry.lstat().st_ctime > since:
                     found.append(entry)

@@ -13,7 +13,12 @@ Gaps closed here, each red on the base:
   ``platform``; the registry code itself needs a Windows machine);
 * KI-654 (security round 7, Linux): ``--remove-host`` deleted ``~/.nvm`` with the Claude Code the
   person had installed into the installer's Node afterwards. Only what the installer created and
-  the person has not added to goes (``setup/host_removal``).
+  the person has not added to goes (``setup/host_removal``);
+* BB-LINUX-108 (clean-machine round, Ubuntu 24.04, 1.9): ``--purge --remove-host`` left 2.5 GB in
+  ``~/.hermes``. The install lock (``$BLACKBOX_HOME/.install.lock``) makes ``~/.hermes`` before the
+  manifest notes what is missing, so ``~/.hermes`` read as there before the install and was never
+  listed. And uv's own bookkeeping in its Python folder (the minor-version link it re-points, its
+  ``.lock``) read as "you added to it since the install", so ``~/.local/share/uv`` was kept.
 """
 
 from __future__ import annotations
@@ -30,7 +35,7 @@ from plugins.blackbox.setup import install_manifest
 from plugins.blackbox.setup.platform import linux as linux_platform
 
 INSTALL_SH = Path(__file__).resolve().parents[2] / "scripts" / "blackbox-install.sh"
-FUNCTIONS = ("install_path_exists", "system_package_installed", "system_packages_absent", "install_host_paths", "install_own_dirs", "install_startup_files",
+FUNCTIONS = ("take_install_lock", "release_install_lock", "install_existed_before", "install_path_exists", "system_package_installed", "system_packages_absent", "install_host_paths", "install_own_dirs", "install_startup_files",
              "install_manifest_begin", "install_manifest_write")
 
 
@@ -43,10 +48,12 @@ def _shell(home: Path, record: Path, linger_dir: Path, fake_bin: Path, call: str
         bodies.append(found.group(0))
     # The installer's own startup-file list (install_startup_files reads it), as shipped.
     startup = next(line for line in text.splitlines() if line.startswith("BLACKBOX_STARTUP_FILES="))
+    lock = next(line for line in text.splitlines() if line.startswith("INSTALL_LOCK_DIR="))
     script = "\n".join([startup, f'export PATH="{fake_bin}:$PATH"', f'HOME="{home}"', f'HERMES_HOME="{home}/.hermes"',
                         f'BLACKBOX_HELPER_DAEMON="{home}/LaunchDaemons/netd.plist"',
                         f'BLACKBOX_HOME="{home}/.hermes/blackbox"', f'BLACKBOX_INSTALL_ROOT="{home}/agent-blackbox"',
-                        f'INSTALL_RECORD_DIR="{record}"', f'BLACKBOX_LINGER_DIR="{linger_dir}"', *bodies, call])
+                        f'INSTALL_RECORD_DIR="{record}"', f'BLACKBOX_LINGER_DIR="{linger_dir}"', lock, 'INSTALL_LOCK_MADE_FOLDERS=""',
+                        *bodies, call])
     done = subprocess.run(["/bin/bash", "-c", script], capture_output=True, text=True, timeout=60, check=False)
     assert done.returncode == 0, done.stderr
 
@@ -334,3 +341,68 @@ def test_a_planted_system_package_name_is_refused(tmp_path):
     folder.mkdir(parents=True)
     (folder / install_manifest.MANIFEST).write_text("system-package\tlibatomic1; rm -rf ~\nsystem-package\tLIBX\n", encoding="utf-8")
     assert install_manifest.read(tmp_path / "bb", home=tmp_path, user="alice").system_packages == ()
+
+
+# -- BB-LINUX-108: --purge --remove-host left ~/.hermes and uv's Python ------------------------------
+
+
+def test_the_hermes_home_the_install_lock_made_is_listed_and_removed_with_the_host(machine):
+    """The lock is taken before anything else (FIX-0570) and lives in ~/.hermes/blackbox: on a clean
+    machine it makes ~/.hermes, which then read as the person's (BB-LINUX-108: 2.5 GB stayed)."""
+    home, record, linger_dir, fake_bin = machine
+    _shell(home, record, linger_dir, fake_bin,
+           'take_install_lock; install_manifest_begin; mkdir -p "$HERMES_HOME/tools"; : >"$HERMES_HOME/tools/big"; install_manifest_write')
+    manifest = install_manifest.read(home / ".hermes" / "blackbox", home=home)
+    assert home / ".hermes" in manifest.host
+    install_manifest.remove_host(manifest, [], home=home)
+    assert not (home / ".hermes").exists()
+
+
+def test_a_hermes_home_the_person_had_is_still_never_listed(machine):
+    home, record, linger_dir, fake_bin = machine
+    (home / ".hermes").mkdir()                          # theirs, before the install (the lock makes only blackbox/)
+    _shell(home, record, linger_dir, fake_bin, "take_install_lock; install_manifest_begin; install_manifest_write")
+    manifest = install_manifest.read(home / ".hermes" / "blackbox", home=home)
+    assert home / ".hermes" not in manifest.host
+
+
+UV_PYTHON = "python/cpython-3.14.2-linux-x86_64-gnu"
+
+
+def _installed_uv(machine) -> Path:
+    """An install that had to add uv and the Python Hermes runs on, manifest written."""
+    home, record, linger_dir, fake_bin = machine
+    _shell(home, record, linger_dir, fake_bin, "install_manifest_begin")
+    (home / ".local" / "share" / "uv" / UV_PYTHON / "bin").mkdir(parents=True)
+    (home / ".hermes" / "blackbox").mkdir(parents=True)
+    _shell(home, record, linger_dir, fake_bin, "install_manifest_write")
+    return home
+
+
+def test_uvs_own_minor_version_link_and_lock_are_not_the_persons(machine):
+    """uv re-points its minor-version link (cpython-3.14-…, at every environment it makes) and
+    rewrites its .lock files after the install: neither is something the person added."""
+    home = _installed_uv(machine)
+    python = home / ".local" / "share" / "uv" / "python"
+    (python / "cpython-3.14-linux-x86_64-gnu").symlink_to(python / "cpython-3.14.2-linux-x86_64-gnu")
+    (python / ".lock").write_text("", encoding="utf-8")
+    (python.parent / "tools").mkdir()
+    (python.parent / "tools" / ".lock").write_text("", encoding="utf-8")
+    manifest = install_manifest.read(home / ".hermes" / "blackbox", home=home)
+    report: list[str] = []
+    install_manifest.remove_host(manifest, report, home=home)
+    assert not python.parent.exists(), report
+    assert not any("you added to it" in line for line in report), report
+
+
+def test_a_python_the_person_installed_with_uv_keeps_the_folder(machine):
+    home = _installed_uv(machine)
+    python = home / ".local" / "share" / "uv" / "python"
+    (python / "cpython-3.13.9-linux-x86_64-gnu").mkdir()      # uv python install 3.13, after the install
+    (python / "cpython-3.13-linux-x86_64-gnu").symlink_to(python / "cpython-3.13.9-linux-x86_64-gnu")
+    manifest = install_manifest.read(home / ".hermes" / "blackbox", home=home)
+    report: list[str] = []
+    install_manifest.remove_host(manifest, report, home=home)
+    assert (python / "cpython-3.13.9-linux-x86_64-gnu").is_dir()
+    kept = [line for line in report if "you added to it" in line]
+    assert len(kept) == 1 and "cpython-3.13.9-linux-x86_64-gnu" in kept[0] and "cpython-3.13-linux" not in kept[0], report
