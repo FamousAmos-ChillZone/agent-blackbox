@@ -102,10 +102,11 @@ def _rules(scope):
     return Ruleset(context_graph_id=CG, verified_scope=scope)
 
 
-def _refreshed(previous, graphs, confirmed):
+def _refreshed(previous, graphs, confirmed, **listed):
+    """*listed*: ``listed=`` every asset the node lists, under any status (default: none given)."""
     from tests.plugins.test_blackbox_live_lookup import CG
     return live.refresh_scope(_Node(), CG, previous=previous, confirmed=confirmed, suppressed=set(), revoked=set(),
-                              store=_RealStore(graphs))
+                              store=_RealStore(graphs), **listed)
 
 
 def _ask_all(scope, graphs, monkeypatch):
@@ -238,6 +239,26 @@ def test_a_drop_is_proven_only_by_a_sync_that_started_after_it_was_seen(verified
     after = _refreshed(verified, left, [PART_A])
     assert after.listing_problem == "" and after.assertion_graphs == frozenset({PART_A})
     assert _ask_all(after, left, monkeypatch) == (live.HIT, live.CLEAN), "answered again, from the asset left"
+
+
+def test_an_asset_the_node_still_lists_under_any_status_is_never_a_proven_drop(verified):
+    """BB-097: after a node restart the Mac's node still listed 264 assets, without "confirmed" in its
+    answer. A full sync then "proved" their drop and they left the verified scope although the node
+    holds them. An asset the node still lists is never proven gone: not by full syncs, not by
+    `blackbox accept-listing`; the alarm stays until it reads confirmed again."""
+    from plugins.blackbox.ruleset.live import asset_listing, first_load
+    from tests.plugins.test_blackbox_live_lookup import CG
+    first_load.note(CG, pending=0, held=2, pass_id="before", from_head=True)
+    assert _refreshed(verified, GRAPHS, [PART_A], listed=ASSETS).listing_problem
+    for name in ("p1", "p2", "p3"):
+        first_load.note(CG, pending=0, held=2, pass_id=name, from_head=True)
+    after = _refreshed(verified, GRAPHS, [PART_A], listed=ASSETS)
+    assert after.listing_problem and PART_B in after.assertion_graphs, "a full sync proved the drop of an asset still listed"
+    asset_listing.accept_all()
+    accepted = _refreshed(verified, GRAPHS, [PART_A], listed=ASSETS)
+    assert accepted.listing_problem and PART_B in accepted.assertion_graphs, "accepted away while the node still lists it"
+    gone = _refreshed(verified, GRAPHS, [PART_A], listed=[PART_A])
+    assert gone.listing_problem == "" and gone.assertion_graphs == frozenset({PART_A}), "once it leaves the list, the proof stands"
 
 
 def test_a_drop_the_person_accepts_is_believed_and_only_that_drop(verified, monkeypatch):

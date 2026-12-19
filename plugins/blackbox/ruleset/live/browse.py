@@ -36,7 +36,8 @@ from ...kernel.sparql_text import is_safe_iri, sparql_string_literal as literal
 from ...kernel.store import StoreClient
 from .. import row_adapters
 from ..partitions import rows_from_triples
-from .scope import ECOSYSTEM_COUNT_PREFIX, VerifiedScope
+from .asset_facts import ECOSYSTEM_COUNT_PREFIX
+from .scope import VerifiedScope
 
 logger = logging.getLogger(__name__)
 

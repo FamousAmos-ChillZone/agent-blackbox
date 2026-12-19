@@ -31,8 +31,7 @@ from ...kernel.dkg_client import DkgClient, DkgError
 from ...kernel.signing import GraphMigration
 from ...kernel.store import StoreClient, reader_endpoint
 from . import asset_integrity, asset_listing, health
-from .asset_facts import (ECOSYSTEM_COUNT_PREFIX, AssetFacts, AssetTier,
-                          read_new_asset_facts, tier_assets, totals)
+from .asset_facts import AssetFacts, AssetTier, read_new_asset_facts, tier_assets, totals
 from .envelope_tier import decide_by_envelope, rule_disagrees
 from ... import community
 from .. import anchors, fetching, graph_queries, row_adapters
@@ -201,7 +200,7 @@ def refresh_scope(
     fallback: str = "off",
     legacy_assets_hash: Optional[str] = None,
     migration: Optional[GraphMigration] = None,
-    successor_confirmed: Optional[Sequence[str]] = None,
+    successor_confirmed: Optional[Sequence[str]] = None, listed: Optional[Iterable[str]] = None,
 ) -> VerifiedScope:
     """The next scope. Every part that could not be read this time keeps the
     previous scope's value (fail-open, but never "could not read" → "nothing").
@@ -212,13 +211,13 @@ def refresh_scope(
     manifest; None = the curator read could not tell, the last verdict stands):
     the shipped legacy list is loaded and checked against it once per refresh;
     while it is verified, undecided assets are tiered (:func:`_tier_new_assets`).
-    *migration* — the graph migration followed (None: no successor, scoped as
-    before R5); *successor_confirmed* — the successor's confirmed assets (None =
-    not read: the last ones stay). *confirmed* always lists the configured graph.
+    *migration* — the graph migration followed (None: no successor, scoped as before R5); *successor_confirmed* — the
+    successor's confirmed assets (None = not read: the last ones stay). *confirmed* always lists the configured graph;
+    *listed* — every asset either graph's node lists, under any status: never proven gone while there (BB-097).
     """
     previous = previous or VerifiedScope()
     store_url, store = _store(client, previous, store)
-    old_graphs, new_graphs, problem = _listed_assets(context_graph_id, previous, confirmed, migration, successor_confirmed)
+    old_graphs, new_graphs, problem = _listed_assets(context_graph_id, previous, confirmed, migration, successor_confirmed, frozenset(listed or ()))
     legacy = anchors.verified_legacy_assets(legacy_assets_hash) if legacy_assets_hash is not None else None
     graphs, facts = _scoped_assets(client, context_graph_id, store, old_graphs, new_graphs, dict(previous.asset_facts),
                                    legacy.uals if legacy is not None else None, migration)
@@ -279,7 +278,7 @@ def _scoped_assets(client: DkgClient, context_graph_id: str, store: Optional[Sto
 
 
 def _listed_assets(graph_id: str, previous: VerifiedScope, confirmed: Optional[Sequence[str]], migration: Optional[GraphMigration],
-                   successor_confirmed: Optional[Sequence[str]]) -> tuple[frozenset[str], frozenset[str], str]:
+                   successor_confirmed: Optional[Sequence[str]], listed: frozenset[str]) -> tuple[frozenset[str], frozenset[str], str]:
     """(the configured graph's listed assets, the successor's, why a list was not believed). A listing that
     could not be read (None) takes what the previous scope knew of: its
     in-scope assets — and, with a migration, also those it held facts for
@@ -287,8 +286,8 @@ def _listed_assets(graph_id: str, previous: VerifiedScope, confirmed: Optional[S
     known = previous.assertion_graphs | (frozenset(previous.asset_facts) if migration is not None else frozenset())
     successor = migration.to_graph if migration is not None else ""
     had, had_new = _by_graph(known, successor)
-    graphs, problem = asset_listing.believed(graph_id, had, confirmed)
-    new_graphs, new_problem = asset_listing.believed(successor, had_new, successor_confirmed)
+    graphs, problem = asset_listing.believed(graph_id, had, confirmed, still_listed=listed)
+    new_graphs, new_problem = asset_listing.believed(successor, had_new, successor_confirmed, still_listed=listed)
     return graphs, new_graphs, problem or new_problem
 
 
@@ -393,7 +392,7 @@ def scope_for_generation(
             confirmed=listing.confirmed if listing is not None else None,
             suppressed=suppressed, revoked=revoked, fallback=fallback, legacy_assets_hash=legacy_assets_hash,
             migration=migration, successor_confirmed=successor.confirmed if successor is not None else None,
-        )
+            listed=(listing.graphs if listing is not None else frozenset()) | (successor.graphs if successor is not None else frozenset()))
     except Exception as exc:  # pragma: no cover - fail open (an outer boundary)
         logger.warning("blackbox: verified scope not refreshed: %s", exc)
         return previous

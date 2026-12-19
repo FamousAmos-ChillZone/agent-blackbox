@@ -10,6 +10,10 @@ A list with no asset, when assets were listed before, is a read that failed, nev
 (BB-096): a node that denies the query (starting, the graph not yet held) answers with an empty list.
 The assets believed listed stay, any drop already on record stays raised, and nothing is recorded;
 with no earlier scope to carry them (the rule cache gone), lookups could not tell (:data:`NOT_READ`).
+An asset the node still lists under any status (``still_listed``: its reply holds the asset, not as
+confirmed) is never proven gone, by full syncs or by the person's acceptance (BB-097: after a node
+restart the Mac's node listed 264 assets without "confirmed", and a full sync would have taken
+them out of the scope though the node holds them); the alarm stays until it reads confirmed again.
 Until then the assets known before stay in the scope and every lookup could not tell, with the
 lookup alarm raised: one asset gone is enough (review 2026-12-18: 275 of 565 gone from the store
 and the list read "clean" under the earlier rule of half).
@@ -52,7 +56,8 @@ NOT_READ = ("the node answered with no verified asset after listing some, and no
             "lookups could not tell until it lists them again")
 
 
-def believed(graph: str, known: frozenset[str], listed: Optional[Sequence[str]]) -> tuple[frozenset[str], str]:
+def believed(graph: str, known: frozenset[str], listed: Optional[Sequence[str]],
+             still_listed: frozenset[str] = frozenset()) -> tuple[frozenset[str], str]:
     """``(the assets to go on with, why the list was not believed)``: *listed* (None = not read: *known*;
     empty after assets were listed: not read either, the assets believed listed, BB-096), or *known* with
     whatever it adds while assets are missing, which raises the lookup alarm."""
@@ -64,7 +69,7 @@ def believed(graph: str, known: frozenset[str], listed: Optional[Sequence[str]])
         standing = _reason(entry["missing"]) if entry.get("missing") else ("" if known else NOT_READ)
         return known | entry.get("assets", frozenset()), standing
     was_missing = bool(missing(graph))
-    reason = lost(graph, listed, known)
+    reason = lost(graph, listed, known, still_listed)
     if not reason:
         if was_missing:
             health.HEALTH.record(True)   # the alarm ends with the drop proven, not at the breaker's next probe
@@ -74,8 +79,10 @@ def believed(graph: str, known: frozenset[str], listed: Optional[Sequence[str]])
     return known | _record(graph).get("assets", frozenset()) | frozenset(listed), reason
 
 
-def lost(graph: str, listed: Sequence[str], known: frozenset[str] = frozenset()) -> str:
-    """Why the node's list *listed* of *graph* is not believed ("" = it is). Records what it saw."""
+def lost(graph: str, listed: Sequence[str], known: frozenset[str] = frozenset(),
+         still_listed: frozenset[str] = frozenset()) -> str:
+    """Why the node's list *listed* (its confirmed assets) of *graph* is not believed ("" = it is), with
+    *still_listed* every asset the node lists under any status. Records what it saw."""
     if not graph:
         return ""
     entry = _record(graph)
@@ -86,7 +93,7 @@ def lost(graph: str, listed: Sequence[str], known: frozenset[str] = frozenset())
     missing = before - now_listed
     if entry.get("count") and len(now_listed) < entry["count"] * OLD_COUNT_FRACTION:
         missing = missing or frozenset({f"{entry['count'] - len(now_listed)} not named"})
-    if not missing or _proven(graph, entry, missing):
+    if not missing or (not missing & still_listed and _proven(graph, entry, missing)):
         if missing:
             logger.info("blackbox: %d verified asset(s) left the node's list, proven: %s", len(missing), _names(missing))
         _save(graph, {"assets": sorted(now_listed if missing else before | now_listed)}, entry)

@@ -75,7 +75,7 @@ def _lost_records(cg_id: str, listing: PartitionListing) -> bool:
     failed, so the caller keeps the last good rules."""
     from .live import asset_listing   # lazy: the live package imports this module
 
-    return bool(asset_listing.lost(cg_id, listing.confirmed))
+    return bool(asset_listing.lost(cg_id, listing.confirmed, still_listed=listing.graphs))
 
 
 def fetch_tier(
