@@ -19,6 +19,9 @@ Gaps closed here, each red on the base:
   manifest notes what is missing, so ``~/.hermes`` read as there before the install and was never
   listed. And uv's own bookkeeping in its Python folder (the minor-version link it re-points, its
   ``.lock``) read as "you added to it since the install", so ``~/.local/share/uv`` was kept.
+  And beside a ``~/.hermes`` the person had, purge kept the ~2.3 GB the install added inside it
+  (``tools``, ``installs``, ``cache``) and said nothing: the install now lists what it added there;
+  Hermes's machinery goes, and anything that may hold the person's files stays and is named.
 """
 
 from __future__ import annotations
@@ -406,3 +409,52 @@ def test_a_python_the_person_installed_with_uv_keeps_the_folder(machine):
     assert (python / "cpython-3.13.9-linux-x86_64-gnu").is_dir()
     kept = [line for line in report if "you added to it" in line]
     assert len(kept) == 1 and "cpython-3.13.9-linux-x86_64-gnu" in kept[0] and "cpython-3.13-linux" not in kept[0], report
+
+
+def _installed_beside_a_hermes_home_the_person_had(machine) -> Path:
+    """~/.hermes was the person's before the install (their memories); the install added Hermes's
+    machinery, a scratch file the agent wrote for them, skills, and Blackbox's own home."""
+    home, record, linger_dir, fake_bin = machine
+    (home / ".hermes" / "memories").mkdir(parents=True)
+    (home / ".hermes" / "memories" / "MEMORY.md").write_text("mine\n", encoding="utf-8")
+    (record / "hermes-home-before").write_text("memories\n", encoding="utf-8")   # install_record_begin's list
+    _shell(home, record, linger_dir, fake_bin, "install_manifest_begin")
+    for part in ("tools/python/bin", "installs/venv", "cache/uv", "skills/bundled", "blackbox/install-manifest"):
+        (home / ".hermes" / part).mkdir(parents=True)
+    (home / ".hermes" / "tools" / "python" / "bin" / "python3").write_bytes(b"x" * 4096)
+    (home / ".hermes" / "skills" / "bundled" / "SKILL.md").write_text("a skill\n", encoding="utf-8")
+    (home / "agent-blackbox").mkdir()
+    _shell(home, record, linger_dir, fake_bin, "install_manifest_write")
+    return home
+
+
+def test_the_parts_an_install_added_to_a_hermes_home_the_person_had_are_listed(machine):
+    home = _installed_beside_a_hermes_home_the_person_had(machine)
+    manifest = install_manifest.read(home / ".hermes" / "blackbox", home=home)
+    hermes = home / ".hermes"
+    assert set(manifest.hermes_parts) == {hermes / "tools", hermes / "installs", hermes / "cache", hermes / "skills"}
+    assert hermes not in manifest.host
+
+
+def test_removing_the_host_takes_hermes_machinery_and_names_what_may_be_the_persons(machine):
+    home = _installed_beside_a_hermes_home_the_person_had(machine)
+    hermes = home / ".hermes"
+    (hermes / "cache" / "scratch").mkdir()
+    (hermes / "cache" / "scratch" / "report.csv").write_text("the agent wrote this for the person\n", encoding="utf-8")
+    manifest = install_manifest.read(hermes / "blackbox", home=home)
+    report: list[str] = []
+    install_manifest.remove_host(manifest, report, home=home)
+    assert not (hermes / "tools").exists() and not (hermes / "installs").exists() and not (hermes / "cache" / "uv").exists()
+    assert (hermes / "memories" / "MEMORY.md").read_text(encoding="utf-8") == "mine\n"
+    assert (hermes / "cache" / "scratch" / "report.csv").is_file() and (hermes / "skills" / "bundled" / "SKILL.md").is_file()
+    for kept in (hermes / "skills", hermes / "cache" / "scratch"):
+        said = [line for line in report if line.startswith(f"kept {kept} (")]
+        assert len(said) == 1 and f"rm -rf -- {kept}" in said[0], report
+
+
+def test_machinery_with_nothing_of_the_persons_goes_whole(machine):
+    home = _installed_beside_a_hermes_home_the_person_had(machine)
+    hermes = home / ".hermes"
+    (hermes / "cache" / "scratch").mkdir()                       # the agent's scratch, empty
+    install_manifest.remove_host(install_manifest.read(hermes / "blackbox", home=home), [], home=home)
+    assert not (hermes / "cache").exists()

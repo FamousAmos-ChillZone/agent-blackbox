@@ -16,6 +16,8 @@ their first change, which of those places did not exist, and on success write
   removed on every uninstall when it is empty;
 * ``host <path>`` — a file or folder of the Hermes host it installed: removed only on a yes;
 * ``host-dir <path>`` — a folder made around those: removed on a yes when it is empty;
+* ``hermes-part <path>`` — an entry the install added inside a Hermes home the person had: on a yes
+  Hermes's machinery goes (``setup/host_removal``), the rest stays and is named (BB-LINUX-108);
 * ``host-append <file> <block>`` — the exact text appended to a shell startup file (the block is
   kept in ``blocks/``): on a yes taken out byte for byte; the person's own lines stay as they are,
   and a block the person changed is left alone and named;
@@ -70,7 +72,7 @@ from typing import Callable, Sequence
 from ..kernel import shell_path, system_helper as system_helper_paths
 from ..kernel.bounded_files import read_small_text
 from . import command_files, platform
-from .host_removal import PERSONS_PLACES, HostRemoval, PersonsPlaces, removal_for
+from .host_removal import PERSONS_PLACES, HostRemoval, PersonsPlaces, parts_removal, removal_for, tree_size
 
 Runner = Callable[[Sequence[str]], int]
 
@@ -103,6 +105,7 @@ class InstallManifest:
     system_packages: tuple[str, ...] = ()         # Linux: system packages added during the install
     set_aside: tuple[command_files.SetAside, ...] = ()   # the person's command files the install moved aside
     installed_at: float = 0.0                     # when the first install finished (epoch seconds; 0: no manifest)
+    hermes_parts: tuple[Path, ...] = ()           # what it added inside a Hermes home the person had
 
     @property
     def has_host(self) -> bool:
@@ -137,7 +140,8 @@ def read(blackbox_home: Path, home: Path | None = None, user: str | None = None)
     user = getpass.getuser() if user is None else user
     folder = blackbox_home / FOLDER
     text = read_small_text(str(folder / MANIFEST), MAX_MANIFEST_BYTES) or ""
-    found: dict[str, list] = {"own-dir": [], "host": [], "host-dir": [], "host-append": [], "user-path": [], "notifier": []}
+    found: dict[str, list] = {"own-dir": [], "host": [], "host-dir": [], "host-append": [], "user-path": [], "notifier": [],
+                              "hermes-part": []}
     linger_user, helper = "", False
     packages: list[str] = []
     aside: list[command_files.SetAside] = []
@@ -174,7 +178,8 @@ def read(blackbox_home: Path, home: Path | None = None, user: str | None = None)
     installed_at = next((stamp.stat().st_mtime for stamp in stamps if stamp.is_file()), 0.0)
     return InstallManifest(unique["own-dir"], unique["host"], unique["host-dir"], unique["host-append"],
                            linger_user, unique["user-path"], helper, unique["notifier"],
-                           installed_at=installed_at, system_packages=tuple(packages), set_aside=tuple(dict.fromkeys(aside)))
+                           installed_at=installed_at, system_packages=tuple(packages), set_aside=tuple(dict.fromkeys(aside)),
+                           hermes_parts=unique["hermes-part"])
 
 
 def host_removal(manifest: InstallManifest, home: Path | None = None) -> HostRemoval:
@@ -186,19 +191,8 @@ def host_removal(manifest: InstallManifest, home: Path | None = None) -> HostRem
 
 
 def host_size(manifest: InstallManifest) -> int:
-    """The bytes the host's files take (links not followed)."""
-    total = 0
-    for path in manifest.host:
-        if path.is_symlink() or path.is_file():
-            total += path.lstat().st_size
-            continue
-        for folder, _dirs, files in os.walk(path):
-            for name in files:
-                try:
-                    total += os.lstat(os.path.join(folder, name)).st_size
-                except OSError:
-                    continue
-    return total
+    """The bytes the host's files take (links not followed), the machinery it added to the person's Hermes home too."""
+    return sum(tree_size(path) for path in (*manifest.host, *parts_removal(manifest.hermes_parts).remove))
 
 
 def human_size(size: int) -> str:
@@ -300,6 +294,23 @@ def remove_host(manifest: InstallManifest, report: list[str], home: Path | None 
     command_files.remove_into(home, tuple(folders), report)
     command_files.put_back(manifest.set_aside, report)
     _remove_empty(manifest.host_dirs, report)
+    _remove_parts(manifest, report)
+
+
+def _remove_parts(manifest: InstallManifest, report: list[str]) -> None:
+    """What the install added inside the person's Hermes home: its machinery goes, what may hold their files is
+    kept and named with its size and the command that removes it (BB-LINUX-108: 2.3 GB stayed unsaid)."""
+    parts = parts_removal(manifest.hermes_parts)
+    for path in parts.remove:
+        if path.is_symlink() or path.is_file():
+            path.unlink(missing_ok=True)
+        else:
+            shutil.rmtree(path, ignore_errors=True)
+        report.append(f"removed {path}")
+    for path in parts.kept:
+        command = " ".join(platform.manual_removal((path,), ()))
+        report.append(f"kept {path} ({human_size(tree_size(path))}): the install added it to your Hermes home and it may "
+                      f"hold your own files now; to remove it: {command}")
 
 
 def empty_lines_above(target: Path, block: str) -> int:

@@ -18,6 +18,8 @@ Usage::
     removal.remove        # remove these whole
     removal.kept          # ((folder, what the person added), ...): say so, keep them
     removal.keeps_block(block)   # True: leave these startup lines in place
+    parts = parts_removal(manifest.hermes_parts)   # inside a Hermes home the person had (BB-LINUX-108)
+    parts.remove; parts.kept                       # remove these whole; keep and name these
 """
 
 from __future__ import annotations
@@ -111,4 +113,63 @@ def removal_for(host: tuple[Path, ...], installed_at: float, home: Path) -> Host
     return HostRemoval(tuple(remove), tuple(kept), tuple(markers))
 
 
-__all__ = ["PERSONS_PLACES", "HostRemoval", "PersonsPlaces", "removal_for"]
+#: What an install adds inside a Hermes home the person had (BB-LINUX-108) that is Hermes's own machinery,
+#: rebuilt by Hermes and never the person's: its tool store, its environments and its caches. Each name maps
+#: to the places inside it that may hold the person's files (``cache/scratch`` is the agent's temporary
+#: folder, kept for days): those stay when they hold anything, and are named.
+HERMES_MACHINERY = {"tools": (), "installs": (), "cache": ("scratch",)}
+
+
+@dataclass(frozen=True)
+class PartsRemoval:
+    """What to do with the parts an install added inside the person's Hermes home: ``remove`` (whole) and
+    ``kept`` (may hold the person's files: named with their size and the command that removes them)."""
+
+    remove: tuple[Path, ...] = ()
+    kept: tuple[Path, ...] = ()
+
+
+def parts_removal(parts: tuple[Path, ...]) -> PartsRemoval:
+    """:class:`PartsRemoval` for *parts* (``hermes-part`` entries) as they are now. Reads only."""
+    remove: list[Path] = []
+    kept: list[Path] = []
+    for part in parts:
+        if part.is_symlink():
+            remove += [part] if part.name in HERMES_MACHINERY else []
+            continue
+        if not part.exists():
+            continue
+        if part.name not in HERMES_MACHINERY:
+            kept.append(part)
+            continue
+        theirs = [part / name for name in HERMES_MACHINERY[part.name] if _holds_anything(part / name)]
+        if not theirs:
+            remove.append(part)
+            continue
+        kept += theirs
+        remove += [entry for entry in sorted(part.iterdir()) if entry not in theirs]
+    return PartsRemoval(tuple(remove), tuple(kept))
+
+
+def _holds_anything(path: Path) -> bool:
+    if path.is_symlink() or path.is_file():
+        return True
+    return path.is_dir() and any(path.iterdir())
+
+
+def tree_size(path: Path) -> int:
+    """The bytes the files under *path* take (links not followed)."""
+    if path.is_symlink() or path.is_file():
+        return path.lstat().st_size
+    total = 0
+    for folder, _dirs, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(folder, name)).st_size
+            except OSError:
+                continue
+    return total
+
+
+__all__ = ["HERMES_MACHINERY", "PERSONS_PLACES", "HostRemoval", "PartsRemoval", "PersonsPlaces", "parts_removal",
+           "removal_for", "tree_size"]

@@ -4837,6 +4837,15 @@ install_manifest_write() {
         fi
         grep -qxF "$kind	$path" "$folder/manifest.tsv" || printf '%s\t%s\n' "$kind" "$path" >>"$folder/manifest.tsv"
     done <"$INSTALL_RECORD_DIR/made"
+    # Inside a ~/.hermes that was there before (the person's: install_record_begin listed it), each entry this
+    # run added: a host removal takes Hermes's machinery it put there and names the rest (BB-LINUX-108).
+    if [ -f "$INSTALL_RECORD_DIR/hermes-home-before" ] && [ -d "$HERMES_HOME" ]; then
+        for path in "$HERMES_HOME"/* "$HERMES_HOME"/.[!.]*; do
+            install_path_exists "$path" && [ "$path" != "$BLACKBOX_HOME" ] || continue   # Blackbox's own home: purge's
+            grep -qxF -- "$(basename "$path")" "$INSTALL_RECORD_DIR/hermes-home-before" && continue
+            grep -qxF "hermes-part	$path" "$folder/manifest.tsv" || printf 'hermes-part\t%s\n' "$path" >>"$folder/manifest.tsv"
+        done
+    fi
     # The commands moved aside, uninstall puts them back: every one that is there, so one from an earlier
     # install whose list is gone (an uninstall that kept Hermes) is known again.
     for path in $BLACKBOX_HERMES_COMMANDS; do
