@@ -447,9 +447,10 @@ def test_removing_the_host_takes_hermes_machinery_and_names_what_may_be_the_pers
     assert not (hermes / "tools").exists() and not (hermes / "installs").exists() and not (hermes / "cache" / "uv").exists()
     assert (hermes / "memories" / "MEMORY.md").read_text(encoding="utf-8") == "mine\n"
     assert (hermes / "cache" / "scratch" / "report.csv").is_file() and (hermes / "skills" / "bundled" / "SKILL.md").is_file()
-    for kept in (hermes / "skills", hermes / "cache" / "scratch"):
-        said = [line for line in report if line.startswith(f"kept {kept} (")]
-        assert len(said) == 1 and f"rm -rf -- {kept}" in said[0], report
+    said = [line for line in report if line.startswith(f"kept {hermes / 'cache' / 'scratch'} (")]
+    assert len(said) == 1 and f"rm -rf -- {hermes / 'cache' / 'scratch'}" in said[0], report
+    assert any(line.startswith(f"ignored {hermes / 'skills'}") for line in report), report   # not one of the three
+    assert not any(f"rm -rf -- {hermes / 'skills'}" in line for line in report), report
 
 
 def test_machinery_with_nothing_of_the_persons_goes_whole(machine):
@@ -504,3 +505,17 @@ def test_an_install_into_a_hermes_host_it_did_not_set_up_records_no_parts(machin
         (home / ".hermes" / part).mkdir()
     _shell(home, record, linger_dir, fake_bin, "install_manifest_write")
     assert install_manifest.read(home / ".hermes" / "blackbox", home=home, hermes_home=home / ".hermes").hermes_parts == ()
+
+
+def test_a_planted_line_naming_the_persons_own_folder_in_the_hermes_home_hands_out_no_delete_command(machine):
+    """A line naming any direct child other than tools, installs or cache (here the person's memories) is
+    only said as ignored: it must never hand the person a command that deletes it."""
+    home = _installed_beside_a_hermes_home_the_person_had(machine)
+    hermes = home / ".hermes"
+    with (hermes / "blackbox" / install_manifest.FOLDER / install_manifest.MANIFEST).open("a", encoding="utf-8") as listed:
+        listed.write(f"hermes-part\t{hermes / 'memories'}\n")
+    report: list[str] = []
+    install_manifest.remove_host(install_manifest.read(hermes / "blackbox", home=home, hermes_home=hermes), report, home=home)
+    assert (hermes / "memories" / "MEMORY.md").read_text(encoding="utf-8") == "mine\n"
+    assert any(line.startswith(f"ignored {hermes / 'memories'}") for line in report), report
+    assert not any(str(hermes / "memories") in line and "rm -rf" in line for line in report), report

@@ -123,8 +123,9 @@ HERMES_MACHINERY = {"tools": (), "installs": (), "cache": ("scratch",)}
 @dataclass(frozen=True)
 class PartsRemoval:
     """What to do with the parts an install added inside the person's Hermes home: ``remove`` (whole),
-    ``kept`` (may hold the person's files: named with their size and the command that removes them) and
-    ``ignored`` (not a direct child of the Hermes home: never touched, only said)."""
+    ``kept`` (a place inside the machinery that may hold the person's files: named with its size and the
+    command that removes it) and ``ignored`` (anything but the Hermes home's own tools, installs and cache:
+    never touched, only said, with no command)."""
 
     remove: tuple[Path, ...] = ()
     kept: tuple[Path, ...] = ()
@@ -141,16 +142,13 @@ def parts_removal(parts: tuple[Path, ...], hermes_home: Path) -> PartsRemoval:
     ignored: list[Path] = []
     root = os.path.normpath(hermes_home)
     for part in parts:
-        if os.path.normpath(part.parent) != root:
-            ignored.append(part)
+        if os.path.normpath(part.parent) != root or part.name not in HERMES_MACHINERY:
+            ignored.append(part)   # WHY no command for these either: a planted line must never hand out a delete
             continue
         if part.is_symlink():
-            remove += [part] if part.name in HERMES_MACHINERY else []
+            remove.append(part)
             continue
         if not part.exists():
-            continue
-        if part.name not in HERMES_MACHINERY:
-            kept.append(part)
             continue
         theirs = [part / name for name in HERMES_MACHINERY[part.name] if _holds_anything(part / name)]
         if not theirs:
