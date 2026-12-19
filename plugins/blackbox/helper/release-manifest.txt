@@ -15,24 +15,23 @@
 #      two files to the release tag blackbox-helper-v<version>;
 #   4. commit this file with the release (never before the assets are up: an install would refuse
 #      the old download against the new SHA-256, and fall back to "system protection not installed").
-# LINUX (SUPPORTED since 2026-11-24; NO Linux asset is published yet and none is listed below, so
-# an install on Linux says there is no published helper for this machine yet and that its agents
-# run with Blackbox's hooks only, without the sandbox; a locally built one installs with
-# BLACKBOX_HELPER_PATH + BLACKBOX_HELPER_SHA256). The release builds them with
+# LINUX (SUPPORTED since 2026-11-24; its files are listed below since 0.2.0). The release builds them with
 #        plugins/blackbox/helper/release-build-linux.sh
 #      on a machine with Docker: static (musl) builds in one builder image pinned by digest, each
 #      architecture built twice and refused unless both are byte-identical. It writes
 #        blackbox-netd-linux-x86_64   blackbox-netd-linux-arm64
 #      (the asset names the installer asks for, helper_asset_name) and prints their two lines for
 #      this file. That one program is also the sandbox launcher and the collector (installed under
-#      those names by the helper's own install), so there is no other Linux asset. Its lines go in
-#      by step 4 above: only once the owner has uploaded both assets to the release tag, or every
-#      Linux install would try a download that is not there yet and fail. Blackbox CI builds both
-#      targets on every helper change and uploads nothing.
-# STATE (2026-11-23): the helper's source has changed since 0.1.0 (24 commits under helper/src,
-# among them the KI-606 DNS-thread fix); the binaries below are 0.1.0's. An install from the release
-# gets 0.1.0 until a new release is published; a locally built helper is installed with
+#      those names by the helper's own install), so there is no other Linux asset. Blackbox CI builds
+#      both targets on every helper change and uploads nothing.
+# STATE (2026-12-18): the four files below are 0.2.0's, built from one release commit. The Mac files
+# carry an ad-hoc signature (no Developer ID yet). Signing changes a file's bytes, so if the published
+# Mac files are ever Developer-ID signed, these lines are rebuilt from the signed files with --sign.
+# Step 4 holds for all four: the owner uploads them to blackbox-helper-v0.2.0 before this file
+# reaches anyone who installs. A locally built helper is installed with
 # BLACKBOX_HELPER_PATH + BLACKBOX_HELPER_SHA256.
 version 0.2.0
-82fc8d2bbf3429ebb74202abd9c39065b2d894d01da42f5faaa68f02c511651c  blackbox-netd-darwin-arm64
-7e9c9ddec0b63bd778cba2379fa166a2bc38ad3353531cdac99279741894b74c  blackbox-netd-darwin-x86_64
+6e5a2364d82c3a69548f655ea918e399cd80de3336c21af98bfeaf1c9fbed7dc  blackbox-netd-darwin-arm64
+faf1f26fdd36461812beef4f1f94083c0f89f14da5bd320fdede71fc24b6e765  blackbox-netd-darwin-x86_64
+652e9043b36eaaeb1b13496b0c1d3c89fae9fab02850a036c6fecde600b98bfa  blackbox-netd-linux-arm64
+37f718541fbd5c336a23d0de106e141ac5249b933b209cffa60f63702289e40d  blackbox-netd-linux-x86_64
