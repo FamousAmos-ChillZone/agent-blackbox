@@ -136,17 +136,17 @@ function pathInStore(input, port) {
   return inStore ? url.pathname + url.search : null;
 }
 
+/** Sends this process's fetch requests for http://127.0.0.1:<port> through Blackbox's connector.
+ *  Throws when it cannot: call it before anything else changes Node's fetch. */
 function letFetchReach(port) {
   const plainFetch = globalThis.fetch;
-  let dispatcher;
+  // WHY now and not at the first request: the node wraps Node's global dispatcher (its HTTP hardening)
+  // before it asks its store, and on Node 22 that wrap is no Agent to build ours from
+  // (BB-LINUX-PENDING-fd1749). Here, at load, the dispatcher is still Node's own.
+  const dispatcher = storeDispatcher(port);
   globalThis.fetch = function fetch(input, init) {
     const target = pathInStore(input, port);
     if (target === null) return plainFetch.apply(this, arguments);
-    try {
-      dispatcher ??= storeDispatcher(port);
-    } catch (error) {
-      return Promise.reject(new TypeError('fetch failed', { cause: error }));
-    }
     const url = STAND_IN_ORIGIN + target;
     return plainFetch(input instanceof Request ? new Request(url, input) : url, { ...init, dispatcher });
   };
@@ -157,13 +157,20 @@ module.exports = { LISTED_PORTS: BLOCKED_PORTS, firstFreePort, letFetchReach };
 // Windows keeps its store where it is: nothing there starts the node with this file every time.
 if (process.platform !== 'win32' && STORE_PROCESSES.includes(process.argv[2])) {
   leaveChildrenAlone();
+  const refuseToStart = (why) => {
+    process.stderr.write(`[blackbox] DKG node not started: ${why}.\n`);
+    process.exit(78);   // EX_CONFIG
+  };
   let port = null;
   try {
     port = closedStorePort();
   } catch (error) {
-    process.stderr.write('[blackbox] DKG node not started: its store could not be put on one of its listed ports '
-      + `(${error.message}).\n`);
-    process.exit(78);   // EX_CONFIG
+    refuseToStart(`its store could not be put on one of its listed ports (${error.message})`);
   }
-  if (port !== null) letFetchReach(port);
+  try {
+    if (port !== null) letFetchReach(port);
+  } catch (error) {
+    // WHY refuse: the node would start, fail every store request and wait out its readiness check silently.
+    refuseToStart(error.message);
+  }
 }

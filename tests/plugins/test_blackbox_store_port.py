@@ -218,6 +218,52 @@ def test_the_nodes_own_store_left_from_its_last_run_keeps_its_port(tmp_path, mon
     assert _port(home) == port
 
 
+#: Wraps Node's global fetch dispatcher the way DKG's HTTP hardening does after the preload loaded:
+#: its own ``compose`` (on Node 22 a ComposedDispatcher, no Agent) or a plain class that is no Agent.
+WRAP_GLOBAL_DISPATCHER = r"""
+void new Request('http://127.0.0.1/');
+class Hardened { constructor(inner) { this.inner = inner; } dispatch(options, handler) { return this.inner.dispatch(options, handler); } }
+for (const name of ['undici.globalDispatcher.2', 'undici.globalDispatcher.1']) {
+  const inner = globalThis[Symbol.for(name)];
+  if (inner) globalThis[Symbol.for(name)] = process.env.WRAP === 'compose' ? inner.compose((dispatch) => dispatch) : new Hardened(inner);
+}
+"""
+
+#: The node's readiness ASK, after the wrap: a stand-in store on *port* answers through the preload.
+ASK_AFTER_THE_WRAP = WRAP_GLOBAL_DISPATCHER + r"""
+const server = require('node:http').createServer((_q, r) => r.end('{"boolean":true}'));
+server.listen(PORT, '127.0.0.1', () => fetch('http://127.0.0.1:PORT/query', { method: 'POST', body: 'ASK { ?s ?p ?o }' })
+  .then((r) => r.text(), (e) => `FAILED ${e.cause?.message ?? e.message}`).then((t) => { console.log(t); server.close(); }));
+"""
+
+
+@needs_node
+@pytest.mark.parametrize("wrap", ["compose", "class"], ids=["the dispatcher's own compose", "a class that is no Agent"])
+def test_the_node_reaches_its_store_after_it_wraps_the_global_dispatcher(tmp_path, monkeypatch, wrap):
+    """BB-LINUX-PENDING-fd1749: DKG 10.1.2 wraps Node's global dispatcher before its first store request;
+    on Node 22 the wrap is no Agent, and a store connection built only then failed every readiness ASK."""
+    from plugins.blackbox.sync.store_port import port as module
+    port = _free_port()
+    monkeypatch.setattr(module, "BROWSER_BLOCKED_PORTS", (port,))
+    home = _home(tmp_path, port)
+    code = ASK_AFTER_THE_WRAP.replace("PORT", str(port)).replace("process.env.WRAP", repr(wrap))
+    assert _node(home, module.prepare(home), "daemon-worker", code=code).stdout == '{"boolean":true}\n'
+
+
+@needs_node
+def test_a_preload_that_can_not_build_its_store_connection_keeps_the_node_from_starting(tmp_path, monkeypatch):
+    """Where the preload cannot do its part the node does not start, and says why: never a silent readiness wait."""
+    from plugins.blackbox.sync.store_port import port as module
+    port = _free_port()
+    monkeypatch.setattr(module, "BROWSER_BLOCKED_PORTS", (port,))
+    home = _home(tmp_path, port)
+    wrap_first = home / "wrap-first.js"
+    wrap_first.write_text(WRAP_GLOBAL_DISPATCHER.replace("process.env.WRAP", "'class'"), encoding="utf-8")
+    refused = _node(home, f"--require={wrap_first} {module.prepare(home)}", "daemon-worker")
+    assert refused.returncode == 78 and "started" not in refused.stdout
+    assert "not started" in refused.stderr and "cannot reach the store's port" in refused.stderr
+
+
 @needs_node
 def test_a_config_that_can_not_be_read_keeps_the_node_from_starting(tmp_path):
     from plugins.blackbox.sync import store_port
