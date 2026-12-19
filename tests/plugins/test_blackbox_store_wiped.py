@@ -66,7 +66,7 @@ def test_a_yes_is_kept_a_few_seconds_and_a_no_never(verified, monkeypatch):
     whole, wiped = _Counting(GRAPHS), _Counting({})
 
     def ask(store):
-        return asset_integrity.missing_from_store(store, verified.asset_facts, verified.assertion_graphs)
+        return asset_integrity.missing_from_store(store, verified.asset_facts, verified.assertion_graphs)[0]
     assert ask(wiped) and ask(wiped) and wiped.asked == 2, "a no is asked again"
     assert ask(whole) == ask(whole) == ask(whole) == "" and whole.asked == 1
 
@@ -114,6 +114,40 @@ def _ask_all(scope, graphs, monkeypatch):
     monkeypatch.setattr(answering, "StoreClient", lambda _url: _RealStore(graphs))
     rules = _rules(scope)
     return rules.dependency_rules([WATCHED]).outcome, rules.ioc_rules(["ioc:domain:unlisted.example"]).outcome
+
+
+def test_a_lost_list_leaves_every_lookup_asking_and_keeping_its_hits(verified, tmp_path):
+    """BB-095: with an asset gone from the node's list, a threat in the assets still there is found on
+    every lookup (could not tell, its rule kept), not on one lookup in ten seconds."""
+    from plugins.blackbox.ruleset.live.health import LookupHealth
+    lost = _refreshed(verified, GRAPHS, [PART_A])
+    assert lost.listing_problem
+    lookup = live.VerifiedLookup(lost, _RealStore(GRAPHS), LookupHealth(tmp_path / "state.json"))
+    answers = [lookup.dependencies([WATCHED]) for _ in range(3)]
+    assert all(answer.outcome == live.COULD_NOT_TELL and answer.rules for answer in answers)
+
+
+def test_status_the_dashboard_and_health_say_checks_still_run_and_name_the_missing_assets(verified, monkeypatch):
+    """BB-095: while the store answers, no surface says verified checks are paused or the graph is down."""
+    from plugins.blackbox import cli
+    from plugins.blackbox.dashboard.sync_meter import lookup_alarm, lookup_status
+    from plugins.blackbox.kernel import health as operator
+    from plugins.blackbox.ruleset.live import health
+    lost = _refreshed(verified, GRAPHS, [PART_A])
+    monkeypatch.setattr(cli.ruleset.live, "HEALTH", health.HEALTH)   # one recorder, whichever copy a test before re-imported
+    state = health.HEALTH.read()
+    status = cli._verified_lookups_text(_rules(lost))
+    panel = lookup_status(lost, state)
+    lines = " ".join(operator.render_lines(operator.operator_health(operator.HealthInputs(
+        node_reachable=True, ruleset_age_s=1.0, sync_interval_s=60.0, rule_count=1,
+        verified_lookup_problem=state.problem(), verified_lookup_store_answers=state.store_answers))))
+    alarm = lookup_alarm.finding(state.reason, state.since, store_answers=state.store_answers)
+    for said in (status, panel["text"], lines, alarm["evidence"]):
+        assert PART_B in said, "the missing asset is named"
+    for said in (status, panel["text"], panel["label"], lines, alarm["title"], alarm["advice"]):
+        assert "PAUSED" not in said.upper() and "unchecked" not in said and "down" not in said.lower()
+        assert "unavailable" not in said.lower() and "not being checked" not in said
+    assert panel["state"] != "paused"
 
 
 def test_a_full_wipe_is_still_not_clean_after_the_next_refresh(verified, monkeypatch):

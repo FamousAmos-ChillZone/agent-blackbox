@@ -219,8 +219,12 @@ def _verified_lookups_text(rs: Any) -> str:
         return f"NOT live yet — {ruleset.live.first_load.STATUS_TEXT}"   # BB-020
     if not state.degraded:
         return where
-    answering = ("answering from the LOCAL INDEX" if scope.fallback == "index"
-                 else "verified checks PAUSED: packages are not being checked against the threat graph")
+    if state.store_answers:   # BB-095: the store answers; only some assets are not believed
+        answering = "verified checks still run and flag what they match, but clear no package until this ends"
+    elif scope.fallback == "index":
+        answering = "answering from the LOCAL INDEX"
+    else:
+        answering = "verified checks PAUSED: packages are not being checked against the threat graph"
     return f"{where} — DEGRADED: {state.problem()} — {answering}"
 
 
@@ -244,10 +248,11 @@ def _print_health(cfg: Any, rs: Any, client: DkgClient, reachable: bool) -> None
         except Exception as exc:  # pragma: no cover - status must never crash on the node
             logger.debug("blackbox status: community read skipped: %s", exc)
     retries = community.share_retry_stats()
+    lookups = ruleset.live.HEALTH.read()
     items = health.operator_health(health.gather(cfg, rs, reachable, read, audit.blocked_counts_by_identifier(), time.time(),
                                                  pending_shares=retries.pending, shares_given_up=retries.given_up,
                                                  sharing_consent_problem=community.consent.why_not(),
-                                                 verified_lookup_problem=ruleset.live.HEALTH.read().problem(),
+                                                 verified_lookup_problem=lookups.problem(), verified_lookup_store_answers=lookups.store_answers,
                                                  node_starting=not reachable and sync.node_starting(cfg),
                                                  store_damage="" if reachable else sync.store_damage(cfg), store_open=sync.store_open(cfg),
                                                  graph_sync_problem=sync.unfinished_reason(cfg)))

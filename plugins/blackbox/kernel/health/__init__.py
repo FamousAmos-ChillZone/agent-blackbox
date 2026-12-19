@@ -163,11 +163,11 @@ def _node_and_ruleset(inputs: HealthInputs) -> list[HealthItem]:
         items.append(HealthItem(_OPERATOR, HealthClass.ACTION, f"my node is stale: {why}", "run `blackbox sync --wait`; check the DKG node is running"))
     if inputs.rule_count == 0:
         items.append(_empty_ruleset_item(inputs.first_sync))
-    if inputs.verified_lookup_problem:
-        items.append(HealthItem(_OPERATOR, HealthClass.ACTION,
-                                f"DEGRADED: verified rules cannot be looked up — {inputs.verified_lookup_problem}",
-                                "actions pass unchecked by the verified graph; check the DKG node and its store, "
-                                "then run `blackbox sync --wait`"))
+    if inputs.verified_lookup_problem:   # BB-095: a store that answers still runs every check; it only clears nothing
+        partial = inputs.verified_lookup_store_answers
+        items.append(HealthItem(_OPERATOR, HealthClass.ACTION, f"DEGRADED: verified {'checks can not clear packages' if partial else 'rules cannot be looked up'} — {inputs.verified_lookup_problem}",
+                                "verified checks still run and flag what they match; run `blackbox sync --wait`" if partial else
+                                "actions pass unchecked by the verified graph; check the DKG node and its store, then run `blackbox sync --wait`"))
     if inputs.legacy_list_refused:
         items.append(HealthItem(_OPERATOR, HealthClass.SECURITY, f"legacy asset list refused: {inputs.legacy_list_refused}",
                                 "nothing to do — the last-good asset tiers stay in force; reinstall Blackbox from the "
@@ -329,7 +329,7 @@ def node_installed(cfg: Any, node_reachable: bool) -> bool:
 
 def gather(cfg: Any, rs: Any, node_reachable: bool, read: Optional[Any], blocked_by_identifier: Mapping[str, int],
            now: float, *, pending_shares: int = 0, shares_given_up: int = 0, sharing_consent_problem: str = "",
-           verified_lookup_problem: str = "", first_sync: str = "", admission: str = "", node_starting: bool = False, sharing_since: Optional[float] = None, graph_sync_problem: str = "",
+           verified_lookup_problem: str = "", verified_lookup_store_answers: bool = False, first_sync: str = "", admission: str = "", node_starting: bool = False, sharing_since: Optional[float] = None, graph_sync_problem: str = "",
            store_damage: str = "", store_open: Optional[tuple[str, str]] = None, watch: Optional[manifest_watcher.ManifestWatchInputs] = None) -> HealthInputs:
     """Build :class:`HealthInputs` from a config, a compiled ruleset, node reachability, the last community
     read (or None), how many actions each threat blocked here (``audit.blocked_counts_by_identifier()``), the
@@ -355,7 +355,7 @@ def gather(cfg: Any, rs: Any, node_reachable: bool, read: Optional[Any], blocked
         held_back=int(getattr(read, "held_back", 0) or 0),
         pending_shares=int(pending_shares),
         sharing_consent_problem=sharing_consent_problem if getattr(cfg, "community_enabled", False) else "",
-        verified_lookup_problem=verified_lookup_problem,
+        verified_lookup_problem=verified_lookup_problem, verified_lookup_store_answers=verified_lookup_store_answers,
         first_sync=first_sync, node_starting=node_starting, store_damage=store_damage, store_open=store_open, config_problem=saved_entry.problem(), graph_sync_problem=graph_sync_problem, protection_stopped=protection_stop.stopped(), node_paused=node_pause.reason(), node_memory_killed=memory_kills.reason(),
         admission=admission, sharing_enabled=bool(getattr(cfg, "community_enabled", False)), sharing_age_s=None if sharing_since is None else now - sharing_since,
         shares_given_up=int(shares_given_up),

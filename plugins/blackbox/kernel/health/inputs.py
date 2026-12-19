@@ -67,6 +67,9 @@ class HealthInputs:
     #: DKG-lookup B5: why live verified lookups are degraded ("" = answering). The
     #: caller passes ``ruleset.live.HEALTH.read().problem()`` (the kernel reads no feature).
     verified_lookup_problem: str = ""
+    #: BB-095: the store answers while ``verified_lookup_problem`` stands (some verified assets are
+    #: not believed): checks still run and flag what they match, but clear no package.
+    verified_lookup_store_answers: bool = False
     #: The first verified sync, as the dashboard's progress watch sees it: "running" (its
     #: counts are moving), "stalled", "starting" (no numbers yet, bounded), or "" (not syncing,
     #: or nobody watching — the CLI).

@@ -129,9 +129,10 @@ def present_sparql(batch: list[str]) -> str:
     return f"SELECT ?g WHERE {{ VALUES ?g {{ {_values(batch)} }} FILTER EXISTS {{ GRAPH ?g {{ ?t ?p ?o . }} }} }}"
 
 
-def missing_from_store(store: StoreClient, facts: Mapping[str, AssetFacts], graphs: Iterable[str]) -> str:
-    """Why what a lookup did not find is not "clean": some of the assets this machine has verified
-    are gone from the store. "" when the ones asked are all there, or none is verified yet.
+def missing_from_store(store: StoreClient, facts: Mapping[str, AssetFacts], graphs: Iterable[str]) -> tuple[str, bool]:
+    """``(why, the store answered)``: why what a lookup did not find is not "clean" — some of the
+    assets this machine has verified are gone from the store, or the store did not answer the check.
+    ``("", True)`` when the ones asked are all there, or none is verified yet.
 
     WHY: a wiped or emptied store answers every lookup with no rows, which read as clean until the
     next refresh compared it. Asks :data:`WITNESSES` verified assets, chosen at random each time, so
@@ -140,23 +141,23 @@ def missing_from_store(store: StoreClient, facts: Mapping[str, AssetFacts], grap
     an asset that is still there, are the refresh's to find (:func:`recheck`). A yes holds
     :data:`WITNESS_SECONDS`."""
     if not facts:
-        return ""
+        return "", True
     key = (store.url, frozenset(graphs))
     if time.monotonic() - _all_there.get(key, float("-inf")) < WITNESS_SECONDS:
-        return ""
+        return "", True
     verified = [graph for graph in key[1] if (fact := facts.get(graph)) is not None and fact.fingerprint]
     asked = random.sample(verified, min(WITNESSES, len(verified)))
     if not asked:
-        return ""
+        return "", True
     answer = store.select(present_sparql(asked))
     if not answer.known:
-        return answer.reason
+        return answer.reason, False
     gone = set(asked) - {extract_binding(row.get("g")) for row in answer.rows or []}
     if gone:
-        return f"{len(gone)} of {len(asked)} verified assets asked for are gone from the local store"
+        return f"{len(gone)} of {len(asked)} verified assets asked for are gone from the local store", True
     _all_there.clear()   # one entry: this process reads one store, and an old scope's answer is of no use
     _all_there[key] = time.monotonic()
-    return ""
+    return "", True
 
 
 def _values(batch: list[str]) -> str:
@@ -182,7 +183,7 @@ def after_refresh(client: DkgClient, context_graph_id: str, store: Optional[Stor
         if changed_before:
             health.HEALTH.record(True)
         return checked, changed, refetch_at
-    health.HEALTH.record(False, changed_reason(changed))
+    health.HEALTH.record(False, changed_reason(changed), store_answers=True)   # the store answered (BB-095)
     now = time.time()
     if not refetch_due(changed, changed_before, refetch_at, now):
         return checked, changed, refetch_at

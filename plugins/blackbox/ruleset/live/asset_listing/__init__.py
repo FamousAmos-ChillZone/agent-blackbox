@@ -57,7 +57,7 @@ def believed(graph: str, known: frozenset[str], listed: Optional[Sequence[str]])
             health.HEALTH.record(True)   # the alarm ends with the drop proven, not at the breaker's next probe
         return frozenset(listed), ""
     logger.warning("blackbox: SECURITY %s", reason)
-    health.HEALTH.record(False, reason)
+    health.HEALTH.record(False, reason, store_answers=True)   # the store answers: an alarm, never the breaker (BB-095)
     return known | _record(graph).get("assets", frozenset()) | frozenset(listed), reason
 
 

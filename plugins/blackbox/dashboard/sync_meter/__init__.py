@@ -197,7 +197,9 @@ def lookup_status(scope: Any, health: Any, now: Optional[float] = None, *, loadi
     *scope* — the generation's VerifiedScope (or None); *health* — ``live.HEALTH.read()``.
     live: the store answers. fallback: the store is down and the opt-in local index answers
     (hits only until it covers every asset). paused: the store is down and nothing answers —
-    actions pass unchecked by the verified graph. not-live: no scope yet (compiled rules only).
+    actions pass unchecked by the verified graph. partial: the store answers, but some verified
+    assets are not believed (BB-095): checks run and flag what they match, and clear no package.
+    not-live: no scope yet (compiled rules only).
     loading: the store answers, but its first download is not complete (*loading*, from
     ``ruleset.live.first_load.still_loading``): never "live" over a graph still arriving (BB-020).
     """
@@ -211,6 +213,10 @@ def lookup_status(scope: Any, health: Any, now: Optional[float] = None, *, loadi
                 "text": "Verified checks are answered live from the graph on this node."}
     since = time.strftime("%H:%M UTC", time.gmtime(float(getattr(health, "since", 0) or 0)))
     reason = getattr(health, "reason", "") or "the store did not answer"
+    if getattr(health, "store_answers", False):
+        return {"state": "partial", "label": "Checks run · assets missing",
+                "text": f"Since {since}: {reason}. Verified checks still run and flag what they match, "
+                        "but clear no package until this ends."}
     if getattr(scope, "fallback", "off") == "index":
         return {"state": "fallback", "label": "Local index · graph down",
                 "text": f"Graph store down since {since} ({reason}); verified checks are answered "
