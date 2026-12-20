@@ -162,19 +162,46 @@ def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
             unreadable.append(int(os.path.basename(folder)))   # this user's, but its descriptors could not be read
         if holds:
             found.add(int(os.path.basename(folder)))
-    if len(found) == 1 and any(_could_share(hidden, next(iter(found)), proc_root) and not _holds_none_of(hidden, wanted, proc_root)
+    budget = [REREAD_BUDGET]   # one lookup's re-reads share it (_holds_none_of)
+    if len(found) == 1 and any(_could_share(hidden, next(iter(found)), proc_root) and not _holds_none_of(hidden, wanted, proc_root, budget)
                                for hidden in unreadable):
         return None
     return found if len(found) == 1 or not unreadable else None
 
 
-def _holds_none_of(pid: int, wanted: str, proc_root: str) -> bool:
+#: The most descriptors ONE lookup reads again across all its could-share candidates (_holds_none_of).
+#: WHY (review of b83b651e9a): an unsandboxed agent can park many processes with tens of thousands of
+#: descriptors in the session's cgroup; each pairing would then read up to _MAX_FDS_ONE of every one with no
+#: total, stalling the dashboard for seconds. Past it the answer is could-not-tell, never a name.
+REREAD_BUDGET = 100_000
+
+
+def _holds_none_of(pid: int, wanted: str, proc_root: str, budget: list[int]) -> bool:
     """Whether process *pid*, past the scan's per-process bound, holds no descriptor naming *wanted* when
-    read up to the one-process bound. WHY (CI, GitHub's runner; a VM's system service): a READABLE parent
-    with 5,000 descriptors counted as unreadable, and as the asker's ancestor made every answer
-    could-not-tell. Only a process that could share the socket is read again, so the scan stays bounded;
-    one that really can not be read, or holds the socket too, still makes the answer could-not-tell."""
-    return _holds_socket(os.path.join(proc_root, str(pid), "fd"), wanted, _MAX_FDS_ONE) is False
+    read up to the one-process bound, spending its descriptors from *budget* (one lookup's
+    :data:`REREAD_BUDGET`). WHY (CI, GitHub's runner; a VM's system service): a READABLE parent with
+    5,000 descriptors counted as unreadable, and as the asker's ancestor made every answer could-not-tell.
+    Only a process that could share the socket is read again; one that really can not be read, holds the
+    socket too, is past the one-process bound or would overdraw the budget still makes the answer
+    could-not-tell."""
+    if budget[0] <= 0:
+        return False
+    folder = os.path.join(proc_root, str(pid), "fd")
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return False
+    if len(names) > min(_MAX_FDS_ONE, budget[0]):
+        budget[0] = 0
+        return False
+    budget[0] -= len(names)
+    for name in names:
+        try:
+            if os.readlink(os.path.join(folder, name)) == wanted:
+                return False
+        except OSError:
+            continue   # closed meanwhile: it no longer holds anything
+    return True
 
 
 #: The title root's sshd gives its privileged monitor, the parent of the person's sshd session process

@@ -314,3 +314,17 @@ def test_a_related_process_past_the_scan_s_bound_is_read_whole_before_it_hides_t
     _family(tmp_path, 299, 1, BROWSER_SCOPE, links)
     _family(tmp_path, 300, 299, BROWSER_SCOPE, ["socket:[555]"])
     assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == (None if holds_it else 300)
+
+
+@pytest.mark.parametrize("budget, owner", [(10_000, 300), (6_000, None)])
+def test_a_spent_re_read_budget_answers_could_not_tell_and_never_a_name(tmp_path, monkeypatch, budget, owner):
+    """Review of b83b651e9a: an unsandboxed agent could park many processes with tens of thousands of
+    descriptors in the session's cgroup, and each pairing would read up to 65,536 of each with no total,
+    stalling the dashboard. One lookup's re-reads share one budget; once it is spent the answer is
+    could-not-tell, never the holder's name."""
+    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    monkeypatch.setattr(connections, "REREAD_BUDGET", budget)
+    _family(tmp_path, 299, 1, BROWSER_SCOPE, ["/dev/null"] * 5000)        # the asker's parent, past the scan's bound
+    _family(tmp_path, 300, 299, BROWSER_SCOPE, ["socket:[555]"])
+    _family(tmp_path, 301, 1, BROWSER_SCOPE, ["/dev/null"] * 5000)        # parked in the same cgroup
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == owner
