@@ -328,3 +328,38 @@ def test_a_spent_re_read_budget_answers_could_not_tell_and_never_a_name(tmp_path
     _family(tmp_path, 300, 299, BROWSER_SCOPE, ["socket:[555]"])
     _family(tmp_path, 301, 1, BROWSER_SCOPE, ["/dev/null"] * 5000)        # parked in the same cgroup
     assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == owner
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
+@pytest.mark.parametrize("descriptors", [1, 5000], ids=["read by the scan", "read again past the scan's bound"])
+def test_a_holder_whose_descriptors_can_be_listed_but_not_read_is_could_not_tell(tmp_path, monkeypatch, descriptors):
+    """BB-LINUX-115 (review of 84000d0ebe): any readlink error was read as "closed meanwhile", so a related
+    process holding the socket whose fd folder can be listed but not read (mode 0444, or one toggling
+    PR_SET_DUMPABLE between the listing and the read) looked empty and the asker was named. Only a
+    descriptor that is really gone is skipped; any other error is could-not-tell."""
+    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    _family(tmp_path, 300, 1, BROWSER_SCOPE, ["socket:[555]"])
+    _family(tmp_path, 301, 1, BROWSER_SCOPE, ["/dev/null"] * (descriptors - 1) + ["socket:[555]"])
+    fd = tmp_path / "301" / "fd"
+    fd.chmod(0o444)   # listable, its links not readable
+    try:
+        assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None
+    finally:
+        fd.chmod(0o755)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
+def test_a_process_whose_status_can_not_be_read_is_not_taken_for_another_users(tmp_path, monkeypatch):
+    """The same shape (review of 84000d0ebe): a status that could not be read was taken for "another
+    user's, or gone", so a related holder was skipped. Only a process that is gone is skipped."""
+    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    _family(tmp_path, 300, 1, BROWSER_SCOPE, ["socket:[555]"])
+    _family(tmp_path, 301, 1, BROWSER_SCOPE, ["socket:[555]"])
+    status = tmp_path / "301" / "status"
+    status.chmod(0)
+    try:
+        assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None
+    finally:
+        status.chmod(0o644)
+    (tmp_path / "302").mkdir()   # gone between the listing and the read: no status at all
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None   # 301 still holds it

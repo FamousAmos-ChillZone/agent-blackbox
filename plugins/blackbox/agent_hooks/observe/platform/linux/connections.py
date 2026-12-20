@@ -107,8 +107,10 @@ def _holds_socket(fd_folder: str, wanted: str, cap: int = _MAX_FDS) -> bool | No
         try:
             if os.readlink(os.path.join(fd_folder, name)) == wanted:
                 return True
+        except FileNotFoundError:
+            continue   # closed meanwhile: it no longer holds anything
         except OSError:
-            continue
+            return None   # BB-LINUX-115: a link that can not be read (EACCES) may be the socket
     return False
 
 
@@ -125,17 +127,25 @@ def holds_connection(pid: int, sender_port: int, dashboard_port: int, proc_root:
 MAX_PROCESSES = 4096
 
 
+#: _real_uid's answer for a status that exists but could not be read: whose it is can not be told.
+UNKNOWN_UID = -1
+
+
 def _real_uid(folder: str) -> int | None:
     """The real uid ``/proc/<pid>/status`` names (readable even for an undumpable process, whose
-    ``/proc/<pid>`` folder belongs to root); None when it can not be read."""
+    ``/proc/<pid>`` folder belongs to root); None when the process is gone; :data:`UNKNOWN_UID` when its
+    status could not be read for another reason (BB-LINUX-115: an EACCES was taken for "another user's",
+    so a holder of the person's could be skipped)."""
     try:
         with open(os.path.join(folder, "status"), encoding="ascii", errors="replace") as status:
             for line in status:
                 if line.startswith("Uid:"):
                     return int(line.split()[1])
-    except (OSError, ValueError, IndexError):
+    except (FileNotFoundError, ProcessLookupError):
         return None
-    return None
+    except (OSError, ValueError, IndexError):
+        return UNKNOWN_UID
+    return UNKNOWN_UID
 
 
 def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
@@ -152,11 +162,15 @@ def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
     unreadable: list[int] = []
     looked = 0
     for folder in folders:
-        if _real_uid(folder) != uid:
-            continue   # another user's, or gone
+        owner = _real_uid(folder)
+        if owner is None or owner not in (uid, UNKNOWN_UID):
+            continue   # gone, or another user's
         looked += 1
         if looked > MAX_PROCESSES:
             return None
+        if owner == UNKNOWN_UID:   # whose it is can not be told: it may be the person's and hold the socket
+            unreadable.append(int(os.path.basename(folder)))
+            continue
         holds = _holds_socket(os.path.join(folder, "fd"), wanted)
         if holds is None and os.path.exists(folder) and not _never_the_asker(int(os.path.basename(folder)), proc_root):
             unreadable.append(int(os.path.basename(folder)))   # this user's, but its descriptors could not be read
@@ -199,8 +213,10 @@ def _holds_none_of(pid: int, wanted: str, proc_root: str, budget: list[int]) -> 
         try:
             if os.readlink(os.path.join(folder, name)) == wanted:
                 return False
-        except OSError:
+        except FileNotFoundError:
             continue   # closed meanwhile: it no longer holds anything
+        except OSError:
+            return False   # BB-LINUX-115: a link that can not be read (EACCES) may be the socket
     return True
 
 
