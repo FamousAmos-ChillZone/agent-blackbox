@@ -234,10 +234,24 @@ def _could_share(hidden: int, holder: int, proc_root: str) -> bool:
     SCM_RIGHTS (the holder must take it) or by pidfd_getfd (the taker must be able to ptrace the
     holder, and then owns it anyway). By inheritance the two are ancestor and descendant, or share an
     ancestor whose cgroup both keep. So *hidden* could share it when it is the holder's ancestor or
-    descendant, when both are in one cgroup, or when any of that can not be read. Stated: an
-    unsandboxed agent's process that moved itself to another cgroup of the person's own manager
-    before handing a real browser its connection is not caught here (inside the sandbox the scope
-    can not be left, and a browser in an agent's scope never pairs)."""
+    descendant, when both are in one cgroup, or when any of that can not be read.
+
+    What this can NOT see, stated (review of DEC-252/253):
+    * A socket in transit: an agent hands its copy of the connection to a real browser it started
+      detached, parks its own copy inside an SCM_RIGHTS message on a socket pair of its own while the
+      dashboard looks through /proc, then takes it back and reads the answer. A socket in flight is
+      in no process's descriptor table, so no reader of descriptors sees it (the root helper's
+      neither). It needs no undumpable process and no cgroup move, and it was there before this
+      check too.
+    * An agent's undumpable process that moved itself to another cgroup of the person's own manager
+      before handing a real browser its connection.
+    Who that leaves exposed in 1.9.0: Linux ships the root helper, and every agent started through
+    Blackbox's launchers runs in the sandbox by default; a browser started from inside it stays in
+    the agent's scope (it can not leave it) and never pairs. Exposed are agents run WITHOUT the
+    sandbox: a kernel with no unprivileged user namespaces (hooks only), an agent the person took
+    out of the sandbox or with File Shield off, and an agent not started through a launcher. The
+    fix for both is pairing proven by a code the person types into the page (BB-LINUX-PENDING-bf01e7),
+    not a better reading of /proc."""
     hidden_cgroup, holder_cgroup = _cgroup(hidden, proc_root), _cgroup(holder, proc_root)
     if not hidden_cgroup or not holder_cgroup or hidden_cgroup == holder_cgroup:
         return True
