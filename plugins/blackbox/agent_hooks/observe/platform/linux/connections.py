@@ -162,9 +162,19 @@ def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
             unreadable.append(int(os.path.basename(folder)))   # this user's, but its descriptors could not be read
         if holds:
             found.add(int(os.path.basename(folder)))
-    if len(found) == 1 and any(_could_share(hidden, next(iter(found)), proc_root) for hidden in unreadable):
+    if len(found) == 1 and any(_could_share(hidden, next(iter(found)), proc_root) and not _holds_none_of(hidden, wanted, proc_root)
+                               for hidden in unreadable):
         return None
     return found if len(found) == 1 or not unreadable else None
+
+
+def _holds_none_of(pid: int, wanted: str, proc_root: str) -> bool:
+    """Whether process *pid*, past the scan's per-process bound, holds no descriptor naming *wanted* when
+    read up to the one-process bound. WHY (CI, GitHub's runner; a VM's system service): a READABLE parent
+    with 5,000 descriptors counted as unreadable, and as the asker's ancestor made every answer
+    could-not-tell. Only a process that could share the socket is read again, so the scan stays bounded;
+    one that really can not be read, or holds the socket too, still makes the answer could-not-tell."""
+    return _holds_socket(os.path.join(proc_root, str(pid), "fd"), wanted, _MAX_FDS_ONE) is False
 
 
 #: The title root's sshd gives its privileged monitor, the parent of the person's sshd session process

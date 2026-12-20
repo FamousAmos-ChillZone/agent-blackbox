@@ -126,15 +126,37 @@ def test_the_one_holder_of_this_user_is_the_owner_and_two_is_could_not_tell(tmp_
     assert linux.connection_owner(0, 9700) is None
 
 
+def own_view(root, *pids: int) -> str:
+    """A /proc of only *pids* (each the real /proc/<pid>): the kernel's real answers, without the host's
+    other processes. WHY (CI, PR #75): on GitHub's runner a process of the same user related to the test
+    (its ancestor or in its cgroup) can not be read, so the host's whole /proc rightly answers
+    could-not-tell; a test of the real lookup must not depend on the machine it runs on. The rule for
+    unreadable processes is proven on built tables above."""
+    root.mkdir(parents=True)
+    for pid in pids:
+        os.symlink(f"/proc/{pid}", root / str(pid))
+    return str(root)
+
+
 @linux_only
-def test_a_real_connection_s_client_end_belongs_to_this_process():
+def test_a_real_connection_s_client_end_belongs_to_this_process(tmp_path):
+    """The real kernel names the connection (sock_diag) and this process's real descriptors hold it; a
+    second real process holding it too (inherited) makes it could-not-tell."""
+    import subprocess
     server = socket.socket()
     server.bind(("127.0.0.1", 0))
     server.listen(1)
     client = socket.create_connection(server.getsockname())
     accepted, _ = server.accept()
+    ports = (client.getsockname()[1], server.getsockname()[1])
     try:
-        assert linux.connection_owner(client.getsockname()[1], server.getsockname()[1]) == os.getpid()
+        assert linux.connection_owner(*ports, proc_root=own_view(tmp_path / "one", os.getpid())) == os.getpid()
+        sharer = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE,
+                                  pass_fds=[client.fileno()])
+        try:
+            assert linux.connection_owner(*ports, proc_root=own_view(tmp_path / "two", os.getpid(), sharer.pid)) is None
+        finally:
+            sharer.communicate(b"", timeout=30)
     finally:
         for sock in (client, accepted, server):
             sock.close()
@@ -279,3 +301,16 @@ def test_the_sender_fast_path_reads_only_the_runners_own_descriptors(tmp_path, m
     _family(tmp_path, 935, 1, SESSION)
     assert connections.holds_connection(1400, 40001, 9700, proc_root=str(tmp_path)) is True
     assert connections.holds_connection(1394, 40001, 9700, proc_root=str(tmp_path)) is False
+
+
+@pytest.mark.parametrize("holds_it", [False, True])
+def test_a_related_process_past_the_scan_s_bound_is_read_whole_before_it_hides_the_owner(tmp_path, monkeypatch, holds_it):
+    """CI (GitHub's runner) and a VM's system service: a READABLE parent with 5,000 descriptors was past
+    the scan's per-process bound (4,096) and so counted as unreadable: as the asker's ancestor it made
+    every answer could-not-tell. A related process past that bound is read again up to the one-process
+    bound: one that does not hold the socket does not hide the owner, one that does is a second holder."""
+    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    links = ["/dev/null"] * 5000 + (["socket:[555]"] if holds_it else [])
+    _family(tmp_path, 299, 1, BROWSER_SCOPE, links)
+    _family(tmp_path, 300, 299, BROWSER_SCOPE, ["socket:[555]"])
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == (None if holds_it else 300)
