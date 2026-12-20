@@ -140,14 +140,16 @@ def _real_uid(folder: str) -> int | None:
 
 def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
     """Pids of *uid*'s processes with a descriptor naming *wanted*; None past MAX_PROCESSES, or when
-    one of *uid*'s processes could not be looked through (review: an undumpable or hidden holder
-    must make the answer "could not tell", never leave a sibling named alone). A process is *uid*'s
-    by the real uid in its status, never by who owns its /proc folder."""
+    one of *uid*'s processes could not be looked through and could share the one holder's socket
+    (review: an undumpable or hidden holder must make the answer "could not tell", never leave a
+    sibling named alone; :func:`_could_share`). A process is *uid*'s by the real uid in its status,
+    never by who owns its /proc folder."""
     try:
         folders = [os.path.join(proc_root, name) for name in os.listdir(proc_root) if name.isdigit()]
     except OSError:
         return None
     found: set[int] = set()
+    unreadable: list[int] = []
     looked = 0
     for folder in folders:
         if _real_uid(folder) != uid:
@@ -157,10 +159,63 @@ def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
             return None
         holds = _holds_socket(os.path.join(folder, "fd"), wanted)
         if holds is None and os.path.exists(folder):
-            return None   # this user's, but its descriptors could not be read
+            unreadable.append(int(os.path.basename(folder)))   # this user's, but its descriptors could not be read
         if holds:
             found.add(int(os.path.basename(folder)))
-    return found
+    if len(found) == 1 and any(_could_share(hidden, next(iter(found)), proc_root) for hidden in unreadable):
+        return None
+    return found if len(found) == 1 or not unreadable else None
+
+
+#: How far up a process's parents are followed to relate it to the holder (well past any real tree).
+_MAX_DEPTH = 256
+
+
+def _parents(pid: int, proc_root: str) -> list[int] | None:
+    """*pid*'s ancestors, nearest first, from each one's ``stat`` (readable for an undumpable process
+    too); None when one could not be read before the top."""
+    chain: list[int] = []
+    current = pid
+    while current > 1 and len(chain) < _MAX_DEPTH:
+        try:
+            with open(os.path.join(proc_root, str(current), "stat"), encoding="ascii", errors="replace") as stat:
+                fields = stat.read().rpartition(")")[2].split()
+            current = int(fields[1])
+        except (OSError, ValueError, IndexError):
+            return None
+        chain.append(current)
+    return chain
+
+
+def _cgroup(pid: int, proc_root: str) -> str:
+    """*pid*'s cgroup (v2's ``0::<path>`` line, readable for an undumpable process too); "" unreadable."""
+    try:
+        with open(os.path.join(proc_root, str(pid), "cgroup"), encoding="ascii", errors="replace") as cgroup:
+            return next((line.strip()[3:] for line in cgroup if line.startswith("0::")), "")
+    except OSError:
+        return ""
+
+
+def _could_share(hidden: int, holder: int, proc_root: str) -> bool:
+    """Whether process *hidden*, whose descriptors can not be read, could hold *holder*'s socket.
+
+    WHY these and nothing else (CI, BB-LINUX: every systemd login has undumpable processes of the
+    person's own — (sd-pam), ssh-agent, gpg-agent — so the owner was never named and browser pairing
+    failed on every Linux desktop): a socket reaches a second process by inheritance (a fork), by
+    SCM_RIGHTS (the holder must take it) or by pidfd_getfd (the taker must be able to ptrace the
+    holder, and then owns it anyway). By inheritance the two are ancestor and descendant, or share an
+    ancestor whose cgroup both keep. So *hidden* could share it when it is the holder's ancestor or
+    descendant, when both are in one cgroup, or when any of that can not be read. Stated: an
+    unsandboxed agent's process that moved itself to another cgroup of the person's own manager
+    before handing a real browser its connection is not caught here (inside the sandbox the scope
+    can not be left, and a browser in an agent's scope never pairs)."""
+    hidden_cgroup, holder_cgroup = _cgroup(hidden, proc_root), _cgroup(holder, proc_root)
+    if not hidden_cgroup or not holder_cgroup or hidden_cgroup == holder_cgroup:
+        return True
+    above_holder, above_hidden = _parents(holder, proc_root), _parents(hidden, proc_root)
+    if above_holder is None or above_hidden is None:
+        return True
+    return hidden in above_holder or holder in above_hidden
 
 
 def connection_owner(client_port: int, server_port: int, proc_root: str = PROC_ROOT, uid: int | None = None) -> int | None:

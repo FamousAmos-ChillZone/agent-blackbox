@@ -165,3 +165,55 @@ def test_one_known_process_with_many_descriptors_still_gets_an_answer(tmp_path, 
     monkeypatch.setattr(connections, "_MAX_FDS_ONE", 100)
     assert connections.holds_connection(400, 40001, 9700, proc_root=str(tmp_path)) is None
 
+
+
+def _family(root, pid: int, parent: int, cgroup: str, links: list[str] | None = None) -> None:
+    """A process of this user with its parent (stat) and cgroup; *links* None = descriptors unreadable
+    (an undumpable process: its /proc folder is root's)."""
+    folder = root / str(pid)
+    if links is None:
+        folder.mkdir(parents=True)
+        (folder / "status").write_text(f"Uid:\t{os.getuid()}\t0\t0\t0\n", encoding="ascii")
+    else:
+        _proc(root, pid, links)
+    (folder / "stat").write_text(f"{pid} (x) S {parent} {pid} {pid} 0 -1 0\n", encoding="ascii")
+    (folder / "cgroup").write_text(f"0::{cgroup}\n", encoding="ascii")
+
+
+BROWSER_SCOPE = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-firefox-1.scope"
+
+
+def test_an_undumpable_process_that_could_not_share_the_socket_does_not_hide_the_owner(tmp_path, monkeypatch):
+    """CI (GitHub's Linux runner) and every systemd login: (sd-pam), ssh-agent and gpg-agent are this
+    user's and undumpable, so the owner was never named and browser pairing was refused. A process
+    that is neither the holder's ancestor nor its descendant, in another cgroup, could not have
+    the socket by inheritance: it does not hide the holder."""
+    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    _family(tmp_path, 900, 1, "/user.slice/user-1000.slice/user@1000.service/init.scope", ["socket:[1]"])   # systemd --user
+    _family(tmp_path, 901, 900, "/user.slice/user-1000.slice/user@1000.service/init.scope")                 # (sd-pam): unreadable
+    _family(tmp_path, 950, 900, "/user.slice/user-1000.slice/user@1000.service/app.slice/ssh-agent.service")  # ssh-agent: unreadable
+    _family(tmp_path, 300, 900, BROWSER_SCOPE, ["socket:[555]"])
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 300
+
+
+@pytest.mark.parametrize("relation", ["ancestor", "descendant", "same cgroup", "cgroup unreadable"])
+def test_an_undumpable_process_that_could_share_the_socket_still_makes_it_could_not_tell(tmp_path, monkeypatch, relation):
+    """An agent's undumpable process that made the connection and started a real browser with it
+    (inherited), or one of the browser's own children, could write on the browser's connection: the
+    owner stays could-not-tell, as before."""
+    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    other = "/user.slice/user-1000.slice/user@1000.service/app.slice/other.scope"
+    if relation == "ancestor":
+        _family(tmp_path, 299, 1, other)
+        _family(tmp_path, 300, 299, BROWSER_SCOPE, ["socket:[555]"])
+    elif relation == "descendant":
+        _family(tmp_path, 300, 1, BROWSER_SCOPE, ["socket:[555]"])
+        _family(tmp_path, 301, 300, other)
+    elif relation == "same cgroup":
+        _family(tmp_path, 300, 1, BROWSER_SCOPE, ["socket:[555]"])
+        _family(tmp_path, 301, 1, BROWSER_SCOPE)
+    else:
+        _family(tmp_path, 300, 1, BROWSER_SCOPE, ["socket:[555]"])
+        _family(tmp_path, 301, 1, other)
+        (tmp_path / "301" / "cgroup").unlink()
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None, relation
