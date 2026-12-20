@@ -217,3 +217,65 @@ def test_an_undumpable_process_that_could_share_the_socket_still_makes_it_could_
         _family(tmp_path, 301, 1, other)
         (tmp_path / "301" / "cgroup").unlink()
     assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None, relation
+
+
+def _root(root, pid: int, parent: int, command: bytes) -> None:
+    """A root process (another user's: only its stat, status and cmdline are read)."""
+    folder = root / str(pid)
+    folder.mkdir(parents=True)
+    (folder / "status").write_text("Uid:\t0\t0\t0\t0\n", encoding="ascii")
+    (folder / "stat").write_text(f"{pid} (sshd) S {parent} {pid} {pid} 0 -1 0\n", encoding="ascii")
+    (folder / "cmdline").write_bytes(command)
+
+
+SESSION = "/user.slice/user-1000.slice/session-4.scope"
+
+
+def _ssh_session(root, monitor: bytes = b"sshd: admin [priv]\x00", monitor_pid: int = 1380) -> None:
+    """Live round (bb-r37-u24c, curl over ssh): the person's sshd session process (undumpable: it changed
+    user from root) is the asker's ancestor and in its session scope; its parent is root's sshd."""
+    _root(root, monitor_pid, 1, monitor)
+    _family(root, 1393, monitor_pid, SESSION)                       # "sshd: admin@notty": unreadable
+    _family(root, 1394, 1393, SESSION, ["socket:[7]"])              # the shell
+    _family(root, 1400, 1394, SESSION, ["socket:[555]"])            # curl, the asker
+
+
+def test_the_persons_ssh_session_the_dashboard_and_sd_pam_do_not_hide_the_asker(tmp_path, monkeypatch):
+    """Live round (bb-r37-u24c): pairing answered 403 "could not tell which program asked" on every Linux
+    machine. Unreadable there: the dashboard itself, (sd-pam), and the sshd session the asker runs in.
+    The dashboard is never the program that asks; the sshd session's parent is root's sshd, so it runs
+    sshd's own code (an undumpable process keeps its code), which never hands a dashboard connection down."""
+    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    _ssh_session(tmp_path)
+    _family(tmp_path, 907, 1, "/user.slice/user-1000.slice/user@1000.service/init.scope", ["socket:[1]"])
+    _family(tmp_path, 935, 907, "/user.slice/user-1000.slice/user@1000.service/init.scope")    # (sd-pam)
+    _family(tmp_path, os.getpid(), 907, SESSION)                                                  # the dashboard
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 1400
+
+
+@pytest.mark.parametrize("parent", ["init", "cron", "a title the person set"])
+def test_an_unreadable_ancestor_whose_parent_is_not_roots_sshd_still_makes_it_could_not_tell(tmp_path, monkeypatch, parent):
+    """An agent's undumpable process orphaned to init, run from the person's crontab, or under a parent
+    that only CALLS itself sshd (the person's own process) could have made the connection and started
+    the asker with it."""
+    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    if parent == "init":
+        _family(tmp_path, 1393, 1, SESSION)
+    elif parent == "cron":
+        _root(tmp_path, 1380, 1, b"/usr/sbin/CRON\x00-f\x00")
+        _family(tmp_path, 1393, 1380, SESSION)
+    else:
+        _family(tmp_path, 1380, 1, SESSION, ["socket:[3]"])
+        (tmp_path / "1380" / "cmdline").write_bytes(b"sshd: admin [priv]\x00")
+        _family(tmp_path, 1393, 1380, SESSION)
+    _family(tmp_path, 1400, 1393, SESSION, ["socket:[555]"])
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None, parent
+
+
+def test_the_sender_fast_path_reads_only_the_runners_own_descriptors(tmp_path, monkeypatch):
+    """holds_connection asks about ONE known process: unreadable processes elsewhere never change it."""
+    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    _ssh_session(tmp_path)
+    _family(tmp_path, 935, 1, SESSION)
+    assert connections.holds_connection(1400, 40001, 9700, proc_root=str(tmp_path)) is True
+    assert connections.holds_connection(1394, 40001, 9700, proc_root=str(tmp_path)) is False

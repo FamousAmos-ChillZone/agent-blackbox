@@ -158,13 +158,42 @@ def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
         if looked > MAX_PROCESSES:
             return None
         holds = _holds_socket(os.path.join(folder, "fd"), wanted)
-        if holds is None and os.path.exists(folder):
+        if holds is None and os.path.exists(folder) and not _never_the_asker(int(os.path.basename(folder)), proc_root):
             unreadable.append(int(os.path.basename(folder)))   # this user's, but its descriptors could not be read
         if holds:
             found.add(int(os.path.basename(folder)))
     if len(found) == 1 and any(_could_share(hidden, next(iter(found)), proc_root) for hidden in unreadable):
         return None
     return found if len(found) == 1 or not unreadable else None
+
+
+#: The title root's sshd gives its privileged monitor, the parent of the person's sshd session process
+#: ("sshd: admin [priv]"; OpenSSH 9.8+ "sshd-session: admin [priv]").
+_SSHD_TITLES = (b"sshd:", b"sshd-session:", b"/usr/sbin/sshd")
+
+
+def _never_the_asker(pid: int, proc_root: str) -> bool:
+    """Whether unreadable process *pid* is one that can not hold the asker's connection, whatever its
+    relation to it (live round, bb-r37-u24c: pairing failed on every Linux machine).
+
+    * The dashboard itself (this process): it holds the server end, never the asker's.
+    * The person's sshd session process ("sshd: admin@notty"), undumpable because it changed user from
+      root: its parent is root's sshd (a root process's title the person can not set, never pid 1), and
+      an undumpable process still runs its parent's code (an exec would have made it readable again).
+      sshd never hands a connection to the dashboard down to the shell it starts; one it forwards
+      itself it holds itself, and that reads as no readable holder (could not tell).
+    An agent's undumpable process orphaned to init, run from the person's crontab or under a parent
+    that only names itself sshd has none of this, and still makes the answer could-not-tell."""
+    if pid == os.getpid():
+        return True
+    above = _parents(pid, proc_root)
+    if not above or above[0] <= 1 or _real_uid(os.path.join(proc_root, str(above[0]))) != 0:
+        return False
+    try:
+        with open(os.path.join(proc_root, str(above[0]), "cmdline"), "rb") as command:   # windows-footgun: ok (binary)
+            return command.read(64).startswith(_SSHD_TITLES)
+    except OSError:
+        return False
 
 
 #: How far up a process's parents are followed to relate it to the holder (well past any real tree).
