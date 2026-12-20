@@ -284,11 +284,10 @@ def test_a_real_connection_names_the_process_that_holds_it(tmp_path, monkeypatch
     from plugins.blackbox.agent_hooks.observe import asker as asker_module
     if sys.platform.startswith("linux"):
         from plugins.blackbox.agent_hooks.observe.platform.linux import connections
-        view = tmp_path / "proc"
-        view.mkdir()
-        os.symlink(f"/proc/{os.getpid()}", view / str(os.getpid()))
+        from tests.plugins.test_blackbox_linux_sender_fast_path import own_view
+        view, cgroups = own_view(tmp_path / "proc", os.getpid())
         monkeypatch.setattr(asker_module.platform, "connection_owner",
-                            functools.partial(connections.connection_owner, proc_root=str(view)))
+                            functools.partial(connections.connection_owner, proc_root=view, cgroup_root=cgroups))
     server = socket.create_server(("127.0.0.1", 0))
     client = socket.create_connection(server.getsockname())
     accepted, _address = server.accept()
