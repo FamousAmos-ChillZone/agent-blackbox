@@ -26,7 +26,7 @@ import { KEY_FILE, RECORD_FILE } from "./discovery.js";
 import * as m from "./models.js";
 import { sign } from "./proof.js";
 /** The operations it serves; every other v1 route answers 501. */
-export const SERVED = ["health.get", "check.run", "findings.recent", "findings.get", "approvals.waiting",
+export const SERVED = ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting",
     "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
     "permissions.requests", "shields.list", "agents.list"];
 /** What `troubleOnCheck` can make a check answer (the client must block on each, Sara's S3). */
@@ -80,6 +80,12 @@ export class FakeEngine {
     #resendable = new Set();
     #failures = new Map();
     #late = new Set();
+    /** The event log, newest last; at most `maxEvents` kept (older ones are gone: a gap). */
+    maxEvents = 1000;
+    #events = [];
+    #epoch = "e" + hex(3);
+    #seq = 0;
+    #waiting = new Set();
     constructor(home, server, port, engineVersion) {
         this.home = home;
         this.server = server;
@@ -102,7 +108,19 @@ export class FakeEngine {
     /** A client connected to this fake (owner unless `asAgent`). */
     connect(options = {}) { return connect({ ...options, home: this.home }); }
     scriptCheck(verdict) { this.#verdict = verdict; }
-    addFinding(finding) { this.#findings.push(finding); }
+    addFinding(finding) { this.#findings.push(finding); this.emit("finding", finding.id, finding.title ?? ""); }
+    /** Append one event to the log (the oldest beyond `maxEvents` are dropped) and wake long-polls. */
+    emit(kind, ref = "", summary = "") {
+        this.#seq += 1;
+        const event = { cursor: `${this.#epoch}.${this.#seq}`, kind, at: Date.now() / 1000, ref, summary };
+        this.#events = [...this.#events, [this.#seq, event]].slice(-this.maxEvents);
+        this.wake();
+        return event;
+    }
+    /** The log is lost (as after a reinstall): a new epoch, nothing kept. Cursors from before get a gap. */
+    resetEvents() { this.#epoch = "e" + hex(3); this.#seq = 0; this.#events = []; }
+    wake() { for (const done of this.#waiting)
+        done(); this.#waiting.clear(); }
     /** The next `times` calls of `operation` answer `status` (a 5xx is marked retryable). */
     failNext(operation, times = 1, status = 503) {
         this.#failures.set(operation, [...(this.#failures.get(operation) ?? []), ...Array(times).fill(status)]);
@@ -112,6 +130,7 @@ export class FakeEngine {
     deny(id) { this.close_(id, "denied"); }
     /** Stop answering, as an engine that went away (its port closes); the home stays until `close()`. */
     async stop() {
+        this.wake();
         for (const response of this.#late)
             response.destroy();
         this.server.closeAllConnections();
@@ -129,6 +148,7 @@ export class FakeEngine {
         this.#held.set(id, [{ ...held[0], state }, held[1]]);
         if (state === "approved")
             this.#resendable.add(held[1]);
+        this.emit("approval.done", id, state);
     }
     scope(token) {
         const given = Buffer.from(token), expected = Buffer.from(this.key);
@@ -151,6 +171,7 @@ export class FakeEngine {
             return;
         const approval = { id: "a-" + hex(4), summary, state: "waiting", expires_at: Date.now() / 1000 + 120 };
         this.#held.set(approval.id, [approval, key]);
+        this.emit("approval.waiting", approval.id, summary);
         if (this.answerHeld)
             this.close_(approval.id, this.answerHeld);
         throw new Held(approval);
@@ -179,6 +200,7 @@ export class FakeEngine {
     handlers = {
         "health.get": ({ query }) => this.health(query.get("nonce") ?? ""),
         "check.run": ({ body, response }) => this.check(body, response),
+        "events.read": ({ query }) => this.eventsAfter(query.get("cursor") ?? "", query.get("kinds") ?? "", Number(query.get("wait") ?? 0)),
         "findings.recent": ({ query }) => this.findingsPage(Number(query.get("limit") ?? 20), Number(query.get("cursor") ?? 0)),
         "findings.get": ({ id }) => this.#findings.find((item) => item.id === id) ?? missing(),
         "approvals.waiting": () => this.page([...this.#held.values()].map(([a]) => a).filter((a) => a.state === "waiting")),
@@ -192,6 +214,43 @@ export class FakeEngine {
         "shields.list": () => this.page(this.shields),
         "agents.list": () => this.page(this.agents),
     };
+    /** The events after `cursor`: a gap first when its epoch is gone or its place was trimmed; waits up to
+     * `wait` seconds (at most 25) for the next when there is none. */
+    async eventsAfter(cursor, kinds, wait) {
+        const wanted = new Set(kinds.split(",").filter(Boolean));
+        let page = this.pageAfter(cursor, wanted);
+        if (!page.items.length && cursor !== "now" && wait > 0 && this.server.listening) {
+            await new Promise((done) => {
+                const timer = setTimeout(() => { this.#waiting.delete(wake); done(); }, Math.min(wait, 25) * 1000);
+                const wake = () => { clearTimeout(timer); done(); };
+                this.#waiting.add(wake);
+            });
+            page = this.pageAfter(cursor, wanted);
+        }
+        return page;
+    }
+    pageAfter(cursor, wanted) {
+        const head = `${this.#epoch}.${this.#seq}`;
+        if (cursor === "now")
+            return { items: [], next_cursor: head };
+        const [epoch, seqText = ""] = cursor.split(".");
+        let start = /^\d+$/.test(seqText) ? Number(seqText) : 0;
+        let gap = null;
+        const oldest = this.#events[0]?.[0] ?? this.#seq + 1;
+        if (cursor && epoch !== this.#epoch) {
+            start = 0;
+            gap = [cursor, `${this.#epoch}.0`];
+        }
+        else if (start < oldest - 1) {
+            start = oldest - 1;
+            gap = [cursor || `${this.#epoch}.0`, `${this.#epoch}.${oldest - 1}`];
+        }
+        const items = this.#events.filter(([seq, event]) => seq > start && (!wanted.size || wanted.has(event.kind))).map(([, event]) => event);
+        if (gap)
+            items.unshift({ cursor: gap[1], kind: "gap", at: Date.now() / 1000, gap_from: gap[0], gap_to: gap[1],
+                summary: "events behind this cursor can no longer be read" });
+        return { items, next_cursor: head };
+    }
     health(nonce) {
         return { state: "on", api: API, engine_version: this.engineVersion, home: this.home, instance_id: this.instanceId,
             proof: nonce ? sign(this.key, nonce, this.port, this.instanceId) : null };

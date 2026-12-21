@@ -19,6 +19,7 @@ from __future__ import annotations
 from . import errors, models
 from .agent import Agent
 from .aio import AsyncAgent, AsyncClient, connect_async
+from .events import EventStream, Subscription
 from .client import API, MIN_ENGINE_VERSION, AgentClient, Client, ClientOptions, connect
 from .namespaces import Change, Page
 from .models import Health
@@ -26,6 +27,6 @@ from .models import Health
 __version__ = "0.1.0"
 
 __all__ = [
-    "API", "MIN_ENGINE_VERSION", "Agent", "AgentClient", "AsyncAgent", "AsyncClient", "Change", "Client", "ClientOptions", "Health", "Page", "__version__",
+    "API", "MIN_ENGINE_VERSION", "Agent", "AgentClient", "AsyncAgent", "AsyncClient", "Change", "Client", "ClientOptions", "EventStream", "Health", "Page", "Subscription", "__version__",
     "connect", "connect_async", "errors", "models",
 ]

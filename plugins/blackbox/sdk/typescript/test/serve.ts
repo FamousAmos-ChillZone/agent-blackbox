@@ -5,6 +5,7 @@
  *
  *   tsx test/serve.ts <scenario>     prints {"home": ..., "key": ...}; then on stdin:
  *     stop    stop answering (the engine went away); prints "stopped"
+ *     pause   the scenario's pause action (PAUSE; stopping by default); prints "paused"
  *     state   prints {"calls": [[operation, scope], ...], "checked": [body, ...]}
  *     (end)   close the fake and remove its home
  *   tsx test/serve.ts --list         every scenario it can set up, one per line
@@ -21,6 +22,7 @@ const ask = (answer: "allowed" | "denied"): Setup => (fake) => {
   fake.answerAsks = answer;
 };
 const nothing: Setup = () => {};
+const emit = (...refs: string[]): Setup => (fake) => { for (const ref of refs) fake.emit("finding", ref); };
 
 const SETUP: Record<string, Setup> = {
   owner_reads(fake) {
@@ -42,6 +44,18 @@ const SETUP: Record<string, Setup> = {
   agent_bad_names: nothing,
   connect_while_down: (fake) => fake.stop(),
   reads_retried_checks_never(fake) { fake.failNext("findings.recent", 2, 503); fake.failNext("check.run", 1, 503); },
+  events_resume: emit("f-1", "f-2", "f-3"),
+  events_gap_after_trim(fake) { fake.maxEvents = 3; emit("e1", "e2")(fake); },
+  events_gap_after_reset: emit("e1"),
+  events_now_and_on: emit("old"),
+};
+
+/** What a scenario's pause does (it printed "ready"); stopping the engine unless named here. */
+const PAUSE: Record<string, Setup> = {
+  events_resume: emit("f-4"),
+  events_gap_after_trim: emit("e3", "e4", "e5", "e6"),
+  events_gap_after_reset(fake) { fake.resetEvents(); fake.emit("finding", "r1"); },
+  events_now_and_on(fake) { fake.emit("approval.waiting", "a1"); fake.emit("finding", "f-new"); },
 };
 
 const name = process.argv[2] ?? "";
@@ -53,6 +67,7 @@ await setup(fake);
 console.log(JSON.stringify({ home: fake.home, key: fake.key }));
 for await (const line of readline.createInterface({ input: process.stdin })) {
   if (line === "stop") { await fake.stop(); console.log("stopped"); }
+  if (line === "pause") { await (PAUSE[name] ?? ((engine: FakeEngine) => engine.stop()))(fake); console.log("paused"); }
   if (line === "state") console.log(JSON.stringify({ calls: fake.calls, checked: fake.checked }));
 }
 await fake.close();

@@ -16,6 +16,7 @@
 import { BlackboxError, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.js";
 import { Agent } from "./agent.js";
 import * as discovery from "./discovery.js";
+import { Events } from "./events.js";
 import * as ns from "./namespaces.js";
 import * as proof from "./proof.js";
 import { Transport } from "./transport.js";
@@ -107,6 +108,7 @@ class Link {
 /** A client with no secret: what code an agent runs may use. Only the self-scoped namespaces. */
 export class AgentClient {
     findings;
+    events;
     permissions;
     threats;
     #link;
@@ -114,6 +116,7 @@ export class AgentClient {
     constructor(link) {
         this.#link = link;
         this.findings = new ns.Findings(this);
+        this.events = new Events(this);
         this.permissions = this.makePermissions();
         this.threats = this.makeThreats();
     }
