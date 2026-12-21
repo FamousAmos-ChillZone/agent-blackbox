@@ -141,8 +141,16 @@ def test_blackboxs_own_block_stays_protected_with_shell_startup_open(entry, tmp_
 
 
 def test_the_profile_is_told_to_open_the_files_only_where_shell_startup_allows():
-    assert sandbox_permissions.allowances(Settings(), "claude-code", "/tmp").shell_startup_open is False   # held
+    """The production answer every profile reads (``allowances().lifted``, as each OS's profile reads its other
+    permissions), from the person's settings — never a hand-built Allowances (security review D3)."""
+    assert SHELL_STARTUP not in sandbox_permissions.allowances(Settings(), "claude-code", "/tmp").lifted   # held default
     for mode in (Mode.BLOCK, Mode.ASK):   # ask: the profile is fixed at start, so closed until the person allows
         settings = Settings((Rule(SHELL_STARTUP, Mode.ALLOW), Rule(SHELL_STARTUP, mode, Scope(agent="claude-code"))))
-        assert sandbox_permissions.allowances(settings, "claude-code", "/tmp").shell_startup_open is False
-        assert sandbox_permissions.allowances(settings, "codex", "/tmp").shell_startup_open is True
+        assert SHELL_STARTUP not in sandbox_permissions.allowances(settings, "claude-code", "/tmp").lifted
+        assert SHELL_STARTUP in sandbox_permissions.allowances(settings, "codex", "/tmp").lifted
+        assert SHELL_STARTUP not in sandbox_permissions.allowances(settings, "codex", "/tmp").refused
+
+
+def test_the_profile_reads_the_permission_from_the_config_the_person_saved(entry):
+    lifted = sandbox_permissions.allowances(sandbox_permissions.current(), "gemini-cli", "/tmp").lifted
+    assert SHELL_STARTUP in lifted                                       # the fixture's every-agent allow

@@ -82,6 +82,8 @@ def allowances(settings: Settings, agent: str = "", folder: str = "") -> Allowan
     profile until the person answers (a profile is fixed when the agent starts)."""
     lifted = frozenset(each.id for each in profile_permissions() if settings.mode(each, agent, folder) is Mode.ALLOW)
     refused = frozenset(each.id for each in profile_permissions()) - lifted
+    if settings.mode(BY_ID[SHELL_STARTUP_PERMISSION], agent, folder) is Mode.ALLOW:   # DEC-261: the profile reads it too
+        lifted |= {SHELL_STARTUP_PERMISSION}
     limits = folder_limits(settings, agent, folder)
     tools: tuple[list[str], list[str]] = ([], [])
     if "tool-folders" not in lifted:
@@ -94,7 +96,6 @@ def allowances(settings: Settings, agent: str = "", folder: str = "") -> Allowan
                       internet_closed=closed,
                       dashboard_port=load_blackbox_config().dashboard_port, hidden=limits.hidden, read_only=limits.read_only,
                       tool_folders=tuple(tools[0]), tool_globs=tuple(tools[1]), agent=agent,
-                      shell_startup_open=settings.mode(BY_ID[SHELL_STARTUP_PERMISSION], agent, folder) is Mode.ALLOW,
                       open_places=tuple(os.path.realpath(os.path.expanduser(place)) for place in settings.open_places))
 
 
