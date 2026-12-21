@@ -1,0 +1,28 @@
+"""The person's shell startup files left open to an agent where ``shell-startup`` allows it (DEC-261; moved from
+``profile.py`` unchanged). ``profile._write_closed`` calls it before rendering the never-list's write refusals.
+
+Usage::
+
+    without_shell_startup(places)   # places, minus the shell startup files and folders in its write and rename lists
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from .......kernel.persistence_places import is_shell_startup
+from ....places import Places
+
+
+def _not_shell_startup(paths: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(path for path in paths if not is_shell_startup(path))
+
+
+def without_shell_startup(places: Places) -> Places:
+    """*places* without the shell startup files and folders in its write and rename lists."""
+    return replace(places, no_write_files=_not_shell_startup(places.no_write_files),
+                   startup_files=_not_shell_startup(places.startup_files), startup_folders=_not_shell_startup(places.startup_folders),
+                   startup_globs=_not_shell_startup(places.startup_globs), no_rename=_not_shell_startup(places.no_rename))
+
+
+__all__ = ["without_shell_startup"]

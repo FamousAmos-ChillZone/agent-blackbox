@@ -9,10 +9,8 @@ Usage::
 from __future__ import annotations
 
 import os
-from dataclasses import replace
 
 from ......kernel import store
-from ......kernel.persistence_places import is_shell_startup
 from ...permissions import Allowances
 from ...places import Places
 from .egress_profile import (EGRESS_BEGIN, EGRESS_END, EGRESS_FETCHERS, EGRESS_PORT_MARK, EGRESS_SOCKETS, egress_bind_lines, egress_lines, internet_closed_lines)
@@ -24,7 +22,7 @@ from .on_request_agents import on_request_lines
 from .vendor_daemons import vendor_daemon_lines
 from .session_servers import session_server_lines
 from .strict import strict_lines
-from .home import home_lines
+from .home import home_lines, without_shell_startup
 from .settings import settings_lines
 from .sbpl import glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote, tagged
 
@@ -262,17 +260,6 @@ def store_lines(ends: store.StoreEndpoints) -> list[str]:
     return tagged(lines, "store")
 
 
-def _not_shell_startup(paths: tuple[str, ...]) -> tuple[str, ...]:
-    return tuple(path for path in paths if not is_shell_startup(path))
-
-
-def _without_shell_startup(places: Places) -> Places:
-    """*places* without the shell startup files and folders in its write and rename lists."""
-    return replace(places, no_write_files=_not_shell_startup(places.no_write_files),
-                   startup_files=_not_shell_startup(places.startup_files), startup_folders=_not_shell_startup(places.startup_folders),
-                   startup_globs=_not_shell_startup(places.startup_globs), no_rename=_not_shell_startup(places.no_rename))
-
-
 def _write_closed(places: Places, shell_startup_open: bool = False) -> list[str]:
     """The never-list's write refusals: Blackbox's own folders, every add-on's manifest, the shell
     startup files, the startup places and the files that may not be renamed away.
@@ -283,7 +270,7 @@ def _write_closed(places: Places, shell_startup_open: bool = False) -> list[str]
     files) stays. WHY Blackbox's PATH block in them is not kept here: Seatbelt refuses a file, not a line. With the
     files open, the sandbox sync's restore (``shell_path.add``) puts a removed block back and records it."""
     if shell_startup_open:
-        places = _without_shell_startup(places)
+        places = without_shell_startup(places)
     lines = []
     if places.no_write:
         lines.append("(deny file-write*\n  " + "\n  ".join(f"(subpath {_quote(p)})" for p in places.no_write) + ")")
