@@ -214,3 +214,14 @@ def test_an_agents_ask_goes_through_the_permission_stores_ask(monkeypatch):
                         asked.append((permission, agent, instance, folder, what, pid)) or True)
     assert shields.request_permission("network", agent="codex", what="fetch the docs", pid=42) is True
     assert asked == [("network", "codex", "", "", "fetch the docs", 42)]
+
+
+def test_every_endpoint_the_front_calls_is_served_by_the_real_shield():
+    """The faked call_api above can not see a renamed endpoint: the real shields' API tables must serve each one."""
+    shields = load_blackbox("shields")
+    wanted = {(shields.front.FILES, "GET", "permissions"), (shields.front.FILES, "POST", "permission-set"),
+              (shields.front.FILES, "GET", "permission-requests"), (shields.front.FILES, "POST", "permission-answer"),
+              (shields.front.NETWORK, "GET", "ssh-access"), (shields.front.NETWORK, "GET", "freeze")}
+    for shield_id, method, name in wanted:
+        api = shields.get(shield_id).api
+        assert name in (api.reads if method == "GET" else api.writes), (shield_id, method, name)
