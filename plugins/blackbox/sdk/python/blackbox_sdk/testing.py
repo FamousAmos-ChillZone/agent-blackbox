@@ -77,6 +77,9 @@ class FakeEngine:
         self.key = secrets.token_urlsafe(32)
         self.callers_are_unidentified = False
         self.hold_changes = False
+        #: Answer every held change at once ("approved" or "denied"), as if the person did: for tests
+        #: that can not step in while the client waits (another process, another language).
+        self.answer_held: Optional[str] = None
         self.calls: list[tuple[str, str]] = []   # (operation, scope)
         self.checked: list[dict] = []            # every check's body, in order
         self.trouble_on_check: Optional[str] = None
@@ -169,6 +172,8 @@ class FakeEngine:
             approval = models.Approval(id="a-" + secrets.token_hex(4), summary=summary, state="waiting",
                                        expires_at=time.time() + 120)
             self._held[approval.id] = (approval, body_key)
+        if self.answer_held in ("approved", "denied"):
+            self._close(approval.id, self.answer_held)
         raise _HeldChange(approval)
 
     def _serve(self, route: Route, ident: str, query: dict, body: dict) -> object:

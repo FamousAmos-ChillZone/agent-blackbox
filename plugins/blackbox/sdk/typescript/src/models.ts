@@ -1,0 +1,244 @@
+// The engine SDK's records and route scopes, as the TypeScript client receives them.
+//
+// GENERATED from the engine's public records and route table (plugins/blackbox/engine) by
+// `python -m plugins.blackbox.engine.contract`. Do not edit: change the source and regenerate.
+
+/** The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine). */
+export interface Health {
+  state: "on" | "degraded" | "off";
+  api?: string;
+  engine_version?: string;
+  home?: string;
+  instance_id?: string;
+  proof?: string | null;
+}
+
+/** One thing Blackbox found in an action: what kind, how severe, which rule tier, and what to do. */
+export interface Finding {
+  id: string;
+  category: string;
+  severity: "info" | "low" | "medium" | "high" | "critical";
+  title?: string;
+  tier?: "verified" | "community" | "heuristic" | "custom";
+  confirmed?: boolean;
+  tool?: string;
+  kind?: string | null;
+  rule?: string;
+  advice?: string;
+}
+
+/** Blackbox's judgement of one action. ``checked`` is False when the engine could not judge it (the client then applies its fail-open policy); ``ask_id`` names the question put to the person. */
+export interface Verdict {
+  decision: "allow" | "flag" | "ask" | "block";
+  checked?: boolean;
+  reason?: string;
+  message?: string;
+  findings?: readonly Finding[];
+  overridden?: boolean;
+  ask_id?: string | null;
+  doc_url?: string;
+}
+
+/** An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one free-form object in the contract, because every tool has its own arguments. */
+export interface CheckRequest {
+  tool: string;
+  args?: Record<string, unknown>;
+  cwd?: string;
+}
+
+/** An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). */
+export interface Ask {
+  id: string;
+  agent: string;
+  capability: string;
+  what?: string;
+  state?: "waiting" | "allowed" | "denied" | "expired";
+  asked_at?: number;
+  detail?: string;
+}
+
+/** What an agent asks for: one capability, what it is for, and why. */
+export interface AskRequest {
+  capability: string;
+  what?: string;
+  reason?: string;
+}
+
+/** The person's answer to an ask: allow this once, allow always, or deny. */
+export interface AskAnswer {
+  answer: "once" | "always" | "deny";
+}
+
+/** A change held for the person's confirmation (a weakening change). It applies only once they say yes, and only as it was asked. */
+export interface Approval {
+  id: string;
+  summary?: string;
+  state?: "waiting" | "approved" | "denied" | "expired";
+  expires_at?: number;
+}
+
+/** A companion app's signed answer to a held change (the proof is made with its paired key). */
+export interface ApprovalAnswer {
+  approve: boolean;
+  proof: string;
+}
+
+/** One capability's setting for an agent (or every agent) and a project (or every project). */
+export interface Permission {
+  capability: string;
+  mode: "allow" | "ask" | "block";
+  agent?: string | null;
+  project?: string | null;
+}
+
+/** Set one capability for some agents: tightening applies at once, loosening waits for the person. */
+export interface PermissionChange {
+  capability: string;
+  mode: "allow" | "ask" | "block";
+  agents?: readonly string[];
+  project?: string | null;
+}
+
+/** An agent on this machine: whether it is installed and whether Blackbox protects it. */
+export interface Agent {
+  id: string;
+  name?: string;
+  installed?: boolean;
+  protected?: boolean;
+  custom?: boolean;
+}
+
+/** Turn protection for one agent on or off (off waits for the person). */
+export interface AgentProtection {
+  on: boolean;
+}
+
+/** One shield: whether it is on, and whether Blackbox stops what it finds (block) or records it. */
+export interface ShieldStatus {
+  id: string;
+  name?: string;
+  enabled?: boolean;
+  blocking?: boolean;
+}
+
+/** SSH access as Network Shield sees it (read only in v1). */
+export interface SshAccessStatus {
+  enabled?: boolean;
+  sessions?: number;
+  keys_waiting?: number;
+}
+
+/** Whether this machine is frozen (read only: a client never freezes a machine). */
+export interface FreezeStatus {
+  frozen?: boolean;
+  since?: number | null;
+  reason?: string;
+}
+
+/** The local copy of the threat graph: how current it is and how many rules it holds. */
+export interface ThreatStatus {
+  state: "synced" | "syncing" | "behind" | "unavailable" | "unknown";
+  verified_rules?: number;
+  community_rules?: number;
+  last_sync?: number | null;
+}
+
+/** What the threat graph says about one value (a domain, an address, a package). */
+export interface ThreatMatch {
+  value: string;
+  found?: boolean;
+  tier?: string | null;
+  category?: string | null;
+  severity?: string | null;
+  title?: string | null;
+}
+
+/** Which findings reach the person as notifications. */
+export interface NotificationPolicy {
+  enabled?: boolean;
+  min_severity?: "info" | "low" | "medium" | "high" | "critical";
+}
+
+/** The protection settings a client may read and set (sharing consent is not one: DEC-275). */
+export interface Settings {
+  mode: "audit" | "block";
+  block_severity?: "info" | "low" | "medium" | "high" | "critical";
+  notifications?: NotificationPolicy;
+}
+
+/** The settings to change; a field left out stays as it is. Lowering protection waits for the person. */
+export interface SettingsChange {
+  mode?: string | null;
+  block_severity?: string | null;
+  notifications?: NotificationPolicy | null;
+}
+
+/** One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip (LES-226). */
+export interface Event {
+  cursor: string;
+  kind: "finding" | "verdict.blocked" | "ask.waiting" | "ask.answered" | "approval.waiting" | "approval.done" | "shield.changed" | "protection.changed" | "health.changed" | "gap";
+  at?: number;
+  ref?: string;
+  summary?: string;
+  gap_from?: string | null;
+  gap_to?: string | null;
+}
+
+/** A long call (a sync, a rescan) running in the engine; ask it again by ``id`` until it is done. */
+export interface Job {
+  id: string;
+  kind?: string;
+  state?: "running" | "done" | "failed";
+  started_at?: number;
+  finished_at?: number | null;
+  error_code?: string | null;
+}
+
+/** Why a request failed: a stable ``code``, words for people, a help page and the request's id. */
+export interface ErrorBody {
+  code: string;
+  message?: string;
+  doc_url?: string;
+  request_id?: string;
+  retryable?: boolean;
+  details?: Record<string, string>;
+}
+
+/** One v1 operation: its method, path and the scopes that may call it. */
+export interface Route {
+  method: string;
+  path: string;
+  operation: string;
+  scopes: readonly string[];
+  changes: boolean;
+  mayHold: boolean;
+}
+
+export const ROUTES: readonly Route[] = [
+  { method: "GET", path: "/api/v1/health", operation: "health.get", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/check", operation: "check.run", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/findings", operation: "findings.recent", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/findings/{id}", operation: "findings.get", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/events", operation: "events.read", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/approvals", operation: "approvals.waiting", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/approvals/{id}", operation: "approvals.get", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/approvals/{id}/answer", operation: "approvals.answer", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "GET", path: "/api/v1/permissions", operation: "permissions.list", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/permissions", operation: "permissions.set", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/asks", operation: "permissions.requests", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/asks", operation: "permissions.request", scopes: ["agent"], changes: true, mayHold: false },
+  { method: "POST", path: "/api/v1/asks/{id}/answer", operation: "permissions.answer", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/agents", operation: "agents.list", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "POST", path: "/api/v1/agents/rescan", operation: "agents.rescan", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "GET", path: "/api/v1/shields", operation: "shields.list", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/{id}", operation: "shields.get", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/network-shield/ssh", operation: "shields.network.ssh", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/network-shield/freeze", operation: "shields.network.freeze", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/threats", operation: "threats.status", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/threats/lookup", operation: "threats.lookup", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/threats/sync", operation: "threats.sync", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "GET", path: "/api/v1/jobs/{id}", operation: "jobs.get", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/settings", operation: "settings.get", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true },
+];

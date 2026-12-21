@@ -7,6 +7,7 @@ Usage::
     contract.openapi_text()         # == plugins/blackbox/sdk/openapi.json
     contract.python_models_text()   # == plugins/blackbox/sdk/python/blackbox_sdk/models.py
     contract.python_routes_text()   # == plugins/blackbox/sdk/python/blackbox_sdk/routes.py
+    contract.typescript_models_text()   # == plugins/blackbox/sdk/typescript/src/models.ts
 
 Regenerate the committed files after changing a record or a route::
 
@@ -20,12 +21,14 @@ from pathlib import Path
 from .client_source import python_models_text, python_routes_text
 from .openapi import API_VERSION, openapi_document, openapi_text
 from .routes import AGENT, OWNER, ROUTES, UNIDENTIFIED, Param, Route
+from .typescript_source import typescript_models_text
 
 #: Where the generated files are committed (``plugins/blackbox/sdk/``).
 SDK_FOLDER = Path(__file__).resolve().parents[2] / "sdk"
 SPEC_FILE = SDK_FOLDER / "openapi.json"
 PYTHON_MODELS_FILE = SDK_FOLDER / "python" / "blackbox_sdk" / "models.py"
 PYTHON_ROUTES_FILE = SDK_FOLDER / "python" / "blackbox_sdk" / "routes.py"
+TYPESCRIPT_MODELS_FILE = SDK_FOLDER / "typescript" / "src" / "models.ts"
 
 
 def write_generated() -> list[Path]:
@@ -33,10 +36,11 @@ def write_generated() -> list[Path]:
     SPEC_FILE.write_text(openapi_text(), encoding="utf-8")
     PYTHON_MODELS_FILE.write_text(python_models_text(), encoding="utf-8")
     PYTHON_ROUTES_FILE.write_text(python_routes_text(), encoding="utf-8")
-    return [SPEC_FILE, PYTHON_MODELS_FILE, PYTHON_ROUTES_FILE]
+    TYPESCRIPT_MODELS_FILE.write_text(typescript_models_text(), encoding="utf-8")
+    return [SPEC_FILE, PYTHON_MODELS_FILE, PYTHON_ROUTES_FILE, TYPESCRIPT_MODELS_FILE]
 
 
 __all__ = [
-    "AGENT", "API_VERSION", "OWNER", "PYTHON_MODELS_FILE", "PYTHON_ROUTES_FILE", "ROUTES", "SPEC_FILE", "UNIDENTIFIED", "Param", "Route",
-    "openapi_document", "openapi_text", "python_models_text", "python_routes_text", "write_generated",
+    "AGENT", "API_VERSION", "OWNER", "PYTHON_MODELS_FILE", "PYTHON_ROUTES_FILE", "ROUTES", "SPEC_FILE", "TYPESCRIPT_MODELS_FILE", "UNIDENTIFIED", "Param", "Route",
+    "openapi_document", "openapi_text", "python_models_text", "python_routes_text", "typescript_models_text", "write_generated",
 ]

@@ -1,0 +1,99 @@
+/**
+ * Every error the client throws: one hierarchy, one stable `code` each, with `docUrl` and `requestId`
+ * (engine SDK design §5.3; the same codes as the Python client's `errors`).
+ *
+ *   try { await bb.findings.recent() }
+ *   catch (error) { if (error instanceof EngineUnavailable) ...; else if (error instanceof BlackboxError) error.code }
+ *
+ * A held change (428) is not an error: the client returns it as a `Change`. `EngineTimeout` is apart
+ * from `EngineNotRunning`: a fail-open caller lets a call through when the engine is not there, but
+ * refuses one it asked about and got no answer to in time.
+ */
+
+export const DOC_PATH = "/docs/errors/";
+
+export interface ErrorFacts {
+  code?: string;
+  docUrl?: string;
+  requestId?: string;
+  retryable?: boolean;
+  details?: Record<string, string>;
+  status?: number;
+}
+
+export class BlackboxError extends Error {
+  static defaultCode = "internal";
+  readonly code: string;
+  readonly docUrl: string;
+  readonly requestId: string;
+  readonly retryable: boolean;
+  readonly details: Record<string, string>;
+  readonly status: number;
+
+  constructor(message: string, facts: ErrorFacts = {}) {
+    super(message);
+    this.name = new.target.name;
+    this.code = facts.code || (new.target as typeof BlackboxError).defaultCode;
+    this.docUrl = facts.docUrl ?? "";
+    this.requestId = facts.requestId ?? "";
+    this.retryable = facts.retryable ?? false;
+    this.details = facts.details ?? {};
+    this.status = facts.status ?? 0;
+  }
+}
+
+export class EngineUnavailable extends BlackboxError { static override defaultCode = "engine_unavailable"; }
+export class EngineNotRunning extends EngineUnavailable { static override defaultCode = "engine_not_running"; }
+export class EngineTimeout extends EngineUnavailable { static override defaultCode = "engine_timeout"; }
+export class EngineIdentityUnproven extends EngineUnavailable { static override defaultCode = "engine_identity_unproven"; }
+export class EngineTooOld extends EngineUnavailable { static override defaultCode = "engine_too_old"; }
+export class NotAuthorized extends BlackboxError { static override defaultCode = "not_authorized"; }
+export class ScopeRefused extends BlackboxError { static override defaultCode = "scope_refused"; }
+export class ApprovalDenied extends BlackboxError { static override defaultCode = "approval_denied"; }
+export class ApprovalExpired extends BlackboxError { static override defaultCode = "approval_expired"; }
+export class NotFound extends BlackboxError { static override defaultCode = "not_found"; }
+export class InvalidRequest extends BlackboxError { static override defaultCode = "invalid_request"; }
+export class TooLarge extends BlackboxError { static override defaultCode = "too_large"; }
+export class RateLimited extends BlackboxError { static override defaultCode = "rate_limited"; }
+export class EngineError extends BlackboxError { static override defaultCode = "internal"; }
+
+type ErrorClass = new (message: string, facts?: ErrorFacts) => BlackboxError;
+
+/** The class each code the engine sends maps to; unknown codes fall back to the HTTP status. */
+export const BY_CODE: Readonly<Record<string, ErrorClass>> = {
+  engine_unavailable: EngineUnavailable, engine_identity_unproven: EngineIdentityUnproven,
+  engine_too_old: EngineTooOld, not_authorized: NotAuthorized, scope_refused: ScopeRefused,
+  agent_cannot_change: ScopeRefused, approval_denied: ApprovalDenied, approval_expired: ApprovalExpired,
+  not_found: NotFound, invalid_request: InvalidRequest, query_limit: InvalidRequest, too_large: TooLarge,
+  rate_limited: RateLimited, graph_unavailable: EngineError, internal: EngineError,
+};
+const BY_STATUS: Readonly<Record<number, string>> = {
+  400: "invalid_request", 401: "not_authorized", 403: "scope_refused", 404: "not_found", 413: "too_large",
+  422: "invalid_request", 429: "rate_limited",
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A text field of the envelope, or `fallback` when it is missing or empty. */
+function text(envelope: Record<string, unknown> | null, name: string, fallback: string): string {
+  const value = envelope?.[name];
+  return typeof value === "string" && value ? value : fallback;
+}
+
+/** The typed error for an error answer with HTTP `status` and decoded JSON `body` (anything). */
+export function fromAnswer(status: number, body: unknown, baseUrl: string, requestId = ""): BlackboxError {
+  const envelope = isRecord(body) && isRecord(body.error) ? body.error : null;
+  const fallback = BY_STATUS[status] ?? "internal";
+  const code = text(envelope, "code", fallback);
+  const details = isRecord(envelope?.details)
+    ? Object.fromEntries(Object.entries(envelope.details).map(([key, value]) => [key, String(value)])) : {};
+  const Class = BY_CODE[code] ?? BY_CODE[fallback] ?? EngineError;
+  return new Class(text(envelope, "message", `the engine answered ${status}`), {
+    code, details, status,
+    docUrl: text(envelope, "doc_url", baseUrl + DOC_PATH + code),
+    requestId: text(envelope, "request_id", requestId),
+    retryable: envelope ? envelope.retryable === true : status >= 500,
+  });
+}
