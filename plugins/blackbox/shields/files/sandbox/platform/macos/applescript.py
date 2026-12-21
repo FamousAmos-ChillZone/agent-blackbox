@@ -70,6 +70,13 @@ NOT_RUN_AS_ADMIN = frozenset({"sudo", "su", "doas", "login", "env"})
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 #: Folders that are one installable thing: whatever is inside them runs or is installed as a whole.
 BUNDLE_SUFFIXES = (".pkg", ".mpkg", ".app")
+#: A folder holding one of these runs as code (``python ./folder``).
+RUNNABLE_FOLDER_FILES = ("__main__.py", "__main__.pyc")
+#: Python's options that put the working folder first on the import path (``-m module``, ``-c code``).
+PYTHON_FOLDER_IMPORTS = frozenset("mc")
+#: What the refusal of Python importing from the working folder says.
+FOLDER_IMPORTS = ("runs Python with the working folder first on its import path (-m, -c), and the agent can write "
+                  "there, so root would import the agent's module")
 #: The program whose folder arguments are packages whatever their name.
 INSTALLER = "installer"
 #: ACL permissions that let someone change a file or what a folder holds.
@@ -163,7 +170,7 @@ def _named_paths(argv: list[str]) -> list[str]:
         if word.startswith("-") and "=" in word:
             named.append(word.split("=", 1)[1])
         elif word.startswith("-") and not word.startswith("--") and len(word) > 2:
-            named.append(word[2:])
+            named += [word[index:] for index in range(2, len(word))]   # grouped (-sf./x): a value may follow any letter
     return [path for path in named if path]
 
 
@@ -195,6 +202,18 @@ def _not_yet_path(argv: list[str], folder: str) -> str:
     return ""
 
 
+def _imports_from_folder(argv: list[str]) -> bool:
+    """True when *argv* runs Python with -m or -c (alone or grouped, ``-Im``), before the script or module it names."""
+    if not os.path.basename(argv[0]).startswith("python"):
+        return False
+    for word in argv[1:]:
+        if not word.startswith("-") or word.startswith("--"):
+            return False   # the script: what follows is its own
+        if PYTHON_FOLDER_IMPORTS & set(word[1:]):
+            return True
+    return False
+
+
 def _changeable_file(argv: list[str], folder: str) -> str:
     """The first path *argv* names (relative ones read in *folder*) that the agent could change: a file, or a folder
     that is a bundle or an installer's argument, not held by root; or ""."""
@@ -202,7 +221,8 @@ def _changeable_file(argv: list[str], folder: str) -> str:
     for word in _named_paths(argv):
         path = word if word.startswith("/") else os.path.join(folder, word)
         is_file = os.path.islink(path) or os.path.isfile(path)
-        is_bundle = os.path.isdir(path) and (installer or path.rstrip("/").endswith(BUNDLE_SUFFIXES))
+        is_bundle = os.path.isdir(path) and (installer or path.rstrip("/").endswith(BUNDLE_SUFFIXES)
+                                              or any(os.path.lexists(os.path.join(path, name)) for name in RUNNABLE_FOLDER_FILES))
         if (is_file or is_bundle) and not _held_by_root(path):
             return path
     return ""
@@ -224,6 +244,8 @@ def admin_refusal(argv: object, prompt: object, folder: str = "/") -> str:
             return "the command holds characters the dialog would not show as themselves"
         if len(text) > limit:
             return f"longer than {limit} characters, too long for the dialog to show whole"
+    if _imports_from_folder(argv) and not _held_by_root(folder):
+        return f"{FOLDER_IMPORTS}: {folder}"
     changeable = _changeable_file(argv, folder)
     if changeable:
         return f"{CHANGEABLE}: {changeable}"
@@ -263,6 +285,7 @@ __all__ = [
     "ADMIN_TIMEOUT_SECONDS",
     "ASSIGNMENT",
     "CHANGEABLE",
+    "FOLDER_IMPORTS",
     "LAUNCHCTL_TARGETS",
     "MAX_ADMIN_COMMAND_CHARS",
     "MAX_ADMIN_PROMPT_CHARS",
@@ -271,6 +294,8 @@ __all__ = [
     "NOT_YET",
     "OSASCRIPT",
     "PATH_SUFFIXES",
+    "PYTHON_FOLDER_IMPORTS",
+    "RUNNABLE_FOLDER_FILES",
     "admin_command_lines",
     "admin_refusal",
     "run_as_admin",

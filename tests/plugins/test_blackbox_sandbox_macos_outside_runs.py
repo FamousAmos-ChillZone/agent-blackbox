@@ -355,3 +355,29 @@ def test_a_relative_missing_path_with_a_slash_is_still_judged_unless_it_is_a_lau
     applescript, calls = ran
     code, output = applescript.run_as_admin(["cp", "/etc/hosts", "out/hosts"], "Blackbox: Codex wants this", folder=str(project))
     assert code != 0 and "does not exist yet" in output and calls == []
+
+
+@pytest.mark.parametrize("argv", [["ln", "-sf./x.sh", "/usr/local/bin/x"], ["tar", "-xzf./x.pkg"],
+                                  ["python3", "./runnable"], ["python3", "-m", "mymod"], ["python3", "-Im", "mymod"],
+                                  ["/usr/bin/python3", "-c", "import mymod"]])
+def test_grouped_options_runnable_folders_and_pythons_folder_imports_are_judged(ran, project, argv):
+    """J8: a value after any letter of a grouped short option; a folder that runs as code (__main__.py); and Python's
+    -m / -c, which put the working folder first on the import path, where the agent can write."""
+    applescript, calls = ran
+    (project / "runnable").mkdir()
+    (project / "runnable" / "__main__.py").write_text("print(1)\n", encoding="utf-8")
+    (project / "mymod.py").write_text("print(1)\n", encoding="utf-8")
+    code, output = applescript.run_as_admin(argv, "Blackbox: Codex wants this", folder=str(project))
+    assert code != 0 and output.startswith("blackbox:") and calls == [], output
+
+
+def test_python_minus_m_at_the_root_folder_still_runs(ran):
+    applescript, calls = ran
+    code, output = applescript.run_as_admin(["python3", "-m", "json.tool", "/etc/hosts"], "Blackbox: Codex wants this")
+    assert code == 0 and len(calls) == 1, output
+
+
+def test_an_existing_file_after_a_grouped_option_is_the_agents_file(ran, project):
+    applescript, calls = ran
+    code, output = applescript.run_as_admin(["ln", "-sfx.sh", "/usr/local/bin/x"], "Blackbox: Codex wants this", folder=str(project))
+    assert code != 0 and "a file the agent can change" in output and calls == [], output
