@@ -1,0 +1,111 @@
+/**
+ * The namespaces of a client: `bb.findings`, `bb.settings`, `bb.permissions` and the rest — the same
+ * operations as the Python client's, camel-cased. Each is one v1 operation and resolves to the generated
+ * records. A change the engine holds for the person resolves to a held `Change`, never an error;
+ * `change.wait()` resends the same change once the person said yes.
+ *
+ *   const page = await bb.findings.recent({ limit: 20 });   // Page<Finding>
+ *   let change = await bb.settings.update({ mode: "audit" });
+ *   if (!change.applied) change = await change.wait({ timeoutMs: 120_000 });
+ *
+ * Not here on purpose: `approvals.answer` (waits for the closed pairing record, S4), the assistant
+ * (DEC-275) and per-shield actions (design §2).
+ */
+import type * as m from "./models.ts";
+import { type Answer } from "./transport.ts";
+export declare const POLL_MS = 500;
+/** What a namespace needs from its client. */
+export interface Requester {
+    request(method: string, path: string, options?: {
+        query?: Record<string, string>;
+        body?: unknown;
+        timeoutMs?: number;
+    }): Promise<Answer>;
+}
+export interface Page<T> {
+    items: readonly T[];
+    nextCursor: string | null;
+}
+/** The result of a change: applied with its new `value`, or held with its `approval`. */
+export declare class Change<T> {
+    readonly applied: boolean;
+    readonly value: T | null;
+    readonly approval: m.Approval | null;
+    private readonly ask?;
+    private readonly resend?;
+    constructor(applied: boolean, value: T | null, approval: m.Approval | null, ask?: ((id: string) => Promise<m.Approval>) | undefined, resend?: (() => Promise<Change<T>>) | undefined);
+    /** Wait for the person: resend the same change once they said yes; throw `ApprovalDenied` or
+     * `ApprovalExpired` when they said no or it ran out; resolve to this held change when time is up. */
+    wait(options?: {
+        timeoutMs?: number;
+        pollMs?: number;
+    }): Promise<Change<T>>;
+}
+declare class Namespace {
+    protected readonly c: Requester;
+    constructor(c: Requester);
+    protected fetchOne<T>(path: string, values?: Record<string, string | number | null | undefined>): Promise<T>;
+    protected fetchPage<T>(path: string, values?: Record<string, string | number | null | undefined>): Promise<Page<T>>;
+    protected post<T>(path: string, body: unknown): Promise<T>;
+    protected change<T>(path: string, body: unknown, many?: boolean): Promise<Change<T>>;
+}
+export declare class Findings extends Namespace {
+    recent(options?: {
+        limit?: number;
+        cursor?: string | null;
+    }): Promise<Page<m.Finding>>;
+    get(id: string): Promise<m.Finding>;
+}
+export declare class AgentPermissions extends Namespace {
+    list(agent?: string): Promise<Page<m.Permission>>;
+    requests(): Promise<Page<m.Ask>>;
+    /** Ask the person for a permission this agent does not have. */
+    request(capability: string, options?: {
+        what?: string;
+        reason?: string;
+    }): Promise<m.Ask>;
+}
+export declare class Permissions extends AgentPermissions {
+    /** Tightening applies at once; loosening resolves to a held change. */
+    set(capability: string, mode: "allow" | "ask" | "block", options?: {
+        agents?: string[];
+        project?: string | null;
+    }): Promise<Change<Page<m.Permission>>>;
+    answer(askId: string, answer: "once" | "always" | "deny"): Promise<Change<m.Ask>>;
+}
+export declare class Threats extends Namespace {
+    status(): Promise<m.ThreatStatus>;
+    /** What the graph says about one exact value (a domain, an address, a package). */
+    lookup(value: string): Promise<m.ThreatMatch>;
+}
+export declare class OwnerThreats extends Threats {
+    sync(): Promise<m.Job>;
+}
+export declare class Settings extends Namespace {
+    get(): Promise<m.Settings>;
+    /** Lowering protection resolves to a held change (sharing consent is not a setting: DEC-275). */
+    update(change: m.SettingsChange): Promise<Change<m.Settings>>;
+}
+export declare class Approvals extends Namespace {
+    waiting(): Promise<Page<m.Approval>>;
+    get(id: string): Promise<m.Approval>;
+}
+export declare class Agents extends Namespace {
+    list(): Promise<Page<m.Agent>>;
+    protect(id: string, on?: boolean): Promise<Change<m.Agent>>;
+    rescan(): Promise<m.Job>;
+}
+export declare class NetworkShield extends Namespace {
+    ssh(): Promise<m.SshAccessStatus>;
+    freeze(): Promise<m.FreezeStatus>;
+}
+export declare class Shields extends Namespace {
+    readonly network: NetworkShield;
+    constructor(c: Requester);
+    list(): Promise<Page<m.ShieldStatus>>;
+    get(id: string): Promise<m.ShieldStatus>;
+}
+export declare class Jobs extends Namespace {
+    get(id: string): Promise<m.Job>;
+}
+export {};

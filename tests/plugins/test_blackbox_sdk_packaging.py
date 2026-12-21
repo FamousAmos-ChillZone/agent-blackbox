@@ -1,0 +1,116 @@
+"""The SDK installs like any library: ``pip install <folder>`` and ``npm install <folder>`` work with no
+PYTHONPATH and no tsx (Penn's DX finding 2; the founder's SDK gap list item 4).
+
+Contracts:
+- the Python package's version (pyproject.toml) is ``blackbox_sdk.__version__``; the TypeScript package's
+  (package.json) is its ``VERSION``;
+- the committed TypeScript build (``dist/``: JavaScript and type declarations) is exactly what the sources
+  build to — a drift test, like the OpenClaw bridge's bundle;
+- a wheel built from ``sdk/python`` installs into a fresh environment and, run isolated (``python -I``, no
+  PYTHONPATH), connects to a running engine and gets a verdict;
+- ``npm install`` of ``sdk/typescript`` into a fresh project gives a package plain ``node`` imports (no tsx),
+  and it too connects and gets a verdict;
+- both packages stay unpublishable ("Private :: Do Not Upload"; ``"private": true``): publishing is the
+  founder's call.
+"""
+
+from __future__ import annotations
+
+import filecmp
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+SDK = REPO / "plugins" / "blackbox" / "sdk"
+PY_SDK, TS_SDK = SDK / "python", SDK / "typescript"
+TSC = REPO / "node_modules" / ".bin" / "tsc"
+UV, NPM, NODE = shutil.which("uv"), shutil.which("npm"), shutil.which("node")
+RUN_SECONDS = 120
+if str(PY_SDK) not in sys.path:
+    sys.path.insert(0, str(PY_SDK))
+
+import blackbox_sdk
+from blackbox_sdk import models
+from blackbox_sdk.testing import FakeEngine
+
+
+def _clean_env(tmp_path: Path, **extra: str) -> dict:
+    keep = {name: os.environ[name] for name in ("PATH", "LANG", "TMPDIR") if name in os.environ}
+    return {**keep, "HOME": str(tmp_path / "home"), "UV_CACHE_DIR": str(tmp_path / "uv-cache"),
+            "npm_config_cache": str(tmp_path / "npm-cache"), "npm_config_userconfig": str(tmp_path / "npmrc"),
+            **extra}
+
+
+def test_the_python_package_version_is_the_clients():
+    project = tomllib.loads((PY_SDK / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert project["version"] == blackbox_sdk.__version__
+    assert "Private :: Do Not Upload" in project["classifiers"] and project["dependencies"] == []
+
+
+def test_the_typescript_package_version_is_the_clients():
+    package = json.loads((TS_SDK / "package.json").read_text(encoding="utf-8"))
+    index = (TS_SDK / "dist" / "index.js").read_text(encoding="utf-8")
+    assert f'export const VERSION = "{package["version"]}";' in index
+    assert package["private"] is True and package["files"] == ["dist"] and not package.get("dependencies")
+
+
+@pytest.mark.skipif(not TSC.exists(), reason="typescript not installed")
+def test_the_committed_typescript_build_is_what_the_sources_build_to(tmp_path):
+    out = tmp_path / "dist"
+    subprocess.run([str(TSC), "-p", str(TS_SDK / "tsconfig.build.json"), "--outDir", str(out)], check=True,
+                   capture_output=True, text=True, timeout=RUN_SECONDS)
+    committed = sorted(path.name for path in (TS_SDK / "dist").iterdir())
+    assert sorted(path.name for path in out.iterdir()) == committed, "run: npm run build (in sdk/typescript)"
+    _same, mismatch, errors_ = filecmp.cmpfiles(out, TS_SDK / "dist", committed, shallow=False)
+    assert not mismatch and not errors_, f"stale dist/ files {mismatch + errors_}: run npm run build"
+
+
+@pytest.mark.skipif(UV is None, reason="uv not installed")
+def test_the_python_package_installs_and_works_without_pythonpath(tmp_path):
+    source = tmp_path / "source"
+    shutil.copytree(PY_SDK, source, ignore=shutil.ignore_patterns("__pycache__", "*.egg-info", "build"))
+    wheel = subprocess.run([sys.executable, "-c", "import setuptools.build_meta as b; print(b.build_wheel('wheels'))"],
+                           cwd=source, check=True, capture_output=True, text=True, timeout=RUN_SECONDS).stdout.split()[-1]
+    env = _clean_env(tmp_path)
+    venv = tmp_path / "venv"
+    subprocess.run([UV, "venv", "--offline", "--python", sys.executable, str(venv)], env=env, check=True,
+                   capture_output=True, text=True, timeout=RUN_SECONDS)
+    subprocess.run([UV, "pip", "install", "--offline", "--no-deps", "--python", str(venv / "bin" / "python"),
+                    str(source / "wheels" / wheel)], env=env, check=True, capture_output=True, text=True,
+                   timeout=RUN_SECONDS)
+    with FakeEngine() as fake:
+        fake.script_check(models.Verdict(decision="block", reason="verified threat"))
+        script = ("import blackbox_sdk; bb = blackbox_sdk.connect(); "
+                  "print(blackbox_sdk.__version__, bb.scope, bb.check('bash', {'command': 'ls'}).decision)")
+        result = subprocess.run([str(venv / "bin" / "python"), "-I", "-c", script], cwd=tmp_path,
+                                env={**env, "BLACKBOX_HOME": str(fake.home)}, capture_output=True, text=True,
+                                timeout=RUN_SECONDS, check=False)
+    assert result.stdout.split() == [blackbox_sdk.__version__, "owner", "block"], result.stdout + result.stderr
+
+
+@pytest.mark.skipif(NPM is None or NODE is None, reason="npm/node not installed")
+def test_the_typescript_package_installs_and_runs_on_plain_node(tmp_path):
+    project = tmp_path / "app"
+    project.mkdir()
+    (project / "package.json").write_text(json.dumps({"name": "app", "private": True, "type": "module"}),
+                                          encoding="utf-8")
+    env = _clean_env(tmp_path)
+    subprocess.run([NPM, "install", "--offline", "--no-audit", "--no-fund", "--ignore-scripts", str(TS_SDK)],
+                   cwd=project, env=env, check=True, capture_output=True, text=True, timeout=RUN_SECONDS)
+    with FakeEngine() as fake:
+        fake.script_check(models.Verdict(decision="block", reason="verified threat"))
+        script = ("import { connect, VERSION } from '@umanitek/blackbox-sdk';"
+                  "const bb = await connect(); const v = await bb.check('bash', { command: 'ls' });"
+                  "console.log(VERSION, bb.scope, v.decision);")
+        result = subprocess.run([NODE, "--input-type=module", "-e", script], cwd=project,
+                                env={**env, "BLACKBOX_HOME": str(fake.home)}, capture_output=True, text=True,
+                                timeout=RUN_SECONDS, check=False)
+    version = json.loads((TS_SDK / "package.json").read_text(encoding="utf-8"))["version"]
+    assert result.stdout.split() == [version, "owner", "block"], result.stdout + result.stderr

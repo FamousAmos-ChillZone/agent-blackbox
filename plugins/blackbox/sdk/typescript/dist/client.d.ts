@@ -1,0 +1,109 @@
+/**
+ * `connect()` and the clients: the one connection rule (design §3, DEC-271, FIX-1092), the same as the
+ * Python client's.
+ *
+ *   import { connect } from "@umanitek/blackbox-sdk";
+ *   const bb = await connect();                       // the person's own program: a Client when it holds the key
+ *   const agent = await connect({ asAgent: true });   // code an agent runs: never reads the key, an AgentClient
+ *   const verdict = await agent.check("exec", { command: "npm install left-pad" });
+ *   bb.running                                         // false while no engine answers (connect() never throws for that)
+ *   await connect({ timeoutMs: 2000, readRetries: 1, onUnavailable: "block" });   // typed options
+ *
+ * In order: the home (`home`, else `BLACKBOX_HOME`, else ask the port and check that home's record names
+ * it); the record; for an owner, a fresh nonce the engine must sign for the recorded port and instance
+ * before the key is sent; the version. A 401 re-reads the key once. The key is never shown.
+ */
+import { Agent, type AgentOptions } from "./agent.ts";
+import type * as m from "./models.ts";
+import * as ns from "./namespaces.ts";
+import { type Answer } from "./transport.ts";
+export declare const API = "v1";
+export declare const MIN_ENGINE_VERSION = "1.10.0";
+/** How a client talks to the engine (the Python client's `ClientOptions`). */
+export interface ClientOptions {
+    /** Milliseconds per request (default 5000). */
+    timeoutMs?: number;
+    /** How many times a read is asked again after a retryable failure; never a change, never a check (default 2). */
+    readRetries?: number;
+    /** The first pause before a retry, doubled each time (default 250 ms). */
+    retryBackoffMs?: number;
+    /** What `check()` does when no engine is there: "allow" (fail-open, the default) or "block". */
+    onUnavailable?: "allow" | "block";
+}
+export interface ConnectOptions extends ClientOptions {
+    home?: string;
+    port?: number;
+    asAgent?: boolean;
+    env?: NodeJS.ProcessEnv;
+}
+export interface CheckOptions {
+    cwd?: string;
+    timeoutMs?: number;
+    /** What to do when the engine is not there at all (default: the client's `onUnavailable`). */
+    onUnavailable?: "allow" | "block";
+    /** The label of a developer's own agent (`custom:<name>`; set by `bb.agent`). */
+    agent?: string;
+    /** Groups this agent's actions in the trail (set by `agent.session`). */
+    session?: string;
+}
+/** A client with no secret: what code an agent runs may use. Only the self-scoped namespaces. */
+export declare class AgentClient implements ns.Requester {
+    #private;
+    readonly findings: ns.Findings;
+    readonly permissions: ns.AgentPermissions;
+    readonly threats: ns.Threats;
+    /** @internal Build it with `connect()`. */
+    constructor(link: unknown);
+    protected makePermissions(): ns.AgentPermissions;
+    protected makeThreats(): ns.Threats;
+    get home(): string | null;
+    get options(): Readonly<Required<ClientOptions>>;
+    /** True once the engine answered and proved itself (and until a call finds it gone). */
+    get running(): boolean;
+    get scope(): "owner" | "agent";
+    toString(): string;
+    toJSON(): string;
+    /** The engine's coarse health; `state: "off"` when no engine answers (never throws for that). */
+    health(): Promise<m.Health>;
+    /** Protect your own agent or bot: `agent.check`, `agent.guard`, `agent.session` (see `Agent`). */
+    agent(name: string, options?: AgentOptions): Agent;
+    /**
+     * Blackbox's verdict on one action before it runs. Never throws for the engine's sake, never retried.
+     *
+     * COOPERATIVE, NOT A BOUNDARY (Sara's S3): it protects a program that calls it and obeys it; a program
+     * that skips it is protected only by Blackbox's hooks and sandbox. Without a verdict, `checked` is false
+     * and `reason` says why: an engine that is not there gives `onUnavailable` (the client's, "allow" by
+     * default); an engine that was reached and gave anything but a verdict (late, an error, a half-formed
+     * answer) is a block.
+     */
+    check(tool: string, args?: Record<string, unknown>, options?: CheckOptions): Promise<m.Verdict>;
+    /** One v1 request with this client's credential, connecting first when needed. A 428 is returned, every
+     * other failure thrown. Reads are retried (`options.readRetries`); changes never. */
+    request(method: string, path: string, options?: {
+        query?: Record<string, string>;
+        body?: unknown;
+        timeoutMs?: number;
+    }): Promise<Answer>;
+    private sendOnce;
+}
+/** The person's own program, holding the owner key: every namespace. */
+export declare class Client extends AgentClient {
+    readonly settings: ns.Settings;
+    readonly approvals: ns.Approvals;
+    readonly agents: ns.Agents;
+    readonly shields: ns.Shields;
+    readonly jobs: ns.Jobs;
+    readonly permissions: ns.Permissions;
+    readonly threats: ns.OwnerThreats;
+    /** @internal Build it with `connect()`. */
+    constructor(link: unknown);
+    protected makePermissions(): ns.Permissions;
+    protected makeThreats(): ns.OwnerThreats;
+}
+/**
+ * Connect to the local engine: a `Client` when this program holds the owner key, else an `AgentClient`.
+ * Never throws because no engine answers (DEC-PENDING-6c963e): the client's `running` is false, `health()` says
+ * "off", `check()` follows `onUnavailable`, and any other call connects then or throws `EngineNotRunning`.
+ * An engine that answers but can not prove itself, or is too old, IS an error here.
+ */
+export declare function connect(options?: ConnectOptions): Promise<AgentClient>;
