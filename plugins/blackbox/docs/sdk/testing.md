@@ -7,6 +7,63 @@ works against Blackbox.
 - Python: `from blackbox.testing import FakeEngine`
 - TypeScript: `import { FakeEngine } from "@umanitek/blackbox/testing"`
 
+## Run these pages against the test engine
+
+Until Blackbox 1.10 is out, a sample from these pages finds no Blackbox, so its checks come back
+`allow (not checked)`. To see what the page shows, start a test engine and run the sample with
+`BLACKBOX_HOME` pointing at the test engine's home. Save this next to the samples:
+
+<!-- sample: python/run_with_test_engine.py -->
+```python
+import os
+import subprocess
+import sys
+
+from blackbox.models import Verdict
+from blackbox.testing import FakeEngine
+
+page_sample = sys.argv[1]
+with FakeEngine() as engine:
+    engine.script_check(Verdict(decision="block", message="Blocked: this downloads a script and runs it straight away."))
+    environment = {**os.environ, "BLACKBOX_HOME": str(engine.home)}
+    subprocess.run([sys.executable, page_sample], env=environment, check=True, timeout=60)
+```
+
+<!-- sample: typescript/run_with_test_engine.ts -->
+```ts
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { FakeEngine } from "@umanitek/blackbox/testing";
+
+const pageSample = process.argv[2]!;
+const engine = await FakeEngine.start();
+try {
+  engine.scriptCheck({ decision: "block", checked: true, message: "Blocked: this downloads a script and runs it straight away." });
+  const child = spawn(process.execPath, [...process.execArgv, pageSample], {
+    stdio: "inherit",
+    env: { ...process.env, BLACKBOX_HOME: engine.home },
+  });
+  await once(child, "exit");
+} finally {
+  await engine.close();
+}
+```
+
+Then run any sample through it:
+
+```sh
+python run_with_test_engine.py quickstart.py      # or: node run_with_test_engine.ts quickstart.ts
+```
+
+<!-- output: run_with_test_engine -->
+```text
+block
+Blocked: this downloads a script and runs it straight away.
+```
+
+Change the scripted verdict to try another answer. In your own tests, you can skip the second
+program: use `engine.connect()`, as the next section shows.
+
 ## A test engine in action
 
 <!-- sample: python/fake_engine.py -->

@@ -6,7 +6,7 @@ Blackbox gives the same answer every protected agent gets.
 There is one client for Python and one for TypeScript. They work the same way.
 
 > **Blackbox 1.10 is not released yet.** The SDK needs Blackbox 1.10, the first version that
-> serves the SDK's API. Until it is out, run everything against the [test engine](testing.md):
+> serves the SDK's API. Until it is out, run everything against the [test engine](testing.md#run-these-pages-against-the-test-engine):
 > every sample in these pages works with it. Where a page says "in Blackbox 1.10", that is how
 > the released Blackbox will behave; today only the test engine behaves that way.
 

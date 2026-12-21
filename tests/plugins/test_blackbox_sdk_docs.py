@@ -7,7 +7,9 @@ Contracts:
   home, as a developer's machine would), prints exactly the block its page marks ``<!-- output: <name> -->``;
 - each TypeScript sample, imported by its install name (``@umanitek/blackbox``) and run by plain Node when it
   runs TypeScript itself (22.18+; the page says so), else by tsx, prints the same;
-- every relative link between the pages resolves, and every image has alt text.
+- the testing page's runner (``run_with_test_engine``), given the quickstart sample, prints what the quickstart
+  shows: the pages' "run it against the test engine" note is a recipe that works, not a promise;
+- every relative link between the pages resolves (its #anchor too), and every image has alt text.
 
 A sample with no engine (``fail_open``) runs with ``BLACKBOX_HOME`` naming an empty folder: ``connect()`` must still
 return a client (DEC-278). A sample that starts its own engine (``fake_engine``) runs the same way.
@@ -70,6 +72,7 @@ class Scenario:
     verdict: Optional[Verdict] = None
     engine: bool = True
     standalone: bool = False   # the sample starts its own engine
+    runs: str = ""             # the sample takes another sample (this stem) as its argument
 
 
 FLAGGED = Verdict(decision="flag", message="This package is new; check it before you rely on it.",
@@ -84,6 +87,7 @@ SCENARIOS: dict[str, Scenario] = {
     "agent_guard": Scenario(Verdict(decision="block", message="This command deletes files.")),
     "agent_check": Scenario(),
     "fake_engine": Scenario(standalone=True),
+    "run_with_test_engine": Scenario(standalone=True, runs="quickstart"),
 }
 
 
@@ -138,7 +142,9 @@ def test_every_sample_file_is_shown_on_a_page_and_has_a_scenario_and_an_output()
 @pytest.mark.parametrize("sample", _samples("python", ".py"), ids=lambda path: path.stem)
 def test_a_python_sample_prints_what_its_page_shows(sample: Path, tmp_path: Path):
     def command(env: dict) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, str(sample)], cwd=tmp_path, env=env, capture_output=True, text=True,
+        scenario = SCENARIOS[sample.stem]
+        argument = [str(SAMPLES / "python" / f"{scenario.runs}.py")] if scenario.runs else []
+        return subprocess.run([sys.executable, str(sample), *argument], cwd=tmp_path, env=env, capture_output=True, text=True,
                               timeout=RUN_SECONDS, check=False)
 
     assert _run(SCENARIOS[sample.stem], command, tmp_path) == _blocks("output")[sample.stem]
@@ -152,9 +158,13 @@ def test_a_typescript_sample_prints_what_its_page_shows(sample: Path, tmp_path: 
     (project / "node_modules" / TS_PACKAGE).symlink_to(SDK_TS)
     (project / "package.json").write_text('{"type": "module"}\n', encoding="utf-8")
     shutil.copy(sample, project / sample.name)
+    scenario = SCENARIOS[sample.stem]
+    argument = [f"{scenario.runs}.ts"] if scenario.runs else []
+    if scenario.runs:
+        shutil.copy(SAMPLES / "typescript" / argument[0], project / argument[0])
 
     def command(env: dict) -> subprocess.CompletedProcess:
-        return subprocess.run([*TS_RUNNER, sample.name], cwd=project, env=env, capture_output=True, text=True,
+        return subprocess.run([*TS_RUNNER, sample.name, *argument], cwd=project, env=env, capture_output=True, text=True,
                               timeout=RUN_SECONDS, check=False)
 
     assert _run(SCENARIOS[sample.stem], command, tmp_path) == _blocks("output")[sample.stem]
@@ -167,4 +177,13 @@ def test_every_link_between_the_pages_resolves_and_every_image_has_alt_text():
                 assert text.strip(), f"{page.name}: an image with no alt text ({target})"
             if "://" in target or target.startswith("#"):
                 continue
-            assert (page.parent / target.split("#")[0]).exists(), f"{page.name}: broken link {target}"
+            file, _, anchor = target.partition("#")
+            assert (page.parent / file).exists(), f"{page.name}: broken link {target}"
+            if anchor and file.endswith(".md"):
+                assert anchor in _anchors(page.parent / file), f"{page.name}: no heading for #{anchor} in {file}"
+
+
+def _anchors(page: Path) -> set[str]:
+    """The #anchors a Markdown viewer gives a page's headings (lower case, punctuation dropped, spaces to dashes)."""
+    headings = re.findall(r"^#+ (.+)$", page.read_text(encoding="utf-8"), re.MULTILINE)
+    return {re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-") for heading in headings}
