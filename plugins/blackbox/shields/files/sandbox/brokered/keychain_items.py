@@ -36,6 +36,8 @@ from __future__ import annotations
 from typing import Any, Callable, Mapping, Optional
 
 from ..... import audit
+from .....kernel import agent_hosts
+from .....kernel.agent_hosts import product_name
 from ....shield_api import ShieldApiError, ShieldContext
 from .. import permissions, platform
 from ..permissions import TARGET_ITEM, Mode, canonical_target
@@ -44,7 +46,8 @@ from .asking import Asking, decide
 PERMISSION = "keychain-items"
 WHOLE = "keychain"
 #: The own sign-in of each agent type: read without asking while the keychain is allowed.
-OWN_ITEMS: dict[str, tuple[str, ...]] = {"claude-code": ("Claude Code-credentials",)}
+#: Each agent's own items: the agent catalogue's ONE definition (``kernel.agent_hosts.keychain_items``, BB-114).
+OWN_ITEMS = agent_hosts.keychain_items.OWN_SERVICES
 #: The options that take a value (the item's attributes), and the bare ones each subcommand accepts.
 VALUED = frozenset({"-a", "-s", "-l", "-D", "-c", "-C", "-j", "-G", "-p", "-P", "-r", "-t", "-d"})
 SERVED: dict[str, frozenset[str]] = {
@@ -121,7 +124,7 @@ def parse(argv: Any) -> tuple[str, str]:
 
 
 def _own(asked: Asking, item: str) -> bool:
-    return bool(asked.agent) and item in OWN_ITEMS.get(asked.agent, ())
+    return agent_hosts.keychain_items.own_item(asked.agent, item)
 
 
 def target_of(argv: Any) -> str:
@@ -146,7 +149,8 @@ def keychain(context: ShieldContext, body: Mapping[str, Any]) -> dict[str, Any]:
     if permissions.decide(WHOLE, asked.agent, asked.folder) is Mode.BLOCK:
         raise ShieldApiError(403, "The keychain is blocked for this AI agent in Blackbox's sandbox permissions.")
     if not _own(asked, item):
-        what = f"security {command} -s {item}"   # what the person reads: never a value
+        # What the person reads: never a value, and whose item it is (BB-114: an agent's own looked like another tool's).
+        what = f"security {command} -s {item} (another tool's item, not {product_name(asked.agent) if asked.agent else 'the agent'}'s own)"
         decide(PERMISSION, asked, what, target=target_of(body["argv"]))
     code, out, err = runner(list(body["argv"]))
     audit.record_for(audit.SANDBOX_RECORDER, event="brokered_keychain", workspace=asked.folder,
