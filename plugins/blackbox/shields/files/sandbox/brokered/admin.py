@@ -26,13 +26,13 @@ Usage::
 from __future__ import annotations
 
 import os
-import re
 import shlex
 import threading
 import time
 from typing import Any, Callable, Mapping, Optional
 
 from ..... import audit
+from .....kernel import admin_programs
 from .....kernel.agent_hosts import product_name
 from .....kernel.display_safety import show_hidden
 from ....shield_api import ShieldApiError, ShieldContext
@@ -52,11 +52,9 @@ run_as_admin: Optional[Callable[[list[str], str, str], tuple[int, str]]] = getat
 dialog_cancelled: Callable[[int, str], bool] = getattr(platform, "admin_dialog_cancelled", lambda code, output: False)
 #: What the person is told about where the command line is written (Linux: pkexec logs it, security review C7).
 LOG_NOTE: str = getattr(platform, "ADMIN_LOG_NOTE", "")
-#: Programs never run as an administrator for an agent (security review C4c): each would run whatever it is given next,
-#: as another user, or in another root.
-NOT_RUN_AS_ADMIN = frozenset({"env", "sudo", "su", "doas", "login", "pkexec", "runuser", "setpriv", "chroot"})
-#: A first word that sets a variable for the program (C4b: ``DYLD_INSERT_LIBRARIES=… /usr/bin/x``).
-_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+#: Programs never run as an administrator for an agent, and the rule that finds them behind a pass-through program: ONE
+#: kernel list every layer reads (security review C4b/c, K2; LES-137).
+NOT_RUN_AS_ADMIN = admin_programs.NOT_RUN_AS_ADMIN
 #: What Blackbox can not check in a command it runs (said in its question, C4: refuse rather than pin).
 RESIDUAL = ("a program that reads files in that folder (make, pip install ., a build script) runs what they say, as an "
             "administrator")
@@ -74,9 +72,9 @@ def parse(argv: Any) -> str:
     if argv[0].startswith("-"):
         raise ShieldApiError(400, "Blackbox runs sudo <command> only, without sudo's own options (another user, a shell, "
                                   "the environment)")
-    if _ASSIGNMENT.match(argv[0]) or os.path.basename(argv[0]) in NOT_RUN_AS_ADMIN:
-        raise ShieldApiError(400, "Blackbox does not run a variable setting, env, sudo, su, doas, login or the like as an "
-                                  "administrator for an agent: each runs whatever comes next")
+    if refused := admin_programs.refused_program(argv):
+        raise ShieldApiError(400, f"Blackbox does not run {refused} as an administrator for an agent, as the program or "
+                                  "behind nice, nohup, timeout, xargs and the like: it runs whatever comes next")
     if any("  " in word for word in argv):
         raise ShieldApiError(400, "an argument holds a run of spaces the dialog may shorten; Blackbox does not run it")
     line = shlex.join(argv)
