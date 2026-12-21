@@ -20,6 +20,10 @@ sandbox, 2026-12-21, C1/C2/C4/C5):
 * **Where it runs** (C5): always in ``/`` (polkit versions differ), and a relative word that names something in the
   asker's *folder* is refused, since in ``/`` it would name another file; *folder* must be one absolute existing folder
   in its own spelling.
+* **Timed in two parts** (C6): the dialog's wait (:data:`DIALOG_SECONDS`, while the child is still pkexec, read from
+  ``/proc/<pid>/comm``) and the command's run (:data:`RUN_SECONDS`). A dialog nobody answers is closed and "nothing was
+  run" is said only when closing it worked; a command past its time is said to be still running as administrator and is
+  never stopped (it is root's by then) — the agent is never told a command that ran did not (LES-142).
 * **Once**: polkit's ``org.freedesktop.policykit.exec`` asks every time (``auth_admin``); nothing is kept between runs;
   a cleared environment and no input.
 
@@ -40,6 +44,9 @@ import os
 import re
 import stat
 import subprocess
+import threading
+import time
+from collections import deque
 
 from .......kernel.display_safety import show_hidden
 from ...root_owned import held_by_root
@@ -56,8 +63,14 @@ ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 PADDING = re.compile(r"[ \t]{2,}|\t")
 #: What the person is told before the password dialog (for the broker's ask): pkexec logs the command line.
 ADMIN_LOG_NOTE = "the command and its arguments are written to the system's log"
-#: How long the dialog may wait for the person (the broker's job waits on it).
-ADMIN_SECONDS = 300
+#: How long the password dialog may wait for the person.
+DIALOG_SECONDS = 300
+#: How long the command may run once the person answered, before the agent is told it is still running.
+RUN_SECONDS = 900
+#: How often the dialog's wait checks whether the child is still pkexec.
+POLL_SECONDS = 0.25
+#: The name a child has while it is still pkexec asking (``/proc/<pid>/comm``); after the password it is the program's.
+ASKING = "pkexec"
 #: The most output kept (the tail: a command's error is at its end).
 MAX_OUTPUT = 64 * 1024
 #: The codes this module answers with when it ran nothing (pkexec's own: 126 refused, 127 could not ask).
@@ -138,8 +151,50 @@ def refusal(argv: list[str], folder: str) -> str:
     return ""
 
 
-def _run(argv: list[str], **options: object) -> subprocess.CompletedProcess:
-    return subprocess.run(argv, check=False, **options)   # type: ignore[call-overload]  # the exit code is the answer
+def _start(argv: list[str], **options: object) -> subprocess.Popen:
+    return subprocess.Popen(argv, **options)   # type: ignore[call-overload]
+
+
+def _comm(pid: int) -> str:
+    """The child's process name, or "" once it can not be read (hidepid, or it ended): read as "no longer asking"."""
+    try:
+        with open(f"/proc/{pid}/comm", encoding="utf-8", errors="replace") as handle:
+            return handle.read(64).strip()
+    except OSError:
+        return ""
+
+
+def _collect(stream, kept: deque) -> None:
+    for chunk in iter(lambda: stream.read(4096), ""):
+        kept.append(chunk)
+
+
+def _close_dialog(child) -> str:
+    """Stop a pkexec still asking; what the agent is told (C6)."""
+    try:
+        child.kill()
+        child.wait(timeout=POLL_SECONDS * 20)
+    except (OSError, subprocess.TimeoutExpired):
+        return (f"The password dialog waited {DIALOG_SECONDS} seconds and could not be closed: the person may still answer it, "
+                "so check whether the command ran before asking again.")
+    return f"The password dialog waited {DIALOG_SECONDS} seconds and nobody answered: it was closed and nothing was run."
+
+
+def _outcome(child) -> tuple[int | None, str]:
+    """Wait out the dialog, then the run: ``(exit code, "")`` once it ended, ``(None, what to say)`` on a timeout."""
+    deadline = time.monotonic() + DIALOG_SECONDS
+    while child.poll() is None and _comm(child.pid) == ASKING:
+        if time.monotonic() >= deadline:
+            return None, _close_dialog(child)
+        try:
+            child.wait(timeout=POLL_SECONDS)
+        except subprocess.TimeoutExpired:
+            continue
+    try:
+        return child.wait(timeout=RUN_SECONDS), ""
+    except subprocess.TimeoutExpired:
+        return None, (f"The command started and is still running as administrator after {RUN_SECONDS} seconds; Blackbox can not "
+                      "stop it (it is root's). Check its effect before running it again.")
 
 
 def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, str]:
@@ -157,18 +212,23 @@ def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, 
         return REFUSED, (f"{argv[0]} is not a program the system installed (root's, directly in {SYSTEM_PATH}): Blackbox does "
                          f"not run it as an administrator for an agent; {YOURSELF}.")
     try:
-        done = _run([pkexec, program, *argv[1:]], env={"PATH": SYSTEM_PATH, "LANG": "C.UTF-8"}, cwd="/", stdin=subprocess.DEVNULL,
-                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=ADMIN_SECONDS)
-    except subprocess.TimeoutExpired:
-        return TIMED_OUT, f"The password dialog waited {ADMIN_SECONDS} seconds and nobody answered: nothing was run."
+        child = _start([pkexec, program, *argv[1:]], env={"PATH": SYSTEM_PATH, "LANG": "C.UTF-8"}, cwd="/", stdin=subprocess.DEVNULL,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     except OSError as error:
-        return REFUSED, f"pkexec could not be started ({error.strerror}); {YOURSELF}."
-    output = (done.stdout or "")[-MAX_OUTPUT:]
-    if done.returncode == 127 and "authentication agent" in output.lower():
+        return REFUSED, f"pkexec could not be started ({error.strerror}); nothing was run; {YOURSELF}."
+    kept: deque = deque(maxlen=MAX_OUTPUT // 4096 + 1)
+    reader = threading.Thread(target=_collect, args=(child.stdout, kept), name="blackbox-admin-output", daemon=True)
+    reader.start()
+    code, said = _outcome(child)
+    reader.join(timeout=1 if code is None else 5)
+    output = "".join(kept)[-MAX_OUTPUT:]
+    if code is None:
+        return TIMED_OUT, f"{output}\n{said}" if output else said
+    if code == 127 and "authentication agent" in output.lower():
         output += (f"\nThis session has no password dialog (no polkit agent, as on a server reached over ssh), so nobody "
                    f"could be asked; {YOURSELF}.")
-    return done.returncode, output
+    return code, output
 
 
-__all__ = ["ADMIN_LOG_NOTE", "ADMIN_SECONDS", "MAX_OUTPUT", "NOT_RUN_AS_ADMIN", "PKEXEC_PLACES", "REFUSED", "SYSTEM_PATH",
-           "TIMED_OUT", "program_of", "refusal", "run_as_admin", "system_pkexec"]
+__all__ = ["ADMIN_LOG_NOTE", "DIALOG_SECONDS", "MAX_OUTPUT", "NOT_RUN_AS_ADMIN", "PKEXEC_PLACES", "REFUSED", "RUN_SECONDS",
+           "SYSTEM_PATH", "TIMED_OUT", "program_of", "refusal", "run_as_admin", "system_pkexec"]
