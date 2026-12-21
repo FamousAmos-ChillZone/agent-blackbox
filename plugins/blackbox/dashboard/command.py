@@ -58,6 +58,8 @@ def record_when_serving(server: Any) -> None:
             pause.wait(SERVING_LOOK_SECONDS)
         if server.started:
             record_dashboard(int(server.config.port))
+            from . import v1_routes
+            v1_routes.publish(server.config.app, int(server.config.port))   # the key and engine.json, after bind (G2)
     threading.Thread(target=watch, name="blackbox-dashboard-record", daemon=True).start()   # health: allow HX012 -- writes one file under Blackbox's home, no profile scope
 
 

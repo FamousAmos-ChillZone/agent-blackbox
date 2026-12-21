@@ -12,7 +12,10 @@ So the token is NOT the line between the person and a local program; the approva
 * ``PROVEN`` — it records, but only what its sender is proven to be (DEC-144: the hook runner);
 * ``APPROVAL`` — a step of the approval itself, each proven by the person (password, root, paired key);
 * ``OWN_DATA`` — the person's own data or session (a privacy right, a notification lease), no protection;
-* ``OPEN`` — a known finding not fixed yet, named by its record, so it is never forgotten.
+* ``OPEN`` — a known finding not fixed yet, named by its record, so it is never forgotten;
+* ``V1`` — a ``/api/v1`` route: its caller is decided per request by the v1 scope resolver (an agent changes
+  nothing but its own ask; a change that can lower protection is held for the person in its handler, through the
+  approvals store — engine SDK P4b); a route the engine does not serve yet answers 501.
 
 A route that appears without a class fails here: whoever adds it decides which it is.
 """
@@ -24,8 +27,8 @@ import pytest
 from plugins.blackbox.approvals import gated
 from plugins.blackbox.dashboard import server
 
-GATED, STRENGTHENS, ANSWERS, PROVEN, APPROVAL, OWN_DATA, OPEN = (
-    "gated", "strengthens", "answers", "proven", "approval", "own-data", "open")
+GATED, STRENGTHENS, ANSWERS, PROVEN, APPROVAL, OWN_DATA, OPEN, V1 = (
+    "gated", "strengthens", "answers", "proven", "approval", "own-data", "open", "v1")
 
 #: Every state-changing route, its class and why.
 ROUTES = {
@@ -70,6 +73,16 @@ ROUTES = {
     "/api/agent-model/model": (OPEN, "same finding: changes the agent's model"),
     "/api/agent-model/recommended": (OPEN, "same finding: changes the agent's model"),
     "/api/agent-model/disconnect": (OPEN, "same finding: signs the agent out"),
+    "/api/v1/check": (ANSWERS, "the engine's verdict on one action; recorded nothing as anyone's (engine SDK)"),
+    "/api/v1/asks": (V1, "an agent's own ask for a permission; the person answers it"),
+    "/api/v1/asks/{id}/answer": (V1, "the owner answers an ask; allowing is held for the person"),
+    "/api/v1/approvals/{id}/answer": (V1, "a paired companion key's signed answer (waits for the TOFU record, S4)"),
+    "/api/v1/permissions": (V1, "tightening applies; loosening is held for the person"),
+    "/api/v1/agents/{id}/protection": (V1, "protecting an agent; switching it off is held for the person"),
+    "/api/v1/agents/rescan": (V1, "looks for agents again (only adds protection)"),
+    "/api/v1/threats/sync": (V1, "fetches the verified graph again (only adds protection)"),
+    "/api/v1/settings": (V1, "lowering protection is held for the person"),
+    "/api/v1/{rest:path}": (V1, "an unknown v1 path: the 404 envelope"),
 }
 _CHANGES = {"POST", "PUT", "PATCH", "DELETE"}
 

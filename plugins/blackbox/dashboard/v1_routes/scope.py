@@ -1,0 +1,74 @@
+"""Who is asking a v1 route, decided per request (engine SDK design §4; Sara's S1).
+
+Usage::
+
+    caller = resolve(request, change_token)   # -> Caller(scope="owner"|"agent"|"unidentified", agent, pid)
+    refusal = admit(route, caller)            # None, or (status, code, message)
+
+* OWNER — the request carries the bearer derived from the change token (``engine.bearer_token``, never the token
+  itself) AND the process holding the connection is not an agent's (S1: a hooks-only agent that read the key
+  file is downgraded to AGENT, and a HIGH finding is recorded);
+* AGENT — no owner credential, and the asking process descends from an agent this machine knows;
+* UNIDENTIFIED — anything else, an ancestry that could not be read included (never a guessed agent).
+"""
+
+from __future__ import annotations
+
+import logging
+import secrets
+from dataclasses import dataclass
+from typing import Any, Optional
+
+from ... import audit, engine
+from ..session_gate import asker_of
+
+OWNER, AGENT, UNIDENTIFIED = engine.contract.OWNER, engine.contract.AGENT, engine.contract.UNIDENTIFIED
+TOKEN_HEADER = "x-blackbox-token"
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Caller:
+    """The caller of one request: its scope, the agent it is (catalogue id; "" for none) and its process."""
+
+    scope: str
+    agent: str = ""
+    pid: int = 0
+
+
+def record_high(*, agent: str, pid: int) -> None:
+    """S1's HIGH finding: Blackbox's owner key was used from an agent's process."""
+    finding = {"identifier": "blackbox-owner-key-from-agent", "category": "escalation", "severity": "high",
+               "title": "An agent's process used Blackbox's owner key", "tool_name": "blackbox-api",
+               "confirmed": True, "source": "custom"}
+    audit.record(event="sdk.owner_key_from_agent", findings=[finding], detail={"agent": agent, "pid": pid})
+    logger.warning("blackbox: the owner key was used from agent %s (pid %s); treated as that agent", agent, pid)
+
+
+def resolve(request: Any, change_token: str) -> Caller:
+    """The caller of *request* (module doc)."""
+    presented = request.headers.get(TOKEN_HEADER, "")
+    owner = bool(presented and change_token) and secrets.compare_digest(
+        presented.encode("utf-8"), engine.bearer_token(change_token).encode("utf-8"))
+    asker = asker_of(request)
+    agent = asker.agent if asker.pid and asker.read else ""
+    if owner and agent:
+        record_high(agent=agent, pid=asker.pid)
+        return Caller(AGENT, agent, asker.pid)
+    if owner:
+        return Caller(OWNER, "", asker.pid)
+    return Caller(AGENT, agent, asker.pid) if agent else Caller(UNIDENTIFIED, "", asker.pid)
+
+
+def admit(route: engine.contract.Route, caller: Caller) -> Optional[tuple[int, str, str]]:
+    """None when *caller* may use *route*; else the refusal: (status, code, message)."""
+    if caller.scope in route.scopes:
+        return None
+    if caller.scope == UNIDENTIFIED:
+        return 401, "not_authorized", "this route needs a credential"
+    if caller.scope == AGENT and route.changes:
+        return 403, "agent_cannot_change", "an agent can not change this"
+    return 403, "scope_refused", "this caller's scope can not use this route"
+
+
+__all__ = ["AGENT", "OWNER", "UNIDENTIFIED", "Caller", "admit", "record_high", "resolve"]

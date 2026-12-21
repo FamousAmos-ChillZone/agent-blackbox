@@ -82,5 +82,14 @@ class Engine:
             items = tuple(dataclasses.replace(item, rule="") for item in items)
         return Page(items, str(offset + limit) if more else None)
 
+    def finding(self, finding_id: str, *, agent: Optional[str] = None) -> Optional[models.Finding]:
+        """One finding by its id (an agent: only its own, with no rule id); None when there is none."""
+        from .. import audit
+        for row in audit.read_findings(limit=MAX_SCAN, offset=0):
+            if row.get("identifier") == finding_id and (agent is None or row.get("framework") == agent):
+                found = to_finding(row)
+                return dataclasses.replace(found, rule="") if agent is not None else found
+        return None
+
 
 __all__ = ["API", "Engine", "Page"]

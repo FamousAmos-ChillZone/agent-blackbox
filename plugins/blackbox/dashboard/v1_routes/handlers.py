@@ -1,0 +1,83 @@
+"""What each served v1 operation does: parse, call the Engine, answer a record (design §6: a handler only parses,
+calls ``engine`` and answers — the I3 rule). The operations not here answer 501 until they are served.
+
+Usage::
+
+    HANDLERS["check.run"](call)   # -> a JSON response
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from dataclasses import dataclass
+from typing import Any, Callable, Mapping
+
+from ... import engine
+from . import answers
+from .scope import AGENT, Caller
+
+logger = logging.getLogger(__name__)
+#: The largest body read (a tool call's arguments can be a long command or a file being written).
+MAX_BODY_BYTES = 16 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class Call:
+    """One request as a handler sees it."""
+
+    request: Any
+    caller: Caller
+    front: engine.Engine
+    change_token: str
+    instance_id: str
+    ident: str
+    query: Mapping[str, str]
+    body: bytes
+
+
+def _health(call: Call) -> Any:
+    health = call.front.health(instance_id=call.instance_id, key=call.change_token, nonce=call.query.get("nonce", ""))
+    return answers.ok(health)
+
+
+def _check(call: Call) -> Any:
+    if len(call.body) > MAX_BODY_BYTES:
+        return answers.error(call.request, 413, "too_large", "the call is larger than the engine reads")
+    try:
+        data = json.loads(call.body or b"{}")
+        request = engine.models.CheckRequest(tool=str(data["tool"]), args=dict(data.get("args") or {}),
+                                             cwd=str(data.get("cwd") or ""))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return answers.error(call.request, 400, "invalid_request", "a check names a tool and its arguments")
+    try:
+        return answers.ok(call.front.check(request, agent=call.caller.agent))
+    except Exception:   # Blackbox itself is broken: answer 503, the asker's fail-open policy decides (design §4.8)
+        logger.exception("blackbox: the engine could not judge a v1 check")
+        return answers.error(call.request, 503, "engine_unavailable", "the engine could not judge this call")
+
+
+def _own_agent(call: Call) -> Any:
+    return call.caller.agent if call.caller.scope == AGENT else None
+
+
+def _findings_recent(call: Call) -> Any:
+    try:
+        limit = int(call.query.get("limit") or 20)
+    except ValueError:
+        return answers.error(call.request, 400, "invalid_request", "limit is a number")
+    found = call.front.findings_recent(limit=limit, cursor=call.query.get("cursor"), agent=_own_agent(call))
+    return answers.page(found.items, found.next_cursor)
+
+
+def _findings_get(call: Call) -> Any:
+    finding = call.front.finding(call.ident, agent=_own_agent(call))
+    return answers.ok(finding) if finding else answers.error(call.request, 404, "not_found", "no such finding")
+
+
+#: The operations the engine serves now; every other route of the contract answers 501.
+HANDLERS: dict[str, Callable[[Call], Any]] = {
+    "health.get": _health, "check.run": _check, "findings.recent": _findings_recent, "findings.get": _findings_get,
+}
+
+__all__ = ["HANDLERS", "MAX_BODY_BYTES", "Call"]

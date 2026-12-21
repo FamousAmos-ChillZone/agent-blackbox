@@ -1,0 +1,84 @@
+"""``/api/v1``: the engine's versioned API, the one way an application reaches the engine (engine SDK design, P4;
+DEC-262, DEC-283). Every route of the contract table (``engine.contract.ROUTES``) is mounted here and nowhere else.
+
+Usage (``dashboard.server``, ``dashboard.command``)::
+
+    v1_routes.register(app, swr)       # mounts the routes; builds the Engine and its instance id on app.state
+    v1_routes.publish(app, port)       # once the port is BOUND: the change key file and engine.json (G2, J15)
+
+Each request: the scope is resolved (``scope``: owner by the derived bearer, agent by the asking process, else
+unidentified; S1), the route's scopes admit it or it is refused with the error envelope (``answers``), and a
+served operation's handler (``handlers``) calls the Engine. A route the engine does not serve yet answers 501
+``internal`` — never a made-up success — and an unknown v1 path 404 ``not_found``.
+
+No ``from __future__ import annotations``: FastAPI reads the endpoint's ``Request`` annotation at run time.
+"""
+
+import json
+import os
+import secrets
+import time
+from typing import Any
+
+from ... import engine
+from ...kernel import constants, session_token
+from ...kernel.bounded_files import atomic_write
+from . import answers, handlers, scope
+from .handlers import HANDLERS
+
+PREFIX = "/api/v1"
+#: The operations served now (the rest of the contract answers 501 until its part lands).
+SERVED = frozenset(HANDLERS)
+RECORD_FILE = "engine.json"
+
+
+def publish(app: Any, port: int) -> None:
+    """Once the server holds *port*: write the change key (owner-only) and the engine record, and let the Engine
+    sign proofs for this bound port. Never before: a second dashboard that fails to bind must not overwrite the
+    running one's key or record (G2)."""
+    app.state.engine.port = int(port)
+    session_token.write(app.state.change_token)
+    record = {"api": "v1", "engine_version": constants.__version__, "port": int(port), "pid": os.getpid(),
+              "started_at": int(time.time()), "instance_id": app.state.engine_instance}
+    atomic_write(constants.blackbox_home() / RECORD_FILE, json.dumps(record) + "\n", mode=0o644)
+
+
+def _endpoint(route: Any):
+    from fastapi import Request
+    from starlette.concurrency import run_in_threadpool
+
+    async def endpoint(request: Request) -> Any:
+        body = await request.body() if request.method == "POST" else b""
+        state = request.app.state
+        caller = scope.resolve(request, state.change_token)
+        refusal = scope.admit(route, caller)
+        if refusal:
+            return answers.error(request, *refusal)
+        handler = HANDLERS.get(route.operation)
+        if handler is None:
+            return answers.error(request, 501, "internal", f"the engine does not serve {route.operation} yet")
+        call = handlers.Call(request=request, caller=caller, front=state.engine, change_token=state.change_token,
+                             instance_id=state.engine_instance, ident=request.path_params.get("id", ""),
+                             query=dict(request.query_params), body=body)
+        return await run_in_threadpool(handler, call)
+
+    return endpoint
+
+
+def register(app: Any, _swr: Any = None) -> None:
+    """Mount every v1 route on *app* and build its Engine (the port is set by :func:`publish`)."""
+    from fastapi import Request
+
+    app.state.engine = engine.Engine(home=constants.blackbox_home(), port=0)
+    app.state.engine_instance = "i-" + secrets.token_hex(6)
+    for route in engine.contract.ROUTES:
+        app.add_api_route(route.path, _endpoint(route), methods=[route.method], include_in_schema=False)
+
+    async def unknown(request: Request, rest: str) -> Any:
+        return answers.error(request, 404, "not_found", f"no v1 route {request.method} /api/v1/{rest}")
+
+    app.add_api_route(PREFIX + "/{rest:path}", unknown, methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
+                      include_in_schema=False)
+
+
+__all__ = ["PREFIX", "RECORD_FILE", "SERVED", "publish", "register"]

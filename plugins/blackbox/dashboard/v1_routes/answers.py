@@ -1,0 +1,51 @@
+"""The shapes every v1 answer takes: a record (or a page of records) as JSON, or the error envelope.
+
+Usage::
+
+    return ok(verdict)                     # a public record -> its fields
+    return page(items, next_cursor)        # {"items": [...], "next_cursor": ...}
+    return error(request, 403, "agent_cannot_change", "an agent can not change this")
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import secrets
+from typing import Any, Iterable, Optional
+
+from ... import engine
+
+NO_CACHE = {"Cache-Control": "no-store"}
+REQUEST_ID_HEADER = "X-Request-Id"
+
+
+def _plain(value: Any) -> Any:
+    return dataclasses.asdict(value) if dataclasses.is_dataclass(value) else value
+
+
+def _json(body: Any, status: int, request_id: str) -> Any:
+    from fastapi.responses import JSONResponse
+    return JSONResponse(body, status_code=status, headers={**NO_CACHE, REQUEST_ID_HEADER: request_id})
+
+
+def request_id() -> str:
+    return "r-" + secrets.token_hex(6)
+
+
+def ok(record: Any, rid: Optional[str] = None) -> Any:
+    return _json(_plain(record), 200, rid or request_id())
+
+
+def page(items: Iterable[Any], next_cursor: Optional[str], rid: Optional[str] = None) -> Any:
+    return _json({"items": [_plain(item) for item in items], "next_cursor": next_cursor}, 200, rid or request_id())
+
+
+def error(request: Any, status: int, code: str, message: str, rid: Optional[str] = None) -> Any:
+    """The envelope, its ``doc_url`` on this engine (``engine.errors.error_body``)."""
+    rid = rid or request_id()
+    base = f"{request.url.scheme}://{request.url.netloc}"
+    body = engine.errors.error_body(code, message, request_id=rid, base_url=base)
+    return _json({"error": dataclasses.asdict(body)}, status, rid)
+
+
+__all__ = ["error", "ok", "page", "request_id"]

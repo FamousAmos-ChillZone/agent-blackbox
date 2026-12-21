@@ -91,6 +91,7 @@ def test_a_browser_the_person_confirms_gets_a_strict_cookie_and_then_the_token(c
     _held, answer = _pair(client, monkeypatch, load_blackbox("approvals.system_prompt").CONFIRMED)
     cookie = answer.headers.get("set-cookie", "")
     assert answer.status_code == 200 and "HttpOnly" in cookie and "samesite=strict" in cookie.lower()
+    load_blackbox("dashboard.v1_routes").publish(client.app, 9700)   # the port is bound: the key file is written (G2)
     assert client.get("/api/session").json()["token"] == session_token.read() != ""
 
 
@@ -112,10 +113,14 @@ def test_a_pairing_confirmed_in_a_terminal_is_claimed_once(client):
 
 
 def test_blackboxs_own_programs_read_the_token_from_an_owner_only_key_file(client):
+    """G2: the key file is written only once the port is bound (``v1_routes.publish``), never by create_app — a
+    second dashboard that fails to bind must not overwrite the running one's key."""
     from _blackbox_loader import load_blackbox
     session_token = load_blackbox("kernel.session_token")
     assert session_token.path().name.endswith(".key")              # both layers refuse *.key to agents
-    assert stat.S_IMODE(os.stat(session_token.path()).st_mode) == 0o600 and session_token.read()
+    assert not session_token.path().exists()                       # create_app alone writes no key
+    load_blackbox("dashboard.v1_routes").publish(client.app, 9700)
+    assert stat.S_IMODE(os.stat(session_token.path()).st_mode) == 0o600 and session_token.read() == client.app.state.change_token
 
 
 @pytest.mark.parametrize("path", ["/api/agent-hooks/event", "/api/shields/network-shield/api/enforcer-report"])

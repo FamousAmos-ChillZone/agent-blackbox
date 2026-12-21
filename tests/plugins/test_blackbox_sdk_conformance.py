@@ -458,7 +458,108 @@ class TypeScriptFake:
                 self.process.kill()
 
 
-#: The engine targets, each set up for one scenario. P4 adds the real v1 app behind the same controls.
+class RealEngine:
+    """The REAL dashboard app serving /api/v1 on a free 127.0.0.1 port, in a temp Blackbox home (P4a).
+
+    Isolation (LES-120): ``lifespan="off"`` — none of the dashboard's start-up loops (sync, notifier, observer) run;
+    the home is a temp folder. The caller is pinned to a plain program: the test runner may itself descend from a
+    coding agent, and who asks is tested apart (``test_blackbox_dashboard_v1``). It serves the scenarios in
+    :data:`REAL_SCENARIOS`; the rest need routes later parts serve (P4b+), and join as they land."""
+
+    def __init__(self, scenario: str):
+        self.scenario = scenario
+        self.impostor_tokens: list[str] = []
+        self.tokens_seen: list[str] = []
+        self._impostor = None
+
+    def __enter__(self) -> RealEngine:
+        import socket
+        import tempfile
+        import uvicorn
+        from _blackbox_loader import load_blackbox
+        self.home = Path(tempfile.mkdtemp(prefix="blackbox-real-"))
+        self._saved = os.environ.get("BLACKBOX_HOME")
+        os.environ["BLACKBOX_HOME"] = str(self.home)
+        v1_routes = load_blackbox("dashboard.v1_routes")
+        asker = load_blackbox("agent_hooks").Asker
+        self._pinned = (v1_routes.scope, v1_routes.scope.asker_of)
+        v1_routes.scope.asker_of = lambda _request: asker(pid=1, program="/usr/bin/python3", signer="", agent="", read=True)
+        # WHY the version is pinned: the branch's engine still says 1.9.0 (the release number is the founder's
+        # call); the SDK rightly needs 1.10.0, the release that ships /api/v1 (DEC-267). Remove the pin when the
+        # plugin's own version reaches it (test_the_engine_version_pin_is_still_needed fails then).
+        constants = load_blackbox("kernel.constants")
+        self._version = (constants, constants.__version__)
+        constants.__version__ = SHIPS_AS
+        app = load_blackbox("dashboard.server").create_app()
+        seen = self.tokens_seen
+
+        @app.middleware("http")
+        async def _record(request, call_next):
+            token = request.headers.get("x-blackbox-token", "")
+            if token:
+                seen.append(token)
+            return await call_next(request)
+
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            self.port = probe.getsockname()[1]
+        self._server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.port, lifespan="off",
+                                                     log_level="error"))
+        self._thread = threading.Thread(target=self._server.run, daemon=True)
+        self._thread.start()
+        started = threading.Event()
+        while not self._server.started and self._thread.is_alive():
+            started.wait(0.01)
+        v1_routes.publish(app, self.port)
+        self.key = app.state.change_token
+        REAL_SETUP.get(self.scenario, lambda engine: None)(self)
+        return self
+
+    def stop(self) -> None:
+        self._server.should_exit = True
+        self._thread.join(timeout=10)
+
+    def swap_in_impostor(self) -> None:
+        from blackbox.testing import impostor
+        self.stop()
+        self.engine_version, self.instance_id = "1.10.0", "i-impostor"
+        self._impostor = impostor.start_impostor(self.port, self)
+
+    def __exit__(self, *_exc) -> None:
+        if self._thread.is_alive():
+            self.stop()
+        if self._impostor is not None:
+            self._impostor.shutdown()
+            self._impostor.server_close()
+        module, original = self._pinned
+        module.asker_of = original
+        constants, version = self._version
+        constants.__version__ = version
+        if self._saved is None:
+            os.environ.pop("BLACKBOX_HOME", None)
+        else:
+            os.environ["BLACKBOX_HOME"] = self._saved
+        shutil.rmtree(self.home, ignore_errors=True)
+
+
+def _real_unproven(engine) -> None:
+    key = engine.home / "dashboard-change.key"   # the file now holds another key than the engine signs with
+    key.write_text("not-the-engines-key\n", encoding="utf-8")
+    key.chmod(0o600)
+
+
+#: The engine version that ships /api/v1 (DEC-267); the real target reports it until the plugin's version does.
+SHIPS_AS = "1.10.0"
+#: What the real engine serves now (P4a); every other scenario needs a route a later part serves.
+REAL_SCENARIOS = ("unproven", "connect_while_down", "gone", "unidentified_reads_nothing", "impostor_after_connect",
+                  "port_discovery_bound_to_home")
+REAL_SETUP: dict[str, Callable] = {"unproven": _real_unproven, "connect_while_down": lambda engine: engine.stop()}
+#: The real engine's own checks of what it saw (it records credentials, not calls).
+REAL_AFTER: dict[str, Callable] = {"unproven": lambda engine: engine.tokens_seen == [] or pytest.fail("a token was sent"),
+                                   "impostor_after_connect": _after_impostor}
+
+
+#: The engine targets, each set up for one scenario.
 ENGINES = {
     "python-fake": pytest.param(_python_fake, id="python-fake"),
     "typescript-fake": pytest.param(TypeScriptFake, id="typescript-fake", marks=pytest.mark.skipif(
@@ -526,3 +627,25 @@ def test_the_client_meets_the_contract(engine, client, scenario, monkeypatch):
     with engine(scenario) as fake:
         client(fake, scenario)
         AFTER.get(scenario, lambda _fake: None)(fake)
+
+
+@pytest.mark.parametrize("client", list(CLIENTS.values()))
+@pytest.mark.parametrize("scenario", REAL_SCENARIOS)
+def test_the_client_meets_the_contract_on_the_real_engine(client, scenario, monkeypatch):
+    """The third target: the real dashboard app serving /api/v1 (P4a scenarios; more join with each part)."""
+    for name in ("BLACKBOX_HOME", "BLACKBOX_PORT", "HTTP_PROXY", "http_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    with RealEngine(scenario) as real:
+        client(real, scenario)
+        REAL_AFTER.get(scenario, lambda _engine: None)(real)
+
+
+def test_the_engine_version_pin_is_still_needed():
+    """Fails once the plugin's own version reaches SHIPS_AS: then remove the pin in RealEngine."""
+    from _blackbox_loader import load_blackbox
+    version = load_blackbox("kernel.constants").__version__
+    assert tuple(int(part) for part in version.split(".")[:3]) < (1, 10, 0), "remove RealEngine's version pin"
+
+
+def test_every_real_scenario_is_a_contract_scenario():
+    assert set(REAL_SCENARIOS) <= set(SETUP)
