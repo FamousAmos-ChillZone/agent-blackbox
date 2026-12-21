@@ -71,18 +71,18 @@ def home(tmp_path, monkeypatch, launcher):
     return home
 
 
-def _run_inside(launcher: str, home: Path, mode: Mode) -> dict[str, str]:
+def _run_inside(launcher: str, home: Path, mode: Mode, writes: str = WRITES) -> dict[str, str]:
     """Render from settings with shell-startup at *mode*, run the appends inside; each file's text after."""
     allowed = permissions.allowances(Settings(rules=(Rule(closing.SHELL_STARTUP_PERMISSION, mode),)), "claude-code", str(home))
     folder = home / ".hermes" / "blackbox" / "sandbox"   # where the plugin writes policies: the launcher refuses one elsewhere
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     policy = folder / "agent.policy"
     policy.write_text(profile.render(sandbox.policy(ShieldMode(enabled=True)), "sha256:00", allowed, str(home)), encoding="utf-8")
-    script = f'for f in {WRITES}; do {LINE} >> "$HOME/$f" 2>/dev/null && echo "$f wrote" || echo "$f refused"; done'
+    script = f'for f in {writes}; do {LINE} >> "$HOME/$f" 2>/dev/null && echo "$f wrote" || echo "$f refused"; done'
     done = subprocess.run([launcher, "run", "--policy", str(policy), "--", "/bin/sh", "-c", script], cwd=str(home),
                           capture_output=True, text=True, timeout=120, check=False)
     assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
-    return {name: (home / name).read_text(encoding="utf-8") for name in WRITES.split()} | {"said": done.stdout}
+    return {name: (home / name).read_text(encoding="utf-8") for name in writes.split()} | {"said": done.stdout}
 
 
 def test_where_shell_startup_allows_the_shell_files_take_the_line_and_vimrc_refuses_it(launcher, home):
@@ -95,3 +95,18 @@ def test_where_shell_startup_is_blocked_every_start_file_refuses_the_line(launch
     after = _run_inside(launcher, home, Mode.BLOCK)
     for name in WRITES.split():
         assert after[name] == "# the person's\n" and f"{name} refused" in after["said"], (name, after)
+
+
+def test_a_bashrc_linked_to_an_agents_hook_settings_stays_refused_where_shell_startup_allows(launcher, home):
+    """Security review of eng/everyday-linux-lina-3 (High): a planted ``~/.bashrc -> ~/.claude/settings.json`` must
+    not open the hook settings. Written through the link and directly, both are refused and the settings keep their
+    text; a plain shell file still takes the line."""
+    hooks = home / ".claude" / "settings.json"
+    hooks.parent.mkdir()
+    hooks.write_text('{"hooks": "the person\'s"}\n', encoding="utf-8")
+    (home / ".bashrc").unlink()
+    (home / ".bashrc").symlink_to(hooks)
+    after = _run_inside(launcher, home, Mode.ALLOW, writes=".bashrc .claude/settings.json .zshrc")
+    assert hooks.read_text(encoding="utf-8") == '{"hooks": "the person\'s"}\n', after
+    assert ".bashrc refused" in after["said"] and ".claude/settings.json refused" in after["said"], after
+    assert "from-the-agent" in after[".zshrc"], after
