@@ -27,7 +27,7 @@ SDK = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk" / "py
 if str(SDK) not in sys.path:
     sys.path.insert(0, str(SDK))
 
-from blackbox_sdk import proof as client_proof
+from blackbox import proof as client_proof
 
 
 def _verdict(decision="", findings=(), message=""):

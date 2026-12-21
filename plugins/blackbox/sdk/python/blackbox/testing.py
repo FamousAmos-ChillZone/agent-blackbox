@@ -2,8 +2,8 @@
 
 Usage::
 
-    from blackbox_sdk.testing import FakeEngine
-    from blackbox_sdk.models import Verdict
+    from blackbox.testing import FakeEngine
+    from blackbox.models import Verdict
 
     with FakeEngine() as fake:
         fake.script_check(Verdict(decision="block", reason="verified threat"))

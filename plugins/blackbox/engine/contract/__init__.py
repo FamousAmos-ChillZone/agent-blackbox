@@ -5,8 +5,8 @@ Usage::
     from plugins.blackbox.engine import contract
     contract.ROUTES                 # every v1 operation, its scopes, its records
     contract.openapi_text()         # == plugins/blackbox/sdk/openapi.json
-    contract.python_models_text()   # == plugins/blackbox/sdk/python/blackbox_sdk/models.py
-    contract.python_routes_text()   # == plugins/blackbox/sdk/python/blackbox_sdk/routes.py
+    contract.python_models_text()   # == plugins/blackbox/sdk/python/blackbox/models.py
+    contract.python_routes_text()   # == plugins/blackbox/sdk/python/blackbox/routes.py
     contract.typescript_models_text()   # == plugins/blackbox/sdk/typescript/src/models.ts
 
 Regenerate the committed files after changing a record or a route::
@@ -26,8 +26,8 @@ from .typescript_source import typescript_models_text
 #: Where the generated files are committed (``plugins/blackbox/sdk/``).
 SDK_FOLDER = Path(__file__).resolve().parents[2] / "sdk"
 SPEC_FILE = SDK_FOLDER / "openapi.json"
-PYTHON_MODELS_FILE = SDK_FOLDER / "python" / "blackbox_sdk" / "models.py"
-PYTHON_ROUTES_FILE = SDK_FOLDER / "python" / "blackbox_sdk" / "routes.py"
+PYTHON_MODELS_FILE = SDK_FOLDER / "python" / "blackbox" / "models.py"
+PYTHON_ROUTES_FILE = SDK_FOLDER / "python" / "blackbox" / "routes.py"
 TYPESCRIPT_MODELS_FILE = SDK_FOLDER / "typescript" / "src" / "models.ts"
 
 

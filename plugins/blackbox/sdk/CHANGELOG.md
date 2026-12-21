@@ -17,6 +17,10 @@ Both client packages are marked private (not publishable) until the founder deci
 
 Needs Blackbox 1.10.0 or newer (API v1).
 
+- Imported as `blackbox` (DEC-281): `import blackbox; bb = blackbox.connect()` in Python,
+  `import * as blackbox from "@umanitek/blackbox"` in TypeScript. Install names `agent-blackbox` (PyPI) and
+  `@umanitek/blackbox` (npm), DEC-282.
+
 - `connect()` is the one connection rule. It finds the engine's home, proves the listener with a signed
   challenge before the owner key is sent, and gives an owner `Client` or an `AgentClient` that holds no
   secret. It never raises because no engine is running: the client reports `running`, and its next call
@@ -32,6 +36,6 @@ Needs Blackbox 1.10.0 or newer (API v1).
 - Typed records generated from the engine (Python `models`, TypeScript `models.ts`) and the committed
   OpenAPI spec.
 - One error hierarchy with stable codes, `doc_url` and `request_id`.
-- A test engine in each language (`blackbox_sdk.testing.FakeEngine`, `@umanitek/blackbox-sdk/testing`),
+- A test engine in each language (`blackbox.testing.FakeEngine`, `@umanitek/blackbox/testing`),
   held to one conformance suite with both clients.
 - Python `AsyncClient`. Packages: `sdk/python/pyproject.toml` and the built `sdk/typescript/dist/`.

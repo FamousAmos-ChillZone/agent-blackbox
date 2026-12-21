@@ -2,7 +2,7 @@
 
 Usage::
 
-    bb = blackbox_sdk.connect(as_agent=True)
+    bb = blackbox.connect(as_agent=True)
     agent = bb.agent("my-trading-bot")               # fail-open; on_unavailable="block" fails closed
 
     @agent.guard(tool="bash")                         # every call is checked before it runs
@@ -68,7 +68,7 @@ class Agent:
         self.on_unavailable, self.ask_timeout = on_unavailable, float(ask_timeout)
 
     def __repr__(self) -> str:
-        return f"<blackbox_sdk.Agent {self.label}>"
+        return f"<blackbox.Agent {self.label}>"
 
     def check(self, tool: str, args: Optional[Mapping[str, object]] = None, *, cwd: str = "",
               timeout: Optional[float] = None) -> Verdict:

@@ -23,8 +23,8 @@ SDK = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk"
 if str(SDK / "python") not in sys.path:
     sys.path.insert(0, str(SDK / "python"))
 
-from blackbox_sdk import errors, models, routes
-from blackbox_sdk.testing import FakeEngine
+from blackbox import errors, models, routes
+from blackbox.testing import FakeEngine
 
 SPEC = json.loads((SDK / "openapi.json").read_text(encoding="utf-8"))
 #: The engines the suite runs against. P4 adds the real v1 app (TestClient on a temp home).

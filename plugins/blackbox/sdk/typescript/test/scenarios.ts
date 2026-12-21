@@ -1,5 +1,5 @@
 /**
- * The TypeScript client's side of the conformance suite (tests/plugins/test_blackbox_sdk_conformance.py,
+ * The TypeScript client's side of the conformance suite (tests/plugins/test_blackbox_conformance.py,
  * which sets up the engine for each scenario and checks what it saw). One scenario per run:
  *
  *   tsx test/scenarios.ts <scenario>      (BLACKBOX_HOME names the engine's home)

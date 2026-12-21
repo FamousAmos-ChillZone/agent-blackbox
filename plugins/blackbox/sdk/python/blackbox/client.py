@@ -2,12 +2,12 @@
 
 Usage::
 
-    import blackbox_sdk
-    bb = blackbox_sdk.connect()                 # never raises because the engine is down (DEC-PENDING-6c963e)
+    import blackbox
+    bb = blackbox.connect()                 # never raises because the engine is down (DEC-PENDING-6c963e)
     bb.running                                  # False while no engine answers; it connects on the next call
     bb.check("bash", {"command": "ls"})         # a Verdict, never an exception (fail-open policy: check's doc)
-    bb = blackbox_sdk.connect(as_agent=True)    # code an agent runs: never reads the key, agent scope
-    bb = blackbox_sdk.connect(timeout=2.0, read_retries=1, on_unavailable="block")   # typed options (ClientOptions)
+    bb = blackbox.connect(as_agent=True)    # code an agent runs: never reads the key, agent scope
+    bb = blackbox.connect(timeout=2.0, read_retries=1, on_unavailable="block")   # typed options (ClientOptions)
 
 How a connection is made, in order:
 
@@ -156,7 +156,7 @@ class AgentClient:
 
     def __repr__(self) -> str:
         state = f"port={self._link.record.port}" if self._link.record else "not running"
-        return f"<blackbox_sdk.{type(self).__name__} {self.scope} {state} home={str(self.home)!r}>"
+        return f"<blackbox.{type(self).__name__} {self.scope} {state} home={str(self.home)!r}>"
 
     __str__ = __repr__
 
@@ -169,7 +169,7 @@ class AgentClient:
 
     def agent(self, name: str, *, on_unavailable: Optional[str] = None, ask_timeout: float = 0.0) -> Agent:
         """Protect your own agent or bot: ``agent.check``, ``@agent.guard``, ``agent.session`` (see
-        :class:`~blackbox_sdk.agent.Agent`). Fail-open unless this client's or this call's ``on_unavailable``
+        :class:`~blackbox.agent.Agent`). Fail-open unless this client's or this call's ``on_unavailable``
         says "block"."""
         from .agent import Agent
         return Agent(self, name, on_unavailable=on_unavailable or self.options.on_unavailable, ask_timeout=ask_timeout)

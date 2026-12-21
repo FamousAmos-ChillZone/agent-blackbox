@@ -2,7 +2,7 @@
 
 Usage::
 
-    bb = await blackbox_sdk.connect_async()
+    bb = await blackbox.connect_async()
     verdict = await bb.check("bash", {"command": "ls"})
     page = await bb.findings.recent(limit=20)
     bb.scope                                  # plain attributes stay plain

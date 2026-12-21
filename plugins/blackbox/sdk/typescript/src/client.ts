@@ -2,12 +2,12 @@
  * `connect()` and the clients: the one connection rule (design §3, DEC-271, FIX-1092), the same as the
  * Python client's.
  *
- *   import { connect } from "@umanitek/blackbox-sdk";
- *   const bb = await connect();                       // the person's own program: a Client when it holds the key
- *   const agent = await connect({ asAgent: true });   // code an agent runs: never reads the key, an AgentClient
+ *   import * as blackbox from "@umanitek/blackbox";
+ *   const bb = await blackbox.connect();                       // the person's own program: a Client when it holds the key
+ *   const agent = await blackbox.connect({ asAgent: true });   // code an agent runs: never reads the key, an AgentClient
  *   const verdict = await agent.check("exec", { command: "npm install left-pad" });
  *   bb.running                                         // false while no engine answers (connect() never throws for that)
- *   await connect({ timeoutMs: 2000, readRetries: 1, onUnavailable: "block" });   // typed options
+ *   await blackbox.connect({ timeoutMs: 2000, readRetries: 1, onUnavailable: "block" });   // typed options
  *
  * In order: the home (`home`, else `BLACKBOX_HOME`, else ask the port and check that home's record names
  * it); the record; for an owner, a fresh nonce the engine must sign for the recorded port and instance

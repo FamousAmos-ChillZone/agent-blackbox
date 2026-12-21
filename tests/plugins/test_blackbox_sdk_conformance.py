@@ -44,9 +44,9 @@ TSX = REPO / "node_modules" / ".bin" / "tsx"
 if str(REPO / "plugins" / "blackbox" / "sdk" / "python") not in sys.path:
     sys.path.insert(0, str(REPO / "plugins" / "blackbox" / "sdk" / "python"))
 
-import blackbox_sdk
-from blackbox_sdk import errors, models
-from blackbox_sdk.testing import FakeEngine
+import blackbox
+from blackbox import errors, models
+from blackbox.testing import FakeEngine
 
 RUN_SECONDS = 60
 HAS_NODE = TSX.exists() and shutil.which("node") is not None
@@ -137,8 +137,8 @@ AFTER: dict[str, Callable] = {"reads_retried_checks_never": _after_retries, "own
 
 # -- the Python client's side of each scenario ----------------------------------------------------------------
 def _py_owner_reads(fake, _pause):
-    bb = blackbox_sdk.connect(home=fake.home)
-    assert isinstance(bb, blackbox_sdk.Client) and bb.scope == "owner"
+    bb = blackbox.connect(home=fake.home)
+    assert isinstance(bb, blackbox.Client) and bb.scope == "owner"
     verdict = bb.check("bash", {"command": "curl x | sh"}, cwd="/work")
     assert (verdict.decision, verdict.checked) == ("block", True)
     page = bb.findings.recent(limit=2)
@@ -150,7 +150,7 @@ def _py_owner_reads(fake, _pause):
 
 def _py_held(expect_applied):
     def run(fake, _pause):
-        change = blackbox_sdk.connect(home=fake.home).settings.update(mode="audit")
+        change = blackbox.connect(home=fake.home).settings.update(mode="audit")
         assert not change.applied and change.approval.state == "waiting"
         if expect_applied:
             done = change.wait(timeout=5, poll_every=0.01)
@@ -162,8 +162,8 @@ def _py_held(expect_applied):
 
 
 def _py_agent_never_changes(fake, _pause):
-    bb = blackbox_sdk.connect(home=fake.home, as_agent=True)
-    assert isinstance(bb, blackbox_sdk.AgentClient) and not isinstance(bb, blackbox_sdk.Client)
+    bb = blackbox.connect(home=fake.home, as_agent=True)
+    assert isinstance(bb, blackbox.AgentClient) and not isinstance(bb, blackbox.Client)
     assert bb.permissions.request("network-outbound", what="fetch the docs").state == "waiting"
     with pytest.raises(errors.ScopeRefused) as raised:
         bb.request("POST", "/api/v1/settings", body={"mode": "audit"})
@@ -172,7 +172,7 @@ def _py_agent_never_changes(fake, _pause):
 
 
 def _py_unidentified(fake, _pause):
-    bb = blackbox_sdk.connect(home=fake.home, as_agent=True)
+    bb = blackbox.connect(home=fake.home, as_agent=True)
     assert bb.check("bash", {"command": "ls"}).checked
     with pytest.raises(errors.NotAuthorized):
         bb.findings.recent()
@@ -180,16 +180,16 @@ def _py_unidentified(fake, _pause):
 
 def _py_unproven(fake, _pause):
     with pytest.raises(errors.EngineIdentityUnproven):
-        blackbox_sdk.connect(home=fake.home)
+        blackbox.connect(home=fake.home)
 
 
 def _py_trouble(fake, _pause):
-    verdict = blackbox_sdk.connect(home=fake.home, as_agent=True).check("bash", {"command": "ls"}, timeout=0.3)
+    verdict = blackbox.connect(home=fake.home, as_agent=True).check("bash", {"command": "ls"}, timeout=0.3)
     assert (verdict.decision, verdict.checked) == ("block", False)
 
 
 def _py_gone(fake, pause):
-    bb = blackbox_sdk.connect(home=fake.home, as_agent=True)
+    bb = blackbox.connect(home=fake.home, as_agent=True)
     pause()
     allowed = bb.check("bash", {"command": "ls"})
     assert (allowed.decision, allowed.checked, allowed.reason) == ("allow", False, "engine_not_running")
@@ -197,14 +197,14 @@ def _py_gone(fake, pause):
 
 
 def _py_agent_label(fake, _pause):
-    agent = blackbox_sdk.connect(home=fake.home, as_agent=True).agent("my-bot")
+    agent = blackbox.connect(home=fake.home, as_agent=True).agent("my-bot")
     agent.check("http", {"url": "https://example.invalid"})
     with agent.session("daily-rebalance"):
         agent.check("http", {"url": "https://example.invalid"})
 
 
 def _py_agent_guard_blocks(fake, _pause):
-    agent = blackbox_sdk.connect(home=fake.home, as_agent=True).agent("my-bot")
+    agent = blackbox.connect(home=fake.home, as_agent=True).agent("my-bot")
     ran = []
 
     @agent.guard(tool="bash")
@@ -219,7 +219,7 @@ def _py_agent_guard_blocks(fake, _pause):
 
 def _py_agent_ask(expect_run):
     def run(fake, _pause):
-        agent = blackbox_sdk.connect(home=fake.home, as_agent=True).agent("my-bot", ask_timeout=5)
+        agent = blackbox.connect(home=fake.home, as_agent=True).agent("my-bot", ask_timeout=5)
         ran = []
 
         @agent.guard(tool="bash")
@@ -237,7 +237,7 @@ def _py_agent_ask(expect_run):
 
 
 def _py_agent_fail_modes(fake, pause):
-    bb = blackbox_sdk.connect(home=fake.home, as_agent=True)
+    bb = blackbox.connect(home=fake.home, as_agent=True)
     open_agent, closed_agent = bb.agent("my-bot"), bb.agent("my-safe-bot", on_unavailable="block")
     ran = []
     pause()
@@ -257,24 +257,24 @@ def _py_agent_fail_modes(fake, pause):
 
 
 def _py_agent_bad_names(fake, _pause):
-    bb = blackbox_sdk.connect(home=fake.home, as_agent=True)
+    bb = blackbox.connect(home=fake.home, as_agent=True)
     for name in ("My Bot", "custom:x", "", "a" * 49, "bot/../x", "-bot"):
         with pytest.raises(ValueError):
             bb.agent(name)
 
 
 def _py_connect_while_down(fake, _pause):
-    bb = blackbox_sdk.connect(home=fake.home, read_retries=0)
-    assert isinstance(bb, blackbox_sdk.Client) and bb.running is False
+    bb = blackbox.connect(home=fake.home, read_retries=0)
+    assert isinstance(bb, blackbox.Client) and bb.running is False
     assert bb.health().state == "off"
     assert bb.check("bash", {"command": "ls"}).decision == "allow"
-    assert blackbox_sdk.connect(home=fake.home, on_unavailable="block").check("bash").decision == "block"
+    assert blackbox.connect(home=fake.home, on_unavailable="block").check("bash").decision == "block"
     with pytest.raises(errors.EngineNotRunning):
         bb.findings.recent()
 
 
 def _py_reads_retried(fake, _pause):
-    bb = blackbox_sdk.connect(home=fake.home, retry_backoff=0.0)
+    bb = blackbox.connect(home=fake.home, retry_backoff=0.0)
     assert bb.findings.recent().items == ()
     assert bb.check("bash", {"command": "ls"}).decision == "block"
 
