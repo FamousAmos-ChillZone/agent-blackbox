@@ -1,0 +1,88 @@
+/**
+ * Every error the client throws: one hierarchy, one stable `code` each, with `docUrl` and `requestId`
+ * (engine SDK design §5.3; the same codes as the Python client's `errors`).
+ *
+ *   try { await bb.findings.recent() }
+ *   catch (error) { if (error instanceof EngineUnavailable) ...; else if (error instanceof BlackboxError) error.code }
+ *
+ * A held change (428) is not an error: the client returns it as a `Change`. `EngineTimeout` is apart
+ * from `EngineNotRunning`: a fail-open caller lets a call through when the engine is not there, but
+ * refuses one it asked about and got no answer to in time.
+ */
+export declare const DOC_PATH = "/docs/errors/";
+export interface ErrorFacts {
+    code?: string;
+    docUrl?: string;
+    requestId?: string;
+    retryable?: boolean;
+    details?: Record<string, string>;
+    status?: number;
+}
+export declare class BlackboxError extends Error {
+    static defaultCode: string;
+    readonly code: string;
+    readonly docUrl: string;
+    readonly requestId: string;
+    readonly retryable: boolean;
+    readonly details: Record<string, string>;
+    readonly status: number;
+    constructor(message: string, facts?: ErrorFacts);
+}
+export declare class EngineUnavailable extends BlackboxError {
+    static defaultCode: string;
+}
+export declare class EngineNotRunning extends EngineUnavailable {
+    static defaultCode: string;
+}
+export declare class EngineTimeout extends EngineUnavailable {
+    static defaultCode: string;
+}
+/** The engine took the connection, then it ended without a whole answer: a `check()` blocks on it (S3, BB-109). */
+export declare class EngineConnectionLost extends EngineUnavailable {
+    static defaultCode: string;
+}
+export declare class EngineIdentityUnproven extends EngineUnavailable {
+    static defaultCode: string;
+}
+export declare class EngineTooOld extends EngineUnavailable {
+    static defaultCode: string;
+}
+export declare class NotAuthorized extends BlackboxError {
+    static defaultCode: string;
+}
+export declare class ScopeRefused extends BlackboxError {
+    static defaultCode: string;
+}
+export declare class ApprovalDenied extends BlackboxError {
+    static defaultCode: string;
+}
+export declare class ApprovalExpired extends BlackboxError {
+    static defaultCode: string;
+}
+export declare class NotFound extends BlackboxError {
+    static defaultCode: string;
+}
+export declare class InvalidRequest extends BlackboxError {
+    static defaultCode: string;
+}
+export declare class TooLarge extends BlackboxError {
+    static defaultCode: string;
+}
+export declare class RateLimited extends BlackboxError {
+    static defaultCode: string;
+}
+export declare class EngineError extends BlackboxError {
+    static defaultCode: string;
+}
+/** A guarded call was refused before it ran (`agent.guard`); `verdict` says why. Thrown by the client. */
+export declare class Blocked extends BlackboxError {
+    readonly verdict: unknown;
+    static defaultCode: string;
+    constructor(message: string, verdict: unknown, facts?: ErrorFacts);
+}
+type ErrorClass = new (message: string, facts?: ErrorFacts) => BlackboxError;
+/** The class each code the engine sends maps to; unknown codes fall back to the HTTP status. */
+export declare const BY_CODE: Readonly<Record<string, ErrorClass>>;
+/** The typed error for an error answer with HTTP `status` and decoded JSON `body` (anything). */
+export declare function fromAnswer(status: number, body: unknown, baseUrl: string, requestId?: string): BlackboxError;
+export {};

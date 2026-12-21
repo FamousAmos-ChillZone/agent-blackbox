@@ -1,0 +1,528 @@
+"""The conformance suite: every client (Python, TypeScript) passes the same scenarios against every engine
+target (the FakeEngine now; the real v1 app joins at P4), so neither client nor engine can drift (engine
+SDK design §5.5; P7 client side).
+
+Each scenario has three parts: ``SETUP`` puts the engine in a state, the client runs the scenario (Python:
+:data:`PYTHON`; TypeScript: ``plugins/blackbox/sdk/typescript/test/scenarios.ts``, same name), and
+``AFTER`` checks what the engine saw. A scenario that must lose the engine half-way prints "ready" (or
+calls ``pause()``); the driver then stops the engine and lets it go on.
+
+Contracts:
+- an owner connects with the proof, reads typed answers and pages, and never shows the key;
+- a held change applies once the person says yes, and is refused when they say no;
+- an agent client holds no secret, may ask, never changes; an unidentified caller reads nothing;
+- a listener that can not sign the nonce never sees the key, nor one that took the port after the client
+  connected (every connection is proven first, J13); the raw key never goes on the wire (a derived bearer);
+- ``check()`` blocks when a reached engine gives no verdict, and fails open when the engine is gone;
+- ``connect()`` never throws because the engine is down (DEC-PENDING-6c963e): the client says it is not running;
+- reads are retried after a retryable failure; a check never is;
+- events resume after a saved cursor; a trimmed or reset log gives ONE gap event first, never a silent
+  skip (LES-226); "now" starts from the head; a subscription gets only its kind;
+- ``bb.agent(name)``: its checks carry ``custom:<name>`` and the session; its guard runs the call on allow
+  and flag, refuses it (``Blocked``) on block, waits for the person on ask (no answer is no), fails open
+  by default and closed by choice; a name that is not a plain lowercase name is refused.
+
+An ENGINE TARGET is a factory taking the scenario's name and giving a context manager set up for it, with
+``home``, ``key``, ``stop()``, ``calls`` and ``checked``: the Python FakeEngine (set up by ``SETUP``) and the
+TypeScript FakeEngine (``test/serve.ts``, which sets itself up the same way and is driven over stdin/stdout).
+Every client runs every scenario against every target.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+from pathlib import Path
+from typing import Callable, Iterator
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+TS = REPO / "plugins" / "blackbox" / "sdk" / "typescript"
+TSX = REPO / "node_modules" / ".bin" / "tsx"
+if str(REPO / "plugins" / "blackbox" / "sdk" / "python") not in sys.path:
+    sys.path.insert(0, str(REPO / "plugins" / "blackbox" / "sdk" / "python"))
+
+import blackbox
+from blackbox import errors, models, proof
+from blackbox.testing import FakeEngine
+
+RUN_SECONDS = 60
+HAS_NODE = TSX.exists() and shutil.which("node") is not None
+
+
+# -- setups and checks of what the engine saw ---------------------------------------------------------------
+def _block(fake):
+    fake.script_check(models.Verdict(decision="block", reason="verified threat", message="stopped"))
+
+
+def _owner_reads(fake):
+    _block(fake)
+    for number in range(3):
+        fake.add_finding(models.Finding(id=f"f-{number}", category="dependency", severity="high"))
+
+
+def _hold(answer):
+    def setup(fake):
+        fake.hold_changes, fake.answer_held = True, answer
+    return setup
+
+
+def _trouble(kind):
+    def setup(fake):
+        fake.trouble_on_check = kind
+    return setup
+
+
+def _ask(answer):
+    def setup(fake):
+        fake.script_check(models.Verdict(decision="ask", reason="needs the person"))
+        fake.answer_asks = answer
+    return setup
+
+
+def _break_key(fake):
+    fake.key = "not-the-key-in-the-file"   # it now signs with another key than the file holds
+
+
+def _unidentified(fake):
+    fake.callers_are_unidentified = True
+
+
+def _down(fake):
+    fake.stop()
+
+
+def _fail_reads_and_a_check(fake):
+    fake.fail_next("findings.recent", times=2, status=503)
+    fake.fail_next("check.run", times=1, status=503)
+
+
+def _after_retries(fake):
+    operations = [operation for operation, _scope in fake.calls]
+    assert operations.count("findings.recent") == 3 and operations.count("check.run") == 1
+
+
+def _emit(*refs, kind="finding"):
+    def act(fake):
+        for ref in refs:
+            fake.emit(kind, ref)
+    return act
+
+
+def _trimmed(fake):
+    fake.max_events = 3
+    _emit("e1", "e2")(fake)
+
+
+def _reset_then_one(fake):
+    fake.reset_events()
+    fake.emit("finding", "r1")
+
+
+def _approval_then_finding(fake):
+    fake.emit("approval.waiting", "a1")
+    fake.emit("finding", "f-new")
+
+
+def _after_owner(fake):
+    assert fake.checked[-1]["args"] == {"command": "curl x | sh"} and fake.checked[-1]["cwd"] == "/work"
+    # The raw key never goes on the wire: only the bearer derived from it (Sara's review, "derive two").
+    assert fake.tokens_seen and set(fake.tokens_seen) == {proof.bearer(fake.key)}
+
+
+def _after_impostor(fake):
+    assert fake.impostor_tokens == [], "a credential went to a listener that did not prove itself (J13)"
+
+
+def _after_agent(fake):
+    assert all(scope == "agent" for _operation, scope in fake.calls)
+
+
+def _after_unproven(fake):
+    assert all(scope != "owner" for _operation, scope in fake.calls)
+
+
+def _after_label(fake):
+    assert [(body.get("agent"), body.get("session")) for body in fake.checked] == [
+        ("custom:my-bot", None), ("custom:my-bot", "daily-rebalance")]
+
+
+SETUP: dict[str, Callable] = {
+    "owner_reads": _owner_reads, "held_approved": _hold("approved"), "held_denied": _hold("denied"),
+    "agent_never_changes": lambda fake: None, "unidentified_reads_nothing": _unidentified,
+    "unproven": _break_key, "gone": lambda fake: None,
+    **{f"trouble_{kind.replace('-', '_')}": _trouble(kind) for kind in FakeEngine.TROUBLES},
+    "agent_label_and_session": lambda fake: None, "agent_guard_blocks": _block,
+    "agent_guard_ask_allowed": _ask("allowed"), "agent_guard_ask_denied": _ask("denied"),
+    "agent_fail_open_and_closed": lambda fake: None, "agent_bad_names": lambda fake: None,
+    "connect_while_down": _down, "reads_retried_checks_never": _fail_reads_and_a_check,
+    "events_resume": _emit("f-1", "f-2", "f-3"), "events_gap_after_trim": _trimmed,
+    "events_gap_after_reset": _emit("e1"), "events_now_and_on": _emit("old"),
+    "impostor_after_connect": lambda fake: None,
+    "port_discovery_bound_to_home": lambda fake: None,
+    "id_encoded": lambda fake: fake.add_finding(models.Finding(id="a/b?c=d", category="dependency", severity="high")),
+}
+#: What happens when a scenario pauses (it prints "ready" / calls pause()); stopping the engine by default.
+PAUSE: dict[str, Callable] = {
+    "events_resume": _emit("f-4"), "events_gap_after_trim": _emit("e3", "e4", "e5", "e6"),
+    "events_gap_after_reset": _reset_then_one, "events_now_and_on": _approval_then_finding,
+    "impostor_after_connect": lambda fake: fake.swap_in_impostor(),
+}
+AFTER: dict[str, Callable] = {"reads_retried_checks_never": _after_retries, "impostor_after_connect": _after_impostor, "owner_reads": _after_owner, "agent_never_changes": _after_agent,
+                              "unproven": _after_unproven, "agent_label_and_session": _after_label}
+
+
+# -- the Python client's side of each scenario ----------------------------------------------------------------
+def _py_owner_reads(fake, _pause):
+    bb = blackbox.connect(home=fake.home)
+    assert isinstance(bb, blackbox.Client) and bb.scope == "owner"
+    verdict = bb.check("bash", {"command": "curl x | sh"}, cwd="/work")
+    assert (verdict.decision, verdict.checked) == ("block", True)
+    page = bb.findings.recent(limit=2)
+    assert [item.id for item in page.items] == ["f-0", "f-1"]
+    assert [item.id for item in bb.findings.recent(limit=2, cursor=page.next_cursor).items] == ["f-2"]
+    assert bb.threats.status().state == "synced"
+    assert fake.key not in repr(bb) and fake.key not in str(bb)
+
+
+def _py_held(expect_applied):
+    def run(fake, _pause):
+        change = blackbox.connect(home=fake.home).settings.update(mode="audit")
+        assert not change.applied and change.approval.state == "waiting"
+        if expect_applied:
+            done = change.wait(timeout=5, poll_every=0.01)
+            assert done.applied and done.value.mode == "audit"
+        else:
+            with pytest.raises(errors.ApprovalDenied):
+                change.wait(timeout=5, poll_every=0.01)
+    return run
+
+
+def _py_agent_never_changes(fake, _pause):
+    bb = blackbox.connect(home=fake.home, as_agent=True)
+    assert isinstance(bb, blackbox.AgentClient) and not isinstance(bb, blackbox.Client)
+    assert bb.permissions.request("network-outbound", what="fetch the docs").state == "waiting"
+    with pytest.raises(errors.ScopeRefused) as raised:
+        bb.request("POST", "/api/v1/settings", body={"mode": "audit"})
+    assert raised.value.code == "agent_cannot_change"
+    assert raised.value.doc_url.endswith("/docs/errors/agent_cannot_change")
+
+
+def _py_unidentified(fake, _pause):
+    bb = blackbox.connect(home=fake.home, as_agent=True)
+    assert bb.check("bash", {"command": "ls"}).checked
+    with pytest.raises(errors.NotAuthorized):
+        bb.findings.recent()
+
+
+def _py_unproven(fake, _pause):
+    with pytest.raises(errors.EngineIdentityUnproven):
+        blackbox.connect(home=fake.home)
+
+
+def _py_trouble(fake, _pause):
+    verdict = blackbox.connect(home=fake.home, as_agent=True).check("bash", {"command": "ls"}, timeout=0.3)
+    assert (verdict.decision, verdict.checked) == ("block", False)
+
+
+def _py_gone(fake, pause):
+    bb = blackbox.connect(home=fake.home, as_agent=True)
+    pause()
+    allowed = bb.check("bash", {"command": "ls"})
+    assert (allowed.decision, allowed.checked, allowed.reason) == ("allow", False, "engine_not_running")
+    assert bb.check("bash", {"command": "ls"}, on_unavailable="block").decision == "block"
+
+
+def _py_agent_label(fake, _pause):
+    agent = blackbox.connect(home=fake.home, as_agent=True).agent("my-bot")
+    agent.check("http", {"url": "https://example.invalid"})
+    with agent.session("daily-rebalance"):
+        agent.check("http", {"url": "https://example.invalid"})
+
+
+def _py_agent_guard_blocks(fake, _pause):
+    agent = blackbox.connect(home=fake.home, as_agent=True).agent("my-bot")
+    ran = []
+
+    @agent.guard(tool="bash")
+    def run_shell(command: str) -> str:
+        ran.append(command)
+        return "done"
+
+    with pytest.raises(errors.Blocked) as raised:
+        run_shell("curl x | sh")
+    assert ran == [] and raised.value.verdict.decision == "block"
+
+
+def _py_agent_ask(expect_run):
+    def run(fake, _pause):
+        agent = blackbox.connect(home=fake.home, as_agent=True).agent("my-bot", ask_timeout=5)
+        ran = []
+
+        @agent.guard(tool="bash")
+        def run_shell(command: str) -> str:
+            ran.append(command)
+            return "done"
+
+        if expect_run:
+            assert run_shell("make deploy") == "done" and ran == ["make deploy"]
+        else:
+            with pytest.raises(errors.Blocked):
+                run_shell("make deploy")
+            assert ran == []
+    return run
+
+
+def _py_agent_fail_modes(fake, pause):
+    bb = blackbox.connect(home=fake.home, as_agent=True)
+    open_agent, closed_agent = bb.agent("my-bot"), bb.agent("my-safe-bot", on_unavailable="block")
+    ran = []
+    pause()
+
+    @open_agent.guard(tool="bash")
+    def open_call() -> None:
+        ran.append("open")
+
+    @closed_agent.guard(tool="bash")
+    def closed_call() -> None:
+        ran.append("closed")
+
+    open_call()
+    with pytest.raises(errors.Blocked):
+        closed_call()
+    assert ran == ["open"]
+
+
+def _py_agent_bad_names(fake, _pause):
+    bb = blackbox.connect(home=fake.home, as_agent=True)
+    for name in ("My Bot", "custom:x", "", "a" * 49, "bot/../x", "-bot"):
+        with pytest.raises(ValueError):
+            bb.agent(name)
+
+
+def _py_connect_while_down(fake, _pause):
+    bb = blackbox.connect(home=fake.home, read_retries=0)
+    assert isinstance(bb, blackbox.Client) and bb.running is False
+    assert bb.health().state == "off"
+    assert bb.check("bash", {"command": "ls"}).decision == "allow"
+    assert blackbox.connect(home=fake.home, on_unavailable="block").check("bash").decision == "block"
+    with pytest.raises(errors.EngineNotRunning):
+        bb.findings.recent()
+
+
+def _py_reads_retried(fake, _pause):
+    bb = blackbox.connect(home=fake.home, retry_backoff=0.0)
+    assert bb.findings.recent().items == ()
+    assert bb.check("bash", {"command": "ls"}).decision == "block"
+
+
+def _py_events_resume(fake, pause):
+    bb = blackbox.connect(home=fake.home)
+    stream, seen = bb.events.stream(wait=1), []
+    for event in stream:
+        seen.append(event.ref)
+        if len(seen) == 2:
+            break
+    saved = stream.cursor
+    pause()
+    resumed = bb.events.stream(saved, wait=1)
+    assert seen == ["f-1", "f-2"] and [next(iter(resumed)).ref for _ in range(2)] == ["f-3", "f-4"]
+
+
+def _py_events_gap(expected_refs):
+    def run(fake, pause):
+        bb = blackbox.connect(home=fake.home)
+        cursor = bb.events.read().items[-1].cursor
+        pause()
+        page = bb.events.read(cursor)
+        gap, rest = page.items[0], page.items[1:]
+        assert gap.kind == "gap" and gap.gap_from == cursor and gap.gap_to
+        assert [event.ref for event in rest] == expected_refs
+    return run
+
+
+def _py_events_now_and_on(fake, pause):
+    bb = blackbox.connect(home=fake.home)
+    now = bb.events.read("now")
+    assert now.items == () and now.next_cursor
+    got, arrived = [], threading.Event()
+    subscription = bb.events.on("finding", lambda event: (got.append(event.ref), arrived.set()),
+                                cursor=now.next_cursor, wait=1)
+    pause()
+    assert arrived.wait(10)
+    subscription.cancel()
+    assert got == ["f-new"] and subscription.gaps == []
+
+
+def _py_impostor_after_connect(fake, pause):
+    bb = blackbox.connect(home=fake.home)
+    assert bb.scope == "owner"
+    bb.findings.recent()
+    pause()
+    with pytest.raises(errors.EngineIdentityUnproven):
+        bb.findings.recent()
+
+
+def _py_port_discovery_bound_to_home(fake, _pause):
+    """J14: asked by port, an owner client believes only the expected home; the fake's home is not it."""
+    from blackbox import discovery
+    port, environ = discovery.read_record(fake.home).port, {"HERMES_HOME": "/nonexistent-hermes-home-for-the-test"}
+    with pytest.raises(errors.EngineIdentityUnproven):
+        blackbox.connect(port=port, environ=environ)
+    assert blackbox.connect(port=port, environ=environ, as_agent=True).scope == "agent"
+
+
+def _py_id_encoded(fake, _pause):
+    assert blackbox.connect(home=fake.home).findings.get("a/b?c=d").id == "a/b?c=d"
+
+
+PYTHON: dict[str, Callable] = {
+    "owner_reads": _py_owner_reads, "held_approved": _py_held(True), "held_denied": _py_held(False),
+    "agent_never_changes": _py_agent_never_changes, "unidentified_reads_nothing": _py_unidentified,
+    "unproven": _py_unproven, "gone": _py_gone,
+    **{f"trouble_{kind.replace('-', '_')}": _py_trouble for kind in FakeEngine.TROUBLES},
+    "agent_label_and_session": _py_agent_label, "agent_guard_blocks": _py_agent_guard_blocks,
+    "agent_guard_ask_allowed": _py_agent_ask(True), "agent_guard_ask_denied": _py_agent_ask(False),
+    "agent_fail_open_and_closed": _py_agent_fail_modes, "agent_bad_names": _py_agent_bad_names,
+    "connect_while_down": _py_connect_while_down, "reads_retried_checks_never": _py_reads_retried,
+    "events_resume": _py_events_resume, "events_gap_after_trim": _py_events_gap(["e4", "e5", "e6"]),
+    "events_gap_after_reset": _py_events_gap(["r1"]), "events_now_and_on": _py_events_now_and_on,
+    "impostor_after_connect": _py_impostor_after_connect,
+    "port_discovery_bound_to_home": _py_port_discovery_bound_to_home, "id_encoded": _py_id_encoded,
+}
+
+
+# -- engine targets ------------------------------------------------------------------------------------------
+@contextlib.contextmanager
+def _python_fake(scenario: str) -> Iterator[FakeEngine]:
+    with FakeEngine() as fake:
+        SETUP[scenario](fake)
+        yield fake
+
+
+class TypeScriptFake:
+    """The TypeScript FakeEngine (``test/serve.ts``) behind the Python fake's controls: it sets itself up
+    for the scenario on its side; ``stop()``, ``calls`` and ``checked`` are asked over stdin/stdout."""
+
+    def __init__(self, scenario: str):
+        self.scenario = scenario
+
+    def __enter__(self) -> TypeScriptFake:
+        self.process = subprocess.Popen([str(TSX), "test/serve.ts", self.scenario], cwd=TS, text=True,
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                        env={name: os.environ[name] for name in ("PATH", "HOME", "TMPDIR", "LANG")
+                                             if name in os.environ})
+        started = json.loads(self.process.stdout.readline() or "{}")
+        self.home, self.key = Path(started["home"]), started["key"]
+        return self
+
+    def _ask(self, command: str) -> str:
+        self.process.stdin.write(command + "\n")
+        self.process.stdin.flush()
+        return self.process.stdout.readline().strip()
+
+    def stop(self) -> None:
+        assert self._ask("stop") == "stopped"
+
+    def pause(self) -> None:
+        """The scenario's pause action, done by serve.ts (stopping the engine unless the scenario says)."""
+        assert self._ask("pause") == "paused"
+
+    @property
+    def calls(self) -> list[tuple[str, str]]:
+        return [tuple(call) for call in json.loads(self._ask("state"))["calls"]]
+
+    @property
+    def checked(self) -> list[dict]:
+        return json.loads(self._ask("state"))["checked"]
+
+    @property
+    def tokens_seen(self) -> list[str]:
+        return json.loads(self._ask("state"))["tokensSeen"]
+
+    @property
+    def impostor_tokens(self) -> list[str]:
+        return json.loads(self._ask("state"))["impostorTokens"]
+
+    def __exit__(self, *_exc) -> None:
+        try:
+            self.process.communicate(timeout=RUN_SECONDS)
+        finally:
+            if self.process.poll() is None:
+                self.process.kill()
+
+
+#: The engine targets, each set up for one scenario. P4 adds the real v1 app behind the same controls.
+ENGINES = {
+    "python-fake": pytest.param(_python_fake, id="python-fake"),
+    "typescript-fake": pytest.param(TypeScriptFake, id="typescript-fake", marks=pytest.mark.skipif(
+        not HAS_NODE, reason="tsx/node not installed")),
+}
+
+
+# -- drivers -------------------------------------------------------------------------------------------------
+def _pause(fake, scenario: str) -> None:
+    """The scenario's pause action: asked of the TypeScript fake over its pipe, done here for the Python one."""
+    if isinstance(fake, TypeScriptFake):
+        fake.pause()
+    else:
+        PAUSE.get(scenario, lambda engine: engine.stop())(fake)
+
+
+def _run_python(fake, scenario: str) -> None:
+    PYTHON[scenario](fake, lambda: _pause(fake, scenario))
+
+
+def _run_typescript(fake, scenario: str) -> None:
+    keep = {name: os.environ[name] for name in ("PATH", "HOME", "TMPDIR", "LANG") if name in os.environ}
+    env = {**keep, "BLACKBOX_HOME": str(fake.home), "EXPECTED_SECRET": fake.key}
+    process = subprocess.Popen([str(TSX), "test/scenarios.ts", scenario], cwd=TS, env=env, text=True,
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        first = process.stdout.readline()
+        if first.strip() == "ready":
+            _pause(fake, scenario)
+            out, err = process.communicate("go\n", timeout=RUN_SECONDS)
+        else:
+            out, err = process.communicate("", timeout=RUN_SECONDS)
+            out = first + out
+    finally:
+        if process.poll() is None:
+            process.kill()
+    assert process.returncode == 0 and f"ok {scenario}" in out, out + err
+
+
+CLIENTS = {
+    "python": pytest.param(_run_python, id="python"),
+    "typescript": pytest.param(_run_typescript, id="typescript", marks=pytest.mark.skipif(
+        not HAS_NODE, reason="tsx/node not installed")),
+}
+
+
+def test_every_scenario_has_a_setup_and_a_python_side():
+    assert set(SETUP) == set(PYTHON) and set(AFTER) <= set(SETUP)
+
+
+@pytest.mark.skipif(not HAS_NODE, reason="tsx/node not installed")
+@pytest.mark.parametrize("script", ["test/scenarios.ts", "test/serve.ts"])
+def test_the_typescript_side_has_exactly_the_same_scenarios(script):
+    listed = subprocess.run([str(TSX), script, "--list"], cwd=TS, capture_output=True, text=True,
+                            timeout=RUN_SECONDS, check=True).stdout.split()
+    assert listed == sorted(SETUP)
+
+
+@pytest.mark.parametrize("engine", list(ENGINES.values()))
+@pytest.mark.parametrize("client", list(CLIENTS.values()))
+@pytest.mark.parametrize("scenario", sorted(SETUP))
+def test_the_client_meets_the_contract(engine, client, scenario, monkeypatch):
+    for name in ("BLACKBOX_HOME", "BLACKBOX_PORT", "HTTP_PROXY", "http_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    with engine(scenario) as fake:
+        client(fake, scenario)
+        AFTER.get(scenario, lambda _fake: None)(fake)

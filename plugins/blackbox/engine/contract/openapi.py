@@ -1,0 +1,91 @@
+"""The OpenAPI document of ``/api/v1``, built from the route table and the public records (DEC-263).
+
+Usage::
+
+    openapi_text()   # the exact text committed as plugins/blackbox/sdk/openapi.json
+
+Deterministic (sorted keys, fixed indent, a trailing newline) so the committed copy can be compared
+byte for byte. The reference docs are generated from this document, so every operation carries its
+summary and tag here, next to its route.
+"""
+
+from __future__ import annotations
+
+import json
+
+from .. import models
+from .routes import ROUTES, Route
+
+#: The version of the v1 contract (additive changes raise the minor; a break is /api/v2).
+API_VERSION = "1.0.0"
+TOKEN_HEADER = "X-Blackbox-Token"
+_ERROR = {"$ref": "#/components/responses/Error"}
+
+
+def _ref(name: str) -> dict:
+    return {"$ref": f"#/components/schemas/{name}"}
+
+
+def _answer(route: Route) -> dict:
+    if not route.many:
+        return _ref(route.response)
+    return {"type": "object", "required": ["items"], "properties": {
+        "items": {"type": "array", "items": _ref(route.response)},
+        "next_cursor": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+    }}
+
+
+def _operation(route: Route) -> dict:
+    operation: dict = {
+        "operationId": route.operation, "summary": route.summary, "tags": [route.tag],
+        "x-blackbox-scopes": list(route.scopes),
+        "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": _answer(route)}}},
+                      "default": _ERROR},
+    }
+    if route.scopes != ("owner", "agent", "unidentified"):
+        operation["security"] = [{"ownerKey": []}] if route.scopes == ("owner",) else [{"ownerKey": []}, {}]
+    params = [{"name": param.name, "in": "query", "required": param.required, "description": param.description,
+               "schema": {"type": "string"}} for param in route.params]
+    if "{id}" in route.path:
+        params.insert(0, {"name": "id", "in": "path", "required": True, "schema": {"type": "string"}})
+    if params:
+        operation["parameters"] = params
+    if route.request:
+        operation["requestBody"] = {"required": True, "content": {"application/json": {"schema": _ref(route.request)}}}
+    if route.may_hold:
+        operation["responses"]["428"] = {
+            "description": "Held for the person's confirmation; it applies once they say yes.",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["approval"],
+                                                         "properties": {"approval": _ref("Approval")}}}}}
+    return operation
+
+
+def openapi_document() -> dict:
+    """The whole document as a dict."""
+    paths: dict = {}
+    for route in ROUTES:
+        paths.setdefault(route.path, {})[route.method.lower()] = _operation(route)
+    schemas = {name: models.json_schema(model) for name, model in models.MODELS.items()}
+    return {
+        "openapi": "3.1.0",
+        "info": {"title": "Blackbox engine API", "version": API_VERSION,
+                 "description": "The local Blackbox engine, on 127.0.0.1 only. Use it through the client "
+                                "libraries (blackbox); this document is their contract."},
+        "servers": [{"url": "http://127.0.0.1:9700"}],
+        "paths": paths,
+        "components": {
+            "schemas": schemas,
+            "securitySchemes": {"ownerKey": {"type": "apiKey", "in": "header", "name": TOKEN_HEADER,
+                                             "description": "The owner key the engine writes in its home."}},
+            "responses": {"Error": {"description": "The request failed.", "content": {"application/json": {
+                "schema": {"type": "object", "required": ["error"], "properties": {"error": _ref("ErrorBody")}}}}}},
+        },
+    }
+
+
+def openapi_text() -> str:
+    """The committed spec's exact text."""
+    return json.dumps(openapi_document(), indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+__all__ = ["API_VERSION", "openapi_document", "openapi_text"]

@@ -1,0 +1,166 @@
+/**
+ * The namespaces of a client: `bb.findings`, `bb.settings`, `bb.permissions` and the rest — the same
+ * operations as the Python client's, camel-cased. Each is one v1 operation and resolves to the generated
+ * records. A change the engine holds for the person resolves to a held `Change`, never an error;
+ * `change.wait()` resends the same change once the person said yes.
+ *
+ *   const page = await bb.findings.recent({ limit: 20 });   // Page<Finding>
+ *   let change = await bb.settings.update({ mode: "audit" });
+ *   if (!change.applied) change = await change.wait({ timeoutMs: 120_000 });
+ *
+ * Not here on purpose: `approvals.answer` (waits for the closed pairing record, S4), the assistant
+ * (DEC-275) and per-shield actions (design §2).
+ */
+
+import { ApprovalDenied, ApprovalExpired } from "./errors.ts";
+import type * as m from "./models.ts";
+import { HELD, type Answer } from "./transport.ts";
+
+export const POLL_MS = 500;
+
+/** What a namespace needs from its client. */
+export interface Requester {
+  request(method: string, path: string, options?: { query?: Record<string, string>; body?: unknown; timeoutMs?: number }): Promise<Answer>;
+}
+
+export interface Page<T> {
+  items: readonly T[];
+  nextCursor: string | null;
+}
+
+/** The result of a change: applied with its new `value`, or held with its `approval`. */
+export class Change<T> {
+  constructor(
+    readonly applied: boolean,
+    readonly value: T | null,
+    readonly approval: m.Approval | null,
+    private readonly ask?: (id: string) => Promise<m.Approval>,
+    private readonly resend?: () => Promise<Change<T>>,
+  ) {}
+
+  /** Wait for the person: resend the same change once they said yes; throw `ApprovalDenied` or
+   * `ApprovalExpired` when they said no or it ran out; resolve to this held change when time is up. */
+  async wait(options: { timeoutMs?: number; pollMs?: number } = {}): Promise<Change<T>> {
+    if (this.applied || !this.approval || !this.ask || !this.resend) return this;
+    const deadline = Date.now() + (options.timeoutMs ?? 120_000);
+    for (;;) {
+      const { state } = await this.ask(this.approval.id);
+      if (state === "approved") return this.resend();
+      if (state === "denied") throw new ApprovalDenied(`the person refused: ${this.approval.summary ?? ""}`);
+      if (state === "expired") throw new ApprovalExpired(`nobody answered in time: ${this.approval.summary ?? ""}`);
+      if (Date.now() >= deadline) return this;
+      await new Promise((done) => setTimeout(done, options.pollMs ?? POLL_MS));
+    }
+  }
+}
+
+function query(values: Record<string, string | number | null | undefined>): Record<string, string> {
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== undefined)
+    .map(([key, value]) => [key, String(value)]));
+}
+
+function page<T>(answer: Answer): Page<T> {
+  const body = (answer.body ?? {}) as { items?: T[]; next_cursor?: string | null };
+  return { items: body.items ?? [], nextCursor: body.next_cursor ?? null };
+}
+
+class Namespace {
+  constructor(protected readonly c: Requester) {}
+
+  protected async fetchOne<T>(path: string, values: Record<string, string | number | null | undefined> = {}): Promise<T> {
+    return (await this.c.request("GET", path, { query: query(values) })).body as T;
+  }
+
+  protected async fetchPage<T>(path: string, values: Record<string, string | number | null | undefined> = {}): Promise<Page<T>> {
+    return page<T>(await this.c.request("GET", path, { query: query(values) }));
+  }
+
+  protected async post<T>(path: string, body: unknown): Promise<T> {
+    return (await this.c.request("POST", path, { body })).body as T;
+  }
+
+  protected async change<T>(path: string, body: unknown, many = false): Promise<Change<T>> {
+    const answer = await this.c.request("POST", path, { body });
+    if (answer.status === HELD) {
+      const approval = (answer.body as { approval: m.Approval }).approval;
+      return new Change<T>(false, null, approval,
+        (id) => this.fetchOne<m.Approval>(`/api/v1/approvals/${encodeURIComponent(id)}`),
+        () => this.change<T>(path, body, many));
+    }
+    return new Change<T>(true, (many ? page(answer) : answer.body) as T, null);
+  }
+}
+
+const one = encodeURIComponent;
+
+export class Findings extends Namespace {
+  recent(options: { limit?: number; cursor?: string | null } = {}): Promise<Page<m.Finding>> {
+    return this.fetchPage("/api/v1/findings", { limit: options.limit ?? 20, cursor: options.cursor });
+  }
+  get(id: string): Promise<m.Finding> { return this.fetchOne(`/api/v1/findings/${one(id)}`); }
+}
+
+export class AgentPermissions extends Namespace {
+  list(agent?: string): Promise<Page<m.Permission>> { return this.fetchPage("/api/v1/permissions", { agent }); }
+  requests(): Promise<Page<m.Ask>> { return this.fetchPage("/api/v1/asks"); }
+  /** Ask the person for a permission this agent does not have. */
+  request(capability: string, options: { what?: string; reason?: string } = {}): Promise<m.Ask> {
+    return this.post("/api/v1/asks", { capability, what: options.what ?? "", reason: options.reason ?? "" });
+  }
+}
+
+export class Permissions extends AgentPermissions {
+  /** Tightening applies at once; loosening resolves to a held change. */
+  set(capability: string, mode: "allow" | "ask" | "block",
+      options: { agents?: string[]; project?: string | null } = {}): Promise<Change<Page<m.Permission>>> {
+    return this.change("/api/v1/permissions", { capability, mode, agents: options.agents ?? [], project: options.project ?? null }, true);
+  }
+  answer(askId: string, answer: "once" | "always" | "deny"): Promise<Change<m.Ask>> {
+    return this.change(`/api/v1/asks/${one(askId)}/answer`, { answer });
+  }
+}
+
+export class Threats extends Namespace {
+  status(): Promise<m.ThreatStatus> { return this.fetchOne("/api/v1/threats"); }
+  /** What the graph says about one exact value (a domain, an address, a package). */
+  lookup(value: string): Promise<m.ThreatMatch> { return this.fetchOne("/api/v1/threats/lookup", { value }); }
+}
+
+export class OwnerThreats extends Threats {
+  sync(): Promise<m.Job> { return this.post("/api/v1/threats/sync", {}); }
+}
+
+export class Settings extends Namespace {
+  get(): Promise<m.Settings> { return this.fetchOne("/api/v1/settings"); }
+  /** Lowering protection resolves to a held change (sharing consent is not a setting: DEC-275). */
+  update(change: m.SettingsChange): Promise<Change<m.Settings>> {
+    return this.change("/api/v1/settings", Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== undefined)));
+  }
+}
+
+export class Approvals extends Namespace {
+  waiting(): Promise<Page<m.Approval>> { return this.fetchPage("/api/v1/approvals"); }
+  get(id: string): Promise<m.Approval> { return this.fetchOne(`/api/v1/approvals/${one(id)}`); }
+}
+
+export class Agents extends Namespace {
+  list(): Promise<Page<m.Agent>> { return this.fetchPage("/api/v1/agents"); }
+  protect(id: string, on = true): Promise<Change<m.Agent>> { return this.change(`/api/v1/agents/${one(id)}/protection`, { on }); }
+  rescan(): Promise<m.Job> { return this.post("/api/v1/agents/rescan", {}); }
+}
+
+export class NetworkShield extends Namespace {
+  ssh(): Promise<m.SshAccessStatus> { return this.fetchOne("/api/v1/shields/network-shield/ssh"); }
+  freeze(): Promise<m.FreezeStatus> { return this.fetchOne("/api/v1/shields/network-shield/freeze"); }
+}
+
+export class Shields extends Namespace {
+  readonly network: NetworkShield;
+  constructor(c: Requester) { super(c); this.network = new NetworkShield(c); }
+  list(): Promise<Page<m.ShieldStatus>> { return this.fetchPage("/api/v1/shields"); }
+  get(id: string): Promise<m.ShieldStatus> { return this.fetchOne(`/api/v1/shields/${one(id)}`); }
+}
+
+export class Jobs extends Namespace {
+  get(id: string): Promise<m.Job> { return this.fetchOne(`/api/v1/jobs/${one(id)}`); }
+}

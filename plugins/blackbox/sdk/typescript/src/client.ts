@@ -1,0 +1,298 @@
+/**
+ * `connect()` and the clients: the one connection rule (design §3, DEC-271, FIX-1092), the same as the
+ * Python client's.
+ *
+ *   import * as blackbox from "@umanitek/blackbox";
+ *   const bb = await blackbox.connect();                       // the person's own program: a Client when it holds the key
+ *   const agent = await blackbox.connect({ asAgent: true });   // code an agent runs: never reads the key, an AgentClient
+ *   const verdict = await agent.check("exec", { command: "npm install left-pad" });
+ *   bb.running                                         // false while no engine answers (connect() never throws for that)
+ *   await blackbox.connect({ timeoutMs: 2000, readRetries: 1, onUnavailable: "block" });   // typed options
+ *
+ * In order: the home (`home`, else `BLACKBOX_HOME`, else ask the port and check that home's record names
+ * it); the record; for an owner, a fresh nonce the engine must sign for the recorded port and instance
+ * before the key is sent; the version. A 401 re-reads the key once. The key is never shown.
+ */
+
+import { BlackboxError, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.ts";
+import { Agent, type AgentOptions } from "./agent.ts";
+import fs from "node:fs";
+import path from "node:path";
+import * as discovery from "./discovery.ts";
+import { Events } from "./events.ts";
+import type * as m from "./models.ts";
+import * as ns from "./namespaces.ts";
+import { Transport, type Answer, type OwnerProof } from "./transport.ts";
+
+export const API = "v1";
+export const MIN_ENGINE_VERSION = "1.10.0";
+const HEALTH_PATH = "/api/v1/health";
+const CHECK_PATH = "/api/v1/check";
+const DECISIONS: ReadonlySet<string> = new Set(["allow", "flag", "ask", "block"]);
+
+/** How a client talks to the engine (the Python client's `ClientOptions`). */
+export interface ClientOptions {
+  /** Milliseconds per request (default 5000). */
+  timeoutMs?: number;
+  /** How many times a read is asked again after a retryable failure; never a change, never a check (default 2). */
+  readRetries?: number;
+  /** The first pause before a retry, doubled each time (default 250 ms). */
+  retryBackoffMs?: number;
+  /** What `check()` does when no engine is there: "allow" (fail-open, the default) or "block". */
+  onUnavailable?: "allow" | "block";
+}
+
+export interface ConnectOptions extends ClientOptions {
+  home?: string;
+  port?: number;
+  asAgent?: boolean;
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface CheckOptions {
+  cwd?: string;
+  timeoutMs?: number;
+  /** What to do when the engine is not there at all (default: the client's `onUnavailable`). */
+  onUnavailable?: "allow" | "block";
+  /** The label of a developer's own agent (`custom:<name>`; set by `bb.agent`). */
+  agent?: string;
+  /** Groups this agent's actions in the trail (set by `agent.session`). */
+  session?: string;
+}
+
+function version(text: string): number[] {
+  return text.split("+")[0]!.split("-")[0]!.split(".").map((piece) => (/^\d+$/.test(piece) ? Number(piece) : 0));
+}
+
+function older(a: number[], b: number[]): boolean {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0);
+  }
+  return false;
+}
+
+function unchecked(decision: "allow" | "block", reason: string): m.Verdict {
+  return { decision, checked: false, reason, findings: [], overridden: false, ask_id: null, doc_url: "",
+           message: "Blackbox could not judge this call" + (decision === "block" ? ": refused" : "") };
+}
+
+type Settled = Required<ClientOptions>;
+
+function settle(options: ClientOptions): Settled {
+  const settled: Settled = { timeoutMs: options.timeoutMs ?? 5000, readRetries: options.readRetries ?? 2,
+                             retryBackoffMs: options.retryBackoffMs ?? 250, onUnavailable: options.onUnavailable ?? "allow" };
+  if (settled.onUnavailable !== "allow" && settled.onUnavailable !== "block") throw new Error("onUnavailable is 'allow' or 'block'");
+  if (!(settled.timeoutMs > 0) || settled.readRetries < 0 || settled.retryBackoffMs < 0) {
+    throw new Error("timeoutMs must be positive; readRetries and retryBackoffMs not negative");
+  }
+  return settled;
+}
+
+function realPath(target: string): string {
+  try { return fs.realpathSync(target); } catch { return path.resolve(target); }
+}
+
+function retryable(error: unknown): boolean {
+  return error instanceof EngineNotRunning || error instanceof EngineTimeout || error instanceof EngineConnectionLost
+    || error instanceof RateLimited
+    || (error instanceof EngineError && error.retryable);
+}
+
+/** The connection state one client keeps: where the engine is and, once it proved itself, how to reach it. */
+class Link {
+  record: discovery.EngineRecord | null = null;
+  transport: Transport | null = null;
+  token = "";
+
+  ownerUnavailable = "";
+
+  constructor(public home: string | null, readonly port: number, readonly asAgent: boolean, readonly options: Settled,
+              readonly env: NodeJS.ProcessEnv) {}
+
+  async establish(): Promise<void> {
+    let home = this.home;
+    let expected: number | undefined;
+    if (!home) {
+      const named = ((await new Transport("127.0.0.1", this.port, this.options.timeoutMs).send("GET", HEALTH_PATH)).body as m.Health)?.home;
+      if (!named) throw new EngineIdentityUnproven(`the program on port ${this.port} does not name an engine home`);
+      home = named; expected = this.port;
+      // J14: an owner believes only the expected home; any program can set up a home and a key of its own.
+      const believed = new Set(discovery.expectedHomes(this.env).map(realPath));
+      if (!this.asAgent && !believed.has(realPath(home))) {
+        throw new EngineIdentityUnproven(`the engine on port ${this.port} names ${home}, not the expected ${[...believed][0]}; pass home to use another engine home`);
+      }
+    }
+    const record = discovery.readRecord(home);
+    if (expected !== undefined && record.port !== expected) {
+      throw new EngineIdentityUnproven(`the engine on port ${expected} names ${home}, whose record is for port ${record.port}`);
+    }
+    const transport = new Transport("127.0.0.1", record.port, this.options.timeoutMs);
+    const key = this.asAgent ? "" : discovery.readOwnerKey(home);
+    if (!this.asAgent && !discovery.KEY_PERMISSIONS_CHECKABLE && fs.existsSync(path.join(home, discovery.KEY_FILE))) {
+      this.ownerUnavailable = discovery.NOT_SUPPORTED;
+      console.warn(`blackbox: ${discovery.NOT_SUPPORTED}`);
+    }
+    const owner = key ? { key, port: record.port, instanceId: record.instanceId } : null;
+    const health = (await transport.send("GET", HEALTH_PATH, { owner })).body as m.Health;   // proven first when owner
+    if (health?.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
+      throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health?.engine_version || "an unknown version"}`);
+    }
+    this.home = home; this.record = record; this.transport = transport; this.token = key;
+  }
+
+  drop(): void { this.record = null; this.transport = null; this.token = ""; }
+
+  /** What proves each owner connection (null for an agent client). */
+  owner(): OwnerProof | null {
+    return this.token && this.record ? { key: this.token, port: this.record.port, instanceId: this.record.instanceId } : null;
+  }
+}
+
+/** A client with no secret: what code an agent runs may use. Only the self-scoped namespaces. */
+export class AgentClient implements ns.Requester {
+  readonly findings: ns.Findings;
+  readonly events: Events;
+  readonly permissions: ns.AgentPermissions;
+  readonly threats: ns.Threats;
+  readonly #link: Link;
+
+  /** @internal Build it with `connect()`. */
+  constructor(link: unknown) {
+    this.#link = link as Link;
+    this.findings = new ns.Findings(this);
+    this.events = new Events(this);
+    this.permissions = this.makePermissions();
+    this.threats = this.makeThreats();
+  }
+
+  protected makePermissions(): ns.AgentPermissions { return new ns.AgentPermissions(this); }
+  protected makeThreats(): ns.Threats { return new ns.Threats(this); }
+
+  get home(): string | null { return this.#link.home; }
+  /** Why this client is not an owner although it was not asked to be an agent ("" when nothing stops it). */
+  get ownerUnavailable(): string { return this.#link.ownerUnavailable; }
+  get options(): Readonly<Required<ClientOptions>> { return this.#link.options; }
+  /** True once the engine answered and proved itself (and until a call finds it gone). */
+  get running(): boolean { return this.#link.transport !== null; }
+  get scope(): "owner" | "agent" { return this.#link.token || this instanceof Client ? "owner" : "agent"; }
+  toString(): string {
+    const state = this.#link.record ? `port=${this.#link.record.port}` : "not running";
+    return `<blackbox ${this.constructor.name} ${this.scope} ${state} home=${this.home}>`;
+  }
+  toJSON(): string { return this.toString(); }
+
+  /** The engine's coarse health; `state: "off"` when no engine answers (never throws for that). */
+  async health(): Promise<m.Health> {
+    try { return (await this.sendOnce("GET", HEALTH_PATH, {})).body as m.Health; }
+    catch (error) {
+      if (error instanceof EngineNotRunning) return { state: "off", api: API, home: this.home ?? "" } as m.Health;
+      throw error;
+    }
+  }
+
+  /** Protect your own agent or bot: `agent.check`, `agent.guard`, `agent.session` (see `Agent`). */
+  agent(name: string, options: AgentOptions = {}): Agent {
+    return new Agent(this, name, { ...options, onUnavailable: options.onUnavailable ?? this.options.onUnavailable });
+  }
+
+  /**
+   * Blackbox's verdict on one action before it runs. Never throws for the engine's sake, never retried.
+   *
+   * COOPERATIVE, NOT A BOUNDARY (Sara's S3): it protects a program that calls it and obeys it; a program
+   * that skips it is protected only by Blackbox's hooks and sandbox. Without a verdict, `checked` is false
+   * and `reason` says why: an engine that is not there gives `onUnavailable` (the client's, "allow" by
+   * default); an engine that was reached and gave anything but a verdict (late, an error, a half-formed
+   * answer) is a block.
+   */
+  async check(tool: string, args: Record<string, unknown> = {}, options: CheckOptions = {}): Promise<m.Verdict> {
+    const onUnavailable = options.onUnavailable ?? this.options.onUnavailable;
+    let answer: Answer;
+    try {
+      const body: Record<string, unknown> = { tool, args, cwd: options.cwd ?? "" };
+      if (options.agent) body.agent = options.agent;
+      if (options.session) body.session = options.session;
+      answer = await this.request("POST", CHECK_PATH, { body, timeoutMs: options.timeoutMs });
+    } catch (error) {
+      if (error instanceof EngineNotRunning) return unchecked(onUnavailable, "engine_not_running");
+      return unchecked("block", error instanceof BlackboxError ? error.code : "internal");
+    }
+    const verdict = answer.body as Partial<m.Verdict> | null;
+    if (answer.status !== 200 || !verdict || typeof verdict !== "object" || typeof verdict.decision !== "string"
+        || !DECISIONS.has(verdict.decision) || !Array.isArray(verdict.findings ?? [])) {
+      return unchecked("block", "not_a_verdict");
+    }
+    return { checked: true, reason: "", message: "", findings: [], overridden: false, ask_id: null, doc_url: "", ...verdict } as m.Verdict;
+  }
+
+  /** One v1 request with this client's credential, connecting first when needed. A 428 is returned, every
+   * other failure thrown. Reads are retried (`options.readRetries`); changes never. */
+  async request(method: string, path: string, options: { query?: Record<string, string>; body?: unknown; timeoutMs?: number } = {}): Promise<Answer> {
+    const attempts = 1 + (method === "GET" ? this.options.readRetries : 0);
+    for (let attempt = 0; ; attempt++) {
+      try { return await this.sendOnce(method, path, options); }
+      catch (error) {
+        if (attempt + 1 >= attempts || !retryable(error)) throw error;
+      }
+      await new Promise((done) => setTimeout(done, this.options.retryBackoffMs * 2 ** attempt));
+    }
+  }
+
+  private async sendOnce(method: string, path: string, options: { query?: Record<string, string>; body?: unknown; timeoutMs?: number }): Promise<Answer> {
+    const link = this.#link;
+    if (!link.transport) await link.establish();
+    try {
+      return await link.transport!.send(method, path, { ...options, owner: link.owner() });
+    } catch (error) {
+      if (error instanceof EngineNotRunning) { link.drop(); throw error; }
+      if (!(error instanceof NotAuthorized || error instanceof EngineIdentityUnproven) || !link.token) throw error;
+      link.drop();
+      await link.establish();   // once: the engine may have restarted with a new key and record (proven again)
+      if (!link.token) throw new NotAuthorized("the engine no longer accepts this program's key");
+      return link.transport!.send(method, path, { ...options, owner: link.owner() });
+    }
+  }
+}
+
+/** The person's own program, holding the owner key: every namespace. */
+export class Client extends AgentClient {
+  readonly settings: ns.Settings;
+  readonly approvals: ns.Approvals;
+  readonly agents: ns.Agents;
+  readonly shields: ns.Shields;
+  readonly jobs: ns.Jobs;
+  declare readonly permissions: ns.Permissions;
+  declare readonly threats: ns.OwnerThreats;
+
+  /** @internal Build it with `connect()`. */
+  constructor(link: unknown) {
+    super(link);
+    this.settings = new ns.Settings(this);
+    this.approvals = new ns.Approvals(this);
+    this.agents = new ns.Agents(this);
+    this.shields = new ns.Shields(this);
+    this.jobs = new ns.Jobs(this);
+  }
+
+  protected override makePermissions(): ns.Permissions { return new ns.Permissions(this); }
+  protected override makeThreats(): ns.OwnerThreats { return new ns.OwnerThreats(this); }
+}
+
+/**
+ * Connect to the local engine: a `Client` when this program holds the owner key, else an `AgentClient`.
+ * Never throws because no engine answers (DEC-PENDING-6c963e): the client's `running` is false, `health()` says
+ * "off", `check()` follows `onUnavailable`, and any other call connects then or throws `EngineNotRunning`.
+ * An engine that answers but can not prove itself, or is too old, IS an error here.
+ */
+export async function connect(options: ConnectOptions = {}): Promise<AgentClient> {
+  const env = options.env ?? process.env;
+  const link = new Link(discovery.homeFrom(options.home, env), discovery.portFrom(options.port, env),
+                        options.asAgent ?? false, settle(options), env);
+  try {
+    await link.establish();
+  } catch (error) {
+    if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost)) throw error;
+    const owner = !link.asAgent && link.home !== null && discovery.readOwnerKey(link.home) !== "";
+    return owner ? new Client(link) : new AgentClient(link);
+  }
+  return link.token ? new Client(link) : new AgentClient(link);
+}

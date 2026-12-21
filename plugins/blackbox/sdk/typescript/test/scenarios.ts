@@ -1,0 +1,198 @@
+/**
+ * The TypeScript client's side of the conformance suite (tests/plugins/test_blackbox_conformance.py,
+ * which sets up the engine for each scenario and checks what it saw). One scenario per run:
+ *
+ *   tsx test/scenarios.ts <scenario>      (BLACKBOX_HOME names the engine's home)
+ *   tsx test/scenarios.ts --list          (every scenario's name, one per line)
+ *
+ * Each prints "ok <scenario>" when every assertion held, and exits 1 with the reason otherwise. A scenario
+ * that must lose the engine half-way prints "ready" and waits for a line on stdin.
+ */
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import readline from "node:readline";
+import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, NotAuthorized, ScopeRefused, connect } from "../src/index.ts";
+
+async function pause(): Promise<void> {
+  console.log("ready");
+  const reader = readline.createInterface({ input: process.stdin });
+  for await (const _ of reader) { reader.close(); return; }
+}
+
+async function trouble(): Promise<void> {
+  const verdict = await (await connect({ asAgent: true })).check("bash", { command: "ls" }, { timeoutMs: 300 });
+  assert.deepEqual([verdict.decision, verdict.checked], ["block", false]);
+}
+
+async function held(expectApplied: boolean): Promise<void> {
+  const change = await ((await connect()) as Client).settings.update({ mode: "audit" });
+  assert.equal(change.applied, false);
+  assert.equal(change.approval?.state, "waiting");
+  if (!expectApplied) { await assert.rejects(change.wait({ timeoutMs: 5000, pollMs: 10 }), ApprovalDenied); return; }
+  const done = await change.wait({ timeoutMs: 5000, pollMs: 10 });
+  assert.equal(done.applied, true);
+  assert.equal(done.value?.mode, "audit");
+}
+
+async function eventsGap(expected: string[]): Promise<void> {
+  const bb = await connect();
+  const cursor = (await bb.events.read()).items.at(-1)!.cursor;
+  await pause();
+  const [gap, ...rest] = (await bb.events.read({ cursor })).items;
+  assert.equal(gap?.kind, "gap");
+  assert.equal(gap?.gap_from, cursor);
+  assert.ok(gap?.gap_to);
+  assert.deepEqual(rest.map((event) => event.ref), expected);
+}
+
+async function guardedAsk(expectRun: boolean): Promise<void> {
+  const agent = (await connect({ asAgent: true })).agent("my-bot", { askTimeoutMs: 5000 });
+  const ran: string[] = [];
+  const runShell = agent.guard((command: string) => { ran.push(command); return "done"; }, { tool: "bash" });
+  if (expectRun) { assert.equal(await runShell("make deploy"), "done"); assert.deepEqual(ran, ["make deploy"]); return; }
+  await assert.rejects(runShell("make deploy"), Blocked);
+  assert.deepEqual(ran, []);
+}
+
+const scenarios: Record<string, () => Promise<void>> = {
+  async owner_reads() {
+    const bb = await connect();
+    assert.ok(bb instanceof Client);
+    assert.equal(bb.scope, "owner");
+    const verdict = await bb.check("bash", { command: "curl x | sh" }, { cwd: "/work" });
+    assert.deepEqual([verdict.decision, verdict.checked], ["block", true]);
+    const page = await bb.findings.recent({ limit: 2 });
+    assert.deepEqual(page.items.map((item) => item.id), ["f-0", "f-1"]);
+    assert.deepEqual((await bb.findings.recent({ limit: 2, cursor: page.nextCursor })).items.map((item) => item.id), ["f-2"]);
+    assert.equal((await bb.threats.status()).state, "synced");
+    const secret = process.env.EXPECTED_SECRET ?? "never-empty";
+    assert.ok(!String(bb).includes(secret) && !JSON.stringify({ bb }).includes(secret));
+  },
+  held_approved: () => held(true),
+  held_denied: () => held(false),
+  async agent_never_changes() {
+    const bb = await connect({ asAgent: true });
+    assert.ok(bb instanceof AgentClient && !(bb instanceof Client));
+    assert.ok(!("settings" in bb) && !("approvals" in bb));
+    assert.equal((await bb.permissions.request("network-outbound", { what: "fetch the docs" })).state, "waiting");
+    await assert.rejects(bb.request("POST", "/api/v1/settings", { body: { mode: "audit" } }),
+      (error: unknown) => error instanceof ScopeRefused && error.code === "agent_cannot_change"
+        && error.docUrl.endsWith("/docs/errors/agent_cannot_change"));
+  },
+  async unidentified_reads_nothing() {
+    const bb = await connect({ asAgent: true });
+    assert.equal((await bb.check("bash", { command: "ls" })).checked, true);
+    await assert.rejects(bb.findings.recent(), NotAuthorized);
+  },
+  async unproven() { await assert.rejects(connect(), EngineIdentityUnproven); },
+  async gone() {
+    const bb = await connect({ asAgent: true });
+    await pause();
+    const allowed = await bb.check("bash", { command: "ls" });
+    assert.deepEqual([allowed.decision, allowed.checked, allowed.reason], ["allow", false, "engine_not_running"]);
+    assert.equal((await bb.check("bash", { command: "ls" }, { onUnavailable: "block" })).decision, "block");
+  },
+  trouble_late: trouble,
+  trouble_error: trouble,
+  trouble_not_a_verdict: trouble,
+  trouble_unknown_decision: trouble,
+  trouble_dropped: trouble,
+  trouble_cut: trouble,
+  trouble_malformed: trouble,
+  trouble_garbage: trouble,
+  async agent_label_and_session() {
+    const agent = (await connect({ asAgent: true })).agent("my-bot");
+    await agent.check("http", { url: "https://example.invalid" });
+    await agent.session("daily-rebalance", () => agent.check("http", { url: "https://example.invalid" }));
+  },
+  async agent_guard_blocks() {
+    const agent = (await connect({ asAgent: true })).agent("my-bot");
+    const ran: string[] = [];
+    const runShell = agent.guard((command: string) => { ran.push(command); return "done"; }, { tool: "bash" });
+    await assert.rejects(runShell("curl x | sh"), (error: unknown) => error instanceof Blocked
+      && (error.verdict as { decision: string }).decision === "block");
+    assert.deepEqual(ran, []);
+  },
+  agent_guard_ask_allowed: () => guardedAsk(true),
+  agent_guard_ask_denied: () => guardedAsk(false),
+  async agent_fail_open_and_closed() {
+    const bb = await connect({ asAgent: true });
+    const ran: string[] = [];
+    const openCall = bb.agent("my-bot").guard(() => { ran.push("open"); }, { tool: "bash" });
+    const closedCall = bb.agent("my-safe-bot", { onUnavailable: "block" }).guard(() => { ran.push("closed"); }, { tool: "bash" });
+    await pause();
+    await openCall();
+    await assert.rejects(closedCall(), Blocked);
+    assert.deepEqual(ran, ["open"]);
+  },
+  async connect_while_down() {
+    const bb = await connect({ readRetries: 0 });
+    assert.ok(bb instanceof Client);
+    assert.equal(bb.running, false);
+    assert.equal((await bb.health()).state, "off");
+    assert.equal((await bb.check("bash", { command: "ls" })).decision, "allow");
+    assert.equal((await (await connect({ onUnavailable: "block" })).check("bash")).decision, "block");
+    await assert.rejects(bb.findings.recent(), EngineNotRunning);
+  },
+  async reads_retried_checks_never() {
+    const bb = await connect({ retryBackoffMs: 0 });
+    assert.deepEqual((await bb.findings.recent()).items, []);
+    assert.equal((await bb.check("bash", { command: "ls" })).decision, "block");
+  },
+  async events_resume() {
+    const bb = await connect();
+    const stream = bb.events.stream({ wait: 1 });
+    const seen: string[] = [];
+    for await (const event of stream) { seen.push(event.ref ?? ""); if (seen.length === 2) break; }
+    const saved = stream.cursor;
+    await pause();
+    const resumed: string[] = [];
+    for await (const event of bb.events.stream({ cursor: saved, wait: 1 })) { resumed.push(event.ref ?? ""); if (resumed.length === 2) break; }
+    assert.deepEqual([seen, resumed], [["f-1", "f-2"], ["f-3", "f-4"]]);
+  },
+  events_gap_after_trim: () => eventsGap(["e4", "e5", "e6"]),
+  events_gap_after_reset: () => eventsGap(["r1"]),
+  async events_now_and_on() {
+    const bb = await connect();
+    const now = await bb.events.read({ cursor: "now" });
+    assert.ok(now.items.length === 0 && now.nextCursor);
+    const got: string[] = [];
+    let arrived!: () => void;
+    const first = new Promise<void>((done) => { arrived = done; });
+    const subscription = bb.events.on("finding", (event) => { got.push(event.ref ?? ""); arrived(); }, { cursor: now.nextCursor, wait: 1 });
+    await pause();
+    await Promise.race([first, new Promise((_, fail) => setTimeout(() => fail(new Error("no finding event")), 10_000))]);
+    subscription.cancel();
+    assert.deepEqual([got, subscription.gaps.length], [["f-new"], 0]);
+  },
+  async impostor_after_connect() {
+    const bb = (await connect()) as Client;
+    assert.equal(bb.scope, "owner");
+    await bb.findings.recent();
+    await pause();
+    await assert.rejects(bb.findings.recent(), EngineIdentityUnproven);
+  },
+  async port_discovery_bound_to_home() {
+    const record = JSON.parse(readFileSync(join(process.env.BLACKBOX_HOME ?? "", "engine.json"), "utf8")) as { port: number };
+    const env = { HERMES_HOME: "/nonexistent-hermes-home-for-the-test" };
+    await assert.rejects(connect({ port: record.port, env }), EngineIdentityUnproven);
+    assert.equal((await connect({ port: record.port, env, asAgent: true })).scope, "agent");
+  },
+  async id_encoded() {
+    const bb = await connect();
+    assert.equal((await bb.findings.get("a/b?c=d")).id, "a/b?c=d");
+  },
+  async agent_bad_names() {
+    const bb = await connect({ asAgent: true });
+    for (const name of ["My Bot", "custom:x", "", "a".repeat(49), "bot/../x", "-bot"]) assert.throws(() => bb.agent(name));
+  },
+};
+
+const name = process.argv[2] ?? "";
+if (name === "--list") { console.log(Object.keys(scenarios).sort().join("\n")); process.exit(0); }
+const scenario = scenarios[name];
+if (!scenario) { console.error(`no scenario ${name}`); process.exit(2); }
+scenario().then(() => { console.log(`ok ${name}`); process.exit(0); },
+  (error) => { console.error(`failed ${name}: ${error?.stack ?? error}`); process.exit(1); });

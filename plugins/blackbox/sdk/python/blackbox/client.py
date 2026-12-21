@@ -1,0 +1,321 @@
+"""``connect()`` and the clients: the one connection rule (engine SDK design §3, DEC-271, FIX-1092).
+
+Usage::
+
+    import blackbox
+    bb = blackbox.connect()                 # never raises because the engine is down (DEC-PENDING-6c963e)
+    bb.running                                  # False while no engine answers; it connects on the next call
+    bb.check("bash", {"command": "ls"})         # a Verdict, never an exception (fail-open policy: check's doc)
+    bb = blackbox.connect(as_agent=True)    # code an agent runs: never reads the key, agent scope
+    bb = blackbox.connect(timeout=2.0, read_retries=1, on_unavailable="block")   # typed options (ClientOptions)
+
+How a connection is made, in order:
+
+1. **Home.** ``home=``, else ``BLACKBOX_HOME``; else the engine on ``port=`` / ``BLACKBOX_PORT`` / 9700 is
+   asked (``GET /api/v1/health``) and the home it names is believed only when that home's record names
+   the same port — and, for an owner client, only when it is the expected home ``<HERMES_HOME>/blackbox``
+   (J14: any program can set up a home and a key of its own).
+2. **Record.** ``<home>/engine.json`` gives the port and the instance.
+3. **Proof, then credential — on every connection.** An owner client reads ``<home>/dashboard-change.key``.
+   Every request it makes opens a connection, asks the engine to sign a fresh nonce for the recorded port
+   and instance ON that connection, and only then sends the bearer derived from the key (never the key
+   itself) on it (``transport``, J13). A key it may not use (missing, refused by an agent's sandbox,
+   readable by others) gives agent scope: no secret is sent at all.
+4. **Version.** An engine older than :data:`MIN_ENGINE_VERSION` is :class:`EngineTooOld`.
+
+When no engine answers (nothing listens, or it does not answer in time), ``connect()`` still returns a
+client (DEC-PENDING-6c963e): ``running`` is False, ``health()``
+says "off", ``check()`` follows ``on_unavailable``, and any other call tries to connect again and raises
+:class:`errors.EngineNotRunning` if it still can not. An engine that answers but can not prove itself, or
+is too old, IS an error at ``connect()`` — that is not "down", it is wrong. Pass ``home=`` (or set
+``BLACKBOX_HOME``) to get an owner client while the engine is down; asked by port, a down engine names no
+home, so the client is an agent one.
+
+A 401, or a connection that can not prove itself with the key held, re-reads the record and the key once (the
+engine restarted with a new key), proves again, and retries once. Reads
+(GET) are retried up to ``read_retries`` times when the engine is restarting, late, busy or failing in a
+retryable way; a change and a ``check()`` never are. The token lives in memory only and is never shown.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Mapping, Optional
+
+from . import discovery, errors, events, namespaces
+from .models import Health, Verdict
+from .transport import Answer, OwnerProof, Transport
+
+if TYPE_CHECKING:
+    from .agent import Agent
+
+#: The API this client speaks, and the oldest engine that serves it.
+API = "v1"
+MIN_ENGINE_VERSION = "1.10.0"
+HEALTH_PATH, CHECK_PATH = "/api/v1/health", "/api/v1/check"
+ALLOW, BLOCK = "allow", "block"
+#: The decisions a verdict may carry; anything else is not a verdict.
+DECISIONS = frozenset({"allow", "flag", "ask", "block"})
+OWNER, AGENT = "owner", "agent"
+log = logging.getLogger("blackbox")
+
+
+@dataclass(frozen=True)
+class ClientOptions:
+    """How a client talks to the engine. ``timeout``: seconds per request. ``read_retries``: how many times a
+    read is asked again after a retryable failure (never a change, never a check). ``retry_backoff``: the
+    first pause in seconds, doubled each time. ``on_unavailable``: what ``check()`` does when no engine is
+    there ("allow" — fail-open — or "block")."""
+
+    timeout: float = 5.0
+    read_retries: int = 2
+    retry_backoff: float = 0.25
+    on_unavailable: str = ALLOW
+
+    def __post_init__(self) -> None:
+        if self.on_unavailable not in (ALLOW, BLOCK):
+            raise ValueError("on_unavailable is 'allow' or 'block'")
+        if self.timeout <= 0 or self.read_retries < 0 or self.retry_backoff < 0:
+            raise ValueError("timeout must be positive; read_retries and retry_backoff not negative")
+
+
+def _version(text: str) -> tuple[int, ...]:
+    return tuple(int(piece) if piece.isdigit() else 0 for piece in text.split("+")[0].split("-")[0].split("."))
+
+
+def _retryable(failure: errors.BlackboxError) -> bool:
+    return isinstance(failure, (errors.EngineNotRunning, errors.EngineTimeout, errors.EngineConnectionLost,
+                                errors.RateLimited)) or (
+        isinstance(failure, errors.EngineError) and failure.retryable)
+
+
+class _Link:
+    """The connection state one client keeps: where the engine is, and — once it answered and proved itself
+    — its record, transport and the owner key. Not shared between clients."""
+
+    def __init__(self, home: Optional[Path], port: int, *, as_agent: bool, options: ClientOptions,
+                 environ: Mapping[str, str] = os.environ):
+        self.home, self.port, self.as_agent, self.options, self.environ = home, port, as_agent, options, environ
+        self.owner_unavailable = ""
+        self.record: Optional[discovery.EngineRecord] = None
+        self.transport: Optional[Transport] = None
+        self.token = ""
+
+    def establish(self) -> None:
+        """Connect now; raise the typed error when it can not (``EngineNotRunning`` when nothing answers)."""
+        timeout, expected = self.options.timeout, None
+        home = self.home
+        if home is None:
+            named = Health.from_json(Transport("127.0.0.1", self.port, timeout=timeout).send("GET", HEALTH_PATH).body).home
+            if not named:
+                raise errors.EngineIdentityUnproven(f"the program on port {self.port} does not name an engine home")
+            home, expected = Path(named), self.port
+            # J14: an owner believes only the expected home; any program can set up a home and a key of its own.
+            believed = {os.path.realpath(path) for path in discovery.expected_homes(self.environ)}
+            if not self.as_agent and os.path.realpath(home) not in believed:
+                raise errors.EngineIdentityUnproven(
+                    f"the engine on port {self.port} names {home}, not the expected {sorted(believed)[0]}; "
+                    "pass home= to use another engine home")
+        record = discovery.read_record(home)
+        if expected is not None and record.port != expected:
+            raise errors.EngineIdentityUnproven(
+                f"the engine on port {expected} names {home}, whose record is for port {record.port}")
+        transport = Transport("127.0.0.1", record.port, timeout=timeout)
+        key = "" if self.as_agent else discovery.read_owner_key(home)
+        if not self.as_agent and not discovery.KEY_PERMISSIONS_CHECKABLE and (home / discovery.KEY_FILE).exists():
+            self.owner_unavailable = discovery.NOT_SUPPORTED
+            log.warning("blackbox: %s", discovery.NOT_SUPPORTED)
+        owner = OwnerProof(key, record.port, record.instance_id) if key else None
+        health = Health.from_json(transport.send("GET", HEALTH_PATH, owner=owner).body)   # proven first when owner
+        _check_version(health)
+        self.home, self.record, self.transport, self.token = home, record, transport, key
+
+    def owner(self) -> Optional[OwnerProof]:
+        """What proves each owner connection (None for an agent client)."""
+        return OwnerProof(self.token, self.record.port, self.record.instance_id) if self.token and self.record else None
+
+    def drop(self) -> None:
+        self.record, self.transport, self.token = None, None, ""
+
+
+class AgentClient:
+    """A client with no secret: what code an agent runs may use (Elias's rule, FIX-1092). The engine names
+    the caller from its connection and answers only about itself. Namespaces: ``check``, ``findings`` (its
+    own), ``events`` (its own asks), ``permissions`` (its own, and asking), ``threats`` (status, lookup),
+    ``agent()``."""
+
+    def __init__(self, link: _Link):
+        self._link = link
+        self.findings = namespaces.Findings(self)
+        self.events = events.Events(self)
+        self.permissions = self._permissions()
+        self.threats = self._threats()
+
+    def _permissions(self) -> namespaces.AgentPermissions:
+        return namespaces.AgentPermissions(self)
+
+    def _threats(self) -> namespaces.Threats:
+        return namespaces.Threats(self)
+
+    @property
+    def home(self) -> Optional[Path]:
+        return self._link.home
+
+    @property
+    def options(self) -> ClientOptions:
+        return self._link.options
+
+    @property
+    def owner_unavailable(self) -> str:
+        """Why this client is not an owner although it was not asked to be an agent ("" when nothing stops it)."""
+        return self._link.owner_unavailable
+
+    @property
+    def running(self) -> bool:
+        """True once the engine answered and proved itself (and until a call finds it gone)."""
+        return self._link.transport is not None
+
+    @property
+    def scope(self) -> str:
+        return OWNER if self._link.token or isinstance(self, Client) else AGENT
+
+    def __repr__(self) -> str:
+        state = f"port={self._link.record.port}" if self._link.record else "not running"
+        return f"<blackbox.{type(self).__name__} {self.scope} {state} home={str(self.home)!r}>"
+
+    __str__ = __repr__
+
+    def health(self) -> Health:
+        """The engine's coarse health; ``state="off"`` when no engine answers (never raises for that)."""
+        try:   # asked once, not retried: "off" is an answer, and it should come at once
+            return Health.from_json(self._send_once("GET", HEALTH_PATH, None, None, None).body)
+        except errors.EngineNotRunning:
+            return Health(state="off", api=API, home=str(self.home or ""))
+
+    def agent(self, name: str, *, on_unavailable: Optional[str] = None, ask_timeout: float = 0.0) -> Agent:
+        """Protect your own agent or bot: ``agent.check``, ``@agent.guard``, ``agent.session`` (see
+        :class:`~blackbox.agent.Agent`). Fail-open unless this client's or this call's ``on_unavailable``
+        says "block"."""
+        from .agent import Agent
+        return Agent(self, name, on_unavailable=on_unavailable or self.options.on_unavailable, ask_timeout=ask_timeout)
+
+    def check(self, tool: str, args: Optional[Mapping[str, object]] = None, *, cwd: str = "",
+              timeout: Optional[float] = None, on_unavailable: Optional[str] = None, agent: Optional[str] = None,
+              session: Optional[str] = None) -> Verdict:
+        """Blackbox's verdict on one action before it runs. Never raises for the engine's sake, and is never
+        retried (a verdict that came late is not one to ask for again).
+
+        COOPERATIVE, NOT A BOUNDARY (Sara's S3): it protects a program that calls it and obeys it; a
+        program that skips it is protected only by Blackbox's hooks and sandbox. When it can not get a
+        verdict, ``checked`` is False and ``reason`` says why:
+
+        * the engine is not there (nothing listens, no record): *on_unavailable* (default: the client's
+          ``options.on_unavailable``, "allow" — fail-open: Blackbox broken never stops the work);
+        * the engine was reached and gave anything but a verdict (late, an error, a half-formed
+          answer, a connection that ended without one, an engine that can not prove itself): ``block``.
+        """
+        fallback = on_unavailable or self.options.on_unavailable
+        if fallback not in (ALLOW, BLOCK):
+            raise ValueError("on_unavailable is 'allow' or 'block'")
+        body: dict[str, object] = {"tool": tool, "args": dict(args or {}), "cwd": cwd}
+        body.update({name: value for name, value in (("agent", agent), ("session", session)) if value})
+        try:
+            answer = self.request("POST", CHECK_PATH, body=body, timeout=timeout)
+        except errors.EngineNotRunning:
+            return _unchecked(fallback, "engine_not_running")
+        except errors.BlackboxError as failure:
+            return _unchecked(BLOCK, failure.code)
+        verdict = Verdict.from_json(answer.body)
+        if (answer.status != 200 or not isinstance(verdict.decision, str) or verdict.decision not in DECISIONS
+                or not isinstance(verdict.findings, tuple)):
+            return _unchecked(BLOCK, "not_a_verdict")
+        return verdict
+
+    def request(self, method: str, path: str, *, query: Optional[Mapping[str, str]] = None, body: object = None,
+                timeout: Optional[float] = None) -> Answer:
+        """Send one v1 request with this client's credential, connecting first when needed. A 428 (held for
+        the person) is returned; every other failure raises its typed error. Reads are retried
+        (``options.read_retries``); changes never. The namespaces are built on this."""
+        attempts = 1 + (self.options.read_retries if method == "GET" else 0)
+        pause = threading.Event()
+        for attempt in range(attempts):
+            try:
+                return self._send_once(method, path, query, body, timeout)
+            except errors.BlackboxError as failure:
+                if attempt + 1 >= attempts or not _retryable(failure):
+                    raise
+            pause.wait(self.options.retry_backoff * (2 ** attempt))
+        raise AssertionError("unreachable")   # the loop returns or raises
+
+    def _send_once(self, method: str, path: str, query, body, timeout) -> Answer:
+        link = self._link
+        if link.transport is None:
+            link.establish()
+        try:
+            return link.transport.send(method, path, query=query, body=body, owner=link.owner(), timeout=timeout)
+        except errors.EngineNotRunning:
+            link.drop()
+            raise
+        except (errors.NotAuthorized, errors.EngineIdentityUnproven):
+            if not link.token:
+                raise
+            link.drop()
+            link.establish()   # once: the engine may have restarted with a new key and record (proven again)
+            if not link.token:
+                raise errors.NotAuthorized("the engine no longer accepts this program's key") from None
+            return link.transport.send(method, path, query=query, body=body, owner=link.owner(), timeout=timeout)
+
+
+class Client(AgentClient):
+    """The person's own program, holding the owner key: every namespace. Build it with :func:`connect`."""
+
+    def __init__(self, link: _Link):
+        super().__init__(link)
+        self.settings = namespaces.Settings(self)
+        self.approvals = namespaces.Approvals(self)
+        self.agents = namespaces.Agents(self)
+        self.shields = namespaces.Shields(self)
+        self.jobs = namespaces.Jobs(self)
+
+    def _permissions(self) -> namespaces.Permissions:
+        return namespaces.Permissions(self)
+
+    def _threats(self) -> namespaces.OwnerThreats:
+        return namespaces.OwnerThreats(self)
+
+
+def _unchecked(decision: str, reason: str) -> Verdict:
+    return Verdict(decision=decision, checked=False, reason=reason,
+                   message="Blackbox could not judge this call" + (": refused" if decision == BLOCK else ""))
+
+
+def _check_version(health: Health) -> None:
+    if health.api != API or _version(health.engine_version) < _version(MIN_ENGINE_VERSION):
+        raise errors.EngineTooOld(
+            f"this SDK needs Blackbox {MIN_ENGINE_VERSION} or newer (API {API}); "
+            f"you have {health.engine_version or 'an unknown version'}")
+
+
+def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, as_agent: bool = False,
+            timeout: float = ClientOptions.timeout, read_retries: int = ClientOptions.read_retries,
+            retry_backoff: float = ClientOptions.retry_backoff, on_unavailable: str = ClientOptions.on_unavailable,
+            environ: Mapping[str, str] = os.environ) -> AgentClient:
+    """Connect to the local engine (module doc). A :class:`Client` when this program holds the owner key,
+    else an :class:`AgentClient` that holds no secret. Never raises because no engine answers."""
+    options = ClientOptions(timeout=timeout, read_retries=read_retries, retry_backoff=retry_backoff,
+                            on_unavailable=on_unavailable)
+    link = _Link(discovery.home_from(home, environ), discovery.port_from(port, environ), as_agent=as_agent,
+                 options=options, environ=environ)
+    try:
+        link.establish()
+    except (errors.EngineNotRunning, errors.EngineTimeout, errors.EngineConnectionLost):   # down or not answering: a client anyway (DEC-PENDING-6c963e)
+        owner = not as_agent and link.home is not None and bool(discovery.read_owner_key(link.home))
+        return (Client if owner else AgentClient)(link)
+    return (Client if link.token else AgentClient)(link)
+
+
+__all__ = ["API", "MIN_ENGINE_VERSION", "AgentClient", "Client", "ClientOptions", "connect"]

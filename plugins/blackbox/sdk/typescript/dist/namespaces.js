@@ -1,0 +1,142 @@
+/**
+ * The namespaces of a client: `bb.findings`, `bb.settings`, `bb.permissions` and the rest — the same
+ * operations as the Python client's, camel-cased. Each is one v1 operation and resolves to the generated
+ * records. A change the engine holds for the person resolves to a held `Change`, never an error;
+ * `change.wait()` resends the same change once the person said yes.
+ *
+ *   const page = await bb.findings.recent({ limit: 20 });   // Page<Finding>
+ *   let change = await bb.settings.update({ mode: "audit" });
+ *   if (!change.applied) change = await change.wait({ timeoutMs: 120_000 });
+ *
+ * Not here on purpose: `approvals.answer` (waits for the closed pairing record, S4), the assistant
+ * (DEC-275) and per-shield actions (design §2).
+ */
+import { ApprovalDenied, ApprovalExpired } from "./errors.js";
+import { HELD } from "./transport.js";
+export const POLL_MS = 500;
+/** The result of a change: applied with its new `value`, or held with its `approval`. */
+export class Change {
+    applied;
+    value;
+    approval;
+    ask;
+    resend;
+    constructor(applied, value, approval, ask, resend) {
+        this.applied = applied;
+        this.value = value;
+        this.approval = approval;
+        this.ask = ask;
+        this.resend = resend;
+    }
+    /** Wait for the person: resend the same change once they said yes; throw `ApprovalDenied` or
+     * `ApprovalExpired` when they said no or it ran out; resolve to this held change when time is up. */
+    async wait(options = {}) {
+        if (this.applied || !this.approval || !this.ask || !this.resend)
+            return this;
+        const deadline = Date.now() + (options.timeoutMs ?? 120_000);
+        for (;;) {
+            const { state } = await this.ask(this.approval.id);
+            if (state === "approved")
+                return this.resend();
+            if (state === "denied")
+                throw new ApprovalDenied(`the person refused: ${this.approval.summary ?? ""}`);
+            if (state === "expired")
+                throw new ApprovalExpired(`nobody answered in time: ${this.approval.summary ?? ""}`);
+            if (Date.now() >= deadline)
+                return this;
+            await new Promise((done) => setTimeout(done, options.pollMs ?? POLL_MS));
+        }
+    }
+}
+function query(values) {
+    return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== undefined)
+        .map(([key, value]) => [key, String(value)]));
+}
+function page(answer) {
+    const body = (answer.body ?? {});
+    return { items: body.items ?? [], nextCursor: body.next_cursor ?? null };
+}
+class Namespace {
+    c;
+    constructor(c) {
+        this.c = c;
+    }
+    async fetchOne(path, values = {}) {
+        return (await this.c.request("GET", path, { query: query(values) })).body;
+    }
+    async fetchPage(path, values = {}) {
+        return page(await this.c.request("GET", path, { query: query(values) }));
+    }
+    async post(path, body) {
+        return (await this.c.request("POST", path, { body })).body;
+    }
+    async change(path, body, many = false) {
+        const answer = await this.c.request("POST", path, { body });
+        if (answer.status === HELD) {
+            const approval = answer.body.approval;
+            return new Change(false, null, approval, (id) => this.fetchOne(`/api/v1/approvals/${encodeURIComponent(id)}`), () => this.change(path, body, many));
+        }
+        return new Change(true, (many ? page(answer) : answer.body), null);
+    }
+}
+const one = encodeURIComponent;
+export class Findings extends Namespace {
+    recent(options = {}) {
+        return this.fetchPage("/api/v1/findings", { limit: options.limit ?? 20, cursor: options.cursor });
+    }
+    get(id) { return this.fetchOne(`/api/v1/findings/${one(id)}`); }
+}
+export class AgentPermissions extends Namespace {
+    list(agent) { return this.fetchPage("/api/v1/permissions", { agent }); }
+    requests() { return this.fetchPage("/api/v1/asks"); }
+    /** Ask the person for a permission this agent does not have. */
+    request(capability, options = {}) {
+        return this.post("/api/v1/asks", { capability, what: options.what ?? "", reason: options.reason ?? "" });
+    }
+}
+export class Permissions extends AgentPermissions {
+    /** Tightening applies at once; loosening resolves to a held change. */
+    set(capability, mode, options = {}) {
+        return this.change("/api/v1/permissions", { capability, mode, agents: options.agents ?? [], project: options.project ?? null }, true);
+    }
+    answer(askId, answer) {
+        return this.change(`/api/v1/asks/${one(askId)}/answer`, { answer });
+    }
+}
+export class Threats extends Namespace {
+    status() { return this.fetchOne("/api/v1/threats"); }
+    /** What the graph says about one exact value (a domain, an address, a package). */
+    lookup(value) { return this.fetchOne("/api/v1/threats/lookup", { value }); }
+}
+export class OwnerThreats extends Threats {
+    sync() { return this.post("/api/v1/threats/sync", {}); }
+}
+export class Settings extends Namespace {
+    get() { return this.fetchOne("/api/v1/settings"); }
+    /** Lowering protection resolves to a held change (sharing consent is not a setting: DEC-275). */
+    update(change) {
+        return this.change("/api/v1/settings", Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== undefined)));
+    }
+}
+export class Approvals extends Namespace {
+    waiting() { return this.fetchPage("/api/v1/approvals"); }
+    get(id) { return this.fetchOne(`/api/v1/approvals/${one(id)}`); }
+}
+export class Agents extends Namespace {
+    list() { return this.fetchPage("/api/v1/agents"); }
+    protect(id, on = true) { return this.change(`/api/v1/agents/${one(id)}/protection`, { on }); }
+    rescan() { return this.post("/api/v1/agents/rescan", {}); }
+}
+export class NetworkShield extends Namespace {
+    ssh() { return this.fetchOne("/api/v1/shields/network-shield/ssh"); }
+    freeze() { return this.fetchOne("/api/v1/shields/network-shield/freeze"); }
+}
+export class Shields extends Namespace {
+    network;
+    constructor(c) { super(c); this.network = new NetworkShield(c); }
+    list() { return this.fetchPage("/api/v1/shields"); }
+    get(id) { return this.fetchOne(`/api/v1/shields/${one(id)}`); }
+}
+export class Jobs extends Namespace {
+    get(id) { return this.fetchOne(`/api/v1/jobs/${one(id)}`); }
+}
