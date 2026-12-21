@@ -926,19 +926,19 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-881 Python files, 136,251 lines, counted from the code on 2026-12-21 (`scripts/blackbox-readme-inventory.py`).
+882 Python files, 136,433 lines, counted from the code on 2026-12-21 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 208 | 29,883 | `████████████████████` |
-| `kernel/` | 128 | 16,462 | `███████████` |
+| `kernel/` | 129 | 16,625 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,608 | `██████████` |
 | `agent_hooks/` | 57 | 11,498 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
 | `ruleset/` | 44 | 8,134 | `█████` |
-| `dashboard/` | 48 | 7,778 | `█████` |
-| `sync/` | 31 | 4,969 | `███` |
+| `dashboard/` | 48 | 7,794 | `█████` |
+| `sync/` | 31 | 4,972 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 13 | 2,375 | `██` |
@@ -1432,7 +1432,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 31 files · 4,969 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 31 files · 4,972 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -1491,7 +1491,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 48 files · 7,778 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 48 files · 7,794 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1698,7 +1698,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 128 files · 16,462 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 129 files · 16,625 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1721,6 +1721,7 @@ Click a module to open its file list.
 | `bounded_files/probe_stamp.py` | One shared "last probe" time across every Blackbox process on this machine |
 | `browser_boundary/__init__.py` | The browser boundary two web apps share |
 | `canonical_json/__init__.py` | One text per JSON-like value, for a digest: the same value always gives the same text, whatever the |
+| `code_identity/__init__.py` | Which Blackbox code a running process loaded, and whether the code on disk is still that code |
 | `code_signing/__init__.py` | Whether a program's code signature is REAL — verified, not just displayed (read-only) |
 | `code_signing/platform/__init__.py` | The operating-system seam of:mod:`kernel.code_signing`: the commands that ask the system who |
 | `code_signing/platform/macos.py` | macOS: who signed a program, asked of ``codesign`` and Gatekeeper's ``spctl`` (see |
