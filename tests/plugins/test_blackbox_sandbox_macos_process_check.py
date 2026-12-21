@@ -107,6 +107,27 @@ def test_an_agent_started_by_blackboxs_launcher_is_sandboxed_and_a_plain_process
     assert _check(plain.pid) is platform.SandboxCheck.NOT_SANDBOXED
 
 
+def test_a_looser_profile_carrying_blackboxs_marker_is_not_sandboxed(launched, tmp_path):
+    """L2: a program of the person's writes a looser profile beside Blackbox's, copies the agent's digest marker into
+    it, and starts the real launcher on it. The launch record names the digest computed from the text it ran, so the
+    copied marker proves nothing."""
+    from plugins.blackbox.shields.files.sandbox import profiles
+    from plugins.blackbox.shields.files.sandbox.platform.macos import launchers
+    own = sandbox.layout.agent_profile("claude-code")
+    looser = own.with_name("claude-code.run.4242.sb")   # a name digests_for reads as the agent's own per-run copy
+    lines = own.read_text(encoding="utf-8").split("\n")
+    looser.write_text("\n".join([lines[0], lines[1], "(allow default)", ""]), encoding="utf-8")
+    assert profiles.digest_of(str(looser)) in _digests(), "the control: the marker is Blackbox's"
+    agent = subprocess.Popen(["/bin/sh", "-c", f'profile="$1"; shift; exec {launchers.RUNNER} "$@"', "launcher", str(looser),
+                              "/bin/cat"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        wait_until(lambda: _running_cat(agent.pid), what="the looser launch")
+        assert _check(agent.pid) is platform.SandboxCheck.NOT_SANDBOXED
+    finally:
+        agent.kill()
+        agent.wait(timeout=30)
+
+
 def test_without_the_agents_digests_or_with_another_profiles_the_launch_is_not_proven(launched):
     wait_until(lambda: _running_cat(launched.pid), what="the agent Blackbox's launcher started")
     assert _check(launched.pid, digests=set()) is platform.SandboxCheck.COULD_NOT_TELL

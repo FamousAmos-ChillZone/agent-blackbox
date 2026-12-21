@@ -121,6 +121,29 @@ EGRESS_WAIT_SECONDS = 1
 ENGINE_PYTHON = engine_link.stable(sys.executable)
 
 
+#: How many hex digits of a profile's sha256 a digest carries (``profiles.DIGEST_CHARS``; the drift test holds them).
+DIGEST_CHARS = 16
+#: The one hasher the launcher uses: the system's own, a compiled program (``shasum`` is a Perl script).
+OPENSSL = "/usr/bin/openssl"
+
+
+def digest_script() -> str:
+    """POSIX shell: read the profile ``$p`` ONCE into ``$r`` (everything after runs and reads that text, never the
+    file again) and set ``$g`` to its digest COMPUTED from that text by render_signed's formula, the one
+    ``profiles.verified_digest`` recomputes (DEC-PENDING-de4b5b, security review L2): sha256 of ``agent <a>`` and a new
+    line (for an agent's profile) followed by the text with its own `` sha256:<hex>`` marker taken off line 2, the
+    first :data:`DIGEST_CHARS` hex. The agent comes from the path below the sandbox folder ``$d`` (set before this
+    step) as ``digests_for`` names it: a project profile's folder (``profiles/<a>/…``), an own profile's name before its first dot (``<a>.sb``, ``<a>.once.sb``,
+    ``<a>.run.<pid>.sb``), none for the shared policy. WHY computed: a marker line can be copied into a looser
+    profile; the text it runs can not pass for Blackbox's.
+
+    WHY ``$r`` ends with one new line: ``$(…)`` drops the file's trailing new lines and the renderer writes exactly one."""
+    return f"""r=$(/bin/cat -- "$p" 2>/dev/null)
+case ${{p#"${{d:-}}"/}} in profiles/*/*) a=${{p%/*}}; a=${{a##*/}};; profiles/*) a=${{p##*/}}; a=${{a%%.*}};; *) a="";; esac
+g=$({{ [ -z "$a" ] || printf 'agent %s\\n' "$a"; printf '%s\\n' "$r" | /usr/bin/sed '2s/ sha256:[0-9a-f]*$//'; }} | {OPENSSL} dgst -sha256 -r | /usr/bin/cut -c1-{DIGEST_CHARS})
+"""
+
+
 def egress_run(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0, listening: str = LISTENING,
                python: str = "") -> str:
     """The launcher's start script (above), asking *lsof* who holds the port and reading the helper's
@@ -134,16 +157,15 @@ n=$(/usr/bin/od -An -N8 -tx1 /dev/urandom | /usr/bin/tr -d ' \\n')
 d="${{p%/profiles/*}}"; [ "$d" = "$p" ] && d="${{p%/*}}"
 /usr/bin/find "$d/{STARTED_FOLDER}" -type f -mmin +{STARTED_GRACE_MINUTES} 2>/dev/null | while IFS= read -r f; do
   read -r q _ <"$f" 2>/dev/null; kill -0 "$q" 2>/dev/null || /bin/rm -f "$f"; done
-g=$(/usr/bin/sed -n '2s/.*sha256:\\([0-9a-f]*\\).*/\\1/p' "$p" 2>/dev/null)
-{{ /bin/mkdir -p "$d/{STARTED_FOLDER}" && /bin/chmod 700 "$d/{STARTED_FOLDER}" && echo "$$ $g" >"$d/{STARTED_FOLDER}/$n"; }} 2>/dev/null ||
+{digest_script()}{{ /bin/mkdir -p "$d/{STARTED_FOLDER}" && /bin/chmod 700 "$d/{STARTED_FOLDER}" && echo "$$ $g" >"$d/{STARTED_FOLDER}/$n"; }} 2>/dev/null ||
   echo "blackbox: {STARTED_UNRECORDED}" >&2
 /bin/mkdir -p "$d/{GIT_TEMPLATE_FOLDER}" 2>/dev/null; export GIT_TEMPLATE_DIR="$d/{GIT_TEMPLATE_FOLDER}"
 {CARGO_NEW_STEP}
-t=$(/usr/bin/sed 's/(with message "{REFUSAL_TAG}\\([a-z-]*\\)"))/(with message "{REFUSAL_TAG}\\1:'"$n"'"))/' "$p")
+t=$(printf '%s\\n' "$r" | /usr/bin/sed 's/(with message "{REFUSAL_TAG}\\([a-z-]*\\)"))/(with message "{REFUSAL_TAG}\\1:'"$n"'"))/')
 t="$t
 (allow mach-lookup (global-name \\"{LAUNCH_CONTROL}\\"))
 (deny mach-lookup (global-name \\"{LAUNCH_PROBE_PREFIX}$n\\") (with no-report))"
-{env_sockets_script()}port=$(/usr/bin/sed -n 's/^{EGRESS_PORT_MARK}\\([0-9][0-9]*\\)$/\\1/p' "$p" | /usr/bin/head -n 1)
+{env_sockets_script()}port=$(printf '%s\\n' "$r" | /usr/bin/sed -n 's/^{EGRESS_PORT_MARK}\\([0-9][0-9]*\\)$/\\1/p' | /usr/bin/head -n 1)
 {strict_home_script()}{keychains_script()}{smart_ports_script(listening, owner)}{grants_script(python)}{exec_function(python)}if [ -z "$port" ]; then bb_exec {SANDBOX_EXEC} -p "$t" "$@"; fi
 case $p in */profiles/*) l="${{p%/profiles/*}}/{LIVE_FOLDER}"; {{ /bin/mkdir -p "$l" && echo "$$" >>"$l/$port"; }} 2>/dev/null;; esac
 closed=""
