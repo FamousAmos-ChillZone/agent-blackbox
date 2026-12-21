@@ -15,6 +15,7 @@ part 4 of the 1.9.1 everyday sandbox; brokered/keychain_items.py).
 from __future__ import annotations
 
 import dataclasses
+import sys
 
 import pytest
 
@@ -32,6 +33,10 @@ CLAUDE_PID, CODEX_PID = 4242, 5353
 OWNERS = {CLAUDE_PID: InstanceRef("claude-code", "claude-code:s1"), CODEX_PID: InstanceRef("codex", "codex:s1")}
 VALUE = "value-that-must-not-be-recorded"
 OWN = keychain_items.OWN_ITEMS["claude-code"][0]
+#: The person's keychain modes are macOS's: on Linux the keychain stays closed inside the sandbox and the permission can
+#: not be set (catalogue KEYCHAIN_BLOCKED), and the go-between has no ``security`` to run (DEC-264: it answers 501).
+MACOS_KEYCHAIN = pytest.mark.skipif(sys.platform != "darwin", reason="the keychain's modes are macOS's: on Linux the "
+                                    "permission can not be set and the go-between answers 501 (DEC-264)")
 
 
 @pytest.fixture(autouse=True)
@@ -102,6 +107,7 @@ def test_an_agents_own_sign_in_is_read_without_asking_and_the_value_comes_back_i
     assert recorded and all(VALUE not in repr(row) for row in recorded) and OWN in repr(recorded)
 
 
+@MACOS_KEYCHAIN
 def test_the_own_sign_in_is_refused_when_the_person_blocked_the_keychain(entry, ran):
     entry["agent_sandbox"] = {"permissions": [{"permission": "keychain", "mode": "block"}]}
     assert _status(["find-generic-password", "-w", "-s", OWN]) == 403 and ran == []
@@ -231,6 +237,7 @@ def test_the_keychain_has_three_modes_and_stays_open_by_default():
     assert keychain.modes == (Mode.BLOCK, Mode.ASK, Mode.ALLOW) and keychain.default is Mode.ALLOW
 
 
+@MACOS_KEYCHAIN
 def test_blocked_refuses_every_item_the_own_sign_in_and_one_an_item_rule_allows(entry, ran):
     entry["agent_sandbox"] = {"permissions": [{"permission": "keychain", "mode": "block"},
                                               {"permission": "keychain-items", "mode": "allow", "agent": "claude-code",
@@ -256,3 +263,11 @@ def test_a_keychain_refusal_never_offers_to_open_the_whole_keychain_once(monkeyp
     assert permissions._asked_for("keychain") != "keychain"
     assert permissions.ask("keychain", "claude-code", "s-1", "/", "security find-generic-password") is False
     assert requests.pending() == []
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux's own answer")
+def test_on_linux_the_go_between_says_it_can_not_read_a_keychain_item_and_reads_none():
+    """DEC-264, LES-160: Linux has no ``security`` to run for an agent, so every item, its own sign-in included, is
+    answered 501 (not supported here), never read, and nobody is asked."""
+    assert keychain_items.run_security is None
+    assert _status(["find-generic-password", "-w", "-s", OWN]) == 501 and requests.pending() == []
