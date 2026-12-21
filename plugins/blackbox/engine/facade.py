@@ -17,6 +17,7 @@ handler answers an error and the client's fail-open policy decides (design §4.8
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Generic, Optional, TypeVar
@@ -64,7 +65,7 @@ class Engine:
     def findings_recent(self, *, limit: int = 20, cursor: Optional[str] = None,
                         agent: Optional[str] = None) -> Page[models.Finding]:
         """Findings newest first; for an *agent*, only the rows it made (looked for in the newest
-        :data:`MAX_SCAN`)."""
+        :data:`MAX_SCAN`), with no rule id."""
         from .. import audit
         limit, offset = max(1, min(int(limit), MAX_PAGE)), _offset(cursor)
         if agent is None:
@@ -73,7 +74,10 @@ class Engine:
             rows = [row for row in audit.read_findings(limit=MAX_SCAN, offset=0) if row.get("framework") == agent]
             rows = rows[offset:offset + limit + 1]
         more = len(rows) > limit
-        return Page(tuple(to_finding(row) for row in rows[:limit]), str(offset + limit) if more else None)
+        items = tuple(to_finding(row) for row in rows[:limit])
+        if agent is not None:   # an agent's view names no rule (Sara's S6: it would map the rules to probe)
+            items = tuple(dataclasses.replace(item, rule="") for item in items)
+        return Page(items, str(offset + limit) if more else None)
 
 
 __all__ = ["API", "Engine", "Page"]

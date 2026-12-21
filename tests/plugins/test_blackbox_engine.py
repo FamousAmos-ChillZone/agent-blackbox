@@ -7,7 +7,7 @@ Contracts:
   marked overridden, a block keeps its message; a finding's "public" source is the tier "verified" and
   a severity the contract does not know is "info", never dropped;
 - ``findings_recent`` maps the audit rows and, for an agent, returns only that agent's own rows, paged
-  with a cursor;
+  with a cursor, and names no rule (Sara's S6);
 - the engine's proof is the one the client checks (the two sides can not drift);
 - an engine failure is raised to the caller, never turned into an allow here (the caller's fail-open
   policy decides, design §4.8).
@@ -110,6 +110,14 @@ def test_an_agent_sees_only_its_own_findings(the_engine, monkeypatch):
     monkeypatch.setattr(audit, "read_findings", lambda limit=100, offset=0: rows[offset:offset + limit])
     page = the_engine.findings_recent(limit=10, agent="codex")
     assert [item.id for item in page.items] == ["f-0", "f-2", "f-4"] and page.next_cursor is None
+
+
+def test_an_agents_view_names_no_rule(the_engine, monkeypatch):
+    """Sara's S6: rule ids would let an agent map which rules exist and probe around them."""
+    rows = [_finding(identifier="f-0", framework="codex")]
+    monkeypatch.setattr(audit, "read_findings", lambda limit=100, offset=0: rows[offset:offset + limit])
+    assert the_engine.findings_recent(agent="codex").items[0].rule == ""
+    assert the_engine.findings_recent().items[0].rule == "urn:rule:1"
 
 
 def test_the_engine_proof_is_the_one_the_client_checks():

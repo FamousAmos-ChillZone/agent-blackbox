@@ -1,0 +1,225 @@
+"""The namespaces of a client: ``bb.findings``, ``bb.settings``, ``bb.permissions`` and the rest.
+
+Usage::
+
+    page = bb.findings.recent(limit=20)          # Page[Finding]: .items, .next_cursor
+    change = bb.settings.update(mode="audit")    # Change: applied at once, or held for the person
+    if not change.applied:
+        change = change.wait(timeout=120)        # resends the same change once the person said yes
+
+Each method is one v1 operation (``routes.ROUTES``) and returns the generated records. A change the
+engine holds for the person comes back as a :class:`Change` with its :class:`~models.Approval`, never as
+an error. The owner :class:`~client.Client` has every namespace; an :class:`~client.AgentClient` only the
+self-scoped ones (Elias's rule, FIX-1092): its own findings, its own asks, threat lookups.
+
+Not here on purpose: ``approvals.answer`` (it waits for the trust-on-first-use pairing record to be closed,
+Sara's S4), the assistant (DEC-275) and per-shield actions (design §2).
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from dataclasses import dataclass
+from typing import Callable, Generic, Optional, TypeVar
+
+from . import errors, models
+from .transport import HELD, Answer
+
+Record = TypeVar("Record")
+#: How often ``Change.wait`` asks how the person answered.
+POLL_SECONDS = 0.5
+
+
+@dataclass(frozen=True)
+class Page(Generic[Record]):
+    """One page of a list: its records, and the cursor of the next page (None: this is the last)."""
+
+    items: tuple[Record, ...]
+    next_cursor: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class Change(Generic[Record]):
+    """The result of a change: ``applied`` with the new ``value``, or held with its ``approval``."""
+
+    applied: bool
+    value: Optional[Record] = None
+    approval: Optional[models.Approval] = None
+    _ask: Optional[Callable[[str], models.Approval]] = None
+    _resend: Optional[Callable[[], Change[Record]]] = None
+
+    def wait(self, timeout: float = 120.0, poll_every: float = POLL_SECONDS) -> Change[Record]:
+        """Wait for the person: resend the same change once they said yes and return it applied;
+        :class:`errors.ApprovalDenied` / :class:`errors.ApprovalExpired` when they said no or it ran
+        out; this held change again when *timeout* passes first."""
+        if self.applied or self.approval is None or self._ask is None or self._resend is None:
+            return self
+        deadline, pause = time.monotonic() + timeout, threading.Event()
+        while True:
+            state = self._ask(self.approval.id).state
+            if state == "approved":
+                return self._resend()
+            if state == "denied":
+                raise errors.ApprovalDenied(f"the person refused: {self.approval.summary}")
+            if state == "expired":
+                raise errors.ApprovalExpired(f"nobody answered in time: {self.approval.summary}")
+            if time.monotonic() >= deadline:
+                return self
+            pause.wait(poll_every)
+
+
+def _page(answer: Answer, record: type) -> Page:
+    body = answer.body if isinstance(answer.body, dict) else {}
+    return Page(tuple(record.from_json(item) for item in body.get("items") or ()), body.get("next_cursor"))
+
+
+def _query(**values: object) -> dict[str, str]:
+    return {name: str(value) for name, value in values.items() if value is not None}
+
+
+class _Namespace:
+    def __init__(self, connection):
+        self._c = connection
+
+    def _get(self, path: str, record: type, **query: object):
+        return record.from_json(self._c.request("GET", path, query=_query(**query)).body)
+
+    def _list(self, path: str, record: type, **query: object) -> Page:
+        return _page(self._c.request("GET", path, query=_query(**query)), record)
+
+    def _change(self, path: str, body: dict, record: type, *, many: bool = False) -> Change:
+        answer = self._c.request("POST", path, body=body)
+        if answer.status == HELD:
+            held = answer.body.get("approval") if isinstance(answer.body, dict) else None
+            return Change(False, approval=models.Approval.from_json(held),
+                          _ask=lambda ident: models.Approval.from_json(
+                              self._c.request("GET", f"/api/v1/approvals/{ident}").body),
+                          _resend=lambda: self._change(path, body, record, many=many))
+        return Change(True, value=_page(answer, record) if many else record.from_json(answer.body))
+
+
+class Findings(_Namespace):
+    """What Blackbox found, newest first (an agent sees only its own)."""
+
+    def recent(self, limit: int = 20, cursor: Optional[str] = None) -> Page[models.Finding]:
+        return self._list("/api/v1/findings", models.Finding, limit=limit, cursor=cursor)
+
+    def get(self, finding_id: str) -> models.Finding:
+        return self._get(f"/api/v1/findings/{finding_id}", models.Finding)
+
+
+class AgentPermissions(_Namespace):
+    """An agent's own permissions and asks."""
+
+    def list(self, agent: Optional[str] = None) -> Page[models.Permission]:
+        return self._list("/api/v1/permissions", models.Permission, agent=agent)
+
+    def requests(self) -> Page[models.Ask]:
+        return self._list("/api/v1/asks", models.Ask)
+
+    def request(self, capability: str, *, what: str = "", reason: str = "") -> models.Ask:
+        """Ask the person for a permission this agent does not have."""
+        answer = self._c.request("POST", "/api/v1/asks", body={"capability": capability, "what": what, "reason": reason})
+        return models.Ask.from_json(answer.body)
+
+
+class Permissions(AgentPermissions):
+    """Every agent's permissions: tightening applies at once, loosening waits for the person."""
+
+    def set(self, capability: str, mode: str, *, agents: tuple[str, ...] = (),
+            project: Optional[str] = None) -> Change[Page[models.Permission]]:
+        body = {"capability": capability, "mode": mode, "agents": list(agents), "project": project}
+        return self._change("/api/v1/permissions", body, models.Permission, many=True)
+
+    def answer(self, ask_id: str, answer: str) -> Change[models.Ask]:
+        """Answer an agent's ask: ``once``, ``always`` or ``deny``."""
+        return self._change(f"/api/v1/asks/{ask_id}/answer", {"answer": answer}, models.Ask)
+
+
+class Threats(_Namespace):
+    """The local threat graph."""
+
+    def status(self) -> models.ThreatStatus:
+        return self._get("/api/v1/threats", models.ThreatStatus)
+
+    def lookup(self, value: str) -> models.ThreatMatch:
+        """What the graph says about one exact value (a domain, an address, a package)."""
+        return self._get("/api/v1/threats/lookup", models.ThreatMatch, value=value)
+
+
+class OwnerThreats(Threats):
+    def sync(self) -> models.Job:
+        return models.Job.from_json(self._c.request("POST", "/api/v1/threats/sync", body={}).body)
+
+
+class Settings(_Namespace):
+    """The protection settings (sharing consent is not one of them: DEC-275)."""
+
+    def get(self) -> models.Settings:
+        return self._get("/api/v1/settings", models.Settings)
+
+    def update(self, *, mode: Optional[str] = None, block_severity: Optional[str] = None,
+               notifications: Optional[models.NotificationPolicy] = None) -> Change[models.Settings]:
+        body: dict[str, object] = {"mode": mode, "block_severity": block_severity}
+        if notifications is not None:
+            body["notifications"] = {"enabled": notifications.enabled, "min_severity": notifications.min_severity}
+        return self._change("/api/v1/settings", {k: v for k, v in body.items() if v is not None}, models.Settings)
+
+
+class Approvals(_Namespace):
+    """Changes waiting for the person (answering comes with the closed pairing record, S4)."""
+
+    def waiting(self) -> Page[models.Approval]:
+        return self._list("/api/v1/approvals", models.Approval)
+
+    def get(self, approval_id: str) -> models.Approval:
+        return self._get(f"/api/v1/approvals/{approval_id}", models.Approval)
+
+
+class Agents(_Namespace):
+    """The agents on this machine."""
+
+    def list(self) -> Page[models.Agent]:
+        return self._list("/api/v1/agents", models.Agent)
+
+    def protect(self, agent_id: str, on: bool = True) -> Change[models.Agent]:
+        return self._change(f"/api/v1/agents/{agent_id}/protection", {"on": on}, models.Agent)
+
+    def rescan(self) -> models.Job:
+        return models.Job.from_json(self._c.request("POST", "/api/v1/agents/rescan", body={}).body)
+
+
+class NetworkShield(_Namespace):
+    """Network Shield's read-only views (a client never freezes a machine)."""
+
+    def ssh(self) -> models.SshAccessStatus:
+        return self._get("/api/v1/shields/network-shield/ssh", models.SshAccessStatus)
+
+    def freeze(self) -> models.FreezeStatus:
+        return self._get("/api/v1/shields/network-shield/freeze", models.FreezeStatus)
+
+
+class Shields(_Namespace):
+    """Every shield's state."""
+
+    def __init__(self, connection):
+        super().__init__(connection)
+        self.network = NetworkShield(connection)
+
+    def list(self) -> Page[models.ShieldStatus]:
+        return self._list("/api/v1/shields", models.ShieldStatus)
+
+    def get(self, shield_id: str) -> models.ShieldStatus:
+        return self._get(f"/api/v1/shields/{shield_id}", models.ShieldStatus)
+
+
+class Jobs(_Namespace):
+    """Long calls running in the engine."""
+
+    def get(self, job_id: str) -> models.Job:
+        return self._get(f"/api/v1/jobs/{job_id}", models.Job)
+
+
+__all__ = ["POLL_SECONDS", "AgentPermissions", "Agents", "Approvals", "Change", "Findings", "Jobs", "NetworkShield",
+           "OwnerThreats", "Page", "Permissions", "Settings", "Shields", "Threats"]
