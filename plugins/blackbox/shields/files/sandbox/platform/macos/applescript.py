@@ -16,11 +16,13 @@ dialog. WHY it is safe to hand it an agent's words:
   ``login``), and any character the dialog would not show as itself (a control, a new line, a direction mark, a
   zero-width or odd space: ``kernel.display_safety.show_hidden``), in the command or the prompt, and a command or
   prompt too long for the dialog to show whole. The person approves exactly what they read.
-- it runs in the folder the caller names (``folder``, ``/`` when none: never the dashboard's own), entered with
-  ``cd`` in the same line, and the dialog's text always ends "in <folder>", so ``chown -R root .`` or
-  ``rm -rf build/`` acts where the person read it would (the 1.9.1 review, C5). The folder must be absolute, in
-  its one resolved spelling (no link on the way: ``/tmp`` is ``/private/tmp``), an existing folder, and shown as
-  itself.
+- it runs in the folder the caller names (``folder``, ``/`` when none: never the dashboard's own), and the
+  dialog's text always ends "in <folder>", so ``chown -R root .`` or ``rm -rf build/`` acts where the person read
+  it would (the 1.9.1 review, C5). The folder must be absolute, in its one resolved spelling (no link on the way:
+  ``/tmp`` is ``/private/tmp``), an existing folder, and shown as itself. WHY it is checked again in the line
+  (``cd -- F && [ "$(pwd -P)" = F ] && …``): the shell enters it only after the password, and during the dialog
+  the agent could replace a folder it owns with a link; once entered, a later swap can not move the shell. With
+  no folder named, a relative word (``.``, ``..``, ``./x``) is refused: it would mean the root folder.
 - what the person approves is what runs (the review, C4): a word that is an existing file the agent could change
   (the program given by path, a script, ``make -f``'s file, ``installer -pkg``'s package; relative words are read
   in the folder) is refused, since the agent could change it before or while it runs as root. A file is held by
@@ -44,6 +46,7 @@ import re
 import shlex
 import subprocess
 from pathlib import Path
+from typing import Optional
 
 from ......kernel.display_safety import show_hidden
 
@@ -144,17 +147,26 @@ def admin_refusal(argv: object, prompt: object, folder: str = "/") -> str:
     return ""
 
 
-def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, str]:
+def _relative_words(argv: list[str]) -> list[str]:
+    return [word for word in argv if word in (".", "..") or word.startswith(("./", "../"))]
+
+
+def run_as_admin(argv: list[str], prompt: str, folder: Optional[str] = None) -> tuple[int, str]:
     """Runs *argv* as an administrator, in *folder*, once the person types their password in the system's dialog
     showing *prompt* and "in <folder>"; ``(exit code, output)``. Refused requests run nothing (:data:`NOT_RUN`); a
     cancelled dialog is osascript's own error (-128)."""
+    if folder is None and isinstance(argv, list) and _relative_words(argv):
+        return NOT_RUN, f"blackbox: {', '.join(_relative_words(argv))} names a folder relative to where it runs; name the folder"
+    folder = "/" if folder is None else folder
     shown = f"{prompt} — in {folder}" if isinstance(prompt, str) and isinstance(folder, str) else prompt
     refusal = _folder_refusal(folder) or admin_refusal(argv, shown, folder)
     if refusal:
         return NOT_RUN, f"blackbox: {refusal}"
     env = {"HOME": os.path.expanduser("~"), "USER": os.environ.get("USER", ""), "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"}
     try:
-        done = subprocess.run([*admin_command_lines(), f"cd {shlex.quote(folder)} && {shlex.join(argv)}", shown], stdin=subprocess.DEVNULL, capture_output=True,
+        entered = shlex.quote(folder)
+        line = f'cd -- {entered} && [ "$(pwd -P)" = {entered} ] && {shlex.join(argv)}'
+        done = subprocess.run([*admin_command_lines(), line, shown], stdin=subprocess.DEVNULL, capture_output=True,
                               text=True, encoding="utf-8", errors="replace", env=env, timeout=ADMIN_TIMEOUT_SECONDS, check=False)
     except subprocess.TimeoutExpired:
         return 124, "blackbox: nobody answered the password dialog; nothing ran"
