@@ -198,6 +198,14 @@ export interface Job {
   error_code?: string | null;
 }
 
+/** The engine's answer to one agent hook event (the hook runner's ``hooks.event``): ``decision`` is ``block`` for an action stopped (``message`` says why, for the agent), ``flag`` or ``allow`` otherwise (empty when the event decides nothing); ``note`` is what an agent is told after a tool ran; ``recorded`` whether the event was recorded as that agent's (only an event from its own hook runner is: DEC-144). */
+export interface HookAnswer {
+  decision?: string;
+  message?: string;
+  note?: string;
+  recorded?: boolean;
+}
+
 /** Why a request failed: a stable ``code``, words for people, a help page and the request's id. */
 export interface ErrorBody {
   code: string;
@@ -243,6 +251,7 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/threats/lookup", operation: "threats.lookup", scopes: ["owner", "agent"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/threats/sync", operation: "threats.sync", scopes: ["owner"], changes: true, mayHold: false },
   { method: "GET", path: "/api/v1/jobs/{id}", operation: "jobs.get", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/hooks/event", operation: "hooks.event", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/settings", operation: "settings.get", scopes: ["owner"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true },
 ];

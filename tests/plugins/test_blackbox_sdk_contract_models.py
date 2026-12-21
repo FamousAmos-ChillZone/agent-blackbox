@@ -61,9 +61,11 @@ def test_only_owner_changes_may_be_held():
             assert route.changes and route.scopes == (contract.OWNER,), route.operation
 
 
-def test_the_unidentified_scope_reaches_health_check_and_threat_status_only():
+def test_the_unidentified_scope_reaches_health_check_threat_status_and_hook_events_only():
+    """``hooks.event`` is the hook runner's event: open without a token as ``/api/agent-hooks/event`` always was, its
+    handler records an event only when the agent's own runner sent it (DEC-144) — so it widens nothing."""
     reached = {route.operation for route in contract.ROUTES if contract.UNIDENTIFIED in route.scopes}
-    assert reached == {"health.get", "check.run", "threats.status"}
+    assert reached == {"health.get", "check.run", "threats.status", "hooks.event"}
 
 
 def test_every_route_is_v1_unique_documented_and_typed():

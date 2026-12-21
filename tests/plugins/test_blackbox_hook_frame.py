@@ -142,7 +142,7 @@ def test_the_dashboard_is_asked_directly_whatever_proxy_the_environment_names(ma
             server.shutdown()
     assert proxy.seen == []
     if sys.platform != "linux":   # on Linux an unproven listener is not asked at all (DEC-176), and is judged here
-        assert dashboard.seen == ["/api/agent-hooks/event"] and _refused(done)
+        assert dashboard.seen == ["/api/v1/hooks/event"] and _refused(done)   # the v1 contract (DEC-283)
 
 
 def test_nothing_is_left_running_when_the_agent_stops_the_hook_early(machine):

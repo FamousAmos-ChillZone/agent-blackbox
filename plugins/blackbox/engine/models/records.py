@@ -289,6 +289,19 @@ class Job:
 
 
 @dataclass(frozen=True)
+class HookAnswer:
+    """The engine's answer to one agent hook event (the hook runner's ``hooks.event``): ``decision`` is ``block``
+    for an action stopped (``message`` says why, for the agent), ``flag`` or ``allow`` otherwise (empty when the
+    event decides nothing); ``note`` is what an agent is told after a tool ran; ``recorded`` whether the event was
+    recorded as that agent's (only an event from its own hook runner is: DEC-144)."""
+
+    decision: str = ""
+    message: str = ""
+    note: str = ""
+    recorded: bool = False
+
+
+@dataclass(frozen=True)
 class ErrorBody:
     """Why a request failed: a stable ``code``, words for people, a help page and the request's id."""
 
@@ -304,5 +317,5 @@ class ErrorBody:
 MODELS: dict[str, type] = {model.__name__: model for model in (
     Health, Finding, Verdict, CheckRequest, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, Permission,
     PermissionChange, Agent, AgentProtection, ShieldStatus, SshAccessStatus, FreezeStatus, ThreatStatus,
-    ThreatMatch, NotificationPolicy, Settings, SettingsChange, Event, Job, ErrorBody,
+    ThreatMatch, NotificationPolicy, Settings, SettingsChange, Event, Job, HookAnswer, ErrorBody,
 )}

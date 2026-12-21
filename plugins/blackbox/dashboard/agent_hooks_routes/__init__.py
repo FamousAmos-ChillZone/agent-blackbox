@@ -171,6 +171,16 @@ def dashboard_identity() -> dict[str, Any]:
     return {"checked": checked, "note": "" if checked else IDENTITY_NOT_CHECKED, "judged_here": agent_hooks.unverified.dashboard_counts()}
 
 
+def _also_v1_hooks_event(app: Any, route: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """*route*'s decorator, which also makes the handler answer the v1 contract's ``hooks.event``
+    (``/api/v1/hooks/event``, ``v1_routes.DELEGATED``): the hook runner sends there first, and to
+    ``/api/agent-hooks/event`` only on an engine older than v1. One handler, so both judge and record alike."""
+    def decorate(handler: Any) -> Any:
+        app.state.v1_delegates = {**getattr(app.state, "v1_delegates", {}), "hooks.event": handler}
+        return route(handler)
+    return decorate
+
+
 def register(app: Any, swr: Cache) -> None:
     """Add the agent-hooks routes to *app* and start the sweep (once per process)."""
     from fastapi import Request
@@ -190,7 +200,7 @@ def register(app: Any, swr: Cache) -> None:
             raise ValueError("request too large")
         return json.loads(raw.decode("utf-8-sig") or "{}")
 
-    @app.post("/api/agent-hooks/event")
+    @_also_v1_hooks_event(app, app.post("/api/agent-hooks/event"))
     async def agent_hooks_event(request: Request) -> Any:
         body: Any = None
         try:

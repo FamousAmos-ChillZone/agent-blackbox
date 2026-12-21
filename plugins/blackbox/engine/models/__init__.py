@@ -29,6 +29,7 @@ from .records import (
     Finding,
     FreezeStatus,
     Health,
+    HookAnswer,
     Job,
     NotificationPolicy,
     Permission,
@@ -45,7 +46,7 @@ from .schema import FieldFact, choices, fields_of, json_schema
 
 __all__ = [
     "MODELS", "Agent", "AgentProtection", "Approval", "ApprovalAnswer", "Ask", "AskAnswer", "AskRequest",
-    "BadRecord", "CheckRequest", "ErrorBody", "Event", "FieldFact", "Finding", "FreezeStatus", "Health", "Job",
+    "BadRecord", "CheckRequest", "ErrorBody", "Event", "FieldFact", "Finding", "FreezeStatus", "Health", "HookAnswer", "Job",
     "NotificationPolicy", "Permission", "PermissionChange", "Settings", "SettingsChange", "ShieldStatus",
     "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict", "choices", "fields_of", "json_schema",
     "read_record",

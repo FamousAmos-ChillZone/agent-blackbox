@@ -420,6 +420,24 @@
         ],
         "type": "object"
       },
+      "HookAnswer": {
+        "description": "The engine's answer to one agent hook event (the hook runner's ``hooks.event``): ``decision`` is ``block`` for an action stopped (``message`` says why, for the agent), ``flag`` or ``allow`` otherwise (empty when the event decides nothing); ``note`` is what an agent is told after a tool ran; ``recorded`` whether the event was recorded as that agent's (only an event from its own hook runner is: DEC-144).",
+        "properties": {
+          "decision": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "recorded": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "Job": {
         "description": "A long call (a sync, a rescan) running in the engine; ask it again by ``id`` until it is done.",
         "properties": {
@@ -1561,6 +1579,35 @@
         "summary": "Whether the engine is on, what it serves and where its home is.",
         "tags": [
           "health"
+        ],
+        "x-blackbox-scopes": [
+          "owner",
+          "agent",
+          "unidentified"
+        ]
+      }
+    },
+    "/api/v1/hooks/event": {
+      "post": {
+        "operationId": "hooks.event",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "An agent hook's event, from the hook runner: judged, and recorded as that agent's when its own runner sent it (the runner proves the engine, and judges the call itself when the engine does not answer in time).",
+        "tags": [
+          "hooks"
         ],
         "x-blackbox-scopes": [
           "owner",
