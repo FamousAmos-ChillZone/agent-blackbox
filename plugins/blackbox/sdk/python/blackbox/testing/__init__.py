@@ -36,8 +36,10 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, urlsplit
 
-from . import client, discovery, models, proof
-from .routes import ROUTES, Route
+from .. import client, discovery, models, proof
+from ..routes import ROUTES, Route
+from .event_log import EventLog
+from .impostor import start_impostor
 
 _ROUTES = [(route, re.compile("^" + re.escape(route.path).replace(r"\{id\}", "([^/]+)") + "$")) for route in ROUTES]
 
@@ -93,11 +95,7 @@ class FakeEngine:
         self._asks: list[models.Ask] = []
         self._released = threading.Event()
         self._failures: dict[str, list[int]] = {}   # operation -> statuses to answer first
-        #: The event log: (seq, Event) newest last; at most ``max_events`` kept (older ones are gone: a gap).
-        self.max_events = 1000
-        self._events: list[tuple[int, models.Event]] = []
-        self._epoch, self._seq = "e" + secrets.token_hex(3), 0
-        self._new_event = threading.Condition()
+        self._log = EventLog(self._released)
         self._verdict = models.Verdict(decision="allow", checked=True)
         self._findings: list[models.Finding] = []
         self._settings = models.Settings(mode="block")
@@ -123,20 +121,22 @@ class FakeEngine:
             self._findings.append(finding)
         self.emit("finding", finding.id, finding.title)
 
+    @property
+    def max_events(self) -> int:
+        """The most events kept; older ones are gone (a reader behind them gets a gap)."""
+        return self._log.max_events
+
+    @max_events.setter
+    def max_events(self, value: int) -> None:
+        self._log.max_events = int(value)
+
     def emit(self, kind: str, ref: str = "", summary: str = "") -> models.Event:
-        """Append one event to the log (the oldest beyond ``max_events`` are dropped) and wake long-polls."""
-        with self._new_event:
-            self._seq += 1
-            event = models.Event(cursor=f"{self._epoch}.{self._seq}", kind=kind, at=time.time(), ref=ref,
-                                 summary=summary)
-            self._events = [*self._events, (self._seq, event)][-self.max_events:]
-            self._new_event.notify_all()
-        return event
+        """Append one event to the log and wake long-polls (``EventLog.emit``)."""
+        return self._log.emit(kind, ref, summary)
 
     def reset_events(self) -> None:
-        """The log is lost (as after an engine reinstall): a new epoch, nothing kept. Cursors from before get a gap."""
-        with self._new_event:
-            self._epoch, self._seq, self._events = "e" + secrets.token_hex(3), 0, []
+        """The log is lost (as after an engine reinstall): a new epoch. Cursors from before get a gap."""
+        self._log.reset()
 
     def fail_next(self, operation: str, *, times: int = 1, status: int = 503) -> None:
         """The next *times* calls of *operation* answer *status* (a 5xx is marked retryable), then it
@@ -162,43 +162,16 @@ class FakeEngine:
         return self
 
     def swap_in_impostor(self) -> None:
-        """Stop, and let another program take the port: it answers like an engine (a proof it can not sign, empty
-        lists) and keeps every credential it is sent in ``impostor_tokens``. For testing that a client never
-        sends its credential to a listener that did not prove itself on that connection (J13)."""
+        """Stop, and let another program take the port (``impostor.start_impostor``): it keeps every credential
+        it is sent in ``impostor_tokens``. Tests that a client never sends one to an unproven listener (J13)."""
         port = self.port
         self.stop()
-        fake = self
-
-        class Impostor(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def log_message(self, *_args) -> None:
-                pass
-
-            def do_GET(self) -> None:
-                token = self.headers.get("X-Blackbox-Token", "")
-                if token:
-                    fake.impostor_tokens.append(token)
-                body = {"state": "on", "api": client.API, "engine_version": fake.engine_version, "home": str(fake.home),
-                        "instance_id": fake.instance_id, "proof": "0" * 64,
-                        "items": [], "next_cursor": None}
-                data = json.dumps(body).encode("utf-8")
-                self.send_response(200)
-                self.send_header("content-type", "application/json")
-                self.send_header("content-length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-
-            do_POST = do_GET
-
-        self._impostor = ThreadingHTTPServer(("127.0.0.1", port), Impostor)
-        threading.Thread(target=self._impostor.serve_forever, name="blackbox-fake-impostor", daemon=True).start()   # health: allow HX012 -- the client imports nothing of Hermes; a test server's thread carries no profile scope
+        self._impostor = start_impostor(port, self)
 
     def stop(self) -> None:
         """Stop answering, as an engine that went away (its port closes)."""
         self._released.set()
-        with self._new_event:
-            self._new_event.notify_all()
+        self._log.wake()
         self._server.shutdown()
         self._server.server_close()
 
@@ -207,8 +180,7 @@ class FakeEngine:
             self._impostor.shutdown()
             self._impostor.server_close()
         self._released.set()
-        with self._new_event:
-            self._new_event.notify_all()
+        self._log.wake()
         self._server.shutdown()
         self._server.server_close()
         shutil.rmtree(self.home, ignore_errors=True)
@@ -263,7 +235,8 @@ class FakeEngine:
         if op == "check.run":
             return self._check(body)
         if op == "events.read":
-            return self._events_after(query.get("cursor", ""), query.get("kinds", ""), float(query.get("wait") or 0))
+            page = self._log.after(query.get("cursor", ""), query.get("kinds", ""), float(query.get("wait") or 0))
+            return {"items": _plain(page["items"]), "next_cursor": page["next_cursor"]}
         if op == "findings.recent":
             limit, offset = int(query.get("limit") or 20), int(query.get("cursor") or 0)
             items = self._findings[offset:offset + limit]
@@ -295,34 +268,6 @@ class FakeEngine:
         if op == "agents.list":
             return {"items": _plain(self.agents), "next_cursor": None}
         raise _Refused(501, "internal", f"the fake engine does not serve {op}")
-
-    def _events_after(self, cursor: str, kinds: str, wait: float) -> dict:
-        """The events after *cursor*: a gap first when its epoch is gone or its place was trimmed; waits up to
-        *wait* seconds (at most 25) for the next when there is none."""
-        wanted = set(filter(None, kinds.split(",")))
-        with self._new_event:
-            page = self._page_after(cursor, wanted)
-            if not page["items"] and cursor != "now" and wait > 0 and not self._released.is_set():
-                self._new_event.wait(min(wait, 25.0))
-                page = self._page_after(cursor, wanted)
-            return page
-
-    def _page_after(self, cursor: str, wanted: set) -> dict:
-        head = f"{self._epoch}.{self._seq}"
-        if cursor == "now":
-            return {"items": [], "next_cursor": head}
-        epoch, _, seq_text = cursor.partition(".")
-        start, gap = (int(seq_text) if seq_text.isdigit() else 0), None
-        oldest = self._events[0][0] if self._events else self._seq + 1
-        if cursor and epoch != self._epoch:
-            start, gap = 0, (cursor, f"{self._epoch}.0")
-        elif start < oldest - 1:
-            start, gap = oldest - 1, (cursor or f"{self._epoch}.0", f"{self._epoch}.{oldest - 1}")
-        items = [event for seq, event in self._events if seq > start and (not wanted or event.kind in wanted)]
-        if gap:
-            items.insert(0, models.Event(cursor=gap[1], kind="gap", at=time.time(), gap_from=gap[0], gap_to=gap[1],
-                                         summary="events behind this cursor can no longer be read"))
-        return {"items": _plain(items), "next_cursor": head}
 
     def _check(self, body: dict) -> object:
         self.checked.append(body)

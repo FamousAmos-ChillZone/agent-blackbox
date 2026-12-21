@@ -104,7 +104,7 @@ def test_the_python_package_installs_and_works_without_pythonpath(tmp_path):
                    timeout=RUN_SECONDS)
     with FakeEngine() as fake:
         fake.script_check(models.Verdict(decision="block", reason="verified threat"))
-        script = ("import blackbox; bb = blackbox.connect(); "
+        script = ("import blackbox, blackbox.testing; bb = blackbox.connect(); "
                   "print(blackbox.__version__, bb.scope, bb.check('bash', {'command': 'ls'}).decision)")
         result = subprocess.run([str(venv / "bin" / "python"), "-I", "-c", script], cwd=tmp_path,
                                 env={**env, "BLACKBOX_HOME": str(fake.home)}, capture_output=True, text=True,
