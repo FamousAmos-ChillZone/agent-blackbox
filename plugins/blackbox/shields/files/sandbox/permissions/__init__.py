@@ -125,7 +125,7 @@ def ask(permission: str, agent: str, instance: str, folder: str, what: str, pid:
     on "allow" too — a broker that must not act unasked); True when one was opened."""
     settings = current()
     mode = settings.mode(BY_ID[permission], agent, folder)
-    if mode is not Mode.ASK and not (even_on_allow and mode is Mode.ALLOW):
+    if permission in NOT_ASKED_WHOLE or (mode is not Mode.ASK and not (even_on_allow and mode is Mode.ALLOW)):
         return False
     return _open(permission, _scope_of(settings, permission, agent, folder), instance, what, pid)
 
@@ -179,10 +179,16 @@ def broker_decision(permission: str, agent: str, instance: str, folder: str, wha
 _FIRST_FOR_KIND = {catalogue.KIND_OPEN_APP: "open-apps"}
 
 
+#: Permissions a sandbox refusal never asks for as a whole. WHY: the keychain on "ask" means its own items only; an
+#: "Allow once" of the whole keychain would start one launch with every item open, which is what that mode exists to
+#: avoid. Its other items are asked one at a time by the keychain go-between (keychain-items; security review G6).
+NOT_ASKED_WHOLE = frozenset({"keychain"})
+
+
 def _asked_for(kind: str) -> str:
     """The permission a refusal of *kind* asks for ("" when none can be asked)."""
     wanted = _FIRST_FOR_KIND.get(kind) or next((each.id for each in PERMISSIONS if kind in each.refusal_kinds), "")
-    return wanted if wanted and BY_ID[wanted].controllable else ""
+    return wanted if wanted and BY_ID[wanted].controllable and wanted not in NOT_ASKED_WHOLE else ""
 
 
 #: How a refusal goes on (``agent_hooks.answer_retry_with``): the person is asked and an allow applies at once (a broker

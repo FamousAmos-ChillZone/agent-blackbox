@@ -243,3 +243,16 @@ def test_own_items_only_serves_the_own_sign_in_and_asks_for_any_other_item(entry
     entry["agent_sandbox"] = {"permissions": [{"permission": "keychain", "mode": "ask"}]}
     assert _call(["find-generic-password", "-w", "-s", OWN])["out"] == VALUE + "\n"
     assert _status(["find-generic-password", "-w", "-s", "X"]) == 423 and len(ran) == 1
+
+
+def test_a_keychain_refusal_never_offers_to_open_the_whole_keychain_once(monkeypatch, entry):
+    """Security review G6 check: in ask mode ("own items only") a keychain refusal goes to the per-item asks of the
+    go-between; it never raises a request for the keychain as a whole, whose "Allow once" would start one launch with
+    the whole keychain open. Held even once a keychain refusal kind exists (BB-049)."""
+    entry["agent_sandbox"] = {"permissions": [{"permission": "keychain", "mode": "ask"}]}
+    with_kind = dataclasses.replace(BY_ID["keychain"], refusal_kinds=("keychain",))
+    monkeypatch.setitem(BY_ID, "keychain", with_kind)
+    monkeypatch.setattr(permissions, "PERMISSIONS", tuple(with_kind if each.id == "keychain" else each for each in permissions.PERMISSIONS))
+    assert permissions._asked_for("keychain") != "keychain"
+    assert permissions.ask("keychain", "claude-code", "s-1", "/", "security find-generic-password") is False
+    assert requests.pending() == []

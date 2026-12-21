@@ -26,13 +26,13 @@ Usage::
 from __future__ import annotations
 
 import os
-import re
 import shlex
 import threading
 import time
 from typing import Any, Callable, Mapping, Optional
 
 from ..... import audit
+from .....kernel import admin_programs
 from .....kernel.agent_hosts import product_name
 from .....kernel.display_safety import show_hidden
 from ....shield_api import ShieldApiError, ShieldContext
@@ -50,13 +50,14 @@ run_as_admin: Optional[Callable[[list[str], str, str], tuple[int, str]]] = getat
 #: ``(exit code, output) -> bool``: whether the person cancelled the system's dialog (each OS's own signal: osascript's
 #: -128, pkexec's dismissed dialog); an OS without one never says so.
 dialog_cancelled: Callable[[int, str], bool] = getattr(platform, "admin_dialog_cancelled", lambda code, output: False)
+#: ``(argv, prompt, folder) -> refusal``: the platform's own checks of the command (a file the agent can change, a word
+#: relative to no folder …), run BEFORE anyone is asked (security review K4); "" = none. An OS without one has none.
+platform_refusal: Callable[[list[str], str, str], str] = getattr(platform, "admin_refusal", lambda argv, prompt, folder: "")
 #: What the person is told about where the command line is written (Linux: pkexec logs it, security review C7).
 LOG_NOTE: str = getattr(platform, "ADMIN_LOG_NOTE", "")
-#: Programs never run as an administrator for an agent (security review C4c): each would run whatever it is given next,
-#: as another user, or in another root.
-NOT_RUN_AS_ADMIN = frozenset({"env", "sudo", "su", "doas", "login", "pkexec", "runuser", "setpriv", "chroot"})
-#: A first word that sets a variable for the program (C4b: ``DYLD_INSERT_LIBRARIES=… /usr/bin/x``).
-_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+#: Programs never run as an administrator for an agent, and the rule that finds them behind a pass-through program: ONE
+#: kernel list every layer reads (security review C4b/c, K2; LES-137).
+NOT_RUN_AS_ADMIN = admin_programs.NOT_RUN_AS_ADMIN
 #: What Blackbox can not check in a command it runs (said in its question, C4: refuse rather than pin).
 RESIDUAL = ("a program that reads files in that folder (make, pip install ., a build script) runs what they say, as an "
             "administrator")
@@ -74,9 +75,9 @@ def parse(argv: Any) -> str:
     if argv[0].startswith("-"):
         raise ShieldApiError(400, "Blackbox runs sudo <command> only, without sudo's own options (another user, a shell, "
                                   "the environment)")
-    if _ASSIGNMENT.match(argv[0]) or os.path.basename(argv[0]) in NOT_RUN_AS_ADMIN:
-        raise ShieldApiError(400, "Blackbox does not run a variable setting, env, sudo, su, doas, login or the like as an "
-                                  "administrator for an agent: each runs whatever comes next")
+    if refused := admin_programs.refused_program(argv):
+        raise ShieldApiError(400, f"Blackbox does not run {refused} as an administrator for an agent, as the program or "
+                                  "behind nice, nohup, timeout, xargs and the like: it runs whatever comes next")
     if any("  " in word for word in argv):
         raise ShieldApiError(400, "an argument holds a run of spaces the dialog may shorten; Blackbox does not run it")
     line = shlex.join(argv)
@@ -118,21 +119,21 @@ def run(context: ShieldContext, body: Mapping[str, Any]) -> Planned:
     if runner is None:
         raise ShieldApiError(501, NOT_HERE)
     session = asked.instance or asked.agent or f"pid:{asked.pid}"
-    _admitted(session)
-    decide(PERMISSION, asked, question(line, asked.folder), show_whole=True)
     argv = list(body["argv"])
     # The asker's folder (security review J10 / C5): the platform runs the command there, never at "/" by default, and
     # the dialog names it, so a relative path means what the person reads.
     text = prompt(product_name(asked.agent) if asked.agent else "An AI agent", line, asked.folder)
-    with _lock:
-        _running.add(session)
+    if refusal := platform_refusal(argv, text, asked.folder):   # K4: before the question, never after the person's yes
+        raise ShieldApiError(403, f"Blackbox does not run this as an administrator: {refusal}")
+    _admitted(session)
+    decide(PERMISSION, asked, question(line, asked.folder), show_whole=True)
+    claim(session)   # K5: the one-at-a-time check and its mark, as one step, once the person said yes
 
     def work() -> tuple[int, str]:
         try:
             code, output = runner(argv, text, asked.folder)
         finally:
-            with _lock:
-                _running.discard(session)
+            release(session)
         if dialog_cancelled(code, output):
             with _lock:
                 _cooled[session] = time.time()
@@ -143,9 +144,25 @@ def run(context: ShieldContext, body: Mapping[str, Any]) -> Planned:
     return Planned("admin", f"sudo {os.path.basename(argv[0])}", asked, work)
 
 
+def claim(session: str) -> None:
+    """Marks *session*'s command as running, or raises 409 when one already runs: the check and the mark in one step
+    under one lock (security review K5: two requests decided at the same moment can not both pass)."""
+    with _lock:
+        if session in _running:
+            raise ShieldApiError(409, "Blackbox runs one administrator command at a time for an agent; wait for the "
+                                      "one running to end.")
+        _running.add(session)
+
+
+def release(session: str) -> None:
+    """*session*'s command ended."""
+    with _lock:
+        _running.discard(session)
+
+
 def _admitted(session: str) -> None:
     """Raises unless *session* may be asked now: not while one of its commands runs (409), not while it is cooled after
-    a cancelled dialog (403)."""
+    a cancelled dialog (403). A check before the question; :func:`claim` decides after it."""
     with _lock:
         if session in _running:
             raise ShieldApiError(409, "Blackbox runs one administrator command at a time for an agent; wait for the "
@@ -162,5 +179,18 @@ def reset() -> None:
         _cooled.clear()
 
 
-__all__ = ["COOL_SECONDS", "MAX_COMMAND_CHARS", "NOT_HERE", "NOT_RUN_AS_ADMIN", "PERMISSION", "RESIDUAL", "parse", "prompt",
-           "question", "reset", "run"]
+__all__ = [
+    "COOL_SECONDS",
+    "MAX_COMMAND_CHARS",
+    "NOT_HERE",
+    "NOT_RUN_AS_ADMIN",
+    "PERMISSION",
+    "RESIDUAL",
+    "claim",
+    "parse",
+    "prompt",
+    "question",
+    "release",
+    "reset",
+    "run",
+]

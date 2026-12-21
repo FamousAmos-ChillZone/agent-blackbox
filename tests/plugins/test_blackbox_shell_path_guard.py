@@ -125,3 +125,16 @@ def test_a_start_file_that_is_a_link_is_left_off_the_open_list_and_named(home, n
     planted.symlink_to(target)
     assert str(planted) not in shell_path.shell_start_files(str(home))
     assert planted in shell_path.linked_start_files(home)
+
+
+def test_a_start_file_under_a_linked_folder_is_left_off_and_named(home):
+    """Security review K7: ~/.config/fish linked elsewhere puts config.fish's real file outside the literal path."""
+    elsewhere = home / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "config.fish").write_text("set -x A 1\n", encoding="utf-8")
+    (home / ".config").mkdir(exist_ok=True)
+    (home / ".config" / "fish").symlink_to(elsewhere)
+    fish = home / ".config" / "fish" / "config.fish"
+    assert str(fish) not in shell_path.shell_start_files(str(home))
+    assert fish in shell_path.linked_start_files(home)
+    assert str(home / ".zshrc") in shell_path.shell_start_files(str(home))   # the others stay

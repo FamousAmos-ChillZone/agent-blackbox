@@ -39,14 +39,15 @@ _lock = threading.Lock()
 _outside: OrderedDict[tuple[str, str], SandboxCheck] = OrderedDict()
 
 
-def check(agent: str, session: str, pid: int) -> Optional[SandboxCheck]:
-    """The OS's answer for *agent*'s session *session* (its process *pid*, from the connection), recorded when it is
-    not SANDBOXED; None when the person does not sandbox *agent* (or the sandbox is unavailable here)."""
+def check(agent: str, session: str, pid: int, started: Optional[float] = None) -> Optional[SandboxCheck]:
+    """The OS's answer for *agent*'s session *session* (its process *pid*, from the connection, and when it *started*,
+    read while the hook's request was open — K8; looked up now when not given), recorded when it is not SANDBOXED;
+    None when the person does not sandbox *agent* (or the sandbox is unavailable here)."""
     if not agent or agent not in chosen(mode_module.current()) or platform.unavailable() is not None:
         return None
     # The OS is asked with every profile digest rendered for this agent and the start time it saw (BB-110: without
     # them every answer is COULD_NOT_TELL, which Block mode refuses); a process whose start can not be read is not asked.
-    started = platform.process_started(pid) if pid > 0 else None
+    started = started if started is not None else (platform.process_started(pid) if pid > 0 else None)
     answer = SandboxCheck.COULD_NOT_TELL if started is None else \
         platform.process_is_sandboxed(pid, digests=profiles.digests_for(agent), started=started)
     with _lock:

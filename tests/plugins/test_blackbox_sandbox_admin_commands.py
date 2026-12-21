@@ -215,3 +215,54 @@ def test_the_ask_says_the_command_goes_to_the_systems_log_where_it_does(monkeypa
 def test_the_job_keeps_only_the_programs_name_never_the_command_line(shown):
     answer = _ask(["/usr/sbin/dseditgroup", "-o", "edit", "-a", "secret-token-123", "admin"])
     assert answer["command"] == "sudo dseditgroup" and "secret-token-123" not in repr(jobs.get(answer["job"]).request)
+
+
+# -- K2: a refused program is found behind a pass-through program, from ONE shared list ------------------------------
+
+@pytest.mark.parametrize("argv", [
+    ["nice", "sudo", "id"], ["nohup", "su", "root"], ["timeout", "5", "env", "X=1", "id"], ["xargs", "-n", "1", "sudo"],
+    ["stdbuf", "-o0", "doas", "id"], ["setsid", "login"], ["caffeinate", "-i", "sudo", "id"], ["arch", "-x86_64", "sudo", "id"],
+    ["nice", "-n", "5", "nohup", "/usr/bin/sudo", "id"], ["command", "sudo", "id"], ["exec", "su"], ["eval", "sudo id"],
+    ["builtin", "echo"],
+])
+def test_a_refused_program_behind_a_pass_through_program_or_a_shell_builtin_is_refused(shown, argv):
+    with pytest.raises(ShieldApiError) as refused:
+        _post(argv)
+    assert refused.value.status == 400 and shown == []
+
+
+@pytest.mark.parametrize("argv", [["nice", "make", "install"], ["timeout", "30", "make", "install"], ["make", "CC=gcc"]])
+def test_a_pass_through_program_running_an_ordinary_one_is_asked_as_usual(shown, argv):
+    with pytest.raises(ShieldApiError) as waiting:
+        _post(argv)
+    assert waiting.value.status == 423
+
+
+def test_the_refused_programs_are_one_kernel_list():
+    from plugins.blackbox.kernel import admin_programs
+    assert admin.NOT_RUN_AS_ADMIN is admin_programs.NOT_RUN_AS_ADMIN
+    assert {"sudo", "su", "env", "doas", "login", "pkexec", "eval", "exec", "command", "builtin"} <= admin_programs.NOT_RUN_AS_ADMIN
+    assert admin_programs.refused_program(["nice", "-n", "5", "sudo"]) == "sudo"
+    assert admin_programs.refused_program(["make", "install"]) == ""
+
+
+# -- K4, K5 ----------------------------------------------------------------------------------------------------------
+
+def test_the_platforms_own_refusal_comes_before_anyone_is_asked(shown, monkeypatch):
+    """K4: a command the platform refuses (a file the agent can change, a word relative to no folder) is refused
+    before Blackbox's question and the system's dialog, never after the person said yes."""
+    monkeypatch.setattr(admin, "platform_refusal", lambda argv, prompt, folder: "runs a file the agent can change")
+    with pytest.raises(ShieldApiError) as refused:
+        _post(["make", "install"])
+    assert refused.value.status == 403 and "file the agent can change" in refused.value.message
+    assert not [each for each in requests.pending() if each.permission == admin.PERMISSION] and shown == []
+
+
+def test_checking_and_marking_one_at_a_time_is_one_step():
+    """K5: two requests decided at the same moment can not both pass the one-at-a-time check."""
+    admin.claim("claude-code:s1")
+    with pytest.raises(ShieldApiError) as busy:
+        admin.claim("claude-code:s1")
+    assert busy.value.status == 409
+    admin.release("claude-code:s1")
+    admin.claim("claude-code:s1")
