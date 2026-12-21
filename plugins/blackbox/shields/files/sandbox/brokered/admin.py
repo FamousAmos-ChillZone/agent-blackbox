@@ -25,6 +25,7 @@ Usage::
 
 from __future__ import annotations
 
+import math
 import os
 import shlex
 import threading
@@ -64,7 +65,11 @@ RESIDUAL = ("a program that reads files in that folder (make, pip install ., a b
 #: How long the asking stops for an agent session after the person cancelled the system's dialog (C3).
 COOL_SECONDS = 60 * 60
 _lock = threading.Lock()
-_running: set[str] = set()
+#: How long a claimed run may wait for its job to start before the claim lapses (a planned run never started must not
+#: hold the session's one-at-a-time mark for good; security re-review M). The job starts as soon as the door answers.
+START_SECONDS = 60.0
+#: session -> when its run was claimed; ``math.inf`` once its job started (held until it ends).
+_running: dict[str, float] = {}
 _cooled: dict[str, float] = {}
 
 
@@ -126,10 +131,18 @@ def run(context: ShieldContext, body: Mapping[str, Any]) -> Planned:
     if refusal := platform_refusal(argv, text, asked.folder):   # K4: before the question, never after the person's yes
         raise ShieldApiError(403, f"Blackbox does not run this as an administrator: {refusal}")
     _admitted(session)
-    decide(PERMISSION, asked, question(line, asked.folder), show_whole=True)
-    claim(session)   # K5: the one-at-a-time check and its mark, as one step, once the person said yes
+    # K5 / re-review M: the one-at-a-time check and its mark in one step, BEFORE the decision, so a busy session is
+    # refused before its once grant is spent; a refused or still-asked request gives its mark back.
+    claim(session)
+    try:
+        decide(PERMISSION, asked, question(line, asked.folder), show_whole=True)
+    except BaseException:
+        release(session)
+        raise
 
     def work() -> tuple[int, str]:
+        with _lock:
+            _running[session] = math.inf   # started: held until it ends, never lapsed
         try:
             code, output = runner(argv, text, asked.folder)
         finally:
@@ -148,23 +161,32 @@ def claim(session: str) -> None:
     """Marks *session*'s command as running, or raises 409 when one already runs: the check and the mark in one step
     under one lock (security review K5: two requests decided at the same moment can not both pass)."""
     with _lock:
-        if session in _running:
+        if _busy(session):
             raise ShieldApiError(409, "Blackbox runs one administrator command at a time for an agent; wait for the "
                                       "one running to end.")
-        _running.add(session)
+        _running[session] = time.time()
 
 
 def release(session: str) -> None:
     """*session*'s command ended."""
     with _lock:
-        _running.discard(session)
+        _running.pop(session, None)
+
+
+def _busy(session: str) -> bool:
+    """Whether *session* holds a run now (call under the lock): started, or claimed less than START_SECONDS ago."""
+    claimed = _running.get(session)
+    if claimed is not None and claimed < time.time() - START_SECONDS:
+        _running.pop(session, None)
+        return False
+    return claimed is not None
 
 
 def _admitted(session: str) -> None:
     """Raises unless *session* may be asked now: not while one of its commands runs (409), not while it is cooled after
     a cancelled dialog (403). A check before the question; :func:`claim` decides after it."""
     with _lock:
-        if session in _running:
+        if _busy(session):
             raise ShieldApiError(409, "Blackbox runs one administrator command at a time for an agent; wait for the "
                                       "one running to end.")
         if time.time() - _cooled.get(session, 0.0) < COOL_SECONDS:

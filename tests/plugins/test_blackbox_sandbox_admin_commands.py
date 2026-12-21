@@ -266,3 +266,51 @@ def test_checking_and_marking_one_at_a_time_is_one_step():
     assert busy.value.status == 409
     admin.release("claude-code:s1")
     admin.claim("claude-code:s1")
+
+
+# -- re-review M: more programs that run another one; the two one-at-a-time edges --------------------------------------
+
+@pytest.mark.parametrize("argv", [
+    ["find", ".", "-exec", "sudo", "id", ";"], ["nsenter", "-t", "1", "id"], ["unshare", "-r", "id"], ["systemd-run", "id"],
+    ["sg", "wheel", "id"], ["script", "-q", "/dev/null", "id"], ["busybox", "sh"], ["sandbox-exec", "-n", "x", "id"],
+    ["launchctl", "asuser", "0", "id"], ["launchctl", "bsexec", "1", "id"],
+])
+def test_more_programs_that_run_another_one_are_refused(shown, argv):
+    with pytest.raises(ShieldApiError) as refused:
+        _post(argv)
+    assert refused.value.status == 400 and shown == []
+
+
+def test_launchctl_and_find_on_their_own_are_still_asked(shown):
+    for argv in (["launchctl", "kickstart", "-k", "system/x"], ["find", "/var/log", "-name", "*.old", "-delete"]):
+        with pytest.raises(ShieldApiError) as waiting:
+            _post(argv)
+        assert waiting.value.status == 423
+        requests.reset()
+
+
+def test_a_busy_session_is_told_so_before_its_once_allow_is_spent(shown, monkeypatch):
+    """M: two requests that pass the early check at the same moment: the one that finds the session busy is refused
+    (409) BEFORE its once grant is spent, so the grant still runs the command afterwards."""
+    monkeypatch.setattr(admin, "_admitted", lambda session: None)   # both passed the early check together
+    with pytest.raises(ShieldApiError):
+        _post(["true"])
+    [request] = [each for each in requests.pending() if each.permission == admin.PERMISSION]
+    answers.answer({"id": request.id, "choice": "once"}, act=lambda _request: None)
+    admin.claim("claude-code:s1")
+    with pytest.raises(ShieldApiError) as busy:
+        _post(["true"])
+    assert busy.value.status == 409
+    admin.release("claude-code:s1")
+    assert _finished(_post(["true"]))[3] == 0 and len(shown) == 1
+
+
+def test_a_claim_whose_job_never_starts_lapses(monkeypatch):
+    """M: a planned run that is never started does not hold the session's one-at-a-time mark for good."""
+    clock = {"now": 1000.0}
+    monkeypatch.setattr(admin.time, "time", lambda: clock["now"])
+    admin.claim("claude-code:s1")
+    with pytest.raises(ShieldApiError):
+        admin.claim("claude-code:s1")
+    clock["now"] += admin.START_SECONDS + 1
+    admin.claim("claude-code:s1")
