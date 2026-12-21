@@ -19,19 +19,22 @@ Contracts:
   and flag, refuses it (``Blocked``) on block, waits for the person on ask (no answer is no), fails open
   by default and closed by choice; a name that is not a plain lowercase name is refused.
 
-An ENGINE TARGET is any object with the FakeEngine's controls (``home``, ``key``, ``stop()``,
-``script_check``, ``add_finding``, ``hold_changes``, ``answer_held``, ``answer_asks``, ``trouble_on_check``,
-``callers_are_unidentified``, ``calls``, ``checked``) used as a context manager.
+An ENGINE TARGET is a factory taking the scenario's name and giving a context manager set up for it, with
+``home``, ``key``, ``stop()``, ``calls`` and ``checked``: the Python FakeEngine (set up by ``SETUP``) and the
+TypeScript FakeEngine (``test/serve.ts``, which sets itself up the same way and is driven over stdin/stdout).
+Every client runs every scenario against every target.
 """
 
 from __future__ import annotations
 
+import contextlib
+import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 
 import pytest
 
@@ -45,9 +48,8 @@ import blackbox_sdk
 from blackbox_sdk import errors, models
 from blackbox_sdk.testing import FakeEngine
 
-#: The engine targets. P4 adds the real v1 app behind the same controls.
-ENGINES: dict[str, Callable[[], FakeEngine]] = {"fake": FakeEngine}
 RUN_SECONDS = 60
+HAS_NODE = TSX.exists() and shutil.which("node") is not None
 
 
 # -- setups and checks of what the engine saw ---------------------------------------------------------------
@@ -289,6 +291,62 @@ PYTHON: dict[str, Callable] = {
 }
 
 
+# -- engine targets ------------------------------------------------------------------------------------------
+@contextlib.contextmanager
+def _python_fake(scenario: str) -> Iterator[FakeEngine]:
+    with FakeEngine() as fake:
+        SETUP[scenario](fake)
+        yield fake
+
+
+class TypeScriptFake:
+    """The TypeScript FakeEngine (``test/serve.ts``) behind the Python fake's controls: it sets itself up
+    for the scenario on its side; ``stop()``, ``calls`` and ``checked`` are asked over stdin/stdout."""
+
+    def __init__(self, scenario: str):
+        self.scenario = scenario
+
+    def __enter__(self) -> TypeScriptFake:
+        self.process = subprocess.Popen([str(TSX), "test/serve.ts", self.scenario], cwd=TS, text=True,
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                        env={name: os.environ[name] for name in ("PATH", "HOME", "TMPDIR", "LANG")
+                                             if name in os.environ})
+        started = json.loads(self.process.stdout.readline() or "{}")
+        self.home, self.key = Path(started["home"]), started["key"]
+        return self
+
+    def _ask(self, command: str) -> str:
+        self.process.stdin.write(command + "\n")
+        self.process.stdin.flush()
+        return self.process.stdout.readline().strip()
+
+    def stop(self) -> None:
+        assert self._ask("stop") == "stopped"
+
+    @property
+    def calls(self) -> list[tuple[str, str]]:
+        return [tuple(call) for call in json.loads(self._ask("state"))["calls"]]
+
+    @property
+    def checked(self) -> list[dict]:
+        return json.loads(self._ask("state"))["checked"]
+
+    def __exit__(self, *_exc) -> None:
+        try:
+            self.process.communicate(timeout=RUN_SECONDS)
+        finally:
+            if self.process.poll() is None:
+                self.process.kill()
+
+
+#: The engine targets, each set up for one scenario. P4 adds the real v1 app behind the same controls.
+ENGINES = {
+    "python-fake": pytest.param(_python_fake, id="python-fake"),
+    "typescript-fake": pytest.param(TypeScriptFake, id="typescript-fake", marks=pytest.mark.skipif(
+        not HAS_NODE, reason="tsx/node not installed")),
+}
+
+
 # -- drivers -------------------------------------------------------------------------------------------------
 def _run_python(fake, scenario: str) -> None:
     PYTHON[scenario](fake, fake.stop)
@@ -316,7 +374,7 @@ def _run_typescript(fake, scenario: str) -> None:
 CLIENTS = {
     "python": pytest.param(_run_python, id="python"),
     "typescript": pytest.param(_run_typescript, id="typescript", marks=pytest.mark.skipif(
-        not TSX.exists() or shutil.which("node") is None, reason="tsx/node not installed")),
+        not HAS_NODE, reason="tsx/node not installed")),
 }
 
 
@@ -324,20 +382,20 @@ def test_every_scenario_has_a_setup_and_a_python_side():
     assert set(SETUP) == set(PYTHON) and set(AFTER) <= set(SETUP)
 
 
-@pytest.mark.skipif(not TSX.exists() or shutil.which("node") is None, reason="tsx/node not installed")
-def test_the_typescript_side_has_exactly_the_same_scenarios():
-    listed = subprocess.run([str(TSX), "test/scenarios.ts", "--list"], cwd=TS, capture_output=True, text=True,
+@pytest.mark.skipif(not HAS_NODE, reason="tsx/node not installed")
+@pytest.mark.parametrize("script", ["test/scenarios.ts", "test/serve.ts"])
+def test_the_typescript_side_has_exactly_the_same_scenarios(script):
+    listed = subprocess.run([str(TSX), script, "--list"], cwd=TS, capture_output=True, text=True,
                             timeout=RUN_SECONDS, check=True).stdout.split()
     assert listed == sorted(SETUP)
 
 
-@pytest.mark.parametrize("engine", sorted(ENGINES))
+@pytest.mark.parametrize("engine", list(ENGINES.values()))
 @pytest.mark.parametrize("client", list(CLIENTS.values()))
 @pytest.mark.parametrize("scenario", sorted(SETUP))
 def test_the_client_meets_the_contract(engine, client, scenario, monkeypatch):
     for name in ("BLACKBOX_HOME", "BLACKBOX_PORT", "HTTP_PROXY", "http_proxy"):
         monkeypatch.delenv(name, raising=False)
-    with ENGINES[engine]() as fake:
-        SETUP[scenario](fake)
+    with engine(scenario) as fake:
         client(fake, scenario)
         AFTER.get(scenario, lambda _fake: None)(fake)
