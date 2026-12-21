@@ -1,0 +1,39 @@
+"""The v1 contract: the route table, the OpenAPI document and the client models generated from it.
+
+Usage::
+
+    from plugins.blackbox.engine import contract
+    contract.ROUTES                 # every v1 operation, its scopes, its records
+    contract.openapi_text()         # == plugins/blackbox/sdk/openapi.json
+    contract.python_models_text()   # == plugins/blackbox/sdk/python/blackbox_sdk/models.py
+
+Regenerate both committed files after changing a record or a route::
+
+    python -m plugins.blackbox.engine.contract
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from .client_source import python_models_text
+from .openapi import API_VERSION, openapi_document, openapi_text
+from .routes import AGENT, OWNER, ROUTES, UNIDENTIFIED, Param, Route
+
+#: Where the generated files are committed (``plugins/blackbox/sdk/``).
+SDK_FOLDER = Path(__file__).resolve().parents[2] / "sdk"
+SPEC_FILE = SDK_FOLDER / "openapi.json"
+PYTHON_MODELS_FILE = SDK_FOLDER / "python" / "blackbox_sdk" / "models.py"
+
+
+def write_generated() -> list[Path]:
+    """Write the spec and the Python client models; return the paths written."""
+    SPEC_FILE.write_text(openapi_text(), encoding="utf-8")
+    PYTHON_MODELS_FILE.write_text(python_models_text(), encoding="utf-8")
+    return [SPEC_FILE, PYTHON_MODELS_FILE]
+
+
+__all__ = [
+    "AGENT", "API_VERSION", "OWNER", "PYTHON_MODELS_FILE", "ROUTES", "SPEC_FILE", "UNIDENTIFIED", "Param", "Route",
+    "openapi_document", "openapi_text", "python_models_text", "write_generated",
+]

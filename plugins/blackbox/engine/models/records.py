@@ -1,0 +1,299 @@
+"""The public records of the engine SDK: what every ``/api/v1`` answer and request holds (design §5.2).
+
+Each is a frozen dataclass of plain types — ``str``, ``int``, ``float``, ``bool``, ``Optional[...]``,
+``tuple[X, ...]`` of a plain type or another record, and ``Mapping[str, str]``. A field with a fixed set of
+values names them with :func:`one_of`; the spec and the client's models are generated from these
+(``engine.contract``), so this file is the ONE place a public field is defined. Inside v1 a record only
+gains optional fields; a client keeps what it does not know in ``.extra``.
+
+What each is built from in today's engine (the services in ``engine`` do the mapping):
+
+* ``Finding``  — ``detection.Finding`` (``source`` "public" is the tier "verified"; no ``evidence`` or
+  ``fields``: the SDK carries what a person or program decides on, never matched text it need not see);
+* ``Verdict``  — ``guard.ToolCallVerdict``, with "ask" as a decision of its own;
+* ``Ask``      — a sandbox ``PermissionRequest`` (an agent wanted a permission it does not have);
+* ``Approval`` — a change held by the approvals gate for the person;
+* ``Agent``, ``Permission``, ``ShieldStatus``, ``ThreatStatus``, ``Settings`` — the dashboard's reads.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Mapping, Optional
+
+#: The field metadata key that names a field's allowed values.
+CHOICES = "choices"
+SEVERITIES = ("info", "low", "medium", "high", "critical")   # kernel.constants.SEVERITY_ORDER
+TIERS = ("verified", "community", "heuristic", "custom")
+MODES = ("audit", "block")
+
+
+def one_of(*values: str, default: object = None):
+    """A field whose value is one of *values* (``default`` when the field may be left out)."""
+    metadata = {CHOICES: tuple(values)}
+    return field(metadata=metadata) if default is None else field(default=default, metadata=metadata)
+
+
+@dataclass(frozen=True)
+class Health:
+    """The engine's coarse health, readable by any local program: on, degraded or off, what it serves and
+    where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine)."""
+
+    state: str = one_of("on", "degraded", "off")
+    api: str = ""
+    engine_version: str = ""
+    home: str = ""
+    instance_id: str = ""
+    proof: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One thing Blackbox found in an action: what kind, how severe, which rule tier, and what to do."""
+
+    id: str
+    category: str
+    severity: str = one_of(*SEVERITIES)
+    title: str = ""
+    tier: str = one_of(*TIERS, default="custom")
+    confirmed: bool = False
+    tool: str = ""
+    kind: Optional[str] = None
+    rule: str = ""
+    advice: str = ""
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """Blackbox's judgement of one action. ``checked`` is False when the engine could not judge it (the
+    client then applies its fail-open policy); ``ask_id`` names the question put to the person."""
+
+    decision: str = one_of("allow", "flag", "ask", "block")
+    checked: bool = True
+    reason: str = ""
+    message: str = ""
+    findings: tuple[Finding, ...] = ()
+    overridden: bool = False
+    ask_id: Optional[str] = None
+    doc_url: str = ""
+
+
+@dataclass(frozen=True)
+class CheckRequest:
+    """An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one
+    free-form object in the contract, because every tool has its own arguments."""
+
+    tool: str
+    args: Mapping[str, object] = field(default_factory=dict)
+    cwd: str = ""
+
+
+@dataclass(frozen=True)
+class Ask:
+    """An agent asked for a permission it does not have; the person answers it. ``detail`` is text the
+    person must read before answering (empty for most)."""
+
+    id: str
+    agent: str
+    capability: str
+    what: str = ""
+    state: str = one_of("waiting", "allowed", "denied", "expired", default="waiting")
+    asked_at: float = 0.0
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class AskRequest:
+    """What an agent asks for: one capability, what it is for, and why."""
+
+    capability: str
+    what: str = ""
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class AskAnswer:
+    """The person's answer to an ask: allow this once, allow always, or deny."""
+
+    answer: str = one_of("once", "always", "deny")
+
+
+@dataclass(frozen=True)
+class Approval:
+    """A change held for the person's confirmation (a weakening change). It applies only once they say
+    yes, and only as it was asked."""
+
+    id: str
+    summary: str = ""
+    state: str = one_of("waiting", "approved", "denied", "expired", default="waiting")
+    expires_at: float = 0.0
+
+
+@dataclass(frozen=True)
+class ApprovalAnswer:
+    """A companion app's signed answer to a held change (the proof is made with its paired key)."""
+
+    approve: bool
+    proof: str
+
+
+@dataclass(frozen=True)
+class Permission:
+    """One capability's setting for an agent (or every agent) and a project (or every project)."""
+
+    capability: str
+    mode: str = one_of("allow", "ask", "block")
+    agent: Optional[str] = None
+    project: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class PermissionChange:
+    """Set one capability for some agents: tightening applies at once, loosening waits for the person."""
+
+    capability: str
+    mode: str = one_of("allow", "ask", "block")
+    agents: tuple[str, ...] = ()
+    project: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class Agent:
+    """An agent on this machine: whether it is installed and whether Blackbox protects it."""
+
+    id: str
+    name: str = ""
+    installed: bool = False
+    protected: bool = False
+    custom: bool = False
+
+
+@dataclass(frozen=True)
+class AgentProtection:
+    """Turn protection for one agent on or off (off waits for the person)."""
+
+    on: bool
+
+
+@dataclass(frozen=True)
+class ShieldStatus:
+    """One shield: whether it is on, and whether Blackbox stops what it finds (block) or records it."""
+
+    id: str
+    name: str = ""
+    enabled: bool = False
+    blocking: bool = False
+
+
+@dataclass(frozen=True)
+class SshAccessStatus:
+    """SSH access as Network Shield sees it (read only in v1)."""
+
+    enabled: bool = False
+    sessions: int = 0
+    keys_waiting: int = 0
+
+
+@dataclass(frozen=True)
+class FreezeStatus:
+    """Whether this machine is frozen (read only: a client never freezes a machine)."""
+
+    frozen: bool = False
+    since: Optional[float] = None
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class ThreatStatus:
+    """The local copy of the threat graph: how current it is and how many rules it holds."""
+
+    state: str = one_of("synced", "syncing", "behind", "unavailable", "unknown")
+    verified_rules: int = 0
+    community_rules: int = 0
+    last_sync: Optional[float] = None
+
+
+@dataclass(frozen=True)
+class ThreatMatch:
+    """What the threat graph says about one value (a domain, an address, a package)."""
+
+    value: str
+    found: bool = False
+    tier: Optional[str] = None
+    category: Optional[str] = None
+    severity: Optional[str] = None
+    title: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class NotificationPolicy:
+    """Which findings reach the person as notifications."""
+
+    enabled: bool = True
+    min_severity: str = one_of(*SEVERITIES, default="high")
+
+
+@dataclass(frozen=True)
+class Settings:
+    """The protection settings a client may read and set (sharing consent is not one: DEC-275)."""
+
+    mode: str = one_of(*MODES)
+    block_severity: str = one_of(*SEVERITIES, default="critical")
+    notifications: NotificationPolicy = field(default_factory=NotificationPolicy)
+
+
+@dataclass(frozen=True)
+class SettingsChange:
+    """The settings to change; a field left out stays as it is. Lowering protection waits for the person."""
+
+    mode: Optional[str] = None
+    block_severity: Optional[str] = None
+    notifications: Optional[NotificationPolicy] = None
+
+
+@dataclass(frozen=True)
+class Event:
+    """One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about
+    (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to
+    ``gap_to`` can no longer be read — never a silent skip (LES-226)."""
+
+    cursor: str
+    kind: str = one_of("finding", "verdict.blocked", "ask.waiting", "ask.answered", "approval.waiting",
+                       "approval.done", "shield.changed", "protection.changed", "health.changed", "gap")
+    at: float = 0.0
+    ref: str = ""
+    summary: str = ""
+    gap_from: Optional[str] = None
+    gap_to: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class Job:
+    """A long call (a sync, a rescan) running in the engine; ask it again by ``id`` until it is done."""
+
+    id: str
+    kind: str = ""
+    state: str = one_of("running", "done", "failed", default="running")
+    started_at: float = 0.0
+    finished_at: Optional[float] = None
+    error_code: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class ErrorBody:
+    """Why a request failed: a stable ``code``, words for people, a help page and the request's id."""
+
+    code: str
+    message: str = ""
+    doc_url: str = ""
+    request_id: str = ""
+    retryable: bool = False
+    details: Mapping[str, str] = field(default_factory=dict)
+
+
+#: Every public record, by name, in the order the spec and the client list them.
+MODELS: dict[str, type] = {model.__name__: model for model in (
+    Health, Finding, Verdict, CheckRequest, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, Permission,
+    PermissionChange, Agent, AgentProtection, ShieldStatus, SshAccessStatus, FreezeStatus, ThreatStatus,
+    ThreatMatch, NotificationPolicy, Settings, SettingsChange, Event, Job, ErrorBody,
+)}

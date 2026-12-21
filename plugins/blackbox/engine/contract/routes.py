@@ -1,0 +1,120 @@
+"""The v1 routes: every operation an application may call, who may call it, and what it takes and gives.
+
+Each :class:`Route` is one row of the engine SDK design's §2 table: a caller exists for it today and
+engine code already does its work. The scopes are decided by the engine per request (design §4):
+
+* ``owner`` — the person's own programs (they hold the owner key) and paired browsers;
+* ``agent`` — a process the engine ties to an agent instance; it never changes state, except asking
+  for a permission (``permissions.request``), which the person answers;
+* ``unidentified`` — any other local program: health, a rate-limited check, the threat status.
+
+``changes`` marks a route that changes state; ``may_hold`` one whose change can wait for the person
+(answered 428 with an :class:`Approval`). The dashboard mounts its v1 handlers from this table (P4), so
+a route can not exist without its row.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Optional
+
+OWNER, AGENT, UNIDENTIFIED = "owner", "agent", "unidentified"
+_OWNER = (OWNER,)
+_OWNER_AGENT = (OWNER, AGENT)
+_ANYONE = (OWNER, AGENT, UNIDENTIFIED)
+
+
+@dataclass(frozen=True)
+class Param:
+    """One query parameter (always a string on the wire)."""
+
+    name: str
+    description: str
+    required: bool = False
+
+
+@dataclass(frozen=True)
+class Route:
+    """One v1 operation. ``response``/``request`` name records in ``engine.models``; ``many`` answers
+    ``{"items": [...], "next_cursor": ...}`` instead of one record."""
+
+    method: str
+    path: str
+    operation: str
+    tag: str
+    summary: str
+    scopes: tuple[str, ...]
+    response: str
+    request: Optional[str] = None
+    many: bool = False
+    changes: bool = False
+    may_hold: bool = False
+    params: tuple[Param, ...] = ()
+
+
+_LIMIT = Param("limit", "The most items to return (the engine caps it).")
+_CURSOR = Param("cursor", "Where the previous page ended.")
+
+ROUTES: tuple[Route, ...] = (
+    Route("GET", "/api/v1/health", "health.get", "health",
+          "Whether the engine is on, what it serves and where its home is.", _ANYONE, "Health",
+          params=(Param("nonce", "A fresh challenge; the answer's proof signs it with the owner key."),)),
+    Route("POST", "/api/v1/check", "check.run", "check",
+          "Judge one action before it runs: allow, flag, ask or block.", _ANYONE, "Verdict", "CheckRequest"),
+    Route("GET", "/api/v1/findings", "findings.recent", "findings",
+          "What Blackbox found, newest first (an agent sees only its own).", _OWNER_AGENT, "Finding",
+          many=True, params=(_LIMIT, _CURSOR)),
+    Route("GET", "/api/v1/findings/{id}", "findings.get", "findings", "One finding.", _OWNER_AGENT, "Finding"),
+    Route("GET", "/api/v1/events", "events.read", "events",
+          "Events after a cursor, in order; a gap event when some can no longer be read.", _OWNER_AGENT, "Event",
+          many=True, params=(_CURSOR, Param("kinds", "Comma-separated kinds to keep."),
+                             Param("wait", "Seconds to wait for the next event (at most 25)."))),
+    Route("GET", "/api/v1/approvals", "approvals.waiting", "approvals",
+          "Changes waiting for the person's confirmation.", _OWNER, "Approval", many=True),
+    Route("GET", "/api/v1/approvals/{id}", "approvals.get", "approvals", "One held change.", _OWNER, "Approval"),
+    Route("POST", "/api/v1/approvals/{id}/answer", "approvals.answer", "approvals",
+          "A companion app's signed answer to a held change (needs its paired key).", _OWNER, "Approval",
+          "ApprovalAnswer", changes=True),
+    Route("GET", "/api/v1/permissions", "permissions.list", "permissions",
+          "Each capability's setting for an agent (an agent may read its own).", _OWNER_AGENT, "Permission",
+          many=True, params=(Param("agent", "Only this agent's settings."),)),
+    Route("POST", "/api/v1/permissions", "permissions.set", "permissions",
+          "Set a capability for some agents: tightening applies, loosening waits for the person.", _OWNER,
+          "Permission", "PermissionChange", many=True, changes=True, may_hold=True),
+    Route("GET", "/api/v1/asks", "permissions.requests", "permissions",
+          "Permissions agents asked for (an agent sees only its own).", _OWNER_AGENT, "Ask", many=True),
+    Route("POST", "/api/v1/asks", "permissions.request", "permissions",
+          "An agent asks for a permission it does not have; the person answers.", (AGENT,), "Ask", "AskRequest",
+          changes=True),
+    Route("POST", "/api/v1/asks/{id}/answer", "permissions.answer", "permissions",
+          "Answer an agent's ask: once, always or deny (allowing may wait for the person).", _OWNER, "Ask",
+          "AskAnswer", changes=True, may_hold=True),
+    Route("GET", "/api/v1/agents", "agents.list", "agents",
+          "The agents on this machine and whether each is protected.", _OWNER, "Agent", many=True),
+    Route("POST", "/api/v1/agents/{id}/protection", "agents.protect", "agents",
+          "Protect an agent, or stop protecting it (that waits for the person).", _OWNER, "Agent",
+          "AgentProtection", changes=True, may_hold=True),
+    Route("POST", "/api/v1/agents/rescan", "agents.rescan", "agents",
+          "Look for agents again.", _OWNER, "Job", changes=True),
+    Route("GET", "/api/v1/shields", "shields.list", "shields", "Every shield and whether it is on.", _OWNER,
+          "ShieldStatus", many=True),
+    Route("GET", "/api/v1/shields/{id}", "shields.get", "shields", "One shield.", _OWNER, "ShieldStatus"),
+    Route("GET", "/api/v1/shields/network-shield/ssh", "shields.network.ssh", "shields",
+          "SSH access as Network Shield sees it.", _OWNER, "SshAccessStatus"),
+    Route("GET", "/api/v1/shields/network-shield/freeze", "shields.network.freeze", "shields",
+          "Whether this machine is frozen.", _OWNER, "FreezeStatus"),
+    Route("GET", "/api/v1/threats", "threats.status", "threats",
+          "How current the local threat graph is.", _ANYONE, "ThreatStatus"),
+    Route("GET", "/api/v1/threats/lookup", "threats.lookup", "threats",
+          "What the threat graph says about one exact value.", _OWNER_AGENT, "ThreatMatch",
+          params=(Param("value", "A domain, an address or a package, exactly.", required=True),)),
+    Route("POST", "/api/v1/threats/sync", "threats.sync", "threats",
+          "Bring the local threat graph up to date.", _OWNER, "Job", changes=True),
+    Route("GET", "/api/v1/jobs/{id}", "jobs.get", "jobs", "How a long call is going.", _OWNER, "Job"),
+    Route("GET", "/api/v1/settings", "settings.get", "settings", "The protection settings.", _OWNER, "Settings"),
+    Route("POST", "/api/v1/settings", "settings.update", "settings",
+          "Change protection settings (lowering protection waits for the person).", _OWNER, "Settings",
+          "SettingsChange", changes=True, may_hold=True),
+)
+
+__all__ = ["AGENT", "OWNER", "ROUTES", "UNIDENTIFIED", "Param", "Route"]

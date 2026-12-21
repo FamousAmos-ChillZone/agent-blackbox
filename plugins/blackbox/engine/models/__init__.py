@@ -1,0 +1,50 @@
+"""The engine SDK's public records (``records``) and the facts the generators read from them (``schema``).
+
+Usage::
+
+    from plugins.blackbox.engine import models
+    models.Verdict(decision="block", reason="verified threat")
+    models.MODELS["Finding"]; models.json_schema(models.Finding)
+
+Standard library only: the hot path never imports this, and the records have no behaviour of their
+own. Changing a field means regenerating the spec and the client (``python -m
+plugins.blackbox.engine.contract``); the drift test fails until both are committed.
+"""
+
+from __future__ import annotations
+
+from .records import (
+    MODELS,
+    Agent,
+    AgentProtection,
+    Approval,
+    ApprovalAnswer,
+    Ask,
+    AskAnswer,
+    AskRequest,
+    CheckRequest,
+    ErrorBody,
+    Event,
+    Finding,
+    FreezeStatus,
+    Health,
+    Job,
+    NotificationPolicy,
+    Permission,
+    PermissionChange,
+    Settings,
+    SettingsChange,
+    ShieldStatus,
+    SshAccessStatus,
+    ThreatMatch,
+    ThreatStatus,
+    Verdict,
+)
+from .schema import FieldFact, choices, fields_of, json_schema
+
+__all__ = [
+    "MODELS", "Agent", "AgentProtection", "Approval", "ApprovalAnswer", "Ask", "AskAnswer", "AskRequest",
+    "CheckRequest", "ErrorBody", "Event", "FieldFact", "Finding", "FreezeStatus", "Health", "Job",
+    "NotificationPolicy", "Permission", "PermissionChange", "Settings", "SettingsChange", "ShieldStatus",
+    "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict", "choices", "fields_of", "json_schema",
+]

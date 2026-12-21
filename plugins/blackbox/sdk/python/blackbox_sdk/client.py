@@ -27,11 +27,11 @@ The token lives in memory only and is never shown (``repr``, ``str``, errors).
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Optional
 
 from . import discovery, errors, proof
+from .models import Health
 from .transport import Answer, Transport
 
 #: The API this client speaks, and the oldest engine that serves it.
@@ -42,17 +42,6 @@ HEALTH_PATH = "/api/v1/health"
 OWNER, AGENT = "owner", "agent"
 
 
-@dataclass(frozen=True)
-class Health:
-    """The engine's coarse health (any scope): its state, what it serves and where it lives."""
-
-    state: str
-    api: str
-    engine_version: str
-    home: str
-    instance_id: str
-
-
 def _version(text: str) -> tuple[int, ...]:
     parts = []
     for piece in text.split("+")[0].split("-")[0].split("."):
@@ -61,10 +50,7 @@ def _version(text: str) -> tuple[int, ...]:
 
 
 def _health_of(body: object) -> Health:
-    data = body if isinstance(body, dict) else {}
-    return Health(state=str(data.get("state", "")), api=str(data.get("api", "")),
-                  engine_version=str(data.get("engine_version", "")), home=str(data.get("home", "")),
-                  instance_id=str(data.get("instance_id", "")))
+    return Health.from_json(body)
 
 
 class Client:
