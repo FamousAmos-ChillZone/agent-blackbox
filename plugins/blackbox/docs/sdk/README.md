@@ -17,7 +17,9 @@ There is one client for Python and one for TypeScript. They work the same way.
 3. [Check an action](check-an-action.md): ask before you run a command or write a file.
 4. [Protect your own agent](protect-your-agent.md): put every action of your bot through Blackbox.
 5. [Verdicts and failures](concepts.md): what an answer means, and what happens when Blackbox is not there.
-6. [Test your code](testing.md): a test engine that needs no Blackbox install.
+6. [Follow events](events.md): new findings and asks as they happen.
+7. [Test your code](testing.md): a test engine that needs no Blackbox install.
+8. [Error help](errors/README.md): what each error code means and what to do.
 
 ## What you need
 

@@ -9,6 +9,9 @@ Contracts:
   runs TypeScript itself (22.18+; the page says so), else by tsx, prints the same;
 - the testing page's runner (``run_with_test_engine``), given the quickstart sample, prints what the quickstart
   shows: the pages' "run it against the test engine" note is a recipe that works, not a promise;
+- every error code (each the engine may send, and each the client raises itself) has one help page under
+  ``errors/``, which names the class the client raises for it and, for an engine code, whether it is safe to retry
+  exactly as the engine's table says; the index lists every page, and no page names an unknown code;
 - every relative link between the pages resolves (its #anchor too), and every image has alt text.
 
 A sample with no engine (``fail_open``) runs with ``BLACKBOX_HOME`` naming an empty folder: ``connect()`` must still
@@ -43,7 +46,10 @@ if str(SDK_PY) not in sys.path:
     sys.path.insert(0, str(SDK_PY))
 
 from blackbox.models import Finding, Verdict
+from blackbox import errors as client_errors
 from blackbox.testing import FakeEngine
+
+from plugins.blackbox.engine.errors import CODES, RETRYABLE
 
 MARKED_BLOCK = re.compile(r"<!-- (sample|output): ([\w./-]+) -->\n```[\w-]*\n(.*?)```", re.DOTALL)
 LINK = re.compile(r"(!?)\[([^\]]*)\]\(([^)\s]+)\)")
@@ -73,6 +79,9 @@ class Scenario:
     engine: bool = True
     standalone: bool = False   # the sample starts its own engine
     runs: str = ""             # the sample takes another sample (this stem) as its argument
+    events: tuple[tuple[str, str], ...] = ()   # (kind, summary) the engine has logged before the sample starts
+    files: tuple[tuple[str, str], ...] = ()    # (name, text) in the sample's folder, as a past run left them
+    trouble: str = ""          # FakeEngine.trouble_on_check
 
 
 FLAGGED = Verdict(decision="flag", message="This package is new; check it before you rely on it.",
@@ -88,6 +97,11 @@ SCENARIOS: dict[str, Scenario] = {
     "agent_check": Scenario(),
     "fake_engine": Scenario(standalone=True),
     "run_with_test_engine": Scenario(standalone=True, runs="quickstart"),
+    # A cursor saved before the engine's log was reset: the stream must say events were missed, then go on.
+    "events_stream": Scenario(events=(("finding", "Risky install script"), ("ask", "Codex asks to reach github.com")),
+                              files=(("events.cursor", "e000000.4"),)),
+    "events_on": Scenario(events=(("ask", "Codex asks to reach github.com"), ("finding", "Risky install script"))),
+    "connection_lost": Scenario(trouble="dropped"),
 }
 
 
@@ -105,7 +119,10 @@ def _samples(language: str, suffix: str) -> list[Path]:
     return sorted((SAMPLES / language).glob(f"*{suffix}"))
 
 
-def _run(scenario: Scenario, command: Callable[[dict], subprocess.CompletedProcess], tmp_path: Path) -> str:
+def _run(scenario: Scenario, command: Callable[[dict], subprocess.CompletedProcess], tmp_path: Path,
+         workdir: Path) -> str:
+    for name, text in scenario.files:
+        (workdir / name).write_text(text, encoding="utf-8")
     base = {name: os.environ[name] for name in ("PATH", "HOME", "TMPDIR", "LANG") if name in os.environ}
     base["PYTHONPATH"] = str(SDK_PY)
     if scenario.standalone or not scenario.engine:
@@ -116,6 +133,9 @@ def _run(scenario: Scenario, command: Callable[[dict], subprocess.CompletedProce
         with FakeEngine() as fake:
             if scenario.verdict is not None:
                 fake.script_check(scenario.verdict)
+            for kind, summary in scenario.events:
+                fake.emit(kind, summary=summary)
+            fake.trouble_on_check = scenario.trouble or None
             result = command({**base, "BLACKBOX_HOME": str(fake.home)})
     assert result.returncode == 0, result.stdout + result.stderr
     return result.stdout
@@ -147,7 +167,7 @@ def test_a_python_sample_prints_what_its_page_shows(sample: Path, tmp_path: Path
         return subprocess.run([sys.executable, str(sample), *argument], cwd=tmp_path, env=env, capture_output=True, text=True,
                               timeout=RUN_SECONDS, check=False)
 
-    assert _run(SCENARIOS[sample.stem], command, tmp_path) == _blocks("output")[sample.stem]
+    assert _run(SCENARIOS[sample.stem], command, tmp_path, tmp_path) == _blocks("output")[sample.stem]
 
 
 @needs_node
@@ -167,11 +187,11 @@ def test_a_typescript_sample_prints_what_its_page_shows(sample: Path, tmp_path: 
         return subprocess.run([*TS_RUNNER, sample.name, *argument], cwd=project, env=env, capture_output=True, text=True,
                               timeout=RUN_SECONDS, check=False)
 
-    assert _run(SCENARIOS[sample.stem], command, tmp_path) == _blocks("output")[sample.stem]
+    assert _run(SCENARIOS[sample.stem], command, tmp_path, project) == _blocks("output")[sample.stem]
 
 
 def test_every_link_between_the_pages_resolves_and_every_image_has_alt_text():
-    for page in sorted(DOCS.glob("*.md")):
+    for page in sorted(DOCS.rglob("*.md")):
         for image, text, target in LINK.findall(page.read_text(encoding="utf-8")):
             if image:
                 assert text.strip(), f"{page.name}: an image with no alt text ({target})"
@@ -187,3 +207,27 @@ def _anchors(page: Path) -> set[str]:
     """The #anchors a Markdown viewer gives a page's headings (lower case, punctuation dropped, spaces to dashes)."""
     headings = re.findall(r"^#+ (.+)$", page.read_text(encoding="utf-8"), re.MULTILINE)
     return {re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-") for heading in headings}
+
+
+ERRORS = DOCS / "errors"
+
+
+def _client_classes() -> dict[str, type]:
+    """Each code the client knows, with the class it raises: the engine's codes by its table, the rest by default."""
+    classes = {cls.default_code: cls for cls in vars(client_errors).values()
+               if isinstance(cls, type) and issubclass(cls, client_errors.BlackboxError)}
+    return {**classes, **client_errors.BY_CODE}
+
+
+def test_every_error_code_has_one_help_page_that_names_its_class_and_retry():
+    codes = set(CODES) | set(_client_classes())
+    pages = {page.stem for page in ERRORS.glob("*.md")} - {"README"}
+    assert pages == codes, f"codes with no page: {sorted(codes - pages)}; pages for no code: {sorted(pages - codes)}"
+    index = (ERRORS / "README.md").read_text(encoding="utf-8")
+    for code in codes:
+        text = (ERRORS / f"{code}.md").read_text(encoding="utf-8")
+        assert f"Error class: `{_client_classes()[code].__name__}`" in text, f"{code}.md names the wrong class"
+        if code in CODES:
+            expected = "yes" if code in RETRYABLE else "no"
+            assert f"Safe to retry as it is: {expected}." in text, f"{code}.md: retry must say {expected}"
+        assert f"({code}.md)" in index, f"the error index does not list {code}"

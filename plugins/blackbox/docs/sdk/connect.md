@@ -80,7 +80,8 @@ for a permission. It can never change anything, so an agent cannot loosen its ow
 - `bb.running` is false, and `bb.health().state` is `"off"`.
 - `check()` follows your fail-open choice (see [Verdicts and failures](concepts.md)).
 - Any other call tries to connect again. If Blackbox is still not there, that call raises
-  `EngineNotRunning`.
+  `EngineNotRunning`. If Blackbox was reached but the connection dropped before the answer, it
+  raises `EngineConnectionLost`.
 
 When Blackbox starts later, the next call connects by itself.
 
@@ -105,7 +106,7 @@ Only two things make `connect()` raise. Both mean something is wrong, not just s
 | `EngineIdentityUnproven` | Something on the port could not prove it is Blackbox | Do not trust that port. Check what is running on it |
 | `EngineTooOld` | Blackbox is older than this SDK needs | Update Blackbox to 1.10 or newer |
 
-Every error has a `code` and a `message`. It may also have a `doc_url` (`docUrl` in TypeScript),
+Every error has a `code` and a `message`; each code has a [help page](errors/README.md). It may also have a `doc_url` (`docUrl` in TypeScript),
 a link to help on that error, and a `request_id` (`requestId`). Quote the `request_id` when you
 report a problem.
 

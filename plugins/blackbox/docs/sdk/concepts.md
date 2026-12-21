@@ -38,9 +38,39 @@ The SDK keeps that promise, but it never pretends an action was checked when it 
 | Blackbox judged it | its verdict | `true` |
 | Blackbox is not running | your `on_unavailable` choice: `allow` (fail-open, the default) or `block` | `false` |
 | Blackbox was reached but gave no proper answer (too late, an error, a broken reply) | `block` | `false` |
+| Blackbox was reached, then the connection dropped before the answer (`EngineConnectionLost`) | `block` | `false` |
 
-The last row is on purpose. When Blackbox was asked and did not answer properly, the safe choice
-is to refuse.
+The last two rows are on purpose. When Blackbox was asked and did not answer properly, the safe
+choice is to refuse. A dropped connection is not the same as "not running": Blackbox may have
+been part way through judging the action.
+
+This is what a dropped connection looks like (the test engine drops it on purpose):
+
+<!-- sample: python/connection_lost.py -->
+```python
+import blackbox
+
+bb = blackbox.connect(as_agent=True)
+verdict = bb.check("bash", {"command": "ls"})
+print("decision:", verdict.decision)
+print("checked:", "yes" if verdict.checked else "no", "-", verdict.reason)
+```
+
+<!-- sample: typescript/connection_lost.ts -->
+```ts
+import * as blackbox from "@umanitek/blackbox";
+
+const bb = await blackbox.connect({ asAgent: true });
+const verdict = await bb.check("bash", { command: "ls" });
+console.log("decision:", verdict.decision);
+console.log("checked:", verdict.checked ? "yes" : "no", "-", verdict.reason);
+```
+
+<!-- output: connection_lost -->
+```text
+decision: block
+checked: no - engine_connection_lost
+```
 
 If you want **fail-closed** (nothing runs unchecked), pass `on_unavailable="block"`
 (`onUnavailable: "block"` in TypeScript). Pass it to `connect()` to set it for every check, or to
