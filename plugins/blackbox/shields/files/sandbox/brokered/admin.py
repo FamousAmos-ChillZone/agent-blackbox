@@ -12,7 +12,7 @@ own dialog and its own run: no password, grant or sudo timestamp is kept between
   this go-between adds the person's own yes, never a way round those.
 * The run is a job (the dialog waits for the person); the audit row names the program and the exit code, never the
   command line (an argument may be a token).
-* Running a command as an administrator is the platform's (``platform.run_as_admin(argv, prompt) -> (code, output)``,
+* Running a command as an administrator is the platform's (``platform.run_as_admin(argv, prompt, folder) -> (code, output)``, in the asker's folder, which the dialog names,
   macOS: AppleScript ``do shell script … with administrator privileges``; Linux: ``pkexec``). A machine whose
   platform has none yet answers 501, saying so (LES-160).
 
@@ -43,7 +43,7 @@ MAX_ARGS = 64
 MAX_COMMAND_CHARS = 600
 NOT_HERE = "Running a command as an administrator for an agent is not supported on this machine yet; run it yourself."
 #: The platform's runner (None while this machine's platform has none).
-run_as_admin: Optional[Callable[[list[str], str], tuple[int, str]]] = getattr(platform, "run_as_admin", None)
+run_as_admin: Optional[Callable[[list[str], str, str], tuple[int, str]]] = getattr(platform, "run_as_admin", None)
 
 
 def parse(argv: Any) -> str:
@@ -61,9 +61,10 @@ def parse(argv: Any) -> str:
     return line
 
 
-def prompt(who: str, line: str) -> str:
-    """What the system's password dialog says: who asks and the whole command."""
-    return f"Blackbox: {who} wants to run this as an administrator, once: {line} — type your password only if you want it."
+def prompt(who: str, line: str, folder: str = "") -> str:
+    """What the system's password dialog says: who asks, the whole command, and the folder it runs in."""
+    where = f" in {folder}" if folder else ""
+    return f"Blackbox: {who} wants to run this as an administrator, once{where}: {line} — type your password only if you want it."
 
 
 def run(context: ShieldContext, body: Mapping[str, Any]) -> Planned:
@@ -79,10 +80,12 @@ def run(context: ShieldContext, body: Mapping[str, Any]) -> Planned:
     if runner is None:
         raise ShieldApiError(501, NOT_HERE)
     argv = list(body["argv"])
-    text = prompt(product_name(asked.agent) if asked.agent else "An AI agent", line)
+    # The asker's folder (security review J10 / C5): the platform runs the command there, never at "/" by default, and
+    # the dialog names it, so a relative path means what the person reads.
+    text = prompt(product_name(asked.agent) if asked.agent else "An AI agent", line, asked.folder)
 
     def work() -> tuple[int, str]:
-        code, output = runner(argv, text)
+        code, output = runner(argv, text, asked.folder)
         audit.record_for(audit.SANDBOX_RECORDER, event="brokered_admin", workspace=asked.folder,
                          detail={"program": os.path.basename(argv[0]), "agent": asked.agent, "exit": code})
         return code, output

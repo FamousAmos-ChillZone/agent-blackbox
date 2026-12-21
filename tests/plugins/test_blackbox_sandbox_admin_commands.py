@@ -47,8 +47,8 @@ def entry(tmp_path, monkeypatch):
 def shown(monkeypatch):
     calls: list[tuple[list[str], str]] = []
 
-    def run_as_admin(argv, prompt):
-        calls.append((list(argv), prompt))
+    def run_as_admin(argv, prompt, folder=""):
+        calls.append((list(argv), prompt, folder))
         return 0, "done"
     monkeypatch.setattr(admin, "run_as_admin", run_as_admin)
     return calls
@@ -77,7 +77,7 @@ def test_the_admin_permission_is_asked_by_default_and_never_allowed_for_good():
 def test_the_system_dialog_shows_the_whole_command_and_the_password_is_the_only_allow(shown):
     answer = _finished(_ask(["launchctl", "kickstart", "-k", "system/com.example.svc"]))
     assert answer[3] == 0
-    [(argv, prompt)] = shown
+    [(argv, prompt, _folder)] = shown
     assert argv == ["launchctl", "kickstart", "-k", "system/com.example.svc"]
     assert "launchctl kickstart -k system/com.example.svc" in prompt and "Claude Code" in prompt
 
@@ -125,3 +125,16 @@ def test_the_go_betweens_endpoints_pass_the_boundary_without_a_token(endpoint):
     connection and decides for that agent, so the dashboard's boundary lets it through as it does brew and open."""
     from plugins.blackbox.dashboard import session_gate
     assert f"/api/shields/file-shield/api/{endpoint}" in session_gate.OPEN_CHANGES
+
+
+
+def test_the_command_runs_in_the_callers_folder_and_the_dialog_says_where(shown, tmp_path, monkeypatch):
+    """Security review J10 / C5: the go-between passed no folder, so the platform ran every command at "/"; the folder
+    is the asker's, and the dialog names it."""
+    work = tmp_path / "work"
+    work.mkdir()
+    answer = api.API.writes["admin"](_context(), {"argv": ["make", "install"], "cwd": str(work)})
+    from tests.waiting import wait_until
+    wait_until(lambda: jobs.get(answer["job"]).since(0)[2], timeout=5)
+    [(_argv, prompt, folder)] = shown
+    assert folder == str(work.resolve()) and f"in {work.resolve()}" in prompt
