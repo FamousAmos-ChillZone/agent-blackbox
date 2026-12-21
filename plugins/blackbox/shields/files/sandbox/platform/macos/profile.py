@@ -22,7 +22,7 @@ from .on_request_agents import on_request_lines
 from .vendor_daemons import vendor_daemon_lines
 from .session_servers import session_server_lines
 from .strict import strict_lines
-from .home import home_lines, without_shell_startup
+from .home import SHELL_STARTUP_PERMISSION, home_lines, without_shell_startup
 from .settings import settings_lines
 from .sbpl import glob_regex as _glob_regex, name_regex as _name_regex, quote as _quote, tagged
 
@@ -264,7 +264,7 @@ def _write_closed(places: Places, shell_startup_open: bool = False) -> list[str]
     """The never-list's write refusals: Blackbox's own folders, every add-on's manifest, the shell
     startup files, the startup places and the files that may not be renamed away.
 
-    *shell_startup_open* (``shell-startup`` allows it, DEC-261): the shell startup files
+    *shell_startup_open* (``shell-startup`` is in ``Allowances.lifted``, DEC-261): the shell startup files
     (``persistence_places.is_shell_startup``) are left out of every one of these lists, so an installer's append
     and an atomic rewrite (renamed over) both work; every other entry (an agent's hook settings, Blackbox's own
     files) stays. WHY Blackbox's PATH block in them is not kept here: Seatbelt refuses a file, not a line. With the
@@ -311,7 +311,7 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None, allowances:
         lines.append(f"(deny file-read* file-write* file-link (literal {_quote(places.canary)}) (with no-report))")
     # WHY an agent: the shared profile (agents.sb, no agent) can not tell which agent type it serves, so it keeps the
     # shell startup files closed, the strictest answer (the re-review, G4); an agent's own profile follows its rule.
-    lines += _write_closed(places, allowances.shell_startup_open and bool(allowances.agent))
+    lines += _write_closed(places, SHELL_STARTUP_PERMISSION in allowances.lifted and bool(allowances.agent))
     if CLOSE_PREFERENCES_THROUGH_CFPREFSD:
         lines += cfprefsd_lines()
     lines.append(f"(deny file-read* file-write* (regex {KERNEL_DEVICES}))")   # packet capture (N6)

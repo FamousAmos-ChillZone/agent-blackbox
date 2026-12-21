@@ -15,6 +15,9 @@ from .......kernel import shell_path
 from .......kernel.persistence_places import is_shell_startup
 from ....places import Places
 
+#: The permission whose allow puts it in ``Allowances.lifted`` and opens the files (DEC-261; Linux names the same).
+SHELL_STARTUP_PERMISSION = "shell-startup"
+
 
 def _not_shell_startup(paths: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(path for path in paths if not is_shell_startup(path))
@@ -35,4 +38,4 @@ def without_shell_startup(places: Places) -> Places:
                    startup_globs=_not_shell_startup(places.startup_globs), no_rename=_pins_kept(places.no_rename))
 
 
-__all__ = ["without_shell_startup"]
+__all__ = ["SHELL_STARTUP_PERMISSION", "without_shell_startup"]

@@ -117,3 +117,11 @@ def test_the_audit_row_names_the_program_never_the_command_line(monkeypatch, sho
     monkeypatch.setattr(audit, "record_for", lambda *args, **kwargs: rows.append(kwargs))
     _finished(_ask(["/usr/sbin/dseditgroup", "-o", "edit", "-a", "secret-token-123", "admin"]))
     assert rows and rows[0]["detail"]["program"] == "dseditgroup" and "secret-token-123" not in repr(rows)
+
+
+@pytest.mark.parametrize("endpoint", ["admin", "keychain"])
+def test_the_go_betweens_endpoints_pass_the_boundary_without_a_token(endpoint):
+    """The sandbox's client holds no token (one connection rule): each go-between endpoint names its asker from the
+    connection and decides for that agent, so the dashboard's boundary lets it through as it does brew and open."""
+    from plugins.blackbox.dashboard import session_gate
+    assert f"/api/shields/file-shield/api/{endpoint}" in session_gate.OPEN_CHANGES

@@ -1,7 +1,8 @@
 """The person's shell startup files in the macOS agent sandbox (DEC-261: open to agents by default, the person may
 ask or block; 1.9.1 everyday sandbox, part 5).
 
-Where ``shell-startup`` allows (``Allowances.shell_startup_open``), the profile leaves the shell startup files
+Where ``shell-startup`` allows (it is in ``Allowances.lifted``; its default is held at block until the founder
+decides, so these tests allow it themselves), the profile leaves the shell startup files
 (``persistence_places.is_shell_startup``, the list ``hook_places(home).shell`` holds) open to writes, renames
 included: an installer's ``>> ~/.zshrc`` and an atomic rewrite (written beside, renamed over) both work. Ask and
 block keep them closed (a profile is fixed when the agent starts). Every agent's hook settings stay closed either way.
@@ -67,7 +68,8 @@ def _inside(script: str) -> str:
 
 
 @pytest.mark.parametrize("run", range(3))
-def test_open_by_default_an_installer_appends_and_rewrites_the_startup_file(entry, run):
+def test_allowed_an_installer_appends_and_rewrites_the_startup_file(entry, run):
+    _set(entry, "allow")
     _sync()
     home = Path(os.environ["HOME"])
     assert shell_path.BEGIN in (home / ".zshrc").read_text(encoding="utf-8"), "the control: the sync put the PATH block in"
@@ -77,9 +79,16 @@ def test_open_by_default_an_installer_appends_and_rewrites_the_startup_file(entr
     assert INSTALLER_LINE in text and "# rewritten" in text and text.startswith(PERSON)
 
 
-def test_open_or_not_an_agents_hook_settings_stay_closed(entry):
+def test_allowed_or_not_an_agents_hook_settings_stay_closed(entry):
+    _set(entry, "allow")
     _sync()
     assert _inside(HOOKS) == "hooks=1"
+
+
+def test_by_default_held_at_block_the_startup_file_stays_closed(entry):
+    """The open default waits for the founder (79579fab7f): until then nothing is opened."""
+    _sync()
+    assert _inside(APPEND) == "append=1"
 
 
 @pytest.mark.parametrize("mode", ["block", "ask"])
@@ -92,6 +101,7 @@ def test_blocked_or_asked_the_startup_file_stays_closed(entry, mode):
 
 
 def test_a_path_block_an_agent_took_out_is_put_back_by_the_next_sync_and_recorded(entry):
+    _set(entry, "allow")
     _sync()
     home = Path(os.environ["HOME"])
     assert _inside(f"printf '%s' \"{PERSON}\" > ~/.zshrc; echo removed=$?") == "removed=0"   # open: the agent can
@@ -102,6 +112,7 @@ def test_a_path_block_an_agent_took_out_is_put_back_by_the_next_sync_and_recorde
 
 
 def test_open_the_folder_above_a_protected_item_stays_pinned_even_where_its_name_is_a_shell_ones(entry):
+    _set(entry, "allow")
     """G3 (re-review): dropping pins by name unpinned ~/.config/fish above a protected file in it, so renaming the
     folder walked the file out from under its rule. Every folder pin stays; only the opened files are unpinned."""
     home = Path(os.environ["HOME"])
@@ -116,6 +127,7 @@ def test_open_the_folder_above_a_protected_item_stays_pinned_even_where_its_name
 def test_the_shared_profile_keeps_the_startup_files_closed_whatever_one_agent_allows(entry):
     """G4 (re-review): the shared profile (agents.sb) is rendered for no agent, so it can not know which agent type it
     serves; it keeps the files closed, the strictest answer, while an agent's own profile follows its own rule."""
+    _set(entry, "allow")
     _set(entry, "block", "codex")
     _sync()
     shared = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(sandbox.profile_path()), "/bin/sh", "-c", APPEND],

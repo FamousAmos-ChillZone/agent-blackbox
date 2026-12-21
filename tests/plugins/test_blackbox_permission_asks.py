@@ -122,3 +122,11 @@ def test_a_notifications_link_marks_its_request_and_answer_and_posts_nothing(tmp
     assert any(line.lstrip().startswith("div.row.ask.focus") for line in outline), outline
     assert any("button.primary Deny" in line for line in outline) and not any("button.primary Allow" in line for line in outline)
     assert drawn["posts"] == []
+
+
+@pytest.mark.skipif(NODE is None, reason="node draws the page")
+def test_the_page_shows_the_one_summary_of_a_permission_blackbox_stopped_asking_about(tmp_path):
+    held = {"requests": [], "held_back": [{"agent": "claude-code", "permission": "keychain-items", "asked": 14,
+                                           "text": "Claude Code asked for 14 Other tools' keychain items; Blackbox stopped asking."}]}
+    drawn = _render(tmp_path, _fixture(held, []))
+    assert "Claude Code asked for 14 Other tools' keychain items" in "\n".join(drawn["hosts"]["sec-asks"])

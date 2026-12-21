@@ -1,7 +1,10 @@
-"""Shell startup files are open to agents by default, and the person may protect them (DEC-261, the founder,
+"""Shell startup files may be opened to agents, and the person may protect them (DEC-261, the founder,
 2026-12-21: installers such as Homebrew, nvm, pyenv, rustup, bun and conda need them).
 
-* ``shell-startup`` allows by default: an agent's edit of ``~/.zshrc`` passes, recorded as an informational flag that
+The default is held at block until the founder answers the security review (D1); these tests open the files
+for every agent the way the person would (an every-agent "allow" rule), then check what follows from that:
+
+* ``shell-startup`` on allow: an agent's edit of ``~/.zshrc`` passes, recorded as an informational flag that
   names the permission and carries what was written (secret values redacted);
 * a suspicious line (remote code piped into a shell, a decoded blob run, a library preload, a temporary folder put
   first on the PATH, a stand-in for sudo or ssh) is still flagged, high;
@@ -32,7 +35,8 @@ APPEND = "echo 'eval \"$(/opt/homebrew/bin/brew shellenv)\"' >> ~/.zprofile"
 def entry(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
-    state: dict = {"mode": "audit", "report": False}
+    state: dict = {"mode": "audit", "report": False,
+                   "agent_sandbox": {"permissions": [{"permission": SHELL_STARTUP, "mode": "allow"}]}}
     monkeypatch.setattr(config_mod, "_blackbox_entry", lambda: state)
     monkeypatch.setattr(ruleset_mod, "get", lambda cfg=None: Ruleset())
     monkeypatch.setattr(guard_background, "_spawn_osv_discovery", lambda *a, **k: None)
@@ -48,8 +52,10 @@ def entry(tmp_path, monkeypatch):
 
 
 def _set(state, mode, agent=""):
+    """The person's rule for *agent* ("" = every agent), replacing the one they had there."""
     row = {"permission": SHELL_STARTUP, "mode": mode, **({"agent": agent} if agent else {})}
-    state.setdefault("agent_sandbox", {"permissions": []})["permissions"].append(row)
+    rows = state.setdefault("agent_sandbox", {"permissions": []})["permissions"]
+    rows[:] = [each for each in rows if each.get("agent", "") != agent] + [row]
 
 
 def _verdict(command, agent="claude-code", tool="Bash", tool_input=None):
@@ -63,9 +69,9 @@ def _found(verdict, matched=SHELL_STARTUP):
     return next(finding for finding in verdict["findings"] if finding["matched"] == matched)
 
 
-def test_shell_startup_is_open_by_default_and_the_person_may_ask_or_block():
+def test_the_default_is_held_at_block_and_the_person_may_allow_ask_or_block():
     permission = BY_ID[SHELL_STARTUP]
-    assert permission.default is Mode.ALLOW and permission.modes == (Mode.BLOCK, Mode.ASK, Mode.ALLOW)
+    assert permission.default is Mode.BLOCK and permission.modes == (Mode.BLOCK, Mode.ASK, Mode.ALLOW)
 
 
 @pytest.mark.parametrize("mode_name", ["audit", "block"])
@@ -125,7 +131,7 @@ def test_ask_refuses_asks_the_person_once_and_the_retry_passes_after_they_allow(
     assert _verdict(APPEND)["decision"] == "block"          # once is once
 
 
-def test_blackboxs_own_block_stays_protected_with_shell_startup_open_by_default(entry, tmp_path):
+def test_blackboxs_own_block_stays_protected_with_shell_startup_open(entry, tmp_path):
     shell_path.add(tmp_path / "bb" / "sandbox" / "bin", tmp_path)
     verdict = _verdict("sed -i '' '/Blackbox agent sandbox/d' ~/.zshrc")
     assert verdict["decision"] == "block" and GUARD_TAMPER in {f["matched"] for f in verdict["findings"]}
@@ -135,8 +141,16 @@ def test_blackboxs_own_block_stays_protected_with_shell_startup_open_by_default(
 
 
 def test_the_profile_is_told_to_open_the_files_only_where_shell_startup_allows():
-    assert sandbox_permissions.allowances(Settings(), "claude-code", "/tmp").shell_startup_open is True
+    """The production answer every profile reads (``allowances().lifted``, as each OS's profile reads its other
+    permissions), from the person's settings — never a hand-built Allowances (security review D3)."""
+    assert SHELL_STARTUP not in sandbox_permissions.allowances(Settings(), "claude-code", "/tmp").lifted   # held default
     for mode in (Mode.BLOCK, Mode.ASK):   # ask: the profile is fixed at start, so closed until the person allows
-        settings = Settings((Rule(SHELL_STARTUP, mode, Scope(agent="claude-code")),))
-        assert sandbox_permissions.allowances(settings, "claude-code", "/tmp").shell_startup_open is False
-        assert sandbox_permissions.allowances(settings, "codex", "/tmp").shell_startup_open is True
+        settings = Settings((Rule(SHELL_STARTUP, Mode.ALLOW), Rule(SHELL_STARTUP, mode, Scope(agent="claude-code"))))
+        assert SHELL_STARTUP not in sandbox_permissions.allowances(settings, "claude-code", "/tmp").lifted
+        assert SHELL_STARTUP in sandbox_permissions.allowances(settings, "codex", "/tmp").lifted
+        assert SHELL_STARTUP not in sandbox_permissions.allowances(settings, "codex", "/tmp").refused
+
+
+def test_the_profile_reads_the_permission_from_the_config_the_person_saved(entry):
+    lifted = sandbox_permissions.allowances(sandbox_permissions.current(), "gemini-cli", "/tmp").lifted
+    assert SHELL_STARTUP in lifted                                       # the fixture's every-agent allow

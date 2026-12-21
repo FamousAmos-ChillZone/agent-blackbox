@@ -223,10 +223,13 @@ PERMISSIONS: tuple[Permission, ...] = (
                when_blocked="the change is refused in every mode and the agent tells you to make it yourself; inside the "
                             "sandbox these places stay closed whatever you pick"),
     # DEC-261 (the founder, 2026-12-21): open by default — Homebrew, nvm, pyenv, rustup, bun and conda write these files.
+    # The default is HELD at block until the founder answers the security review's point on the files that hold
+    # Blackbox's own PATH block (an agent able to write them can start the next agent outside the sandbox); the
+    # person can already set it to allow or ask, per agent or for all.
     Permission("shell-startup", "Editing your shell startup files", "edit ~/.zshrc, ~/.bashrc, ~/.profile and the other "
                "files your shell reads when it starts (installers need it); every edit is recorded with what it wrote, a "
                "suspicious line is flagged, and Blackbox's own block in them stays protected",
-               "what it adds runs in your next terminal, outside the sandbox and with your rights", Route.HOOK, Mode.ALLOW,
+               "what it adds runs in your next terminal, outside the sandbox and with your rights", Route.HOOK, Mode.BLOCK,
                BLOCK_ASK_ALLOW, hook_findings=(persistence_places.SHELL_STARTUP,),
                when_blocked="the edit is refused in every mode (on ask: until you allow it); inside the sandbox these files "
                             "stay closed"),

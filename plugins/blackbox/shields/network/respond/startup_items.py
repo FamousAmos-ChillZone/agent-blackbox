@@ -23,8 +23,8 @@ event. Then:
 
 * written by an AI agent → **critical**, naming the agent and its project — an agent leaving
   something that runs outside its sandbox, or later as the person, is the attack; except a shell
-  startup file the person's ``shell-startup`` permission let the agent edit (DEC-261: open by
-  default, installers need it): graded as the hook recorded that edit (information, or high for a
+  startup file the person's ``shell-startup`` permission let the agent edit (DEC-261: installers
+  need it): graded as the hook recorded that edit (information, or high for a
   suspicious line), still naming the writer;
 * otherwise → by what it is: a launchd job or login item judged by its program's signature
   (``monitor.exposure.judge``), a new program on the PATH or a shell startup change

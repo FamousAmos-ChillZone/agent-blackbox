@@ -5,7 +5,8 @@ part 4 of the 1.9.1 everyday sandbox; brokered/keychain_items.py).
   and refused when the person blocked the keychain;
 * any other item is asked for by its name (``keychain-items``, one request per item); the person's allow for this
   agent type opens that item only;
-* dumping, exporting, unlocking, certificates and widening an item's trust are refused in every mode;
+* dumping, exporting, unlocking and widening an item's trust are refused in every mode; what reads no secret item
+  (identities, certificates, trust settings) passes straight through to the system's security;
 * the asker is the process holding the connection: another agent type never borrows an agent's own item or rule;
 * the value comes back in the reply only: no job keeps it, and the audit row names the item, never the value;
 * a machine whose platform cannot run ``security`` for an agent yet says so (LES-160), and asks nobody.
@@ -122,7 +123,7 @@ def test_another_agent_type_never_borrows_an_agents_own_item(ran):
 
 @pytest.mark.parametrize("argv", [
     ["dump-keychain"], ["dump-keychain", "-d"], ["export", "-t", "identities"], ["unlock-keychain"],
-    ["find-certificate", "-a"], ["set-generic-password-partition-list", "-s", "x"],
+    ["set-generic-password-partition-list", "-s", "x"],   # find-certificate reads no secret: passes through (A2)
     ["add-generic-password", "-s", "x", "-w", "v", "-T", "/usr/bin/curl"],          # widens the item's trust
     ["add-generic-password", "-s", "x", "-w", "v", "-A"],
     ["find-generic-password", "-s", "x", "/Users/me/Library/Keychains/login.keychain-db"],   # another keychain file
@@ -159,3 +160,31 @@ def test_the_stand_ins_client_prints_a_reply_that_carries_no_job_and_exits_with_
 def test_a_machine_that_cannot_run_security_for_an_agent_says_so_and_asks_nobody(monkeypatch):
     monkeypatch.setattr(keychain_items, "run_security", None)
     assert _status(["find-generic-password", "-w", "-s", "Docker Credentials"]) == 501 and requests.pending() == []
+
+
+# -- honest read-only use goes straight to the system's security (security review A2) ---------------------------------
+# What reads no secret item (signing identities, certificates, trust, which keychains exist) worked inside the sandbox
+# before the stand-in, and still does: the stand-in hands it to the real ``security`` inside the sandbox, under the
+# sandbox's own keychain rule. Setting the search list or the default keychain is not reading.
+
+@pytest.mark.parametrize("argv", [
+    ["find-identity", "-v", "-p", "codesigning"], ["find-certificate", "-a", "-c", "Developer ID"], ["verify-cert", "-c", "x.cer"],
+    ["show-keychain-info"], ["dump-trust-settings"], ["list-keychains"], ["list-keychains", "-d", "user"], ["default-keychain"],
+    ["login-keychain"],
+])
+def test_read_only_use_passes_straight_through(argv):
+    assert keychain_items.pass_through(argv)
+
+
+@pytest.mark.parametrize("argv", [
+    ["find-generic-password", "-s", "x"], ["dump-keychain"], ["export"], ["list-keychains", "-s", "/tmp/evil.keychain"],
+    ["default-keychain", "-s", "/tmp/evil.keychain"], ["login-keychain", "-s", "x"], ["unlock-keychain"], [], ["-v"],
+])
+def test_everything_else_goes_through_blackbox(argv):
+    assert not keychain_items.pass_through(argv)
+
+
+def test_a_read_only_call_that_reaches_blackbox_is_told_to_run_directly(ran):
+    with pytest.raises(ShieldApiError) as refused:
+        _call(["find-identity", "-v", "-p", "codesigning"])
+    assert refused.value.status == 400 and "directly" in refused.value.message and ran == []

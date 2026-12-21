@@ -249,15 +249,12 @@ class Allowances:
     """What one profile lets through — the OS-neutral input a platform module renders.
 
     ``lifted``: the profile-route permissions that are allowed (everything else in the catalogue
-    with a profile route is refused); ``ports``: localhost ports reachable while local-ports is
+    with a profile route is refused), and ``shell-startup`` where it allows (DEC-261: a HOOK permission the profile
+    reads too, so an installer's write inside the sandbox can go through; ask and block keep the files closed); ``ports``: localhost ports reachable while local-ports is
     blocked; ``hidden`` / ``read_only``: canonical folders from folder rules; ``tool_folders`` /
     ``tool_globs``: the person's program folders, closed to writes while ``tool-folders`` is not allowed."""
 
     lifted: frozenset[str] = frozenset()
-    #: The person's shell startup files may be written (``shell-startup`` allows it here, its default, DEC-261): the
-    #: profile opens them to writes (``persistence_places.hook_places(home).shell``). Ask and block keep them closed —
-    #: a profile is fixed at start, so an asked edit waits for the person's allow and a new session.
-    shell_startup_open: bool = False
     #: The controllable profile-route permissions NOT allowed here: each is refused in the profile.
     refused: frozenset[str] = frozenset()
     ports: tuple[int, ...] = ()
@@ -273,6 +270,10 @@ class Allowances:
     read_only: tuple[str, ...] = ()
     tool_folders: tuple[str, ...] = ()
     tool_globs: tuple[str, ...] = ()
+    #: While ``tool-folders`` is allowed: the paths in those folders that stay closed to writes all the same, each
+    #: named for a program the person trusts or an agent CLI (``persistence_places.SHADOWED_PROGRAMS``, security
+    #: review A5). Empty while the folders are closed whole (``tool_folders`` / ``tool_globs``).
+    tool_shadows: tuple[str, ...] = ()
     #: Canonical places the person accepted open where this machine can not close them (Linux).
     open_places: tuple[str, ...] = ()
     #: The agent the profile is for ("" = the shared profile): strict home opens only its own folders.
@@ -332,6 +333,8 @@ class PermissionRequest:
     detail: str = ""
     #: The one host or item asked for (a permission with targets), "" for the permission as a whole.
     target: str = ""
+    #: When an unanswered request becomes a deny (``requests``: sooner while a command waits on it); 0 = not set.
+    expires: float = 0.0
 
 
 @dataclass(frozen=True)
