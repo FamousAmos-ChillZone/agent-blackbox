@@ -27,9 +27,11 @@ Usage::
 
 from __future__ import annotations
 
+import dataclasses
 import os
 
 from .......kernel import protected_defaults
+from .......kernel.persistence_places import is_shell_startup
 from .... import own_places
 from ....places import Places
 
@@ -108,4 +110,22 @@ def must_close(places: Places, home: str) -> list[tuple[str, str]]:
     return [("must-close", path) for path in dict.fromkeys(paths) if path] + [("must-close-glob", glob) for glob in globs]
 
 
-__all__ = ["HIDDEN", "HIDDEN_WHILE_ALONE", "READ_ONLY", "apart", "hidden_folders", "must_close", "read_only_folders", "whole"]
+#: The sandbox permission that, let through, leaves the shell startup files open (DEC-261; the catalogue's id).
+SHELL_STARTUP_PERMISSION = "shell-startup"
+
+
+def shell_startup_open(places: Places, lifted: frozenset[str]) -> Places:
+    """*places* without the shell startup files when *lifted* lets ``shell-startup`` through (DEC-261: open by default,
+    the person may ask or block). The shell's own start files (``is_shell_startup``: zsh's, bash's, ``~/.profile``,
+    fish's and the editors', the set the hooks judge) are taken out of every list that would close them — startup
+    and read-only files, folders and globs — so no ``startup-ro``, ``ro-file``, placeholder or must-close line names
+    them. Every other startup place stays, and so does every agent's hook settings file (self-protection). WHY not
+    Blackbox's own line: a file inside the sandbox is writable or not; that line is the hooks' and the watch's restore."""
+    if SHELL_STARTUP_PERMISSION not in lifted:
+        return places
+    fields = ("startup_files", "startup_folders", "startup_globs", "no_write_files", "no_write_globs")
+    return dataclasses.replace(places, **{name: tuple(path for path in getattr(places, name) if not is_shell_startup(path))
+                                          for name in fields})
+
+
+__all__ = ["HIDDEN", "HIDDEN_WHILE_ALONE", "READ_ONLY", "SHELL_STARTUP_PERMISSION", "apart", "hidden_folders", "must_close", "read_only_folders", "shell_startup_open", "whole"]
