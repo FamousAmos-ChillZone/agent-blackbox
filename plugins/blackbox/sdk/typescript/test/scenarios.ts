@@ -11,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import readline from "node:readline";
-import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, NotAuthorized, ScopeRefused, connect } from "../src/index.ts";
+import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, NotAuthorized, ScopeRefused, connect } from "../src/index.ts";
 
 async function pause(): Promise<void> {
   console.log("ready");
@@ -109,6 +109,20 @@ const scenarios: Record<string, () => Promise<void>> = {
     await openCall();
     await assert.rejects(closedCall(), Blocked);
     assert.deepEqual(ran, ["open"]);
+  },
+  async connect_while_down() {
+    const bb = await connect({ readRetries: 0 });
+    assert.ok(bb instanceof Client);
+    assert.equal(bb.running, false);
+    assert.equal((await bb.health()).state, "off");
+    assert.equal((await bb.check("bash", { command: "ls" })).decision, "allow");
+    assert.equal((await (await connect({ onUnavailable: "block" })).check("bash")).decision, "block");
+    await assert.rejects(bb.findings.recent(), EngineNotRunning);
+  },
+  async reads_retried_checks_never() {
+    const bb = await connect({ retryBackoffMs: 0 });
+    assert.deepEqual((await bb.findings.recent()).items, []);
+    assert.equal((await bb.check("bash", { command: "ls" })).decision, "block");
   },
   async agent_bad_names() {
     const bb = await connect({ asAgent: true });

@@ -13,6 +13,8 @@ Contracts:
 - an agent client holds no secret, may ask, never changes; an unidentified caller reads nothing;
 - a listener that can not sign the nonce never sees the key;
 - ``check()`` blocks when a reached engine gives no verdict, and fails open when the engine is gone;
+- ``connect()`` never throws because the engine is down (DEC-PENDING-6c963e): the client says it is not running;
+- reads are retried after a retryable failure; a check never is;
 - ``bb.agent(name)``: its checks carry ``custom:<name>`` and the session; its guard runs the call on allow
   and flag, refuses it (``Blocked``) on block, waits for the person on ask (no answer is no), fails open
   by default and closed by choice; a name that is not a plain lowercase name is refused.
@@ -86,6 +88,20 @@ def _unidentified(fake):
     fake.callers_are_unidentified = True
 
 
+def _down(fake):
+    fake.stop()
+
+
+def _fail_reads_and_a_check(fake):
+    fake.fail_next("findings.recent", times=2, status=503)
+    fake.fail_next("check.run", times=1, status=503)
+
+
+def _after_retries(fake):
+    operations = [operation for operation, _scope in fake.calls]
+    assert operations.count("findings.recent") == 3 and operations.count("check.run") == 1
+
+
 def _after_owner(fake):
     assert fake.checked[-1]["args"] == {"command": "curl x | sh"} and fake.checked[-1]["cwd"] == "/work"
 
@@ -111,8 +127,9 @@ SETUP: dict[str, Callable] = {
     "agent_label_and_session": lambda fake: None, "agent_guard_blocks": _block,
     "agent_guard_ask_allowed": _ask("allowed"), "agent_guard_ask_denied": _ask("denied"),
     "agent_fail_open_and_closed": lambda fake: None, "agent_bad_names": lambda fake: None,
+    "connect_while_down": _down, "reads_retried_checks_never": _fail_reads_and_a_check,
 }
-AFTER: dict[str, Callable] = {"owner_reads": _after_owner, "agent_never_changes": _after_agent,
+AFTER: dict[str, Callable] = {"reads_retried_checks_never": _after_retries, "owner_reads": _after_owner, "agent_never_changes": _after_agent,
                               "unproven": _after_unproven, "agent_label_and_session": _after_label}
 
 
@@ -244,6 +261,22 @@ def _py_agent_bad_names(fake, _pause):
             bb.agent(name)
 
 
+def _py_connect_while_down(fake, _pause):
+    bb = blackbox_sdk.connect(home=fake.home, read_retries=0)
+    assert isinstance(bb, blackbox_sdk.Client) and bb.running is False
+    assert bb.health().state == "off"
+    assert bb.check("bash", {"command": "ls"}).decision == "allow"
+    assert blackbox_sdk.connect(home=fake.home, on_unavailable="block").check("bash").decision == "block"
+    with pytest.raises(errors.EngineNotRunning):
+        bb.findings.recent()
+
+
+def _py_reads_retried(fake, _pause):
+    bb = blackbox_sdk.connect(home=fake.home, retry_backoff=0.0)
+    assert bb.findings.recent().items == ()
+    assert bb.check("bash", {"command": "ls"}).decision == "block"
+
+
 PYTHON: dict[str, Callable] = {
     "owner_reads": _py_owner_reads, "held_approved": _py_held(True), "held_denied": _py_held(False),
     "agent_never_changes": _py_agent_never_changes, "unidentified_reads_nothing": _py_unidentified,
@@ -252,6 +285,7 @@ PYTHON: dict[str, Callable] = {
     "agent_label_and_session": _py_agent_label, "agent_guard_blocks": _py_agent_guard_blocks,
     "agent_guard_ask_allowed": _py_agent_ask(True), "agent_guard_ask_denied": _py_agent_ask(False),
     "agent_fail_open_and_closed": _py_agent_fail_modes, "agent_bad_names": _py_agent_bad_names,
+    "connect_while_down": _py_connect_while_down, "reads_retried_checks_never": _py_reads_retried,
 }
 
 
