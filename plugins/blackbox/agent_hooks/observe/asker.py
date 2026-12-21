@@ -214,19 +214,33 @@ def who_asks(client_port: int, server_port: int) -> Asker:
                  automated=automated, scope=scope, cwd=platform.process_cwd(pid))
 
 
-def connection_process(sender: Any) -> tuple[int, Optional[float]]:
-    """The process holding the client end of *sender*'s connection (a ``Sender``: its ports) and when it started
-    (``(0, None)`` when it can not be told). Read while the hook's request is still open: a hook process is short-lived,
-    and gone once it has its answer (security review K8)."""
-    pid = platform.connection_owner(int(sender.sender_port), int(sender.dashboard_port)) \
+def session_process(sender: Any, agent: str) -> tuple[int, Optional[float]]:
+    """The *agent* process a session-start hook belongs to, and when it started (``(0, None)`` when no process holds
+    *sender*'s connection). Found while the hook's request is still open, through the process holding the connection's
+    client end (the hook) and its parents (``observe.agent_of``); the hook itself only when no parent is that agent.
+
+    WHY the agent and not the hook (security review K8, re-review M): the OS is asked later, on the recorder thread,
+    when the short-lived hook may have exited (COULD_NOT_TELL, which Block mode refuses); the agent process is inside
+    the same sandbox (the launcher execs it in place) and lives for the whole session."""
+    hook = platform.connection_owner(int(sender.sender_port), int(sender.dashboard_port)) \
         if sender is not None and sender.sender_port and sender.dashboard_port else None
-    if not pid:
+    if not hook:
         return 0, None
+    chain = observe.ancestry(int(hook))
+    if chain is None:   # an OS that cannot read one process's parents: the whole list
+        chain = observe.read_table()
+    pid = (observe.agent_of(chain, int(hook), agent) if agent else 0) or int(hook)
+    return pid, _create_time(pid)
+
+
+def _create_time(pid: int) -> Optional[float]:
+    """*pid*'s start time as psutil gives it (seconds since the epoch: the one definition the sandbox checks compare,
+    security review L1), or None when it is gone or unreadable."""
     try:
         import psutil
-        return int(pid), psutil.Process(int(pid)).create_time()
-    except Exception:   # health: allow BLE001 -- gone or unreadable: the pid without a start time (could not tell)
-        return int(pid), None
+        return psutil.Process(pid).create_time()
+    except Exception:   # health: allow BLE001 -- gone or unreadable: could not tell
+        return None
 
 
 def launch_folder(pid: int, agent: str) -> str:
@@ -252,4 +266,4 @@ def agent_scope_of(pids: list[int]) -> tuple[str, bool]:
     return "", True
 
 
-__all__ = ["AUTOMATION_FLAGS", "AUTOMATION_VARIABLES", "INJECTION_VARIABLES", "PROFILE_FLAGS", "Asker", "agent_scope_of", "automation_of", "connection_process", "launch_folder", "signer_of", "who_asks"]
+__all__ = ["AUTOMATION_FLAGS", "AUTOMATION_VARIABLES", "INJECTION_VARIABLES", "PROFILE_FLAGS", "Asker", "agent_scope_of", "automation_of", "launch_folder", "session_process", "signer_of", "who_asks"]
