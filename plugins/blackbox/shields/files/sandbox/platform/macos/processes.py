@@ -14,6 +14,8 @@ import subprocess
 from dataclasses import dataclass
 from typing import Callable, Optional
 
+from ..sandbox_check import SandboxCheck
+
 PS = "/bin/ps"
 TIMEOUT_SECONDS = 5
 #: How a sentence names this operating system ("it is part of macOS").
@@ -68,4 +70,32 @@ def terminate(pid: int, confirm: Callable[[], bool]) -> bool:
     return True
 
 
-__all__ = ["SYSTEM_NAME", "SYSTEM_PREFIXES", "ProcessFacts", "describe", "is_system", "terminate"]
+#: ``sandbox_check(pid, NULL, SANDBOX_FILTER_NONE)``: non-zero for a sandboxed process. WHY the process is looked for
+#: before and after: it also answers 1 for a pid nobody holds, and 0 for pid 0 (measured on macOS 27.2.1).
+_NO_FILTER = 0
+
+
+def _alive(pid: int) -> bool:
+    import psutil   # WHY here: only the session-start check asks (a core dependency)
+    return psutil.pid_exists(pid)
+
+
+def process_is_sandboxed(pid: int) -> SandboxCheck:
+    """Whether *pid* runs under Seatbelt, asked of macOS (``sandbox_check``); COULD_NOT_TELL when the answer can not
+    be trusted (see :data:`_NO_FILTER`)."""
+    if not isinstance(pid, int) or pid <= 0 or not _alive(pid):
+        return SandboxCheck.COULD_NOT_TELL
+    import ctypes   # WHY here: only the session-start check asks
+    try:
+        library = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+        library.sandbox_check.restype, library.sandbox_check.argtypes = ctypes.c_int, [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+        answer = library.sandbox_check(pid, None, _NO_FILTER)
+    except (OSError, AttributeError):
+        return SandboxCheck.COULD_NOT_TELL
+    if not _alive(pid):
+        return SandboxCheck.COULD_NOT_TELL
+    return SandboxCheck.SANDBOXED if answer else SandboxCheck.NOT_SANDBOXED
+
+
+
+__all__ = ["SYSTEM_NAME", "SYSTEM_PREFIXES", "ProcessFacts", "describe", "is_system", "process_is_sandboxed", "terminate"]
