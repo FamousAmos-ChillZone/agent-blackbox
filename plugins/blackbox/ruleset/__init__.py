@@ -52,6 +52,7 @@ from .direct.view import ready_sample, page as graph_page, lookup as graph_looku
 
 from .direct.semantic import semantic_candidates, INDEX_SPEC as semantic_index_spec
 from .direct.client import local_url as local_graph_url
+from .value_lookup import ValueLookup, lookup_value
 
 __all__ = [
     "SAMPLE_GRAPH",
@@ -65,6 +66,7 @@ __all__ = [
     "RulesetRefreshIncomplete",
     "RulesetRefreshLockUnavailable",
     "RulesetRefreshUnavailable",
+    "ValueLookup",
     "build_from_rows",
     "fetch_local_records",
     "fetch_tier",
@@ -73,6 +75,7 @@ __all__ = [
     "graph_page",
     "live",
     "local_graph_url",
+    "lookup_value",
     "network_indicators",
     "peek",
     "pulse",
