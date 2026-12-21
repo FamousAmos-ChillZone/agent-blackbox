@@ -1,0 +1,179 @@
+"""Every error the client raises: one hierarchy, one stable ``code`` each, with ``doc_url`` and ``request_id``.
+
+Usage::
+
+    try:
+        bb.findings.recent()
+    except errors.EngineUnavailable:   # not running, not proven, too old, or late: decide what fail-open means
+        ...
+    except errors.BlackboxError as error:
+        print(error.code, error.message, error.doc_url, error.request_id)
+
+The engine answers every failure with one envelope, ``{"error": {code, message, doc_url, request_id,
+retryable, details}}`` (engine SDK design §5.3); :func:`from_answer` turns it into the class its code
+names. An answer without the envelope (an older route, a proxy page) is classed by its HTTP status so a
+caller still gets a code and a help link. A held change (428) is not an error: the client returns it.
+
+WHY ``EngineTimeout`` is apart from ``EngineNotRunning``: a fail-open caller lets a call through when the
+engine is not there at all, but refuses one the engine was asked about and did not answer in time
+(design §4.8).
+"""
+
+from __future__ import annotations
+
+from typing import Mapping, Optional
+
+#: Where the help pages for each code live on the local engine (served by its docs pages, offline).
+DOC_PATH = "/docs/errors/"
+
+
+class BlackboxError(Exception):
+    """The base of every client error. ``code`` is stable across versions; ``message`` is for people."""
+
+    default_code = "internal"
+
+    def __init__(self, message: str, *, code: str = "", doc_url: str = "", request_id: str = "",
+                 retryable: bool = False, details: Optional[Mapping[str, object]] = None, status: int = 0):
+        super().__init__(message)
+        self.message = message
+        self.code = code or self.default_code
+        self.doc_url = doc_url
+        self.request_id = request_id
+        self.retryable = retryable
+        self.details = dict(details or {})
+        self.status = status
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}(code={self.code!r}, message={self.message!r}, request_id={self.request_id!r})"
+
+
+class EngineUnavailable(BlackboxError):
+    """The engine could not be used: see the subclasses."""
+
+    default_code = "engine_unavailable"
+
+
+class EngineNotRunning(EngineUnavailable):
+    """No engine record, or nothing listening on its port."""
+
+    default_code = "engine_not_running"
+
+
+class EngineTimeout(EngineUnavailable):
+    """The engine was reached but did not answer in time."""
+
+    default_code = "engine_timeout"
+
+
+class EngineIdentityUnproven(EngineUnavailable):
+    """The listener could not prove it is the engine the record names; no secret was sent to it."""
+
+    default_code = "engine_identity_unproven"
+
+
+class EngineTooOld(EngineUnavailable):
+    """The engine is older than this client needs."""
+
+    default_code = "engine_too_old"
+
+
+class NotAuthorized(BlackboxError):
+    default_code = "not_authorized"
+
+
+class ScopeRefused(BlackboxError):
+    """The caller's scope may not do this (an agent may never change state; design §4)."""
+
+    default_code = "scope_refused"
+
+
+class ApprovalDenied(BlackboxError):
+    default_code = "approval_denied"
+
+
+class ApprovalExpired(BlackboxError):
+    default_code = "approval_expired"
+
+
+class NotFound(BlackboxError):
+    default_code = "not_found"
+
+
+class InvalidRequest(BlackboxError):
+    default_code = "invalid_request"
+
+
+class TooLarge(BlackboxError):
+    default_code = "too_large"
+
+
+class RateLimited(BlackboxError):
+    default_code = "rate_limited"
+
+
+class EngineError(BlackboxError):
+    """The engine failed, or answered something that is not the contract."""
+
+    default_code = "internal"
+
+
+#: The class each code the engine sends maps to (design §5.3). Unknown codes fall back to the status.
+BY_CODE: dict[str, type[BlackboxError]] = {
+    "engine_unavailable": EngineUnavailable,
+    "engine_identity_unproven": EngineIdentityUnproven,
+    "engine_too_old": EngineTooOld,
+    "not_authorized": NotAuthorized,
+    "scope_refused": ScopeRefused,
+    "agent_cannot_change": ScopeRefused,
+    "approval_denied": ApprovalDenied,
+    "approval_expired": ApprovalExpired,
+    "not_found": NotFound,
+    "invalid_request": InvalidRequest,
+    "query_limit": InvalidRequest,
+    "too_large": TooLarge,
+    "rate_limited": RateLimited,
+    "graph_unavailable": EngineError,
+    "internal": EngineError,
+}
+#: The code an answer without the envelope gets, by its HTTP status.
+BY_STATUS: dict[int, str] = {400: "invalid_request", 401: "not_authorized", 403: "scope_refused",
+                             404: "not_found", 413: "too_large", 422: "invalid_request", 429: "rate_limited"}
+
+
+def from_answer(status: int, body: object, *, base_url: str, request_id: str = "") -> BlackboxError:
+    """The typed error for an error answer with HTTP *status* and decoded JSON *body* (anything)."""
+    envelope = body.get("error") if isinstance(body, dict) else None
+    if isinstance(envelope, dict):
+        code = str(envelope.get("code") or BY_STATUS.get(status, "internal"))
+        message = str(envelope.get("message") or f"the engine answered {status}")
+        doc_url = str(envelope.get("doc_url") or "")
+        request_id = str(envelope.get("request_id") or request_id)
+        retryable = bool(envelope.get("retryable"))
+        details = envelope.get("details") if isinstance(envelope.get("details"), dict) else {}
+    else:
+        code = BY_STATUS.get(status, "internal")
+        message, doc_url, retryable, details = f"the engine answered {status}", "", status >= 500, {}
+    cls = BY_CODE.get(code) or BY_CODE.get(BY_STATUS.get(status, "internal"), EngineError)
+    return cls(message, code=code, doc_url=doc_url or base_url + DOC_PATH + code, request_id=request_id,
+               retryable=retryable, details=details, status=status)
+
+
+__all__ = [
+    "BY_CODE",
+    "ApprovalDenied",
+    "ApprovalExpired",
+    "BlackboxError",
+    "EngineError",
+    "EngineIdentityUnproven",
+    "EngineNotRunning",
+    "EngineTimeout",
+    "EngineTooOld",
+    "EngineUnavailable",
+    "InvalidRequest",
+    "NotAuthorized",
+    "NotFound",
+    "RateLimited",
+    "ScopeRefused",
+    "TooLarge",
+    "from_answer",
+]
