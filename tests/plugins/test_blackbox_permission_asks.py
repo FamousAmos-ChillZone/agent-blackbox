@@ -105,3 +105,20 @@ def test_a_held_allow_says_it_waits_for_the_persons_confirmation(tmp_path):
                                        {FILE_SHIELD + "permission-answer": [428, held]}))
     note = "\n".join(drawn["hosts"]["sec-perm-note"])
     assert "Waiting for your approval" in note and "every project" in note
+
+
+# -- a notification's buttons bring the person to the request ---------------------------------------------------------
+# The notifier shows Allow… and Deny… on a permission request; either opens the Security page at it
+# (``/security#ask=<id>&answer=<choice>``). The page marks that request and the answer the button named, and posts
+# NOTHING by itself: the person's click on the page answers, through the same gate (a notification holds no proof).
+
+@pytest.mark.skipif(NODE is None, reason="node draws the page")
+def test_a_notifications_link_marks_its_request_and_answer_and_posts_nothing(tmp_path):
+    waiting = _waiting()
+    ask = waiting["requests"][0]["id"]
+    fixture = {**_fixture(waiting, []), "hash": f"#ask={ask}&answer=keep-blocked"}
+    drawn = _render(tmp_path, fixture)
+    outline = drawn["hosts"]["sec-asks"]
+    assert any(line.lstrip().startswith("div.row.ask.focus") for line in outline), outline
+    assert any("button.primary Deny" in line for line in outline) and not any("button.primary Allow" in line for line in outline)
+    assert drawn["posts"] == []

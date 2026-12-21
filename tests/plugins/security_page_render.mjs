@@ -57,7 +57,7 @@ const fetch = (url, options) => {
   const exact = hits.find(([prefix]) => url === prefix) || hits.sort((a, b) => b[0].length - a[0].length)[0];
   return exact ? answer(200, exact[1]) : answer(404, {});
 };
-const context = { location: { search: "" }, document, fetch, console, Promise, Date, Math, Number, String, Array, Object, JSON, URLSearchParams,
+const context = { location: { search: "", hash: fixture.hash || "" }, document, fetch, console, Promise, Date, Math, Number, String, Array, Object, JSON, URLSearchParams,
                   encodeURIComponent, setInterval() {}, setTimeout() {} };
 context.window = context;   // as in a browser: the page's globals live on window
 vm.createContext(context);
