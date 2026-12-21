@@ -21,6 +21,18 @@ There is one client for Python and one for TypeScript. They work the same way.
 7. [Test your code](testing.md): a test engine that needs no Blackbox install.
 8. [Error help](errors/README.md): what each error code means and what to do.
 
+## Example apps
+
+Two small, whole programs, each in Python and TypeScript. A test runs them against the test
+engine, so they always work as written.
+
+- **Live findings monitor**: prints every finding as it happens, resumes after Blackbox comes
+  back, and says when events were missed.
+  [Python](../../sdk/example_apps/python/findings_monitor.py) · [TypeScript](../../sdk/example_apps/typescript/findings_monitor.ts)
+- **Guarded bot**: your own agent, protected in a few lines. It runs allowed commands, refuses
+  blocked ones and says why, and runs or refuses when Blackbox is down (`--fail-closed`).
+  [Python](../../sdk/example_apps/python/guarded_bot.py) · [TypeScript](../../sdk/example_apps/typescript/guarded_bot.ts)
+
 ## What you need
 
 - Blackbox 1.10 or newer, running on the same computer (not released yet: until then, use the

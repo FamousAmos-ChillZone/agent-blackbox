@@ -144,6 +144,12 @@ and does not wait. `read("now")` returns no events and a cursor for this moment:
 follow only what happens from now on. Unlike a stream, `read()` raises an error when Blackbox is
 not running.
 
+## A whole program
+
+The [live findings monitor](../../sdk/example_apps/python/findings_monitor.py)
+([TypeScript](../../sdk/example_apps/typescript/findings_monitor.ts)) puts this page together: it follows events
+from now, prints each new finding, and says when events were missed.
+
 ## Who sees what
 
 In Blackbox 1.10, the person's own programs see every event. Code an agent runs sees only what

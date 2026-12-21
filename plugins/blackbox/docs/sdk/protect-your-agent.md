@@ -114,6 +114,12 @@ agent Blackbox already knows.
 An agent is fail-open by default: its actions run unchecked. To make it fail-closed, pass
 `on_unavailable="block"` (`{ onUnavailable: "block" }` in TypeScript) to `bb.agent()`.
 
+## A whole program
+
+The [guarded bot](../../sdk/example_apps/python/guarded_bot.py) ([TypeScript](../../sdk/example_apps/typescript/guarded_bot.ts)) is
+this page as a small program you can run: allowed commands run, blocked ones are refused with
+the reason, and `--fail-closed` refuses when Blackbox is not running.
+
 ## Remember
 
 The guard protects what goes through it. It is a promise your code keeps, not a wall: see
