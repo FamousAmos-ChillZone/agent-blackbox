@@ -10,7 +10,10 @@ Contracts:
 - an agent sees only its own permissions and asks; its ask names the process from the connection (a ``pid`` in the
   body is refused), and a capability that is not on "ask" answers 400, never a fake ask;
 - the answer ``deny`` applies at once as the shield's ``keep-blocked``; ``once`` is held like any loosening;
-- a refused held change reads ``denied``; a gone one ``expired``.
+- a refused held change reads ``denied``; a gone one ``expired``;
+- the settings read the saved mode and the notification policy's four switches (503 while the settings are still
+  being read, never a guessed mode); Audit is held, then applied once and read back; a notification change keeps
+  the policy's other parts; protecting an agent applies at once, stopping is held, an unknown agent is 404.
 The shield writes are faked (they would sync agent homes); the judge and the store are real.
 """
 
@@ -119,3 +122,52 @@ def test_a_refused_held_change_reads_denied():
     held = store.hold("/api/settings", b'{"mode":"audit"}', ["Switch to Audit"])
     assert store.answer(held.id, False, approvals.sign(store._key, approvals.answer_message("deny", held)))
     assert store.denied(held.id) and store.get(held.id) is None and not store.denied("other")
+
+
+def test_the_settings_read_back_and_audit_is_held_then_applied_once(v1):
+    approvals = load_blackbox("approvals")
+    headers = _owner(v1)
+    assert v1.client.post("/api/v1/settings", headers=headers, json={"mode": "block"}).status_code == 200
+    read = v1.client.get("/api/v1/settings", headers=headers).json()
+    assert read["mode"] == "block" and read["notifications"] == {"enabled": True, "security": True,
+                                                                  "lifecycle": False, "digest": False}
+    held = v1.client.post("/api/v1/settings", headers=headers, json={"mode": "audit"})
+    assert held.status_code == 428 and v1.client.get("/api/v1/settings", headers=headers).json()["mode"] == "block"
+    assert approvals.STORE.approve_confirmed(held.json()["approval"]["id"])
+    applied = v1.client.post("/api/v1/settings", headers=headers, json={"mode": "audit"})
+    assert applied.status_code == 200 and applied.json()["mode"] == "audit"
+    assert v1.client.get("/api/v1/settings", headers=headers).json()["mode"] == "audit"
+
+
+def test_a_notification_change_keeps_the_rest_and_security_off_is_held(v1):
+    notify = load_blackbox("notify")
+    settings = load_blackbox("kernel.settings")
+    assert settings.write_settings({"notifications": {**notify.read_policy().as_json(), "quiet_hours": "22:00-07:00"}})["ok"]
+    headers = _owner(v1)
+    on = {"enabled": True, "security": True, "lifecycle": True, "digest": False}
+    assert v1.client.post("/api/v1/settings", headers=headers, json={"notifications": on}).json()["notifications"] == on
+    assert notify.read_policy().quiet_hours == "22:00-07:00"   # what v1 does not name is kept
+    off = v1.client.post("/api/v1/settings", headers=headers, json={"notifications": {**on, "security": False}})
+    assert off.status_code == 428 and notify.read_policy().security is True
+
+
+def test_settings_still_being_read_answer_503_never_a_guessed_mode(v1, monkeypatch):
+    settings = load_blackbox("kernel.settings")
+    monkeypatch.setattr(settings, "read_settings", lambda: {"mode": "starting", "starting": True})
+    answer = v1.client.get("/api/v1/settings", headers=_owner(v1))
+    assert answer.status_code == 503 and answer.json()["error"]["code"] == "engine_unavailable"
+
+
+def test_protecting_an_agent_applies_and_stopping_is_held(v1, monkeypatch):
+    attach = load_blackbox("attach")
+    applied = []
+    monkeypatch.setattr(attach, "agents", lambda: [{"kind": "hermes", "target": "/nowhere/.hermes", "protected": False,
+                                                    "available": True}])
+    monkeypatch.setattr(attach, "apply_switches", lambda wanted: applied.append(list(wanted)) or [{"ok": True}])
+    headers = _owner(v1)
+    agent_id = v1.client.get("/api/v1/agents", headers=headers).json()["items"][0]["id"]
+    on = v1.client.post(f"/api/v1/agents/{agent_id}/protection", headers=headers, json={"on": True})
+    assert on.status_code == 200 and on.json()["protected"] is True and len(applied) == 1
+    off = v1.client.post(f"/api/v1/agents/{agent_id}/protection", headers=headers, json={"on": False})
+    assert off.status_code == 428 and "Stop protecting" in off.json()["approval"]["summary"] and len(applied) == 1
+    assert v1.client.post("/api/v1/agents/nobody/protection", headers=headers, json={"on": True}).status_code == 404

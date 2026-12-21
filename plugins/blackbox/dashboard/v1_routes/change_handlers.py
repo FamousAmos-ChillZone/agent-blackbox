@@ -1,4 +1,4 @@
-"""The v1 operations over permissions, asks and held changes: parse the body as its public record, call the engine
+"""The v1 operations over the settings, agent protection, permissions, asks and held changes: parse the body as its public record, call the engine
 (``engine.asks``), and answer the record, a page, a held change (428) or the error.
 
 Usage::
@@ -56,6 +56,10 @@ def _guarded(work: Callable[[Call], Any]) -> Callable[[Call], Any]:
         except shields.ShieldApiError as refusal:   # the shield's own words, said on purpose
             return answers.error(call.request, refusal.status, SHIELD_CODES.get(refusal.status, "internal"),
                                  refusal.message)
+        except engine.configuration.NotApplied as failed:   # decided, but the save itself refused it
+            return answers.error(call.request, 400, "invalid_request", str(failed))
+        except engine.configuration.NotRead:   # never a guessed mode while the saved settings are read
+            return answers.error(call.request, 503, "engine_unavailable", "the settings are still being read")
     return handler
 
 
@@ -93,7 +97,16 @@ def _approval(call: Call) -> Any:
     return answers.ok(found) if found else answers.error(call.request, 404, "not_found", "no such held change")
 
 
+def _protect_agent(call: Call) -> Any:
+    outcome = call.front.configuration.protect_agent(call.ident, _record(call, engine.models.AgentProtection))
+    return _outcome(call, outcome) if outcome else answers.error(call.request, 404, "not_found", "no such agent")
+
+
 CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: _guarded(work) for name, work in {
+    "settings.get": lambda call: answers.ok(call.front.configuration.settings()),
+    "settings.update": lambda call: _outcome(call, call.front.configuration.update_settings(
+        _record(call, engine.models.SettingsChange))),
+    "agents.protect": _protect_agent,
     "permissions.list": _permissions,
     "permissions.set": _set_permission,
     "permissions.requests": lambda call: answers.page(call.front.asks.asks(_own_agent(call)), None),

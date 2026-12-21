@@ -1,0 +1,90 @@
+"""The engine's protection settings and each agent's protection: read, and changed through the approvals judge like
+the dashboard's own Save (``changes.through_approvals`` on ``/api/settings`` and ``/api/agents/protection``).
+
+Usage::
+
+    settings()                                          # -> models.Settings (raises NotRead while "starting")
+    update_settings(models.SettingsChange(mode="audit"))  # -> changes.Outcome (value: models.Settings)
+    protect_agent("hermes-1a2b3c4d5e6f", models.AgentProtection(on=False))   # -> Outcome | None (no such agent)
+
+Only what v1 names is written (mode, block severity, the four notification switches): the sharing switch is never
+one (DEC-275), so a v1 change can not opt the person in. A notification change keeps every part of the saved policy
+it does not name (mutes, quiet hours). Turning protection down — Audit, a higher block severity, security notices
+off, an agent no longer protected — is held for the person.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Optional
+
+from . import models, readings
+from .changes import Outcome, through_approvals
+
+SETTINGS_ROUTE = "/api/settings"
+AGENTS_ROUTE = "/api/agents/protection"
+NOTIFICATION_SWITCHES = ("enabled", "security", "lifecycle", "digest")
+
+
+class NotRead(Exception):
+    """The saved settings were not read yet (the engine is starting): never a guessed mode."""
+
+
+class NotApplied(Exception):
+    """The change was decided but could not be saved (the words say why)."""
+
+
+def settings() -> models.Settings:
+    from .. import notify
+    from ..kernel import settings as saved
+    view = saved.read_settings()
+    if view.get("starting") or view.get("mode") not in models.choices(models.Settings, "mode"):
+        raise NotRead("the settings are still being read")
+    policy = notify.read_policy()
+    return models.Settings(mode=view["mode"], block_severity=view["block_severity"],
+                           notifications=models.NotificationPolicy(
+                               **{name: bool(getattr(policy, name)) for name in NOTIFICATION_SWITCHES}))
+
+
+def _settings_payload(change: models.SettingsChange) -> dict[str, Any]:
+    from .. import notify
+    payload: dict[str, Any] = {name: value for name, value in (("mode", change.mode),
+                                                                ("block_severity", change.block_severity)) if value}
+    if change.notifications is not None:
+        payload["notifications"] = {**notify.read_policy().as_json(),
+                                    **{name: getattr(change.notifications, name) for name in NOTIFICATION_SWITCHES}}
+    return payload
+
+
+def update_settings(change: models.SettingsChange) -> Outcome:
+    from .. import shields
+    from ..kernel import settings as saved
+    payload = _settings_payload(change)
+
+    def apply() -> models.Settings:
+        result = saved.write_settings(payload, validators=shields.settings_validators())
+        if not result.get("ok"):
+            raise NotApplied("; ".join(result.get("errors") or ["the settings could not be saved"]))
+        return settings()
+    return through_approvals(SETTINGS_ROUTE, payload, apply)
+
+
+def protect_agent(agent_id: str, change: models.AgentProtection) -> Optional[Outcome]:
+    """Protect the agent *agent_id* (``readings.agent_id``) or stop protecting it; None when there is none."""
+    from .. import attach
+    row = next((each for each in attach.agents() if readings.agent_record(each).id == agent_id and each.get("target")),
+               None)
+    if row is None:
+        return None
+    payload = {"targets": [{"kind": row["kind"], "target": row["target"], "enabled": bool(change.on)}]}
+
+    def apply() -> models.Agent:
+        done = attach.apply_switches(attach.switches(payload["targets"]))
+        if not done or not all(each.get("ok") for each in done):
+            raise NotApplied(next((str(each.get("error")) for each in done if each.get("error")),
+                                  "the agent's protection could not be changed"))
+        return readings.agent_record({**row, "protected": bool(change.on)})
+    return through_approvals(AGENTS_ROUTE, payload, apply)
+
+
+__all__ = ["AGENTS_ROUTE", "NOTIFICATION_SWITCHES", "SETTINGS_ROUTE", "NotApplied", "NotRead", "protect_agent",
+           "settings", "update_settings"]
