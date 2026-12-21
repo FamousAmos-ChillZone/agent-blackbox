@@ -75,6 +75,7 @@ from .. import agent_hosts, shell_path
 from . import editors, hermes_plugins, package_settings, tool_start
 from .xdg_homes import moved
 from .schedules import git_settings, schedules
+from .shell_lines import suspicious as suspicious_shell_lines
 from .run_later import FLAG, LINUX, MACOS, REFUSE, RUN_LATER_SETTINGS, RunLaterSetting, decided
 
 #: The places every OS has (OpenSSH's login files, the system cron table, XDG autostart, and fish's
@@ -372,5 +373,6 @@ __all__ = [
     "schedules",
     "shell_startup_files",
     "startup_places",
+    "suspicious_shell_lines",
     "user_path_folders",
 ]

@@ -22,7 +22,7 @@ from . import injection_sites
 from . import reporting
 from .judgement import failure, raw_findings
 from .reporting import blackbox_block_message
-from .graph_rules import ALLOWED_BY_PERMISSION, held as _held_unchecked
+from .graph_rules import ALLOWED_BY_PERMISSION, asked_shell_startup, held as _held_unchecked
 from . import dependency_files, effects, host_process, session_context
 from .activity import record_activity as _record_activity
 
@@ -79,11 +79,17 @@ def _blocking(cfg: BlackboxConfig, findings: list[detection.Finding]) -> list[de
 
 
 def _permitted(findings: list[detection.Finding], permissions: shields.HookPermissions) -> list[detection.Finding]:
-    """*findings* less those a HOOK-route permission the person ALLOWED lets through (each marked)."""
+    """*findings* less those a HOOK-route permission the person ALLOWED (or allowed once) lets through, each marked.
+    An allowed shell startup edit is recorded as information, or high when a line in it is suspicious (DEC-261)."""
     for finding in findings:
         if allowed := permissions.allowing(finding.matched, finding.kind or ""):
             finding.fields[ALLOWED_BY_PERMISSION] = allowed
-    return [finding for finding in findings if ALLOWED_BY_PERMISSION not in finding.fields]
+    kept = asked_shell_startup([finding for finding in findings if ALLOWED_BY_PERMISSION not in finding.fields], permissions,
+                               action_context.acting_agent(), action_context.working_folder())
+    for finding in findings:
+        if finding.matched == detection.SHELL_STARTUP and ALLOWED_BY_PERMISSION in finding.fields:
+            finding.severity = "high" if finding.fields.get(detection.SHELL_SUSPICIOUS) else "info"
+    return kept
 
 
 def _would_block(cfg: BlackboxConfig, findings: list[detection.Finding],
