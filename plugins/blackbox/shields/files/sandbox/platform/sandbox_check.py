@@ -9,6 +9,7 @@ Usage::
 from __future__ import annotations
 
 from enum import Enum
+from typing import Collection, Optional
 
 
 class SandboxCheck(Enum):
@@ -20,7 +21,8 @@ class SandboxCheck(Enum):
     COULD_NOT_TELL = "could-not-tell"
 
 
-def not_told(pid: int) -> SandboxCheck:
+def not_told(pid: int, reference_pid: Optional[int] = None, *, digests: Collection[str] = (),
+             started: Optional[float] = None) -> SandboxCheck:
     """The answer of an OS that can not ask yet (explicit, never a silent pass: LES-160)."""
     return SandboxCheck.COULD_NOT_TELL
 

@@ -1,7 +1,11 @@
 """Whether a process is really inside a sandbox, asked of macOS itself (the 1.9.1 review's session-start check: the hook
 asks the system, so an agent started round Blackbox's launcher — an alias, a function, ZDOTDIR, PATH — is seen).
 
-Contract: ``platform.process_is_sandboxed(pid) -> SandboxCheck`` (exported from the sandbox platform facade):
+Contract: ``platform.process_is_sandboxed(pid, reference_pid=None, *, digests=, started=) -> SandboxCheck`` (exported
+from the sandbox platform facade; the signature the Linux half shares; macOS ignores *reference_pid*). *digests*: the
+profile digests Blackbox rendered for the agent (none: COULD_NOT_TELL); *started*: the start time the caller saw
+(``psutil`` ``create_time``), which pins the pid (the re-review, J7). Only an exact answer counts: an error from
+``sandbox_check`` is COULD_NOT_TELL, never sandboxed.
 SANDBOXED only for a process under a profile Blackbox's launcher started (its launch's own probe name refused, the
 control name allowed: the re-review, High), NOT_SANDBOXED for any other process, under another Seatbelt profile too
 (Codex's own, a deny-by-default one, Blackbox's profile file run without the launcher), and COULD_NOT_TELL whenever
@@ -27,6 +31,21 @@ REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access("/usr/bin/sa
                           reason="a real Seatbelt sandbox needs macOS")
 pytestmark = REAL
 OPEN_PROFILE = "(version 1)\n(allow default)\n"
+
+
+def _start(pid: int) -> float:
+    import psutil
+    return psutil.Process(pid).create_time()
+
+
+def _digests() -> set[str]:
+    from plugins.blackbox.shields.files.sandbox import profiles
+    return {profiles.digest_of(str(sandbox.layout.agent_profile("claude-code")))}
+
+
+def _check(pid: int, digests=None, started=None):
+    return platform.process_is_sandboxed(pid, digests=_digests() if digests is None else digests,
+                                         started=_start(pid) if started is None else started)
 
 
 def _running_cat(pid: int) -> bool:
@@ -84,8 +103,28 @@ def launched(tmp_path, monkeypatch):
 def test_an_agent_started_by_blackboxs_launcher_is_sandboxed_and_a_plain_process_is_not(launched, children, run):
     plain, _foreign = children
     wait_until(lambda: _running_cat(launched.pid), what="the agent Blackbox's launcher started")
-    assert platform.process_is_sandboxed(launched.pid) is platform.SandboxCheck.SANDBOXED
-    assert platform.process_is_sandboxed(plain.pid) is platform.SandboxCheck.NOT_SANDBOXED
+    assert _check(launched.pid) is platform.SandboxCheck.SANDBOXED
+    assert _check(plain.pid) is platform.SandboxCheck.NOT_SANDBOXED
+
+
+def test_without_the_agents_digests_or_with_another_profiles_the_launch_is_not_proven(launched):
+    wait_until(lambda: _running_cat(launched.pid), what="the agent Blackbox's launcher started")
+    assert _check(launched.pid, digests=set()) is platform.SandboxCheck.COULD_NOT_TELL
+    assert _check(launched.pid, digests={"0" * 64}) is platform.SandboxCheck.NOT_SANDBOXED
+
+
+def test_a_pid_whose_start_time_is_not_the_one_the_caller_saw_could_not_tell(launched):
+    """J7: a pid reused since the caller looked is another process."""
+    wait_until(lambda: _running_cat(launched.pid), what="the agent Blackbox's launcher started")
+    assert _check(launched.pid, started=_start(launched.pid) - 60) is platform.SandboxCheck.COULD_NOT_TELL
+
+
+def test_an_error_from_sandbox_check_is_never_read_as_sandboxed(launched, monkeypatch):
+    """J7: only an exact 1 is a refusal and an exact 0 an allow; anything else is not an answer."""
+    from plugins.blackbox.shields.files.sandbox.platform.macos import processes
+    wait_until(lambda: _running_cat(launched.pid), what="the agent Blackbox's launcher started")
+    monkeypatch.setattr(processes, "_sandbox_check", lambda *args, **kwargs: -1)
+    assert _check(launched.pid) is platform.SandboxCheck.COULD_NOT_TELL
 
 
 @pytest.mark.parametrize("profile", [OPEN_PROFILE, "(version 1)\n(deny default)\n(allow process*)\n(allow file-read*)\n"
@@ -98,7 +137,7 @@ def test_another_seatbelt_profile_is_not_blackboxs_sandbox(launched, tmp_path, p
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         wait_until(lambda: _running_cat(foreign.pid), what="the foreign sandbox's process")
-        assert platform.process_is_sandboxed(foreign.pid) is platform.SandboxCheck.NOT_SANDBOXED
+        assert _check(foreign.pid) is platform.SandboxCheck.NOT_SANDBOXED
     finally:
         foreign.kill()
         foreign.wait(timeout=30)
@@ -110,7 +149,7 @@ def test_blackboxs_profile_file_run_without_its_launcher_is_not_proven(launched)
                               stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         wait_until(lambda: _running_cat(direct.pid), what="the profile file's process")
-        assert platform.process_is_sandboxed(direct.pid) is platform.SandboxCheck.NOT_SANDBOXED
+        assert _check(direct.pid) is platform.SandboxCheck.NOT_SANDBOXED
     finally:
         direct.kill()
         direct.wait(timeout=30)
@@ -126,9 +165,9 @@ def test_a_process_that_is_gone_is_never_called_sandboxed(children):
     plain, _boxed = children
     plain.kill()
     plain.wait(timeout=30)
-    assert platform.process_is_sandboxed(plain.pid) is platform.SandboxCheck.COULD_NOT_TELL
+    assert platform.process_is_sandboxed(plain.pid, digests={"0" * 64}) is platform.SandboxCheck.COULD_NOT_TELL
 
 
 @pytest.mark.parametrize("pid", [0, -1, -5])
 def test_a_pid_no_process_can_hold_could_not_tell(pid):
-    assert platform.process_is_sandboxed(pid) is platform.SandboxCheck.COULD_NOT_TELL
+    assert platform.process_is_sandboxed(pid, digests={"0" * 64}) is platform.SandboxCheck.COULD_NOT_TELL

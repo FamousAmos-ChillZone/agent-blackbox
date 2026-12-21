@@ -33,6 +33,8 @@ STARTED_FOLDER = "started"
 #: its own sandbox. WHY a grace and not at once: a program the agent left running keeps the nonce,
 #: and its refusals stay reported for this long. A pid reused since keeps its record (the safe side).
 STARTED_GRACE_MINUTES = 60
+#: A launch record (``<started>/<nonce>``) holds ``<pid> <profile digest>``: the pid its cleanup reads, and the digest
+#: of the profile the launch ran, which ``processes.process_is_sandboxed`` matches against the agent's own.
 #: The Mach names each launch's profile answers by (``processes.process_is_sandboxed``): it refuses its own probe name
 #: (the prefix and the launch's nonce) and allows the control name. WHY both: only a profile Blackbox's launcher
 #: started refuses that one nonce, and a deny-by-default profile of another program (Codex's, Claude Code's own)
@@ -131,8 +133,9 @@ def egress_run(lsof: str = LSOF, status: str = EGRESS_STATUS, owner: int = 0, li
 n=$(/usr/bin/od -An -N8 -tx1 /dev/urandom | /usr/bin/tr -d ' \\n')
 d="${{p%/profiles/*}}"; [ "$d" = "$p" ] && d="${{p%/*}}"
 /usr/bin/find "$d/{STARTED_FOLDER}" -type f -mmin +{STARTED_GRACE_MINUTES} 2>/dev/null | while IFS= read -r f; do
-  read -r q <"$f" 2>/dev/null; kill -0 "$q" 2>/dev/null || /bin/rm -f "$f"; done
-{{ /bin/mkdir -p "$d/{STARTED_FOLDER}" && /bin/chmod 700 "$d/{STARTED_FOLDER}" && echo "$$" >"$d/{STARTED_FOLDER}/$n"; }} 2>/dev/null ||
+  read -r q _ <"$f" 2>/dev/null; kill -0 "$q" 2>/dev/null || /bin/rm -f "$f"; done
+g=$(/usr/bin/sed -n '2s/.*sha256:\\([0-9a-f]*\\).*/\\1/p' "$p" 2>/dev/null)
+{{ /bin/mkdir -p "$d/{STARTED_FOLDER}" && /bin/chmod 700 "$d/{STARTED_FOLDER}" && echo "$$ $g" >"$d/{STARTED_FOLDER}/$n"; }} 2>/dev/null ||
   echo "blackbox: {STARTED_UNRECORDED}" >&2
 /bin/mkdir -p "$d/{GIT_TEMPLATE_FOLDER}" 2>/dev/null; export GIT_TEMPLATE_DIR="$d/{GIT_TEMPLATE_FOLDER}"
 {CARGO_NEW_STEP}
