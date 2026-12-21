@@ -57,6 +57,12 @@ export class TooLarge extends BlackboxError { static override defaultCode = "too
 export class RateLimited extends BlackboxError { static override defaultCode = "rate_limited"; }
 export class EngineError extends BlackboxError { static override defaultCode = "internal"; }
 
+/** A guarded call was refused before it ran (`agent.guard`); `verdict` says why. Thrown by the client. */
+export class Blocked extends BlackboxError {
+  static override defaultCode = "blocked";
+  constructor(message: string, readonly verdict: unknown, facts: ErrorFacts = {}) { super(message, facts); }
+}
+
 type ErrorClass = new (message: string, facts?: ErrorFacts) => BlackboxError;
 
 /** The class each code the engine sends maps to; unknown codes fall back to the HTTP status. */

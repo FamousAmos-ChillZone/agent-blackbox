@@ -29,11 +29,14 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Mapping, Optional
+from typing import TYPE_CHECKING, Mapping, Optional
 
 from . import discovery, errors, namespaces, proof
 from .models import Health, Verdict
 from .transport import Answer, Transport
+
+if TYPE_CHECKING:
+    from .agent import Agent
 
 #: The API this client speaks, and the oldest engine that serves it.
 API = "v1"
@@ -91,8 +94,15 @@ class AgentClient:
         """The engine's coarse health."""
         return _health_of(self.request("GET", HEALTH_PATH).body)
 
+    def agent(self, name: str, *, on_unavailable: str = ALLOW, ask_timeout: float = 0.0) -> Agent:
+        """Protect your own agent or bot: ``agent.check``, ``@agent.guard``, ``agent.session`` (see
+        :class:`~blackbox_sdk.agent.Agent`). Fail-open by default; ``on_unavailable="block"`` fails closed."""
+        from .agent import Agent
+        return Agent(self, name, on_unavailable=on_unavailable, ask_timeout=ask_timeout)
+
     def check(self, tool: str, args: Optional[Mapping[str, object]] = None, *, cwd: str = "",
-              timeout: Optional[float] = None, on_unavailable: str = ALLOW) -> Verdict:
+              timeout: Optional[float] = None, on_unavailable: str = ALLOW, agent: Optional[str] = None,
+              session: Optional[str] = None) -> Verdict:
         """Blackbox's verdict on one action before it runs. Never raises for the engine's sake.
 
         COOPERATIVE, NOT A BOUNDARY (Sara's S3): it protects a program that calls it and obeys it; a
@@ -106,7 +116,8 @@ class AgentClient:
         """
         if on_unavailable not in (ALLOW, BLOCK):
             raise ValueError("on_unavailable is 'allow' or 'block'")
-        body = {"tool": tool, "args": dict(args or {}), "cwd": cwd}
+        body: dict[str, object] = {"tool": tool, "args": dict(args or {}), "cwd": cwd}
+        body.update({name: value for name, value in (("agent", agent), ("session", session)) if value})
         try:
             answer = self.request("POST", CHECK_PATH, body=body, timeout=timeout)
         except errors.EngineNotRunning:

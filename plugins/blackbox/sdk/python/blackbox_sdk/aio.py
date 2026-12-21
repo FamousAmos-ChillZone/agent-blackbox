@@ -27,12 +27,14 @@ _PLAIN = frozenset({"home", "scope"})
 class _Awaitable:
     """Wraps an object so its methods return coroutines and its namespaces are wrapped too."""
 
+    PLAIN: frozenset[str] = _PLAIN
+
     def __init__(self, wrapped: Any):
         self._wrapped = wrapped
 
     def __getattr__(self, name: str) -> Any:
         value = getattr(self._wrapped, name)
-        if name in _PLAIN or name.startswith("_"):
+        if name in self.PLAIN or name.startswith("_"):
             return value
         if callable(value):
             @functools.wraps(value)
@@ -45,8 +47,20 @@ class _Awaitable:
         return f"<async {self._wrapped!r}>"
 
 
+class AsyncAgent(_Awaitable):
+    """An awaitable :class:`~agent.Agent`: ``await agent.check(...)``; ``guard`` and ``session`` stay as they
+    are (the guard already awaits around ``async`` functions; a session reaches the worker threads,
+    ``asyncio.to_thread`` copies the context)."""
+
+    PLAIN = frozenset({"name", "label", "guard", "session", "on_unavailable", "ask_timeout"})
+
+
 class AsyncClient(_Awaitable):
     """An awaitable :class:`~client.Client` or :class:`~client.AgentClient`."""
+
+    def agent(self, name: str, **options: Any) -> AsyncAgent:
+        """``bb.agent(name)``, awaitable (no I/O happens here, so it is not a coroutine)."""
+        return AsyncAgent(self._wrapped.agent(name, **options))
 
 
 async def connect_async(**kwargs: Any) -> AsyncClient:
@@ -54,4 +68,4 @@ async def connect_async(**kwargs: Any) -> AsyncClient:
     return AsyncClient(await asyncio.to_thread(functools.partial(client.connect, **kwargs)))
 
 
-__all__ = ["AsyncClient", "connect_async"]
+__all__ = ["AsyncAgent", "AsyncClient", "connect_async"]
