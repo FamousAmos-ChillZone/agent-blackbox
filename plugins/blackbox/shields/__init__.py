@@ -75,15 +75,18 @@ from .shield_api import (
 
 logger = logging.getLogger(__name__)
 
+from . import front   # the engine's front (engine SDK I1); it reads call_api, below, at call time
+from .front import answer_permission, freeze_status, permission_requests, permissions_view, request_permission, set_permission, ssh_status
+
 __all__ = ["AGENT_PERMISSIONS", "AGENT_SANDBOX", "ALWAYS_ON", "API_MAX_WRITE_BYTES", "API_NAME_PATTERN", "ASK_ALLOWED", "ASK_WAITING",
     "PACKAGE_INSTALLS", "AssistantAnswer", "BrowserRoot", "Capability", "HookPermissions", "InstanceRef", "Pack", "Peer", "RawAnswer", "Registrar",
     "RunningAgent", "SelfTest", "Shield", "ShieldAlert", "ShieldApi", "ShieldApiError", "ShieldContext", "ShieldEvent", "ShieldExtension",
-    "ShieldMode", "ShieldStatus", "ShieldsSnapshot", "addon_routes", "agent_sandbox_weakening", "alerts", "all_shields", "allow_lists", "allows",
+    "ShieldMode", "ShieldStatus", "ShieldsSnapshot", "addon_routes", "agent_sandbox_weakening", "alerts", "all_shields", "allow_lists", "allows", "answer_permission",
     "apply_sandbox_default", "ask_once", "attack_table", "browser_roots", "call_api", "check", "check_agent_session", "describe_change",
-    "enter_hermes_process", "events", "get", "guard_path_block", "hook_permissions", "hosts_in", "judge_git_config_with", "loaded_packs",
-    "one_resolution", "pack_logo", "package_installs_weakening", "permission_refused", "permission_retry_route", "prompt_findings",
-    "protection_name", "reload_registry", "removals", "remove_sandbox_placeholders", "run_hides_socket", "sandboxed_agents", "self_tests",
-    "session_refusal", "settings_validators", "settings_view", "shield_name", "snapshot", "statuses", "sync_sandbox", "unlocked", "write_weakening"]
+    "enter_hermes_process", "events", "freeze_status", "front", "get", "guard_path_block", "hook_permissions", "hosts_in", "judge_git_config_with", "loaded_packs",
+    "one_resolution", "pack_logo", "package_installs_weakening", "permission_refused", "permission_requests", "permission_retry_route", "permissions_view", "prompt_findings",
+    "protection_name", "reload_registry", "removals", "remove_sandbox_placeholders", "request_permission", "run_hides_socket", "sandboxed_agents", "self_tests",
+    "session_refusal", "set_permission", "settings_validators", "settings_view", "shield_name", "snapshot", "ssh_status", "statuses", "sync_sandbox", "unlocked", "write_weakening"]
 
 #: File Shield's sandbox for the Hermes agent's own shells, at each Hermes session start (fail-open).
 enter_hermes_process = files.sandbox.enter_hermes_session

@@ -179,3 +179,38 @@ def test_threat_status_says_synced_only_when_the_sync_is_done(monkeypatch, recor
     cfg = type("Cfg", (), {"context_graph_id": "g"})()
     status = sync.threat_status(cfg, _RulesetModule(_Counts(public=7)))
     assert (status["state"], status["last_sync"]) == expected and status["verified_rules"] == 7
+
+
+# -- shields -------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize(("entry", "args", "expected"), [
+    ("permissions_view", {"agent": "codex"}, ("file-shield", "GET", "permissions", {"agent": "codex"})),
+    ("set_permission", {"body": {"permission": "network", "mode": "block"}},
+     ("file-shield", "POST", "permission-set", {"permission": "network", "mode": "block"})),
+    ("permission_requests", {}, ("file-shield", "GET", "permission-requests", {})),
+    ("answer_permission", {"body": {"id": "r-1", "choice": "once"}},
+     ("file-shield", "POST", "permission-answer", {"id": "r-1", "choice": "once"})),
+    ("ssh_status", {}, ("network-shield", "GET", "ssh-access", {})),
+    ("freeze_status", {}, ("network-shield", "GET", "freeze", {})),
+])
+def test_each_shield_entry_is_the_endpoint_the_dashboard_calls(monkeypatch, entry, args, expected):
+    shields = load_blackbox("shields")
+    called = []
+
+    def fake(shield_id, method, name, context, data):
+        called.append((shield_id, method, name, data))
+        assert context.ask_assistant is not None and context.network_indicators() is None
+        return {"answered": name}
+
+    monkeypatch.setattr(shields.front, "call_api", fake)
+    assert getattr(shields, entry)(**args) == {"answered": expected[2]}
+    assert called == [expected]
+
+
+def test_an_agents_ask_goes_through_the_permission_stores_ask(monkeypatch):
+    shields = load_blackbox("shields")
+    asked = []
+    monkeypatch.setattr(shields.front.permissions, "ask",
+                        lambda permission, agent, instance, folder, what, pid=0, even_on_allow=False:
+                        asked.append((permission, agent, instance, folder, what, pid)) or True)
+    assert shields.request_permission("network", agent="codex", what="fetch the docs", pid=42) is True
+    assert asked == [("network", "codex", "", "", "fetch the docs", 42)]

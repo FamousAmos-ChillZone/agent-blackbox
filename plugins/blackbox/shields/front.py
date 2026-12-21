@@ -1,0 +1,77 @@
+"""The shields' front for the engine: the File Shield permission and ask endpoints and Network Shield's SSH and freeze
+views as plain entries — what the engine's v1 ``permissions.*``, ``shields.network.ssh`` / ``freeze`` read and write
+(engine SDK I1). No route changes: each entry is exactly the shield endpoint the dashboard calls (``call_api``).
+
+Usage::
+
+    shields.permissions_view(agent="codex")                 # the File Shield "permissions" view
+    shields.set_permission({"permission": "network", "mode": "block", "agents": ["codex"]})
+    shields.permission_requests(); shields.answer_permission({"id": "r-1", "choice": "once"})
+    shields.request_permission("network", agent="codex", what="fetch the docs", pid=4242)   # an agent's own ask
+    shields.ssh_status(); shields.freeze_status()           # read only (a client never freezes a machine)
+
+A change that can lower protection is judged by the same ``write_weakening`` the dashboard's approval gate reads;
+the caller holds it (``approvals``). The context is a quiet one: none of these endpoints asks the assistant or
+reads the network indicators.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Mapping, Optional
+
+from .files.sandbox import permissions
+from .json_records import JsonValue
+from .shield_api import AssistantAnswer, ShieldContext
+
+FILES, NETWORK = "file-shield", "network-shield"
+
+
+def call_api(shield_id: str, method: str, name: str, context: ShieldContext, data: Any) -> JsonValue:
+    """The package entry's ``call_api`` (the shield registry lives there), read at call time."""
+    from .. import shields
+    return shields.call_api(shield_id, method, name, context, data)
+
+
+def _no_assistant(_message: str) -> AssistantAnswer:
+    raise RuntimeError("the assistant is not part of the engine's v1 API")
+
+
+def quiet_context(*, peer: Any = None, body: bytes = b"") -> ShieldContext:
+    """A context for an endpoint that reads neither the assistant nor the network indicators."""
+    return ShieldContext(network_indicators=lambda: None, ask_assistant=_no_assistant, peer=peer, request_body=body)
+
+
+def permissions_view(agent: Optional[str] = None, project: Optional[str] = None) -> JsonValue:
+    query = {name: value for name, value in (("agent", agent), ("project", project)) if value}
+    return call_api(FILES, "GET", "permissions", quiet_context(), query)
+
+
+def set_permission(body: Mapping[str, Any]) -> JsonValue:
+    return call_api(FILES, "POST", "permission-set", quiet_context(), dict(body))
+
+
+def permission_requests() -> JsonValue:
+    return call_api(FILES, "GET", "permission-requests", quiet_context(), {})
+
+
+def answer_permission(body: Mapping[str, Any]) -> JsonValue:
+    return call_api(FILES, "POST", "permission-answer", quiet_context(), dict(body))
+
+
+def request_permission(permission: str, *, agent: str, what: str, pid: int = 0, folder: str = "",
+                       instance: str = "") -> bool:
+    """Open an agent's ask for *permission* (the person answers it); True when one was opened (the permission is
+    on "ask" for that agent there)."""
+    return permissions.ask(permission, agent, instance, folder, what, pid)
+
+
+def ssh_status() -> JsonValue:
+    return call_api(NETWORK, "GET", "ssh-access", quiet_context(), {})
+
+
+def freeze_status() -> JsonValue:
+    return call_api(NETWORK, "GET", "freeze", quiet_context(), {})
+
+
+__all__ = ["answer_permission", "call_api", "freeze_status", "permission_requests", "permissions_view", "quiet_context",
+           "request_permission", "set_permission", "ssh_status"]
