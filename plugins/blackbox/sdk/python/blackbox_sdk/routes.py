@@ -1,0 +1,57 @@
+"""The v1 routes as the client knows them: each operation's method, path, scopes and whether it changes
+state or may be held for the person.
+
+GENERATED from the engine's route table (``plugins/blackbox/engine/contract/routes.py``) by
+``python -m plugins.blackbox.engine.contract``. Do not edit: change the table and regenerate.
+The test engine (``blackbox_sdk.testing``) enforces these scopes as the engine does.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Route:
+    """One v1 operation."""
+
+    method: str
+    path: str
+    operation: str
+    scopes: tuple[str, ...]
+    response: str
+    many: bool = False
+    changes: bool = False
+    may_hold: bool = False
+
+
+ROUTES: tuple[Route, ...] = (
+    Route('GET', '/api/v1/health', 'health.get', ('owner', 'agent', 'unidentified'), 'Health', many=False, changes=False, may_hold=False),
+    Route('POST', '/api/v1/check', 'check.run', ('owner', 'agent', 'unidentified'), 'Verdict', many=False, changes=False, may_hold=False),
+    Route('GET', '/api/v1/findings', 'findings.recent', ('owner', 'agent'), 'Finding', many=True, changes=False, may_hold=False),
+    Route('GET', '/api/v1/findings/{id}', 'findings.get', ('owner', 'agent'), 'Finding', many=False, changes=False, may_hold=False),
+    Route('GET', '/api/v1/events', 'events.read', ('owner', 'agent'), 'Event', many=True, changes=False, may_hold=False),
+    Route('GET', '/api/v1/approvals', 'approvals.waiting', ('owner',), 'Approval', many=True, changes=False, may_hold=False),
+    Route('GET', '/api/v1/approvals/{id}', 'approvals.get', ('owner',), 'Approval', many=False, changes=False, may_hold=False),
+    Route('POST', '/api/v1/approvals/{id}/answer', 'approvals.answer', ('owner',), 'Approval', many=False, changes=True, may_hold=False),
+    Route('GET', '/api/v1/permissions', 'permissions.list', ('owner', 'agent'), 'Permission', many=True, changes=False, may_hold=False),
+    Route('POST', '/api/v1/permissions', 'permissions.set', ('owner',), 'Permission', many=True, changes=True, may_hold=True),
+    Route('GET', '/api/v1/asks', 'permissions.requests', ('owner', 'agent'), 'Ask', many=True, changes=False, may_hold=False),
+    Route('POST', '/api/v1/asks', 'permissions.request', ('agent',), 'Ask', many=False, changes=True, may_hold=False),
+    Route('POST', '/api/v1/asks/{id}/answer', 'permissions.answer', ('owner',), 'Ask', many=False, changes=True, may_hold=True),
+    Route('GET', '/api/v1/agents', 'agents.list', ('owner',), 'Agent', many=True, changes=False, may_hold=False),
+    Route('POST', '/api/v1/agents/{id}/protection', 'agents.protect', ('owner',), 'Agent', many=False, changes=True, may_hold=True),
+    Route('POST', '/api/v1/agents/rescan', 'agents.rescan', ('owner',), 'Job', many=False, changes=True, may_hold=False),
+    Route('GET', '/api/v1/shields', 'shields.list', ('owner',), 'ShieldStatus', many=True, changes=False, may_hold=False),
+    Route('GET', '/api/v1/shields/{id}', 'shields.get', ('owner',), 'ShieldStatus', many=False, changes=False, may_hold=False),
+    Route('GET', '/api/v1/shields/network-shield/ssh', 'shields.network.ssh', ('owner',), 'SshAccessStatus', many=False, changes=False, may_hold=False),
+    Route('GET', '/api/v1/shields/network-shield/freeze', 'shields.network.freeze', ('owner',), 'FreezeStatus', many=False, changes=False, may_hold=False),
+    Route('GET', '/api/v1/threats', 'threats.status', ('owner', 'agent', 'unidentified'), 'ThreatStatus', many=False, changes=False, may_hold=False),
+    Route('GET', '/api/v1/threats/lookup', 'threats.lookup', ('owner', 'agent'), 'ThreatMatch', many=False, changes=False, may_hold=False),
+    Route('POST', '/api/v1/threats/sync', 'threats.sync', ('owner',), 'Job', many=False, changes=True, may_hold=False),
+    Route('GET', '/api/v1/jobs/{id}', 'jobs.get', ('owner',), 'Job', many=False, changes=False, may_hold=False),
+    Route('GET', '/api/v1/settings', 'settings.get', ('owner',), 'Settings', many=False, changes=False, may_hold=False),
+    Route('POST', '/api/v1/settings', 'settings.update', ('owner',), 'Settings', many=False, changes=True, may_hold=True),
+)
+
+__all__ = ["ROUTES", "Route"]

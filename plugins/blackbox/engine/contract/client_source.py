@@ -14,6 +14,7 @@ the engine left out takes its default, and every field the client does not know 
 from __future__ import annotations
 
 from .. import models
+from .routes import ROUTES
 
 _HEADER = '''"""The engine SDK's records, as the client receives them.
 
@@ -103,4 +104,44 @@ def python_models_text() -> str:
     return _HEADER + body + f"\n\n\n__all__ = [{names}]\n"
 
 
-__all__ = ["python_models_text"]
+_ROUTES_HEADER = '''"""The v1 routes as the client knows them: each operation's method, path, scopes and whether it changes
+state or may be held for the person.
+
+GENERATED from the engine's route table (``plugins/blackbox/engine/contract/routes.py``) by
+``python -m plugins.blackbox.engine.contract``. Do not edit: change the table and regenerate.
+The test engine (``blackbox_sdk.testing``) enforces these scopes as the engine does.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Route:
+    """One v1 operation."""
+
+    method: str
+    path: str
+    operation: str
+    scopes: tuple[str, ...]
+    response: str
+    many: bool = False
+    changes: bool = False
+    may_hold: bool = False
+
+
+ROUTES: tuple[Route, ...] = (
+'''
+
+
+def python_routes_text() -> str:
+    """The committed client route table's exact text."""
+    rows = "".join(
+        f"    Route({route.method!r}, {route.path!r}, {route.operation!r}, {route.scopes!r}, {route.response!r}, "
+        f"many={route.many!r}, changes={route.changes!r}, may_hold={route.may_hold!r}),\n"
+        for route in ROUTES)
+    return _ROUTES_HEADER + rows + ')\n\n__all__ = ["ROUTES", "Route"]\n'
+
+
+__all__ = ["python_models_text", "python_routes_text"]
