@@ -42,7 +42,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Mapping, Optional
 
-from . import discovery, errors, namespaces, proof
+from . import discovery, errors, events, namespaces, proof
 from .models import Health, Verdict
 from .transport import Answer, Transport
 
@@ -123,11 +123,13 @@ class _Link:
 class AgentClient:
     """A client with no secret: what code an agent runs may use (Elias's rule, FIX-1092). The engine names
     the caller from its connection and answers only about itself. Namespaces: ``check``, ``findings`` (its
-    own), ``permissions`` (its own, and asking), ``threats`` (status, lookup), ``agent()``."""
+    own), ``events`` (its own asks), ``permissions`` (its own, and asking), ``threats`` (status, lookup),
+    ``agent()``."""
 
     def __init__(self, link: _Link):
         self._link = link
         self.findings = namespaces.Findings(self)
+        self.events = events.Events(self)
         self.permissions = self._permissions()
         self.threats = self._threats()
 

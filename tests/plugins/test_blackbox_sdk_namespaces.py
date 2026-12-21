@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import socket
+import threading
 import sys
 from pathlib import Path
 
@@ -222,3 +223,40 @@ def test_an_async_agent_checks_and_guards_async_functions(fake):
     assert verdict.decision == "block" and ran == []
     assert [body.get("session") for body in fake.checked] == ["night-run", "night-run"]
     assert {body.get("agent") for body in fake.checked} == {"custom:my-bot"}
+
+
+def test_an_event_stream_iterates_in_asyncio_without_blocking_the_loop(fake):
+    for ref in ("f-1", "f-2"):
+        fake.emit("finding", ref)
+
+    async def run():
+        stream = blackbox.connect(home=fake.home).events.stream(wait=1)
+        ticks, seen = [], []
+
+        async def tick():   # runs while the stream's poll waits in its worker thread
+            ticks.append(1)
+
+        async for event in stream:
+            seen.append(event.ref)
+            await tick()
+            if len(seen) == 2:
+                stream.close()
+        return seen, ticks
+
+    seen, ticks = asyncio.run(run())
+    assert seen == ["f-1", "f-2"] and ticks == [1, 1]
+
+
+def test_a_subscription_keeps_a_gap_it_does_not_listen_to(fake):
+    """LES-226: a gap is never dropped: a finding subscriber keeps it in ``gaps`` (and warns)."""
+    fake.max_events = 1
+    fake.emit("finding", "old-1")
+    bb = blackbox.connect(home=fake.home)
+    stale = bb.events.read().items[-1].cursor
+    fake.emit("finding", "f-1")
+    fake.emit("finding", "f-2")
+    got, arrived = [], threading.Event()
+    subscription = bb.events.on("finding", lambda event: (got.append(event.ref), arrived.set()), cursor=stale, wait=1)
+    assert arrived.wait(10)
+    subscription.cancel()
+    assert got == ["f-2"] and [gap.gap_from for gap in subscription.gaps] == [stale]

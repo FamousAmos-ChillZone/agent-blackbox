@@ -38,4 +38,7 @@ Needs Blackbox 1.10.0 or newer (API v1).
 - One error hierarchy with stable codes, `doc_url` and `request_id`.
 - A test engine in each language (`blackbox.testing.FakeEngine`, `@umanitek/blackbox/testing`),
   held to one conformance suite with both clients.
+- `bb.events`: `read`, `stream` (iterable, resumable by `cursor`, `async for` in Python) and `on(kind, handler)`.
+  A trimmed or reset log gives one `gap` event first, never a silent loss. The engine serves `/api/v1/events`
+  from P4; both test engines serve it now.
 - Python `AsyncClient`. Packages: `sdk/python/pyproject.toml` and the built `sdk/typescript/dist/`.

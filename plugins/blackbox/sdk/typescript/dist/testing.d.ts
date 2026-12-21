@@ -19,7 +19,7 @@
 import { type AgentClient, type ConnectOptions } from "./client.ts";
 import * as m from "./models.ts";
 /** The operations it serves; every other v1 route answers 501. */
-export declare const SERVED: readonly ["health.get", "check.run", "findings.recent", "findings.get", "approvals.waiting", "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request", "permissions.requests", "shields.list", "agents.list"];
+export declare const SERVED: readonly ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request", "permissions.requests", "shields.list", "agents.list"];
 /** What `troubleOnCheck` can make a check answer (the client must block on each, Sara's S3). */
 export declare const TROUBLES: readonly ["late", "error", "not-a-verdict", "unknown-decision"];
 export declare class FakeEngine {
@@ -41,6 +41,8 @@ export declare class FakeEngine {
     readonly checked: Record<string, unknown>[];
     shields: m.ShieldStatus[];
     agents: m.Agent[];
+    /** The event log, newest last; at most `maxEvents` kept (older ones are gone: a gap). */
+    maxEvents: number;
     private constructor();
     /** Start a fake engine with a fresh home of its own. */
     static start(options?: {
@@ -50,6 +52,11 @@ export declare class FakeEngine {
     connect(options?: ConnectOptions): Promise<AgentClient>;
     scriptCheck(verdict: m.Verdict): void;
     addFinding(finding: m.Finding): void;
+    /** Append one event to the log (the oldest beyond `maxEvents` are dropped) and wake long-polls. */
+    emit(kind: string, ref?: string, summary?: string): m.Event;
+    /** The log is lost (as after a reinstall): a new epoch, nothing kept. Cursors from before get a gap. */
+    resetEvents(): void;
+    private wake;
     /** The next `times` calls of `operation` answer `status` (a 5xx is marked retryable). */
     failNext(operation: string, times?: number, status?: number): void;
     /** The person said yes: the same change, sent again, applies (as the engine's approvals do). */
@@ -66,6 +73,10 @@ export declare class FakeEngine {
     private check;
     /** What each served operation answers (a table, so adding one is one line). */
     private readonly handlers;
+    /** The events after `cursor`: a gap first when its epoch is gone or its place was trimmed; waits up to
+     * `wait` seconds (at most 25) for the next when there is none. */
+    private eventsAfter;
+    private pageAfter;
     private health;
     private findingsPage;
     private updateSettings;

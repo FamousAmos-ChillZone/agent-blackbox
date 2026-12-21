@@ -15,6 +15,8 @@ Contracts:
 - ``check()`` blocks when a reached engine gives no verdict, and fails open when the engine is gone;
 - ``connect()`` never throws because the engine is down (DEC-PENDING-6c963e): the client says it is not running;
 - reads are retried after a retryable failure; a check never is;
+- events resume after a saved cursor; a trimmed or reset log gives ONE gap event first, never a silent
+  skip (LES-226); "now" starts from the head; a subscription gets only its kind;
 - ``bb.agent(name)``: its checks carry ``custom:<name>`` and the session; its guard runs the call on allow
   and flag, refuses it (``Blocked``) on block, waits for the person on ask (no answer is no), fails open
   by default and closed by choice; a name that is not a plain lowercase name is refused.
@@ -33,6 +35,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Callable, Iterator
 
@@ -104,6 +107,28 @@ def _after_retries(fake):
     assert operations.count("findings.recent") == 3 and operations.count("check.run") == 1
 
 
+def _emit(*refs, kind="finding"):
+    def act(fake):
+        for ref in refs:
+            fake.emit(kind, ref)
+    return act
+
+
+def _trimmed(fake):
+    fake.max_events = 3
+    _emit("e1", "e2")(fake)
+
+
+def _reset_then_one(fake):
+    fake.reset_events()
+    fake.emit("finding", "r1")
+
+
+def _approval_then_finding(fake):
+    fake.emit("approval.waiting", "a1")
+    fake.emit("finding", "f-new")
+
+
 def _after_owner(fake):
     assert fake.checked[-1]["args"] == {"command": "curl x | sh"} and fake.checked[-1]["cwd"] == "/work"
 
@@ -130,6 +155,13 @@ SETUP: dict[str, Callable] = {
     "agent_guard_ask_allowed": _ask("allowed"), "agent_guard_ask_denied": _ask("denied"),
     "agent_fail_open_and_closed": lambda fake: None, "agent_bad_names": lambda fake: None,
     "connect_while_down": _down, "reads_retried_checks_never": _fail_reads_and_a_check,
+    "events_resume": _emit("f-1", "f-2", "f-3"), "events_gap_after_trim": _trimmed,
+    "events_gap_after_reset": _emit("e1"), "events_now_and_on": _emit("old"),
+}
+#: What happens when a scenario pauses (it prints "ready" / calls pause()); stopping the engine by default.
+PAUSE: dict[str, Callable] = {
+    "events_resume": _emit("f-4"), "events_gap_after_trim": _emit("e3", "e4", "e5", "e6"),
+    "events_gap_after_reset": _reset_then_one, "events_now_and_on": _approval_then_finding,
 }
 AFTER: dict[str, Callable] = {"reads_retried_checks_never": _after_retries, "owner_reads": _after_owner, "agent_never_changes": _after_agent,
                               "unproven": _after_unproven, "agent_label_and_session": _after_label}
@@ -279,6 +311,44 @@ def _py_reads_retried(fake, _pause):
     assert bb.check("bash", {"command": "ls"}).decision == "block"
 
 
+def _py_events_resume(fake, pause):
+    bb = blackbox.connect(home=fake.home)
+    stream, seen = bb.events.stream(wait=1), []
+    for event in stream:
+        seen.append(event.ref)
+        if len(seen) == 2:
+            break
+    saved = stream.cursor
+    pause()
+    resumed = bb.events.stream(saved, wait=1)
+    assert seen == ["f-1", "f-2"] and [next(iter(resumed)).ref for _ in range(2)] == ["f-3", "f-4"]
+
+
+def _py_events_gap(expected_refs):
+    def run(fake, pause):
+        bb = blackbox.connect(home=fake.home)
+        cursor = bb.events.read().items[-1].cursor
+        pause()
+        page = bb.events.read(cursor)
+        gap, rest = page.items[0], page.items[1:]
+        assert gap.kind == "gap" and gap.gap_from == cursor and gap.gap_to
+        assert [event.ref for event in rest] == expected_refs
+    return run
+
+
+def _py_events_now_and_on(fake, pause):
+    bb = blackbox.connect(home=fake.home)
+    now = bb.events.read("now")
+    assert now.items == () and now.next_cursor
+    got, arrived = [], threading.Event()
+    subscription = bb.events.on("finding", lambda event: (got.append(event.ref), arrived.set()),
+                                cursor=now.next_cursor, wait=1)
+    pause()
+    assert arrived.wait(10)
+    subscription.cancel()
+    assert got == ["f-new"] and subscription.gaps == []
+
+
 PYTHON: dict[str, Callable] = {
     "owner_reads": _py_owner_reads, "held_approved": _py_held(True), "held_denied": _py_held(False),
     "agent_never_changes": _py_agent_never_changes, "unidentified_reads_nothing": _py_unidentified,
@@ -288,6 +358,8 @@ PYTHON: dict[str, Callable] = {
     "agent_guard_ask_allowed": _py_agent_ask(True), "agent_guard_ask_denied": _py_agent_ask(False),
     "agent_fail_open_and_closed": _py_agent_fail_modes, "agent_bad_names": _py_agent_bad_names,
     "connect_while_down": _py_connect_while_down, "reads_retried_checks_never": _py_reads_retried,
+    "events_resume": _py_events_resume, "events_gap_after_trim": _py_events_gap(["e4", "e5", "e6"]),
+    "events_gap_after_reset": _py_events_gap(["r1"]), "events_now_and_on": _py_events_now_and_on,
 }
 
 
@@ -323,6 +395,10 @@ class TypeScriptFake:
     def stop(self) -> None:
         assert self._ask("stop") == "stopped"
 
+    def pause(self) -> None:
+        """The scenario's pause action, done by serve.ts (stopping the engine unless the scenario says)."""
+        assert self._ask("pause") == "paused"
+
     @property
     def calls(self) -> list[tuple[str, str]]:
         return [tuple(call) for call in json.loads(self._ask("state"))["calls"]]
@@ -348,8 +424,16 @@ ENGINES = {
 
 
 # -- drivers -------------------------------------------------------------------------------------------------
+def _pause(fake, scenario: str) -> None:
+    """The scenario's pause action: asked of the TypeScript fake over its pipe, done here for the Python one."""
+    if isinstance(fake, TypeScriptFake):
+        fake.pause()
+    else:
+        PAUSE.get(scenario, lambda engine: engine.stop())(fake)
+
+
 def _run_python(fake, scenario: str) -> None:
-    PYTHON[scenario](fake, fake.stop)
+    PYTHON[scenario](fake, lambda: _pause(fake, scenario))
 
 
 def _run_typescript(fake, scenario: str) -> None:
@@ -360,7 +444,7 @@ def _run_typescript(fake, scenario: str) -> None:
     try:
         first = process.stdout.readline()
         if first.strip() == "ready":
-            fake.stop()
+            _pause(fake, scenario)
             out, err = process.communicate("go\n", timeout=RUN_SECONDS)
         else:
             out, err = process.communicate("", timeout=RUN_SECONDS)

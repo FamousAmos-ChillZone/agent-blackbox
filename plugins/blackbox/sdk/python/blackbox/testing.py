@@ -64,7 +64,7 @@ class FakeEngine:
     """A local test engine (module doc). Use it as a context manager; it removes its home on exit."""
 
     #: The operations it serves; every other v1 route answers 501.
-    SERVED = ("health.get", "check.run", "findings.recent", "findings.get", "approvals.waiting", "approvals.get",
+    SERVED = ("health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get",
               "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
               "permissions.requests", "shields.list", "agents.list")
     #: What ``trouble_on_check`` can make a check answer: no verdict in time, an error, or a body that
@@ -90,6 +90,11 @@ class FakeEngine:
         self._asks: list[models.Ask] = []
         self._released = threading.Event()
         self._failures: dict[str, list[int]] = {}   # operation -> statuses to answer first
+        #: The event log: (seq, Event) newest last; at most ``max_events`` kept (older ones are gone: a gap).
+        self.max_events = 1000
+        self._events: list[tuple[int, models.Event]] = []
+        self._epoch, self._seq = "e" + secrets.token_hex(3), 0
+        self._new_event = threading.Condition()
         self._verdict = models.Verdict(decision="allow", checked=True)
         self._findings: list[models.Finding] = []
         self._settings = models.Settings(mode="block")
@@ -113,6 +118,22 @@ class FakeEngine:
     def add_finding(self, finding: models.Finding) -> None:
         with self._lock:
             self._findings.append(finding)
+        self.emit("finding", finding.id, finding.title)
+
+    def emit(self, kind: str, ref: str = "", summary: str = "") -> models.Event:
+        """Append one event to the log (the oldest beyond ``max_events`` are dropped) and wake long-polls."""
+        with self._new_event:
+            self._seq += 1
+            event = models.Event(cursor=f"{self._epoch}.{self._seq}", kind=kind, at=time.time(), ref=ref,
+                                 summary=summary)
+            self._events = [*self._events, (self._seq, event)][-self.max_events:]
+            self._new_event.notify_all()
+        return event
+
+    def reset_events(self) -> None:
+        """The log is lost (as after an engine reinstall): a new epoch, nothing kept. Cursors from before get a gap."""
+        with self._new_event:
+            self._epoch, self._seq, self._events = "e" + secrets.token_hex(3), 0, []
 
     def fail_next(self, operation: str, *, times: int = 1, status: int = 503) -> None:
         """The next *times* calls of *operation* answer *status* (a 5xx is marked retryable), then it
@@ -140,11 +161,15 @@ class FakeEngine:
     def stop(self) -> None:
         """Stop answering, as an engine that went away (its port closes)."""
         self._released.set()
+        with self._new_event:
+            self._new_event.notify_all()
         self._server.shutdown()
         self._server.server_close()
 
     def __exit__(self, *_exc) -> None:
         self._released.set()
+        with self._new_event:
+            self._new_event.notify_all()
         self._server.shutdown()
         self._server.server_close()
         shutil.rmtree(self.home, ignore_errors=True)
@@ -156,6 +181,7 @@ class FakeEngine:
             self._held[approval_id] = (dataclasses.replace(approval, state=state), body_key)
             if state == "approved":
                 self._resendable.add(body_key)
+        self.emit("approval.done", approval_id, state)
 
     def _scope(self, token: str) -> str:
         if token and secrets.compare_digest(token, self.key):
@@ -181,6 +207,7 @@ class FakeEngine:
             approval = models.Approval(id="a-" + secrets.token_hex(4), summary=summary, state="waiting",
                                        expires_at=time.time() + 120)
             self._held[approval.id] = (approval, body_key)
+        self.emit("approval.waiting", approval.id, summary)
         if self.answer_held in ("approved", "denied"):
             self._close(approval.id, self.answer_held)
         raise _HeldChange(approval)
@@ -194,6 +221,8 @@ class FakeEngine:
                                  proof=proof.sign(self.key, nonce, self.port, self.instance_id) if nonce else None)
         if op == "check.run":
             return self._check(body)
+        if op == "events.read":
+            return self._events_after(query.get("cursor", ""), query.get("kinds", ""), float(query.get("wait") or 0))
         if op == "findings.recent":
             limit, offset = int(query.get("limit") or 20), int(query.get("cursor") or 0)
             items = self._findings[offset:offset + limit]
@@ -225,6 +254,34 @@ class FakeEngine:
         if op == "agents.list":
             return {"items": _plain(self.agents), "next_cursor": None}
         raise _Refused(501, "internal", f"the fake engine does not serve {op}")
+
+    def _events_after(self, cursor: str, kinds: str, wait: float) -> dict:
+        """The events after *cursor*: a gap first when its epoch is gone or its place was trimmed; waits up to
+        *wait* seconds (at most 25) for the next when there is none."""
+        wanted = set(filter(None, kinds.split(",")))
+        with self._new_event:
+            page = self._page_after(cursor, wanted)
+            if not page["items"] and cursor != "now" and wait > 0 and not self._released.is_set():
+                self._new_event.wait(min(wait, 25.0))
+                page = self._page_after(cursor, wanted)
+            return page
+
+    def _page_after(self, cursor: str, wanted: set) -> dict:
+        head = f"{self._epoch}.{self._seq}"
+        if cursor == "now":
+            return {"items": [], "next_cursor": head}
+        epoch, _, seq_text = cursor.partition(".")
+        start, gap = (int(seq_text) if seq_text.isdigit() else 0), None
+        oldest = self._events[0][0] if self._events else self._seq + 1
+        if cursor and epoch != self._epoch:
+            start, gap = 0, (cursor, f"{self._epoch}.0")
+        elif start < oldest - 1:
+            start, gap = oldest - 1, (cursor or f"{self._epoch}.0", f"{self._epoch}.{oldest - 1}")
+        items = [event for seq, event in self._events if seq > start and (not wanted or event.kind in wanted)]
+        if gap:
+            items.insert(0, models.Event(cursor=gap[1], kind="gap", at=time.time(), gap_from=gap[0], gap_to=gap[1],
+                                         summary="events behind this cursor can no longer be read"))
+        return {"items": _plain(items), "next_cursor": head}
 
     def _check(self, body: dict) -> object:
         self.checked.append(body)

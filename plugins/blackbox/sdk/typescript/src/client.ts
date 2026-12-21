@@ -17,6 +17,7 @@
 import { BlackboxError, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.ts";
 import { Agent, type AgentOptions } from "./agent.ts";
 import * as discovery from "./discovery.ts";
+import { Events } from "./events.ts";
 import type * as m from "./models.ts";
 import * as ns from "./namespaces.ts";
 import * as proof from "./proof.ts";
@@ -135,6 +136,7 @@ class Link {
 /** A client with no secret: what code an agent runs may use. Only the self-scoped namespaces. */
 export class AgentClient implements ns.Requester {
   readonly findings: ns.Findings;
+  readonly events: Events;
   readonly permissions: ns.AgentPermissions;
   readonly threats: ns.Threats;
   readonly #link: Link;
@@ -143,6 +145,7 @@ export class AgentClient implements ns.Requester {
   constructor(link: unknown) {
     this.#link = link as Link;
     this.findings = new ns.Findings(this);
+    this.events = new Events(this);
     this.permissions = this.makePermissions();
     this.threats = this.makeThreats();
   }
