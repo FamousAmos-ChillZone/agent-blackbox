@@ -926,21 +926,21 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-867 Python files, 133,167 lines, counted from the code on 2026-12-20 (`scripts/blackbox-readme-inventory.py`).
+867 Python files, 133,207 lines, counted from the code on 2026-12-21 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 198 | 27,425 | `████████████████████` |
+| `shields/` | 198 | 27,429 | `████████████████████` |
 | `kernel/` | 125 | 16,122 | `████████████` |
 | `curate/` | 88 | 14,850 | `███████████` |
 | `detection/` | 89 | 14,581 | `███████████` |
-| `agent_hooks/` | 56 | 11,331 | `████████` |
+| `agent_hooks/` | 56 | 11,332 | `████████` |
 | `community/` | 72 | 10,805 | `████████` |
 | `ruleset/` | 44 | 8,134 | `██████` |
-| `dashboard/` | 48 | 7,729 | `██████` |
+| `dashboard/` | 48 | 7,757 | `██████` |
 | `sync/` | 31 | 4,969 | `████` |
 | `setup/` | 20 | 2,810 | `██` |
-| `guard/` | 19 | 2,668 | `██` |
+| `guard/` | 19 | 2,675 | `██` |
 | `attach/` | 13 | 2,375 | `██` |
 | `audit/` | 12 | 2,095 | `██` |
 | `notify/` | 12 | 1,614 | `█` |
@@ -960,7 +960,7 @@ plugins/blackbox/
 Click a module to open its file list.
 
 <details>
-<summary><b><code>guard/</code></b> · 19 files · 2,668 lines · The hooks. Every tool call and model request passes here first.</summary>
+<summary><b><code>guard/</code></b> · 19 files · 2,675 lines · The hooks. Every tool call and model request passes here first.</summary>
 
 | File | What it does |
 |---|---|
@@ -1136,7 +1136,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 198 files · 27,425 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 198 files · 27,429 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1481,7 +1481,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 48 files · 7,729 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 48 files · 7,757 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1821,7 +1821,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 56 files · 11,331 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 56 files · 11,332 lines</summary>
 
 | File | What it does |
 |---|---|
