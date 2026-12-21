@@ -15,6 +15,7 @@ part 4 of the 1.9.1 everyday sandbox; brokered/keychain_items.py).
 from __future__ import annotations
 
 import dataclasses
+import sys
 
 import pytest
 
@@ -31,7 +32,11 @@ from plugins.blackbox.shields.shield_api import InstanceRef, Peer, ShieldApiErro
 CLAUDE_PID, CODEX_PID = 4242, 5353
 OWNERS = {CLAUDE_PID: InstanceRef("claude-code", "claude-code:s1"), CODEX_PID: InstanceRef("codex", "codex:s1")}
 VALUE = "value-that-must-not-be-recorded"
-OWN = keychain_items.OWN_ITEMS["claude-code"][0]
+OWN = "Claude Code-credentials"   # Claude Code's sign-in (kernel.agent_hosts.keychain_items)
+#: The person's keychain modes are macOS's: on Linux the keychain stays closed inside the sandbox and the permission can
+#: not be set (catalogue KEYCHAIN_BLOCKED), and the go-between has no ``security`` to run (DEC-264: it answers 501).
+MACOS_KEYCHAIN = pytest.mark.skipif(sys.platform != "darwin", reason="the keychain's modes are macOS's: on Linux the "
+                                    "permission can not be set and the go-between answers 501 (DEC-264)")
 
 
 @pytest.fixture(autouse=True)
@@ -102,6 +107,7 @@ def test_an_agents_own_sign_in_is_read_without_asking_and_the_value_comes_back_i
     assert recorded and all(VALUE not in repr(row) for row in recorded) and OWN in repr(recorded)
 
 
+@MACOS_KEYCHAIN
 def test_the_own_sign_in_is_refused_when_the_person_blocked_the_keychain(entry, ran):
     entry["agent_sandbox"] = {"permissions": [{"permission": "keychain", "mode": "block"}]}
     assert _status(["find-generic-password", "-w", "-s", OWN]) == 403 and ran == []
@@ -231,6 +237,7 @@ def test_the_keychain_has_three_modes_and_stays_open_by_default():
     assert keychain.modes == (Mode.BLOCK, Mode.ASK, Mode.ALLOW) and keychain.default is Mode.ALLOW
 
 
+@MACOS_KEYCHAIN
 def test_blocked_refuses_every_item_the_own_sign_in_and_one_an_item_rule_allows(entry, ran):
     entry["agent_sandbox"] = {"permissions": [{"permission": "keychain", "mode": "block"},
                                               {"permission": "keychain-items", "mode": "allow", "agent": "claude-code",
@@ -256,3 +263,46 @@ def test_a_keychain_refusal_never_offers_to_open_the_whole_keychain_once(monkeyp
     assert permissions._asked_for("keychain") != "keychain"
     assert permissions.ask("keychain", "claude-code", "s-1", "/", "security find-generic-password") is False
     assert requests.pending() == []
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="Linux's own answer")
+def test_on_linux_the_go_between_says_it_can_not_read_a_keychain_item_and_reads_none():
+    """DEC-264, LES-160: Linux has no ``security`` to run for an agent, so every item, its own sign-in included, is
+    answered 501 (not supported here), never read, and nobody is asked."""
+    assert keychain_items.run_security is None
+    assert _status(["find-generic-password", "-w", "-s", OWN]) == 501 and requests.pending() == []
+
+
+# -- BB-114: an agent's own items, from ONE kernel definition ---------------------------------------------------------
+
+@pytest.mark.parametrize("agent, items", [
+    ("claude-code", ["Claude Code", "Claude Code-credentials", "Claude Code-credentials-1a2b3c4d", "Claude Code-write-check",
+                     "Claude Code-doctor-probe"]),
+    ("codex", ["Codex Auth", "Codex MCP Credentials"]),
+    ("gemini-cli", ["gemini-cli-oauth"]),
+    ("copilot-cli", ["copilot-cli"]),
+])
+def test_each_agents_own_keychain_items_come_from_the_agent_catalogue(agent, items):
+    from plugins.blackbox.kernel import agent_hosts
+    for item in items:
+        assert agent_hosts.keychain_items.own_item(agent, item), (agent, item)
+    others = [other for other in agent_hosts.keychain_items.OWN_SERVICES if other != agent]
+    assert not any(agent_hosts.keychain_items.own_item(other, items[0]) for other in others)   # never another agent's
+    assert not agent_hosts.keychain_items.own_item(agent, "Docker Credentials")
+
+
+@MACOS_KEYCHAIN
+@pytest.mark.parametrize("command", ["delete-generic-password", "find-generic-password", "add-generic-password"])
+def test_claude_codes_own_claude_code_item_is_its_own_with_no_ask(entry, ran, command):
+    """BB-114 (live, bb-test-1221): Claude Code's sign-in deleted its own item "Claude Code" and Blackbox asked about
+    "another tool's keychain item". Its own items are read, saved and deleted without asking, on ask and allow."""
+    entry["agent_sandbox"] = {"permissions": [{"permission": "keychain", "mode": "ask"}]}
+    argv = [command, "-a", "me", "-s", "Claude Code"] + (["-w", "x"] if command.startswith("add-") else [])
+    assert _call(argv)["exit"] == 0 and requests.pending() == [] and ran
+
+
+@MACOS_KEYCHAIN
+def test_the_ask_for_another_tools_item_says_it_is_not_the_agents_own(entry, ran):
+    assert _status(["find-generic-password", "-w", "-s", "Docker Credentials"]) == 423
+    [request] = requests.pending()
+    assert "another tool's item" in request.what and "not Claude Code's own" in request.what
