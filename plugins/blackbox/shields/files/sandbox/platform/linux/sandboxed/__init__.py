@@ -70,8 +70,15 @@ def _read(path: str) -> Optional[str]:
 
 
 def _field(proc: str, pid: int, name: str) -> Optional[str]:
-    found = re.search(rf"^{name}:\s*(\S+)\s*$", _read(f"{proc}/{pid}/status") or "", re.MULTILINE)
-    return None if found is None else found.group(1)
+    """The first word of field *name* in ``/proc/<pid>/status``, read on its own line only (None when absent or empty).
+    WHY a per-line parse, not a pattern: whitespace in a multi-line pattern crosses lines, and an empty field then read
+    the next line's word as its value (the linear-patterns standard)."""
+    for line in (_read(f"{proc}/{pid}/status") or "").splitlines():
+        key, colon, value = line.partition(":")
+        if colon and key == name:
+            words = value.split()
+            return words[0] if words else None
+    return None
 
 
 def _started(proc: str, pid: int) -> Optional[int]:
