@@ -11,7 +11,9 @@ refuse every name but the families agents' own tools create:
   ``shared_memory`` (``/psm_``), joblib's loky (``/loky-``), and a Postgres an agent starts for its tests
   (``/PostgreSQL.``);
 - :data:`SYSTEM_READ_ONLY`: read-only, the system's notification state and cfprefs' segments, which GUI
-  programs in the sandbox read.
+  programs in the sandbox read, and the keychain's change segment (``com.apple.AppleDatabaseChanged``),
+  which every Security-library client maps: ``/usr/bin/security`` among them, the tool Claude Code reads
+  its sign-in with. Writing it stays refused: only the keychain service publishes it.
 
 Measured on macOS 27.2.1 (real Seatbelt, 3 runs): multiprocessing Pool, ProcessPoolExecutor,
 shared_memory and Lock, node worker_threads with SharedArrayBuffer, git and python all work. Refusing every
@@ -38,7 +40,7 @@ KIND = "posix-ipc"
 #: The name families agents' own tools create; every other name is refused.
 AGENT_IPC_PREFIXES = ("/mp-", "/psm_", "/loky-", "/PostgreSQL.")
 #: System segments a sandboxed program may READ: (exact names, name prefixes).
-SYSTEM_READ_ONLY = (("apple.shm.notification_center",), ("apple.cfprefs.",))
+SYSTEM_READ_ONLY = (("apple.shm.notification_center", "com.apple.AppleDatabaseChanged"), ("apple.cfprefs.",))
 
 
 def posix_ipc_lines() -> list[str]:
