@@ -18,6 +18,8 @@ handler answers an error and the client's fail-open policy decides (design §4.8
 from __future__ import annotations
 
 import dataclasses
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Generic, Optional, TypeVar
@@ -29,6 +31,8 @@ from .verdicts import to_finding, to_verdict
 API = "v1"
 #: The most findings one page holds, and the most rows read to filter one agent's own.
 MAX_PAGE, MAX_SCAN = 200, 5000
+#: The longest an events read waits for the next event, and how often it looks (the log's head changes).
+MAX_WAIT_SECONDS, WAIT_STEP_SECONDS = 25.0, 0.2
 Item = TypeVar("Item")
 
 
@@ -38,6 +42,12 @@ class Page(Generic[Item]):
 
     items: tuple[Item, ...]
     next_cursor: Optional[str] = None
+
+
+def _event(row: dict) -> models.Event:
+    return models.Event(cursor=str(row["cursor"]), kind=str(row["kind"]), at=float(row.get("at") or 0.0),
+                        ref=str(row.get("ref") or ""), summary=str(row.get("summary") or ""),
+                        gap_from=row.get("gap_from"), gap_to=row.get("gap_to"))
 
 
 def _offset(cursor: Optional[str]) -> int:
@@ -81,6 +91,19 @@ class Engine:
         if agent is not None:   # an agent's view names no rule (Sara's S6: it would map the rules to probe)
             items = tuple(dataclasses.replace(item, rule="") for item in items)
         return Page(items, str(offset + limit) if more else None)
+
+    def events_after(self, *, cursor: str = "", kinds: tuple[str, ...] = (), wait: float = 0.0,
+                     agent: Optional[str] = None) -> Page[models.Event]:
+        """The events after *cursor* (``kernel.event_log``: a gap first when its place is gone); with *wait*, up to
+        that many seconds (at most :data:`MAX_WAIT_SECONDS`) for the next when there is none. *agent*: only its own."""
+        from ..kernel import event_log
+        page = event_log.after(cursor, kinds=kinds, agent=agent)
+        if not page.items and cursor != "now" and wait > 0:
+            deadline, seen, pause = time.monotonic() + min(wait, MAX_WAIT_SECONDS), event_log.stamp(), threading.Event()
+            while time.monotonic() < deadline and event_log.stamp() == seen:
+                pause.wait(WAIT_STEP_SECONDS)
+            page = event_log.after(cursor, kinds=kinds, agent=agent)
+        return Page(tuple(_event(row) for row in page.items), page.next_cursor)
 
     def finding(self, finding_id: str, *, agent: Optional[str] = None) -> Optional[models.Finding]:
         """One finding by its id (an agent: only its own, with no rule id); None when there is none."""

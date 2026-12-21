@@ -228,3 +228,15 @@ def test_a_written_help_page_is_served_escaped(v1, tmp_path, monkeypatch):
     monkeypatch.setattr(v1.routes.help_pages, "PAGES", pages)
     page = v1.client.get("/docs/errors/not_found").text
     assert "the thing is gone" in page and "<script>" not in page and "&lt;script&gt;" in page
+
+
+def test_events_resume_and_an_agent_sees_only_its_own(v1):
+    log = load_blackbox("kernel.event_log")
+    log.emit("finding", "f-codex", "x", agent="codex")
+    log.emit("finding", "f-claude", "y", agent="claude-code")
+    _as_plain_program(v1)
+    owner = v1.client.get("/api/v1/events", headers={"X-Blackbox-Token": v1.bearer}).json()
+    assert [event["ref"] for event in owner["items"]] == ["f-codex", "f-claude"] and owner["next_cursor"]
+    _as_agent(v1, "codex")
+    own = v1.client.get("/api/v1/events").json()
+    assert [event["ref"] for event in own["items"]] == ["f-codex"]
