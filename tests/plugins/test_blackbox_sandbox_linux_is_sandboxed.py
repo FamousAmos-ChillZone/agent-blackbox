@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from plugins.blackbox.shields.files.sandbox.platform.linux import sandboxed
+from plugins.blackbox.shields.files.sandbox.platform import sandbox_check
 from plugins.blackbox.shields.files.sandbox.platform.sandbox_check import SandboxCheck
 
 ASKER, LAUNCHER_PID, INNER, AGENT = 100, 150, 180, 200
@@ -41,6 +42,8 @@ def _signed(body: str = BODY, agent: str = AGENT_NAME) -> tuple[str, str]:
 
 
 DIGEST = _signed()[1]
+#: When the fake processes started, as psutil reads it (the session check's ``started``).
+SEEN = 1797500000.25
 SCOPE = f"0::/user.slice/user-1000.slice/user@1000.service/blackbox.slice/blackbox-agents.slice/blackbox-agent-{DIGEST[:12]}-5f3c.scope\n"
 OUTSIDE = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/vte-spawn-1.scope\n"
 
@@ -55,6 +58,8 @@ class Machine:
         self.policies.mkdir()
         self.held = {str(self.launcher)}
         monkeypatch.setattr(sandboxed, "held_by_root", lambda path: os.path.realpath(path) in self.held)
+        # The one start-time definition (sandbox_check.process_started, psutil's create_time) for this fake /proc.
+        monkeypatch.setattr(sandbox_check, "process_started", lambda pid: SEEN if (self.proc / str(pid)).exists() else None)
         self.process(ASKER, parent=1, nnp="0", user="4026531837", mnt="4026531841", cgroup=OUTSIDE, exe="/usr/bin/python3")
 
     def policy(self, name: str = "claude-code.policy", digest: str = "", body: str = BODY, agent: str = AGENT_NAME) -> str:
@@ -91,7 +96,7 @@ class Machine:
         self.process(AGENT, parent=INNER, cgroup=scope or OUTSIDE, exe="/usr/bin/node")
 
     def check(self, pid: int = AGENT, **options) -> SandboxCheck:
-        options = {"reference_pid": ASKER, "digests": {DIGEST}, "proc": str(self.proc), "launcher": str(self.launcher),
+        options = {"reference_pid": ASKER, "digests": {DIGEST}, "started": SEEN, "proc": str(self.proc), "launcher": str(self.launcher),
                    "policy_folder": str(self.policies), **options}
         return sandboxed.process_is_sandboxed(pid, **options)
 
@@ -183,11 +188,18 @@ def test_no_digests_from_the_caller_is_could_not_tell(machine):
 
 def test_a_pid_whose_start_time_is_not_the_callers_is_could_not_tell_j3(machine, monkeypatch):
     """Pinned: the caller names the process it saw by its start time — the session check's
-    ``platform.process_started`` (psutil's create_time, seconds) — and a reused pid is another process."""
+    ``sandbox_check.process_started`` (psutil's create_time, seconds), compared by ``sandbox_check.same_process`` — and a
+    reused pid is another process."""
     machine.sandboxed_run()
-    monkeypatch.setattr(sandboxed, "process_started", lambda pid: 1797500000.25 if pid == AGENT else None)
-    assert machine.check(started=1797500000.25) is SandboxCheck.SANDBOXED
-    assert machine.check(started=1797499999.0) is SandboxCheck.COULD_NOT_TELL
+    assert machine.check(started=SEEN) is SandboxCheck.SANDBOXED
+    assert machine.check(started=SEEN + sandbox_check.START_TOLERANCE_SECONDS / 2) is SandboxCheck.SANDBOXED
+    assert machine.check(started=SEEN - 1.0) is SandboxCheck.COULD_NOT_TELL
+
+
+def test_no_start_time_from_the_caller_is_could_not_tell(machine):
+    """The shared rule (``sandbox_check.same_process``): an unknown start time pins nothing, so it proves nothing."""
+    machine.sandboxed_run()
+    assert machine.check(started=None) is SandboxCheck.COULD_NOT_TELL
 
 
 def test_a_process_that_is_gone_or_a_bad_pid_is_could_not_tell(machine):

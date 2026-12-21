@@ -20,7 +20,7 @@ WHY the launcher and the digest (J2, High): every mark alone — the scope's nam
 namespaces (``unshare``), no_new_privs (``setpriv``) — can be made by a line in a shell start file. One missing is
 NOT_SANDBOXED. Whatever can not be read — the process is gone, hidepid, a field missing, a launcher root does not
 hold — is COULD_NOT_TELL, never SANDBOXED (LES-159); so is an asker with no_new_privs itself (no reference), a caller
-with no digests, and a pid whose start time (``process_started``) is not the one the caller saw, or whose kernel start ticks change while asking (J3: a pid reused
+with no digests, and a caller with no start time, a pid whose start time is not the one the caller saw (``sandbox_check.same_process``), or whose kernel start ticks change while asking (J3: a pid reused
 is another process).
 
 Stated residual: the policy FILE the launcher read is the person's to write. The text is judged at check time, so a
@@ -42,10 +42,9 @@ import re
 from collections.abc import Collection
 from typing import Optional
 
-from ...peer_process import process_started
 from ...posix_scripts import RUN_INFIX
 from ...root_owned import held_by_root
-from ...sandbox_check import SandboxCheck
+from ...sandbox_check import SandboxCheck, same_process
 from ..launchers import ONCE_SUFFIX
 from ..profile import PROFILE_SUFFIX, SANDBOX
 
@@ -171,21 +170,14 @@ def _judge(pid: int, reference: int, digests: frozenset[str], proc: str, launche
     return SandboxCheck.SANDBOXED
 
 
-#: How far two readings of one process's start time (psutil's create_time, in seconds) may differ: its clock ticks.
-START_TOLERANCE = 0.02
-
-
-def _same_start(seen: Optional[float], started: float) -> bool:
-    return seen is not None and abs(seen - started) <= START_TOLERANCE
-
-
 def process_is_sandboxed(pid: int, reference_pid: Optional[int] = None, *, digests: Collection[str] = (),
                          started: Optional[float] = None, proc: str = PROC, launcher: str = SANDBOX,
                          policy_folder: str = "") -> SandboxCheck:
     """Whether *pid* runs inside Blackbox's sandbox (see the module doc), judged against *reference_pid* (default: this
     process, the dashboard). *digests*: the policy digests Blackbox rendered for this agent (none: COULD_NOT_TELL).
-    *started*: the start time the caller saw for *pid* (``platform.process_started``: psutil's create_time), to pin it;
-    the kernel's own start ticks are read before and after the judging too, so a pid reused meanwhile is never judged. *policy_folder*:
+    *started*: the start time the caller saw for *pid* (``sandbox_check.process_started``), checked by
+    ``sandbox_check.same_process`` (none: COULD_NOT_TELL); the kernel's own start ticks are read before and after the
+    judging too, so a pid reused while it is being judged is never judged. *policy_folder*:
     Blackbox's sandbox folder (default: this person's). *proc* and *launcher* are for tests."""
     reference_pid = os.getpid() if reference_pid is None else reference_pid
     if not all(type(each) is int and each > 0 for each in (pid, reference_pid)):
@@ -193,8 +185,8 @@ def process_is_sandboxed(pid: int, reference_pid: Optional[int] = None, *, diges
     if not policy_folder:
         from .......kernel import constants   # late: the default folder only
         policy_folder = str(constants.blackbox_home() / "sandbox")
-    before = _started(proc, pid)
-    if before is None or (started is not None and not _same_start(process_started(pid), started)):
+    before = _started(proc, pid)   # the kernel's own ticks, read again after the judging
+    if before is None or not same_process(pid, started):   # the ONE start-time rule (sandbox_check)
         return SandboxCheck.COULD_NOT_TELL
     answer = _judge(pid, reference_pid, frozenset(digests), proc, launcher, policy_folder)
     return answer if _started(proc, pid) == before else SandboxCheck.COULD_NOT_TELL

@@ -31,7 +31,7 @@ from plugins.blackbox.shields.files import sandbox
 from plugins.blackbox.shields.files.sandbox import permissions, profiles
 from plugins.blackbox.shields.files.sandbox.permissions.model import Settings
 from plugins.blackbox.shields.files.sandbox.platform.linux import profile, sandboxed
-from plugins.blackbox.shields.files.sandbox.platform.peer_process import process_started
+from plugins.blackbox.shields.files.sandbox.platform.sandbox_check import process_started
 from plugins.blackbox.shields.files.sandbox.platform.root_owned import held_by_root
 from plugins.blackbox.shields.files.sandbox.platform.sandbox_check import SandboxCheck
 from tests.plugins._blackbox_linux_live import cannot_run, live_launcher
@@ -93,7 +93,7 @@ def _marked(mark: str) -> int:
 
 
 def _start_time(pid: int) -> float:
-    """What the session check passes: ``platform.process_started`` (psutil's create_time)."""
+    """What the session check passes: ``sandbox_check.process_started``."""
     started = process_started(pid)
     assert started is not None
     return started
