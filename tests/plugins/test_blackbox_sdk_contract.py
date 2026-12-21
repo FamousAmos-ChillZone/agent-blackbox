@@ -5,7 +5,8 @@ Contracts (for every engine in ENGINES):
 - an owner client connects with the proof and gets typed answers that match the committed spec;
 - an agent may check but never change state (403 ``agent_cannot_change``) and never reads owner-only data;
 - an unidentified caller reads no findings (401) — every read needs a credential (DEC-276);
-- a held change answers 428 with an approval the owner can read, and applies only when approved;
+- a held change answers 428 with an approval the owner can read; once approved, the same change sent again
+  applies, once;
 - findings page with a cursor; an unknown route is a 404 envelope with a help link;
 - every route the FakeEngine serves is in the spec with the same method and scopes.
 """
@@ -108,7 +109,10 @@ def test_a_held_change_waits_for_the_person(running):
     assert models.Settings.from_json(bb.request("GET", "/api/v1/settings").body).mode == "block"
     running.approve(approval.id)
     assert models.Approval.from_json(bb.request("GET", f"/api/v1/approvals/{approval.id}").body).state == "approved"
-    assert models.Settings.from_json(bb.request("GET", "/api/v1/settings").body).mode == "audit"
+    assert models.Settings.from_json(bb.request("GET", "/api/v1/settings").body).mode == "block"   # not until sent again
+    resent = bb.request("POST", "/api/v1/settings", body={"mode": "audit"})
+    assert resent.status == 200 and models.Settings.from_json(resent.body).mode == "audit"
+    assert bb.request("POST", "/api/v1/settings", body={"mode": "audit"}).status == 428   # an approval applies once
 
 
 def test_findings_page_with_a_cursor(running):

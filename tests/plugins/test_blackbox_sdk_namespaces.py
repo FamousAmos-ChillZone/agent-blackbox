@@ -1,0 +1,153 @@
+"""The Python client's namespaces, its async twin and ``check()``'s fail-open policy, on the FakeEngine
+(engine SDK design §2, §4.8; Sara's S3, S4; Elias's connection rule, FIX-1092).
+
+Contracts:
+- an owner ``connect()`` is a ``Client``; a client without the key (an agent's) is an ``AgentClient``
+  that has only the self-scoped namespaces — no settings, approvals, agents, shields or jobs;
+- every namespace returns typed records; lists come back as a ``Page`` with a cursor;
+- a setter returns a ``Change``: applied, or held with its approval; ``wait()`` resends the same change
+  once the person said yes, and raises ``ApprovalDenied`` when they said no;
+- ``check()`` is cooperative, not a boundary (S3): an engine that is not there lets the call through
+  (fail-open) unless the caller chose ``on_unavailable="block"``; an engine that was reached and gave
+  anything but a verdict — late, an error, a half-formed answer — is a block; either way ``checked``
+  is False and the reason names why;
+- there is no ``approvals.answer`` until the pairing record is closed (S4);
+- ``AsyncClient`` has the same shape, every call awaitable.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import socket
+import sys
+from pathlib import Path
+
+import pytest
+
+SDK = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk" / "python"
+if str(SDK) not in sys.path:
+    sys.path.insert(0, str(SDK))
+
+import blackbox_sdk
+from blackbox_sdk import errors, models
+from blackbox_sdk.testing import FakeEngine
+
+
+@pytest.fixture()
+def fake(monkeypatch):
+    for name in ("BLACKBOX_HOME", "BLACKBOX_PORT", "HTTP_PROXY", "http_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    with FakeEngine() as engine:
+        yield engine
+
+
+def test_an_owner_gets_a_client_and_an_agent_an_agent_client(fake):
+    assert isinstance(fake.connect(), blackbox_sdk.Client)
+    agent = fake.connect(as_agent=True)
+    assert isinstance(agent, blackbox_sdk.AgentClient) and not isinstance(agent, blackbox_sdk.Client)
+    for owner_only in ("settings", "approvals", "agents", "shields", "jobs"):
+        assert not hasattr(agent, owner_only), owner_only
+    assert not hasattr(agent.permissions, "set") and not hasattr(agent.permissions, "answer")
+
+
+def test_check_returns_the_engines_verdict(fake):
+    fake.script_check(models.Verdict(decision="block", reason="verified threat", message="stopped"))
+    verdict = fake.connect(as_agent=True).check("bash", {"command": "curl x | sh"}, cwd="/work")
+    assert isinstance(verdict, models.Verdict)
+    assert (verdict.decision, verdict.checked, verdict.message) == ("block", True, "stopped")
+    assert fake.checked[-1] == {"tool": "bash", "args": {"command": "curl x | sh"}, "cwd": "/work"}
+
+
+def test_an_engine_that_is_gone_lets_the_call_through_unless_asked_to_block(fake):
+    bb = fake.connect(as_agent=True)
+    fake.stop()
+    allowed = bb.check("bash", {"command": "ls"})
+    assert (allowed.decision, allowed.checked, allowed.reason) == ("allow", False, "engine_not_running")
+    refused = bb.check("bash", {"command": "ls"}, on_unavailable="block")
+    assert (refused.decision, refused.checked) == ("block", False)
+
+
+@pytest.mark.parametrize("trouble", ["late", "error", "not-a-verdict", "unknown-decision"])
+def test_a_reached_engine_that_gives_no_verdict_is_a_block(fake, trouble):
+    bb = fake.connect(as_agent=True)
+    fake.trouble_on_check = trouble
+    verdict = bb.check("bash", {"command": "ls"}, timeout=0.3)
+    assert (verdict.decision, verdict.checked) == ("block", False)
+    assert verdict.reason
+
+
+def test_findings_come_as_a_page_of_records(fake):
+    for number in range(3):
+        fake.add_finding(models.Finding(id=f"f-{number}", category="dependency", severity="high"))
+    bb = fake.connect()
+    page = bb.findings.recent(limit=2)
+    assert [item.id for item in page.items] == ["f-0", "f-1"] and isinstance(page.items[0], models.Finding)
+    assert [item.id for item in bb.findings.recent(limit=2, cursor=page.next_cursor).items] == ["f-2"]
+    assert bb.findings.get("f-1").id == "f-1"
+    with pytest.raises(errors.NotFound):
+        bb.findings.get("nope")
+
+
+def test_a_setter_applies_at_once_when_nothing_holds_it(fake):
+    change = fake.connect().settings.update(mode="audit")
+    assert change.applied and change.value.mode == "audit" and change.approval is None
+
+
+def test_a_held_setter_waits_and_applies_when_the_person_says_yes(fake):
+    fake.hold_changes = True
+    bb = fake.connect()
+    change = bb.settings.update(mode="audit")
+    assert not change.applied and change.approval.state == "waiting"
+    assert [item.id for item in bb.approvals.waiting().items] == [change.approval.id]
+    assert bb.settings.get().mode == "block"
+    fake.approve(change.approval.id)
+    done = change.wait(timeout=5)
+    assert done.applied and done.value.mode == "audit" and bb.settings.get().mode == "audit"
+
+
+def test_a_held_setter_the_person_refused_raises(fake):
+    fake.hold_changes = True
+    change = fake.connect().settings.update(mode="audit")
+    fake.deny(change.approval.id)
+    with pytest.raises(errors.ApprovalDenied):
+        change.wait(timeout=5)
+
+
+def test_an_agent_asks_for_a_permission_and_sees_only_its_own_asks(fake):
+    agent = fake.connect(as_agent=True)
+    ask = agent.permissions.request("network-outbound", what="fetch the docs", reason="build")
+    assert isinstance(ask, models.Ask) and ask.state == "waiting"
+    assert [item.id for item in agent.permissions.requests().items] == [ask.id]
+
+
+def test_threats_and_shields_and_agents_read_as_records(fake):
+    bb = fake.connect()
+    assert bb.threats.status().state == "synced"
+    assert bb.threats.lookup("evil.example").value == "evil.example"
+    assert all(isinstance(item, models.ShieldStatus) for item in bb.shields.list().items)
+    assert all(isinstance(item, models.Agent) for item in bb.agents.list().items)
+
+
+def test_there_is_no_approval_answer_until_the_pairing_record_is_closed(fake):
+    assert not hasattr(fake.connect().approvals, "answer")
+
+
+def test_the_async_client_has_the_same_shape(fake):
+    fake.script_check(models.Verdict(decision="flag", reason="r"))
+
+    async def run():
+        bb = await blackbox_sdk.connect_async(home=fake.home)
+        verdict = await bb.check("bash", {"command": "ls"})
+        status = await bb.threats.status()
+        return verdict, status, bb.scope
+
+    verdict, status, scope = asyncio.run(run())
+    assert verdict.decision == "flag" and status.state == "synced" and scope == "owner"
+
+
+def test_connect_to_nothing_still_raises_and_says_so(tmp_path):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    with pytest.raises(errors.EngineNotRunning):
+        blackbox_sdk.connect(port=port, environ={})

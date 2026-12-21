@@ -33,7 +33,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Optional
 from urllib.parse import parse_qs, urlsplit
 
 from . import client, discovery, models, proof
@@ -65,7 +65,11 @@ class FakeEngine:
 
     #: The operations it serves; every other v1 route answers 501.
     SERVED = ("health.get", "check.run", "findings.recent", "findings.get", "approvals.waiting", "approvals.get",
-              "settings.get", "settings.update", "threats.status")
+              "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
+              "permissions.requests", "shields.list", "agents.list")
+    #: What ``trouble_on_check`` can make a check answer: no verdict in time, an error, or a body that
+    #: is not a verdict (the client must block on each, Sara's S3).
+    TROUBLES = ("late", "error", "not-a-verdict", "unknown-decision")
 
     def __init__(self, *, engine_version: str = client.MIN_ENGINE_VERSION):
         self.engine_version = engine_version
@@ -74,10 +78,17 @@ class FakeEngine:
         self.callers_are_unidentified = False
         self.hold_changes = False
         self.calls: list[tuple[str, str]] = []   # (operation, scope)
+        self.checked: list[dict] = []            # every check's body, in order
+        self.trouble_on_check: Optional[str] = None
+        self.shields = [models.ShieldStatus(id="file-shield", name="File Shield", enabled=True, blocking=True)]
+        self.agents = [models.Agent(id="claude-code", name="Claude Code", installed=True, protected=True)]
+        self._asks: list[models.Ask] = []
+        self._released = threading.Event()
         self._verdict = models.Verdict(decision="allow", checked=True)
         self._findings: list[models.Finding] = []
         self._settings = models.Settings(mode="block")
-        self._held: dict[str, tuple[models.Approval, Callable[[], None]]] = {}
+        self._held: dict[str, tuple[models.Approval, str]] = {}   # id -> (approval, the held body's key)
+        self._resendable: set[str] = set()                       # approved bodies not yet sent again
         self._lock = threading.Lock()
         self.home = Path(tempfile.mkdtemp(prefix="blackbox-fake-"))
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler_class())
@@ -98,7 +109,7 @@ class FakeEngine:
             self._findings.append(finding)
 
     def approve(self, approval_id: str) -> None:
-        """The person said yes: the held change applies."""
+        """The person said yes: the same change, sent again, applies (as the engine's approvals do)."""
         self._close(approval_id, "approved")
 
     def deny(self, approval_id: str) -> None:
@@ -114,7 +125,14 @@ class FakeEngine:
         self._thread.start()
         return self
 
+    def stop(self) -> None:
+        """Stop answering, as an engine that went away (its port closes)."""
+        self._released.set()
+        self._server.shutdown()
+        self._server.server_close()
+
     def __exit__(self, *_exc) -> None:
+        self._released.set()
         self._server.shutdown()
         self._server.server_close()
         shutil.rmtree(self.home, ignore_errors=True)
@@ -122,10 +140,10 @@ class FakeEngine:
     # -- serving ---------------------------------------------------------------------------------------------
     def _close(self, approval_id: str, state: str) -> None:
         with self._lock:
-            approval, apply = self._held[approval_id]
-            self._held[approval_id] = (dataclasses.replace(approval, state=state), lambda: None)
-        if state == "approved":
-            apply()
+            approval, body_key = self._held[approval_id]
+            self._held[approval_id] = (dataclasses.replace(approval, state=state), body_key)
+            if state == "approved":
+                self._resendable.add(body_key)
 
     def _scope(self, token: str) -> str:
         if token and secrets.compare_digest(token, self.key):
@@ -141,11 +159,16 @@ class FakeEngine:
             raise _Refused(403, "agent_cannot_change", "an agent can not change this")
         raise _Refused(403, "scope_refused", "this caller's scope can not use this route")
 
-    def _hold(self, summary: str, apply: Callable[[], None]) -> dict:
-        approval = models.Approval(id="a-" + secrets.token_hex(4), summary=summary, state="waiting",
-                                   expires_at=time.time() + 120)
+    def _held_until_approved(self, summary: str, operation: str, body: dict) -> None:
+        """Raise the 428 unless the person approved exactly this change before (then it applies once)."""
+        body_key = operation + json.dumps(body, sort_keys=True)
         with self._lock:
-            self._held[approval.id] = (approval, apply)
+            if body_key in self._resendable:
+                self._resendable.discard(body_key)
+                return
+            approval = models.Approval(id="a-" + secrets.token_hex(4), summary=summary, state="waiting",
+                                       expires_at=time.time() + 120)
+            self._held[approval.id] = (approval, body_key)
         raise _HeldChange(approval)
 
     def _serve(self, route: Route, ident: str, query: dict, body: dict) -> object:
@@ -156,7 +179,7 @@ class FakeEngine:
                                  instance_id=self.instance_id,
                                  proof=proof.sign(self.key, nonce, self.port, self.instance_id) if nonce else None)
         if op == "check.run":
-            return self._verdict
+            return self._check(body)
         if op == "findings.recent":
             limit, offset = int(query.get("limit") or 20), int(query.get("cursor") or 0)
             items = self._findings[offset:offset + limit]
@@ -174,17 +197,39 @@ class FakeEngine:
             return self._update_settings(body)
         if op == "threats.status":
             return models.ThreatStatus(state="synced")
+        if op == "threats.lookup":
+            return models.ThreatMatch(value=query.get("value", ""), found=False)
+        if op == "permissions.request":
+            ask = models.Ask(id="ask-" + secrets.token_hex(4), agent="fake-agent", capability=str(body.get("capability")),
+                             what=str(body.get("what") or ""), state="waiting", asked_at=time.time())
+            self._asks.append(ask)
+            return ask
+        if op == "permissions.requests":
+            return {"items": _plain(self._asks), "next_cursor": None}
+        if op == "shields.list":
+            return {"items": _plain(self.shields), "next_cursor": None}
+        if op == "agents.list":
+            return {"items": _plain(self.agents), "next_cursor": None}
         raise _Refused(501, "internal", f"the fake engine does not serve {op}")
+
+    def _check(self, body: dict) -> object:
+        self.checked.append(body)
+        trouble = self.trouble_on_check
+        if trouble == "late":
+            self._released.wait(5.0)   # answers only when the test is over: the client must not wait for it
+        if trouble == "error":
+            raise _Refused(500, "internal", "the fake engine failed on purpose")
+        if trouble == "not-a-verdict":
+            return {"hello": "this is not a verdict"}
+        if trouble == "unknown-decision":
+            return {**_plain(self._verdict), "decision": "maybe"}
+        return self._verdict
 
     def _update_settings(self, body: dict) -> models.Settings:
         change = {name: body[name] for name in ("mode", "block_severity") if body.get(name) is not None}
-
-        def apply() -> None:
-            self._settings = dataclasses.replace(self._settings, **change)
-
         if self.hold_changes:
-            self._hold("change protection settings", apply)
-        apply()
+            self._held_until_approved("change protection settings", "settings.update", body)
+        self._settings = dataclasses.replace(self._settings, **change)
         return self._settings
 
     def _answer(self, method: str, raw_path: str, token: str, body: dict) -> tuple[int, object]:
