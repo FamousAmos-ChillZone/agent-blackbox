@@ -32,7 +32,7 @@ else:
             hides_socket, launcher_script, layers, manager_shims, network_rules, open_app, open_folder, open_shim, open_url, open_with, osascript_shim, prepare,
             refresh_tools, render, run_script, shell_shim, spawn_brew, startup_places, stop_group, unavailable, unprepare)
 
-from .peer_process import connection_pid, peer_pid   # every OS: psutil reads the process table
+from .peer_process import connection_pid, peer_pid, process_started   # every OS: psutil reads the process table
 from . import sandbox_check
 from .sandbox_check import SandboxCheck
 
@@ -84,6 +84,7 @@ __all__ = [
     "peer_pid",
     "prepare",
     "process_is_sandboxed",
+    "process_started",
     "refresh_tools",
     "render",
     "sandbox_check",

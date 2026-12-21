@@ -26,7 +26,7 @@ from ....detection import Finding
 from ....kernel.bounded_files import atomic_write
 from ....kernel.config import load_blackbox_config
 from .. import mode as mode_module
-from . import platform
+from . import platform, profiles
 from .layout import chosen, home
 from .platform import SandboxCheck
 
@@ -44,7 +44,11 @@ def check(agent: str, session: str, pid: int) -> Optional[SandboxCheck]:
     not SANDBOXED; None when the person does not sandbox *agent* (or the sandbox is unavailable here)."""
     if not agent or agent not in chosen(mode_module.current()) or platform.unavailable() is not None:
         return None
-    answer = platform.process_is_sandboxed(pid) if pid > 0 else SandboxCheck.COULD_NOT_TELL
+    # The OS is asked with every profile digest rendered for this agent and the start time it saw (BB-110: without
+    # them every answer is COULD_NOT_TELL, which Block mode refuses); a process whose start can not be read is not asked.
+    started = platform.process_started(pid) if pid > 0 else None
+    answer = SandboxCheck.COULD_NOT_TELL if started is None else \
+        platform.process_is_sandboxed(pid, digests=profiles.digests_for(agent), started=started)
     with _lock:
         if answer.sandboxed:
             _outside.pop((agent, session), None)

@@ -13,6 +13,10 @@ process really runs inside Blackbox's sandbox (DEC-265's guard; security review,
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+
 import pytest
 
 from plugins.blackbox import agent_hooks
@@ -44,10 +48,12 @@ def answer(monkeypatch):
     asked: list[int] = []
     result = {"value": SandboxCheck.SANDBOXED}
 
-    def ask(pid, reference_pid=None):
+    def ask(pid, reference_pid=None, *, digests=(), started=None):
         asked.append(pid)
+        result["digests"], result["started"] = frozenset(digests), started
         return result["value"]
     monkeypatch.setattr(platform, "process_is_sandboxed", ask)
+    monkeypatch.setattr(platform, "process_started", lambda pid: 1.0)   # a made-up pid: give it a start time
     return result, asked
 
 
@@ -104,3 +110,54 @@ def test_a_refused_session_s_tool_call_is_blocked_by_the_hook_judge(monkeypatch)
     events._answered.clear()
     answer = events._verdict(events.validate(runner.summary("claude-code", "pre_tool", payload)))
     assert answer["decision"] == "block" and "new terminal" in answer["message"]
+
+
+
+# -- BB-110: the check is asked with what it needs, or every answer is COULD_NOT_TELL ---------------------------------
+# The shared signature is process_is_sandboxed(pid, reference_pid=None, *, digests=(), started=None): no digests answers
+# COULD_NOT_TELL on both OSes, which Block mode refuses: every sandboxed agent would be refused.
+
+def test_the_check_is_given_every_profile_digest_rendered_for_the_agent_and_the_start_time(answer, monkeypatch):
+    from plugins.blackbox.shields.files import mode as files_mode
+    from plugins.blackbox.shields.files.sandbox import profiles
+    result, _asked = answer
+    sandbox.sync(files_mode.build(enabled=True, protected=(), sandboxed=("claude-code",)))
+    own = profiles.digest_of(str(sandbox.agent_profile("claude-code")))
+    assert own and own in profiles.digests_for("claude-code")
+    assert profiles.digests_for("codex") == frozenset() or own not in profiles.digests_for("codex")
+    monkeypatch.setattr(platform, "process_started", lambda pid: 1234.5 if pid == 4242 else None)
+    session_check.check("claude-code", "s-1", 4242)
+    assert own in result["digests"] and result["started"] == 1234.5
+
+
+def test_a_process_whose_start_can_not_be_read_could_not_tell_without_asking(answer, monkeypatch):
+    _result, asked = answer
+    monkeypatch.setattr(platform, "process_started", lambda pid: None)
+    assert session_check.check("claude-code", "s-1", 4242) is SandboxCheck.COULD_NOT_TELL and asked == []
+
+
+REAL_CHECK = getattr(platform._this_os, "process_is_sandboxed", None) is not None
+
+
+@pytest.mark.skipif(sys.platform != "darwin" or not REAL_CHECK,
+                    reason="the real check: macOS with the platform's process_is_sandboxed (eng/everyday-seatbelt-max)")
+def test_the_real_check_finds_an_agent_the_launcher_started_inside_and_a_plain_process_outside(entry, tmp_path):
+    from plugins.blackbox.shields.files import mode as files_mode
+    sandbox.sync(files_mode.build(enabled=True, protected=(), sandboxed=("claude-code",)))
+    fake = tmp_path / "fakebin"
+    fake.mkdir()
+    agent = fake / "claude"
+    agent.write_text("#!/bin/sh\necho $$\nexec /bin/sleep 30\n", encoding="utf-8")
+    agent.chmod(0o755)
+    env = {**os.environ, "PATH": f"{sandbox.launcher_dir()}:{fake}:/usr/bin:/bin"}
+    env.pop("BLACKBOX_AGENT_SANDBOX", None)
+    inside = subprocess.Popen(["claude"], stdout=subprocess.PIPE, text=True, env=env)
+    outside = subprocess.Popen(["/bin/sleep", "30"])
+    try:
+        pid = int(inside.stdout.readline())
+        assert session_check.check("claude-code", "s-in", pid) is SandboxCheck.SANDBOXED
+        assert session_check.check("claude-code", "s-out", outside.pid) is SandboxCheck.NOT_SANDBOXED
+    finally:
+        for process in (inside, outside):
+            process.kill()
+            process.wait(timeout=10)

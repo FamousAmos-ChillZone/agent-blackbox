@@ -36,6 +36,15 @@ def _mine() -> Iterable[psutil.Process]:
             yield process
 
 
+def process_started(pid: int) -> Optional[float]:
+    """When process *pid* started (``psutil`` ``create_time``), or None when it can not be read: the session-start
+    check passes it so the OS's answer is about that very process, never a later one given the same pid."""
+    try:
+        return psutil.Process(pid).create_time() if pid > 0 else None
+    except (psutil.Error, OSError, ValueError):
+        return None
+
+
 def peer_pid(peer: Peer, processes: Processes = _mine) -> int:
     """The pid of the one process holding the client end of *peer* (local port ``peer.port``,
     remote port ``peer.server_port``, both on loopback); 0 when none of this user's does."""
