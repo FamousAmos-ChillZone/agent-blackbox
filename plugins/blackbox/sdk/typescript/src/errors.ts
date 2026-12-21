@@ -45,6 +45,8 @@ export class BlackboxError extends Error {
 export class EngineUnavailable extends BlackboxError { static override defaultCode = "engine_unavailable"; }
 export class EngineNotRunning extends EngineUnavailable { static override defaultCode = "engine_not_running"; }
 export class EngineTimeout extends EngineUnavailable { static override defaultCode = "engine_timeout"; }
+/** The engine took the connection, then it ended without a whole answer: a `check()` blocks on it (S3, BB-109). */
+export class EngineConnectionLost extends EngineUnavailable { static override defaultCode = "engine_connection_lost"; }
 export class EngineIdentityUnproven extends EngineUnavailable { static override defaultCode = "engine_identity_unproven"; }
 export class EngineTooOld extends EngineUnavailable { static override defaultCode = "engine_too_old"; }
 export class NotAuthorized extends BlackboxError { static override defaultCode = "not_authorized"; }

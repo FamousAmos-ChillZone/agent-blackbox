@@ -6,8 +6,9 @@
  *   const wire = new Transport("127.0.0.1", 9700, 5000);
  *   const answer = await wire.send("GET", "/api/v1/health", { query: { nonce } });
  *
- * `send` throws `EngineNotRunning` when nothing listens, `EngineTimeout` when the engine was reached and
- * did not answer in time, and the typed error for an error status, except 428 (a change held for the
+ * `send` throws `EngineNotRunning` when nothing listens (the connection is refused), `EngineTimeout` when the
+ * engine was reached and did not answer in time, `EngineConnectionLost` when the connection ended without a
+ * whole answer, and the typed error for an error status, except 428 (a change held for the
  * person), which is returned.
  */
 export declare const LOOPBACK_HOSTS: ReadonlySet<string>;

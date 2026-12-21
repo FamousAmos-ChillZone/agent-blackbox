@@ -69,7 +69,7 @@ class FakeEngine:
               "permissions.requests", "shields.list", "agents.list")
     #: What ``trouble_on_check`` can make a check answer: no verdict in time, an error, or a body that
     #: is not a verdict (the client must block on each, Sara's S3).
-    TROUBLES = ("late", "error", "not-a-verdict", "unknown-decision")
+    TROUBLES = ("late", "error", "not-a-verdict", "unknown-decision", "dropped")
 
     def __init__(self, *, engine_version: str = client.MIN_ENGINE_VERSION):
         self.engine_version = engine_version
@@ -290,6 +290,8 @@ class FakeEngine:
             self._released.wait(5.0)   # answers only when the test is over: the client must not wait for it
         if trouble == "error":
             raise _Refused(500, "internal", "the fake engine failed on purpose")
+        if trouble == "dropped":
+            raise _Dropped()
         if trouble == "not-a-verdict":
             return {"hello": "this is not a verdict"}
         if trouble == "unknown-decision":
@@ -340,6 +342,9 @@ class FakeEngine:
                 try:
                     body = json.loads(self.rfile.read(length) or b"{}") if length else {}
                     status, answer = fake._answer(method, self.path, self.headers.get("X-Blackbox-Token", ""), body)
+                except _Dropped:
+                    self.close_connection = True   # no status line at all: the client sees the connection end
+                    return
                 except _HeldChange as held:
                     status, answer = 428, {"approval": _plain(held.approval)}
                 except _Refused as refused:
@@ -362,6 +367,10 @@ class FakeEngine:
                 self._reply("POST")
 
         return Handler
+
+
+class _Dropped(Exception):
+    """Close the connection without an answer (an engine that died mid-request)."""
 
 
 class _HeldChange(Exception):

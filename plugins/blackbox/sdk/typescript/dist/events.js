@@ -12,7 +12,7 @@
  * hands it to you; a subscription calls its handler for it when it listens to "gap" or "*", and otherwise
  * keeps it in `gaps` and warns. While the engine is away a stream waits and resumes from the same cursor.
  */
-import { EngineNotRunning, EngineTimeout } from "./errors.js";
+import { EngineConnectionLost, EngineNotRunning, EngineTimeout } from "./errors.js";
 const PATH = "/api/v1/events";
 export const MAX_WAIT_SECONDS = 25;
 const AWAY_PAUSE_MS = 1000;
@@ -52,7 +52,7 @@ export class EventStream {
                 next = await page(this.c, this.cursor, this.kinds, this.#wait);
             }
             catch (error) {
-                if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout))
+                if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost))
                     throw error;
                 await new Promise((done) => setTimeout(done, AWAY_PAUSE_MS)); // the engine is away: ask again, same cursor
                 continue;

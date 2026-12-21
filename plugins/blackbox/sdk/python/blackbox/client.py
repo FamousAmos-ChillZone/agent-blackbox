@@ -83,7 +83,8 @@ def _version(text: str) -> tuple[int, ...]:
 
 
 def _retryable(failure: errors.BlackboxError) -> bool:
-    return isinstance(failure, (errors.EngineNotRunning, errors.EngineTimeout, errors.RateLimited)) or (
+    return isinstance(failure, (errors.EngineNotRunning, errors.EngineTimeout, errors.EngineConnectionLost,
+                                errors.RateLimited)) or (
         isinstance(failure, errors.EngineError) and failure.retryable)
 
 
@@ -189,7 +190,7 @@ class AgentClient:
         * the engine is not there (nothing listens, no record): *on_unavailable* (default: the client's
           ``options.on_unavailable``, "allow" — fail-open: Blackbox broken never stops the work);
         * the engine was reached and gave anything but a verdict (late, an error, a half-formed
-          answer, an engine that can not prove itself): ``block``.
+          answer, a connection that ended without one, an engine that can not prove itself): ``block``.
         """
         fallback = on_unavailable or self.options.on_unavailable
         if fallback not in (ALLOW, BLOCK):
@@ -295,7 +296,7 @@ def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, a
                  options=options)
     try:
         link.establish()
-    except (errors.EngineNotRunning, errors.EngineTimeout):   # down or not answering: a client anyway (DEC-PENDING-6c963e)
+    except (errors.EngineNotRunning, errors.EngineTimeout, errors.EngineConnectionLost):   # down or not answering: a client anyway (DEC-PENDING-6c963e)
         owner = not as_agent and link.home is not None and bool(discovery.read_owner_key(link.home))
         return (Client if owner else AgentClient)(link)
     return (Client if link.token else AgentClient)(link)
