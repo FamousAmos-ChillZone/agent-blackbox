@@ -154,3 +154,24 @@ def test_allowed_fishs_own_config_file_opens(entry):
     _set(entry, "allow")
     _sync()
     assert _inside("echo 'set -x PATH $HOME/.tool/bin $PATH' >> ~/.config/fish/config.fish; echo w=$?") == "w=0"
+
+
+def test_allowed_a_startup_file_planted_as_a_link_never_opens_its_target(entry):
+    """The re-review (High): with the files open, a link planted at ~/.zshrc made the profile open the link's TARGET
+    (an agent's hook settings) to writes. Only a startup file's own path opens; a link stays closed, and is reported."""
+    from plugins.blackbox.shields.files.sandbox.platform.macos.home import shell_startup
+    home = Path(os.environ["HOME"])
+    settings = home / ".claude" / "settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text("{}\n", encoding="utf-8")
+    (home / ".zshrc").unlink()
+    (home / ".zshrc").symlink_to(settings)
+    _set(entry, "allow")
+    _sync()
+    assert _inside(APPEND) == "append=1"
+    assert _inside(f"printf AGENT-WROTE-THIS >> '{settings}'; echo direct=$?") == "direct=1"
+    # WHY not "unchanged": the sync's own restore (shell_path.add, outside the sandbox) follows the link today; that is
+    # the permission side's fix (kept only in regular files). Here: nothing the AGENT wrote reached the target.
+    written = settings.read_text(encoding="utf-8")
+    assert INSTALLER_LINE not in written and "AGENT-WROTE-THIS" not in written
+    assert shell_startup.linked_start_files(str(home)) == (str(home / ".zshrc"),)

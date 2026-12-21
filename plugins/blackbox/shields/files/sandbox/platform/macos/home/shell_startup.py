@@ -8,6 +8,10 @@ opened to writes lets new start files be created in it (the 1.9.1 re-review, G2)
 protected item inside a startup folder can not be renamed out from under its rule (G3); only an opened file's
 own pin goes, so an atomic rewrite (written beside, renamed over, as ``sed -i`` does) works.
 
+Only a start file's OWN path opens, never the path it resolves to, and a start file that is a link stays closed
+(:func:`linked_start_files` names it, for the person's alert). WHY: the re-review (High): a link planted at
+``~/.zshrc`` made the profile open the link's target — an agent's hook settings — to writes.
+
 Usage::
 
     without_shell_startup(places)   # places, minus the shell's own start files in its write and rename lists
@@ -15,6 +19,7 @@ Usage::
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import replace
 from typing import Optional
@@ -28,17 +33,34 @@ SHELL_STARTUP_PERMISSION = "shell-startup"
 FISH_CONFIG = ".config/fish/config.fish"
 
 
-def opened_paths(home: Optional[str] = None) -> frozenset[str]:
-    """The files the opening covers, in both spellings the profile names a path by (as given, and resolved)."""
+_LOG = logging.getLogger(__name__)
+
+
+def _start_files(home: Optional[str]) -> list[str]:
+    """Each start file's own path, under the home as given and under the home resolved (never the file resolved)."""
     given = home or os.path.expanduser("~")
-    names = (*shell_path.STARTUP_FILES, FISH_CONFIG)
-    return frozenset(form for base in (given, os.path.realpath(given)) for name in names
-                     for form in (os.path.normpath(os.path.join(base, name)), os.path.realpath(os.path.join(base, name))))
+    return list(dict.fromkeys(os.path.normpath(os.path.join(base, name)) for base in (given, os.path.realpath(given))
+                              for name in (*shell_path.STARTUP_FILES, FISH_CONFIG)))
+
+
+def linked_start_files(home: Optional[str] = None) -> tuple[str, ...]:
+    """The start files that are links (under the home as given): kept closed, and the person should be told."""
+    given = home or os.path.expanduser("~")
+    return tuple(os.path.normpath(os.path.join(given, name)) for name in (*shell_path.STARTUP_FILES, FISH_CONFIG)
+                 if os.path.islink(os.path.join(given, name)))
+
+
+def opened_paths(home: Optional[str] = None) -> frozenset[str]:
+    """The files the opening covers: each start file's own path that is not a link."""
+    return frozenset(path for path in _start_files(home) if not os.path.islink(path))
 
 
 def without_shell_startup(places: Places, home: Optional[str] = None) -> Places:
-    """*places* without :func:`opened_paths` in its write lists and their own rename pins; everything else stays."""
+    """*places* without :func:`opened_paths` in its write lists and their own rename pins; everything else stays, a
+    linked start file and its target included (logged as an error: an agent may have planted it)."""
     opened = opened_paths(home)
+    for linked in linked_start_files(home):
+        _LOG.error("a shell start file is a link, kept closed in the agent sandbox: %s -> %s", linked, os.path.realpath(linked))
 
     def kept(paths: tuple[str, ...]) -> tuple[str, ...]:
         return tuple(path for path in paths if path not in opened)
@@ -47,4 +69,4 @@ def without_shell_startup(places: Places, home: Optional[str] = None) -> Places:
                    no_rename=kept(places.no_rename))
 
 
-__all__ = ["FISH_CONFIG", "SHELL_STARTUP_PERMISSION", "opened_paths", "without_shell_startup"]
+__all__ = ["FISH_CONFIG", "SHELL_STARTUP_PERMISSION", "linked_start_files", "opened_paths", "without_shell_startup"]
