@@ -33,12 +33,18 @@ else:
             refresh_tools, render, run_script, shell_shim, spawn_brew, startup_places, stop_group, unavailable, unprepare)
 
 from .peer_process import connection_pid, peer_pid   # every OS: psutil reads the process table
+from .sandbox_check import SandboxCheck   # every OS: the answer of process_is_sandboxed (below)
 
 # A command an agent asked to run as an administrator, once (``brokered/admin``: ``run_as_admin(argv, prompt)``).
 # Each OS adds its own here; one that has none leaves it out, and the broker answers 501 (LES-160).
 if sys.platform.startswith("linux"):
     from .linux import run_as_admin as run_as_admin   # re-exported: brokered/admin reads it by getattr
     from .linux.admin import ADMIN_LOG_NOTE as ADMIN_LOG_NOTE   # for the broker's ask (C7): pkexec logs the command
+
+# Whether an agent's process really runs in the sandbox, asked by the dashboard at a session start (DEC-265's guard):
+# ``process_is_sandboxed(pid) -> SandboxCheck``. Each OS adds its own; one that has none leaves it out (LES-160).
+if sys.platform.startswith("linux"):
+    from .linux import process_is_sandboxed as process_is_sandboxed
 
 __all__ = [
     "APPS",
@@ -55,6 +61,7 @@ __all__ = [
     "SYSTEM_NAME",
     "TOOLS_FOLDER",
     "ProcessFacts",
+    "SandboxCheck",
     "brew_shim",
     "broker_shims",
     "command_shim",
