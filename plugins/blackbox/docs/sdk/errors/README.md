@@ -1,7 +1,7 @@
 # Error help
 
 Every SDK error has a `code`. Each code has a page here: what it means and what to do.
-Errors that come from Blackbox carry a `doc_url` that links to their page.
+In Blackbox 1.10, an error's `doc_url` opens its page; until then the pages are here.
 
 | Code | Error class |
 |---|---|
