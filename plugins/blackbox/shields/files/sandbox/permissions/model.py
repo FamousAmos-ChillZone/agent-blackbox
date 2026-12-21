@@ -270,6 +270,10 @@ class Allowances:
     read_only: tuple[str, ...] = ()
     tool_folders: tuple[str, ...] = ()
     tool_globs: tuple[str, ...] = ()
+    #: While ``tool-folders`` is allowed: the paths in those folders that stay closed to writes all the same, each
+    #: named for a program the person trusts or an agent CLI (``persistence_places.SHADOWED_PROGRAMS``, security
+    #: review A5). Empty while the folders are closed whole (``tool_folders`` / ``tool_globs``).
+    tool_shadows: tuple[str, ...] = ()
     #: Canonical places the person accepted open where this machine can not close them (Linux).
     open_places: tuple[str, ...] = ()
     #: The agent the profile is for ("" = the shared profile): strict home opens only its own folders.
