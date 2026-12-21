@@ -3,7 +3,7 @@ PYTHONPATH and no tsx (Penn's DX finding 2; the founder's SDK gap list item 4).
 
 Contracts:
 - the Python package's version (pyproject.toml) is ``blackbox_sdk.__version__``; the TypeScript package's
-  (package.json) is its ``VERSION``;
+  (package.json) is its ``VERSION``; the SDK changelog's newest entry is that version;
 - the committed TypeScript build (``dist/``: JavaScript and type declarations) is exactly what the sources
   build to — a drift test, like the OpenClaw bridge's bundle;
 - a wheel built from ``sdk/python`` installs into a fresh environment and, run isolated (``python -I``, no
@@ -52,6 +52,15 @@ def test_the_python_package_version_is_the_clients():
     project = tomllib.loads((PY_SDK / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert project["version"] == blackbox_sdk.__version__
     assert "Private :: Do Not Upload" in project["classifiers"] and project["dependencies"] == []
+
+
+def test_the_changelogs_newest_entry_is_the_packages_version():
+    """The SDK's changelog (DEC-PENDING-132f15) names every release; its newest heading is the version both
+    packages carry, so a version bump without its changelog entry fails here."""
+    import re
+    newest = re.search(r"^## (\S+)", (SDK / "CHANGELOG.md").read_text(encoding="utf-8"), re.MULTILINE).group(1)
+    package = json.loads((TS_SDK / "package.json").read_text(encoding="utf-8"))
+    assert newest == blackbox_sdk.__version__ == package["version"]
 
 
 def test_the_typescript_package_version_is_the_clients():
