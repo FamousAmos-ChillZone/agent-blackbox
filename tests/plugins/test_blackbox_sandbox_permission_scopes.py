@@ -114,3 +114,50 @@ def test_a_request_nobody_answers_expires_as_a_deny():
 
 def test_applescript_is_still_offered_once_and_deny_only():
     assert permissions.answers.choices(requests.raise_request("applescript", "codex", "s-9", "", "")) == ["once", "keep-blocked"]
+
+
+# -- the person goes back: revoke an allow, or block for one, some or every agent ---------------------------------------
+# The founder: "You should be able to go back and revoke these settings or put them to block for one agent or some agents
+# or whatever as well." Revoking and blocking tighten, so they apply at once with no password; loosening still waits.
+
+def _set(body):
+    return api.API.writes["permission-set"](None, body)
+
+
+def _clear(body):
+    return api.API.writes["permission-clear"](None, body)
+
+
+def _write_gate(name, body):
+    return approvals.reasons(f"/api/shields/file-shield/api/{name}", body, approvals.Current())
+
+
+def test_an_allow_is_revoked_at_once_and_needs_no_password(entry, home):
+    _answer(_asked(), "agent")
+    body = {"permission": "open-apps", "agent": "claude-code"}
+    assert _write_gate("permission-clear", body) == []
+    _clear(body)
+    assert entry["agent_sandbox"]["permissions"] == []
+    assert _mode("claude-code", str(home / "elsewhere")) is not Mode.ALLOW
+
+
+def test_a_permission_is_blocked_for_some_agents_and_left_as_it_was_for_the_others(entry, home):
+    body = {"permission": "open-apps", "mode": "block", "agents": ["claude-code", "codex"]}
+    assert _write_gate("permission-set", body) == []
+    _set(body)
+    assert _mode("claude-code", str(home / "shop")) is Mode.BLOCK and _mode("codex", str(home / "shop")) is Mode.BLOCK
+    assert _mode("gemini-cli", str(home / "shop")) is BY_ID["open-apps"].default
+
+
+def test_a_permission_is_blocked_for_every_agent_and_set_back_for_some_with_the_person(entry, home):
+    _set({"permission": "open-apps", "mode": "block"})
+    assert _mode("gemini-cli", str(home / "shop")) is Mode.BLOCK
+    back = {"permission": "open-apps", "mode": "allow", "agents": ["claude-code", "codex"]}
+    assert _write_gate("permission-set", back)                      # loosening waits for the person
+    _set(back)
+    assert _mode("codex", str(home / "shop")) is Mode.ALLOW and _mode("gemini-cli", str(home / "shop")) is Mode.BLOCK
+
+
+def test_a_list_of_agents_names_only_known_agents():
+    with pytest.raises(Exception, match="unknown agent"):
+        _set({"permission": "open-apps", "mode": "block", "agents": ["claude-code", "not-an-agent"]})

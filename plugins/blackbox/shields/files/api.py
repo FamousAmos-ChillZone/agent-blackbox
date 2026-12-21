@@ -26,7 +26,8 @@ Writes (POST):
   never asks);
 * ``permission-set`` / ``permission-clear`` / ``folder-set`` / ``folder-clear`` / ``open-place-accept`` /
   ``open-place-clear`` — the sandbox
-  permissions; a loosening waits for the person (``sandbox.permissions.API_WEAKENING``), and the
+  permissions (``permission-set`` / ``-clear`` take one ``agent``, several ``agents``, or neither for every
+  agent: revoking an allow or blocking applies at once); a loosening waits for the person (``sandbox.permissions.API_WEAKENING``), and the
   profiles are brought in step after each write;
 * ``permission-answer`` ``{"id", "choice", "project"}`` — ``once``, ``agent`` (this agent type, every project),
   ``all`` (every agent), ``always`` (this agent in this project) — each waits for the person; ``project: true``

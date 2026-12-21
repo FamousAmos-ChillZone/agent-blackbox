@@ -107,6 +107,23 @@ def _folder(body: Mapping[str, Any], access_needed: bool = True) -> FolderRule:
     return FolderRule(path, access, _scope(body))
 
 
+#: The most agent types one write may name (every catalogued agent fits).
+MAX_AGENTS = 32
+
+
+def _each_agent(body: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """*body* once per agent it names: ``agents`` (a list: several chosen agent types, the founder's "some agents"),
+    else its one ``agent`` ("" = every agent). Each is checked like a single agent."""
+    agents = body.get("agents")
+    if agents is None:
+        return [body]
+    if not isinstance(agents, list) or not agents or len(agents) > MAX_AGENTS or not all(isinstance(each, str) and each for each in agents):
+        raise ShieldApiError(400, "agents is a list of agent ids")
+    if body.get("agent"):
+        raise ShieldApiError(400, "name agent or agents, not both")
+    return [{**body, "agent": each} for each in dict.fromkeys(agents)]
+
+
 def _with_rule(settings: Settings, rule: Rule) -> Settings:
     kept = tuple(each for each in settings.rules if (each.permission, each.scope) != (rule.permission, rule.scope))
     return replace(settings, rules=kept + (rule,))
@@ -148,10 +165,14 @@ def _planned(name: str, body: Mapping[str, Any]) -> Settings:
     """The settings write *name* with *body* would leave (raises ShieldApiError for a bad body)."""
     now = current()
     if name == "permission-set":
-        return _with_rule(now, _rule(body))
+        for each in _each_agent(body):
+            now = _with_rule(now, _rule(each))
+        return now
     if name == "permission-clear":
-        rule = _rule({**body, "mode": Mode.BLOCK.value})
-        return _without_rule(now, rule.permission, rule.scope)
+        for each in _each_agent(body):
+            rule = _rule({**each, "mode": Mode.BLOCK.value})
+            now = _without_rule(now, rule.permission, rule.scope)
+        return now
     if name == "folder-set":
         return _with_folder(now, _folder(body))
     if name == "open-place-accept":
@@ -206,7 +227,8 @@ def _audit(name: str, body: Mapping[str, Any], loosens: bool) -> None:
     try:
         audit.record_for(audit.SANDBOX_RECORDER, event="permission_changed",
                          detail={"change": name, "permission": str(body.get("permission") or ""), "path": str(body.get("path") or ""),
-                                 "agent": str(body.get("agent") or ""), "project": str(body.get("project") or ""),
+                                 "agent": str(body.get("agent") or ",".join(map(str, body.get("agents") or []))),
+                                 "project": str(body.get("project") or ""),
                                  "mode": str(body.get("mode") or body.get("access") or ""),
                                  "loosened": loosens})
     except Exception:   # health: allow BLE001 -- the change is saved; a failed record is logged
