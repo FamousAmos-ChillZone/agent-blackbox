@@ -50,6 +50,9 @@ run_as_admin: Optional[Callable[[list[str], str, str], tuple[int, str]]] = getat
 #: ``(exit code, output) -> bool``: whether the person cancelled the system's dialog (each OS's own signal: osascript's
 #: -128, pkexec's dismissed dialog); an OS without one never says so.
 dialog_cancelled: Callable[[int, str], bool] = getattr(platform, "admin_dialog_cancelled", lambda code, output: False)
+#: ``(argv, prompt, folder) -> refusal``: the platform's own checks of the command (a file the agent can change, a word
+#: relative to no folder …), run BEFORE anyone is asked (security review K4); "" = none. An OS without one has none.
+platform_refusal: Callable[[list[str], str, str], str] = getattr(platform, "admin_refusal", lambda argv, prompt, folder: "")
 #: What the person is told about where the command line is written (Linux: pkexec logs it, security review C7).
 LOG_NOTE: str = getattr(platform, "ADMIN_LOG_NOTE", "")
 #: Programs never run as an administrator for an agent, and the rule that finds them behind a pass-through program: ONE
@@ -116,21 +119,21 @@ def run(context: ShieldContext, body: Mapping[str, Any]) -> Planned:
     if runner is None:
         raise ShieldApiError(501, NOT_HERE)
     session = asked.instance or asked.agent or f"pid:{asked.pid}"
-    _admitted(session)
-    decide(PERMISSION, asked, question(line, asked.folder), show_whole=True)
     argv = list(body["argv"])
     # The asker's folder (security review J10 / C5): the platform runs the command there, never at "/" by default, and
     # the dialog names it, so a relative path means what the person reads.
     text = prompt(product_name(asked.agent) if asked.agent else "An AI agent", line, asked.folder)
-    with _lock:
-        _running.add(session)
+    if refusal := platform_refusal(argv, text, asked.folder):   # K4: before the question, never after the person's yes
+        raise ShieldApiError(403, f"Blackbox does not run this as an administrator: {refusal}")
+    _admitted(session)
+    decide(PERMISSION, asked, question(line, asked.folder), show_whole=True)
+    claim(session)   # K5: the one-at-a-time check and its mark, as one step, once the person said yes
 
     def work() -> tuple[int, str]:
         try:
             code, output = runner(argv, text, asked.folder)
         finally:
-            with _lock:
-                _running.discard(session)
+            release(session)
         if dialog_cancelled(code, output):
             with _lock:
                 _cooled[session] = time.time()
@@ -141,9 +144,25 @@ def run(context: ShieldContext, body: Mapping[str, Any]) -> Planned:
     return Planned("admin", f"sudo {os.path.basename(argv[0])}", asked, work)
 
 
+def claim(session: str) -> None:
+    """Marks *session*'s command as running, or raises 409 when one already runs: the check and the mark in one step
+    under one lock (security review K5: two requests decided at the same moment can not both pass)."""
+    with _lock:
+        if session in _running:
+            raise ShieldApiError(409, "Blackbox runs one administrator command at a time for an agent; wait for the "
+                                      "one running to end.")
+        _running.add(session)
+
+
+def release(session: str) -> None:
+    """*session*'s command ended."""
+    with _lock:
+        _running.discard(session)
+
+
 def _admitted(session: str) -> None:
     """Raises unless *session* may be asked now: not while one of its commands runs (409), not while it is cooled after
-    a cancelled dialog (403)."""
+    a cancelled dialog (403). A check before the question; :func:`claim` decides after it."""
     with _lock:
         if session in _running:
             raise ShieldApiError(409, "Blackbox runs one administrator command at a time for an agent; wait for the "
@@ -160,5 +179,18 @@ def reset() -> None:
         _cooled.clear()
 
 
-__all__ = ["COOL_SECONDS", "MAX_COMMAND_CHARS", "NOT_HERE", "NOT_RUN_AS_ADMIN", "PERMISSION", "RESIDUAL", "parse", "prompt",
-           "question", "reset", "run"]
+__all__ = [
+    "COOL_SECONDS",
+    "MAX_COMMAND_CHARS",
+    "NOT_HERE",
+    "NOT_RUN_AS_ADMIN",
+    "PERMISSION",
+    "RESIDUAL",
+    "claim",
+    "parse",
+    "prompt",
+    "question",
+    "release",
+    "reset",
+    "run",
+]

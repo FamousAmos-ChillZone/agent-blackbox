@@ -244,3 +244,25 @@ def test_the_refused_programs_are_one_kernel_list():
     assert {"sudo", "su", "env", "doas", "login", "pkexec", "eval", "exec", "command", "builtin"} <= admin_programs.NOT_RUN_AS_ADMIN
     assert admin_programs.refused_program(["nice", "-n", "5", "sudo"]) == "sudo"
     assert admin_programs.refused_program(["make", "install"]) == ""
+
+
+# -- K4, K5 ----------------------------------------------------------------------------------------------------------
+
+def test_the_platforms_own_refusal_comes_before_anyone_is_asked(shown, monkeypatch):
+    """K4: a command the platform refuses (a file the agent can change, a word relative to no folder) is refused
+    before Blackbox's question and the system's dialog, never after the person said yes."""
+    monkeypatch.setattr(admin, "platform_refusal", lambda argv, prompt, folder: "runs a file the agent can change")
+    with pytest.raises(ShieldApiError) as refused:
+        _post(["make", "install"])
+    assert refused.value.status == 403 and "file the agent can change" in refused.value.message
+    assert not [each for each in requests.pending() if each.permission == admin.PERMISSION] and shown == []
+
+
+def test_checking_and_marking_one_at_a_time_is_one_step():
+    """K5: two requests decided at the same moment can not both pass the one-at-a-time check."""
+    admin.claim("claude-code:s1")
+    with pytest.raises(ShieldApiError) as busy:
+        admin.claim("claude-code:s1")
+    assert busy.value.status == 409
+    admin.release("claude-code:s1")
+    admin.claim("claude-code:s1")
