@@ -14,5 +14,6 @@ export const VERSION = "0.1.0";
 export { API, AgentClient, Client, MIN_ENGINE_VERSION, connect } from "./client.js";
 export { Agent } from "./agent.js";
 export * from "./errors.js";
+export { EventStream, Subscription } from "./events.js";
 export { ROUTES } from "./models.js";
 export { Change } from "./namespaces.js";

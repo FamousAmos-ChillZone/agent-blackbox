@@ -14,9 +14,10 @@
  * before the key is sent; the version. A 401 re-reads the key once. The key is never shown.
  */
 
-import { BlackboxError, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.ts";
+import { BlackboxError, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.ts";
 import { Agent, type AgentOptions } from "./agent.ts";
 import * as discovery from "./discovery.ts";
+import { Events } from "./events.ts";
 import type * as m from "./models.ts";
 import * as ns from "./namespaces.ts";
 import * as proof from "./proof.ts";
@@ -87,7 +88,8 @@ function settle(options: ClientOptions): Settled {
 }
 
 function retryable(error: unknown): boolean {
-  return error instanceof EngineNotRunning || error instanceof EngineTimeout || error instanceof RateLimited
+  return error instanceof EngineNotRunning || error instanceof EngineTimeout || error instanceof EngineConnectionLost
+    || error instanceof RateLimited
     || (error instanceof EngineError && error.retryable);
 }
 
@@ -135,6 +137,7 @@ class Link {
 /** A client with no secret: what code an agent runs may use. Only the self-scoped namespaces. */
 export class AgentClient implements ns.Requester {
   readonly findings: ns.Findings;
+  readonly events: Events;
   readonly permissions: ns.AgentPermissions;
   readonly threats: ns.Threats;
   readonly #link: Link;
@@ -143,6 +146,7 @@ export class AgentClient implements ns.Requester {
   constructor(link: unknown) {
     this.#link = link as Link;
     this.findings = new ns.Findings(this);
+    this.events = new Events(this);
     this.permissions = this.makePermissions();
     this.threats = this.makeThreats();
   }
@@ -270,7 +274,7 @@ export async function connect(options: ConnectOptions = {}): Promise<AgentClient
   try {
     await link.establish();
   } catch (error) {
-    if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout)) throw error;
+    if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost)) throw error;
     const owner = !link.asAgent && link.home !== null && discovery.readOwnerKey(link.home) !== "";
     return owner ? new Client(link) : new AgentClient(link);
   }

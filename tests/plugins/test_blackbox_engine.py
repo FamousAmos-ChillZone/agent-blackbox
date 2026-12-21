@@ -10,7 +10,8 @@ Contracts:
   with a cursor, and names no rule (Sara's S6);
 - the engine's proof is the one the client checks (the two sides can not drift);
 - an engine failure is raised to the caller, never turned into an allow here (the caller's fail-open
-  policy decides, design §4.8).
+  policy decides, design §4.8);
+- every engine error carries its help page, and the engine's codes are both clients' codes.
 """
 
 from __future__ import annotations
@@ -131,3 +132,28 @@ def test_health_signs_a_nonce_only_when_asked(the_engine):
     assert plain.proof is None and plain.home == str(the_engine.home) and plain.api == "v1"
     signed = the_engine.health(port=9700, instance_id="inst", key="k", nonce="n")
     assert client_proof.verify("k", "n", 9700, "inst", signed.proof)
+
+
+def test_every_engine_error_carries_its_help_page():
+    """Felix's review: the engine fills ``doc_url`` for every error; an unknown code is ``internal``."""
+    for code in engine.errors.CODES:
+        body = engine.errors.error_body(code, "words", request_id="r-1", base_url="http://127.0.0.1:9700/")
+        assert body.doc_url == f"http://127.0.0.1:9700/docs/errors/{code}" and body.code == code
+    assert engine.errors.error_body("made-up", "x", request_id="r", base_url="http://h").code == "internal"
+
+
+def test_the_engine_codes_are_the_clients_codes():
+    """One list of codes: the engine's, the Python client's table and the TypeScript client's table agree."""
+    import json
+    import shutil
+    import subprocess
+    from blackbox import errors as client_errors
+    assert set(engine.errors.CODES) == set(client_errors.BY_CODE)
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not installed")
+    built = SDK.parent / "typescript" / "dist" / "errors.js"
+    script = f"import {{ BY_CODE }} from {json.dumps(built.as_uri())}; console.log(JSON.stringify(Object.keys(BY_CODE)));"
+    listed = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60,
+                            check=True).stdout
+    assert set(json.loads(listed)) == set(engine.errors.CODES)

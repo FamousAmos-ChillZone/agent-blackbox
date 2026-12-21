@@ -34,6 +34,17 @@ async function held(expectApplied: boolean): Promise<void> {
   assert.equal(done.value?.mode, "audit");
 }
 
+async function eventsGap(expected: string[]): Promise<void> {
+  const bb = await connect();
+  const cursor = (await bb.events.read()).items.at(-1)!.cursor;
+  await pause();
+  const [gap, ...rest] = (await bb.events.read({ cursor })).items;
+  assert.equal(gap?.kind, "gap");
+  assert.equal(gap?.gap_from, cursor);
+  assert.ok(gap?.gap_to);
+  assert.deepEqual(rest.map((event) => event.ref), expected);
+}
+
 async function guardedAsk(expectRun: boolean): Promise<void> {
   const agent = (await connect({ asAgent: true })).agent("my-bot", { askTimeoutMs: 5000 });
   const ran: string[] = [];
@@ -85,6 +96,7 @@ const scenarios: Record<string, () => Promise<void>> = {
   trouble_error: trouble,
   trouble_not_a_verdict: trouble,
   trouble_unknown_decision: trouble,
+  trouble_dropped: trouble,
   async agent_label_and_session() {
     const agent = (await connect({ asAgent: true })).agent("my-bot");
     await agent.check("http", { url: "https://example.invalid" });
@@ -123,6 +135,32 @@ const scenarios: Record<string, () => Promise<void>> = {
     const bb = await connect({ retryBackoffMs: 0 });
     assert.deepEqual((await bb.findings.recent()).items, []);
     assert.equal((await bb.check("bash", { command: "ls" })).decision, "block");
+  },
+  async events_resume() {
+    const bb = await connect();
+    const stream = bb.events.stream({ wait: 1 });
+    const seen: string[] = [];
+    for await (const event of stream) { seen.push(event.ref ?? ""); if (seen.length === 2) break; }
+    const saved = stream.cursor;
+    await pause();
+    const resumed: string[] = [];
+    for await (const event of bb.events.stream({ cursor: saved, wait: 1 })) { resumed.push(event.ref ?? ""); if (resumed.length === 2) break; }
+    assert.deepEqual([seen, resumed], [["f-1", "f-2"], ["f-3", "f-4"]]);
+  },
+  events_gap_after_trim: () => eventsGap(["e4", "e5", "e6"]),
+  events_gap_after_reset: () => eventsGap(["r1"]),
+  async events_now_and_on() {
+    const bb = await connect();
+    const now = await bb.events.read({ cursor: "now" });
+    assert.ok(now.items.length === 0 && now.nextCursor);
+    const got: string[] = [];
+    let arrived!: () => void;
+    const first = new Promise<void>((done) => { arrived = done; });
+    const subscription = bb.events.on("finding", (event) => { got.push(event.ref ?? ""); arrived(); }, { cursor: now.nextCursor, wait: 1 });
+    await pause();
+    await Promise.race([first, new Promise((_, fail) => setTimeout(() => fail(new Error("no finding event")), 10_000))]);
+    subscription.cancel();
+    assert.deepEqual([got, subscription.gaps.length], [["f-new"], 0]);
   },
   async agent_bad_names() {
     const bb = await connect({ asAgent: true });

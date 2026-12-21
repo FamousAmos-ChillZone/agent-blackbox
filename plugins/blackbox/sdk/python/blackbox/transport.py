@@ -6,8 +6,9 @@ Usage::
     answer = wire.send("GET", "/api/v1/health", query={"nonce": n})
     answer.status, answer.body, answer.request_id
 
-``send`` raises :class:`errors.EngineNotRunning` when nothing listens, :class:`errors.EngineTimeout` when
-the engine was reached and did not answer in time, and the typed error for any error status — except
+``send`` raises :class:`errors.EngineNotRunning` when nothing listens (the connection is refused),
+:class:`errors.EngineTimeout` when the engine was reached and did not answer in time,
+:class:`errors.EngineConnectionLost` when the connection ended without a whole answer, and the typed error for any error status — except
 428 (a change held for the person), which is returned so the caller can build a held result.
 
 WHY loopback only and no proxy (design §3.2, §4.5): the engine binds 127.0.0.1 and nothing else, and
@@ -17,8 +18,8 @@ the owner key must never leave the machine. A host that is not loopback is a pro
 
 from __future__ import annotations
 
+import errno
 import json
-import socket
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -36,6 +37,8 @@ HELD = 428
 #: The header the owner key travels in (the engine's browser boundary reads the same one).
 TOKEN_HEADER = "X-Blackbox-Token"
 REQUEST_ID_HEADER = "X-Request-Id"
+#: Connect errors that mean nothing can be reached on the port (as good as refused).
+_UNREACHABLE = frozenset({errno.EHOSTUNREACH, errno.ENETUNREACH, errno.EADDRNOTAVAIL})
 
 
 @dataclass(frozen=True)
@@ -86,14 +89,22 @@ class Transport:
                 return answer
             raise errors.from_answer(answer.status, answer.body, base_url=self.base_url,
                                      request_id=answer.request_id) from None
-        except TimeoutError as late:
+        except TimeoutError as late:   # socket.timeout is TimeoutError
             raise errors.EngineTimeout(f"the engine on port {self.port} did not answer in time") from late
         except urllib.error.URLError as failure:
-            if isinstance(failure.reason, (socket.timeout, TimeoutError)):
-                raise errors.EngineTimeout(f"the engine on port {self.port} did not answer in time") from None
-            raise errors.EngineNotRunning(f"nothing answers on port {self.port}") from None
-        except (ConnectionError, OSError) as failure:
-            raise errors.EngineNotRunning(f"nothing answers on port {self.port}: {type(failure).__name__}") from None
+            raise self._failure(failure.reason) from None
+        except OSError as failure:   # after the connection was open: a reset, a hang-up, a cut answer
+            raise self._failure(failure) from None
+
+    def _failure(self, reason: object) -> errors.EngineUnavailable:
+        """The typed error for a connection failure. Only a REFUSED connection (or no route to the host) is
+        "not running"; anything after the engine took the connection is lost or late (BB-109)."""
+        if isinstance(reason, TimeoutError):
+            return errors.EngineTimeout(f"the engine on port {self.port} did not answer in time")
+        if isinstance(reason, (ConnectionRefusedError, FileNotFoundError)) or getattr(reason, "errno", None) in _UNREACHABLE:
+            return errors.EngineNotRunning(f"nothing answers on port {self.port}")
+        return errors.EngineConnectionLost(f"the connection to the engine on port {self.port} ended without an answer "
+                                           f"({type(reason).__name__})")
 
     def _answer(self, status: int, raw: bytes, headers) -> Answer:
         request_id = str(headers.get(REQUEST_ID_HEADER, "") if headers else "")

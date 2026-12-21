@@ -14,6 +14,7 @@
  * before the key is sent; the version. A 401 re-reads the key once. The key is never shown.
  */
 import { Agent, type AgentOptions } from "./agent.ts";
+import { Events } from "./events.ts";
 import type * as m from "./models.ts";
 import * as ns from "./namespaces.ts";
 import { type Answer } from "./transport.ts";
@@ -50,6 +51,7 @@ export interface CheckOptions {
 export declare class AgentClient implements ns.Requester {
     #private;
     readonly findings: ns.Findings;
+    readonly events: Events;
     readonly permissions: ns.AgentPermissions;
     readonly threats: ns.Threats;
     /** @internal Build it with `connect()`. */

@@ -14,9 +14,9 @@ retryable, details}}`` (engine SDK design §5.3); :func:`from_answer` turns it i
 names. An answer without the envelope (an older route, a proxy page) is classed by its HTTP status so a
 caller still gets a code and a help link. A held change (428) is not an error: the client returns it.
 
-WHY ``EngineTimeout`` is apart from ``EngineNotRunning``: a fail-open caller lets a call through when the
-engine is not there at all, but refuses one the engine was asked about and did not answer in time
-(design §4.8).
+WHY ``EngineTimeout`` and ``EngineConnectionLost`` are apart from ``EngineNotRunning``: a fail-open caller lets
+a call through when the engine is not there at all (the connection was refused), but refuses one the engine
+was asked about and did not answer — in time, or at all (design §4.8, S3, BB-109).
 """
 
 from __future__ import annotations
@@ -63,6 +63,13 @@ class EngineTimeout(EngineUnavailable):
     """The engine was reached but did not answer in time."""
 
     default_code = "engine_timeout"
+
+
+class EngineConnectionLost(EngineUnavailable):
+    """The engine took the connection, then it ended without a whole answer (the engine died mid-request,
+    or something cut the line). Not "not running": a ``check()`` that gets this blocks (S3, BB-109)."""
+
+    default_code = "engine_connection_lost"
 
 
 class EngineIdentityUnproven(EngineUnavailable):
