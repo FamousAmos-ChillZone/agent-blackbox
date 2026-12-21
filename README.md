@@ -926,12 +926,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-882 Python files, 136,433 lines, counted from the code on 2026-12-21 (`scripts/blackbox-readme-inventory.py`).
+883 Python files, 136,534 lines, counted from the code on 2026-12-21 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 208 | 29,883 | `████████████████████` |
-| `kernel/` | 129 | 16,625 | `███████████` |
+| `shields/` | 208 | 29,940 | `████████████████████` |
+| `kernel/` | 130 | 16,669 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,608 | `██████████` |
 | `agent_hooks/` | 57 | 11,498 | `████████` |
@@ -1136,7 +1136,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 208 files · 29,883 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 208 files · 29,940 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1698,7 +1698,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 129 files · 16,625 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 130 files · 16,669 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1711,6 +1711,7 @@ Click a module to open its file list.
 | `agent_hosts/hermes_catalog.py` | Hermes' saved plugin catalogue: the file that says which plugins Hermes may not load |
 | `agent_hosts/hook_switches.py` | Every file an agent reads a hooks-off switch from — the ONE list every layer reads |
 | `agent_hosts/installs.py` | The installed code that CALLS Blackbox's hooks — THE one list every layer guards |
+| `agent_hosts/keychain_items.py` | Each coding agent's OWN keychain items: the service names it keeps its sign-in under — the ONE definition the |
 | `agent_hosts/other_homes.py` | The config homes of a coding agent OTHER than its default one — the one list both the hook |
 | `agent_hosts/runner_record.py` | The hook runner's record: which interpreters run every agent's hooks, their binaries' hashes, and the |
 | `bounded_files/__init__.py` | Reading a small settings file safely on the hot path — one bounded reader |
