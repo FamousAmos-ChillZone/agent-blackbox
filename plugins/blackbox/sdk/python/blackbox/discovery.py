@@ -28,7 +28,12 @@ from . import errors
 
 RECORD_FILE = "engine.json"
 KEY_FILE = "dashboard-change.key"
-HOME_ENV, PORT_ENV = "BLACKBOX_HOME", "BLACKBOX_PORT"
+HOME_ENV, PORT_ENV, HERMES_HOME_ENV = "BLACKBOX_HOME", "BLACKBOX_PORT", "HERMES_HOME"
+#: Whether this system can tell an owner-only key file (POSIX modes and owners). Not on Windows: owner access is
+#: then not supported, and the client says so (``owner_unavailable``) instead of trusting a file it can not judge.
+KEY_PERMISSIONS_CHECKABLE = os.name != "nt"
+NOT_SUPPORTED = ("owner access is not supported on this system yet: the key file's owner-only permissions can "
+                 "not be checked here; this client holds no secret (agent scope)")
 DEFAULT_PORT = 9700
 #: The most bytes read of either file (both are one short line).
 MAX_FILE_BYTES = 4096
@@ -78,26 +83,44 @@ def read_record(home: Path) -> EngineRecord:
         raise errors.EngineNotRunning(f"no running engine is recorded in {home}") from failure
 
 
+def expected_homes(environ: Mapping[str, str] = os.environ) -> list[Path]:
+    """The homes an owner client believes when it found the engine by asking the port (J14): the engine home of
+    the Hermes home in use, ``<HERMES_HOME>/blackbox``, by default ``~/.hermes/blackbox``. A listener naming any
+    other home could be a program that set up a home and a key of its own; give ``home=`` to use one."""
+    hermes = environ.get(HERMES_HOME_ENV, "").strip()
+    base = Path(hermes).expanduser() if hermes else Path.home() / ".hermes"   # health: allow HX001 -- the standalone client can not import hermes_constants; HERMES_HOME wins when set
+    return [base / "blackbox"]
+
+
 def read_owner_key(home: Path) -> str:
     """The owner key in *home*, or "" when there is none this program may use: missing, refused (an agent's
-    sandbox), not a regular file, not this user's, or readable by others."""
-    path = home / KEY_FILE
+    sandbox), a link, not a regular file, not this user's, or readable by others. The checks and the read are
+    made on ONE descriptor (never the path twice), so the file can not be swapped between them."""
+    if not KEY_PERMISSIONS_CHECKABLE:
+        return ""
     try:
-        info = os.stat(path, follow_symlinks=False)
-        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
-            return ""
-        if hasattr(os, "getuid") and info.st_uid != os.getuid():  # windows-footgun: ok (guarded by hasattr)
-            return ""
-        return _read_small(path).strip()
+        descriptor = os.open(home / KEY_FILE, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
     except OSError:
         return ""
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_uid != os.getuid():  # windows-footgun: ok (not reached on Windows: KEY_PERMISSIONS_CHECKABLE)
+            return ""
+        return os.read(descriptor, MAX_FILE_BYTES).decode("utf-8-sig").strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+    finally:
+        os.close(descriptor)
 
 
 __all__ = [
     "DEFAULT_PORT",
     "KEY_FILE",
+    "KEY_PERMISSIONS_CHECKABLE",
+    "NOT_SUPPORTED",
     "RECORD_FILE",
     "EngineRecord",
+    "expected_homes",
     "home_from",
     "port_from",
     "read_owner_key",

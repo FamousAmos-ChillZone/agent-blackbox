@@ -34,7 +34,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Optional
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from .. import client, discovery, models, proof
 from ..routes import ROUTES, Route
@@ -318,7 +318,7 @@ class FakeEngine:
                 if status:
                     raise _Refused(status, "internal" if status >= 500 else "invalid_request",
                                    f"the fake engine answered {status} on purpose", retryable=status >= 500)
-                return 200, _plain(self._serve(route, found.group(1) if found.groups() else "", query, body))
+                return 200, _plain(self._serve(route, unquote(found.group(1)) if found.groups() else "", query, body))
         raise _Refused(404, "not_found", f"no v1 route {method} {url.path}")
 
     def _handler_class(self) -> type:

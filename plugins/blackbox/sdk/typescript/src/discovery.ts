@@ -8,6 +8,7 @@
  */
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { EngineNotRunning } from "./errors.ts";
 
@@ -60,15 +61,36 @@ export function readRecord(home: string): EngineRecord {
   }
 }
 
-/** The owner key in `home`, or "" when there is none this program may use. */
+/** Whether this system can tell an owner-only key file (POSIX modes and owners). Not on Windows: owner access
+ * is then not supported, and the client says so (`ownerUnavailable`). */
+export const KEY_PERMISSIONS_CHECKABLE = process.platform !== "win32";
+export const NOT_SUPPORTED = "owner access is not supported on this system yet: the key file's owner-only permissions "
+  + "can not be checked here; this client holds no secret (agent scope)";
+
+/** The homes an owner client believes when it found the engine by asking the port (J14): `<HERMES_HOME>/blackbox`,
+ * by default `~/.hermes/blackbox`. Any other home could be a program's own home and key; give `home` to use one. */
+export function expectedHomes(env: NodeJS.ProcessEnv): string[] {
+  const hermes = (env.HERMES_HOME ?? "").trim();
+  return [path.join(hermes || path.join(os.homedir(), ".hermes"), "blackbox")];
+}
+
+/** The owner key in `home`, or "" when there is none this program may use: missing, refused, a link, not a regular
+ * file, not this user's, or readable by others. The checks and the read use ONE descriptor (never the path twice). */
 export function readOwnerKey(home: string): string {
-  const file = path.join(home, KEY_FILE);
+  if (!KEY_PERMISSIONS_CHECKABLE) return "";
+  let descriptor: number;
+  try { descriptor = fs.openSync(path.join(home, KEY_FILE), fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK); }
+  catch { return ""; }
   try {
-    const info = fs.lstatSync(file);
+    const info = fs.fstatSync(descriptor);
     if (!info.isFile() || (info.mode & 0o077) !== 0) return "";
     if (typeof process.getuid === "function" && info.uid !== process.getuid()) return "";
-    return readSmall(file).trim();
+    const buffer = Buffer.alloc(MAX_FILE_BYTES);
+    const read = fs.readSync(descriptor, buffer, 0, MAX_FILE_BYTES, 0);
+    return buffer.subarray(0, read).toString("utf8").replace(/^\uFEFF/, "").trim();
   } catch {
     return "";
+  } finally {
+    fs.closeSync(descriptor);
   }
 }

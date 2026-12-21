@@ -59,6 +59,8 @@ export declare class AgentClient implements ns.Requester {
     protected makePermissions(): ns.AgentPermissions;
     protected makeThreats(): ns.Threats;
     get home(): string | null;
+    /** Why this client is not an owner although it was not asked to be an agent ("" when nothing stops it). */
+    get ownerUnavailable(): string;
     get options(): Readonly<Required<ClientOptions>>;
     /** True once the engine answered and proved itself (and until a call finds it gone). */
     get running(): boolean;

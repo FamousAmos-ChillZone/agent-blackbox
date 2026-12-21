@@ -260,3 +260,9 @@ def test_a_subscription_keeps_a_gap_it_does_not_listen_to(fake):
     assert arrived.wait(10)
     subscription.cancel()
     assert got == ["f-2"] and [gap.gap_from for gap in subscription.gaps] == [stale]
+
+
+def test_an_id_is_sent_encoded(fake):
+    """Sara's review (Low): an id with "/" or "?" must not change the path the client asks."""
+    fake.add_finding(models.Finding(id="a/b?c=d", category="dependency", severity="high"))
+    assert blackbox.connect(home=fake.home).findings.get("a/b?c=d").id == "a/b?c=d"

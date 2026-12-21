@@ -21,5 +21,13 @@ export interface EngineRecord {
 export declare function homeFrom(explicit: string | undefined, env: NodeJS.ProcessEnv): string | null;
 export declare function portFrom(explicit: number | undefined, env: NodeJS.ProcessEnv): number;
 export declare function readRecord(home: string): EngineRecord;
-/** The owner key in `home`, or "" when there is none this program may use. */
+/** Whether this system can tell an owner-only key file (POSIX modes and owners). Not on Windows: owner access
+ * is then not supported, and the client says so (`ownerUnavailable`). */
+export declare const KEY_PERMISSIONS_CHECKABLE: boolean;
+export declare const NOT_SUPPORTED: string;
+/** The homes an owner client believes when it found the engine by asking the port (J14): `<HERMES_HOME>/blackbox`,
+ * by default `~/.hermes/blackbox`. Any other home could be a program's own home and key; give `home` to use one. */
+export declare function expectedHomes(env: NodeJS.ProcessEnv): string[];
+/** The owner key in `home`, or "" when there is none this program may use: missing, refused, a link, not a regular
+ * file, not this user's, or readable by others. The checks and the read use ONE descriptor (never the path twice). */
 export declare function readOwnerKey(home: string): string;
