@@ -143,6 +143,7 @@ BY_CODE: dict[str, type[BlackboxError]] = {
     "not_authorized": NotAuthorized,
     "scope_refused": ScopeRefused,
     "agent_cannot_change": ScopeRefused,
+    "caller_unverified": ScopeRefused,
     "approval_denied": ApprovalDenied,
     "approval_expired": ApprovalExpired,
     "not_found": NotFound,

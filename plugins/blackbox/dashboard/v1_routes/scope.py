@@ -7,7 +7,8 @@ Usage::
 
 * OWNER — the request carries the bearer derived from the change token (``engine.bearer_token``, never the token
   itself) AND the process holding the connection is not an agent's (S1: a hooks-only agent that read the key
-  file is downgraded to AGENT, and a HIGH finding is recorded);
+  file is downgraded to AGENT, and a HIGH finding is recorded). When that process's parents can not be read, S1
+  could not look: such an owner READS, and a change answers ``caller_unverified`` (Sara's P1);
 * AGENT — no owner credential, and the asking process descends from an agent this machine knows;
 * UNIDENTIFIED — anything else, an ancestry that could not be read included (never a guessed agent).
 """
@@ -29,11 +30,13 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Caller:
-    """The caller of one request: its scope, the agent it is (catalogue id; "" for none) and its process."""
+    """The caller of one request: its scope, the agent it is (catalogue id; "" for none), its process, and whether
+    that process's parents could be read (``verified``: an owner whose ancestry is unread may read, not change)."""
 
     scope: str
     agent: str = ""
     pid: int = 0
+    verified: bool = True
 
 
 def record_high(*, agent: str, pid: int) -> None:
@@ -55,13 +58,16 @@ def resolve(request: Any, change_token: str) -> Caller:
     if owner and agent:
         record_high(agent=agent, pid=asker.pid)
         return Caller(AGENT, agent, asker.pid)
-    if owner:
-        return Caller(OWNER, "", asker.pid)
+    if owner:   # P1: S1 could not look at an unread ancestry, so such an owner reads but never changes
+        return Caller(OWNER, "", asker.pid, verified=bool(asker.pid and asker.read))
     return Caller(AGENT, agent, asker.pid) if agent else Caller(UNIDENTIFIED, "", asker.pid)
 
 
 def admit(route: engine.contract.Route, caller: Caller) -> Optional[tuple[int, str, str]]:
     """None when *caller* may use *route*; else the refusal: (status, code, message)."""
+    if caller.scope == OWNER and route.changes and not caller.verified:
+        return 403, "caller_unverified", ("could not tell whether the asking process is an agent's (its parents "
+                                          "could not be read); a change needs that answered")
     if caller.scope in route.scopes:
         return None
     if caller.scope == UNIDENTIFIED:

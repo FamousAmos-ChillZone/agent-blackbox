@@ -167,3 +167,43 @@ def test_v1_passes_the_browser_boundary_without_the_raw_token_but_not_a_foreign_
     assert v1.client.post("/api/v1/check", json={"tool": "bash"}).status_code != 403
     foreign = v1.client.post("/api/v1/check", json={"tool": "bash"}, headers={"Origin": "https://evil.example"})
     assert foreign.status_code == 403
+
+
+def test_an_owner_whose_ancestry_can_not_be_read_may_read_but_not_change(v1):
+    """Sara's P1: the owner credential from a process whose parents can not be read is owner for READS only; a
+    change answers "could not tell" (``caller_unverified``) — it may come from an agent S1 would have caught."""
+    v1.caller["asker"] = v1.asker(pid=4245, program="/x", signer="", agent="", read=False)
+    headers = {"X-Blackbox-Token": v1.bearer}
+    assert v1.client.get("/api/v1/findings", headers=headers).status_code == 200
+    change = v1.client.post("/api/v1/agents/rescan", json={}, headers=headers)
+    assert change.status_code == 403 and change.json()["error"]["code"] == "caller_unverified"
+    v1.caller["asker"] = v1.asker(pid=0, program="", signer="", agent="", read=True)   # no process found at all
+    assert v1.client.post("/api/v1/agents/rescan", json={}, headers=headers).json()["error"]["code"] == "caller_unverified"
+
+
+def _unresolved_v1_routes(app) -> list[str]:
+    """Every /api/v1 route of *app* that is neither a contract route (same path and method) nor the catch-all:
+    such a route would skip the boundary's token check without resolving its caller (Sara's P2)."""
+    contract = load_blackbox("engine").contract
+    allowed = {(route.path, route.method) for route in contract.ROUTES}
+    found = []
+    for route in app.routes:
+        path = getattr(route, "path", "")
+        if not path.startswith("/api/v1") or path == "/api/v1/{rest:path}":
+            continue
+        for method in sorted(set(getattr(route, "methods", None) or ()) - {"HEAD", "OPTIONS"}):
+            if (path, method) not in allowed:
+                found.append(f"{method} {path}")
+    return found
+
+
+def test_every_v1_route_is_a_contract_route_or_the_catch_all(v1):
+    assert _unresolved_v1_routes(v1.app) == []
+
+
+def test_the_v1_route_guard_catches_a_route_outside_the_contract(v1):
+    @v1.app.post("/api/v1/side-door")
+    def side_door() -> dict:
+        return {}
+
+    assert _unresolved_v1_routes(v1.app) == ["POST /api/v1/side-door"]

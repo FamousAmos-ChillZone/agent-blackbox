@@ -20,7 +20,7 @@ from .models import ErrorBody
 DOC_PATH = "/docs/errors/"
 #: Every code a v1 answer may carry (design §5.3). Adding one: add it here, in both clients' tables, and a page.
 CODES = ("engine_unavailable", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused",
-         "agent_cannot_change", "approval_denied", "approval_expired", "not_found", "invalid_request", "query_limit",
+         "agent_cannot_change", "caller_unverified", "approval_denied", "approval_expired", "not_found", "invalid_request", "query_limit",
          "too_large", "rate_limited", "graph_unavailable", "internal")
 #: The codes a caller may retry as they are.
 RETRYABLE = frozenset({"engine_unavailable", "rate_limited", "graph_unavailable"})
