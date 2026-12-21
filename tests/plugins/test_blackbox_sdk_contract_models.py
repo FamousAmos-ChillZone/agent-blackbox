@@ -2,8 +2,8 @@
 generated from it (engine SDK design §5.1–§5.3, DEC-263, DEC-274, DEC-276; part P2).
 
 Contracts:
-- the committed ``sdk/openapi.json`` and ``sdk/python/blackbox_sdk/models.py`` are exactly what the
-  source generates (a drift test: edit the source, regenerate, commit both);
+- the committed ``sdk/openapi.json``, ``sdk/python/blackbox_sdk/models.py`` and ``routes.py`` are exactly
+  what the source generates (a drift test: edit the source, regenerate, commit both);
 - no route that changes state accepts the agent scope, except an agent's own ask (an agent can never
   loosen its own permissions, design §4 rule 1); only owner changes may be held for the person;
 - every read but health needs a credential (DEC-276): the unidentified scope reaches health, check
@@ -42,6 +42,11 @@ def test_the_committed_spec_is_what_the_source_generates():
 def test_the_committed_client_models_are_what_the_source_generates():
     committed = (SDK / "python" / "blackbox_sdk" / "models.py").read_text(encoding="utf-8")
     assert committed == contract.python_models_text(), "run: python -m plugins.blackbox.engine.contract"
+
+
+def test_the_committed_client_routes_are_what_the_source_generates():
+    committed = (SDK / "python" / "blackbox_sdk" / "routes.py").read_text(encoding="utf-8")
+    assert committed == contract.python_routes_text(), "run: python -m plugins.blackbox.engine.contract"
 
 
 def test_no_change_route_accepts_an_agent_but_its_own_ask():

@@ -1,0 +1,125 @@
+"""The Engine object: the one front the v1 handlers use over guard and audit (engine SDK design §6; P3).
+
+Contracts:
+- ``check`` hands the asking agent and folder to the guard (G5: the old verdict route dropped the agent,
+  so a folder rule the person scoped to that agent never applied to OpenClaw);
+- a guard verdict becomes a typed ``Verdict``: no finding is allow, "flag (local override)" is a flag
+  marked overridden, a block keeps its message; a finding's "public" source is the tier "verified" and
+  a severity the contract does not know is "info", never dropped;
+- ``findings_recent`` maps the audit rows and, for an agent, returns only that agent's own rows, paged
+  with a cursor;
+- the engine's proof is the one the client checks (the two sides can not drift);
+- an engine failure is raised to the caller, never turned into an allow here (the caller's fail-open
+  policy decides, design §4.8).
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+from plugins.blackbox import audit, engine, guard
+from plugins.blackbox.engine import models
+
+SDK = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk" / "python"
+if str(SDK) not in sys.path:
+    sys.path.insert(0, str(SDK))
+
+from blackbox_sdk import proof as client_proof
+
+
+def _verdict(decision="", findings=(), message=""):
+    return {"findings": list(findings), "blocked": [], "decision": decision, "message": message, "notes": []}
+
+
+def _finding(**overrides):
+    row = {"identifier": "f-1", "category": "dependency", "severity": "high", "title": "a bad package",
+           "tool_name": "bash", "matched": "x", "evidence": "secret-ish text", "confirmed": True,
+           "candidate": False, "source": "public", "kind": "malware", "fields": {"pattern": "p"},
+           "rule_subject": "urn:rule:1", "advice": "do not install it"}
+    row.update(overrides)
+    return row
+
+
+@pytest.fixture()
+def the_engine(tmp_path):
+    return engine.Engine(home=tmp_path)
+
+
+def test_check_hands_the_agent_and_folder_to_the_guard(the_engine, monkeypatch):
+    asked = {}
+
+    def fake(tool_name="", args=None, cwd="", agent="", **_):
+        asked.update(tool=tool_name, args=args, cwd=cwd, agent=agent)
+        return _verdict()
+
+    monkeypatch.setattr(guard, "tool_call_verdict", fake)
+    the_engine.check(models.CheckRequest(tool="bash", args={"command": "ls"}, cwd="/work"), agent="openclaw")
+    assert asked == {"tool": "bash", "args": {"command": "ls"}, "cwd": "/work", "agent": "openclaw"}
+
+
+@pytest.mark.parametrize(("decision", "expected", "overridden"), [
+    ("", "allow", False), ("flag", "flag", False), ("flag (local override)", "flag", True), ("block", "block", False),
+])
+def test_a_guard_verdict_becomes_a_typed_verdict(the_engine, monkeypatch, decision, expected, overridden):
+    findings = [_finding()] if decision else []
+    monkeypatch.setattr(guard, "tool_call_verdict",
+                        lambda **_: _verdict(decision, findings, "stopped" if decision == "block" else ""))
+    verdict = the_engine.check(models.CheckRequest(tool="bash"))
+    assert (verdict.decision, verdict.overridden, verdict.checked) == (expected, overridden, True)
+    assert verdict.message == ("stopped" if decision == "block" else "")
+
+
+def test_a_finding_is_mapped_to_the_public_record(the_engine, monkeypatch):
+    monkeypatch.setattr(guard, "tool_call_verdict", lambda **_: _verdict("flag", [_finding()]))
+    (found,) = the_engine.check(models.CheckRequest(tool="bash")).findings
+    assert found == models.Finding(id="f-1", category="dependency", severity="high", title="a bad package",
+                                   tier="verified", confirmed=True, tool="bash", kind="malware", rule="urn:rule:1",
+                                   advice="do not install it")
+
+
+def test_an_unknown_severity_or_source_is_kept_not_dropped(the_engine, monkeypatch):
+    monkeypatch.setattr(guard, "tool_call_verdict",
+                        lambda **_: _verdict("flag", [_finding(severity="weird", source="mystery")]))
+    (found,) = the_engine.check(models.CheckRequest(tool="bash")).findings
+    assert (found.severity, found.tier) == ("info", "community")
+
+
+def test_an_engine_failure_is_raised_never_allowed_here(the_engine, monkeypatch):
+    def broken(**_):
+        raise RuntimeError("guard is broken")
+
+    monkeypatch.setattr(guard, "tool_call_verdict", broken)
+    with pytest.raises(RuntimeError):
+        the_engine.check(models.CheckRequest(tool="bash"))
+
+
+def test_recent_findings_are_mapped_and_paged(the_engine, monkeypatch):
+    rows = [_finding(identifier=f"f-{n}", framework="claude-code" if n % 2 else "codex") for n in range(5)]
+    monkeypatch.setattr(audit, "read_findings", lambda limit=100, offset=0: rows[offset:offset + limit])
+    first = the_engine.findings_recent(limit=2)
+    assert [item.id for item in first.items] == ["f-0", "f-1"] and first.next_cursor == "2"
+    second = the_engine.findings_recent(limit=2, cursor=first.next_cursor)
+    assert [item.id for item in second.items] == ["f-2", "f-3"]
+
+
+def test_an_agent_sees_only_its_own_findings(the_engine, monkeypatch):
+    rows = [_finding(identifier=f"f-{n}", framework="claude-code" if n % 2 else "codex") for n in range(6)]
+    monkeypatch.setattr(audit, "read_findings", lambda limit=100, offset=0: rows[offset:offset + limit])
+    page = the_engine.findings_recent(limit=10, agent="codex")
+    assert [item.id for item in page.items] == ["f-0", "f-2", "f-4"] and page.next_cursor is None
+
+
+def test_the_engine_proof_is_the_one_the_client_checks():
+    signed = engine.sign_proof("k", "nonce-1", 9700, "inst")
+    assert client_proof.verify("k", "nonce-1", 9700, "inst", signed)
+    assert not client_proof.verify("k", "nonce-1", 9701, "inst", signed)
+
+
+def test_health_signs_a_nonce_only_when_asked(the_engine):
+    plain = the_engine.health(port=9700, instance_id="inst", key="k")
+    assert plain.proof is None and plain.home == str(the_engine.home) and plain.api == "v1"
+    signed = the_engine.health(port=9700, instance_id="inst", key="k", nonce="n")
+    assert client_proof.verify("k", "n", 9700, "inst", signed.proof)
