@@ -115,8 +115,13 @@ def _ask_on_refusal(seen: agent_hooks.RefusalSeen) -> None:
     shields.permission_refused(seen.kind, seen.name, seen.agent, seen.instance, seen.folder, seen.pid)
 
 
-def _guard_at_session_start(_agent: str, _sender: Optional[agent_hooks.Sender]) -> None:
+def _guard_at_session_start(agent: str, session: str, sender: Optional[agent_hooks.Sender]) -> None:
+    """At each agent session start: the PATH block put right, and the OS asked whether the agent's process really runs
+    in the sandbox — HERE, outside every sandbox, about the process holding the hook event's connection (never a pid a
+    body names; a hook inside the sandbox could not ask)."""
     shields.guard_path_block()
+    pid = agent_hooks.who_asks(sender.sender_port, sender.dashboard_port).pid if sender is not None else 0
+    shields.check_agent_session(agent, session, pid)
 
 
 def _keep_path_block(app: Any) -> None:
@@ -124,6 +129,7 @@ def _keep_path_block(app: Any) -> None:
     lifecycle.run_in_background(app, name="blackbox-path-guard", passes=sys.maxsize, pause_s=PATH_GUARD_SECONDS,
                                 calls=[shields.guard_path_block])
     agent_hooks.on_session_start(_guard_at_session_start)
+    agent_hooks.refuse_sessions_with(shields.session_refusal)
 
 
 def register(app: Any) -> None:

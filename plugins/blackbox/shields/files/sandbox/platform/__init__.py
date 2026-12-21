@@ -33,6 +33,18 @@ else:
             refresh_tools, render, run_script, shell_shim, spawn_brew, startup_places, stop_group, unavailable, unprepare)
 
 from .peer_process import connection_pid, peer_pid   # every OS: psutil reads the process table
+from . import sandbox_check
+from .sandbox_check import SandboxCheck
+
+# Whether an agent's process really runs in the sandbox (the session-start check, DEC-265): each OS module adds its own
+# process_is_sandboxed(pid, reference_pid=None); one that has none answers COULD_NOT_TELL, never a pass (LES-160).
+if sys.platform == "darwin":
+    from . import macos as _this_os
+elif sys.platform.startswith("linux"):
+    from . import linux as _this_os
+else:
+    from . import unsupported as _this_os
+process_is_sandboxed = getattr(_this_os, "process_is_sandboxed", sandbox_check.not_told)
 
 __all__ = [
     "APPS",
@@ -49,6 +61,7 @@ __all__ = [
     "SYSTEM_NAME",
     "TOOLS_FOLDER",
     "ProcessFacts",
+    "SandboxCheck",
     "brew_shim",
     "broker_shims",
     "command_shim",
@@ -70,8 +83,10 @@ __all__ = [
     "open_with",
     "peer_pid",
     "prepare",
+    "process_is_sandboxed",
     "refresh_tools",
     "render",
+    "sandbox_check",
     "shell_shim",
     "spawn_brew",
     "startup_places",

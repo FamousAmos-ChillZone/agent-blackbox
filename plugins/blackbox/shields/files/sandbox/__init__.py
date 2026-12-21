@@ -46,7 +46,7 @@ from ...contract import ShieldMode
 from ...shield_api import RunningAgent
 from .. import mode as mode_module
 from ..protect import is_folder
-from . import addon_places, brokered, defaults, layout, own_places, packages, path_guard, permissions, platform, profiles, terminal_grants
+from . import addon_places, brokered, defaults, layout, own_places, packages, path_guard, permissions, platform, profiles, session_check, terminal_grants
 from .path_guard import lines_added, restorations
 
 
@@ -100,6 +100,7 @@ __all__ = [
     "run_closes",
     "run_hides_socket",
     "self_protected_files",
+    "session_check",
     "started_dir",
     "status",
     "sync",
