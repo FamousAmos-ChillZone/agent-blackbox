@@ -15,10 +15,11 @@ How a connection is made, in order:
    asked (``GET /api/v1/health``) and the home it names is believed only when that home's record names
    the same port.
 2. **Record.** ``<home>/engine.json`` gives the port and the instance.
-3. **Proof, then key.** An owner client reads ``<home>/dashboard-change.key``; it sends a fresh nonce and
-   sends the key only when the engine signed that nonce for the recorded port and instance. A key it
-   may not use (missing, refused by an agent's sandbox, readable by others) gives agent scope: no
-   secret is sent at all.
+3. **Proof, then credential — on every connection.** An owner client reads ``<home>/dashboard-change.key``.
+   Every request it makes opens a connection, asks the engine to sign a fresh nonce for the recorded port
+   and instance ON that connection, and only then sends the bearer derived from the key (never the key
+   itself) on it (``transport``, J13). A key it may not use (missing, refused by an agent's sandbox,
+   readable by others) gives agent scope: no secret is sent at all.
 4. **Version.** An engine older than :data:`MIN_ENGINE_VERSION` is :class:`EngineTooOld`.
 
 When no engine answers (nothing listens, or it does not answer in time), ``connect()`` still returns a
@@ -29,7 +30,8 @@ is too old, IS an error at ``connect()`` — that is not "down", it is wrong. Pa
 ``BLACKBOX_HOME``) to get an owner client while the engine is down; asked by port, a down engine names no
 home, so the client is an agent one.
 
-A 401 re-reads the record and the key once (the engine restarted with a new key) and retries once. Reads
+A 401, or a connection that can not prove itself with the key held, re-reads the record and the key once (the
+engine restarted with a new key), proves again, and retries once. Reads
 (GET) are retried up to ``read_retries`` times when the engine is restarting, late, busy or failing in a
 retryable way; a change and a ``check()`` never are. The token lives in memory only and is never shown.
 """
@@ -42,9 +44,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Mapping, Optional
 
-from . import discovery, errors, events, namespaces, proof
+from . import discovery, errors, events, namespaces
 from .models import Health, Verdict
-from .transport import Answer, Transport
+from .transport import Answer, OwnerProof, Transport
 
 if TYPE_CHECKING:
     from .agent import Agent
@@ -113,9 +115,14 @@ class _Link:
                 f"the engine on port {expected} names {home}, whose record is for port {record.port}")
         transport = Transport("127.0.0.1", record.port, timeout=timeout)
         key = "" if self.as_agent else discovery.read_owner_key(home)
-        health = _prove(transport, record, key) if key else Health.from_json(transport.send("GET", HEALTH_PATH).body)
+        owner = OwnerProof(key, record.port, record.instance_id) if key else None
+        health = Health.from_json(transport.send("GET", HEALTH_PATH, owner=owner).body)   # proven first when owner
         _check_version(health)
         self.home, self.record, self.transport, self.token = home, record, transport, key
+
+    def owner(self) -> Optional[OwnerProof]:
+        """What proves each owner connection (None for an agent client)."""
+        return OwnerProof(self.token, self.record.port, self.record.instance_id) if self.token and self.record else None
 
     def drop(self) -> None:
         self.record, self.transport, self.token = None, None, ""
@@ -230,18 +237,18 @@ class AgentClient:
         if link.transport is None:
             link.establish()
         try:
-            return link.transport.send(method, path, query=query, body=body, token=link.token, timeout=timeout)
+            return link.transport.send(method, path, query=query, body=body, owner=link.owner(), timeout=timeout)
         except errors.EngineNotRunning:
             link.drop()
             raise
-        except errors.NotAuthorized:
+        except (errors.NotAuthorized, errors.EngineIdentityUnproven):
             if not link.token:
                 raise
             link.drop()
-            link.establish()   # once: the engine may have restarted with a new key and record
+            link.establish()   # once: the engine may have restarted with a new key and record (proven again)
             if not link.token:
                 raise errors.NotAuthorized("the engine no longer accepts this program's key") from None
-            return link.transport.send(method, path, query=query, body=body, token=link.token, timeout=timeout)
+            return link.transport.send(method, path, query=query, body=body, owner=link.owner(), timeout=timeout)
 
 
 class Client(AgentClient):
@@ -265,17 +272,6 @@ class Client(AgentClient):
 def _unchecked(decision: str, reason: str) -> Verdict:
     return Verdict(decision=decision, checked=False, reason=reason,
                    message="Blackbox could not judge this call" + (": refused" if decision == BLOCK else ""))
-
-
-def _prove(transport: Transport, record: discovery.EngineRecord, key: str) -> Health:
-    nonce = proof.new_nonce()
-    answer = transport.send("GET", HEALTH_PATH, query={"nonce": nonce})
-    signed = answer.body.get("proof") if isinstance(answer.body, dict) else None
-    if not proof.verify(key, nonce, record.port, record.instance_id, signed):
-        raise errors.EngineIdentityUnproven(
-            f"the program on port {record.port} could not prove it is the engine recorded in {record.home}; "
-            "the key was not sent")
-    return Health.from_json(answer.body)
 
 
 def _check_version(health: Health) -> None:

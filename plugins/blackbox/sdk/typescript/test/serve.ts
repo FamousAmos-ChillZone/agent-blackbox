@@ -48,6 +48,7 @@ const SETUP: Record<string, Setup> = {
   events_gap_after_trim(fake) { fake.maxEvents = 3; emit("e1", "e2")(fake); },
   events_gap_after_reset: emit("e1"),
   events_now_and_on: emit("old"),
+  impostor_after_connect: nothing,
 };
 
 /** What a scenario's pause does (it printed "ready"); stopping the engine unless named here. */
@@ -56,6 +57,7 @@ const PAUSE: Record<string, Setup> = {
   events_gap_after_trim: emit("e3", "e4", "e5", "e6"),
   events_gap_after_reset(fake) { fake.resetEvents(); fake.emit("finding", "r1"); },
   events_now_and_on(fake) { fake.emit("approval.waiting", "a1"); fake.emit("finding", "f-new"); },
+  impostor_after_connect: (fake) => fake.swapInImpostor(),
 };
 
 const name = process.argv[2] ?? "";
@@ -68,7 +70,8 @@ console.log(JSON.stringify({ home: fake.home, key: fake.key }));
 for await (const line of readline.createInterface({ input: process.stdin })) {
   if (line === "stop") { await fake.stop(); console.log("stopped"); }
   if (line === "pause") { await (PAUSE[name] ?? ((engine: FakeEngine) => engine.stop()))(fake); console.log("paused"); }
-  if (line === "state") console.log(JSON.stringify({ calls: fake.calls, checked: fake.checked }));
+  if (line === "state") console.log(JSON.stringify({ calls: fake.calls, checked: fake.checked, tokensSeen: fake.tokensSeen,
+                                                    impostorTokens: fake.impostorTokens }));
 }
 await fake.close();
 process.exit(0);

@@ -39,6 +39,10 @@ export declare class FakeEngine {
     troubleOnCheck: (typeof TROUBLES)[number] | null;
     readonly calls: [string, string][];
     readonly checked: Record<string, unknown>[];
+    /** Every credential a request carried, in order. */
+    readonly tokensSeen: string[];
+    /** What an impostor on the port was sent (`swapInImpostor`). */
+    readonly impostorTokens: string[];
     shields: m.ShieldStatus[];
     agents: m.Agent[];
     /** The event log, newest last; at most `maxEvents` kept (older ones are gone: a gap). */
@@ -64,6 +68,10 @@ export declare class FakeEngine {
     deny(id: string): void;
     /** Stop answering, as an engine that went away (its port closes); the home stays until `close()`. */
     stop(): Promise<void>;
+    /** Stop, and let another program take the port: it answers like an engine (a proof it can not sign, empty
+     * lists) and keeps every credential it is sent. Tests that a client never sends its credential to a listener
+     * that did not prove itself on that connection (J13). */
+    swapInImpostor(): Promise<void>;
     close(): Promise<void>;
     private close_;
     private scope;

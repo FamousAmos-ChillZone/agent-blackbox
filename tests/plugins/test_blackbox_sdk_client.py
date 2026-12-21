@@ -2,15 +2,15 @@
 shows a credential (engine SDK design §3, DEC-271; BB-106 / BBD-019 are the class of bug it closes).
 
 Contracts:
-- the client talks to loopback only, never through a proxy, and follows no redirect;
+- the client talks to 127.0.0.1 only, never through a proxy, and follows no redirect;
 - connect() never raises because the engine is down (DEC-PENDING-6c963e): a missing record or a closed port gives a
   client that is not running, whose calls raise ``EngineNotRunning``; a late answer is ``EngineTimeout``
   (reached, but not in time — check() blocks on it, and allows only for an engine that is not there);
-- the owner key is sent only after the listener signed a fresh challenge for the recorded port and
-  instance: a listener that can not sign never sees the key;
+- an owner credential goes only on a connection whose listener signed a fresh challenge for the recorded
+  port and instance, and it is the bearer derived from the key, never the key;
 - a key file other users can read is never used, and an agent client never reads the key at all;
-- a 401 re-reads the record and key once and retries once, then raises ``NotAuthorized`` (never a loop,
-  never a silent empty token);
+- a 401, or a connection that can not prove itself under the key held, re-reads the record and key once
+  and retries once, then raises (never a loop, never a silent empty token);
 - the token never appears in ``repr``, ``str`` or an error message;
 - every error answer becomes one typed error with its code, ``doc_url`` and ``request_id``;
 - a held change (428) is returned, never raised;
@@ -19,8 +19,6 @@ Contracts:
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 import socket
 import sys
@@ -36,15 +34,14 @@ if str(SDK) not in sys.path:
     sys.path.insert(0, str(SDK))
 
 import blackbox
-from blackbox import errors
+from blackbox import errors, proof
 
 TOKEN = "owner-token-" + "x" * 20
 INSTANCE = "inst-1"
 
 
 def _proof(key: str, nonce: str, port: int, instance: str) -> str:
-    text = "\n".join(("blackbox-engine-proof/v1", nonce, str(port), instance))
-    return hmac.new(key.encode(), text.encode(), hashlib.sha256).hexdigest()
+    return proof.sign(key, nonce, port, instance)
 
 
 class FakeListener:
@@ -58,6 +55,8 @@ class FakeListener:
         listener = self
 
         class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
             def log_message(self, *_args):   # quiet
                 pass
 
@@ -138,7 +137,9 @@ def test_connect_as_owner_proves_the_listener_then_sends_the_key(home):
         bb = blackbox.connect(home=home)
         assert bb.scope == "owner"
         assert bb.health().state == "on"
-        assert _tokens_sent(engine) == [TOKEN]   # the proof call carried none; the health read did
+        # proof calls carry none; the two health reads (connect's and this one) carried the BEARER derived from
+        # the key, each on a connection proven first — never the key itself
+        assert _tokens_sent(engine) == [proof.bearer(TOKEN)] * 2
 
 
 def test_a_listener_that_can_not_sign_never_sees_the_key(home):
@@ -261,20 +262,19 @@ def test_a_401_rereads_the_key_once_then_raises(home):
         assert [path for _m, path, _t in engine.seen].count("/api/v1/findings") == 2
 
 
-def test_a_401_then_a_fresh_key_succeeds(home):
+def test_an_engine_restarted_with_a_new_key_is_proven_again_and_used(home):
+    """The next connection's proof fails under the old key: the client re-reads the key once, proves the
+    connection again with the new one, and sends the new bearer — never the old one to an unproven listener."""
     _owner_key(home)
     with FakeListener(home) as engine:
         engine.write_record()
         bb = blackbox.connect(home=home)
-        engine.answers["/api/v1/findings"] = [
-            (401, {"error": {"code": "not_authorized", "message": "restart", "doc_url": "", "request_id": "r",
-                             "retryable": False}}),
-            (200, {"items": []}),
-        ]
+        engine.answers["/api/v1/findings"] = [(200, {"items": []})]
         _owner_key(home, token="fresh-token-after-restart")
         engine.key = "fresh-token-after-restart"
         assert bb.request("GET", "/api/v1/findings").body == {"items": []}
-        assert _tokens_sent(engine)[-1] == "fresh-token-after-restart"
+        assert _tokens_sent(engine)[-1] == proof.bearer("fresh-token-after-restart")
+        assert proof.bearer(TOKEN) not in _tokens_sent(engine)[1:]
 
 
 def test_the_token_never_shows(home):
@@ -358,13 +358,13 @@ def test_the_environment_names_the_home(home, monkeypatch):
         assert blackbox.connect(as_agent=True).home == home
 
 
-def test_only_loopback_is_ever_asked():
+def test_only_127_0_0_1_is_ever_asked():
+    """Sara's review (Low): ``localhost`` can resolve elsewhere and ``::1`` is not what the engine binds."""
     from blackbox import transport
-    for host in ("10.0.0.5", "example.com", "0.0.0.0", "192.168.1.2"):
+    for host in ("10.0.0.5", "example.com", "0.0.0.0", "192.168.1.2", "localhost", "::1"):
         with pytest.raises(ValueError):
             transport.Transport(host, 9700)
-    for host in ("127.0.0.1", "::1", "localhost"):
-        transport.Transport(host, 9700)
+    transport.Transport("127.0.0.1", 9700)
 
 
 def test_a_proxy_in_the_environment_is_never_used(home, monkeypatch):

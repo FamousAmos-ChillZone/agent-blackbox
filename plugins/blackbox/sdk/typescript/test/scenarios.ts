@@ -165,6 +165,13 @@ const scenarios: Record<string, () => Promise<void>> = {
     subscription.cancel();
     assert.deepEqual([got, subscription.gaps.length], [["f-new"], 0]);
   },
+  async impostor_after_connect() {
+    const bb = (await connect()) as Client;
+    assert.equal(bb.scope, "owner");
+    await bb.findings.recent();
+    await pause();
+    await assert.rejects(bb.findings.recent(), EngineIdentityUnproven);
+  },
   async agent_bad_names() {
     const bb = await connect({ asAgent: true });
     for (const name of ["My Bot", "custom:x", "", "a".repeat(49), "bot/../x", "-bot"]) assert.throws(() => bb.agent(name));

@@ -20,8 +20,7 @@ import * as discovery from "./discovery.ts";
 import { Events } from "./events.ts";
 import type * as m from "./models.ts";
 import * as ns from "./namespaces.ts";
-import * as proof from "./proof.ts";
-import { Transport, type Answer } from "./transport.ts";
+import { Transport, type Answer, type OwnerProof } from "./transport.ts";
 
 export const API = "v1";
 export const MIN_ENGINE_VERSION = "1.10.0";
@@ -115,16 +114,8 @@ class Link {
     }
     const transport = new Transport("127.0.0.1", record.port, this.options.timeoutMs);
     const key = this.asAgent ? "" : discovery.readOwnerKey(home);
-    let health: m.Health;
-    if (key) {
-      const nonce = proof.newNonce();
-      health = (await transport.send("GET", HEALTH_PATH, { query: { nonce } })).body as m.Health;
-      if (!proof.verify(key, nonce, record.port, record.instanceId, health?.proof)) {
-        throw new EngineIdentityUnproven(`the program on port ${record.port} could not prove it is the engine recorded in ${home}; the key was not sent`);
-      }
-    } else {
-      health = (await transport.send("GET", HEALTH_PATH)).body as m.Health;
-    }
+    const owner = key ? { key, port: record.port, instanceId: record.instanceId } : null;
+    const health = (await transport.send("GET", HEALTH_PATH, { owner })).body as m.Health;   // proven first when owner
     if (health?.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
       throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health?.engine_version || "an unknown version"}`);
     }
@@ -132,6 +123,11 @@ class Link {
   }
 
   drop(): void { this.record = null; this.transport = null; this.token = ""; }
+
+  /** What proves each owner connection (null for an agent client). */
+  owner(): OwnerProof | null {
+    return this.token && this.record ? { key: this.token, port: this.record.port, instanceId: this.record.instanceId } : null;
+  }
 }
 
 /** A client with no secret: what code an agent runs may use. Only the self-scoped namespaces. */
@@ -225,14 +221,14 @@ export class AgentClient implements ns.Requester {
     const link = this.#link;
     if (!link.transport) await link.establish();
     try {
-      return await link.transport!.send(method, path, { ...options, token: link.token });
+      return await link.transport!.send(method, path, { ...options, owner: link.owner() });
     } catch (error) {
       if (error instanceof EngineNotRunning) { link.drop(); throw error; }
-      if (!(error instanceof NotAuthorized) || !link.token) throw error;
+      if (!(error instanceof NotAuthorized || error instanceof EngineIdentityUnproven) || !link.token) throw error;
       link.drop();
-      await link.establish();   // once: the engine may have restarted with a new key and record
+      await link.establish();   // once: the engine may have restarted with a new key and record (proven again)
       if (!link.token) throw new NotAuthorized("the engine no longer accepts this program's key");
-      return link.transport!.send(method, path, { ...options, token: link.token });
+      return link.transport!.send(method, path, { ...options, owner: link.owner() });
     }
   }
 }

@@ -2,8 +2,8 @@
 
 Usage::
 
-    engine = Engine(home=constants.blackbox_home())
-    engine.health(port=9700, instance_id=iid, key=key, nonce=n)   # -> models.Health (signed when a nonce came)
+    engine = Engine(home=constants.blackbox_home(), port=bound_port)   # the port the server BOUND (J15)
+    engine.health(instance_id=iid, key=key, nonce=n)                   # -> models.Health (signed when a nonce came)
     engine.check(models.CheckRequest(tool="bash", args={...}), agent="openclaw")   # -> models.Verdict
     engine.findings_recent(limit=20, cursor=None, agent=None)                       # -> Page[models.Finding]
 
@@ -45,16 +45,19 @@ def _offset(cursor: Optional[str]) -> int:
 
 
 class Engine:
-    """The engine's front. *home* is the Blackbox home it serves (named in its health answer)."""
+    """The engine's front. *home* is the Blackbox home it serves (named in its health answer); *port* is the
+    port its server BOUND — the one its proofs sign, never a port a request names (Sara's J15: a proof for a
+    port taken from the request would let a relay on another port pass)."""
 
-    def __init__(self, home: Path):
-        self.home = Path(home)
+    def __init__(self, home: Path, *, port: int):
+        self.home, self.port = Path(home), int(port)
 
-    def health(self, *, port: int, instance_id: str, key: str, nonce: str = "") -> models.Health:
-        """The coarse health; with *nonce*, signed with the owner *key* for *port* and *instance_id*."""
+    def health(self, *, instance_id: str, key: str, nonce: str = "") -> models.Health:
+        """The coarse health; with *nonce*, signed with the owner *key* for this engine's bound port."""
         from ..kernel import constants
         return models.Health(state="on", api=API, engine_version=constants.__version__, home=str(self.home),
-                             instance_id=instance_id, proof=sign_proof(key, nonce, port, instance_id) if nonce else None)
+                             instance_id=instance_id,
+                             proof=sign_proof(key, nonce, self.port, instance_id) if nonce else None)
 
     def check(self, request: models.CheckRequest, *, agent: str = "") -> models.Verdict:
         """Judge one action with the same checks every agent gets, for the asking *agent* and folder."""
