@@ -12,7 +12,10 @@ Contracts:
 - ``/api/v1/`` needs no raw change token at the browser boundary (its own scopes decide), but Host and Origin are
   still checked;
 - health signs a nonce for the port the engine BOUND (J15), with the proof key derived from the change token;
-- the change key file and ``engine.json`` are written after the port is bound, never by ``create_app`` (G2).
+- the change key file and ``engine.json`` are written after the port is bound, never by ``create_app`` (G2);
+- the reads (I1 entries): the threat status for anyone, a lookup that could not tell answers 503
+  ``graph_unavailable`` (never clean), a sync and a rescan are jobs asked again by id until done or failed, the
+  agents, the shields, SSH access and the freeze as public records.
 """
 
 from __future__ import annotations
@@ -24,6 +27,8 @@ import sys
 from pathlib import Path
 
 import pytest
+
+from tests.waiting import wait_until
 
 from _blackbox_loader import load_blackbox
 
@@ -142,9 +147,14 @@ def test_check_judges_for_the_asking_agent(v1, monkeypatch):
     assert verdict["decision"] == "allow" and verdict["checked"] is True and asked == {"tool": "bash", "agent": "codex"}
 
 
-def test_every_contract_route_is_mounted_and_unserved_ones_answer_501(v1):
-    """Each route is called as a caller its scopes admit; one the engine does not serve yet answers 501."""
-    contract = load_blackbox("engine").contract
+def test_every_contract_route_is_mounted_and_unserved_ones_answer_501(v1, monkeypatch):
+    """Each route is called as a caller its scopes admit; one the engine does not serve yet answers 501. The long
+    calls are faked: this test must never start a real sync or attach (LES-120)."""
+    engine = load_blackbox("engine")
+    contract = engine.contract
+    job = engine.models.Job(id="job_fake", kind="fake")
+    monkeypatch.setattr(v1.app.state.engine, "start_sync", lambda: job)
+    monkeypatch.setattr(v1.app.state.engine, "start_rescan", lambda: job)
     for route in contract.ROUTES:
         if contract.OWNER in route.scopes:
             _as_plain_program(v1)
@@ -240,3 +250,96 @@ def test_events_resume_and_an_agent_sees_only_its_own(v1):
     _as_agent(v1, "codex")
     own = v1.client.get("/api/v1/events").json()
     assert [event["ref"] for event in own["items"]] == ["f-codex"]
+
+
+# -- the reads and the long calls (I1 entries) -----------------------------------------------------------------
+def _owner_get(v1, path):
+    _as_plain_program(v1)
+    return v1.client.get(path, headers={"X-Blackbox-Token": v1.bearer})
+
+
+def test_anyone_reads_the_threat_status(v1, monkeypatch):
+    sync = load_blackbox("sync")
+    monkeypatch.setattr(sync, "threat_status", lambda cfg, rs: {"state": "behind", "verified_rules": 9,
+                                                                "community_rules": 0, "last_sync": None})
+    _as_plain_program(v1)
+    assert v1.client.get("/api/v1/threats").json() == {"state": "behind", "verified_rules": 9, "community_rules": 0,
+                                                        "last_sync": None}
+
+
+def test_a_lookup_names_the_match_and_never_answers_clean_when_it_could_not_tell(v1, monkeypatch):
+    ruleset = load_blackbox("ruleset")
+    answer = {"found": ruleset.ValueLookup("evil.example", True, "hit", "x", {"title": "Bad", "severity": "high",
+                                                                               "category": "domain"})}
+    monkeypatch.setattr(ruleset, "lookup_value", lambda value: answer["found"])
+    _as_agent(v1)
+    hit = v1.client.get("/api/v1/threats/lookup", params={"value": "evil.example"}).json()
+    assert hit == {"value": "evil.example", "found": True, "tier": "verified", "category": "domain",
+                   "severity": "high", "title": "Bad"}
+    answer["found"] = ruleset.ValueLookup("evil.example", outcome="could-not-tell", reason="graph down")
+    unsure = v1.client.get("/api/v1/threats/lookup", params={"value": "evil.example"})
+    assert unsure.status_code == 503 and unsure.json()["error"]["code"] == "graph_unavailable"
+    assert v1.client.get("/api/v1/threats/lookup").status_code == 400
+
+
+def test_a_sync_is_a_job_asked_again_until_done_or_failed(v1, monkeypatch):
+    sync = load_blackbox("sync")
+    result = {"ok": True}
+    monkeypatch.setattr(sync, "run_once", lambda load_config, rs: dict(result))
+    _as_plain_program(v1)
+    headers = {"X-Blackbox-Token": v1.bearer}
+    for ok, state, code in ((True, "done", None), (False, "failed", "graph_unavailable")):
+        result["ok"] = ok
+        job = v1.client.post("/api/v1/threats/sync", headers=headers).json()
+        assert job["kind"] == "threats.sync" and job["id"].startswith("job_")
+        wait_until(lambda: v1.client.get(f"/api/v1/jobs/{job['id']}", headers=headers).json()["state"] != "running",
+                   what="the sync job")
+        final = v1.client.get(f"/api/v1/jobs/{job['id']}", headers=headers).json()
+        assert (final["state"], final["error_code"]) == (state, code) and final["finished_at"]
+    assert v1.client.get("/api/v1/jobs/job_unknown", headers=headers).status_code == 404
+
+
+def test_the_agents_are_listed_with_stable_ids_and_a_rescan_is_a_job(v1, monkeypatch):
+    attach = load_blackbox("attach")
+    monkeypatch.setattr(attach, "agents", lambda: [
+        {"kind": "hermes", "target": "/home/a/.hermes", "protected": True, "available": True},
+        {"kind": "openclaw", "target": "", "protected": False, "available": False, "disabled_reason": "not found"}])
+    rounds = []
+
+    class Rescan:
+        def __init__(self, stopped):
+            assert stopped() is False
+
+        def once(self, *, force=False):
+            rounds.append(force)
+            return []
+
+    monkeypatch.setattr(attach, "AgentRescan", Rescan)
+    listed = _owner_get(v1, "/api/v1/agents").json()["items"]
+    assert [(row["name"], row["installed"], row["protected"]) for row in listed] == [
+        ("Hermes", True, True), ("OpenClaw", False, False)]
+    assert listed[0]["id"].startswith("hermes-") and listed[1]["id"] == "openclaw"
+    assert listed == _owner_get(v1, "/api/v1/agents").json()["items"]   # stable from one read to the next
+    job = v1.client.post("/api/v1/agents/rescan", headers={"X-Blackbox-Token": v1.bearer}).json()
+    wait_until(lambda: _owner_get(v1, f"/api/v1/jobs/{job['id']}").json()["state"] == "done", what="the rescan job")
+    assert rounds == [True]
+    _as_agent(v1)
+    assert v1.client.get("/api/v1/agents").status_code == 403
+
+
+def test_the_shields_ssh_access_and_the_freeze_are_public_records(v1, monkeypatch):
+    listed = _owner_get(v1, "/api/v1/shields").json()["items"]
+    ids = {row["id"] for row in listed}
+    assert {"file-shield", "network-shield"} <= ids and all(set(row) == {"id", "name", "enabled", "blocking"}
+                                                            for row in listed)
+    assert _owner_get(v1, "/api/v1/shields/file-shield").json()["id"] == "file-shield"
+    assert _owner_get(v1, "/api/v1/shields/no-such-shield").status_code == 404
+    shields = load_blackbox("shields")
+    monkeypatch.setattr(shields, "ssh_status", lambda: {
+        "control": {"fresh": True}, "sessions": [{"direction": "in"}, {"direction": "out"}],
+        "inventory": {"keys": [{"approved": True}, {"approved": False}]}})
+    monkeypatch.setattr(shields, "freeze_status", lambda: {"frozen": True, "since": 12.0, "reason": "a HIGH finding"})
+    assert _owner_get(v1, "/api/v1/shields/network-shield/ssh").json() == {"enabled": True, "sessions": 1,
+                                                                            "keys_waiting": 1}
+    assert _owner_get(v1, "/api/v1/shields/network-shield/freeze").json() == {"frozen": True, "since": 12.0,
+                                                                               "reason": "a HIGH finding"}

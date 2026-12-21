@@ -166,6 +166,7 @@ SETUP: dict[str, Callable] = {
     "events_gap_after_reset": _emit("e1"), "events_now_and_on": _emit("old"),
     "impostor_after_connect": lambda fake: None,
     "port_discovery_bound_to_home": lambda fake: None,
+    "owner_lists": lambda fake: None,
     "id_encoded": lambda fake: fake.add_finding(models.Finding(id="a/b?c=d", category="dependency", severity="high")),
 }
 #: What happens when a scenario pauses (it prints "ready" / calls pause()); stopping the engine by default.
@@ -189,6 +190,14 @@ def _py_owner_reads(fake, _pause):
     assert [item.id for item in bb.findings.recent(limit=2, cursor=page.next_cursor).items] == ["f-2"]
     assert bb.threats.status().state == "synced"
     assert fake.key not in repr(bb) and fake.key not in str(bb)
+
+
+def _py_owner_lists(fake, _pause):
+    """The threat status, the shields and the agents read as their public records (on the real engine too)."""
+    bb = blackbox.connect(home=fake.home)
+    assert bb.threats.status().state in ("synced", "syncing", "behind", "unavailable", "unknown")
+    assert all(isinstance(item, models.ShieldStatus) and item.id for item in bb.shields.list().items)
+    assert all(isinstance(item, models.Agent) and item.id for item in bb.agents.list().items)
 
 
 def _py_held(expect_applied):
@@ -395,6 +404,7 @@ PYTHON: dict[str, Callable] = {
     "events_gap_after_reset": _py_events_gap(["r1"]), "events_now_and_on": _py_events_now_and_on,
     "impostor_after_connect": _py_impostor_after_connect,
     "port_discovery_bound_to_home": _py_port_discovery_bound_to_home, "id_encoded": _py_id_encoded,
+    "owner_lists": _py_owner_lists,
 }
 
 
@@ -580,7 +590,7 @@ SHIPS_AS = "1.10.0"
 #: What the real engine serves now (P4a); every other scenario needs a route a later part serves.
 REAL_SCENARIOS = ("unproven", "connect_while_down", "gone", "unidentified_reads_nothing", "impostor_after_connect",
                   "port_discovery_bound_to_home", "events_resume", "events_gap_after_trim", "events_gap_after_reset",
-                  "events_now_and_on")
+                  "events_now_and_on", "owner_lists")
 REAL_SETUP: dict[str, Callable] = {"unproven": _real_unproven, "connect_while_down": lambda engine: engine.stop(),
                                    "events_resume": lambda engine: SETUP["events_resume"](engine),
                                    "events_gap_after_trim": lambda engine: SETUP["events_gap_after_trim"](engine),

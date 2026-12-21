@@ -6,6 +6,9 @@ Usage::
     engine.health(instance_id=iid, key=key, nonce=n)                   # -> models.Health (signed when a nonce came)
     engine.check(models.CheckRequest(tool="bash", args={...}), agent="openclaw")   # -> models.Verdict
     engine.findings_recent(limit=20, cursor=None, agent=None)                       # -> Page[models.Finding]
+    engine.threat_status(); engine.threat_lookup("evil.example"); engine.start_sync()   # -> ThreatStatus / ThreatMatch / Job
+    engine.agents(); engine.start_rescan(); engine.shields(); engine.shield("file-shield")
+    engine.ssh_access(); engine.freeze(); engine.job(job_id)
 
 Pattern: Facade. Each method calls ONE existing package entry (``guard``, ``audit``) and returns the
 public records, so a handler never sees an internal shape. It keeps no copy of the settings (they change
@@ -24,7 +27,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Generic, Optional, TypeVar
 
-from . import models
+from . import models, readings
+from .jobs import JobBook
 from .proof import sign_proof
 from .verdicts import to_finding, to_verdict
 
@@ -33,6 +37,8 @@ API = "v1"
 MAX_PAGE, MAX_SCAN = 200, 5000
 #: The longest an events read waits for the next event, and how often it looks (the log's head changes).
 MAX_WAIT_SECONDS, WAIT_STEP_SECONDS = 25.0, 0.2
+#: How long a sync job watches a sync another caller (the dashboard's loop) started, at most, and how often it looks.
+SYNC_WATCH_SECONDS, SYNC_WATCH_STEP_SECONDS = 4 * 3600.0, 2.0
 Item = TypeVar("Item")
 
 
@@ -61,6 +67,7 @@ class Engine:
 
     def __init__(self, home: Path, *, port: int):
         self.home, self.port = Path(home), int(port)
+        self.jobs = JobBook()
 
     def health(self, *, instance_id: str, key: str, nonce: str = "") -> models.Health:
         """The coarse health; with *nonce*, signed with the owner *key* for this engine's bound port."""
@@ -113,6 +120,74 @@ class Engine:
                 found = to_finding(row)
                 return dataclasses.replace(found, rule="") if agent is not None else found
         return None
+
+
+    def threat_status(self) -> models.ThreatStatus:
+        """How current the local threat graph is (``sync.threat_status``: only a finished sync is synced)."""
+        from .. import ruleset, sync
+        from ..kernel.config import load_blackbox_config
+        status = sync.threat_status(load_blackbox_config(), ruleset)
+        return models.ThreatStatus(state=status["state"], verified_rules=int(status["verified_rules"]),
+                                   community_rules=int(status["community_rules"]), last_sync=status["last_sync"])
+
+    def threat_lookup(self, value: str) -> models.ThreatMatch:
+        """What the threat graph says about one exact *value* (``ruleset.lookup_value``). A lookup that could not
+        tell raises :class:`LookupError` (the handler answers ``graph_unavailable``), never a clean answer."""
+        from .. import ruleset
+        found = ruleset.lookup_value(value)
+        if found.outcome == "could-not-tell":
+            raise LookupError(found.reason or "the threat graph could not be asked")
+        return readings.threat_record(found)
+
+    def start_sync(self) -> models.Job:
+        """Bring the local graph up to date (``sync.run_once``) as a job. When another caller's sync runs, the job
+        watches that one until it ends."""
+        from .. import ruleset, sync
+        from ..kernel.config import load_blackbox_config
+
+        def work() -> Optional[str]:
+            result = sync.run_once(load_blackbox_config, ruleset)
+            if result.get("busy"):
+                deadline, pause = time.monotonic() + SYNC_WATCH_SECONDS, threading.Event()
+                while sync.background.LOCK.locked() and time.monotonic() < deadline:
+                    pause.wait(SYNC_WATCH_STEP_SECONDS)
+                return None if not sync.background.LOCK.locked() else "engine_unavailable"
+            return None if result.get("ok") else "graph_unavailable"
+        return self.jobs.start("threats.sync", work)
+
+    def agents(self) -> tuple[models.Agent, ...]:
+        """The agents Blackbox can attach to and whether each is protected (``attach.agents``)."""
+        from .. import attach
+        return tuple(readings.agent_record(row) for row in attach.agents())
+
+    def start_rescan(self) -> models.Job:
+        """Look for agents again and attach the new ones (``attach.AgentRescan``, one forced round), as a job."""
+        from .. import attach
+
+        def work() -> Optional[str]:
+            attach.AgentRescan(stopped=lambda: False).once(force=True)
+            return None
+        return self.jobs.start("agents.rescan", work)
+
+    def shields(self) -> tuple[models.ShieldStatus, ...]:
+        """Every shield and whether it is on (``shields.statuses``, one snapshot)."""
+        from .. import shields
+        return tuple(readings.shield_record(status, shields.shield_name(status.shield_id))
+                     for status in shields.statuses())
+
+    def shield(self, shield_id: str) -> Optional[models.ShieldStatus]:
+        return next((each for each in self.shields() if each.id == shield_id), None)
+
+    def ssh_access(self) -> models.SshAccessStatus:
+        from .. import shields
+        return readings.ssh_record(shields.ssh_status())
+
+    def freeze(self) -> models.FreezeStatus:
+        from .. import shields
+        return readings.freeze_record(shields.freeze_status())
+
+    def job(self, job_id: str) -> Optional[models.Job]:
+        return self.jobs.get(job_id)
 
 
 __all__ = ["API", "Engine", "Page"]

@@ -57,6 +57,13 @@ async function guardedAsk(expectRun: boolean): Promise<void> {
 }
 
 const scenarios: Record<string, () => Promise<void>> = {
+  async owner_lists() {
+    const bb = await connect();
+    assert.ok(bb instanceof Client);
+    assert.ok(["synced", "syncing", "behind", "unavailable", "unknown"].includes((await bb.threats.status()).state));
+    assert.ok((await bb.shields.list()).items.every((item) => typeof item.id === "string" && item.id.length > 0));
+    assert.ok((await bb.agents.list()).items.every((item) => typeof item.id === "string" && item.id.length > 0));
+  },
   async owner_reads() {
     const bb = await connect();
     assert.ok(bb instanceof Client);
