@@ -29,25 +29,22 @@ from ....places import Places
 
 #: The permission whose allow puts it in ``Allowances.lifted`` and opens the files (DEC-261; Linux names the same).
 SHELL_STARTUP_PERMISSION = "shell-startup"
-#: fish's own start file, under the person's home (its ``conf.d`` folder stays closed).
-FISH_CONFIG = ".config/fish/config.fish"
 
 
 _LOG = logging.getLogger(__name__)
 
 
-def _start_files(home: Optional[str]) -> list[str]:
-    """Each start file's own path, under the home as given and under the home resolved (never the file resolved)."""
-    given = home or os.path.expanduser("~")
-    return list(dict.fromkeys(os.path.normpath(os.path.join(base, name)) for base in (given, os.path.realpath(given))
-                              for name in (*shell_path.STARTUP_FILES, FISH_CONFIG)))
+def _start_files(home: Optional[str]) -> frozenset[str]:
+    """Each start file's own path, under the home as given and under the home resolved, never the file resolved: the
+    ONE list every OS's profile opens (``kernel.shell_path.shell_start_files``)."""
+    return shell_path.shell_start_files(home or os.path.expanduser("~"))
 
 
 def linked_start_files(home: Optional[str] = None) -> tuple[str, ...]:
     """The start files that are links (under the home as given): kept closed, and the person should be told."""
     given = home or os.path.expanduser("~")
-    return tuple(os.path.normpath(os.path.join(given, name)) for name in (*shell_path.STARTUP_FILES, FISH_CONFIG)
-                 if os.path.islink(os.path.join(given, name)))
+    return tuple(sorted(path for path in shell_path.shell_start_files(given)
+                        if path.startswith(given.rstrip("/") + "/") and os.path.islink(path)))
 
 
 def opened_paths(home: Optional[str] = None) -> frozenset[str]:
@@ -69,4 +66,4 @@ def without_shell_startup(places: Places, home: Optional[str] = None) -> Places:
                    no_rename=kept(places.no_rename))
 
 
-__all__ = ["FISH_CONFIG", "SHELL_STARTUP_PERMISSION", "linked_start_files", "opened_paths", "without_shell_startup"]
+__all__ = ["SHELL_STARTUP_PERMISSION", "linked_start_files", "opened_paths", "without_shell_startup"]
