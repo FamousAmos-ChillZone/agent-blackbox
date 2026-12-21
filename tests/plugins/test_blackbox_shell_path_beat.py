@@ -55,6 +55,13 @@ def _hook_settings(home):
     return target
 
 
+def _plant(start_file, target):
+    """*start_file* replaced with a link to *target*, on every OS: whatever is there first goes (the block's file, or
+    the empty placeholder Linux's sandbox sync makes for each start file it closes)."""
+    start_file.unlink(missing_ok=True)
+    start_file.symlink_to(target)
+
+
 def _restored():
     return [alert for alert in alerts.alerts() if alert["kind"] == "path-restored"]
 
@@ -83,8 +90,7 @@ def test_an_installers_path_line_in_zshenv_is_moved_past_at_medium(home):
 
 def test_a_start_file_replaced_with_a_link_is_reported_once_and_never_followed(home):
     target = _hook_settings(home)
-    (home / ".zshrc").unlink()
-    (home / ".zshrc").symlink_to(target)
+    _plant(home / ".zshrc", target)
     sandbox.guard_path_block()
     sandbox.guard_path_block()
     links = [alert for alert in _restored() if "link" in alert["text"]]
@@ -160,7 +166,7 @@ def test_the_dashboard_puts_the_guard_on_each_session_start(monkeypatch):
 
 def test_any_shell_start_file_that_is_a_link_is_reported_once_high(home):
     target = _hook_settings(home)
-    (home / ".bash_login").symlink_to(target)
+    _plant(home / ".bash_login", target)
     sandbox.guard_path_block()
     sandbox.guard_path_block()
     links = [alert for alert in _restored() if "link" in alert["text"] and ".bash_login" in alert["text"]]
@@ -226,8 +232,7 @@ def test_the_running_beat_reports_a_start_file_planted_as_a_link_within_three_se
     from tests.waiting import wait_until
     target = _hook_settings(home)
     with _beating():
-        (home / ".zshrc").unlink()
-        (home / ".zshrc").symlink_to(target)
+        _plant(home / ".zshrc", target)
         wait_until(lambda: [alert for alert in _restored() if alert["severity"] == "high" and ".zshrc" in alert["detail"]],
                    timeout=3)
     assert target.read_text(encoding="utf-8") == WHAT_IT_HELD
