@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import stat
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -32,6 +33,10 @@ from plugins.blackbox.shields.shield_api import ShieldApiError, ShieldContext
 from tests.waiting import wait_until
 
 PERSON_UID, OTHER_UID, STAFF_GID = 501, 502, 20
+#: These tests fake a macOS app bundle and open it through macOS's opener (LaunchServices' ``open -a``); Linux's own
+#: finder and its entries are tested below (``linux_opener``), and a test faking one OS runs on that OS (LES-295).
+MACOS_APPS = pytest.mark.skipif(sys.platform != "darwin", reason="a macOS app bundle through macOS's opener; Linux's "
+                                "desktop entries are tested through linux_opener")
 
 
 def _bundle(folder, name="Brave"):
@@ -92,6 +97,7 @@ def _rules(state, **modes):
     state["agent_sandbox"] = {"permissions": [{"permission": name.replace("_", "-"), "mode": mode} for name, mode in modes.items()]}
 
 
+@MACOS_APPS
 def test_an_app_the_person_installed_is_asked_by_default_and_never_opened_unasked(setting):
     """DEC-257: every block is approachable, so user-apps is asked by default; nothing opens until the person allows."""
     state, opened, home = setting
@@ -102,6 +108,7 @@ def test_an_app_the_person_installed_is_asked_by_default_and_never_opened_unaske
     assert [each.permission for each in requests.pending()] == ["user-apps"]
 
 
+@MACOS_APPS
 def test_an_app_the_person_installed_is_refused_naming_user_apps_while_they_keep_it_blocked(setting):
     state, opened, home = setting
     _rules(state, open_apps="allow", user_apps="block")
@@ -111,6 +118,7 @@ def test_an_app_the_person_installed_is_refused_naming_user_apps_while_they_keep
     assert requests.pending() == []
 
 
+@MACOS_APPS
 def test_on_ask_one_request_is_raised_for_user_apps_only(setting):
     state, opened, home = setting
     _rules(state, open_apps="ask", user_apps="ask")
@@ -121,6 +129,7 @@ def test_on_ask_one_request_is_raised_for_user_apps_only(setting):
     assert [each.permission for each in requests.pending()] == ["user-apps"] and opened == []
 
 
+@MACOS_APPS
 def test_allowed_it_opens_and_open_apps_still_decides(setting):
     state, opened, home = setting
     _rules(state, open_apps="allow", user_apps="allow")
@@ -137,6 +146,7 @@ def test_allowed_it_opens_and_open_apps_still_decides(setting):
     assert refused.value.status == 403 and "Opening files in apps" in refused.value.message and opened == ["Brave.app"]
 
 
+@MACOS_APPS
 def test_a_person_app_is_found_only_by_the_person_finder(setting):
     _, _, home = setting
     apps = str(home / "Applications")
@@ -145,6 +155,7 @@ def test_a_person_app_is_found_only_by_the_person_finder(setting):
     assert opener.find_app("Brave") == ""   # root-only finder: unchanged
 
 
+@MACOS_APPS
 def test_a_link_out_of_the_folder_and_a_driver_are_never_found(setting):
     _, _, home = setting
     (home / "Downloads").mkdir()
@@ -156,6 +167,7 @@ def test_a_link_out_of_the_folder_and_a_driver_are_never_found(setting):
     assert [opener.find_person_app(name, folders=apps) for name in ("Sneaky", "Terminal", "ghostty")] == ["", "", ""]
 
 
+@MACOS_APPS
 def test_a_bundle_anyone_else_may_write_is_never_found(setting):
     _, _, home = setting
     (home / "Applications" / "Brave.app").chmod(0o777)
@@ -199,6 +211,7 @@ def test_linux_finds_the_persons_own_entry_only_through_the_person_finder(settin
     assert linux_opener.find_person_app("term", folders=[str(data)]) == ""
 
 
+@MACOS_APPS
 def test_a_bare_launchservices_refusal_asks_open_apps_never_user_apps(setting):
     state, _, home = setting
     _rules(state, open_apps="ask", user_apps="ask")
