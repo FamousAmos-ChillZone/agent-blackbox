@@ -3,8 +3,9 @@
 Copied into ``<agent-bin>/sandbox-tools`` as ``brew-client.py`` and started by the ``brew`` shim
 there (first on the SANDBOXED PATH only). Standard library only; it runs inside the sandbox.
 
-``brew install|upgrade|reinstall|uninstall …`` is sent to Blackbox's dashboard (loopback, with
-its session token): ``POST /api/shields/file-shield/api/brew`` with the argv alone. Blackbox
+``brew install|upgrade|reinstall|uninstall …`` is sent to Blackbox's dashboard (loopback, with no token: the client runs inside the agent's sandbox, so
+it holds none and asks for none, and each broker endpoint names the agent from the connection itself —
+the one connection rule, ``dashboard.session_gate``): ``POST /api/shields/file-shield/api/brew`` with the argv alone. Blackbox
 validates it, decides the sandbox permission and answers with a job at once; the threat-graph
 check of each package and the Homebrew run happen in that job, outside the sandbox. The client
 prints the output as it arrives (``GET …/brew-job``) and exits with brew's exit code, or prints
@@ -14,7 +15,7 @@ open; the client waits, sending the same request again, until it runs or is refu
 approval gate holding a request, is waited on alike.)
 
 BUSY, NOT GONE (KI-632): during Blackbox's first threat-graph sync the dashboard can take seconds
-to answer. A read (the session token, the job's output) that gets no answer within
+to answer. A read (Blackbox's first answer, the job's output) that gets no answer within
 :data:`ANSWER_SECONDS` is asked again, for up to :data:`BUSY_SECONDS` in all. The POST is sent
 once per ask (it starts an install: asking twice could install twice) and waits up to
 :data:`BUSY_SECONDS`. FAIL CLOSED: when Blackbox does not answer, nothing is run for the agent, and
@@ -164,8 +165,11 @@ def _brokered(url: str, endpoint: str, follow: str, program: str, words: list, e
     action = follow == "action"
     refused, phase = f"Blackbox's sandbox refused this ({program} {' '.join(words)})", BEFORE
     try:
-        _, session = _read(url, "/api/session")
-        token = str(session.get("token") or "")
+        # Is Blackbox there and answering? Asked first, again while busy, so a silent dashboard is given up on before
+        # anything is asked to run ("Nothing was installed" stays true). The job read of no job answers at once (404);
+        # no token: the agent's side holds none (dashboard.session_gate: one connection rule).
+        _read(url, f"/api/shields/file-shield/api/{follow}-job?job=")
+        token = ""
         # Who asks: this process's parent (the agent's shell), so Blackbox names the agent (KI-605).
         asking = {"argv": words, "pid": os.getppid(), "cwd": os.getcwd(), **extra}
         phase = ASKED

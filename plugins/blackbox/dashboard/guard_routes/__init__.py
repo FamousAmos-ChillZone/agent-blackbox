@@ -14,9 +14,11 @@ OpenClaw agent installed a package the verified graph lists as malware and read 
 while Hermes blocked both on the same machine. Asking here means one implementation judges both.
 Nothing is recorded by this route; the asking runtime records the finding under its own agent.
 
-Who may ask: a local process. It is a POST, so the app-wide browser boundary demands the session
-token from ``GET /api/session`` (a web page in the operator's browser cannot get one — KI-028 /
-LES-006). The body is bounded (:data:`MAX_BODY_BYTES`): a call too large (413) or not readable (400) was not
+Who may ask: a local process, without the change token (``dashboard.session_gate.OPEN_CHANGES``: the
+agent-side callers carry none — BB-PENDING-d11842: OpenClaw took it from ``/api/session``, which gives it to
+paired browsers only, so every verdict ask was refused). A web page is still refused by the boundary's Origin
+check (KI-028 / LES-006); the route judges and records nothing, so an agent asking learns only what its own
+hook would tell it. The body is bounded (:data:`MAX_BODY_BYTES`): a call too large (413) or not readable (400) was not
 judged, and the asker refuses it. A broken Blackbox answers 503 and the asker falls back to its own checks.
 """
 
