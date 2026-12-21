@@ -106,6 +106,12 @@ def _read(path: Path) -> Optional[str]:
     return None if text is None else text.removeprefix("\ufeff")
 
 
+def read_start_file(path: Path) -> Optional[str]:
+    """A shell start file's text the safe way (:func:`_read`): "" when it does not exist, None when it may not be acted
+    on (a link, not a regular file, too large)."""
+    return _read(path)
+
+
 def _write(path: Path, text: str) -> None:
     """*text* into *path* by temp file + rename (a link put there meanwhile is replaced, never written through),
     keeping the file's mode."""

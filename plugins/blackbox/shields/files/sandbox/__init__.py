@@ -47,18 +47,64 @@ from ...shield_api import RunningAgent
 from .. import mode as mode_module
 from ..protect import is_folder
 from . import addon_places, brokered, defaults, layout, own_places, packages, path_guard, permissions, platform, profiles, terminal_grants
-from .path_guard import restorations
+from .path_guard import lines_added, restorations
+
+
+def guard_path_block() -> None:
+    """One beat of the PATH-block guard (``path_guard.beat``): the dashboard runs it about every 2 s and at each agent
+    session start, so a block an agent undid from inside the sandbox is put right before the next agent starts. Never
+    raises: the beat must keep beating, so a failure is logged and the next beat measures again."""
+    try:
+        path_guard.beat(launcher_dir())
+    except Exception:   # health: allow BLE001 -- the beat goes on; the next one measures again
+        logger.warning("blackbox sandbox: the PATH-block guard could not run this beat", exc_info=True)
 from .hermes import HERMES_CODE_LAUNCHER, HERMES_LAUNCHER_ENV, HERMES_SHELLS, HermesCover, enter_hermes_process, sync_shells
 from .layout import CLI_AGENTS, agent_profile, canary_path, chosen, hermes_shell_dir, home, launcher_dir, profile_path, started_dir, write_if_changed
 from .places import Places, build, canonical
 from .status import HOOKS_ONLY, NOT_INSTALLED_NOTE, SANDBOXED, SHELLS_ONLY, offer, protection, status
 
-__all__ = ["CLI_AGENTS", "HELPER_REPORTS_REFUSALS", "HERMES_CODE_LAUNCHER", "HERMES_LAUNCHER_ENV", "HERMES_SHELLS",
-           "HOOKS_ONLY", "NOT_INSTALLED_NOTE", "SANDBOXED", "SHELLS_ONLY", "HermesCover", "Places", "act_on",
-           "brokered", "canary_path", "chosen", "egress_rules", "enter_hermes_process", "enter_hermes_session",
-           "hermes_shell_dir", "home", "launcher_dir", "network_rules", "offer", "on_refusal", "open_app", "policy",
-           "profile_path", "protection", "proven", "remove_placeholders", "restorations", "run_closes",
-           "run_hides_socket", "self_protected_files", "started_dir", "status", "sync", "unavailable"]
+__all__ = [
+    "CLI_AGENTS",
+    "HELPER_REPORTS_REFUSALS",
+    "HERMES_CODE_LAUNCHER",
+    "HERMES_LAUNCHER_ENV",
+    "HERMES_SHELLS",
+    "HOOKS_ONLY",
+    "NOT_INSTALLED_NOTE",
+    "SANDBOXED",
+    "SHELLS_ONLY",
+    "HermesCover",
+    "Places",
+    "act_on",
+    "brokered",
+    "canary_path",
+    "chosen",
+    "egress_rules",
+    "enter_hermes_process",
+    "enter_hermes_session",
+    "guard_path_block",
+    "hermes_shell_dir",
+    "home",
+    "launcher_dir",
+    "lines_added",
+    "network_rules",
+    "offer",
+    "on_refusal",
+    "open_app",
+    "policy",
+    "profile_path",
+    "protection",
+    "proven",
+    "remove_placeholders",
+    "restorations",
+    "run_closes",
+    "run_hides_socket",
+    "self_protected_files",
+    "started_dir",
+    "status",
+    "sync",
+    "unavailable",
+]
 
 
 def unavailable() -> Optional[str]:

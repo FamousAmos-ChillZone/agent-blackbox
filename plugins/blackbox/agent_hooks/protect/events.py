@@ -32,7 +32,7 @@ import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Mapping, Optional
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional
 
 from ... import audit, guard
 from ...kernel import action_context, constants
@@ -356,10 +356,26 @@ def record_event(body: Any) -> dict[str, Any]:
     return answer
 
 
+#: Called with (agent id, the event's sender) after an agent session starts, on the recorder thread: off the answer.
+SessionStartListener = Callable[[str, Optional[Sender]], None]
+_session_listeners: list[SessionStartListener] = []
+
+
+def on_session_start(listener: SessionStartListener) -> None:
+    """Registers *listener* for every agent session start a hook reports (once per listener): the composer wires the
+    PATH-block guard and the sandbox check to it (this package imports neither)."""
+    if listener not in _session_listeners:
+        _session_listeners.append(listener)
+
+
 def answer_event(body: Any, sender: Optional[Sender] = None) -> dict[str, Any]:
     """Answer one hook event now and record it right after, on the recorder thread (:mod:`.recorder`) —
-    what ``POST /api/agent-hooks/event`` calls with its *sender*; a ValueError for a malformed event (KI-552)."""
+    what ``POST /api/agent-hooks/event`` calls with its *sender*; a ValueError for a malformed event (KI-552).
+    A session start then runs every :func:`on_session_start` listener there too."""
     answer, judged = judge(body, sender)
     if judged is not None:
         recorder.submit(lambda: bookkeep(judged))
+        if judged.event["event"] == "session_start":
+            for listener in _session_listeners:
+                recorder.submit(lambda each=listener: each(judged.event["agent"], sender))
     return answer

