@@ -111,6 +111,17 @@ class RateLimited(BlackboxError):
     default_code = "rate_limited"
 
 
+class Blocked(BlackboxError):
+    """A guarded call was refused before it ran (``agent.guard``); ``verdict`` says why. Raised by the
+    client, never sent by the engine."""
+
+    default_code = "blocked"
+
+    def __init__(self, message: str, *, verdict: object = None, **facts: object):
+        super().__init__(message, **facts)   # type: ignore[arg-type]
+        self.verdict = verdict
+
+
 class EngineError(BlackboxError):
     """The engine failed, or answered something that is not the contract."""
 

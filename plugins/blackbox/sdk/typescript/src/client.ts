@@ -13,6 +13,7 @@
  */
 
 import { EngineIdentityUnproven, EngineNotRunning, EngineTooOld, NotAuthorized, BlackboxError } from "./errors.ts";
+import { Agent, type AgentOptions } from "./agent.ts";
 import * as discovery from "./discovery.ts";
 import type * as m from "./models.ts";
 import * as ns from "./namespaces.ts";
@@ -38,6 +39,10 @@ export interface CheckOptions {
   timeoutMs?: number;
   /** What to do when the engine is not there at all: "allow" (fail-open, the default) or "block". */
   onUnavailable?: "allow" | "block";
+  /** The label of a developer's own agent (`custom:<name>`; set by `bb.agent`). */
+  agent?: string;
+  /** Groups this agent's actions in the trail (set by `agent.session`). */
+  session?: string;
 }
 
 function version(text: string): number[] {
@@ -80,6 +85,9 @@ export class AgentClient implements ns.Requester {
   toString(): string { return `<blackbox ${this.constructor.name} ${this.scope} port=${this.#record.port} home=${this.home}>`; }
   toJSON(): string { return this.toString(); }
 
+  /** Protect your own agent or bot: `agent.check`, `agent.guard`, `agent.session` (see `Agent`). */
+  agent(name: string, options: AgentOptions = {}): Agent { return new Agent(this, name, options); }
+
   async health(): Promise<m.Health> { return (await this.request("GET", HEALTH_PATH)).body as m.Health; }
 
   /**
@@ -94,7 +102,10 @@ export class AgentClient implements ns.Requester {
     const onUnavailable = options.onUnavailable ?? "allow";
     let answer: Answer;
     try {
-      answer = await this.request("POST", CHECK_PATH, { body: { tool, args, cwd: options.cwd ?? "" }, timeoutMs: options.timeoutMs });
+      const body: Record<string, unknown> = { tool, args, cwd: options.cwd ?? "" };
+      if (options.agent) body.agent = options.agent;
+      if (options.session) body.session = options.session;
+      answer = await this.request("POST", CHECK_PATH, { body, timeoutMs: options.timeoutMs });
     } catch (error) {
       if (error instanceof EngineNotRunning) return unchecked(onUnavailable, "engine_not_running");
       return unchecked("block", error instanceof BlackboxError ? error.code : "internal");

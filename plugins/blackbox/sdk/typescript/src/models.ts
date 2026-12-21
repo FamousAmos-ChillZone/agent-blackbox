@@ -39,11 +39,13 @@ export interface Verdict {
   doc_url?: string;
 }
 
-/** An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one free-form object in the contract, because every tool has its own arguments. */
+/** An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one free-form object in the contract, because every tool has its own arguments. ``agent`` is the label a developer's own agent gives itself (always ``custom:<name>``; the engine binds it to the calling program on first use and never lets it name a catalogue agent); ``session`` groups its actions in the trail. */
 export interface CheckRequest {
   tool: string;
   args?: Record<string, unknown>;
   cwd?: string;
+  agent?: string | null;
+  session?: string | null;
 }
 
 /** An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). */

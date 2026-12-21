@@ -80,6 +80,8 @@ class FakeEngine:
         #: Answer every held change at once ("approved" or "denied"), as if the person did: for tests
         #: that can not step in while the client waits (another process, another language).
         self.answer_held: Optional[str] = None
+        #: Answer every ask a check raises at once ("allowed" or "denied"); None leaves it waiting.
+        self.answer_asks: Optional[str] = None
         self.calls: list[tuple[str, str]] = []   # (operation, scope)
         self.checked: list[dict] = []            # every check's body, in order
         self.trouble_on_check: Optional[str] = None
@@ -228,6 +230,12 @@ class FakeEngine:
             return {"hello": "this is not a verdict"}
         if trouble == "unknown-decision":
             return {**_plain(self._verdict), "decision": "maybe"}
+        if self._verdict.decision == "ask":
+            ask = models.Ask(id="ask-" + secrets.token_hex(4), agent=str(body.get("agent") or "fake-agent"),
+                             capability=str(body.get("tool") or ""), state=self.answer_asks or "waiting",
+                             asked_at=time.time())
+            self._asks.append(ask)
+            return dataclasses.replace(self._verdict, ask_id=ask.id)
         return self._verdict
 
     def _update_settings(self, body: dict) -> models.Settings:

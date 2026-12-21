@@ -84,11 +84,13 @@ class Verdict(_Record):
 
 @dataclass(frozen=True)
 class CheckRequest(_Record):
-    """An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one free-form object in the contract, because every tool has its own arguments."""
+    """An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one free-form object in the contract, because every tool has its own arguments. ``agent`` is the label a developer's own agent gives itself (always ``custom:<name>``; the engine binds it to the calling program on first use and never lets it name a catalogue agent); ``session`` groups its actions in the trail."""
 
     tool: str = ""
     args: Mapping[str, object] = field(default_factory=dict)
     cwd: str = ''
+    agent: Optional[str] = None
+    session: Optional[str] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

@@ -11,6 +11,7 @@
  */
 
 export { API, AgentClient, Client, MIN_ENGINE_VERSION, connect, type CheckOptions, type ConnectOptions } from "./client.ts";
+export { Agent, type AgentOptions } from "./agent.ts";
 export * from "./errors.ts";
 export type * from "./models.ts";
 export { ROUTES } from "./models.ts";
