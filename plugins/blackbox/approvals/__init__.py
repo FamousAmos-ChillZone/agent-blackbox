@@ -20,11 +20,11 @@ from __future__ import annotations
 from . import decision, system_prompt, terminal
 from .decision import Decision, decide
 from .stop_command import add_terminal_parsers
-from .store import GONE, PRIVACY, PROTECTION, Approvals, Held, PrivacyReason, answer_message, kind_of, meaning_of, pair_message, privacy, sign
+from .store import APPROVAL_TTL_SECONDS, GONE, PRIVACY, PROTECTION, Approvals, Held, PrivacyReason, answer_message, kind_of, meaning_of, pair_message, privacy, sign
 from .weakening import SECTION_JUDGES, Current, Verdict, gated, judge, reasons
 
 #: The one store for this dashboard run.
 STORE = Approvals()
 
 
-__all__ = ["GONE", "PRIVACY", "PROTECTION", "SECTION_JUDGES", "STORE", "Approvals", "Current", "Decision", "Held", "PrivacyReason", "Verdict", "add_terminal_parsers", "answer_message", "decide", "decision", "gated", "judge", "kind_of", "meaning_of", "pair_message", "privacy", "reasons", "sign", "system_prompt", "terminal"]
+__all__ = ["APPROVAL_TTL_SECONDS", "GONE", "PRIVACY", "PROTECTION", "SECTION_JUDGES", "STORE", "Approvals", "Current", "Decision", "Held", "PrivacyReason", "Verdict", "add_terminal_parsers", "answer_message", "decide", "decision", "gated", "judge", "kind_of", "meaning_of", "pair_message", "privacy", "reasons", "sign", "system_prompt", "terminal"]

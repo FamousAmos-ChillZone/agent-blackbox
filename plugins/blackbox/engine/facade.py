@@ -9,6 +9,7 @@ Usage::
     engine.threat_status(); engine.threat_lookup("evil.example"); engine.start_sync()   # -> ThreatStatus / ThreatMatch / Job
     engine.agents(); engine.start_rescan(); engine.shields(); engine.shield("file-shield")
     engine.ssh_access(); engine.freeze(); engine.job(job_id)
+    engine.asks / engine.changes: the permissions, asks and held changes (``asks.py``, ``changes.py``)
 
 Pattern: Facade. Each method calls ONE existing package entry (``guard``, ``audit``) and returns the
 public records, so a handler never sees an internal shape. It keeps no copy of the settings (they change
@@ -27,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Generic, Optional, TypeVar
 
-from . import models, readings
+from . import asks, models, readings
 from .jobs import JobBook
 from .proof import sign_proof
 from .verdicts import to_finding, to_verdict
@@ -64,6 +65,9 @@ class Engine:
     """The engine's front. *home* is the Blackbox home it serves (named in its health answer); *port* is the
     port its server BOUND — the one its proofs sign, never a port a request names (Sara's J15: a proof for a
     port taken from the request would let a relay on another port pass)."""
+
+    #: The permissions, asks and held changes (``engine/asks.py``): ``engine.asks.permissions(agent)`` and the rest.
+    asks = asks
 
     def __init__(self, home: Path, *, port: int):
         self.home, self.port = Path(home), int(port)

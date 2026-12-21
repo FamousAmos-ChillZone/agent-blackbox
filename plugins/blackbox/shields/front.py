@@ -59,10 +59,15 @@ def answer_permission(body: Mapping[str, Any]) -> JsonValue:
 
 
 def request_permission(permission: str, *, agent: str, what: str, pid: int = 0, folder: str = "",
-                       instance: str = "") -> bool:
-    """Open an agent's ask for *permission* (the person answers it); True when one was opened (the permission is
-    on "ask" for that agent there)."""
-    return permissions.ask(permission, agent, instance, folder, what, pid)
+                       instance: str = "") -> Optional[dict[str, Any]]:
+    """Open an agent's ask for *permission* (the person answers it) and answer it as the ``permission-requests`` read
+    shows it — the one already open for this agent and permission when there is one. None when the permission is not
+    on "ask" for that agent there (it is allowed, or blocked, and nobody is asked)."""
+    permissions.ask(permission, agent, instance, folder, what, pid)
+    open_now = [row for row in (permission_requests() or {}).get("requests") or ()
+                if row.get("agent") == agent and row.get("permission") == permission
+                and (not instance or row.get("instance") == instance)]
+    return open_now[-1] if open_now else None
 
 
 def ssh_status() -> JsonValue:

@@ -161,6 +161,7 @@ class Approvals:
         self._prompted: set[str] = set()   # requests that already raised the system prompt
         self._terminal_claims: set[str] = set()   # requests whose one claim was a terminal challenge
         self._challenges: dict[str, str] = {}   # request id -> its terminal challenge (``challenge``)
+        self._denied: OrderedDict[str, None] = OrderedDict()   # the newest requests the person refused (``denied``)
 
     # ------------------------------------------------------------------ pairing
 
@@ -260,7 +261,22 @@ class Approvals:
                 held.approved_at = self._clock()
             else:
                 del self._held[held.id]
+                self._denied[held.id] = None
+                while len(self._denied) > MAX_HELD:
+                    self._denied.popitem(last=False)
             return True
+
+    def get(self, request_id: str) -> Optional[Held]:
+        """The change *request_id* while it is held (waiting or approved), else None."""
+        with self._lock:
+            self._expire()
+            return self._held.get(str(request_id))
+
+    def denied(self, request_id: str) -> bool:
+        """True when the person refused *request_id* (the newest :data:`MAX_HELD` refusals are remembered), so a
+        caller can tell "they said no" from "it expired" — both are :data:`GONE` to :meth:`state`."""
+        with self._lock:
+            return str(request_id) in self._denied
 
     def approve_confirmed(self, request_id: str) -> bool:
         """Approve *request_id* after the system's password prompt was passed (:mod:`.system_prompt`;
