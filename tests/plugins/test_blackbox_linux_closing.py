@@ -42,7 +42,9 @@ def test_a_settings_folder_is_closed_whole_and_its_file_has_no_cover_to_lose(hom
     lines = _policy(home)
     assert f"ro {home}/.config/git" in lines and f"startup-ro {home}/.config/git/config" not in lines
     assert f"ro {home}/.copilot/hooks" in lines and f"must-close {home}/.copilot/hooks" in lines
-    assert any(line.endswith(f"{home}/.bashrc") for line in lines), "a file in the home folder keeps its own"
+    # DEC-261: shell startup files are open by default; protected (block), a file in the home folder keeps its own cover.
+    protected = _policy(home, Settings(rules=(Rule("shell-startup", Mode.BLOCK),)))
+    assert any(line.endswith(f"{home}/.bashrc") for line in protected), "a file in the home folder keeps its own"
 
 
 def test_a_folder_inside_a_closed_one_keeps_its_own_cover():
