@@ -326,6 +326,8 @@ class PermissionRequest:
     created: float
     #: The whole text the person must read before answering (an AppleScript), "" otherwise.
     detail: str = ""
+    #: The one host or item asked for (a permission with targets), "" for the permission as a whole.
+    target: str = ""
 
 
 @dataclass(frozen=True)

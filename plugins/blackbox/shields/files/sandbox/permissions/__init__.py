@@ -36,7 +36,7 @@ from .api import API_WEAKENING, API_WRITES, not_here, view
 from .catalogue import BY_ID, NEVER, NOT_CONTROLLABLE, PERMISSIONS, profile_permissions
 from .judge import loosened, section_weakening
 from .model import (Access, Allowances, Choice, FolderLimits, FolderRule, HookPermissions, Mode, Permission, PermissionRequest, Route, Rule,
-                    Scope, Settings)
+                    Scope, Settings, TARGET_HOST, TARGET_ITEM, canonical_target)
 from .section import SECTION, current, validate_section
 
 kernel_settings.SECTION_VALIDATORS[SECTION] = validate_section
@@ -93,15 +93,15 @@ def allowances(settings: Settings, agent: str = "", folder: str = "") -> Allowan
                       open_places=tuple(os.path.realpath(os.path.expanduser(place)) for place in settings.open_places))
 
 
-def _scope_of(settings: Settings, permission: str, agent: str, folder: str) -> Scope:
+def _scope_of(settings: Settings, permission: str, agent: str, folder: str, target: str = "") -> Scope:
     """The scope a request is for: the deciding rule's project, else *folder* in its one spelling."""
-    rule = settings.rule(permission, agent, folder)
+    rule = settings.rule(permission, agent, folder, target)
     project = rule.scope.project if rule is not None and rule.scope.project else _spelling(folder)
     return Scope(agent=agent, project=project)
 
 
-def _open(permission: str, scope: Scope, instance: str, what: str, pid: int, detail: str = "") -> bool:
-    opened = requests.raise_request(permission, scope.agent, instance, scope.project, what, pid, detail=detail)
+def _open(permission: str, scope: Scope, instance: str, what: str, pid: int, detail: str = "", target: str = "") -> bool:
+    opened = requests.raise_request(permission, scope.agent, instance, scope.project, what, pid, detail=detail, target=target)
     if opened is not None:
         answers.requested(opened)
     return opened is not None
@@ -121,24 +121,27 @@ def ask(permission: str, agent: str, instance: str, folder: str, what: str, pid:
 ALLOWED, WAITING, REFUSED = "allow", "wait", "block"
 
 
-def broker_decision(permission: str, agent: str, instance: str, folder: str, what: str, pid: int = 0, show_whole: bool = False) -> str:
+def broker_decision(permission: str, agent: str, instance: str, folder: str, what: str, pid: int = 0, show_whole: bool = False,
+                    target: str = "") -> str:
     """For a broker asked to do *what* (Blackbox's own words for it, e.g. ``brew install tree``):
     :data:`ALLOWED` (the mode allows it, or the person allowed this exact request once — the grant
     is spent), :data:`REFUSED` (blocked, or the person kept it blocked lately, or the request
     bounds are reached) or :data:`WAITING` (a request is open: ask again shortly). *show_whole*: the
-    person reads all of *what* before answering (an AppleScript), not only its first words."""
+    person reads all of *what* before answering (an AppleScript), not only its first words. *target*: the one host
+    or item it is for (a permission with targets): its own rule decides, and its request and cool-down are its own."""
     settings = current()
-    # An asker Blackbox could not name takes the protective branch (review of the broker fix, LES-159).
-    mode = settings.mode(BY_ID[permission], agent, folder) if agent else settings.strictest_mode(BY_ID[permission], folder)
+    # An asker Blackbox could not name takes the protective branch (review of the broker fix, LES-159): a target
+    # rule never loosens it, since strictest_mode reads the permission as a whole.
+    mode = settings.mode(BY_ID[permission], agent, folder, target) if agent else settings.strictest_mode(BY_ID[permission], folder)
     if mode is not Mode.ASK:
         return ALLOWED if mode is Mode.ALLOW else REFUSED
-    scope = _scope_of(settings, permission, agent, folder)
+    scope = _scope_of(settings, permission, agent, folder, target)
     if grants.use(permission, scope, requests.digest(permission, agent, scope.project, what)):
         return ALLOWED
-    asked = requests.state(instance or agent, permission)
+    asked = requests.state(instance or agent, permission, target)
     if asked == requests.COOLING:
         return REFUSED
-    opened = asked == requests.OPEN or _open(permission, scope, instance, what, pid, what if show_whole else "")
+    opened = asked == requests.OPEN or _open(permission, scope, instance, what, pid, what if show_whole else "", target)
     return WAITING if opened else REFUSED
 
 
@@ -201,6 +204,8 @@ __all__ = [
     "RETRY_NOW",
     "RETRY_RESTART",
     "SECTION",
+    "TARGET_HOST",
+    "TARGET_ITEM",
     "WAITING",
     "Access",
     "Allowances",
@@ -219,6 +224,7 @@ __all__ = [
     "answers",
     "ask",
     "broker_decision",
+    "canonical_target",
     "catalogue",
     "current",
     "decide",

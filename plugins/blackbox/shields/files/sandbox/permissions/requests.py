@@ -46,7 +46,8 @@ MAX_WHAT_CHARS = 200
 MAX_DETAIL_CHARS = 16 * 1024
 _lock = threading.Lock()
 _open: dict[str, PermissionRequest] = {}
-_kept_blocked: dict[tuple[str, str], float] = {}
+#: Keyed (instance or agent, permission, target): a deny cools that one target, never the permission's others.
+_kept_blocked: dict[tuple[str, str, str], float] = {}
 _recent: list[float] = []
 
 
@@ -60,19 +61,23 @@ def _expire(now: float) -> None:
     for request_id, request in list(_open.items()):
         if now - request.created > ANSWER_SECONDS:
             del _open[request_id]
-            _kept_blocked[(request.instance or request.agent, request.permission)] = now
+            _kept_blocked[_key(request)] = now
             logger.info("blackbox: nobody answered the %s request of %s in time: denied", request.permission, request.agent or "an agent")
 
 
+def _key(request: PermissionRequest) -> tuple[str, str, str]:
+    return request.instance or request.agent, request.permission, request.target
+
+
 def raise_request(permission: str, agent: str, instance: str, project: str, what: str, pid: int = 0,
-                  now: Optional[float] = None, detail: str = "") -> Optional[PermissionRequest]:
-    """Opens a request, or answers None when one is open for (instance, permission), the person
-    kept it blocked lately, or the bounds are reached."""
+                  now: Optional[float] = None, detail: str = "", target: str = "") -> Optional[PermissionRequest]:
+    """Opens a request, or answers None when one is open for (instance, permission, target), the person
+    kept it blocked lately, or the bounds are reached. *target*: the one host or item asked for."""
     now = time.time() if now is None else now
-    key = (instance or agent, permission)
+    key = (instance or agent, permission, target)
     with _lock:
         _expire(now)
-        if any((each.instance or each.agent, each.permission) == key for each in _open.values()):
+        if any(_key(each) == key for each in _open.values()):
             return None
         if now - _kept_blocked.get(key, 0.0) < COOLDOWN_SECONDS:
             return None
@@ -82,7 +87,8 @@ def raise_request(permission: str, agent: str, instance: str, project: str, what
         sealed = digest(permission, agent, project, what)   # the WHOLE request: a grant fits it exactly
         request = PermissionRequest(id=sealed[:16] + hashlib.sha256(f"{instance}{now}".encode()).hexdigest()[:8],
                                     permission=permission, agent=agent, instance=instance, project=project,
-                                    what=what[:MAX_WHAT_CHARS], digest=sealed, pid=pid, created=now, detail=detail[:MAX_DETAIL_CHARS])
+                                    what=what[:MAX_WHAT_CHARS], digest=sealed, pid=pid, created=now, detail=detail[:MAX_DETAIL_CHARS],
+                                    target=target)
         _open[request.id] = request
         _recent.append(now)
         return request
@@ -91,15 +97,16 @@ def raise_request(permission: str, agent: str, instance: str, project: str, what
 OPEN, COOLING = "open", "cooling"
 
 
-def state(instance: str, permission: str, now: Optional[float] = None) -> Optional[str]:
-    """``open`` while a request for (instance, permission) waits, ``cooling`` after the person
+def state(instance: str, permission: str, target: str = "", now: Optional[float] = None) -> Optional[str]:
+    """``open`` while a request for (instance, permission, target) waits, ``cooling`` after the person
     kept it blocked lately (or nobody answered in time), None otherwise."""
     now = time.time() if now is None else now
+    key = (instance, permission, target)
     with _lock:
         _expire(now)
-        if any((each.instance or each.agent, each.permission) == (instance, permission) for each in _open.values()):
+        if any(_key(each) == key for each in _open.values()):
             return OPEN
-        return COOLING if now - _kept_blocked.get((instance, permission), 0.0) < COOLDOWN_SECONDS else None
+        return COOLING if now - _kept_blocked.get(key, 0.0) < COOLDOWN_SECONDS else None
 
 
 def pending(now: Optional[float] = None) -> list[PermissionRequest]:
@@ -124,7 +131,7 @@ def take(request_id: str) -> Optional[PermissionRequest]:
 def keep_blocked(request: PermissionRequest, now: Optional[float] = None) -> None:
     """Starts the cool-down for the request's (instance, permission)."""
     with _lock:
-        _kept_blocked[(request.instance or request.agent, request.permission)] = time.time() if now is None else now
+        _kept_blocked[_key(request)] = time.time() if now is None else now
         if len(_kept_blocked) > MAX_OPEN * 10:   # bounded: the oldest cool-downs go first
             for key, _ in sorted(_kept_blocked.items(), key=lambda item: item[1])[:MAX_OPEN]:
                 del _kept_blocked[key]
