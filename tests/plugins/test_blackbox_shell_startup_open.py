@@ -21,7 +21,8 @@ from plugins.blackbox.guard import background as guard_background
 from plugins.blackbox.guard import reporting as guard_reporting
 from plugins.blackbox.kernel import config as config_mod, shell_path
 from plugins.blackbox.ruleset import Ruleset
-from plugins.blackbox.shields.files.sandbox.permissions import BY_ID, Mode, answers, grants, requests
+from plugins.blackbox.shields.files.sandbox import permissions as sandbox_permissions
+from plugins.blackbox.shields.files.sandbox.permissions import BY_ID, Mode, Rule, Scope, Settings, answers, grants, requests
 
 SHELL_STARTUP, GUARD_TAMPER = "shell-startup", "blackbox-settings"
 APPEND = "echo 'eval \"$(/opt/homebrew/bin/brew shellenv)\"' >> ~/.zprofile"
@@ -128,3 +129,14 @@ def test_blackboxs_own_block_stays_protected_with_shell_startup_open_by_default(
     shell_path.add(tmp_path / "bb" / "sandbox" / "bin", tmp_path)
     verdict = _verdict("sed -i '' '/Blackbox agent sandbox/d' ~/.zshrc")
     assert verdict["decision"] == "block" and GUARD_TAMPER in {f["matched"] for f in verdict["findings"]}
+
+
+# -- the sandbox profile's contract (the profile itself is the platform's) -------------------------------------------
+
+
+def test_the_profile_is_told_to_open_the_files_only_where_shell_startup_allows():
+    assert sandbox_permissions.allowances(Settings(), "claude-code", "/tmp").shell_startup_open is True
+    for mode in (Mode.BLOCK, Mode.ASK):   # ask: the profile is fixed at start, so closed until the person allows
+        settings = Settings((Rule(SHELL_STARTUP, mode, Scope(agent="claude-code")),))
+        assert sandbox_permissions.allowances(settings, "claude-code", "/tmp").shell_startup_open is False
+        assert sandbox_permissions.allowances(settings, "codex", "/tmp").shell_startup_open is True

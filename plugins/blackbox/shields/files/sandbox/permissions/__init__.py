@@ -71,6 +71,10 @@ def folder_limits(settings: Settings, agent: str = "", folder: str = "") -> Fold
     return FolderLimits(hidden=hidden, read_only=read_only)
 
 
+#: The HOOK-route permission the profile reads too (DEC-261): shell startup files open to writes where it allows.
+SHELL_STARTUP_PERMISSION = "shell-startup"
+
+
 def allowances(settings: Settings, agent: str = "", folder: str = "") -> Allowances:
     """What one profile lets through for *agent* working in absolute *folder* ("" = no project):
     the profile-route permissions in force as ALLOW, local-ports' reachable ports, and the folder
@@ -90,6 +94,7 @@ def allowances(settings: Settings, agent: str = "", folder: str = "") -> Allowan
                       internet_closed=closed,
                       dashboard_port=load_blackbox_config().dashboard_port, hidden=limits.hidden, read_only=limits.read_only,
                       tool_folders=tuple(tools[0]), tool_globs=tuple(tools[1]), agent=agent,
+                      shell_startup_open=settings.mode(BY_ID[SHELL_STARTUP_PERMISSION], agent, folder) is Mode.ALLOW,
                       open_places=tuple(os.path.realpath(os.path.expanduser(place)) for place in settings.open_places))
 
 
