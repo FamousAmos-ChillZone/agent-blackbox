@@ -85,17 +85,19 @@ def allowances(settings: Settings, agent: str = "", folder: str = "") -> Allowan
     if settings.mode(BY_ID[SHELL_STARTUP_PERMISSION], agent, folder) is Mode.ALLOW:   # DEC-261: the profile reads it too
         lifted |= {SHELL_STARTUP_PERMISSION}
     limits = folder_limits(settings, agent, folder)
-    tools: tuple[list[str], list[str]] = ([], [])
-    if "tool-folders" not in lifted:
-        tools = persistence_places.user_path_folders(os.path.realpath(os.path.expanduser("~")), os.environ.get("PATH", ""),
-                                                     getattr(os, "getuid", lambda: -1)(), exclude=(os.path.realpath(constants.blackbox_home()),))
+    tools = persistence_places.user_path_folders(os.path.realpath(os.path.expanduser("~")), os.environ.get("PATH", ""),
+                                                 getattr(os, "getuid", lambda: -1)(), exclude=(os.path.realpath(constants.blackbox_home()),))
+    # Allowed: the folders open, but never a name that would shadow a trusted program (security review A5).
+    shadows = persistence_places.shadowing_paths(*tools) if "tool-folders" in lifted else ()
+    if "tool-folders" in lifted:
+        tools = ([], [])
     # The internet limit needs the agent's own proxy port (DEC-157); with the range full it is closed (BB-048).
     egress = egress_ports.port_for(agent) if agent and "internet" in refused else 0
     closed = bool(agent) and "internet" in refused and not egress
     return Allowances(lifted=lifted, refused=refused, ports=settings.ports("local-ports", agent, folder), egress_port=egress,
                       internet_closed=closed,
                       dashboard_port=load_blackbox_config().dashboard_port, hidden=limits.hidden, read_only=limits.read_only,
-                      tool_folders=tuple(tools[0]), tool_globs=tuple(tools[1]), agent=agent,
+                      tool_folders=tuple(tools[0]), tool_globs=tuple(tools[1]), tool_shadows=shadows, agent=agent,
                       open_places=tuple(os.path.realpath(os.path.expanduser(place)) for place in settings.open_places))
 
 
