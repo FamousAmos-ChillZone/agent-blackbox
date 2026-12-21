@@ -14,9 +14,10 @@ The design is the engine SDK design (DEC-262, DEC-271).
 
 from __future__ import annotations
 
-from . import errors
-from .client import API, MIN_ENGINE_VERSION, Client, Health, connect
+from . import errors, models
+from .client import API, MIN_ENGINE_VERSION, Client, connect
+from .models import Health
 
 __version__ = "0.1.0"
 
-__all__ = ["API", "MIN_ENGINE_VERSION", "Client", "Health", "__version__", "connect", "errors"]
+__all__ = ["API", "MIN_ENGINE_VERSION", "Client", "Health", "__version__", "connect", "errors", "models"]

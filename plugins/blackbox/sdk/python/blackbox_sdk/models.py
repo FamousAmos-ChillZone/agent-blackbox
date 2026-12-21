@@ -1,0 +1,297 @@
+"""The engine SDK's records, as the client receives them.
+
+GENERATED from the engine's public records (``plugins/blackbox/engine/models``) by
+``python -m plugins.blackbox.engine.contract``. Do not edit: change the records and regenerate.
+
+Usage::
+
+    verdict = Verdict.from_json(answer.body)
+    verdict.decision, verdict.findings[0].severity, verdict.extra
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from dataclasses import dataclass, field
+from typing import ClassVar, Mapping, Optional
+
+
+class _Record:
+    """``from_json`` for every record: nested records, tuples, defaults and ``extra``."""
+
+    _NESTED: ClassVar[dict[str, type]] = {}
+
+    @classmethod
+    def from_json(cls, data: object):
+        data = data if isinstance(data, dict) else {}
+        known = {item.name for item in dataclasses.fields(cls)} - {"extra"}
+        values: dict[str, object] = {}
+        for name in known & set(data):
+            value = data[name]
+            nested = cls._NESTED.get(name)
+            if isinstance(value, list):
+                value = tuple(nested.from_json(item) if nested else item for item in value)
+            elif nested is not None and isinstance(value, dict):
+                value = nested.from_json(value)
+            values[name] = value
+        extra = {name: value for name, value in data.items() if name not in known}
+        return cls(**values, extra=extra)
+
+
+@dataclass(frozen=True)
+class Health(_Record):
+    """The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine)."""
+
+    state: str = ""
+    api: str = ''
+    engine_version: str = ''
+    home: str = ''
+    instance_id: str = ''
+    proof: Optional[str] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class Finding(_Record):
+    """One thing Blackbox found in an action: what kind, how severe, which rule tier, and what to do."""
+
+    id: str = ""
+    category: str = ""
+    severity: str = ""
+    title: str = ''
+    tier: str = 'custom'
+    confirmed: bool = False
+    tool: str = ''
+    kind: Optional[str] = None
+    rule: str = ''
+    advice: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class Verdict(_Record):
+    """Blackbox's judgement of one action. ``checked`` is False when the engine could not judge it (the client then applies its fail-open policy); ``ask_id`` names the question put to the person."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"findings": Finding}
+
+    decision: str = ""
+    checked: bool = True
+    reason: str = ''
+    message: str = ''
+    findings: tuple[Finding, ...] = ()
+    overridden: bool = False
+    ask_id: Optional[str] = None
+    doc_url: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class CheckRequest(_Record):
+    """An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one free-form object in the contract, because every tool has its own arguments."""
+
+    tool: str = ""
+    args: Mapping[str, object] = field(default_factory=dict)
+    cwd: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class Ask(_Record):
+    """An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most)."""
+
+    id: str = ""
+    agent: str = ""
+    capability: str = ""
+    what: str = ''
+    state: str = 'waiting'
+    asked_at: float = 0.0
+    detail: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class AskRequest(_Record):
+    """What an agent asks for: one capability, what it is for, and why."""
+
+    capability: str = ""
+    what: str = ''
+    reason: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class AskAnswer(_Record):
+    """The person's answer to an ask: allow this once, allow always, or deny."""
+
+    answer: str = ""
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class Approval(_Record):
+    """A change held for the person's confirmation (a weakening change). It applies only once they say yes, and only as it was asked."""
+
+    id: str = ""
+    summary: str = ''
+    state: str = 'waiting'
+    expires_at: float = 0.0
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class ApprovalAnswer(_Record):
+    """A companion app's signed answer to a held change (the proof is made with its paired key)."""
+
+    approve: bool = False
+    proof: str = ""
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class Permission(_Record):
+    """One capability's setting for an agent (or every agent) and a project (or every project)."""
+
+    capability: str = ""
+    mode: str = ""
+    agent: Optional[str] = None
+    project: Optional[str] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class PermissionChange(_Record):
+    """Set one capability for some agents: tightening applies at once, loosening waits for the person."""
+
+    capability: str = ""
+    mode: str = ""
+    agents: tuple[str, ...] = ()
+    project: Optional[str] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class Agent(_Record):
+    """An agent on this machine: whether it is installed and whether Blackbox protects it."""
+
+    id: str = ""
+    name: str = ''
+    installed: bool = False
+    protected: bool = False
+    custom: bool = False
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class AgentProtection(_Record):
+    """Turn protection for one agent on or off (off waits for the person)."""
+
+    on: bool = False
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class ShieldStatus(_Record):
+    """One shield: whether it is on, and whether Blackbox stops what it finds (block) or records it."""
+
+    id: str = ""
+    name: str = ''
+    enabled: bool = False
+    blocking: bool = False
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class SshAccessStatus(_Record):
+    """SSH access as Network Shield sees it (read only in v1)."""
+
+    enabled: bool = False
+    sessions: int = 0
+    keys_waiting: int = 0
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class FreezeStatus(_Record):
+    """Whether this machine is frozen (read only: a client never freezes a machine)."""
+
+    frozen: bool = False
+    since: Optional[float] = None
+    reason: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class ThreatStatus(_Record):
+    """The local copy of the threat graph: how current it is and how many rules it holds."""
+
+    state: str = ""
+    verified_rules: int = 0
+    community_rules: int = 0
+    last_sync: Optional[float] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class ThreatMatch(_Record):
+    """What the threat graph says about one value (a domain, an address, a package)."""
+
+    value: str = ""
+    found: bool = False
+    tier: Optional[str] = None
+    category: Optional[str] = None
+    severity: Optional[str] = None
+    title: Optional[str] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class NotificationPolicy(_Record):
+    """Which findings reach the person as notifications."""
+
+    enabled: bool = True
+    min_severity: str = 'high'
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class Settings(_Record):
+    """The protection settings a client may read and set (sharing consent is not one: DEC-275)."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicy}
+
+    mode: str = ""
+    block_severity: str = 'critical'
+    notifications: NotificationPolicy = field(default_factory=NotificationPolicy)
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class SettingsChange(_Record):
+    """The settings to change; a field left out stays as it is. Lowering protection waits for the person."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicy}
+
+    mode: Optional[str] = None
+    block_severity: Optional[str] = None
+    notifications: Optional[NotificationPolicy] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class Event(_Record):
+    """One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip (LES-226)."""
+
+    cursor: str = ""
+    kind: str = ""
+    at: float = 0.0
+    ref: str = ''
+    summary: str = ''
+    gap_from: Optional[str] = None
+    gap_to: Optional[str] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class Job(_Record):
+    """A long call (a sync, a rescan) running in the engine; ask it again by ``id`` until it is done."""
+
+    id: str = ""
+    kind: str = ''
+    state: str = 'running'
+    started_at: float = 0.0
+    finished_at: Optional[float] = None
+    error_code: Optional[str] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class ErrorBody(_Record):
+    """Why a request failed: a stable ``code``, words for people, a help page and the request's id."""
+
+    code: str = ""
+    message: str = ''
+    doc_url: str = ''
+    request_id: str = ''
+    retryable: bool = False
+    details: Mapping[str, str] = field(default_factory=dict)
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+
+__all__ = ["Agent", "AgentProtection", "Approval", "ApprovalAnswer", "Ask", "AskAnswer", "AskRequest", "CheckRequest", "ErrorBody", "Event", "Finding", "FreezeStatus", "Health", "Job", "NotificationPolicy", "Permission", "PermissionChange", "Settings", "SettingsChange", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict"]
