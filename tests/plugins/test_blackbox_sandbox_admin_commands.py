@@ -150,16 +150,20 @@ def test_the_go_betweens_endpoints_pass_the_boundary_without_a_token(endpoint):
 
 
 
-def test_the_command_runs_in_the_callers_folder_and_the_dialog_says_where(shown, tmp_path, monkeypatch):
-    """Security review J10 / C5: the go-between passed no folder, so the platform ran every command at "/"; the folder
-    is the asker's, and the dialog names it."""
+def test_the_dialog_and_the_question_say_the_command_runs_in_the_root_folder(shown, tmp_path, monkeypatch):
+    """Security review J10 / C5 / K3: every OS runs the command in "/" (never a folder the agent can write), so the
+    dialog and Blackbox's question say so, and that a file in the agent's folder must be named by its full path."""
     work = tmp_path / "work"
     work.mkdir()
     answer = _ask(["make", "install"], str(work))
     from tests.waiting import wait_until
     wait_until(lambda: jobs.get(answer["job"]).since(0)[2], timeout=5)
-    [(_argv, prompt, folder)] = shown
-    assert folder == str(work.resolve()) and f"in {work.resolve()}" in prompt
+    [(_argv, prompt, _folder)] = shown
+    assert "in /:" in prompt and "full path" in prompt and str(work.resolve()) not in prompt
+    with pytest.raises(ShieldApiError):
+        _post(["make", "install"], str(work))
+    [request] = [each for each in requests.pending() if each.permission == admin.PERMISSION]
+    assert "runs in /" in request.detail and "full path" in request.detail
 
 
 
@@ -171,7 +175,7 @@ def test_blackbox_asks_with_the_whole_command_the_folder_and_what_it_can_not_che
     assert waiting.value.status == 423 and shown == []
     [request] = [each for each in requests.pending() if each.permission == admin.PERMISSION]
     assert request.agent == "claude-code" and "make install" in request.detail and "in /" in request.detail
-    assert "reads files in that folder" in request.detail
+    assert "reads the files it is given" in request.detail
 
 
 def test_an_allow_is_spent_by_one_run_and_the_next_is_asked_again(shown):
@@ -314,3 +318,10 @@ def test_a_claim_whose_job_never_starts_lapses(monkeypatch):
         admin.claim("claude-code:s1")
     clock["now"] += admin.START_SECONDS + 1
     admin.claim("claude-code:s1")
+
+
+def test_sandbox_exec_and_script_run_the_words_after_them():
+    """Max's macOS half follows a pass-through program to the real one: both are pass-through programs too."""
+    from plugins.blackbox.kernel import admin_programs
+    assert {"sandbox-exec", "script"} <= admin_programs.PASS_THROUGH
+    assert admin_programs.refused_program(["script", "-q", "/dev/null", "su"]) in ("script", "su")

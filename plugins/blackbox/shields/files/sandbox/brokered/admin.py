@@ -12,7 +12,8 @@ own dialog and its own run: no password, grant or sudo timestamp is kept between
   this go-between adds the person's own yes, never a way round those.
 * The run is a job (the dialog waits for the person); the audit row names the program and the exit code, never the
   command line (an argument may be a token).
-* Running a command as an administrator is the platform's (``platform.run_as_admin(argv, prompt, folder) -> (code, output)``, in the asker's folder, which the dialog names,
+* Running a command as an administrator is the platform's (``platform.run_as_admin(argv, prompt, folder) -> (code, output)``, run in "/" on every OS (K3: never a folder
+  the agent can write; *folder* is the asker's, for the platform's checks only), which the dialog says,
   macOS: AppleScript ``do shell script … with administrator privileges``; Linux: ``pkexec``). A machine whose
   platform has none yet answers 501, saying so (LES-160).
 
@@ -60,8 +61,11 @@ LOG_NOTE: str = getattr(platform, "ADMIN_LOG_NOTE", "")
 #: kernel list every layer reads (security review C4b/c, K2; LES-137).
 NOT_RUN_AS_ADMIN = admin_programs.NOT_RUN_AS_ADMIN
 #: What Blackbox can not check in a command it runs (said in its question, C4: refuse rather than pin).
-RESIDUAL = ("a program that reads files in that folder (make, pip install ., a build script) runs what they say, as an "
-            "administrator")
+RESIDUAL = ("a program that reads the files it is given (make -C, pip install with a path, a build script) runs what "
+            "they say, as an administrator")
+#: Where every OS runs the command (security review K3), said in the dialog and in Blackbox's question.
+RUNS_IN = "/"
+WHERE = f"in {RUNS_IN}: a file in the agent's folder must be given by its full path"
 #: How long the asking stops for an agent session after the person cancelled the system's dialog (C3).
 COOL_SECONDS = 60 * 60
 _lock = threading.Lock()
@@ -94,16 +98,17 @@ def parse(argv: Any) -> str:
 
 
 def prompt(who: str, line: str, folder: str = "") -> str:
-    """What the system's password dialog says: who asks, the whole command, and the folder it runs in."""
-    where = f" in {folder}" if folder else ""
-    return f"Blackbox: {who} wants to run this as an administrator, once{where}: {line} — type your password only if you want it."
+    """What the system's password dialog says: who asks, the whole command, and that it runs in "/" (*folder*, the
+    asker's, is not where it runs: kept for the callers' signature)."""
+    return (f"Blackbox: {who} wants to run this as an administrator, once, in {RUNS_IN}: {line} — a file in the agent's "
+            "folder must be given by its full path. Type your password only if you want it.")
 
 
 def question(line: str, folder: str) -> str:
     """What Blackbox's own question shows the person before any dialog (C2): the whole command, where it runs, what
     Blackbox can not check in it, and where the system writes it."""
     note = f" Note: {LOG_NOTE}." if LOG_NOTE else ""
-    return f"sudo {line} — in {folder or '/'}. Blackbox can not check what {RESIDUAL}.{note}"
+    return f"sudo {line} — runs {WHERE}. Blackbox can not check what {RESIDUAL}.{note}"
 
 
 def run(context: ShieldContext, body: Mapping[str, Any]) -> Planned:
@@ -125,8 +130,8 @@ def run(context: ShieldContext, body: Mapping[str, Any]) -> Planned:
         raise ShieldApiError(501, NOT_HERE)
     session = asked.instance or asked.agent or f"pid:{asked.pid}"
     argv = list(body["argv"])
-    # The asker's folder (security review J10 / C5): the platform runs the command there, never at "/" by default, and
-    # the dialog names it, so a relative path means what the person reads.
+    # Every OS runs the command in "/" (K3: never a folder the agent can write); the dialog and the question say so, so a
+    # relative path means what the person reads. The asker's folder goes to the platform for its checks only.
     text = prompt(product_name(asked.agent) if asked.agent else "An AI agent", line, asked.folder)
     if refusal := platform_refusal(argv, text, asked.folder):   # K4: before the question, never after the person's yes
         raise ShieldApiError(403, f"Blackbox does not run this as an administrator: {refusal}")

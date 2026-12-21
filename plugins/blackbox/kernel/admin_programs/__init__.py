@@ -27,7 +27,10 @@ NOT_RUN_AS_ADMIN = frozenset({"env", "sudo", "su", "doas", "login", "pkexec", "r
                               "nsenter", "unshare", "systemd-run", "sg", "newgrp", "script", "busybox", "sandbox-exec"})
 #: Programs that run the words after them as another program.
 PASS_THROUGH = frozenset({"nice", "nohup", "timeout", "gtimeout", "xargs", "stdbuf", "setsid", "caffeinate", "arch", "time",
-                          "ionice", "chrt", "taskset", "flock", "unbuffer", "watch", "find"})
+                          "ionice", "chrt", "taskset", "flock", "unbuffer", "watch", "find",
+                          # refused themselves too; listed here as well so an OS half that follows a pass-through
+                          # program to the real one follows these (``script -q /dev/null su``)
+                          "sandbox-exec", "script"})
 #: A program that runs another one only through these subcommands (``launchctl asuser 0 …``); its other uses are asked.
 RUNS_THROUGH_SUBCOMMAND = {"launchctl": frozenset({"asuser", "bsexec"})}
 #: A first word that sets a variable for the program (``DYLD_INSERT_LIBRARIES=… /usr/bin/x``).
