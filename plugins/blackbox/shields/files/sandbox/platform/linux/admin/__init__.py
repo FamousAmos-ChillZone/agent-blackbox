@@ -13,8 +13,9 @@ sandbox, 2026-12-21, C1/C2/C4/C5):
   re-points while the dialog waits changes nothing (C1). A relative path is refused.
 * **What the person approves is what runs** (:func:`refusal`, C4): no program that runs another or changes the user
   (:data:`NOT_RUN_AS_ADMIN`), no first word ``NAME=value``, and no argument — nor an option's value (``--file=./x``,
-  ``-f./x``) — naming a file or folder the agent can change (not held by root): the person approves a name, and the
-  agent could change what it holds before or during the run.
+  ``-f./x``) — naming a file or folder the agent can change (not held by root), or a path not made yet whose nearest
+  existing folder the agent can write (it could plant a file or a link there): the person approves a name, and the
+  agent could change what it holds before or during the run. A relative value is judged where it lands: in ``/``.
 * **What the dialog shows is the command** (C2): polkit shortens a long line, so an argument holding a run of spaces or
   a tab, a control or a hidden character is refused.
 * **Where it runs** (C5): always in ``/`` (polkit versions differ), and a relative word that names something in the
@@ -146,9 +147,22 @@ def refusal(argv: list[str], folder: str) -> str:
             if value in (".", "..") or value.startswith(("./", "../")) or (
                     not os.path.isabs(value) and os.path.lexists(os.path.join(folder, value))):
                 return f"{value} is relative to the agent's folder, and the command runs in /: give its full path"
-            if os.path.isabs(value) and os.path.lexists(value) and not held_by_root(value):
-                return f"{CHANGEABLE}: {value}"
+            place = os.path.join("/", value)   # where the command, run in /, finds it
+            if not _held(place):
+                return f"{CHANGEABLE}: {place}"
     return ""
+
+
+def _held(place: str) -> bool:
+    """True when *place* is root's, or does not exist yet and the nearest folder above it that does is root's: the
+    agent can not make a file or a link there before or during the run (``tee``, ``cp``, ``-o`` would then write as
+    root through it). A plain word (``install``, ``-y``) is a place in / that does not exist: it passes."""
+    while not os.path.lexists(place):
+        parent = os.path.dirname(place)
+        if parent == place:
+            return True
+        place = parent
+    return held_by_root(place)
 
 
 def _start(argv: list[str], **options: object) -> subprocess.Popen:

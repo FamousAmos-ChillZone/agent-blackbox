@@ -227,3 +227,22 @@ def test_a_real_child_runs_in_the_root_folder_and_its_output_comes_back(tmp_path
     assert admin.run_as_admin(["pwd"], "…", os.path.realpath(tmp_path)) == (0, "/\n")
     code, output = admin.run_as_admin(["echo", "installed"], "…")
     assert (code, output) == (0, "installed\n")
+
+
+@pytest.mark.parametrize("form", ["{new}", "--output={new}", "-o{new}", "{deeper}"], ids=["the word", "--option=value", "-ovalue", "a folder not made yet"])
+def test_a_path_not_made_yet_in_a_folder_the_agent_can_write_is_never_handed_to_root(machine, form):
+    """The agent could create it, or a link at it, before or during the run (``tee``, ``cp``, ``-o`` would then write
+    as root through the link): refused like an existing file the agent can change."""
+    word = form.format(new=machine["agent"] / "new.txt", deeper=machine["agent"] / "not" / "yet" / "made")
+    _refused(admin.run_as_admin(["true", word], "…"), machine["ran"], "runs a file the agent can change")
+
+
+def test_a_relative_word_naming_a_place_in_root_the_agent_can_write_is_refused(machine):
+    """It runs in /, so ``tmp/x`` is /tmp/x, where anyone may plant a link."""
+    word = f"tmp/bb-not-made-{os.getpid()}"
+    assert not os.path.lexists("/" + word) and not os.path.lexists(machine["agent"] / word)
+    _refused(admin.run_as_admin(["true", word], "…", str(machine["agent"])), machine["ran"], "runs a file the agent can change")
+
+
+def test_a_path_not_made_yet_in_a_root_held_folder_may_be_named(machine):
+    assert admin.run_as_admin(["true", "/usr/bin/not-made-yet-by-anyone", "install", "-y"], "…")[0] == 0
