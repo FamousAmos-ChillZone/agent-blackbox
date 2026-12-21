@@ -115,6 +115,8 @@ def register(app: Any) -> None:
     approvals.SECTION_JUDGES[shields.PACKAGE_INSTALLS] = shields.package_installs_weakening
     approvals.SECTION_JUDGES[shields.AGENT_SANDBOX] = shields.agent_sandbox_weakening
     agent_hooks.on_sandbox_refusal(_ask_on_refusal)
+    # A refusal's note says how the agent goes on once the person allows it (DEC-257): asked now, or at the next start.
+    agent_hooks.answer_retry_with(shields.permission_retry_route)
     # A sandboxed run's refused Docker connect is judged by the profile it started with: this
     # process runs OUTSIDE the sandbox and sees the live socket, never the mask (KI-685).
     agent_hooks.answer_hidden_sockets_with(shields.run_hides_socket)

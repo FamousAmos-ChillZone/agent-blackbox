@@ -76,8 +76,9 @@ PERMISSIONS: tuple[Permission, ...] = (
     Permission("tool-folders", "Writing to your tool folders", "direct writes to ~/.local/bin, ~/.cargo/bin, ~/go/bin, ~/bin "
                "and the other program folders on your PATH that you own",
                "a program the agent leaves there runs outside the sandbox the next time you type its name",
-               Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW, refusal_kinds=(KIND_TOOL_FOLDER,),
-               when_blocked="the agent can not drop a program into ~/.local/bin or the other folders on your PATH"),   # F2: blocked once the broker ships
+               Route.PROFILE, Mode.ASK, BLOCK_ASK_ALLOW, refusal_kinds=(KIND_TOOL_FOLDER,),
+               # F2 made this blocked once the broker shipped; DEC-257 makes every block approachable: asked, never open unasked.
+               when_blocked="the agent can not drop a program into ~/.local/bin or the other folders on your PATH"),
     Permission("open-links", "Opening web links", "open https://… in your browser (sign-ins such as gh auth login --web)",
                "the page loads outside the sandbox, and a link can carry data out", Route.BROKER, Mode.ALLOW, BLOCK_ASK_ALLOW,
                refusal_kinds=(KIND_OPEN_APP,),
@@ -178,7 +179,7 @@ PERMISSIONS: tuple[Permission, ...] = (
     Permission(protected_defaults.DEV_TOKENS, "Developer tokens",
                "the token files git, gh and the package tools read: ~/.git-credentials, gh's hosts.yml, ~/.pypirc, "
                "cargo's and RubyGems' credentials, ~/.vault-token, Terraform Cloud's",
-               "the agent can push code, publish a package or read a vault as you", Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
+               "the agent can push code, publish a package or read a vault as you", Route.PROFILE, Mode.ASK, BLOCK_ASK_ALLOW,
                refusal_kinds=(protected_defaults.DEV_TOKENS,),
                when_blocked="git pushes through the store helper, twine upload, cargo publish, private registries, gem push, "
                             "vault and Terraform Cloud fail inside the sandbox (git through your keychain and gh with its "
@@ -189,7 +190,7 @@ PERMISSIONS: tuple[Permission, ...] = (
     Permission("user-apps", "Opening apps you installed", "open an app you put in Applications yourself (Brave, Slack, an app "
                "you dragged in), not only the system's and the ones an administrator installed",
                "an app you own can be replaced by any program running as you; an agent that swapped one in could have it "
-               "run outside the sandbox", Route.BROKER, Mode.BLOCK, BLOCK_ASK_ALLOW, refusal_kinds=(KIND_OPEN_APP,),
+               "run outside the sandbox", Route.BROKER, Mode.ASK, BLOCK_ASK_ALLOW, refusal_kinds=(KIND_OPEN_APP,),
                when_blocked="only system apps and apps an administrator installed can be opened; the agent tells you which "
                "app it wanted"),
     Permission("startup-items", "Adding things that start by themselves", "add launchd jobs, login items, cron and at jobs, "

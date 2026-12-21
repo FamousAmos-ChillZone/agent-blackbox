@@ -150,11 +150,36 @@ def broker_decision(permission: str, agent: str, instance: str, folder: str, wha
 _FIRST_FOR_KIND = {catalogue.KIND_OPEN_APP: "open-apps"}
 
 
+def _asked_for(kind: str) -> str:
+    """The permission a refusal of *kind* asks for ("" when none can be asked)."""
+    wanted = _FIRST_FOR_KIND.get(kind) or next((each.id for each in PERMISSIONS if kind in each.refusal_kinds), "")
+    return wanted if wanted and BY_ID[wanted].controllable else ""
+
+
+#: How a refusal goes on (``agent_hooks.answer_retry_with``): the person is asked and an allow applies at once (a broker
+#: or the hooks enforce it), or at the agent's next start (the sandbox profile holds it).
+RETRY_NOW, RETRY_RESTART = "now", "restart"
+
+
+def retry_route(kind: str, agent: str, folder: str) -> str:
+    """How a refusal of *kind* for *agent* in *folder* goes on: :data:`RETRY_NOW` or :data:`RETRY_RESTART` while its
+    permission is on "ask" there (the person is asked), "" otherwise (blocked by the person, or nothing to ask). An
+    agent Blackbox could not name is judged by the strictest rule (LES-159)."""
+    wanted = _asked_for(kind)
+    if not wanted:
+        return ""
+    settings = current()
+    mode = settings.mode(BY_ID[wanted], agent, folder) if agent else settings.strictest_mode(BY_ID[wanted], folder)
+    if mode is not Mode.ASK:
+        return ""
+    return RETRY_RESTART if BY_ID[wanted].route is Route.PROFILE else RETRY_NOW
+
+
 def refused(kind: str, agent: str, instance: str, folder: str, pid: int = 0) -> bool:
     """A sandbox refusal of *kind* seen on *agent*'s call: asks the person when the permission it
     means is on "ask" (:func:`ask`); True when a request was opened."""
-    wanted = _FIRST_FOR_KIND.get(kind) or next((each.id for each in PERMISSIONS if kind in each.refusal_kinds), "")
-    if not wanted or not BY_ID[wanted].controllable:
+    wanted = _asked_for(kind)
+    if not wanted:
         return False
     return ask(wanted, agent, instance, folder, BY_ID[wanted].name, pid)
 
@@ -173,6 +198,8 @@ __all__ = [
     "NOT_CONTROLLABLE",
     "PERMISSIONS",
     "REFUSED",
+    "RETRY_NOW",
+    "RETRY_RESTART",
     "SECTION",
     "WAITING",
     "Access",
@@ -203,6 +230,7 @@ __all__ = [
     "not_here",
     "refused",
     "requests",
+    "retry_route",
     "section_weakening",
     "stored",
     "validate_section",

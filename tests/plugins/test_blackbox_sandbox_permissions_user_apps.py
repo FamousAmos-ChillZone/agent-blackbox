@@ -5,7 +5,8 @@ platform/macos/opener.py, platform/linux/opener.py, permissions.refused; engine 
 Before, the broker opened only apps root holds (independent review 2026-11-26, finding 1), and an
 app the person dragged into ``/Applications`` was refused with no way to allow it. Contracts (red
 on the base 138eafb5bd):
-* blocked (the default): an app the person installed is refused, and the refusal names user-apps;
+* asked (the default since DEC-257): an app the person installed waits for the person, never opened unasked;
+* blocked by the person: refused, and the refusal names user-apps;
 * ask: ONE request, for user-apps; allow: opened, while open-apps still decides as for any app;
   open-apps blocked refuses whatever user-apps says;
 * found only when the person or root owns the bundle and every folder above it, nobody else may
@@ -91,9 +92,19 @@ def _rules(state, **modes):
     state["agent_sandbox"] = {"permissions": [{"permission": name.replace("_", "-"), "mode": mode} for name, mode in modes.items()]}
 
 
-def test_an_app_the_person_installed_is_refused_by_default_naming_user_apps(setting):
+def test_an_app_the_person_installed_is_asked_by_default_and_never_opened_unasked(setting):
+    """DEC-257: every block is approachable, so user-apps is asked by default; nothing opens until the person allows."""
     state, opened, home = setting
     _rules(state, open_apps="allow")
+    with pytest.raises(ShieldApiError) as waiting:
+        _open(home)
+    assert waiting.value.status == brokered.WAITING and opened == []
+    assert [each.permission for each in requests.pending()] == ["user-apps"]
+
+
+def test_an_app_the_person_installed_is_refused_naming_user_apps_while_they_keep_it_blocked(setting):
+    state, opened, home = setting
+    _rules(state, open_apps="allow", user_apps="block")
     with pytest.raises(ShieldApiError) as refused:
         _open(home)
     assert refused.value.status == 403 and "user-apps" in refused.value.message and opened == []
