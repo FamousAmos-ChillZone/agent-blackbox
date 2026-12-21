@@ -9,8 +9,9 @@ protected item inside a startup folder can not be renamed out from under its rul
 own pin goes, so an atomic rewrite (written beside, renamed over, as ``sed -i`` does) works.
 
 Only a start file's OWN path opens, never the path it resolves to, and a start file that is a link stays closed
-(:func:`linked_start_files` names it, for the person's alert). WHY: the re-review (High): a link planted at
-``~/.zshrc`` made the profile open the link's target — an agent's hook settings — to writes.
+(:func:`linked_start_files` names it; the HIGH record is ``sandbox.path_guard``'s, on its beat, not this sync's). WHY: the
+re-review (High): a link planted at ``~/.zshrc`` made the profile open the link's target — an agent's hook settings — to
+writes.
 
 Usage::
 
@@ -19,9 +20,9 @@ Usage::
 
 from __future__ import annotations
 
-import logging
 import os
 from dataclasses import replace
+from pathlib import Path
 from typing import Optional
 
 from .......kernel import shell_path
@@ -31,9 +32,6 @@ from ....places import Places
 SHELL_STARTUP_PERMISSION = "shell-startup"
 
 
-_LOG = logging.getLogger(__name__)
-
-
 def _start_files(home: Optional[str]) -> frozenset[str]:
     """Each start file's own path, under the home as given and under the home resolved, never the file resolved: the
     ONE list every OS's profile opens (``kernel.shell_path.shell_start_files``)."""
@@ -41,23 +39,21 @@ def _start_files(home: Optional[str]) -> frozenset[str]:
 
 
 def linked_start_files(home: Optional[str] = None) -> tuple[str, ...]:
-    """The start files that are links (under the home as given): kept closed, and the person should be told."""
-    given = home or os.path.expanduser("~")
-    return tuple(sorted(path for path in shell_path.shell_start_files(given)
-                        if path.startswith(given.rstrip("/") + "/") and os.path.islink(path)))
+    """The start files that are links (under the home as given), sorted: kept closed. The one list is the kernel's
+    (``shell_path.linked_start_files``), the same the path guard's beat records HIGH."""
+    return tuple(sorted(str(path) for path in shell_path.linked_start_files(Path(home or os.path.expanduser("~")))))
 
 
 def opened_paths(home: Optional[str] = None) -> frozenset[str]:
-    """The files the opening covers: each start file's own path that is not a link."""
+    """The files the opening covers: each start file's own path that is not a link (the kernel's list leaves links
+    off; a link planted between that read and this one is still left closed)."""
     return frozenset(path for path in _start_files(home) if not os.path.islink(path))
 
 
 def without_shell_startup(places: Places, home: Optional[str] = None) -> Places:
     """*places* without :func:`opened_paths` in its write lists and their own rename pins; everything else stays, a
-    linked start file and its target included (logged as an error: an agent may have planted it)."""
+    linked start file and its target included (recorded HIGH by ``sandbox.path_guard``'s beat, never by this sync)."""
     opened = opened_paths(home)
-    for linked in linked_start_files(home):
-        _LOG.error("a shell start file is a link, kept closed in the agent sandbox: %s -> %s", linked, os.path.realpath(linked))
 
     def kept(paths: tuple[str, ...]) -> tuple[str, ...]:
         return tuple(path for path in paths if path not in opened)
