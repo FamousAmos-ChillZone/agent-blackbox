@@ -37,6 +37,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Callable, Iterator
 
@@ -585,13 +586,38 @@ def _real_unproven(engine) -> None:
     key.chmod(0o600)
 
 
+def _real_person(answer: str):
+    """The held scenarios on the real engine: the saved mode is Block (so Audit is held by the real judge), and a
+    daemon thread stands in for the person, answering the first change held in the real store — approved as the
+    password prompt approves it, or refused as a paired app's signed "deny" refuses it."""
+    def setup(engine) -> None:
+        from _blackbox_loader import load_blackbox
+        assert load_blackbox("kernel.settings").write_settings({"mode": "block"})["ok"]
+        approvals = load_blackbox("approvals")
+
+        def person() -> None:
+            pause, deadline = threading.Event(), time.monotonic() + 20
+            while time.monotonic() < deadline and not approvals.STORE.waiting():
+                pause.wait(0.01)
+            held = approvals.STORE.waiting()[0]
+            if answer == "approved":
+                approvals.STORE.approve_confirmed(held.id)
+            else:
+                approvals.STORE._key = approvals.STORE._key or b"p" * 32   # paired, as a companion app is
+                approvals.STORE.answer(held.id, False, approvals.sign(approvals.STORE._key,
+                                                                      approvals.answer_message("deny", held)))
+        threading.Thread(target=person, name="the-person", daemon=True).start()
+    return setup
+
+
 #: The engine version that ships /api/v1 (DEC-267); the real target reports it until the plugin's version does.
 SHIPS_AS = "1.10.0"
 #: What the real engine serves now (P4a); every other scenario needs a route a later part serves.
 REAL_SCENARIOS = ("unproven", "connect_while_down", "gone", "unidentified_reads_nothing", "impostor_after_connect",
                   "port_discovery_bound_to_home", "events_resume", "events_gap_after_trim", "events_gap_after_reset",
-                  "events_now_and_on", "owner_lists")
+                  "events_now_and_on", "owner_lists", "held_approved", "held_denied")
 REAL_SETUP: dict[str, Callable] = {"unproven": _real_unproven, "connect_while_down": lambda engine: engine.stop(),
+                                   "held_approved": _real_person("approved"), "held_denied": _real_person("denied"),
                                    "events_resume": lambda engine: SETUP["events_resume"](engine),
                                    "events_gap_after_trim": lambda engine: SETUP["events_gap_after_trim"](engine),
                                    "events_gap_after_reset": lambda engine: SETUP["events_gap_after_reset"](engine),

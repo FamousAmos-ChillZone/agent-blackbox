@@ -9,7 +9,7 @@ Usage::
     engine.threat_status(); engine.threat_lookup("evil.example"); engine.start_sync()   # -> ThreatStatus / ThreatMatch / Job
     engine.agents(); engine.start_rescan(); engine.shields(); engine.shield("file-shield")
     engine.ssh_access(); engine.freeze(); engine.job(job_id)
-    engine.asks / engine.changes: the permissions, asks and held changes (``asks.py``, ``changes.py``)
+    engine.asks / engine.configuration: the permissions, asks and held changes; the settings and each agent's protection
 
 Pattern: Facade. Each method calls ONE existing package entry (``guard``, ``audit``) and returns the
 public records, so a handler never sees an internal shape. It keeps no copy of the settings (they change
@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Generic, Optional, TypeVar
 
-from . import asks, models, readings
+from . import asks, configuration, models, readings
 from .jobs import JobBook
 from .proof import sign_proof
 from .verdicts import to_finding, to_verdict
@@ -68,6 +68,8 @@ class Engine:
 
     #: The permissions, asks and held changes (``engine/asks.py``): ``engine.asks.permissions(agent)`` and the rest.
     asks = asks
+    #: The protection settings and each agent's protection (``engine/configuration.py``).
+    configuration = configuration
 
     def __init__(self, home: Path, *, port: int):
         self.home, self.port = Path(home), int(port)
