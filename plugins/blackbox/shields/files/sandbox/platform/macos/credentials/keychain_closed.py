@@ -12,13 +12,16 @@ from pathlib import Path
 
 from ..sbpl import quote as _quote, tagged
 
-#: The keychain, while the ``keychain`` permission is blocked: the daemon every file-keychain call
-#: goes through, and the person's keychain files (so they can not be copied out to be cracked
-#: offline). Probed on macOS 27.2 (LOOP-001 cycle 10): with the daemon refused, a ``security``
-#: lookup fails ("parameters not valid") instead of searching, and git's keychain helper fails
-#: (-50); the folder's listing is refused (EPERM), 3 of 3. The data-protection keychain needs an
-#: entitlement no command-line tool has, so it is closed to agents already.
-KEYCHAIN_SERVICES = ("com.apple.SecurityServer",)
+#: The keychain, while the ``keychain`` permission is blocked: the daemons every keychain call goes through, and
+#: the person's keychain files (so they can not be copied out to be cracked offline).
+#: - ``com.apple.SecurityServer`` (securityd): the file keychains. Probed on macOS 27.2 (LOOP-001 cycle 10): refused,
+#:   a ``security`` lookup fails ("parameters not valid") instead of searching, and git's keychain helper fails
+#:   (-50); the folder's listing is refused (EPERM), 3 of 3.
+#: - ``com.apple.securityd.xpc`` (secd): the data-protection keychain (``kSecUseDataProtectionKeychain``). It needs
+#:   no entitlement for a plain program's own items: measured on macOS 27.2.1, an unsigned Python searched it
+#:   (-25300) even with SecurityServer refused; with this refused too it answers -25291 (no keychain), 3 of 3 (G7).
+#: Certificate trust (trustd, ocspd) is never refused here: TLS keeps working.
+KEYCHAIN_SERVICES = ("com.apple.SecurityServer", "com.apple.securityd.xpc")
 KEYCHAIN_FOLDER = "~/Library/Keychains"
 
 

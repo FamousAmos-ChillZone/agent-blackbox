@@ -152,17 +152,46 @@ query = cf.CFDictionaryCreate(None, keys, values, 2, callbacks("kCFTypeDictionar
 found = ctypes.c_void_p()
 print(sec.SecItemCopyMatching(query, ctypes.byref(found)))
 """
-#: SecItemCopyMatching's answers: searched and not found; and the search could not be made.
-ITEM_NOT_FOUND, NOT_SEARCHABLE = "-25300", "-50"
+#: The same lookup in the data-protection keychain (``kSecUseDataProtectionKeychain``), which secd serves.
+IN_PROCESS_DATA_PROTECTION = """import ctypes
+sec = ctypes.CDLL("/System/Library/Frameworks/Security.framework/Security")
+cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+cf.CFStringCreateWithCString.restype = ctypes.c_void_p
+cf.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+cf.CFDictionaryCreate.restype = ctypes.c_void_p
+cf.CFDictionaryCreate.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p), ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p]
+sec.SecItemCopyMatching.restype = ctypes.c_int32
+sec.SecItemCopyMatching.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+const = lambda lib, name: ctypes.c_void_p.in_dll(lib, name).value
+callbacks = lambda name: ctypes.addressof(ctypes.c_char.in_dll(cf, name))
+service = cf.CFStringCreateWithCString(None, b"com.blackbox.test.no-such-item-7f3", 0x08000100)
+keys = (ctypes.c_void_p * 3)(const(sec, "kSecClass"), const(sec, "kSecAttrService"), const(sec, "kSecUseDataProtectionKeychain"))
+values = (ctypes.c_void_p * 3)(const(sec, "kSecClassGenericPassword"), service, const(cf, "kCFBooleanTrue"))
+query = cf.CFDictionaryCreate(None, keys, values, 3, callbacks("kCFTypeDictionaryKeyCallBacks"), callbacks("kCFTypeDictionaryValueCallBacks"))
+found = ctypes.c_void_p()
+print(sec.SecItemCopyMatching(query, ctypes.byref(found)))
+"""
+#: SecItemCopyMatching's answers: searched and not found; the search could not be made; no keychain available.
+ITEM_NOT_FOUND, NOT_SEARCHABLE, NO_KEYCHAIN = "-25300", "-50", "-25291"
 #: Certificate trust: never refused with the keychain, so TLS keeps working.
 TRUST_SERVICES = ("com.apple.trustd", "com.apple.trustd.agent", "com.apple.ocspd")
 LIVE = pytest.mark.skipif(not MAC or os.environ.get("BLACKBOX_LIVE_PROBES") != "1",
                           reason="reaches the internet over https: only on a macOS VM with BLACKBOX_LIVE_PROBES=1")
 
 
-def _in_process(prefix: list[str]) -> str:
-    return subprocess.run([*prefix, sys.executable, "-I", "-c", IN_PROCESS], capture_output=True, text=True, timeout=60,
+def _in_process(prefix: list[str], script: str = IN_PROCESS) -> str:
+    return subprocess.run([*prefix, sys.executable, "-I", "-c", script], capture_output=True, text=True, timeout=60,
                           check=False).stdout.strip()
+
+
+@REAL
+def test_with_the_keychain_refused_the_data_protection_keychain_is_closed_too(tmp_path):
+    """G7: secd's keychain needs no entitlement for a plain program's own items; refused, it is not available."""
+    assert _in_process([], IN_PROCESS_DATA_PROTECTION) == ITEM_NOT_FOUND   # LES-165: outside, it is searched
+    assert _in_process(_profile(tmp_path, Allowances()), IN_PROCESS_DATA_PROTECTION) == ITEM_NOT_FOUND
+    refused = _profile(tmp_path, Allowances(refused=frozenset({"keychain"})))
+    for _ in range(3):   # LES-138
+        assert _in_process(refused, IN_PROCESS_DATA_PROTECTION) == NO_KEYCHAIN
 
 
 @pytest.mark.skipif(not MAC, reason="the Seatbelt profile is rendered on macOS")
