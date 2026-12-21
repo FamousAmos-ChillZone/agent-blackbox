@@ -96,6 +96,9 @@ def beat(folder: Path, person: Optional[Path] = None) -> None:
 
 def _keep(folder: Path, person: Path) -> None:
     found = shell_path.damage(folder, person)
+    named = {each.path for each in found}
+    # every other shell start file that is a link now (.bash_login, fish's config …): never followed, reported HIGH
+    found += [shell_path.Damage(path, "link", "high") for path in shell_path.linked_start_files(person) if path not in named]
     links_path = home() / "path-links-seen.json"
     seen_links = _json(links_path) or {}
     # A link or a file that is not a regular one is never acted on: reported once for as long as it stays so.
@@ -104,7 +107,7 @@ def _keep(folder: Path, person: Path) -> None:
         atomic_write(links_path, json.dumps(links), mode=0o600)
     if not found or shell_path.upgradable(folder, person):
         return
-    changed = {str(path) for path in shell_path.add(folder, person)}
+    changed = {str(path) for path in shell_path.add(folder, person)} if any(each.kind not in _NOT_ACTED_ON for each in found) else set()
     for each in found:
         if each.kind in _NOT_ACTED_ON and seen_links.get(str(each.path)) == links[str(each.path)]:
             continue   # reported already, while it stays that link

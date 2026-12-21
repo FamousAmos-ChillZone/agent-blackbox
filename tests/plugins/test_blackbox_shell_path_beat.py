@@ -122,3 +122,14 @@ def test_the_dashboard_puts_the_guard_on_each_session_start(monkeypatch):
     monkeypatch.setattr(shields, "guard_path_block", lambda: ran.append("beat"))
     api_routes._guard_at_session_start("claude-code", "s-1", None)
     assert ran == ["beat"]
+
+
+def test_any_shell_start_file_that_is_a_link_is_reported_once_high(home):
+    target = home / ".claude" / "settings.json"
+    target.parent.mkdir()
+    target.write_text("{}\n", encoding="utf-8")
+    (home / ".bash_login").symlink_to(target)
+    sandbox.guard_path_block()
+    sandbox.guard_path_block()
+    links = [alert for alert in _restored() if "link" in alert["text"] and ".bash_login" in alert["text"]]
+    assert len(links) == 1 and links[0]["severity"] == "high"

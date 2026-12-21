@@ -109,4 +109,19 @@ def test_a_start_file_planted_as_a_link_never_puts_its_target_on_the_list(home):
     (home / ".zprofile").symlink_to(target)
     files = shell_path.shell_start_files(str(home))
     assert str(target) not in files and os.path.realpath(target) not in files
-    assert str(home / ".zprofile") in files
+    assert str(home / ".zprofile") not in files   # the link itself stays closed too (J1/J6)
+
+
+@pytest.mark.parametrize("name", [".bash_login", ".zshrc", ".config/fish/config.fish"])
+def test_a_start_file_that_is_a_link_is_left_off_the_open_list_and_named(home, name):
+    """Security review J1/J6: a link planted at a start file (even one that did not exist) must not open anything:
+    it stays closed (left off the list a profile opens) and is named for a HIGH record."""
+    target = home / "Library" / "LaunchAgents"
+    target.mkdir(parents=True)
+    planted = home / name
+    planted.parent.mkdir(parents=True, exist_ok=True)
+    if planted.exists():
+        planted.unlink()
+    planted.symlink_to(target)
+    assert str(planted) not in shell_path.shell_start_files(str(home))
+    assert planted in shell_path.linked_start_files(home)
