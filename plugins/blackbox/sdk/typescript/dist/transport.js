@@ -20,9 +20,10 @@
 import http from "node:http";
 import { DOC_PATH, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, fromAnswer } from "./errors.js";
 import * as proof from "./proof.js";
+import { HELD } from "./wire.js";
+export { HELD };
 export const LOOPBACK_HOSTS = new Set(["127.0.0.1"]);
 export const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
-export const HELD = 428;
 export const TOKEN_HEADER = "x-blackbox-token";
 const HEALTH_PATH = "/api/v1/health";
 /** Connect errors that mean nothing listens on the port (as good as refused). */

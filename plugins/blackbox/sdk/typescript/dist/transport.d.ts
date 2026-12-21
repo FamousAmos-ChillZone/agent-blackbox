@@ -17,15 +17,11 @@
  * change held for the person), which is returned. Node's `http` reads no proxy settings; a redirect is never
  * followed; a host that is not 127.0.0.1 is a programming error.
  */
+import { HELD, type Answer } from "./wire.ts";
+export { HELD, type Answer };
 export declare const LOOPBACK_HOSTS: ReadonlySet<string>;
 export declare const MAX_ANSWER_BYTES: number;
-export declare const HELD = 428;
 export declare const TOKEN_HEADER = "x-blackbox-token";
-export interface Answer {
-    status: number;
-    body: unknown;
-    requestId: string;
-}
 /** What proves an owner connection: the owner key and the recorded port and instance it must be signed for. */
 export interface OwnerProof {
     key: string;
