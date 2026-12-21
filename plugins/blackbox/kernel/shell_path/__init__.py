@@ -55,8 +55,13 @@ END = "# <<< Blackbox agent sandbox <<<"
 #: ``.zshrc`` for interactive zsh; ``.zshenv`` for EVERY zsh — ``zsh -c``, a zsh script, an SSH
 #: command (``ssh mac 'claude -p …'``), cron with zsh — which reads no ``.zshrc``. WHY: real headless
 #: runs started that way got the agent's real program and hooks only (test VM, 2026-11-22).
-ALWAYS = (".zshrc", ".zshenv")
-IF_PRESENT = (".bashrc", ".bash_profile")
+#: ``.zprofile`` for every LOGIN zsh: ``zsh -lc`` (an IDE's task, a tool that starts an agent) reads /etc/zprofile
+#: (macOS's path_helper, which puts the system folders first) and ~/.zprofile (Homebrew's shellenv) AFTER .zshenv
+#: and no .zshrc, so only a block there puts the launchers first again (BB-111, live on the test VM 2026-12-21).
+ALWAYS = (".zshrc", ".zshenv", ".zprofile")
+#: ``.zlogin`` / ``.bash_login``: read by login shells after the others, when the person has one. NOT ``.profile``:
+#: /bin/sh reads it too and can not parse the block's zsh line (a POSIX-only block for it is separate work).
+IF_PRESENT = (".bashrc", ".bash_profile", ".zlogin", ".bash_login")
 from .start_files import FISH_START_FILE as FISH_START_FILE, STARTUP_FILES as STARTUP_FILES   # the one list (G2, K7)
 from .start_files import linked_start_files as linked_start_files, shell_start_files as shell_start_files
 #: The largest startup file read (a larger one is not read: never acted on, and reported).
@@ -149,7 +154,10 @@ def _legacy_block(folder: Path) -> str:
 #: A line that could take an agent command away from Blackbox's launcher or switch the block off:
 #: PATH itself, the prompt hooks, another startup folder, the shell's command cache, Blackbox's
 #: own words — and an alias, function or unset of an agent's command (built below).
-_UNDOES_ALWAYS = (r"\bPATH\b", r"\bpath\s*[+=(]", r"precmd", r"PROMPT_COMMAND", r"add-zsh-hook", r"ZDOTDIR",
+#: What moves PATH: PATH itself, and a line that sets it out of sight — ``eval "$(brew shellenv)"``, path_helper, a
+#: sourced env file (``. ~/.cargo/env``, ``. ~/.local/bin/env``) (BB-111).
+_PATH_MOVERS = (r"\bPATH\b", r"\bpath\s*[+=(]", r"\beval\b", r"^\s*(?:source|\.)\s")
+_UNDOES_ALWAYS = (*_PATH_MOVERS, r"precmd", r"PROMPT_COMMAND", r"add-zsh-hook", r"ZDOTDIR",
                   r"\bhash\b", r"\brehash\b", r"blackbox", r"agent-bin", FUNCTION)
 _AGENT_COMMANDS = sorted({command for host in agent_hosts.HOSTS for command in host.commands} | {"cursor", "windsurf"})
 _AGENT_COMMAND = r"\b(?:" + "|".join(map(re.escape, _AGENT_COMMANDS)) + ")"
@@ -159,8 +167,8 @@ _UNDOES = AnyOf(*_UNDOES_ALWAYS, _AGENT_COMMAND + r"\s*\(\s*\)",
 
 
 #: Of those, what only moves PATH (an installer's line): notice level when it follows the block, the rest high.
-_PATH_ONLY = re.compile(r"\bPATH\b|\bpath\s*[+=(]")
-_LOUD = AnyOf(*(pattern for pattern in _UNDOES_ALWAYS if pattern not in (r"\bPATH\b", r"\bpath\s*[+=(]")),
+_PATH_ONLY = re.compile("|".join(_PATH_MOVERS), re.MULTILINE)
+_LOUD = AnyOf(*(pattern for pattern in _UNDOES_ALWAYS if pattern not in _PATH_MOVERS),
               _AGENT_COMMAND + r"\s*\(\s*\)",
               Chain(r"\b(?:alias|unalias|unset|unfunction|function|builtin|command|disable)\b", r"[^#\n]", _AGENT_COMMAND + r"\b",
                     flags=re.IGNORECASE), flags=re.IGNORECASE)
@@ -349,8 +357,12 @@ def upgradable(folder: Path, home: Optional[Path] = None) -> bool:
 LAUNCH_MODES = (
     ("interactive zsh or bash (a terminal window)", (".zshrc", ".bashrc", ".bash_profile")),
     ("zsh run without a terminal (zsh -c, a zsh script, an SSH command, cron with zsh)", (".zshenv",)),
+    # the LAST of these a login shell reads decides (see LAST_READ)
+    ("a login zsh without a terminal (zsh -lc: an IDE's task, a tool that starts an agent)", (".zlogin", ".zprofile")),
     ("a program started by one of those (an IDE's terminal, a script run from a terminal)", (".zshrc", ".zshenv")),
 )
+#: The launch modes whose files are listed read-last first: the first that exists must hold the block (BB-111).
+LAST_READ = frozenset(launch for launch, files in LAUNCH_MODES if launch.startswith("a login zsh"))
 #: Ways Blackbox can not reach without changing the system: they never read a startup file.
 UNCOVERED_MODES = ("/bin/sh or bash scripts started outside a terminal, launchd jobs, and apps that start an agent "
                    "with their own PATH: they run the agent's real program, with Blackbox's hooks only",)
@@ -365,6 +377,9 @@ def coverage(folder: Path, home: Optional[Path] = None) -> list[dict[str, object
     rows: list[dict[str, object]] = []
     for launch, files in LAUNCH_MODES:
         found = [name for name in files if name in whole]
+        if launch in LAST_READ:   # only the file read last counts: one after it may undo the block
+            last = next((name for name in files if _kind(home / name) != "missing"), files[-1])
+            found = [last] if last in whole else []
         rows.append({"launch": launch, "covered": bool(found),
                      "how": f"~/{found[0]} puts the launchers first" if found else f"no Blackbox block in {', '.join('~/' + n for n in files)}"})
     rows += [{"launch": launch, "covered": False, "how": "never reads a startup file"} for launch in UNCOVERED_MODES]
