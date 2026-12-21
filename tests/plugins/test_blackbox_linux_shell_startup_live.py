@@ -74,7 +74,9 @@ def home(tmp_path, monkeypatch, launcher):
 def _run_inside(launcher: str, home: Path, mode: Mode) -> dict[str, str]:
     """Render from settings with shell-startup at *mode*, run the appends inside; each file's text after."""
     allowed = permissions.allowances(Settings(rules=(Rule(closing.SHELL_STARTUP_PERMISSION, mode),)), "claude-code", str(home))
-    policy = home.parent / "agent.policy"
+    folder = home / ".hermes" / "blackbox" / "sandbox"   # where the plugin writes policies: the launcher refuses one elsewhere
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    policy = folder / "agent.policy"
     policy.write_text(profile.render(sandbox.policy(ShieldMode(enabled=True)), "sha256:00", allowed, str(home)), encoding="utf-8")
     script = f'for f in {WRITES}; do {LINE} >> "$HOME/$f" 2>/dev/null && echo "$f wrote" || echo "$f refused"; done'
     done = subprocess.run([launcher, "run", "--policy", str(policy), "--", "/bin/sh", "-c", script], cwd=str(home),
