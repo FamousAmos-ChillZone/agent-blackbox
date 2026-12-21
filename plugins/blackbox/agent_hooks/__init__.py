@@ -51,11 +51,11 @@ from .protect import recorder
 from .protect import spool
 from .protect.judge_here import INTERPRETERS_KEY, JUDGE_HERE_FILE, LIBRARY_KEY, LIMIT_KEY, SPOOL_KEY
 from .protect.sandbox_errors import RefusalSeen, on_sandbox_refusal
-from .protect.sandbox_run import answer_hidden_sockets_with
+from .protect.sandbox_run import answer_hidden_sockets_with, answer_retry_with
 from .protect.events import answer_event, note_error, read_state, record_event, write_state
 from ..kernel.agent_hosts import BY_ID, HOSTS, Host, agent_installs, runner_record
 
-__all__ = ["KINDS", "AgentRow", "Asker", "RefusalSeen", "SandboxedProcess", "Sender", "answer_event", "answer_hidden_sockets_with", "hooked_agents", "keep_hooks", "note_error", "on_sandbox_refusal", "owners", "present", "process_facts", "prompt_text", "record_event", "remove_all", "rows", "set_protection", "settle", "spool_folder", "still_sandboxed", "sweep", "tracking", "unverified", "versions", "who_asks"]
+__all__ = ["KINDS", "AgentRow", "Asker", "RefusalSeen", "SandboxedProcess", "Sender", "answer_event", "answer_hidden_sockets_with", "answer_retry_with", "hooked_agents", "keep_hooks", "note_error", "on_sandbox_refusal", "owners", "present", "process_facts", "prompt_text", "record_event", "remove_all", "rows", "set_protection", "settle", "spool_folder", "still_sandboxed", "sweep", "tracking", "unverified", "versions", "who_asks"]
 
 #: Where hook events wait while the dashboard is away (``protect.spool``); uninstall deletes it with the data.
 spool_folder = spool.folder

@@ -309,6 +309,11 @@ def on_refusal(kind: str, name: str, agent: str, instance: str, folder: str, pid
         permissions.refused(kind, agent, instance, folder, pid)
 
 
+#: How a sandbox refusal goes on for an agent (the person asked, an allow applying now or at its next start):
+#: ``agent_hooks.answer_retry_with`` reads it through the shields' entry.
+retry_route = permissions.retry_route
+
+
 def open_app(app: str) -> str:
     """Relaunches GUI agent *app* inside the sandbox (D10); raises with a sentence when it can not."""
     if platform.unavailable():
