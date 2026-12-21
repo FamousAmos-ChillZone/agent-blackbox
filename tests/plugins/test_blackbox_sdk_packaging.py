@@ -133,3 +133,30 @@ def test_the_typescript_package_installs_and_runs_on_plain_node(tmp_path):
                                 timeout=RUN_SECONDS, check=False)
     version = json.loads((TS_SDK / "package.json").read_text(encoding="utf-8"))["version"]
     assert result.stdout.split() == [version, "owner", "block", "allow"], result.stdout + result.stderr
+
+
+def _relative_imports(module: Path) -> list[str]:
+    import re
+    text = module.read_text(encoding="utf-8")
+    return re.findall(r"""(?:^|\n)\s*(?:import|export)\b[^'"]*?from\s+["']([^"']+)["']""", text) + \
+        re.findall(r"""(?:^|\n)\s*import\s+["']([^"']+)["']""", text)
+
+
+def test_the_core_entry_never_reaches_node():
+    """A browser view imports ``@umanitek/blackbox/core`` (records, errors, Change, HELD, Answer, Requester,
+    namespaces) and must never pull ``node:http`` or any other Node module, however deep (Daria's packaging gap)."""
+    package = json.loads((TS_SDK / "package.json").read_text(encoding="utf-8"))
+    entry = package["exports"]["./core"]
+    seen, todo, node_modules_used = set(), [TS_SDK / entry["import"]], []
+    while todo:
+        module = todo.pop().resolve()
+        if module in seen:
+            continue
+        seen.add(module)
+        for target in _relative_imports(module):
+            if target.startswith("node:") or not target.startswith("."):
+                node_modules_used.append(f"{module.name} -> {target}")
+            else:
+                todo.append(module.parent / target)
+    assert not node_modules_used, node_modules_used
+    assert (TS_SDK / entry["types"]).exists()

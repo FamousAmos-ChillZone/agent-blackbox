@@ -12,7 +12,7 @@
  * (DEC-275) and per-shield actions (design §2).
  */
 import { ApprovalDenied, ApprovalExpired } from "./errors.js";
-import { HELD } from "./transport.js";
+import { HELD } from "./wire.js";
 export const POLL_MS = 500;
 /** The result of a change: applied with its new `value`, or held with its `approval`. */
 export class Change {
