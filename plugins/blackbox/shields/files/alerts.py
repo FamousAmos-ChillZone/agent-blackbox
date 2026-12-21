@@ -143,6 +143,19 @@ def _restore_alerts() -> list[dict[str, Any]]:
     return rows
 
 
+def _outside_alerts() -> list[dict[str, Any]]:
+    """An agent session the OS did not show inside Blackbox's sandbox (DEC-265's session-start check)."""
+    rows = []
+    for row in sandbox.session_check.records():
+        ts, agent, out = float(row.get("ts") or 0), str(row.get("agent") or ""), row.get("answer") == "not-sandboxed"
+        who = _agent_name(agent)
+        text = (f"{who} started outside Blackbox's sandbox. Start it again from a new terminal window." if out else
+                f"Blackbox could not confirm that {who} started inside its sandbox. Start it again from a new terminal window.")
+        rows.append(_alert(f"agent-outside-sandbox:{ts:.6f}:{agent}", "agent-outside-sandbox", ts, "high" if out else "medium",
+                           "", agent, text))
+    return rows
+
+
 def _line_alerts() -> list[dict[str, Any]]:
     """Lines added to a shell start file (DEC-261: open to agents and installers): what was written, and why one is suspicious."""
     rows = []
@@ -200,5 +213,5 @@ def shield_alerts() -> list[ShieldAlert]:
 def alerts(limit: int = MAX_ALERTS) -> list[dict[str, Any]]:
     """The shield's latest alerts (changes inside protected items, refusals, a restored PATH block,
     a watched folder's new and known-bad files), newest first."""
-    merged = _change_alerts() + _hit_alerts() + _restore_alerts() + _line_alerts() + _watched_alerts() + _package_alerts() + _request_alerts() + _grant_alerts()
+    merged = _change_alerts() + _hit_alerts() + _restore_alerts() + _line_alerts() + _outside_alerts() + _watched_alerts() + _package_alerts() + _request_alerts() + _grant_alerts()
     return sorted(merged, key=lambda alert: -alert["ts"])[:max(0, limit)]

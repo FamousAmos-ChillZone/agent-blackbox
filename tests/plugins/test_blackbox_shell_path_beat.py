@@ -110,7 +110,7 @@ def test_an_agent_session_start_runs_the_session_start_listeners(monkeypatch):
     from tests.waiting import wait_until
     started: list[str] = []
     monkeypatch.setattr(events, "_session_listeners", [])
-    agent_hooks.on_session_start(lambda agent, sender: started.append(agent))
+    agent_hooks.on_session_start(lambda agent, session, sender: started.append(agent))
     payload = {"session_id": "s-1", "cwd": "/tmp", "hook_event_name": "SessionStart", "source": "startup"}
     events.answer_event(events.validate(runner.summary("claude-code", "session_start", payload)))
     wait_until(lambda: started, timeout=10)
@@ -120,5 +120,5 @@ def test_an_agent_session_start_runs_the_session_start_listeners(monkeypatch):
 def test_the_dashboard_puts_the_guard_on_each_session_start(monkeypatch):
     ran: list[str] = []
     monkeypatch.setattr(shields, "guard_path_block", lambda: ran.append("beat"))
-    api_routes._guard_at_session_start("claude-code", None)
+    api_routes._guard_at_session_start("claude-code", "s-1", None)
     assert ran == ["beat"]
