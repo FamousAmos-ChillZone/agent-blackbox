@@ -150,16 +150,20 @@ def test_the_go_betweens_endpoints_pass_the_boundary_without_a_token(endpoint):
 
 
 
-def test_the_command_runs_in_the_callers_folder_and_the_dialog_says_where(shown, tmp_path, monkeypatch):
-    """Security review J10 / C5: the go-between passed no folder, so the platform ran every command at "/"; the folder
-    is the asker's, and the dialog names it."""
+def test_the_dialog_and_the_question_say_the_command_runs_in_the_root_folder(shown, tmp_path, monkeypatch):
+    """Security review J10 / C5 / K3: every OS runs the command in "/" (never a folder the agent can write), so the
+    dialog and Blackbox's question say so, and that a file in the agent's folder must be named by its full path."""
     work = tmp_path / "work"
     work.mkdir()
     answer = _ask(["make", "install"], str(work))
     from tests.waiting import wait_until
     wait_until(lambda: jobs.get(answer["job"]).since(0)[2], timeout=5)
-    [(_argv, prompt, folder)] = shown
-    assert folder == str(work.resolve()) and f"in {work.resolve()}" in prompt
+    [(_argv, prompt, _folder)] = shown
+    assert "in /:" in prompt and "full path" in prompt and str(work.resolve()) not in prompt
+    with pytest.raises(ShieldApiError):
+        _post(["make", "install"], str(work))
+    [request] = [each for each in requests.pending() if each.permission == admin.PERMISSION]
+    assert "runs in /" in request.detail and "full path" in request.detail
 
 
 
@@ -171,7 +175,7 @@ def test_blackbox_asks_with_the_whole_command_the_folder_and_what_it_can_not_che
     assert waiting.value.status == 423 and shown == []
     [request] = [each for each in requests.pending() if each.permission == admin.PERMISSION]
     assert request.agent == "claude-code" and "make install" in request.detail and "in /" in request.detail
-    assert "reads files in that folder" in request.detail
+    assert "reads the files it is given" in request.detail
 
 
 def test_an_allow_is_spent_by_one_run_and_the_next_is_asked_again(shown):
@@ -266,3 +270,58 @@ def test_checking_and_marking_one_at_a_time_is_one_step():
     assert busy.value.status == 409
     admin.release("claude-code:s1")
     admin.claim("claude-code:s1")
+
+
+# -- re-review M: more programs that run another one; the two one-at-a-time edges --------------------------------------
+
+@pytest.mark.parametrize("argv", [
+    ["find", ".", "-exec", "sudo", "id", ";"], ["nsenter", "-t", "1", "id"], ["unshare", "-r", "id"], ["systemd-run", "id"],
+    ["sg", "wheel", "id"], ["script", "-q", "/dev/null", "id"], ["busybox", "sh"], ["sandbox-exec", "-n", "x", "id"],
+    ["launchctl", "asuser", "0", "id"], ["launchctl", "bsexec", "1", "id"],
+])
+def test_more_programs_that_run_another_one_are_refused(shown, argv):
+    with pytest.raises(ShieldApiError) as refused:
+        _post(argv)
+    assert refused.value.status == 400 and shown == []
+
+
+def test_launchctl_and_find_on_their_own_are_still_asked(shown):
+    for argv in (["launchctl", "kickstart", "-k", "system/x"], ["find", "/var/log", "-name", "*.old", "-delete"]):
+        with pytest.raises(ShieldApiError) as waiting:
+            _post(argv)
+        assert waiting.value.status == 423
+        requests.reset()
+
+
+def test_a_busy_session_is_told_so_before_its_once_allow_is_spent(shown, monkeypatch):
+    """M: two requests that pass the early check at the same moment: the one that finds the session busy is refused
+    (409) BEFORE its once grant is spent, so the grant still runs the command afterwards."""
+    monkeypatch.setattr(admin, "_admitted", lambda session: None)   # both passed the early check together
+    with pytest.raises(ShieldApiError):
+        _post(["true"])
+    [request] = [each for each in requests.pending() if each.permission == admin.PERMISSION]
+    answers.answer({"id": request.id, "choice": "once"}, act=lambda _request: None)
+    admin.claim("claude-code:s1")
+    with pytest.raises(ShieldApiError) as busy:
+        _post(["true"])
+    assert busy.value.status == 409
+    admin.release("claude-code:s1")
+    assert _finished(_post(["true"]))[3] == 0 and len(shown) == 1
+
+
+def test_a_claim_whose_job_never_starts_lapses(monkeypatch):
+    """M: a planned run that is never started does not hold the session's one-at-a-time mark for good."""
+    clock = {"now": 1000.0}
+    monkeypatch.setattr(admin.time, "time", lambda: clock["now"])
+    admin.claim("claude-code:s1")
+    with pytest.raises(ShieldApiError):
+        admin.claim("claude-code:s1")
+    clock["now"] += admin.START_SECONDS + 1
+    admin.claim("claude-code:s1")
+
+
+def test_sandbox_exec_and_script_run_the_words_after_them():
+    """Max's macOS half follows a pass-through program to the real one: both are pass-through programs too."""
+    from plugins.blackbox.kernel import admin_programs
+    assert {"sandbox-exec", "script"} <= admin_programs.PASS_THROUGH
+    assert admin_programs.refused_program(["script", "-q", "/dev/null", "su"]) in ("script", "su")

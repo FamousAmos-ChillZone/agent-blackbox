@@ -17,8 +17,7 @@ from platform import machine
 from typing import Callable, Collection, Optional
 
 from ......kernel import constants
-from ..peer_process import process_started
-from ..sandbox_check import SandboxCheck
+from ..sandbox_check import SandboxCheck, process_started
 from .launchers import LAUNCH_CONTROL, LAUNCH_PROBE_PREFIX, STARTED_FOLDER
 
 PS = "/bin/ps"

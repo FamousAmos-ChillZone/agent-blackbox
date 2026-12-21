@@ -33,9 +33,9 @@ else:
             hides_socket, launcher_script, layers, manager_shims, network_rules, open_app, open_folder, open_shim, open_url, open_with, osascript_shim, prepare,
             refresh_tools, render, run_script, shell_shim, spawn_brew, startup_places, stop_group, unavailable, unprepare)
 
-from .peer_process import connection_pid, peer_pid, process_started   # every OS: psutil reads the process table
+from .peer_process import connection_pid, peer_pid   # every OS: psutil reads the process table
 from . import sandbox_check
-from .sandbox_check import SandboxCheck
+from .sandbox_check import SandboxCheck, process_started   # the one start-time definition (L1)
 
 # Whether an agent's process really runs in the sandbox (the session-start check, DEC-265): each OS module adds its own
 # process_is_sandboxed(pid, reference_pid=None); one that has none answers COULD_NOT_TELL, never a pass (LES-160).
