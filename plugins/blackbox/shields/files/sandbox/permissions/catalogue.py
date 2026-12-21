@@ -30,7 +30,7 @@ import sys
 
 from .....kernel import constants, persistence_places, protected_defaults
 from .....kernel.os_layout import machine_words
-from .model import Mode, Never, Permission, Route
+from .model import TARGET_HOST, TARGET_ITEM, Mode, Never, Permission, Route
 
 LINUX = sys.platform.startswith("linux")
 MACOS = sys.platform == "darwin"
@@ -47,6 +47,11 @@ BLOCK_ALLOW = (Mode.BLOCK, Mode.ALLOW)
 #: Why a permission is "not controllable yet": its OS check is not proven on a real service.
 UNPROVEN = (f"not controllable yet: Blackbox has not yet proven that {'Linux' if LINUX else 'macOS'} enforces it, so it is "
             "not offered")
+#: Rules for one ssh host or one keychain item (DEC-257) are read by what enforces them: Blackbox's internet proxy (the
+#: helper) for a host, and the ``security`` stand-in on the sandboxed PATH for an item. Until both read them, the
+#: permissions are not offered: a rule that nothing enforces would read "on" while the old behaviour still holds.
+SSH_HOSTS_PENDING = "arrives with the next release: Blackbox's internet proxy reads a host rule from then"
+KEYCHAIN_ITEMS_PENDING = "arrives with the next release, with the sandbox's security stand-in"
 #: Linux, phase 1 (F4): the keyring is reached over the session bus, which the sandbox hides.
 KEYCHAIN_BLOCKED = ("blocked inside the sandbox on Linux for now: the session bus that reaches your keyring is hidden "
                     "there (gh and git fall back to their own token files)")
@@ -148,6 +153,18 @@ PERMISSIONS: tuple[Permission, ...] = (
                when_blocked="keychain reads fail: git's keychain helper, gh and agents that keep their sign-in in the "
                             "keychain (Claude Code) are signed out inside the sandbox; use a token in the environment "
                             "or a file instead"),
+    Permission("ssh-hosts", "ssh to other machines", "ssh, scp and git over ssh to a host you allowed, one host at a time "
+               "(your ssh-agent signs; the key files stay closed)",
+               "the agent can log in to that machine and run commands there, outside the sandbox", Route.BROKER, Mode.ASK,
+               BLOCK_ASK_ALLOW, targets=TARGET_HOST, controllable=False, note=SSH_HOSTS_PENDING,
+               when_blocked="ssh reaches only the common git hosts (github.com, gitlab.com, bitbucket.org, codeberg.org) "
+                            "through Blackbox's proxy"),
+    Permission("keychain-items", "Other tools' keychain items", "the security command reading or saving one keychain "
+               "item by its name, done by Blackbox outside the sandbox (an agent's own sign-in needs no answer)",
+               "the item may be another tool's password or token", Route.BROKER, Mode.ASK, BLOCK_ASK_ALLOW,
+               targets=TARGET_ITEM, controllable=False, note=KEYCHAIN_ITEMS_PENDING,
+               when_blocked="security finds no item but the agent's own sign-in; dumping or exporting the keychain is "
+                            "refused in every mode"),
     Permission("mounts", "Mounting disk images and network shares", "attaching a disk image (hdiutil attach) or mounting a "
                "network share (smb, nfs, afp) from inside the sandbox",
                "a crafted disk image puts the system's filesystem code in the agent's reach, a share can carry your stored "

@@ -106,7 +106,7 @@ def test_the_setting_is_one_spelling_and_survives_every_other_change():
     stored = Settings(open_places=("~/odd",))
     assert section.parse(section.as_section(stored), errors := []).open_places == ("~/odd",) and not errors
     rule, folder = Rule("docker", Mode.ALLOW), FolderRule("~/x", Access.NONE)
-    for changed in (api._with_rule(stored, rule), api._without_rule(stored, "docker", Scope()), api._with_folder(stored, folder),
+    for changed in (api._with_rule(stored, rule), api._without_rule(stored, Rule("docker", Mode.BLOCK, Scope())), api._with_folder(stored, folder),
                     api._without_folder(stored, folder), section.with_legacy(stored)):
         assert changed.open_places == ("~/odd",)
 

@@ -48,7 +48,7 @@ from ....shield_api import ShieldApiError, ShieldContext
 from ... import mode as mode_module
 from .catalogue import ALWAYS_ON, BY_ID, NEVER, NOT_CONTROLLABLE, PERMISSIONS
 from .judge import section_weakening
-from .model import Access, FolderRule, Mode, Never, Permission, Route, Rule, Scope, Settings
+from .model import Access, FolderRule, Mode, Never, Permission, Route, Rule, Scope, Settings, canonical_target
 from .section import FOLDERS, OPEN_PLACES, REMOVE, RULES, SECTION, as_section, current, known_agent, problems, unread
 
 logger = logging.getLogger(__name__)
@@ -94,7 +94,11 @@ def _rule(body: Mapping[str, Any]) -> Rule:
     if mode is None:
         raise ShieldApiError(400, f"{permission.name} can be set to {', '.join(each.value for each in permission.modes)}")
     ports = body.get("ports") or ()
-    return Rule(permission.id, mode, _scope(body), tuple(ports) if isinstance(ports, list) else ())
+    target = body.get("target", "")
+    if "target" in body and (not permission.targets or canonical_target(permission.targets, target) != target):
+        raise ShieldApiError(400, f"name one {permission.targets} in its one spelling" if permission.targets
+                             else f"{permission.name} takes no target")
+    return Rule(permission.id, mode, _scope(body), tuple(ports) if isinstance(ports, list) else (), target)
 
 
 def _folder(body: Mapping[str, Any], access_needed: bool = True) -> FolderRule:
@@ -125,12 +129,12 @@ def _each_agent(body: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 
 
 def _with_rule(settings: Settings, rule: Rule) -> Settings:
-    kept = tuple(each for each in settings.rules if (each.permission, each.scope) != (rule.permission, rule.scope))
+    kept = tuple(each for each in settings.rules if each.identity != rule.identity)
     return replace(settings, rules=kept + (rule,))
 
 
-def _without_rule(settings: Settings, permission: str, scope: Scope) -> Settings:
-    return replace(settings, rules=tuple(each for each in settings.rules if (each.permission, each.scope) != (permission, scope)))
+def _without_rule(settings: Settings, rule: Rule) -> Settings:
+    return replace(settings, rules=tuple(each for each in settings.rules if each.identity != rule.identity))
 
 
 def _with_folder(settings: Settings, folder: FolderRule) -> Settings:
@@ -170,8 +174,7 @@ def _planned(name: str, body: Mapping[str, Any]) -> Settings:
         return now
     if name == "permission-clear":
         for each in _each_agent(body):
-            rule = _rule({**each, "mode": Mode.BLOCK.value})
-            now = _without_rule(now, rule.permission, rule.scope)
+            now = _without_rule(now, _rule({**each, "mode": Mode.BLOCK.value}))
         return now
     if name == "folder-set":
         return _with_folder(now, _folder(body))
@@ -200,12 +203,12 @@ def _unread_named(name: str, body: Mapping[str, Any]) -> list[str]:
         if not found:
             raise ShieldApiError(404, "no such stored rule (it was removed, or it can be read again)")
         return found
-    wanted = (body.get(field), body.get("agent") or "", body.get("project") or "")
-    readable = as_section(current())[key]
-    if any((row[field], row.get("agent", ""), row.get("project", "")) == wanted for row in readable):
+    def words(row: Mapping[str, Any]) -> tuple[Any, ...]:
+        return row.get(field), row.get("agent") or "", row.get("project") or "", row.get("target") or ""
+    wanted = words(body)
+    if any(words(row) == wanted for row in as_section(current())[key]):
         return []   # a rule in force is what these words mean
-    return [row.id for row in rows if isinstance(row.row, Mapping)
-            and (row.row.get(field), row.row.get("agent") or "", row.row.get("project") or "") == wanted]
+    return [row.id for row in rows if isinstance(row.row, Mapping) and words(row.row) == wanted]
 
 
 def _section(name: str, body: Mapping[str, Any]) -> dict[str, Any]:
