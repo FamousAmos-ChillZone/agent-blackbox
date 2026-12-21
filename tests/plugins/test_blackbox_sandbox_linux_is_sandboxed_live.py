@@ -30,6 +30,7 @@ from plugins.blackbox.shields.files import sandbox
 from plugins.blackbox.shields.files.sandbox import permissions, profiles
 from plugins.blackbox.shields.files.sandbox.permissions.model import Settings
 from plugins.blackbox.shields.files.sandbox.platform.linux import probe, profile, sandboxed
+from plugins.blackbox.shields.files.sandbox.platform.peer_process import process_started
 from plugins.blackbox.shields.files.sandbox.platform.root_owned import held_by_root
 from plugins.blackbox.shields.files.sandbox.platform.sandbox_check import SandboxCheck
 from tests.plugins._blackbox_linux_live import cannot_run, live_launcher
@@ -91,10 +92,11 @@ def _marked(mark: str) -> int:
     return 0
 
 
-def _start_time(pid: int) -> int:
-    with open(f"/proc/{pid}/stat", encoding="utf-8") as handle:
-        stat = handle.read()
-    return int(stat[stat.rfind(")") + 1:].split()[19])
+def _start_time(pid: int) -> float:
+    """What the session check passes: ``platform.process_started`` (psutil's create_time)."""
+    started = process_started(pid)
+    assert started is not None
+    return started
 
 
 def _check(bench, pid: int, digest: str, **options) -> SandboxCheck:
@@ -141,4 +143,4 @@ def test_the_real_launcher_on_a_policy_blackbox_did_not_render_is_not_sandboxed_
 def test_a_start_time_that_is_not_the_processs_is_could_not_tell_j3(bench):
     policy, digest = _policy(bench, "claude-code")
     pid = _start(bench, [profile.SANDBOX, "run", "--policy", policy, "--"])
-    assert _check(bench, pid, digest, started=_start_time(pid) + 1) is SandboxCheck.COULD_NOT_TELL
+    assert _check(bench, pid, digest, started=_start_time(pid) + 1.0) is SandboxCheck.COULD_NOT_TELL

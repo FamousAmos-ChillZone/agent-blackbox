@@ -246,3 +246,29 @@ def test_a_relative_word_naming_a_place_in_root_the_agent_can_write_is_refused(m
 
 def test_a_path_not_made_yet_in_a_root_held_folder_may_be_named(machine):
     assert admin.run_as_admin(["true", "/usr/bin/not-made-yet-by-anyone", "install", "-y"], "…")[0] == 0
+
+
+@pytest.mark.parametrize("output", ["Error executing command as another user: Not authorized\n\nThis incident has been reported.\n",
+                                    "Error executing command as another user: Request dismissed\n"], ids=["not authorized", "dismissed"])
+def test_a_dialog_the_person_dismissed_reads_as_cancelled(output):
+    """The broker's one-hour cool-down after a cancelled dialog (security review C3) reads this: pkexec's 126 with
+    polkit's refusal is the person saying no."""
+    assert admin.admin_dialog_cancelled(126, output) is True
+
+
+@pytest.mark.parametrize(("code", "output"), [
+    (0, "done\n"), (1, "E: Unable to locate package x\n"),
+    (126, "Blackbox does not run this as an administrator: env is not run as an administrator for an agent; run it yourself."),
+    (127, "Error executing command as another user: No authentication agent found.\n"),
+    (124, "The password dialog waited 300 seconds and nobody answered: it was closed and nothing was run."),
+    (126, "pkexec could not be started (Permission denied); nothing was run; run it yourself.")],
+    ids=["ran", "failed", "Blackbox refused", "no dialog", "nobody answered", "not started"])
+def test_only_the_persons_no_reads_as_cancelled(code, output):
+    """A refusal of Blackbox's own, a session with no dialog, or a dialog nobody answered is not the person's no."""
+    assert admin.admin_dialog_cancelled(code, output) is False
+
+
+@pytest.mark.skipif(not __import__("sys").platform.startswith("linux"), reason="the facade loads Linux's module on Linux")
+def test_the_platform_facade_hands_the_broker_linuxs_cancel_reading():
+    from plugins.blackbox.shields.files.sandbox import platform
+    assert platform.admin_dialog_cancelled is admin.admin_dialog_cancelled

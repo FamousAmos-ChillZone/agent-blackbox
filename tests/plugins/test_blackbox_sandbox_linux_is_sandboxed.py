@@ -166,11 +166,13 @@ def test_no_digests_from_the_caller_is_could_not_tell(machine):
     assert machine.check(digests=set()) is SandboxCheck.COULD_NOT_TELL
 
 
-def test_a_pid_whose_start_time_is_not_the_callers_is_could_not_tell_j3(machine):
-    """Pinned: the caller names the process it saw by its start time; a reused pid is another process."""
+def test_a_pid_whose_start_time_is_not_the_callers_is_could_not_tell_j3(machine, monkeypatch):
+    """Pinned: the caller names the process it saw by its start time — the session check's
+    ``platform.process_started`` (psutil's create_time, seconds) — and a reused pid is another process."""
     machine.sandboxed_run()
-    assert machine.check(started=5000) is SandboxCheck.SANDBOXED
-    assert machine.check(started=4999) is SandboxCheck.COULD_NOT_TELL
+    monkeypatch.setattr(sandboxed, "process_started", lambda pid: 1797500000.25 if pid == AGENT else None)
+    assert machine.check(started=1797500000.25) is SandboxCheck.SANDBOXED
+    assert machine.check(started=1797499999.0) is SandboxCheck.COULD_NOT_TELL
 
 
 def test_a_process_that_is_gone_or_a_bad_pid_is_could_not_tell(machine):

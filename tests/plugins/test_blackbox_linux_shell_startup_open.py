@@ -135,10 +135,11 @@ def _closing_of(lines: list[str], path: str) -> list[str]:
     return sorted(line for line in lines if " /" in line and _path(line) == path)
 
 
-def test_a_shell_file_that_is_a_link_stays_closed_and_never_opens_its_target_with_a_high(home, monkeypatch):
+def test_a_shell_file_that_is_a_link_stays_closed_and_never_opens_its_target(home, monkeypatch):
     """Security review of eng/everyday-linux-lina-3 (High): opening by the resolved path let a planted link
     ``~/.bashrc -> ~/.claude/settings.json`` open the agent's hook settings to writes. Only the shell file's own
-    path opens, never a target; a shell file that is a link stays closed, and a HIGH is recorded."""
+    path opens, never a target; a shell file that is a link stays closed. Its HIGH is ``path_guard``'s (the
+    shell_path list leaves it out and names it), so the opening records none of its own: one finding, not two."""
     from plugins.blackbox import audit
     found = []
     monkeypatch.setattr(audit, "record_for", lambda *args, **kw: found.append(kw))
@@ -152,11 +153,16 @@ def test_a_shell_file_that_is_a_link_stays_closed_and_never_opens_its_target_wit
     assert _closing_of(opened, str(hooks)) == _closing_of(blocked, str(hooks)) != []
     assert _closing_of(opened, str(home / ".bashrc")) == _closing_of(blocked, str(home / ".bashrc")) != []
     assert _naming(opened, str(home / ".zshrc")) == []                    # a plain shell file still opens
-    highs = [finding for each in found for finding in each.get("findings", ()) if finding.get("severity") == "high"]
-    assert highs and ".bashrc" in highs[0]["evidence"], found
+    assert found == [], "path_guard records a start file that is a link; the opening adds no second finding"
 
 
-def test_a_shell_file_reached_through_a_linked_folder_stays_closed(home, tmp_path):
+def test_a_shell_file_reached_through_a_linked_folder_stays_closed_with_a_high(home, tmp_path, monkeypatch):
+    """A file in a linked folder is not itself a link, so the shell_path list keeps it: the opening leaves it closed
+    and records the HIGH itself, once."""
+    from plugins.blackbox import audit
+    found = []
+    monkeypatch.setattr(audit, "record_for", lambda *args, **kw: found.append(kw))
+    monkeypatch.setattr(closing, "_reported", set())
     dotfiles = Path(os.path.realpath(tmp_path)) / "dotfiles" / "fish"
     dotfiles.mkdir(parents=True)
     (dotfiles / "config.fish").write_text("# fish\n", encoding="utf-8")
@@ -168,3 +174,7 @@ def test_a_shell_file_reached_through_a_linked_folder_stays_closed(home, tmp_pat
     places = dataclasses.replace(places, startup_files=(*places.startup_files, fish, str(dotfiles / "config.fish")))
     opened = closing.shell_startup_open(places, frozenset({closing.SHELL_STARTUP_PERMISSION}), str(home))
     assert fish in opened.startup_files and str(dotfiles / "config.fish") in opened.startup_files
+    highs = [finding for each in found for finding in each.get("findings", ()) if finding.get("severity") == "high"]
+    assert len(highs) == 1 and "config.fish" in highs[0]["evidence"], found
+    closing.shell_startup_open(places, frozenset({closing.SHELL_STARTUP_PERMISSION}), str(home))
+    assert len(found) == 1, "once per link"

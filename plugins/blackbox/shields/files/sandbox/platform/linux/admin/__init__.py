@@ -211,6 +211,20 @@ def _outcome(child) -> tuple[int | None, str]:
                       "stop it (it is root's). Check its effect before running it again.")
 
 
+#: What polkit says when the person said no: dismissed the dialog, or failed to give the password.
+CANCELLED_WORDS = ("Not authorized", "Request dismissed")
+#: The line pkexec writes before polkit's reason.
+PKEXEC_REFUSAL = "Error executing command as another user:"
+
+
+def admin_dialog_cancelled(code: int, output: str) -> bool:
+    """True when *code* and *output* (what :func:`run_as_admin` answered) mean the PERSON said no in the password
+    dialog: pkexec's 126 with polkit's own refusal. Blackbox's own refusals (126 with its own words), a session with no
+    dialog (127), a dialog nobody answered (124) or a command that ran are not (the broker's one-hour cool-down after a
+    cancelled dialog reads this; security review C3)."""
+    return code == REFUSED and PKEXEC_REFUSAL in output and any(word in output for word in CANCELLED_WORDS)
+
+
 def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, str]:
     """Run *argv* as an administrator through the system's pkexec, once, for an agent asking from *folder*:
     ``(exit code, output)``. *prompt* is the broker's; pkexec shows polkit's own text with the command line."""
@@ -244,5 +258,5 @@ def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, 
     return code, output
 
 
-__all__ = ["ADMIN_LOG_NOTE", "DIALOG_SECONDS", "MAX_OUTPUT", "NOT_RUN_AS_ADMIN", "PKEXEC_PLACES", "REFUSED", "RUN_SECONDS",
-           "SYSTEM_PATH", "TIMED_OUT", "program_of", "refusal", "run_as_admin", "system_pkexec"]
+__all__ = ["ADMIN_LOG_NOTE", "CANCELLED_WORDS", "DIALOG_SECONDS", "MAX_OUTPUT", "NOT_RUN_AS_ADMIN", "PKEXEC_PLACES", "REFUSED", "RUN_SECONDS",
+           "SYSTEM_PATH", "TIMED_OUT", "admin_dialog_cancelled", "program_of", "refusal", "run_as_admin", "system_pkexec"]

@@ -51,6 +51,7 @@ process_is_sandboxed = getattr(_this_os, "process_is_sandboxed", sandbox_check.n
 if sys.platform.startswith("linux"):
     from .linux import run_as_admin as run_as_admin   # re-exported: brokered/admin reads it by getattr
     from .linux.admin import ADMIN_LOG_NOTE as ADMIN_LOG_NOTE   # for the broker's ask (C7): pkexec logs the command
+    from .linux.admin import admin_dialog_cancelled as admin_dialog_cancelled   # the broker's cool-down: the person said no
 
 __all__ = [
     "APPS",

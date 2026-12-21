@@ -39,7 +39,7 @@ def _policy(home: Path, settings: Settings = Settings()) -> list[str]:
 
 
 def test_a_settings_folder_is_closed_whole_and_its_file_has_no_cover_to_lose(home):
-    lines = _policy(home)
+    lines = _policy(home, Settings(rules=(Rule("shell-startup", Mode.BLOCK),)))   # DEC-265: open by default
     assert f"ro {home}/.config/git" in lines and f"startup-ro {home}/.config/git/config" not in lines
     assert f"ro {home}/.copilot/hooks" in lines and f"must-close {home}/.copilot/hooks" in lines
     assert any(line.endswith(f"{home}/.bashrc") for line in lines), "a file in the home folder keeps its own"
