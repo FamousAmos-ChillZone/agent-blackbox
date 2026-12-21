@@ -21,7 +21,7 @@ if sys.platform == "darwin":
             PROJECT_INDEX, RUN_INFIX, SETUID_NOTE, TOOLS_FOLDER, FOLDER_OPENER, brew_shim, broker_shims, command_shim, find_app, find_person_app, is_driver,
             hides_socket, launcher_script, layers, manager_shims, network_rules, open_app, open_folder, open_shim, open_url, open_with, osascript_shim, prepare,
             refresh_tools, render, run_script, shell_shim, spawn_brew, startup_places, stop_group, unavailable, unprepare)
-    from .macos import run_as_admin, run_security, unserved_standin   # an agent's sudo and security, run outside
+    from .macos import admin_dialog_cancelled, run_as_admin, run_security, unserved_standin   # an agent's sudo and security, run outside
 elif sys.platform.startswith("linux"):
     from .linux import (APPS, BREW_PATHS, HELPER_REPORTS_REFUSALS, MANAGER_FOLDERS, ONCE_MINUTES, SYSTEM_NAME, ProcessFacts, describe, is_system, terminate, ONCE_SUFFIX, PROFILE_SUFFIX,
             PROJECT_INDEX, RUN_INFIX, SETUID_NOTE, TOOLS_FOLDER, FOLDER_OPENER, brew_shim, broker_shims, command_shim, find_app, find_person_app, is_driver,
@@ -55,6 +55,10 @@ if sys.platform != "darwin":
         """No stand-in while a go-between has no endpoint: the program runs as it did before (the review, A1)."""
         return ""
 
+    def admin_dialog_cancelled(code: int, output: str) -> bool:
+        """False: with no administrator runner here, no dialog was shown to cancel (``brokered.admin``'s cool-down)."""
+        return False
+
 __all__ = [
     "APPS",
     "BREW_PATHS",
@@ -71,6 +75,7 @@ __all__ = [
     "TOOLS_FOLDER",
     "ProcessFacts",
     "SandboxCheck",
+    "admin_dialog_cancelled",
     "brew_shim",
     "broker_shims",
     "command_shim",

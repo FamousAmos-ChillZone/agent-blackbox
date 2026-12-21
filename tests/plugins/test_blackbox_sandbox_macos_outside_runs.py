@@ -381,3 +381,44 @@ def test_an_existing_file_after_a_grouped_option_is_the_agents_file(ran, project
     applescript, calls = ran
     code, output = applescript.run_as_admin(["ln", "-sfx.sh", "/usr/local/bin/x"], "Blackbox: Codex wants this", folder=str(project))
     assert code != 0 and "a file the agent can change" in output and calls == [], output
+
+
+#: osascript's own words when the person cancels the password dialog, and when a command that RAN printed the same
+#: number and failed: captured from /usr/bin/osascript (``error number -128``; ``do shell script`` exiting 1).
+CANCELLED_OUTPUT = "7:30: execution error: User canceled. (-128)\n"
+RAN_AND_FAILED_OUTPUT = "7:45: execution error: x (-128) (1)\n"
+
+
+@pytest.mark.parametrize(("code", "output", "cancelled"), [
+    (1, CANCELLED_OUTPUT, True),
+    (1, "0:62: execution error: Abgebrochen. (-128)", True),   # the words follow the Mac's language; the number does not
+    (1, RAN_AND_FAILED_OUTPUT, False),                          # the command ran: osascript ends with ITS exit code
+    (1, "0:62: execution error: boom (3)", False),
+    (126, f"blackbox: refused {CANCELLED_OUTPUT}", False),      # NOT_RUN: Blackbox refused, no dialog was shown
+    (124, "blackbox: nobody answered the password dialog; nothing ran", False),
+    (0, "", False),
+    (1, "x" * (64 * 1024 - len("(-128)")) + "(-128)", False),   # cut at the output cap: its end is not osascript's
+], ids=["cancelled", "cancelled-other-language", "ran-printed-128", "ran-failed", "refused", "timed-out", "ran-ok", "cut-at-cap"])
+def test_only_osascripts_own_cancel_counts_as_the_person_cancelling(code, output, cancelled):
+    """``brokered.admin``'s one-hour cool-down starts only when the PERSON cancelled the dialog (AppleScript -128),
+    never when the command ran and failed, was refused, or nobody answered."""
+    assert platform.admin_dialog_cancelled(code, output) is cancelled
+
+
+def test_the_admin_go_between_reads_the_macos_cancel():
+    """The go-between's cool-down reads this platform's answer, not its no-dialog default."""
+    from plugins.blackbox.shields.files.sandbox.brokered import admin
+    assert admin.dialog_cancelled(1, CANCELLED_OUTPUT) is True
+    assert admin.dialog_cancelled(1, RAN_AND_FAILED_OUTPUT) is False
+
+
+@LIVE
+def test_live_osascripts_cancel_and_a_failed_command_are_told_apart():
+    """Real osascript, no dialog: ``error number -128`` is what a cancelled dialog raises."""
+    def run(*script: str, argv: tuple[str, ...] = ()) -> tuple[int, str]:
+        lines = [arg for line in ("on run argv", *script, "end run") for arg in ("-e", line)]
+        done = subprocess.run(["/usr/bin/osascript", "-l", "AppleScript", *lines, *argv], capture_output=True, text=True,
+                              timeout=30, check=False)
+        return done.returncode, done.stdout + done.stderr
+    assert platform.admin_dialog_cancelled(*run("error number -128")) is True
+    assert platform.admin_dialog_cancelled(*run("do shell script (item 1 of argv)", argv=('echo "(-128)" >&2; exit 1',))) is False

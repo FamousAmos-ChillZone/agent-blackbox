@@ -281,9 +281,26 @@ def run_as_admin(argv: list[str], prompt: str, folder: Optional[str] = None) -> 
     return done.returncode, (done.stdout + done.stderr)[:MAX_OUTPUT_CHARS]
 
 
+#: The exit code osascript ends with when its script raised an error, the person's cancel included.
+OSASCRIPT_ERROR = 1
+#: AppleScript's "User canceled." error number, which osascript prints last, as ``(-128)``, when the person closes the
+#: password dialog without typing it. WHY the number and not the words: the words follow the Mac's language.
+CANCELLED = "(-128)"
+
+
+def admin_dialog_cancelled(code: int, output: str) -> bool:
+    """Whether :func:`run_as_admin`'s ``(code, output)`` says the person cancelled the password dialog (nothing ran).
+
+    osascript ends a failed ``do shell script`` with the error's number in brackets: a command that ran and failed
+    ends ``(<its exit code>)``, 0 to 255, so only the dialog's own cancel ends ``(-128)``. A refusal (:data:`NOT_RUN`), a
+    timeout (124) or an output cut at :data:`MAX_OUTPUT_CHARS` (its end is not osascript's) is never a cancel."""
+    return (code == OSASCRIPT_ERROR and isinstance(output, str) and len(output) < MAX_OUTPUT_CHARS
+            and output.rstrip().endswith(CANCELLED))
+
 __all__ = [
     "ADMIN_TIMEOUT_SECONDS",
     "ASSIGNMENT",
+    "CANCELLED",
     "CHANGEABLE",
     "FOLDER_IMPORTS",
     "LAUNCHCTL_TARGETS",
@@ -293,10 +310,12 @@ __all__ = [
     "NOT_RUN_AS_ADMIN",
     "NOT_YET",
     "OSASCRIPT",
+    "OSASCRIPT_ERROR",
     "PATH_SUFFIXES",
     "PYTHON_FOLDER_IMPORTS",
     "RUNNABLE_FOLDER_FILES",
     "admin_command_lines",
+    "admin_dialog_cancelled",
     "admin_refusal",
     "run_as_admin",
     "run_script",
