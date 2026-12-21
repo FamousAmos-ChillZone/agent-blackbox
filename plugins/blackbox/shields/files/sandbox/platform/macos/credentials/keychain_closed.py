@@ -21,7 +21,14 @@ from ..sbpl import quote as _quote, tagged
 #:   no entitlement for a plain program's own items: measured on macOS 27.2.1, an unsigned Python searched it
 #:   (-25300) even with SecurityServer refused; with this refused too it answers -25291 (no keychain), 3 of 3 (G7).
 #: Certificate trust (trustd, ocspd) is never refused here: TLS keeps working.
-KEYCHAIN_SERVICES = ("com.apple.SecurityServer", "com.apple.securityd.xpc")
+#: - secd's other services (the data-protection keychain's sync, escrow and sharing), the stored web sign-ins' broker
+#:   (``com.apple.cfnetwork.AuthBrokerAgent``: CFNetwork's URL credentials) and the keychain's own helpers: each was
+#:   still open with the keychain refused (the re-review, J9; measured with ``sandbox_check`` on macOS 27.2.1).
+KEYCHAIN_SERVICES = ("com.apple.SecurityServer", "com.apple.securityd.xpc", "com.apple.securityd.general",
+                     "com.apple.securityd.ckks", "com.apple.security.octagon", "com.apple.security.kcsharing",
+                     "com.apple.securityd.aps", "com.apple.security.escrow-update", "com.apple.securityd.sos",
+                     "com.apple.cfnetwork.AuthBrokerAgent", "com.apple.security.KeychainStasher",
+                     "com.apple.keychainsharingmessagingd", "com.apple.security.cloudkeychainproxy3")
 KEYCHAIN_FOLDER = "~/Library/Keychains"
 
 

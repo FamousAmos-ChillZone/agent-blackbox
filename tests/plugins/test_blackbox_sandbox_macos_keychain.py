@@ -223,3 +223,37 @@ def test_live_with_the_keychain_refused_tls_still_works(tmp_path, run):
         system = subprocess.run([*refused, "/usr/bin/nscurl", "https://www.apple.com/"], capture_output=True, text=True,
                                 timeout=60, check=False)
         assert system.returncode == 0, system.stderr
+
+
+#: Every route to keychain data a sandboxed program could ask for by name (the re-review, J9): the file keychains'
+#: daemon, secd's every service (the data-protection keychain and its sync, escrow and sharing), the stored web
+#: sign-ins' broker (CFNetwork's URL credentials), and the keychain's own helpers.
+KEYCHAIN_ROUTES = ("com.apple.SecurityServer", "com.apple.securityd.xpc", "com.apple.securityd.general",
+                   "com.apple.securityd.ckks", "com.apple.security.octagon", "com.apple.security.kcsharing",
+                   "com.apple.securityd.aps", "com.apple.security.escrow-update", "com.apple.securityd.sos",
+                   "com.apple.cfnetwork.AuthBrokerAgent", "com.apple.security.KeychainStasher",
+                   "com.apple.keychainsharingmessagingd", "com.apple.security.cloudkeychainproxy3")
+
+
+def _refusals(tmp_path, allowances: Allowances, names) -> dict[str, int]:
+    """``sandbox_check``'s answer for each Mach name under the profile: 1 refused, 0 allowed (a real Seatbelt process)."""
+    from plugins.blackbox.shields.files.sandbox.platform.macos import processes
+    child = subprocess.Popen([*_profile(tmp_path, allowances), "/bin/cat"], stdin=subprocess.PIPE)
+    try:
+        import psutil
+        from tests.waiting import wait_until
+        wait_until(lambda: psutil.Process(child.pid).exe() == "/bin/cat", what="the sandboxed process")
+        return {name: processes._sandbox_check(child.pid, b"mach-lookup", name.encode()) for name in names}
+    finally:
+        child.kill()
+        child.wait(timeout=30)
+
+
+@REAL
+@pytest.mark.parametrize("run", range(3))
+def test_with_the_keychain_refused_every_keychain_route_is_refused_and_trust_stays_open(tmp_path, run):
+    refused = _refusals(tmp_path, Allowances(refused=frozenset({"keychain"})), (*KEYCHAIN_ROUTES, *TRUST_SERVICES))
+    assert {name: answer for name, answer in refused.items() if name in KEYCHAIN_ROUTES and answer != 1} == {}
+    assert {name: refused[name] for name in TRUST_SERVICES} == dict.fromkeys(TRUST_SERVICES, 0)
+    allowed = _refusals(tmp_path, Allowances(), KEYCHAIN_ROUTES)
+    assert set(allowed.values()) == {0}, allowed
