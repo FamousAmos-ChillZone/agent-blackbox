@@ -56,8 +56,8 @@ def _set(state: dict, mode: str, agent: str = "") -> None:
     state.setdefault("agent_sandbox", {"permissions": []})["permissions"].append(row)
 
 
-def _sync() -> None:
-    sandbox.sync(files_mode.build(enabled=True, sandboxed=("claude-code",)))
+def _sync(protected: tuple[str, ...] = ()) -> None:
+    sandbox.sync(files_mode.build(enabled=True, protected=protected, sandboxed=("claude-code",)))
 
 
 def _inside(script: str) -> str:
@@ -99,3 +99,15 @@ def test_a_path_block_an_agent_took_out_is_put_back_by_the_next_sync_and_recorde
     _sync()
     assert shell_path.intact(sandbox.layout.launcher_dir(), home)
     assert sandbox.restorations() and str(home / ".zshrc") in sandbox.restorations()[0]["files"]
+
+
+def test_open_the_folder_above_a_protected_item_stays_pinned_even_where_its_name_is_a_shell_ones(entry):
+    """G3 (re-review): dropping pins by name unpinned ~/.config/fish above a protected file in it, so renaming the
+    folder walked the file out from under its rule. Every folder pin stays; only the opened files are unpinned."""
+    home = Path(os.environ["HOME"])
+    (home / ".config/fish").mkdir(parents=True)
+    (home / ".config/fish/secret.txt").write_text("secret\n", encoding="utf-8")
+    _sync(protected=("~/.config/fish/secret.txt",))
+    moved = _inside("mv ~/.config/fish ~/.config/fish-away; echo move=$?; cat ~/.config/fish-away/secret.txt; echo read=$?")
+    assert moved == "move=1 read=1", moved
+    assert (home / ".config/fish/secret.txt").is_file()
