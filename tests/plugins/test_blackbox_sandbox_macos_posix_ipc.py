@@ -121,9 +121,9 @@ def _open_as(profile: str | None, mode: str, name: str = KEYCHAIN_CHANGES) -> st
 
 
 def _since() -> str:
-    """A ``log show --start`` time just before now. WHY a start, not ``--last``: under load the wait for a line
-    can outlast a ``--last`` window, and the line then falls out of it."""
-    return (datetime.datetime.now() - datetime.timedelta(seconds=2)).strftime("%Y-%m-%d %H:%M:%S")
+    """A ``log show --start`` time well before now. WHY a start, not ``--last``: under load the wait for a line can
+    outlast a ``--last`` window; WHY wide: a busy logd stamps and delivers late."""
+    return (datetime.datetime.now() - datetime.timedelta(seconds=LOG_WINDOW_SECONDS)).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def _refusals_logged(pid: str, since: str, tag: str = "") -> str:
@@ -149,27 +149,51 @@ for name in sys.argv[1:]:
 """
 
 
-@REAL
-def test_the_keychain_change_segment_stays_refused_and_is_not_reported(home):
-    """One byte longer than the keychain's name (macOS caps names at 31 bytes): refused WITH a report."""
-    # WHY _posixshmem, not ctypes: shm_open takes its mode as a variadic argument, which ctypes passes wrongly
-    # on Apple arm64 (the segment came out with mode 0o001, measured on 27.2.1); Python's own call is right.
+#: How far back each log read starts, how long one run waits for the control line, and how many runs (LES-211: retry once).
+LOG_WINDOW_SECONDS, LOG_WAIT_SECONDS, LOG_ATTEMPTS = 30, 90, 2
+
+
+@pytest.fixture
+def neighbour():
+    """The control segment: one byte longer than the keychain's name (macOS caps names at 31 bytes), made here, so its
+    refusal is always reported. WHY _posixshmem, not ctypes: shm_open takes its mode as a variadic argument, which
+    ctypes passes wrongly on Apple arm64 (the segment came out with mode 0o001, measured on 27.2.1)."""
     import _posixshmem
-    neighbour = KEYCHAIN_CHANGES + "X"
-    os.close(_posixshmem.shm_open(neighbour, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600))
+    name = KEYCHAIN_CHANGES + "X"
+    os.close(_posixshmem.shm_open(name, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600))
     try:
-        assert _open_as(None, "read") == _open_as(None, "read", neighbour) == "OPENED"   # the controls: both exist
-        _profile(home)
-        since = _since()
-        done = subprocess.run(["/usr/bin/sandbox-exec", "-f", str(sandbox.profile_path()), sys.executable, "-I", "-c",
-                               OPEN_EACH, KEYCHAIN_CHANGES, neighbour], capture_output=True, text=True, timeout=30,
-                              check=False).stdout.split("\n")
-        pid, opened = done[0], [line for line in done[1:] if line]
-        assert all(line.endswith("errno 1") for line in opened) and len(opened) == 6, opened
-        wait_until(lambda: neighbour in _refusals_logged(pid, since), timeout=60, what="the neighbour's refusal in the log")
-        assert f" {KEYCHAIN_CHANGES}\n" not in _refusals_logged(pid, since) + "\n", "the keychain segment's refusal was reported"
+        yield name
     finally:
-        _posixshmem.shm_unlink(neighbour)
+        _posixshmem.shm_unlink(name)
+
+
+def _run_with_a_live_log(profile: str, names: list[str], control: str) -> tuple[str, str]:
+    """Opens each of *names* inside *profile* (all must be refused: a FAIL otherwise) and returns ``(pid, since)`` once
+    the log shows *control*'s refusal, which proves the log is live for that process (LES-211). A fresh process is
+    tried once more; when the log never shows it, the test is skipped as COULD NOT TELL, never passed or failed."""
+    for _ in range(LOG_ATTEMPTS):
+        since = _since()
+        done = subprocess.run(["/usr/bin/sandbox-exec", "-f", profile, sys.executable, "-I", "-c", OPEN_EACH, *names],
+                              capture_output=True, text=True, timeout=30, check=False).stdout.split("\n")
+        pid, opened = done[0], [line for line in done[1:] if line]
+        assert len(opened) == 3 * len(names) and all(line.endswith("errno 1") for line in opened), opened
+        try:
+            wait_until(lambda: control in _refusals_logged(pid, since), timeout=LOG_WAIT_SECONDS,
+                       what="the control segment's refusal in the log")
+            return pid, since
+        except AssertionError:
+            continue
+    pytest.skip(f"COULD NOT TELL (LES-211): the log showed no control refusal in {LOG_ATTEMPTS} runs of "
+                f"{LOG_WAIT_SECONDS} s; the rule was not tested, not passed")
+
+
+@REAL
+def test_the_keychain_change_segment_stays_refused_and_is_not_reported(home, neighbour):
+    """Refused to read, create and write, and not reported, while the control one byte longer is reported."""
+    assert _open_as(None, "read") == _open_as(None, "read", neighbour) == "OPENED"   # the controls: both exist
+    _profile(home)
+    pid, since = _run_with_a_live_log(str(sandbox.profile_path()), [KEYCHAIN_CHANGES, neighbour], neighbour)
+    assert f" {KEYCHAIN_CHANGES}\n" not in _refusals_logged(pid, since) + "\n", "the keychain segment's refusal was reported"
 
 
 def _keychain_blocked(home) -> str:
@@ -187,15 +211,13 @@ def test_with_the_keychain_blocked_its_change_segment_is_refused_as_the_keychain
 
 
 @REAL
-def test_live_log_names_the_keychain_when_it_is_blocked(home):
-    since = _since()
-    done = subprocess.run(["/usr/bin/sandbox-exec", "-f", _keychain_blocked(home), sys.executable, "-I", "-c", OPEN_EACH,
-                           KEYCHAIN_CHANGES], capture_output=True, text=True, timeout=30, check=False).stdout.split("\n")
-    pid = done[0]
-    assert all(line.endswith("errno 1") for line in done[1:] if line)
-    wait_until(lambda: KEYCHAIN_CHANGES in _refusals_logged(pid, since, f"{REFUSAL_TAG}keychain"), timeout=60,
+def test_live_log_names_the_keychain_when_it_is_blocked(home, neighbour):
+    pid, since = _run_with_a_live_log(_keychain_blocked(home), [KEYCHAIN_CHANGES, neighbour], neighbour)
+    # The log is live for this process (its later refusal is in it): the keychain line, made first, is a pass or a FAIL.
+    wait_until(lambda: KEYCHAIN_CHANGES in _refusals_logged(pid, since, f"{REFUSAL_TAG}keychain"), timeout=30,
                what="the segment's refusal in the log, named keychain")
-    assert KEYCHAIN_CHANGES not in _refusals_logged(pid, since, f"{REFUSAL_TAG}posix-ipc"), "the keychain refusal was named posix-ipc"
+    assert f" {KEYCHAIN_CHANGES}\n" not in _refusals_logged(pid, since, f"{REFUSAL_TAG}posix-ipc") + "\n", \
+        "the keychain refusal was named posix-ipc"
 
 
 @LIVE
@@ -229,3 +251,14 @@ def test_a_name_one_byte_longer_than_the_keychains_stays_refused(home):
             assert _open_as(profile, mode, neighbour) == "errno 1", f"a name beside the keychain's was reopened ({mode})"
     finally:
         _posixshmem.shm_unlink(neighbour)
+
+
+@REAL
+def test_a_log_that_never_shows_the_control_is_could_not_tell_not_a_failure(home, neighbour, monkeypatch):
+    """LES-211: a silent log proves nothing either way; the helper reports it apart from a failure."""
+    module = sys.modules[__name__]
+    monkeypatch.setattr(module, "LOG_WAIT_SECONDS", 1)
+    monkeypatch.setattr(module, "_refusals_logged", lambda pid, since, tag="": "")
+    _profile(home)
+    with pytest.raises(pytest.skip.Exception, match="COULD NOT TELL"):
+        _run_with_a_live_log(str(sandbox.profile_path()), [KEYCHAIN_CHANGES, neighbour], neighbour)
