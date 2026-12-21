@@ -1,16 +1,21 @@
-"""The engine's proof that it is the engine the record names, before the client sends the owner key.
+"""The engine's proof that it is the engine the record names, and the credential the client sends after it.
 
 Usage::
 
     nonce = new_nonce()
-    # GET /api/v1/health?nonce=<nonce>  ->  {"proof": ...}
-    if not verify(key, nonce, record.port, record.instance_id, answer["proof"]): refuse
+    # on ONE connection: GET /api/v1/health?nonce=<nonce>  ->  {"proof": ...}
+    if verify(key, nonce, record.port, record.instance_id, answer["proof"]):
+        # the same connection may now carry bearer(key) in X-Blackbox-Token
+        ...
 
-The engine signs ``blackbox-engine-proof/v1 \\n nonce \\n port \\n instance_id`` with HMAC-SHA256 under the
-owner key. Only a holder of the key can sign a fresh nonce, so a program that took the port first can
-not; and the port it signs is the one it serves on, so a program relaying the challenge to the real
-engine on another port gets a proof for the wrong port (design §3.3). The client sends nothing secret
-until the proof checks out.
+Two keys are derived from the owner key, and the raw key never leaves the program (Sara's review):
+
+* the PROOF key, ``HMAC(key, "blackbox-proof-key/v1")``: the engine signs ``blackbox-engine-proof/v1 \\n nonce
+  \\n port \\n instance_id`` with it. Only a holder of the key can sign a fresh nonce, so a program that took
+  the port can not; the port it signs is the one it is bound to, so one relaying to the real engine on
+  another port gets a proof for the wrong port (design §3.3);
+* the BEARER, ``HMAC(key, "blackbox-bearer/v1")``: what a request carries once its connection is proven.
+  A listener that never proved itself never sees it (J13: every connection is proven before it is sent).
 """
 
 from __future__ import annotations
@@ -20,6 +25,16 @@ import hmac
 import secrets
 
 CONTEXT = "blackbox-engine-proof/v1"
+PROOF_KEY_CONTEXT, BEARER_CONTEXT = "blackbox-proof-key/v1", "blackbox-bearer/v1"
+
+
+def _derive(key: str, context: str) -> str:
+    return hmac.new(key.encode("utf-8"), context.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def bearer(key: str) -> str:
+    """The credential a proven connection carries (never the raw key)."""
+    return _derive(key, BEARER_CONTEXT)
 
 
 def new_nonce() -> str:
@@ -30,7 +45,7 @@ def new_nonce() -> str:
 def sign(key: str, nonce: str, port: int, instance_id: str) -> str:
     """The proof for *nonce* — the engine's side; the client only checks it."""
     text = "\n".join((CONTEXT, nonce, str(int(port)), instance_id))
-    return hmac.new(key.encode("utf-8"), text.encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.new(_derive(key, PROOF_KEY_CONTEXT).encode("utf-8"), text.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def verify(key: str, nonce: str, port: int, instance_id: str, proof: object) -> bool:
@@ -38,4 +53,4 @@ def verify(key: str, nonce: str, port: int, instance_id: str, proof: object) -> 
     return isinstance(proof, str) and hmac.compare_digest(sign(key, nonce, port, instance_id), proof)
 
 
-__all__ = ["CONTEXT", "new_nonce", "sign", "verify"]
+__all__ = ["BEARER_CONTEXT", "CONTEXT", "PROOF_KEY_CONTEXT", "bearer", "new_nonce", "sign", "verify"]

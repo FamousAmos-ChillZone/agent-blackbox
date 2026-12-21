@@ -1,19 +1,25 @@
-"""The one way the client sends a request: HTTP to loopback, no proxy, no redirect, bounded answers.
+"""The one way the client sends a request: HTTP to 127.0.0.1, one connection per request, proven first.
 
 Usage::
 
     wire = Transport("127.0.0.1", 9700, timeout=5.0)
-    answer = wire.send("GET", "/api/v1/health", query={"nonce": n})
-    answer.status, answer.body, answer.request_id
+    wire.send("GET", "/api/v1/health")                                       # no credential
+    wire.send("GET", "/api/v1/findings", owner=OwnerProof(key, port, iid))   # proven, then the bearer
 
-``send`` raises :class:`errors.EngineNotRunning` when nothing listens (the connection is refused),
-:class:`errors.EngineTimeout` when the engine was reached and did not answer in time,
-:class:`errors.EngineConnectionLost` when the connection ended without a whole answer, and the typed error for any error status — except
-428 (a change held for the person), which is returned so the caller can build a held result.
+For an OWNER request the connection is proven before the credential goes on it (Sara's J13): on that very
+connection the client asks ``GET /api/v1/health?nonce=…``, checks the engine signed the nonce for the recorded
+port and instance, and only then sends the request carrying the bearer (``proof.bearer``, derived from the
+key — the raw key never crosses the wire). If the engine closed the proven connection, nothing is sent on a
+new one: :class:`errors.EngineIdentityUnproven`. A program that took the port after the client connected
+never sees a credential.
 
-WHY loopback only and no proxy (design §3.2, §4.5): the engine binds 127.0.0.1 and nothing else, and
-the owner key must never leave the machine. A host that is not loopback is a programming error
-(``ValueError``), never a request. ``HTTP_PROXY`` and friends are ignored: a proxy would see the key.
+``send`` raises :class:`errors.EngineNotRunning` when the connection is refused, :class:`errors.EngineTimeout`
+when the engine was reached and did not answer in time, :class:`errors.EngineConnectionLost` when the
+connection ended without a whole answer, and the typed error for any error status — except 428 (a change held
+for the person), which is returned.
+
+WHY ``http.client`` and 127.0.0.1 only: the engine binds 127.0.0.1 and nothing else, ``http.client`` reads no
+proxy settings and follows no redirect, and only it lets the proof and the request share one connection.
 """
 
 from __future__ import annotations
@@ -21,23 +27,21 @@ from __future__ import annotations
 import errno
 import http.client
 import json
-import urllib.error
-import urllib.request
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 from urllib.parse import urlencode
 
-from . import errors
+from . import errors, proof
 
-#: The hosts the client may ever ask.
-LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+#: The one host the client ever asks.
+LOOPBACK_HOSTS = frozenset({"127.0.0.1"})
 #: The most bytes of one answer the client reads (a contract answer is small; a list is paged).
 MAX_ANSWER_BYTES = 4 * 1024 * 1024
 #: The status of a change the engine holds for the person (returned, never raised).
 HELD = 428
-#: The header the owner key travels in (the engine's browser boundary reads the same one).
 TOKEN_HEADER = "X-Blackbox-Token"
 REQUEST_ID_HEADER = "X-Request-Id"
+HEALTH_PATH = "/api/v1/health"
 #: Connect errors that mean nothing can be reached on the port (as good as refused).
 _UNREACHABLE = frozenset({errno.EHOSTUNREACH, errno.ENETUNREACH, errno.EADDRNOTAVAIL})
 
@@ -51,54 +55,75 @@ class Answer:
     request_id: str = ""
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *_args, **_kwargs):   # never follow: a redirect could lead off loopback
-        return None
+@dataclass(frozen=True)
+class OwnerProof:
+    """What proves an owner connection: the owner key and the recorded port and instance it must be signed for."""
+
+    key: str
+    port: int
+    instance_id: str
+
+    def __repr__(self) -> str:   # the key is never shown
+        return f"OwnerProof(port={self.port}, instance_id={self.instance_id!r})"
 
 
 class Transport:
-    """Sends requests to one loopback port. Holds no credential: the caller passes the token per call."""
+    """Sends requests to one 127.0.0.1 port. Holds no credential: the caller passes the owner proof per call."""
 
     def __init__(self, host: str, port: int, *, timeout: float = 5.0):
         if host not in LOOPBACK_HOSTS:
-            raise ValueError(f"the engine is reached on loopback only, not {host!r}")
+            raise ValueError(f"the engine is reached on 127.0.0.1 only, not {host!r}")
         if not 0 < int(port) < 65536:
             raise ValueError(f"not a port: {port!r}")
         self.host, self.port, self.timeout = host, int(port), timeout
-        name = f"[{host}]" if ":" in host else host
-        self.base_url = f"http://{name}:{self.port}"
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+        self.base_url = f"http://{host}:{self.port}"
 
-    def send(self, method: str, path: str, *, query: Optional[Mapping[str, str]] = None,
-             body: object = None, token: str = "", timeout: Optional[float] = None) -> Answer:
-        """Send one request and return its :class:`Answer`; raise the typed error for a failure."""
-        url = self.base_url + path + ("?" + urlencode(dict(query)) if query else "")
-        data = None if body is None else json.dumps(body).encode("utf-8")
-        request = urllib.request.Request(url, data=data, method=method)
-        request.add_header("Accept", "application/json")
-        if data is not None:
-            request.add_header("Content-Type", "application/json")
-        if token:
-            request.add_header(TOKEN_HEADER, token)
+    def send(self, method: str, path: str, *, query: Optional[Mapping[str, str]] = None, body: object = None,
+             owner: Optional[OwnerProof] = None, timeout: Optional[float] = None) -> Answer:
+        """Send one request (on a connection proven first when *owner* is given) and return its answer."""
+        connection = http.client.HTTPConnection(self.host, self.port, timeout=timeout or self.timeout)
         try:
-            with self._opener.open(request, timeout=timeout or self.timeout) as response:
-                return self._answer(response.status, response.read(MAX_ANSWER_BYTES + 1), response.headers)
-        except urllib.error.HTTPError as failure:
-            with failure:
-                answer = self._answer(failure.code, failure.read(MAX_ANSWER_BYTES + 1), failure.headers)
-            if answer.status == HELD:
-                return answer
-            raise errors.from_answer(answer.status, answer.body, base_url=self.base_url,
-                                     request_id=answer.request_id) from None
+            headers = {"Accept": "application/json"}
+            if owner is not None:
+                proven = self._prove(connection, owner)
+                if connection.sock is None or connection.sock is not proven:
+                    raise errors.EngineIdentityUnproven("the engine closed the proven connection; the credential "
+                                                        "was not sent on another one")
+                headers[TOKEN_HEADER] = proof.bearer(owner.key)
+            answer = self._exchange(connection, method, path + ("?" + urlencode(dict(query)) if query else ""),
+                                    body, headers)
         except TimeoutError as late:   # socket.timeout is TimeoutError
             raise errors.EngineTimeout(f"the engine on port {self.port} did not answer in time") from late
-        except urllib.error.URLError as failure:
-            raise self._failure(failure.reason) from None
-        except OSError as failure:   # after the connection was open: a reset, a hang-up, a cut answer
+        except OSError as failure:
             raise self._failure(failure) from None
         except http.client.HTTPException as failure:   # not HTTP, or a cut body: the engine was reached (BB-109)
             raise errors.EngineConnectionLost(f"the engine on port {self.port} gave no proper answer "
                                               f"({type(failure).__name__})") from None
+        finally:
+            connection.close()
+        if answer.status >= 300 and answer.status != HELD:
+            raise errors.from_answer(answer.status, answer.body, base_url=self.base_url, request_id=answer.request_id)
+        return answer
+
+    def _prove(self, connection: http.client.HTTPConnection, owner: OwnerProof) -> object:
+        """Ask for a signed nonce on *connection*; return its socket when the engine proved itself on it."""
+        nonce = proof.new_nonce()
+        answer = self._exchange(connection, "GET", f"{HEALTH_PATH}?{urlencode({'nonce': nonce})}", None,
+                                {"Accept": "application/json"})
+        signed = answer.body.get("proof") if isinstance(answer.body, dict) else None
+        if answer.status != 200 or not proof.verify(owner.key, nonce, owner.port, owner.instance_id, signed):
+            raise errors.EngineIdentityUnproven(f"the program on port {self.port} could not prove it is the recorded "
+                                                "engine; the credential was not sent")
+        return connection.sock
+
+    def _exchange(self, connection: http.client.HTTPConnection, method: str, path: str, body: object,
+                  headers: dict) -> Answer:
+        data = None if body is None else json.dumps(body).encode("utf-8")
+        if data is not None:
+            headers = {**headers, "Content-Type": "application/json"}
+        connection.request(method, path, body=data, headers=headers)
+        response = connection.getresponse()
+        return self._answer(response.status, response.read(MAX_ANSWER_BYTES + 1), response.headers)
 
     def _failure(self, reason: object) -> errors.EngineUnavailable:
         """The typed error for a connection failure. Only a REFUSED connection (or no route to the host) is
@@ -112,17 +137,20 @@ class Transport:
 
     def _answer(self, status: int, raw: bytes, headers) -> Answer:
         request_id = str(headers.get(REQUEST_ID_HEADER, "") if headers else "")
+        internal = self.base_url + errors.DOC_PATH + "internal"
         if len(raw) > MAX_ANSWER_BYTES:
             raise errors.EngineError("the engine's answer is larger than the client reads", status=status,
-                                     request_id=request_id, doc_url=self.base_url + errors.DOC_PATH + "internal")
+                                     request_id=request_id, doc_url=internal)
+        if 300 <= status < 400:
+            raise errors.EngineError(f"the engine answered a redirect ({status}); it is never followed", status=status,
+                                     request_id=request_id, doc_url=internal)
         try:
-            body = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+            return Answer(status, json.loads(raw.decode("utf-8")) if raw.strip() else {}, request_id)
         except (UnicodeDecodeError, ValueError, RecursionError):   # RecursionError: JSON nested too deep to read
-            body = {}
             if status < 400:
                 raise errors.EngineError("the engine's answer is not JSON", status=status, request_id=request_id,
-                                         doc_url=self.base_url + errors.DOC_PATH + "internal") from None
-        return Answer(status, body, request_id)
+                                         doc_url=internal) from None
+            return Answer(status, {}, request_id)
 
 
-__all__ = ["HELD", "LOOPBACK_HOSTS", "MAX_ANSWER_BYTES", "TOKEN_HEADER", "Answer", "Transport"]
+__all__ = ["HELD", "LOOPBACK_HOSTS", "MAX_ANSWER_BYTES", "TOKEN_HEADER", "Answer", "OwnerProof", "Transport"]

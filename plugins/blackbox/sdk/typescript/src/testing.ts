@@ -25,7 +25,7 @@ import path from "node:path";
 import { API, MIN_ENGINE_VERSION, connect, type AgentClient, type ConnectOptions } from "./client.ts";
 import { KEY_FILE, RECORD_FILE } from "./discovery.ts";
 import * as m from "./models.ts";
-import { sign } from "./proof.ts";
+import { bearer, sign } from "./proof.ts";
 
 /** The operations it serves; every other v1 route answers 501. */
 export const SERVED = ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting",
@@ -67,6 +67,11 @@ export class FakeEngine {
   troubleOnCheck: (typeof TROUBLES)[number] | null = null;
   readonly calls: [string, string][] = [];
   readonly checked: Record<string, unknown>[] = [];
+  /** Every credential a request carried, in order. */
+  readonly tokensSeen: string[] = [];
+  /** What an impostor on the port was sent (`swapInImpostor`). */
+  readonly impostorTokens: string[] = [];
+  #impostor: http.Server | null = null;
   shields: m.ShieldStatus[] = [{ id: "file-shield", name: "File Shield", enabled: true, blocking: true }];
   agents: m.Agent[] = [{ id: "claude-code", name: "Claude Code", installed: true, protected: true }];
   #verdict: m.Verdict = { decision: "allow", checked: true };
@@ -136,7 +141,25 @@ export class FakeEngine {
     await new Promise<void>((done) => this.server.close(() => done()));
   }
 
+  /** Stop, and let another program take the port: it answers like an engine (a proof it can not sign, empty
+   * lists) and keeps every credential it is sent. Tests that a client never sends its credential to a listener
+   * that did not prove itself on that connection (J13). */
+  async swapInImpostor(): Promise<void> {
+    await this.stop();
+    const impostor = http.createServer((request, response) => {
+      const token = request.headers["x-blackbox-token"];
+      if (typeof token === "string" && token) this.impostorTokens.push(token);
+      const data = JSON.stringify({ state: "on", api: API, engine_version: this.engineVersion, home: this.home,
+                                    instance_id: this.instanceId, proof: "0".repeat(64), items: [], next_cursor: null });
+      response.writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(data) });
+      response.end(data);
+    });
+    await new Promise<void>((done) => impostor.listen(this.port, "127.0.0.1", done));
+    this.#impostor = impostor;
+  }
+
   async close(): Promise<void> {
+    if (this.#impostor) { this.#impostor.closeAllConnections(); await new Promise((done) => this.#impostor!.close(done)); }
     if (this.server.listening) await this.stop();
     fs.rmSync(this.home, { recursive: true, force: true });
   }
@@ -150,7 +173,8 @@ export class FakeEngine {
   }
 
   private scope(token: string): string {
-    const given = Buffer.from(token), expected = Buffer.from(this.key);
+    if (token) this.tokensSeen.push(token);
+    const given = Buffer.from(token), expected = Buffer.from(bearer(this.key));
     if (token && given.length === expected.length && crypto.timingSafeEqual(given, expected)) return "owner";
     return this.callersAreUnidentified ? "unidentified" : "agent";
   }

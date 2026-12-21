@@ -1,15 +1,21 @@
 /**
- * The one way the client sends a request: HTTP to loopback, no proxy, no redirect, bounded answers
- * (design §3.2, §4.5). Node's `http` never reads proxy settings, and a host that is not loopback is a
- * programming error (thrown at once), never a request.
+ * The one way the client sends a request: HTTP to 127.0.0.1, one connection per request, proven first — the
+ * same as the Python client's `transport`.
  *
  *   const wire = new Transport("127.0.0.1", 9700, 5000);
- *   const answer = await wire.send("GET", "/api/v1/health", { query: { nonce } });
+ *   await wire.send("GET", "/api/v1/health");                                           // no credential
+ *   await wire.send("GET", "/api/v1/findings", { owner: { key, port, instanceId } });    // proven, then the bearer
+ *
+ * For an OWNER request the connection is proven before the credential goes on it (Sara's J13): on that very
+ * socket the client asks `GET /api/v1/health?nonce=…`, checks the engine signed it for the recorded port and
+ * instance, and only then sends the request carrying the bearer (`proof.bearer`, never the raw key). If the
+ * second request does not run on the proven socket, nothing is sent: `EngineIdentityUnproven`.
  *
  * `send` throws `EngineNotRunning` when nothing listens (the connection is refused), `EngineTimeout` when the
  * engine was reached and did not answer in time, `EngineConnectionLost` when the connection ended without a
- * whole answer, and the typed error for an error status, except 428 (a change held for the
- * person), which is returned.
+ * whole answer (a reset, a cut stream: J11, BB-109), and the typed error for an error status, except 428 (a
+ * change held for the person), which is returned. Node's `http` reads no proxy settings; a redirect is never
+ * followed; a host that is not 127.0.0.1 is a programming error.
  */
 export declare const LOOPBACK_HOSTS: ReadonlySet<string>;
 export declare const MAX_ANSWER_BYTES: number;
@@ -20,10 +26,16 @@ export interface Answer {
     body: unknown;
     requestId: string;
 }
+/** What proves an owner connection: the owner key and the recorded port and instance it must be signed for. */
+export interface OwnerProof {
+    key: string;
+    port: number;
+    instanceId: string;
+}
 export interface SendOptions {
     query?: Record<string, string>;
     body?: unknown;
-    token?: string;
+    owner?: OwnerProof | null;
     timeoutMs?: number;
 }
 export declare class Transport {
@@ -33,6 +45,10 @@ export declare class Transport {
     readonly baseUrl: string;
     constructor(host: string, port: number, timeoutMs?: number);
     send(method: string, path: string, options?: SendOptions): Promise<Answer>;
+    /** Ask for a signed nonce on the agent's socket; resolve to that socket when the engine proved itself on it. */
+    private prove;
+    /** One request and its whole raw answer. With `mustUse`, the request is refused unless it goes on that socket. */
+    private once;
     private engineError;
     private answer;
 }

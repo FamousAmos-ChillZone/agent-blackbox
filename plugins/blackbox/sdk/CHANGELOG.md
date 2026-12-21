@@ -21,8 +21,9 @@ Needs Blackbox 1.10.0 or newer (API v1).
   `import * as blackbox from "@umanitek/blackbox"` in TypeScript. Install names `agent-blackbox` (PyPI) and
   `@umanitek/blackbox` (npm).
 
-- `connect()` is the one connection rule. It finds the engine's home, proves the listener with a signed
-  challenge before the owner key is sent, and gives an owner `Client` or an `AgentClient` that holds no
+- `connect()` is the one connection rule. It finds the engine's home and, for every owner request, proves the
+  connection with a signed challenge before anything secret goes on it; what goes is a bearer derived from the
+  owner key, never the key itself. It talks to 127.0.0.1 only, and gives an owner `Client` or an `AgentClient` that holds no
   secret. It never raises because no engine is running: the client reports `running`, and its next call
   connects.
 - Namespaces: `check`, `findings`, `settings`, `permissions` (with an agent's own asks), `approvals`

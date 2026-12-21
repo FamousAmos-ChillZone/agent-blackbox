@@ -1,24 +1,32 @@
 /**
- * The one way the client sends a request: HTTP to loopback, no proxy, no redirect, bounded answers
- * (design §3.2, §4.5). Node's `http` never reads proxy settings, and a host that is not loopback is a
- * programming error (thrown at once), never a request.
+ * The one way the client sends a request: HTTP to 127.0.0.1, one connection per request, proven first — the
+ * same as the Python client's `transport`.
  *
  *   const wire = new Transport("127.0.0.1", 9700, 5000);
- *   const answer = await wire.send("GET", "/api/v1/health", { query: { nonce } });
+ *   await wire.send("GET", "/api/v1/health");                                           // no credential
+ *   await wire.send("GET", "/api/v1/findings", { owner: { key, port, instanceId } });    // proven, then the bearer
+ *
+ * For an OWNER request the connection is proven before the credential goes on it (Sara's J13): on that very
+ * socket the client asks `GET /api/v1/health?nonce=…`, checks the engine signed it for the recorded port and
+ * instance, and only then sends the request carrying the bearer (`proof.bearer`, never the raw key). If the
+ * second request does not run on the proven socket, nothing is sent: `EngineIdentityUnproven`.
  *
  * `send` throws `EngineNotRunning` when nothing listens (the connection is refused), `EngineTimeout` when the
  * engine was reached and did not answer in time, `EngineConnectionLost` when the connection ended without a
- * whole answer, and the typed error for an error status, except 428 (a change held for the
- * person), which is returned.
+ * whole answer (a reset, a cut stream: J11, BB-109), and the typed error for an error status, except 428 (a
+ * change held for the person), which is returned. Node's `http` reads no proxy settings; a redirect is never
+ * followed; a host that is not 127.0.0.1 is a programming error.
  */
 import http from "node:http";
-import { DOC_PATH, EngineConnectionLost, EngineError, EngineNotRunning, EngineTimeout, fromAnswer } from "./errors.js";
-/** Connect errors that mean nothing listens on the port (as good as refused). */
-const UNREACHABLE = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EADDRNOTAVAIL"]);
-export const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
+import { DOC_PATH, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, fromAnswer } from "./errors.js";
+import * as proof from "./proof.js";
+export const LOOPBACK_HOSTS = new Set(["127.0.0.1"]);
 export const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 export const HELD = 428;
 export const TOKEN_HEADER = "x-blackbox-token";
+const HEALTH_PATH = "/api/v1/health";
+/** Connect errors that mean nothing listens on the port (as good as refused). */
+const UNREACHABLE = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EADDRNOTAVAIL"]);
 export class Transport {
     host;
     port;
@@ -29,26 +37,65 @@ export class Transport {
         this.port = port;
         this.timeoutMs = timeoutMs;
         if (!LOOPBACK_HOSTS.has(host))
-            throw new Error(`the engine is reached on loopback only, not ${JSON.stringify(host)}`);
+            throw new Error(`the engine is reached on 127.0.0.1 only, not ${JSON.stringify(host)}`);
         if (!Number.isInteger(port) || port <= 0 || port >= 65536)
             throw new Error(`not a port: ${port}`);
-        this.baseUrl = `http://${host.includes(":") ? `[${host}]` : host}:${port}`;
+        this.baseUrl = `http://${host}:${port}`;
     }
-    send(method, path, options = {}) {
+    async send(method, path, options = {}) {
         const search = options.query && Object.keys(options.query).length ? "?" + new URLSearchParams(options.query) : "";
-        const data = options.body === undefined ? undefined : Buffer.from(JSON.stringify(options.body), "utf8");
-        const headers = { accept: "application/json" };
+        const timeoutMs = options.timeoutMs ?? this.timeoutMs;
+        if (!options.owner)
+            return this.answer(await this.once(method, path + search, options.body, {}, false, timeoutMs));
+        // One socket for the proof and the request: a keep-alive agent that may hold only one.
+        const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+        try {
+            const proven = await this.prove(agent, options.owner, timeoutMs);
+            // From here the agent may open no new connection: the credential can only go on the proven socket.
+            agent.createConnection = (_options, created) => {
+                process.nextTick(() => created(new EngineIdentityUnproven("the engine closed the proven connection; the credential was not sent on another one")));
+                return undefined;
+            };
+            const raw = await this.once(method, path + search, options.body, { [TOKEN_HEADER]: proof.bearer(options.owner.key) }, agent, timeoutMs, proven);
+            return this.answer(raw);
+        }
+        finally {
+            agent.destroy();
+        }
+    }
+    /** Ask for a signed nonce on the agent's socket; resolve to that socket when the engine proved itself on it. */
+    async prove(agent, owner, timeoutMs) {
+        const nonce = proof.newNonce();
+        const raw = await this.once("GET", `${HEALTH_PATH}?${new URLSearchParams({ nonce })}`, undefined, {}, agent, timeoutMs);
+        let signed = null;
+        try {
+            signed = JSON.parse(raw.data.toString("utf8")).proof;
+        }
+        catch {
+            signed = null;
+        }
+        if (raw.status !== 200 || !raw.socket || !proof.verify(owner.key, nonce, owner.port, owner.instanceId, signed)) {
+            throw new EngineIdentityUnproven(`the program on port ${this.port} could not prove it is the recorded engine; the credential was not sent`);
+        }
+        return raw.socket;
+    }
+    /** One request and its whole raw answer. With `mustUse`, the request is refused unless it goes on that socket. */
+    once(method, path, body, extra, agent, timeoutMs, mustUse) {
+        const data = body === undefined ? undefined : Buffer.from(JSON.stringify(body), "utf8");
+        const headers = { accept: "application/json", ...extra };
         if (data) {
             headers["content-type"] = "application/json";
             headers["content-length"] = String(data.length);
         }
-        if (options.token)
-            headers[TOKEN_HEADER] = options.token;
-        const timeoutMs = options.timeoutMs ?? this.timeoutMs;
         return new Promise((resolve, reject) => {
-            const request = http.request({ host: this.host, port: this.port, method, path: path + search, headers, agent: false }, (response) => {
+            let socket = null;
+            const request = http.request({ host: this.host, port: this.port, method, path, headers, agent }, (response) => {
                 const chunks = [];
                 let size = 0;
+                // J11: a stream error (the line cut mid-answer) is a lost connection, never an unhandled crash.
+                const lost = () => reject(new EngineConnectionLost(`the engine on port ${this.port} cut its answer short`));
+                response.on("error", lost);
+                response.on("aborted", lost);
                 response.on("data", (chunk) => {
                     size += chunk.length;
                     if (size > MAX_ANSWER_BYTES) {
@@ -58,29 +105,27 @@ export class Transport {
                     }
                     chunks.push(chunk);
                 });
-                // J11: a stream error (the line cut mid-answer) is a lost connection, never an unhandled crash.
-                const lost = () => reject(new EngineConnectionLost(`the engine on port ${this.port} cut its answer short`));
-                response.on("error", lost);
-                response.on("aborted", lost);
                 response.on("end", () => {
                     if (response.complete === false) {
                         lost();
                         return;
                     }
-                    try {
-                        resolve(this.answer(response.statusCode ?? 0, Buffer.concat(chunks), response.headers["x-request-id"]));
-                    }
-                    catch (error) {
-                        reject(error);
-                    }
+                    const rid = response.headers["x-request-id"];
+                    resolve({ status: response.statusCode ?? 0, data: Buffer.concat(chunks), requestId: typeof rid === "string" ? rid : "", socket });
                 });
+            });
+            request.on("socket", (given) => {
+                socket = given;
+                if (mustUse && given !== mustUse) {
+                    request.destroy(new EngineIdentityUnproven("the engine closed the proven connection; the credential was not sent on another one"));
+                }
             });
             request.setTimeout(timeoutMs, () => request.destroy(new EngineTimeout(`the engine on port ${this.port} did not answer in time`)));
             request.on("error", (error) => {
                 // Only a REFUSED connection (or no route to the host) is "not running"; anything after the engine took
                 // the connection — a reset, a hang-up — is lost, and a check() blocks on it (BB-109).
                 const code = error.code ?? "";
-                if (error instanceof EngineTimeout)
+                if (error instanceof EngineTimeout || error instanceof EngineIdentityUnproven)
                     reject(error);
                 else if (UNREACHABLE.has(code))
                     reject(new EngineNotRunning(`nothing answers on port ${this.port}`));
@@ -93,10 +138,10 @@ export class Transport {
     engineError(message, status = 0, requestId = "") {
         return new EngineError(message, { status, requestId, docUrl: this.baseUrl + DOC_PATH + "internal" });
     }
-    answer(status, raw, rid) {
-        const requestId = typeof rid === "string" ? rid : "";
+    answer(raw) {
+        const { status, requestId } = raw;
         let body = {};
-        const text = raw.toString("utf8").trim();
+        const text = raw.data.toString("utf8").trim();
         if (text) {
             try {
                 body = JSON.parse(text);

@@ -46,7 +46,7 @@ def _finding(**overrides):
 
 @pytest.fixture()
 def the_engine(tmp_path):
-    return engine.Engine(home=tmp_path)
+    return engine.Engine(home=tmp_path, port=9700)
 
 
 def test_check_hands_the_agent_and_folder_to_the_guard(the_engine, monkeypatch):
@@ -133,11 +133,22 @@ def test_the_engine_proof_is_the_one_the_client_checks():
     assert not client_proof.verify("k", "nonce-1", 9701, "inst", signed)
 
 
-def test_health_signs_a_nonce_only_when_asked(the_engine):
-    plain = the_engine.health(port=9700, instance_id="inst", key="k")
+def test_health_signs_a_nonce_only_when_asked_and_only_for_its_bound_port(the_engine):
+    """J15: the engine signs the port it BOUND; a health call can not name another."""
+    plain = the_engine.health(instance_id="inst", key="k")
     assert plain.proof is None and plain.home == str(the_engine.home) and plain.api == "v1"
-    signed = the_engine.health(port=9700, instance_id="inst", key="k", nonce="n")
+    signed = the_engine.health(instance_id="inst", key="k", nonce="n")
     assert client_proof.verify("k", "n", 9700, "inst", signed.proof)
+    assert not client_proof.verify("k", "n", 9701, "inst", signed.proof)
+    with pytest.raises(TypeError):
+        the_engine.health(port=9701, instance_id="inst", key="k", nonce="n")
+
+
+def test_the_bearer_is_derived_and_the_same_on_both_sides():
+    """The raw key never crosses the wire: the engine and the client derive the same bearer, and the proof
+    key is another derivation (one key does not double as both)."""
+    assert engine.bearer_token("k") == client_proof.bearer("k") != "k"
+    assert engine.bearer_token("k") not in (engine.sign_proof("k", "n", 9700, "i"),)
 
 
 def test_every_engine_error_carries_its_help_page():

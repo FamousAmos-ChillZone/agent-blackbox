@@ -3,7 +3,7 @@
 Usage::
 
     from plugins.blackbox import engine
-    front = engine.Engine(home=...)
+    front = engine.Engine(home=..., port=bound_port)
     front.check(engine.models.CheckRequest(tool="bash", args={"command": "ls"}), agent="openclaw")
     engine.contract.ROUTES
 
@@ -19,6 +19,6 @@ from __future__ import annotations
 
 from . import contract, errors, models
 from .facade import API, Engine, Page
-from .proof import sign_proof
+from .proof import bearer_token, sign_proof
 
-__all__ = ["API", "Engine", "Page", "contract", "errors", "models", "sign_proof"]
+__all__ = ["API", "Engine", "Page", "bearer_token", "contract", "errors", "models", "sign_proof"]

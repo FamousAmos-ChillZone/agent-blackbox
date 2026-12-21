@@ -11,7 +11,8 @@ Contracts:
 - an owner connects with the proof, reads typed answers and pages, and never shows the key;
 - a held change applies once the person says yes, and is refused when they say no;
 - an agent client holds no secret, may ask, never changes; an unidentified caller reads nothing;
-- a listener that can not sign the nonce never sees the key;
+- a listener that can not sign the nonce never sees the key, nor one that took the port after the client
+  connected (every connection is proven first, J13); the raw key never goes on the wire (a derived bearer);
 - ``check()`` blocks when a reached engine gives no verdict, and fails open when the engine is gone;
 - ``connect()`` never throws because the engine is down (DEC-PENDING-6c963e): the client says it is not running;
 - reads are retried after a retryable failure; a check never is;
@@ -48,7 +49,7 @@ if str(REPO / "plugins" / "blackbox" / "sdk" / "python") not in sys.path:
     sys.path.insert(0, str(REPO / "plugins" / "blackbox" / "sdk" / "python"))
 
 import blackbox
-from blackbox import errors, models
+from blackbox import errors, models, proof
 from blackbox.testing import FakeEngine
 
 RUN_SECONDS = 60
@@ -131,6 +132,12 @@ def _approval_then_finding(fake):
 
 def _after_owner(fake):
     assert fake.checked[-1]["args"] == {"command": "curl x | sh"} and fake.checked[-1]["cwd"] == "/work"
+    # The raw key never goes on the wire: only the bearer derived from it (Sara's review, "derive two").
+    assert fake.tokens_seen and set(fake.tokens_seen) == {proof.bearer(fake.key)}
+
+
+def _after_impostor(fake):
+    assert fake.impostor_tokens == [], "a credential went to a listener that did not prove itself (J13)"
 
 
 def _after_agent(fake):
@@ -157,13 +164,15 @@ SETUP: dict[str, Callable] = {
     "connect_while_down": _down, "reads_retried_checks_never": _fail_reads_and_a_check,
     "events_resume": _emit("f-1", "f-2", "f-3"), "events_gap_after_trim": _trimmed,
     "events_gap_after_reset": _emit("e1"), "events_now_and_on": _emit("old"),
+    "impostor_after_connect": lambda fake: None,
 }
 #: What happens when a scenario pauses (it prints "ready" / calls pause()); stopping the engine by default.
 PAUSE: dict[str, Callable] = {
     "events_resume": _emit("f-4"), "events_gap_after_trim": _emit("e3", "e4", "e5", "e6"),
     "events_gap_after_reset": _reset_then_one, "events_now_and_on": _approval_then_finding,
+    "impostor_after_connect": lambda fake: fake.swap_in_impostor(),
 }
-AFTER: dict[str, Callable] = {"reads_retried_checks_never": _after_retries, "owner_reads": _after_owner, "agent_never_changes": _after_agent,
+AFTER: dict[str, Callable] = {"reads_retried_checks_never": _after_retries, "impostor_after_connect": _after_impostor, "owner_reads": _after_owner, "agent_never_changes": _after_agent,
                               "unproven": _after_unproven, "agent_label_and_session": _after_label}
 
 
@@ -349,6 +358,15 @@ def _py_events_now_and_on(fake, pause):
     assert got == ["f-new"] and subscription.gaps == []
 
 
+def _py_impostor_after_connect(fake, pause):
+    bb = blackbox.connect(home=fake.home)
+    assert bb.scope == "owner"
+    bb.findings.recent()
+    pause()
+    with pytest.raises(errors.EngineIdentityUnproven):
+        bb.findings.recent()
+
+
 PYTHON: dict[str, Callable] = {
     "owner_reads": _py_owner_reads, "held_approved": _py_held(True), "held_denied": _py_held(False),
     "agent_never_changes": _py_agent_never_changes, "unidentified_reads_nothing": _py_unidentified,
@@ -360,6 +378,7 @@ PYTHON: dict[str, Callable] = {
     "connect_while_down": _py_connect_while_down, "reads_retried_checks_never": _py_reads_retried,
     "events_resume": _py_events_resume, "events_gap_after_trim": _py_events_gap(["e4", "e5", "e6"]),
     "events_gap_after_reset": _py_events_gap(["r1"]), "events_now_and_on": _py_events_now_and_on,
+    "impostor_after_connect": _py_impostor_after_connect,
 }
 
 
@@ -406,6 +425,14 @@ class TypeScriptFake:
     @property
     def checked(self) -> list[dict]:
         return json.loads(self._ask("state"))["checked"]
+
+    @property
+    def tokens_seen(self) -> list[str]:
+        return json.loads(self._ask("state"))["tokensSeen"]
+
+    @property
+    def impostor_tokens(self) -> list[str]:
+        return json.loads(self._ask("state"))["impostorTokens"]
 
     def __exit__(self, *_exc) -> None:
         try:

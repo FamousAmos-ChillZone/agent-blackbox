@@ -84,6 +84,9 @@ class FakeEngine:
         self.answer_asks: Optional[str] = None
         self.calls: list[tuple[str, str]] = []   # (operation, scope)
         self.checked: list[dict] = []            # every check's body, in order
+        self.tokens_seen: list[str] = []         # every credential a request carried, in order
+        self.impostor_tokens: list[str] = []     # what an impostor on the port was sent (swap_in_impostor)
+        self._impostor: Optional[ThreadingHTTPServer] = None
         self.trouble_on_check: Optional[str] = None
         self.shields = [models.ShieldStatus(id="file-shield", name="File Shield", enabled=True, blocking=True)]
         self.agents = [models.Agent(id="claude-code", name="Claude Code", installed=True, protected=True)]
@@ -158,6 +161,39 @@ class FakeEngine:
         self._thread.start()
         return self
 
+    def swap_in_impostor(self) -> None:
+        """Stop, and let another program take the port: it answers like an engine (a proof it can not sign, empty
+        lists) and keeps every credential it is sent in ``impostor_tokens``. For testing that a client never
+        sends its credential to a listener that did not prove itself on that connection (J13)."""
+        port = self.port
+        self.stop()
+        fake = self
+
+        class Impostor(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *_args) -> None:
+                pass
+
+            def do_GET(self) -> None:
+                token = self.headers.get("X-Blackbox-Token", "")
+                if token:
+                    fake.impostor_tokens.append(token)
+                body = {"state": "on", "api": client.API, "engine_version": fake.engine_version, "home": str(fake.home),
+                        "instance_id": fake.instance_id, "proof": "0" * 64,
+                        "items": [], "next_cursor": None}
+                data = json.dumps(body).encode("utf-8")
+                self.send_response(200)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            do_POST = do_GET
+
+        self._impostor = ThreadingHTTPServer(("127.0.0.1", port), Impostor)
+        threading.Thread(target=self._impostor.serve_forever, name="blackbox-fake-impostor", daemon=True).start()   # health: allow HX012 -- the client imports nothing of Hermes; a test server's thread carries no profile scope
+
     def stop(self) -> None:
         """Stop answering, as an engine that went away (its port closes)."""
         self._released.set()
@@ -167,6 +203,9 @@ class FakeEngine:
         self._server.server_close()
 
     def __exit__(self, *_exc) -> None:
+        if self._impostor is not None:
+            self._impostor.shutdown()
+            self._impostor.server_close()
         self._released.set()
         with self._new_event:
             self._new_event.notify_all()
@@ -184,7 +223,9 @@ class FakeEngine:
         self.emit("approval.done", approval_id, state)
 
     def _scope(self, token: str) -> str:
-        if token and secrets.compare_digest(token, self.key):
+        if token:
+            self.tokens_seen.append(token)
+        if token and secrets.compare_digest(token, proof.bearer(self.key)):
             return "owner"
         return "unidentified" if self.callers_are_unidentified else "agent"
 
@@ -339,6 +380,8 @@ class FakeEngine:
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"   # keep-alive: an owner client proves a connection, then uses it
+
             def log_message(self, *_args) -> None:
                 pass
 
