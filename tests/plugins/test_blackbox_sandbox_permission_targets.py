@@ -23,7 +23,7 @@ from plugins.blackbox.kernel import config as config_mod
 from plugins.blackbox.kernel import settings as kernel_settings
 from plugins.blackbox.shields.files import api
 from plugins.blackbox.shields.files.sandbox import permissions
-from plugins.blackbox.shields.files.sandbox.permissions import BY_ID, Mode, Rule, Scope, Settings, judge, section
+from plugins.blackbox.shields.files.sandbox.permissions import BY_ID, Mode, Rule, Scope, Settings, answers, grants, judge, requests, section
 
 SSH = "ssh-hosts"
 ITEMS = "keychain-items"
@@ -171,3 +171,55 @@ def test_the_endpoints_take_a_target_and_the_gate_holds_its_allow(entry):
 def test_a_whole_section_write_with_a_new_host_allow_is_held(entry):
     raw = {"permissions": [{"permission": SSH, "mode": "allow", "agent": "claude-code", "target": "github.com"}]}
     assert any("github.com" in str(reason) for reason in judge.section_weakening(raw))
+
+
+# -- asking for one target: the request, the answer, the broker -------------------------------------------------------
+
+
+@pytest.fixture
+def fresh():
+    requests.reset()
+    grants.reset()
+    yield
+    requests.reset()
+    grants.reset()
+
+
+def _decide(target, agent="claude-code", instance="s-1"):
+    return permissions.broker_decision(ITEMS, agent, instance, "/", f"security find-generic-password -s {target}", target=target)
+
+
+def test_one_open_request_per_target_and_a_deny_cools_that_target_only(entry, fresh):
+    assert _decide("Docker Credentials") == permissions.WAITING
+    assert _decide("Docker Credentials") == permissions.WAITING      # the same request, not a second one
+    assert _decide("npm token") == permissions.WAITING               # another item is another question
+    waiting = {each.target: each for each in requests.pending()}
+    assert set(waiting) == {"Docker Credentials", "npm token"}
+    api.API.writes["permission-answer"](None, {"id": waiting["npm token"].id, "choice": "keep-blocked"})
+    assert _decide("npm token") == permissions.REFUSED
+    assert requests.state("s-1", ITEMS, "Docker Credentials") == requests.OPEN
+
+
+def test_allowing_one_item_for_the_agent_type_writes_a_rule_for_that_item_only(entry, fresh):
+    _decide("Docker Credentials")
+    [request] = requests.pending()
+    body = {"id": request.id, "choice": "agent"}
+    assert any("Docker Credentials" in str(reason) for reason in answers.weakening(body))
+    api.API.writes["permission-answer"](None, body)
+    assert entry["agent_sandbox"]["permissions"] == [{"permission": ITEMS, "mode": "allow", "agent": "claude-code",
+                                                      "target": "Docker Credentials"}]
+    assert _decide("Docker Credentials") == permissions.ALLOWED
+    assert _decide("npm token") == permissions.WAITING
+    assert _decide("Docker Credentials", agent="codex", instance="s-2") == permissions.WAITING
+
+
+def test_a_request_for_one_target_says_which_one(entry, fresh):
+    _decide("Docker Credentials")
+    [row] = api.API.reads["permission-requests"](None, {})["requests"]
+    assert row["target"] == "Docker Credentials" and "Docker Credentials" in row["text"]
+
+
+def test_a_permission_not_offered_yet_is_answered_once_or_denied_never_for_good(monkeypatch, fresh):
+    monkeypatch.undo()
+    request = requests.raise_request(ITEMS, "claude-code", "s-1", "", "security find-generic-password -s x", target="x")
+    assert answers.choices(request) == ["once", "keep-blocked"]

@@ -1,0 +1,118 @@
+"""``keychain``: a sandboxed agent's ``security`` command, run by Blackbox OUTSIDE the sandbox, one keychain item at a
+time (sandbox permissions ``keychain`` and ``keychain-items``; DEC-257).
+
+* An agent type's own sign-in (:data:`OWN_ITEMS`: Claude Code keeps its sign-in in the keychain and reads it with
+  ``security find-generic-password … -w -s <its item>``) is answered without asking while ``keychain`` allows it, and
+  refused when the person blocked the keychain.
+* Any other item is decided by ``keychain-items`` for THAT item (its name, ``-s``, is the rule's target): asked once
+  per item, and an allow opens that item only.
+* Only reading, saving and deleting one named item in the default keychain is served (:data:`SERVED`, a closed list
+  of subcommands and options); dumping, exporting, unlocking, certificates, another keychain file and widening an
+  item's trust (``-T``, ``-A``) are refused in every mode (:data:`NEVER_WORDS`).
+* The asker is the process holding the connection (:class:`.asking.Asking`): the body never names the agent.
+* Running ``security`` outside the sandbox is the platform's (``platform.run_security(argv) -> (code, out, err)``,
+  macOS: ``/usr/bin/security``, each part bounded); a machine whose platform has none answers 501, saying so
+  (LES-160), before anyone is asked.
+* The value comes back in this reply only — no job keeps it (a job's lines stay readable by its id) — and the audit
+  row names the item and the subcommand, never a value or the command line.
+
+**Security cost:** the item may be another tool's password or token.
+
+Usage::
+
+    API_WRITES["keychain"](context, {"argv": ["find-generic-password", "-w", "-s", "my-tool"], "cwd": "/…"})
+    # {"exit": 0, "out": "…\\n", "err": ""}; 423 while the person is asked; 403 refused; 400 not one item
+"""
+
+from __future__ import annotations
+
+from typing import Any, Callable, Mapping, Optional
+
+from ..... import audit
+from ....shield_api import ShieldApiError, ShieldContext
+from .. import permissions, platform
+from ..permissions import TARGET_ITEM, Mode, canonical_target
+from .asking import Asking, decide
+
+PERMISSION = "keychain-items"
+WHOLE = "keychain"
+#: The own sign-in of each agent type: read without asking while the keychain is allowed.
+OWN_ITEMS: dict[str, tuple[str, ...]] = {"claude-code": ("Claude Code-credentials",)}
+#: The options that take a value (the item's attributes), and the bare ones each subcommand accepts.
+VALUED = frozenset({"-a", "-s", "-l", "-D", "-c", "-C", "-j", "-G", "-p", "-P", "-r", "-t", "-d"})
+SERVED: dict[str, frozenset[str]] = {
+    "find-generic-password": frozenset({"-w", "-g"}), "find-internet-password": frozenset({"-w", "-g"}),
+    "add-generic-password": frozenset({"-U"}), "add-internet-password": frozenset({"-U"}),
+    "delete-generic-password": frozenset(), "delete-internet-password": frozenset(),
+}
+#: Saving takes the value after ``-w``: read as a value, never shown, recorded or put in a question.
+SAVES = frozenset({"add-generic-password", "add-internet-password"})
+#: Refused in every mode, whatever the permissions say.
+NEVER_WORDS = ("dump", "export", "unlock", "certificate", "identity", "partition", "import", "trust", "keychain")
+#: Options that let other programs read the item without asking: refused in every mode.
+TRUST_WIDENING = frozenset({"-T", "-A"})
+NEVER = "Blackbox never lets an agent dump, export or unlock your keychain, or widen which apps an item trusts"
+MAX_ARGS = 32
+MAX_ARG_CHARS = 4096
+NOT_HERE = "Reading a keychain item for an agent is not supported on this machine yet."
+#: The platform's ``security`` runner (None while this machine's platform has none).
+run_security: Optional[Callable[[list[str]], tuple[int, str, str]]] = getattr(platform, "run_security", None)
+
+
+def parse(argv: Any) -> tuple[str, str]:
+    """``(subcommand, item)`` for *argv*; raises ShieldApiError (403 a refused form, 400 not one named item)."""
+    if not isinstance(argv, list) or not argv or len(argv) > MAX_ARGS \
+            or not all(isinstance(word, str) and len(word) <= MAX_ARG_CHARS and "\x00" not in word for word in argv):
+        raise ShieldApiError(400, "Blackbox runs security for one keychain item: security find-generic-password -s <item>")
+    command = argv[0]
+    if command not in SERVED:
+        raise ShieldApiError(403, NEVER if any(never in command for never in NEVER_WORDS) else
+                             f"Blackbox runs only {', '.join(sorted(SERVED))} for agents")
+    item, index, words = "", 1, argv
+    while index < len(words):
+        word = words[index]
+        if word in TRUST_WIDENING:
+            raise ShieldApiError(403, NEVER)
+        if word in VALUED or (word == "-w" and command in SAVES):
+            if index + 1 >= len(words):
+                raise ShieldApiError(400, f"{word} needs a value")
+            if word == "-s":
+                if item:
+                    raise ShieldApiError(400, "name one item (-s) only")
+                item = words[index + 1]
+            index += 2
+        elif word in SERVED[command]:
+            index += 1
+        else:
+            raise ShieldApiError(403 if not word.startswith("-") else 400,
+                                 "Blackbox uses only your default keychain" if not word.startswith("-")
+                                 else f"security {command} does not take {word} through Blackbox")
+    if not item or canonical_target(TARGET_ITEM, item) != item:
+        raise ShieldApiError(400, "name the item with -s, in its one spelling")
+    return command, item
+
+
+def _own(asked: Asking, item: str) -> bool:
+    return bool(asked.agent) and item in OWN_ITEMS.get(asked.agent, ())
+
+
+def keychain(context: ShieldContext, body: Mapping[str, Any]) -> dict[str, Any]:
+    """The ``keychain`` endpoint (see the module doc)."""
+    command, item = parse(body.get("argv"))
+    runner = run_security
+    if runner is None:
+        raise ShieldApiError(501, NOT_HERE)
+    asked = Asking.of(context, body)
+    if _own(asked, item):
+        if permissions.current().mode(permissions.BY_ID[WHOLE], asked.agent, asked.folder) is not Mode.ALLOW:
+            raise ShieldApiError(403, "The keychain is blocked for this AI agent in Blackbox's sandbox permissions.")
+    else:
+        what = f"security {command} -s {item}"   # what the person reads: never a value
+        decide(PERMISSION, asked, what, target=item)
+    code, out, err = runner(list(body["argv"]))
+    audit.record_for(audit.SANDBOX_RECORDER, event="brokered_keychain", workspace=asked.folder,
+                     detail={"command": command, "item": item, "agent": asked.agent, "own": _own(asked, item), "exit": code})
+    return {"exit": code, "out": out, "err": err}
+
+
+__all__ = ["NEVER", "NOT_HERE", "OWN_ITEMS", "PERMISSION", "SERVED", "keychain", "parse"]

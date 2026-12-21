@@ -51,6 +51,7 @@ UNPROVEN = (f"not controllable yet: Blackbox has not yet proven that {'Linux' if
 #: helper) for a host, and the ``security`` stand-in on the sandboxed PATH for an item. Until both read them, the
 #: permissions are not offered: a rule that nothing enforces would read "on" while the old behaviour still holds.
 SSH_HOSTS_PENDING = "arrives with the next release: Blackbox's internet proxy reads a host rule from then"
+ADMIN_PENDING = "arrives with the next release, with the sandbox's sudo stand-in"
 KEYCHAIN_ITEMS_PENDING = "arrives with the next release, with the sandbox's security stand-in"
 #: Linux, phase 1 (F4): the keyring is reached over the session bus, which the sandbox hides.
 KEYCHAIN_BLOCKED = ("blocked inside the sandbox on Linux for now: the session bus that reaches your keyring is hidden "
@@ -165,6 +166,11 @@ PERMISSIONS: tuple[Permission, ...] = (
                targets=TARGET_ITEM, controllable=False, note=KEYCHAIN_ITEMS_PENDING,
                when_blocked="security finds no item but the agent's own sign-in; dumping or exporting the keychain is "
                             "refused in every mode"),
+    Permission("admin-commands", "Commands as an administrator", "sudo <command>: one command at a time, shown whole "
+               "in your system's password dialog and run once outside the sandbox (nothing is remembered)",
+               "the command runs as root for the whole machine", Route.BROKER, Mode.ASK, (Mode.BLOCK, Mode.ASK),
+               controllable=False, note=ADMIN_PENDING,
+               when_blocked="sudo is refused inside the sandbox; run the command yourself"),
     Permission("mounts", "Mounting disk images and network shares", "attaching a disk image (hdiutil attach) or mounting a "
                "network share (smb, nfs, afp) from inside the sandbox",
                "a crafted disk image puts the system's filesystem code in the agent's reach, a share can carry your stored "
