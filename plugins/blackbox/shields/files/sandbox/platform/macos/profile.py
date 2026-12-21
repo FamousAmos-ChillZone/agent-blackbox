@@ -309,7 +309,9 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None, allowances:
         # The canary is refused WITHOUT a report: every hook call probes it, and a log line per probe
         # buried the refusals the helper reads (KI-600: ~30 canary lines, then no line for a real read).
         lines.append(f"(deny file-read* file-write* file-link (literal {_quote(places.canary)}) (with no-report))")
-    lines += _write_closed(places, allowances.shell_startup_open)
+    # WHY an agent: the shared profile (agents.sb, no agent) can not tell which agent type it serves, so it keeps the
+    # shell startup files closed, the strictest answer (the re-review, G4); an agent's own profile follows its rule.
+    lines += _write_closed(places, allowances.shell_startup_open and bool(allowances.agent))
     if CLOSE_PREFERENCES_THROUGH_CFPREFSD:
         lines += cfprefsd_lines()
     lines.append(f"(deny file-read* file-write* (regex {KERNEL_DEVICES}))")   # packet capture (N6)

@@ -111,3 +111,14 @@ def test_open_the_folder_above_a_protected_item_stays_pinned_even_where_its_name
     moved = _inside("mv ~/.config/fish ~/.config/fish-away; echo move=$?; cat ~/.config/fish-away/secret.txt; echo read=$?")
     assert moved == "move=1 read=1", moved
     assert (home / ".config/fish/secret.txt").is_file()
+
+
+def test_the_shared_profile_keeps_the_startup_files_closed_whatever_one_agent_allows(entry):
+    """G4 (re-review): the shared profile (agents.sb) is rendered for no agent, so it can not know which agent type it
+    serves; it keeps the files closed, the strictest answer, while an agent's own profile follows its own rule."""
+    _set(entry, "block", "codex")
+    _sync()
+    shared = subprocess.run([macos_profile.SANDBOX_EXEC, "-f", str(sandbox.profile_path()), "/bin/sh", "-c", APPEND],
+                            capture_output=True, text=True, timeout=30, check=False).stdout.split()
+    assert shared == ["append=1"], shared
+    assert _inside(APPEND) == "append=0", "claude-code's own profile follows its own rule (allowed)"
