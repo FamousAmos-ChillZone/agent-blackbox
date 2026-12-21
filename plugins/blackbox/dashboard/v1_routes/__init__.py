@@ -24,7 +24,11 @@ from ... import engine
 from ...kernel import constants, session_token
 from ...kernel.bounded_files import atomic_write
 from . import answers, handlers, help_pages, scope
-from .handlers import HANDLERS
+from .change_handlers import CHANGE_HANDLERS
+from .handlers import HANDLERS as READ_HANDLERS
+
+#: Every operation the engine serves; every other route of the contract answers 501.
+HANDLERS = {**READ_HANDLERS, **CHANGE_HANDLERS}
 
 PREFIX = "/api/v1"
 #: The operations served now (the rest of the contract answers 501 until its part lands).

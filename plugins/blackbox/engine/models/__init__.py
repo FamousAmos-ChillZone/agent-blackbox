@@ -13,6 +13,7 @@ plugins.blackbox.engine.contract``); the drift test fails until both are committ
 
 from __future__ import annotations
 
+from .reading import BadRecord, read_record
 from .records import (
     MODELS,
     Agent,
@@ -44,7 +45,8 @@ from .schema import FieldFact, choices, fields_of, json_schema
 
 __all__ = [
     "MODELS", "Agent", "AgentProtection", "Approval", "ApprovalAnswer", "Ask", "AskAnswer", "AskRequest",
-    "CheckRequest", "ErrorBody", "Event", "FieldFact", "Finding", "FreezeStatus", "Health", "Job",
+    "BadRecord", "CheckRequest", "ErrorBody", "Event", "FieldFact", "Finding", "FreezeStatus", "Health", "Job",
     "NotificationPolicy", "Permission", "PermissionChange", "Settings", "SettingsChange", "ShieldStatus",
     "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict", "choices", "fields_of", "json_schema",
+    "read_record",
 ]

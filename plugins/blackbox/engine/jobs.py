@@ -6,7 +6,7 @@ Usage::
     job = JOBS.start("threats.sync", work)   # work() -> None when it succeeded, else an error code (errors.CODES)
     JOBS.get(job.id)                          # -> models.Job (running, done or failed), None for an unknown id
 
-WHY a daemon thread and not a ThreadPoolExecutor: a sync can wait on the network for an hour, and
+WHY a daemon thread (``spawn_context_thread``, so the profile scope follows) and not a ThreadPoolExecutor: a sync can wait on the network for an hour, and
 ``concurrent.futures`` joins its workers at interpreter exit, so one stuck job would hold the engine's exit
 (LES-PENDING-e2d16b). A job that raises is ``failed`` with ``internal``, never left ``running``. The book keeps the
 newest :data:`MAX_JOBS`; an older finished job reads as unknown (404), a running one is never dropped.
@@ -41,7 +41,10 @@ class JobBook:
         with self._lock:
             self._jobs[job.id] = job
             self._forget_old()
-        threading.Thread(target=self._run, args=(job.id, work), name=f"blackbox-job-{kind}", daemon=True).start()
+        # WHY spawn_context_thread: a job reads the config and credentials under the caller's profile scope
+        # (ContextVars do not cross a bare Thread); it is still a daemon thread of its own (module doc).
+        from agent.memory_provider import spawn_context_thread
+        spawn_context_thread(self._run, name=f"blackbox-job-{kind}", daemon=True, args=(job.id, work)).start()
         return job
 
     def get(self, job_id: str) -> Optional[models.Job]:

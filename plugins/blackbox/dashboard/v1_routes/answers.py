@@ -5,6 +5,7 @@ Usage::
     return ok(verdict)                     # a public record -> its fields
     return page(items, next_cursor)        # {"items": [...], "next_cursor": ...}
     return error(request, 403, "agent_cannot_change", "an agent can not change this")
+    return held(approval)                  # 428 {"approval": {...}}: a change waiting for the person
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from ... import engine
 
 NO_CACHE = {"Cache-Control": "no-store"}
 REQUEST_ID_HEADER = "X-Request-Id"
+#: A change held for the person (the dashboard's gate answers the same).
+HELD_STATUS = 428
 
 
 def _plain(value: Any) -> Any:
@@ -40,6 +43,11 @@ def page(items: Iterable[Any], next_cursor: Optional[str], rid: Optional[str] = 
     return _json({"items": [_plain(item) for item in items], "next_cursor": next_cursor}, 200, rid or request_id())
 
 
+def held(approval: Any, rid: Optional[str] = None) -> Any:
+    """A change waiting for the person: 428 with the :class:`Approval` (the client waits, then sends it again)."""
+    return _json({"approval": _plain(approval)}, HELD_STATUS, rid or request_id())
+
+
 def error(request: Any, status: int, code: str, message: str, rid: Optional[str] = None) -> Any:
     """The envelope, its ``doc_url`` on this engine (``engine.errors.error_body``)."""
     rid = rid or request_id()
@@ -48,4 +56,4 @@ def error(request: Any, status: int, code: str, message: str, rid: Optional[str]
     return _json({"error": dataclasses.asdict(body)}, status, rid)
 
 
-__all__ = ["error", "ok", "page", "request_id"]
+__all__ = ["HELD_STATUS", "error", "held", "ok", "page", "request_id"]

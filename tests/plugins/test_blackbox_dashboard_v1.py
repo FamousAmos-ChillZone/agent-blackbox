@@ -23,51 +23,19 @@ from __future__ import annotations
 import json
 import os
 import stat
-import sys
-from pathlib import Path
 
 import pytest
+from _blackbox_loader import load_blackbox
+from _v1_app import BOUND_PORT, build_v1, proof
+from _v1_app import as_agent as _as_agent
+from _v1_app import as_plain_program as _as_plain_program
 
 from tests.waiting import wait_until
-
-from _blackbox_loader import load_blackbox
-
-REPO = Path(__file__).resolve().parents[2]
-if str(REPO / "plugins" / "blackbox" / "sdk" / "python") not in sys.path:
-    sys.path.insert(0, str(REPO / "plugins" / "blackbox" / "sdk" / "python"))
-
-from blackbox import proof
-
-BOUND_PORT = 9712
 
 
 @pytest.fixture()
 def v1(tmp_path, monkeypatch):
-    """The real app on a temp Blackbox home, its port 'bound' (the post-bind step run by hand), and a switch for
-    which process the next request comes from."""
-    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
-    (tmp_path / "bb").mkdir()
-    server = load_blackbox("dashboard.server")
-    v1_routes = load_blackbox("dashboard.v1_routes")
-    asker = load_blackbox("agent_hooks").Asker
-    caller = {"asker": asker(pid=0, program="", signer="", agent="", read=False)}
-    monkeypatch.setattr(v1_routes.scope, "asker_of", lambda _request: caller["asker"])
-    app = server.create_app()
-    from fastapi.testclient import TestClient
-    client = TestClient(app, base_url=f"http://127.0.0.1:{BOUND_PORT}")   # never `with`: its start-up loops would run a real sync (LES-PENDING-c7e5f0)
-    ns = type("V1", (), {})()
-    ns.app, ns.client, ns.home, ns.routes, ns.caller, ns.asker = app, client, tmp_path / "bb", v1_routes, caller, asker
-    ns.token = app.state.change_token
-    ns.bearer = proof.bearer(ns.token)
-    return ns
-
-
-def _as_agent(v1, agent="claude-code"):
-    v1.caller["asker"] = v1.asker(pid=4242, program="/usr/bin/x", signer="", agent=agent, read=True)
-
-
-def _as_plain_program(v1):
-    v1.caller["asker"] = v1.asker(pid=4243, program="/usr/bin/python3", signer="", agent="", read=True)
+    return build_v1(tmp_path, monkeypatch)
 
 
 def test_the_key_and_the_engine_record_are_written_only_after_the_port_is_bound(v1):
