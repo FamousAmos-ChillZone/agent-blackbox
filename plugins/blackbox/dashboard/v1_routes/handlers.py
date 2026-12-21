@@ -75,9 +75,21 @@ def _findings_get(call: Call) -> Any:
     return answers.ok(finding) if finding else answers.error(call.request, 404, "not_found", "no such finding")
 
 
+def _events(call: Call) -> Any:
+    try:
+        wait = max(0.0, float(call.query.get("wait") or 0))
+    except ValueError:
+        return answers.error(call.request, 400, "invalid_request", "wait is a number of seconds")
+    kinds = tuple(kind for kind in (call.query.get("kinds") or "").split(",") if kind)
+    found = call.front.events_after(cursor=call.query.get("cursor") or "", kinds=kinds, wait=wait,
+                                    agent=_own_agent(call))
+    return answers.page(found.items, found.next_cursor)
+
+
 #: The operations the engine serves now; every other route of the contract answers 501.
 HANDLERS: dict[str, Callable[[Call], Any]] = {
     "health.get": _health, "check.run": _check, "findings.recent": _findings_recent, "findings.get": _findings_get,
+    "events.read": _events,
 }
 
 __all__ = ["HANDLERS", "MAX_BODY_BYTES", "Call"]

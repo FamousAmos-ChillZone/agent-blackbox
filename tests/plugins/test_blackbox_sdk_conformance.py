@@ -519,6 +519,29 @@ class RealEngine:
         self._server.should_exit = True
         self._thread.join(timeout=10)
 
+    # The fakes' event controls, over the real log (kernel.event_log in this temp home).
+    def emit(self, kind: str, ref: str = "", summary: str = "") -> None:
+        from _blackbox_loader import load_blackbox
+        load_blackbox("kernel.event_log").emit(kind, ref, summary)
+
+    def reset_events(self) -> None:
+        from _blackbox_loader import load_blackbox
+        log = load_blackbox("kernel.event_log")
+        for name in ("head.json", "log.jsonl"):
+            (log.folder() / name).unlink(missing_ok=True)
+
+    @property
+    def max_events(self) -> int:
+        from _blackbox_loader import load_blackbox
+        return load_blackbox("kernel.event_log").MAX_EVENTS
+
+    @max_events.setter
+    def max_events(self, value: int) -> None:
+        from _blackbox_loader import load_blackbox
+        log = load_blackbox("kernel.event_log")
+        self._limits = getattr(self, "_limits", (log.MAX_EVENTS, log.TRIM_EVERY))
+        log.MAX_EVENTS, log.TRIM_EVERY = int(value), 1   # trim on every event, as the fake keeps only the newest
+
     def swap_in_impostor(self) -> None:
         from blackbox.testing import impostor
         self.stop()
@@ -533,6 +556,10 @@ class RealEngine:
             self._impostor.server_close()
         module, original = self._pinned
         module.asker_of = original
+        if hasattr(self, "_limits"):
+            from _blackbox_loader import load_blackbox
+            log = load_blackbox("kernel.event_log")
+            log.MAX_EVENTS, log.TRIM_EVERY = self._limits
         constants, version = self._version
         constants.__version__ = version
         if self._saved is None:
@@ -552,8 +579,13 @@ def _real_unproven(engine) -> None:
 SHIPS_AS = "1.10.0"
 #: What the real engine serves now (P4a); every other scenario needs a route a later part serves.
 REAL_SCENARIOS = ("unproven", "connect_while_down", "gone", "unidentified_reads_nothing", "impostor_after_connect",
-                  "port_discovery_bound_to_home")
-REAL_SETUP: dict[str, Callable] = {"unproven": _real_unproven, "connect_while_down": lambda engine: engine.stop()}
+                  "port_discovery_bound_to_home", "events_resume", "events_gap_after_trim", "events_gap_after_reset",
+                  "events_now_and_on")
+REAL_SETUP: dict[str, Callable] = {"unproven": _real_unproven, "connect_while_down": lambda engine: engine.stop(),
+                                   "events_resume": lambda engine: SETUP["events_resume"](engine),
+                                   "events_gap_after_trim": lambda engine: SETUP["events_gap_after_trim"](engine),
+                                   "events_gap_after_reset": lambda engine: SETUP["events_gap_after_reset"](engine),
+                                   "events_now_and_on": lambda engine: SETUP["events_now_and_on"](engine)}
 #: The real engine's own checks of what it saw (it records credentials, not calls).
 REAL_AFTER: dict[str, Callable] = {"unproven": lambda engine: engine.tokens_seen == [] or pytest.fail("a token was sent"),
                                    "impostor_after_connect": _after_impostor}

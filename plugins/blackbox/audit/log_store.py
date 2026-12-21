@@ -15,7 +15,7 @@ import secrets
 import threading
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Optional, TypeVar
-from ..kernel import constants
+from ..kernel import constants, event_log
 from ..kernel.bounded_files import append_line, atomic_write, file_lock, read_jsonl
 from . import tamper
 
@@ -130,6 +130,15 @@ def cached(key: str, paths: Iterable[Path], build: Callable[[], T]) -> T:
     with _read_cache_lock:
         _read_cache[key] = (signature, value)
     return value
+
+
+def append_finding(path: Path, row: dict[str, Any], framework: str) -> None:
+    """Append one finding *row* to its log, then announce it on the engine's event stream (``GET /api/v1/events``).
+    The row is written first and ``event_log.emit`` never raises, so a failed event never costs the record
+    (LES-226)."""
+    _append_jsonl(path, row)
+    finding = row.get("finding") or {}
+    event_log.emit("finding", str(finding.get("identifier") or ""), str(finding.get("title") or ""), agent=framework)
 
 
 def _append_jsonl(path: Path, record: dict[str, Any]) -> None:
