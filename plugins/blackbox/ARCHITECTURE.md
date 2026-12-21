@@ -107,6 +107,12 @@ Scripts for the people building Blackbox. No `__init__.py`, so they are not pack
 - **Lazy imports count.** Every relative import, including ones inside
   functions, must resolve (a broken lazy import fails silently behind the
   fail-open hooks — FIX-0017).
+- **Outside callers go through the Engine.** A route handler (`dashboard/`), the desktop link
+  (`desktop/`) or a CLI command never loads the settings, builds a graph client, reaches the
+  ruleset, reads the owner key or calls the engine's port by hand: it uses `engine` or the SDK
+  client (DEC-283). The hot path (`guard`, `agent_hooks/protect`, `detection`) is the named
+  exception. `tests/plugins/test_blackbox_engine_front.py` is a ratchet: today's offenders are in
+  `tests/plugins/engine_front_baseline.json` and may only go down.
 - **Moves are refactors.** Moving code between modules is its own commit with
   the suite green, never mixed with behaviour changes.
 
