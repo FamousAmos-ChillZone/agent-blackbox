@@ -325,3 +325,15 @@ def test_sandbox_exec_and_script_run_the_words_after_them():
     from plugins.blackbox.kernel import admin_programs
     assert {"sandbox-exec", "script"} <= admin_programs.PASS_THROUGH
     assert admin_programs.refused_program(["script", "-q", "/dev/null", "su"]) in ("script", "su")
+
+
+def test_admin_commands_is_offered_with_ask_by_default_and_an_ask_reaches_the_go_between(shown, monkeypatch):
+    """Sara's final gate (1.9.1): every administrator finding is fixed, so the person may set it, Ask by default; no
+    "arrives with the next release" note. The catalogue as shipped, not this file's stand-in."""
+    shipped = next(each for each in permissions.PERMISSIONS if each.id == admin.PERMISSION)
+    assert shipped.controllable and shipped.default is permissions.Mode.ASK and not shipped.note
+    monkeypatch.setitem(BY_ID, admin.PERMISSION, shipped)
+    with pytest.raises(ShieldApiError) as waiting:
+        _post(["launchctl", "kickstart", "-k", "system/x"])
+    assert waiting.value.status == 423 and shown == []
+    assert [each for each in requests.pending() if each.permission == admin.PERMISSION]
