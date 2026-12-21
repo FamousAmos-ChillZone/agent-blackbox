@@ -22,6 +22,25 @@ DOC_PATH = "/docs/errors/"
 CODES = ("engine_unavailable", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused",
          "agent_cannot_change", "caller_unverified", "approval_denied", "approval_expired", "not_found", "invalid_request", "query_limit",
          "too_large", "rate_limited", "graph_unavailable", "internal")
+#: One line per code: what it means and what to do. The fallback help page when no written page exists.
+DESCRIPTIONS = {
+    "engine_unavailable": "The engine could not do this right now (it is starting, or broken). Try again shortly.",
+    "engine_identity_unproven": "The program on the engine's port could not prove it is Blackbox; nothing secret was sent.",
+    "engine_too_old": "The engine is older than this client needs. Update Blackbox.",
+    "not_authorized": "This request needs a credential this caller does not hold.",
+    "scope_refused": "This caller's scope (owner, agent or unidentified) may not use this operation.",
+    "agent_cannot_change": "An agent may ask and read about itself, never change Blackbox's settings or permissions.",
+    "caller_unverified": "Blackbox could not tell whether the asking program is an agent's, so it may read but not change.",
+    "approval_denied": "The person said no to this change.",
+    "approval_expired": "Nobody answered the request for confirmation in time.",
+    "not_found": "There is no such item, or no such route.",
+    "invalid_request": "The request is not what this operation takes; check its fields.",
+    "query_limit": "The question would read too much of the threat graph; ask for less.",
+    "too_large": "The request is larger than the engine reads.",
+    "rate_limited": "Too many requests; wait and try again.",
+    "graph_unavailable": "The local threat graph could not be read right now; try again shortly.",
+    "internal": "The engine failed, or does not serve this operation yet.",
+}
 #: The codes a caller may retry as they are.
 RETRYABLE = frozenset({"engine_unavailable", "rate_limited", "graph_unavailable"})
 
@@ -34,4 +53,4 @@ def error_body(code: str, message: str, *, request_id: str, base_url: str,
                      retryable=code in RETRYABLE, details=dict(details or {}))
 
 
-__all__ = ["CODES", "DOC_PATH", "RETRYABLE", "error_body"]
+__all__ = ["CODES", "DESCRIPTIONS", "DOC_PATH", "RETRYABLE", "error_body"]

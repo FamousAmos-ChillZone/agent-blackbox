@@ -207,3 +207,24 @@ def test_the_v1_route_guard_catches_a_route_outside_the_contract(v1):
         return {}
 
     assert _unresolved_v1_routes(v1.app) == ["POST /api/v1/side-door"]
+
+
+def test_every_error_code_has_a_help_page_that_resolves(v1):
+    """Every error's ``doc_url`` (``/docs/errors/<code>``) answers a page: the written page from
+    ``docs/sdk/errors/<code>.md`` when there is one, else the engine's own one-line description — never a 404 for
+    a code the engine sends; an unknown code is a 404."""
+    codes = load_blackbox("engine").errors.CODES
+    for code in codes:
+        page = v1.client.get(f"/docs/errors/{code}")
+        assert page.status_code == 200 and code in page.text and "text/html" in page.headers["content-type"], code
+    assert v1.client.get("/docs/errors/made-up-code").status_code == 404
+    assert v1.client.get("/docs/errors/..%2F..%2Fsecrets").status_code == 404
+
+
+def test_a_written_help_page_is_served_escaped(v1, tmp_path, monkeypatch):
+    pages = tmp_path / "errors"
+    pages.mkdir()
+    (pages / "not_found.md").write_text("# Not found\n\n<script>alert(1)</script> the thing is gone", encoding="utf-8")
+    monkeypatch.setattr(v1.routes.help_pages, "PAGES", pages)
+    page = v1.client.get("/docs/errors/not_found").text
+    assert "the thing is gone" in page and "<script>" not in page and "&lt;script&gt;" in page

@@ -23,7 +23,7 @@ from typing import Any
 from ... import engine
 from ...kernel import constants, session_token
 from ...kernel.bounded_files import atomic_write
-from . import answers, handlers, scope
+from . import answers, handlers, help_pages, scope
 from .handlers import HANDLERS
 
 PREFIX = "/api/v1"
@@ -73,6 +73,13 @@ def register(app: Any, _swr: Any = None) -> None:
     app.state.engine_instance = "i-" + secrets.token_hex(6)
     for route in engine.contract.ROUTES:
         app.add_api_route(route.path, _endpoint(route), methods=[route.method], include_in_schema=False)
+
+    def help_page(code: str) -> Any:
+        from fastapi.responses import HTMLResponse
+        status, text = help_pages.page(code)
+        return HTMLResponse(text, status_code=status, headers=answers.NO_CACHE)
+
+    app.add_api_route("/docs/errors/{code}", help_page, methods=["GET"], include_in_schema=False)
 
     async def unknown(request: Request, rest: str) -> Any:
         return answers.error(request, 404, "not_found", f"no v1 route {request.method} /api/v1/{rest}")
