@@ -329,6 +329,8 @@ class PermissionRequest:
     detail: str = ""
     #: The one host or item asked for (a permission with targets), "" for the permission as a whole.
     target: str = ""
+    #: When an unanswered request becomes a deny (``requests``: sooner while a command waits on it); 0 = not set.
+    expires: float = 0.0
 
 
 @dataclass(frozen=True)
