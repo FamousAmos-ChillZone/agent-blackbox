@@ -30,8 +30,7 @@ from __future__ import annotations
 import dataclasses
 import os
 
-from .......kernel import protected_defaults
-from .......kernel.persistence_places import is_shell_startup
+from .......kernel import protected_defaults, shell_path
 from .... import own_places
 from ....places import Places
 
@@ -114,18 +113,18 @@ def must_close(places: Places, home: str) -> list[tuple[str, str]]:
 SHELL_STARTUP_PERMISSION = "shell-startup"
 
 
-def shell_startup_open(places: Places, lifted: frozenset[str]) -> Places:
-    """*places* without the shell startup files when *lifted* lets ``shell-startup`` through (DEC-261: open by default,
-    the person may ask or block). The shell's own start files (``is_shell_startup``: zsh's, bash's, ``~/.profile``,
-    fish's and the editors', the set the hooks judge) are taken out of every list that would close them — startup
-    and read-only files, folders and globs — so no ``startup-ro``, ``ro-file``, placeholder or must-close line names
-    them. Every other startup place stays, and so does every agent's hook settings file (self-protection). WHY not
-    Blackbox's own line: a file inside the sandbox is writable or not; that line is the hooks' and the watch's restore."""
+def shell_startup_open(places: Places, lifted: frozenset[str], home: str) -> Places:
+    """*places* without the shell's own start files in *home* when *lifted* lets ``shell-startup`` through (DEC-261:
+    open by default, the person may ask or block). Exactly ``shell_path.shell_start_files(home)`` — zsh's,
+    bash's, ``~/.profile`` and fish's ``config.fish``, by full path — is taken out of every list that would close
+    them (startup and read-only files), so no ``startup-ro``, ``ro-file``, placeholder or must-close line names them.
+    Nothing else opens (security review G2 / D2): the editors' start files and folders, fish's ``conf.d``, every glob
+    and folder, a shell-named file outside *home*, and every agent's hook settings file (self-protection) stay closed.
+    WHY not Blackbox's own line: a file inside the sandbox is writable or not; that line is the restore's (DEC-265)."""
     if SHELL_STARTUP_PERMISSION not in lifted:
         return places
-    fields = ("startup_files", "startup_folders", "startup_globs", "no_write_files", "no_write_globs")
-    return dataclasses.replace(places, **{name: tuple(path for path in getattr(places, name) if not is_shell_startup(path))
-                                          for name in fields})
-
+    opened = shell_path.shell_start_files(home)
+    return dataclasses.replace(places, **{name: tuple(path for path in getattr(places, name) if path not in opened)
+                                          for name in ("startup_files", "no_write_files")})
 
 __all__ = ["HIDDEN", "HIDDEN_WHILE_ALONE", "READ_ONLY", "SHELL_STARTUP_PERMISSION", "apart", "hidden_folders", "must_close", "read_only_folders", "shell_startup_open", "whole"]

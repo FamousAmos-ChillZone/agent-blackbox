@@ -28,6 +28,7 @@ Usage::
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Optional
@@ -49,6 +50,18 @@ IF_PRESENT = (".bashrc", ".bash_profile")
 #: L1: an agent's line in ``~/.bash_logout`` passed the hooks.
 STARTUP_FILES = (".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".bashrc", ".bash_profile", ".bash_login",
                  ".profile", ".bash_logout")
+#: fish's own start file, home-relative (its ``conf.d`` FOLDER is not one: a folder opened lets new files in).
+FISH_START_FILE = ".config/fish/config.fish"
+
+
+def shell_start_files(home: str) -> frozenset[str]:
+    """Exactly the shell's own start files in *home*, by full path and by the path each resolves to: zsh's, bash's and
+    ``~/.profile`` (:data:`STARTUP_FILES`) and fish's ``config.fish``. These are what an open ``shell-startup``
+    (DEC-261) leaves writable in a sandbox profile, on every OS; the editors' start files and folders, fish's ``conf.d``
+    and a shell-named file anywhere else are not among them (security review of the 1.9.1 everyday sandbox, G2 / D2),
+    unlike the wider name match ``persistence_places.is_shell_startup`` the hooks judge by."""
+    paths = [os.path.join(home.rstrip("/"), name) for name in (*STARTUP_FILES, FISH_START_FILE)]
+    return frozenset(paths) | {os.path.realpath(path) for path in paths}
 
 
 def _files(home: Path) -> list[Path]:
