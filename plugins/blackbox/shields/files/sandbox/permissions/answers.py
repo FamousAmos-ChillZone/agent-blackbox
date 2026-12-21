@@ -78,13 +78,28 @@ def asker(request: PermissionRequest) -> str:
     return name + (f" in {request.project}" if request.project else "")
 
 
+def offered(request: PermissionRequest) -> list[dict[str, str]]:
+    """The answers a person is shown for *request*, in the words every client uses (the dashboard, a companion app, a
+    notification): Allow once, Allow for <agent>, Allow for every agent, Deny. ``always`` (F3) stays answerable for an
+    older client but is not offered: the project choice (:func:`row`'s ``project_choice``) says the same."""
+    labels = {Choice.ONCE.value: "Allow once", Choice.AGENT.value: f"Allow for {product_name(request.agent)}" if request.agent else "",
+              Choice.ALL.value: "Allow for every agent", Choice.KEEP_BLOCKED.value: "Deny"}
+    return [{"choice": each, "label": labels[each]} for each in choices(request) if labels.get(each)]
+
+
 def row(request: PermissionRequest) -> dict[str, Any]:
-    """One request as the ``permission-requests`` read shows it."""
+    """One request as the ``permission-requests`` read shows it: what it is, who asks, the answers offered
+    (:func:`offered`), the ``default`` one (this agent type when it is known, else once), and ``project_choice`` (the
+    project a lasting allow may be kept to, "" when there is none)."""
+    answers = offered(request)
+    lasting = any(each["choice"] in (Choice.AGENT.value, Choice.ALL.value) for each in answers)
     permission = BY_ID[request.permission]
     return {"id": request.id, "permission": request.permission, "name": permission.name, "cost": permission.cost,
             "agent": request.agent, "agent_name": product_name(request.agent) if request.agent else UNKNOWN_AGENT, "instance": request.instance,
             "project": request.project, "what": request.what, "detail": request.detail, "created": request.created,
-            "choices": choices(request),
+            "choices": choices(request), "answers": answers,
+            "default": Choice.AGENT.value if request.agent and lasting else Choice.ONCE.value,
+            "project_choice": request.project if lasting else "",
             "text": f"{asker(request)} wants to use {permission.name}."}
 
 
@@ -165,4 +180,4 @@ def read(_context: Any, _params: Mapping[str, str]) -> dict[str, Any]:
     return {"requests": [row(each) for each in requests.pending()]}
 
 
-__all__ = ["LASTING", "Act", "answer", "choices", "read", "requested", "row", "weakening"]
+__all__ = ["LASTING", "Act", "answer", "choices", "offered", "read", "requested", "row", "weakening"]

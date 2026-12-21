@@ -77,7 +77,7 @@ for (const [kind, hostId, value] of fixture.actions || []) {
   }
   await settle();
 }
-const wanted = ["sec-mode-help", "sec-perms", "sec-perm-rules", "sec-perm-note", "sec-perm-scope", "sec-checks", "sec-checks-note",
+const wanted = ["sec-asks", "sec-mode-help", "sec-perms", "sec-perm-rules", "sec-perm-note", "sec-perm-scope", "sec-checks", "sec-checks-note",
                 "sec-mode-note", "sec-limits-note", "sec-always", "sec-never", "sec-hook-limit", "sec-mode-audit", "sec-mode-block"];
 process.stdout.write(JSON.stringify({ hosts: Object.fromEntries(wanted.map((id) => [id, outline(hosts[id])])), posts, gets,
                                       hidden: { "sec-limits": hosts["sec-limits"].hidden }, errors }));
