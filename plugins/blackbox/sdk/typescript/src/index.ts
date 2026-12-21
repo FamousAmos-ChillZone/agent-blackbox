@@ -10,7 +10,7 @@
  * The same contract as the Python client (blackbox_sdk); its records are generated from the engine.
  */
 
-export { API, AgentClient, Client, MIN_ENGINE_VERSION, connect, type CheckOptions, type ConnectOptions } from "./client.ts";
+export { API, AgentClient, Client, MIN_ENGINE_VERSION, connect, type CheckOptions, type ClientOptions, type ConnectOptions } from "./client.ts";
 export { Agent, type AgentOptions } from "./agent.ts";
 export * from "./errors.ts";
 export type * from "./models.ts";

@@ -3,8 +3,9 @@ shows a credential (engine SDK design §3, DEC-271; BB-106 / BBD-019 are the cla
 
 Contracts:
 - the client talks to loopback only, never through a proxy, and follows no redirect;
-- a missing engine record is ``EngineNotRunning``; a refused connection is too; a late answer is
-  ``EngineTimeout`` (reached, but not in time — the fail-open caller treats the two differently);
+- connect() never raises because the engine is down (DEC-PENDING-6c963e): a missing record or a closed port gives a
+  client that is not running, whose calls raise ``EngineNotRunning``; a late answer is ``EngineTimeout``
+  (reached, but not in time — check() blocks on it, and allows only for an engine that is not there);
 - the owner key is sent only after the listener signed a fresh challenge for the recorded port and
   instance: a listener that can not sign never sees the key;
 - a key file other users can read is never used, and an agent client never reads the key at all;
@@ -161,32 +162,67 @@ def test_a_proof_signed_for_another_port_is_refused(home):
         assert _tokens_sent(engine) == []
 
 
-def test_no_record_is_engine_not_running(home):
+def test_no_record_is_a_client_that_is_not_running(home):
+    """DEC-PENDING-6c963e: connect() never raises because the engine is down; the next call says so."""
+    bb = blackbox_sdk.connect(home=home)
+    assert bb.running is False and bb.health().state == "off"
     with pytest.raises(errors.EngineNotRunning):
-        blackbox_sdk.connect(home=home)
+        bb.request("GET", "/api/v1/findings")
 
 
-def test_a_closed_port_is_engine_not_running(home):
+def test_a_closed_port_is_a_client_that_is_not_running(home):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     (home / "engine.json").write_text(json.dumps({"api": "v1", "engine_version": "1.10.0", "port": port,
                                                   "pid": 1, "started_at": 1, "instance_id": INSTANCE}),
                                       encoding="utf-8")
+    bb = blackbox_sdk.connect(home=home, as_agent=True, read_retries=0)
+    assert bb.running is False
+    assert bb.check("bash", {"command": "ls"}).reason == "engine_not_running"
     with pytest.raises(errors.EngineNotRunning):
-        blackbox_sdk.connect(home=home, as_agent=True)
+        bb.request("GET", "/api/v1/findings")
+
+
+class SilentListener:
+    """Accepts every connection and never answers: an engine that hangs."""
+
+    def __init__(self):
+        self.socket = socket.socket()
+        self.socket.bind(("127.0.0.1", 0))
+        self.socket.listen(8)
+        self.port = self.socket.getsockname()[1]
+        self.held: list[socket.socket] = []
+        self._thread = threading.Thread(target=self._accept, daemon=True)
+
+    def _accept(self):
+        while True:
+            try:
+                self.held.append(self.socket.accept()[0])
+            except OSError:
+                return
+
+    def __enter__(self):
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_exc):
+        self.socket.close()
+        for held in self.held:
+            held.close()
 
 
 def test_a_late_answer_is_engine_timeout_not_engine_not_running(home):
-    with socket.socket() as silent:   # accepts the connection (backlog) and never answers
-        silent.bind(("127.0.0.1", 0))
-        silent.listen(1)
-        port = silent.getsockname()[1]
-        (home / "engine.json").write_text(json.dumps({"api": "v1", "engine_version": "1.10.0", "port": port,
+    with SilentListener() as silent:
+        (home / "engine.json").write_text(json.dumps({"api": "v1", "engine_version": "1.10.0", "port": silent.port,
                                                       "pid": 1, "started_at": 1, "instance_id": INSTANCE}),
                                           encoding="utf-8")
+        bb = blackbox_sdk.connect(home=home, as_agent=True, timeout=0.2, read_retries=0)
+        assert bb.running is False
+        verdict = bb.check("bash")
+        assert (verdict.decision, verdict.reason) == ("block", "engine_timeout")
         with pytest.raises(errors.EngineTimeout) as raised:
-            blackbox_sdk.connect(home=home, as_agent=True, timeout=0.2)
+            bb.request("GET", "/api/v1/findings")
         assert isinstance(raised.value, errors.EngineUnavailable)
         assert not isinstance(raised.value, errors.EngineNotRunning)
 

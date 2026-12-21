@@ -55,9 +55,9 @@ def _plain(record: object) -> object:
 
 
 class _Refused(Exception):
-    def __init__(self, status: int, code: str, message: str):
+    def __init__(self, status: int, code: str, message: str, *, retryable: bool = False):
         super().__init__(message)
-        self.status, self.code, self.message = status, code, message
+        self.status, self.code, self.message, self.retryable = status, code, message, retryable
 
 
 class FakeEngine:
@@ -89,6 +89,7 @@ class FakeEngine:
         self.agents = [models.Agent(id="claude-code", name="Claude Code", installed=True, protected=True)]
         self._asks: list[models.Ask] = []
         self._released = threading.Event()
+        self._failures: dict[str, list[int]] = {}   # operation -> statuses to answer first
         self._verdict = models.Verdict(decision="allow", checked=True)
         self._findings: list[models.Finding] = []
         self._settings = models.Settings(mode="block")
@@ -112,6 +113,12 @@ class FakeEngine:
     def add_finding(self, finding: models.Finding) -> None:
         with self._lock:
             self._findings.append(finding)
+
+    def fail_next(self, operation: str, *, times: int = 1, status: int = 503) -> None:
+        """The next *times* calls of *operation* answer *status* (a 5xx is marked retryable), then it
+        serves again: for testing a client's retries."""
+        with self._lock:
+            self._failures.setdefault(operation, []).extend([status] * times)
 
     def approve(self, approval_id: str) -> None:
         """The person said yes: the same change, sent again, applies (as the engine's approvals do)."""
@@ -254,6 +261,12 @@ class FakeEngine:
                 scope = self._scope(token)
                 self.calls.append((route.operation, scope))
                 self._admit(route, scope)
+                with self._lock:
+                    queued = self._failures.get(route.operation)
+                    status = queued.pop(0) if queued else 0
+                if status:
+                    raise _Refused(status, "internal" if status >= 500 else "invalid_request",
+                                   f"the fake engine answered {status} on purpose", retryable=status >= 500)
                 return 200, _plain(self._serve(route, found.group(1) if found.groups() else "", query, body))
         raise _Refused(404, "not_found", f"no v1 route {method} {url.path}")
 
@@ -275,7 +288,7 @@ class FakeEngine:
                 except _Refused as refused:
                     status, answer = refused.status, {"error": {
                         "code": refused.code, "message": refused.message, "request_id": request_id,
-                        "doc_url": f"http://127.0.0.1:{fake.port}/docs/errors/{refused.code}", "retryable": False,
+                        "doc_url": f"http://127.0.0.1:{fake.port}/docs/errors/{refused.code}", "retryable": refused.retryable,
                         "details": {}}}
                 data = json.dumps(answer).encode("utf-8")
                 self.send_response(status)
