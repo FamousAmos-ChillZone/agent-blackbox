@@ -1,10 +1,12 @@
-"""The SDK's example apps (``plugins/blackbox/sdk/examples``) run as they are, against a FakeEngine, so they
+"""The SDK's example apps (``plugins/blackbox/sdk/example_apps``; not ``examples/``, which the repository's
+.gitignore ignores) run as they are, against a FakeEngine, so they
 can never rot (the founder's SDK gap list item 8; P9). Each imports the SDK as a developer would: Python
 through the package on the path, TypeScript from ``@umanitek/blackbox`` npm-installed into a fresh project.
 
 Contracts, in both languages:
 - the findings monitor prints "watching", then one line per new finding as it happens (severity, tier,
   title), and stops after ``--max``;
+- every example file is committed and none is ignored;
 - the guarded bot runs an allowed command, refuses a blocked one and says why, fails open when Blackbox is
   down, and refuses then when ``--fail-closed``.
 """
@@ -22,7 +24,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 SDK = REPO / "plugins" / "blackbox" / "sdk"
-EXAMPLES = SDK / "examples"
+EXAMPLES = SDK / "example_apps"
 TSX, NPM = REPO / "node_modules" / ".bin" / "tsx", shutil.which("npm")
 RUN_SECONDS = 60
 if str(SDK / "python") not in sys.path:
@@ -68,6 +70,22 @@ def _run(language, example, args, fake_home, app) -> str:
                             text=True, timeout=RUN_SECONDS, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
     return result.stdout
+
+
+def test_every_example_this_test_runs_is_tracked_by_git():
+    """The example apps once lived in a folder the repository ignores (``examples/``): the commit carried this
+    test but not the apps, so a clean checkout failed. Every file the test runs must be in git, and none ignored."""
+    if not (REPO / ".git").exists():
+        pytest.skip("not a git checkout")
+    files = sorted(str(path.relative_to(REPO)) for path in EXAMPLES.rglob("*") if path.is_file()
+                   and "__pycache__" not in path.parts)
+    assert files, "no example apps found"
+    ignored = subprocess.run(["git", "check-ignore", "--no-index", *files], cwd=REPO, capture_output=True, text=True,
+                             timeout=RUN_SECONDS, check=False).stdout.split()
+    assert ignored == [], f"ignored by .gitignore: {ignored}"
+    tracked = subprocess.run(["git", "ls-files", "--", *files], cwd=REPO, capture_output=True, text=True,
+                             timeout=RUN_SECONDS, check=True).stdout.split()
+    assert sorted(tracked) == files, f"not committed: {sorted(set(files) - set(tracked))}"
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
