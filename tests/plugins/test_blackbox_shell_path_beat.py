@@ -126,7 +126,7 @@ def test_the_hooks_process_is_named_while_the_request_is_open_not_after_it_is_an
     from plugins.blackbox.agent_hooks.protect import events, runner
     from tests.waiting import wait_until
     alive = {"open": True}
-    monkeypatch.setattr(session_start, "connection_process", lambda sender: (5151, 1234.5) if alive["open"] else (0, None))
+    monkeypatch.setattr(session_start, "session_process", lambda sender, agent: (5151, 1234.5) if alive["open"] else (0, None))
     monkeypatch.setattr(events, "why_not_sent_by_runner", lambda *args: "")   # this test's sender is the runner
     started: list = []
     monkeypatch.setattr(session_start, "_listeners", [])
@@ -155,3 +155,36 @@ def test_any_shell_start_file_that_is_a_link_is_reported_once_high(home):
     sandbox.guard_path_block()
     links = [alert for alert in _restored() if "link" in alert["text"] and ".bash_login" in alert["text"]]
     assert len(links) == 1 and links[0]["severity"] == "high"
+
+
+def test_the_session_is_judged_by_its_agent_process_which_outlives_the_hook(monkeypatch):
+    """Security review K8 (re-review M): the OS question runs on the recorder thread after the answer, when the short-lived
+    hook process may have exited (COULD_NOT_TELL, refused in Block). The session is judged by the AGENT process the hook
+    belongs to (observe.agent_of, found while the hook's request is open): it is inside the same sandbox and lives for
+    the session."""
+    from plugins.blackbox import agent_hooks
+    from plugins.blackbox.agent_hooks import observe
+    from plugins.blackbox.agent_hooks.observe import asker, session_start
+    from plugins.blackbox.agent_hooks.protect import events, runner
+    from tests.waiting import wait_until
+    hook, agent_pid = 7001, 7000
+    alive = {hook, agent_pid}
+    chain = {hook: observe.Proc(hook, agent_pid, 0.0, "node /x/hooks/blackbox-hook.js"),
+             agent_pid: observe.Proc(agent_pid, 1, 0.0, "claude --resume")}
+    monkeypatch.setattr(asker.platform, "connection_owner", lambda *ports: hook if hook in alive else None)
+    monkeypatch.setattr(asker.observe, "ancestry", lambda pid: {p: c for p, c in chain.items() if p in alive})
+    monkeypatch.setattr(asker, "_create_time", lambda pid: 1000.0 + pid if pid in alive else None)
+    monkeypatch.setattr(events, "why_not_sent_by_runner", lambda *args: "")   # this test's sender is the runner
+    judged: list = []
+    monkeypatch.setattr(session_start, "_listeners", [])
+    gate = __import__("threading").Event()
+    def judge(begun):   # the OS question, asked late: the hook has gone by then
+        gate.wait(10)
+        judged.append((begun.pid, begun.started, begun.pid in alive))
+    agent_hooks.on_session_start(judge)
+    payload = {"session_id": "s-1", "cwd": "/tmp", "hook_event_name": "SessionStart", "source": "startup"}
+    events.answer_event(events.validate(runner.summary("claude-code", "session_start", payload)), agent_hooks.Sender(50001, 9700))
+    alive.discard(hook)   # the hook has its answer and exits
+    gate.set()
+    wait_until(lambda: judged, timeout=10)
+    assert judged[0] == (agent_pid, 1000.0 + agent_pid, True)
