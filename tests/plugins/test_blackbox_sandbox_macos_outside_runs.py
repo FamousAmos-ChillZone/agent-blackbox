@@ -205,3 +205,43 @@ def test_a_folder_that_is_not_one_real_existing_folder_runs_nothing(ran, folder)
     applescript, calls = ran
     code, output = applescript.run_as_admin(["id"], "Blackbox: Codex wants this", folder=folder)
     assert code != 0 and output.startswith("blackbox:") and calls == []
+
+
+@pytest.fixture
+def project(home):
+    """A project folder of the agent's, holding files the agent can change, and a link to a system program."""
+    folder = home / "proj"
+    (folder / "bin").mkdir(parents=True)
+    for name in ("x.sh", "Makefile", "x.pkg", "bin/tool"):
+        (folder / name).write_text("echo hi\n", encoding="utf-8")
+    (folder / "bin/tool").chmod(0o755)
+    (folder / "true").symlink_to("/usr/bin/true")
+    return folder
+
+
+@pytest.mark.parametrize("argv", [["bash", "./x.sh"], ["/bin/sh", "x.sh"], ["make", "-f", "Makefile"],
+                                  ["installer", "-pkg", "x.pkg", "-target", "/"], ["{folder}/bin/tool"], ["./bin/tool"],
+                                  ["{folder}/true"], ["cp", "{folder}/x.sh", "/usr/local/bin/x"]])
+def test_a_file_the_agent_can_change_is_never_run_or_read_as_administrator(ran, project, argv):
+    """C4(a): the person approves a file by its name; the agent could change it before or while it runs as root."""
+    applescript, calls = ran
+    words = [word.format(folder=project) for word in argv]
+    code, output = applescript.run_as_admin(words, "Blackbox: Codex wants this", folder=str(project))
+    assert code != 0 and "a file the agent can change" in output and calls == [], output
+
+
+@pytest.mark.parametrize("argv", [["cat", "/etc/hosts"], ["/usr/bin/true"], ["launchctl", "kickstart", "-k", "system/x"],
+                                  ["chown", "-R", "root", "."]])
+def test_files_only_an_administrator_can_change_and_plain_words_still_run(ran, project, argv):
+    applescript, calls = ran
+    code, _ = applescript.run_as_admin(argv, "Blackbox: Codex wants this", folder=str(project))
+    assert code == 0 and len(calls) == 1
+
+
+@pytest.mark.parametrize("argv", [["DYLD_INSERT_LIBRARIES=/tmp/x.dylib", "/usr/local/bin/tool"], ["PATH=/x", "id"],
+                                  ["env", "FOO=1", "id"], ["/usr/bin/env", "id"]])
+def test_a_shell_assignment_or_env_first_runs_nothing(ran, argv):
+    """C4(b)(c): a first NAME=value word is a shell assignment, and env runs a program with what it is given."""
+    applescript, calls = ran
+    code, output = applescript.run_as_admin(argv, "Blackbox: Codex wants this")
+    assert code != 0 and output.startswith("blackbox:") and calls == []

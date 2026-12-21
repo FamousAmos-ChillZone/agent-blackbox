@@ -21,6 +21,15 @@ dialog. WHY it is safe to hand it an agent's words:
   ``rm -rf build/`` acts where the person read it would (the 1.9.1 review, C5). The folder must be absolute, in
   its one resolved spelling (no link on the way: ``/tmp`` is ``/private/tmp``), an existing folder, and shown as
   itself.
+- what the person approves is what runs (the review, C4): a word that is an existing file the agent could change
+  (the program given by path, a script, ``make -f``'s file, ``installer -pkg``'s package; relative words are read
+  in the folder) is refused, since the agent could change it before or while it runs as root. A file is held by
+  root when it, its folder and every folder above it belong to root and no one else may write them, by its own
+  path and by the one it resolves to (a link in the agent's folder can be re-pointed). WHY refuse, not pin by
+  hash: a hash taken at the ask can not close the window before root opens the file, and a root-owned copy needs
+  root before the dialog. A first word ``NAME=value`` (a shell assignment, a library to preload) and ``env`` are
+  refused too. Residual: a command that reads files from its folder by itself (``make``, ``pip install .``)
+  still reads the agent's files as root; the dialog names the folder.
 
 Usage::
 
@@ -31,8 +40,10 @@ Usage::
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import subprocess
+from pathlib import Path
 
 from ......kernel.display_safety import show_hidden
 
@@ -45,8 +56,13 @@ ADMIN_TIMEOUT_SECONDS = 300
 #: kept here too so no caller can hand the dialog more.
 MAX_ADMIN_COMMAND_CHARS = 600
 MAX_ADMIN_PROMPT_CHARS = 1000
-#: Programs that would run the command as yet another user, or start a shell: never run as an administrator.
-NOT_RUN_AS_ADMIN = frozenset({"sudo", "su", "doas", "login"})
+#: Programs that would run the command as yet another user, start a shell, or run what they are given with a changed
+#: environment: never run as an administrator.
+NOT_RUN_AS_ADMIN = frozenset({"sudo", "su", "doas", "login", "env"})
+#: A first word the shell reads as an assignment (``DYLD_INSERT_LIBRARIES=…``), not as the program.
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+#: What the refusal of a file the agent could change says, before the path.
+CHANGEABLE = "runs a file the agent can change, so it is not run as an administrator for an agent (run it yourself, or put it where only an administrator can change it)"
 #: The exit code of a request refused before anything ran (as a shell says "can not execute").
 NOT_RUN = 126
 
@@ -79,20 +95,52 @@ def _folder_refusal(folder: object) -> str:
     return ""
 
 
-def admin_refusal(argv: object, prompt: object) -> str:
-    """Why *argv* is not run as an administrator with *prompt* (see the module doc), or "" when it may be."""
+def _held_by_root(path: str) -> bool:
+    """True when *path*, and the file it resolves to, and every folder above each, belong to root and no one else
+    may write them."""
+    for spelling in dict.fromkeys((os.path.abspath(path), os.path.realpath(path))):
+        levels = [spelling, *map(str, Path(spelling).parents)]
+        for level in levels:
+            try:
+                found = os.lstat(level) if level == spelling else os.stat(level)
+            except OSError:
+                return False
+            if found.st_uid != 0 or found.st_mode & 0o022:
+                return False
+    return True
+
+
+def _changeable_file(argv: list[str], folder: str) -> str:
+    """The first word of *argv* that is an existing file the agent could change (relative words read in *folder*;
+    a bare program name is found on root's own PATH, so it is not one), or ""."""
+    for index, word in enumerate(argv):
+        if index == 0 and "/" not in word:
+            continue
+        path = word if word.startswith("/") else os.path.join(folder, word)
+        if (os.path.islink(path) or os.path.isfile(path)) and not _held_by_root(path):
+            return path
+    return ""
+
+
+def admin_refusal(argv: object, prompt: object, folder: str = "/") -> str:
+    """Why *argv* is not run as an administrator in *folder* with *prompt* (see the module doc), or "" when it may be."""
     if not isinstance(argv, list) or not argv or not all(isinstance(word, str) and word for word in argv) or not isinstance(prompt, str):
         return "one command, as words, and the dialog's text"
     if argv[0].startswith("-"):
         return "sudo's own options (another user, a shell, the environment) are not run for an agent"
     if os.path.basename(argv[0]) in NOT_RUN_AS_ADMIN:
         return f"{os.path.basename(argv[0])} is not run as an administrator for an agent"
+    if ASSIGNMENT.match(argv[0]):
+        return "a first word NAME=value is a shell assignment, not a program; it is not run as an administrator"
     line = shlex.join(argv)
     for text, limit in ((line, MAX_ADMIN_COMMAND_CHARS), (prompt, MAX_ADMIN_PROMPT_CHARS)):
         if show_hidden(text, limit=len(text)) != text:
             return "the command holds characters the dialog would not show as themselves"
         if len(text) > limit:
             return f"longer than {limit} characters, too long for the dialog to show whole"
+    changeable = _changeable_file(argv, folder)
+    if changeable:
+        return f"{CHANGEABLE}: {changeable}"
     return ""
 
 
@@ -101,7 +149,7 @@ def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, 
     showing *prompt* and "in <folder>"; ``(exit code, output)``. Refused requests run nothing (:data:`NOT_RUN`); a
     cancelled dialog is osascript's own error (-128)."""
     shown = f"{prompt} — in {folder}" if isinstance(prompt, str) and isinstance(folder, str) else prompt
-    refusal = _folder_refusal(folder) or admin_refusal(argv, shown)
+    refusal = _folder_refusal(folder) or admin_refusal(argv, shown, folder)
     if refusal:
         return NOT_RUN, f"blackbox: {refusal}"
     env = {"HOME": os.path.expanduser("~"), "USER": os.environ.get("USER", ""), "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"}
@@ -113,5 +161,5 @@ def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, 
     return done.returncode, (done.stdout + done.stderr)[:MAX_OUTPUT_CHARS]
 
 
-__all__ = ["ADMIN_TIMEOUT_SECONDS", "MAX_ADMIN_COMMAND_CHARS", "MAX_ADMIN_PROMPT_CHARS", "NOT_RUN", "NOT_RUN_AS_ADMIN", "OSASCRIPT",
+__all__ = ["ADMIN_TIMEOUT_SECONDS", "ASSIGNMENT", "CHANGEABLE", "MAX_ADMIN_COMMAND_CHARS", "MAX_ADMIN_PROMPT_CHARS", "NOT_RUN", "NOT_RUN_AS_ADMIN", "OSASCRIPT",
            "admin_command_lines", "admin_refusal", "run_as_admin", "run_script"]
