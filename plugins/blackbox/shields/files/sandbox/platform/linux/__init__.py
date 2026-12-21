@@ -36,6 +36,7 @@ from ......kernel.persistence_places import startup_places
 from ...places import Places
 from . import browser_roots, cover_events, network, placeholders
 from .apps import APPS, ELECTRON_FLAGS, open_app
+from .admin import run_as_admin
 from .network import NetworkRules
 from .launchers import ONCE_MINUTES, ONCE_SUFFIX, PROJECT_INDEX, RUN_INFIX, command_shim, launcher_script, shell_shim
 from .opener import FOLDER_OPENER, find_app, find_person_app, is_driver, open_folder, open_url, open_with
@@ -138,6 +139,7 @@ __all__ = [
     "prepare",
     "refresh_tools",
     "render",
+    "run_as_admin",
     "run_script",
     "shell_shim",
     "spawn_brew",
