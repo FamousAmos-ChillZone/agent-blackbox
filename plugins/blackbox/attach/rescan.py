@@ -1,4 +1,6 @@
-"""The dashboard's agent sweep: keep Blackbox hooked into the agents it may protect, every few seconds.
+"""The agent sweep: keep Blackbox hooked into the agents it may protect, every few seconds (the dashboard runs it;
+the engine's ``agents.rescan`` calls :meth:`AgentRescan.once` — moved here from ``dashboard/agent_coverage_routes``
+for the engine SDK, I1, with no behaviour change).
 
 Moved out of ``server.py``'s ``create_app`` closure (review 2026-11-26) so its state — the targets
 seen last round and when the last full pass ran — lives in one small object, and so it takes the one
@@ -24,8 +26,8 @@ import logging
 import time
 from typing import Any, Callable
 
-from ... import attach
-from ...kernel.config import load_blackbox_config
+from ..kernel.config import load_blackbox_config
+from .serial import ATTACH_LOCK
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +53,8 @@ class AgentRescan:
         """One round: discover, choose (``attach.automatic_targets``), attach. Returns the attach
         row of each target it touched. Holds ``attach.ATTACH_LOCK`` for the whole round, so a target
         switched off meanwhile is never re-attached by a round already deciding."""
-        with attach.ATTACH_LOCK:
+        from .. import attach   # the package entry, read at call time (tests replace its functions)
+        with ATTACH_LOCK:
             current: set[tuple[str, str]] = {("hermes", str(home)) for home in attach.discover_hermes_homes()}
             current |= {("openclaw", str(workspace)) for workspace in attach.discover_openclaw_workspaces()}
             now = time.monotonic()

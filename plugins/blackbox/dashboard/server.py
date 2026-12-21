@@ -1326,46 +1326,8 @@ def create_app(*, manage_blackbox: bool = False):
 
     @app.get("/api/attach-targets")
     def attach_targets() -> Any:
-        """Discover local agent configs the dashboard can attach Blackbox to."""
-        targets: list[dict[str, Any]] = []
-        returned: set[str] = set()
-        supported = {
-            "hermes": "Hermes was not detected on this machine.",
-            "openclaw": "OpenClaw was not detected on this machine. Start OpenClaw once so its openclaw.json workspace can be discovered.",
-        }
-
-        def _add_rows(kind: str, rows: Any) -> None:
-            if not isinstance(rows, list):
-                return
-            saw_row = False
-            for row in rows:
-                if not isinstance(row, dict):
-                    continue
-                saw_row = True
-                row["protected"] = attach.is_protected(row)
-                row["available"] = bool(row.get("target")) and not row.get("error")
-                if not row["available"]:
-                    row["disabled_reason"] = str(row.get("error") or supported[kind])
-                targets.append(row)
-            if saw_row:
-                returned.add(kind)
-
-        try:
-            # include_declined: an agent the operator switched off stays listed (unticked) so it can be switched back on.
-            _add_rows("hermes", attach.attach_all(openclaw=False, dry_run=True, include_declined=True).get("hermes", []))
-            _add_rows("openclaw", attach.attach_all(hermes=False, dry_run=True, include_declined=True).get("openclaw", []))
-        except Exception as exc:  # pragma: no cover - fail open
-            logger.debug("blackbox dashboard: attach target discovery failed: %s", exc)
-        for kind, reason in supported.items():
-            if kind not in returned:
-                targets.append({
-                    "kind": kind,
-                    "target": "",
-                    "protected": False,
-                    "available": False,
-                    "disabled_reason": reason,
-                })
-        return {"targets": targets}
+        """Discover local agent configs the dashboard can attach Blackbox to (``attach.agents``)."""
+        return {"targets": attach.agents()}
 
     @app.post("/api/agents/protection")
     def save_agent_protection(payload: dict[str, Any] = Body(...)) -> Any:

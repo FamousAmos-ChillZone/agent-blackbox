@@ -59,6 +59,8 @@ from .plugin_copy import copy_plugin_tree, repo_root
 from .declined import is_declined
 from .report import AttachReport
 from .serial import ATTACH_LOCK
+from .agents import agents
+from .rescan import AgentRescan
 from .sweep import (apply_switches, attach_all, attach_named, automatic_targets, detach_all, discovered_target, found_agent,
                     is_attached, one_discovery, set_protection, switches)
 
@@ -70,9 +72,11 @@ def is_protected(row: Mapping[str, Any]) -> bool:
 
 __all__ = [
     "ATTACH_LOCK",
+    "AgentRescan",
     "AttachReport",
     "add_attach_parsers",
     "agent_label",
+    "agents",
     "apply_switches",
     "attach_all",
     "attach_hermes",

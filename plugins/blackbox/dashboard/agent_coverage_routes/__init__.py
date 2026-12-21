@@ -23,7 +23,10 @@ import itertools
 from pathlib import Path
 from typing import Any, Callable
 
-from .rescan import AgentRescan
+from ... import attach
+
+#: The sweep, owned by ``attach`` (moved there for the engine SDK, I1); kept on this entry for its callers.
+AgentRescan = attach.AgentRescan
 
 #: The panel script, kept with the dashboard's other static files (``dashboard/static/``).
 SCRIPT = Path(__file__).resolve().parents[1] / "static" / "agent_coverage.js"

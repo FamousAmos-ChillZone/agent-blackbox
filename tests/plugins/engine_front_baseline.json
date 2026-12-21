@@ -15,7 +15,6 @@
     "community/report_cli/report_command.py::dkg_client": 2,
     "community/report_cli/report_rights.py::config": 1,
     "community/report_cli/report_tracking.py::dkg_client": 1,
-    "dashboard/agent_coverage_routes/rescan.py::config": 1,
     "dashboard/assistant/state_brief.py::config": 1,
     "dashboard/command.py::config": 1,
     "dashboard/community_routes.py::config": 5,
