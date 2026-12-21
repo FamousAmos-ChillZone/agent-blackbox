@@ -119,13 +119,23 @@ _reported: set[str] = set()   # each link once per process: every sync renders a
 
 
 def _own_shell_files(home: str) -> tuple[frozenset[str], list[str]]:
-    """The shell's start files in *home* that may open — each by its own path, with nothing on the way a link — and
-    the ones that are links (or reached through one)."""
-    home = home.rstrip("/")
-    own = {os.path.join(home, name) for name in (*shell_path.STARTUP_FILES, shell_path.FISH_START_FILE)}
-    own &= shell_path.shell_start_files(home)
-    plain = frozenset(path for path in own if os.path.realpath(path) == path)
-    return plain, sorted(path for path in own - plain if os.path.lexists(path))
+    """The shell's start files in *home* that may open — each by its own path (both spellings: the home as given and
+    the home it resolves to), with nothing on the way INSIDE the home a link — and the ones that are links or sit in a
+    linked folder. WHY judged against the resolved home (security review L3): a home that is itself a link
+    (``/home -> /usr/home``) is the person's layout, not a planted link, and must not close every file with a HIGH."""
+    given, real_home = home.rstrip("/"), os.path.realpath(home)
+    listed = shell_path.shell_start_files(home)
+    opened, linked = set(), []
+    for name in (*shell_path.STARTUP_FILES, shell_path.FISH_START_FILE):
+        spellings = {os.path.join(given, name), os.path.join(real_home, name)} & listed
+        if not spellings:
+            continue   # the shell_path list left it off: a start file that is itself a link (path_guard reports it)
+        target = os.path.join(real_home, name)
+        if os.path.realpath(target) == target:
+            opened |= spellings
+        elif os.path.lexists(target):
+            linked.append(os.path.join(given, name))
+    return frozenset(opened), sorted(linked)
 
 
 def _report_links(home: str, linked: list[str]) -> None:

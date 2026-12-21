@@ -178,3 +178,20 @@ def test_a_shell_file_reached_through_a_linked_folder_stays_closed_with_a_high(h
     assert len(highs) == 1 and "config.fish" in highs[0]["evidence"], found
     closing.shell_startup_open(places, frozenset({closing.SHELL_STARTUP_PERMISSION}), str(home))
     assert len(found) == 1, "once per link"
+
+
+def test_a_home_that_is_itself_a_link_opens_its_shell_files_without_a_high_l3(home, tmp_path, monkeypatch):
+    """Security review L3: the home folder itself may be a link (``/home -> /usr/home``, a moved home). Its plain shell
+    files still open, and nothing is reported: only a file, or a folder INSIDE the home, that is a link stays closed."""
+    from plugins.blackbox import audit
+    found = []
+    monkeypatch.setattr(audit, "record_for", lambda *args, **kw: found.append(kw))
+    monkeypatch.setattr(closing, "_reported", set())
+    linked = Path(os.path.realpath(tmp_path)) / "linked-home"
+    linked.symlink_to(home)
+    places = sandbox.policy(ShieldMode(enabled=True))
+    import dataclasses
+    places = dataclasses.replace(places, startup_files=(*places.startup_files, str(linked / ".bashrc"), str(home / ".bashrc")))
+    opened = closing.shell_startup_open(places, frozenset({closing.SHELL_STARTUP_PERMISSION}), str(linked))
+    assert str(linked / ".bashrc") not in opened.startup_files and str(home / ".bashrc") not in opened.startup_files
+    assert found == [], found
