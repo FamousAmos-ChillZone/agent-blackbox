@@ -17,8 +17,8 @@ Nothing on the hot path imports this package: guard and agent_hooks never do (AR
 
 from __future__ import annotations
 
-from . import contract, models
+from . import contract, errors, models
 from .facade import API, Engine, Page
 from .proof import sign_proof
 
-__all__ = ["API", "Engine", "Page", "contract", "models", "sign_proof"]
+__all__ = ["API", "Engine", "Page", "contract", "errors", "models", "sign_proof"]

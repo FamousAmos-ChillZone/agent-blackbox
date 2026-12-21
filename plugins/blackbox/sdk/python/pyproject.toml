@@ -1,6 +1,6 @@
 # The Blackbox engine client for Python (blackbox). Standard library only; it imports nothing of the
 # Blackbox plugin it lives beside. Its version is blackbox.__version__ (a test keeps the two equal).
-# "Private :: Do Not Upload": package indexes refuse it, because where it is published is the founder's call.
+# Not yet published to PyPI or npm: the "Private :: Do Not Upload" classifier makes package indexes refuse it.
 
 [build-system]
 requires = ["setuptools>=61"]

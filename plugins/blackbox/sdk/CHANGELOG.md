@@ -1,7 +1,7 @@
 # Blackbox engine SDK: changelog
 
 Every change to the engine API contract (`openapi.json`) and to the clients (`python/`, `typescript/`), newest
-first. Versioning (DEC-PENDING-132f15):
+first. Versioning:
 
 - **The API** carries its major version in the path, `/api/v1`. Inside v1, changes are additive only: new
   routes, new optional fields, new event kinds a client ignores when it does not know them. A breaking change
@@ -11,15 +11,15 @@ first. Versioning (DEC-PENDING-132f15):
 - **Deprecation** is marked in the spec (`deprecated: true`), as a client warning that names the
   replacement, and here, at least one minor release before anything is removed.
 
-Both client packages are marked private (not publishable) until the founder decides where they are published.
+Both packages are not yet published to PyPI or npm.
 
 ## 0.1.0 (unreleased)
 
 Needs Blackbox 1.10.0 or newer (API v1).
 
-- Imported as `blackbox` (DEC-281): `import blackbox; bb = blackbox.connect()` in Python,
+- Imported as `blackbox`: `import blackbox; bb = blackbox.connect()` in Python,
   `import * as blackbox from "@umanitek/blackbox"` in TypeScript. Install names `agent-blackbox` (PyPI) and
-  `@umanitek/blackbox` (npm), DEC-282.
+  `@umanitek/blackbox` (npm).
 
 - `connect()` is the one connection rule. It finds the engine's home, proves the listener with a signed
   challenge before the owner key is sent, and gives an owner `Client` or an `AgentClient` that holds no
@@ -29,7 +29,8 @@ Needs Blackbox 1.10.0 or newer (API v1).
   (waiting, get), `agents`, `shields` (read only, with Network Shield's SSH and freeze views), `threats`,
   `jobs`. A change returns a `Change`, applied or held for the person, with `wait()`.
 - `check()` follows the fail-open policy: an engine that is not there allows (or blocks, by choice); an
-  engine that was reached and gave no verdict blocks. It is cooperative, not a boundary.
+  engine that was reached and gave no verdict blocks — late, an error, a half-formed answer, or a connection
+  that ended without one (`EngineConnectionLost`). It is cooperative, not a boundary.
 - `bb.agent(name)`: checks labelled `custom:<name>`, `session()`, and a `guard` for plain and async calls.
 - Typed client options (timeout, read retries, backoff, `on_unavailable`). Reads are retried, changes and
   checks never.
