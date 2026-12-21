@@ -9,8 +9,10 @@ Usage::
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 
 from ......kernel import store
+from ......kernel.persistence_places import is_shell_startup
 from ...permissions import Allowances
 from ...places import Places
 from .egress_profile import (EGRESS_BEGIN, EGRESS_END, EGRESS_FETCHERS, EGRESS_PORT_MARK, EGRESS_SOCKETS, egress_bind_lines, egress_lines, internet_closed_lines)
@@ -260,9 +262,28 @@ def store_lines(ends: store.StoreEndpoints) -> list[str]:
     return tagged(lines, "store")
 
 
-def _write_closed(places: Places) -> list[str]:
+def _not_shell_startup(paths: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(path for path in paths if not is_shell_startup(path))
+
+
+def _without_shell_startup(places: Places) -> Places:
+    """*places* without the shell startup files and folders in its write and rename lists."""
+    return replace(places, no_write_files=_not_shell_startup(places.no_write_files),
+                   startup_files=_not_shell_startup(places.startup_files), startup_folders=_not_shell_startup(places.startup_folders),
+                   startup_globs=_not_shell_startup(places.startup_globs), no_rename=_not_shell_startup(places.no_rename))
+
+
+def _write_closed(places: Places, shell_startup_open: bool = False) -> list[str]:
     """The never-list's write refusals: Blackbox's own folders, every add-on's manifest, the shell
-    startup files, the startup places and the files that may not be renamed away."""
+    startup files, the startup places and the files that may not be renamed away.
+
+    *shell_startup_open* (``shell-startup`` allows it, DEC-261): the shell startup files
+    (``persistence_places.is_shell_startup``) are left out of every one of these lists, so an installer's append
+    and an atomic rewrite (renamed over) both work; every other entry (an agent's hook settings, Blackbox's own
+    files) stays. WHY Blackbox's PATH block in them is not kept here: Seatbelt refuses a file, not a line. With the
+    files open, the sandbox sync's restore (``shell_path.add``) puts a removed block back and records it."""
+    if shell_startup_open:
+        places = _without_shell_startup(places)
     lines = []
     if places.no_write:
         lines.append("(deny file-write*\n  " + "\n  ".join(f"(subpath {_quote(p)})" for p in places.no_write) + ")")
@@ -301,7 +322,7 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None, allowances:
         # The canary is refused WITHOUT a report: every hook call probes it, and a log line per probe
         # buried the refusals the helper reads (KI-600: ~30 canary lines, then no line for a real read).
         lines.append(f"(deny file-read* file-write* file-link (literal {_quote(places.canary)}) (with no-report))")
-    lines += _write_closed(places)
+    lines += _write_closed(places, allowances.shell_startup_open)
     if CLOSE_PREFERENCES_THROUGH_CFPREFSD:
         lines += cfprefsd_lines()
     lines.append(f"(deny file-read* file-write* (regex {KERNEL_DEVICES}))")   # packet capture (N6)
