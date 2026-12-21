@@ -12,15 +12,16 @@ dialog. WHY it is safe to hand it an agent's words:
 - the command line is ``shlex.join(argv)``: ``do shell script`` hands it to ``/bin/sh``, which reads each word
   back exactly as given;
 - refused before anything runs (:func:`admin_refusal`): a first word that is an option (``sudo -u``, ``-s``,
-  ``-E``), a shell assignment (``NAME=value``: a library to preload), and any character the dialog would not show as
+  ``-E``), a shell assignment (``NAME=value``: a library to preload, the kernel list's rule too), and any character the dialog would not show as
   itself (a control, a new line, a direction mark, a zero-width or odd space: ``kernel.display_safety.show_hidden``),
   in the command or the prompt, and a command or prompt too long for the dialog to show whole. The person approves
   exactly what they read.
 - the first word is a SYSTEM program (K2): one in :data:`SYSTEM_FOLDERS`, held by root, named by itself or by its
   full path, and the line runs its resolved full path. So a shell builtin (``command``, ``exec``, ``eval``, ``.``) is
-  never reached, and a link the agent re-points while the dialog waits changes nothing. A program whose job is to run
-  another, as someone else or with a changed environment (:data:`NOT_RUN_AS_ADMIN`: ``sudo``, ``env``, ``nohup``,
-  ``xargs`` …), is not run, so a refused one can not be reached through it.
+  never reached, and a link the agent re-points while the dialog waits changes nothing. Which programs are never run
+  is the kernel's ONE list (``kernel.admin_programs.refused_program``, LES-137: ``sudo``, ``env``, the builtins, and
+  any of them behind a pass-through like ``nice`` or ``xargs``), asked of the words as given and of the resolved
+  program.
 - it always runs in ``/`` (K3, the same rule as Linux): never in the agent's folder, where a plain name that does
   not exist yet (``tee out``, ``cp /etc/x backup``) could be planted as a link while the dialog waits, and root
   would write through it. Every value the command is given (each word, a value after ``=`` or after any letter of a
@@ -44,12 +45,12 @@ Usage::
 from __future__ import annotations
 
 import os
-import re
 import shlex
 import subprocess
 from pathlib import Path
 from typing import Optional
 
+from ......kernel.admin_programs import refused_program
 from ......kernel.display_safety import show_hidden
 
 OSASCRIPT = "/usr/bin/osascript"
@@ -63,12 +64,6 @@ MAX_ADMIN_COMMAND_CHARS = 600
 MAX_ADMIN_PROMPT_CHARS = 1000
 #: The folders a system program is found in (root's own PATH for ``do shell script``), held by root on every Mac.
 SYSTEM_FOLDERS = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
-#: Programs that run another program — as another user, with a changed environment, detached, or with words they
-#: are given — never run as an administrator for an agent (K2): through one, a refused program would be reached.
-NOT_RUN_AS_ADMIN = frozenset({"sudo", "su", "doas", "login", "env", "command", "nohup", "nice", "time", "timeout",
-                              "xargs", "arch", "caffeinate", "sandbox-exec", "script", "chroot"})
-#: A first word the shell reads as an assignment (``DYLD_INSERT_LIBRARIES=…``), not as the program.
-ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 #: Where the command runs, whatever the asker's folder (K3).
 RUN_FOLDER = "/"
 #: ACL permissions that let someone change a file or what a folder holds.
@@ -202,13 +197,15 @@ def admin_refusal(argv: object, prompt: object, folder: str = "/") -> str:
         return "one command, as words, and the dialog's text"
     if argv[0].startswith("-"):
         return "sudo's own options (another user, a shell, the environment) are not run for an agent"
-    if ASSIGNMENT.match(argv[0]):
-        return "a first word NAME=value is a shell assignment, not a program; it is not run as an administrator"
-    program = program_of(argv[0])
-    if not program:
+    refused = refused_program(argv)
+    program = program_of(argv[0]) if not refused else ""
+    if not refused and not program:
         return f"{NOT_SYSTEM} {argv[0]}"
-    if {os.path.basename(argv[0]), os.path.basename(program)} & NOT_RUN_AS_ADMIN:
-        return f"{os.path.basename(program)} runs another program, so it is not run as an administrator for an agent"
+    refused = refused or refused_program([program, *argv[1:]])
+    if refused.endswith("=value"):
+        return "a first word NAME=value is a shell assignment, not a program; it is not run as an administrator"
+    if refused:
+        return f"{refused} is not run as an administrator for an agent"
     line = shlex.join([program, *argv[1:]])
     for text, limit in ((line, MAX_ADMIN_COMMAND_CHARS), (prompt, MAX_ADMIN_PROMPT_CHARS)):
         if show_hidden(text, limit=len(text)) != text:
@@ -259,13 +256,11 @@ def admin_dialog_cancelled(code: int, output: str) -> bool:
 __all__ = [
     "ACL_WRITES",
     "ADMIN_TIMEOUT_SECONDS",
-    "ASSIGNMENT",
     "CANCELLED",
     "CHANGEABLE",
     "MAX_ADMIN_COMMAND_CHARS",
     "MAX_ADMIN_PROMPT_CHARS",
     "NOT_RUN",
-    "NOT_RUN_AS_ADMIN",
     "NOT_SYSTEM",
     "NOT_YET",
     "OSASCRIPT",

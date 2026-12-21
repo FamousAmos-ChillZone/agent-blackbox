@@ -264,12 +264,12 @@ def test_a_link_to_a_system_program_runs_the_program_it_resolves_to(ran, project
                                   ["eval", "sudo id"], ["builtin", "command", "sudo", "id"], [".", "/etc/x"],
                                   ["nohup", "sudo", "id"], ["xargs", "sudo"], ["nice", "su"], ["time", "env", "id"],
                                   ["arch", "-arm64", "sudo", "id"], ["caffeinate", "-i", "sudo", "id"],
-                                  ["sandbox-exec", "-p", "(version 1)", "sudo"], ["script", "-q", "/dev/null", "su"],
+                                  ["nice", "-n", "5", "sudo", "id"], ["/usr/bin/nohup", "/usr/bin/su"],
                                   ["timeout", "5", "sudo", "id"], ["not-a-program-7f3"], ["{folder}/bin/tool"]])
 def test_only_a_system_program_runs_and_never_one_that_runs_another(ran, project, argv):
     """C4(b)(c) and K2: the first word is a system program (in /usr/bin, /bin, /usr/sbin or /sbin, held by root), run
-    by its resolved path, so a shell builtin (command, exec, eval, `.`) is never reached; and no program whose job is
-    to run another (env, nohup, xargs …) is run, so a refused wrapper can not be reached through it."""
+    by its resolved path, so a shell builtin (command, exec, eval, `.`) is never reached; and the kernel's one list
+    (kernel.admin_programs) refuses its programs, and any of them behind a pass-through (nohup, xargs …)."""
     applescript, calls = ran
     code, output = applescript.run_as_admin([word.format(folder=project) for word in argv], "Blackbox: Codex wants this",
                                             folder=str(project))
@@ -362,3 +362,17 @@ def test_live_osascripts_cancel_and_a_failed_command_are_told_apart():
         return done.returncode, done.stdout + done.stderr
     assert platform.admin_dialog_cancelled(*run("error number -128")) is True
     assert platform.admin_dialog_cancelled(*run("do shell script (item 1 of argv)", argv=('echo "(-128)" >&2; exit 1',))) is False
+
+
+def test_every_program_the_kernels_one_list_refuses_is_refused_on_macos(ran):
+    """K2 / LES-137 drift guard: macOS keeps no list of its own; each refused program, alone or behind each
+    pass-through program this Mac has, runs nothing."""
+    from plugins.blackbox.kernel import admin_programs
+    applescript, calls = ran
+    for name in sorted(admin_programs.NOT_RUN_AS_ADMIN):
+        assert applescript.run_as_admin([name, "id"], "Blackbox: Codex wants this")[0] == applescript.NOT_RUN, name
+        for through in sorted(admin_programs.PASS_THROUGH):
+            if applescript.program_of(through):
+                code, output = applescript.run_as_admin([through, name, "id"], "Blackbox: Codex wants this")
+                assert code == applescript.NOT_RUN, (through, name, output)
+    assert calls == []
