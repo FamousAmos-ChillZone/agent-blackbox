@@ -1,0 +1,37 @@
+# Blackbox engine SDK: changelog
+
+Every change to the engine API contract (`openapi.json`) and to the clients (`python/`, `typescript/`), newest
+first. Versioning (DEC-PENDING-132f15):
+
+- **The API** carries its major version in the path, `/api/v1`. Inside v1, changes are additive only: new
+  routes, new optional fields, new event kinds a client ignores when it does not know them. A breaking change
+  is `/api/v2`, and v1 stays for at least two engine minor releases.
+- **The clients** use semantic versioning. Each release names the oldest engine it works with, and
+  `connect()` checks it and says so in plain words.
+- **Deprecation** is marked in the spec (`deprecated: true`), as a client warning that names the
+  replacement, and here, at least one minor release before anything is removed.
+
+Both client packages are marked private (not publishable) until the founder decides where they are published.
+
+## 0.1.0 (unreleased)
+
+Needs Blackbox 1.10.0 or newer (API v1).
+
+- `connect()` is the one connection rule. It finds the engine's home, proves the listener with a signed
+  challenge before the owner key is sent, and gives an owner `Client` or an `AgentClient` that holds no
+  secret. It never raises because no engine is running: the client reports `running`, and its next call
+  connects.
+- Namespaces: `check`, `findings`, `settings`, `permissions` (with an agent's own asks), `approvals`
+  (waiting, get), `agents`, `shields` (read only, with Network Shield's SSH and freeze views), `threats`,
+  `jobs`. A change returns a `Change`, applied or held for the person, with `wait()`.
+- `check()` follows the fail-open policy: an engine that is not there allows (or blocks, by choice); an
+  engine that was reached and gave no verdict blocks. It is cooperative, not a boundary.
+- `bb.agent(name)`: checks labelled `custom:<name>`, `session()`, and a `guard` for plain and async calls.
+- Typed client options (timeout, read retries, backoff, `on_unavailable`). Reads are retried, changes and
+  checks never.
+- Typed records generated from the engine (Python `models`, TypeScript `models.ts`) and the committed
+  OpenAPI spec.
+- One error hierarchy with stable codes, `doc_url` and `request_id`.
+- A test engine in each language (`blackbox_sdk.testing.FakeEngine`, `@umanitek/blackbox-sdk/testing`),
+  held to one conformance suite with both clients.
+- Python `AsyncClient`. Packages: `sdk/python/pyproject.toml` and the built `sdk/typescript/dist/`.
