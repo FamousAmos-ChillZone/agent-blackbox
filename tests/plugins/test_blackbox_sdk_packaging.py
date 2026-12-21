@@ -9,7 +9,7 @@ Contracts:
 - a wheel built from ``sdk/python`` installs into a fresh environment and, run isolated (``python -I``, no
   PYTHONPATH), connects to a running engine and gets a verdict;
 - ``npm install`` of ``sdk/typescript`` into a fresh project gives a package plain ``node`` imports (no tsx),
-  and it too connects and gets a verdict;
+  and it too connects and gets a verdict; its ``/testing`` entry gives the TypeScript FakeEngine;
 - both packages stay unpublishable ("Private :: Do Not Upload"; ``"private": true``): publishing is the
   founder's call.
 """
@@ -107,10 +107,12 @@ def test_the_typescript_package_installs_and_runs_on_plain_node(tmp_path):
     with FakeEngine() as fake:
         fake.script_check(models.Verdict(decision="block", reason="verified threat"))
         script = ("import { connect, VERSION } from '@umanitek/blackbox-sdk';"
+                  "import { FakeEngine } from '@umanitek/blackbox-sdk/testing';"
                   "const bb = await connect(); const v = await bb.check('bash', { command: 'ls' });"
-                  "console.log(VERSION, bb.scope, v.decision);")
+                  "const own = await FakeEngine.start(); const mine = await (await own.connect()).check('bash');"
+                  "await own.close(); console.log(VERSION, bb.scope, v.decision, mine.decision);")
         result = subprocess.run([NODE, "--input-type=module", "-e", script], cwd=project,
                                 env={**env, "BLACKBOX_HOME": str(fake.home)}, capture_output=True, text=True,
                                 timeout=RUN_SECONDS, check=False)
     version = json.loads((TS_SDK / "package.json").read_text(encoding="utf-8"))["version"]
-    assert result.stdout.split() == [version, "owner", "block"], result.stdout + result.stderr
+    assert result.stdout.split() == [version, "owner", "block", "allow"], result.stdout + result.stderr
