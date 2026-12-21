@@ -85,10 +85,12 @@ def test_allowed_or_not_an_agents_hook_settings_stay_closed(entry):
     assert _inside(HOOKS) == "hooks=1"
 
 
-def test_by_default_held_at_block_the_startup_file_stays_closed(entry):
-    """The open default waits for the founder (79579fab7f): until then nothing is opened."""
+def test_by_default_the_startup_file_is_open_and_hook_settings_stay_closed(entry):
+    """The founder's DEC-265: the files are open by default, now that the strong guard ships with them (the path
+    guard's beat, one start-file list, the session-start check); everything else in the never-list stays closed."""
     _sync()
-    assert _inside(APPEND) == "append=1"
+    assert _inside(APPEND) == "append=0"
+    assert _inside(HOOKS) == "hooks=1"
 
 
 @pytest.mark.parametrize("mode", ["block", "ask"])
