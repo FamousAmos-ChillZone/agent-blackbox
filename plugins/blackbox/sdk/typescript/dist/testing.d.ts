@@ -21,7 +21,7 @@ import * as m from "./models.ts";
 /** The operations it serves; every other v1 route answers 501. */
 export declare const SERVED: readonly ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request", "permissions.requests", "shields.list", "agents.list"];
 /** What `troubleOnCheck` can make a check answer (the client must block on each, Sara's S3). */
-export declare const TROUBLES: readonly ["late", "error", "not-a-verdict", "unknown-decision", "dropped"];
+export declare const TROUBLES: readonly ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"];
 export declare class FakeEngine {
     #private;
     readonly home: string;
