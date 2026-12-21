@@ -19,6 +19,7 @@ the owner key must never leave the machine. A host that is not loopback is a pro
 from __future__ import annotations
 
 import errno
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -95,6 +96,9 @@ class Transport:
             raise self._failure(failure.reason) from None
         except OSError as failure:   # after the connection was open: a reset, a hang-up, a cut answer
             raise self._failure(failure) from None
+        except http.client.HTTPException as failure:   # not HTTP, or a cut body: the engine was reached (BB-109)
+            raise errors.EngineConnectionLost(f"the engine on port {self.port} gave no proper answer "
+                                              f"({type(failure).__name__})") from None
 
     def _failure(self, reason: object) -> errors.EngineUnavailable:
         """The typed error for a connection failure. Only a REFUSED connection (or no route to the host) is
@@ -113,7 +117,7 @@ class Transport:
                                      request_id=request_id, doc_url=self.base_url + errors.DOC_PATH + "internal")
         try:
             body = json.loads(raw.decode("utf-8")) if raw.strip() else {}
-        except (UnicodeDecodeError, ValueError):
+        except (UnicodeDecodeError, ValueError, RecursionError):   # RecursionError: JSON nested too deep to read
             body = {}
             if status < 400:
                 raise errors.EngineError("the engine's answer is not JSON", status=status, request_id=request_id,

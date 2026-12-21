@@ -39,8 +39,9 @@ def to_finding(row: Mapping[str, object]) -> models.Finding:
 
 
 def to_verdict(verdict: Mapping[str, object]) -> models.Verdict:
-    """The public record of a guard verdict. A decision word the contract does not know is a flag."""
-    decision, overridden = _DECISIONS.get(str(verdict.get("decision") or ""), ("flag", False))
+    """The public record of a guard verdict. A decision word the contract does not know is a block: a verdict
+    nobody can read is not one to let a call through on (Sara's review)."""
+    decision, overridden = _DECISIONS.get(str(verdict.get("decision") or ""), ("block", False))
     findings = tuple(to_finding(row) for row in verdict.get("findings") or () if isinstance(row, Mapping))
     return models.Verdict(decision=decision, checked=True, reason=findings[0].title if findings else "",
                           message=str(verdict.get("message") or ""), findings=findings, overridden=overridden)

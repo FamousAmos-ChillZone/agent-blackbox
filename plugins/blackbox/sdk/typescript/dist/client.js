@@ -174,8 +174,8 @@ export class AgentClient {
             return unchecked("block", error instanceof BlackboxError ? error.code : "internal");
         }
         const verdict = answer.body;
-        if (answer.status !== 200 || !verdict || typeof verdict !== "object" || !DECISIONS.has(String(verdict.decision))
-            || !Array.isArray(verdict.findings ?? [])) {
+        if (answer.status !== 200 || !verdict || typeof verdict !== "object" || typeof verdict.decision !== "string"
+            || !DECISIONS.has(verdict.decision) || !Array.isArray(verdict.findings ?? [])) {
             return unchecked("block", "not_a_verdict");
         }
         return { checked: true, reason: "", message: "", findings: [], overridden: false, ask_id: null, doc_url: "", ...verdict };

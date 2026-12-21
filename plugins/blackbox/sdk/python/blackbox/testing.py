@@ -69,7 +69,7 @@ class FakeEngine:
               "permissions.requests", "shields.list", "agents.list")
     #: What ``trouble_on_check`` can make a check answer: no verdict in time, an error, or a body that
     #: is not a verdict (the client must block on each, Sara's S3).
-    TROUBLES = ("late", "error", "not-a-verdict", "unknown-decision", "dropped")
+    TROUBLES = ("late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage")
 
     def __init__(self, *, engine_version: str = client.MIN_ENGINE_VERSION):
         self.engine_version = engine_version
@@ -292,6 +292,12 @@ class FakeEngine:
             raise _Refused(500, "internal", "the fake engine failed on purpose")
         if trouble == "dropped":
             raise _Dropped()
+        if trouble == "cut":
+            raise _Dropped(partial=True)
+        if trouble == "garbage":
+            raise _Dropped(garbage=True)
+        if trouble == "malformed":   # JSON, shaped almost like a verdict
+            return {"decision": ["allow"], "checked": True, "findings": "none"}
         if trouble == "not-a-verdict":
             return {"hello": "this is not a verdict"}
         if trouble == "unknown-decision":
@@ -342,8 +348,16 @@ class FakeEngine:
                 try:
                     body = json.loads(self.rfile.read(length) or b"{}") if length else {}
                     status, answer = fake._answer(method, self.path, self.headers.get("X-Blackbox-Token", ""), body)
-                except _Dropped:
-                    self.close_connection = True   # no status line at all: the client sees the connection end
+                except _Dropped as dropped:
+                    self.close_connection = True   # the client sees the connection end
+                    if dropped.garbage:   # not HTTP at all
+                        self.wfile.write(b"NOT HTTP AT ALL\r\n\r\n")
+                    if dropped.partial:
+                        self.send_response(200)
+                        self.send_header("content-type", "application/json")
+                        self.send_header("content-length", "400")
+                        self.end_headers()
+                        self.wfile.write(b'{"decision": "allow", "checked": tr')
                     return
                 except _HeldChange as held:
                     status, answer = 428, {"approval": _plain(held.approval)}
@@ -370,7 +384,12 @@ class FakeEngine:
 
 
 class _Dropped(Exception):
-    """Close the connection without an answer (an engine that died mid-request)."""
+    """Close the connection without an answer (an engine that died mid-request); *partial*: after a 200 status
+    line and part of the body (it died mid-answer)."""
+
+    def __init__(self, partial: bool = False, garbage: bool = False):
+        super().__init__("dropped")
+        self.partial, self.garbage = partial, garbage
 
 
 class _HeldChange(Exception):

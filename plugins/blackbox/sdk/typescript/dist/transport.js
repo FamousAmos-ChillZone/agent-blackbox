@@ -58,7 +58,15 @@ export class Transport {
                     }
                     chunks.push(chunk);
                 });
+                // J11: a stream error (the line cut mid-answer) is a lost connection, never an unhandled crash.
+                const lost = () => reject(new EngineConnectionLost(`the engine on port ${this.port} cut its answer short`));
+                response.on("error", lost);
+                response.on("aborted", lost);
                 response.on("end", () => {
+                    if (response.complete === false) {
+                        lost();
+                        return;
+                    }
                     try {
                         resolve(this.answer(response.statusCode ?? 0, Buffer.concat(chunks), response.headers["x-request-id"]));
                     }

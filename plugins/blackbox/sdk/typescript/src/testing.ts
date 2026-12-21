@@ -32,7 +32,7 @@ export const SERVED = ["health.get", "check.run", "events.read", "findings.recen
   "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
   "permissions.requests", "shields.list", "agents.list"] as const;
 /** What `troubleOnCheck` can make a check answer (the client must block on each, Sara's S3). */
-export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision", "dropped"] as const;
+export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"] as const;
 
 class Refused extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly retryable = false) { super(message); }
@@ -183,6 +183,17 @@ export class FakeEngine {
     }
     if (this.troubleOnCheck === "error") throw new Refused(500, "internal", "the fake engine failed on purpose");
     if (this.troubleOnCheck === "dropped") { response.socket?.destroy(); return undefined; }   // no answer at all
+    if (this.troubleOnCheck === "garbage") {   // not HTTP at all
+      response.socket?.end("NOT HTTP AT ALL\r\n\r\n");
+      return undefined;
+    }
+    if (this.troubleOnCheck === "malformed") return { decision: ["allow"], checked: true, findings: "none" };   // almost a verdict
+    if (this.troubleOnCheck === "cut") {   // a 200 and part of the body, then the line ends
+      response.writeHead(200, { "content-type": "application/json", "content-length": 400 });
+      response.write('{"decision": "allow", "checked": tr');
+      setImmediate(() => response.socket?.destroy());
+      return undefined;
+    }
     if (this.troubleOnCheck === "not-a-verdict") return { hello: "this is not a verdict" };
     if (this.troubleOnCheck === "unknown-decision") return { ...this.#verdict, decision: "maybe" };
     if (this.#verdict.decision === "ask") {
