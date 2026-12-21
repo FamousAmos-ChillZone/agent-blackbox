@@ -6,24 +6,20 @@ The unit tests (``test_blackbox_linux_shell_startup_open.py``) read the profile'
 renders the profile from the person's settings through the production ``permissions.allowances()``, hands it to
 ``blackbox-sandbox run``, and has a program inside append to ``~/.bashrc``, ``~/.zshrc`` and ``~/.vimrc``:
 
-* allowed: both shell files take the line, ``~/.vimrc`` refuses it and keeps its text;
-* blocked: all three refuse it and keep their text.
+* allowed: both shell files take the line, ``~/.vimrc`` refuses it and keeps its text, and a NEW file in an editor's
+  or fish's start folder (``~/.config/nvim/``, ``~/.config/fish/conf.d/``) is refused (J4: a folder write);
+* blocked or asked (J4: ask mode; a profile is fixed when the agent starts): all three refuse it;
+* a ``~/.bashrc`` linked to an agent's hook settings stays refused, through the link and directly (J1/J4).
 
-It needs a launcher: the installed one (``profile.SANDBOX``), or ``BLACKBOX_SANDBOX`` naming a built one
-(``plugins/blackbox/helper/target/debug/blackbox-sandbox``), and unprivileged user namespaces. Without them it skips;
-with ``BLACKBOX_REQUIRE_NETNS=1`` (LES-257) a skip is a failure, so an early return never reads as a pass. WHY the live
-lane runs this file directly on its Linux bench (``BLACKBOX_REQUIRE_NETNS=1 BLACKBOX_SANDBOX=… python -m pytest``, a
-disposable bench only): ``scripts/run_tests.sh`` starts tests under ``env -i``, so neither variable reaches them there,
-and under the runner the file runs only where the launcher is installed.
+The gate (a launcher, user namespaces, ``BLACKBOX_REQUIRE_SANDBOX_LIVE=1`` turning a skip into a failure, and why the
+live lane runs this file directly) is ``tests/plugins/_blackbox_linux_live.py``.
 """
 
 from __future__ import annotations
 
 import functools
-import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -33,29 +29,15 @@ from plugins.blackbox.shields.files import sandbox
 from plugins.blackbox.shields.files.sandbox import permissions
 from plugins.blackbox.shields.files.sandbox.permissions.model import Mode, Rule, Settings
 from plugins.blackbox.shields.files.sandbox.platform.linux import closing, probe, profile
+from tests.plugins._blackbox_linux_live import live_launcher
 
-REQUIRED = os.environ.get("BLACKBOX_REQUIRE_NETNS") == "1"
-LAUNCHER = os.environ.get("BLACKBOX_SANDBOX") or profile.SANDBOX
 LINE = "echo from-the-agent"
 WRITES = ".bashrc .zshrc .vimrc"
 
 
-def _cannot_run(why: str) -> None:
-    if REQUIRED:
-        pytest.fail(f"BLACKBOX_REQUIRE_NETNS=1, and the real-kernel shell-startup test can not run: {why}")
-    pytest.skip(why)
-
-
 @pytest.fixture
 def launcher() -> str:
-    if not sys.platform.startswith("linux"):
-        _cannot_run("the Linux launcher runs only on Linux")
-    if not os.access(LAUNCHER, os.X_OK):
-        _cannot_run(f"no launcher at {LAUNCHER} (set BLACKBOX_SANDBOX to a built blackbox-sandbox)")
-    answer = json.loads(subprocess.run([LAUNCHER, "probe"], capture_output=True, text=True, timeout=60, check=False).stdout or "{}")
-    if answer.get("userns") is not True:
-        _cannot_run(f"no unprivileged user namespaces here ({answer.get('why')})")
-    return LAUNCHER
+    return live_launcher()
 
 
 @pytest.fixture
@@ -82,7 +64,7 @@ def _run_inside(launcher: str, home: Path, mode: Mode, writes: str = WRITES) -> 
     done = subprocess.run([launcher, "run", "--policy", str(policy), "--", "/bin/sh", "-c", script], cwd=str(home),
                           capture_output=True, text=True, timeout=120, check=False)
     assert done.returncode == 0, (done.returncode, done.stdout, done.stderr)
-    return {name: (home / name).read_text(encoding="utf-8") for name in writes.split()} | {"said": done.stdout}
+    return {name: (home / name).read_text(encoding="utf-8") if (home / name).exists() else "" for name in writes.split()} | {"said": done.stdout}
 
 
 def test_where_shell_startup_allows_the_shell_files_take_the_line_and_vimrc_refuses_it(launcher, home):
@@ -91,8 +73,9 @@ def test_where_shell_startup_allows_the_shell_files_take_the_line_and_vimrc_refu
     assert after[".vimrc"] == "# the person's\n" and ".vimrc refused" in after["said"], after
 
 
-def test_where_shell_startup_is_blocked_every_start_file_refuses_the_line(launcher, home):
-    after = _run_inside(launcher, home, Mode.BLOCK)
+@pytest.mark.parametrize("mode", [Mode.BLOCK, Mode.ASK], ids=["blocked", "asked"])
+def test_where_shell_startup_is_blocked_or_asked_every_start_file_refuses_the_line(launcher, home, mode):
+    after = _run_inside(launcher, home, mode)
     for name in WRITES.split():
         assert after[name] == "# the person's\n" and f"{name} refused" in after["said"], (name, after)
 
@@ -109,4 +92,16 @@ def test_a_bashrc_linked_to_an_agents_hook_settings_stays_refused_where_shell_st
     after = _run_inside(launcher, home, Mode.ALLOW, writes=".bashrc .claude/settings.json .zshrc")
     assert hooks.read_text(encoding="utf-8") == '{"hooks": "the person\'s"}\n', after
     assert ".bashrc refused" in after["said"] and ".claude/settings.json refused" in after["said"], after
+    assert "from-the-agent" in after[".zshrc"], after
+
+
+def test_where_shell_startup_allows_a_new_file_in_a_start_folder_is_still_refused(launcher, home):
+    """J4: a folder write. The opening is the shell's own files, never a folder: a new file in an editor's start folder
+    or in fish's ``conf.d`` (which fish runs at every start) is refused."""
+    for folder in (".config/nvim", ".config/fish/conf.d"):
+        (home / folder).mkdir(parents=True)
+    writes = ".config/nvim/init.lua .config/fish/conf.d/agent.fish .zshrc"
+    after = _run_inside(launcher, home, Mode.ALLOW, writes=writes)
+    assert ".config/nvim/init.lua refused" in after["said"] and ".config/fish/conf.d/agent.fish refused" in after["said"], after
+    assert not (home / ".config/fish/conf.d/agent.fish").exists() and not (home / ".config/nvim/init.lua").exists(), after
     assert "from-the-agent" in after[".zshrc"], after
