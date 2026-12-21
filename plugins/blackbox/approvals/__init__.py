@@ -12,11 +12,13 @@ Usage::
 
     approvals.judge("/api/settings", {"mode": "audit"}, approvals.Current.read())   # .problems, .reasons
     approvals.STORE.hold(route, body, reasons)
+    approvals.decide(route, payload, body, approvals.STORE, approvals.Current.read())   # refuse, apply or hold
 """
 
 from __future__ import annotations
 
-from . import system_prompt, terminal
+from . import decision, system_prompt, terminal
+from .decision import Decision, decide
 from .stop_command import add_terminal_parsers
 from .store import GONE, PRIVACY, PROTECTION, Approvals, Held, PrivacyReason, answer_message, kind_of, meaning_of, pair_message, privacy, sign
 from .weakening import SECTION_JUDGES, Current, Verdict, gated, judge, reasons
@@ -25,4 +27,4 @@ from .weakening import SECTION_JUDGES, Current, Verdict, gated, judge, reasons
 STORE = Approvals()
 
 
-__all__ = ["GONE", "PRIVACY", "PROTECTION", "SECTION_JUDGES", "STORE", "Approvals", "Current", "Held", "PrivacyReason", "Verdict", "add_terminal_parsers", "answer_message", "gated", "judge", "kind_of", "meaning_of", "pair_message", "privacy", "reasons", "sign", "system_prompt", "terminal"]
+__all__ = ["GONE", "PRIVACY", "PROTECTION", "SECTION_JUDGES", "STORE", "Approvals", "Current", "Decision", "Held", "PrivacyReason", "Verdict", "add_terminal_parsers", "answer_message", "decide", "decision", "gated", "judge", "kind_of", "meaning_of", "pair_message", "privacy", "reasons", "sign", "system_prompt", "terminal"]

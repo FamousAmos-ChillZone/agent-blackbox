@@ -98,20 +98,17 @@ class Gate:
         """Refuse, hold or apply the change *payload* (its exact bytes: *body*)."""
         from starlette.concurrency import run_in_threadpool
         route = scope["path"]
-        verdict = await run_in_threadpool(lambda: approvals.judge(route, payload, self.current()))
-        if verdict.problems:   # checked once, here: the route could read the same body another way later
-            await _json(send, 400, {"ok": False, "errors": list(verdict.problems)})
-            return
-        reasons = list(verdict.reasons)
-        if not approvals.system_prompt.fits(reasons):
+        decision = await run_in_threadpool(lambda: approvals.decide(route, payload, body, self.store, self.current()))
+        if decision.outcome == approvals.decision.REFUSED:
+            await _json(send, 400, {"ok": False, "errors": list(decision.problems)})
+        elif decision.outcome == approvals.decision.TOO_LONG:
             await _json(send, 413, {"ok": False, "errors": [approvals.system_prompt.TOO_LONG]})
-            return
-        if not reasons or self.store.consume(route, body, verdict.meaning):
+        elif decision.outcome == approvals.decision.APPLY:
             await self.app(scope, _replay(body, False), send)
-            return
-        held = self.store.hold(route, body, reasons, verdict.meaning)
-        message = ASK if self.store.paired() else not_paired()
-        await _json(send, HELD_STATUS, {"ok": False, "approval": held.as_json(), "errors": [message, *reasons]})
+        else:
+            message = ASK if self.store.paired() else not_paired()
+            await _json(send, HELD_STATUS, {"ok": False, "approval": decision.held.as_json(),
+                                            "errors": [message, *decision.reasons]})
 
 
 async def _read(receive: Receive) -> tuple[bytes, bool]:
