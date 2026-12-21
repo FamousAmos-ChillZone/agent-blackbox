@@ -52,6 +52,7 @@ ROUTES = {
     "/api/playground/wallets/run": (ANSWERS, "plays a simulated wallet attack against the guard"),
     "/api/blackbox-chat": (ANSWERS, "the assistant answers questions; it changes no setting"),
     "/api/agent-hooks/event": (PROVEN, "recorded only when the agent's own hook runner sent it (DEC-144)"),
+    "/api/v1/hooks/event": (PROVEN, "the same handler as /api/agent-hooks/event (v1 delegates it): DEC-144 the same"),
     "/api/companion/approvals/pair": (APPROVAL, "a first key is held for the person (FIX-0853)"),
     "/api/browser-pair": (APPROVAL, "holds a browser pairing for the person; grants nothing (dashboard.session_gate)"),
     "/api/browser-pair/confirm": (APPROVAL, "the person's password through the system prompt"),

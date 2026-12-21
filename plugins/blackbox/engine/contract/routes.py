@@ -111,6 +111,10 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/v1/threats/sync", "threats.sync", "threats",
           "Bring the local threat graph up to date.", _OWNER, "Job", changes=True),
     Route("GET", "/api/v1/jobs/{id}", "jobs.get", "jobs", "How a long call is going.", _OWNER, "Job"),
+    Route("POST", "/api/v1/hooks/event", "hooks.event", "hooks",
+          "An agent hook's event, from the hook runner: judged, and recorded as that agent's when its own runner "
+          "sent it (the runner proves the engine, and judges the call itself when the engine does not answer in time).",
+          _ANYONE, "HookAnswer"),
     Route("GET", "/api/v1/settings", "settings.get", "settings", "The protection settings.", _OWNER, "Settings"),
     Route("POST", "/api/v1/settings", "settings.update", "settings",
           "Change protection settings (lowering protection waits for the person).", _OWNER, "Settings",

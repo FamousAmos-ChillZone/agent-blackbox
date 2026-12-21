@@ -29,10 +29,16 @@ from .handlers import HANDLERS as READ_HANDLERS
 
 #: Every operation the engine serves; every other route of the contract answers 501.
 HANDLERS = {**READ_HANDLERS, **CHANGE_HANDLERS}
+#: Operations served by another route package's own handler, registered on ``app.state.v1_delegates``: the hook
+#: runner's event is answered by the agent-hooks handler itself (its verdict threads, its DEC-144 proof of the
+#: sending runner), so the v1 route judges and records exactly as ``/api/agent-hooks/event`` does. WHY no scope is
+#: resolved for them: the contract opens them to every caller, and the handler proves its sender itself — a second
+#: process lookup would only add to the hook's 6.5 s budget.
+DELEGATED = frozenset({"hooks.event"})
 
 PREFIX = "/api/v1"
 #: The operations served now (the rest of the contract answers 501 until its part lands).
-SERVED = frozenset(HANDLERS)
+SERVED = frozenset(HANDLERS) | DELEGATED
 RECORD_FILE = "engine.json"
 
 
@@ -52,8 +58,13 @@ def _endpoint(route: Any):
     from starlette.concurrency import run_in_threadpool
 
     async def endpoint(request: Request) -> Any:
-        body = await request.body() if request.method == "POST" else b""
         state = request.app.state
+        if route.operation in DELEGATED:
+            delegate = getattr(state, "v1_delegates", {}).get(route.operation)
+            if delegate is None:
+                return answers.error(request, 501, "internal", f"the engine does not serve {route.operation} yet")
+            return await delegate(request)
+        body = await request.body() if request.method == "POST" else b""
         caller = scope.resolve(request, state.change_token)
         refusal = scope.admit(route, caller)
         if refusal:
@@ -92,4 +103,4 @@ def register(app: Any, _swr: Any = None) -> None:
                       include_in_schema=False)
 
 
-__all__ = ["PREFIX", "RECORD_FILE", "SERVED", "publish", "register"]
+__all__ = ["DELEGATED", "PREFIX", "RECORD_FILE", "SERVED", "publish", "register"]

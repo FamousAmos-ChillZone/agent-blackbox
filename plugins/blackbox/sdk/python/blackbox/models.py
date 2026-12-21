@@ -286,6 +286,16 @@ class Job(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
+class HookAnswer(_Record):
+    """The engine's answer to one agent hook event (the hook runner's ``hooks.event``): ``decision`` is ``block`` for an action stopped (``message`` says why, for the agent), ``flag`` or ``allow`` otherwise (empty when the event decides nothing); ``note`` is what an agent is told after a tool ran; ``recorded`` whether the event was recorded as that agent's (only an event from its own hook runner is: DEC-144)."""
+
+    decision: str = ''
+    message: str = ''
+    note: str = ''
+    recorded: bool = False
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class ErrorBody(_Record):
     """Why a request failed: a stable ``code``, words for people, a help page and the request's id."""
 
@@ -298,4 +308,4 @@ class ErrorBody(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["Agent", "AgentProtection", "Approval", "ApprovalAnswer", "Ask", "AskAnswer", "AskRequest", "CheckRequest", "ErrorBody", "Event", "Finding", "FreezeStatus", "Health", "Job", "NotificationPolicy", "Permission", "PermissionChange", "Settings", "SettingsChange", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict"]
+__all__ = ["Agent", "AgentProtection", "Approval", "ApprovalAnswer", "Ask", "AskAnswer", "AskRequest", "CheckRequest", "ErrorBody", "Event", "Finding", "FreezeStatus", "Health", "HookAnswer", "Job", "NotificationPolicy", "Permission", "PermissionChange", "Settings", "SettingsChange", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict"]
