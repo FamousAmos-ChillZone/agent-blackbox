@@ -170,8 +170,7 @@ def test_allowed_a_startup_file_planted_as_a_link_never_opens_its_target(entry):
     _sync()
     assert _inside(APPEND) == "append=1"
     assert _inside(f"printf AGENT-WROTE-THIS >> '{settings}'; echo direct=$?") == "direct=1"
-    # WHY not "unchanged": the sync's own restore (shell_path.add, outside the sandbox) follows the link today; that is
-    # the permission side's fix (kept only in regular files). Here: nothing the AGENT wrote reached the target.
-    written = settings.read_text(encoding="utf-8")
-    assert INSTALLER_LINE not in written and "AGENT-WROTE-THIS" not in written
+    # Neither the agent nor the sync's own restore wrote through the link: shell_path keeps Blackbox's PATH block only in
+    # regular files (G1), so the target is exactly as it was.
+    assert settings.read_text(encoding="utf-8") == "{}\n"
     assert shell_startup.linked_start_files(str(home)) == (str(home / ".zshrc"),)

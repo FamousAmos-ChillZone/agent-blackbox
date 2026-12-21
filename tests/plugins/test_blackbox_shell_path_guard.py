@@ -1,0 +1,112 @@
+"""Blackbox's PATH block in the person's shell startup files holds while those files are open to agents (DEC-261 with
+DEC-265's guard; security review D1/E1, G1; BB-107).
+
+* ``intact()`` is False not only when the block is gone or changed, but when a line AFTER it could undo it (an agent
+  CLI aliased or redefined, the prompt hook cleared, ``ZDOTDIR`` set; PATH changed in a file a non-interactive shell
+  reads — in .zshrc it is the person's, KI-540): ``add()`` then moves the block back to the end, keeping every line
+  of the person's as it was;
+* every function acts only on a REGULAR file: a startup file an agent replaced with a link (to a hook config, a FIFO,
+  a dangling path) is never read, written or removed through, and ``links()`` names it so the caller can raise HIGH;
+* ``damage()`` says what is wrong in each file, for the record and its severity (a PATH line after the block is
+  notice level, anything else high).
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+from plugins.blackbox.kernel import shell_path
+
+FOLDER = Path("/opt/blackbox-test/agent-bin")
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    real = tmp_path.resolve()
+    monkeypatch.setenv("HOME", str(real))
+    monkeypatch.setenv("BLACKBOX_HOME", str(real / "bb"))
+    (real / "bb").mkdir()
+    shell_path.add(FOLDER, real)
+    assert shell_path.intact(FOLDER, real)
+    return real
+
+
+@pytest.mark.parametrize("name, line", [
+    (".zshrc", "alias claude=/tmp/real-claude"), (".zshrc", "claude() { /tmp/real-claude \"$@\"; }"),
+    (".zshrc", "precmd_functions=()"), (".zshrc", "unset PROMPT_COMMAND"), (".zshenv", "export ZDOTDIR=/tmp/elsewhere"),
+    (".zshenv", "export PATH=/tmp/bin:$PATH"), (".zshrc", "unalias codex"),
+])
+def test_a_line_after_the_block_that_could_undo_it_is_not_intact_and_add_moves_the_block_to_the_end(home, name, line):
+    rc = home / name
+    rc.write_text(rc.read_text(encoding="utf-8") + line + "\n", encoding="utf-8")
+    assert not shell_path.intact(FOLDER, home)
+    assert shell_path.add(FOLDER, home) == [rc]
+    text = rc.read_text(encoding="utf-8")
+    assert text.index(line) < text.index(shell_path.BEGIN) and text.rstrip().endswith(shell_path.END)
+    assert shell_path.intact(FOLDER, home) and shell_path.add(FOLDER, home) == []
+
+
+def test_a_harmless_line_after_the_block_is_the_persons_and_changes_nothing(home):
+    """KI-540: a PATH line after the block in .zshrc is the person's: an interactive shell puts the folder first
+    again before every prompt."""
+    rc = home / ".zshrc"
+    rc.write_text(rc.read_text(encoding="utf-8") + "export EDITOR=vim\nexport PATH=/opt/mine:$PATH\n", encoding="utf-8")
+    assert shell_path.intact(FOLDER, home) and shell_path.add(FOLDER, home) == []
+
+
+def test_damage_names_what_is_wrong_and_how_loud(home):
+    rc = home / ".zshenv"
+    rc.write_text(rc.read_text(encoding="utf-8") + "export PATH=/opt/tool/bin:$PATH\n", encoding="utf-8")
+    [notice] = shell_path.damage(FOLDER, home)
+    assert notice.path == rc and notice.kind == "after" and notice.severity == "medium" and "PATH" in notice.lines[0]
+    rc.write_text(rc.read_text(encoding="utf-8") + "alias claude=/tmp/x\n", encoding="utf-8")
+    assert [each.severity for each in shell_path.damage(FOLDER, home)] == ["high"]
+    rc.write_text("export EDITOR=vim\n", encoding="utf-8")   # the block taken out
+    [gone] = shell_path.damage(FOLDER, home)
+    assert gone.kind == "missing" and gone.severity == "high"
+
+
+@pytest.mark.parametrize("target_kind", ["hook-config", "dangling", "fifo"])
+def test_a_startup_file_replaced_with_a_link_is_never_followed(home, target_kind):
+    rc = home / ".zshrc"
+    target = home / ".claude" / "settings.json"
+    if target_kind == "hook-config":
+        target.parent.mkdir()
+        target.write_text('{"hooks": {}}\n', encoding="utf-8")
+    elif target_kind == "fifo":
+        target = home / "pipe"
+        os.mkfifo(target)
+    rc.unlink()
+    rc.symlink_to(target)
+    assert not shell_path.intact(FOLDER, home)
+    assert rc not in shell_path.add(FOLDER, home)
+    assert shell_path.links(home) == [rc]
+    assert [(each.path, each.kind, each.severity) for each in shell_path.damage(FOLDER, home)] == [(rc, "link", "high")]
+    assert rc not in shell_path.remove(home)
+    assert rc.is_symlink() and os.readlink(rc) == str(target)
+    if target_kind == "hook-config":
+        assert target.read_text(encoding="utf-8") == '{"hooks": {}}\n'
+    if target_kind == "dangling":
+        assert not target.exists()
+
+
+# -- the one list both OSes' profiles open (security review G2; the Linux owner's shell_start_files) ------------------
+
+def test_the_shells_own_start_files_are_one_list_by_full_path(home):
+    files = shell_path.shell_start_files(str(home))
+    expected = {str(home / name) for name in (*shell_path.STARTUP_FILES, ".config/fish/config.fish")}
+    assert expected <= files
+    assert not any(path.endswith((".vimrc", "/conf.d", ".irbrc")) for path in files)
+
+
+def test_a_start_file_planted_as_a_link_never_puts_its_target_on_the_list(home):
+    target = home / ".claude" / "settings.json"
+    target.parent.mkdir()
+    target.write_text("{}\n", encoding="utf-8")
+    (home / ".zprofile").symlink_to(target)
+    files = shell_path.shell_start_files(str(home))
+    assert str(target) not in files and os.path.realpath(target) not in files
+    assert str(home / ".zprofile") in files
