@@ -49,11 +49,18 @@ def _check(call: Call) -> Any:
     try:
         data = json.loads(call.body or b"{}")
         request = engine.models.CheckRequest(tool=str(data["tool"]), args=dict(data.get("args") or {}),
-                                             cwd=str(data.get("cwd") or ""))
+                                             cwd=str(data.get("cwd") or ""),
+                                             agent=None if data.get("agent") is None else str(data["agent"]))
     except (ValueError, KeyError, TypeError, AttributeError):
         return answers.error(call.request, 400, "invalid_request", "a check names a tool and its arguments")
+    caller = call.caller
+    label = engine.custom_agents.decide(request.agent, scope=caller.scope, program=caller.program,
+                                        signer=caller.signer, agent=caller.agent,
+                                        verified=caller.verified)   # P7: a name binds to its program
+    if label.refusal:
+        return answers.error(call.request, *label.refusal)
     try:
-        return answers.ok(call.front.check(request, agent=call.caller.agent))
+        return answers.ok(call.front.check(request, agent=label.agent))
     except Exception:   # Blackbox itself is broken: answer 503, the asker's fail-open policy decides (design §4.8)
         logger.exception("blackbox: the engine could not judge a v1 check")
         return answers.error(call.request, 503, "engine_unavailable", "the engine could not judge this call")

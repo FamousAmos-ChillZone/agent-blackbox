@@ -37,6 +37,10 @@ class Caller:
     agent: str = ""
     pid: int = 0
     verified: bool = True
+    #: The asking process's program and the signer that vouches for it ("" when unknown): what a ``custom:`` agent
+    #: name binds to (``engine.custom_agents``).
+    program: str = ""
+    signer: str = ""
 
 
 def record_high(*, agent: str, pid: int) -> None:
@@ -55,12 +59,15 @@ def resolve(request: Any, change_token: str) -> Caller:
         presented.encode("utf-8"), engine.bearer_token(change_token).encode("utf-8"))
     asker = asker_of(request)
     agent = asker.agent if asker.pid and asker.read else ""
+    program = asker.program if asker.pid else ""
     if owner and agent:
         record_high(agent=agent, pid=asker.pid)
-        return Caller(AGENT, agent, asker.pid)
+        return Caller(AGENT, agent, asker.pid, program=program, signer=asker.signer)
     if owner:   # P1: S1 could not look at an unread ancestry, so such an owner reads but never changes
-        return Caller(OWNER, "", asker.pid, verified=bool(asker.pid and asker.read))
-    return Caller(AGENT, agent, asker.pid) if agent else Caller(UNIDENTIFIED, "", asker.pid)
+        return Caller(OWNER, "", asker.pid, verified=bool(asker.pid and asker.read), program=program, signer=asker.signer)
+    if agent:
+        return Caller(AGENT, agent, asker.pid, program=program, signer=asker.signer)
+    return Caller(UNIDENTIFIED, "", asker.pid, program=program, signer=asker.signer)
 
 
 def admit(route: engine.contract.Route, caller: Caller) -> Optional[tuple[int, str, str]]:
