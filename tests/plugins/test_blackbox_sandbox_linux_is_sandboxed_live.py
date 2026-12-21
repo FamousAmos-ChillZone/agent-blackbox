@@ -147,11 +147,12 @@ def test_a_start_time_that_is_not_the_processs_is_could_not_tell_j3(bench):
 
 
 def _through_the_session_check(bench, monkeypatch, pid: int, agent: str = "claude-code"):
-    """Elias's real caller, as the hooks run it at a session start: session_check.check(agent, session, pid). Only which
+    """Elias's real caller, as the hooks run it at a session start: session_check.check(agent, session, pid, started)
+    with the start time the hook saw (K8). Only which
     agents the person sandboxes is set here (the mode file is the dashboard's)."""
     from plugins.blackbox.shields.files.sandbox import session_check
     monkeypatch.setattr(session_check, "chosen", lambda _mode: {agent})
-    return session_check.check(agent, f"live-{pid}", pid)
+    return session_check.check(agent, f"live-{pid}", pid, started=process_started(pid))   # K8: the hook passes it
 
 
 def _agent_profile(bench, agent: str = "claude-code") -> str:

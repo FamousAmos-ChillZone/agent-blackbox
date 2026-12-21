@@ -272,3 +272,13 @@ def test_only_the_persons_no_reads_as_cancelled(code, output):
 def test_the_platform_facade_hands_the_broker_linuxs_cancel_reading():
     from plugins.blackbox.shields.files.sandbox import platform
     assert platform.admin_dialog_cancelled is admin.admin_dialog_cancelled
+
+
+
+@pytest.mark.parametrize("argv", [["nice", "-n", "5", "sudo", "id"], ["timeout", "5", "env", "x"], ["xargs", "su"],
+                                  ["command", "id"], ["eval", "id"]],
+                         ids=["nice sudo", "timeout env", "xargs su", "command", "eval"])
+def test_a_refused_program_behind_a_pass_through_or_a_builtin_is_never_run_k2(machine, argv):
+    """K2: the runner reads the ONE kernel list (``kernel/admin_programs``), which also finds a refused program behind
+    nice, timeout, xargs and the like, and the shell builtins that run their words."""
+    _refused(admin.run_as_admin(argv, "…"), machine["ran"], "is not run as an administrator")

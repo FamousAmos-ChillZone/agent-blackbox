@@ -233,9 +233,10 @@ def test_the_shared_profile_without_an_agent_line_is_recognised_l2(machine):
     assert machine.check(digests={shared}) is SandboxCheck.SANDBOXED
 
 
-def test_the_check_computes_the_digest_the_renderer_signs(tmp_path, monkeypatch):
-    """Drift guard: the digest computed from a policy's text is the one ``profiles.render_signed`` writes, for an agent's
-    profile and for the shared one (the renderer is the source of truth)."""
+def test_the_check_accepts_exactly_what_the_renderer_signs_through_the_one_formula(tmp_path, monkeypatch):
+    """Drift guard (DEC-PENDING-de4b5b): the check reads a policy's digest through ``profiles.verified_digest``, the ONE
+    formula; a Linux profile written by the real ``profiles.render_signed`` (an agent's own, and the shared one) is
+    recognised by the digest Blackbox records for it, and the same text with one line changed is not."""
     from plugins.blackbox.shields.contract import ShieldMode
     from plugins.blackbox.shields.files import sandbox
     from plugins.blackbox.shields.files.sandbox import permissions, profiles
@@ -246,10 +247,16 @@ def test_the_check_computes_the_digest_the_renderer_signs(tmp_path, monkeypatch)
         monkeypatch.setenv(name, str(value))
     monkeypatch.setattr(probe, "probe", lambda *_args, **_kw: {"must_close": True, "placeholders": True})
     monkeypatch.setattr(profiles.platform, "render", profile.render)   # Linux's renderer on every OS running this
-    for agent in ("claude-code", ""):
-        text = profiles.render_signed(sandbox.policy(ShieldMode(enabled=True)), permissions.allowances(Settings(), agent, str(home)), agent=agent)
-        (home / "p.policy").write_text(text, encoding="utf-8")
-        assert sandboxed.policy_digest(text, agent) == profiles.digest_of(str(home / "p.policy")) != ""
+    folder = home / "sandbox"
+    for agent, name in (("claude-code", "profiles/claude-code.policy"), ("", "agents.policy")):
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(profiles.render_signed(sandbox.policy(ShieldMode(enabled=True)), permissions.allowances(Settings(), agent, str(home)), agent=agent), encoding="utf-8")
+        recorded = profiles.digest_of(str(path))
+        argv = ["blackbox-sandbox", "run", "--policy", str(path), "--", "claude"]
+        assert sandboxed._policy_digest(argv, str(folder), frozenset({recorded})) == recorded != ""
+        path.write_text(path.read_text(encoding="utf-8") + "ro /changed-after-writing\n", encoding="utf-8")
+        assert sandboxed._policy_digest(argv, str(folder), frozenset({recorded})) == ""
 
 
 @pytest.mark.parametrize("where", ["profiles/claude-code.policy", "profiles/claude-code.once.policy",

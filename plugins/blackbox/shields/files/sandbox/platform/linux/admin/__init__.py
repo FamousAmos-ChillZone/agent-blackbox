@@ -12,7 +12,7 @@ sandbox, 2026-12-21, C1/C2/C4/C5):
   directly in a system folder and be held by root, and that resolved path is what pkexec runs — a link the agent
   re-points while the dialog waits changes nothing (C1). A relative path is refused.
 * **What the person approves is what runs** (:func:`refusal`, C4): no program that runs another or changes the user
-  (:data:`NOT_RUN_AS_ADMIN`), no first word ``NAME=value``, and no argument — nor an option's value (``--file=./x``,
+  (``kernel/admin_programs``, the one list every layer reads: K2), no first word ``NAME=value``, and no argument — nor an option's value (``--file=./x``,
   ``-f./x``) — naming a file or folder the agent can change (not held by root), or a path not made yet whose nearest
   existing folder the agent can write (it could plant a file or a link there): the person approves a name, and the
   agent could change what it holds before or during the run. A relative value is judged where it lands: in ``/``.
@@ -49,6 +49,7 @@ import threading
 import time
 from collections import deque
 
+from .......kernel.admin_programs import refused_program
 from .......kernel.display_safety import show_hidden
 from ...root_owned import held_by_root
 
@@ -56,10 +57,6 @@ from ...root_owned import held_by_root
 PKEXEC_PLACES = ("/usr/bin/pkexec", "/bin/pkexec")
 #: The only folders a program is looked up in and may sit in: the system's, never the agent's PATH.
 SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-#: Programs that run another program or change the user: never run as an administrator for an agent (C4).
-NOT_RUN_AS_ADMIN = frozenset({"env", "sudo", "su", "doas", "login", "pkexec", "runuser", "setpriv", "chroot"})
-#: A first word the shell reads as an assignment (``LD_PRELOAD=…``), not as the program.
-ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 #: Spacing polkit's dialog would shorten or a reader would miss (C2).
 PADDING = re.compile(r"[ \t]{2,}|\t")
 #: What the person is told before the password dialog (for the broker's ask): pkexec logs the command line.
@@ -135,10 +132,11 @@ def refusal(argv: list[str], folder: str) -> str:
         return "one command, as words"
     if any(show_hidden(word, limit=len(word)) != word or "\x00" in word or PADDING.search(word) for word in argv):
         return "the command holds characters or spacing the password dialog would not show as they are"
-    if ASSIGNMENT.match(argv[0]):
+    refused = refused_program(argv)   # the ONE list (kernel/admin_programs, K2): also behind nice, timeout, xargs…
+    if refused.endswith("=value"):
         return "a first word NAME=value is an assignment, not a program; it is not run as an administrator"
-    if os.path.basename(argv[0]) in NOT_RUN_AS_ADMIN:
-        return f"{os.path.basename(argv[0])} is not run as an administrator for an agent"
+    if refused:
+        return f"{refused} is not run as an administrator for an agent"
     reason = _folder_refusal(folder)
     if reason:
         return reason
@@ -258,5 +256,5 @@ def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, 
     return code, output
 
 
-__all__ = ["ADMIN_LOG_NOTE", "CANCELLED_WORDS", "DIALOG_SECONDS", "MAX_OUTPUT", "NOT_RUN_AS_ADMIN", "PKEXEC_PLACES", "REFUSED", "RUN_SECONDS",
+__all__ = ["ADMIN_LOG_NOTE", "CANCELLED_WORDS", "DIALOG_SECONDS", "MAX_OUTPUT", "PKEXEC_PLACES", "REFUSED", "RUN_SECONDS",
            "SYSTEM_PATH", "TIMED_OUT", "admin_dialog_cancelled", "program_of", "refusal", "run_as_admin", "system_pkexec"]

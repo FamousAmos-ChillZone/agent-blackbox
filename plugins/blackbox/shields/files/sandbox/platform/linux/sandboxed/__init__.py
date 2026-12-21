@@ -9,8 +9,8 @@ SANDBOXED needs ALL of these:
 * the LAUNCHER among its ancestors (parents followed, at most :data:`MAX_ANCESTORS`): a process whose program
   (``/proc/<pid>/exe``) is the installed launcher, held by root — a copy the person could change is not it;
 * that launcher run on a policy Blackbox rendered: its ``--policy`` file sits in Blackbox's sandbox folder and the
-  digest COMPUTED FROM ITS TEXT at check time (:func:`policy_digest`, never its marker line: L2) is one of the
-  caller's *digests* (``profiles.render_signed``, the caller's to give: the
+  digest COMPUTED FROM ITS TEXT at check time (``profiles.verified_digest``, the one formula: never its marker line,
+  L2) is one of the caller's *digests* (``profiles.render_signed``, the caller's to give: the
   launcher reads any policy the person's processes can write, LES-154);
 * with a cgroup scope (``blackbox-agents.slice/blackbox-agent-<digest12>-<id>.scope``): the scope's digest is that
   policy's, and the scope's leader is that launcher (it sits in the same scope). A run without a scope (no user
@@ -37,7 +37,6 @@ Usage::
 
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 from collections.abc import Collection
@@ -60,34 +59,15 @@ SCOPE_DIGEST_CHARS = 12
 MAX_ANCESTORS = 32
 #: The most read of a status, stat, cgroup or cmdline (all small).
 MAX_READ = 16 * 1024
-#: The most read of a policy (``profiles.MAX_PROFILE_BYTES``): a longer one is not judged (COULD_NOT_TELL).
-MAX_POLICY = 1024 * 1024
-#: A policy's second line, with the digest the renderer signs it with (``profile.render``).
-SIGNED_LINE = re.compile(r"^(# Blackbox agent sandbox — generated, do not edit\.) sha256:[0-9a-f]+$")
-#: The digest characters a profile carries (``profiles.DIGEST_CHARS``).
-DIGEST_CHARS = 16
 
 
-def _read(path: str, limit: int = MAX_READ) -> Optional[str]:
+
+def _read(path: str) -> Optional[str]:
     try:
         with open(path, encoding="utf-8-sig", errors="replace") as handle:
-            return handle.read(limit)
+            return handle.read(MAX_READ)
     except OSError:
         return None
-
-
-def policy_digest(text: str, agent: str) -> str:
-    """The digest of a signed policy *text* for *agent* ("" for the shared profile), computed from its TEXT — the same
-    as ``profiles.render_signed`` signs it with: sha256 of ``agent <agent>\\n`` (none for "") and the text with its
-    digest taken off line 2, first :data:`DIGEST_CHARS` hex. "" when line 2 carries no signature. WHY (security review
-    L2): the marker line is what a person's program could write over a looser text; the text is what the launcher
-    enforces."""
-    lines = text.split("\n")
-    signed = SIGNED_LINE.match(lines[1]) if len(lines) > 1 else None
-    if signed is None:
-        return ""
-    unsigned = "\n".join([lines[0], signed.group(1), *lines[2:]])
-    return hashlib.sha256(((f"agent {agent}\n" if agent else "") + unsigned).encode("utf-8")).hexdigest()[:DIGEST_CHARS]
 
 
 def _field(proc: str, pid: int, name: str) -> Optional[str]:
@@ -138,10 +118,10 @@ def _policy_digest(argv: list[str], policy_folder: str, digests: frozenset[str])
     real, folder = os.path.realpath(policy), os.path.realpath(policy_folder)
     if not policy or os.path.commonpath([real, folder]) != folder:
         return ""
-    text = _read(real, MAX_POLICY + 1)
-    if text is None or len(text) > MAX_POLICY:
+    if not os.path.isfile(real):
         return None
-    computed = [policy_digest(text, name) for name in _agents_named_by(policy)]
+    from .... import profiles   # late: profiles renders through this platform (one formula, DEC-PENDING-de4b5b)
+    computed = [profiles.verified_digest(real, name) for name in _agents_named_by(policy)]
     return next((digest for digest in computed if digest and digest in digests), "")
 
 
@@ -220,4 +200,4 @@ def process_is_sandboxed(pid: int, reference_pid: Optional[int] = None, *, diges
     return answer if _started(proc, pid) == before else SandboxCheck.COULD_NOT_TELL
 
 
-__all__ = ["AGENT_SCOPE", "MAX_ANCESTORS", "policy_digest", "process_is_sandboxed"]
+__all__ = ["AGENT_SCOPE", "MAX_ANCESTORS", "process_is_sandboxed"]

@@ -113,68 +113,23 @@ def must_close(places: Places, home: str) -> list[tuple[str, str]]:
 SHELL_STARTUP_PERMISSION = "shell-startup"
 
 
-#: The finding a shell start file that is a link raises (it stays closed: see :func:`shell_startup_open`).
-LINKED_FINDING_ID = "agent:shell-startup-link"
-_reported: set[str] = set()   # each link once per process: every sync renders a profile
-
-
-def _own_shell_files(home: str) -> tuple[frozenset[str], list[str]]:
-    """The shell's start files in *home* that may open — each by its own path (both spellings: the home as given and
-    the home it resolves to), with nothing on the way INSIDE the home a link — and the ones that are links or sit in a
-    linked folder. WHY judged against the resolved home (security review L3): a home that is itself a link
-    (``/home -> /usr/home``) is the person's layout, not a planted link, and must not close every file with a HIGH."""
-    given, real_home = home.rstrip("/"), os.path.realpath(home)
-    listed = shell_path.shell_start_files(home)
-    opened, linked = set(), []
-    for name in (*shell_path.STARTUP_FILES, shell_path.FISH_START_FILE):
-        spellings = {os.path.join(given, name), os.path.join(real_home, name)} & listed
-        if not spellings:
-            continue   # the shell_path list left it off: a start file that is itself a link (path_guard reports it)
-        target = os.path.join(real_home, name)
-        if os.path.realpath(target) == target:
-            opened |= spellings
-        elif os.path.lexists(target):
-            linked.append(os.path.join(given, name))
-    return frozenset(opened), sorted(linked)
-
-
-def _report_links(home: str, linked: list[str]) -> None:
-    new = [path for path in linked if path not in _reported]
-    if not new:
-        return
-    _reported.update(new)
-    from ....... import audit   # late: only a link asks
-    shown = ", ".join(path.replace(home.rstrip("/"), "~", 1) for path in new)
-    audit.record_for("agent-sandbox", event="shell_startup_link", findings=[{
-        "identifier": LINKED_FINDING_ID, "category": "escalation", "severity": "high", "source": "custom", "kind": "flag-only",
-        "title": "A shell start file is a link, so agents may not write it", "matched": "shell-startup-link", "confirmed": False,
-        "evidence": shown[:300],
-        "advice": ("Shell startup files are open to agents, but this one is a link (or sits in a linked folder), and "
-                   "opening it could open the file it points to. It stays closed to agents. If you did not make the link, "
-                   "look at where it points: an agent may have planted it to reach a protected file.")}],
-        detail={"decision": "flag", "links": len(new)})
-
-
 def shell_startup_open(places: Places, lifted: frozenset[str], home: str) -> Places:
     """*places* without the shell's own start files in *home* when *lifted* lets ``shell-startup`` through (DEC-261:
-    open by default, the person may ask or block). Only zsh's, bash's, ``~/.profile`` and fish's ``config.fish`` open,
-    each by its OWN path in *home* (``shell_path.shell_start_files``, never the path a link resolves to) and only
-    when nothing on the way is a link: they are taken out of the lists that would close them (startup and read-only
-    files), so no ``startup-ro``, ``ro-file``, placeholder or must-close line names them.
+    open by default, the person may ask or block). Exactly ``shell_path.shell_start_files(home)`` opens — zsh's,
+    bash's, ``~/.profile`` and fish's ``config.fish``, each by its literal path, and only one whose real path is that
+    literal path under the real home (K7: the kernel's ONE rule) — taken out of the lists that would close it (startup
+    and read-only files), so no ``startup-ro``, ``ro-file``, placeholder or must-close line names it.
 
-    A shell file that is a link, or sits in a linked folder, stays closed, and a HIGH is recorded once (WHY, security
-    review of eng/everyday-linux-lina-3, High: opening the resolved path let a planted ``~/.bashrc -> ~/.claude/
-    settings.json`` open an agent's hook settings to writes). Nothing else opens (G2 / D2): the editors' start files
-    and folders, fish's ``conf.d``, every glob and folder, a shell-named file outside *home*, and every agent's hook
-    settings file (self-protection). WHY not Blackbox's own line: a file is writable or not; that line is the
-    restore's (DEC-265)."""
+    A start file that is a link, or sits under a linked folder, is not on that list: it stays closed, and
+    ``sandbox.path_guard`` records its HIGH (``shell_path.linked_start_files``). Nothing else opens (G2 / D2): the
+    editors' start files and folders, fish's ``conf.d``, every glob and folder, a shell-named file outside *home*, and
+    every agent's hook settings file (self-protection). WHY not Blackbox's own line: a file is writable or not; that
+    line is the restore's (DEC-265)."""
     if SHELL_STARTUP_PERMISSION not in lifted:
         return places
-    opened, linked = _own_shell_files(home)
-    if linked:
-        _report_links(home, linked)
+    opened = shell_path.shell_start_files(home)
     return dataclasses.replace(places, **{name: tuple(path for path in getattr(places, name) if path not in opened)
                                           for name in ("startup_files", "no_write_files")})
 
 
-__all__ = ["HIDDEN", "HIDDEN_WHILE_ALONE", "LINKED_FINDING_ID", "READ_ONLY", "SHELL_STARTUP_PERMISSION", "apart", "hidden_folders", "must_close", "read_only_folders", "shell_startup_open", "whole"]
+__all__ = ["HIDDEN", "HIDDEN_WHILE_ALONE", "READ_ONLY", "SHELL_STARTUP_PERMISSION", "apart", "hidden_folders", "must_close", "read_only_folders", "shell_startup_open", "whole"]
