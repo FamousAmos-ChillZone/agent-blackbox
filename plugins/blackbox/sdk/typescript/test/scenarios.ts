@@ -96,6 +96,7 @@ const scenarios: Record<string, () => Promise<void>> = {
   trouble_error: trouble,
   trouble_not_a_verdict: trouble,
   trouble_unknown_decision: trouble,
+  trouble_dropped: trouble,
   async agent_label_and_session() {
     const agent = (await connect({ asAgent: true })).agent("my-bot");
     await agent.check("http", { url: "https://example.invalid" });

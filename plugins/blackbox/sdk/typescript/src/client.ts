@@ -14,7 +14,7 @@
  * before the key is sent; the version. A 401 re-reads the key once. The key is never shown.
  */
 
-import { BlackboxError, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.ts";
+import { BlackboxError, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.ts";
 import { Agent, type AgentOptions } from "./agent.ts";
 import * as discovery from "./discovery.ts";
 import { Events } from "./events.ts";
@@ -88,7 +88,8 @@ function settle(options: ClientOptions): Settled {
 }
 
 function retryable(error: unknown): boolean {
-  return error instanceof EngineNotRunning || error instanceof EngineTimeout || error instanceof RateLimited
+  return error instanceof EngineNotRunning || error instanceof EngineTimeout || error instanceof EngineConnectionLost
+    || error instanceof RateLimited
     || (error instanceof EngineError && error.retryable);
 }
 
@@ -273,7 +274,7 @@ export async function connect(options: ConnectOptions = {}): Promise<AgentClient
   try {
     await link.establish();
   } catch (error) {
-    if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout)) throw error;
+    if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost)) throw error;
     const owner = !link.asAgent && link.home !== null && discovery.readOwnerKey(link.home) !== "";
     return owner ? new Client(link) : new AgentClient(link);
   }

@@ -6,13 +6,17 @@
  *   const wire = new Transport("127.0.0.1", 9700, 5000);
  *   const answer = await wire.send("GET", "/api/v1/health", { query: { nonce } });
  *
- * `send` throws `EngineNotRunning` when nothing listens, `EngineTimeout` when the engine was reached and
- * did not answer in time, and the typed error for an error status, except 428 (a change held for the
+ * `send` throws `EngineNotRunning` when nothing listens (the connection is refused), `EngineTimeout` when the
+ * engine was reached and did not answer in time, `EngineConnectionLost` when the connection ended without a
+ * whole answer, and the typed error for an error status, except 428 (a change held for the
  * person), which is returned.
  */
 
 import http from "node:http";
-import { EngineError, EngineNotRunning, EngineTimeout, DOC_PATH, fromAnswer } from "./errors.ts";
+import { DOC_PATH, EngineConnectionLost, EngineError, EngineNotRunning, EngineTimeout, fromAnswer } from "./errors.ts";
+
+/** Connect errors that mean nothing listens on the port (as good as refused). */
+const UNREACHABLE: ReadonlySet<string> = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EADDRNOTAVAIL"]);
 
 export const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "::1", "localhost"]);
 export const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
@@ -66,7 +70,12 @@ export class Transport {
         });
       request.setTimeout(timeoutMs, () => request.destroy(new EngineTimeout(`the engine on port ${this.port} did not answer in time`)));
       request.on("error", (error) => {
-        reject(error instanceof EngineTimeout ? error : new EngineNotRunning(`nothing answers on port ${this.port}`));
+        // Only a REFUSED connection (or no route to the host) is "not running"; anything after the engine took
+        // the connection — a reset, a hang-up — is lost, and a check() blocks on it (BB-109).
+        const code = (error as NodeJS.ErrnoException).code ?? "";
+        if (error instanceof EngineTimeout) reject(error);
+        else if (UNREACHABLE.has(code)) reject(new EngineNotRunning(`nothing answers on port ${this.port}`));
+        else reject(new EngineConnectionLost(`the connection to the engine on port ${this.port} ended without an answer (${code || error.message})`));
       });
       request.end(data);
     });

@@ -56,7 +56,7 @@ class EventStream:
         try:
             return _page(self._c.request("GET", PATH, query=query, timeout=self._wait + self._c.options.timeout),
                          models.Event)
-        except (errors.EngineNotRunning, errors.EngineTimeout):
+        except (errors.EngineNotRunning, errors.EngineTimeout, errors.EngineConnectionLost):
             self._closed.wait(AWAY_PAUSE_SECONDS)   # the engine is away: wait, then ask again from the same cursor
             return None
 

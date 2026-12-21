@@ -30,7 +30,7 @@ export const SERVED = ["health.get", "check.run", "events.read", "findings.recen
     "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
     "permissions.requests", "shields.list", "agents.list"];
 /** What `troubleOnCheck` can make a check answer (the client must block on each, Sara's S3). */
-export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision"];
+export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision", "dropped"];
 class Refused extends Error {
     status;
     code;
@@ -186,6 +186,10 @@ export class FakeEngine {
         }
         if (this.troubleOnCheck === "error")
             throw new Refused(500, "internal", "the fake engine failed on purpose");
+        if (this.troubleOnCheck === "dropped") {
+            response.socket?.destroy();
+            return undefined;
+        } // no answer at all
         if (this.troubleOnCheck === "not-a-verdict")
             return { hello: "this is not a verdict" };
         if (this.troubleOnCheck === "unknown-decision")

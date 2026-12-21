@@ -13,7 +13,7 @@
  * keeps it in `gaps` and warns. While the engine is away a stream waits and resumes from the same cursor.
  */
 
-import { EngineNotRunning, EngineTimeout } from "./errors.ts";
+import { EngineConnectionLost, EngineNotRunning, EngineTimeout } from "./errors.ts";
 import type * as m from "./models.ts";
 import type { Page, Requester } from "./namespaces.ts";
 
@@ -66,7 +66,7 @@ export class EventStream implements AsyncIterable<m.Event> {
       let next: Page<m.Event>;
       try { next = await page(this.c, this.cursor, this.kinds, this.#wait); }
       catch (error) {
-        if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout)) throw error;
+        if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost)) throw error;
         await new Promise((done) => setTimeout(done, AWAY_PAUSE_MS));   // the engine is away: ask again, same cursor
         continue;
       }
