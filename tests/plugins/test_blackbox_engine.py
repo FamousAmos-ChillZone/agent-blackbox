@@ -73,6 +73,12 @@ def test_a_guard_verdict_becomes_a_typed_verdict(the_engine, monkeypatch, decisi
     assert verdict.message == ("stopped" if decision == "block" else "")
 
 
+def test_a_decision_word_the_contract_does_not_know_is_a_block(the_engine, monkeypatch):
+    """Sara's review (Low): an unknown decision word was read as "flag" and the call ran; it is a block."""
+    monkeypatch.setattr(guard, "tool_call_verdict", lambda **_: _verdict("quarantine", [_finding()]))
+    assert the_engine.check(models.CheckRequest(tool="bash")).decision == "block"
+
+
 def test_a_finding_is_mapped_to_the_public_record(the_engine, monkeypatch):
     monkeypatch.setattr(guard, "tool_call_verdict", lambda **_: _verdict("flag", [_finding()]))
     (found,) = the_engine.check(models.CheckRequest(tool="bash")).findings
