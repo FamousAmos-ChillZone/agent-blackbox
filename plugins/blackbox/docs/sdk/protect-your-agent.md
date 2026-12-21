@@ -100,13 +100,13 @@ decision: allow
 
 ## Sessions
 
-`agent.session(name)` groups the checks inside it, so the activity trail shows them together
-(one nightly run, one task). It changes nothing about the decisions.
+`agent.session(name)` labels the checks inside it, so that, in Blackbox 1.10, the activity trail
+shows them together (one nightly run, one task). It changes nothing about the decisions.
 
 ## Names
 
-A name is lowercase letters, digits and dashes, up to 48 characters, such as `my-bot`. Blackbox
-shows it as `custom:my-bot`, so your agent can never borrow the name, or the rules, of a coding
+A name is lowercase letters, digits and dashes, up to 48 characters, such as `my-bot`. Each check
+carries it as `custom:my-bot`, so your agent can never borrow the name, or the rules, of a coding
 agent Blackbox already knows.
 
 ## When Blackbox is not running

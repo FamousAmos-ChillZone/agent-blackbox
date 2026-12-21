@@ -2,6 +2,11 @@
 
 In five minutes you will ask Blackbox about a risky command and read its answer.
 
+> **Blackbox 1.10 is not released yet.** The SDK needs Blackbox 1.10, the first version that
+> serves the SDK's API. Until it is out, run everything against the [test engine](testing.md):
+> every sample in these pages works with it. Where a page says "in Blackbox 1.10", that is how
+> the released Blackbox will behave; today only the test engine behaves that way.
+
 ## 1. Install
 
 The SDK comes with Blackbox, in the folder `plugins/blackbox/sdk` of the Blackbox repository.
@@ -65,7 +70,7 @@ Blocked: this downloads a script and runs it straight away.
 
 That is it. `connect()` found Blackbox, and `check()` returned its verdict.
 
-No Blackbox 1.10 yet? Try the same code against the [test engine](testing.md).
+Until Blackbox 1.10 is out, run the same code against the [test engine](testing.md).
 
 ## Next
 

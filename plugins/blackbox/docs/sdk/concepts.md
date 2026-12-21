@@ -103,6 +103,9 @@ cooperative. It is not the thing that stops an agent.
 
 ## Who may do what
 
+In Blackbox 1.10, Blackbox decides each program's scope and holds it to these rules. Today the
+test engine enforces them.
+
 | Scope | Who has it | May | May never |
 |---|---|---|---|
 | owner | the person's own programs | read everything; tighten protection; ask for a weaker setting, which waits for the person's yes | skip the person's approval |

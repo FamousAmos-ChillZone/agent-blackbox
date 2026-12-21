@@ -34,9 +34,9 @@ scope: owner
 protection: on
 ```
 
-The client reads the key file Blackbox wrote for the person's programs. Owner scope can read
-everything and change settings. A change that makes protection weaker waits until the person
-says yes.
+The client reads the key file Blackbox wrote for the person's programs. In Blackbox 1.10, owner
+scope can read everything and change settings, and a change that makes protection weaker waits
+until the person says yes.
 
 If your program runs inside an agent's sandbox, Blackbox refuses it the key file. You then get
 agent scope, even from `connect()`.
@@ -69,9 +69,9 @@ scope: agent
 decision: allow
 ```
 
-An agent client sends no secret at all. Blackbox works out which agent is asking from the
-connection itself. Agent scope may check actions, read its own findings and ask for a
-permission. It can never change anything, so an agent cannot loosen its own rules.
+An agent client sends no secret at all. In Blackbox 1.10, Blackbox will work out which agent is
+asking from the connection itself. Agent scope may check actions, read its own findings and ask
+for a permission. It can never change anything, so an agent cannot loosen its own rules.
 
 ## When Blackbox is not running
 
@@ -105,8 +105,9 @@ Only two things make `connect()` raise. Both mean something is wrong, not just s
 | `EngineIdentityUnproven` | Something on the port could not prove it is Blackbox | Do not trust that port. Check what is running on it |
 | `EngineTooOld` | Blackbox is older than this SDK needs | Update Blackbox to 1.10 or newer |
 
-Every error has a `code`, a `message`, a `doc_url` (`docUrl` in TypeScript) and a `request_id`
-(`requestId`). Quote the `request_id` when you report a problem.
+Every error has a `code` and a `message`. It may also have a `doc_url` (`docUrl` in TypeScript),
+a link to help on that error, and a `request_id` (`requestId`). Quote the `request_id` when you
+report a problem.
 
 When Blackbox restarts, its key changes. The client notices, reads the new key once and retries.
 
