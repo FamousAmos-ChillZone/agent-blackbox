@@ -62,7 +62,8 @@ OPEN_CHANGES = frozenset({
     "/api/shields/network-shield/api/incident-collection", "/api/shields/file-shield/api/file-report",
     # The sandbox broker (shields/files/sandbox: packages + brokered): each handler decides per asking agent
     # (permissions.broker_decision — allowed, held for the person, or refused); its client holds no token.
-    *(f"/api/shields/file-shield/api/{name}" for name in ("brew", "install", "open-link", "open-app", "applescript")),
+    *(f"/api/shields/file-shield/api/{name}" for name in ("brew", "install", "open-link", "open-app", "applescript",
+                                                           "keychain", "admin")),
     # An agent runtime's verdict ask (OpenClaw): the same checks a hook runs, on the call it describes; it records,
     # approves and changes nothing, so it needs no token — which no agent-side caller can hold safely anyway.
     "/api/guard/verdict", "/api/guard/after",
