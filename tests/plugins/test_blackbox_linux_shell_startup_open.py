@@ -2,8 +2,13 @@
 
 The Linux sandbox closes every startup place with ``startup-ro`` (and a placeholder for one that does not exist yet).
 When the profile lets ``shell-startup`` through (the catalogue's value, the most specific scope winning), the shell's
-own start files — zsh's, bash's, ``~/.profile``, fish's and the editors' (``persistence_places.is_shell_startup``, the
-same set the hooks judge) — are left open: no ``startup-ro``, no placeholder, no must-close line. Every other startup
+own start files in the person's home — zsh's, bash's and ``~/.profile`` (``shell_path.STARTUP_FILES``) and fish's
+``config.fish`` (``shell_path.shell_start_files``), by full path — are left open: no ``startup-ro``, no
+placeholder, no must-close line. Nothing else opens (security review of the 1.9.1 everyday sandbox, G2 / D2): the
+editors' start files and folders (``.vimrc``, nvim, emacs, ipython, ``.gdbinit``…), fish's ``conf.d`` folder and a
+shell-named file outside the home stay closed — ``tool_start``'s contract keeps existing ones read-only. D3: the
+opening is proven from the person's settings through the production ``permissions.allowances()``, not a hand-made
+``Allowances``. Every other startup
 place stays closed, and so does every agent's hook settings file (self-protection: never offered as allowable).
 Blackbox's own line in those files is protected by the hooks and the watch's restore, not by the sandbox (a file
 inside it is either writable or not).
@@ -20,7 +25,9 @@ import pytest
 
 from plugins.blackbox.shields.contract import ShieldMode
 from plugins.blackbox.shields.files import sandbox
-from plugins.blackbox.shields.files.sandbox.permissions.model import Allowances
+from plugins.blackbox.kernel import persistence_places, shell_path
+from plugins.blackbox.shields.files.sandbox import permissions
+from plugins.blackbox.shields.files.sandbox.permissions.model import Allowances, Mode, Rule, Settings
 from plugins.blackbox.shields.files.sandbox.platform.linux import closing, probe, profile
 
 SHELL_FILES = (".bashrc", ".zshrc", ".profile", ".bash_profile")
@@ -65,7 +72,60 @@ def test_every_other_startup_place_and_every_hook_settings_file_stays_closed(hom
     others = [line for line in closed if line.startswith(("startup-ro ", "startup-ro-glob "))
               and not any(line.endswith(f" {home / name}") for name in SHELL_FILES)]
     assert others, "the closed profile names other startup places"
-    missing = [line for line in others if line not in opened and not closing.is_shell_startup(line.split(" ", 1)[1])]
+    missing = [line for line in others if line not in opened and not persistence_places.is_shell_startup(line.split(" ", 1)[1])]
     assert missing == [], missing
     hooks = str(home / ".claude" / "settings.json")
     assert _naming(opened, hooks) == _naming(closed, hooks) != []
+
+
+#: The files that open, written out here (not read from the code under test): the shell's, in the home, by full path.
+OPENED = (".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".bashrc", ".bash_profile", ".bash_login", ".profile",
+          ".bash_logout", ".config/fish/config.fish")
+
+
+def test_the_opened_files_are_exactly_the_shells_own_in_the_home_g2(home):
+    assert shell_path.shell_start_files(str(home)) == frozenset(str(home / name) for name in OPENED)
+    assert set(shell_path.STARTUP_FILES) <= set(OPENED)
+
+
+def test_editor_start_files_and_folders_and_fish_conf_d_stay_closed_when_shell_startup_opens_g2(home):
+    """G2 / D2: only the shell's own files open; every other startup place a name match would catch stays closed."""
+    closed, opened = _lines(home, frozenset()), _lines(home, frozenset({closing.SHELL_STARTUP_PERMISSION}))
+    shells = {str(home / name) for name in OPENED}
+    kept = [line for line in closed if line.startswith(("startup-ro", "ro-file", "must-close", "placeholder"))
+            and persistence_places.is_shell_startup(_path(line)) and _path(line) not in shells]
+    editors = [line for line in kept if any(part in line for part in ("vim", "emacs", "ipython", "gdbinit"))]
+    assert editors, "the closed profile names editor start places"
+    assert [line for line in kept if line not in opened] == []
+
+
+def test_a_shell_named_file_outside_the_home_is_not_opened_g2(home):
+    places = sandbox.policy(ShieldMode(enabled=True))
+    other = str(home.parent / "elsewhere" / ".bashrc")
+    import dataclasses
+    places = dataclasses.replace(places, startup_files=(*places.startup_files, other))
+    opened = closing.shell_startup_open(places, frozenset({closing.SHELL_STARTUP_PERMISSION}), str(home))
+    assert other in opened.startup_files and str(home / ".bashrc") not in opened.startup_files
+
+
+def _path(line: str) -> str:
+    """The path a profile line names (after its keyword and, for a placeholder, its mode)."""
+    return line[line.index(" /") + 1:]
+
+
+def _from_settings(home: Path, mode: Mode) -> list[str]:
+    allowed = permissions.allowances(Settings(rules=(Rule(closing.SHELL_STARTUP_PERMISSION, mode),)), "claude-code", str(home))
+    return profile.render(sandbox.policy(ShieldMode(enabled=True)), "sha256:00", allowed, str(home), "/run/user/1000").splitlines()
+
+
+@pytest.mark.parametrize("mode", [Mode.ASK, Mode.BLOCK])
+def test_from_the_persons_settings_ask_and_block_keep_the_shell_files_closed_d3(home, mode):
+    lines = _from_settings(home, mode)
+    for name in SHELL_FILES:
+        assert _naming(lines, str(home / name)), (mode, name)
+
+
+def test_from_the_persons_settings_allow_opens_the_shell_files_d3(home):
+    lines = _from_settings(home, Mode.ALLOW)
+    for name in SHELL_FILES:
+        assert _naming(lines, str(home / name)) == [], name
