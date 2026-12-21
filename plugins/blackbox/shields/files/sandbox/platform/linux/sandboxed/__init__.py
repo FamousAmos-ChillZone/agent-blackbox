@@ -9,7 +9,8 @@ SANDBOXED needs ALL of these:
 * the LAUNCHER among its ancestors (parents followed, at most :data:`MAX_ANCESTORS`): a process whose program
   (``/proc/<pid>/exe``) is the installed launcher, held by root — a copy the person could change is not it;
 * that launcher run on a policy Blackbox rendered: its ``--policy`` file sits in Blackbox's sandbox folder and the
-  digest on its second line is one of the caller's *digests* (``profiles.render_signed``, the caller's to give: the
+  digest COMPUTED FROM ITS TEXT at check time (:func:`policy_digest`, never its marker line: L2) is one of the
+  caller's *digests* (``profiles.render_signed``, the caller's to give: the
   launcher reads any policy the person's processes can write, LES-154);
 * with a cgroup scope (``blackbox-agents.slice/blackbox-agent-<digest12>-<id>.scope``): the scope's digest is that
   policy's, and the scope's leader is that launcher (it sits in the same scope). A run without a scope (no user
@@ -22,9 +23,10 @@ hold — is COULD_NOT_TELL, never SANDBOXED (LES-159); so is an asker with no_ne
 with no digests, and a pid whose start time (``process_started``) is not the one the caller saw, or whose kernel start ticks change while asking (J3: a pid reused
 is another process).
 
-Stated residual: the policy FILE the launcher read is the person's to write. A process of the person's could write a
-looser policy carrying one of Blackbox's digests on its second line and start the real launcher on it; closing that
-needs policies the person can not write (the root helper's), which the launcher does not read today.
+Stated residual: the policy FILE the launcher read is the person's to write. The text is judged at check time, so a
+looser text that only claims Blackbox's digest fails (L2); a process of the person's that starts the launcher on a
+looser text and puts Blackbox's text back before the check is not caught. Closing that needs policies the person can
+not write (the root helper's), which the launcher does not read today (next helper release).
 
 Usage::
 
@@ -35,15 +37,18 @@ Usage::
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 from collections.abc import Collection
 from typing import Optional
 
 from ...peer_process import process_started
+from ...posix_scripts import RUN_INFIX
 from ...root_owned import held_by_root
 from ...sandbox_check import SandboxCheck
-from ..profile import SANDBOX
+from ..launchers import ONCE_SUFFIX
+from ..profile import PROFILE_SUFFIX, SANDBOX
 
 #: Where the kernel shows processes.
 PROC = "/proc"
@@ -53,16 +58,36 @@ AGENT_SCOPE = re.compile(r"/blackbox-agents\.slice/blackbox-agent-([0-9a-z]+)-[0
 SCOPE_DIGEST_CHARS = 12
 #: How many parents are followed looking for the launcher (the launcher, its namespace child, a shell or two).
 MAX_ANCESTORS = 32
-#: The most read of a status, stat, cgroup, cmdline or policy head (all small; a policy's digest is on line 2).
+#: The most read of a status, stat, cgroup or cmdline (all small).
 MAX_READ = 16 * 1024
+#: The most read of a policy (``profiles.MAX_PROFILE_BYTES``): a longer one is not judged (COULD_NOT_TELL).
+MAX_POLICY = 1024 * 1024
+#: A policy's second line, with the digest the renderer signs it with (``profile.render``).
+SIGNED_LINE = re.compile(r"^(# Blackbox agent sandbox — generated, do not edit\.) sha256:[0-9a-f]+$")
+#: The digest characters a profile carries (``profiles.DIGEST_CHARS``).
+DIGEST_CHARS = 16
 
 
-def _read(path: str) -> Optional[str]:
+def _read(path: str, limit: int = MAX_READ) -> Optional[str]:
     try:
         with open(path, encoding="utf-8-sig", errors="replace") as handle:
-            return handle.read(MAX_READ)
+            return handle.read(limit)
     except OSError:
         return None
+
+
+def policy_digest(text: str, agent: str) -> str:
+    """The digest of a signed policy *text* for *agent* ("" for the shared profile), computed from its TEXT — the same
+    as ``profiles.render_signed`` signs it with: sha256 of ``agent <agent>\\n`` (none for "") and the text with its
+    digest taken off line 2, first :data:`DIGEST_CHARS` hex. "" when line 2 carries no signature. WHY (security review
+    L2): the marker line is what a person's program could write over a looser text; the text is what the launcher
+    enforces."""
+    lines = text.split("\n")
+    signed = SIGNED_LINE.match(lines[1]) if len(lines) > 1 else None
+    if signed is None:
+        return ""
+    unsigned = "\n".join([lines[0], signed.group(1), *lines[2:]])
+    return hashlib.sha256(((f"agent {agent}\n" if agent else "") + unsigned).encode("utf-8")).hexdigest()[:DIGEST_CHARS]
 
 
 def _field(proc: str, pid: int, name: str) -> Optional[str]:
@@ -96,15 +121,28 @@ def _argv(proc: str, pid: int) -> list[str]:
     return [word for word in (_read(f"{proc}/{pid}/cmdline") or "").split("\0") if word]
 
 
-def _policy_digest(argv: list[str], policy_folder: str) -> str:
-    """The digest of the policy the launcher was run on, when that policy is in *policy_folder*; else ""."""
+def _agents_named_by(policy: str) -> list[str]:
+    """The agent names a policy's path can belong to — ``<agent>.policy``, ``<agent>.once.policy``,
+    ``<agent>.run.<pid>.policy``, a project profile in ``profiles/<agent>/`` — and "" (the shared profile): the names
+    its digest may include. A wrong name only computes a digest that is not among Blackbox's, so trying them is safe."""
+    name, parent = os.path.basename(policy), os.path.basename(os.path.dirname(policy))
+    stem = name[: -len(ONCE_SUFFIX)] if name.endswith(ONCE_SUFFIX) else name[: -len(PROFILE_SUFFIX)] if name.endswith(PROFILE_SUFFIX) else ""
+    return list(dict.fromkeys((stem.split(RUN_INFIX, 1)[0], parent, "")))
+
+
+def _policy_digest(argv: list[str], policy_folder: str, digests: frozenset[str]) -> Optional[str]:
+    """The digest computed from the text of the policy the launcher was run on, when that policy is in *policy_folder*
+    and its text is one Blackbox rendered (for the agent its path names, or the shared profile): one of *digests*.
+    "" when it is not; None when it can not be read whole."""
     policy = argv[argv.index("--policy") + 1] if "--policy" in argv[:-1] else ""
     real, folder = os.path.realpath(policy), os.path.realpath(policy_folder)
     if not policy or os.path.commonpath([real, folder]) != folder:
         return ""
-    lines = (_read(real) or "").splitlines()
-    marker = lines[1].rsplit("sha256:", 1) if len(lines) > 1 else []
-    return marker[1].strip() if len(marker) == 2 else ""
+    text = _read(real, MAX_POLICY + 1)
+    if text is None or len(text) > MAX_POLICY:
+        return None
+    computed = [policy_digest(text, name) for name in _agents_named_by(policy)]
+    return next((digest for digest in computed if digest and digest in digests), "")
 
 
 def _launcher_of(proc: str, pid: int, launcher: str) -> Optional[int]:
@@ -129,7 +167,7 @@ def _launcher_of(proc: str, pid: int, launcher: str) -> Optional[int]:
     return 0
 
 
-def _judge(pid: int, reference: int, digests: Collection[str], proc: str, launcher: str, policy_folder: str) -> SandboxCheck:
+def _judge(pid: int, reference: int, digests: frozenset[str], proc: str, launcher: str, policy_folder: str) -> SandboxCheck:
     marks = [_field(proc, pid, "NoNewPrivs"), _namespace(proc, pid, "user"), _namespace(proc, pid, "mnt"), _cgroup(proc, pid)]
     asker = [_field(proc, reference, "NoNewPrivs"), _namespace(proc, reference, "user"), _namespace(proc, reference, "mnt")]
     if None in marks or None in asker or asker[0] != "0" or not digests:
@@ -142,8 +180,10 @@ def _judge(pid: int, reference: int, digests: Collection[str], proc: str, launch
     found = _launcher_of(proc, pid, launcher)
     if found is None:
         return SandboxCheck.COULD_NOT_TELL
-    digest = _policy_digest(_argv(proc, found), policy_folder) if found else ""
-    if not digest or digest not in digests:
+    digest = _policy_digest(_argv(proc, found), policy_folder, digests) if found else ""
+    if digest is None:
+        return SandboxCheck.COULD_NOT_TELL
+    if not digest:
         return SandboxCheck.NOT_SANDBOXED
     scope = AGENT_SCOPE.search(cgroup or "")
     if scope and (scope.group(1) != digest[:SCOPE_DIGEST_CHARS] or _cgroup(proc, found) != cgroup):
@@ -180,4 +220,4 @@ def process_is_sandboxed(pid: int, reference_pid: Optional[int] = None, *, diges
     return answer if _started(proc, pid) == before else SandboxCheck.COULD_NOT_TELL
 
 
-__all__ = ["AGENT_SCOPE", "MAX_ANCESTORS", "process_is_sandboxed"]
+__all__ = ["AGENT_SCOPE", "MAX_ANCESTORS", "policy_digest", "process_is_sandboxed"]

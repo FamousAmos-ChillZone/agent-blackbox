@@ -8,6 +8,8 @@ Each case starts a real process and asks about it from outside, as the dashboard
   ``setpriv --no-new-privs`` — without the launcher (J2): NOT_SANDBOXED;
 * the real launcher on a policy Blackbox did not render (J2): NOT_SANDBOXED;
 * a start time that is not the process's (J3, the pin): COULD_NOT_TELL.
+* through Elias's real caller (``session_check.check``: psutil's start time, the digests Blackbox wrote): the launcher's
+  agent SANDBOXED, an agent started round it NOT, and a looser policy claiming Blackbox's digest NOT (L1, L2).
 
 It needs the INSTALLED launcher (``profile.SANDBOX``, held by root: the check trusts no other copy). The gate and
 ``BLACKBOX_REQUIRE_SANDBOX_LIVE=1`` are ``tests/plugins/_blackbox_linux_live.py``.
@@ -15,7 +17,6 @@ It needs the INSTALLED launcher (``profile.SANDBOX``, held by root: the check tr
 
 from __future__ import annotations
 
-import functools
 import glob
 import os
 import shutil
@@ -29,7 +30,7 @@ from plugins.blackbox.shields.contract import ShieldMode
 from plugins.blackbox.shields.files import sandbox
 from plugins.blackbox.shields.files.sandbox import permissions, profiles
 from plugins.blackbox.shields.files.sandbox.permissions.model import Settings
-from plugins.blackbox.shields.files.sandbox.platform.linux import probe, profile, sandboxed
+from plugins.blackbox.shields.files.sandbox.platform.linux import profile, sandboxed
 from plugins.blackbox.shields.files.sandbox.platform.peer_process import process_started
 from plugins.blackbox.shields.files.sandbox.platform.root_owned import held_by_root
 from plugins.blackbox.shields.files.sandbox.platform.sandbox_check import SandboxCheck
@@ -54,7 +55,6 @@ def bench(monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("HERMES_HOME", str(home / ".hermes"))
     monkeypatch.setenv("BLACKBOX_HOME", str(home / ".hermes" / "blackbox"))
-    monkeypatch.setattr(probe, "probe", functools.partial(probe.probe, profile.SANDBOX))
     started: list[subprocess.Popen] = []
     yield {"home": home, "folder": folder, "started": started}
     for process in started:
@@ -144,3 +144,47 @@ def test_a_start_time_that_is_not_the_processs_is_could_not_tell_j3(bench):
     policy, digest = _policy(bench, "claude-code")
     pid = _start(bench, [profile.SANDBOX, "run", "--policy", policy, "--"])
     assert _check(bench, pid, digest, started=_start_time(pid) + 1.0) is SandboxCheck.COULD_NOT_TELL
+
+
+def _through_the_session_check(bench, monkeypatch, pid: int, agent: str = "claude-code"):
+    """Elias's real caller, as the hooks run it at a session start: session_check.check(agent, session, pid). Only which
+    agents the person sandboxes is set here (the mode file is the dashboard's)."""
+    from plugins.blackbox.shields.files.sandbox import session_check
+    monkeypatch.setattr(session_check, "chosen", lambda _mode: {agent})
+    return session_check.check(agent, f"live-{pid}", pid)
+
+
+def _agent_profile(bench, agent: str = "claude-code") -> str:
+    """The agent's own profile, rendered and written where Blackbox writes it (``layout.agent_profile``)."""
+    from plugins.blackbox.shields.files.sandbox.layout import agent_profile
+    allowed = permissions.allowances(Settings(), agent, str(bench["home"]))
+    path = agent_profile(agent)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(profiles.render_signed(sandbox.policy(ShieldMode(enabled=True)), allowed, agent=agent), encoding="utf-8")
+    return str(path)
+
+
+def test_through_the_session_check_an_agent_under_the_launcher_is_sandboxed_l1(bench, monkeypatch):
+    """Security review L1/L2: the real caller passes psutil's start time and the digests Blackbox wrote; the Linux check
+    pins with the same clock and computes the digest from the policy's text, so a real sandboxed agent reads SANDBOXED."""
+    pid = _start(bench, [profile.SANDBOX, "run", "--policy", _agent_profile(bench), "--"])
+    assert _through_the_session_check(bench, monkeypatch, pid) is SandboxCheck.SANDBOXED
+
+
+def test_through_the_session_check_an_agent_started_round_the_launcher_is_not_sandboxed(bench, monkeypatch):
+    _agent_profile(bench)
+    pid = _start(bench, ["/usr/bin/env"])
+    assert _through_the_session_check(bench, monkeypatch, pid) is SandboxCheck.NOT_SANDBOXED
+
+
+def test_through_the_session_check_a_looser_policy_claiming_blackboxs_digest_is_not_sandboxed_l2(bench, monkeypatch):
+    """The person's own program writes a looser policy whose marker line claims Blackbox's digest, and starts the real
+    launcher on it: the text-computed digest is not Blackbox's."""
+    ours = Path(_agent_profile(bench))
+    text = ours.read_text(encoding="utf-8")
+    loose = ours.with_name("claude-code.once.policy")
+    looser = "\n".join(line for line in text.split("\n") if "/.claude" not in line)   # the hook settings left open
+    assert looser != text
+    loose.write_text(looser, encoding="utf-8")
+    pid = _start(bench, [profile.SANDBOX, "run", "--policy", str(loose), "--"])
+    assert _through_the_session_check(bench, monkeypatch, pid) is SandboxCheck.NOT_SANDBOXED

@@ -17,6 +17,7 @@ These build a ``/proc`` of their own; the real kernel's is proven on a Linux ben
 
 from __future__ import annotations
 
+import hashlib
 import os
 import sys
 from pathlib import Path
@@ -27,7 +28,19 @@ from plugins.blackbox.shields.files.sandbox.platform.linux import sandboxed
 from plugins.blackbox.shields.files.sandbox.platform.sandbox_check import SandboxCheck
 
 ASKER, LAUNCHER_PID, INNER, AGENT = 100, 150, 180, 200
-DIGEST = "0123456789abcdef"
+AGENT_NAME = "claude-code"
+MARKER = "# Blackbox agent sandbox — generated, do not edit."
+BODY = "ro /etc/blackbox-test\n"
+
+
+def _signed(body: str = BODY, agent: str = AGENT_NAME) -> tuple[str, str]:
+    """A policy's text and its digest, made the way ``profiles.render_signed`` makes them (written out here)."""
+    unsigned = f"# blackbox-sandbox policy 1\n{MARKER}\n{body}"
+    digest = hashlib.sha256(((f"agent {agent}\n" if agent else "") + unsigned).encode("utf-8")).hexdigest()[:16]
+    return unsigned.replace(MARKER, f"{MARKER} sha256:{digest}", 1), digest
+
+
+DIGEST = _signed()[1]
 SCOPE = f"0::/user.slice/user-1000.slice/user@1000.service/blackbox.slice/blackbox-agents.slice/blackbox-agent-{DIGEST[:12]}-5f3c.scope\n"
 OUTSIDE = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/vte-spawn-1.scope\n"
 
@@ -44,9 +57,11 @@ class Machine:
         monkeypatch.setattr(sandboxed, "held_by_root", lambda path: os.path.realpath(path) in self.held)
         self.process(ASKER, parent=1, nnp="0", user="4026531837", mnt="4026531841", cgroup=OUTSIDE, exe="/usr/bin/python3")
 
-    def policy(self, name: str = "claude-code.policy", digest: str = DIGEST) -> str:
+    def policy(self, name: str = "claude-code.policy", digest: str = "", body: str = BODY, agent: str = AGENT_NAME) -> str:
+        """A policy file; *digest* (if given) is what its marker line CLAIMS, whatever its text."""
+        text, real = _signed(body, agent)
         path = self.policies / name
-        path.write_text(f"# blackbox-sandbox policy 1\n# Blackbox agent sandbox — generated, do not edit. sha256:{digest}\n", encoding="utf-8")
+        path.write_text(text.replace(real, digest) if digest else text, encoding="utf-8")
         return str(path)
 
     def process(self, pid: int, *, parent: int, nnp="1", user="4026532000", mnt="4026532001", cgroup=SCOPE, exe=None,
@@ -203,3 +218,46 @@ def test_the_platform_facade_exports_it():
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the real /proc is Linux's")
 def test_on_the_real_kernel_this_process_is_not_sandboxed_by_itself():
     assert sandboxed.process_is_sandboxed(os.getpid(), digests={DIGEST}) is not SandboxCheck.SANDBOXED
+
+
+def test_a_policy_whose_marker_claims_blackboxs_digest_over_a_looser_text_is_not_sandboxed_l2(machine):
+    """Security review L2: the digest is computed from the policy's TEXT at check time, never read from its marker
+    line. A person's program could write a looser policy that claims Blackbox's digest and start the real launcher."""
+    machine.sandboxed_run(policy=machine.policy("loose.policy", digest=DIGEST, body="rw /etc/blackbox-test\n"))
+    assert machine.check() is SandboxCheck.NOT_SANDBOXED
+
+
+def test_the_shared_profile_without_an_agent_line_is_recognised_l2(machine):
+    _text, shared = _signed(agent="")
+    machine.sandboxed_run(policy=machine.policy("agents.policy", agent=""), scope=SCOPE.replace(DIGEST[:12], shared[:12]))
+    assert machine.check(digests={shared}) is SandboxCheck.SANDBOXED
+
+
+def test_the_check_computes_the_digest_the_renderer_signs(tmp_path, monkeypatch):
+    """Drift guard: the digest computed from a policy's text is the one ``profiles.render_signed`` writes, for an agent's
+    profile and for the shared one (the renderer is the source of truth)."""
+    from plugins.blackbox.shields.contract import ShieldMode
+    from plugins.blackbox.shields.files import sandbox
+    from plugins.blackbox.shields.files.sandbox import permissions, profiles
+    from plugins.blackbox.shields.files.sandbox.permissions.model import Settings
+    from plugins.blackbox.shields.files.sandbox.platform.linux import probe, profile
+    home = Path(os.path.realpath(tmp_path))
+    for name, value in (("HOME", home), ("HERMES_HOME", home / ".hermes"), ("BLACKBOX_HOME", home / ".hermes" / "blackbox")):
+        monkeypatch.setenv(name, str(value))
+    monkeypatch.setattr(probe, "probe", lambda *_args, **_kw: {"must_close": True, "placeholders": True})
+    monkeypatch.setattr(profiles.platform, "render", profile.render)   # Linux's renderer on every OS running this
+    for agent in ("claude-code", ""):
+        text = profiles.render_signed(sandbox.policy(ShieldMode(enabled=True)), permissions.allowances(Settings(), agent, str(home)), agent=agent)
+        (home / "p.policy").write_text(text, encoding="utf-8")
+        assert sandboxed.policy_digest(text, agent) == profiles.digest_of(str(home / "p.policy")) != ""
+
+
+@pytest.mark.parametrize("where", ["profiles/claude-code.policy", "profiles/claude-code.once.policy",
+                                   "profiles/claude-code.run.4242.policy", "profiles/claude-code/0123456789abcdef.policy"],
+                         ids=["own profile", "allow-once copy", "per-run copy", "project profile"])
+def test_every_profile_of_the_agent_is_recognised_without_being_told_the_agent_l2(machine, where):
+    """The session check passes digests and a start time only (as session_check does): the agent a policy belongs to
+    is read from its path, so its text-computed digest matches the one Blackbox rendered."""
+    (machine.policies / where).parent.mkdir(parents=True, exist_ok=True)
+    machine.sandboxed_run(policy=machine.policy(where))
+    assert machine.check() is SandboxCheck.SANDBOXED
