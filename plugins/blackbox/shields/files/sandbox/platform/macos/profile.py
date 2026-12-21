@@ -9,13 +9,12 @@ Usage::
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 from ......kernel import store
 from ...permissions import Allowances
 from ...places import Places
 from .egress_profile import (EGRESS_BEGIN, EGRESS_END, EGRESS_FETCHERS, EGRESS_PORT_MARK, EGRESS_SOCKETS, egress_bind_lines, egress_lines, internet_closed_lines)
-from .credentials import credential_lines
+from .credentials import KEYCHAIN_FOLDER, KEYCHAIN_SERVICES, credential_lines, keychain_lines
 from .git_hooks import git_hooks_lines
 from .ipc import posix_ipc_lines
 from .devices import hid_lines, mount_lines, screen_lines
@@ -71,14 +70,6 @@ DOCKER_PORTS = (2375, 2376)
 
 #: The pasteboard server: refusing its lookup refuses reading and writing the clipboard.
 PASTEBOARD = "com.apple.pasteboard.1"
-#: The keychain, while the ``keychain`` permission is blocked: the daemon every file-keychain call
-#: goes through, and the person's keychain files (so they can not be copied out to be cracked
-#: offline). Probed on macOS 27.2 (LOOP-001 cycle 10): with the daemon refused, a ``security``
-#: lookup fails ("parameters not valid") instead of searching, and git's keychain helper fails
-#: (-50); the folder's listing is refused (EPERM), 3 of 3. The data-protection keychain needs an
-#: entitlement no command-line tool has, so it is closed to agents already.
-KEYCHAIN_SERVICES = ("com.apple.SecurityServer",)
-KEYCHAIN_FOLDER = "~/Library/Keychains"
 
 #: The camera and the microphone, refused while ``camera-mic`` is blocked (founder decision F8: blocked
 #: once proven). The camera has two proven rules, either one alone enough; the microphone has ONE
@@ -134,18 +125,6 @@ SCREENCAPTURE = "/usr/sbin/screencapture"
 AUTH_DIALOG_SERVICES = ("com.apple.authd", "com.apple.security.authhost")
 #: The kind the never-list's refusals name in the log (``sbpl.tagged``): what no permission opens.
 PROTECTED = "protected"
-
-
-def keychain_lines(home: str) -> list[str]:
-    """The keychain refused (:data:`KEYCHAIN_SERVICES`, :data:`KEYCHAIN_FOLDER` under *home*), and every
-    folder from its parent up to *home* kept in place. WHY: the rule names the path, so renaming
-    ``~/Library`` walked the files out from under it (LOOP-001 cycle 34). The private stores' closed
-    folders happened to pin ``~/Library`` too, but the keychain must not depend on that."""
-    folder = KEYCHAIN_FOLDER.replace("~", home, 1)
-    above = [str(level) for level in Path(folder).parents if str(level).startswith(home)]
-    return tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in KEYCHAIN_SERVICES) + ")",
-                   f"(deny file-read* file-write* (subpath {_quote(folder)}))",
-                   "(deny file-write-unlink " + " ".join(f"(literal {_quote(level)})" for level in above) + ")"], "keychain")
 
 
 def _local_port_lines(allowances: Allowances) -> list[str]:
