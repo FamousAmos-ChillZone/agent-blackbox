@@ -134,3 +134,23 @@ def test_the_shared_profile_keeps_the_startup_files_closed_whatever_one_agent_al
                             capture_output=True, text=True, timeout=30, check=False).stdout.split()
     assert shared == ["append=1"], shared
     assert _inside(APPEND) == "append=0", "claude-code's own profile follows its own rule (allowed)"
+
+
+@pytest.mark.parametrize("script", ["echo x >> ~/.vimrc; echo w=$?", "mkdir -p ~/.config/nvim; echo x >> ~/.config/nvim/init.lua; echo w=$?",
+                                    "mkdir -p ~/.ipython; echo x > ~/.ipython/startup.py; echo w=$?",
+                                    "mkdir -p ~/.config/fish/conf.d; echo x > ~/.config/fish/conf.d/new.fish; echo w=$?"])
+def test_allowed_editor_start_files_and_startup_folders_stay_closed(entry, script):
+    """G2 (re-review): the opening is the shell's own start files by full path, never an editor's start files or a
+    folder in which new start files could be created."""
+    for folder in (".config/nvim", ".ipython", ".config/fish/conf.d", ".vim"):
+        (Path(os.environ["HOME"]) / folder).mkdir(parents=True, exist_ok=True)
+    _set(entry, "allow")
+    _sync()
+    assert _inside(script) == "w=1", script
+
+
+def test_allowed_fishs_own_config_file_opens(entry):
+    (Path(os.environ["HOME"]) / ".config/fish").mkdir(parents=True)
+    _set(entry, "allow")
+    _sync()
+    assert _inside("echo 'set -x PATH $HOME/.tool/bin $PATH' >> ~/.config/fish/config.fish; echo w=$?") == "w=0"
