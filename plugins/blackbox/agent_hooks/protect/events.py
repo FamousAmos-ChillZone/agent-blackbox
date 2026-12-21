@@ -32,7 +32,7 @@ import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional
+from typing import TYPE_CHECKING, Any, Mapping, Optional
 
 from ... import audit, guard
 from ...kernel import action_context, constants
@@ -40,6 +40,7 @@ from ...kernel.config import one_entry_read
 from ...kernel.bounded_files import read_json_object, write_json_object
 from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
 from ..observe import Sender, acting_event, why_not_sent_by_runner
+from ..observe import session_start
 from . import recorder, sandbox_errors, unverified
 from .event_fields import validate
 from .tool_shapes import patch_sections
@@ -151,7 +152,7 @@ def _verdict(event: Mapping[str, Any]) -> dict[str, Any]:
             verdicts = _tool_verdicts(event["tool_name"], event["args"], event["cwd"], event["agent"])
         if text:   # a file a pre-read hook is about to let the agent read
             verdicts.append(guard.text_verdict([("in-tool-output", text)], before_tool=event["tool_name"] or "read_file"))
-        if _session_refusal is not None and (outside := _session_refusal(event["agent"], event["session"])):
+        if (outside := session_start.refusal(event["agent"], event["session"])):
             # A session the OS did not show inside the sandbox, in Block mode (DEC-265's session-start check)
             verdicts.append({"findings": [outside], "blocked": [outside["identifier"]], "decision": "block",
                              "message": str(outside.get("advice") or "")})
@@ -360,26 +361,6 @@ def record_event(body: Any) -> dict[str, Any]:
     return answer
 
 
-#: Called with (agent id, session id, the event's sender) after an agent session starts, on the recorder thread.
-SessionStartListener = Callable[[str, str, Optional[Sender]], None]
-_session_listeners: list[SessionStartListener] = []
-#: The finding that refuses a session's tool calls ((agent, session) -> finding dict or None), set by the composer.
-_session_refusal: Optional[Callable[[str, str], Optional[dict[str, Any]]]] = None
-
-
-def refuse_sessions_with(refusal: Callable[[str, str], Optional[dict[str, Any]]]) -> None:
-    """Sets what refuses a session's tool calls (the session-start sandbox check; this package never imports it)."""
-    global _session_refusal
-    _session_refusal = refusal
-
-
-def on_session_start(listener: SessionStartListener) -> None:
-    """Registers *listener* for every agent session start a hook reports (once per listener): the composer wires the
-    PATH-block guard and the sandbox check to it (this package imports neither)."""
-    if listener not in _session_listeners:
-        _session_listeners.append(listener)
-
-
 def answer_event(body: Any, sender: Optional[Sender] = None) -> dict[str, Any]:
     """Answer one hook event now and record it right after, on the recorder thread (:mod:`.recorder`) —
     what ``POST /api/agent-hooks/event`` calls with its *sender*; a ValueError for a malformed event (KI-552).
@@ -388,6 +369,5 @@ def answer_event(body: Any, sender: Optional[Sender] = None) -> dict[str, Any]:
     if judged is not None:
         recorder.submit(lambda: bookkeep(judged))
         if judged.event["event"] == "session_start":
-            for listener in _session_listeners:
-                recorder.submit(lambda each=listener: each(judged.event["agent"], judged.event["session"], sender))
+            session_start.started(judged.event["agent"], judged.event["session"], sender)
     return answer

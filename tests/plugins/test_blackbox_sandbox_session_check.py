@@ -92,19 +92,20 @@ def test_an_agent_the_person_does_not_sandbox_is_not_checked(answer):
     assert session_check.check("codex", "s-1", 4242) is None and asked == []
 
 
-def test_the_dashboard_asks_about_the_process_holding_the_hook_events_connection(answer, monkeypatch):
-    _result, asked = answer
+def test_the_dashboard_asks_about_the_hook_process_named_while_its_request_was_open(answer, monkeypatch):
+    result, asked = answer
     monkeypatch.setattr(sandbox, "guard_path_block", lambda: None)
-    monkeypatch.setattr(agent_hooks, "who_asks", lambda port, server: agent_hooks.Asker(5151, "/x/runner", "", "claude-code"))
-    api_routes._guard_at_session_start("claude-code", "s-1", agent_hooks.Sender(50001, 9700))
-    assert asked == [5151]
+    monkeypatch.setattr(platform, "process_started", lambda pid: None)   # gone by now: the start time handed over counts
+    api_routes._guard_at_session_start(agent_hooks.SessionStart("claude-code", "s-1", 5151, 1234.5))
+    assert asked == [5151] and result["started"] == 1234.5
 
 
 def test_a_refused_session_s_tool_call_is_blocked_by_the_hook_judge(monkeypatch):
+    from plugins.blackbox.agent_hooks.observe import session_start
     from plugins.blackbox.agent_hooks.protect import events, runner
     finding = {"identifier": "agent-outside-sandbox", "category": "fileaccess", "severity": "high", "title": "t",
                "matched": "agent-outside-sandbox", "advice": "Start it again from a new terminal.", "fields": {}}
-    monkeypatch.setattr(events, "_session_refusal", lambda agent, session: finding if session == "s-out" else None)
+    monkeypatch.setattr(session_start, "_refusal", lambda agent, session: finding if session == "s-out" else None)
     payload = {"session_id": "s-out", "cwd": "/tmp", "hook_event_name": "PreToolUse", "tool_name": "Bash",
                "tool_input": {"command": "ls"}, "tool_use_id": "t1"}
     events._answered.clear()
@@ -161,3 +162,15 @@ def test_the_real_check_finds_an_agent_the_launcher_started_inside_and_a_plain_p
         for process in (inside, outside):
             process.kill()
             process.wait(timeout=10)
+
+
+def test_a_profile_changed_after_blackbox_wrote_it_gives_no_digest(entry):
+    """K6: a digest is recomputed from the profile's text, never trusted from its own marker line."""
+    from plugins.blackbox.shields.files import mode as files_mode
+    from plugins.blackbox.shields.files.sandbox import profiles
+    sandbox.sync(files_mode.build(enabled=True, protected=(), sandboxed=("claude-code",)))
+    own = sandbox.agent_profile("claude-code")
+    marked = profiles.digest_of(str(own))
+    assert marked in profiles.digests_for("claude-code")
+    own.write_text(own.read_text(encoding="utf-8") + "(allow default)\n", encoding="utf-8")   # the marker kept
+    assert marked not in profiles.digests_for("claude-code")

@@ -106,21 +106,43 @@ def test_a_beat_that_fails_is_logged_and_never_raised(monkeypatch):
 
 def test_an_agent_session_start_runs_the_session_start_listeners(monkeypatch):
     from plugins.blackbox import agent_hooks
+    from plugins.blackbox.agent_hooks.observe import session_start
     from plugins.blackbox.agent_hooks.protect import events, runner
     from tests.waiting import wait_until
-    started: list[str] = []
-    monkeypatch.setattr(events, "_session_listeners", [])
-    agent_hooks.on_session_start(lambda agent, session, sender: started.append(agent))
+    started: list = []
+    monkeypatch.setattr(session_start, "_listeners", [])
+    agent_hooks.on_session_start(started.append)
     payload = {"session_id": "s-1", "cwd": "/tmp", "hook_event_name": "SessionStart", "source": "startup"}
     events.answer_event(events.validate(runner.summary("claude-code", "session_start", payload)))
     wait_until(lambda: started, timeout=10)
-    assert started == ["claude-code"]
+    assert [(each.agent, each.session) for each in started] == [("claude-code", "s-1")]
+
+
+def test_the_hooks_process_is_named_while_the_request_is_open_not_after_it_is_answered(monkeypatch):
+    """Security review K8: the hook process is short-lived; looked up on the recorder thread after the answer it may be
+    gone (COULD_NOT_TELL, refused in Block). Its pid and start time are read on the answer path and handed over."""
+    from plugins.blackbox import agent_hooks
+    from plugins.blackbox.agent_hooks.observe import session_start
+    from plugins.blackbox.agent_hooks.protect import events, runner
+    from tests.waiting import wait_until
+    alive = {"open": True}
+    monkeypatch.setattr(session_start, "connection_process", lambda sender: (5151, 1234.5) if alive["open"] else (0, None))
+    monkeypatch.setattr(events, "why_not_sent_by_runner", lambda *args: "")   # this test's sender is the runner
+    started: list = []
+    monkeypatch.setattr(session_start, "_listeners", [])
+    agent_hooks.on_session_start(started.append)
+    payload = {"session_id": "s-1", "cwd": "/tmp", "hook_event_name": "SessionStart", "source": "startup"}
+    events.answer_event(events.validate(runner.summary("claude-code", "session_start", payload)), agent_hooks.Sender(50001, 9700))
+    alive["open"] = False   # the hook has answered and gone
+    wait_until(lambda: started, timeout=10)
+    assert (started[0].pid, started[0].started) == (5151, 1234.5)
 
 
 def test_the_dashboard_puts_the_guard_on_each_session_start(monkeypatch):
+    from plugins.blackbox import agent_hooks
     ran: list[str] = []
     monkeypatch.setattr(shields, "guard_path_block", lambda: ran.append("beat"))
-    api_routes._guard_at_session_start("claude-code", "s-1", None)
+    api_routes._guard_at_session_start(agent_hooks.SessionStart("claude-code", "s-1", 0, None))
     assert ran == ["beat"]
 
 

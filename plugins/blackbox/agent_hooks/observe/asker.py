@@ -37,6 +37,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
+from typing import Any, Optional
 
 from ...kernel import protected_defaults
 from ...kernel.bounded_files import read_small_text
@@ -213,6 +214,21 @@ def who_asks(client_port: int, server_port: int) -> Asker:
                  automated=automated, scope=scope, cwd=platform.process_cwd(pid))
 
 
+def connection_process(sender: Any) -> tuple[int, Optional[float]]:
+    """The process holding the client end of *sender*'s connection (a ``Sender``: its ports) and when it started
+    (``(0, None)`` when it can not be told). Read while the hook's request is still open: a hook process is short-lived,
+    and gone once it has its answer (security review K8)."""
+    pid = platform.connection_owner(int(sender.sender_port), int(sender.dashboard_port)) \
+        if sender is not None and sender.sender_port and sender.dashboard_port else None
+    if not pid:
+        return 0, None
+    try:
+        import psutil
+        return int(pid), psutil.Process(int(pid)).create_time()
+    except Exception:   # health: allow BLE001 -- gone or unreadable: the pid without a start time (could not tell)
+        return int(pid), None
+
+
 def launch_folder(pid: int, agent: str) -> str:
     """The working folder of the *agent* process that *pid* belongs to (``observe.agent_of``: the nearest ancestor that is
     that agent): where the agent was started, "" when no such process is found. A broker judges a request there, never
@@ -236,4 +252,4 @@ def agent_scope_of(pids: list[int]) -> tuple[str, bool]:
     return "", True
 
 
-__all__ = ["AUTOMATION_FLAGS", "AUTOMATION_VARIABLES", "INJECTION_VARIABLES", "PROFILE_FLAGS", "Asker", "agent_scope_of", "automation_of", "launch_folder", "signer_of", "who_asks"]
+__all__ = ["AUTOMATION_FLAGS", "AUTOMATION_VARIABLES", "INJECTION_VARIABLES", "PROFILE_FLAGS", "Asker", "agent_scope_of", "automation_of", "connection_process", "launch_folder", "signer_of", "who_asks"]
