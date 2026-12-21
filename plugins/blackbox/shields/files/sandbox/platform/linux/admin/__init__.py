@@ -41,6 +41,7 @@ Usage::
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import stat
@@ -55,6 +56,11 @@ from ...root_owned import held_by_root
 
 #: Where the system's pkexec is installed (Debian/Ubuntu, Fedora, Arch: /usr/bin; older: /bin).
 PKEXEC_PLACES = ("/usr/bin/pkexec", "/bin/pkexec")
+#: The system's env, which starts the command in / when pkexec can not keep the folder (polkit before 121).
+SYSTEM_ENV = "/usr/bin/env"
+#: The first polkit whose pkexec keeps the working folder when asked (``--keep-cwd``); an older one moves to the target
+#: user's home (measured: ``sudo pwd`` printed /root on polkit 124 without it).
+KEEP_CWD_SINCE = 121
 #: The only folders a program is looked up in and may sit in: the system's, never the agent's PATH.
 SYSTEM_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 #: Spacing polkit's dialog would shorten or a reader would miss (C2).
@@ -73,6 +79,8 @@ ASKING = "pkexec"
 MAX_OUTPUT = 64 * 1024
 #: The codes this module answers with when it ran nothing (pkexec's own: 126 refused, 127 could not ask).
 REFUSED = 126
+#: pkexec's code when it could not ask (no authentication agent) — and, on polkit 124, when the person ended the dialog.
+NO_DIALOG = 127
 TIMED_OUT = 124
 YOURSELF = "run it yourself"
 CHANGEABLE = "runs a file the agent can change, so it is not run as an administrator for an agent"
@@ -92,6 +100,27 @@ def system_pkexec() -> str:
 
 def _system_folders() -> set[str]:
     return {os.path.realpath(folder) for folder in SYSTEM_PATH.split(os.pathsep) if folder}
+
+
+def _version_text(pkexec: str) -> str:
+    try:
+        return subprocess.run([pkexec, "--version"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=False,
+                              env={"PATH": SYSTEM_PATH, "LANG": "C"}).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+@functools.lru_cache(maxsize=4)
+def pkexec_version(pkexec: str) -> int:
+    """*pkexec*'s polkit major version (``pkexec version 124`` -> 124; ``0.105`` -> 0; unreadable -> 0, the old path)."""
+    found = re.search(r"pkexec version (\d+)", _version_text(pkexec))
+    return int(found.group(1)) if found else 0
+
+
+def _in_root_folder(pkexec: str) -> list[str]:
+    """What goes between pkexec and the program so the command runs in / (the folder the dialog names): ``--keep-cwd``
+    on polkit 121+, else the system's env changing to / first (shown in the dialog)."""
+    return ["--keep-cwd"] if pkexec_version(pkexec) >= KEEP_CWD_SINCE else [SYSTEM_ENV, "--chdir=/"]
 
 
 def program_of(name: str) -> str:
@@ -220,7 +249,25 @@ def admin_dialog_cancelled(code: int, output: str) -> bool:
     dialog: pkexec's 126 with polkit's own refusal. Blackbox's own refusals (126 with its own words), a session with no
     dialog (127), a dialog nobody answered (124) or a command that ran are not (the broker's one-hour cool-down after a
     cancelled dialog reads this; security review C3)."""
-    return code == REFUSED and PKEXEC_REFUSAL in output and any(word in output for word in CANCELLED_WORDS)
+    # WHY 127 too: measured on polkit 124, a dialog the person ended (Ctrl-C, Ctrl-D) exits 127 with "Not authorized";
+    # 127 without polkit's refusal words (no authentication agent) is not the person's no.
+    return code in (REFUSED, NO_DIALOG) and PKEXEC_REFUSAL in output and any(word in output for word in CANCELLED_WORDS)
+
+
+def admin_refusal(argv: list[str], prompt: str, folder: str = "/") -> str:
+    """Why *argv* would be refused by :func:`run_as_admin` for an agent asking from *folder* ("" when it would run):
+    the broker asks this BEFORE Blackbox's question (security review K4), so the person is never asked about a command
+    that can not run. *prompt* is the broker's (pkexec shows polkit's own text)."""
+    del prompt
+    reason = refusal(argv, folder)
+    if reason or program_of(argv[0]):
+        return reason
+    return _not_the_systems(argv[0])
+
+
+def _not_the_systems(name: str) -> str:
+    return (f"{name} is not a program the system installed (root's, directly in {SYSTEM_PATH}): Blackbox does not run it "
+            "as an administrator for an agent")
 
 
 def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, str]:
@@ -235,10 +282,9 @@ def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, 
         return REFUSED, f"This machine has no system pkexec (root's, set-user-id, at {', '.join(PKEXEC_PLACES)}): nothing was run; {YOURSELF}."
     program = program_of(argv[0])
     if not program:
-        return REFUSED, (f"{argv[0]} is not a program the system installed (root's, directly in {SYSTEM_PATH}): Blackbox does "
-                         f"not run it as an administrator for an agent; {YOURSELF}.")
+        return REFUSED, f"{_not_the_systems(argv[0])}; {YOURSELF}."
     try:
-        child = _start([pkexec, program, *argv[1:]], env={"PATH": SYSTEM_PATH, "LANG": "C.UTF-8"}, cwd="/", stdin=subprocess.DEVNULL,
+        child = _start([pkexec, *_in_root_folder(pkexec), program, *argv[1:]], env={"PATH": SYSTEM_PATH, "LANG": "C.UTF-8"}, cwd="/", stdin=subprocess.DEVNULL,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     except OSError as error:
         return REFUSED, f"pkexec could not be started ({error.strerror}); nothing was run; {YOURSELF}."
@@ -256,5 +302,4 @@ def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, 
     return code, output
 
 
-__all__ = ["ADMIN_LOG_NOTE", "CANCELLED_WORDS", "DIALOG_SECONDS", "MAX_OUTPUT", "PKEXEC_PLACES", "REFUSED", "RUN_SECONDS",
-           "SYSTEM_PATH", "TIMED_OUT", "admin_dialog_cancelled", "program_of", "refusal", "run_as_admin", "system_pkexec"]
+__all__ = ["ADMIN_LOG_NOTE", "CANCELLED_WORDS", "DIALOG_SECONDS", "KEEP_CWD_SINCE", "MAX_OUTPUT", "NO_DIALOG", "PKEXEC_PLACES", "REFUSED", "RUN_SECONDS", "SYSTEM_ENV", "SYSTEM_PATH", "TIMED_OUT", "admin_dialog_cancelled", "admin_refusal", "pkexec_version", "program_of", "refusal", "run_as_admin", "system_pkexec"]
