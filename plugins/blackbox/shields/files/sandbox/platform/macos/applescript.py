@@ -29,8 +29,10 @@ dialog. WHY it is safe to hand it an agent's words:
   root when it, its folder and every folder above it belong to root and no one else may write them, by its own
   path and by the one it resolves to (a link in the agent's folder can be re-pointed). WHY refuse, not pin by
   hash: a hash taken at the ask can not close the window before root opens the file, and a root-owned copy needs
-  root before the dialog. A first word ``NAME=value`` (a shell assignment, a library to preload) and ``env`` are
-  refused too. Residual: a command that reads files from its folder by itself (``make``, ``pip install .``)
+  root before the dialog. The same rule reads a value attached to an option (``--file=./x``, ``-f./x``), a folder
+  an installer is given, and a bundle folder (``.pkg``, ``.mpkg``, ``.app``): what is inside could be changed too.
+  Held by root also means no ACL entry lets anyone else write (:func:`_acl_allows`). A first word ``NAME=value``
+  (a shell assignment, a library to preload) and ``env`` are refused too. Residual: a command that reads files from its folder by itself (``make``, ``pip install .``)
   still reads the agent's files as root; the dialog names the folder.
 
 Usage::
@@ -64,6 +66,14 @@ MAX_ADMIN_PROMPT_CHARS = 1000
 NOT_RUN_AS_ADMIN = frozenset({"sudo", "su", "doas", "login", "env"})
 #: A first word the shell reads as an assignment (``DYLD_INSERT_LIBRARIES=…``), not as the program.
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+#: Folders that are one installable thing: whatever is inside them runs or is installed as a whole.
+BUNDLE_SUFFIXES = (".pkg", ".mpkg", ".app")
+#: The program whose folder arguments are packages whatever their name.
+INSTALLER = "installer"
+#: ACL permissions that let someone change a file or what a folder holds.
+ACL_WRITES = frozenset({"write", "append", "writeattr", "writeextattr", "writesecurity", "chown", "delete", "add_file",
+                        "add_subdirectory", "delete_child"})
+_ACL_TYPE_EXTENDED = 0x00000100
 #: What the refusal of a file the agent could change says, before the path.
 CHANGEABLE = "runs a file the agent can change, so it is not run as an administrator for an agent (run it yourself, or put it where only an administrator can change it)"
 #: The exit code of a request refused before anything ran (as a shell says "can not execute").
@@ -98,9 +108,30 @@ def _folder_refusal(folder: object) -> str:
     return ""
 
 
+def _acl_allows(path: str) -> bool:
+    """True when an ACL entry on *path* (the link itself, not its target) allows anyone a write-like permission
+    (:data:`ACL_WRITES`); a deny entry (a home folder's ``everyone deny delete``) grants nothing."""
+    import ctypes   # WHY here: only an administrator command reads ACLs
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.acl_get_link_np.restype, libc.acl_get_link_np.argtypes = ctypes.c_void_p, [ctypes.c_char_p, ctypes.c_int]
+    libc.acl_to_text.restype, libc.acl_to_text.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_void_p]
+    libc.acl_free.argtypes = [ctypes.c_void_p]
+    acl = libc.acl_get_link_np(os.fsencode(path), _ACL_TYPE_EXTENDED)
+    if not acl:
+        return False
+    text = libc.acl_to_text(acl, None)
+    entries = (ctypes.string_at(text).decode("utf-8", "replace") if text else "").splitlines()
+    for pointer in (text, acl):
+        if pointer:
+            libc.acl_free(pointer)
+    # An entry is "kind:id:name:number:allow|deny:perm,perm"; the header line starts with "!#acl".
+    return any(fields[-2] == "allow" and ACL_WRITES & set(fields[-1].split(","))
+               for fields in (entry.split(":") for entry in entries) if len(fields) >= 3)
+
+
 def _held_by_root(path: str) -> bool:
-    """True when *path*, and the file it resolves to, and every folder above each, belong to root and no one else
-    may write them."""
+    """True when *path*, and the file it resolves to, and every folder above each, belong to root, no one else may
+    write them, and no ACL entry lets anyone write them."""
     for spelling in dict.fromkeys((os.path.abspath(path), os.path.realpath(path))):
         levels = [spelling, *map(str, Path(spelling).parents)]
         for level in levels:
@@ -108,19 +139,35 @@ def _held_by_root(path: str) -> bool:
                 found = os.lstat(level) if level == spelling else os.stat(level)
             except OSError:
                 return False
-            if found.st_uid != 0 or found.st_mode & 0o022:
+            if found.st_uid != 0 or found.st_mode & 0o022 or _acl_allows(level):
                 return False
     return True
 
 
-def _changeable_file(argv: list[str], folder: str) -> str:
-    """The first word of *argv* that is an existing file the agent could change (relative words read in *folder*;
-    a bare program name is found on root's own PATH, so it is not one), or ""."""
+def _named_paths(argv: list[str]) -> list[str]:
+    """Every word of *argv* that may name a path, and every value attached to an option (``--file=x``, ``-fx``);
+    a bare program name is found on root's own PATH, so it is not one."""
+    named = []
     for index, word in enumerate(argv):
         if index == 0 and "/" not in word:
             continue
+        named.append(word)
+        if word.startswith("-") and "=" in word:
+            named.append(word.split("=", 1)[1])
+        elif word.startswith("-") and not word.startswith("--") and len(word) > 2:
+            named.append(word[2:])
+    return [path for path in named if path]
+
+
+def _changeable_file(argv: list[str], folder: str) -> str:
+    """The first path *argv* names (relative ones read in *folder*) that the agent could change: a file, or a folder
+    that is a bundle or an installer's argument, not held by root; or ""."""
+    installer = os.path.basename(argv[0]) == INSTALLER
+    for word in _named_paths(argv):
         path = word if word.startswith("/") else os.path.join(folder, word)
-        if (os.path.islink(path) or os.path.isfile(path)) and not _held_by_root(path):
+        is_file = os.path.islink(path) or os.path.isfile(path)
+        is_bundle = os.path.isdir(path) and (installer or path.rstrip("/").endswith(BUNDLE_SUFFIXES))
+        if (is_file or is_bundle) and not _held_by_root(path):
             return path
     return ""
 

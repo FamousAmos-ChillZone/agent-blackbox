@@ -274,3 +274,57 @@ def test_a_shell_assignment_or_env_first_runs_nothing(ran, argv):
     applescript, calls = ran
     code, output = applescript.run_as_admin(argv, "Blackbox: Codex wants this")
     assert code != 0 and output.startswith("blackbox:") and calls == []
+
+
+@pytest.mark.parametrize("argv", [["make", "--file=./Makefile"], ["make", "-f./Makefile"], ["installer", "-pkg=x.pkg", "-target", "/"],
+                                  ["tool", "--config={folder}/x.sh"]])
+def test_a_file_named_inside_an_option_follows_the_same_rule(ran, project, argv):
+    """C4 re-review: a value attached to an option (after "=" or a short option's letter) is a file argument too."""
+    applescript, calls = ran
+    code, output = applescript.run_as_admin([word.format(folder=project) for word in argv], "Blackbox: Codex wants this",
+                                            folder=str(project))
+    assert code != 0 and "a file the agent can change" in output and calls == [], output
+
+
+@pytest.mark.parametrize(("argv", "bundle"), [(["installer", "-pkg", "Thing.pkg", "-target", "/"], "Thing.pkg"),
+                                              (["installer", "-pkg", "plain", "-target", "/"], "plain"),
+                                              (["ditto", "Thing.app", "/Applications/Thing.app"], "Thing.app"),
+                                              (["chown", "-R", "root", "Meta.mpkg"], "Meta.mpkg")])
+def test_a_bundle_or_an_installers_folder_the_agent_can_write_is_refused(ran, project, argv, bundle):
+    """C4 re-review: a package or app is a folder; the agent could change what is inside it while it runs."""
+    applescript, calls = ran
+    (project / bundle / "Contents").mkdir(parents=True)
+    code, output = applescript.run_as_admin(argv, "Blackbox: Codex wants this", folder=str(project))
+    assert code != 0 and "a file the agent can change" in output and calls == [], output
+
+
+def test_a_plain_folder_argument_still_runs(ran, project):
+    applescript, calls = ran
+    (project / "build").mkdir()
+    assert applescript.run_as_admin(["rm", "-rf", "build"], "Blackbox: Codex wants this", folder=str(project))[0] == 0
+    assert len(calls) == 1
+
+
+def test_a_root_owned_file_an_acl_lets_others_write_is_not_held_by_root(monkeypatch):
+    """C4 re-review (Low): ownership and mode bits are not the whole answer; an ACL can allow writes."""
+    from plugins.blackbox.shields.files.sandbox.platform.macos import applescript
+    assert applescript._held_by_root("/usr/bin/true")
+    monkeypatch.setattr(applescript, "_acl_allows", lambda path: path == "/usr/bin/true")
+    assert not applescript._held_by_root("/usr/bin/true")
+    monkeypatch.setattr(applescript, "_acl_allows", lambda path: path == "/usr")
+    assert not applescript._held_by_root("/usr/bin/true"), "a folder above it counts too"
+
+
+def test_a_deny_only_acl_like_a_home_folders_is_not_an_allow(tmp_path):
+    """A home folder carries `everyone deny delete`; that grants nothing."""
+    from plugins.blackbox.shields.files.sandbox.platform.macos import applescript
+    assert not applescript._acl_allows(str(tmp_path)) and not applescript._acl_allows(os.path.expanduser("~"))
+
+
+def test_a_real_allow_write_acl_is_seen(tmp_path):
+    from plugins.blackbox.shields.files.sandbox.platform.macos import applescript
+    target = tmp_path / "shared"
+    target.write_text("x", encoding="utf-8")
+    assert not applescript._acl_allows(str(target))
+    subprocess.run(["/bin/chmod", "+a", "everyone allow write", str(target)], check=True, timeout=30)
+    assert applescript._acl_allows(str(target))
