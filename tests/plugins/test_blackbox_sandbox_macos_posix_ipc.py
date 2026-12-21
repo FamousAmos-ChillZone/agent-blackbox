@@ -14,7 +14,9 @@ real test runs only on macOS: sandbox-exec, no prompt, no launchd job, the segme
 The keychain's change segment (1.9.1 everyday sandbox, part 5): every program that uses the Security library
 maps ``com.apple.AppleDatabaseChanged``, the segment the keychain service publishes when a keychain changes.
 Claude Code reads its sign-in with ``/usr/bin/security``, which maps it, so the close refused it on every
-sign-in. (3) REAL Seatbelt: inside the sandbox it opens for READING only; opening it to write stays refused.
+sign-in. The keychain tool opens it with ``O_CREAT`` (a test Mac's trace: ``ipc-posix-shm-write-create``),
+which Seatbelt checks even when the segment exists. (3) REAL Seatbelt: inside the sandbox it opens to read and
+with ``O_CREAT``; opening it to WRITE stays refused, and with the ``keychain`` permission blocked it is closed.
 (4) LIVE, a macOS VM only (it asks the keychain): the Keychain tool, asked for an item nobody made, answers
 "not found" (44) and the sandbox logs no refusal of that segment.
 """
@@ -29,6 +31,9 @@ import uuid
 import pytest
 
 from plugins.blackbox.shields.files import changes, mode as files_mode, sandbox
+from plugins.blackbox.shields.files.sandbox.permissions import Allowances
+from plugins.blackbox.shields.files.sandbox.places import build
+from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK),
                           reason="a real Seatbelt sandbox needs macOS")
@@ -47,12 +52,15 @@ libc.shm_open.restype = ctypes.c_int
 fd = libc.shm_open(sys.argv[1].encode(), os.O_RDONLY, 0)
 print("OPENED" if fd >= 0 else "REFUSED")
 """
-#: ``OPEN_AS <name> read|write``: prints OPENED, or the errno (EPERM 1 is the sandbox's refusal).
+#: ``OPEN_AS <name> read|create|write``: prints OPENED, or the errno (EPERM 1 is the sandbox's refusal).
+#: ``create`` is the keychain tool's own open (``O_RDONLY | O_CREAT``); the segment already exists, so the
+#: mode argument (passed wrongly by ctypes on Apple arm64, see below) is never used.
 OPEN_AS = """
 import ctypes, os, sys
 libc = ctypes.CDLL(None, use_errno=True)
 libc.shm_open.restype = ctypes.c_int
-fd = libc.shm_open(sys.argv[1].encode(), os.O_RDONLY if sys.argv[2] == "read" else os.O_RDWR, 0)
+flags = {"read": os.O_RDONLY, "create": os.O_RDONLY | os.O_CREAT, "write": os.O_RDWR}[sys.argv[2]]
+fd = libc.shm_open(sys.argv[1].encode(), flags, 0)
 print("OPENED" if fd >= 0 else f"errno {ctypes.get_errno()}")
 """
 
@@ -106,14 +114,26 @@ def _open_as(profile: str | None, mode: str, name: str = KEYCHAIN_CHANGES) -> st
     return subprocess.run(command, capture_output=True, text=True, timeout=30, check=False).stdout.strip()
 
 
+def _rendered(tmp_path, allowances: Allowances) -> str:
+    profile = tmp_path / f"agent-{len(allowances.refused)}.sb"
+    profile.write_text(macos_profile.render(build([], [], [], str(tmp_path / "canary")), "", allowances), encoding="utf-8")
+    return str(profile)
+
+
 @REAL
 @pytest.mark.parametrize("run", range(3))
-def test_inside_the_sandbox_the_keychain_change_segment_opens_for_reading_only(home, run):
+def test_inside_the_sandbox_the_keychain_tool_opens_its_change_segment_and_can_not_write_it(home, run):
     assert _open_as(None, "read") == "OPENED", "the control: the keychain service publishes the segment"
-    _profile(home)
-    profile = str(sandbox.profile_path())
+    profile = _rendered(home, Allowances())
     assert _open_as(profile, "read") == "OPENED", "the keychain tool can not map the keychain's change segment"
+    assert _open_as(profile, "create") == "OPENED", "the keychain tool's own open (O_CREAT) is refused"
     assert _open_as(profile, "write") == "errno 1", "a sandboxed agent may write the keychain's change segment"
+
+
+@REAL
+def test_with_the_keychain_blocked_its_change_segment_is_closed_too(home):
+    profile = _rendered(home, Allowances(refused=frozenset({"keychain"})))
+    assert (_open_as(profile, "read"), _open_as(profile, "create")) == ("errno 1", "errno 1")
 
 
 @LIVE
@@ -142,6 +162,8 @@ def test_only_the_exact_keychain_name_is_reopened_not_a_neighbour(home):
     try:
         assert _open_as(None, "read", neighbour) == "OPENED"          # the control
         _profile(home)
-        assert _open_as(str(sandbox.profile_path()), "read", neighbour) == "errno 1", "a name beside the keychain's was reopened"
+        profile = str(sandbox.profile_path())
+        for mode in ("read", "create"):
+            assert _open_as(profile, mode, neighbour) == "errno 1", f"a name beside the keychain's was reopened ({mode})"
     finally:
         _posixshmem.shm_unlink(neighbour)
