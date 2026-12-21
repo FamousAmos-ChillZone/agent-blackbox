@@ -99,8 +99,8 @@ def test_inside_the_sandbox_a_segment_made_outside_can_not_be_opened(home):
         libc.shm_unlink(name.encode())
 
 
-def _open_as(profile: str | None, mode: str) -> str:
-    command = [sys.executable, "-I", "-c", OPEN_AS, KEYCHAIN_CHANGES, mode]
+def _open_as(profile: str | None, mode: str, name: str = KEYCHAIN_CHANGES) -> str:
+    command = [sys.executable, "-I", "-c", OPEN_AS, name, mode]
     if profile:
         command = ["/usr/bin/sandbox-exec", "-f", profile, *command]
     return subprocess.run(command, capture_output=True, text=True, timeout=30, check=False).stdout.strip()
@@ -129,3 +129,19 @@ def test_live_the_keychain_tool_finds_a_made_up_item_missing_and_nothing_is_refu
                              f'sender == "Sandbox" AND eventMessage CONTAINS "{KEYCHAIN_CHANGES}"'],
                             capture_output=True, text=True, timeout=120, check=False).stdout
     assert "deny" not in logged, logged
+
+
+@REAL
+def test_only_the_exact_keychain_name_is_reopened_not_a_neighbour(home):
+    """One byte longer (macOS caps names at 31 bytes): a prefix or a loose pattern would reopen it."""
+    # WHY _posixshmem, not ctypes: shm_open takes its mode as a variadic argument, which ctypes passes wrongly
+    # on Apple arm64 (the segment came out with mode 0o001, measured on 27.2.1); Python's own call is right.
+    import _posixshmem
+    neighbour = KEYCHAIN_CHANGES + "X"
+    os.close(_posixshmem.shm_open(neighbour, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600))
+    try:
+        assert _open_as(None, "read", neighbour) == "OPENED"          # the control
+        _profile(home)
+        assert _open_as(str(sandbox.profile_path()), "read", neighbour) == "errno 1", "a name beside the keychain's was reopened"
+    finally:
+        _posixshmem.shm_unlink(neighbour)
