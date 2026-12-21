@@ -146,10 +146,6 @@ def test_the_stand_ins_hand_the_words_unchanged_to_blackbox(synced, program, act
     assert done.stdout.splitlines() == ["--action", action, "find-generic-password", "-s", "it's \"mine\"", "$HOME"], done.stderr
 
 
-def test_sudo_in_the_tools_folder_is_the_go_between_not_the_setuid_note(synced):
-    assert "--action admin" in (synced / "sudo").read_text(encoding="utf-8")
-
-
 @LIVE
 def test_live_applescript_reads_a_quoted_command_as_one_argument(home):
     """The same script text, without administrator rights: the command comes back as given, nothing in it ran."""
@@ -159,3 +155,28 @@ def test_live_applescript_reads_a_quoted_command_as_one_argument(home):
     done = subprocess.run([*applescript.admin_command_lines(admin=False), line, "a prompt"], capture_output=True, text=True,
                           timeout=60, check=False)
     assert done.returncode == 0 and "do shell script" in done.stdout and not marker.exists(), done.stderr
+
+
+def _actions(text: str) -> list[str]:
+    import re
+    return re.findall(r"--action ([\w-]+)", text)
+
+
+def test_every_stand_ins_action_has_a_live_endpoint(synced):
+    """Sara's A1: a stand-in whose endpoint is missing would refuse every call (Claude Code's sign-in included)."""
+    from plugins.blackbox.shields.files.sandbox import brokered
+    written = {entry.name: entry.read_bytes().decode("utf-8", "ignore") for entry in synced.iterdir() if entry.is_file()}   # ps is a binary
+    actions = [action for text in written.values() for action in _actions(text)]
+    assert actions and all(action in brokered.API_WRITES for action in actions), actions
+
+
+def test_without_their_endpoints_security_is_the_real_tool_and_sudo_refuses_as_before(synced, monkeypatch):
+    """A1 fail-safe: an older go-between (no keychain, no admin endpoint) gets no stand-in that would refuse them."""
+    from plugins.blackbox.shields.files.sandbox import brokered
+    served = {name: door for name, door in brokered.API_WRITES.items() if name not in ("keychain", "admin")}
+    monkeypatch.setattr(brokered, "API_WRITES", served)
+    brokered.install_shims(synced)
+    assert not (synced / "security").exists(), "a security stand-in without its endpoint: every sign-in refused"
+    sudo = (synced / "sudo").read_text(encoding="utf-8")
+    assert "--action" not in sudo and "setuid" in sudo
+    assert (synced / "open").is_file() and (synced / "osascript").is_file(), "the served stand-ins stay"

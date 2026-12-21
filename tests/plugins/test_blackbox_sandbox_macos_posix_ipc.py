@@ -214,7 +214,7 @@ def test_live_the_keychain_tool_finds_a_made_up_item_missing_and_nothing_is_refu
 
 
 @REAL
-def test_only_the_exact_keychain_name_is_reopened_not_a_neighbour(home):
+def test_a_name_one_byte_longer_than_the_keychains_stays_refused(home):
     """One byte longer (macOS caps names at 31 bytes): a prefix or a loose pattern would reopen it."""
     # WHY _posixshmem, not ctypes: shm_open takes its mode as a variadic argument, which ctypes passes wrongly
     # on Apple arm64 (the segment came out with mode 0o001, measured on 27.2.1); Python's own call is right.
