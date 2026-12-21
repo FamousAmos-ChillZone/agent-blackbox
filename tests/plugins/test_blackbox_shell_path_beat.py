@@ -188,3 +188,38 @@ def test_the_session_is_judged_by_its_agent_process_which_outlives_the_hook(monk
     gate.set()
     wait_until(lambda: judged, timeout=10)
     assert judged[0] == (agent_pid, 1000.0 + agent_pid, True)
+
+
+def _beating():
+    """The dashboard's own beat wiring (``_keep_path_block``) on a bare app, started: its background thread runs."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    app = FastAPI()
+    api_routes._keep_path_block(app)
+    return TestClient(app)
+
+
+def test_the_running_beat_puts_an_alias_written_after_the_block_right_within_three_seconds(home):
+    """Live run 2026-12-21 (3b): a plain file write of an alias after the block — no hook event — is put right and
+    recorded HIGH by the dashboard's running beat, not only by a call in a test."""
+    from tests.waiting import wait_until
+    with _beating():
+        with open(home / ".zshrc", "a", encoding="utf-8") as handle:
+            handle.write("alias claude=/tmp/real-claude\n")
+        wait_until(lambda: [alert for alert in _restored() if alert["severity"] == "high"], timeout=3)
+    assert (home / ".zshrc").read_text(encoding="utf-8").rstrip().endswith("# <<< Blackbox agent sandbox <<<")
+
+
+def test_the_running_beat_reports_a_start_file_planted_as_a_link_within_three_seconds(home):
+    """Live run 2026-12-21 (3c): ~/.zshrc replaced with a link to the agent's hook settings is reported HIGH by the
+    running beat, never followed (a write through it is refused by the sandbox, proven live)."""
+    from tests.waiting import wait_until
+    target = home / ".claude" / "settings.json"
+    target.parent.mkdir()
+    target.write_text("{}\n", encoding="utf-8")
+    with _beating():
+        (home / ".zshrc").unlink()
+        (home / ".zshrc").symlink_to(target)
+        wait_until(lambda: [alert for alert in _restored() if alert["severity"] == "high" and ".zshrc" in alert["detail"]],
+                   timeout=3)
+    assert target.read_text(encoding="utf-8") == "{}\n"
