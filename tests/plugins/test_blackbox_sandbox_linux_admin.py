@@ -10,6 +10,9 @@ and only that. Security review of the 1.9.1 everyday sandbox (2026-12-21), each 
 * C4: what the person approves is what runs — a file or folder the agent can change named as an argument (or as an
   option's value: ``--file=./x``, ``-f./x``) is refused, so are a first word ``NAME=value`` and ``env`` / ``sudo`` /
   ``su`` / ``doas`` / ``login`` / ``pkexec`` as the program.
+* C6: the dialog's wait and the command's run are timed apart; a timeout before the command starts closes the dialog
+  (nothing ran) only when closing it worked, and after it started says it is still running as administrator —
+  never "nothing was run" for a command that ran or runs (LES-142).
 * C5: it runs in ``/``, never in a folder polkit picks; a relative word that names something in the asker's folder is
   refused (it would mean a different file in ``/``), and the folder must be one absolute folder in its own spelling.
 
@@ -40,11 +43,35 @@ def machine(tmp_path, monkeypatch):
     monkeypatch.setattr(admin, "system_pkexec", lambda: "/usr/bin/pkexec")
     ran: list[dict] = []
 
-    def run(argv, **options):
+    def start(argv, **options):
         ran.append({"argv": list(argv), **options})
-        return subprocess.CompletedProcess(argv, 0, stdout="done\n")
-    monkeypatch.setattr(admin, "_run", run)
+        return Started(0, "done\n")
+    monkeypatch.setattr(admin, "_start", start)
+    monkeypatch.setattr(admin, "_comm", lambda pid: "true")
     return {"agent": agent, "ran": ran}
+
+
+class Started:
+    """A started pkexec as the runner sees it: its output, its end, and whether stopping it works."""
+
+    def __init__(self, code, output, *, ends=True, kill_error=None):
+        import io
+        self.pid, self.returncode, self.stdout = 4242, None, io.StringIO(output)
+        self._code, self._ends, self._kill_error, self.killed = code, ends, kill_error, False
+
+    def poll(self):
+        return self._code if self._ends else None
+
+    def wait(self, timeout=None):
+        if self._ends:
+            self.returncode = self._code
+            return self._code
+        raise subprocess.TimeoutExpired("pkexec", timeout)
+
+    def kill(self):
+        if self._kill_error:
+            raise self._kill_error
+        self.killed, self._ends, self._code = True, True, -9
 
 
 def _refused(result: tuple[int, str], ran: list, words: str) -> None:
@@ -147,8 +174,8 @@ def test_only_a_set_user_id_pkexec_root_holds_is_the_systems(tmp_path, monkeypat
 
 
 def test_a_session_without_a_password_dialog_is_said_plainly(machine, monkeypatch):
-    monkeypatch.setattr(admin, "_run", lambda argv, **options: subprocess.CompletedProcess(
-        argv, 127, stdout="Error executing command as another user: No authentication agent found.\n"))
+    monkeypatch.setattr(admin, "_start", lambda argv, **options: Started(
+        127, "Error executing command as another user: No authentication agent found.\n"))
     code, output = admin.run_as_admin(["true"], "")
     assert code == 127 and "no password dialog" in output and admin.YOURSELF in output
 
@@ -157,3 +184,46 @@ def test_a_session_without_a_password_dialog_is_said_plainly(machine, monkeypatc
 def test_the_platform_facade_hands_the_admin_broker_linuxs_runner():
     from plugins.blackbox.shields.files.sandbox import platform
     assert getattr(platform, "run_as_admin", None) is admin.run_as_admin
+
+
+def test_a_dialog_nobody_answers_is_closed_and_nothing_ran_c6(machine, monkeypatch):
+    dialog = Started(0, "", ends=False)
+    monkeypatch.setattr(admin, "_start", lambda argv, **options: dialog)
+    monkeypatch.setattr(admin, "_comm", lambda pid: "pkexec")      # still the dialog
+    monkeypatch.setattr(admin, "DIALOG_SECONDS", 0)
+    code, output = admin.run_as_admin(["true"], "…")
+    assert dialog.killed and code == admin.TIMED_OUT and "nothing was run" in output
+
+
+def test_a_dialog_that_can_not_be_closed_never_says_nothing_ran_c6(machine, monkeypatch):
+    """The stop fails (the process is root's by then): the person may still answer, so the agent is told to check."""
+    dialog = Started(0, "", ends=False, kill_error=PermissionError(1, "Operation not permitted"))
+    monkeypatch.setattr(admin, "_start", lambda argv, **options: dialog)
+    monkeypatch.setattr(admin, "_comm", lambda pid: "pkexec")
+    monkeypatch.setattr(admin, "DIALOG_SECONDS", 0)
+    code, output = admin.run_as_admin(["true"], "…")
+    assert code == admin.TIMED_OUT and "nothing was run" not in output and "could not be closed" in output
+
+
+def test_a_command_that_started_and_runs_past_its_time_is_said_to_still_run_and_never_stopped_c6(machine, monkeypatch):
+    running = Started(0, "half way\n", ends=False)
+    monkeypatch.setattr(admin, "_start", lambda argv, **options: running)
+    monkeypatch.setattr(admin, "_comm", lambda pid: "apt")          # the dialog was answered: the program runs
+    monkeypatch.setattr(admin, "RUN_SECONDS", 0)
+    code, output = admin.run_as_admin(["true"], "…")
+    assert code == admin.TIMED_OUT and "still running as administrator" in output and not running.killed
+    assert "nothing was run" not in output and "half way" in output
+
+
+def test_output_is_bounded(machine, monkeypatch):
+    monkeypatch.setattr(admin, "_start", lambda argv, **options: Started(0, "x" * (admin.MAX_OUTPUT * 2)))
+    assert len(admin.run_as_admin(["true"], "…")[1]) <= admin.MAX_OUTPUT + 200
+
+
+def test_a_real_child_runs_in_the_root_folder_and_its_output_comes_back(tmp_path, monkeypatch):
+    """The real start and output reader, with /usr/bin/env standing in for pkexec (it runs the program it is handed)."""
+    monkeypatch.setattr(admin, "SYSTEM_PATH", "/usr/bin:/bin")
+    monkeypatch.setattr(admin, "system_pkexec", lambda: "/usr/bin/env")
+    assert admin.run_as_admin(["pwd"], "…", os.path.realpath(tmp_path)) == (0, "/\n")
+    code, output = admin.run_as_admin(["echo", "installed"], "…")
+    assert (code, output) == (0, "installed\n")
