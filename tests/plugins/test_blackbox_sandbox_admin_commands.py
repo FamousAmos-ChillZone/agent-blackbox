@@ -23,7 +23,7 @@ from plugins.blackbox.shields.files import api
 from plugins.blackbox.shields.files.sandbox import permissions, platform
 from plugins.blackbox.shields.files.sandbox.brokered import admin
 from plugins.blackbox.shields.files.sandbox.packages import jobs
-from plugins.blackbox.shields.files.sandbox.permissions import BY_ID
+from plugins.blackbox.shields.files.sandbox.permissions import BY_ID, answers, grants, requests
 from plugins.blackbox.shields.shield_api import InstanceRef, Peer, ShieldApiError, ShieldContext
 
 CLAUDE_PID = 4242
@@ -40,7 +40,13 @@ def entry(tmp_path, monkeypatch):
     offered = dataclasses.replace(BY_ID[admin.PERMISSION], controllable=True, note="")
     monkeypatch.setitem(BY_ID, admin.PERMISSION, offered)
     monkeypatch.setattr(platform, "connection_pid", lambda seen: CLAUDE_PID)
-    return state
+    requests.reset()
+    grants.reset()
+    admin.reset()
+    yield state
+    requests.reset()
+    grants.reset()
+    admin.reset()
 
 
 @pytest.fixture
@@ -60,8 +66,21 @@ def _context(launched="/"):
                          launch_folder_of_pid=lambda pid, agent: launched, peer=Peer("127.0.0.1", 50001, 9700))
 
 
-def _ask(argv):
-    return api.API.writes["admin"](_context(), {"argv": argv, "cwd": "/"})
+def _post(argv, launched="/"):
+    return api.API.writes["admin"](_context(launched), {"argv": argv, "cwd": launched})
+
+
+def _ask(argv, launched="/"):
+    """C2: the first post is asked (423, Blackbox's own question naming the agent); the person allows it once; the
+    second post runs it (the system's password dialog is the second factor)."""
+    try:
+        return _post(argv, launched)
+    except ShieldApiError as waiting:
+        if waiting.status != 423:
+            raise
+    [request] = [each for each in requests.pending() if each.permission == admin.PERMISSION]
+    answers.answer({"id": request.id, "choice": "once"}, act=lambda _request: None)
+    return _post(argv, launched)
 
 
 def _finished(answer):
@@ -97,7 +116,8 @@ def test_a_blocked_admin_permission_refuses_and_shows_nothing(entry, shown):
 
 
 @pytest.mark.parametrize("argv", [
-    ["-u", "someone", "id"], ["-s"], ["-i"], ["-E", "env"], ["--", "true"], [],
+    ["-u", "someone", "id"], ["-s"], ["-i"], ["-E", "env"], ["--", "true"], [], ["echo", "padded  argument"],
+    ["FOO=bar", "make"], ["env", "make"], ["sudo", "ls"], ["su"], ["doas", "ls"], ["login"], ["pkexec", "ls"],
     ["echo", "a\nb"], ["echo", "tab\there"], ["echo", "hidden\u202eword"], ["echo", "x" * 2000],
 ])
 def test_only_one_plain_command_that_can_be_shown_whole_is_served(shown, argv):
@@ -117,7 +137,8 @@ def test_the_audit_row_names_the_program_never_the_command_line(monkeypatch, sho
     rows: list = []
     monkeypatch.setattr(audit, "record_for", lambda *args, **kwargs: rows.append(kwargs))
     _finished(_ask(["/usr/sbin/dseditgroup", "-o", "edit", "-a", "secret-token-123", "admin"]))
-    assert rows and rows[0]["detail"]["program"] == "dseditgroup" and "secret-token-123" not in repr(rows)
+    ran = [row for row in rows if row.get("event") == "brokered_admin"]
+    assert ran and ran[0]["detail"]["program"] == "dseditgroup" and "secret-token-123" not in repr(rows)
 
 
 @pytest.mark.parametrize("endpoint", ["admin", "keychain"])
@@ -134,8 +155,63 @@ def test_the_command_runs_in_the_callers_folder_and_the_dialog_says_where(shown,
     is the asker's, and the dialog names it."""
     work = tmp_path / "work"
     work.mkdir()
-    answer = api.API.writes["admin"](_context(str(work)), {"argv": ["make", "install"], "cwd": str(work)})
+    answer = _ask(["make", "install"], str(work))
     from tests.waiting import wait_until
     wait_until(lambda: jobs.get(answer["job"]).since(0)[2], timeout=5)
     [(_argv, prompt, folder)] = shown
     assert folder == str(work.resolve()) and f"in {work.resolve()}" in prompt
+
+
+
+# -- C2, C3, C7: Blackbox asks first; one at a time; a cancelled dialog cools the session; the log is named ----------
+
+def test_blackbox_asks_with_the_whole_command_the_folder_and_what_it_can_not_check_before_any_dialog(shown):
+    with pytest.raises(ShieldApiError) as waiting:
+        _post(["make", "install"])
+    assert waiting.value.status == 423 and shown == []
+    [request] = [each for each in requests.pending() if each.permission == admin.PERMISSION]
+    assert request.agent == "claude-code" and "make install" in request.detail and "in /" in request.detail
+    assert "reads files in that folder" in request.detail
+
+
+def test_an_allow_is_spent_by_one_run_and_the_next_is_asked_again(shown):
+    _finished(_ask(["true"]))
+    with pytest.raises(ShieldApiError) as again:
+        _post(["true"])
+    assert again.value.status == 423 and len(shown) == 1
+
+
+def test_one_administrator_command_runs_at_a_time_per_agent(monkeypatch):
+    import threading
+    release = threading.Event()
+    monkeypatch.setattr(admin, "run_as_admin", lambda argv, prompt, folder="": (release.wait(10), (0, "done"))[1])
+    first = _ask(["true"])
+    try:
+        with pytest.raises(ShieldApiError) as busy:
+            _post(["ls"])
+        assert busy.value.status == 409
+    finally:
+        release.set()
+        _finished(first)
+
+
+def test_a_cancelled_dialog_stops_the_asking_for_that_session(monkeypatch):
+    monkeypatch.setattr(admin, "run_as_admin", lambda argv, prompt, folder="": (1, "User canceled. (-128)"))
+    monkeypatch.setattr(admin, "dialog_cancelled", lambda code, output: True)
+    _finished(_ask(["true"]))
+    with pytest.raises(ShieldApiError) as cooled:
+        _post(["ls"])
+    assert cooled.value.status == 403 and not [each for each in requests.pending() if each.permission == admin.PERMISSION]
+
+
+def test_the_ask_says_the_command_goes_to_the_systems_log_where_it_does(monkeypatch, shown):
+    monkeypatch.setattr(admin, "LOG_NOTE", "the command and its arguments are written to the system's log")
+    with pytest.raises(ShieldApiError):
+        _post(["ls"])
+    [request] = [each for each in requests.pending() if each.permission == admin.PERMISSION]
+    assert "written to the system's log" in request.detail
+
+
+def test_the_job_keeps_only_the_programs_name_never_the_command_line(shown):
+    answer = _ask(["/usr/sbin/dseditgroup", "-o", "edit", "-a", "secret-token-123", "admin"])
+    assert answer["command"] == "sudo dseditgroup" and "secret-token-123" not in repr(jobs.get(answer["job"]).request)
