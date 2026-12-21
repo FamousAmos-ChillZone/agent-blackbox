@@ -38,6 +38,7 @@ from .peer_process import connection_pid, peer_pid   # every OS: psutil reads th
 # Each OS adds its own here; one that has none leaves it out, and the broker answers 501 (LES-160).
 if sys.platform.startswith("linux"):
     from .linux import run_as_admin as run_as_admin   # re-exported: brokered/admin reads it by getattr
+    from .linux.admin import ADMIN_LOG_NOTE as ADMIN_LOG_NOTE   # for the broker's ask (C7): pkexec logs the command
 
 __all__ = [
     "APPS",
