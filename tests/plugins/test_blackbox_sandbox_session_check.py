@@ -162,3 +162,15 @@ def test_the_real_check_finds_an_agent_the_launcher_started_inside_and_a_plain_p
         for process in (inside, outside):
             process.kill()
             process.wait(timeout=10)
+
+
+def test_a_profile_changed_after_blackbox_wrote_it_gives_no_digest(entry):
+    """K6: a digest is recomputed from the profile's text, never trusted from its own marker line."""
+    from plugins.blackbox.shields.files import mode as files_mode
+    from plugins.blackbox.shields.files.sandbox import profiles
+    sandbox.sync(files_mode.build(enabled=True, protected=(), sandboxed=("claude-code",)))
+    own = sandbox.agent_profile("claude-code")
+    marked = profiles.digest_of(str(own))
+    assert marked in profiles.digests_for("claude-code")
+    own.write_text(own.read_text(encoding="utf-8") + "(allow default)\n", encoding="utf-8")   # the marker kept
+    assert marked not in profiles.digests_for("claude-code")
