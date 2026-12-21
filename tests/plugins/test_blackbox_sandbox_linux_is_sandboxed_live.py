@@ -64,6 +64,15 @@ def bench(monkeypatch):
     shutil.rmtree(home.parent, ignore_errors=True)
 
 
+def _user_systemd() -> None:
+    """A run in a scope needs the person's own systemd: under ``scripts/run_tests.sh`` (``env -i``: no
+    ``XDG_RUNTIME_DIR``) the launcher starts agents without one, so a scope case can not run there."""
+    run = shutil.which("systemd-run")
+    if not os.environ.get("XDG_RUNTIME_DIR") or run is None or subprocess.run(
+            [run, "--user", "--scope", "--quiet", "--collect", "true"], capture_output=True, timeout=60, check=False).returncode != 0:
+        cannot_run("no user systemd reachable here (a scope needs one; the runner starts tests under env -i)")
+
+
 def _policy(bench, agent: str) -> tuple[str, str]:
     """Blackbox's rendered policy for *agent*, written where the plugin writes it: (path, digest)."""
     allowed = permissions.allowances(Settings(), agent, str(bench["home"]))
@@ -105,6 +114,7 @@ def _check(bench, pid: int, digest: str, **options) -> SandboxCheck:
 
 
 def test_the_launcher_on_blackboxs_policy_in_its_scope_is_sandboxed(bench):
+    _user_systemd()
     policy, digest = _policy(bench, "claude-code")
     pid = _start(bench, [profile.SANDBOX, "run", "--policy", policy, "--"])
     assert "blackbox-agents.slice/blackbox-agent-" in Path(f"/proc/{pid}/cgroup").read_text(encoding="utf-8")
@@ -120,6 +130,7 @@ def test_the_launcher_without_a_scope_is_sandboxed_j3(bench):
 
 
 def test_every_mark_made_by_a_shell_line_without_the_launcher_is_not_sandboxed_j2(bench):
+    _user_systemd()
     _policy_path, digest = _policy(bench, "claude-code")
     tools = [shutil.which(name) for name in ("systemd-run", "unshare", "setpriv")]
     if None in tools:

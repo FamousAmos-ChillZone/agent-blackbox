@@ -280,3 +280,13 @@ def test_every_profile_of_the_agent_is_recognised_without_being_told_the_agent_l
     (machine.policies / where).parent.mkdir(parents=True, exist_ok=True)
     machine.sandboxed_run(policy=machine.policy(where))
     assert machine.check() is SandboxCheck.SANDBOXED
+
+
+@pytest.mark.parametrize("status", ["Name:\tx\nPPid:\t180\nNoNewPrivs:\nSeccomp:\t2\n", "Name:\tx\nPPid:\t180\nNoNewPrivs:\t\n\n1\n"],
+                         ids=["empty, then another field", "empty, then a bare 1"])
+def test_a_status_field_is_read_on_its_own_line_only(machine, status):
+    """A field is its own line's value: an empty ``NoNewPrivs:`` is unreadable (COULD_NOT_TELL), never the next line's
+    word (a pattern whose whitespace crossed lines read ``Seccomp:`` or a stray ``1`` as its value)."""
+    machine.sandboxed_run()
+    (machine.proc / str(AGENT) / "status").write_text(status, encoding="utf-8")
+    assert machine.check() is SandboxCheck.COULD_NOT_TELL

@@ -48,6 +48,7 @@ def machine(tmp_path, monkeypatch):
         return Started(0, "done\n")
     monkeypatch.setattr(admin, "_start", start)
     monkeypatch.setattr(admin, "_comm", lambda pid: "true")
+    monkeypatch.setattr(admin, "pkexec_version", lambda pkexec: 124)   # Ubuntu 24.04's polkit: --keep-cwd
     return {"agent": agent, "ran": ran}
 
 
@@ -82,7 +83,7 @@ def _refused(result: tuple[int, str], ran: list, words: str) -> None:
 def test_the_system_pkexec_runs_the_resolved_system_program_with_its_arguments_only_in_the_root_folder(machine):
     assert admin.run_as_admin(["true", "install", "ripgrep"], "…", str(machine["agent"])) == (0, "done\n")
     [run] = machine["ran"]
-    assert run["argv"] == ["/usr/bin/pkexec", TRUE, "install", "ripgrep"]
+    assert run["argv"] == ["/usr/bin/pkexec", "--keep-cwd", TRUE, "install", "ripgrep"]
     assert run["env"] == {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8"} and run["cwd"] == "/"
     assert run["stdin"] == subprocess.DEVNULL
 
@@ -93,7 +94,7 @@ def test_a_link_is_resolved_once_and_the_resolved_program_runs_c1(machine):
     link = machine["agent"] / "apt"
     link.symlink_to(TRUE)
     assert admin.run_as_admin([str(link), "update"], "…")[0] == 0
-    assert machine["ran"][0]["argv"][1] == TRUE
+    assert machine["ran"][0]["argv"][2] == TRUE
     machine["ran"].clear()
     mine = machine["agent"] / "mine"
     mine.write_text("#!/bin/sh\n", encoding="utf-8")
@@ -224,6 +225,7 @@ def test_a_real_child_runs_in_the_root_folder_and_its_output_comes_back(tmp_path
     """The real start and output reader, with /usr/bin/env standing in for pkexec (it runs the program it is handed)."""
     monkeypatch.setattr(admin, "SYSTEM_PATH", "/usr/bin:/bin")
     monkeypatch.setattr(admin, "system_pkexec", lambda: "/usr/bin/env")
+    monkeypatch.setattr(admin, "_in_root_folder", lambda pkexec: [])   # the stand-in takes no pkexec option
     assert admin.run_as_admin(["pwd"], "…", os.path.realpath(tmp_path)) == (0, "/\n")
     code, output = admin.run_as_admin(["echo", "installed"], "…")
     assert (code, output) == (0, "installed\n")
@@ -282,3 +284,42 @@ def test_a_refused_program_behind_a_pass_through_or_a_builtin_is_never_run_k2(ma
     """K2: the runner reads the ONE kernel list (``kernel/admin_programs``), which also finds a refused program behind
     nice, timeout, xargs and the like, and the shell builtins that run their words."""
     _refused(admin.run_as_admin(argv, "…"), machine["ran"], "is not run as an administrator")
+
+
+
+def test_an_older_pkexec_without_keep_cwd_still_runs_the_command_in_the_root_folder(machine, monkeypatch):
+    """The 1.9.1 Linux round: pkexec moves to the target user's home (``sudo pwd`` printed /root on polkit 124 without
+    --keep-cwd), while the dialog and Blackbox's question say "in /". polkit 121+ keeps the folder with --keep-cwd; an
+    older one (Ubuntu 22.04's 0.105) gets the system's env to change to / first, which its dialog shows."""
+    monkeypatch.setattr(admin, "pkexec_version", lambda pkexec: 0)
+    assert admin.run_as_admin(["true", "x"], "…")[0] == 0
+    assert machine["ran"][0]["argv"] == ["/usr/bin/pkexec", admin.SYSTEM_ENV, "--chdir=/", TRUE, "x"]
+
+
+@pytest.mark.parametrize(("text", "version"), [("pkexec version 124\n", 124), ("pkexec version 0.105\n", 0), ("", 0), ("garbled", 0)])
+def test_the_pkexec_version_is_read_from_its_own_answer(monkeypatch, text, version):
+    monkeypatch.setattr(admin, "_version_text", lambda pkexec: text)
+    admin.pkexec_version.cache_clear()
+    assert admin.pkexec_version("/usr/bin/pkexec") == version
+
+
+@pytest.mark.parametrize("code", [126, 127], ids=["126", "127 (polkit 124 when the person cancels)"])
+def test_polkits_refusal_is_the_persons_no_whichever_code_pkexec_gives(code):
+    """Measured on polkit 124: Ctrl-C or Ctrl-D at the password ended pkexec with 127 and polkit's "Not authorized"."""
+    assert admin.admin_dialog_cancelled(code, "Error executing command as another user: Not authorizedThis incident has been reported.\n")
+
+
+@pytest.mark.parametrize("argv", [["nice", "sudo", "id"], ["cp", "/etc/hostname", "{agent}/x"], ["./install.sh"], ["true", "a  b"]],
+                         ids=["nice sudo", "a path in the agent's folder", "not the system's program", "padding"])
+def test_the_broker_hears_every_refusal_before_anyone_is_asked_k4(machine, argv):
+    """K4: the broker runs ``platform.admin_refusal`` BEFORE Blackbox's question; on Linux it is this runner's own
+    refusal, so the person is never asked about a command the runner would refuse."""
+    words = [word.format(agent=machine["agent"]) for word in argv]
+    assert admin.admin_refusal(words, "…", str(machine["agent"])) != ""
+    assert admin.admin_refusal(["id", "-u"], "…", str(machine["agent"])) == ""
+
+
+@pytest.mark.skipif(not __import__("sys").platform.startswith("linux"), reason="the facade loads Linux's module on Linux")
+def test_the_platform_facade_hands_the_broker_linuxs_refusal_k4():
+    from plugins.blackbox.shields.files.sandbox import platform
+    assert platform.admin_refusal is admin.admin_refusal
