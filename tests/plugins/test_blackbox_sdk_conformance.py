@@ -482,6 +482,7 @@ class RealEngine:
         self.impostor_tokens: list[str] = []
         self.tokens_seen: list[str] = []
         self._impostor = None
+        self.undo: list[tuple[object, str, object]] = []   # (object, attribute, original), restored on exit
 
     def __enter__(self) -> RealEngine:
         import socket
@@ -494,7 +495,7 @@ class RealEngine:
         v1_routes = load_blackbox("dashboard.v1_routes")
         asker = load_blackbox("agent_hooks").Asker
         self._pinned = (v1_routes.scope, v1_routes.scope.asker_of)
-        v1_routes.scope.asker_of = lambda _request: asker(pid=1, program="/usr/bin/python3", signer="", agent="", read=True)
+        v1_routes.scope.asker_of = lambda _request: asker(pid=1, program=REAL_PROGRAM, signer="", agent="", read=True)
         # WHY the version is pinned: the branch's engine still says 1.9.0 (the release number is the founder's
         # call); the SDK rightly needs 1.10.0, the release that ships /api/v1 (DEC-267). Remove the pin when the
         # plugin's own version reaches it (test_the_engine_version_pin_is_still_needed fails then).
@@ -567,6 +568,8 @@ class RealEngine:
             self._impostor.server_close()
         module, original = self._pinned
         module.asker_of = original
+        for target, name, value in reversed(self.undo):   # what a scenario's setup replaced, put back
+            setattr(target, name, value)
         if hasattr(self, "_limits"):
             from _blackbox_loader import load_blackbox
             log = load_blackbox("kernel.event_log")
@@ -584,6 +587,23 @@ def _real_unproven(engine) -> None:
     key = engine.home / "dashboard-change.key"   # the file now holds another key than the engine signs with
     key.write_text("not-the-engines-key\n", encoding="utf-8")
     key.chmod(0o600)
+
+
+def _real_label(engine) -> None:
+    """``agent_label_and_session`` on the real engine: the developer registered ``my-bot`` once from their own program
+    with the owner key (P7: an agent connection never registers a name), and the real guard's verdict is stood in
+    for only to see which agent the engine judged each check as."""
+    from _blackbox_loader import load_blackbox
+    custom = load_blackbox("engine.custom_agents")
+    assert custom.decide("custom:my-bot", scope="owner", program=REAL_PROGRAM, signer="").agent == "custom:my-bot"
+    guard = load_blackbox("guard")
+    engine.judged_as = []
+    engine.undo.append((guard, "tool_call_verdict", guard.tool_call_verdict))
+
+    def judged(tool_name="", args=None, cwd="", agent="", **_):
+        engine.judged_as.append(agent)
+        return {"findings": [], "blocked": [], "decision": "", "message": "", "notes": []}
+    guard.tool_call_verdict = judged
 
 
 def _real_person(answer: str):
@@ -610,21 +630,26 @@ def _real_person(answer: str):
     return setup
 
 
+#: The program every request to the real target comes from (the asker is pinned to it).
+REAL_PROGRAM = "/usr/bin/python3"
 #: The engine version that ships /api/v1 (DEC-267); the real target reports it until the plugin's version does.
 SHIPS_AS = "1.10.0"
 #: What the real engine serves now (P4a); every other scenario needs a route a later part serves.
 REAL_SCENARIOS = ("unproven", "connect_while_down", "gone", "unidentified_reads_nothing", "impostor_after_connect",
                   "port_discovery_bound_to_home", "events_resume", "events_gap_after_trim", "events_gap_after_reset",
-                  "events_now_and_on", "owner_lists", "held_approved", "held_denied")
+                  "events_now_and_on", "owner_lists", "held_approved", "held_denied", "agent_label_and_session")
 REAL_SETUP: dict[str, Callable] = {"unproven": _real_unproven, "connect_while_down": lambda engine: engine.stop(),
                                    "held_approved": _real_person("approved"), "held_denied": _real_person("denied"),
+                                   "agent_label_and_session": _real_label,
                                    "events_resume": lambda engine: SETUP["events_resume"](engine),
                                    "events_gap_after_trim": lambda engine: SETUP["events_gap_after_trim"](engine),
                                    "events_gap_after_reset": lambda engine: SETUP["events_gap_after_reset"](engine),
                                    "events_now_and_on": lambda engine: SETUP["events_now_and_on"](engine)}
 #: The real engine's own checks of what it saw (it records credentials, not calls).
 REAL_AFTER: dict[str, Callable] = {"unproven": lambda engine: engine.tokens_seen == [] or pytest.fail("a token was sent"),
-                                   "impostor_after_connect": _after_impostor}
+                                   "impostor_after_connect": _after_impostor,
+                                   "agent_label_and_session": lambda engine: engine.judged_as == ["custom:my-bot"] * 2
+                                   or pytest.fail(f"judged as {engine.judged_as}")}
 
 
 #: The engine targets, each set up for one scenario.
