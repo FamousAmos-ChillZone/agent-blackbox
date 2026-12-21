@@ -223,7 +223,7 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     lines += permission_lines(allowances)
     lines.append(NEVER_MARK)
     ends = store.store_endpoints()
-    lines += _never(places, ends)
+    lines += _never(places, ends, allowances)
     lines += port_lines(allowances, store_ports_closed(ends))
     return "\n".join(lines) + "\n"
 
@@ -306,10 +306,10 @@ def _write_closed(places: Places) -> list[str]:
     return lines
 
 
-def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str]:
+def _never(places: Places, ends: store.StoreEndpoints | None = None, allowances: Allowances = Allowances()) -> list[str]:
     """The never-list: the person's protected items, Blackbox's own places, the startup places, app
     drivers, ssh to this Mac, the store's ports (*ends*, read from the kernel when not given) and
-    signals out of the sandbox."""
+    signals out of the sandbox. *allowances* names how the keychain's change segment is refused (``ipc``, BB-049)."""
     ends = ends or store.store_endpoints()
     refused = [f"(subpath {_quote(p)})" for p in places.denied_folders]
     refused += [f"(literal {_quote(p)})" for p in places.denied_files if p != places.canary]
@@ -333,7 +333,7 @@ def _never(places: Places, ends: store.StoreEndpoints | None = None) -> list[str
     lines.append("(deny appleevent-send)")
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in SCREEN_CAPTURE_SERVICES) + ")", f"(deny process-exec (literal {_quote(SCREENCAPTURE)}))"], "screen")   # fails at once, never hangs
     lines += tagged(["(deny mach-lookup " + " ".join(f'(global-name "{name}")' for name in AUTH_DIALOG_SERVICES) + ")"], "auth-dialog")
-    lines += git_hooks_lines() + on_request_lines() + credential_lines(os.path.realpath(os.path.expanduser("~"))) + hid_lines() + posix_ipc_lines() + vendor_daemon_lines()   # launch agents and vendors' root helpers that run work outside; the keychain search list, browser profiles; HID input; POSIX IPC
+    lines += git_hooks_lines() + on_request_lines() + credential_lines(os.path.realpath(os.path.expanduser("~"))) + hid_lines() + posix_ipc_lines("keychain" in allowances.refused) + vendor_daemon_lines()   # launch agents and vendors' root helpers that run work outside; the keychain search list, browser profiles; HID input; POSIX IPC
     # No typing into the terminal: TIOCSTI pushes bytes into its input, which the person's shell (outside the sandbox)
     # reads once the agent exits. Probed on macOS 27.2 (LOOP-001 cycle 7): refused with EPERM; its other controls work.
     lines.append("(deny file-ioctl (ioctl-command TIOCSTI))")
