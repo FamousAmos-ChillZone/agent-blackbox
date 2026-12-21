@@ -21,7 +21,6 @@ again for a bounded time, and a give-up says why.
 
 from __future__ import annotations
 
-import io
 import json
 import subprocess
 import sys
