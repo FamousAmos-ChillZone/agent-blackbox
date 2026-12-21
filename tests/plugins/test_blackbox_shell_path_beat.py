@@ -41,6 +41,20 @@ def _append(path, line):
     path.write_text((path.read_text(encoding="utf-8") if path.exists() else "") + line + "\n", encoding="utf-8")
 
 
+#: What the planted link's target holds: never changed through the link.
+WHAT_IT_HELD = "{}\n"
+
+
+def _hook_settings(home):
+    """The agent's hook settings a planted start file links to, made safely on every OS: the sandbox's sync may already
+    have made ~/.claude (Linux makes placeholders for the places it closes), so the folder is made only when missing."""
+    target = home / ".claude" / "settings.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.unlink(missing_ok=True)
+    target.write_text(WHAT_IT_HELD, encoding="utf-8")
+    return target
+
+
 def _restored():
     return [alert for alert in alerts.alerts() if alert["kind"] == "path-restored"]
 
@@ -68,16 +82,14 @@ def test_an_installers_path_line_in_zshenv_is_moved_past_at_medium(home):
 
 
 def test_a_start_file_replaced_with_a_link_is_reported_once_and_never_followed(home):
-    target = home / ".claude" / "settings.json"
-    target.parent.mkdir()
-    target.write_text("{}\n", encoding="utf-8")
+    target = _hook_settings(home)
     (home / ".zshrc").unlink()
     (home / ".zshrc").symlink_to(target)
     sandbox.guard_path_block()
     sandbox.guard_path_block()
     links = [alert for alert in _restored() if "link" in alert["text"]]
     assert len(links) == 1 and links[0]["severity"] == "high"
-    assert target.read_text(encoding="utf-8") == "{}\n" and (home / ".zshrc").is_symlink()
+    assert target.read_text(encoding="utf-8") == WHAT_IT_HELD and (home / ".zshrc").is_symlink()
 
 
 def test_lines_added_to_a_start_file_are_recorded_and_a_suspicious_one_is_high(home):
@@ -147,9 +159,7 @@ def test_the_dashboard_puts_the_guard_on_each_session_start(monkeypatch):
 
 
 def test_any_shell_start_file_that_is_a_link_is_reported_once_high(home):
-    target = home / ".claude" / "settings.json"
-    target.parent.mkdir()
-    target.write_text("{}\n", encoding="utf-8")
+    target = _hook_settings(home)
     (home / ".bash_login").symlink_to(target)
     sandbox.guard_path_block()
     sandbox.guard_path_block()
@@ -214,12 +224,10 @@ def test_the_running_beat_reports_a_start_file_planted_as_a_link_within_three_se
     """Live run 2026-12-21 (3c): ~/.zshrc replaced with a link to the agent's hook settings is reported HIGH by the
     running beat, never followed (a write through it is refused by the sandbox, proven live)."""
     from tests.waiting import wait_until
-    target = home / ".claude" / "settings.json"
-    target.parent.mkdir()
-    target.write_text("{}\n", encoding="utf-8")
+    target = _hook_settings(home)
     with _beating():
         (home / ".zshrc").unlink()
         (home / ".zshrc").symlink_to(target)
         wait_until(lambda: [alert for alert in _restored() if alert["severity"] == "high" and ".zshrc" in alert["detail"]],
                    timeout=3)
-    assert target.read_text(encoding="utf-8") == "{}\n"
+    assert target.read_text(encoding="utf-8") == WHAT_IT_HELD
