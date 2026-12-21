@@ -14,11 +14,12 @@ real test runs only on macOS: sandbox-exec, no prompt, no launchd job, the segme
 The keychain's change segment (1.9.1 everyday sandbox, part 5): every program that uses the Security library
 maps ``com.apple.AppleDatabaseChanged``, the segment the keychain service publishes when a keychain changes.
 Claude Code reads its sign-in with ``/usr/bin/security``, which maps it, so the close refused it on every
-sign-in. The keychain tool opens it with ``O_CREAT`` (a test Mac's trace: ``ipc-posix-shm-write-create``),
-which Seatbelt checks even when the segment exists. (3) REAL Seatbelt: inside the sandbox it opens to read and
-with ``O_CREAT``; opening it to WRITE stays refused, and with the ``keychain`` permission blocked it is closed.
-(4) LIVE, a macOS VM only (it asks the keychain): the Keychain tool, asked for an item nobody made, answers
-"not found" (44) and the sandbox logs no refusal of that segment.
+sign-in. The tool asks to read, create and write it, and answers the same with it refused (a test Mac's trace),
+so the refusal was only a report, one pop-up per sign-in. (3) REAL Seatbelt: inside the sandbox it stays refused
+to read, create and write, and the sandbox logs NO refusal of it, while a name one byte longer is refused WITH a
+log line (the control that the log is live, and that only the exact name is quiet). (4) LIVE, a macOS VM only (it
+asks the keychain): the Keychain tool, asked for an item nobody made, answers "not found" (44) and the sandbox logs
+no refusal of that segment.
 """
 
 from __future__ import annotations
@@ -31,9 +32,7 @@ import uuid
 import pytest
 
 from plugins.blackbox.shields.files import changes, mode as files_mode, sandbox
-from plugins.blackbox.shields.files.sandbox.permissions import Allowances
-from plugins.blackbox.shields.files.sandbox.places import build
-from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
+from tests.waiting import wait_until
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK),
                           reason="a real Seatbelt sandbox needs macOS")
@@ -114,26 +113,46 @@ def _open_as(profile: str | None, mode: str, name: str = KEYCHAIN_CHANGES) -> st
     return subprocess.run(command, capture_output=True, text=True, timeout=30, check=False).stdout.strip()
 
 
-def _rendered(tmp_path, allowances: Allowances) -> str:
-    profile = tmp_path / f"agent-{len(allowances.refused)}.sb"
-    profile.write_text(macos_profile.render(build([], [], [], str(tmp_path / "canary")), "", allowances), encoding="utf-8")
-    return str(profile)
+def _refusals_logged(pid: str) -> str:
+    """The sandbox's refusals of the process *pid* in the last minute (``log show``)."""
+    return subprocess.run(["/usr/bin/log", "show", "--last", "1m", "--style", "compact", "--predicate",
+                           f'sender == "Sandbox" AND eventMessage CONTAINS "({pid})"'],
+                          capture_output=True, text=True, timeout=120, check=False).stdout
+
+
+#: Prints its pid, then each name's open in each way: ``<name> <mode> OPENED|errno N``.
+OPEN_EACH = """
+import ctypes, os, sys
+libc = ctypes.CDLL(None, use_errno=True)
+libc.shm_open.restype = ctypes.c_int
+print(os.getpid())
+for name in sys.argv[1:]:
+    for mode, flags in (("read", os.O_RDONLY), ("create", os.O_RDONLY | os.O_CREAT), ("write", os.O_RDWR)):
+        fd = libc.shm_open(name.encode(), flags, 0)
+        print(name, mode, "OPENED" if fd >= 0 else f"errno {ctypes.get_errno()}")
+"""
 
 
 @REAL
-@pytest.mark.parametrize("run", range(3))
-def test_inside_the_sandbox_the_keychain_tool_opens_its_change_segment_and_can_not_write_it(home, run):
-    assert _open_as(None, "read") == "OPENED", "the control: the keychain service publishes the segment"
-    profile = _rendered(home, Allowances())
-    assert _open_as(profile, "read") == "OPENED", "the keychain tool can not map the keychain's change segment"
-    assert _open_as(profile, "create") == "OPENED", "the keychain tool's own open (O_CREAT) is refused"
-    assert _open_as(profile, "write") == "errno 1", "a sandboxed agent may write the keychain's change segment"
-
-
-@REAL
-def test_with_the_keychain_blocked_its_change_segment_is_closed_too(home):
-    profile = _rendered(home, Allowances(refused=frozenset({"keychain"})))
-    assert (_open_as(profile, "read"), _open_as(profile, "create")) == ("errno 1", "errno 1")
+def test_the_keychain_change_segment_stays_refused_and_is_not_reported(home):
+    """One byte longer than the keychain's name (macOS caps names at 31 bytes): refused WITH a report."""
+    # WHY _posixshmem, not ctypes: shm_open takes its mode as a variadic argument, which ctypes passes wrongly
+    # on Apple arm64 (the segment came out with mode 0o001, measured on 27.2.1); Python's own call is right.
+    import _posixshmem
+    neighbour = KEYCHAIN_CHANGES + "X"
+    os.close(_posixshmem.shm_open(neighbour, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600))
+    try:
+        assert _open_as(None, "read") == _open_as(None, "read", neighbour) == "OPENED"   # the controls: both exist
+        _profile(home)
+        done = subprocess.run(["/usr/bin/sandbox-exec", "-f", str(sandbox.profile_path()), sys.executable, "-I", "-c",
+                               OPEN_EACH, KEYCHAIN_CHANGES, neighbour], capture_output=True, text=True, timeout=30,
+                              check=False).stdout.split("\n")
+        pid, opened = done[0], [line for line in done[1:] if line]
+        assert all(line.endswith("errno 1") for line in opened) and len(opened) == 6, opened
+        wait_until(lambda: neighbour in _refusals_logged(pid), timeout=60, what="the neighbour's refusal in the log")
+        assert f" {KEYCHAIN_CHANGES}\n" not in _refusals_logged(pid) + "\n", "the keychain segment's refusal was reported"
+    finally:
+        _posixshmem.shm_unlink(neighbour)
 
 
 @LIVE

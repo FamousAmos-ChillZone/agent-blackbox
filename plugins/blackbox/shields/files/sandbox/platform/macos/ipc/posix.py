@@ -12,19 +12,18 @@ refuse every name but the families agents' own tools create:
   (``/PostgreSQL.``);
 - :data:`SYSTEM_READ_ONLY`: read-only, the system's notification state and cfprefs' segments, which GUI
   programs in the sandbox read;
-- :data:`KEYCHAIN_CHANGES`, while the ``keychain`` permission is not blocked: the keychain service's change
-  segment, opened to read and with ``O_CREAT`` (see below).
+- :data:`QUIET_SEGMENTS`: refused like the rest, but WITHOUT a report.
 
 The keychain's change segment (1.9.1 everyday sandbox). Every Security-library client opens
-``com.apple.AppleDatabaseChanged``, the segment the keychain service (securityd) publishes when a keychain
-changes: ``/usr/bin/security`` among them, the tool Claude Code reads its sign-in with. A test Mac's trace
-showed the refusal as ``ipc-posix-shm-write-create``: the client opens it with ``O_CREAT``, which Seatbelt
-checks even though the segment exists. So that one name is opened to read and with ``O_CREAT``, and to
-nothing else. WHY that is safe: the segment belongs to root and the keychain service makes it at start, before
-any session, so ``O_CREAT`` only opens the existing one; writing into it (``ipc-posix-shm-write-data``) and
-removing it (``-write-unlink``) stay refused, so an agent can neither post a false keychain change nor take
-the channel away; it is one exact name, not a prefix. With ``keychain`` blocked, the keychain service itself is
-refused (``profile.keychain_lines``) and the segment stays closed with it.
+``com.apple.AppleDatabaseChanged``, the keychain service's (securityd's) notice that a keychain changed:
+``/usr/bin/security`` among them, the tool Claude Code reads its sign-in with. It asks to read, create and
+WRITE it (a test Mac's trace: ``ipc-posix-shm-write-create``, then ``-write-data``), and the refusal costs
+nothing: ``security find-generic-password`` answers the same with it refused (measured on the test Mac), so
+the refusal was only a report, one pop-up per sign-in. It stays refused, without a report, the way the strict
+profile refuses the Mach services nearly every program asks for (``strict.QUIET_MACH``). WHY not open it: the
+client needs write access, and a writable segment would let an agent post false keychain-change notices into
+every Security-library client on the Mac, root daemons included (16 KiB that each of them parses), which a
+sandboxed agent must not reach. Only that exact name is quiet: a name beside it is refused with a report.
 
 Measured on macOS 27.2.1 (real Seatbelt, 3 runs): multiprocessing Pool, ProcessPoolExecutor,
 shared_memory and Lock, node worker_threads with SharedArrayBuffer, git and python all work. Refusing every
@@ -40,7 +39,7 @@ shared_memory and test Postgres.
 
 Usage::
 
-    posix_ipc_lines(keychain_open=True)   # rendered with the never-list, in every profile (allow-default and strict)
+    posix_ipc_lines()   # rendered with the never-list, in every profile (allow-default and strict)
 """
 
 from __future__ import annotations
@@ -52,14 +51,14 @@ KIND = "posix-ipc"
 AGENT_IPC_PREFIXES = ("/mp-", "/psm_", "/loky-", "/PostgreSQL.")
 #: System segments a sandboxed program may READ: (exact names, name prefixes).
 SYSTEM_READ_ONLY = (("apple.shm.notification_center",), ("apple.cfprefs.",))
-#: The keychain service's change segment: read and open with ``O_CREAT``, nothing else, while the keychain is open.
-KEYCHAIN_CHANGES = "com.apple.AppleDatabaseChanged"
+#: Segments refused WITHOUT a report: asked for by every program of a kind, harmless when refused (measured).
+QUIET_SEGMENTS = ("com.apple.AppleDatabaseChanged",)   # the keychain service's change notice
 
 
-def posix_ipc_lines(keychain_open: bool) -> list[str]:
+def posix_ipc_lines() -> list[str]:
     """Refuse every POSIX shared-memory segment and semaphore, then reopen the agent families (and the system's
-    read-only segments for reading, and :data:`KEYCHAIN_CHANGES` while *keychain_open*). Later rules win in
-    Seatbelt, so the allows follow the refusal."""
+    read-only segments for reading), then refuse :data:`QUIET_SEGMENTS` again without a report. Later rules win
+    in Seatbelt, so each line follows the one it narrows."""
     families = " ".join(f"(ipc-posix-name-prefix {quote(prefix)})" for prefix in AGENT_IPC_PREFIXES)
     names, prefixes = SYSTEM_READ_ONLY
     system = " ".join([*(f"(ipc-posix-name {quote(name)})" for name in names),
@@ -67,8 +66,7 @@ def posix_ipc_lines(keychain_open: bool) -> list[str]:
     return [*tagged(["(deny ipc-posix-shm*)", "(deny ipc-posix-sem*)"], KIND),
             f"(allow ipc-posix-shm* ipc-posix-sem* {families})",
             f"(allow ipc-posix-shm-read* {system})",
-            *([f"(allow ipc-posix-shm-read* ipc-posix-shm-write-create (ipc-posix-name {quote(KEYCHAIN_CHANGES)}))"]
-              if keychain_open else [])]
+            "(deny ipc-posix-shm* " + " ".join(f"(ipc-posix-name {quote(name)})" for name in QUIET_SEGMENTS) + " (with no-report))"]
 
 
-__all__ = ["AGENT_IPC_PREFIXES", "KEYCHAIN_CHANGES", "KIND", "SYSTEM_READ_ONLY", "posix_ipc_lines"]
+__all__ = ["AGENT_IPC_PREFIXES", "KIND", "QUIET_SEGMENTS", "SYSTEM_READ_ONLY", "posix_ipc_lines"]
