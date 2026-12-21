@@ -190,12 +190,21 @@
       if (!$("asks")) return Promise.resolve(null);
       return options.getJSON(options.api + "permission-requests").then(drawAsks).catch(function () {});
     }
+    // A notification's Allow… / Deny… opens "#ask=<id>&answer=<choice>": that request and that answer are marked.
+    // Nothing is posted from the link: the person's click here answers, through the gate.
+    function linked() {
+      var hash = (typeof location !== "undefined" && location.hash) || "";
+      var ask = /(?:^#|&)ask=([A-Za-z0-9_-]{1,64})/.exec(hash), answer = /(?:^#|&)answer=([a-z-]{1,24})/.exec(hash);
+      return { ask: ask ? ask[1] : "", answer: answer ? answer[1] : "" };
+    }
     function drawAsks(view) {
-      var host = $("asks"); var waiting = (view && view.requests) || [];
+      var host = $("asks"); var waiting = (view && view.requests) || []; var link = linked();
       host.textContent = ""; host.className = waiting.length ? "" : "muted";
       if (!waiting.length) { host.textContent = "No agent is waiting for an answer."; return view; }
       waiting.forEach(function (request) {
-        var item = el("div", "row ask");
+        var focused = link.ask === request.id;
+        var preferred = focused && link.answer ? link.answer : request["default"];
+        var item = el("div", focused ? "row ask focus" : "row ask");
         item.appendChild(el("span", null, String(request.text) + (request.what ? " (" + String(request.what) + ")" : "")));
         var where = null;
         if (request.project_choice) {
@@ -205,7 +214,7 @@
           item.appendChild(where);
         }
         (request.answers || []).forEach(function (answer) {
-          var button = el("button", answer.choice === request["default"] ? "primary" : null, String(answer.label));
+          var button = el("button", answer.choice === preferred ? "primary" : null, String(answer.label));
           button.addEventListener("click", function () {
             var body = { id: request.id, choice: answer.choice };
             if (where && where.value === "project" && (answer.choice === "agent" || answer.choice === "all")) body.project = true;
