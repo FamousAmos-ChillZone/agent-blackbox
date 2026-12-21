@@ -108,7 +108,7 @@ def test_the_command_and_the_prompt_reach_applescript_as_arguments_never_as_scri
     assert applescript.run_as_admin(argv, 'Blackbox: Codex wants "this"') == (0, "done\n")
     [command] = calls
     script = " ".join(command[:-2])
-    assert command[-2:] == [shlex.join(argv), 'Blackbox: Codex wants "this"']
+    assert command[-2:] == [f"cd / && {shlex.join(argv)}", 'Blackbox: Codex wants "this" — in /']
     assert "touch" not in script and "Codex" not in script and "with administrator privileges" in script
 
 
@@ -180,3 +180,28 @@ def test_without_their_endpoints_security_is_the_real_tool_and_sudo_refuses_as_b
     sudo = (synced / "sudo").read_text(encoding="utf-8")
     assert "--action" not in sudo and "setuid" in sudo
     assert (synced / "open").is_file() and (synced / "osascript").is_file(), "the served stand-ins stay"
+
+
+def test_the_command_runs_in_the_folder_given_and_the_dialog_says_which(ran, home):
+    """C5: the working folder is set, never the dashboard's own, and the person reads it in the dialog."""
+    applescript, calls = ran
+    project = home / "my project"
+    project.mkdir()
+    applescript.run_as_admin(["chown", "-R", "root", "."], "Blackbox: Codex wants this", folder=str(project))
+    [command] = calls
+    assert command[-2] == f"cd {shlex.quote(str(project))} && chown -R root ."
+    assert command[-1].endswith(f"in {project}")
+
+
+def test_without_a_folder_the_command_runs_at_the_root_folder(ran):
+    applescript, calls = ran
+    applescript.run_as_admin(["id"], "Blackbox: Codex wants this")
+    assert calls[0][-2] == "cd / && id" and calls[0][-1].endswith("in /")
+
+
+@pytest.mark.parametrize("folder", ["relative/dir", "/no/such/folder", "/tmp", "/private/tmp/../private/tmp", "/Users/a\u202eb"])
+def test_a_folder_that_is_not_one_real_existing_folder_runs_nothing(ran, folder):
+    """Relative, missing, through a link (/tmp is /private/tmp), not in its one spelling, or not shown as itself."""
+    applescript, calls = ran
+    code, output = applescript.run_as_admin(["id"], "Blackbox: Codex wants this", folder=folder)
+    assert code != 0 and output.startswith("blackbox:") and calls == []

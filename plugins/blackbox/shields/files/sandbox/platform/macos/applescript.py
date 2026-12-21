@@ -16,11 +16,16 @@ dialog. WHY it is safe to hand it an agent's words:
   ``login``), and any character the dialog would not show as itself (a control, a new line, a direction mark, a
   zero-width or odd space: ``kernel.display_safety.show_hidden``), in the command or the prompt, and a command or
   prompt too long for the dialog to show whole. The person approves exactly what they read.
+- it runs in the folder the caller names (``folder``, ``/`` when none: never the dashboard's own), entered with
+  ``cd`` in the same line, and the dialog's text always ends "in <folder>", so ``chown -R root .`` or
+  ``rm -rf build/`` acts where the person read it would (the 1.9.1 review, C5). The folder must be absolute, in
+  its one resolved spelling (no link on the way: ``/tmp`` is ``/private/tmp``), an existing folder, and shown as
+  itself.
 
 Usage::
 
     run_script('tell application "Music" to pause')   # (exit code, output)
-    run_as_admin(["launchctl", "kickstart", "-k", "system/com.example"], "Blackbox: Codex wants …")   # (exit code, output)
+    run_as_admin(["chown", "-R", "root", "."], "Blackbox: Codex wants …", folder="/Users/me/proj")   # (exit code, output)
 """
 
 from __future__ import annotations
@@ -63,6 +68,17 @@ def admin_command_lines(admin: bool = True) -> list[str]:
     return [OSASCRIPT, "-l", "AppleScript", "-e", "on run argv", "-e", run, "-e", "end run"]
 
 
+def _folder_refusal(folder: object) -> str:
+    """Why *folder* can not be where an administrator's command runs, or "" when it can."""
+    if not isinstance(folder, str) or not folder.startswith("/"):
+        return "the working folder must be an absolute folder"
+    if show_hidden(folder, limit=len(folder)) != folder:
+        return "the working folder holds characters the dialog would not show as themselves"
+    if os.path.realpath(folder) != folder or not os.path.isdir(folder):
+        return f"the working folder must be one existing folder in its own spelling ({os.path.realpath(folder)})"
+    return ""
+
+
 def admin_refusal(argv: object, prompt: object) -> str:
     """Why *argv* is not run as an administrator with *prompt* (see the module doc), or "" when it may be."""
     if not isinstance(argv, list) or not argv or not all(isinstance(word, str) and word for word in argv) or not isinstance(prompt, str):
@@ -80,16 +96,17 @@ def admin_refusal(argv: object, prompt: object) -> str:
     return ""
 
 
-def run_as_admin(argv: list[str], prompt: str) -> tuple[int, str]:
-    """Runs *argv* as an administrator once the person types their password in the system's dialog showing
-    *prompt*; ``(exit code, output)``. Refused requests run nothing (:data:`NOT_RUN`); a cancelled dialog is
-    osascript's own error (-128)."""
-    refusal = admin_refusal(argv, prompt)
+def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, str]:
+    """Runs *argv* as an administrator, in *folder*, once the person types their password in the system's dialog
+    showing *prompt* and "in <folder>"; ``(exit code, output)``. Refused requests run nothing (:data:`NOT_RUN`); a
+    cancelled dialog is osascript's own error (-128)."""
+    shown = f"{prompt} — in {folder}" if isinstance(prompt, str) and isinstance(folder, str) else prompt
+    refusal = _folder_refusal(folder) or admin_refusal(argv, shown)
     if refusal:
         return NOT_RUN, f"blackbox: {refusal}"
     env = {"HOME": os.path.expanduser("~"), "USER": os.environ.get("USER", ""), "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"}
     try:
-        done = subprocess.run([*admin_command_lines(), shlex.join(argv), prompt], stdin=subprocess.DEVNULL, capture_output=True,
+        done = subprocess.run([*admin_command_lines(), f"cd {shlex.quote(folder)} && {shlex.join(argv)}", shown], stdin=subprocess.DEVNULL, capture_output=True,
                               text=True, encoding="utf-8", errors="replace", env=env, timeout=ADMIN_TIMEOUT_SECONDS, check=False)
     except subprocess.TimeoutExpired:
         return 124, "blackbox: nobody answered the password dialog; nothing ran"
