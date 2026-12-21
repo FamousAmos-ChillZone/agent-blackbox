@@ -180,7 +180,14 @@ def requested(request: PermissionRequest) -> None:
 
 
 def read(_context: Any, _params: Mapping[str, str]) -> dict[str, Any]:
-    return {"requests": [row(each) for each in requests.pending()]}
+    """The ``permission-requests`` read: the open requests, and ``held_back`` — each instance's permission Blackbox
+    stopped asking about after several denials, as one line for the person (security review A3)."""
+    held = [{"agent": each.agent, "instance": each.instance, "permission": each.permission, "asked": each.asked,
+             "until": each.until,
+             "text": f"{product_name(each.agent) if each.agent else UNKNOWN_AGENT} asked for {each.asked} "
+                     f"{BY_ID[each.permission].name}; Blackbox stopped asking for {requests.COOLDOWN_SECONDS // 60} minutes "
+                     "and refuses them meanwhile."} for each in requests.held_back()]
+    return {"requests": [row(each) for each in requests.pending()], "held_back": held}
 
 
 __all__ = ["LASTING", "Act", "answer", "choices", "offered", "read", "requested", "row", "weakening"]
