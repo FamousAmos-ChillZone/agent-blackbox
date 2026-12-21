@@ -17,13 +17,16 @@ Claude Code reads its sign-in with ``/usr/bin/security``, which maps it, so the 
 sign-in. The tool asks to read, create and write it, and answers the same with it refused (a test Mac's trace),
 so the refusal was only a report, one pop-up per sign-in. (3) REAL Seatbelt: inside the sandbox it stays refused
 to read, create and write, and the sandbox logs NO refusal of it, while a name one byte longer is refused WITH a
-log line (the control that the log is live, and that only the exact name is quiet). (4) LIVE, a macOS VM only (it
+log line (the control that the log is live, and that only the exact name is quiet). With the ``keychain``
+permission BLOCKED it is reported, named ``keychain`` (BB-049: the person's block must reach them as a keychain
+refusal they can answer, not as an IPC one). (4) LIVE, a macOS VM only (it
 asks the keychain): the Keychain tool, asked for an item nobody made, answers "not found" (44) and the sandbox logs
 no refusal of that segment.
 """
 
 from __future__ import annotations
 
+import datetime
 import os
 import subprocess
 import sys
@@ -32,6 +35,10 @@ import uuid
 import pytest
 
 from plugins.blackbox.shields.files import changes, mode as files_mode, sandbox
+from plugins.blackbox.shields.files.sandbox.permissions import Allowances
+from plugins.blackbox.shields.files.sandbox.places import build
+from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
+from plugins.blackbox.shields.files.sandbox.platform.macos.sbpl import REFUSAL_TAG
 from tests.waiting import wait_until
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK),
@@ -113,10 +120,19 @@ def _open_as(profile: str | None, mode: str, name: str = KEYCHAIN_CHANGES) -> st
     return subprocess.run(command, capture_output=True, text=True, timeout=30, check=False).stdout.strip()
 
 
-def _refusals_logged(pid: str) -> str:
-    """The sandbox's refusals of the process *pid* in the last minute (``log show``)."""
-    return subprocess.run(["/usr/bin/log", "show", "--last", "1m", "--style", "compact", "--predicate",
-                           f'sender == "Sandbox" AND eventMessage CONTAINS "({pid})"'],
+def _since() -> str:
+    """A ``log show --start`` time just before now. WHY a start, not ``--last``: under load the wait for a line
+    can outlast a ``--last`` window, and the line then falls out of it."""
+    return (datetime.datetime.now() - datetime.timedelta(seconds=2)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _refusals_logged(pid: str, since: str, tag: str = "") -> str:
+    """The sandbox's refusals of the process *pid* since *since* (``log show``), only those carrying *tag* when
+    given. WHY the tag goes in the predicate: the kernel keeps a rule's message in the event, but the compact line
+    does not print it."""
+    tagged_only = f' AND eventMessage CONTAINS "{tag}"' if tag else ""
+    return subprocess.run(["/usr/bin/log", "show", "--start", since, "--style", "compact", "--predicate",
+                           f'sender == "Sandbox" AND eventMessage CONTAINS "({pid})"{tagged_only}'],
                           capture_output=True, text=True, timeout=120, check=False).stdout
 
 
@@ -144,15 +160,42 @@ def test_the_keychain_change_segment_stays_refused_and_is_not_reported(home):
     try:
         assert _open_as(None, "read") == _open_as(None, "read", neighbour) == "OPENED"   # the controls: both exist
         _profile(home)
+        since = _since()
         done = subprocess.run(["/usr/bin/sandbox-exec", "-f", str(sandbox.profile_path()), sys.executable, "-I", "-c",
                                OPEN_EACH, KEYCHAIN_CHANGES, neighbour], capture_output=True, text=True, timeout=30,
                               check=False).stdout.split("\n")
         pid, opened = done[0], [line for line in done[1:] if line]
         assert all(line.endswith("errno 1") for line in opened) and len(opened) == 6, opened
-        wait_until(lambda: neighbour in _refusals_logged(pid), timeout=60, what="the neighbour's refusal in the log")
-        assert f" {KEYCHAIN_CHANGES}\n" not in _refusals_logged(pid) + "\n", "the keychain segment's refusal was reported"
+        wait_until(lambda: neighbour in _refusals_logged(pid, since), timeout=60, what="the neighbour's refusal in the log")
+        assert f" {KEYCHAIN_CHANGES}\n" not in _refusals_logged(pid, since) + "\n", "the keychain segment's refusal was reported"
     finally:
         _posixshmem.shm_unlink(neighbour)
+
+
+def _keychain_blocked(home) -> str:
+    profile = home / "keychain-blocked.sb"
+    profile.write_text(macos_profile.render(build([], [], [], str(home / "canary")), "", Allowances(refused=frozenset({"keychain"}))),
+                       encoding="utf-8")
+    return str(profile)
+
+
+@MAC
+def test_with_the_keychain_blocked_its_change_segment_is_refused_as_the_keychain(home):
+    text = open(_keychain_blocked(home), encoding="utf-8").read()
+    rule = next(line for line in text.splitlines() if f'"{KEYCHAIN_CHANGES}"' in line)
+    assert "(with no-report)" not in rule and f'(with message "{REFUSAL_TAG}keychain")' in rule, rule
+
+
+@REAL
+def test_live_log_names_the_keychain_when_it_is_blocked(home):
+    since = _since()
+    done = subprocess.run(["/usr/bin/sandbox-exec", "-f", _keychain_blocked(home), sys.executable, "-I", "-c", OPEN_EACH,
+                           KEYCHAIN_CHANGES], capture_output=True, text=True, timeout=30, check=False).stdout.split("\n")
+    pid = done[0]
+    assert all(line.endswith("errno 1") for line in done[1:] if line)
+    wait_until(lambda: KEYCHAIN_CHANGES in _refusals_logged(pid, since, f"{REFUSAL_TAG}keychain"), timeout=60,
+               what="the segment's refusal in the log, named keychain")
+    assert KEYCHAIN_CHANGES not in _refusals_logged(pid, since, f"{REFUSAL_TAG}posix-ipc"), "the keychain refusal was named posix-ipc"
 
 
 @LIVE

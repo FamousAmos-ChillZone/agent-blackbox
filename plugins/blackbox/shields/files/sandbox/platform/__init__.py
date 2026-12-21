@@ -21,6 +21,7 @@ if sys.platform == "darwin":
             PROJECT_INDEX, RUN_INFIX, SETUID_NOTE, TOOLS_FOLDER, FOLDER_OPENER, brew_shim, broker_shims, command_shim, find_app, find_person_app, is_driver,
             hides_socket, launcher_script, layers, manager_shims, network_rules, open_app, open_folder, open_shim, open_url, open_with, osascript_shim, prepare,
             refresh_tools, render, run_script, shell_shim, spawn_brew, startup_places, stop_group, unavailable, unprepare)
+    from .macos import run_as_admin, run_security   # an agent's sudo and security, run outside (brokered.admin / keychain_items)
 elif sys.platform.startswith("linux"):
     from .linux import (APPS, BREW_PATHS, HELPER_REPORTS_REFUSALS, MANAGER_FOLDERS, ONCE_MINUTES, SYSTEM_NAME, ProcessFacts, describe, is_system, terminate, ONCE_SUFFIX, PROFILE_SUFFIX,
             PROJECT_INDEX, RUN_INFIX, SETUID_NOTE, TOOLS_FOLDER, FOLDER_OPENER, brew_shim, broker_shims, command_shim, find_app, find_person_app, is_driver,
@@ -33,6 +34,10 @@ else:
             refresh_tools, render, run_script, shell_shim, spawn_brew, startup_places, stop_group, unavailable, unprepare)
 
 from .peer_process import connection_pid, peer_pid   # every OS: psutil reads the process table
+
+if sys.platform != "darwin":
+    # None: this OS runs no agent's sudo or security outside yet; the go-betweens answer 501, saying so (LES-160).
+    run_as_admin = run_security = None
 
 __all__ = [
     "APPS",
@@ -72,6 +77,8 @@ __all__ = [
     "prepare",
     "refresh_tools",
     "render",
+    "run_as_admin",
+    "run_security",
     "shell_shim",
     "spawn_brew",
     "startup_places",

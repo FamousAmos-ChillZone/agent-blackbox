@@ -52,7 +52,8 @@ from typing import Optional
 from ......kernel.persistence_places import startup_places
 from .apps import APPS, ELECTRON_FLAGS, open_app
 from .launchers import ONCE_MINUTES, ONCE_SUFFIX, PROJECT_INDEX, RUN_INFIX, command_shim, launcher_script, shell_shim
-from .applescript import run_script
+from .applescript import run_as_admin, run_script
+from .credentials import run_security
 from .opener import FOLDER_OPENER, find_app, find_person_app, is_driver, open_folder, open_url, open_with
 from .processes import SYSTEM_NAME, ProcessFacts, describe, is_system, terminate
 from .profile import APP_DRIVERS, LOCAL_SSH, PROFILE_SUFFIX, SANDBOX_EXEC, hides_socket, render
@@ -134,7 +135,9 @@ __all__ = [
     "prepare",
     "refresh_tools",
     "render",
+    "run_as_admin",
     "run_script",
+    "run_security",
     "shell_shim",
     "spawn_brew",
     "startup_places",

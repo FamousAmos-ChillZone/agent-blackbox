@@ -1,0 +1,161 @@
+"""What Blackbox runs OUTSIDE the macOS agent sandbox for an agent's ``security`` and ``sudo`` (1.9.1 everyday
+sandbox, part 5; DEC-257; the go-betweens ``brokered.keychain_items`` and ``brokered.admin`` decide what may run).
+
+Contracts:
+* ``platform.run_security(argv) -> (code, out, err)``: runs ``/usr/bin/security`` with exactly *argv*, a clean
+  environment, stdin closed, bounded in words, time and output; a malformed *argv* runs nothing.
+* ``platform.run_as_admin(argv, prompt) -> (code, output)``: the system's own administrator dialog through
+  AppleScript ``do shell script … with administrator privileges``. The command and the prompt reach AppleScript
+  as ARGUMENTS, never inside the script text, so no quote in them can become AppleScript. Refused before anything
+  runs: sudo's own options, a second sudo/su/doas/login, a control or hidden character the dialog would not show,
+  and a command or prompt too long to show whole.
+* The ``security`` and ``sudo`` stand-ins in the sandbox's own tools folder (first on the sandboxed PATH) hand
+  their arguments, unchanged, to Blackbox's client (``--action keychain`` / ``--action admin``).
+
+No test here reads the person's keychain or shows a dialog: ``security`` is a stand-in script and ``osascript`` is
+faked; only the LIVE test, on a test Mac, runs AppleScript (and not as an administrator).
+"""
+
+from __future__ import annotations
+
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from plugins.blackbox.shields.files import mode as files_mode, sandbox
+from plugins.blackbox.shields.files.sandbox import platform
+
+MAC = pytest.mark.skipif(sys.platform != "darwin", reason="the outside runs are macOS's")
+LIVE = pytest.mark.skipif(sys.platform != "darwin" or os.environ.get("BLACKBOX_LIVE_PROBES") != "1",
+                          reason="runs AppleScript: only on a macOS VM with BLACKBOX_LIVE_PROBES=1")
+pytestmark = MAC
+
+#: A stand-in ``security``: prints its arguments one per line, whether a sentinel variable reached it, and what
+#: stdin held, so the test sees exactly what Blackbox ran.
+FAKE_SECURITY = """#!/bin/sh
+for word in "$@"; do printf 'arg=%s\\n' "$word"; done
+printf 'sentinel=%s\\n' "${BB_AGENT_SECRET:-}"
+read -r line && printf 'stdin=%s\\n' "$line" || printf 'stdin=closed\\n'
+[ "${1:-}" = flood ] && /usr/bin/yes x | /usr/bin/head -c 200000
+[ "${1:-}" = stall ] && exec /bin/sleep 30
+printf 'err-side\\n' >&2
+exit 7
+"""
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    real = tmp_path.resolve()
+    monkeypatch.setenv("HOME", str(real))
+    monkeypatch.setenv("BLACKBOX_HOME", str(real / "bb"))
+    return real
+
+
+@pytest.fixture
+def keychain_tool(home, monkeypatch):
+    from plugins.blackbox.shields.files.sandbox.platform.macos.credentials import keychain_tool
+    fake = home / "security"
+    fake.write_text(FAKE_SECURITY, encoding="utf-8")
+    fake.chmod(0o755)
+    monkeypatch.setattr(keychain_tool, "SECURITY", str(fake))
+    monkeypatch.setenv("BB_AGENT_SECRET", "leaked")
+    return keychain_tool
+
+
+def test_the_platform_facade_offers_both_runs():
+    assert callable(getattr(platform, "run_security", None)) and callable(getattr(platform, "run_as_admin", None))
+
+
+def test_security_runs_exactly_the_words_given_with_a_clean_environment_and_stdin_closed(keychain_tool):
+    code, out, err = keychain_tool.run_security(["find-generic-password", "-w", "-s", "my tool; rm -rf ~"])
+    assert code == 7 and err == "err-side\n"
+    assert out.splitlines() == ["arg=find-generic-password", "arg=-w", "arg=-s", "arg=my tool; rm -rf ~", "sentinel=", "stdin=closed"]
+
+
+@pytest.mark.parametrize("argv", [[], ["-i"], ["find-generic-password", "-s", "a\x00b"], ["x"] * 33, ["find", "y" * 5000], "find"])
+def test_a_malformed_request_runs_nothing(keychain_tool, home, argv):
+    code, out, err = keychain_tool.run_security(argv)
+    assert code != 0 and out == "" and err.startswith("blackbox:")
+
+
+def test_security_output_and_time_are_bounded(keychain_tool, monkeypatch):
+    code, out, _ = keychain_tool.run_security(["flood"])
+    assert len(out) == keychain_tool.MAX_OUTPUT_CHARS
+    monkeypatch.setattr(keychain_tool, "TIMEOUT_SECONDS", 1)
+    code, out, err = keychain_tool.run_security(["stall"])
+    assert code == keychain_tool.STOPPED and "stopped" in err
+
+
+@pytest.fixture
+def ran(monkeypatch):
+    from plugins.blackbox.shields.files.sandbox.platform.macos import applescript
+    calls: list[list[str]] = []
+
+    def fake_run(command, **kwargs):
+        calls.append(list(command))
+        return subprocess.CompletedProcess(command, 0, stdout="done\n", stderr="")
+    monkeypatch.setattr(applescript.subprocess, "run", fake_run)
+    return applescript, calls
+
+
+def test_the_command_and_the_prompt_reach_applescript_as_arguments_never_as_script(ran):
+    applescript, calls = ran
+    argv = ["launchctl", "kickstart", "-k", 'system/x" & (do shell script "touch /tmp/owned") & "']
+    assert applescript.run_as_admin(argv, 'Blackbox: Codex wants "this"') == (0, "done\n")
+    [command] = calls
+    script = " ".join(command[:-2])
+    assert command[-2:] == [shlex.join(argv), 'Blackbox: Codex wants "this"']
+    assert "touch" not in script and "Codex" not in script and "with administrator privileges" in script
+
+
+@pytest.mark.parametrize("argv", [["-u", "other", "id"], ["sudo", "-s"], ["/usr/bin/sudo", "id"], ["su", "root"], ["doas", "id"],
+                                  ["login"], ["rm", "a\u202eb"], ["echo", "zero\u200bwidth"], ["echo", "line\nbreak"],
+                                  ["echo", "no\u00a0break"], ["echo", "x" * 700], [], ["echo", ""]])
+def test_what_the_dialog_could_not_show_whole_or_honestly_runs_nothing(ran, argv):
+    applescript, calls = ran
+    code, output = applescript.run_as_admin(argv, "Blackbox: an agent wants this")
+    assert code != 0 and output.startswith("blackbox:") and calls == []
+
+
+@pytest.mark.parametrize("prompt", ["hidden\u202eprompt", "two\nlines", "p" * 2000])
+def test_a_prompt_the_dialog_would_not_show_honestly_runs_nothing(ran, prompt):
+    applescript, calls = ran
+    code, _ = applescript.run_as_admin(["id"], prompt)
+    assert code != 0 and calls == []
+
+
+@pytest.fixture
+def synced(home, monkeypatch):
+    from plugins.blackbox.kernel import config as config_mod
+    monkeypatch.setattr(config_mod, "_blackbox_entry", dict)
+    sandbox.sync(files_mode.build(enabled=True, sandboxed=("claude-code",)))
+    return Path(sandbox.layout.launcher_dir()) / platform.TOOLS_FOLDER
+
+
+@pytest.mark.parametrize(("program", "action"), [("security", "keychain"), ("sudo", "admin")])
+def test_the_stand_ins_hand_the_words_unchanged_to_blackbox(synced, program, action):
+    stand_in = synced / program
+    assert stand_in.is_file() and os.access(stand_in, os.X_OK), f"no {program} stand-in in the sandbox's tools folder"
+    (synced / "brew-client.py").write_text("import sys\nprint('\\n'.join(sys.argv[2:]))\n", encoding="utf-8")   # the client, faked
+    done = subprocess.run([str(stand_in), "find-generic-password", "-s", "it's \"mine\"", "$HOME"], capture_output=True,
+                          text=True, timeout=30, check=False)
+    assert done.stdout.splitlines() == ["--action", action, "find-generic-password", "-s", "it's \"mine\"", "$HOME"], done.stderr
+
+
+def test_sudo_in_the_tools_folder_is_the_go_between_not_the_setuid_note(synced):
+    assert "--action admin" in (synced / "sudo").read_text(encoding="utf-8")
+
+
+@LIVE
+def test_live_applescript_reads_a_quoted_command_as_one_argument(home):
+    """The same script text, without administrator rights: the command comes back as given, nothing in it ran."""
+    from plugins.blackbox.shields.files.sandbox.platform.macos import applescript
+    marker = home / "owned"
+    line = shlex.join(["/bin/echo", f'x" & (do shell script "touch {marker}") & "'])
+    done = subprocess.run([*applescript.admin_command_lines(admin=False), line, "a prompt"], capture_output=True, text=True,
+                          timeout=60, check=False)
+    assert done.returncode == 0 and "do shell script" in done.stdout and not marker.exists(), done.stderr
