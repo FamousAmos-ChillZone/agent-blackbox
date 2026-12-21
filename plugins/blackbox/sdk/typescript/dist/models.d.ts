@@ -132,10 +132,12 @@ export interface ThreatMatch {
     severity?: string | null;
     title?: string | null;
 }
-/** Which findings reach the person as notifications. */
+/** What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page. */
 export interface NotificationPolicy {
     enabled?: boolean;
-    min_severity?: "info" | "low" | "medium" | "high" | "critical";
+    security?: boolean;
+    lifecycle?: boolean;
+    digest?: boolean;
 }
 /** The protection settings a client may read and set (sharing consent is not one: DEC-275). */
 export interface Settings {

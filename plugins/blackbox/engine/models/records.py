@@ -231,10 +231,15 @@ class ThreatMatch:
 
 @dataclass(frozen=True)
 class NotificationPolicy:
-    """Which findings reach the person as notifications."""
+    """What reaches the person as notifications — the engine's notification policy's own switches: all of them
+    (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and
+    ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the
+    dashboard's notification page."""
 
     enabled: bool = True
-    min_severity: str = one_of(*SEVERITIES, default="high")
+    security: bool = True
+    lifecycle: bool = False
+    digest: bool = False
 
 
 @dataclass(frozen=True)

@@ -467,20 +467,19 @@
         "type": "object"
       },
       "NotificationPolicy": {
-        "description": "Which findings reach the person as notifications.",
+        "description": "What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page.",
         "properties": {
+          "digest": {
+            "type": "boolean"
+          },
           "enabled": {
             "type": "boolean"
           },
-          "min_severity": {
-            "enum": [
-              "info",
-              "low",
-              "medium",
-              "high",
-              "critical"
-            ],
-            "type": "string"
+          "lifecycle": {
+            "type": "boolean"
+          },
+          "security": {
+            "type": "boolean"
           }
         },
         "type": "object"
