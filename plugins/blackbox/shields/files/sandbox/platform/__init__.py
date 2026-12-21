@@ -34,6 +34,11 @@ else:
 
 from .peer_process import connection_pid, peer_pid   # every OS: psutil reads the process table
 
+# A command an agent asked to run as an administrator, once (``brokered/admin``: ``run_as_admin(argv, prompt)``).
+# Each OS adds its own here; one that has none leaves it out, and the broker answers 501 (LES-160).
+if sys.platform.startswith("linux"):
+    from .linux import run_as_admin as run_as_admin   # re-exported: brokered/admin reads it by getattr
+
 __all__ = [
     "APPS",
     "BREW_PATHS",
