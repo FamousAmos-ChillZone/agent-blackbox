@@ -63,6 +63,14 @@ def test_the_changelogs_newest_entry_is_the_packages_version():
     assert newest == blackbox.__version__ == package["version"]
 
 
+def test_the_public_package_files_name_no_internal_record():
+    """Felix's review: the changelog and the package files are read by people outside the team; internal record
+    numbers (decisions, lessons, fixes, issues) stay out of them."""
+    import re
+    for path in (SDK / "CHANGELOG.md", PY_SDK / "pyproject.toml", TS_SDK / "package.json"):
+        assert not re.search(r"\b(DEC|LES|FIX|BB|KI)-[A-Z0-9-]*\d", path.read_text(encoding="utf-8")), path.name
+
+
 def test_the_typescript_package_version_is_the_clients():
     package = json.loads((TS_SDK / "package.json").read_text(encoding="utf-8"))
     index = (TS_SDK / "dist" / "index.js").read_text(encoding="utf-8")
