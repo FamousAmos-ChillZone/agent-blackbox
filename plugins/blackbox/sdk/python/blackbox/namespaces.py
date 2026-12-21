@@ -169,7 +169,8 @@ class Settings(_Namespace):
                notifications: Optional[models.NotificationPolicy] = None) -> Change[models.Settings]:
         body: dict[str, object] = {"mode": mode, "block_severity": block_severity}
         if notifications is not None:
-            body["notifications"] = {"enabled": notifications.enabled, "min_severity": notifications.min_severity}
+            body["notifications"] = {"enabled": notifications.enabled, "security": notifications.security,
+                                     "lifecycle": notifications.lifecycle, "digest": notifications.digest}
         return self._change("/api/v1/settings", {k: v for k, v in body.items() if v is not None}, models.Settings)
 
 
