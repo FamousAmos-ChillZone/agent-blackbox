@@ -70,7 +70,7 @@ def openapi_document() -> dict:
         "openapi": "3.1.0",
         "info": {"title": "Blackbox engine API", "version": API_VERSION,
                  "description": "The local Blackbox engine, on 127.0.0.1 only. Use it through the client "
-                                "libraries (blackbox_sdk); this document is their contract."},
+                                "libraries (blackbox); this document is their contract."},
         "servers": [{"url": "http://127.0.0.1:9700"}],
         "paths": paths,
         "components": {

@@ -28,9 +28,9 @@ SDK = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk" / "py
 if str(SDK) not in sys.path:
     sys.path.insert(0, str(SDK))
 
-import blackbox_sdk
-from blackbox_sdk import errors, models
-from blackbox_sdk.testing import FakeEngine
+import blackbox
+from blackbox import errors, models
+from blackbox.testing import FakeEngine
 
 
 @pytest.fixture()
@@ -42,9 +42,9 @@ def fake(monkeypatch):
 
 
 def test_an_owner_gets_a_client_and_an_agent_an_agent_client(fake):
-    assert isinstance(fake.connect(), blackbox_sdk.Client)
+    assert isinstance(fake.connect(), blackbox.Client)
     agent = fake.connect(as_agent=True)
-    assert isinstance(agent, blackbox_sdk.AgentClient) and not isinstance(agent, blackbox_sdk.Client)
+    assert isinstance(agent, blackbox.AgentClient) and not isinstance(agent, blackbox.Client)
     for owner_only in ("settings", "approvals", "agents", "shields", "jobs"):
         assert not hasattr(agent, owner_only), owner_only
     assert not hasattr(agent.permissions, "set") and not hasattr(agent.permissions, "answer")
@@ -136,7 +136,7 @@ def test_the_async_client_has_the_same_shape(fake):
     fake.script_check(models.Verdict(decision="flag", reason="r"))
 
     async def run():
-        bb = await blackbox_sdk.connect_async(home=fake.home)
+        bb = await blackbox.connect_async(home=fake.home)
         verdict = await bb.check("bash", {"command": "ls"})
         status = await bb.threats.status()
         return verdict, status, bb.scope
@@ -150,11 +150,11 @@ def test_connect_to_nothing_returns_a_client_that_says_so(tmp_path):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    bb = blackbox_sdk.connect(port=port, environ={}, read_retries=0)
-    assert isinstance(bb, blackbox_sdk.AgentClient) and bb.running is False
+    bb = blackbox.connect(port=port, environ={}, read_retries=0)
+    assert isinstance(bb, blackbox.AgentClient) and bb.running is False
     assert bb.health().state == "off"
     assert bb.check("bash", {"command": "ls"}).decision == "allow"
-    assert blackbox_sdk.connect(port=port, environ={}, on_unavailable="block").check("bash").decision == "block"
+    assert blackbox.connect(port=port, environ={}, on_unavailable="block").check("bash").decision == "block"
     with pytest.raises(errors.EngineNotRunning):
         bb.findings.recent()
 
@@ -162,18 +162,18 @@ def test_connect_to_nothing_returns_a_client_that_says_so(tmp_path):
 def test_a_client_made_while_the_engine_was_down_connects_when_it_comes_up(tmp_path, monkeypatch):
     with FakeEngine() as engine:
         home = engine.home
-        bb = blackbox_sdk.connect(home=home)
+        bb = blackbox.connect(home=home)
         assert bb.running
     # the engine is gone: the same client reports it, then a new engine in the same home is found again
     assert bb.check("bash").reason == "engine_not_running" and not bb.running
     with FakeEngine() as again:
-        rebuilt = blackbox_sdk.connect(home=again.home)
+        rebuilt = blackbox.connect(home=again.home)
         assert rebuilt.running and rebuilt.health().state == "on"
 
 
 def test_reads_are_retried_and_checks_never(fake):
     fake.fail_next("findings.recent", times=2, status=503)
-    bb = blackbox_sdk.connect(home=fake.home, retry_backoff=0.0)
+    bb = blackbox.connect(home=fake.home, retry_backoff=0.0)
     assert bb.findings.recent().items == ()
     assert [op for op, _scope in fake.calls].count("findings.recent") == 3
     fake.fail_next("check.run", times=1, status=503)
@@ -183,7 +183,7 @@ def test_reads_are_retried_and_checks_never(fake):
 
 def test_a_client_error_is_never_retried(fake):
     fake.fail_next("findings.recent", times=1, status=400)
-    bb = blackbox_sdk.connect(home=fake.home, retry_backoff=0.0)
+    bb = blackbox.connect(home=fake.home, retry_backoff=0.0)
     with pytest.raises(errors.InvalidRequest):
         bb.findings.recent()
     assert [op for op, _scope in fake.calls].count("findings.recent") == 1
@@ -191,10 +191,10 @@ def test_a_client_error_is_never_retried(fake):
 
 def test_the_options_are_typed_and_checked():
     with pytest.raises(ValueError):
-        blackbox_sdk.ClientOptions(on_unavailable="maybe")
+        blackbox.ClientOptions(on_unavailable="maybe")
     with pytest.raises(ValueError):
-        blackbox_sdk.ClientOptions(timeout=0)
-    assert blackbox_sdk.ClientOptions().read_retries == 2
+        blackbox.ClientOptions(timeout=0)
+    assert blackbox.ClientOptions().read_retries == 2
 
 
 def test_an_async_agent_checks_and_guards_async_functions(fake):
@@ -203,7 +203,7 @@ def test_an_async_agent_checks_and_guards_async_functions(fake):
     fake.script_check(models.Verdict(decision="block", reason="verified threat"))
 
     async def run():
-        bb = await blackbox_sdk.connect_async(home=fake.home, as_agent=True)
+        bb = await blackbox.connect_async(home=fake.home, as_agent=True)
         agent = bb.agent("my-bot")
         ran = []
 

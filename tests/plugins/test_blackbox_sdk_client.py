@@ -1,4 +1,4 @@
-"""The Python client's connection rule: how ``blackbox_sdk.connect()`` finds the engine, proves it and
+"""The Python client's connection rule: how ``blackbox.connect()`` finds the engine, proves it and
 shows a credential (engine SDK design §3, DEC-271; BB-106 / BBD-019 are the class of bug it closes).
 
 Contracts:
@@ -35,8 +35,8 @@ SDK = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk" / "py
 if str(SDK) not in sys.path:
     sys.path.insert(0, str(SDK))
 
-import blackbox_sdk
-from blackbox_sdk import errors
+import blackbox
+from blackbox import errors
 
 TOKEN = "owner-token-" + "x" * 20
 INSTANCE = "inst-1"
@@ -135,7 +135,7 @@ def test_connect_as_owner_proves_the_listener_then_sends_the_key(home):
     _owner_key(home)
     with FakeListener(home) as engine:
         engine.write_record()
-        bb = blackbox_sdk.connect(home=home)
+        bb = blackbox.connect(home=home)
         assert bb.scope == "owner"
         assert bb.health().state == "on"
         assert _tokens_sent(engine) == [TOKEN]   # the proof call carried none; the health read did
@@ -146,7 +146,7 @@ def test_a_listener_that_can_not_sign_never_sees_the_key(home):
     with FakeListener(home, key="another-key") as engine:
         engine.write_record()
         with pytest.raises(errors.EngineIdentityUnproven):
-            blackbox_sdk.connect(home=home)
+            blackbox.connect(home=home)
         assert _tokens_sent(engine) == []
 
 
@@ -158,13 +158,13 @@ def test_a_proof_signed_for_another_port_is_refused(home):
         engine.write_record()
         engine.sign_port = engine.port + 1
         with pytest.raises(errors.EngineIdentityUnproven):
-            blackbox_sdk.connect(home=home)
+            blackbox.connect(home=home)
         assert _tokens_sent(engine) == []
 
 
 def test_no_record_is_a_client_that_is_not_running(home):
     """DEC-PENDING-6c963e: connect() never raises because the engine is down; the next call says so."""
-    bb = blackbox_sdk.connect(home=home)
+    bb = blackbox.connect(home=home)
     assert bb.running is False and bb.health().state == "off"
     with pytest.raises(errors.EngineNotRunning):
         bb.request("GET", "/api/v1/findings")
@@ -177,7 +177,7 @@ def test_a_closed_port_is_a_client_that_is_not_running(home):
     (home / "engine.json").write_text(json.dumps({"api": "v1", "engine_version": "1.10.0", "port": port,
                                                   "pid": 1, "started_at": 1, "instance_id": INSTANCE}),
                                       encoding="utf-8")
-    bb = blackbox_sdk.connect(home=home, as_agent=True, read_retries=0)
+    bb = blackbox.connect(home=home, as_agent=True, read_retries=0)
     assert bb.running is False
     assert bb.check("bash", {"command": "ls"}).reason == "engine_not_running"
     with pytest.raises(errors.EngineNotRunning):
@@ -217,7 +217,7 @@ def test_a_late_answer_is_engine_timeout_not_engine_not_running(home):
         (home / "engine.json").write_text(json.dumps({"api": "v1", "engine_version": "1.10.0", "port": silent.port,
                                                       "pid": 1, "started_at": 1, "instance_id": INSTANCE}),
                                           encoding="utf-8")
-        bb = blackbox_sdk.connect(home=home, as_agent=True, timeout=0.2, read_retries=0)
+        bb = blackbox.connect(home=home, as_agent=True, timeout=0.2, read_retries=0)
         assert bb.running is False
         verdict = bb.check("bash")
         assert (verdict.decision, verdict.reason) == ("block", "engine_timeout")
@@ -231,7 +231,7 @@ def test_a_key_file_others_can_read_is_never_used(home):
     _owner_key(home, mode=0o644)
     with FakeListener(home) as engine:
         engine.write_record()
-        bb = blackbox_sdk.connect(home=home)
+        bb = blackbox.connect(home=home)
         assert bb.scope == "agent"
         bb.health()
         assert _tokens_sent(engine) == []
@@ -241,7 +241,7 @@ def test_an_agent_client_never_reads_the_key(home):
     _owner_key(home)
     with FakeListener(home) as engine:
         engine.write_record()
-        bb = blackbox_sdk.connect(home=home, as_agent=True)
+        bb = blackbox.connect(home=home, as_agent=True)
         bb.health()
         assert bb.scope == "agent"
         assert _tokens_sent(engine) == []
@@ -254,7 +254,7 @@ def test_a_401_rereads_the_key_once_then_raises(home):
                                "doc_url": "", "request_id": "r-1", "retryable": False}})
     with FakeListener(home) as engine:
         engine.write_record()
-        bb = blackbox_sdk.connect(home=home)
+        bb = blackbox.connect(home=home)
         engine.answers["/api/v1/findings"] = [refused]
         with pytest.raises(errors.NotAuthorized):
             bb.request("GET", "/api/v1/findings")
@@ -265,7 +265,7 @@ def test_a_401_then_a_fresh_key_succeeds(home):
     _owner_key(home)
     with FakeListener(home) as engine:
         engine.write_record()
-        bb = blackbox_sdk.connect(home=home)
+        bb = blackbox.connect(home=home)
         engine.answers["/api/v1/findings"] = [
             (401, {"error": {"code": "not_authorized", "message": "restart", "doc_url": "", "request_id": "r",
                              "retryable": False}}),
@@ -281,7 +281,7 @@ def test_the_token_never_shows(home):
     _owner_key(home)
     with FakeListener(home) as engine:
         engine.write_record()
-        bb = blackbox_sdk.connect(home=home)
+        bb = blackbox.connect(home=home)
         engine.answers["/api/v1/findings"] = [(500, {"error": {"code": "internal", "message": "boom",
                                                                "doc_url": "", "request_id": "r-5",
                                                                "retryable": True}})]
@@ -294,7 +294,7 @@ def test_the_token_never_shows(home):
 def test_an_error_answer_is_one_typed_error(home):
     with FakeListener(home) as engine:
         engine.write_record()
-        bb = blackbox_sdk.connect(home=home, as_agent=True)
+        bb = blackbox.connect(home=home, as_agent=True)
         engine.answers["/api/v1/settings"] = [(403, {"error": {
             "code": "agent_cannot_change", "message": "an agent can not change settings",
             "doc_url": "http://127.0.0.1/docs/errors/agent_cannot_change", "request_id": "r-9",
@@ -310,7 +310,7 @@ def test_an_error_answer_is_one_typed_error(home):
 def test_an_answer_without_the_envelope_still_gets_a_code_and_doc_url(home):
     with FakeListener(home) as engine:
         engine.write_record()
-        bb = blackbox_sdk.connect(home=home, as_agent=True)
+        bb = blackbox.connect(home=home, as_agent=True)
         engine.answers["/api/v1/findings"] = [(429, {"detail": "slow down"})]
         with pytest.raises(errors.RateLimited) as raised:
             bb.request("GET", "/api/v1/findings")
@@ -322,7 +322,7 @@ def test_a_held_change_is_returned_not_raised(home):
     _owner_key(home)
     with FakeListener(home) as engine:
         engine.write_record()
-        bb = blackbox_sdk.connect(home=home)
+        bb = blackbox.connect(home=home)
         engine.answers["/api/v1/settings"] = [(428, {"approval": {"id": "a-1"}})]
         answer = bb.request("POST", "/api/v1/settings", body={"mode": "audit"})
         assert answer.status == 428 and answer.body["approval"]["id"] == "a-1"
@@ -332,7 +332,7 @@ def test_an_old_engine_is_said_in_plain_words(home):
     with FakeListener(home, version="1.9.1") as engine:
         engine.write_record()
         with pytest.raises(errors.EngineTooOld) as raised:
-            blackbox_sdk.connect(home=home, as_agent=True)
+            blackbox.connect(home=home, as_agent=True)
         assert "1.10.0" in str(raised.value) and "1.9.1" in str(raised.value)
 
 
@@ -340,7 +340,7 @@ def test_the_home_is_found_by_asking_the_port_and_checked_against_its_record(hom
     _owner_key(home)
     with FakeListener(home) as engine:
         engine.write_record()
-        bb = blackbox_sdk.connect(port=engine.port)
+        bb = blackbox.connect(port=engine.port)
         assert bb.home == home and bb.scope == "owner"
 
 
@@ -348,18 +348,18 @@ def test_a_home_whose_record_names_another_port_is_refused(home):
     with FakeListener(home) as engine:
         engine.write_record(port=engine.port + 1)
         with pytest.raises(errors.EngineIdentityUnproven):
-            blackbox_sdk.connect(port=engine.port, as_agent=True)
+            blackbox.connect(port=engine.port, as_agent=True)
 
 
 def test_the_environment_names_the_home(home, monkeypatch):
     with FakeListener(home) as engine:
         engine.write_record()
         monkeypatch.setenv("BLACKBOX_HOME", str(home))
-        assert blackbox_sdk.connect(as_agent=True).home == home
+        assert blackbox.connect(as_agent=True).home == home
 
 
 def test_only_loopback_is_ever_asked():
-    from blackbox_sdk import transport
+    from blackbox import transport
     for host in ("10.0.0.5", "example.com", "0.0.0.0", "192.168.1.2"):
         with pytest.raises(ValueError):
             transport.Transport(host, 9700)
@@ -372,13 +372,13 @@ def test_a_proxy_in_the_environment_is_never_used(home, monkeypatch):
     monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
     with FakeListener(home) as engine:
         engine.write_record()
-        assert blackbox_sdk.connect(home=home, as_agent=True).health().state == "on"
+        assert blackbox.connect(home=home, as_agent=True).health().state == "on"
 
 
 def test_a_redirect_is_never_followed(home):
     with FakeListener(home) as engine:
         engine.write_record()
-        bb = blackbox_sdk.connect(home=home, as_agent=True)
+        bb = blackbox.connect(home=home, as_agent=True)
         engine.answers["/api/v1/findings"] = [(307, {})]
         with pytest.raises(errors.EngineError):
             bb.request("GET", "/api/v1/findings")

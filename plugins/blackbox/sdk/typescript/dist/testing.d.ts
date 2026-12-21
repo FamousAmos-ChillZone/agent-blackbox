@@ -1,9 +1,9 @@
 /**
  * `FakeEngine`: a test engine for TypeScript developers' tests — no Blackbox install. The same engine as
- * the Python client's `blackbox_sdk.testing.FakeEngine`, held to the same contract by the conformance suite
+ * the Python client's `blackbox.testing.FakeEngine`, held to the same contract by the conformance suite
  * (both clients run every scenario against both fakes).
  *
- *   import { FakeEngine } from "@umanitek/blackbox-sdk/testing";
+ *   import { FakeEngine } from "@umanitek/blackbox/testing";
  *   const fake = await FakeEngine.start();
  *   fake.scriptCheck({ decision: "block", reason: "verified threat" });
  *   const bb = await fake.connect();                 // owner: the fake writes its own home, record and key

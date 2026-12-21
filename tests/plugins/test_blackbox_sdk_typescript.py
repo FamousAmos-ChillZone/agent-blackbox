@@ -1,5 +1,5 @@
 """The TypeScript client's own checks (engine SDK P6). Its behaviour is held to the shared contract by the
-conformance suite (``test_blackbox_sdk_conformance.py``), which runs every scenario on both clients.
+conformance suite (``test_blackbox_conformance.py``), which runs every scenario on both clients.
 
 Contracts:
 - the committed ``src/models.ts`` is exactly what the engine's records and route table generate;

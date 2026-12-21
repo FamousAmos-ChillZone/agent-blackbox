@@ -1,6 +1,6 @@
 /**
  * The TypeScript FakeEngine as an engine target of the conformance suite
- * (tests/plugins/test_blackbox_sdk_conformance.py): it starts a fake, sets it up for one scenario, the
+ * (tests/plugins/test_blackbox_conformance.py): it starts a fake, sets it up for one scenario, the
  * same way the suite sets up the Python fake, and is driven over stdin/stdout:
  *
  *   tsx test/serve.ts <scenario>     prints {"home": ..., "key": ...}; then on stdin:

@@ -2,7 +2,7 @@
 PYTHONPATH and no tsx (Penn's DX finding 2; the founder's SDK gap list item 4).
 
 Contracts:
-- the Python package's version (pyproject.toml) is ``blackbox_sdk.__version__``; the TypeScript package's
+- the Python package's version (pyproject.toml) is ``blackbox.__version__``; the TypeScript package's
   (package.json) is its ``VERSION``; the SDK changelog's newest entry is that version;
 - the committed TypeScript build (``dist/``: JavaScript and type declarations) is exactly what the sources
   build to — a drift test, like the OpenClaw bridge's bundle;
@@ -36,9 +36,9 @@ RUN_SECONDS = 120
 if str(PY_SDK) not in sys.path:
     sys.path.insert(0, str(PY_SDK))
 
-import blackbox_sdk
-from blackbox_sdk import models
-from blackbox_sdk.testing import FakeEngine
+import blackbox
+from blackbox import models
+from blackbox.testing import FakeEngine
 
 
 def _clean_env(tmp_path: Path, **extra: str) -> dict:
@@ -50,7 +50,7 @@ def _clean_env(tmp_path: Path, **extra: str) -> dict:
 
 def test_the_python_package_version_is_the_clients():
     project = tomllib.loads((PY_SDK / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert project["version"] == blackbox_sdk.__version__
+    assert project["version"] == blackbox.__version__
     assert "Private :: Do Not Upload" in project["classifiers"] and project["dependencies"] == []
 
 
@@ -60,7 +60,7 @@ def test_the_changelogs_newest_entry_is_the_packages_version():
     import re
     newest = re.search(r"^## (\S+)", (SDK / "CHANGELOG.md").read_text(encoding="utf-8"), re.MULTILINE).group(1)
     package = json.loads((TS_SDK / "package.json").read_text(encoding="utf-8"))
-    assert newest == blackbox_sdk.__version__ == package["version"]
+    assert newest == blackbox.__version__ == package["version"]
 
 
 def test_the_typescript_package_version_is_the_clients():
@@ -96,12 +96,12 @@ def test_the_python_package_installs_and_works_without_pythonpath(tmp_path):
                    timeout=RUN_SECONDS)
     with FakeEngine() as fake:
         fake.script_check(models.Verdict(decision="block", reason="verified threat"))
-        script = ("import blackbox_sdk; bb = blackbox_sdk.connect(); "
-                  "print(blackbox_sdk.__version__, bb.scope, bb.check('bash', {'command': 'ls'}).decision)")
+        script = ("import blackbox; bb = blackbox.connect(); "
+                  "print(blackbox.__version__, bb.scope, bb.check('bash', {'command': 'ls'}).decision)")
         result = subprocess.run([str(venv / "bin" / "python"), "-I", "-c", script], cwd=tmp_path,
                                 env={**env, "BLACKBOX_HOME": str(fake.home)}, capture_output=True, text=True,
                                 timeout=RUN_SECONDS, check=False)
-    assert result.stdout.split() == [blackbox_sdk.__version__, "owner", "block"], result.stdout + result.stderr
+    assert result.stdout.split() == [blackbox.__version__, "owner", "block"], result.stdout + result.stderr
 
 
 @pytest.mark.skipif(NPM is None or NODE is None, reason="npm/node not installed")
@@ -115,8 +115,8 @@ def test_the_typescript_package_installs_and_runs_on_plain_node(tmp_path):
                    cwd=project, env=env, check=True, capture_output=True, text=True, timeout=RUN_SECONDS)
     with FakeEngine() as fake:
         fake.script_check(models.Verdict(decision="block", reason="verified threat"))
-        script = ("import { connect, VERSION } from '@umanitek/blackbox-sdk';"
-                  "import { FakeEngine } from '@umanitek/blackbox-sdk/testing';"
+        script = ("import { connect, VERSION } from '@umanitek/blackbox';"
+                  "import { FakeEngine } from '@umanitek/blackbox/testing';"
                   "const bb = await connect(); const v = await bb.check('bash', { command: 'ls' });"
                   "const own = await FakeEngine.start(); const mine = await (await own.connect()).check('bash');"
                   "await own.close(); console.log(VERSION, bb.scope, v.decision, mine.decision);")

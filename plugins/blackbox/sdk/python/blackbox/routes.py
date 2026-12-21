@@ -3,7 +3,7 @@ state or may be held for the person.
 
 GENERATED from the engine's route table (``plugins/blackbox/engine/contract/routes.py``) by
 ``python -m plugins.blackbox.engine.contract``. Do not edit: change the table and regenerate.
-The test engine (``blackbox_sdk.testing``) enforces these scopes as the engine does.
+The test engine (``blackbox.testing``) enforces these scopes as the engine does.
 """
 
 from __future__ import annotations

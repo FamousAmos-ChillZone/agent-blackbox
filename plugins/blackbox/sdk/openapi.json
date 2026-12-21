@@ -814,7 +814,7 @@
     }
   },
   "info": {
-    "description": "The local Blackbox engine, on 127.0.0.1 only. Use it through the client libraries (blackbox_sdk); this document is their contract.",
+    "description": "The local Blackbox engine, on 127.0.0.1 only. Use it through the client libraries (blackbox); this document is their contract.",
     "title": "Blackbox engine API",
     "version": "1.0.0"
   },

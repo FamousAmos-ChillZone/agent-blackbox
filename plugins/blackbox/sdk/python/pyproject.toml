@@ -1,5 +1,5 @@
-# The Blackbox engine client for Python (blackbox_sdk). Standard library only; it imports nothing of the
-# Blackbox plugin it lives beside. Its version is blackbox_sdk.__version__ (a test keeps the two equal).
+# The Blackbox engine client for Python (blackbox). Standard library only; it imports nothing of the
+# Blackbox plugin it lives beside. Its version is blackbox.__version__ (a test keeps the two equal).
 # "Private :: Do Not Upload": package indexes refuse it, because where it is published is the founder's call.
 
 [build-system]
@@ -7,7 +7,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "blackbox-sdk"
+name = "agent-blackbox"
 version = "0.1.0"
 description = "The Blackbox engine client: the standard way an application uses the local Blackbox engine."
 requires-python = ">=3.9"
@@ -21,4 +21,4 @@ classifiers = [
 ]
 
 [tool.setuptools]
-packages = ["blackbox_sdk"]
+packages = ["blackbox"]

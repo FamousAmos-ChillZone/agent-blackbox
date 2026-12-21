@@ -4,7 +4,7 @@ Usage::
 
     sign_proof(key, nonce, port, instance_id)   # -> the hex HMAC the client's ``proof.verify`` checks
 
-The client (``sdk/python/blackbox_sdk/proof.py``) can not import the plugin, so the four lines are
+The client (``sdk/python/blackbox/proof.py``) can not import the plugin, so the four lines are
 written twice; ``test_blackbox_engine`` proves the two sides agree (a drift fails it).
 """
 

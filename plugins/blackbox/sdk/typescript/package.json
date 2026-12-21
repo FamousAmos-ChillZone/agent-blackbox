@@ -1,5 +1,5 @@
 {
-  "name": "@umanitek/blackbox-sdk",
+  "name": "@umanitek/blackbox",
   "version": "0.1.0",
   "description": "The Blackbox engine client for TypeScript: the standard way an application uses the local Blackbox engine.",
   "private": true,
