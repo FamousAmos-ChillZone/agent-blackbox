@@ -24,9 +24,9 @@ This sample asks before installing a package, and handles each of the four decis
 ```python
 import os
 
-import blackbox_sdk
+import blackbox
 
-bb = blackbox_sdk.connect(as_agent=True)
+bb = blackbox.connect(as_agent=True)
 
 
 def may_run(command: str) -> bool:
@@ -50,9 +50,9 @@ print("run it:", "yes" if may_run("npm install left-pad") else "no")
 
 <!-- sample: typescript/check_command.ts -->
 ```ts
-import { connect } from "@umanitek/blackbox-sdk";
+import * as blackbox from "@umanitek/blackbox";
 
-const bb = await connect({ asAgent: true });
+const bb = await blackbox.connect({ asAgent: true });
 
 /** Ask Blackbox about a command before running it. True means go ahead. */
 async function mayRun(command: string): Promise<boolean> {
@@ -90,7 +90,9 @@ run it: yes
 |---|---|---|---|
 | `cwd` | `cwd` | `""` | the folder the action runs in |
 | `timeout` (seconds) | `timeoutMs` (milliseconds) | the client's | how long to wait for this verdict |
-| `on_unavailable` | `onUnavailable` | `"allow"` | what to do if Blackbox is not running: `"allow"` or `"block"` |
+| `on_unavailable` | `onUnavailable` | the client's (`"allow"`) | what to do if Blackbox is not running: `"allow"` or `"block"` |
+
+A `check()` is never sent twice, even after a timeout.
 
 ## Good habits
 
@@ -102,5 +104,6 @@ run it: yes
 
 ## Next
 
-[Verdicts and failures](concepts.md) explains every field of a verdict, and what happens when
-Blackbox cannot judge an action.
+- [Protect your own agent](protect-your-agent.md): let the SDK do these checks for every action of your bot.
+- [Verdicts and failures](concepts.md): every field of a verdict, and what happens when Blackbox
+  cannot judge an action.

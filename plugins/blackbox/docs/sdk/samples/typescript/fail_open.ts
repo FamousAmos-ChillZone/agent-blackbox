@@ -1,16 +1,11 @@
-import { connect, EngineUnavailable, type AgentClient } from "@umanitek/blackbox-sdk";
+import * as blackbox from "@umanitek/blackbox";
 
-let bb: AgentClient | null = null;
-try {
-  bb = await connect({ asAgent: true });
-} catch (error) {
-  if (!(error instanceof EngineUnavailable)) throw error;
-  console.log("Blackbox is not available:", error.code);
-}
+const bb = await blackbox.connect({ asAgent: true });
+if (!bb.running) console.log("Blackbox is not running.");
+console.log("protection:", (await bb.health()).state);
 
-if (bb === null) {
-  console.log("Carrying on without a check.");
-} else {
-  const verdict = await bb.check("bash", { command: "ls" });
-  console.log("decision:", verdict.decision);
-}
+const verdict = await bb.check("bash", { command: "ls" });
+console.log("decision:", verdict.decision, verdict.checked ? "(checked)" : "(not checked)");
+
+const strict = await bb.check("bash", { command: "ls" }, { onUnavailable: "block" });
+console.log("fail-closed decision:", strict.decision);

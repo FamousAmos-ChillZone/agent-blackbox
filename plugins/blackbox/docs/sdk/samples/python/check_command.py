@@ -1,8 +1,8 @@
 import os
 
-import blackbox_sdk
+import blackbox
 
-bb = blackbox_sdk.connect(as_agent=True)
+bb = blackbox.connect(as_agent=True)
 
 
 def may_run(command: str) -> bool:
