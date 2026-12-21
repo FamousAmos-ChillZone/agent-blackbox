@@ -1,28 +1,35 @@
 """Whether an agent's process really runs inside Blackbox's Linux sandbox (``blackbox-sandbox``), asked by the dashboard
 at the agent's session start: :func:`process_is_sandboxed` (DEC-265's guard; the security review of the 1.9.1 everyday
-sandbox, §H). It catches every way an agent was started around the launcher: an alias, a function, ``ZDOTDIR`` or a
-PATH written into a shell startup file, whoever won the race against the restore.
+sandbox, §H and §J). It catches every way an agent was started around the launcher: an alias, a function, ``ZDOTDIR``
+or a PATH written into a shell startup file, whoever won the race against the restore.
 
-SANDBOXED needs ALL the marks the launcher leaves, each of which the agent can not take back from inside:
+SANDBOXED needs ALL of these:
 
-* ``NoNewPrivs: 1`` in ``/proc/<pid>/status`` (the kernel never clears no_new_privs);
-* a user AND a mount namespace other than the asker's (``/proc/<pid>/ns/user``, ``…/mnt``);
-* the launcher's cgroup scope: the process's cgroup ends in ``blackbox-agents.slice/blackbox-agent-<…>.scope``
-  (``helper/src/platform/linux/sandbox/scope.rs``; the cgroup tree is read-only inside the sandbox).
+* the agent's own marks: ``NoNewPrivs: 1``, and a user AND a mount namespace other than the asker's;
+* the LAUNCHER among its ancestors (parents followed, at most :data:`MAX_ANCESTORS`): a process whose program
+  (``/proc/<pid>/exe``) is the installed launcher, held by root — a copy the person could change is not it;
+* that launcher run on a policy Blackbox rendered: its ``--policy`` file sits in Blackbox's sandbox folder and the
+  digest on its second line is one of the caller's *digests* (``profiles.render_signed``, the caller's to give: the
+  launcher reads any policy the person's processes can write, LES-154);
+* with a cgroup scope (``blackbox-agents.slice/blackbox-agent-<digest12>-<id>.scope``): the scope's digest is that
+  policy's, and the scope's leader is that launcher (it sits in the same scope). A run without a scope (no user
+  systemd, cgroup v1) is judged by the launcher alone (J3: never a false HIGH).
 
-One missing is NOT_SANDBOXED: a bypass, or another sandbox (flatpak's bwrap sets no_new_privs and namespaces too, but
-not Blackbox's scope). Whatever can not be read — the process is gone, hidepid, a field missing — is COULD_NOT_TELL,
-never SANDBOXED (LES-159). The asker is the reference: the dashboard, outside every sandbox. An asker that carries the
-launcher's marks itself (a hook run inside an agent's sandbox) is no reference, and the answer is COULD_NOT_TELL.
+WHY the launcher and the digest (J2, High): every mark alone — the scope's name (``systemd-run --user --scope``), the
+namespaces (``unshare``), no_new_privs (``setpriv``) — can be made by a line in a shell start file. One missing is
+NOT_SANDBOXED. Whatever can not be read — the process is gone, hidepid, a field missing, a launcher root does not
+hold — is COULD_NOT_TELL, never SANDBOXED (LES-159); so is an asker with no_new_privs itself (no reference), a caller
+with no digests, and a pid whose start time is not the one the caller saw or changes while asking (J3: a pid reused
+is another process).
 
-Stated: a person's own program outside the sandbox could imitate all four (its own namespaces, no_new_privs and a
-``systemd-run --user`` scope of that name); this check is a tripwire for a launcher bypass, not proof against a
-process built to pass it.
+Stated residual: the policy FILE the launcher read is the person's to write. A process of the person's could write a
+looser policy carrying one of Blackbox's digests on its second line and start the real launcher on it; closing that
+needs policies the person can not write (the root helper's), which the launcher does not read today.
 
 Usage::
 
-    from ..sandbox_check import SandboxCheck
-    if process_is_sandboxed(agent_pid) is not SandboxCheck.SANDBOXED:
+    answer = process_is_sandboxed(agent_pid, digests={profiles.digest_of(path)}, started=start_time_seen)
+    if not answer.sandboxed:
         ...
 """
 
@@ -30,15 +37,22 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Collection
 from typing import Optional
 
+from ...root_owned import held_by_root
 from ...sandbox_check import SandboxCheck
+from ..profile import SANDBOX
 
 #: Where the kernel shows processes.
 PROC = "/proc"
-#: The slice and scope the launcher runs every agent in (``scope.rs`` ``SLICE`` / ``UNIT_PREFIX``).
-AGENT_SCOPE = re.compile(r"/blackbox-agents\.slice/blackbox-agent-[0-9a-z]+-[0-9a-f]+\.scope$")
-#: The most read of a status or cgroup file (both are a few hundred bytes).
+#: The slice and scope the launcher runs every agent in (``scope.rs`` ``SLICE`` / ``UNIT_PREFIX``); group 1 the digest.
+AGENT_SCOPE = re.compile(r"/blackbox-agents\.slice/blackbox-agent-([0-9a-z]+)-[0-9a-f]+\.scope$")
+#: The digest characters a scope's name carries (``scope.rs`` ``DIGEST_CHARS``).
+SCOPE_DIGEST_CHARS = 12
+#: How many parents are followed looking for the launcher (the launcher, its namespace child, a shell or two).
+MAX_ANCESTORS = 32
+#: The most read of a status, stat, cgroup, cmdline or policy head (all small; a policy's digest is on line 2).
 MAX_READ = 16 * 1024
 
 
@@ -50,18 +64,24 @@ def _read(path: str) -> Optional[str]:
         return None
 
 
-def _no_new_privs(proc: str, pid: int) -> Optional[bool]:
-    status = _read(f"{proc}/{pid}/status")
-    found = re.search(r"^NoNewPrivs:\s*([01])\s*$", status or "", re.MULTILINE)
-    return None if found is None else found.group(1) == "1"
+def _field(proc: str, pid: int, name: str) -> Optional[str]:
+    found = re.search(rf"^{name}:\s*(\S+)\s*$", _read(f"{proc}/{pid}/status") or "", re.MULTILINE)
+    return None if found is None else found.group(1)
 
 
-def _in_agent_scope(proc: str, pid: int) -> Optional[bool]:
-    cgroup = _read(f"{proc}/{pid}/cgroup")
-    if cgroup is None:
+def _started(proc: str, pid: int) -> Optional[int]:
+    """The start time (``/proc/<pid>/stat`` field 22, after the name in brackets, which may hold any character)."""
+    stat = _read(f"{proc}/{pid}/stat") or ""
+    fields = stat[stat.rfind(")") + 1:].split()
+    return int(fields[19]) if ")" in stat and len(fields) > 19 and fields[19].isdigit() else None
+
+
+def _cgroup(proc: str, pid: int) -> Optional[str]:
+    text = _read(f"{proc}/{pid}/cgroup")
+    if text is None:
         return None
-    unified = [line.split(":", 2)[2] for line in cgroup.splitlines() if line.startswith("0::")]
-    return bool(unified) and AGENT_SCOPE.search(unified[0].strip()) is not None
+    unified = [line.split(":", 2)[2].strip() for line in text.splitlines() if line.startswith("0::")]
+    return unified[0] if unified else ""
 
 
 def _namespace(proc: str, pid: int, kind: str) -> Optional[str]:
@@ -71,28 +91,83 @@ def _namespace(proc: str, pid: int, kind: str) -> Optional[str]:
         return None
 
 
-def _marks(proc: str, pid: int) -> Optional[tuple[bool, bool, str, str]]:
-    """(no_new_privs, in an agent scope, user namespace, mount namespace), or None when any can not be read."""
-    nnp, scope = _no_new_privs(proc, pid), _in_agent_scope(proc, pid)
-    user, mnt = _namespace(proc, pid, "user"), _namespace(proc, pid, "mnt")
-    if nnp is None or scope is None or user is None or mnt is None:
-        return None
-    return nnp, scope, user, mnt
+def _argv(proc: str, pid: int) -> list[str]:
+    return [word for word in (_read(f"{proc}/{pid}/cmdline") or "").split("\0") if word]
 
 
-def process_is_sandboxed(pid: int, reference_pid: Optional[int] = None, proc: str = PROC) -> SandboxCheck:
-    """Whether *pid* runs inside Blackbox's sandbox, judged against *reference_pid* (default: this process, the
-    dashboard) — see the module doc. *proc* is for tests."""
+def _policy_digest(argv: list[str], policy_folder: str) -> str:
+    """The digest of the policy the launcher was run on, when that policy is in *policy_folder*; else ""."""
+    policy = argv[argv.index("--policy") + 1] if "--policy" in argv[:-1] else ""
+    real, folder = os.path.realpath(policy), os.path.realpath(policy_folder)
+    if not policy or os.path.commonpath([real, folder]) != folder:
+        return ""
+    lines = (_read(real) or "").splitlines()
+    marker = lines[1].rsplit("sha256:", 1) if len(lines) > 1 else []
+    return marker[1].strip() if len(marker) == 2 else ""
+
+
+def _launcher_of(proc: str, pid: int, launcher: str) -> Optional[int]:
+    """The nearest ancestor of *pid* whose program is *launcher* run with a policy: its pid, 0 when there is none, None
+    when a parent could not be read."""
+    real_launcher, seen = os.path.realpath(launcher), set()
+    current = pid
+    for _ in range(MAX_ANCESTORS):
+        parent = _field(proc, current, "PPid")
+        if parent is None or not parent.isdigit():
+            return None
+        current = int(parent)
+        if current <= 1 or current in seen:
+            return 0
+        seen.add(current)
+        try:
+            program = os.path.realpath(os.readlink(f"{proc}/{current}/exe"))
+        except OSError:
+            continue   # a process of another user (or gone): not ours to read, the walk goes on
+        if program == real_launcher and "--policy" in _argv(proc, current):
+            return current   # the launcher's own namespace child, a fork, may carry no arguments of its own
+    return 0
+
+
+def _judge(pid: int, reference: int, digests: Collection[str], proc: str, launcher: str, policy_folder: str) -> SandboxCheck:
+    marks = [_field(proc, pid, "NoNewPrivs"), _namespace(proc, pid, "user"), _namespace(proc, pid, "mnt"), _cgroup(proc, pid)]
+    asker = [_field(proc, reference, "NoNewPrivs"), _namespace(proc, reference, "user"), _namespace(proc, reference, "mnt")]
+    if None in marks or None in asker or asker[0] != "0" or not digests:
+        return SandboxCheck.COULD_NOT_TELL
+    nnp, user, mnt, cgroup = marks
+    if nnp != "1" or user == asker[1] or mnt == asker[2]:
+        return SandboxCheck.NOT_SANDBOXED
+    if not held_by_root(launcher):
+        return SandboxCheck.COULD_NOT_TELL
+    found = _launcher_of(proc, pid, launcher)
+    if found is None:
+        return SandboxCheck.COULD_NOT_TELL
+    digest = _policy_digest(_argv(proc, found), policy_folder) if found else ""
+    if not digest or digest not in digests:
+        return SandboxCheck.NOT_SANDBOXED
+    scope = AGENT_SCOPE.search(cgroup or "")
+    if scope and (scope.group(1) != digest[:SCOPE_DIGEST_CHARS] or _cgroup(proc, found) != cgroup):
+        return SandboxCheck.NOT_SANDBOXED   # a scope someone else made, or one whose leader is not this launcher
+    return SandboxCheck.SANDBOXED
+
+
+def process_is_sandboxed(pid: int, reference_pid: Optional[int] = None, *, digests: Collection[str] = (),
+                         started: Optional[int] = None, proc: str = PROC, launcher: str = SANDBOX,
+                         policy_folder: str = "") -> SandboxCheck:
+    """Whether *pid* runs inside Blackbox's sandbox (see the module doc), judged against *reference_pid* (default: this
+    process, the dashboard). *digests*: the policy digests Blackbox rendered for this agent (none: COULD_NOT_TELL).
+    *started*: the start time the caller saw for *pid* (``/proc/<pid>/stat`` field 22), to pin it. *policy_folder*:
+    Blackbox's sandbox folder (default: this person's). *proc* and *launcher* are for tests."""
     reference_pid = os.getpid() if reference_pid is None else reference_pid
     if not all(type(each) is int and each > 0 for each in (pid, reference_pid)):
         return SandboxCheck.COULD_NOT_TELL
-    agent, reference = _marks(proc, pid), _marks(proc, reference_pid)
-    if agent is None or reference is None or (reference[0] and reference[1]):
+    if not policy_folder:
+        from .......kernel import constants   # late: the default folder only
+        policy_folder = str(constants.blackbox_home() / "sandbox")
+    before = _started(proc, pid)
+    if before is None or (started is not None and started != before):
         return SandboxCheck.COULD_NOT_TELL
-    nnp, scope, user, mnt = agent
-    if nnp and scope and user != reference[2] and mnt != reference[3]:
-        return SandboxCheck.SANDBOXED
-    return SandboxCheck.NOT_SANDBOXED
+    answer = _judge(pid, reference_pid, frozenset(digests), proc, launcher, policy_folder)
+    return answer if _started(proc, pid) == before else SandboxCheck.COULD_NOT_TELL
 
 
-__all__ = ["AGENT_SCOPE", "process_is_sandboxed"]
+__all__ = ["AGENT_SCOPE", "MAX_ANCESTORS", "process_is_sandboxed"]
