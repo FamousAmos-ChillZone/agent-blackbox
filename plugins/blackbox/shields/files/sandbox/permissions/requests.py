@@ -50,6 +50,10 @@ COOLDOWN_SECONDS = 15 * 60
 #: How long a request waits for the person; one nobody answered by then is a deny (DEC-257: no answer means deny),
 #: cooled down like "Keep blocked", and nothing is added.
 ANSWER_SECONDS = 15 * 60
+#: How long a request a command is WAITING on stays open: the design's two minutes (DEC-257; security review A4: a
+#: "yes" long after would run what the agent has moved on from). The waiting client's next ask is then told no. A
+#: refusal the agent retries later itself keeps :data:`ANSWER_SECONDS`.
+WAITING_ANSWER_SECONDS = 120
 MAX_WHAT_CHARS = 200
 #: The most text kept for the person to read in full (an AppleScript).
 MAX_DETAIL_CHARS = 16 * 1024
@@ -87,7 +91,7 @@ def digest(permission: str, agent: str, project: str, what: str = "") -> str:
 def _expire(now: float) -> None:
     """Closes every request nobody answered within :data:`ANSWER_SECONDS` as a deny (the caller holds the lock)."""
     for request_id, request in list(_open.items()):
-        if now - request.created > ANSWER_SECONDS:
+        if now > (request.expires or request.created + ANSWER_SECONDS):
             del _open[request_id]
             _cool(request, now)
             logger.info("blackbox: nobody answered the %s request of %s in time: denied", request.permission, request.agent or "an agent")
@@ -121,9 +125,11 @@ def _holding(pair: tuple[str, str], now: float) -> Optional[HeldBack]:
 
 
 def raise_request(permission: str, agent: str, instance: str, project: str, what: str, pid: int = 0,
-                  now: Optional[float] = None, detail: str = "", target: str = "") -> Optional[PermissionRequest]:
+                  now: Optional[float] = None, detail: str = "", target: str = "",
+                  waiting: bool = False) -> Optional[PermissionRequest]:
     """Opens a request, or answers None when one is open for (instance, permission, target), the person
-    kept it blocked lately, or the bounds are reached. *target*: the one host or item asked for."""
+    kept it blocked lately, or the bounds are reached. *target*: the one host or item asked for. *waiting*: a command
+    is held on the answer (a broker): the request expires after :data:`WAITING_ANSWER_SECONDS`."""
     now = time.time() if now is None else now
     key = (instance or agent, permission, target)
     pair = key[:2]
@@ -146,7 +152,7 @@ def raise_request(permission: str, agent: str, instance: str, project: str, what
         request = PermissionRequest(id=sealed[:16] + hashlib.sha256(f"{instance}{now}".encode()).hexdigest()[:8],
                                     permission=permission, agent=agent, instance=instance, project=project,
                                     what=what[:MAX_WHAT_CHARS], digest=sealed, pid=pid, created=now, detail=detail[:MAX_DETAIL_CHARS],
-                                    target=target)
+                                    target=target, expires=now + (WAITING_ANSWER_SECONDS if waiting else ANSWER_SECONDS))
         _open[request.id] = request
         recent.append(now)
         return request
@@ -221,6 +227,7 @@ __all__ = [
     "MAX_OPEN_PER_ASKER",
     "MAX_WHAT_CHARS",
     "OPEN",
+    "WAITING_ANSWER_SECONDS",
     "HeldBack",
     "digest",
     "get",

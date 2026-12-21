@@ -106,8 +106,10 @@ def _scope_of(settings: Settings, permission: str, agent: str, folder: str, targ
     return Scope(agent=agent, project=project)
 
 
-def _open(permission: str, scope: Scope, instance: str, what: str, pid: int, detail: str = "", target: str = "") -> bool:
-    opened = requests.raise_request(permission, scope.agent, instance, scope.project, what, pid, detail=detail, target=target)
+def _open(permission: str, scope: Scope, instance: str, what: str, pid: int, detail: str = "", target: str = "",
+          waiting: bool = False) -> bool:
+    opened = requests.raise_request(permission, scope.agent, instance, scope.project, what, pid, detail=detail, target=target,
+                                    waiting=waiting)
     if opened is not None:
         answers.requested(opened)
     return opened is not None
@@ -147,7 +149,8 @@ def broker_decision(permission: str, agent: str, instance: str, folder: str, wha
     asked = requests.state(instance or agent, permission, target)
     if asked == requests.COOLING:
         return REFUSED
-    opened = asked == requests.OPEN or _open(permission, scope, instance, what, pid, what if show_whole else "", target)
+    opened = asked == requests.OPEN or _open(permission, scope, instance, what, pid, what if show_whole else "", target,
+                                             waiting=True)   # the asker is held on the answer (security review A4)
     return WAITING if opened else REFUSED
 
 

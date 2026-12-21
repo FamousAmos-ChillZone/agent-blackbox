@@ -85,3 +85,23 @@ def test_a_denial_keeps_its_cool_down_through_a_flood_of_other_denials():
             _deny(request, now=T0 + 1)
     assert _ask("kept", now=T0 + 100) is None
     assert requests.state("claude-code:s1", ITEMS, "kept", now=T0 + 100) == requests.COOLING
+
+
+def test_a_request_a_waiting_command_is_held_on_expires_as_a_deny_after_two_minutes():
+    """Security review A4: the client of a brokered request waits 120 s; a later "yes" would land after it gave up."""
+    waiting = requests.raise_request(ITEMS, "claude-code", "claude-code:s1", "", "security find-generic-password -s a",
+                                     now=T0, target="a", waiting=True)
+    later = requests.raise_request("open-apps", "claude-code", "claude-code:s1", "", "open -a X f", now=T0)
+    assert waiting.expires == T0 + requests.WAITING_ANSWER_SECONDS == T0 + 120
+    assert later.expires == T0 + requests.ANSWER_SECONDS
+    open_ids = {each.id for each in requests.pending(now=T0 + 121)}
+    assert waiting.id not in open_ids and later.id in open_ids
+    assert requests.state("claude-code:s1", ITEMS, "a", now=T0 + 121) == requests.COOLING
+
+
+def test_the_broker_asks_with_the_short_wait(monkeypatch, tmp_path):
+    from plugins.blackbox.shields.files.sandbox import permissions
+    monkeypatch.setattr(permissions, "current", lambda: permissions.Settings())
+    assert permissions.broker_decision("open-apps", "claude-code", "claude-code:s1", str(tmp_path), "open -a X f") == permissions.WAITING
+    [request] = requests.pending()
+    assert request.expires - request.created == requests.WAITING_ANSWER_SECONDS
