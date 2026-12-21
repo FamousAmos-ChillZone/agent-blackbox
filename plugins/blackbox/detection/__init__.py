@@ -70,9 +70,9 @@ ALWAYS_BLOCKED: tuple[AlwaysBlocked, ...] = (
     AlwaysBlocked(STARTUP_ITEM, "Places something starts from by itself",
                   "launchd jobs, login items, cron and at, systemd units, SSH login files, git's settings, Homebrew's folders, and "
                   "sudo writes that change how the system starts or logs in", "startup-items"),
-    AlwaysBlocked(SHELL_STARTUP, "Your shell startup files, once you protect them",
-                  "~/.zshrc, ~/.bashrc and the other files a new terminal runs: open to agents by default (installers need "
-                  "them), refused in every mode for an agent you set them to ask or block for", "shell-startup"),
+    AlwaysBlocked(SHELL_STARTUP, "Your shell startup files",
+                  "~/.zshrc, ~/.bashrc and the other files a new terminal runs: refused in every mode for an agent they are "
+                  "not allowed for (installers need them: allow them per agent or for all)", "shell-startup"),
     AlwaysBlocked(UNREAD_CALL, "Actions Blackbox could not read", "a command it could not read in full was not checked"),
     AlwaysBlocked(MANAGER_ORDER, "Orders from whoever manages this machine", "when an add-on carries them"),
 )
