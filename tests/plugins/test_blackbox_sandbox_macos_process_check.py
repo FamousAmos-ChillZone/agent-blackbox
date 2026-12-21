@@ -107,6 +107,16 @@ def test_an_agent_started_by_blackboxs_launcher_is_sandboxed_and_a_plain_process
     assert _check(plain.pid) is platform.SandboxCheck.NOT_SANDBOXED
 
 
+def test_the_pid_is_pinned_by_the_one_shared_definition(launched):
+    """L1: macOS pins the pid with sandbox_check.same_process, never a tolerance or a reading of its own: no start
+    time from the caller is COULD_NOT_TELL, and one within the shared tolerance is the same process."""
+    from plugins.blackbox.shields.files.sandbox.platform import sandbox_check
+    wait_until(lambda: _running_cat(launched.pid), what="the agent Blackbox's launcher started")
+    assert platform.process_is_sandboxed(launched.pid, digests=_digests()) is platform.SandboxCheck.COULD_NOT_TELL
+    near = _start(launched.pid) + sandbox_check.START_TOLERANCE_SECONDS * 0.75
+    assert _check(launched.pid, started=near) is platform.SandboxCheck.SANDBOXED
+
+
 def test_a_looser_profile_carrying_blackboxs_marker_is_not_sandboxed(launched, tmp_path):
     """L2: a program of the person's writes a looser profile beside Blackbox's, copies the agent's digest marker into
     it, and starts the real launcher on it. The launch record names the digest computed from the text it ran, so the

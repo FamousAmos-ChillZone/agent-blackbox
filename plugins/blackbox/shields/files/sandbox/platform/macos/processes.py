@@ -17,7 +17,7 @@ from platform import machine
 from typing import Callable, Collection, Optional
 
 from ......kernel import constants
-from ..sandbox_check import SandboxCheck, process_started
+from ..sandbox_check import SandboxCheck, same_process
 from .launchers import LAUNCH_CONTROL, LAUNCH_PROBE_PREFIX, STARTED_FOLDER
 
 PS = "/bin/ps"
@@ -100,8 +100,6 @@ def _sandbox_check(pid: int, operation: bytes, name: bytes) -> int:
     return call(pid, operation, _GLOBAL_NAME, name)
 
 
-#: How far two readings of one process's start time may differ (``psutil`` gives seconds as a float).
-_SAME_START = 0.01
 
 
 
@@ -144,22 +142,21 @@ def process_is_sandboxed(pid: int, reference_pid: Optional[int] = None, *, diges
     signature every OS shares.
     *digests*: the profile digests Blackbox rendered for this agent (none: COULD_NOT_TELL); the launch record names
     the digest of the profile it ran, and only a launch of one of them counts. *started*: the start time the caller
-    saw for *pid* (``psutil`` ``create_time``), which pins it before and after the question (the re-review, J7).
+    saw for *pid* (``sandbox_check.process_started``), which pins it before and after the question through
+    ``sandbox_check.same_process`` (the re-review, J7; L1); none is COULD_NOT_TELL.
     *reference_pid* is the Linux half's (a process to compare namespaces with); macOS ignores it.
     SANDBOXED only when the profile refuses that launch's probe name and allows the control name
     (``launchers.LAUNCH_PROBE_PREFIX`` / ``LAUNCH_CONTROL``) — never "some Seatbelt profile": Codex and Claude Code
-    bring their own. NOT_SANDBOXED for any other process; COULD_NOT_TELL for a pid of 0 or below, a start time that is
+    bring their own. NOT_SANDBOXED for any other process; COULD_NOT_TELL for a pid of 0 or below, no start time or one that is
     not the one the caller saw, a process gone, launches that can not be read, or an answer that is not exactly 0
     or 1."""
-    if type(pid) is not int or pid <= 0 or not digests:
-        return SandboxCheck.COULD_NOT_TELL
-    before = process_started(pid)   # the ONE start-time definition the caller's *started* comes from too (L1)
-    if before is None or (started is not None and abs(started - before) > _SAME_START):
+    # The pid is pinned before and after the question by the ONE shared definition (L1): sandbox_check.same_process.
+    if type(pid) is not int or pid <= 0 or not digests or not same_process(pid, started):
         return SandboxCheck.COULD_NOT_TELL
     try:
         answer = _judge(pid, frozenset(digests))
     except (OSError, AttributeError):
         return SandboxCheck.COULD_NOT_TELL
-    return answer if process_started(pid) == before else SandboxCheck.COULD_NOT_TELL
+    return answer if same_process(pid, started) else SandboxCheck.COULD_NOT_TELL
 
 __all__ = ["SYSTEM_NAME", "SYSTEM_PREFIXES", "ProcessFacts", "describe", "is_system", "process_is_sandboxed", "started_folder", "terminate"]
