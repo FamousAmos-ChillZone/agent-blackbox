@@ -26,6 +26,7 @@ judged, and the asker refuses it. A broken Blackbox answers 503 and the asker fa
 # annotation as the class itself, and that class is imported inside ``register``.
 import json
 import logging
+import os
 from typing import Any, Callable
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,18 @@ MAX_CWD_CHARS = 500
 Cache = Callable[..., Any]
 
 
+def folder_of(own: str, asked: str) -> str:
+    """The folder a token-free caller's call is judged in: its process's own working folder *own*, narrowed to *asked*
+    (the body's) only when *asked* is inside it; "" when the caller's folder is not known — nothing is read relative
+    to a folder it names (security review V2: files outside the caller's reach are never read on its behalf)."""
+    if not own:
+        return ""
+    real_own = os.path.realpath(own)
+    real_asked = os.path.realpath(asked) if asked.startswith("/") else ""
+    inside = real_asked == real_own or real_asked.startswith(real_own.rstrip("/") + "/")
+    return real_asked if real_asked and inside else real_own
+
+
 def register(app: Any, swr: Cache) -> None:
     """Add the verdict route to *app* (called once by the dashboard; *swr* is not used —
     a verdict is never cached)."""
@@ -49,6 +62,7 @@ def register(app: Any, swr: Cache) -> None:
     from fastapi.responses import JSONResponse
 
     from ... import guard
+    from .. import session_gate
 
     async def answer(request: Request, judge: Callable[..., Any], what: str) -> Any:
         raw = await request.body()
@@ -64,10 +78,14 @@ def register(app: Any, swr: Cache) -> None:
         if len(tool_name) > MAX_TOOL_NAME_CHARS:
             half = MAX_TOOL_NAME_CHARS // 2
             tool_name = tool_name[:half - 1] + "…" + tool_name[-half:]
-        cwd = body.get("cwd") if isinstance(body.get("cwd"), str) else ""
+        asked = body.get("cwd") if isinstance(body.get("cwd"), str) else ""
+        # Who asks, from the connection (security review V3); the body's agent or pid are never believed.
+        asker = await run_in_threadpool(session_gate.asker_of, request)
         try:
             # Off the event loop: one call that takes long to judge must not keep every other answer waiting.
-            verdict = await run_in_threadpool(judge, tool_name=tool_name, args=body.get("args"), cwd=cwd[:MAX_CWD_CHARS])
+            # act=False: a caller with no token only learns a verdict; no snapshot is taken or taken back (V1, V2).
+            verdict = await run_in_threadpool(judge, tool_name=tool_name, args=body.get("args"), agent=asker.agent,
+                                              cwd=folder_of(asker.cwd, asked[:MAX_CWD_CHARS]), act=False)
         except Exception:   # health: allow BLE001 -- any failure is "could not tell": 503, the asker uses its own checks
             logger.warning("blackbox dashboard: could not judge a %s call %s for another runtime", tool_name[:40], what,
                            exc_info=True)
