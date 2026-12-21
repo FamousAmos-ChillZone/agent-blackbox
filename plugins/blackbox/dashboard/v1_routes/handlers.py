@@ -20,6 +20,8 @@ from .scope import AGENT, Caller
 logger = logging.getLogger(__name__)
 #: The largest body read (a tool call's arguments can be a long command or a file being written).
 MAX_BODY_BYTES = 16 * 1024 * 1024
+#: The longest value a threat lookup takes (``ruleset.lookup_value`` reads no more).
+MAX_VALUE_CHARS = 2048
 
 
 @dataclass(frozen=True)
@@ -86,10 +88,34 @@ def _events(call: Call) -> Any:
     return answers.page(found.items, found.next_cursor)
 
 
+def _threat_lookup(call: Call) -> Any:
+    value = call.query.get("value") or ""
+    if not value.strip() or len(value) > MAX_VALUE_CHARS:
+        return answers.error(call.request, 400, "invalid_request", f"value is one exact value, 1 to {MAX_VALUE_CHARS} characters")
+    try:
+        return answers.ok(call.front.threat_lookup(value))
+    except LookupError:   # could not tell is said so, never answered as clean (LES-PENDING-6de9d4)
+        return answers.error(call.request, 503, "graph_unavailable", "the threat graph could not be asked about this value")
+
+
+def _found(call: Call, record: Any, what: str) -> Any:
+    return answers.ok(record) if record is not None else answers.error(call.request, 404, "not_found", f"no such {what}")
+
+
 #: The operations the engine serves now; every other route of the contract answers 501.
 HANDLERS: dict[str, Callable[[Call], Any]] = {
     "health.get": _health, "check.run": _check, "findings.recent": _findings_recent, "findings.get": _findings_get,
     "events.read": _events,
+    "threats.status": lambda call: answers.ok(call.front.threat_status()),
+    "threats.lookup": _threat_lookup,
+    "threats.sync": lambda call: answers.ok(call.front.start_sync()),
+    "jobs.get": lambda call: _found(call, call.front.job(call.ident), "job"),
+    "agents.list": lambda call: answers.page(call.front.agents(), None),
+    "agents.rescan": lambda call: answers.ok(call.front.start_rescan()),
+    "shields.list": lambda call: answers.page(call.front.shields(), None),
+    "shields.get": lambda call: _found(call, call.front.shield(call.ident), "shield"),
+    "shields.network.ssh": lambda call: answers.ok(call.front.ssh_access()),
+    "shields.network.freeze": lambda call: answers.ok(call.front.freeze()),
 }
 
-__all__ = ["HANDLERS", "MAX_BODY_BYTES", "Call"]
+__all__ = ["HANDLERS", "MAX_BODY_BYTES", "MAX_VALUE_CHARS", "Call"]
