@@ -10,6 +10,8 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import readline from "node:readline";
 import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, NotAuthorized, ScopeRefused, connect } from "../src/index.ts";
 
@@ -171,6 +173,16 @@ const scenarios: Record<string, () => Promise<void>> = {
     await bb.findings.recent();
     await pause();
     await assert.rejects(bb.findings.recent(), EngineIdentityUnproven);
+  },
+  async port_discovery_bound_to_home() {
+    const record = JSON.parse(readFileSync(join(process.env.BLACKBOX_HOME ?? "", "engine.json"), "utf8")) as { port: number };
+    const env = { HERMES_HOME: "/nonexistent-hermes-home-for-the-test" };
+    await assert.rejects(connect({ port: record.port, env }), EngineIdentityUnproven);
+    assert.equal((await connect({ port: record.port, env, asAgent: true })).scope, "agent");
+  },
+  async id_encoded() {
+    const bb = await connect();
+    assert.equal((await bb.findings.get("a/b?c=d")).id, "a/b?c=d");
   },
   async agent_bad_names() {
     const bb = await connect({ asAgent: true });

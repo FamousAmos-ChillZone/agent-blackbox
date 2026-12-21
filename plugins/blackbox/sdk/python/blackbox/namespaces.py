@@ -22,6 +22,7 @@ import threading
 import time
 from dataclasses import dataclass
 from typing import Callable, Generic, Optional, TypeVar
+from urllib.parse import quote
 
 from . import errors, models
 from .transport import HELD, Answer
@@ -69,6 +70,11 @@ class Change(Generic[Record]):
             pause.wait(poll_every)
 
 
+def _one(ident: str) -> str:
+    """An id as one path segment: "/", "?" and the rest encoded (an id never changes the path asked)."""
+    return quote(str(ident), safe="")
+
+
 def _page(answer: Answer, record: type) -> Page:
     body = answer.body if isinstance(answer.body, dict) else {}
     return Page(tuple(record.from_json(item) for item in body.get("items") or ()), body.get("next_cursor"))
@@ -94,7 +100,7 @@ class _Namespace:
             held = answer.body.get("approval") if isinstance(answer.body, dict) else None
             return Change(False, approval=models.Approval.from_json(held),
                           _ask=lambda ident: models.Approval.from_json(
-                              self._c.request("GET", f"/api/v1/approvals/{ident}").body),
+                              self._c.request("GET", f"/api/v1/approvals/{_one(ident)}").body),
                           _resend=lambda: self._change(path, body, record, many=many))
         return Change(True, value=_page(answer, record) if many else record.from_json(answer.body))
 
@@ -106,7 +112,7 @@ class Findings(_Namespace):
         return self._list("/api/v1/findings", models.Finding, limit=limit, cursor=cursor)
 
     def get(self, finding_id: str) -> models.Finding:
-        return self._get(f"/api/v1/findings/{finding_id}", models.Finding)
+        return self._get(f"/api/v1/findings/{_one(finding_id)}", models.Finding)
 
 
 class AgentPermissions(_Namespace):
@@ -134,7 +140,7 @@ class Permissions(AgentPermissions):
 
     def answer(self, ask_id: str, answer: str) -> Change[models.Ask]:
         """Answer an agent's ask: ``once``, ``always`` or ``deny``."""
-        return self._change(f"/api/v1/asks/{ask_id}/answer", {"answer": answer}, models.Ask)
+        return self._change(f"/api/v1/asks/{_one(ask_id)}/answer", {"answer": answer}, models.Ask)
 
 
 class Threats(_Namespace):
@@ -174,7 +180,7 @@ class Approvals(_Namespace):
         return self._list("/api/v1/approvals", models.Approval)
 
     def get(self, approval_id: str) -> models.Approval:
-        return self._get(f"/api/v1/approvals/{approval_id}", models.Approval)
+        return self._get(f"/api/v1/approvals/{_one(approval_id)}", models.Approval)
 
 
 class Agents(_Namespace):
@@ -184,7 +190,7 @@ class Agents(_Namespace):
         return self._list("/api/v1/agents", models.Agent)
 
     def protect(self, agent_id: str, on: bool = True) -> Change[models.Agent]:
-        return self._change(f"/api/v1/agents/{agent_id}/protection", {"on": on}, models.Agent)
+        return self._change(f"/api/v1/agents/{_one(agent_id)}/protection", {"on": on}, models.Agent)
 
     def rescan(self) -> models.Job:
         return models.Job.from_json(self._c.request("POST", "/api/v1/agents/rescan", body={}).body)
@@ -211,14 +217,14 @@ class Shields(_Namespace):
         return self._list("/api/v1/shields", models.ShieldStatus)
 
     def get(self, shield_id: str) -> models.ShieldStatus:
-        return self._get(f"/api/v1/shields/{shield_id}", models.ShieldStatus)
+        return self._get(f"/api/v1/shields/{_one(shield_id)}", models.ShieldStatus)
 
 
 class Jobs(_Namespace):
     """Long calls running in the engine."""
 
     def get(self, job_id: str) -> models.Job:
-        return self._get(f"/api/v1/jobs/{job_id}", models.Job)
+        return self._get(f"/api/v1/jobs/{_one(job_id)}", models.Job)
 
 
 __all__ = ["POLL_SECONDS", "AgentPermissions", "Agents", "Approvals", "Change", "Findings", "Jobs", "NetworkShield",

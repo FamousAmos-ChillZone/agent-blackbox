@@ -16,6 +16,8 @@
 
 import { BlackboxError, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.ts";
 import { Agent, type AgentOptions } from "./agent.ts";
+import fs from "node:fs";
+import path from "node:path";
 import * as discovery from "./discovery.ts";
 import { Events } from "./events.ts";
 import type * as m from "./models.ts";
@@ -86,6 +88,10 @@ function settle(options: ClientOptions): Settled {
   return settled;
 }
 
+function realPath(target: string): string {
+  try { return fs.realpathSync(target); } catch { return path.resolve(target); }
+}
+
 function retryable(error: unknown): boolean {
   return error instanceof EngineNotRunning || error instanceof EngineTimeout || error instanceof EngineConnectionLost
     || error instanceof RateLimited
@@ -98,7 +104,10 @@ class Link {
   transport: Transport | null = null;
   token = "";
 
-  constructor(public home: string | null, readonly port: number, readonly asAgent: boolean, readonly options: Settled) {}
+  ownerUnavailable = "";
+
+  constructor(public home: string | null, readonly port: number, readonly asAgent: boolean, readonly options: Settled,
+              readonly env: NodeJS.ProcessEnv) {}
 
   async establish(): Promise<void> {
     let home = this.home;
@@ -107,6 +116,11 @@ class Link {
       const named = ((await new Transport("127.0.0.1", this.port, this.options.timeoutMs).send("GET", HEALTH_PATH)).body as m.Health)?.home;
       if (!named) throw new EngineIdentityUnproven(`the program on port ${this.port} does not name an engine home`);
       home = named; expected = this.port;
+      // J14: an owner believes only the expected home; any program can set up a home and a key of its own.
+      const believed = new Set(discovery.expectedHomes(this.env).map(realPath));
+      if (!this.asAgent && !believed.has(realPath(home))) {
+        throw new EngineIdentityUnproven(`the engine on port ${this.port} names ${home}, not the expected ${[...believed][0]}; pass home to use another engine home`);
+      }
     }
     const record = discovery.readRecord(home);
     if (expected !== undefined && record.port !== expected) {
@@ -114,6 +128,10 @@ class Link {
     }
     const transport = new Transport("127.0.0.1", record.port, this.options.timeoutMs);
     const key = this.asAgent ? "" : discovery.readOwnerKey(home);
+    if (!this.asAgent && !discovery.KEY_PERMISSIONS_CHECKABLE && fs.existsSync(path.join(home, discovery.KEY_FILE))) {
+      this.ownerUnavailable = discovery.NOT_SUPPORTED;
+      console.warn(`blackbox: ${discovery.NOT_SUPPORTED}`);
+    }
     const owner = key ? { key, port: record.port, instanceId: record.instanceId } : null;
     const health = (await transport.send("GET", HEALTH_PATH, { owner })).body as m.Health;   // proven first when owner
     if (health?.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
@@ -151,6 +169,8 @@ export class AgentClient implements ns.Requester {
   protected makeThreats(): ns.Threats { return new ns.Threats(this); }
 
   get home(): string | null { return this.#link.home; }
+  /** Why this client is not an owner although it was not asked to be an agent ("" when nothing stops it). */
+  get ownerUnavailable(): string { return this.#link.ownerUnavailable; }
   get options(): Readonly<Required<ClientOptions>> { return this.#link.options; }
   /** True once the engine answered and proved itself (and until a call finds it gone). */
   get running(): boolean { return this.#link.transport !== null; }
@@ -266,7 +286,7 @@ export class Client extends AgentClient {
 export async function connect(options: ConnectOptions = {}): Promise<AgentClient> {
   const env = options.env ?? process.env;
   const link = new Link(discovery.homeFrom(options.home, env), discovery.portFrom(options.port, env),
-                        options.asAgent ?? false, settle(options));
+                        options.asAgent ?? false, settle(options), env);
   try {
     await link.establish();
   } catch (error) {

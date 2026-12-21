@@ -165,6 +165,8 @@ SETUP: dict[str, Callable] = {
     "events_resume": _emit("f-1", "f-2", "f-3"), "events_gap_after_trim": _trimmed,
     "events_gap_after_reset": _emit("e1"), "events_now_and_on": _emit("old"),
     "impostor_after_connect": lambda fake: None,
+    "port_discovery_bound_to_home": lambda fake: None,
+    "id_encoded": lambda fake: fake.add_finding(models.Finding(id="a/b?c=d", category="dependency", severity="high")),
 }
 #: What happens when a scenario pauses (it prints "ready" / calls pause()); stopping the engine by default.
 PAUSE: dict[str, Callable] = {
@@ -367,6 +369,19 @@ def _py_impostor_after_connect(fake, pause):
         bb.findings.recent()
 
 
+def _py_port_discovery_bound_to_home(fake, _pause):
+    """J14: asked by port, an owner client believes only the expected home; the fake's home is not it."""
+    from blackbox import discovery
+    port, environ = discovery.read_record(fake.home).port, {"HERMES_HOME": "/nonexistent-hermes-home-for-the-test"}
+    with pytest.raises(errors.EngineIdentityUnproven):
+        blackbox.connect(port=port, environ=environ)
+    assert blackbox.connect(port=port, environ=environ, as_agent=True).scope == "agent"
+
+
+def _py_id_encoded(fake, _pause):
+    assert blackbox.connect(home=fake.home).findings.get("a/b?c=d").id == "a/b?c=d"
+
+
 PYTHON: dict[str, Callable] = {
     "owner_reads": _py_owner_reads, "held_approved": _py_held(True), "held_denied": _py_held(False),
     "agent_never_changes": _py_agent_never_changes, "unidentified_reads_nothing": _py_unidentified,
@@ -379,6 +394,7 @@ PYTHON: dict[str, Callable] = {
     "events_resume": _py_events_resume, "events_gap_after_trim": _py_events_gap(["e4", "e5", "e6"]),
     "events_gap_after_reset": _py_events_gap(["r1"]), "events_now_and_on": _py_events_now_and_on,
     "impostor_after_connect": _py_impostor_after_connect,
+    "port_discovery_bound_to_home": _py_port_discovery_bound_to_home, "id_encoded": _py_id_encoded,
 }
 
 

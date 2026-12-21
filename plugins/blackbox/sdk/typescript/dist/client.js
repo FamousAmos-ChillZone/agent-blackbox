@@ -15,6 +15,8 @@
  */
 import { BlackboxError, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.js";
 import { Agent } from "./agent.js";
+import fs from "node:fs";
+import path from "node:path";
 import * as discovery from "./discovery.js";
 import { Events } from "./events.js";
 import * as ns from "./namespaces.js";
@@ -48,6 +50,14 @@ function settle(options) {
     }
     return settled;
 }
+function realPath(target) {
+    try {
+        return fs.realpathSync(target);
+    }
+    catch {
+        return path.resolve(target);
+    }
+}
 function retryable(error) {
     return error instanceof EngineNotRunning || error instanceof EngineTimeout || error instanceof EngineConnectionLost
         || error instanceof RateLimited
@@ -59,14 +69,17 @@ class Link {
     port;
     asAgent;
     options;
+    env;
     record = null;
     transport = null;
     token = "";
-    constructor(home, port, asAgent, options) {
+    ownerUnavailable = "";
+    constructor(home, port, asAgent, options, env) {
         this.home = home;
         this.port = port;
         this.asAgent = asAgent;
         this.options = options;
+        this.env = env;
     }
     async establish() {
         let home = this.home;
@@ -77,6 +90,11 @@ class Link {
                 throw new EngineIdentityUnproven(`the program on port ${this.port} does not name an engine home`);
             home = named;
             expected = this.port;
+            // J14: an owner believes only the expected home; any program can set up a home and a key of its own.
+            const believed = new Set(discovery.expectedHomes(this.env).map(realPath));
+            if (!this.asAgent && !believed.has(realPath(home))) {
+                throw new EngineIdentityUnproven(`the engine on port ${this.port} names ${home}, not the expected ${[...believed][0]}; pass home to use another engine home`);
+            }
         }
         const record = discovery.readRecord(home);
         if (expected !== undefined && record.port !== expected) {
@@ -84,6 +102,10 @@ class Link {
         }
         const transport = new Transport("127.0.0.1", record.port, this.options.timeoutMs);
         const key = this.asAgent ? "" : discovery.readOwnerKey(home);
+        if (!this.asAgent && !discovery.KEY_PERMISSIONS_CHECKABLE && fs.existsSync(path.join(home, discovery.KEY_FILE))) {
+            this.ownerUnavailable = discovery.NOT_SUPPORTED;
+            console.warn(`blackbox: ${discovery.NOT_SUPPORTED}`);
+        }
         const owner = key ? { key, port: record.port, instanceId: record.instanceId } : null;
         const health = (await transport.send("GET", HEALTH_PATH, { owner })).body; // proven first when owner
         if (health?.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
@@ -118,6 +140,8 @@ export class AgentClient {
     makePermissions() { return new ns.AgentPermissions(this); }
     makeThreats() { return new ns.Threats(this); }
     get home() { return this.#link.home; }
+    /** Why this client is not an owner although it was not asked to be an agent ("" when nothing stops it). */
+    get ownerUnavailable() { return this.#link.ownerUnavailable; }
     get options() { return this.#link.options; }
     /** True once the engine answered and proved itself (and until a call finds it gone). */
     get running() { return this.#link.transport !== null; }
@@ -238,7 +262,7 @@ export class Client extends AgentClient {
  */
 export async function connect(options = {}) {
     const env = options.env ?? process.env;
-    const link = new Link(discovery.homeFrom(options.home, env), discovery.portFrom(options.port, env), options.asAgent ?? false, settle(options));
+    const link = new Link(discovery.homeFrom(options.home, env), discovery.portFrom(options.port, env), options.asAgent ?? false, settle(options), env);
     try {
         await link.establish();
     }

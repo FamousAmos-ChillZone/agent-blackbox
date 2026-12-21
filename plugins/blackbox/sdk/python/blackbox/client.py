@@ -13,7 +13,8 @@ How a connection is made, in order:
 
 1. **Home.** ``home=``, else ``BLACKBOX_HOME``; else the engine on ``port=`` / ``BLACKBOX_PORT`` / 9700 is
    asked (``GET /api/v1/health``) and the home it names is believed only when that home's record names
-   the same port.
+   the same port — and, for an owner client, only when it is the expected home ``<HERMES_HOME>/blackbox``
+   (J14: any program can set up a home and a key of its own).
 2. **Record.** ``<home>/engine.json`` gives the port and the instance.
 3. **Proof, then credential — on every connection.** An owner client reads ``<home>/dashboard-change.key``.
    Every request it makes opens a connection, asks the engine to sign a fresh nonce for the recorded port
@@ -38,6 +39,7 @@ retryable way; a change and a ``check()`` never are. The token lives in memory o
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 from dataclasses import dataclass
@@ -59,6 +61,7 @@ ALLOW, BLOCK = "allow", "block"
 #: The decisions a verdict may carry; anything else is not a verdict.
 DECISIONS = frozenset({"allow", "flag", "ask", "block"})
 OWNER, AGENT = "owner", "agent"
+log = logging.getLogger("blackbox")
 
 
 @dataclass(frozen=True)
@@ -94,8 +97,10 @@ class _Link:
     """The connection state one client keeps: where the engine is, and — once it answered and proved itself
     — its record, transport and the owner key. Not shared between clients."""
 
-    def __init__(self, home: Optional[Path], port: int, *, as_agent: bool, options: ClientOptions):
-        self.home, self.port, self.as_agent, self.options = home, port, as_agent, options
+    def __init__(self, home: Optional[Path], port: int, *, as_agent: bool, options: ClientOptions,
+                 environ: Mapping[str, str] = os.environ):
+        self.home, self.port, self.as_agent, self.options, self.environ = home, port, as_agent, options, environ
+        self.owner_unavailable = ""
         self.record: Optional[discovery.EngineRecord] = None
         self.transport: Optional[Transport] = None
         self.token = ""
@@ -109,12 +114,21 @@ class _Link:
             if not named:
                 raise errors.EngineIdentityUnproven(f"the program on port {self.port} does not name an engine home")
             home, expected = Path(named), self.port
+            # J14: an owner believes only the expected home; any program can set up a home and a key of its own.
+            believed = {os.path.realpath(path) for path in discovery.expected_homes(self.environ)}
+            if not self.as_agent and os.path.realpath(home) not in believed:
+                raise errors.EngineIdentityUnproven(
+                    f"the engine on port {self.port} names {home}, not the expected {sorted(believed)[0]}; "
+                    "pass home= to use another engine home")
         record = discovery.read_record(home)
         if expected is not None and record.port != expected:
             raise errors.EngineIdentityUnproven(
                 f"the engine on port {expected} names {home}, whose record is for port {record.port}")
         transport = Transport("127.0.0.1", record.port, timeout=timeout)
         key = "" if self.as_agent else discovery.read_owner_key(home)
+        if not self.as_agent and not discovery.KEY_PERMISSIONS_CHECKABLE and (home / discovery.KEY_FILE).exists():
+            self.owner_unavailable = discovery.NOT_SUPPORTED
+            log.warning("blackbox: %s", discovery.NOT_SUPPORTED)
         owner = OwnerProof(key, record.port, record.instance_id) if key else None
         health = Health.from_json(transport.send("GET", HEALTH_PATH, owner=owner).body)   # proven first when owner
         _check_version(health)
@@ -154,6 +168,11 @@ class AgentClient:
     @property
     def options(self) -> ClientOptions:
         return self._link.options
+
+    @property
+    def owner_unavailable(self) -> str:
+        """Why this client is not an owner although it was not asked to be an agent ("" when nothing stops it)."""
+        return self._link.owner_unavailable
 
     @property
     def running(self) -> bool:
@@ -290,7 +309,7 @@ def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, a
     options = ClientOptions(timeout=timeout, read_retries=read_retries, retry_backoff=retry_backoff,
                             on_unavailable=on_unavailable)
     link = _Link(discovery.home_from(home, environ), discovery.port_from(port, environ), as_agent=as_agent,
-                 options=options)
+                 options=options, environ=environ)
     try:
         link.establish()
     except (errors.EngineNotRunning, errors.EngineTimeout, errors.EngineConnectionLost):   # down or not answering: a client anyway (DEC-PENDING-6c963e)

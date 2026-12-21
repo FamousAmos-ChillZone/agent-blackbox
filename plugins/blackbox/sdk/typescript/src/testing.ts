@@ -314,7 +314,7 @@ export class FakeEngine {
       if (status) throw new Refused(status, status >= 500 ? "internal" : "invalid_request", `the fake engine answered ${status} on purpose`, status >= 500);
       const handler = this.handlers[route.operation];
       if (!handler) throw new Refused(501, "internal", `the fake engine does not serve ${route.operation}`);
-      return [200, await handler({ id: found[1] ?? "", query: url.searchParams, body, response })];
+      return [200, await handler({ id: decodeURIComponent(found[1] ?? ""), query: url.searchParams, body, response })];
     }
     throw new Refused(404, "not_found", `no v1 route ${method} ${url.pathname}`);
   }

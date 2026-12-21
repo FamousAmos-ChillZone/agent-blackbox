@@ -336,12 +336,61 @@ def test_an_old_engine_is_said_in_plain_words(home):
         assert "1.10.0" in str(raised.value) and "1.9.1" in str(raised.value)
 
 
-def test_the_home_is_found_by_asking_the_port_and_checked_against_its_record(home):
+def test_the_home_is_found_by_asking_the_port_and_checked_against_its_record(tmp_path, monkeypatch):
+    """Asked by port, an owner client believes only the EXPECTED home: <HERMES_HOME>/blackbox (J14)."""
+    for name in ("BLACKBOX_HOME", "BLACKBOX_PORT"):
+        monkeypatch.delenv(name, raising=False)
+    hermes = tmp_path / "hermes"
+    home = hermes / "blackbox"
+    home.mkdir(parents=True, mode=0o700)
     _owner_key(home)
     with FakeListener(home) as engine:
         engine.write_record()
-        bb = blackbox.connect(port=engine.port)
+        bb = blackbox.connect(port=engine.port, environ={"HERMES_HOME": str(hermes)})
         assert bb.home == home and bb.scope == "owner"
+
+
+def test_a_listener_naming_another_home_never_makes_an_owner(tmp_path, monkeypatch):
+    """J14: an impostor on the port names ITS home with ITS key; asked by port, the client refuses to be its
+    owner (the home is not the expected one) and sends it nothing secret."""
+    for name in ("BLACKBOX_HOME", "BLACKBOX_PORT"):
+        monkeypatch.delenv(name, raising=False)
+    impostor_home = tmp_path / "elsewhere"
+    impostor_home.mkdir(mode=0o700)
+    _owner_key(impostor_home, token="the-impostors-own-key-" + "y" * 10)
+    with FakeListener(impostor_home, key="the-impostors-own-key-" + "y" * 10) as impostor:
+        impostor.write_record()
+        with pytest.raises(errors.EngineIdentityUnproven):
+            blackbox.connect(port=impostor.port, environ={"HERMES_HOME": str(tmp_path / "hermes")})
+        assert _tokens_sent(impostor) == []
+        agent = blackbox.connect(port=impostor.port, as_agent=True, environ={"HERMES_HOME": str(tmp_path / "hermes")})
+        assert agent.scope == "agent"   # no secret involved: an agent client may still talk to it
+
+
+def test_a_key_file_that_is_a_link_is_never_followed(home):
+    """The key is read through the descriptor its checks were made on, and a link is never followed."""
+    real = home / "real.key"
+    real.write_text(TOKEN + "\n", encoding="utf-8")
+    real.chmod(0o600)
+    (home / "dashboard-change.key").symlink_to(real)
+    with FakeListener(home) as engine:
+        engine.write_record()
+        assert blackbox.connect(home=home).scope == "agent"
+        assert _tokens_sent(engine) == []
+
+
+def test_owner_access_says_it_is_not_supported_where_key_permissions_can_not_be_checked(home, monkeypatch, caplog):
+    """Windows: a key file's owner-only mode can not be checked, so owner access is not supported — said in
+    ``owner_unavailable`` and a warning, never a silent agent client."""
+    from blackbox import discovery
+    _owner_key(home)
+    monkeypatch.setattr(discovery, "KEY_PERMISSIONS_CHECKABLE", False)
+    with FakeListener(home) as engine:
+        engine.write_record()
+        with caplog.at_level("WARNING"):
+            bb = blackbox.connect(home=home)
+        assert bb.scope == "agent" and "not supported" in bb.owner_unavailable
+        assert "not supported" in caplog.text and _tokens_sent(engine) == []
 
 
 def test_a_home_whose_record_names_another_port_is_refused(home):
