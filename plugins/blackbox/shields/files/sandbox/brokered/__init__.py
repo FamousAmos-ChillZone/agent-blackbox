@@ -34,7 +34,7 @@ from .....kernel.config import load_blackbox_config
 from ....shield_api import ShieldContext
 from .. import platform
 from ..packages import job_read, jobs
-from . import applescript, stop
+from . import admin, applescript, keychain_items, stop
 from .asking import WAITING, Asking, Planned, decide
 from .open_apps import open_app
 from .open_links import open_link
@@ -51,7 +51,9 @@ def _answered_at_once(door: Callable[[ShieldContext, Mapping[str, Any]], Planned
 
 
 API_WRITES = {"open-link": _answered_at_once(open_link), "open-app": _answered_at_once(open_app),
-              "applescript": _answered_at_once(applescript.run)}
+              "applescript": _answered_at_once(applescript.run), "admin": _answered_at_once(admin.run),
+              # answered in the reply itself, never a job: a keychain value must not stay readable by a job id
+              "keychain": keychain_items.keychain}
 API_READS = {"action-job": job_read}
 
 
@@ -64,4 +66,4 @@ def install_shims(tools: Path, dashboard_url: str = "") -> None:
             atomic_write(path, shim, mode=0o755)
 
 
-__all__ = ["API_READS", "API_WRITES", "WAITING", "Asking", "Planned", "applescript", "decide", "install_shims", "stop"]
+__all__ = ["API_READS", "API_WRITES", "WAITING", "Asking", "Planned", "admin", "applescript", "decide", "install_shims", "keychain_items", "stop"]

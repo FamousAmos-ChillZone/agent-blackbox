@@ -1,0 +1,161 @@
+"""The keychain go-between: a sandboxed agent's ``security`` runs OUTSIDE the sandbox, one item at a time (DEC-257,
+part 4 of the 1.9.1 everyday sandbox; brokered/keychain_items.py).
+
+* an agent type's own sign-in (Claude Code's) is read without asking while the ``keychain`` permission allows it,
+  and refused when the person blocked the keychain;
+* any other item is asked for by its name (``keychain-items``, one request per item); the person's allow for this
+  agent type opens that item only;
+* dumping, exporting, unlocking, certificates and widening an item's trust are refused in every mode;
+* the asker is the process holding the connection: another agent type never borrows an agent's own item or rule;
+* the value comes back in the reply only: no job keeps it, and the audit row names the item, never the value;
+* a machine whose platform cannot run ``security`` for an agent yet says so (LES-160), and asks nobody.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+
+import pytest
+
+from plugins.blackbox import audit
+from plugins.blackbox.kernel import config as config_mod
+from plugins.blackbox.kernel import settings as kernel_settings
+from plugins.blackbox.shields.files import api
+from plugins.blackbox.shields.files.sandbox import permissions, platform
+from plugins.blackbox.shields.files.sandbox.brokered import keychain_items
+from plugins.blackbox.shields.files.sandbox.packages import jobs
+from plugins.blackbox.shields.files.sandbox.permissions import BY_ID, grants, judge, requests
+from plugins.blackbox.shields.shield_api import InstanceRef, Peer, ShieldApiError, ShieldContext
+
+CLAUDE_PID, CODEX_PID = 4242, 5353
+OWNERS = {CLAUDE_PID: InstanceRef("claude-code", "claude-code:s1"), CODEX_PID: InstanceRef("codex", "codex:s1")}
+VALUE = "value-that-must-not-be-recorded"
+OWN = keychain_items.OWN_ITEMS["claude-code"][0]
+
+
+@pytest.fixture(autouse=True)
+def entry(tmp_path, monkeypatch):
+    real = tmp_path.resolve()
+    monkeypatch.setenv("HOME", str(real))
+    monkeypatch.setenv("BLACKBOX_HOME", str(real / "bb"))
+    state: dict = {"shields": {"file-shield": {"enabled": True, "protected": [], "sandboxed": ["claude-code", "codex"]}}}
+    monkeypatch.setattr(config_mod, "_blackbox_entry", lambda: state)
+
+    def persist(updates):
+        state.update(updates)
+        return True
+
+    monkeypatch.setattr(kernel_settings, "_persist", persist)
+    patched = tuple(dataclasses.replace(each, controllable=True, note="") if each.targets else each for each in permissions.PERMISSIONS)
+    monkeypatch.setattr(judge, "PERMISSIONS", patched)
+    for each in patched:
+        monkeypatch.setitem(BY_ID, each.id, each)
+    requests.reset()
+    grants.reset()
+    yield state
+    requests.reset()
+    grants.reset()
+
+
+@pytest.fixture
+def ran(monkeypatch):
+    calls: list[list[str]] = []
+
+    def security(argv):
+        calls.append(list(argv))
+        return 0, VALUE + "\n", ""
+    monkeypatch.setattr(keychain_items, "run_security", security)
+    return calls
+
+
+@pytest.fixture
+def recorded(monkeypatch):
+    rows: list[dict] = []
+    monkeypatch.setattr(audit, "record_for", lambda *args, **kwargs: rows.append({"args": args, **kwargs}))
+    return rows
+
+
+def _call(argv, pid=CLAUDE_PID, **extra):
+    peer = Peer("127.0.0.1", 50000 + pid % 1000, 9700)
+    context = ShieldContext(network_indicators=lambda: None, ask_assistant=lambda message: None, owner_of_pid=OWNERS.get, peer=peer)
+    original = platform.connection_pid
+    platform.connection_pid = lambda seen: pid if seen == peer else 0
+    try:
+        return api.API.writes["keychain"](context, {"argv": argv, "cwd": "/", **extra})
+    finally:
+        platform.connection_pid = original
+
+
+def _status(argv, pid=CLAUDE_PID):
+    with pytest.raises(ShieldApiError) as refused:
+        _call(argv, pid)
+    return refused.value.status
+
+
+def test_an_agents_own_sign_in_is_read_without_asking_and_the_value_comes_back_in_the_reply(ran, recorded):
+    before = len(jobs._JOBS)
+    answer = _call(["find-generic-password", "-a", "me", "-w", "-s", OWN])
+    assert answer == {"exit": 0, "out": VALUE + "\n", "err": ""}
+    assert ran == [["find-generic-password", "-a", "me", "-w", "-s", OWN]] and requests.pending() == []
+    assert len(jobs._JOBS) == before
+    assert recorded and all(VALUE not in repr(row) for row in recorded) and OWN in repr(recorded)
+
+
+def test_the_own_sign_in_is_refused_when_the_person_blocked_the_keychain(entry, ran):
+    entry["agent_sandbox"] = {"permissions": [{"permission": "keychain", "mode": "block"}]}
+    assert _status(["find-generic-password", "-w", "-s", OWN]) == 403 and ran == []
+
+
+def test_another_item_is_asked_by_its_name_and_the_allow_opens_that_item_only(entry, ran):
+    assert _status(["find-generic-password", "-w", "-s", "Docker Credentials"]) == 423
+    [request] = requests.pending()
+    assert (request.permission, request.target, request.agent) == ("keychain-items", "Docker Credentials", "claude-code")
+    api.API.writes["permission-answer"](None, {"id": request.id, "choice": "agent"})
+    assert _call(["find-generic-password", "-w", "-s", "Docker Credentials"])["out"] == VALUE + "\n"
+    assert _status(["find-generic-password", "-w", "-s", "npm token"]) == 423
+    assert _status(["find-generic-password", "-w", "-s", "Docker Credentials"], pid=CODEX_PID) == 423
+
+
+def test_another_agent_type_never_borrows_an_agents_own_item(ran):
+    assert _status(["find-generic-password", "-w", "-s", OWN], pid=CODEX_PID) == 423 and ran == []
+
+
+@pytest.mark.parametrize("argv", [
+    ["dump-keychain"], ["dump-keychain", "-d"], ["export", "-t", "identities"], ["unlock-keychain"],
+    ["find-certificate", "-a"], ["set-generic-password-partition-list", "-s", "x"],
+    ["add-generic-password", "-s", "x", "-w", "v", "-T", "/usr/bin/curl"],          # widens the item's trust
+    ["add-generic-password", "-s", "x", "-w", "v", "-A"],
+    ["find-generic-password", "-s", "x", "/Users/me/Library/Keychains/login.keychain-db"],   # another keychain file
+])
+def test_dumping_exporting_unlocking_and_widening_trust_are_refused_in_every_mode(entry, ran, argv):
+    entry["agent_sandbox"] = {"permissions": [{"permission": "keychain-items", "mode": "allow"}]}
+    assert _status(argv) == 403 and ran == []
+
+
+@pytest.mark.parametrize("argv", [["find-generic-password", "-w"], ["find-generic-password", "-s", " padded"], ["-v"], []])
+def test_an_item_is_named_once_in_its_one_spelling(ran, argv):
+    assert _status(argv) in (400, 403) and ran == []
+
+
+def test_saving_an_item_never_records_its_value(entry, ran, recorded):
+    entry["agent_sandbox"] = {"permissions": [{"permission": "keychain-items", "mode": "allow", "agent": "claude-code",
+                                               "target": "my-tool"}]}
+    _call(["add-generic-password", "-U", "-a", "me", "-s", "my-tool", "-w", VALUE])
+    assert recorded and all(VALUE not in repr(row) for row in recorded)
+    assert all(VALUE not in each.what for each in requests.pending())
+
+
+def test_the_stand_ins_client_prints_a_reply_that_carries_no_job_and_exits_with_its_code(monkeypatch, capsys):
+    from plugins.blackbox.shields.files.sandbox.packages import client
+    monkeypatch.setattr(client, "_read", lambda url, path, token="": (200, {"token": "t"}))
+    monkeypatch.setattr(client, "_ask", lambda url, path, token, body: (200, {"exit": 44, "out": "", "err": "no such item\n"}))
+    assert client.main(["brew-client.py", "http://127.0.0.1:9", "--action", "keychain", "find-generic-password", "-s", "x"]) == 44
+    monkeypatch.setattr(client, "_ask", lambda url, path, token, body: (200, {"exit": 0, "out": VALUE + "\n", "err": ""}))
+    assert client.main(["brew-client.py", "http://127.0.0.1:9", "--action", "keychain", "find-generic-password", "-w", "-s", "x"]) == 0
+    out = capsys.readouterr()
+    assert out.out == VALUE + "\n" and "no such item" in out.err
+
+
+def test_a_machine_that_cannot_run_security_for_an_agent_says_so_and_asks_nobody(monkeypatch):
+    monkeypatch.setattr(keychain_items, "run_security", None)
+    assert _status(["find-generic-password", "-w", "-s", "Docker Credentials"]) == 501 and requests.pending() == []

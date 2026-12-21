@@ -2,7 +2,8 @@
 folder (``guard.hooks._would_block`` over ``shields.hook_permissions``; design "Sandbox permissions",
 2026-11-27).
 
-* ``startup-items`` / ``shell-startup``: blocked (the default) — refused in every mode, as before;
+* ``startup-items`` (blocked by default) / ``shell-startup`` (open by default, DEC-261) while blocked — refused in
+  every mode, as before;
   allowed for one agent — that agent's write is recorded as a flag naming the permission, every
   other agent is still refused.
 * ``root-writes``: blocked — refused in Block mode; allowed — a flag.
@@ -93,11 +94,13 @@ def test_a_project_scoped_allow_holds_only_in_that_project(entry, tmp_path):
 
 def test_shell_startup_is_its_own_permission(entry):
     write = "echo 'export PATH=$PATH:/opt/x' >> ~/.zshrc"
+    assert _verdict(write)["decision"] == "flag"   # open by default (DEC-261)
+    entry["agent_sandbox"] = {"permissions": [{"permission": "shell-startup", "mode": "block"}]}
     verdict = _verdict(write)
     assert verdict["decision"] == "block" and _finding(verdict, SHELL_STARTUP)
     _allow(entry, "startup-items")   # the other permission does not open shell startup files
     assert _verdict(write)["decision"] == "block"
-    _allow(entry, "shell-startup")
+    _allow(entry, "shell-startup", agent="claude-code")
     allowed = _verdict(write)
     assert allowed["decision"] == "flag" and _finding(allowed, SHELL_STARTUP)["fields"]["allowed_by_permission"] == "shell-startup"
 
@@ -156,9 +159,13 @@ def test_a_hook_permission_never_opens_the_sandbox(entry):
 
 @pytest.mark.parametrize("permission", ["startup-items", "shell-startup", "root-writes", "unnamed-publisher"])
 def test_allowing_a_hook_permission_waits_for_the_person(entry, permission):
-    after = Settings(rules=(Rule(permission, Mode.ALLOW, Scope(agent="claude-code")),))
-    assert permissions.loosened(Settings(), after), permission
-    assert permissions.section_weakening({"permissions": [{"permission": permission, "mode": "allow", "agent": "claude-code"}]})
+    # from blocked for every agent (shell-startup is open by default, DEC-261: the person blocked it first)
+    blocked = Rule(permission, Mode.BLOCK)
+    after = Settings(rules=(blocked, Rule(permission, Mode.ALLOW, Scope(agent="claude-code"))))
+    assert permissions.loosened(Settings(rules=(blocked,)), after), permission
+    entry["agent_sandbox"] = {"permissions": [{"permission": permission, "mode": "block"}]}
+    assert permissions.section_weakening({"permissions": [{"permission": permission, "mode": "block"},
+                                                          {"permission": permission, "mode": "allow", "agent": "claude-code"}]})
 
 
 def test_the_audit_row_of_the_hermes_hook_names_the_permission(entry, monkeypatch, tmp_path):

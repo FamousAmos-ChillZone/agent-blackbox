@@ -16,6 +16,7 @@ Usage::
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Optional
@@ -53,9 +54,13 @@ class Access(str, Enum):
 
 
 class Choice(str, Enum):
-    """The person's answer to a permission request (founder decision F3: "always" = this agent in this project)."""
+    """The person's answer to a permission request (DEC-257, the founder's scope rule 2026-12-21): this one action, this
+    agent type (in every project, or only this one with the project tick), every agent, or deny. ``always`` keeps its
+    F3 meaning, this agent in this project, so an older companion app's answers mean what they meant."""
 
     ONCE = "once"
+    AGENT = "agent"
+    ALL = "all"
     ALWAYS = "always"
     KEEP_BLOCKED = "keep-blocked"
 
@@ -92,6 +97,8 @@ class Permission:
     when_blocked: str = ""
     #: HOOK route: the ``Finding.matched`` / ``Finding.kind`` values this permission decides.
     hook_findings: tuple[str, ...] = ()
+    #: A rule may name ONE target of this permission (:data:`TARGET_KINDS`: "host", "item"); "" = it takes none.
+    targets: str = ""
 
 
 @dataclass(frozen=True)
@@ -133,14 +140,46 @@ class Scope:
         return who + (f" in {self.project}" if self.project else "")
 
 
+#: The kinds of target a rule may name, and the most characters one may have.
+TARGET_HOST = "host"
+TARGET_ITEM = "item"
+TARGET_KINDS = (TARGET_HOST, TARGET_ITEM)
+MAX_TARGET_CHARS = 200
+_HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+
+
+def canonical_target(kind: str, raw: object) -> Optional[str]:
+    """*raw* as a target of *kind* in its one spelling, or None when it is not one. A caller compares the answer with
+    what it was given and refuses any other spelling (LES-105): ``GitHub.com`` is not ``github.com``.
+
+    * a host: lower-case letters, digits and hyphens in dot-separated labels (an IPv4 address reads as one), at most 253;
+    * an item (a keychain service name): printable text, no leading or trailing space, at most :data:`MAX_TARGET_CHARS`."""
+    if not isinstance(raw, str) or not raw:
+        return None
+    if kind == TARGET_HOST:
+        host = raw.lower()
+        return host if len(host) <= 253 and all(_HOST_LABEL.fullmatch(label) for label in host.split(".")) else None
+    if kind == TARGET_ITEM:
+        item = raw.strip()
+        return item if item and len(item) <= MAX_TARGET_CHARS and item.isprintable() else None
+    return None
+
+
 @dataclass(frozen=True)
 class Rule:
-    """The person's mode for one permission in one scope (``ports``: local-ports only)."""
+    """The person's mode for one permission in one scope (``ports``: local-ports only). ``target``: the one host or
+    item it decides ("" = the permission as a whole; only a permission with :attr:`Permission.targets`)."""
 
     permission: str
     mode: Mode
     scope: Scope = Scope()
     ports: tuple[int, ...] = ()
+    target: str = ""
+
+    @property
+    def identity(self) -> tuple[str, Scope, str]:
+        """What makes two rules the same rule: one per permission, scope and target."""
+        return self.permission, self.scope, self.target
 
 
 @dataclass(frozen=True)
@@ -162,15 +201,23 @@ class Settings:
     folders: tuple[FolderRule, ...] = ()
     open_places: tuple[str, ...] = ()
 
-    def rule(self, permission: str, agent: str, folder: str) -> Optional[Rule]:
-        """The rule that decides *permission* for *agent* in *folder*: the most specific one (F6)."""
-        found = [rule for rule in self.rules if rule.permission == permission and rule.scope.covers(agent, folder)]
-        return max(found, key=lambda rule: rule.scope.specificity()) if found else None
+    def rule(self, permission: str, agent: str, folder: str, target: str = "") -> Optional[Rule]:
+        """The rule that decides *permission* for *agent* in *folder* (and *target*, when it names one): the most
+        specific one (F6) — the scope first, then a rule for this very target over one for the whole permission. So
+        a block for one agent is never undone by an every-agent allow of one host. A rule for a target decides
+        nothing for the permission as a whole (*target* ""), nor for another target."""
+        found = [rule for rule in self.rules if rule.permission == permission and rule.target in ("", target)
+                 and rule.scope.covers(agent, folder)]
+        return max(found, key=lambda rule: (rule.scope.specificity(), bool(rule.target))) if found else None
 
-    def mode(self, permission: Permission, agent: str = "", folder: str = "") -> Mode:
+    def mode(self, permission: Permission, agent: str = "", folder: str = "", target: str = "") -> Mode:
         """The effective mode: the deciding rule's, else the catalogue default."""
-        rule = self.rule(permission.id, agent, folder)
+        rule = self.rule(permission.id, agent, folder, target)
         return rule.mode if rule is not None else permission.default
+
+    def targets(self, permission: str) -> tuple[str, ...]:
+        """Every target a rule for *permission* names."""
+        return tuple(dict.fromkeys(rule.target for rule in self.rules if rule.permission == permission and rule.target))
 
     def strictest_mode(self, permission: Permission, folder: str = "") -> Mode:
         """The most protective mode any agent gets for *permission* in *folder*: what an asker that can not
@@ -207,6 +254,10 @@ class Allowances:
     ``tool_globs``: the person's program folders, closed to writes while ``tool-folders`` is not allowed."""
 
     lifted: frozenset[str] = frozenset()
+    #: The person's shell startup files may be written (``shell-startup`` allows it here, its default, DEC-261): the
+    #: profile opens them to writes (``persistence_places.hook_places(home).shell``). Ask and block keep them closed —
+    #: a profile is fixed at start, so an asked edit waits for the person's allow and a new session.
+    shell_startup_open: bool = False
     #: The controllable profile-route permissions NOT allowed here: each is refused in the profile.
     refused: frozenset[str] = frozenset()
     ports: tuple[int, ...] = ()
@@ -279,6 +330,8 @@ class PermissionRequest:
     created: float
     #: The whole text the person must read before answering (an AppleScript), "" otherwise.
     detail: str = ""
+    #: The one host or item asked for (a permission with targets), "" for the permission as a whole.
+    target: str = ""
 
 
 @dataclass(frozen=True)
