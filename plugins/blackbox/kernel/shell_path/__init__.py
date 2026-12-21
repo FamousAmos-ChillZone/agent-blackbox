@@ -13,6 +13,17 @@ Files: ``~/.zshrc`` and ``~/.zshenv`` (created when missing: macOS's default she
 read by every zsh, interactive or not) and, when they exist, ``~/.bashrc`` and ``~/.bash_profile``.
 What each way of starting an agent gets is :func:`coverage`.
 
+Only REGULAR files are read, written or removed (security review G1): with the files open to agents
+(DEC-261), an agent can replace ``~/.zshrc`` with a link — to a hook config, a FIFO, a dangling path —
+and a write through it would land outside the sandbox. A link is never followed (:func:`links` names it
+for a HIGH record); a file is read without following and only when it is a regular file of at most
+:data:`MAX_FILE_BYTES`, and written by temp file + rename, keeping its mode.
+
+The block holds only while nothing AFTER it can undo it (DEC-265, BB-107): a line that aliases or
+redefines an agent's command, clears the prompt hook, sets ``ZDOTDIR`` or changes PATH makes
+:func:`intact` False, and :func:`add` moves the block back to the end, every line of the person's as it
+was. :func:`damage` says what is wrong in each file and how loud to be.
+
 Guarding the block (KI-535, E2E full4 2026-11-22: a sandboxed agent appended to ``~/.zshrc`` and so
 could have deleted the block, sending every later agent outside the sandbox): every file a shell
 reads at start (:data:`STARTUP_FILES`) is closed to writes inside the agent sandbox, a file that
@@ -28,7 +39,10 @@ Usage::
 
 from __future__ import annotations
 
+import os
 import re
+import stat
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
@@ -51,8 +65,47 @@ STARTUP_FILES = (".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".bash
                  ".profile", ".bash_logout")
 
 
+#: The largest startup file read (a larger one is not read: never acted on, and reported).
+MAX_FILE_BYTES = 1024 * 1024
+
+
+def _kind(path: Path) -> str:
+    """"missing", "regular", "link" or "other" (a FIFO, a folder …), never following a link."""
+    try:
+        mode = os.lstat(path).st_mode
+    except FileNotFoundError:
+        return "missing"
+    except OSError:
+        return "other"
+    return "regular" if stat.S_ISREG(mode) else "link" if stat.S_ISLNK(mode) else "other"
+
+
+def _read(path: Path) -> Optional[str]:
+    """*path*'s text ("" when it does not exist), or None when it may not be acted on: a link, not a regular file,
+    unreadable or larger than :data:`MAX_FILE_BYTES` (read without following, never blocking on a FIFO)."""
+    kind = _kind(path)
+    if kind == "missing":
+        return ""
+    if kind != "regular":
+        return None
+    text = read_small_text(str(path), MAX_FILE_BYTES, nofollow=True)
+    return None if text is None else text.removeprefix("\ufeff")
+
+
+def _write(path: Path, text: str) -> None:
+    """*text* into *path* by temp file + rename (a link put there meanwhile is replaced, never written through),
+    keeping the file's mode."""
+    try:
+        mode = os.lstat(path).st_mode & 0o777
+    except OSError:
+        mode = 0o644
+    atomic_write(path, text, mode=mode)
+
+
 def _files(home: Path) -> list[Path]:
-    return [home / name for name in ALWAYS] + [home / name for name in IF_PRESENT if (home / name).is_file()]
+    """The files :func:`add` keeps the block in: :data:`ALWAYS`, and :data:`IF_PRESENT` that exist (a link too, to
+    be reported, never followed)."""
+    return [home / name for name in ALWAYS] + [home / name for name in IF_PRESENT if _kind(home / name) != "missing"]
 
 
 def without_block(text: str) -> str:
@@ -105,6 +158,14 @@ _UNDOES = AnyOf(*_UNDOES_ALWAYS, _AGENT_COMMAND + r"\s*\(\s*\)",
                       flags=re.IGNORECASE), flags=re.IGNORECASE)
 
 
+#: Of those, what only moves PATH (an installer's line): notice level when it follows the block, the rest high.
+_PATH_ONLY = re.compile(r"\bPATH\b|\bpath\s*[+=(]")
+_LOUD = AnyOf(*(pattern for pattern in _UNDOES_ALWAYS if pattern not in (r"\bPATH\b", r"\bpath\s*[+=(]")),
+              _AGENT_COMMAND + r"\s*\(\s*\)",
+              Chain(r"\b(?:alias|unalias|unset|unfunction|function|builtin|command|disable)\b", r"[^#\n]", _AGENT_COMMAND + r"\b",
+                    flags=re.IGNORECASE), flags=re.IGNORECASE)
+
+
 def undoing_lines(added: str, before: str = "") -> list[str]:
     """The lines of *added* (a startup file's new text) that could undo the block, leaving out
     comments and any line already in *before* (an edit that keeps the person's PATH line as it was
@@ -134,21 +195,46 @@ def _write_created(paths: set[str]) -> None:
         record.unlink(missing_ok=True)
 
 
+def after_block(text: str) -> str:
+    """What follows Blackbox's block in *text* ("" when it holds none)."""
+    start = text.find(BEGIN)
+    end = text.find(END, start) if start >= 0 else -1
+    return text[end + len(END):] if end >= 0 else ""
+
+
+#: Files read only by an INTERACTIVE shell: the block puts its folder first again before every prompt there, so a
+#: PATH line after it is the person's own (KI-540); in the others (``zsh -c`` reads .zshenv, ``bash -lc`` reads
+#: .bash_profile) nothing re-asserts it, so a PATH line after the block undoes it.
+INTERACTIVE_ONLY = (".zshrc", ".bashrc")
+
+
+def _undoing_after(text: str, name: str) -> list[str]:
+    """The lines after the block in file *name*'s *text* that could undo it (see :data:`INTERACTIVE_ONLY`)."""
+    lines = undoing_lines(after_block(text))
+    return [line for line in lines if _LOUD.search(line)] if name in INTERACTIVE_ONLY else lines
+
+
+def _holds(text: str, wanted: str, name: str) -> bool:
+    """The block is there exactly once, as Blackbox wrote it, and nothing after it could undo it."""
+    return _holds_exactly(text, wanted) and not _undoing_after(text, name)
+
+
 def add(folder: Path, home: Optional[Path] = None) -> list[Path]:
-    """Puts the block for *folder* at the END of each startup file; answers the files changed."""
+    """Puts the block for *folder* at the END of each startup file — again, when a line after it could undo it;
+    answers the files changed. A file that may not be acted on (a link, not a regular file) is left alone."""
     home = home or Path.home()
     changed = []
     wanted_block = block(folder)
     for path in _files(home):
-        text = path.read_text(encoding="utf-8-sig") if path.is_file() else ""
-        if _holds_exactly(text, wanted_block):
-            continue   # already whole, wherever it sits: the person's file is never rewritten
+        text = _read(path)
+        if text is None or _holds(text, wanted_block, path.name):
+            continue   # never through a link; a whole block nothing undoes stays where it is
         base = without_block(text)
         wanted = base + ("" if not base or base.endswith("\n") else "\n") + wanted_block
         if wanted != text:
-            if not path.exists():
+            if _kind(path) == "missing":
                 _write_created(_created() | {str(path)})
-            path.write_text(wanted, encoding="utf-8")
+            _write(path, wanted)
             changed.append(path)
     return changed
 
@@ -159,15 +245,15 @@ def remove(home: Optional[Path] = None) -> list[Path]:
     changed, created = [], _created()
     for name in ALWAYS + IF_PRESENT:
         path = home / name
-        if not path.is_file():
-            continue
-        text = path.read_text(encoding="utf-8-sig")
+        text = _read(path)
+        if not text:
+            continue   # missing, empty, or not a regular file: never acted on through a link
         cleaned = without_block(text)
         if cleaned != text and not cleaned.strip() and str(path) in created:
             path.unlink()   # Blackbox made it for its block, and only the block was in it
             changed.append(path)
         elif cleaned != text:
-            path.write_text(cleaned, encoding="utf-8")
+            _write(path, cleaned)
             changed.append(path)
         created.discard(str(path))
     _write_created(created)
@@ -177,15 +263,13 @@ def remove(home: Optional[Path] = None) -> list[Path]:
 def present(home: Optional[Path] = None) -> bool:
     """True when a startup file holds Blackbox's block."""
     home = home or Path.home()
-    return any((home / name).is_file() and BEGIN in (home / name).read_text(encoding="utf-8-sig")
-               for name in ALWAYS + IF_PRESENT)
+    return any(BEGIN in (_read(home / name) or "") for name in ALWAYS + IF_PRESENT)
 
 
 def holding(home: Optional[Path] = None) -> list[Path]:
     """The startup files that hold Blackbox's block now."""
     home = home or Path.home()
-    return [home / name for name in ALWAYS + IF_PRESENT
-            if (home / name).is_file() and BEGIN in (home / name).read_text(encoding="utf-8-sig")]
+    return [home / name for name in ALWAYS + IF_PRESENT if BEGIN in (_read(home / name) or "")]
 
 
 def section(text: str) -> str:
@@ -202,13 +286,52 @@ def _holds_exactly(text: str, wanted: str) -> bool:
 
 
 def intact(folder: Path, home: Optional[Path] = None) -> bool:
-    """True when every file :func:`add` writes holds the block for *folder* exactly once and byte
-    for byte as Blackbox wrote it — wherever it sits (the block re-asserts PATH before every prompt,
-    so lines the person adds after it are theirs, KI-540)."""
+    """True when every file :func:`add` writes is a regular file holding the block for *folder* exactly once, byte
+    for byte as Blackbox wrote it, with nothing after it that could undo it (a harmless line the person adds after
+    it is theirs, KI-540). Measured, never read back from a saved state (LES-166); costs a few small reads."""
     home = home or Path.home()
     wanted = block(folder)
-    return all(_holds_exactly(path.read_text(encoding="utf-8-sig") if path.is_file() else "", wanted)
-               for path in _files(home))
+    return all((text := _read(path)) is not None and _holds(text, wanted, path.name) for path in _files(home))
+
+
+@dataclass(frozen=True)
+class Damage:
+    """What is wrong with the block in one file: *kind* "link" (never followed), "unreadable" (not a regular file,
+    or too large), "missing", "changed" or "after" (a line after it could undo it: *lines*, at most
+    :data:`MAX_DAMAGE_LINES`); *severity* "high", or "medium" for PATH lines only after the block (an installer's,
+    in a file a non-interactive shell reads)."""
+
+    path: Path
+    kind: str
+    severity: str
+    lines: tuple[str, ...] = ()
+
+
+MAX_DAMAGE_LINES = 20
+
+
+def damage(folder: Path, home: Optional[Path] = None) -> list[Damage]:
+    """Every file whose block is not as :func:`intact` wants it, with what is wrong (:class:`Damage`)."""
+    home = home or Path.home()
+    wanted, found = block(folder), []
+    for path in _files(home):
+        kind, text = _kind(path), _read(path)
+        if kind == "link":
+            found.append(Damage(path, "link", "high"))
+        elif text is None:
+            found.append(Damage(path, "unreadable", "high"))
+        elif not _holds_exactly(text, wanted):
+            found.append(Damage(path, "changed" if BEGIN in text else "missing", "high"))
+        elif lines := _undoing_after(text, path.name):
+            loud = any(_LOUD.search(line) for line in lines)
+            found.append(Damage(path, "after", "high" if loud else "medium", tuple(lines[:MAX_DAMAGE_LINES])))
+    return found
+
+
+def links(home: Optional[Path] = None) -> list[Path]:
+    """The startup files Blackbox keeps its block in that are links now (never followed: the caller raises HIGH)."""
+    home = home or Path.home()
+    return [home / name for name in ALWAYS + IF_PRESENT if _kind(home / name) == "link"]
 
 
 def upgradable(folder: Path, home: Optional[Path] = None) -> bool:
@@ -216,7 +339,7 @@ def upgradable(folder: Path, home: Optional[Path] = None) -> bool:
     earlier text): writing the current one is an upgrade, not a restoration."""
     home = home or Path.home()
     old, current = _legacy_block(folder), block(folder)
-    texts = [path.read_text(encoding="utf-8-sig") for path in _files(home) if path.is_file()]
+    texts = [text for path in _files(home) if (text := _read(path))]
     # A file already holding the current block (``.zshenv``, added later) is not a removal.
     stale = [text for text in texts if not _holds_exactly(text, current)]
     return bool(stale) and all(_holds_exactly(text, old) for text in stale)
@@ -238,8 +361,7 @@ def coverage(folder: Path, home: Optional[Path] = None) -> list[dict[str, object
     ``[{"launch": words, "covered": bool, "how": the startup file that does it, or why not}]``."""
     home = home or Path.home()
     wanted = block(folder)
-    whole = {name for name in ALWAYS + IF_PRESENT
-             if (home / name).is_file() and _holds_exactly((home / name).read_text(encoding="utf-8-sig"), wanted)}
+    whole = {name for name in ALWAYS + IF_PRESENT if _holds(_read(home / name) or "", wanted, name)}
     rows: list[dict[str, object]] = []
     for launch, files in LAUNCH_MODES:
         found = [name for name in files if name in whole]
