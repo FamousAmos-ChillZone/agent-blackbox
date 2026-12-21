@@ -57,7 +57,8 @@ OPEN_CHANGES = frozenset({
     "/api/shields/network-shield/api/incident-collection", "/api/shields/file-shield/api/file-report",
     # The sandbox broker (shields/files/sandbox: packages + brokered): each handler decides per asking agent
     # (permissions.broker_decision — allowed, held for the person, or refused); its client holds no token.
-    *(f"/api/shields/file-shield/api/{name}" for name in ("brew", "install", "open-link", "open-app", "applescript")),
+    *(f"/api/shields/file-shield/api/{name}" for name in ("brew", "install", "open-link", "open-app", "applescript",
+                                                           "keychain", "admin")),
 })
 
 

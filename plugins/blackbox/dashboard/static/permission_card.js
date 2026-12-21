@@ -199,8 +199,11 @@
     }
     function drawAsks(view) {
       var host = $("asks"); var waiting = (view && view.requests) || []; var link = linked();
-      host.textContent = ""; host.className = waiting.length ? "" : "muted";
-      if (!waiting.length) { host.textContent = "No agent is waiting for an answer."; return view; }
+      var held = (view && view.held_back) || [];
+      host.textContent = ""; host.className = waiting.length || held.length ? "" : "muted";
+      // One line for each permission Blackbox stopped asking an agent about (too many denied): never more questions.
+      held.forEach(function (each) { host.appendChild(el("div", "row muted held", String(each.text))); });
+      if (!waiting.length) { if (!held.length) host.textContent = "No agent is waiting for an answer."; return view; }
       waiting.forEach(function (request) {
         var focused = link.ask === request.id;
         var preferred = focused && link.answer ? link.answer : request["default"];

@@ -108,7 +108,7 @@ def test_the_command_and_the_prompt_reach_applescript_as_arguments_never_as_scri
     assert applescript.run_as_admin(argv, 'Blackbox: Codex wants "this"') == (0, "done\n")
     [command] = calls
     script = " ".join(command[:-2])
-    assert command[-2:] == [shlex.join(argv), 'Blackbox: Codex wants "this"']
+    assert command[-2:] == [f'cd -- / && [ "$(pwd -P)" = / ] && {shlex.join(argv)}', 'Blackbox: Codex wants "this" — in /']
     assert "touch" not in script and "Codex" not in script and "with administrator privileges" in script
 
 
@@ -146,10 +146,6 @@ def test_the_stand_ins_hand_the_words_unchanged_to_blackbox(synced, program, act
     assert done.stdout.splitlines() == ["--action", action, "find-generic-password", "-s", "it's \"mine\"", "$HOME"], done.stderr
 
 
-def test_sudo_in_the_tools_folder_is_the_go_between_not_the_setuid_note(synced):
-    assert "--action admin" in (synced / "sudo").read_text(encoding="utf-8")
-
-
 @LIVE
 def test_live_applescript_reads_a_quoted_command_as_one_argument(home):
     """The same script text, without administrator rights: the command comes back as given, nothing in it ran."""
@@ -159,3 +155,176 @@ def test_live_applescript_reads_a_quoted_command_as_one_argument(home):
     done = subprocess.run([*applescript.admin_command_lines(admin=False), line, "a prompt"], capture_output=True, text=True,
                           timeout=60, check=False)
     assert done.returncode == 0 and "do shell script" in done.stdout and not marker.exists(), done.stderr
+
+
+def _actions(text: str) -> list[str]:
+    import re
+    return re.findall(r"--action ([\w-]+)", text)
+
+
+def test_every_stand_ins_action_has_a_live_endpoint(synced):
+    """Sara's A1: a stand-in whose endpoint is missing would refuse every call (Claude Code's sign-in included)."""
+    from plugins.blackbox.shields.files.sandbox import brokered
+    written = {entry.name: entry.read_bytes().decode("utf-8", "ignore") for entry in synced.iterdir() if entry.is_file()}   # ps is a binary
+    actions = [action for text in written.values() for action in _actions(text)]
+    assert actions and all(action in brokered.API_WRITES for action in actions), actions
+
+
+def test_without_their_endpoints_security_is_the_real_tool_and_sudo_refuses_as_before(synced, monkeypatch):
+    """A1 fail-safe: an older go-between (no keychain, no admin endpoint) gets no stand-in that would refuse them."""
+    from plugins.blackbox.shields.files.sandbox import brokered
+    served = {name: door for name, door in brokered.API_WRITES.items() if name not in ("keychain", "admin")}
+    monkeypatch.setattr(brokered, "API_WRITES", served)
+    brokered.install_shims(synced)
+    assert not (synced / "security").exists(), "a security stand-in without its endpoint: every sign-in refused"
+    sudo = (synced / "sudo").read_text(encoding="utf-8")
+    assert "--action" not in sudo and "setuid" in sudo
+    assert (synced / "open").is_file() and (synced / "osascript").is_file(), "the served stand-ins stay"
+
+
+def test_the_command_runs_in_the_folder_given_and_the_dialog_says_which(ran, home):
+    """C5: the working folder is set, never the dashboard's own, and the person reads it in the dialog."""
+    applescript, calls = ran
+    project = home / "my project"
+    project.mkdir()
+    applescript.run_as_admin(["chown", "-R", "root", "."], "Blackbox: Codex wants this", folder=str(project))
+    [command] = calls
+    folder = shlex.quote(str(project))
+    assert command[-2] == f'cd -- {folder} && [ "$(pwd -P)" = {folder} ] && chown -R root .'
+    assert _entered(command[-2], project) == ["entered"]
+    assert command[-1].endswith(f"in {project}")
+
+
+def _entered(line: str, folder: Path) -> list[str]:
+    """Runs *line* (its command replaced by ``echo entered``) as the person: what root's shell would do."""
+    guard = line.rsplit(" && ", 1)[0]
+    # WHY Popen: the `ran` fixture fakes subprocess.run itself.
+    with subprocess.Popen(["/bin/sh", "-c", f"{guard} && echo entered"], stdout=subprocess.PIPE, text=True) as shell:
+        return shell.communicate(timeout=30)[0].split()
+
+
+def test_a_folder_swapped_for_a_link_after_the_ask_runs_nothing(ran, home):
+    """C5 re-review: the folder is entered only after the password; one replaced by a link meanwhile is refused."""
+    applescript, calls = ran
+    project = home / "proj"
+    project.mkdir()
+    applescript.run_as_admin(["chown", "-R", "root", "."], "Blackbox: Codex wants this", folder=str(project))
+    project.rmdir()
+    project.symlink_to("/private/etc")   # the agent, during the dialog
+    assert _entered(calls[0][-2], project) == []
+
+
+def test_without_a_folder_the_command_runs_at_the_root_folder(ran):
+    applescript, calls = ran
+    applescript.run_as_admin(["id"], "Blackbox: Codex wants this")
+    assert calls[0][-2] == 'cd -- / && [ "$(pwd -P)" = / ] && id' and calls[0][-1].endswith("in /")
+
+
+@pytest.mark.parametrize("argv", [["chown", "-R", "root", "."], ["rm", "-rf", "./build"], ["cat", "../x"], ["ls", ".."]])
+def test_without_a_folder_relative_words_run_nothing(ran, argv):
+    """C5 re-review (Low): with no folder, `.` would be the root folder, which the person did not mean."""
+    applescript, calls = ran
+    code, output = applescript.run_as_admin(argv, "Blackbox: Codex wants this")
+    assert code != 0 and "folder" in output and calls == []
+
+
+@pytest.mark.parametrize("folder", ["relative/dir", "/no/such/folder", "/tmp", "/private/tmp/../private/tmp", "/Users/a\u202eb"])
+def test_a_folder_that_is_not_one_real_existing_folder_runs_nothing(ran, folder):
+    """Relative, missing, through a link (/tmp is /private/tmp), not in its one spelling, or not shown as itself."""
+    applescript, calls = ran
+    code, output = applescript.run_as_admin(["id"], "Blackbox: Codex wants this", folder=folder)
+    assert code != 0 and output.startswith("blackbox:") and calls == []
+
+
+@pytest.fixture
+def project(home):
+    """A project folder of the agent's, holding files the agent can change, and a link to a system program."""
+    folder = home / "proj"
+    (folder / "bin").mkdir(parents=True)
+    for name in ("x.sh", "Makefile", "x.pkg", "bin/tool"):
+        (folder / name).write_text("echo hi\n", encoding="utf-8")
+    (folder / "bin/tool").chmod(0o755)
+    (folder / "true").symlink_to("/usr/bin/true")
+    return folder
+
+
+@pytest.mark.parametrize("argv", [["bash", "./x.sh"], ["/bin/sh", "x.sh"], ["make", "-f", "Makefile"],
+                                  ["installer", "-pkg", "x.pkg", "-target", "/"], ["{folder}/bin/tool"], ["./bin/tool"],
+                                  ["{folder}/true"], ["cp", "{folder}/x.sh", "/usr/local/bin/x"]])
+def test_a_file_the_agent_can_change_is_never_run_or_read_as_administrator(ran, project, argv):
+    """C4(a): the person approves a file by its name; the agent could change it before or while it runs as root."""
+    applescript, calls = ran
+    words = [word.format(folder=project) for word in argv]
+    code, output = applescript.run_as_admin(words, "Blackbox: Codex wants this", folder=str(project))
+    assert code != 0 and "a file the agent can change" in output and calls == [], output
+
+
+@pytest.mark.parametrize("argv", [["cat", "/etc/hosts"], ["/usr/bin/true"], ["launchctl", "kickstart", "-k", "system/x"],
+                                  ["chown", "-R", "root", "."]])
+def test_files_only_an_administrator_can_change_and_plain_words_still_run(ran, project, argv):
+    applescript, calls = ran
+    code, _ = applescript.run_as_admin(argv, "Blackbox: Codex wants this", folder=str(project))
+    assert code == 0 and len(calls) == 1
+
+
+@pytest.mark.parametrize("argv", [["DYLD_INSERT_LIBRARIES=/tmp/x.dylib", "/usr/local/bin/tool"], ["PATH=/x", "id"],
+                                  ["env", "FOO=1", "id"], ["/usr/bin/env", "id"]])
+def test_a_shell_assignment_or_env_first_runs_nothing(ran, argv):
+    """C4(b)(c): a first NAME=value word is a shell assignment, and env runs a program with what it is given."""
+    applescript, calls = ran
+    code, output = applescript.run_as_admin(argv, "Blackbox: Codex wants this")
+    assert code != 0 and output.startswith("blackbox:") and calls == []
+
+
+@pytest.mark.parametrize("argv", [["make", "--file=./Makefile"], ["make", "-f./Makefile"], ["installer", "-pkg=x.pkg", "-target", "/"],
+                                  ["tool", "--config={folder}/x.sh"]])
+def test_a_file_named_inside_an_option_follows_the_same_rule(ran, project, argv):
+    """C4 re-review: a value attached to an option (after "=" or a short option's letter) is a file argument too."""
+    applescript, calls = ran
+    code, output = applescript.run_as_admin([word.format(folder=project) for word in argv], "Blackbox: Codex wants this",
+                                            folder=str(project))
+    assert code != 0 and "a file the agent can change" in output and calls == [], output
+
+
+@pytest.mark.parametrize(("argv", "bundle"), [(["installer", "-pkg", "Thing.pkg", "-target", "/"], "Thing.pkg"),
+                                              (["installer", "-pkg", "plain", "-target", "/"], "plain"),
+                                              (["ditto", "Thing.app", "/Applications/Thing.app"], "Thing.app"),
+                                              (["chown", "-R", "root", "Meta.mpkg"], "Meta.mpkg")])
+def test_a_bundle_or_an_installers_folder_the_agent_can_write_is_refused(ran, project, argv, bundle):
+    """C4 re-review: a package or app is a folder; the agent could change what is inside it while it runs."""
+    applescript, calls = ran
+    (project / bundle / "Contents").mkdir(parents=True)
+    code, output = applescript.run_as_admin(argv, "Blackbox: Codex wants this", folder=str(project))
+    assert code != 0 and "a file the agent can change" in output and calls == [], output
+
+
+def test_a_plain_folder_argument_still_runs(ran, project):
+    applescript, calls = ran
+    (project / "build").mkdir()
+    assert applescript.run_as_admin(["rm", "-rf", "build"], "Blackbox: Codex wants this", folder=str(project))[0] == 0
+    assert len(calls) == 1
+
+
+def test_a_root_owned_file_an_acl_lets_others_write_is_not_held_by_root(monkeypatch):
+    """C4 re-review (Low): ownership and mode bits are not the whole answer; an ACL can allow writes."""
+    from plugins.blackbox.shields.files.sandbox.platform.macos import applescript
+    assert applescript._held_by_root("/usr/bin/true")
+    monkeypatch.setattr(applescript, "_acl_allows", lambda path: path == "/usr/bin/true")
+    assert not applescript._held_by_root("/usr/bin/true")
+    monkeypatch.setattr(applescript, "_acl_allows", lambda path: path == "/usr")
+    assert not applescript._held_by_root("/usr/bin/true"), "a folder above it counts too"
+
+
+def test_a_deny_only_acl_like_a_home_folders_is_not_an_allow(tmp_path):
+    """A home folder carries `everyone deny delete`; that grants nothing."""
+    from plugins.blackbox.shields.files.sandbox.platform.macos import applescript
+    assert not applescript._acl_allows(str(tmp_path)) and not applescript._acl_allows(os.path.expanduser("~"))
+
+
+def test_a_real_allow_write_acl_is_seen(tmp_path):
+    from plugins.blackbox.shields.files.sandbox.platform.macos import applescript
+    target = tmp_path / "shared"
+    target.write_text("x", encoding="utf-8")
+    assert not applescript._acl_allows(str(target))
+    subprocess.run(["/bin/chmod", "+a", "everyone allow write", str(target)], check=True, timeout=30)
+    assert applescript._acl_allows(str(target))

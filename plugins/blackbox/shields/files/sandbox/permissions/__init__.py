@@ -71,6 +71,10 @@ def folder_limits(settings: Settings, agent: str = "", folder: str = "") -> Fold
     return FolderLimits(hidden=hidden, read_only=read_only)
 
 
+#: The HOOK-route permission the profile reads too (DEC-261): shell startup files open to writes where it allows.
+SHELL_STARTUP_PERMISSION = "shell-startup"
+
+
 def allowances(settings: Settings, agent: str = "", folder: str = "") -> Allowances:
     """What one profile lets through for *agent* working in absolute *folder* ("" = no project):
     the profile-route permissions in force as ALLOW, local-ports' reachable ports, and the folder
@@ -78,18 +82,22 @@ def allowances(settings: Settings, agent: str = "", folder: str = "") -> Allowan
     profile until the person answers (a profile is fixed when the agent starts)."""
     lifted = frozenset(each.id for each in profile_permissions() if settings.mode(each, agent, folder) is Mode.ALLOW)
     refused = frozenset(each.id for each in profile_permissions()) - lifted
+    if settings.mode(BY_ID[SHELL_STARTUP_PERMISSION], agent, folder) is Mode.ALLOW:   # DEC-261: the profile reads it too
+        lifted |= {SHELL_STARTUP_PERMISSION}
     limits = folder_limits(settings, agent, folder)
-    tools: tuple[list[str], list[str]] = ([], [])
-    if "tool-folders" not in lifted:
-        tools = persistence_places.user_path_folders(os.path.realpath(os.path.expanduser("~")), os.environ.get("PATH", ""),
-                                                     getattr(os, "getuid", lambda: -1)(), exclude=(os.path.realpath(constants.blackbox_home()),))
+    tools = persistence_places.user_path_folders(os.path.realpath(os.path.expanduser("~")), os.environ.get("PATH", ""),
+                                                 getattr(os, "getuid", lambda: -1)(), exclude=(os.path.realpath(constants.blackbox_home()),))
+    # Allowed: the folders open, but never a name that would shadow a trusted program (security review A5).
+    shadows = persistence_places.shadowing_paths(*tools) if "tool-folders" in lifted else ()
+    if "tool-folders" in lifted:
+        tools = ([], [])
     # The internet limit needs the agent's own proxy port (DEC-157); with the range full it is closed (BB-048).
     egress = egress_ports.port_for(agent) if agent and "internet" in refused else 0
     closed = bool(agent) and "internet" in refused and not egress
     return Allowances(lifted=lifted, refused=refused, ports=settings.ports("local-ports", agent, folder), egress_port=egress,
                       internet_closed=closed,
                       dashboard_port=load_blackbox_config().dashboard_port, hidden=limits.hidden, read_only=limits.read_only,
-                      tool_folders=tuple(tools[0]), tool_globs=tuple(tools[1]), agent=agent,
+                      tool_folders=tuple(tools[0]), tool_globs=tuple(tools[1]), tool_shadows=shadows, agent=agent,
                       open_places=tuple(os.path.realpath(os.path.expanduser(place)) for place in settings.open_places))
 
 
@@ -100,8 +108,10 @@ def _scope_of(settings: Settings, permission: str, agent: str, folder: str, targ
     return Scope(agent=agent, project=project)
 
 
-def _open(permission: str, scope: Scope, instance: str, what: str, pid: int, detail: str = "", target: str = "") -> bool:
-    opened = requests.raise_request(permission, scope.agent, instance, scope.project, what, pid, detail=detail, target=target)
+def _open(permission: str, scope: Scope, instance: str, what: str, pid: int, detail: str = "", target: str = "",
+          waiting: bool = False) -> bool:
+    opened = requests.raise_request(permission, scope.agent, instance, scope.project, what, pid, detail=detail, target=target,
+                                    waiting=waiting)
     if opened is not None:
         answers.requested(opened)
     return opened is not None
@@ -141,7 +151,8 @@ def broker_decision(permission: str, agent: str, instance: str, folder: str, wha
     asked = requests.state(instance or agent, permission, target)
     if asked == requests.COOLING:
         return REFUSED
-    opened = asked == requests.OPEN or _open(permission, scope, instance, what, pid, what if show_whole else "", target)
+    opened = asked == requests.OPEN or _open(permission, scope, instance, what, pid, what if show_whole else "", target,
+                                             waiting=True)   # the asker is held on the answer (security review A4)
     return WAITING if opened else REFUSED
 
 

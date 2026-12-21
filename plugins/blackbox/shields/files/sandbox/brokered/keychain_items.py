@@ -6,6 +6,11 @@ time (sandbox permissions ``keychain`` and ``keychain-items``; DEC-257).
   refused when the person blocked the keychain.
 * Any other item is decided by ``keychain-items`` for THAT item (its name, ``-s``, is the rule's target): asked once
   per item, and an allow opens that item only.
+* What reads no secret item (:data:`PASS_THROUGH`: signing identities, certificates, trust settings, which keychains
+  exist) is never Blackbox's to judge: the sandbox's ``security`` stand-in hands it straight to the system's
+  ``security`` inside the sandbox, under the sandbox's own keychain rule, as before the stand-in (security review
+  A2; :func:`pass_through` is the one rule the stand-in renders). One that reaches this endpoint is told to run
+  directly. Setting the search list or the default keychain (``-s``, ``-d`` on those) is not reading.
 * Only reading, saving and deleting one named item in the default keychain is served (:data:`SERVED`, a closed list
   of subcommands and options); dumping, exporting, unlocking, certificates, another keychain file and widening an
   item's trust (``-T``, ``-A``) are refused in every mode (:data:`NEVER_WORDS`).
@@ -52,11 +57,32 @@ NEVER_WORDS = ("dump", "export", "unlock", "certificate", "identity", "partition
 #: Options that let other programs read the item without asking: refused in every mode.
 TRUST_WIDENING = frozenset({"-T", "-A"})
 NEVER = "Blackbox never lets an agent dump, export or unlock your keychain, or widen which apps an item trusts"
+#: Subcommands that read no secret item: run by the system's ``security`` inside the sandbox, never here.
+PASS_THROUGH = frozenset({"find-identity", "find-certificate", "verify-cert", "show-keychain-info", "dump-trust-settings",
+                          "list-keychains", "default-keychain", "login-keychain"})
+#: Of those, the ones that SET something with one of these options (the search list, the default keychain).
+SETTERS = frozenset({"list-keychains", "default-keychain", "login-keychain"})
+SETTING_OPTIONS = frozenset({"-s", "-d"})
+DIRECT = "security {command} reads no secret item: run it directly (the sandbox's security stand-in hands it to the system's)"
 MAX_ARGS = 32
 MAX_ARG_CHARS = 4096
 NOT_HERE = "Reading a keychain item for an agent is not supported on this machine yet."
 #: The platform's ``security`` runner (None while this machine's platform has none).
 run_security: Optional[Callable[[list[str]], tuple[int, str, str]]] = getattr(platform, "run_security", None)
+
+
+def pass_through(argv: Any) -> bool:
+    """True when *argv* (``security``'s arguments) reads no secret item: the stand-in runs it directly. A setter
+    form passes only when it sets nothing (``list-keychains -d user`` reads the user list; ``-s`` sets it)."""
+    if not isinstance(argv, list) or not argv or not all(isinstance(word, str) for word in argv) or argv[0] not in PASS_THROUGH:
+        return False
+    if argv[0] not in SETTERS:
+        return True
+    words = argv[1:]
+    if "-s" in words:
+        return False
+    # ``-d <domain>`` names the domain to read; it sets the domain's list only together with -s (refused above)
+    return all(word in ("-d", "user", "system", "common", "dynamic") for word in words) and len(words) <= 2
 
 
 def parse(argv: Any) -> tuple[str, str]:
@@ -98,6 +124,8 @@ def _own(asked: Asking, item: str) -> bool:
 
 def keychain(context: ShieldContext, body: Mapping[str, Any]) -> dict[str, Any]:
     """The ``keychain`` endpoint (see the module doc)."""
+    if pass_through(body.get("argv")):
+        raise ShieldApiError(400, DIRECT.format(command=body["argv"][0]))
     command, item = parse(body.get("argv"))
     runner = run_security
     if runner is None:
@@ -115,4 +143,4 @@ def keychain(context: ShieldContext, body: Mapping[str, Any]) -> dict[str, Any]:
     return {"exit": code, "out": out, "err": err}
 
 
-__all__ = ["NEVER", "NOT_HERE", "OWN_ITEMS", "PERMISSION", "SERVED", "keychain", "parse"]
+__all__ = ["NEVER", "NOT_HERE", "OWN_ITEMS", "PASS_THROUGH", "PERMISSION", "SERVED", "SETTERS", "SETTING_OPTIONS", "keychain", "parse", "pass_through"]
