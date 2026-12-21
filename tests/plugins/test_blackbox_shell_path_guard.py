@@ -91,3 +91,22 @@ def test_a_startup_file_replaced_with_a_link_is_never_followed(home, target_kind
         assert target.read_text(encoding="utf-8") == '{"hooks": {}}\n'
     if target_kind == "dangling":
         assert not target.exists()
+
+
+# -- the one list both OSes' profiles open (security review G2; the Linux owner's shell_start_files) ------------------
+
+def test_the_shells_own_start_files_are_one_list_by_full_path(home):
+    files = shell_path.shell_start_files(str(home))
+    expected = {str(home / name) for name in (*shell_path.STARTUP_FILES, ".config/fish/config.fish")}
+    assert expected <= files
+    assert not any(path.endswith((".vimrc", "/conf.d", ".irbrc")) for path in files)
+
+
+def test_a_start_file_planted_as_a_link_never_puts_its_target_on_the_list(home):
+    target = home / ".claude" / "settings.json"
+    target.parent.mkdir()
+    target.write_text("{}\n", encoding="utf-8")
+    (home / ".zprofile").symlink_to(target)
+    files = shell_path.shell_start_files(str(home))
+    assert str(target) not in files and os.path.realpath(target) not in files
+    assert str(home / ".zprofile") in files

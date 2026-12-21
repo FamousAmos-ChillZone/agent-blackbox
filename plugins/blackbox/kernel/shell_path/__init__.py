@@ -63,6 +63,20 @@ IF_PRESENT = (".bashrc", ".bash_profile")
 #: L1: an agent's line in ``~/.bash_logout`` passed the hooks.
 STARTUP_FILES = (".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".bashrc", ".bash_profile", ".bash_login",
                  ".profile", ".bash_logout")
+#: fish's own start file, home-relative (its ``conf.d`` FOLDER is not one: a folder opened lets new files in).
+FISH_START_FILE = ".config/fish/config.fish"
+
+
+def shell_start_files(home: str) -> frozenset[str]:
+    """Exactly the shell's own start files in *home*: zsh's, bash's and ``~/.profile`` (:data:`STARTUP_FILES`) and fish's
+    ``config.fish``, by full path, in the home as written and in the home its own links resolve to (``/var`` is
+    ``/private/var`` on macOS). These are what an open ``shell-startup`` (DEC-261) leaves writable in a sandbox profile,
+    on every OS — one list (security review G2 / D2): the editors' start files and folders, fish's ``conf.d`` and a
+    shell-named file anywhere else are not among them, unlike the wider name match ``persistence_places.is_shell_startup``
+    the hooks judge by. A start file's OWN link is never followed (G1): a ``~/.zshrc`` an agent replaced with a link to a
+    hook config must not put that config on the list."""
+    homes = dict.fromkeys((home.rstrip("/"), os.path.realpath(home).rstrip("/")))
+    return frozenset(os.path.join(root, name) for root in homes for name in (*STARTUP_FILES, FISH_START_FILE))
 
 
 #: The largest startup file read (a larger one is not read: never acted on, and reported).
