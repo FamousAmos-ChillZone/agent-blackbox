@@ -27,6 +27,7 @@ import os
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Optional
 
+from .....kernel import path_spelling
 from ....shield_api import InstanceRef, ShieldApiError, ShieldContext
 from .. import permissions, platform
 
@@ -38,12 +39,15 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Asking:
-    """The asker of one brokered request: *owner* (None when not known), its working *folder*
-    (canonical, "" when not given) and the *pid* holding the request's connection (0 when not known)."""
+    """The asker of one brokered request: *owner* (None when not known), the *folder* it is judged in (where its agent
+    was started, narrowed only inside it; "" when that could not be told — security review B2), the *pid* holding the
+    request's connection (0 when not known), and *cwd*, the folder the request names, canonical: used ONLY to find a
+    file it names by a relative path (each broker still checks that file itself), never to choose a rule."""
 
     owner: Optional[InstanceRef]
     folder: str
     pid: int
+    cwd: str = ""
 
     @property
     def agent(self) -> str:
@@ -57,15 +61,18 @@ class Asking:
     def of(context: ShieldContext, body: Mapping[str, Any]) -> Asking:
         cwd = body.get("cwd")   # the body's "pid" is accepted from older clients and never believed
         pid = platform.connection_pid(context.peer)
-        folder = os.path.realpath(cwd) if isinstance(cwd, str) and cwd.startswith("/") and len(cwd) <= MAX_CWD_CHARS \
-            and "\x00" not in cwd else ""
-        owner = None
+        asked = cwd if isinstance(cwd, str) and len(cwd) <= MAX_CWD_CHARS and "\x00" not in cwd else ""
+        owner, launched = None, ""
         if pid and context.owner_of_pid is not None:
             try:
                 owner = context.owner_of_pid(pid)
-            except Exception:   # health: allow BLE001 -- the request is judged as an unknown agent's
+                if owner is not None and context.launch_folder_of_pid is not None:
+                    launched = context.launch_folder_of_pid(pid, owner.agent)
+            except Exception:   # health: allow BLE001 -- the request is judged as an unknown agent's, in no folder
                 logger.debug("blackbox: the asking agent of a brokered request could not be found", exc_info=True)
-        return Asking(owner, folder, pid)
+        # Where the agent was started; the body's folder only narrows it (security review B2: never another project's)
+        return Asking(owner, path_spelling.narrowed_folder(launched, asked), pid,
+                      os.path.realpath(asked) if asked.startswith("/") else "")
 
 
 @dataclass(frozen=True)

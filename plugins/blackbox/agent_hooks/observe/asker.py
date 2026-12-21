@@ -213,6 +213,15 @@ def who_asks(client_port: int, server_port: int) -> Asker:
                  automated=automated, scope=scope, cwd=platform.process_cwd(pid))
 
 
+def launch_folder(pid: int, agent: str) -> str:
+    """The working folder of the *agent* process that *pid* belongs to (``observe.agent_of``: the nearest ancestor that is
+    that agent): where the agent was started, "" when no such process is found. A broker judges a request there, never
+    in a folder the request names (security review B2)."""
+    chain = observe.ancestry(pid) or {}
+    top = observe.agent_of(chain, pid, agent) if agent else 0
+    return platform.process_cwd(top) if top else ""
+
+
 def agent_scope_of(pids: list[int]) -> tuple[str, bool]:
     """The agent sandbox scope any of *pids* runs in, and whether every one could be read. A child keeps its
     agent's scope through setsid, a double fork and nohup (Linux's cgroup, ``agent_scope``); an OS with
@@ -227,4 +236,4 @@ def agent_scope_of(pids: list[int]) -> tuple[str, bool]:
     return "", True
 
 
-__all__ = ["AUTOMATION_FLAGS", "AUTOMATION_VARIABLES", "INJECTION_VARIABLES", "PROFILE_FLAGS", "Asker", "agent_scope_of", "automation_of", "signer_of", "who_asks"]
+__all__ = ["AUTOMATION_FLAGS", "AUTOMATION_VARIABLES", "INJECTION_VARIABLES", "PROFILE_FLAGS", "Asker", "agent_scope_of", "automation_of", "launch_folder", "signer_of", "who_asks"]

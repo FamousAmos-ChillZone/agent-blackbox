@@ -102,6 +102,7 @@ def context(body: bytes = b"", headers: Any = None, peer: Optional[shields.Peer]
         finding_owners=finding_owners,
         tool_call_verdict=lambda tool, args, agent="": guard.tool_call_verdict(tool_name=tool, args=args, agent=agent),
         owner_of_pid=owner_of_pid,
+        launch_folder_of_pid=agent_hooks.launch_folder,
         sandboxed_runs=sandboxed_runs,
     )
 

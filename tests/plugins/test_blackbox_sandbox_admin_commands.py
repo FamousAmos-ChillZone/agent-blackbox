@@ -54,9 +54,10 @@ def shown(monkeypatch):
     return calls
 
 
-def _context():
+def _context(launched="/"):
+    """The asking agent as the dashboard sees it: Claude Code, started in *launched* (security review B2)."""
     return ShieldContext(network_indicators=lambda: None, ask_assistant=lambda message: None, owner_of_pid=OWNERS.get,
-                         peer=Peer("127.0.0.1", 50001, 9700))
+                         launch_folder_of_pid=lambda pid, agent: launched, peer=Peer("127.0.0.1", 50001, 9700))
 
 
 def _ask(argv):
@@ -133,7 +134,7 @@ def test_the_command_runs_in_the_callers_folder_and_the_dialog_says_where(shown,
     is the asker's, and the dialog names it."""
     work = tmp_path / "work"
     work.mkdir()
-    answer = api.API.writes["admin"](_context(), {"argv": ["make", "install"], "cwd": str(work)})
+    answer = api.API.writes["admin"](_context(str(work)), {"argv": ["make", "install"], "cwd": str(work)})
     from tests.waiting import wait_until
     wait_until(lambda: jobs.get(answer["job"]).since(0)[2], timeout=5)
     [(_argv, prompt, folder)] = shown

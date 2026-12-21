@@ -26,7 +26,8 @@ judged, and the asker refuses it. A broken Blackbox answers 503 and the asker fa
 # annotation as the class itself, and that class is imported inside ``register``.
 import json
 import logging
-import os
+
+from ...kernel import path_spelling
 from typing import Any, Callable
 
 logger = logging.getLogger(__name__)
@@ -42,16 +43,9 @@ MAX_CWD_CHARS = 500
 Cache = Callable[..., Any]
 
 
-def folder_of(own: str, asked: str) -> str:
-    """The folder a token-free caller's call is judged in: its process's own working folder *own*, narrowed to *asked*
-    (the body's) only when *asked* is inside it; "" when the caller's folder is not known — nothing is read relative
-    to a folder it names (security review V2: files outside the caller's reach are never read on its behalf)."""
-    if not own:
-        return ""
-    real_own = os.path.realpath(own)
-    real_asked = os.path.realpath(asked) if asked.startswith("/") else ""
-    inside = real_asked == real_own or real_asked.startswith(real_own.rstrip("/") + "/")
-    return real_asked if real_asked and inside else real_own
+#: The folder a token-free caller's call is judged in (security review V2): its process's own working folder, narrowed
+#: to the body's only inside it; "" when not known (the one rule, kernel.path_spelling).
+folder_of = path_spelling.narrowed_folder
 
 
 def register(app: Any, swr: Cache) -> None:

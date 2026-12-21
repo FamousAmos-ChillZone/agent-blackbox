@@ -43,8 +43,11 @@ kernel_settings.SECTION_VALIDATORS[SECTION] = validate_section
 
 
 def decide(permission: str, agent: str = "", folder: str = "") -> Mode:
-    """The mode in force for *permission* when *agent* works in absolute *folder*."""
-    return current().mode(BY_ID[permission], agent, folder)
+    """The mode in force for *permission* when *agent* works in absolute *folder*; for a named agent whose folder could
+    not be told ("") the strictest of everywhere and every project its rules name (security review B2)."""
+    settings = current()
+    return _deciding_mode(settings, permission, agent, folder, "") if agent and not folder else \
+        settings.mode(BY_ID[permission], agent, folder)
 
 
 def hook_permissions(agent: str = "", folder: str = "") -> HookPermissions:
@@ -131,6 +134,18 @@ def ask(permission: str, agent: str, instance: str, folder: str, what: str, pid:
 ALLOWED, WAITING, REFUSED = "allow", "wait", "block"
 
 
+def _deciding_mode(settings: Settings, permission: str, agent: str, folder: str, target: str) -> Mode:
+    """The mode a broker decides by: an asker Blackbox could not name gets the strictest any agent gets (LES-159); a
+    named one whose folder could not be told gets the strictest of everywhere and every project its rules name for
+    *permission* (security review B2: naming another project never borrows that project's allow)."""
+    if not agent:
+        return settings.strictest_mode(BY_ID[permission], folder)
+    if folder:
+        return settings.mode(BY_ID[permission], agent, folder, target)
+    projects = {""} | {rule.scope.project_path() for rule in settings.rules if rule.permission == permission and rule.scope.project}
+    return min((settings.mode(BY_ID[permission], agent, each, target) for each in projects), key=lambda mode: mode.rank)
+
+
 def broker_decision(permission: str, agent: str, instance: str, folder: str, what: str, pid: int = 0, show_whole: bool = False,
                     target: str = "") -> str:
     """For a broker asked to do *what* (Blackbox's own words for it, e.g. ``brew install tree``):
@@ -142,7 +157,7 @@ def broker_decision(permission: str, agent: str, instance: str, folder: str, wha
     settings = current()
     # An asker Blackbox could not name takes the protective branch (review of the broker fix, LES-159): a target
     # rule never loosens it, since strictest_mode reads the permission as a whole.
-    mode = settings.mode(BY_ID[permission], agent, folder, target) if agent else settings.strictest_mode(BY_ID[permission], folder)
+    mode = _deciding_mode(settings, permission, agent, folder, target)
     if mode is not Mode.ASK:
         return ALLOWED if mode is Mode.ALLOW else REFUSED
     scope = _scope_of(settings, permission, agent, folder, target)
