@@ -36,7 +36,7 @@ from .api import API_WEAKENING, API_WRITES, not_here, view
 from .catalogue import BY_ID, NEVER, NOT_CONTROLLABLE, PERMISSIONS, profile_permissions
 from .judge import loosened, section_weakening
 from .model import (Access, Allowances, Choice, FolderLimits, FolderRule, HookPermissions, Mode, Permission, PermissionRequest, Route, Rule,
-                    Scope, Settings)
+                    Scope, Settings, TARGET_HOST, TARGET_ITEM, canonical_target)
 from .section import SECTION, current, validate_section
 
 kernel_settings.SECTION_VALIDATORS[SECTION] = validate_section
@@ -93,15 +93,15 @@ def allowances(settings: Settings, agent: str = "", folder: str = "") -> Allowan
                       open_places=tuple(os.path.realpath(os.path.expanduser(place)) for place in settings.open_places))
 
 
-def _scope_of(settings: Settings, permission: str, agent: str, folder: str) -> Scope:
+def _scope_of(settings: Settings, permission: str, agent: str, folder: str, target: str = "") -> Scope:
     """The scope a request is for: the deciding rule's project, else *folder* in its one spelling."""
-    rule = settings.rule(permission, agent, folder)
+    rule = settings.rule(permission, agent, folder, target)
     project = rule.scope.project if rule is not None and rule.scope.project else _spelling(folder)
     return Scope(agent=agent, project=project)
 
 
-def _open(permission: str, scope: Scope, instance: str, what: str, pid: int, detail: str = "") -> bool:
-    opened = requests.raise_request(permission, scope.agent, instance, scope.project, what, pid, detail=detail)
+def _open(permission: str, scope: Scope, instance: str, what: str, pid: int, detail: str = "", target: str = "") -> bool:
+    opened = requests.raise_request(permission, scope.agent, instance, scope.project, what, pid, detail=detail, target=target)
     if opened is not None:
         answers.requested(opened)
     return opened is not None
@@ -121,24 +121,27 @@ def ask(permission: str, agent: str, instance: str, folder: str, what: str, pid:
 ALLOWED, WAITING, REFUSED = "allow", "wait", "block"
 
 
-def broker_decision(permission: str, agent: str, instance: str, folder: str, what: str, pid: int = 0, show_whole: bool = False) -> str:
+def broker_decision(permission: str, agent: str, instance: str, folder: str, what: str, pid: int = 0, show_whole: bool = False,
+                    target: str = "") -> str:
     """For a broker asked to do *what* (Blackbox's own words for it, e.g. ``brew install tree``):
     :data:`ALLOWED` (the mode allows it, or the person allowed this exact request once — the grant
     is spent), :data:`REFUSED` (blocked, or the person kept it blocked lately, or the request
     bounds are reached) or :data:`WAITING` (a request is open: ask again shortly). *show_whole*: the
-    person reads all of *what* before answering (an AppleScript), not only its first words."""
+    person reads all of *what* before answering (an AppleScript), not only its first words. *target*: the one host
+    or item it is for (a permission with targets): its own rule decides, and its request and cool-down are its own."""
     settings = current()
-    # An asker Blackbox could not name takes the protective branch (review of the broker fix, LES-159).
-    mode = settings.mode(BY_ID[permission], agent, folder) if agent else settings.strictest_mode(BY_ID[permission], folder)
+    # An asker Blackbox could not name takes the protective branch (review of the broker fix, LES-159): a target
+    # rule never loosens it, since strictest_mode reads the permission as a whole.
+    mode = settings.mode(BY_ID[permission], agent, folder, target) if agent else settings.strictest_mode(BY_ID[permission], folder)
     if mode is not Mode.ASK:
         return ALLOWED if mode is Mode.ALLOW else REFUSED
-    scope = _scope_of(settings, permission, agent, folder)
+    scope = _scope_of(settings, permission, agent, folder, target)
     if grants.use(permission, scope, requests.digest(permission, agent, scope.project, what)):
         return ALLOWED
-    asked = requests.state(instance or agent, permission)
+    asked = requests.state(instance or agent, permission, target)
     if asked == requests.COOLING:
         return REFUSED
-    opened = asked == requests.OPEN or _open(permission, scope, instance, what, pid, what if show_whole else "")
+    opened = asked == requests.OPEN or _open(permission, scope, instance, what, pid, what if show_whole else "", target)
     return WAITING if opened else REFUSED
 
 
@@ -150,11 +153,36 @@ def broker_decision(permission: str, agent: str, instance: str, folder: str, wha
 _FIRST_FOR_KIND = {catalogue.KIND_OPEN_APP: "open-apps"}
 
 
+def _asked_for(kind: str) -> str:
+    """The permission a refusal of *kind* asks for ("" when none can be asked)."""
+    wanted = _FIRST_FOR_KIND.get(kind) or next((each.id for each in PERMISSIONS if kind in each.refusal_kinds), "")
+    return wanted if wanted and BY_ID[wanted].controllable else ""
+
+
+#: How a refusal goes on (``agent_hooks.answer_retry_with``): the person is asked and an allow applies at once (a broker
+#: or the hooks enforce it), or at the agent's next start (the sandbox profile holds it).
+RETRY_NOW, RETRY_RESTART = "now", "restart"
+
+
+def retry_route(kind: str, agent: str, folder: str) -> str:
+    """How a refusal of *kind* for *agent* in *folder* goes on: :data:`RETRY_NOW` or :data:`RETRY_RESTART` while its
+    permission is on "ask" there (the person is asked), "" otherwise (blocked by the person, or nothing to ask). An
+    agent Blackbox could not name is judged by the strictest rule (LES-159)."""
+    wanted = _asked_for(kind)
+    if not wanted:
+        return ""
+    settings = current()
+    mode = settings.mode(BY_ID[wanted], agent, folder) if agent else settings.strictest_mode(BY_ID[wanted], folder)
+    if mode is not Mode.ASK:
+        return ""
+    return RETRY_RESTART if BY_ID[wanted].route is Route.PROFILE else RETRY_NOW
+
+
 def refused(kind: str, agent: str, instance: str, folder: str, pid: int = 0) -> bool:
     """A sandbox refusal of *kind* seen on *agent*'s call: asks the person when the permission it
     means is on "ask" (:func:`ask`); True when a request was opened."""
-    wanted = _FIRST_FOR_KIND.get(kind) or next((each.id for each in PERMISSIONS if kind in each.refusal_kinds), "")
-    if not wanted or not BY_ID[wanted].controllable:
+    wanted = _asked_for(kind)
+    if not wanted:
         return False
     return ask(wanted, agent, instance, folder, BY_ID[wanted].name, pid)
 
@@ -173,7 +201,11 @@ __all__ = [
     "NOT_CONTROLLABLE",
     "PERMISSIONS",
     "REFUSED",
+    "RETRY_NOW",
+    "RETRY_RESTART",
     "SECTION",
+    "TARGET_HOST",
+    "TARGET_ITEM",
     "WAITING",
     "Access",
     "Allowances",
@@ -192,6 +224,7 @@ __all__ = [
     "answers",
     "ask",
     "broker_decision",
+    "canonical_target",
     "catalogue",
     "current",
     "decide",
@@ -203,6 +236,7 @@ __all__ = [
     "not_here",
     "refused",
     "requests",
+    "retry_route",
     "section_weakening",
     "stored",
     "validate_section",

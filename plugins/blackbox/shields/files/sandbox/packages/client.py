@@ -67,7 +67,7 @@ class Unanswered(Exception):
 
 
 #: How the agent's command is shown for each brokered action (the program the agent ran).
-_ACTION_PROGRAM = {"open-link": "open", "open-app": "open", "applescript": "osascript"}
+_ACTION_PROGRAM = {"open-link": "open", "open-app": "open", "applescript": "osascript", "keychain": "security", "admin": "sudo"}
 
 
 def _gave_up(program: str, argv: list, error: Unanswered, phase: str, action: bool = False) -> str:
@@ -181,6 +181,10 @@ def _brokered(url: str, endpoint: str, follow: str, program: str, words: list, e
             print(f"{refused}: {error}", file=sys.stderr)
             return 1
         phase = RUNNING
+        if "job" not in answer and "exit" in answer:   # answered in the reply (a keychain item: no job keeps it)
+            sys.stdout.write(str(answer.get("out") or ""))
+            sys.stderr.write(str(answer.get("err") or ""))
+            return int(answer.get("exit") or 0)
         return _follow(url, follow, token, str(answer.get("job", "")), refused)
     except Unanswered as error:
         print(_gave_up(program, words, error, phase, action), file=sys.stderr)

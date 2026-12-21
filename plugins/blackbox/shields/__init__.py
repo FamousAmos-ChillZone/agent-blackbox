@@ -82,7 +82,7 @@ __all__ = [
     "ShieldExtension", "ShieldMode", "ShieldStatus", "ShieldsSnapshot", "addon_routes", "agent_sandbox_weakening", "alerts", "all_shields",
     "allow_lists", "allows", "apply_sandbox_default", "ask_once", "attack_table", "browser_roots", "call_api", "check", "describe_change",
     "enter_hermes_process", "events", "get", "hook_permissions", "hosts_in", "judge_git_config_with", "loaded_packs", "one_resolution", "pack_logo",
-    "package_installs_weakening", "permission_refused", "prompt_findings", "protection_name", "reload_registry", "removals", "remove_sandbox_placeholders", "run_hides_socket",
+    "package_installs_weakening", "permission_refused", "permission_retry_route", "prompt_findings", "protection_name", "reload_registry", "removals", "remove_sandbox_placeholders", "run_hides_socket",
     "sandboxed_agents", "self_tests", "settings_validators", "settings_view", "shield_name", "snapshot", "statuses", "sync_sandbox", "unlocked",
     "write_weakening",
 ]
@@ -119,6 +119,7 @@ ALWAYS_ON = files.sandbox.permissions.catalogue.ALWAYS_ON
 #: (a refused signal: the stop broker, with the process it named); where the helper does not report
 #: refusals (Linux), a refused write to Blackbox's or a startup place is counted as tamper (KI-693).
 permission_refused = files.on_refusal
+permission_retry_route = files.retry_route
 #: Whether the profile a sandboxed run started with hides an engine's socket (``<file>#<digest>``,
 #: the socket path): how a refused Docker connect is recognised from outside the sandbox (KI-685).
 run_hides_socket = files.sandbox.run_hides_socket

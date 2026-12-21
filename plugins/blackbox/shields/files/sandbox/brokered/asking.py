@@ -81,14 +81,16 @@ class Planned:
     check: Optional[Callable[[], str]] = None
 
 
-def decide(permission: str, asked: Asking, what: str, show_whole: bool = False) -> None:
+def decide(permission: str, asked: Asking, what: str, show_whole: bool = False, target: str = "") -> None:
     """Raises :class:`ShieldApiError` (423 while the person is asked, 403 when refused) unless
-    *permission* lets *asked* do *what* now (a once grant is spent here)."""
-    decision = permissions.broker_decision(permission, asked.agent, asked.instance, asked.folder, what, asked.pid, show_whole)
+    *permission* lets *asked* do *what* now (a once grant is spent here). *target*: the one host or
+    item it is for, when the permission takes targets (its own rule, request and cool-down)."""
+    decision = permissions.broker_decision(permission, asked.agent, asked.instance, asked.folder, what, asked.pid, show_whole,
+                                           target)
     if decision == permissions.WAITING:
         raise ShieldApiError(WAITING, "Blackbox asked you whether this agent may do this; it happens once you allow it.")
     if decision == permissions.REFUSED:
-        name = permissions.BY_ID[permission].name
+        name = permissions.BY_ID[permission].name + (f" ({target})" if target else "")
         raise ShieldApiError(403, f"{name} is blocked for this AI agent in Blackbox's sandbox permissions; do it yourself.")
 
 
