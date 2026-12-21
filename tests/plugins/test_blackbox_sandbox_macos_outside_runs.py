@@ -328,3 +328,30 @@ def test_a_real_allow_write_acl_is_seen(tmp_path):
     assert not applescript._acl_allows(str(target))
     subprocess.run(["/bin/chmod", "+a", "everyone allow write", str(target)], check=True, timeout=30)
     assert applescript._acl_allows(str(target))
+
+
+@pytest.mark.parametrize("argv", [["bash", "./later.sh"], ["bash", "later.sh"], ["installer", "-pkg", "./later.pkg", "-target", "/"],
+                                  ["cp", "/etc/hosts", "./out/hosts"], ["make", "--file=./later.mk"], ["{folder}/bin/later-tool"]])
+def test_a_path_that_does_not_exist_yet_where_the_agent_can_write_is_refused(ran, project, argv):
+    """The re-review (High): a missing path is not checked, so the agent could create it after the person's yes and before
+    root runs. A missing path-like word is judged by the first folder above it that exists."""
+    applescript, calls = ran
+    code, output = applescript.run_as_admin([word.format(folder=project) for word in argv], "Blackbox: Codex wants this",
+                                            folder=str(project))
+    assert code != 0 and "does not exist yet" in output and calls == [], output
+
+
+@pytest.mark.parametrize(("argv", "folder"), [(["mkdir", "/Library/BlackboxTestNotThere-7f3"], None),
+                                              (["launchctl", "kickstart", "-k", "system/com.example"], None),
+                                              (["chown", "-R", "root", "."], "project")])
+def test_a_missing_path_under_a_root_held_folder_or_a_plain_word_still_runs(ran, project, argv, folder):
+    applescript, calls = ran
+    code, output = applescript.run_as_admin(argv, "Blackbox: Codex wants this", **({"folder": str(project)} if folder else {}))
+    assert code == 0 and len(calls) == 1, output
+
+
+def test_a_relative_missing_path_with_a_slash_is_still_judged_unless_it_is_a_launchctl_target(ran, project):
+    """`cp x out/hosts` could be made to land wherever the agent links out/ to; `system/x` to launchctl is a service."""
+    applescript, calls = ran
+    code, output = applescript.run_as_admin(["cp", "/etc/hosts", "out/hosts"], "Blackbox: Codex wants this", folder=str(project))
+    assert code != 0 and "does not exist yet" in output and calls == []

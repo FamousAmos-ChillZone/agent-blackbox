@@ -31,7 +31,9 @@ dialog. WHY it is safe to hand it an agent's words:
   hash: a hash taken at the ask can not close the window before root opens the file, and a root-owned copy needs
   root before the dialog. The same rule reads a value attached to an option (``--file=./x``, ``-f./x``), a folder
   an installer is given, and a bundle folder (``.pkg``, ``.mpkg``, ``.app``): what is inside could be changed too.
-  Held by root also means no ACL entry lets anyone else write (:func:`_acl_allows`). A first word ``NAME=value``
+  Held by root also means no ACL entry lets anyone else write (:func:`_acl_allows`). A path-like word that does not
+  exist yet is judged by the first folder above it that does: where the agent can write, it is refused, since the
+  agent could create it after the person's yes (``bash ./later.sh``). A first word ``NAME=value``
   (a shell assignment, a library to preload) and ``env`` are refused too. Residual: a command that reads files from its folder by itself (``make``, ``pip install .``)
   still reads the agent's files as root; the dialog names the folder.
 
@@ -74,6 +76,12 @@ INSTALLER = "installer"
 ACL_WRITES = frozenset({"write", "append", "writeattr", "writeextattr", "writesecurity", "chown", "delete", "add_file",
                         "add_subdirectory", "delete_child"})
 _ACL_TYPE_EXTENDED = 0x00000100
+#: A missing word is read as a path when it has a slash, starts with "." or "~", or ends like a script or package.
+PATH_SUFFIXES = (".sh", ".bash", ".zsh", ".command", ".py", ".rb", ".pl", ".js", ".mk", ".pkg", ".mpkg", ".app", ".dmg")
+#: launchctl's service targets (``system/<label>``, ``gui/501/<label>`` …) look like relative paths but name a domain.
+LAUNCHCTL_TARGETS = ("system/", "gui/", "user/", "login/", "pid/")
+#: What the refusal of a path the agent could still create says, before the path.
+NOT_YET = "names a path that does not exist yet in a folder the agent can write, so the agent could make it after your yes"
 #: What the refusal of a file the agent could change says, before the path.
 CHANGEABLE = "runs a file the agent can change, so it is not run as an administrator for an agent (run it yourself, or put it where only an administrator can change it)"
 #: The exit code of a request refused before anything ran (as a shell says "can not execute").
@@ -159,6 +167,34 @@ def _named_paths(argv: list[str]) -> list[str]:
     return [path for path in named if path]
 
 
+def _looks_like_path(word: str) -> bool:
+    return "/" in word or word.startswith((".", "~")) or word.lower().endswith(PATH_SUFFIXES)
+
+
+def _not_yet_creatable(path: str) -> bool:
+    """True when *path* does not exist and the first folder above it that does is not held by root (the agent could
+    create it between the person's yes and root's run: the re-review, High)."""
+    if os.path.lexists(path):
+        return False
+    above = os.path.dirname(os.path.abspath(path))
+    while not os.path.lexists(above) and above != "/":
+        above = os.path.dirname(above)
+    return not _held_by_root(above)
+
+
+def _not_yet_path(argv: list[str], folder: str) -> str:
+    """The first path-like word of *argv* (relative ones read in *folder*) that does not exist yet where the agent could
+    make it, or ""."""
+    launchctl = os.path.basename(argv[0]) == "launchctl"
+    for word in _named_paths(argv):
+        if launchctl and word.startswith(LAUNCHCTL_TARGETS):
+            continue
+        path = word if word.startswith("/") else os.path.join(folder, word)
+        if _looks_like_path(word) and _not_yet_creatable(path):
+            return path
+    return ""
+
+
 def _changeable_file(argv: list[str], folder: str) -> str:
     """The first path *argv* names (relative ones read in *folder*) that the agent could change: a file, or a folder
     that is a bundle or an installer's argument, not held by root; or ""."""
@@ -191,6 +227,9 @@ def admin_refusal(argv: object, prompt: object, folder: str = "/") -> str:
     changeable = _changeable_file(argv, folder)
     if changeable:
         return f"{CHANGEABLE}: {changeable}"
+    missing = _not_yet_path(argv, folder)
+    if missing:
+        return f"{NOT_YET}: {missing}"
     return ""
 
 
@@ -220,5 +259,20 @@ def run_as_admin(argv: list[str], prompt: str, folder: Optional[str] = None) -> 
     return done.returncode, (done.stdout + done.stderr)[:MAX_OUTPUT_CHARS]
 
 
-__all__ = ["ADMIN_TIMEOUT_SECONDS", "ASSIGNMENT", "CHANGEABLE", "MAX_ADMIN_COMMAND_CHARS", "MAX_ADMIN_PROMPT_CHARS", "NOT_RUN", "NOT_RUN_AS_ADMIN", "OSASCRIPT",
-           "admin_command_lines", "admin_refusal", "run_as_admin", "run_script"]
+__all__ = [
+    "ADMIN_TIMEOUT_SECONDS",
+    "ASSIGNMENT",
+    "CHANGEABLE",
+    "LAUNCHCTL_TARGETS",
+    "MAX_ADMIN_COMMAND_CHARS",
+    "MAX_ADMIN_PROMPT_CHARS",
+    "NOT_RUN",
+    "NOT_RUN_AS_ADMIN",
+    "NOT_YET",
+    "OSASCRIPT",
+    "PATH_SUFFIXES",
+    "admin_command_lines",
+    "admin_refusal",
+    "run_as_admin",
+    "run_script",
+]
