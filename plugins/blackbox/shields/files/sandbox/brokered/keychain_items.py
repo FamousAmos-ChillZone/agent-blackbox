@@ -113,13 +113,21 @@ def parse(argv: Any) -> tuple[str, str]:
             raise ShieldApiError(403 if not word.startswith("-") else 400,
                                  "Blackbox uses only your default keychain" if not word.startswith("-")
                                  else f"security {command} does not take {word} through Blackbox")
-    if not item or canonical_target(TARGET_ITEM, item) != item:
+    if not item or canonical_target(TARGET_ITEM, f"read/generic/{item}") != f"read/generic/{item}":   # the name part
         raise ShieldApiError(400, "name the item with -s, in its one spelling")
     return command, item
 
 
 def _own(asked: Asking, item: str) -> bool:
     return bool(asked.agent) and item in OWN_ITEMS.get(asked.agent, ())
+
+
+def target_of(argv: Any) -> str:
+    """The rule target *argv* asks for: ``<read|write|delete>/<generic|internet>/<item>`` (security review B1: an allow
+    binds what is done and to which kind of item, never the name alone). Raises as :func:`parse` does."""
+    command, item = parse(argv)
+    action = "read" if command.startswith("find-") else "write" if command.startswith("add-") else "delete"
+    return f"{action}/{'internet' if 'internet' in command else 'generic'}/{item}"
 
 
 def keychain(context: ShieldContext, body: Mapping[str, Any]) -> dict[str, Any]:
@@ -136,11 +144,11 @@ def keychain(context: ShieldContext, body: Mapping[str, Any]) -> dict[str, Any]:
             raise ShieldApiError(403, "The keychain is blocked for this AI agent in Blackbox's sandbox permissions.")
     else:
         what = f"security {command} -s {item}"   # what the person reads: never a value
-        decide(PERMISSION, asked, what, target=item)
+        decide(PERMISSION, asked, what, target=target_of(body["argv"]))
     code, out, err = runner(list(body["argv"]))
     audit.record_for(audit.SANDBOX_RECORDER, event="brokered_keychain", workspace=asked.folder,
                      detail={"command": command, "item": item, "agent": asked.agent, "own": _own(asked, item), "exit": code})
     return {"exit": code, "out": out, "err": err}
 
 
-__all__ = ["NEVER", "NOT_HERE", "OWN_ITEMS", "PASS_THROUGH", "PERMISSION", "SERVED", "SETTERS", "SETTING_OPTIONS", "keychain", "parse", "pass_through"]
+__all__ = ["NEVER", "NOT_HERE", "OWN_ITEMS", "PASS_THROUGH", "PERMISSION", "SERVED", "SETTERS", "SETTING_OPTIONS", "keychain", "parse", "pass_through", "target_of"]

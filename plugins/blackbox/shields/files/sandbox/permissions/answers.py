@@ -34,7 +34,7 @@ from .....kernel.settings import write_settings
 from ....shield_api import ShieldApiError
 from . import grants, requests
 from .catalogue import BY_ID
-from .model import Choice, Mode, OnceGrant, PermissionRequest, Route, Rule, Scope
+from .model import Choice, Mode, OnceGrant, PermissionRequest, Route, Rule, Scope, target_lasts, target_words
 from .section import SECTION, as_section, current
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,9 @@ def choices(request: PermissionRequest) -> list[str]:
     that is never allowed for good (AppleScript, F5) offers once and deny only; a request from an agent Blackbox could
     not name offers no "this agent type", so an unknown agent never becomes every agent."""
     # A permission not offered yet takes no rule (the writer refuses one), so it is never offered for good either.
-    if Mode.ALLOW not in BY_ID[request.permission].modes or not BY_ID[request.permission].controllable:
+    permission = BY_ID[request.permission]
+    if Mode.ALLOW not in permission.modes or not permission.controllable \
+            or (request.target and not target_lasts(permission.targets, request.target)):
         return [Choice.ONCE.value, Choice.KEEP_BLOCKED.value]
     named_agent = [Choice.AGENT.value] if request.agent else []
     return [Choice.ONCE.value, *named_agent, Choice.ALL.value, Choice.KEEP_BLOCKED.value, *([Choice.ALWAYS.value] if request.agent else [])]
@@ -102,7 +104,7 @@ def row(request: PermissionRequest) -> dict[str, Any]:
             "default": Choice.AGENT.value if request.agent and lasting else Choice.ONCE.value,
             "project_choice": request.project if lasting else "",
             "target": request.target,
-            "text": f"{asker(request)} wants to use {permission.name}" + (f" for {named(request.target)}" if request.target else "") + "."}
+            "text": f"{asker(request)} wants to use {permission.name}" + (f" for {named(target_words(BY_ID[request.permission].targets, request.target))}" if request.target else "") + "."}
 
 
 def _request(body: Mapping[str, Any]) -> tuple[PermissionRequest, Choice]:
@@ -124,7 +126,7 @@ def weakening(body: Mapping[str, Any]) -> list[str]:
     if choice is Choice.KEEP_BLOCKED:
         return []
     quoted = f' ("{named(request.what)}")' if request.what else ""
-    name = BY_ID[request.permission].name + (f" for {named(request.target)}" if request.target else "")
+    name = BY_ID[request.permission].name + (f" for {named(target_words(BY_ID[request.permission].targets, request.target))}" if request.target else "")
     if choice is Choice.ONCE or choice is Choice.ALWAYS:
         who, how = asker(replace(request, project=named(request.project))), "once" if choice is Choice.ONCE else "from now on"
         return [Worded(f"Let {who} use {name} {how}{quoted}", [request.project, request.what, request.target])]

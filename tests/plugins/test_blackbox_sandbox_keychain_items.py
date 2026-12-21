@@ -110,7 +110,7 @@ def test_the_own_sign_in_is_refused_when_the_person_blocked_the_keychain(entry, 
 def test_another_item_is_asked_by_its_name_and_the_allow_opens_that_item_only(entry, ran):
     assert _status(["find-generic-password", "-w", "-s", "Docker Credentials"]) == 423
     [request] = requests.pending()
-    assert (request.permission, request.target, request.agent) == ("keychain-items", "Docker Credentials", "claude-code")
+    assert (request.permission, request.target, request.agent) == ("keychain-items", "read/generic/Docker Credentials", "claude-code")
     api.API.writes["permission-answer"](None, {"id": request.id, "choice": "agent"})
     assert _call(["find-generic-password", "-w", "-s", "Docker Credentials"])["out"] == VALUE + "\n"
     assert _status(["find-generic-password", "-w", "-s", "npm token"]) == 423
@@ -140,7 +140,7 @@ def test_an_item_is_named_once_in_its_one_spelling(ran, argv):
 
 def test_saving_an_item_never_records_its_value(entry, ran, recorded):
     entry["agent_sandbox"] = {"permissions": [{"permission": "keychain-items", "mode": "allow", "agent": "claude-code",
-                                               "target": "my-tool"}]}
+                                               "target": "write/generic/my-tool"}]}
     _call(["add-generic-password", "-U", "-a", "me", "-s", "my-tool", "-w", VALUE])
     assert recorded and all(VALUE not in repr(row) for row in recorded)
     assert all(VALUE not in each.what for each in requests.pending())
@@ -188,3 +188,36 @@ def test_a_read_only_call_that_reaches_blackbox_is_told_to_run_directly(ran):
     with pytest.raises(ShieldApiError) as refused:
         _call(["find-identity", "-v", "-p", "codesigning"])
     assert refused.value.status == 400 and "directly" in refused.value.message and ran == []
+
+
+
+# -- B1: an item rule binds the action and the kind, never the name alone --------------------------------------------
+# An allow given after the person read "security find-generic-password -s X" must not also let the agent overwrite X,
+# delete it, or read an internet password with the same name (a browser-saved password for that host). Writing,
+# deleting and internet passwords are asked once each, never allowed for good.
+
+@pytest.mark.parametrize("argv, target", [
+    (["find-generic-password", "-w", "-s", "X"], "read/generic/X"), (["find-internet-password", "-s", "X"], "read/internet/X"),
+    (["add-generic-password", "-U", "-s", "X", "-w", "v"], "write/generic/X"), (["delete-generic-password", "-s", "X"], "delete/generic/X"),
+])
+def test_the_target_names_the_action_the_kind_and_the_item(argv, target):
+    assert keychain_items.target_of(argv) == target
+
+
+def test_reading_an_item_allowed_for_good_never_lets_it_be_written_deleted_or_read_as_an_internet_password(entry, ran):
+    entry["agent_sandbox"] = {"permissions": [{"permission": "keychain-items", "mode": "allow", "agent": "claude-code",
+                                               "target": "read/generic/X"}]}
+    assert _call(["find-generic-password", "-w", "-s", "X"])["out"] == VALUE + "\n"
+    for argv in (["add-generic-password", "-U", "-s", "X", "-w", "v"], ["delete-generic-password", "-s", "X"],
+                 ["find-internet-password", "-s", "X"]):
+        assert _status(argv) in (423, 403), argv   # asked (or, past the per-minute limit, refused): never run
+    assert len(ran) == 1   # only the allowed read ran
+
+
+@pytest.mark.parametrize("argv", [["add-generic-password", "-U", "-s", "X", "-w", "v"], ["delete-generic-password", "-s", "X"],
+                                  ["find-internet-password", "-w", "-s", "X"]])
+def test_writing_deleting_and_internet_passwords_are_asked_once_never_for_good(ran, argv):
+    from plugins.blackbox.shields.files.sandbox.permissions import answers
+    _status(argv)
+    [request] = requests.pending()
+    assert answers.choices(request) == ["once", "keep-blocked"]

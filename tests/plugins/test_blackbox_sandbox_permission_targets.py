@@ -102,7 +102,7 @@ def _parsed(rows):
 def test_a_target_is_read_back_as_written_and_two_hosts_are_two_rules():
     rows = [{"permission": SSH, "mode": "allow", "agent": "claude-code", "target": "github.com"},
             {"permission": SSH, "mode": "block", "agent": "claude-code", "target": "10.0.0.7"},
-            {"permission": ITEMS, "mode": "allow", "agent": "codex", "target": "Docker Credentials"}]
+            {"permission": ITEMS, "mode": "allow", "agent": "codex", "target": "read/generic/Docker Credentials"}]
     settings, errors = _parsed(rows)
     assert errors == [] and len(settings.rules) == 3
     assert section.as_section(settings)["permissions"] == rows
@@ -115,8 +115,11 @@ def test_a_target_is_read_back_as_written_and_two_hosts_are_two_rules():
     {"permission": SSH, "mode": "allow", "target": "git hub"},
     {"permission": SSH, "mode": "allow", "target": ""},
     {"permission": SSH, "mode": "allow", "target": 7},
-    {"permission": ITEMS, "mode": "allow", "target": " padded"},
-    {"permission": ITEMS, "mode": "allow", "target": "line\nbreak"},
+    {"permission": ITEMS, "mode": "allow", "target": "read/generic/ padded"},
+    {"permission": ITEMS, "mode": "allow", "target": "Docker Credentials"},           # no action and kind (B1)
+    {"permission": ITEMS, "mode": "allow", "target": "copy/generic/x"},
+    {"permission": ITEMS, "mode": "allow", "target": "read/other/x"},
+    {"permission": ITEMS, "mode": "allow", "target": "read/generic/line\nbreak"},
     {"permission": ITEMS, "mode": "allow", "target": "x" * 300},
 ])
 def test_a_target_in_any_other_spelling_or_on_another_permission_is_refused(row):
@@ -190,36 +193,37 @@ def _decide(target, agent="claude-code", instance="s-1"):
 
 
 def test_one_open_request_per_target_and_a_deny_cools_that_target_only(entry, fresh):
-    assert _decide("Docker Credentials") == permissions.WAITING
-    assert _decide("Docker Credentials") == permissions.WAITING      # the same request, not a second one
-    assert _decide("npm token") == permissions.WAITING               # another item is another question
+    assert _decide("read/generic/Docker Credentials") == permissions.WAITING
+    assert _decide("read/generic/Docker Credentials") == permissions.WAITING      # the same request, not a second one
+    assert _decide("read/generic/npm token") == permissions.WAITING               # another item is another question
     waiting = {each.target: each for each in requests.pending()}
-    assert set(waiting) == {"Docker Credentials", "npm token"}
-    api.API.writes["permission-answer"](None, {"id": waiting["npm token"].id, "choice": "keep-blocked"})
-    assert _decide("npm token") == permissions.REFUSED
-    assert requests.state("s-1", ITEMS, "Docker Credentials") == requests.OPEN
+    assert set(waiting) == {"read/generic/Docker Credentials", "read/generic/npm token"}
+    api.API.writes["permission-answer"](None, {"id": waiting["read/generic/npm token"].id, "choice": "keep-blocked"})
+    assert _decide("read/generic/npm token") == permissions.REFUSED
+    assert requests.state("s-1", ITEMS, "read/generic/Docker Credentials") == requests.OPEN
 
 
 def test_allowing_one_item_for_the_agent_type_writes_a_rule_for_that_item_only(entry, fresh):
-    _decide("Docker Credentials")
+    _decide("read/generic/Docker Credentials")
     [request] = requests.pending()
     body = {"id": request.id, "choice": "agent"}
-    assert any("Docker Credentials" in str(reason) for reason in answers.weakening(body))
+    assert any("read/generic/Docker Credentials" in str(reason) for reason in answers.weakening(body))
     api.API.writes["permission-answer"](None, body)
     assert entry["agent_sandbox"]["permissions"] == [{"permission": ITEMS, "mode": "allow", "agent": "claude-code",
-                                                      "target": "Docker Credentials"}]
-    assert _decide("Docker Credentials") == permissions.ALLOWED
-    assert _decide("npm token") == permissions.WAITING
-    assert _decide("Docker Credentials", agent="codex", instance="s-2") == permissions.WAITING
+                                                      "target": "read/generic/Docker Credentials"}]
+    assert _decide("read/generic/Docker Credentials") == permissions.ALLOWED
+    assert _decide("read/generic/npm token") == permissions.WAITING
+    assert _decide("read/generic/Docker Credentials", agent="codex", instance="s-2") == permissions.WAITING
 
 
 def test_a_request_for_one_target_says_which_one(entry, fresh):
-    _decide("Docker Credentials")
+    _decide("read/generic/Docker Credentials")
     [row] = api.API.reads["permission-requests"](None, {})["requests"]
-    assert row["target"] == "Docker Credentials" and "Docker Credentials" in row["text"]
+    assert row["target"] == "read/generic/Docker Credentials"
+    assert "reading the keychain item “Docker Credentials”" in row["text"]   # the person's words, never the spelling
 
 
 def test_a_permission_not_offered_yet_is_answered_once_or_denied_never_for_good(monkeypatch, fresh):
     monkeypatch.undo()
-    request = requests.raise_request(ITEMS, "claude-code", "s-1", "", "security find-generic-password -s x", target="x")
+    request = requests.raise_request(ITEMS, "claude-code", "s-1", "", "security find-generic-password -s x", target="read/generic/x")
     assert answers.choices(request) == ["once", "keep-blocked"]

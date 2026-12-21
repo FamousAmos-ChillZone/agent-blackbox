@@ -145,6 +145,10 @@ TARGET_HOST = "host"
 TARGET_ITEM = "item"
 TARGET_KINDS = (TARGET_HOST, TARGET_ITEM)
 MAX_TARGET_CHARS = 200
+#: What an item rule may name: the action and the kind of item (security review B1); only a read of a generic password
+#: is ever allowed for good (:func:`target_lasts`).
+ITEM_ACTIONS, ITEM_KINDS = ("read", "write", "delete"), ("generic", "internet")
+LASTING_ITEM = "read/generic/"
 _HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
@@ -153,16 +157,37 @@ def canonical_target(kind: str, raw: object) -> Optional[str]:
     what it was given and refuses any other spelling (LES-105): ``GitHub.com`` is not ``github.com``.
 
     * a host: lower-case letters, digits and hyphens in dot-separated labels (an IPv4 address reads as one), at most 253;
-    * an item (a keychain service name): printable text, no leading or trailing space, at most :data:`MAX_TARGET_CHARS`."""
+    * an item: ``<action>/<kind>/<name>`` (security review B1: a rule binds what is done and to which kind of item,
+      never the name alone): *action* one of :data:`ITEM_ACTIONS`, *kind* one of :data:`ITEM_KINDS`, *name* printable
+      text without leading or trailing space; at most :data:`MAX_TARGET_CHARS` in all."""
     if not isinstance(raw, str) or not raw:
         return None
     if kind == TARGET_HOST:
         host = raw.lower()
         return host if len(host) <= 253 and all(_HOST_LABEL.fullmatch(label) for label in host.split(".")) else None
     if kind == TARGET_ITEM:
-        item = raw.strip()
-        return item if item and len(item) <= MAX_TARGET_CHARS and item.isprintable() else None
+        action, _, rest = raw.partition("/")
+        item_kind, _, name = rest.partition("/")
+        whole = action in ITEM_ACTIONS and item_kind in ITEM_KINDS and name and name == name.strip() and name.isprintable()
+        return raw if whole and len(raw) <= MAX_TARGET_CHARS else None
     return None
+
+
+def target_words(kind: str, target: str) -> str:
+    """*target* as the person reads it: a host as it is; an item as what is done to which kind of item ("reading the
+    keychain item “npm token”", "saving the internet password “github.com”")."""
+    if kind != TARGET_ITEM or target.count("/") < 2:
+        return target
+    action, item_kind, name = target.split("/", 2)
+    doing = {"read": "reading", "write": "saving", "delete": "deleting"}.get(action, action)
+    return f"{doing} the {'internet password' if item_kind == 'internet' else 'keychain item'} “{name}”"
+
+
+def target_lasts(kind: str, target: str) -> bool:
+    """Whether a rule for *target* may be kept for good (offered as "this agent type" / "every agent"): every target but
+    an item that is not a plain read of a generic password — writing, deleting and internet passwords (a browser's,
+    for that host) are allowed once each (security review B1)."""
+    return kind != TARGET_ITEM or target.startswith(LASTING_ITEM)
 
 
 @dataclass(frozen=True)
