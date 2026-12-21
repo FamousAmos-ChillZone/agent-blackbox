@@ -12,9 +12,13 @@ import os
 import signal
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
+from platform import machine
 from typing import Callable, Optional
 
+from ......kernel import constants
 from ..sandbox_check import SandboxCheck
+from .launchers import LAUNCH_CONTROL, LAUNCH_PROBE_PREFIX, STARTED_FOLDER
 
 PS = "/bin/ps"
 TIMEOUT_SECONDS = 5
@@ -70,9 +74,14 @@ def terminate(pid: int, confirm: Callable[[], bool]) -> bool:
     return True
 
 
-#: ``sandbox_check(pid, NULL, SANDBOX_FILTER_NONE)``: non-zero for a sandboxed process. WHY the process is looked for
-#: before and after: it also answers 1 for a pid nobody holds, and 0 for pid 0 (measured on macOS 27.2.1).
-_NO_FILTER = 0
+#: ``sandbox_check``'s filter types: none, and a Mach service's global name.
+_NO_FILTER, _GLOBAL_NAME = 0, 2
+
+
+def started_folder() -> Path:
+    """Where the launcher records each start by its nonce (``sandbox.layout.started_dir``, which imports this package,
+    so the path is named here too; a drift test holds them together)."""
+    return constants.blackbox_home() / "sandbox" / STARTED_FOLDER
 
 
 def _alive(pid: int) -> bool:
@@ -80,22 +89,54 @@ def _alive(pid: int) -> bool:
     return psutil.pid_exists(pid)
 
 
-def process_is_sandboxed(pid: int) -> SandboxCheck:
-    """Whether *pid* runs under Seatbelt, asked of macOS (``sandbox_check``); COULD_NOT_TELL when the answer can not
-    be trusted (see :data:`_NO_FILTER`)."""
+def _sandbox_check(pid: int, operation: Optional[bytes] = None, name: Optional[bytes] = None) -> int:
+    """``sandbox_check(pid, operation, filter, name)``: non-zero when *pid*'s profile refuses it (or, with no
+    *operation*, when *pid* is sandboxed at all). WHY two call shapes: *name* is a variadic argument; Apple's arm64
+    passes those on the stack, which ctypes reaches only as a ninth fixed argument after eight register words (LES-299;
+    measured on macOS 27.2.1); x86_64 passes it like any fourth argument."""
+    import ctypes   # WHY here: only the session-start check asks
+    library = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
+    word, text = ctypes.c_int, ctypes.c_char_p
+    if name is None:
+        call = ctypes.CFUNCTYPE(word, word, text, word)(("sandbox_check", library))
+        return call(pid, operation, _NO_FILTER)
+    if machine() == "arm64":
+        call = ctypes.CFUNCTYPE(word, word, text, word, word, word, word, word, word, text)(("sandbox_check", library))
+        return call(pid, operation, _GLOBAL_NAME, 0, 0, 0, 0, 0, name)
+    call = ctypes.CFUNCTYPE(word, word, text, word, text)(("sandbox_check", library))
+    return call(pid, operation, _GLOBAL_NAME, name)
+
+
+def _launched_by_blackbox(pid: int) -> Optional[bool]:
+    """True when *pid*'s profile refuses a recorded launch's probe name and allows the control; None when the launches
+    can not be read."""
+    if _sandbox_check(pid, b"mach-lookup", LAUNCH_CONTROL.encode()):
+        return False   # a deny-by-default profile: it refuses every name, ours included
+    try:
+        nonces = [entry.name for entry in started_folder().iterdir() if entry.is_file()]
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return None
+    return any(_sandbox_check(pid, b"mach-lookup", (LAUNCH_PROBE_PREFIX + nonce).encode()) for nonce in nonces)
+
+
+def process_is_sandboxed(pid: int, reference_pid: Optional[int] = None) -> SandboxCheck:
+    """Whether *pid* runs under a profile Blackbox's launcher started, asked of macOS (``sandbox_check``).
+    SANDBOXED only when its profile refuses a recorded launch's probe name and allows the control name
+    (``launchers.LAUNCH_PROBE_PREFIX`` / ``LAUNCH_CONTROL``); NOT_SANDBOXED for any other process, under another
+    program's Seatbelt profile too; COULD_NOT_TELL for a pid of 0 or below, a process not there before or after the
+    question (``sandbox_check`` answers 1 for a pid nobody holds and 0 for pid 0), or launches that can not be read.
+    *reference_pid* is the Linux half's (a process to compare namespaces with); macOS ignores it."""
     if not isinstance(pid, int) or pid <= 0 or not _alive(pid):
         return SandboxCheck.COULD_NOT_TELL
-    import ctypes   # WHY here: only the session-start check asks
     try:
-        library = ctypes.CDLL("/usr/lib/libSystem.B.dylib")
-        library.sandbox_check.restype, library.sandbox_check.argtypes = ctypes.c_int, [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
-        answer = library.sandbox_check(pid, None, _NO_FILTER)
+        sandboxed = bool(_sandbox_check(pid))
+        ours = _launched_by_blackbox(pid) if sandboxed else False
     except (OSError, AttributeError):
         return SandboxCheck.COULD_NOT_TELL
-    if not _alive(pid):
+    if not _alive(pid) or ours is None:
         return SandboxCheck.COULD_NOT_TELL
-    return SandboxCheck.SANDBOXED if answer else SandboxCheck.NOT_SANDBOXED
+    return SandboxCheck.SANDBOXED if ours else SandboxCheck.NOT_SANDBOXED
 
-
-
-__all__ = ["SYSTEM_NAME", "SYSTEM_PREFIXES", "ProcessFacts", "describe", "is_system", "process_is_sandboxed", "terminate"]
+__all__ = ["SYSTEM_NAME", "SYSTEM_PREFIXES", "ProcessFacts", "describe", "is_system", "process_is_sandboxed", "started_folder", "terminate"]

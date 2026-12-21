@@ -33,6 +33,12 @@ STARTED_FOLDER = "started"
 #: its own sandbox. WHY a grace and not at once: a program the agent left running keeps the nonce,
 #: and its refusals stay reported for this long. A pid reused since keeps its record (the safe side).
 STARTED_GRACE_MINUTES = 60
+#: The Mach names each launch's profile answers by (``processes.process_is_sandboxed``): it refuses its own probe name
+#: (the prefix and the launch's nonce) and allows the control name. WHY both: only a profile Blackbox's launcher
+#: started refuses that one nonce, and a deny-by-default profile of another program (Codex's, Claude Code's own)
+#: refuses the control too, so it can not pass for Blackbox's. Neither name is a real service.
+LAUNCH_PROBE_PREFIX = "ai.umanitek.blackbox.launch."
+LAUNCH_CONTROL = "ai.umanitek.blackbox.launch-control"
 #: What the terminal is told when the launch could not be recorded: the agent starts (fail-open), but
 #: the helper reports only refusals of a recorded launch, so this one's are not shown live.
 STARTED_UNRECORDED = "this launch could not be recorded: its sandbox refusals will not be reported live"
@@ -131,6 +137,9 @@ d="${{p%/profiles/*}}"; [ "$d" = "$p" ] && d="${{p%/*}}"
 /bin/mkdir -p "$d/{GIT_TEMPLATE_FOLDER}" 2>/dev/null; export GIT_TEMPLATE_DIR="$d/{GIT_TEMPLATE_FOLDER}"
 {CARGO_NEW_STEP}
 t=$(/usr/bin/sed 's/(with message "{REFUSAL_TAG}\\([a-z-]*\\)"))/(with message "{REFUSAL_TAG}\\1:'"$n"'"))/' "$p")
+t="$t
+(allow mach-lookup (global-name \\"{LAUNCH_CONTROL}\\"))
+(deny mach-lookup (global-name \\"{LAUNCH_PROBE_PREFIX}$n\\") (with no-report))"
 {env_sockets_script()}port=$(/usr/bin/sed -n 's/^{EGRESS_PORT_MARK}\\([0-9][0-9]*\\)$/\\1/p' "$p" | /usr/bin/head -n 1)
 {strict_home_script()}{keychains_script()}{smart_ports_script(listening, owner)}{grants_script(python)}{exec_function(python)}if [ -z "$port" ]; then bb_exec {SANDBOX_EXEC} -p "$t" "$@"; fi
 case $p in */profiles/*) l="${{p%/profiles/*}}/{LIVE_FOLDER}"; {{ /bin/mkdir -p "$l" && echo "$$" >>"$l/$port"; }} 2>/dev/null;; esac
@@ -199,6 +208,8 @@ __all__ = [
     "EGRESS_UNHELD",
     "EGRESS_WAIT_SECONDS",
     "GIT_TEMPLATE_FOLDER",
+    "LAUNCH_CONTROL",
+    "LAUNCH_PROBE_PREFIX",
     "LSOF",
     "ONCE_MINUTES",
     "ONCE_SUFFIX",
