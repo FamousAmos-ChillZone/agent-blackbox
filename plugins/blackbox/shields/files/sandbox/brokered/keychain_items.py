@@ -1,11 +1,13 @@
 """``keychain``: a sandboxed agent's ``security`` command, run by Blackbox OUTSIDE the sandbox, one keychain item at a
 time (sandbox permissions ``keychain`` and ``keychain-items``; DEC-257).
 
-* An agent type's own sign-in (:data:`OWN_ITEMS`: Claude Code keeps its sign-in in the keychain and reads it with
-  ``security find-generic-password … -w -s <its item>``) is answered without asking while ``keychain`` allows it, and
-  refused when the person blocked the keychain.
-* Any other item is decided by ``keychain-items`` for THAT item (its name, ``-s``, is the rule's target): asked once
-  per item, and an allow opens that item only.
+* The ``keychain`` permission's three modes (security review G6): ``block`` refuses every item here, the agent's own
+  sign-in included; ``ask`` ("own items only") and ``allow`` ("open") serve an agent type's own sign-in without asking
+  (:data:`OWN_ITEMS`: Claude Code keeps its sign-in in the keychain and reads it with ``security find-generic-password
+  … -w -s <its item>``).
+* Any other item is decided by ``keychain-items`` for THAT item, by what is done to which kind of item
+  (:func:`target_of`, ``read/generic/<name>``, security review B1): asked once per item, an allow opens exactly that, and
+  only a read of a generic password may be allowed for good.
 * What reads no secret item (:data:`PASS_THROUGH`: signing identities, certificates, trust settings, which keychains
   exist) is never Blackbox's to judge: the sandbox's ``security`` stand-in hands it straight to the system's
   ``security`` inside the sandbox, under the sandbox's own keychain rule, as before the stand-in (security review
@@ -139,10 +141,11 @@ def keychain(context: ShieldContext, body: Mapping[str, Any]) -> dict[str, Any]:
     if runner is None:
         raise ShieldApiError(501, NOT_HERE)
     asked = Asking.of(context, body)
-    if _own(asked, item):
-        if permissions.current().mode(permissions.BY_ID[WHOLE], asked.agent, asked.folder) is not Mode.ALLOW:
-            raise ShieldApiError(403, "The keychain is blocked for this AI agent in Blackbox's sandbox permissions.")
-    else:
+    # The keychain's three modes (security review G6): block refuses every item, the agent's own sign-in included;
+    # allow (open) and ask (own items only) serve its own sign-in, and any other item is decided by keychain-items.
+    if permissions.decide(WHOLE, asked.agent, asked.folder) is Mode.BLOCK:
+        raise ShieldApiError(403, "The keychain is blocked for this AI agent in Blackbox's sandbox permissions.")
+    if not _own(asked, item):
         what = f"security {command} -s {item}"   # what the person reads: never a value
         decide(PERMISSION, asked, what, target=target_of(body["argv"]))
     code, out, err = runner(list(body["argv"]))

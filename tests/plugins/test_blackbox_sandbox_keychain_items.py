@@ -221,3 +221,25 @@ def test_writing_deleting_and_internet_passwords_are_asked_once_never_for_good(r
     _status(argv)
     [request] = requests.pending()
     assert answers.choices(request) == ["once", "keep-blocked"]
+
+
+# -- G6: three keychain modes: open, own items only, blocked ------------------------------------------------------------
+
+def test_the_keychain_has_three_modes_and_stays_open_by_default():
+    from plugins.blackbox.shields.files.sandbox.permissions import Mode
+    keychain = BY_ID["keychain"]
+    assert keychain.modes == (Mode.BLOCK, Mode.ASK, Mode.ALLOW) and keychain.default is Mode.ALLOW
+
+
+def test_blocked_refuses_every_item_the_own_sign_in_and_one_an_item_rule_allows(entry, ran):
+    entry["agent_sandbox"] = {"permissions": [{"permission": "keychain", "mode": "block"},
+                                              {"permission": "keychain-items", "mode": "allow", "agent": "claude-code",
+                                               "target": "read/generic/X"}]}
+    assert _status(["find-generic-password", "-w", "-s", OWN]) == 403
+    assert _status(["find-generic-password", "-w", "-s", "X"]) == 403 and ran == []
+
+
+def test_own_items_only_serves_the_own_sign_in_and_asks_for_any_other_item(entry, ran):
+    entry["agent_sandbox"] = {"permissions": [{"permission": "keychain", "mode": "ask"}]}
+    assert _call(["find-generic-password", "-w", "-s", OWN])["out"] == VALUE + "\n"
+    assert _status(["find-generic-password", "-w", "-s", "X"]) == 423 and len(ran) == 1

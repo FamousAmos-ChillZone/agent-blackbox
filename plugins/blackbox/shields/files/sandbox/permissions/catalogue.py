@@ -148,12 +148,16 @@ PERMISSIONS: tuple[Permission, ...] = (
                "opened in the sandbox)", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
                refusal_kinds=(KIND_DISPLAY,) if LINUX else (),
                when_blocked="pbpaste and reading what you copied fail (copy and paste inside a sandboxed editor stops too)"),
-    Permission("keychain", "Keychain", "security, git's keychain helper and agent sign-ins that use your keychain",
-               "the agent can use keychain items that trust the tool it runs", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
+    # Three modes (security review G6, DEC-266): allow = open (the agent reaches the keychain itself); ask = its own
+    # items only (the keychain closed in the sandbox; Blackbox's go-between serves the agent type's own sign-in and asks
+    # for any other item one at a time, keychain-items); block = nothing, its own sign-in included.
+    Permission("keychain", "Keychain", "security, git's keychain helper and agent sign-ins that use your keychain; on ask, "
+               "only the agent's own sign-in, any other item asked one at a time",
+               "the agent can use keychain items that trust the tool it runs", Route.PROFILE, Mode.ALLOW, BLOCK_ASK_ALLOW,
                controllable=not LINUX, note=KEYCHAIN_BLOCKED if LINUX else "",
                when_blocked="keychain reads fail: git's keychain helper, gh and agents that keep their sign-in in the "
                             "keychain (Claude Code) are signed out inside the sandbox; use a token in the environment "
-                            "or a file instead"),
+                            "or a file instead (on ask, the agent's own sign-in still works)"),
     Permission("ssh-hosts", "ssh to other machines", "ssh, scp and git over ssh to a host you allowed, one host at a time "
                "(your ssh-agent signs; the key files stay closed)",
                "the agent can log in to that machine and run commands there, outside the sandbox", Route.BROKER, Mode.ASK,
