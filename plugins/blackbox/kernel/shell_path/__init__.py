@@ -57,37 +57,8 @@ END = "# <<< Blackbox agent sandbox <<<"
 #: runs started that way got the agent's real program and hooks only (test VM, 2026-11-22).
 ALWAYS = (".zshrc", ".zshenv")
 IF_PRESENT = (".bashrc", ".bash_profile")
-#: Every file zsh or bash reads when it starts (or, ``.zlogout`` / ``.bash_logout``, when a login
-#: shell ends): one written into could undo the block (a PATH line after it, or ``ZDOTDIR`` pointing
-#: zsh at other files) or runs a line later, so the agent sandbox may write none of them. Linux round
-#: L1: an agent's line in ``~/.bash_logout`` passed the hooks.
-STARTUP_FILES = (".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".bashrc", ".bash_profile", ".bash_login",
-                 ".profile", ".bash_logout")
-#: fish's own start file, home-relative (its ``conf.d`` FOLDER is not one: a folder opened lets new files in).
-FISH_START_FILE = ".config/fish/config.fish"
-
-
-def shell_start_files(home: str) -> frozenset[str]:
-    """Exactly the shell's own start files in *home*: zsh's, bash's and ``~/.profile`` (:data:`STARTUP_FILES`) and fish's
-    ``config.fish``, by full path, in the home as written and in the home its own links resolve to (``/var`` is
-    ``/private/var`` on macOS). These are what an open ``shell-startup`` (DEC-261) leaves writable in a sandbox profile,
-    on every OS — one list (security review G2 / D2): the editors' start files and folders, fish's ``conf.d`` and a
-    shell-named file anywhere else are not among them, unlike the wider name match ``persistence_places.is_shell_startup``
-    the hooks judge by. A start file's OWN link is never followed (G1): a ``~/.zshrc`` an agent replaced with a link to a
-    hook config must not put that config on the list. A start file that IS a link now is left off altogether (security
-    review J1/J6: a rule built from that path would bind to the link's target, on Linux): it stays closed, and
-    :func:`linked_start_files` names it for a HIGH record."""
-    homes = dict.fromkeys((home.rstrip("/"), os.path.realpath(home).rstrip("/")))
-    paths = (os.path.join(root, name) for root in homes for name in (*STARTUP_FILES, FISH_START_FILE))
-    return frozenset(path for path in paths if _kind(Path(path)) != "link")
-
-
-def linked_start_files(home: Path) -> list[Path]:
-    """The shells' own start files in *home* that are links now: left off :func:`shell_start_files`, never followed,
-    to be recorded HIGH (one shared path for every OS: ``sandbox.path_guard`` reports them on its beat)."""
-    return [home / name for name in (*STARTUP_FILES, FISH_START_FILE) if _kind(home / name) == "link"]
-
-
+from .start_files import FISH_START_FILE as FISH_START_FILE, STARTUP_FILES as STARTUP_FILES   # the one list (G2, K7)
+from .start_files import linked_start_files as linked_start_files, shell_start_files as shell_start_files
 #: The largest startup file read (a larger one is not read: never acted on, and reported).
 MAX_FILE_BYTES = 1024 * 1024
 
