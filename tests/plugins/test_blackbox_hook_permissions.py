@@ -2,8 +2,8 @@
 folder (``guard.hooks._would_block`` over ``shields.hook_permissions``; design "Sandbox permissions",
 2026-11-27).
 
-* ``startup-items`` / ``shell-startup`` (both blocked by default; DEC-261's open default is held) while blocked —
-  refused in every mode, as before;
+* ``startup-items`` (blocked by default) / ``shell-startup`` (open by default, DEC-261 with DEC-265's guard) while
+  blocked — refused in every mode, as before;
   allowed for one agent — that agent's write is recorded as a flag naming the permission, every
   other agent is still refused.
 * ``root-writes``: blocked — refused in Block mode; allowed — a flag.
@@ -94,7 +94,9 @@ def test_a_project_scoped_allow_holds_only_in_that_project(entry, tmp_path):
 
 def test_shell_startup_is_its_own_permission(entry):
     write = "echo 'export PATH=$PATH:/opt/x' >> ~/.zshrc"
-    verdict = _verdict(write)   # blocked by default (DEC-261's open default is held)
+    assert _verdict(write)["decision"] == "flag"   # open by default (DEC-261 with DEC-265's guard)
+    entry["agent_sandbox"] = {"permissions": [{"permission": "shell-startup", "mode": "block"}]}
+    verdict = _verdict(write)
     assert verdict["decision"] == "block" and _finding(verdict, SHELL_STARTUP)
     _allow(entry, "startup-items")   # the other permission does not open shell startup files
     assert _verdict(write)["decision"] == "block"

@@ -1,8 +1,9 @@
 """Shell startup files may be opened to agents, and the person may protect them (DEC-261, the founder,
 2026-12-21: installers such as Homebrew, nvm, pyenv, rustup, bun and conda need them).
 
-The default is held at block until the founder answers the security review (D1); these tests open the files
-for every agent the way the person would (an every-agent "allow" rule), then check what follows from that:
+Open by default only with DEC-265's guard (the founder's answer to the security review's D1; the guard's own tests:
+test_blackbox_shell_path_guard / _beat, test_blackbox_sandbox_session_check). These tests also write the every-agent
+"allow" rule out, as the person may, so they hold whatever the default:
 
 * ``shell-startup`` on allow: an agent's edit of ``~/.zshrc`` passes, recorded as an informational flag that
   names the permission and carries what was written (secret values redacted);
@@ -69,9 +70,9 @@ def _found(verdict, matched=SHELL_STARTUP):
     return next(finding for finding in verdict["findings"] if finding["matched"] == matched)
 
 
-def test_the_default_is_held_at_block_and_the_person_may_allow_ask_or_block():
+def test_shell_startup_is_open_by_default_and_the_person_may_ask_or_block():
     permission = BY_ID[SHELL_STARTUP]
-    assert permission.default is Mode.BLOCK and permission.modes == (Mode.BLOCK, Mode.ASK, Mode.ALLOW)
+    assert permission.default is Mode.ALLOW and permission.modes == (Mode.BLOCK, Mode.ASK, Mode.ALLOW)
 
 
 @pytest.mark.parametrize("mode_name", ["audit", "block"])
@@ -143,7 +144,7 @@ def test_blackboxs_own_block_stays_protected_with_shell_startup_open(entry, tmp_
 def test_the_profile_is_told_to_open_the_files_only_where_shell_startup_allows():
     """The production answer every profile reads (``allowances().lifted``, as each OS's profile reads its other
     permissions), from the person's settings — never a hand-built Allowances (security review D3)."""
-    assert SHELL_STARTUP not in sandbox_permissions.allowances(Settings(), "claude-code", "/tmp").lifted   # held default
+    assert SHELL_STARTUP in sandbox_permissions.allowances(Settings(), "claude-code", "/tmp").lifted   # open by default
     for mode in (Mode.BLOCK, Mode.ASK):   # ask: the profile is fixed at start, so closed until the person allows
         settings = Settings((Rule(SHELL_STARTUP, Mode.ALLOW), Rule(SHELL_STARTUP, mode, Scope(agent="claude-code"))))
         assert SHELL_STARTUP not in sandbox_permissions.allowances(settings, "claude-code", "/tmp").lifted
