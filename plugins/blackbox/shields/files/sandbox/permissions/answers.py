@@ -44,9 +44,26 @@ Act = Callable[[PermissionRequest], None]
 
 
 def choices(request: PermissionRequest) -> list[str]:
-    """The answers offered for *request* (AppleScript: never "always", F5)."""
-    allowed = Mode.ALLOW in BY_ID[request.permission].modes
-    return [Choice.ONCE.value] + ([Choice.ALWAYS.value] if allowed else []) + [Choice.KEEP_BLOCKED.value]
+    """The answers offered for *request*: once, this agent type, every agent, deny, and ``always`` (F3). A permission
+    that is never allowed for good (AppleScript, F5) offers once and deny only; a request from an agent Blackbox could
+    not name offers no "this agent type", so an unknown agent never becomes every agent."""
+    if Mode.ALLOW not in BY_ID[request.permission].modes:
+        return [Choice.ONCE.value, Choice.KEEP_BLOCKED.value]
+    named_agent = [Choice.AGENT.value] if request.agent else []
+    return [Choice.ONCE.value, *named_agent, Choice.ALL.value, Choice.KEEP_BLOCKED.value, *([Choice.ALWAYS.value] if request.agent else [])]
+
+
+def _rule_scope(request: PermissionRequest, choice: Choice, in_project: bool) -> Scope:
+    """Where a lasting allow applies: ``always`` this agent in this project (F3); ``agent`` this agent type and ``all``
+    every agent, in every project unless *in_project* (the project tick) keeps them to the request's project."""
+    if choice is Choice.ALWAYS:
+        return Scope(agent=request.agent, project=request.project)
+    project = request.project if in_project else ""
+    return Scope(agent=request.agent if choice is Choice.AGENT else "", project=project)
+
+
+#: The lasting answers: each writes a rule (:func:`_rule_scope`).
+LASTING = (Choice.AGENT, Choice.ALL, Choice.ALWAYS)
 
 
 #: Who asked, when Blackbox could not tell which agent it was (a refusal seen with no agent name).
@@ -89,18 +106,23 @@ def weakening(body: Mapping[str, Any]) -> list[str]:
         return []
     if choice is Choice.KEEP_BLOCKED:
         return []
-    who = asker(replace(request, project=named(request.project)))
-    how = "once" if choice is Choice.ONCE else "from now on"
     quoted = f' ("{named(request.what)}")' if request.what else ""
-    return [Worded(f"Let {who} use {BY_ID[request.permission].name} {how}{quoted}", [request.project, request.what])]
+    name = BY_ID[request.permission].name
+    if choice is Choice.ONCE or choice is Choice.ALWAYS:
+        who, how = asker(replace(request, project=named(request.project))), "once" if choice is Choice.ONCE else "from now on"
+        return [Worded(f"Let {who} use {name} {how}{quoted}", [request.project, request.what])]
+    scope = _rule_scope(request, choice, bool(body.get("project")))
+    who = (product_name(scope.agent) if scope.agent else "every agent") + (f" in {named(scope.project)}" if scope.project else "")
+    where = "" if scope.project else " in every project"
+    return [Worded(f"Let {who} use {name}{where} from now on{quoted}", [request.project, request.what])]
 
 
 def answer(body: Mapping[str, Any], act: Act) -> dict[str, Any]:
     """Applies the person's answer (see the module doc); answers ``{"answered": id, "choice": …}``."""
     request, choice = _request(body)
     permission = BY_ID[request.permission]
-    if choice is Choice.ALWAYS:
-        scope = Scope(agent=request.agent, project=request.project)
+    if choice in LASTING:
+        scope = _rule_scope(request, choice, bool(body.get("project")))
         now = current()
         kept = tuple(each for each in now.rules if (each.permission, each.scope) != (request.permission, scope))
         result = write_settings({SECTION: as_section(replace(now, rules=kept + (Rule(request.permission, Mode.ALLOW, scope),)))})
@@ -143,4 +165,4 @@ def read(_context: Any, _params: Mapping[str, str]) -> dict[str, Any]:
     return {"requests": [row(each) for each in requests.pending()]}
 
 
-__all__ = ["Act", "answer", "choices", "read", "requested", "row", "weakening"]
+__all__ = ["LASTING", "Act", "answer", "choices", "read", "requested", "row", "weakening"]

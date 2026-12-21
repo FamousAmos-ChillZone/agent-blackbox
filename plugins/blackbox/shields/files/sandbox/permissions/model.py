@@ -53,9 +53,13 @@ class Access(str, Enum):
 
 
 class Choice(str, Enum):
-    """The person's answer to a permission request (founder decision F3: "always" = this agent in this project)."""
+    """The person's answer to a permission request (DEC-257, the founder's scope rule 2026-12-21): this one action, this
+    agent type (in every project, or only this one with the project tick), every agent, or deny. ``always`` keeps its
+    F3 meaning, this agent in this project, so an older companion app's answers mean what they meant."""
 
     ONCE = "once"
+    AGENT = "agent"
+    ALL = "all"
     ALWAYS = "always"
     KEEP_BLOCKED = "keep-blocked"
 
