@@ -254,6 +254,10 @@ class Allowances:
     ``tool_globs``: the person's program folders, closed to writes while ``tool-folders`` is not allowed."""
 
     lifted: frozenset[str] = frozenset()
+    #: The person's shell startup files may be written (``shell-startup`` allows it here, its default, DEC-261): the
+    #: profile opens them to writes (``persistence_places.hook_places(home).shell``). Ask and block keep them closed —
+    #: a profile is fixed at start, so an asked edit waits for the person's allow and a new session.
+    shell_startup_open: bool = False
     #: The controllable profile-route permissions NOT allowed here: each is refused in the profile.
     refused: frozenset[str] = frozenset()
     ports: tuple[int, ...] = ()
