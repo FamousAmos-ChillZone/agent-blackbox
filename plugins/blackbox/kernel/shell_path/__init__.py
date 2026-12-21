@@ -156,7 +156,7 @@ def _legacy_block(folder: Path) -> str:
 #: own words — and an alias, function or unset of an agent's command (built below).
 #: What moves PATH: PATH itself, and a line that sets it out of sight — ``eval "$(brew shellenv)"``, path_helper, a
 #: sourced env file (``. ~/.cargo/env``, ``. ~/.local/bin/env``) (BB-111).
-_PATH_MOVERS = (r"\bPATH\b", r"\bpath\s*[+=(]", r"\beval\b", r"^\s*(?:source|\.)\s")
+_PATH_MOVERS = (r"\bPATH\b", r"\bpath\s*[+=(]", r"\beval\b", r"^[ \t]*(?:source|\.)[ \t]")   # one line: never \s* across lines
 _UNDOES_ALWAYS = (*_PATH_MOVERS, r"precmd", r"PROMPT_COMMAND", r"add-zsh-hook", r"ZDOTDIR",
                   r"\bhash\b", r"\brehash\b", r"blackbox", r"agent-bin", FUNCTION)
 _AGENT_COMMANDS = sorted({command for host in agent_hosts.HOSTS for command in host.commands} | {"cursor", "windsurf"})
@@ -166,8 +166,7 @@ _UNDOES = AnyOf(*_UNDOES_ALWAYS, _AGENT_COMMAND + r"\s*\(\s*\)",
                       flags=re.IGNORECASE), flags=re.IGNORECASE)
 
 
-#: Of those, what only moves PATH (an installer's line): notice level when it follows the block, the rest high.
-_PATH_ONLY = re.compile("|".join(_PATH_MOVERS), re.MULTILINE)
+#: Of those, all but what only moves PATH (an installer's line, notice level when it follows the block): high.
 _LOUD = AnyOf(*(pattern for pattern in _UNDOES_ALWAYS if pattern not in _PATH_MOVERS),
               _AGENT_COMMAND + r"\s*\(\s*\)",
               Chain(r"\b(?:alias|unalias|unset|unfunction|function|builtin|command|disable)\b", r"[^#\n]", _AGENT_COMMAND + r"\b",
