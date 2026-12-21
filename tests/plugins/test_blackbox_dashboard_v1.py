@@ -1,0 +1,169 @@
+"""``/api/v1`` on the real dashboard app: every route from the contract table, its scopes, the engine record and the
+key written only after the port is bound (engine SDK design §3–§4, P4a; Sara's S1, G2, J15).
+
+Contracts:
+- every route of the v1 table is mounted; one the engine does not serve yet answers 501 ``internal``, never a
+  made-up success; an unknown v1 path is a 404 envelope;
+- the scope is decided per request: the bearer derived from the change token is OWNER — unless the calling
+  process traces to an agent instance (S1: then AGENT, and a HIGH finding is recorded); no credential and an
+  agent process is AGENT; anything else (no agent, or an ancestry that can not be read) is UNIDENTIFIED;
+- an agent never changes state (403 ``agent_cannot_change``); an unidentified caller reads only health, check
+  and the threat status (401); every error carries ``doc_url`` and ``request_id``;
+- ``/api/v1/`` needs no raw change token at the browser boundary (its own scopes decide), but Host and Origin are
+  still checked;
+- health signs a nonce for the port the engine BOUND (J15), with the proof key derived from the change token;
+- the change key file and ``engine.json`` are written after the port is bound, never by ``create_app`` (G2).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+import sys
+from pathlib import Path
+
+import pytest
+
+from _blackbox_loader import load_blackbox
+
+REPO = Path(__file__).resolve().parents[2]
+if str(REPO / "plugins" / "blackbox" / "sdk" / "python") not in sys.path:
+    sys.path.insert(0, str(REPO / "plugins" / "blackbox" / "sdk" / "python"))
+
+from blackbox import proof
+
+BOUND_PORT = 9712
+
+
+@pytest.fixture()
+def v1(tmp_path, monkeypatch):
+    """The real app on a temp Blackbox home, its port 'bound' (the post-bind step run by hand), and a switch for
+    which process the next request comes from."""
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    (tmp_path / "bb").mkdir()
+    server = load_blackbox("dashboard.server")
+    v1_routes = load_blackbox("dashboard.v1_routes")
+    asker = load_blackbox("agent_hooks").Asker
+    caller = {"asker": asker(pid=0, program="", signer="", agent="", read=False)}
+    monkeypatch.setattr(v1_routes.scope, "asker_of", lambda _request: caller["asker"])
+    app = server.create_app()
+    from fastapi.testclient import TestClient
+    client = TestClient(app, base_url=f"http://127.0.0.1:{BOUND_PORT}")   # never `with`: its start-up loops would run a real sync (LES-PENDING-c7e5f0)
+    ns = type("V1", (), {})()
+    ns.app, ns.client, ns.home, ns.routes, ns.caller, ns.asker = app, client, tmp_path / "bb", v1_routes, caller, asker
+    ns.token = app.state.change_token
+    ns.bearer = proof.bearer(ns.token)
+    return ns
+
+
+def _as_agent(v1, agent="claude-code"):
+    v1.caller["asker"] = v1.asker(pid=4242, program="/usr/bin/x", signer="", agent=agent, read=True)
+
+
+def _as_plain_program(v1):
+    v1.caller["asker"] = v1.asker(pid=4243, program="/usr/bin/python3", signer="", agent="", read=True)
+
+
+def test_the_key_and_the_engine_record_are_written_only_after_the_port_is_bound(v1):
+    key_file, record_file = v1.home / "dashboard-change.key", v1.home / "engine.json"
+    assert not key_file.exists() and not record_file.exists()   # create_app alone writes neither (G2)
+    v1.routes.publish(v1.app, BOUND_PORT)
+    assert key_file.read_text(encoding="utf-8").strip() == v1.token
+    assert stat.S_IMODE(os.stat(key_file).st_mode) == 0o600
+    record = json.loads(record_file.read_text(encoding="utf-8"))
+    assert record["port"] == BOUND_PORT and record["pid"] == os.getpid() and record["api"] == "v1"
+    assert record["instance_id"] == v1.app.state.engine_instance and record["engine_version"]
+
+
+def test_health_signs_the_bound_port_with_the_derived_proof_key(v1):
+    v1.routes.publish(v1.app, BOUND_PORT)
+    body = v1.client.get("/api/v1/health", params={"nonce": "n-1"}).json()
+    assert body["state"] == "on" and body["home"] == str(v1.home)
+    assert proof.verify(v1.token, "n-1", BOUND_PORT, body["instance_id"], body["proof"])
+    assert v1.client.get("/api/v1/health").json()["proof"] is None
+
+
+def test_an_owner_with_the_bearer_gets_owner_scope(v1):
+    _as_plain_program(v1)
+    assert v1.client.get("/api/v1/findings", headers={"X-Blackbox-Token": v1.bearer}).status_code == 200
+
+
+def test_the_raw_token_is_not_a_v1_credential(v1):
+    _as_plain_program(v1)
+    answer = v1.client.get("/api/v1/findings", headers={"X-Blackbox-Token": v1.token})
+    assert answer.status_code == 401 and answer.json()["error"]["code"] == "not_authorized"
+
+
+def test_an_owner_key_used_from_an_agent_process_is_downgraded_and_recorded(v1, monkeypatch):
+    """S1: a hooks-only agent that read the key file gets agent scope, and a HIGH finding says so."""
+    recorded = []
+    monkeypatch.setattr(v1.routes.scope, "record_high", lambda **facts: recorded.append(facts))
+    _as_agent(v1)
+    answer = v1.client.post("/api/v1/settings", json={"mode": "audit"}, headers={"X-Blackbox-Token": v1.bearer})
+    assert answer.status_code == 403 and answer.json()["error"]["code"] == "agent_cannot_change"
+    assert recorded and recorded[0]["agent"] == "claude-code"
+
+
+def test_an_agent_never_changes_and_never_reads_owner_data(v1):
+    _as_agent(v1)
+    change = v1.client.post("/api/v1/settings", json={"mode": "audit"})
+    assert change.status_code == 403 and change.json()["error"]["code"] == "agent_cannot_change"
+    read = v1.client.get("/api/v1/settings")
+    assert read.status_code == 403 and read.json()["error"]["code"] == "scope_refused"
+
+
+def test_an_unidentified_caller_reads_nothing_but_health_check_and_threat_status(v1):
+    _as_plain_program(v1)
+    findings = v1.client.get("/api/v1/findings")
+    assert findings.status_code == 401
+    error = findings.json()["error"]
+    assert error["code"] == "not_authorized" and error["doc_url"].endswith("/docs/errors/not_authorized")
+    assert error["request_id"]
+    assert v1.client.get("/api/v1/health").status_code == 200
+
+
+def test_an_ancestry_that_can_not_be_read_is_never_an_agent(v1):
+    v1.caller["asker"] = v1.asker(pid=4244, program="/x", signer="", agent="claude-code", read=False)
+    assert v1.client.get("/api/v1/findings").status_code == 401   # unidentified, not the agent it claims
+
+
+def test_check_judges_for_the_asking_agent(v1, monkeypatch):
+    guard = load_blackbox("guard")
+    asked = {}
+
+    def fake(tool_name="", args=None, cwd="", agent="", **_):
+        asked.update(tool=tool_name, agent=agent)
+        return {"findings": [], "blocked": [], "decision": "", "message": "", "notes": []}
+
+    monkeypatch.setattr(guard, "tool_call_verdict", fake)
+    _as_agent(v1, "codex")
+    verdict = v1.client.post("/api/v1/check", json={"tool": "bash", "args": {"command": "ls"}}).json()
+    assert verdict["decision"] == "allow" and verdict["checked"] is True and asked == {"tool": "bash", "agent": "codex"}
+
+
+def test_every_contract_route_is_mounted_and_unserved_ones_answer_501(v1):
+    """Each route is called as a caller its scopes admit; one the engine does not serve yet answers 501."""
+    contract = load_blackbox("engine").contract
+    for route in contract.ROUTES:
+        if contract.OWNER in route.scopes:
+            _as_plain_program(v1)
+            headers = {"X-Blackbox-Token": v1.bearer}
+        else:
+            _as_agent(v1)
+            headers = {}
+        answer = v1.client.request(route.method, route.path.replace("{id}", "x"), headers=headers,
+                                   json={} if route.method == "POST" else None)
+        assert answer.status_code not in (401, 403), (route.operation, answer.status_code)
+        if route.operation not in v1.routes.SERVED:
+            assert answer.status_code == 501 and answer.json()["error"]["code"] == "internal", route.operation
+    _as_plain_program(v1)
+    missing = v1.client.get("/api/v1/nothing-here", headers={"X-Blackbox-Token": v1.bearer})
+    assert missing.status_code == 404 and missing.json()["error"]["code"] == "not_found"
+
+
+def test_v1_passes_the_browser_boundary_without_the_raw_token_but_not_a_foreign_origin(v1):
+    _as_agent(v1)
+    assert v1.client.post("/api/v1/check", json={"tool": "bash"}).status_code != 403
+    foreign = v1.client.post("/api/v1/check", json={"tool": "bash"}, headers={"Origin": "https://evil.example"})
+    assert foreign.status_code == 403
