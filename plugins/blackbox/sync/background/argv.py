@@ -1,7 +1,8 @@
-"""The command line the dashboard runs for its verified-graph sync.
+"""The command line a background verified-graph sync runs (moved here from ``dashboard/network_sync.py`` for the
+engine SDK, I1, no behaviour change).
 
-The dashboard runs ``blackbox sync`` in a child process so a long network
-transfer stays isolated from the web server (see ``server._network_sync_once``), and at a lower
+``blackbox sync`` runs in a child process so a long network transfer stays isolated from the web server
+(see ``sync.background.run_once``), and at a lower
 CPU and disk priority than the dashboard that answers the agents' hooks.
 
 Usage: pass ``network_sync_argv(3600)`` as the argv of the child process
@@ -12,7 +13,7 @@ from __future__ import annotations
 
 import shutil
 
-from ..kernel.host_command import hermes_argv
+from ...kernel.host_command import hermes_argv
 
 #: How far the sync child steps back (``nice``): it yields the CPU to the person's own work and to
 #: the dashboard, which answers the agents' hooks. WHY (Linux round L7, BB-LINUX-PENDING-88f30f):

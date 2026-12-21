@@ -27,13 +27,12 @@ from typing import Any
 
 from ..kernel import constants, sparql_text, threat_ids
 from ..kernel.host_command import hermes_argv
-from .. import attach, shields
-from ..sync import WAIT_CEILING_SECONDS, read_durable_progress
+from .. import attach, shields, sync
+from ..sync import read_durable_progress
 from . import (v1_routes, agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, direct_reads, docs_routes, frame_guard, graph_pages, guard_routes, lifecycle, model_connect_routes,
                notify_routes, playground_routes, protection_routes, security_routes, session_gate, shields_routes, sync_meter, sync_timing, verified_listing_routes)
 from .assistant import runner as assistant_runner
 from .graph_pages import _balanced_graph_entries, _graph_entries
-from .network_sync import network_sync_argv as _network_sync_argv
 from .node_probe import NodeLiveness, NodeReadCache, RepeatGate, node_sync_probe
 from .sync_labels import (_community_progress, _is_hidden_swm_catchup_error, _is_retryable_durable_catchup_error,
                           current_transfer_error, not_subscribed_activity, verified_sync_label)
@@ -56,7 +55,6 @@ _BLACKBOX_PROFILE = constants.BLACKBOX_CHAT_PROFILE
 _BLACKBOX_RUNTIME_HOST = "127.0.0.1"
 _BLACKBOX_RUNTIME_PORT = 9121
 _BLACKBOX_RESTART_DELAY_SEC = 2.0
-_network_sync_lock = threading.Lock()
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
@@ -99,83 +97,6 @@ def _port_is_listening(host: str, port: int) -> bool:
         return False
 
 
-def _ruleset_total(rs: Any) -> int:
-    try:
-        return sum(int(v) for v in rs.counts().values())
-    except Exception:
-        return 0
-
-
-def _graph_source_count(rs: Any, source: str) -> int:
-    counter = getattr(rs, "graph_count", None)
-    if callable(counter):
-        return int(counter(source) or 0)
-    return int(rs.source_count(source) or 0)
-
-
-def _ruleset_sync_counts(rs: Any) -> dict[str, int]:
-    public = _graph_source_count(rs, "public")
-    return {
-        "total": max(_ruleset_total(rs), public),
-        "public": public,
-        "community": 0,
-    }
-
-
-def _network_sync_once(
-    load_config: Any,
-    ruleset_mod: Any,
-    *,
-    timeout: int = 3600,
-) -> dict[str, Any]:
-    """Fetch and verify the latest VM snapshot, once per dashboard process.
-
-    The CLI owns the complete curator-pinned recovery protocol and publishes
-    progress through ``sync_state``. Running it in a subprocess keeps a long
-    network transfer isolated from the dashboard server while its status
-    remains visible to every dashboard poll.
-    """
-    if not _network_sync_lock.acquire(blocking=False):
-        cfg = load_config()
-        return {"ok": True, "busy": True, **_ruleset_sync_counts(ruleset_mod.peek(cfg))}
-    try:
-        completed = subprocess.run(
-            _network_sync_argv(timeout),
-            stdin=subprocess.DEVNULL, capture_output=True,
-            text=True,
-            timeout=max(30, int(timeout), int(WAIT_CEILING_SECONDS)) + 60,   # the sync watches a moving load past --timeout
-            check=False,
-        )
-        output = "\n".join(
-            part.strip() for part in (completed.stdout, completed.stderr) if part.strip()
-        )
-        if completed.returncode != 0:
-            logger.warning(
-                "blackbox automatic graph sync exited %d: %s",
-                completed.returncode,
-                output[-2000:] or "no output",
-            )
-        else:
-            logger.info("blackbox automatic graph sync completed")
-        cfg = load_config()
-        counts = _ruleset_sync_counts(ruleset_mod.peek(cfg))
-        return {
-            "ok": completed.returncode == 0,
-            "busy": False,
-            "returncode": completed.returncode,
-            **counts,
-        }
-    except subprocess.TimeoutExpired:
-        logger.warning("blackbox automatic graph sync exceeded %ds", int(timeout))
-        cfg = load_config()
-        return {
-            "ok": False,
-            "busy": False,
-            "error": "automatic graph sync timed out",
-            **_ruleset_sync_counts(ruleset_mod.peek(cfg)),
-        }
-    finally:
-        _network_sync_lock.release()
 
 
 def _graph_sync_state(
@@ -821,7 +742,7 @@ def create_app(*, manage_blackbox: bool = False):
             started = time.monotonic()
             try:
                 cfg = load_blackbox_config()
-                result = _network_sync_once(lambda: cfg, ruleset)
+                result = sync.run_once(lambda: cfg, ruleset)
                 counts = result
                 total = int(counts.get("total") or 0)
                 public = int(counts.get("public") or 0)
@@ -1030,7 +951,7 @@ def create_app(*, manage_blackbox: bool = False):
         if isinstance(result, JSONResponse):
             return result
         rs, counts = result
-        public = _graph_source_count(rs, "public")
+        public = sync.graph_source_count(rs, "public")
         community = len(getattr(rs, "community", {}) or {})
 
         # Catch-up state must stay independent from the potentially expensive
@@ -1362,22 +1283,8 @@ def create_app(*, manage_blackbox: bool = False):
 
     @app.post("/api/sync")
     def sync_graphs() -> Any:
-        """Start the canonical verified network sync without blocking HTTP."""
-        if _network_sync_lock.locked():
-            return {"ok": True, "started": False, "busy": True}
-
-        def _manual_sync() -> None:
-            try:
-                _network_sync_once(load_blackbox_config, ruleset)
-            except Exception as exc:  # pragma: no cover - fail open
-                logger.debug("blackbox dashboard: manual sync failed: %s", exc)
-
-        threading.Thread(
-            target=_manual_sync,
-            name="blackbox-manual-network-sync",
-            daemon=True,
-        ).start()
-        return {"ok": True, "started": True, "busy": False}
+        """Start the canonical verified network sync without blocking HTTP (``sync.start_background``)."""
+        return sync.start_background(load_blackbox_config, ruleset)
 
     def _tier_view(tier: str, default: str = "public") -> tuple:
         """Map a UI tier name to a DKG SPARQL view.
@@ -1471,7 +1378,7 @@ def create_app(*, manage_blackbox: bool = False):
         return _swr("graph:" + tier, _load, {"tier": tier, "threats": []})
 
     community_endpoints = community_routes.register_community_routes(app, community_read=_community_read, node_reachable=_node_reachable)
-    sync_meter.register_sync_meter_routes(app, load_config=load_blackbox_config, node_reachable=_node_reachable, verified_rules=lambda cfg: _graph_source_count(ruleset.peek(cfg), "public"))
+    sync_meter.register_sync_meter_routes(app, load_config=load_blackbox_config, node_reachable=_node_reachable, verified_rules=lambda cfg: sync.graph_source_count(ruleset.peek(cfg), "public"))
     for routes in _ROUTE_PACKAGES:   # /api/shields* and each shield page; /docs and /api/docs
         routes.register(app, _swr)
     @app.get("/api/threat")

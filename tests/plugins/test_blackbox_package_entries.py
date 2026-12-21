@@ -9,7 +9,11 @@ Contracts (one block per entry):
 - ``ruleset.lookup_value(value)``: what the threat graph says about one exact value — the IOC types it can be
   (a domain, an address, a URL…) or a package ``eco:name@version`` — through the compiled ruleset (the live
   lookup first, the compiled rules after); "could not tell" is said, never read as clean; a value that is
-  none of these is clean without a lookup.
+  none of these is clean without a lookup;
+- ``sync.start_background(load_config, ruleset)`` starts the verified-graph sync in a lowered-priority child
+  process and never two at once (``busy``); ``/api/sync`` answers what it gives. ``sync.threat_status(cfg)``:
+  the local graph's state from the sync's own record — only ``done`` is ``synced`` (LES-159), a running sync is
+  ``syncing``, a failed one ``unavailable``, none ``unknown`` — with the rule counts.
 """
 
 from __future__ import annotations
@@ -116,3 +120,62 @@ def test_a_value_that_is_no_indicator_is_clean_without_a_lookup(monkeypatch):
     ruleset = _with_rules(monkeypatch, rules)
     answer = ruleset.lookup_value("   ")
     assert not answer.found and answer.outcome == "clean" and rules.asked == []
+
+
+# -- sync ----------------------------------------------------------------------------------------------------
+class _Counts:
+    def __init__(self, public=7):
+        self.public = public
+
+    def graph_count(self, source):
+        return self.public if source == "public" else 0
+
+    def counts(self):
+        return {"dependency": self.public}
+
+
+class _RulesetModule:
+    def __init__(self, rs):
+        self.rs = rs
+
+    def peek(self, _cfg):
+        return self.rs
+
+
+def test_a_background_sync_starts_once_and_says_busy_while_it_runs(monkeypatch):
+    import threading
+    sync = load_blackbox("sync")
+    release, started = threading.Event(), threading.Event()
+
+    def child(argv, **_):
+        started.set()
+        release.wait(10)
+        return type("Done", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(sync.background.subprocess, "run", child)
+    first = sync.start_background(lambda: object(), _RulesetModule(_Counts()))
+    assert first == {"ok": True, "started": True, "busy": False} and started.wait(10)
+    assert sync.start_background(lambda: object(), _RulesetModule(_Counts())) == {"ok": True, "started": False, "busy": True}
+    release.set()
+
+
+def test_the_sync_route_answers_what_the_entry_gives(client, monkeypatch):
+    sync = load_blackbox("sync")
+    monkeypatch.setattr(sync, "start_background", lambda load_config, ruleset_mod: {"ok": True, "started": False, "busy": True})
+    assert client.post("/api/sync", headers={"X-Blackbox-Token": client.app.state.change_token}).json() == {
+        "ok": True, "started": False, "busy": True}
+
+
+@pytest.mark.parametrize(("record", "expected"), [
+    ({"status": "done", "updated_at": 123.0}, ("synced", 123.0)),
+    ({"status": "running"}, ("syncing", None)),
+    ({"status": "failed"}, ("unavailable", None)),
+    ({"status": "partial"}, ("behind", None)),
+    ({}, ("unknown", None)),
+])
+def test_threat_status_says_synced_only_when_the_sync_is_done(monkeypatch, record, expected):
+    sync = load_blackbox("sync")
+    monkeypatch.setattr(sync.state, "read_for_graph", lambda _graph: record)
+    cfg = type("Cfg", (), {"context_graph_id": "g"})()
+    status = sync.threat_status(cfg, _RulesetModule(_Counts(public=7)))
+    assert (status["state"], status["last_sync"]) == expected and status["verified_rules"] == 7
