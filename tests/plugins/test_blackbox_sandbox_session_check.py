@@ -174,3 +174,43 @@ def test_a_profile_changed_after_blackbox_wrote_it_gives_no_digest(entry):
     assert marked in profiles.digests_for("claude-code")
     own.write_text(own.read_text(encoding="utf-8") + "(allow default)\n", encoding="utf-8")   # the marker kept
     assert marked not in profiles.digests_for("claude-code")
+
+
+def _exported(profile) -> str:
+    """The BLACKBOX_SANDBOX_PROFILE the launcher's pick_profile lines export for *profile* (a real /bin/sh)."""
+    import subprocess
+    from plugins.blackbox.shields.files.sandbox.platform import posix_scripts
+    from plugins.blackbox.shields.files.sandbox.platform import PROFILE_SUFFIX, ONCE_SUFFIX
+    script = f"profile={posix_scripts.quote_shell(str(profile))}\ncd /\n" \
+             f"{posix_scripts.pick_profile(posix_scripts.Suffixes(PROFILE_SUFFIX, ONCE_SUFFIX))}" \
+             'printf %s "$BLACKBOX_SANDBOX_PROFILE"'
+    return subprocess.run(["/bin/sh", "-c", script], capture_output=True, text=True, timeout=10, check=True).stdout
+
+
+def test_the_launcher_exports_the_verified_digest_and_none_for_an_edited_profile(entry):
+    """Re-review M / DEC-286: the launcher's exported digest is the one formula (verified_digest), recomputed from the
+    text it runs, never read from the marker line; an agent's profile and the shared policy alike."""
+    from plugins.blackbox.shields.files import mode as files_mode
+    from plugins.blackbox.shields.files.sandbox import profiles
+    sandbox.sync(files_mode.build(enabled=True, protected=(), sandboxed=("claude-code",)))
+    own, shared = sandbox.agent_profile("claude-code"), sandbox.profile_path()
+    assert _exported(own) == f"{own}#{profiles.verified_digest(str(own), 'claude-code')}" and not _exported(own).endswith("#")
+    assert _exported(shared) == f"{shared}#{profiles.verified_digest(str(shared))}" and not _exported(shared).endswith("#")
+    own.write_text(own.read_text(encoding="utf-8") + "(allow default)\n", encoding="utf-8")   # the marker kept
+    assert _exported(own) == f"{own}#"
+
+
+def test_one_start_time_definition_for_every_os_half_and_the_caller():
+    """Security review L1: the caller hands psutil's create_time; each OS half pins the pid with the SAME definition
+    (sandbox_check.process_started, within START_TOLERANCE_SECONDS), never its own clock (Linux's /proc ticks)."""
+    import os
+    from plugins.blackbox.agent_hooks.observe import asker
+    from plugins.blackbox.shields.files.sandbox.platform import sandbox_check
+    me = os.getpid()
+    seen = sandbox_check.process_started(me)
+    assert seen is not None and asker._create_time(me) == seen
+    assert sandbox_check.START_TOLERANCE_SECONDS == 0.02
+    assert sandbox_check.same_process(me, seen) and sandbox_check.same_process(me, seen + 0.019)
+    assert not sandbox_check.same_process(me, seen + 0.05) and not sandbox_check.same_process(me, None)
+    assert not sandbox_check.same_process(2 ** 22 + 7, seen)   # no such process
+    assert platform.process_started is sandbox_check.process_started

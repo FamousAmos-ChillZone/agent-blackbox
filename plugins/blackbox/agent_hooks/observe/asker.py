@@ -234,8 +234,9 @@ def session_process(sender: Any, agent: str) -> tuple[int, Optional[float]]:
 
 
 def _create_time(pid: int) -> Optional[float]:
-    """*pid*'s start time as psutil gives it (seconds since the epoch: the one definition the sandbox checks compare,
-    security review L1), or None when it is gone or unreadable."""
+    """*pid*'s start time as psutil gives it, or None when it is gone or unreadable: the ONE definition
+    (``shields.files.sandbox.platform.sandbox_check.process_started``, security review L1; a test holds the two equal),
+    restated here because this package may not import the shields."""
     try:
         import psutil
         return psutil.Process(pid).create_time()
