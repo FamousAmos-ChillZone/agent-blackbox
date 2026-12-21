@@ -225,3 +225,22 @@ def test_every_endpoint_the_front_calls_is_served_by_the_real_shield():
     for shield_id, method, name in wanted:
         api = shields.get(shield_id).api
         assert name in (api.reads if method == "GET" else api.writes), (shield_id, method, name)
+
+
+# -- approvals -----------------------------------------------------------------------------------------------
+def test_decide_holds_a_weakening_change_and_applies_it_once_when_approved():
+    """``approvals.decide``: a change that turns protection down is held; once the person approved exactly it, the
+    same change applies ONCE; a change with no reasons applies at once; a bad one is refused."""
+    approvals = load_blackbox("approvals")
+    store = approvals.Approvals()
+    current = approvals.Current(settings={"mode": "block"})
+    body = b'{"mode": "audit"}'
+    first = approvals.decide("/api/settings", {"mode": "audit"}, body, store, current)
+    assert first.outcome == approvals.decision.HELD and first.reasons and store.waiting() == [first.held]
+    assert store.approve_confirmed(first.held.id)
+    assert approvals.decide("/api/settings", {"mode": "audit"}, body, store, current).outcome == approvals.decision.APPLY
+    again = approvals.decide("/api/settings", {"mode": "audit"}, body, store, current)
+    assert again.outcome == approvals.decision.HELD   # the approval was used once
+    stronger = approvals.decide("/api/settings", {"mode": "block"}, b'{"mode": "block"}', store, current)
+    assert stronger.outcome == approvals.decision.APPLY
+    assert approvals.decide("/api/settings", {"mode": "sideways"}, b"{}", store, current).outcome == approvals.decision.REFUSED
