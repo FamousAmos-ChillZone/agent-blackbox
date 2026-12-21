@@ -222,11 +222,14 @@ PERMISSIONS: tuple[Permission, ...] = (
                Mode.BLOCK, BLOCK_ALLOW, hook_findings=(persistence_places.STARTUP_ITEM,),
                when_blocked="the change is refused in every mode and the agent tells you to make it yourself; inside the "
                             "sandbox these places stay closed whatever you pick"),
+    # DEC-261 (the founder, 2026-12-21): open by default — Homebrew, nvm, pyenv, rustup, bun and conda write these files.
     Permission("shell-startup", "Editing your shell startup files", "edit ~/.zshrc, ~/.bashrc, ~/.profile and the other "
-               "files your shell reads when it starts; Blackbox's own line in them stays protected",
-               "what it adds runs in your next terminal, outside the sandbox and with your rights", Route.HOOK, Mode.BLOCK,
-               BLOCK_ALLOW, hook_findings=(persistence_places.SHELL_STARTUP,),
-               when_blocked="the edit is refused in every mode; inside the sandbox these files stay closed whatever you pick"),
+               "files your shell reads when it starts (installers need it); every edit is recorded with what it wrote, a "
+               "suspicious line is flagged, and Blackbox's own block in them stays protected",
+               "what it adds runs in your next terminal, outside the sandbox and with your rights", Route.HOOK, Mode.ALLOW,
+               BLOCK_ASK_ALLOW, hook_findings=(persistence_places.SHELL_STARTUP,),
+               when_blocked="the edit is refused in every mode (on ask: until you allow it); inside the sandbox these files "
+                            "stay closed"),
     Permission("root-writes", "sudo changes to system folders", "sudo writes into /etc, /usr, /boot and the machine's other "
                "own folders",
                "the agent can change how the whole machine works, for every user", Route.HOOK, Mode.BLOCK, BLOCK_ALLOW,
