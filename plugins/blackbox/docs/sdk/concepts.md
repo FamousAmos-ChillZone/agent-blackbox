@@ -36,65 +36,59 @@ The SDK keeps that promise, but it never pretends an action was checked when it 
 | What happened | `decision` | `checked` |
 |---|---|---|
 | Blackbox judged it | its verdict | `true` |
-| Blackbox is not running | `allow` (fail-open), or `block` if you pass `on_unavailable="block"` | `false` |
+| Blackbox is not running | your `on_unavailable` choice: `allow` (fail-open, the default) or `block` | `false` |
 | Blackbox was reached but gave no proper answer (too late, an error, a broken reply) | `block` | `false` |
 
 The last row is on purpose. When Blackbox was asked and did not answer properly, the safe choice
 is to refuse.
 
 If you want **fail-closed** (nothing runs unchecked), pass `on_unavailable="block"`
-(`onUnavailable: "block"` in TypeScript).
+(`onUnavailable: "block"` in TypeScript). Pass it to `connect()` to set it for every check, or to
+one `check()` to set it for that call only.
 
-## When Blackbox is not running at the start
+## Seeing it for yourself
 
-`connect()` raises `EngineUnavailable` when there is no Blackbox to connect to. You decide what
-that means for your program. This sample carries on (fail-open):
+This sample runs with no Blackbox at all. `connect()` still returns a client, and the two checks
+show fail-open and fail-closed side by side.
 
 <!-- sample: python/fail_open.py -->
 ```python
-import blackbox_sdk
-from blackbox_sdk import errors
+import blackbox
 
-try:
-    bb = blackbox_sdk.connect(as_agent=True)
-except errors.EngineUnavailable as error:
-    bb = None
-    print("Blackbox is not available:", error.code)
+bb = blackbox.connect(as_agent=True)
+if not bb.running:
+    print("Blackbox is not running.")
+print("protection:", bb.health().state)
 
-if bb is None:
-    print("Carrying on without a check.")
-else:
-    verdict = bb.check("bash", {"command": "ls"})
-    print("decision:", verdict.decision)
+verdict = bb.check("bash", {"command": "ls"})
+print("decision:", verdict.decision, "(checked)" if verdict.checked else "(not checked)")
+
+strict = bb.check("bash", {"command": "ls"}, on_unavailable="block")
+print("fail-closed decision:", strict.decision)
 ```
 
 <!-- sample: typescript/fail_open.ts -->
 ```ts
-import { connect, EngineUnavailable, type AgentClient } from "@umanitek/blackbox-sdk";
+import * as blackbox from "@umanitek/blackbox";
 
-let bb: AgentClient | null = null;
-try {
-  bb = await connect({ asAgent: true });
-} catch (error) {
-  if (!(error instanceof EngineUnavailable)) throw error;
-  console.log("Blackbox is not available:", error.code);
-}
+const bb = await blackbox.connect({ asAgent: true });
+if (!bb.running) console.log("Blackbox is not running.");
+console.log("protection:", (await bb.health()).state);
 
-if (bb === null) {
-  console.log("Carrying on without a check.");
-} else {
-  const verdict = await bb.check("bash", { command: "ls" });
-  console.log("decision:", verdict.decision);
-}
+const verdict = await bb.check("bash", { command: "ls" });
+console.log("decision:", verdict.decision, verdict.checked ? "(checked)" : "(not checked)");
+
+const strict = await bb.check("bash", { command: "ls" }, { onUnavailable: "block" });
+console.log("fail-closed decision:", strict.decision);
 ```
 
 <!-- output: fail_open -->
 ```text
-Blackbox is not available: engine_not_running
-Carrying on without a check.
+Blackbox is not running.
+protection: off
+decision: allow (not checked)
+fail-closed decision: block
 ```
-
-For fail-closed, stop instead of carrying on.
 
 ## A check is a promise, not a wall
 

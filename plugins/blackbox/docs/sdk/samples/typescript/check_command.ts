@@ -1,6 +1,6 @@
-import { connect } from "@umanitek/blackbox-sdk";
+import * as blackbox from "@umanitek/blackbox";
 
-const bb = await connect({ asAgent: true });
+const bb = await blackbox.connect({ asAgent: true });
 
 /** Ask Blackbox about a command before running it. True means go ahead. */
 async function mayRun(command: string): Promise<boolean> {

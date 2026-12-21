@@ -1,5 +1,5 @@
-import blackbox_sdk
+import blackbox
 
-bb = blackbox_sdk.connect()
+bb = blackbox.connect()
 print("scope:", bb.scope)
 print("protection:", bb.health().state)
