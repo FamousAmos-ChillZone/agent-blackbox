@@ -17,6 +17,7 @@ from platform import machine
 from typing import Callable, Collection, Optional
 
 from ......kernel import constants
+from ..peer_process import process_started
 from ..sandbox_check import SandboxCheck
 from .launchers import LAUNCH_CONTROL, LAUNCH_PROBE_PREFIX, STARTED_FOLDER
 
@@ -104,12 +105,6 @@ def _sandbox_check(pid: int, operation: bytes, name: bytes) -> int:
 _SAME_START = 0.01
 
 
-def _start_time(pid: int) -> Optional[float]:
-    import psutil   # WHY here: only the session-start check asks (a core dependency)
-    try:
-        return psutil.Process(pid).create_time()
-    except (psutil.Error, OSError):
-        return None
 
 
 def _launches() -> Optional[list[tuple[str, str]]]:
@@ -159,13 +154,13 @@ def process_is_sandboxed(pid: int, reference_pid: Optional[int] = None, *, diges
     or 1."""
     if type(pid) is not int or pid <= 0 or not digests:
         return SandboxCheck.COULD_NOT_TELL
-    before = _start_time(pid)
+    before = process_started(pid)   # the ONE start-time definition the caller's *started* comes from too (L1)
     if before is None or (started is not None and abs(started - before) > _SAME_START):
         return SandboxCheck.COULD_NOT_TELL
     try:
         answer = _judge(pid, frozenset(digests))
     except (OSError, AttributeError):
         return SandboxCheck.COULD_NOT_TELL
-    return answer if _start_time(pid) == before else SandboxCheck.COULD_NOT_TELL
+    return answer if process_started(pid) == before else SandboxCheck.COULD_NOT_TELL
 
 __all__ = ["SYSTEM_NAME", "SYSTEM_PREFIXES", "ProcessFacts", "describe", "is_system", "process_is_sandboxed", "started_folder", "terminate"]
