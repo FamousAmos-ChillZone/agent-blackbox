@@ -16,12 +16,11 @@ parsed. Answers are never cached: shield endpoints serve live data.
 import json
 import re
 import sys
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
-from ... import agent_hooks, approvals, guard, ruleset, shields
+from ... import agent_hooks, approvals, engine, guard, ruleset, shields
 from ...kernel import threat_ids
 from ...kernel.constants import DEFAULT_DASHBOARD_PORT
-from ...kernel.config import load_blackbox_config
 from .. import lifecycle, sync_meter
 from ..assistant import runner as assistant_runner
 
@@ -35,9 +34,9 @@ _NAME = re.compile(shields.API_NAME_PATTERN)
 _SHIELD_ID = re.compile(r"[a-z][a-z0-9-]{0,31}")
 
 
-def ask_assistant(message: str) -> shields.AssistantAnswer:
-    """One turn of Blackbox's assistant, as the record a shield receives."""
-    payload, status = assistant_runner.ask(message)
+def ask_assistant(message: str, settings: Optional[Callable[[], Any]] = None) -> shields.AssistantAnswer:
+    """One turn of Blackbox's assistant, as the record a shield receives (*settings*: the app's settings reader)."""
+    payload, status = assistant_runner.ask(message, settings=settings)
     if status == 200 and payload.get("ok", True):
         return shields.AssistantAnswer(ok=True, answer=str(payload.get("answer") or ""))
     return shields.AssistantAnswer(ok=False, error=str(payload.get("error") or "Blackbox could not answer."),
@@ -86,8 +85,11 @@ def peer_of(request: Any) -> Optional[shields.Peer]:
     return shields.Peer(str(client.host), int(client.port), int(request.url.port or DEFAULT_DASHBOARD_PORT))
 
 
-def context(body: bytes = b"", headers: Any = None, peer: Optional[shields.Peer] = None) -> shields.ShieldContext:
-    """The context one shield endpoint call receives (*body* / *headers* / *peer*: the request's own)."""
+def context(body: bytes = b"", headers: Any = None, peer: Optional[shields.Peer] = None,
+            settings: Optional[Callable[[], Any]] = None) -> shields.ShieldContext:
+    """The context one shield endpoint call receives (*body* / *headers* / *peer*: the request's own; *settings*:
+    the app's settings reader, ``engine.Wiring.config`` — a fresh wiring's when None)."""
+    settings = settings or engine.Wiring().config
     return shields.ShieldContext(
         peer=peer,
         request_body=body,
@@ -96,9 +98,9 @@ def context(body: bytes = b"", headers: Any = None, peer: Optional[shields.Peer]
         network_indicators_now=lambda: ruleset.network_indicators(wait=False),
         graph_reachable=ruleset.graph_reachable,
         graph_sync_state=sync_meter.current_state,
-        ask_assistant=ask_assistant,
+        ask_assistant=lambda message: ask_assistant(message, settings),
         lookup_hashes=lookup_hashes,
-        blocking=load_blackbox_config().mode == "block",
+        blocking=settings().mode == "block",
         finding_owners=finding_owners,
         tool_call_verdict=lambda tool, args, agent="": guard.tool_call_verdict(tool_name=tool, args=args, agent=agent),
         owner_of_pid=owner_of_pid,
@@ -150,12 +152,14 @@ def register(app: Any) -> None:
     from fastapi.responses import JSONResponse, Response
     from starlette.concurrency import run_in_threadpool
 
+    settings = engine.Wiring.of(app).config   # the app's settings reader (I2)
+
     def answer(shield_id: str, method: str, name: str, data: Any, raw: bytes = b"", headers: Any = None,
                peer: Optional[shields.Peer] = None) -> Any:
         if not _valid(shield_id, name):
             return JSONResponse({"error": "unknown shield endpoint"}, status_code=404, headers=NO_CACHE)
         try:
-            result = shields.call_api(shield_id, method, name, context(raw, headers, peer), data)
+            result = shields.call_api(shield_id, method, name, context(raw, headers, peer, settings), data)
             if isinstance(result, shields.RawAnswer):   # signed bytes: sent exactly as built
                 return Response(content=result.body, media_type="application/json", headers={**NO_CACHE, **dict(result.headers)})
             return JSONResponse(result, headers=NO_CACHE)
