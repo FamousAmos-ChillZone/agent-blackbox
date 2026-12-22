@@ -552,6 +552,18 @@ export interface AgentProtectAll {
   errors?: readonly string[];
 }
 
+/** One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a ``label`` ("" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the dashboard manages. Never the node's wallet address or community counts. */
+export interface ConnectedAgent {
+  kind: string;
+  folder?: string;
+  label?: string;
+  active?: boolean;
+  findings?: number;
+  local?: boolean;
+  blackbox_host?: boolean;
+  dashboard_managed?: boolean;
+}
+
 /** One turn of the conversation around a finding. */
 export interface ConversationTurn {
   role?: "user" | "assistant" | "system" | "tool";
@@ -1057,6 +1069,7 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/agents/coverage", operation: "agents.coverage", scopes: ["owner"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true },
   { method: "POST", path: "/api/v1/agents/{id}/forget", operation: "agents.forget", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/agents/connected", operation: "agents.connected", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/agents/attach-coverage", operation: "agents.attach_coverage", scopes: ["owner"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/agents/protect-all", operation: "agents.protect_all", scopes: ["owner"], changes: true, mayHold: false },
   { method: "POST", path: "/api/v1/agents/rescan", operation: "agents.rescan", scopes: ["owner"], changes: true, mayHold: false },

@@ -493,6 +493,17 @@ export interface AgentProtectAll {
     protected?: number;
     errors?: readonly string[];
 }
+/** One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a ``label`` ("" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the dashboard manages. Never the node's wallet address or community counts. */
+export interface ConnectedAgent {
+    kind: string;
+    folder?: string;
+    label?: string;
+    active?: boolean;
+    findings?: number;
+    local?: boolean;
+    blackbox_host?: boolean;
+    dashboard_managed?: boolean;
+}
 /** One turn of the conversation around a finding. */
 export interface ConversationTurn {
     role?: "user" | "assistant" | "system" | "tool";

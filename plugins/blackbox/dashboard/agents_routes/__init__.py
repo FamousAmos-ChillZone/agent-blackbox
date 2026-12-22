@@ -206,7 +206,9 @@ def agents_payload(src: AgentSources) -> Any:
 
 
 def register(app: Any, src: AgentSources, rescan: Any) -> None:
-    """Add the Agents screen's four routes to *app*; *rescan* is the background agent sweep."""
+    """Add the Agents screen's four routes to *app*; *rescan* is the background agent sweep. *src* is kept on the app
+    (``app.state.agent_sources``) for v1's ``agents.connected``, which builds the strip with :func:`agents_payload` too."""
+    app.state.agent_sources = src
     from fastapi import Body
     from fastapi.responses import JSONResponse
 

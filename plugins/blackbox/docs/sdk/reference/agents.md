@@ -14,6 +14,16 @@ Whether new agents are protected automatically, each agent Blackbox does not pro
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [AgentAttachCoverage](records.md#agentattachcoverage)
 
+## `agents.connected`
+
+`GET /api/v1/agents/connected`
+
+The Connected agents strip: one card per protected agent — whether it is active, its findings, whether it is the Hermes home Blackbox runs in.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
 ## `agents.coverage`
 
 `GET /api/v1/agents/coverage`

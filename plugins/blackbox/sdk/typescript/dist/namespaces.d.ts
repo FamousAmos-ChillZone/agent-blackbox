@@ -184,6 +184,8 @@ export declare class Agents extends Namespace {
     protect(id: string, on?: boolean): Promise<Change<m.Agent>>;
     /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
     forget(id: string): Promise<Change<m.Agent>>;
+    /** The Connected agents strip: one card per protected agent, whether it is active and its findings. */
+    connected(): Promise<Page<m.ConnectedAgent>>;
     /** Whether new agents are protected automatically, the agents not protected, and the recent automatic ones. */
     attachCoverage(): Promise<m.AgentAttachCoverage>;
     /** Protect every agent, now and later (never one the person switched off): how many, and every error. */

@@ -1124,6 +1124,39 @@
         ],
         "type": "object"
       },
+      "ConnectedAgent": {
+        "description": "One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a ``label`` (\"\" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the dashboard manages. Never the node's wallet address or community counts.",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "blackbox_host": {
+            "type": "boolean"
+          },
+          "dashboard_managed": {
+            "type": "boolean"
+          },
+          "findings": {
+            "type": "integer"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "local": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
       "ConversationTurn": {
         "description": "One turn of the conversation around a finding.",
         "properties": {
@@ -3448,6 +3481,63 @@
           }
         ],
         "summary": "Whether new agents are protected automatically, each agent Blackbox does not protect (never one the person switched off) and the recent automatic protections.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/connected": {
+      "get": {
+        "operationId": "agents.connected",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/ConnectedAgent"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The Connected agents strip: one card per protected agent — whether it is active, its findings, whether it is the Hermes home Blackbox runs in.",
         "tags": [
           "agents"
         ],

@@ -292,4 +292,21 @@ class AgentProtectAll:
     errors: tuple[str, ...] = ()
 
 
-__all__ = ["Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AttachedAgent"]
+@dataclass(frozen=True)
+class ConnectedAgent:
+    """One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a
+    ``label`` ("" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it
+    has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the
+    dashboard manages. Never the node's wallet address or community counts."""
+
+    kind: str
+    folder: str = ""
+    label: str = ""
+    active: bool = False
+    findings: int = 0
+    local: bool = False
+    blackbox_host: bool = False
+    dashboard_managed: bool = False
+
+
+__all__ = ["Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AttachedAgent", "ConnectedAgent"]
