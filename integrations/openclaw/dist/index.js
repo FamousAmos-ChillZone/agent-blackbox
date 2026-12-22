@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:4bb683ce1d1bef8ca37a1f2090edbacc48e1b14adb0a20c6142c8d943e20533c */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:508e10cccd2863a854f1e06c217dec71a907be9a2e53ddc346f5b51dd7018f05 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4092,7 +4092,7 @@ var Settings = class extends Namespace {
   get() {
     return this.fetchOne("/api/v1/settings");
   }
-  /** Lowering protection resolves to a held change (sharing consent is not a setting: DEC-275). */
+  /** Lowering protection resolves to a held change (sharing consent is not a setting). */
   update(change) {
     return this.change("/api/v1/settings", Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== void 0)));
   }
@@ -4281,7 +4281,7 @@ var Shields = class extends Namespace {
   get(id) {
     return this.fetchOne(`/api/v1/shields/${one(id)}`);
   }
-  /** The shield's local events report, newest first (never the person's request in a list: DEC-290). */
+  /** The shield's local events report, newest first (never the person's request in a list). */
   events(id) {
     return this.fetchPage(`/api/v1/shields/${one(id)}/events`);
   }

@@ -1,9 +1,9 @@
-"""``connect()`` and the clients: the one connection rule (engine SDK design §3, DEC-271, FIX-1092).
+"""``connect()`` and the clients: the one connection rule.
 
 Usage::
 
     import blackbox
-    bb = blackbox.connect()                 # never raises because the engine is down (DEC-PENDING-6c963e)
+    bb = blackbox.connect()                 # never raises because the engine is down
     bb.running                                  # False while no engine answers; it connects on the next call
     bb.check("bash", {"command": "ls"})         # a Verdict, never an exception (fail-open policy: check's doc)
     bb = blackbox.connect(as_agent=True)    # code an agent runs: never reads the key, agent scope
@@ -24,7 +24,7 @@ How a connection is made, in order:
 4. **Version.** An engine older than :data:`MIN_ENGINE_VERSION` is :class:`EngineTooOld`.
 
 When no engine answers (nothing listens, or it does not answer in time), ``connect()`` still returns a
-client (DEC-PENDING-6c963e): ``running`` is False, ``health()``
+client: ``running`` is False, ``health()``
 says "off", ``check()`` follows ``on_unavailable``, and any other call tries to connect again and raises
 :class:`errors.EngineNotRunning` if it still can not. An engine that answers but can not prove itself, or
 is too old, IS an error at ``connect()`` — that is not "down", it is wrong. Pass ``home=`` (or set
@@ -55,7 +55,7 @@ if TYPE_CHECKING:
 
 #: The API this client speaks, and the oldest engine that serves it.
 API = "v1"
-#: The oldest engine this client works with: the engine its own install runs (DEC-301; the release raises both, and a
+#: The oldest engine this client works with: the engine its own install runs (the release raises both, and a
 #: guard test keeps the minimum never above the tree's engine). An engine that serves no /api/v1 fails the API check.
 MIN_ENGINE_VERSION = "1.9.1"
 HEALTH_PATH, CHECK_PATH = "/api/v1/health", "/api/v1/check"
@@ -148,7 +148,7 @@ class _Link:
 
 
 class AgentClient:
-    """A client with no secret: what code an agent runs may use (the engine's connection rule, FIX-1092). The engine names
+    """A client with no secret: what code an agent runs may use (the engine's connection rule). The engine names
     the caller from its connection and answers only about itself. Namespaces: ``check``, ``findings`` (its
     own), ``events`` (its own asks), ``permissions`` (its own, and asking), ``threats`` (status, lookup),
     ``agent()``."""
@@ -323,7 +323,7 @@ def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, a
                  options=options, environ=environ)
     try:
         link.establish()
-    except (errors.EngineNotRunning, errors.EngineTimeout, errors.EngineConnectionLost):   # down or not answering: a client anyway (DEC-PENDING-6c963e)
+    except (errors.EngineNotRunning, errors.EngineTimeout, errors.EngineConnectionLost):   # down or not answering: a client anyway
         owner = not as_agent and link.home is not None and bool(discovery.read_owner_key(link.home))
         return (Client if owner else AgentClient)(link)
     return (Client if link.token else AgentClient)(link)

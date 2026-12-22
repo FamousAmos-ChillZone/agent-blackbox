@@ -96,7 +96,7 @@ class Transport:
             raise errors.EngineTimeout(f"the engine on port {self.port} did not answer in time", base_url=self.base_url) from late
         except OSError as failure:
             raise self._failure(failure) from None
-        except http.client.HTTPException as failure:   # not HTTP, or a cut body: the engine was reached (BB-109)
+        except http.client.HTTPException as failure:   # not HTTP, or a cut body: the engine was reached
             raise errors.EngineConnectionLost(f"the engine on port {self.port} gave no proper answer "
                                               f"({type(failure).__name__})", base_url=self.base_url) from None
         finally:
@@ -127,7 +127,7 @@ class Transport:
 
     def _failure(self, reason: object) -> errors.EngineUnavailable:
         """The typed error for a connection failure. Only a REFUSED connection (or no route to the host) is
-        "not running"; anything after the engine took the connection is lost or late (BB-109)."""
+        "not running"; anything after the engine took the connection is lost or late."""
         if isinstance(reason, TimeoutError):
             return errors.EngineTimeout(f"the engine on port {self.port} did not answer in time", base_url=self.base_url)
         if isinstance(reason, (ConnectionRefusedError, FileNotFoundError)) or getattr(reason, "errno", None) in _UNREACHABLE:

@@ -1,5 +1,5 @@
 /**
- * Whether what listens on the engine's port is the engine (DEC-176's proof, for an agent connection: it holds no key,
+ * Whether what listens on the engine's port is the engine (the listener proof, for an agent connection: it holds no key,
  * so it can not ask for the signed nonce an owner connection checks). Node only.
  *
  *   proveListener(9700, home)   // -> "proven" | "not-ours" | "could-not-tell" | "unchecked"

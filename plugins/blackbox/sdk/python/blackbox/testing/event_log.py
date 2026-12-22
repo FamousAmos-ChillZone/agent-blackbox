@@ -8,7 +8,7 @@ Usage::
     log.reset()                              # a new epoch: every older cursor gets a gap
 
 A cursor whose epoch is gone, or whose place was trimmed (at most ``max_events`` kept), gets ONE ``gap`` event
-first — never a silent skip (LES-226); the gap comes whatever ``kinds`` were asked. ``"now"`` answers no items
+first — never a silent skip; the gap comes whatever ``kinds`` were asked. ``"now"`` answers no items
 and the head as ``next_cursor``.
 """
 

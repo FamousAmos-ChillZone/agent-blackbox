@@ -48,7 +48,7 @@ export class EngineNotRunning extends EngineUnavailable {
 export class EngineTimeout extends EngineUnavailable {
     static defaultCode = "engine_timeout";
 }
-/** The engine took the connection, then it ended without a whole answer: a `check()` blocks on it (S3, BB-109). */
+/** The engine took the connection, then it ended without a whole answer: a `check()` blocks on it. */
 export class EngineConnectionLost extends EngineUnavailable {
     static defaultCode = "engine_connection_lost";
 }

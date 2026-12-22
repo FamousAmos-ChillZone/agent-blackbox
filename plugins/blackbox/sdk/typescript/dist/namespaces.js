@@ -8,8 +8,8 @@
  *   let change = await bb.settings.update({ mode: "audit" });
  *   if (!change.applied) change = await change.wait({ timeoutMs: 120_000 });
  *
- * Not here on purpose: `approvals.answer` (waits for the closed pairing record, S4), the assistant
- * (DEC-275) and per-shield actions (design §2).
+ * Not here on purpose: `approvals.answer` (it waits for the person's paired-app trust to be settled), the
+ * assistant and per-shield actions.
  */
 import { ApprovalDenied, ApprovalExpired, EngineError } from "./errors.js";
 import { HELD } from "./wire.js";
@@ -176,7 +176,7 @@ export class OwnerThreats extends Threats {
 }
 export class Settings extends Namespace {
     get() { return this.fetchOne("/api/v1/settings"); }
-    /** Lowering protection resolves to a held change (sharing consent is not a setting: DEC-275). */
+    /** Lowering protection resolves to a held change (sharing consent is not a setting). */
     update(change) {
         return this.change("/api/v1/settings", Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== undefined)));
     }
@@ -285,7 +285,7 @@ export class Shields extends Namespace {
     constructor(c) { super(c); this.network = new NetworkShield(c); this.files = new FileShield(c); }
     list() { return this.fetchPage("/api/v1/shields"); }
     get(id) { return this.fetchOne(`/api/v1/shields/${one(id)}`); }
-    /** The shield's local events report, newest first (never the person's request in a list: DEC-290). */
+    /** The shield's local events report, newest first (never the person's request in a list). */
     events(id) { return this.fetchPage(`/api/v1/shields/${one(id)}/events`); }
     /** One event whole (the person's request and the story that quotes it) by its `event_id`, while the person's
      * conversation-text switch allows this program (else `ScopeRefused`). */

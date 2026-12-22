@@ -1,6 +1,6 @@
 /**
  * Who listens on a loopback TCP port, on Linux — the TypeScript twin of the hook runner's lookup
- * (`agent_hooks/protect/platform/linux.py`, DEC-176), for an agent connection that holds no key to prove the engine with.
+ * (`agent_hooks/protect/platform/linux.py`), for an agent connection that holds no key to prove the engine with.
  *
  *   listeningOwner(9700)        // -> the pid of the one process listening on 127.0.0.1/::1/any:9700, or null
  *   startedAt(pid)              // -> when it started (unix seconds), or null
@@ -8,7 +8,7 @@
  * How: the LISTEN rows of `/proc/net/tcp` and `/proc/net/tcp6` (state 0A) on that port give each socket's inode; the
  * owner is the process whose `/proc/<pid>/fd` holds `socket:[inode]`, among this user's processes (no one else's
  * descriptors are readable), at most MAX_PROCESSES of them. WHY not netlink like the runner: Node has no NETLINK socket;
- * the /proc tables grow with every connection (LES-183), so only LISTEN rows are kept and the reads are bounded.
+ * the /proc tables grow with every connection, so only LISTEN rows are kept and the reads are bounded.
  * null means COULD NOT TELL, never "nobody": no listener, two owners, another user's listener, a cut read.
  */
 import * as fs from "node:fs";

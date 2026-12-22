@@ -16,7 +16,7 @@ caller still gets a code and a help link. A held change (428) is not an error: t
 
 WHY ``EngineTimeout`` and ``EngineConnectionLost`` are apart from ``EngineNotRunning``: a fail-open caller lets
 a call through when the engine is not there at all (the connection was refused), but refuses one the engine
-was asked about and did not answer — in time, or at all (design §4.8, S3, BB-109).
+was asked about and did not answer — in time, or at all.
 """
 
 from __future__ import annotations
@@ -79,7 +79,7 @@ class EngineTimeout(EngineUnavailable):
 
 class EngineConnectionLost(EngineUnavailable):
     """The engine took the connection, then it ended without a whole answer (the engine died mid-request,
-    or something cut the line). Not "not running": a ``check()`` that gets this blocks (S3, BB-109)."""
+    or something cut the line). Not "not running": a ``check()`` that gets this blocks."""
 
     default_code = "engine_connection_lost"
 
@@ -156,7 +156,7 @@ BY_CODE: dict[str, type[BlackboxError]] = {
     "scope_refused": ScopeRefused,
     "agent_cannot_change": ScopeRefused,
     "caller_unverified": ScopeRefused,
-    "conversation_text_off": ScopeRefused,   # the person's switch (DEC-290)
+    "conversation_text_off": ScopeRefused,   # the person's switch
     "agent_not_trusted": ScopeRefused,
     "approval_denied": ApprovalDenied,
     "approval_expired": ApprovalExpired,

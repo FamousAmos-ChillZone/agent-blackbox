@@ -14,7 +14,7 @@ Usage::
 
 A cursor is ``<epoch>.<seq>``. ``kinds`` keeps only those kinds, but a gap always comes. When events behind a cursor can no longer be read — the engine kept only the
 newest, or its log was reset (a new epoch) — the next page starts with ONE ``gap`` event (``gap_from``,
-``gap_to``): an event is never lost silently (LES-226). A stream hands the gap to you like any event; a
+``gap_to``): an event is never lost silently. A stream hands the gap to you like any event; a
 subscription calls its handler for it when it listens to "gap" or "*", and otherwise keeps it in ``gaps`` and
 logs a warning. While the engine is away the stream waits and resumes from the same cursor.
 """

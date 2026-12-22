@@ -13,7 +13,7 @@
  *
  * `send` throws `EngineNotRunning` when nothing listens (the connection is refused), `EngineTimeout` when the
  * engine was reached and did not answer in time, `EngineConnectionLost` when the connection ended without a
- * whole answer (a reset, a cut stream: J11, BB-109), and the typed error for an error status, except 428 (a
+ * whole answer (a reset, a cut stream), and the typed error for an error status, except 428 (a
  * change held for the person), which is returned. Node's `http` reads no proxy settings; a redirect is never
  * followed; a host that is not 127.0.0.1 is a programming error.
  */

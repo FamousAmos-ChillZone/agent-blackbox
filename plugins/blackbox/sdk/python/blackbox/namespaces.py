@@ -10,10 +10,10 @@ Usage::
 Each method is one v1 operation (``routes.ROUTES``) and returns the generated records. A change the
 engine holds for the person comes back as a :class:`Change` with its :class:`~models.Approval`, never as
 an error. The owner :class:`~client.Client` has every namespace; an :class:`~client.AgentClient` only the
-self-scoped ones (the engine's connection rule, FIX-1092): its own findings, its own asks, threat lookups.
+self-scoped ones (the engine's connection rule): its own findings, its own asks, threat lookups.
 
-Not here on purpose: ``approvals.answer`` (it waits for the trust-on-first-use pairing record to be closed,
-Security review S4), the assistant (DEC-275) and per-shield actions (design §2).
+Not here on purpose: ``approvals.answer`` (it waits for the person's paired-app trust to be
+settled), the assistant and per-shield actions.
 """
 
 from __future__ import annotations
@@ -161,7 +161,7 @@ class OwnerThreats(Threats):
 
 
 class Settings(_Namespace):
-    """The protection settings (sharing consent is not one of them: DEC-275)."""
+    """The protection settings (sharing consent is not one of them)."""
 
     def get(self) -> models.Settings:
         return self._get("/api/v1/settings", models.Settings)
@@ -170,7 +170,7 @@ class Settings(_Namespace):
                notifications: Optional[models.NotificationPolicy] = None,
                conversation_text: Optional[str] = None) -> Change[models.Settings]:
         """*conversation_text*: who may read the conversation text Blackbox keeps — "off", "this-dashboard" or "on"
-        (24 hours). Each step up waits for the person (DEC-290)."""
+        (24 hours). Each step up waits for the person."""
         body: dict[str, object] = {"mode": mode, "block_severity": block_severity, "conversation_text": conversation_text}
         if notifications is not None:
             body["notifications"] = {"enabled": notifications.enabled, "security": notifications.security,
@@ -301,7 +301,7 @@ class Shields(_Namespace):
         return self._get(f"/api/v1/shields/{_one(shield_id)}", models.ShieldStatus)
 
     def events(self, shield_id: str) -> Page[models.ShieldEvent]:
-        """The shield's local events report, newest first (never the person's request in a list: DEC-290)."""
+        """The shield's local events report, newest first (never the person's request in a list)."""
         return self._list(f"/api/v1/shields/{_one(shield_id)}/events", models.ShieldEvent)
 
     def event(self, shield_id: str, event_id: str) -> models.ShieldEvent:

@@ -13,7 +13,7 @@
  *
  * `send` throws `EngineNotRunning` when nothing listens (the connection is refused), `EngineTimeout` when the
  * engine was reached and did not answer in time, `EngineConnectionLost` when the connection ended without a
- * whole answer (a reset, a cut stream: J11, BB-109), and the typed error for an error status, except 428 (a
+ * whole answer (a reset, a cut stream), and the typed error for an error status, except 428 (a
  * change held for the person), which is returned. Node's `http` reads no proxy settings; a redirect is never
  * followed; a host that is not 127.0.0.1 is a programming error.
  */
@@ -124,7 +124,7 @@ export class Transport {
             request.setTimeout(timeoutMs, () => request.destroy(new EngineTimeout(`the engine on port ${this.port} did not answer in time`, { baseUrl: this.baseUrl })));
             request.on("error", (error) => {
                 // Only a REFUSED connection (or no route to the host) is "not running"; anything after the engine took
-                // the connection — a reset, a hang-up — is lost, and a check() blocks on it (BB-109).
+                // the connection — a reset, a hang-up — is lost, and a check() blocks on it.
                 const code = error.code ?? "";
                 if (error instanceof EngineTimeout || error instanceof EngineIdentityUnproven)
                     reject(error);

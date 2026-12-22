@@ -11,7 +11,7 @@ Usage::
 Standard library only, and it imports nothing of the Blackbox plugin: it installs on its own and talks
 to the engine over ``/api/v1`` on 127.0.0.1. The connection rule (how the engine is found, proven and
 shown a credential) is in :mod:`blackbox.client`; every error is in :mod:`blackbox.errors`.
-The design is the engine SDK design (DEC-262, DEC-271).
+The design is the engine SDK design.
 """
 
 from __future__ import annotations

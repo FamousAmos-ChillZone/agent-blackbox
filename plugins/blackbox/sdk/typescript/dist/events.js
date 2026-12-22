@@ -8,7 +8,7 @@
  *   await bb.events.read({ cursor: "now" });                                       // one page; "now": only what comes next
  *
  * A cursor is `<epoch>.<seq>`. When events behind it can no longer be read (trimmed, or the log was reset),
- * the next page starts with ONE `gap` event (`gap_from`, `gap_to`): never a silent loss (LES-226). A stream
+ * the next page starts with ONE `gap` event (`gap_from`, `gap_to`): never a silent loss. A stream
  * hands it to you; a subscription calls its handler for it when it listens to "gap" or "*", and otherwise
  * keeps it in `gaps` and warns. While the engine is away a stream waits and resumes from the same cursor.
  */

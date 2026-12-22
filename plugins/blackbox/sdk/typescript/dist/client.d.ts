@@ -1,5 +1,5 @@
 /**
- * `connect()` and the clients: the one connection rule (design §3, DEC-271, FIX-1092), the same as the
+ * `connect()` and the clients: the one connection rule, the same as the
  * Python client's.
  *
  *   import * as blackbox from "@umanitek/blackbox";
@@ -19,7 +19,7 @@ import type * as m from "./models.ts";
 import * as ns from "./namespaces.ts";
 import { type Answer } from "./transport.ts";
 export declare const API = "v1";
-/** The oldest engine this client works with: the engine its own install runs (DEC-301; the release raises both). */
+/** The oldest engine this client works with: the engine its own install runs (the release raises both). */
 export declare const MIN_ENGINE_VERSION = "1.9.1";
 /** How a client talks to the engine (the Python client's `ClientOptions`). */
 export interface ClientOptions {
@@ -110,7 +110,7 @@ export declare class Client extends AgentClient {
 }
 /**
  * Connect to the local engine: a `Client` when this program holds the owner key, else an `AgentClient`.
- * Never throws because no engine answers (DEC-PENDING-6c963e): the client's `running` is false, `health()` says
+ * Never throws because no engine answers: the client's `running` is false, `health()` says
  * "off", `check()` follows `onUnavailable`, and any other call connects then or throws `EngineNotRunning`.
  * An engine that answers but can not prove itself, or is too old, IS an error here.
  */

@@ -8,8 +8,8 @@
  *   let change = await bb.settings.update({ mode: "audit" });
  *   if (!change.applied) change = await change.wait({ timeoutMs: 120_000 });
  *
- * Not here on purpose: `approvals.answer` (waits for the closed pairing record, S4), the assistant
- * (DEC-275) and per-shield actions (design §2).
+ * Not here on purpose: `approvals.answer` (it waits for the person's paired-app trust to be settled), the
+ * assistant and per-shield actions.
  */
 import type * as m from "./models.ts";
 import { type Answer } from "./wire.ts";
@@ -139,7 +139,7 @@ export declare class OwnerThreats extends Threats {
 }
 export declare class Settings extends Namespace {
     get(): Promise<m.Settings>;
-    /** Lowering protection resolves to a held change (sharing consent is not a setting: DEC-275). */
+    /** Lowering protection resolves to a held change (sharing consent is not a setting). */
     update(change: m.SettingsChange): Promise<Change<m.Settings>>;
 }
 export declare class Approvals extends Namespace {
@@ -252,7 +252,7 @@ export declare class Shields extends Namespace {
     constructor(c: Requester);
     list(): Promise<Page<m.ShieldStatus>>;
     get(id: string): Promise<m.ShieldStatus>;
-    /** The shield's local events report, newest first (never the person's request in a list: DEC-290). */
+    /** The shield's local events report, newest first (never the person's request in a list). */
     events(id: string): Promise<Page<m.ShieldEvent>>;
     /** One event whole (the person's request and the story that quotes it) by its `event_id`, while the person's
      * conversation-text switch allows this program (else `ScopeRefused`). */

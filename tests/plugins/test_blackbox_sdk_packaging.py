@@ -85,6 +85,19 @@ def test_the_public_contract_attributes_nothing_to_a_person():
 
 
 
+def test_the_shipped_packages_cite_no_internal_record_number():
+    """The reviewer's Low: both packages ship their docstrings and comments (the Python package, the TypeScript
+    sources and the built dist), read by people outside the team. A reason is said in words, never as an internal
+    record number (a decision, a lesson, a fix, an issue) a reader can not open."""
+    import re
+    internal = re.compile(r"\b(DEC|LES|FIX|BB|KI)-[A-Z0-9-]*\d")
+    shipped = [*sorted((PY_SDK / "blackbox").rglob("*.py")), *sorted((TS_SDK / "src").rglob("*.ts")),
+               *sorted((TS_SDK / "dist").rglob("*.*s"))]
+    found = [(path.name, match.group(0)) for path in shipped
+             for match in internal.finditer(path.read_text(encoding="utf-8"))]
+    assert shipped and found == [], found
+
+
 def test_the_public_spec_carries_no_internal_record_number_or_design_section():
     """The spec is published: its descriptions say a reason in words, never an internal record number (a decision, a
     lesson, a fix, an issue) or a section of the internal design, which a reader outside the team can not open."""
