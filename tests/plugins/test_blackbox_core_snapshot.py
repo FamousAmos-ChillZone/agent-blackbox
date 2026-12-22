@@ -152,3 +152,15 @@ def test_missing_trust_acknowledgment_is_unavailable(tmp_path, monkeypatch):
     monkeypatch.setattr(local_http, "request", lambda *_, **__: (200, b'{"version":1}'))
     with pytest.raises(direct.GraphReadUnavailable, match="CHAIN_EVIDENCE_MODE_UNACKNOWLEDGED"):
         direct.LocalGraphClient(configured).request("POST", "/api/entities/search", {"contextGraphId": "g"})
+
+
+def test_a_wait_on_a_running_snapshot_job_says_what_it_waits_for(tmp_path, local_server, monkeypatch, capsys):
+    """BB-120: `blackbox sync --wait` watched a DKG snapshot job for 20 minutes and printed nothing."""
+    url, _, server_state = local_server
+    configured = replace(cfg(tmp_path), dkg_url=url)
+    server_state.update(terminal="running")
+    monkeypatch.setattr(core, "POLL_SECONDS", 0.01)
+    monkeypatch.setattr(core, "STALL_SECONDS", 0.2)
+    monkeypatch.setattr(core.ruleset, "ready_sample", lambda *_, **__: 0)
+    core.run(core.SnapshotSyncClient(configured), configured, argparse.Namespace(wait=True, require_rules=True, timeout=0.3))
+    assert "Waiting: the DKG snapshot job is running" in capsys.readouterr().out

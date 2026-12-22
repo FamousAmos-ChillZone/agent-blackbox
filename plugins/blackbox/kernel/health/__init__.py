@@ -166,7 +166,7 @@ def _node_and_ruleset(inputs: HealthInputs) -> list[HealthItem]:
     if inputs.verified_lookup_problem:   # BB-095: a store that answers still runs every check; it only clears nothing
         partial = inputs.verified_lookup_store_answers
         items.append(HealthItem(_OPERATOR, HealthClass.ACTION, f"DEGRADED: verified {'checks can not clear packages' if partial else 'rules cannot be looked up'} — {inputs.verified_lookup_problem}",
-                                "verified checks still run and flag what they match; run `blackbox sync --wait`" if partial else
+                                "verified checks still run and flag what they match; the reason says what ends it" if partial else
                                 "actions pass unchecked by the verified graph; check the DKG node and its store, then run `blackbox sync --wait`"))
     if inputs.legacy_list_refused:
         items.append(HealthItem(_OPERATOR, HealthClass.SECURITY, f"legacy asset list refused: {inputs.legacy_list_refused}",

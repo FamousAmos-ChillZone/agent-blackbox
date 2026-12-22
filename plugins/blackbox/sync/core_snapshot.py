@@ -21,6 +21,9 @@ POLL_SECONDS = 2.0
 #: change), ending after this long without a change or at :data:`CEILING_SECONDS` (FIX-0603:
 #: a 4-CPU machine's first sync outlasted a fixed hour while still loading, and was cut off).
 STALL_SECONDS = 600.0
+#: While ``--wait`` watches a job, its state is printed when it changes and at least this often
+#: (BB-120: a 20-minute watch printed nothing).
+HEARTBEAT_SECONDS = 60.0
 CEILING_SECONDS = 6 * 3600.0
 
 
@@ -200,6 +203,27 @@ class _Wait:
         return now - self.started < self.budget or now - self.last_change < STALL_SECONDS
 
 
+class _Heartbeat:
+    """Prints what a ``--wait`` waits for: when it changes, and at least every :data:`HEARTBEAT_SECONDS`."""
+
+    def __init__(self, started: float):
+        self.started, self.said, self.said_at = started, "", 0.0
+
+    def say(self, what: str) -> None:
+        now = time.monotonic()
+        if what != self.said or now - self.said_at >= HEARTBEAT_SECONDS:
+            print(f"Waiting: {what} ({int((now - self.started) // 60)} min so far).", flush=True)
+            self.said, self.said_at = what, now
+
+
+def _waiting_for(job, progress) -> str:
+    """One line on the job being watched: its state, and once the graph is covered, the local rules."""
+    what = f"the DKG snapshot job is {job.get('state') or 'starting'}"
+    if progress.coverage:
+        what += "; the graph is covered, the local rules are being made ready"
+    return what + (f" ({progress.readiness_error})" if progress.readiness_error else "")
+
+
 def run(client, cfg, args):
     settings = cfg.snapshot_sync
     if settings is None:
@@ -210,6 +234,7 @@ def run(client, cfg, args):
         payload["sourcePolicy"] = settings.source_policy
     wait = _Wait(max(1.0, float(getattr(args, "timeout", 3600) or 3600)))
     progress = _Progress(cfg)
+    heartbeat = _Heartbeat(wait.started)
     try:
         job = _start(client, payload)
         progress.job_id = job["id"]
@@ -227,6 +252,7 @@ def run(client, cfg, args):
                 progress.record("partial", "snapshot-job-running")
                 print("The DKG snapshot job is running. Run sync --wait to observe its coverage result.")
                 return 0
+            heartbeat.say(_waiting_for(job, progress))
             time.sleep(POLL_SECONDS)
             job = client.request("GET", PATH)
         progress.record("partial", "rule-readiness-timeout" if progress.coverage else "snapshot-observation-timeout",
