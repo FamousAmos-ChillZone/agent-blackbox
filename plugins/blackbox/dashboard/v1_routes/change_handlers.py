@@ -118,6 +118,20 @@ def _approval(call: Call) -> Any:
     return answers.ok(found) if found else answers.error(call.request, 404, "not_found", "no such held change")
 
 
+def _shield_settings(call: Call) -> Any:
+    form = call.front.configuration.shield_settings(call.ident)
+    return answers.ok(form) if form else answers.error(call.request, 404, "not_found", "no such shield")
+
+
+def _update_shield_settings(call: Call) -> Any:
+    change = record(call, engine.models.ShieldSettingsChange)
+    try:
+        result = call.front.configuration.update_shield_settings(call.ident, change)
+    except ValueError as bad:   # a key the shield's form has no field for
+        return answers.error(call.request, 400, "invalid_request", str(bad), param="values")
+    return outcome(call, result) if result else answers.error(call.request, 404, "not_found", "no such shield")
+
+
 def _protect_agent(call: Call) -> Any:
     result = call.front.configuration.protect_agent(call.ident, record(call, engine.models.AgentProtection))
     return outcome(call, result) if result else answers.error(call.request, 404, "not_found", "no such agent")
@@ -133,6 +147,8 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for nam
     "settings.get": lambda call: answers.ok(call.front.configuration.settings()),
     "settings.update": lambda call: outcome(call, call.front.configuration.update_settings(
         record(call, engine.models.SettingsChange))),
+    "shields.settings": _shield_settings,
+    "shields.update_settings": _update_shield_settings,
     "agents.protect": _protect_agent,
     "agents.forget": _forget_agent,
     "protection.get": lambda call: answers.ok(call.front.configuration.protection_state()),

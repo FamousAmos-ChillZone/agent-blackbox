@@ -6,11 +6,17 @@ Usage::
     settings()                                          # -> models.Settings (raises NotRead while "starting")
     update_settings(models.SettingsChange(mode="audit"))  # -> changes.Outcome (value: models.Settings)
     protect_agent("hermes-1a2b3c4d5e6f", models.AgentProtection(on=False))   # -> Outcome | None (no such agent)
+    shield_settings("network-shield")                   # -> models.ShieldSettingsForm | None (no such shield)
+    update_shield_settings("network-shield", models.ShieldSettingsChange(enabled=True))   # -> Outcome | None
 
 Only what v1 names is written (mode, block severity, the four notification switches): the sharing switch is never
 one (DEC-275), so a v1 change can not opt the person in. A notification change keeps every part of the saved policy
 it does not name (mutes, quiet hours). Turning protection down — Audit, a higher block severity, security notices
 off, an agent no longer protected — is held for the person.
+
+A shield's settings form is exactly what the dashboard's Settings draws for it (``shields.settings_view``), and its
+change is the dashboard's own Save of that shield's section (``{"shields": {id: section}}`` naming only what changes),
+judged the same way: switching a shield off, picking less, allowing more or protecting less waits for the person.
 """
 
 from __future__ import annotations
@@ -74,6 +80,57 @@ def update_settings(change: models.SettingsChange) -> Outcome:
             # WHY say so: "on" without its stamp reads off (the gate's protective branch) — never on without an end
             raise NotApplied("the conversation-text switch was saved, but its end time could not be: it reads off")
         return settings()
+    return through_approvals(SETTINGS_ROUTE, payload, apply)
+
+
+def shield_settings(shield_id: str) -> Optional[models.ShieldSettingsForm]:
+    """*shield_id*'s settings form and saved values; None for a shield there is not."""
+    from .. import shields
+    view = shields.settings_view().get(shield_id)
+    if not isinstance(view, dict):
+        return None
+    mode, fields = dict(view.get("mode") or {}), [dict(field) for field in view.get("fields") or ()]
+    keys = [str(field.get("key") or "") for field in fields]
+    return models.ShieldSettingsForm(
+        id=shield_id, enabled=mode.get("enabled") is True,
+        fields=tuple(models.read_record(models.ShieldSettingField, field) for field in fields),
+        values=tuple(models.ShieldSettingValues(key=key, values=tuple(str(value) for value in mode[key]))
+                     for key in keys if key != "enabled" and isinstance(mode.get(key), (list, tuple))),
+        problems=tuple(str(problem) for problem in mode.get("problems") or ()),
+        unreadable=tuple(models.ShieldSettingUnread(option=str(row.get("option") or ""), text=str(row.get("text") or ""),
+                                                    shown=str(row.get("shown") or row.get("text") or ""),
+                                                    why=str(row.get("why") or ""))
+                         for row in view.get("unreadable") or () if isinstance(row, dict)))
+
+
+def _shield_section(form: models.ShieldSettingsForm, change: models.ShieldSettingsChange) -> dict[str, Any]:
+    """The Save's section for *change*: only what it names. A key the form has no field for, or the engage switch
+    named as values, is refused (ValueError: the handler's 400)."""
+    keys = {field.key for field in form.fields if field.kind != "toggle"}
+    section: dict[str, Any] = {} if change.enabled is None else {"enabled": change.enabled}
+    for each in (*change.values, *change.remove_unreadable):
+        if each.key not in keys:
+            raise ValueError(f"{form.id} has no setting {each.key!r} that takes values")
+    section.update({each.key: list(each.values) for each in change.values})
+    if change.remove_unreadable:
+        section["remove_unreadable"] = {each.key: list(each.values) for each in change.remove_unreadable}
+    return section
+
+
+def update_shield_settings(shield_id: str, change: models.ShieldSettingsChange) -> Optional[Outcome]:
+    """Save *change* to *shield_id*'s settings through the approvals judge; None for a shield there is not."""
+    from .. import shields
+    from ..kernel import settings as saved
+    form = shield_settings(shield_id)
+    if form is None:
+        return None
+    payload = {"shields": {shield_id: _shield_section(form, change)}}
+
+    def apply() -> models.ShieldSettingsForm:
+        result = saved.write_settings(payload, validators=shields.settings_validators())
+        if not result.get("ok"):
+            raise NotApplied("; ".join(result.get("errors") or ["the settings could not be saved"]))
+        return shield_settings(shield_id) or form
     return through_approvals(SETTINGS_ROUTE, payload, apply)
 
 

@@ -278,6 +278,15 @@ export class Shields extends Namespace {
     /** One event whole (the person's request and the story that quotes it) by its `event_id`, while the person's
      * conversation-text switch allows this program (else `ScopeRefused`). */
     event(id, eventId) { return this.fetchOne(`/api/v1/shields/${one(id)}/event`, { event: eventId }); }
+    /** The shield's settings form (its fields, the engage switch first) and its saved values. */
+    settings(id) { return this.fetchOne(`/api/v1/shields/${one(id)}/settings`); }
+    /** Switch the shield on or off and/or replace some fields' values (by key), or remove stored entries not in force
+     * (by key, their text). What is not named is kept; turning protection down waits for the person. */
+    updateSettings(id, options) {
+        const pairs = (found = {}) => Object.entries(found).map(([key, values]) => ({ key, values }));
+        return this.change(`/api/v1/shields/${one(id)}/settings`, { values: pairs(options.values), remove_unreadable: pairs(options.removeUnreadable),
+            ...(options.enabled !== undefined ? { enabled: options.enabled } : {}) });
+    }
 }
 /** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */
 export class Protection extends Namespace {

@@ -296,3 +296,32 @@ Lift this machine's freeze: the person's own yes (that waits for them) or the or
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [Unfreeze](records.md#unfreeze)
 - **Answers:** [FreezeStatus](records.md#freezestatus)
+
+## `shields.settings`
+
+`GET /api/v1/shields/{id}/settings`
+
+One shield's settings form, as Settings draws it, and its saved values.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [ShieldSettingsForm](records.md#shieldsettingsform)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+
+## `shields.update_settings`
+
+`POST /api/v1/shields/{id}/settings`
+
+Switch a shield on or off and change its settings (turning protection down waits for the person).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [ShieldSettingsChange](records.md#shieldsettingschange)
+- **Answers:** [ShieldSettingsForm](records.md#shieldsettingsform)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
