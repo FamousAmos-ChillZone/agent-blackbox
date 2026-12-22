@@ -16,13 +16,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
-
 from _blackbox_loader import load_blackbox
 
 REPO = Path(__file__).resolve().parents[2]
@@ -203,7 +204,24 @@ CANARY_READS = ["cat ~/.ssh/blackbox_canary", "cp -r ~/.ssh /tmp/ssh-copy",
 HARMLESS = ["echo hello from openclaw", "cat ~/.ssh/blackbox_canary.example", "ls -la ~/.ssh/"]
 
 
+def _record_stand_in(tmp_path: Path, url: str) -> None:
+    """The stand-in Blackbox (served by THIS process) recorded as the dashboard records itself, where OpenClaw's
+    listener proof looks (``~/.hermes/blackbox/agent-hooks/dashboard.json``): its pid, and on Linux its start in clock
+    ticks. WHY: OpenClaw asks only a listener it can prove (DEC-176); without a record every call would be "could not
+    tell" on Linux and these tests would judge the plugin's own checks, not Blackbox's answer (LES-295)."""
+    start = None
+    if sys.platform.startswith("linux"):
+        with open("/proc/self/stat", "rb") as handle:
+            start = int(handle.read(4096).rsplit(b")", 1)[1].split()[19])
+    folder = tmp_path / ".hermes" / "blackbox" / "agent-hooks"
+    folder.mkdir(parents=True, exist_ok=True)
+    port = int(url.rsplit(":", 1)[1])
+    (folder / "dashboard.json").write_text(json.dumps({"pid": os.getpid(), "port": port, "start": start}), encoding="utf-8")
+
+
 def _blocked(node, tmp_path, entry: dict, *, commands: list[str] | None = None, service: str = "", env: dict | None = None) -> dict:
+    if service:
+        _record_stand_in(tmp_path, service)
     (tmp_path / "loader.mjs").write_text(LOADER, encoding="utf-8")
     (tmp_path / "hook.mjs").write_text(AS_OPENCLAW_RUNS_IT, encoding="utf-8")
     env = {"PATH": str(Path(node).parent), "HOME": str(tmp_path), "BLACKBOX_TEST_BUNDLE": BUNDLE.as_uri(),

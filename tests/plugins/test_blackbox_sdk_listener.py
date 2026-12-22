@@ -222,3 +222,62 @@ def test_on_macos_a_failed_proof_is_never_kept_and_a_gone_listener_is_proved_aga
     gone.mkdir()
     out, runs = _cached(gone, '{"pid": 999999999, "start": 1000005}', {**RECORD, "pid": 999999999})
     assert set(out.values()) == {"proven"} and runs == 5   # proven each time, never kept: that pid runs nothing
+
+
+
+# -- an engine that writes no engine.json (1.9.x): the dashboard's own record, the hook runner's rule ---------------
+
+DASHBOARD_HARNESS = """
+import { proveListener } from "%(src)s/listener.ts";
+process.stdout.write(JSON.stringify({ proof: proveListener(%(port)d, %(home)s, %(platform)s, {}, %(root)s) }));
+"""
+
+
+def _with_dashboard_record(tmp: Path, record: dict, *, platform: str, root: Path | None = None, engine: dict | None = None,
+                           lookup: str | None = None) -> str:
+    home = tmp / "home"
+    (home / "agent-hooks").mkdir(parents=True)
+    (home / "agent-hooks" / "dashboard.json").write_text(json.dumps(record), encoding="utf-8")
+    if engine is not None:
+        (home / "engine.json").write_text(json.dumps(engine), encoding="utf-8")
+    if lookup is not None:
+        (home / "agent-hooks" / "judge-here.json").write_text(json.dumps({"interpreters": [sys.executable]}), encoding="utf-8")
+        (home / "agent-hooks" / "dashboard_lookup.py").write_text(f"print({lookup!r})\n", encoding="utf-8")
+    script = tmp / "dashboard.mts"
+    script.write_text(DASHBOARD_HARNESS % {"src": SRC.as_uri(), "home": json.dumps(str(home)), "port": PORT,
+                                           "platform": json.dumps(platform), "root": json.dumps(str(root) if root else None)},
+                      encoding="utf-8")
+    done = subprocess.run([TSX, str(script)], capture_output=True, text=True, timeout=120, check=False)
+    assert done.returncode == 0, done.stderr[-2000:]
+    return json.loads(done.stdout)["proof"]
+
+
+@pytest.mark.parametrize("record, proof", [
+    ({"pid": 4242, "port": PORT, "start": 500}, "proven"),       # the recorded dashboard, the same start (ticks)
+    ({"pid": 4242, "port": PORT, "start": 600}, "not-ours"),     # the same pid, another start: reused
+    ({"pid": 31337, "port": PORT, "start": 500}, "not-ours"),    # another process holds the port
+    ({"pid": 4242, "port": PORT + 1, "start": 500}, "could-not-tell"),   # no record names this port
+])
+def test_on_linux_an_engine_without_engine_json_is_proven_by_the_dashboards_record(tmp_path, record, proof):
+    """Found gating U3 (the fix of U2): a 1.9.x engine writes no engine.json, so every OpenClaw call was could-not-tell
+    on Linux and OpenClaw judged with its own smaller checks. The dashboard's record is the one the hook runner proves
+    against: the same pid, and the same start in clock ticks."""
+    root = _proc(tmp_path, owners={4242: [555]}, rows=_row("0100007F", PORT, "0A", 555), start_ticks=500)
+    assert _with_dashboard_record(tmp_path, record, platform="linux", root=root) == proof
+
+
+def test_the_engines_record_comes_before_the_dashboards(tmp_path):
+    root = _proc(tmp_path, owners={4242: [555]}, rows=_row("0100007F", PORT, "0A", 555), start_ticks=500)
+    engine = {**RECORD, "pid": 77}   # the engine names another process: that decides, whatever the dashboard says
+    assert _with_dashboard_record(tmp_path, {"pid": 4242, "port": PORT, "start": 500}, platform="linux", root=root,
+                                  engine=engine) == "not-ours"
+
+
+@pytest.mark.parametrize("start, lookup, proof", [
+    (1766400000, '{"pid": 4242, "start": 1766400000}', "proven"),
+    (1766400000, '{"pid": 4242, "start": 1766400999}', "not-ours"),   # reused
+    (None, '{"pid": 4242, "start": 1766400999}', "proven"),           # a 1.9.x record keeps no start on macOS: the pid
+])
+def test_on_macos_the_dashboards_record_is_held_to_the_lookups_start(tmp_path, start, lookup, proof):
+    record = {"pid": 4242, "port": PORT, "start": start}
+    assert _with_dashboard_record(tmp_path, record, platform="darwin", lookup=lookup) == proof

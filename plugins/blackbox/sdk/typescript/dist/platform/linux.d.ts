@@ -18,5 +18,8 @@ export declare const MAX_TABLE_BYTES: number;
 /** The inodes of the LISTEN sockets on *port* in one /proc/net table's text. */
 export declare function listenerInodes(table: string, port: number): Set<string>;
 export declare function listeningOwner(port: number, root?: string): number | null;
+/** When *pid* started, in clock ticks after boot (`stat` field 22): the value the hook runner compares and the dashboard
+ * records (`agent-hooks/dashboard.json`); null when it can not be read. */
+export declare function startTicks(pid: number, root?: string): number | null;
 /** When *pid* started (unix seconds): its start in clock ticks after boot (`stat` field 22) and the boot time. */
 export declare function startedAt(pid: number, root?: string, ticksPerSecond?: number): number | null;
