@@ -372,6 +372,7 @@ def test_a_restarted_dashboard_refuses_the_change_token_of_the_one_before(bare_c
     from _blackbox_loader import load_blackbox
     gate = load_blackbox("dashboard.session_gate")
     monkeypatch.setattr(gate, "paired_browser", lambda _request: True)
+    _as(monkeypatch, _browser())   # held by a browser no agent started (X2)
     old = bare_client.get("/api/session").json()["token"]
     restarted = TestClient(load_blackbox("dashboard.server").create_app(), base_url="http://127.0.0.1:9700")
     new = restarted.get("/api/session").json()["token"]

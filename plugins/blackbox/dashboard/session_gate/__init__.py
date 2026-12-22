@@ -122,6 +122,7 @@ def install(app: Any) -> str:
     :data:`OPEN_READS`), ``/api/session``
     and the pairing routes on *app*; write :data:`TOKEN_FILE`; return the change token."""
     from fastapi import Request
+    from fastapi.concurrency import run_in_threadpool
     from fastapi.responses import Response
 
     token = secrets.token_urlsafe(32)
@@ -130,9 +131,12 @@ def install(app: Any) -> str:
                     reads_need_token=read_needs_token).install(app)
 
     @app.get("/api/session")
-    async def session(request: Request) -> Any:   # async: never waits for a pool thread (KI-552)
-        """The change token for a paired browser; ``{"token": "", "pair": "needed"}`` for anyone else."""
-        if paired_browser(request):
+    async def session(request: Request) -> Any:   # async: an unpaired ask never waits for a pool thread (KI-552)
+        """The session token for a paired browser held by a browser no agent started; ``{"token": "", "pair":
+        "needed"}`` for anyone else. The cookie alone is not enough (X2): a process an agent started may hold a
+        copied cookie or drive the paired browser's profile, so the asker check the pairing route makes applies
+        here too — on a worker thread, and only once the cookie checked out."""
+        if paired_browser(request) and (await run_in_threadpool(asker_of, request)).may_pair:
             return {"token": token}
         return {"token": "", "pair": "needed"}
 

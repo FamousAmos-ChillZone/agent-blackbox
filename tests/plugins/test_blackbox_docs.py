@@ -28,8 +28,9 @@ def client(tmp_path_factory):
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("HOME", str(tmp_path_factory.mktemp("home")))   # never the real ~/.hermes
         # A paired browser, as the page is (module scope: the conftest's per-test pairing comes too late here).
+        from _dashboard_token import pair_this_browser
         from plugins.blackbox.dashboard import session_gate
-        patch.setattr(session_gate, "paired_browser", lambda _request: True)
+        pair_this_browser(patch, session_gate)
         with dashboard_client(server.create_app(), base_url=LOCAL) as test_client:
             yield test_client
 

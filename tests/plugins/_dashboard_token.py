@@ -19,6 +19,14 @@ TOKEN_HEADER = "X-Blackbox-Token"
 NO_TOKEN = {TOKEN_HEADER: ""}
 
 
+def pair_this_browser(patch: Any, session_gate: Any) -> None:
+    """Make *session_gate* (a loaded ``dashboard.session_gate``) treat every request as a browser the person
+    paired AND that no agent started (``/api/session`` checks both, X2). *patch* is a pytest monkeypatch."""
+    patch.setattr(session_gate, "paired_browser", lambda _request: True)
+    browser = session_gate.agent_hooks.Asker(812, "/Applications/Google Chrome.app", "Google Chrome", "")
+    patch.setattr(session_gate, "asker_of", lambda _request: browser)
+
+
 def with_token(client: Any) -> Any:
     """*client* (a TestClient on a loopback address) with the token ``/api/session`` gives a paired browser
     (the test conftest pairs every browser unless a test asks for the real check)."""

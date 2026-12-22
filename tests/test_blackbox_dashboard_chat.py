@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from tests.plugins._dashboard_token import dashboard_client
+from tests.plugins._dashboard_token import dashboard_client, pair_this_browser
 
 from plugins.blackbox import attach
 from plugins.blackbox.attach import plugin_copy as attach_plugin_copy
@@ -17,7 +17,7 @@ def _a_paired_browser(monkeypatch):
     """These tests read the change token from /api/session as the page does: they stand for a browser
     the person paired (``dashboard.session_gate``; its own tests meet the real check)."""
     from plugins.blackbox.dashboard import session_gate
-    monkeypatch.setattr(session_gate, "paired_browser", lambda _request: True)
+    pair_this_browser(monkeypatch, session_gate)
 
 
 #: A child `hermes` is the Hermes that is running: this Python, never whichever `hermes` is on PATH.
