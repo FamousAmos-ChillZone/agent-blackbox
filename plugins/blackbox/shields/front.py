@@ -66,6 +66,15 @@ class PermissionMode:
     mode: str
 
 
+def _answers(listed: Any) -> tuple[tuple[str, str], ...]:
+    """The ``(choice, label)`` pairs of an ask, read entry by entry: an entry that is not a mapping or names no choice is
+    dropped alone, never the whole read (LES-PENDING-72c44c); answers that are not a list are none."""
+    if not isinstance(listed, list):
+        return ()
+    return tuple((str(each["choice"]), str(each.get("label") or "")) for each in listed
+                 if isinstance(each, Mapping) and each.get("choice"))
+
+
 @dataclass(frozen=True)
 class OpenAsk:
     """One open ask: an agent wanted *permission* (``what`` it was doing, the shield's ``text`` for the person), when
@@ -89,7 +98,7 @@ class OpenAsk:
         return cls(id=str(row["id"]), agent=str(row.get("agent") or ""), permission=str(row["permission"]),
                    what=str(row.get("what") or ""), created=float(row.get("created") or 0), text=str(row.get("text") or ""),
                    instance=str(row.get("instance") or ""),
-                   answers=tuple((str(each["choice"]), str(each.get("label") or "")) for each in row.get("answers") or ()),
+                   answers=_answers(row.get("answers")),
                    default=str(row.get("default") or ""), project_choice=str(row.get("project_choice") or ""))
 
 

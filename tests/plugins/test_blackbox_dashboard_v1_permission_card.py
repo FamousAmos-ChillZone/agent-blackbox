@@ -211,3 +211,14 @@ def test_every_agent_without_the_project_tick_names_no_project_and_deny_applies_
     assert approvals.STORE.approve_confirmed(held.json()["approval"]["id"])
     assert _post(v1, "/api/v1/asks/r-1/answer", {"answer": "all"}).status_code == 200
     assert sent[-1] == {"id": "r-1", "choice": "all"}
+
+
+def test_one_bad_answer_entry_is_dropped_never_the_whole_ask_read():
+    """Elias's review of F2b (LES-PENDING-72c44c: read a stored list entry by entry): an answer entry that is not a
+    mapping, or names no choice, is dropped alone; the ask and its good answers stay. Answers that are not a list are
+    none."""
+    front = load_blackbox("shields").front
+    row = {"id": "r-1", "agent": "codex", "permission": "docker",
+           "answers": [{"choice": "once", "label": "Allow once"}, "junk", {"label": "no choice"}, {"choice": ""}]}
+    assert front.OpenAsk.of(row).answers == (("once", "Allow once"),)
+    assert front.OpenAsk.of({**row, "answers": "not a list"}).answers == ()
