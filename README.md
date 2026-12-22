@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-948 Python files, 144,235 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+949 Python files, 144,257 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -937,7 +937,7 @@ plugins/blackbox/
 | `agent_hooks/` | 57 | 11,550 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
-| `dashboard/` | 53 | 8,051 | `█████` |
+| `dashboard/` | 54 | 8,073 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `engine/` | 25 | 2,943 | `██` |
 | `sdk/` | 21 | 2,838 | `██` |
@@ -1499,7 +1499,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 53 files · 8,051 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 54 files · 8,073 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1524,6 +1524,7 @@ Click a module to open its file list.
 | `lifecycle.py` | Startup and shutdown hooks for the dashboard app, without FastAPI's deprecated ``on_event`` |
 | `model_connect_routes/__init__.py` | The dashboard's "Connect your agent's AI model" panel and its routes |
 | `notify_routes/__init__.py` | Native notifications over HTTP (``notify``): the ONE feed both deliverers read, the policy |
+| `page_routes/__init__.py` | The dashboard's page shell and the files it loads: ``/`` (the SPA, never cached), ``/assets/<name>`` (the brand |
 | `platform/__init__.py` | The operating-system seam of ``blackbox dashboard``'s start: whether the system's service manager should |
 | `platform/linux.py` | Linux: a dashboard started by hand while its systemd unit is active is started THROUGH systemd |
 | `platform/macos.py` | macOS: no service runs the dashboard here yet; the caller starts it |
