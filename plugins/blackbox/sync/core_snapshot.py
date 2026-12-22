@@ -339,6 +339,12 @@ def _waiting_for(job, progress) -> str:
     return what + (f" ({progress.readiness_error})" if progress.readiness_error else "")
 
 
+def _job_ended(outcome: int) -> int:
+    """The snapshot job ended (or the node refused it): the store's timed readers run again (BB-120); *outcome*."""
+    heavy_job.clear()
+    return outcome
+
+
 def run(client, cfg, args):
     settings = cfg.snapshot_sync
     if settings is None:
@@ -359,8 +365,7 @@ def run(client, cfg, args):
         while wait.goes_on(job, progress):
             outcome = _observe(job, payload, progress, args)
             if outcome is not None:
-                heavy_job.clear()   # the job ended: the store's timed readers run again
-                return outcome
+                return _job_ended(outcome)
             heavy_job.write(SNAPSHOT_JOB)   # BB-120: the timed readers wait while the job loads the store
             progress.record("partial" if progress.coverage else "running",
                             "awaiting-local-rule-readiness" if progress.coverage else "recovering-core-snapshot",
@@ -382,12 +387,11 @@ def run(client, cfg, args):
         return 0
     except DkgError as exc:
         # Detailed peer/endpoint errors stay in the DKG log; the node's own reason for a failed job is kept.
-        heavy_job.clear()
         progress.record("failed", "snapshot-recovery-unavailable", error=str(exc))
         if str(exc).startswith("SNAPSHOT_RECOVERY_FAILED"):
             _note_job(str(exc).partition(": ")[2] or "SNAPSHOT_RECOVERY_FAILED")
         print(f"Snapshot sync unavailable: {exc}")
-        return 2
+        return _job_ended(2)
     except KeyboardInterrupt:
         progress.record("partial", "snapshot-observation-cancelled", error="The owned DKG job may still be running")
         return 130
