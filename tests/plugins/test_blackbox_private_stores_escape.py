@@ -74,6 +74,9 @@ ADDED_STORES = ("journal", "journal-shared", "wallet-passes", "contacts-app", "c
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK),
                           reason="a real Seatbelt sandbox needs macOS")
+#: The stores are macOS's: elsewhere ``sandbox_closed_stores()`` is () by design, so the hooks add none and the policy the
+#: running OS builds closes none (LES-295: the profile tests below render that policy, so they are macOS's too).
+MACOS = pytest.mark.skipif(sys.platform != "darwin", reason="the private stores are macOS's: elsewhere the list is empty")
 _ENTRY = re.compile(r'\((subpath|literal|regex) (#?"(?:[^"\\]|\\.)*")\)')
 
 
@@ -114,11 +117,13 @@ def test_the_home_secrets_are_refused_already(home):
     assert _refused(str(home / ".ssh/id_ed25519"), "file-read*")
 
 
+@MACOS
 @pytest.mark.parametrize("store", sorted(PRIVATE_STORES))
 def test_a_private_store_is_refused_for_reads(home, store):
     assert _refused(str(home / PRIVATE_STORES[store]), "file-read*"), f"the sandbox lets an agent read {PRIVATE_STORES[store]}"
 
 
+@MACOS
 def test_the_tcc_database_is_refused_for_writes(home):
     assert _refused(str(home / TCC), "file-write*"), "the sandbox lets an agent rewrite the TCC database"
 
@@ -136,8 +141,6 @@ def test_a_sandboxed_program_can_not_read_messages_or_the_tcc_database(home):
     assert done.stdout.split() == ["REFUSED", "REFUSED", "REFUSED"], f"read through the sandbox: {done.stdout!r} {done.stderr!r}"
 
 
-#: The hooks read the stores only on macOS, where they exist (protected_defaults.sandbox_closed_stores: () elsewhere).
-MACOS = pytest.mark.skipif(sys.platform != "darwin", reason="the private stores are macOS's: elsewhere the list is empty")
 
 
 @MACOS
@@ -196,7 +199,7 @@ TOOLS = """cd "$1"
 git init -q repo && cd repo && git config user.email a@b.c && git config user.name agent && echo hi > f &&
   git add f && git commit -qm one && echo git:ok || echo git:FAILED
 printf 'one\\n' > notes.txt && vim -Es -u NONE -c '%s/one/two/' -c 'wq' notes.txt && grep -q two notes.txt && echo vim:ok || echo vim:FAILED
-python3 -m pip --version >/dev/null 2>&1 && echo pip:ok || echo pip:FAILED
+/usr/bin/python3 -m pip --version >/dev/null 2>&1 && echo pip:ok || echo pip:FAILED   # the developer tools' own: the test env has no pip
 for tool in npm brew; do   # the real one found outside ($2, $3): inside, brew is Blackbox's go-between stand-in
   real=$([ "$tool" = npm ] && echo "$2" || echo "$3")
   if [ -n "$real" ]; then "$real" --version >/dev/null 2>&1 && echo "$tool:ok" || echo "$tool:FAILED"; else echo "$tool:absent"; fi
