@@ -47,6 +47,10 @@ def v1(tmp_path, monkeypatch):
     app = build_v1(tmp_path, monkeypatch)
     sandbox = load_blackbox("shields.files.sandbox")
     monkeypatch.setattr(sandbox, "sync", lambda *_a: {})
+    # WHY: a machine that can run the agent sandbox. Where none can (a container without user namespaces, as the
+    # Linux test VM), File Shield answers its "not here" view, with no restart list and no scope agents; that view
+    # is the sandbox permissions API's to test, not the card's data path.
+    monkeypatch.setattr(sandbox.platform, "unavailable", lambda: None)
     runs = [_Run("codex", "codex:1", 4242, "/x.sb#1")]
     monkeypatch.setattr(load_blackbox("agent_hooks").owners, "sandboxed_runs", lambda: list(runs))
     monkeypatch.setattr(sandbox, "stale_runs", lambda seen: [run for run in seen if run.instance == "codex:1"])
