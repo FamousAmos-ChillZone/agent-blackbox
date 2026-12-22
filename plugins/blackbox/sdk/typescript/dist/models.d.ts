@@ -34,6 +34,7 @@ export interface Finding {
     session?: string;
     folder?: string;
     after_install?: boolean;
+    occurrence?: string;
 }
 /** Blackbox's judgement of one action. ``checked`` is False when the engine could not judge it (the client then applies its fail-open policy); ``ask_id`` names the question put to the person. */
 export interface Verdict {

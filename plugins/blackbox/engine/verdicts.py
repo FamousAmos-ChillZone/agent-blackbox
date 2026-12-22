@@ -73,7 +73,8 @@ def to_finding(row: audit.FindingRow, *, blocking: bool = False) -> models.Findi
         project=row.workspace, matched=audit.sanitize_text(row.matched, MAX_MATCHED),
         evidence=audit.sanitize_text(row.evidence, MAX_EVIDENCE), fields=_extras(row.fields), key=row.display_key,
         blocking=blocking, rank=row.display_rank, event=row.event[:64], decision=row.decision[:32],
-        found_in=_found_in(row), session=row.session_id[:200], folder=row.folder[:4096], after_install=row.after_install)
+        found_in=_found_in(row), session=row.session_id[:200], folder=row.folder[:4096], after_install=row.after_install,
+        occurrence=row.occurrence[:64])
 
 
 def to_verdict(verdict: Mapping[str, object]) -> models.Verdict:

@@ -97,6 +97,9 @@ class Finding:
     session: str = ""
     folder: str = ""
     after_install: bool = False
+    #: This time it was met: 128 random bits, hex, one per finding row (DEC-290). ``id`` names the threat, so two
+    #: sessions' rows share it; the conversation around ONE of them is read by this. "" in a row written before it.
+    occurrence: str = ""
 
 
 @dataclass(frozen=True)

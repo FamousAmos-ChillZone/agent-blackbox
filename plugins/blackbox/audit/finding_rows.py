@@ -24,6 +24,8 @@ class FindingRow:
     """One finding as the audit log or a verdict holds it, each field its plain type ("" / 0 / None when absent)."""
 
     identifier: str = ""
+    #: This time it was met (128 random bits, hex; DEC-290); "" in a row written before it existed.
+    occurrence: str = ""
     category: str = ""
     severity: str = ""
     title: str = ""
@@ -55,7 +57,7 @@ class FindingRow:
         fields = row.get("fields") if isinstance(row.get("fields"), Mapping) else {}
         kind = row.get("kind")
         return cls(
-            identifier=_text(row.get("identifier")), category=_text(row.get("category")), severity=_text(row.get("severity")),
+            identifier=_text(row.get("identifier")), occurrence=_text(row.get("occurrence")), category=_text(row.get("category")), severity=_text(row.get("severity")),
             title=_text(row.get("title")), source=_text(row.get("source")), confirmed=bool(row.get("confirmed", False)),
             tool_name=_text(row.get("tool_name")), kind=str(kind) if kind else None, rule_subject=_text(row.get("rule_subject")),
             advice=_text(row.get("advice")), at=_at(row.get("ts") or row.get("time") or row.get("timestamp")),

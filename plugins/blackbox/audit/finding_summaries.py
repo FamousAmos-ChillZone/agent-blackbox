@@ -5,16 +5,23 @@ Split from ``findings.py`` (the size alarm); ``findings`` writes these summaries
 
 from __future__ import annotations
 
+import secrets
 import time
 from typing import Any
 
 from ..kernel import constants
 from . import redaction
 
+#: A finding row's occurrence id: 128 random bits, hex (DEC-290).
+OCCURRENCE_BYTES = 16
+
 
 def _finding_summary(finding: dict[str, Any]) -> dict[str, Any]:
     return {
         "identifier": finding.get("identifier"),
+        # WHY one id per row, in both logs: the identifier names the threat, so a read by it could answer another
+        # session's row (DEC-290, Leah's L1); the conversation is read, audited and deleted by this id alone.
+        "occurrence": secrets.token_hex(OCCURRENCE_BYTES),
         "category": finding.get("category"),
         "severity": finding.get("severity"),
         "title": finding.get("title") and redaction.sanitize_text(str(finding["title"]), 300),

@@ -103,6 +103,7 @@ class Finding(_Record):
     session: str = ''
     folder: str = ''
     after_install: bool = False
+    occurrence: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

@@ -94,6 +94,7 @@ def _flatten_finding_row(rec: dict[str, Any], default_fw: str) -> dict[str, Any]
         # The one tool call (or sandbox refusal) this row is about: distinct calls stay distinct rows.
         "tool_call_id": str(detail.get("tool_call_id") or ""),
         "identifier": finding.get("identifier"),
+        "occurrence": str(finding.get("occurrence") or ""),   # this time it was met ("" in a row written before DEC-290)
         "category": finding.get("category"),
         "severity": finding.get("severity"),
         "title": finding.get("title"),
@@ -291,13 +292,13 @@ def _record(event: str, findings: Optional[list[dict[str, Any]]], detail: Option
                 base["detail"]["context"] = bounded
             elif isinstance(base["detail"], dict):
                 base["detail"].pop("context", None)
-        if findings:
-            base["findingCount"] = len(findings)
-            base["findings"] = [_finding_summary(f) for f in findings]
+        summaries = [_finding_summary(f) for f in findings or []]   # one each: both logs carry its occurrence id
+        if summaries:
+            base["findingCount"], base["findings"] = len(summaries), summaries
         suffix = f".{framework}" if framework else ""
         log_store._append_jsonl(log_store._home() / f"audit{suffix}.jsonl", base)
-        for finding in findings or []:
-            log_store.append_finding(log_store._home() / f"findings{suffix}.jsonl", {**base, "finding": _finding_summary(finding)}, framework)
+        for summary in summaries:
+            log_store.append_finding(log_store._home() / f"findings{suffix}.jsonl", {**base, "finding": summary}, framework)
         tamper.note(event, findings, detail, tamper.acting_agent(framework, detail, NOT_AGENTS))   # every refusal passes here, whoever made it
     except Exception as exc:  # pragma: no cover - fail open  # health: allow BLE001 -- recording never stops the hook (moved from record)
         logger.debug("blackbox: audit record failed: %s", exc)

@@ -935,6 +935,9 @@
           "matched": {
             "type": "string"
           },
+          "occurrence": {
+            "type": "string"
+          },
           "project": {
             "type": "string"
           },
