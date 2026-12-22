@@ -146,3 +146,23 @@ def test_re_trusting_a_name_is_held_for_the_person_then_the_next_owner_use_binds
     assert _check(v1, _from(v1, "/tmp/other"), "custom:my-bot").status_code == 200   # the next owner use binds it
     as_agent(v1)
     assert v1.client.post("/api/v1/agents/custom:my-bot/forget").status_code == 403
+
+
+def test_t3_an_interpreter_told_to_run_code_from_its_arguments_binds_nothing(tmp_path, monkeypatch):
+    """Sara's T3: ``python3 -c '<code>' /path/bot.py`` names bot.py but runs other code — it must not pass as
+    ``python3 bot.py``. With code from the arguments (-c, -m, -e, …, or stdin), nothing binds or matches."""
+    custom = load_blackbox("engine.custom_agents")
+    bot = tmp_path / "bot.py"
+    bot.write_text("x\n", encoding="utf-8")
+    lines = {
+        1: ["/usr/bin/python3", "-c", "import os", str(bot)], 2: ["/usr/bin/python3", "-Bc", "x", str(bot)],
+        3: ["/usr/bin/python3", "-um", "bot", str(bot)], 4: ["/usr/bin/python3", "-", str(bot)],
+        5: ["/usr/local/bin/node", "-e", "x", str(bot)], 6: ["/usr/local/bin/node", "--eval=x", str(bot)],
+        7: ["/bin/bash", "-c", "x", str(bot)], 8: ["/usr/bin/ruby", "-e", "x", str(bot)],
+        9: ["/usr/bin/php", "-r", "x", str(bot)], 10: ["/bin/zsh", "-s", str(bot)],
+    }
+    monkeypatch.setattr(custom, "command_of", lambda pid: (lines.get(pid, [str(bot)]), str(tmp_path)))
+    for pid, argv in lines.items():
+        assert custom.named_files(argv[0], pid) is None, argv
+    monkeypatch.setattr(custom, "command_of", lambda pid: (["/usr/bin/python3", "-u", "-X", "dev", str(bot)], "/"))
+    assert custom.named_files("/usr/bin/python3", 11) == (str(bot.resolve()),)   # options that run no code are fine
