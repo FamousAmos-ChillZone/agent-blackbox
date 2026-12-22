@@ -1,4 +1,5 @@
-"""The dashboard's probes of the local DKG node: is it answering, and how is its sync.
+"""Probes of the local DKG node: is it answering, and how is its sync (moved from the dashboard to the kernel, so the
+engine owns the one probe; engine SDK I2).
 
 * :class:`NodeLiveness` — the cached, debounced answer to "is the node
   answering?" that gates every node read the dashboard makes, and the log of
@@ -27,7 +28,7 @@ import threading
 import time
 from typing import Any, Callable, Optional
 
-from ..kernel.dkg_client import DkgClient
+from ..dkg_client import DkgClient
 
 logger = logging.getLogger(__name__)
 
@@ -264,3 +265,6 @@ class NodeReadCache:
             if value is not None and not (newer is not None and newer["ts"] > started):
                 self._state[key] = {"val": value, "ts": time.monotonic()}
             self._busy.discard(key)
+
+
+__all__ = ["FAILURES_BEFORE_OFFLINE", "REPEAT_LOG_SECONDS", "NodeLiveness", "NodeReadCache", "RepeatGate", "node_sync_probe"]

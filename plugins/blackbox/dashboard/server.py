@@ -33,7 +33,7 @@ from . import (v1_routes, agent_coverage_routes, agent_hooks_routes, approval_ro
                notify_routes, playground_routes, protection_routes, security_routes, session_gate, shields_routes, sync_meter, sync_timing, verified_listing_routes)
 from .assistant import runner as assistant_runner
 from .graph_pages import _balanced_graph_entries, _graph_entries
-from .node_probe import NodeLiveness, NodeReadCache, RepeatGate, node_sync_probe
+from ..kernel.node_probe import NodeLiveness, NodeReadCache, RepeatGate, node_sync_probe
 from .sync_labels import (_community_progress, _is_hidden_swm_catchup_error, _is_retryable_durable_catchup_error,
                           current_transfer_error, not_subscribed_activity, verified_sync_label)
 from .threat_detail_fields import DETAIL_FIELDS

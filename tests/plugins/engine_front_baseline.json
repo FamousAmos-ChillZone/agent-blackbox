@@ -12,7 +12,6 @@
     "dashboard/command.py::config": 1,
     "dashboard/community_routes.py::config": 5,
     "dashboard/community_routes.py::dkg_client": 2,
-    "dashboard/node_probe.py::dkg_client": 1,
     "dashboard/platform/linux.py::config": 1,
     "dashboard/playground_routes/__init__.py::config": 4,
     "dashboard/pulse_driver.py::config": 2,

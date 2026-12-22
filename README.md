@@ -926,18 +926,18 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-947 Python files, 144,125 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+947 Python files, 144,129 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 209 | 30,072 | `████████████████████` |
-| `kernel/` | 132 | 16,966 | `███████████` |
+| `kernel/` | 133 | 17,236 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,612 | `██████████` |
 | `agent_hooks/` | 57 | 11,550 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 54 | 8,297 | `██████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
+| `dashboard/` | 53 | 8,031 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `engine/` | 24 | 2,857 | `██` |
 | `sdk/` | 21 | 2,838 | `██` |
@@ -1499,7 +1499,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 54 files · 8,297 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 53 files · 8,031 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1523,7 +1523,6 @@ Click a module to open its file list.
 | `guard_routes/__init__.py` | The verdict a runtime that is not Hermes asks for before each tool call |
 | `lifecycle.py` | Startup and shutdown hooks for the dashboard app, without FastAPI's deprecated ``on_event`` |
 | `model_connect_routes/__init__.py` | The dashboard's "Connect your agent's AI model" panel and its routes |
-| `node_probe.py` | The dashboard's probes of the local DKG node: is it answering, and how is its sync |
 | `notify_routes/__init__.py` | Native notifications over HTTP (``notify``): the ONE feed both deliverers read, the policy |
 | `platform/__init__.py` | The operating-system seam of ``blackbox dashboard``'s start: whether the system's service manager should |
 | `platform/linux.py` | Linux: a dashboard started by hand while its systemd unit is active is started THROUGH systemd |
@@ -1714,7 +1713,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 132 files · 16,966 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 133 files · 17,236 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1788,6 +1787,7 @@ Click a module to open its file list.
 | `local_http/__init__.py` | Blackbox's HTTP transport rules, in one place |
 | `memory_kills/__init__.py` | Out-of-memory kills inside Blackbox's DKG node: the count, and the mark that says so |
 | `node_pause/__init__.py` | Blackbox's DKG node paused for want of disk space: the floor, and the mark that says so |
+| `node_probe/__init__.py` | Probes of the local DKG node: is it answering, and how is its sync (moved from the dashboard to the kernel, so the |
 | `node_routes.py` | Node routes the curator uses that the hot path never does |
 | `os_layout/__init__.py` | Which operating system a file of the plugin belongs to, so a copy carries only this machine's |
 | `own_processes/__init__.py` | Blackbox's own running programs — the ones self-protection refuses an agent's signal to |

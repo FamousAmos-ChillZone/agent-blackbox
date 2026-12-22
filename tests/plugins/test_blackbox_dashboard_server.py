@@ -850,7 +850,7 @@ def test_node_sync_probe_reports_subscription_from_the_listing(monkeypatch):
             return {"status": "running"}
         def context_graphs(self):
             return [{"id": "0xowner/other", "subscribed": True}]
-    from plugins.blackbox.dashboard import node_probe
+    from plugins.blackbox.kernel import node_probe
 
     monkeypatch.setattr(node_probe, "DkgClient", dkg_client_fake(_Client))
     cfg = SimpleNamespace(dkg_url="http://127.0.0.1:9200", dkg_home="/tmp/x", context_graph_id="0xowner/vm")
@@ -866,7 +866,7 @@ def test_node_sync_probe_treats_an_unreadable_listing_as_unknown(monkeypatch):
             return {}
         def context_graphs(self):
             raise RuntimeError("listing unavailable")
-    from plugins.blackbox.dashboard import node_probe
+    from plugins.blackbox.kernel import node_probe
 
     monkeypatch.setattr(node_probe, "DkgClient", dkg_client_fake(_Client))
     cfg = SimpleNamespace(dkg_url="http://127.0.0.1:9200", dkg_home="/tmp/x", context_graph_id="0xowner/vm")
@@ -874,7 +874,7 @@ def test_node_sync_probe_treats_an_unreadable_listing_as_unknown(monkeypatch):
 
 
 def test_node_sync_probe_is_none_for_an_unreachable_node():
-    from plugins.blackbox.dashboard import node_probe
+    from plugins.blackbox.kernel import node_probe
 
     cfg = SimpleNamespace(dkg_url="http://127.0.0.1:9200", dkg_home="/tmp/x", context_graph_id="0xowner/vm")
     assert node_probe.node_sync_probe(cfg, reachable=False) is None
