@@ -8,6 +8,7 @@ mod apply;
 mod filter_keeper;
 mod look;
 mod reporting;
+mod plan_read;
 
 #[allow(unused_imports)]
 use crate::*;
@@ -281,7 +282,12 @@ pub fn run() -> Result<(), String> {
         // out its timeout and the freeze was put back only after it); and again after, so a
         // freeze or release the new plan asks for is acted on at once.
         helper.keep_access();
-        helper.follow_plan();
+        // The read on its own thread, the stop watched while it waits (BB-LINUX-126): a stop is
+        // acted on within plan_read::STOP_POLL, and a plan read after the stop is never applied.
+        let reader = helper.clone();
+        if let Some(read) = plan_read::read_or_stop(move || reader.read_plan(), || STOPPING.load(Ordering::SeqCst)) {
+            helper.take_plan(read);
+        }
         helper.keep_access();
         let every = if helper.watching.load(Ordering::SeqCst) { PLAN_EVERY_WATCHING } else { PLAN_EVERY };
         for _ in 0..(every.as_millis() / 200) {
