@@ -13,6 +13,20 @@ plugins.blackbox.engine.contract``); the drift test fails until both are committ
 
 from __future__ import annotations
 
+from .agent_records import AgentCoverage, AgentInstance
+from .file_records import (
+    FileChange,
+    FileRefusal,
+    OpenInSandbox,
+    ProtectedItem,
+    ProtectRequest,
+    SandboxAgent,
+    SandboxApp,
+    SandboxLaunch,
+    SandboxLayer,
+    SandboxOpened,
+    SandboxStatus,
+)
 from .reading import BadRecord, read_record
 from .records import (
     MODELS,
@@ -49,15 +63,64 @@ from .records import (
     ThreatStatus,
     Verdict,
 )
-from .agent_records import AgentCoverage, AgentInstance
 from .schema import FieldFact, choices, fields_of, json_schema
 
 MODELS.update({model.__name__: model for model in (AgentInstance, AgentCoverage)})   # the agents screen's records (A3)
+MODELS.update({model.__name__: model for model in (   # the File Shield page's records (A2)
+    ProtectedItem, FileRefusal, FileChange, SandboxLayer, SandboxLaunch, SandboxAgent, SandboxApp, SandboxStatus,
+    ProtectRequest, OpenInSandbox, SandboxOpened)})
 
 __all__ = [
-    "MODELS", "Agent", "AgentCoverage", "AgentInstance", "AgentProtection", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest",
-    "BadRecord", "CheckRequest", "ErrorBody", "Event", "FieldFact", "Finding", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted",
-    "NotificationPolicy", "Permission", "PermissionChange", "ProtectionChange", "ProtectionState", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus",
-    "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict", "choices", "fields_of", "json_schema",
+    "MODELS",
+    "Agent",
+    "AgentCoverage",
+    "AgentInstance",
+    "AgentProtection",
+    "Approval",
+    "ApprovalAnswer",
+    "ApprovalChallenge",
+    "Ask",
+    "AskAnswer",
+    "AskRequest",
+    "BadRecord",
+    "CheckRequest",
+    "ErrorBody",
+    "Event",
+    "FieldFact",
+    "FileChange",
+    "FileRefusal",
+    "Finding",
+    "FreezeStatus",
+    "Health",
+    "HookAnswer",
+    "Job",
+    "ListingAccepted",
+    "NotificationPolicy",
+    "OpenInSandbox",
+    "Permission",
+    "PermissionChange",
+    "ProtectRequest",
+    "ProtectedItem",
+    "ProtectionChange",
+    "ProtectionState",
+    "SandboxAgent",
+    "SandboxApp",
+    "SandboxLaunch",
+    "SandboxLayer",
+    "SandboxOpened",
+    "SandboxStatus",
+    "Settings",
+    "SettingsChange",
+    "ShieldOption",
+    "ShieldRow",
+    "ShieldSection",
+    "ShieldStatus",
+    "SshAccessStatus",
+    "ThreatMatch",
+    "ThreatStatus",
+    "Verdict",
+    "choices",
+    "fields_of",
+    "json_schema",
     "read_record",
 ]

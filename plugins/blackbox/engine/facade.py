@@ -26,12 +26,16 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, Optional, TypeVar
+from typing import Any, Callable, Generic, Optional, TypeVar
 
 from . import asks, configuration, instances, models, readings
+from .changes import Outcome, through_approvals
 from .jobs import JobBook
 from .proof import sign_proof
 from .verdicts import agent_view, to_finding, to_verdict
+
+#: File Shield's endpoints, as the approval gate judges a write to them (the dashboard's own route for each).
+FILE_SHIELD_API = "/api/shields/file-shield/api/"
 
 API = "v1"
 #: The most findings one page holds, and the most rows read to filter one agent's own.
@@ -229,6 +233,68 @@ class Engine:
 
     def job(self, job_id: str) -> Optional[models.Job]:
         return self.jobs.get(job_id)
+
+    # -- the File Shield page (A2, §19): File Shield's front, each change through the approval gate ------------------
+
+    def protected_items(self) -> tuple[models.ProtectedItem, ...]:
+        """The person's protected items, then the built-in ones."""
+        from .. import shields
+        return tuple(readings.protected_record(item) for item in shields.protected_items())
+
+    def file_refusals(self, limit: int = 50) -> tuple[models.FileRefusal, ...]:
+        """The newest refusals of protected items (at most 200), each with the agent instance it belongs to."""
+        from .. import shields
+        return tuple(readings.refusal_record(row) for row in shields.file_refusals(limit=limit, owner_of=_finding_owners))
+
+    def file_changes(self, cursor: str = "") -> Page[models.FileChange]:
+        """The helper's real-time changes after *cursor* (a change's ``cursor``; "" from the start). The page's
+        ``next_cursor`` is always where to read on, also when nothing changed. Raises ValueError for a bad cursor."""
+        from .. import shields
+        if cursor and not cursor.isdigit():
+            raise ValueError("cursor is a change's cursor")
+        seq, found = shields.file_changes(since=int(cursor or 0))
+        return Page(items=tuple(readings.change_record(change) for change in found), next_cursor=str(seq))
+
+    def sandbox(self) -> models.SandboxStatus:
+        """The OS sandbox (its profile and launchers brought in step, as the page's read always did)."""
+        from .. import shields
+        return readings.sandbox_record(shields.sandbox_view())
+
+    def protect_item(self, path: str) -> Outcome:
+        """Protect *path* now (stricter, never held); the outcome's value is the protected list."""
+        def apply() -> tuple[models.ProtectedItem, ...]:
+            from .. import shields
+            shields.protect_item(path)
+            return self.protected_items()
+        return through_approvals(FILE_SHIELD_API + "protect", {"path": path}, apply)
+
+    def unprotect_item(self, path: str) -> Outcome:
+        """Stop protecting *path*: it turns protection down, so it waits for the person (held, 428)."""
+        def apply() -> tuple[models.ProtectedItem, ...]:
+            from .. import shields
+            shields.unprotect_item(path)
+            return self.protected_items()
+        return through_approvals(FILE_SHIELD_API + "unprotect", {"path": path}, apply)
+
+    def open_in_sandbox(self, app: str) -> Outcome:
+        """Relaunch GUI editor *app* inside the sandbox (stricter, never held)."""
+        def apply() -> models.SandboxOpened:
+            from .. import shields
+            return models.SandboxOpened(message=shields.open_in_sandbox(app))
+        return through_approvals(FILE_SHIELD_API + "open-protected", {"app": app}, apply)
+
+
+def _finding_owners() -> Callable[[Any], Any]:
+    """The agent tracker's resolver for a refusal's row, as the shields' own record (KI-588) — built once per listing.
+    WHY here and in the dashboard's shields routes alike: the shields may not import the agent tracker, so each caller
+    that lists refusals hands the resolver in."""
+    from .. import agent_hooks, shields
+    owner_of = agent_hooks.owners.finding_owners()
+
+    def resolve(row: Any) -> Any:
+        found = owner_of(row)
+        return shields.InstanceRef(found.agent, found.instance, found.sub_agent) if found is not None else None
+    return resolve
 
 
 __all__ = ["API", "Engine", "Page"]

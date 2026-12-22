@@ -15,6 +15,19 @@ from dataclasses import dataclass, field
 from typing import ClassVar, Mapping, Optional
 
 from ._models.agent import AgentCoverage, AgentInstance
+from ._models.file import (
+    FileChange,
+    FileRefusal,
+    OpenInSandbox,
+    ProtectedItem,
+    ProtectRequest,
+    SandboxAgent,
+    SandboxApp,
+    SandboxLaunch,
+    SandboxLayer,
+    SandboxOpened,
+    SandboxStatus,
+)
 from ._models.shield import (
     FreezeStatus,
     ShieldOption,
@@ -318,4 +331,4 @@ class ErrorBody(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["Agent", "AgentCoverage", "AgentInstance", "AgentProtection", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest", "CheckRequest", "ErrorBody", "Event", "Finding", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted", "NotificationPolicy", "Permission", "PermissionChange", "ProtectionChange", "ProtectionState", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict"]
+__all__ = ["Agent", "AgentCoverage", "AgentInstance", "AgentProtection", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest", "CheckRequest", "ErrorBody", "Event", "FileChange", "FileRefusal", "Finding", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted", "NotificationPolicy", "OpenInSandbox", "Permission", "PermissionChange", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict"]

@@ -147,9 +147,25 @@ export class NetworkShield extends Namespace {
     ssh() { return this.fetchOne("/api/v1/shields/network-shield/ssh"); }
     freeze() { return this.fetchOne("/api/v1/shields/network-shield/freeze"); }
 }
+/** File Shield: the files and folders protected from agents, its refusals and real-time changes, and the OS sandbox.
+ * Every call is the owner's. Protecting is at once; stopping protection waits for the person (`Change.wait`). */
+export class FileShield extends Namespace {
+    protected() { return this.fetchPage("/api/v1/shields/file-shield/protected"); }
+    /** Protect one more file or folder (from `~/` or `/`); the change's value is the protected list. */
+    protect(path) { return this.change("/api/v1/shields/file-shield/protected", { path }, true); }
+    /** Stop protecting a file or folder: it turns protection down, so it waits for the person. */
+    unprotect(path) { return this.change("/api/v1/shields/file-shield/protected/remove", { path }, true); }
+    refusals(limit = 50) { return this.fetchPage("/api/v1/shields/file-shield/refusals", { limit }); }
+    /** The real-time changes after `cursor`; read on from the page's `next_cursor` (also when it is empty). */
+    changes(cursor) { return this.fetchPage("/api/v1/shields/file-shield/changes", { cursor }); }
+    sandbox() { return this.fetchOne("/api/v1/shields/file-shield/sandbox"); }
+    /** Relaunch GUI editor `app` (`cursor` | `windsurf`) inside the sandbox. */
+    openInSandbox(app) { return this.change("/api/v1/shields/file-shield/sandbox/open", { app }); }
+}
 export class Shields extends Namespace {
     network;
-    constructor(c) { super(c); this.network = new NetworkShield(c); }
+    files;
+    constructor(c) { super(c); this.network = new NetworkShield(c); this.files = new FileShield(c); }
     list() { return this.fetchPage("/api/v1/shields"); }
     get(id) { return this.fetchOne(`/api/v1/shields/${one(id)}`); }
 }

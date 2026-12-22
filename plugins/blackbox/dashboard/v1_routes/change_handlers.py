@@ -22,10 +22,11 @@ from .handlers import Call, own_instance
 from .scope import AGENT
 
 #: A shield refusal's status, as the v1 code the client maps.
-SHIELD_CODES = {400: "invalid_request", 404: "not_found", 413: "too_large"}
+SHIELD_CODES = {400: "invalid_request", 404: "not_found", 409: "invalid_request", 413: "too_large"}   # 409: not now (an editor not installed)
 
 
-def _record(call: Call, model: type) -> Any:
+def record(call: Call, model: type) -> Any:
+    """The body as *model*'s public record; a bad body answers 400 (raised for :func:`guarded`)."""
     try:
         return engine.models.read_record(model, json.loads(call.body or b"{}"))
     except (ValueError, RecursionError) as bad:   # BadRecord is a ValueError, as is a body that is not JSON
@@ -37,17 +38,19 @@ class _Refused(Exception):
         self.response = response
 
 
-def _outcome(call: Call, outcome: Any, *, many: bool = False) -> Any:
-    if outcome.problems:
-        return answers.error(call.request, 400, "invalid_request", "; ".join(outcome.problems))
-    if outcome.too_long:
+def outcome(call: Call, result: Any, *, many: bool = False) -> Any:
+    """A change's answer: its value (a page when *many*), held 428, refused 400 or too long 413."""
+    if result.problems:
+        return answers.error(call.request, 400, "invalid_request", "; ".join(result.problems))
+    if result.too_long:
         return answers.error(call.request, 413, "too_large", "this change says more than the person can be shown")
-    if outcome.approval is not None:
-        return answers.held(outcome.approval)
-    return answers.page(outcome.value, None) if many else answers.ok(outcome.value)
+    if result.approval is not None:
+        return answers.held(result.approval)
+    return answers.page(result.value, None) if many else answers.ok(result.value)
 
 
-def _guarded(work: Callable[[Call], Any]) -> Callable[[Call], Any]:
+def guarded(work: Callable[[Call], Any]) -> Callable[[Call], Any]:
+    """*work* with its refusals answered: a bad body, a shield's own words, a save that refused."""
     def handler(call: Call) -> Any:
         try:
             return work(call)
@@ -74,11 +77,11 @@ def _permissions(call: Call) -> Any:
 
 
 def _set_permission(call: Call) -> Any:
-    return _outcome(call, call.front.asks.set_permission(_record(call, engine.models.PermissionChange)), many=True)
+    return outcome(call, call.front.asks.set_permission(record(call, engine.models.PermissionChange)), many=True)
 
 
 def _request_permission(call: Call) -> Any:
-    request = _record(call, engine.models.AskRequest)
+    request = record(call, engine.models.AskRequest)
     try:
         return answers.ok(call.front.asks.ask(request, agent=call.caller.agent, pid=call.caller.pid,
                                               instance=own_instance(call)))
@@ -90,8 +93,8 @@ def _request_permission(call: Call) -> Any:
 
 
 def _answer_ask(call: Call) -> Any:
-    outcome = call.front.asks.answer_ask(call.ident, _record(call, engine.models.AskAnswer))
-    return _outcome(call, outcome) if outcome else answers.error(call.request, 404, "not_found", "no such open ask")
+    result = call.front.asks.answer_ask(call.ident, record(call, engine.models.AskAnswer))
+    return outcome(call, result) if result else answers.error(call.request, 404, "not_found", "no such open ask")
 
 
 def _challenge(call: Call) -> Any:
@@ -113,26 +116,26 @@ def _approval(call: Call) -> Any:
 
 
 def _protect_agent(call: Call) -> Any:
-    outcome = call.front.configuration.protect_agent(call.ident, _record(call, engine.models.AgentProtection))
-    return _outcome(call, outcome) if outcome else answers.error(call.request, 404, "not_found", "no such agent")
+    result = call.front.configuration.protect_agent(call.ident, record(call, engine.models.AgentProtection))
+    return outcome(call, result) if result else answers.error(call.request, 404, "not_found", "no such agent")
 
 
 def _forget_agent(call: Call) -> Any:
-    outcome = call.front.configuration.forget_custom(call.ident)
-    return _outcome(call, outcome) if outcome else answers.error(call.request, 404, "not_found",
+    result = call.front.configuration.forget_custom(call.ident)
+    return outcome(call, result) if result else answers.error(call.request, 404, "not_found",
                                                                  "no custom agent by that name is bound")
 
 
-CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: _guarded(work) for name, work in {
+CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for name, work in {
     "settings.get": lambda call: answers.ok(call.front.configuration.settings()),
-    "settings.update": lambda call: _outcome(call, call.front.configuration.update_settings(
-        _record(call, engine.models.SettingsChange))),
+    "settings.update": lambda call: outcome(call, call.front.configuration.update_settings(
+        record(call, engine.models.SettingsChange))),
     "agents.protect": _protect_agent,
     "agents.forget": _forget_agent,
     "protection.get": lambda call: answers.ok(call.front.configuration.protection_state()),
-    "protection.set": lambda call: _outcome(call, call.front.configuration.set_protection(
-        _record(call, engine.models.ProtectionChange))),
-    "threats.accept_listing": lambda call: _outcome(call, call.front.configuration.accept_listing()),
+    "protection.set": lambda call: outcome(call, call.front.configuration.set_protection(
+        record(call, engine.models.ProtectionChange))),
+    "threats.accept_listing": lambda call: outcome(call, call.front.configuration.accept_listing()),
     "permissions.list": _permissions,
     "permissions.set": _set_permission,
     "permissions.requests": lambda call: answers.page(call.front.asks.asks(_own_agent(call), own_instance(call)), None),
@@ -144,4 +147,4 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: _guarded(work) for na
     "approvals.confirm": _confirm,
 }.items()}
 
-__all__ = ["CHANGE_HANDLERS", "SHIELD_CODES"]
+__all__ = ["CHANGE_HANDLERS", "SHIELD_CODES", "guarded", "outcome", "record"]
