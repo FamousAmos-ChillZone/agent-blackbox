@@ -59,7 +59,7 @@ from .plugin_copy import copy_plugin_tree, repo_root
 from .declined import is_declined
 from .report import AttachReport
 from .serial import ATTACH_LOCK
-from .agents import agents
+from .agent_list import agents   # the module named apart from the function, so it is never shadowed
 from .rescan import AgentRescan
 from .sweep import (apply_switches, attach_all, attach_named, automatic_targets, detach_all, discovered_target, found_agent,
                     is_attached, one_discovery, set_protection, switches)
