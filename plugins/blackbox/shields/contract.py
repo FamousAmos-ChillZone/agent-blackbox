@@ -33,13 +33,13 @@ from ..detection import Finding
 from ..kernel.settings import ShieldSettings
 
 from .json_records import JsonValue, _plain, _record_json
-from .event_records import EventFact, SessionSummary, ShieldEvent, TimelineStep
+from .event_records import EventFact, SessionSummary, ShieldEvent, TimelineStep, event_id
 from .setting_lists import StoredLists
 from .shield_api import ShieldApi
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["EventFact", "JsonValue", "SessionSummary", "ShieldEvent", "TimelineStep"]
+__all__ = ["EventFact", "JsonValue", "SessionSummary", "ShieldEvent", "TimelineStep", "event_id"]
 
 
 class PackDetector(Protocol):

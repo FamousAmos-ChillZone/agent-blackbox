@@ -254,7 +254,7 @@ class Engine:
         from .. import shields
         if shields.get(shield_id) is None:
             return None
-        return tuple(readings.shield_event_record(event) for event in shields.events(shield_id))
+        return tuple(readings.shield_event_record(event, shield_id) for event in shields.events(shield_id))
 
     def shield(self, shield_id: str) -> Optional[models.ShieldStatus]:
         return next((each for each in self.shields() if each.id == shield_id), None)

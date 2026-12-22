@@ -118,7 +118,8 @@ class ShieldEvent:
     """One event of a shield's local report (the shields screen's events): what happened, what to do, its facts and
     the session's steps. ``story`` is HTML-safe text with a few bold spans. A LIST never serves the person's request:
     ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until
-    its prose is built without it)."""
+    its prose is built without it). ``event_id``: the event's one id (``shields.event_id``: derived from the event,
+    never its place); the one-event read takes it."""
 
     at: float
     identifier: str
@@ -134,5 +135,6 @@ class ShieldEvent:
     what_to_do: tuple[str, ...] = ()
     facts: tuple[ShieldEventFact, ...] = ()
     timeline: tuple[ShieldEventStep, ...] = ()
+    event_id: str = ""
 
 __all__ = ["FreezeStatus", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus"]

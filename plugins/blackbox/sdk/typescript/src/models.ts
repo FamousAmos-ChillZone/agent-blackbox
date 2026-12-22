@@ -439,7 +439,7 @@ export interface ShieldEventSession {
   steps?: number;
 }
 
-/** One event of a shield's local report (the shields screen's events): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. A LIST never serves the person's request: ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until its prose is built without it). */
+/** One event of a shield's local report (the shields screen's events): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. A LIST never serves the person's request: ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until its prose is built without it). ``event_id``: the event's one id (``shields.event_id``: derived from the event, never its place); the one-event read takes it. */
 export interface ShieldEvent {
   at: number;
   identifier: string;
@@ -455,6 +455,7 @@ export interface ShieldEvent {
   what_to_do?: readonly string[];
   facts?: readonly ShieldEventFact[];
   timeline?: readonly ShieldEventStep[];
+  event_id?: string;
 }
 
 /** One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode. */
