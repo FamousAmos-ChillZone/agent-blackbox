@@ -8,7 +8,8 @@
 // The pages' ES modules (`/v1-client.js` and the SDK core it imports) run in Node's own realm through
 // v1_page_loader.mjs, answered by the same fetch.
 //   -> stdout: {"root": <outline of #agent-instances-root>, "page": <outline of the page window>,
-//               "fetched": [paths], "errors": [...]}
+//               "coverage": <outline of #agent-coverage-root (agent_coverage.js's bar)>, "toast": <#toast's text>,
+//               "fetched": [paths], "posted": [[path, JSON body], ...], "errors": [...]}
 // An outline line is "<indent>tag.class.class[href=…] text" — the text each element holds itself.
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -25,6 +26,8 @@ class Element {
   get childNodes() { return this.children; }
   get textContent() { return this.ownText + this.children.map((child) => child.textContent).join(""); }
   set textContent(value) { this.children = []; this.ownText = String(value); }
+  get innerHTML() { return this.textContent; }
+  set innerHTML(value) { this.children = []; this.ownText = String(value); }   // the pages only ever clear with it
   appendChild(child) { child.parentNode = this; this.children.push(child); return child; }
   replaceChildren(...nodes) { this.children = []; this.ownText = ""; nodes.forEach((node) => this.appendChild(node)); }
   replaceWith(node) { const siblings = this.parentNode.children; node.parentNode = this.parentNode; siblings[siblings.indexOf(this)] = node; }
@@ -50,24 +53,31 @@ const body = new Element("body");
 const root = body.appendChild(new Element("div"));
 root.setAttribute("id", "agent-instances-root");
 root.hidden = true;
+const coverage = body.appendChild(new Element("div"));
+coverage.setAttribute("id", "agent-coverage-root");
+coverage.hidden = true;
+const toast = body.appendChild(new Element("div"));
+toast.setAttribute("id", "toast");
 const documentListeners = {};
 const document = {
-  body, readyState: "loading", hidden: false,   // scripts run while the page parses, as at the end of <body>
+  body, head: new Element("head"), readyState: "loading", hidden: false,   // scripts run while the page parses, as at the end of <body>
   createElement: (tag) => new Element(tag),
+  createTextNode: (text) => { const node = new Element("#text"); node.ownText = String(text); return node; },
   getElementById: (id) => body.find((node) => node.id === id),
   addEventListener: (type, handler) => { (documentListeners[type] = documentListeners[type] || []).push(handler); },
   removeEventListener() {},
 };
-const fetched = [], errors = [];
+const fetched = [], posted = [], errors = [];
 const location = { hash: fixture.hash || "", pathname: "/", search: "" };
 const windowListeners = {};
 const context = {
   document, location, URLSearchParams, console, Promise, Date, Math, Number, String, Array, Object, JSON, RegExp, Error, isNaN,
   history: { replaceState: (_state, _title, url) => { location.hash = String(url).includes("#") ? String(url).slice(String(url).indexOf("#")) : ""; } },
-  setTimeout() {}, clearTimeout() {},
+  setTimeout() {}, clearTimeout() {}, setInterval() {}, clearInterval() {},
   addEventListener: (type, handler) => { (windowListeners[type] = windowListeners[type] || []).push(handler); },
-  fetch: (path) => {
+  fetch: (path, options = {}) => {
     fetched.push(path);
+    if (options.method === "POST") posted.push([path, options.body === undefined ? null : JSON.parse(options.body)]);
     if ((fixture.hold || []).some((prefix) => path.startsWith(prefix))) return new Promise(() => {});
     if (path === "/api/session") return answer(200, { token: "t" });
     const hit = fixture.answers.filter(([prefix]) => path.startsWith(prefix)).sort((a, b) => b[0].length - a[0].length)[0];
@@ -98,5 +108,6 @@ for (const click of fixture.clicks || []) {   // [text of a button] — e.g. "Sh
 }
 const page = body.find((node) => (node.className || "").includes("ai-view"));
 // WHY exit once written: a held v1 request keeps the client's 10 s abort timer pending in Node's own realm.
-process.stdout.write(JSON.stringify({ root: outline(root), page: page && !page.hidden ? outline(page) : [], fetched, errors }),
+process.stdout.write(JSON.stringify({ root: outline(root), page: page && !page.hidden ? outline(page) : [],
+                                      coverage: coverage.hidden ? [] : outline(coverage), toast: toast.textContent, fetched, posted, errors }),
                      () => process.exit(0));
