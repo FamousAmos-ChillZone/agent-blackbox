@@ -29,7 +29,7 @@ from ..kernel import constants, sparql_text, threat_ids
 from ..kernel.host_command import hermes_argv
 from .. import attach, engine, shields, sync
 from ..sync import read_durable_progress
-from . import (v1_routes, page_routes, agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, direct_reads, docs_routes, frame_guard, graph_pages, guard_routes, lifecycle, model_connect_routes,
+from . import (v1_routes, activity_routes, page_routes, agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, direct_reads, docs_routes, frame_guard, graph_pages, guard_routes, lifecycle, model_connect_routes,
                notify_routes, playground_routes, protection_routes, security_routes, session_gate, shields_routes, sync_meter, sync_timing, verified_listing_routes)
 from .assistant import runner as assistant_runner
 from .graph_pages import _balanced_graph_entries, _graph_entries
@@ -864,33 +864,7 @@ def create_app(*, manage_blackbox: bool = False):
         payload = payload or {}
         return JSONResponse(*assistant_runner.ask(payload.get("message") or "", payload.get("session_id") or "", settings=_wiring.config))
 
-    @app.get("/api/findings")
-    def findings(limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0)) -> Any:
-        items = audit.read_findings(limit=limit, offset=offset)
-        return {
-            "mode": mode_answer(_wiring.config()),
-            "findings": items,
-            "total": audit.count_findings(),
-        }
-
-    @app.get("/api/audit")
-    def audit_events(limit: int = Query(100, ge=1, le=1000), offset: int = Query(0, ge=0)) -> Any:
-        """Full agent-activity trail: session lifecycle + API + tool-call events."""
-        items = audit.read_audit(limit=limit, offset=offset)
-        return {
-            "mode": mode_answer(_wiring.config()),
-            "entries": items,
-            "total": audit.count_audit(),
-        }
-
-    @app.get("/api/local-activity")
-    def local_activity(sessions: int = Query(60, ge=1, le=200)) -> Any:
-        """Local threat activity as sessions -> tool calls -> threats.
-
-        Reconstructed from this machine's event logs, never the DKG node.
-        """
-        data = audit.read_local_activity(max_sessions=sessions)
-        return {"mode": mode_answer(_wiring.config()), **data}
+    activity_routes.register(app)   # the findings, the activity trail and the sessions (I3)
 
     @app.get("/api/graph-status")
     def graph_status() -> Any:

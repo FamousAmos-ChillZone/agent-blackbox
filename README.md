@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-949 Python files, 144,257 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+950 Python files, 144,282 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -937,7 +937,7 @@ plugins/blackbox/
 | `agent_hooks/` | 57 | 11,550 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
-| `dashboard/` | 54 | 8,073 | `█████` |
+| `dashboard/` | 55 | 8,098 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `engine/` | 25 | 2,943 | `██` |
 | `sdk/` | 21 | 2,838 | `██` |
@@ -1499,11 +1499,12 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 54 files · 8,073 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 55 files · 8,098 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
 | `__init__.py` | Dashboard — the local web UI (FastAPI, loopback-only, 127.0.0.1:9700) |
+| `activity_routes/__init__.py` | What Blackbox recorded on this machine: ``GET /api/findings`` (the threats it flagged, newest first) |
 | `agent_coverage_routes/__init__.py` | Every agent protected, now and later — what the dashboard shows of it |
 | `agent_hooks_routes/__init__.py` | The coding agents Blackbox protects through their own hooks (``agent_hooks``), over HTTP |
 | `agent_hooks_routes/instances.py` | Every instance of every coding agent, over HTTP (``agent_hooks.tracking``) — what a |
