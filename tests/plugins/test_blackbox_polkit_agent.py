@@ -78,3 +78,27 @@ def test_registering_behind_a_prefix_is_refused(command):
 
 def test_an_ordinary_sudo_stays_a_flag():   # the elevation reading is unchanged by the shared walker
     assert _decision("terminal", {"command": "sudo apt install jq"}) != "block"
+
+
+@pytest.mark.parametrize("command", [
+    "sudo -u alice pkttyagent --process 1",
+    "sudo --user alice pkttyagent --process 1",
+    "sudo -iu alice pkttyagent --process 1",
+    "sudo -u alice -g staff pkttyagent --process 1",
+    "sudo -u alice busctl call org.freedesktop.PolicyKit1 /org/freedesktop/PolicyKit1/Authority org.freedesktop.PolicyKit1.Authority RegisterAuthenticationAgent x",
+    "doas -u alice pkttyagent --process 1",
+    "pkexec --user alice pkttyagent --process 1",
+    "runuser -u alice -- pkttyagent --process 1",
+    "su alice -c 'pkttyagent --process 1'",
+    "su - alice --command='pkttyagent --process 1'",
+], ids=["sudo -u", "sudo --user", "sudo -iu", "sudo -u -g", "sudo -u busctl", "doas -u", "pkexec --user", "runuser -u --", "su -c", "su --command="])
+def test_registering_as_another_user_is_refused(command):
+    """The 1.9.1 security triage's residual: an option's VALUE (the user sudo, doas, pkexec, runuser or su runs as) is
+    not the program; the program it runs is judged, and su's and runuser's -c command is read as a command."""
+    assert _decision("terminal", {"command": command}) == "block"
+
+
+@pytest.mark.parametrize("command", ["sudo -u alice ls /tmp", "su alice -c 'ls /tmp'", "runuser -u alice -- id"],
+                         ids=["sudo -u ls", "su -c ls", "runuser id"])
+def test_running_something_else_as_another_user_is_not_refused_by_this_rule(command):
+    assert _decision("terminal", {"command": command}) != "block"
