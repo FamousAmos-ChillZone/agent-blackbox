@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import pytest
 
+from tests.waiting import wait_until
+
 from _blackbox_loader import load_blackbox
 
 
@@ -178,10 +180,13 @@ def test_a_background_sync_starts_once_and_says_busy_while_it_runs(monkeypatch):
         return type("Done", (), {"returncode": 0, "stdout": "", "stderr": ""})()
 
     monkeypatch.setattr(sync.background.subprocess, "run", child)
-    first = sync.start_background(lambda: object(), _RulesetModule(_Counts()))
-    assert first == {"ok": True, "started": True, "busy": False} and started.wait(10)
-    assert sync.start_background(lambda: object(), _RulesetModule(_Counts())) == {"ok": True, "started": False, "busy": True}
-    release.set()
+    try:
+        first = sync.start_background(lambda: object(), _RulesetModule(_Counts()))
+        assert first == {"ok": True, "started": True, "busy": False} and started.wait(10)
+        assert sync.start_background(lambda: object(), _RulesetModule(_Counts())) == {"ok": True, "started": False, "busy": True}
+    finally:   # the sync ends and lets go of its lock before the next test reads the state (review of I1)
+        release.set()
+        wait_until(lambda: not sync.background.LOCK.locked(), timeout=10)
 
 
 def test_the_sync_route_answers_what_the_entry_gives(client, monkeypatch):
@@ -197,6 +202,7 @@ def test_the_sync_route_answers_what_the_entry_gives(client, monkeypatch):
     ({"status": "failed"}, ("unavailable", None)),
     ({"status": "partial"}, ("behind", None)),
     ({}, ("unknown", None)),
+    ({"status": "done", "updated_at": "not a time"}, ("synced", None)),   # review of I1: an odd value never raises
 ])
 def test_threat_status_says_synced_only_when_the_sync_is_done(monkeypatch, record, expected):
     sync = load_blackbox("sync")

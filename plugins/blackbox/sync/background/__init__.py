@@ -125,11 +125,19 @@ def start_background(load_config: Callable[[], Any], ruleset_mod: Any) -> dict[s
     return {"ok": True, "started": True, "busy": False}
 
 
+def _seconds(value: Any) -> Optional[float]:
+    """*value* as a time in seconds, or None when it is none (a record another build wrote may hold anything)."""
+    try:
+        return float(value) if value else None   # none, "" or 0: no time, as before
+    except (TypeError, ValueError):
+        return None
+
+
 def threat_status(cfg: Any, ruleset_mod: Any) -> dict[str, Any]:
     """The local threat graph's state (module doc) and its rule counts."""
     record = state.read_for_graph(cfg.context_graph_id)
     status = str(record.get("status") or "")
-    synced_at: Optional[float] = float(record["updated_at"]) if status == "done" and record.get("updated_at") else None
+    synced_at = _seconds(record.get("updated_at")) if status == "done" else None
     counts = ruleset_sync_counts(ruleset_mod.peek(cfg))
     return {"state": "syncing" if LOCK.locked() else _STATES.get(status, "unknown"),
             "verified_rules": counts["public"], "community_rules": counts["community"], "last_sync": synced_at}
