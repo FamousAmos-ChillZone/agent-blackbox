@@ -81,7 +81,7 @@ TSX = str(REPO / "node_modules/.bin/tsx") if (REPO / "node_modules/.bin/tsx").ex
 SDK_DIST = (REPO / "plugins/blackbox/sdk/typescript/dist/index.js").as_uri()
 HARNESS = """
 import { VerdictClient, LATE, UNREAD } from "%s";
-import { BlackboxError, EngineNotRunning, EngineTimeout, NotFound } from "%s";
+import { BlackboxError, EngineNotRunning, EngineTimeout, EngineTooOld, NotFound } from "%s";
 const ok = (body) => ({ status: 200, body });
 const allow = { decision: "allow", checked: true, findings: [], message: "" };
 const blocked = { decision: "block", checked: true, message: "stopped", findings: [
@@ -97,6 +97,7 @@ const scenarios = {
   broken_for_every_call: [new BlackboxError("x", { status: 500 }), new BlackboxError("x", { status: 500 })],
   not_a_verdict: [ok({ nope: true }), ok(allow)],
   older_engine: [new NotFound("no v1", { status: 404, code: "not_found" })],
+  too_old_engine: [new EngineTooOld("needs 1.10.0", { code: "engine_too_old" })],
 };
 const out = {};
 for (const [name, answers] of Object.entries(scenarios)) {
@@ -143,6 +144,9 @@ def test_openclaw_asks_v1_through_the_sdk_and_keeps_its_failure_policy(tmp_path)
         "not_running": None, "late": "LATE", "too_large": "UNREAD", "this_call_broke": "UNREAD",
         "broken_for_every_call": None, "not_a_verdict": "UNREAD"}
     assert out["older_engine"]["fetched"] == ["http://127.0.0.1:9700/api/guard/verdict"]
+    # Lina's live proof (HIGH): an engine older than this SDK needs is asked on its old route, never refused outright
+    assert out["too_old_engine"]["fetched"] == ["http://127.0.0.1:9700/api/guard/verdict"]
+    assert out["too_old_engine"]["got"] == {"findings": [], "blocked": [], "decision": "", "message": ""}
     paths = {call["path"] for result in out.values() for call in result["calls"]}
     assert paths == {"/api/v1/check"} and all("session" not in url for result in out.values() for url in result["fetched"])
     assert out["this_call_broke"]["calls"][1]["body"] == {"tool": "exec", "args": {"command": "ls"}}   # the probe

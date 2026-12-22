@@ -22,7 +22,8 @@ import { Events } from "./events.js";
 import * as ns from "./namespaces.js";
 import { Transport } from "./transport.js";
 export const API = "v1";
-export const MIN_ENGINE_VERSION = "1.10.0";
+/** The oldest engine this client works with: the engine its own install runs (DEC-301; the release raises both). */
+export const MIN_ENGINE_VERSION = "1.9.1";
 const HEALTH_PATH = "/api/v1/health";
 const CHECK_PATH = "/api/v1/check";
 const DECISIONS = new Set(["allow", "flag", "ask", "block"]);

@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:2235d07f09227058517aac932ae2ecab82bd3c1e7fd1dd5ff6b0ce54d77fe4b9 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:787527cc9cfadc2c35063fb45df0458f04772159771c11c48d15af352d43977e */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4369,7 +4369,7 @@ var Transport = class {
 
 // ../../plugins/blackbox/sdk/typescript/dist/client.js
 var API = "v1";
-var MIN_ENGINE_VERSION = "1.10.0";
+var MIN_ENGINE_VERSION = "1.9.1";
 var HEALTH_PATH2 = "/api/v1/health";
 var CHECK_PATH = "/api/v1/check";
 var DECISIONS = /* @__PURE__ */ new Set(["allow", "flag", "ask", "block"]);
@@ -4913,7 +4913,10 @@ var VerdictClient = class {
     this.prove = seams.prove ?? (() => proveListener(portOf(this.baseUrl)));
   }
   link() {
-    this.linkPromise ??= connect({ asAgent: true, port: portOf(this.baseUrl) });
+    this.linkPromise ??= connect({ asAgent: true, port: portOf(this.baseUrl) }).catch((error) => {
+      this.linkPromise = null;
+      throw error;
+    });
     return this.linkPromise;
   }
   /**
@@ -4931,7 +4934,7 @@ var VerdictClient = class {
       const answer = await (await this.link()).request("POST", "/api/v1/check", { body: { tool: toolName, args }, timeoutMs: this.left(deadline) });
       return fromV1(answer.body) ?? await this.afterFailure(deadline);
     } catch (error) {
-      if (error instanceof NotFound) return this.legacy.ask(toolName, args);
+      if (error instanceof NotFound || error instanceof EngineTooOld) return this.legacy.ask(toolName, args);
       if (error instanceof EngineTimeout || Date.now() >= deadline) return LATE;
       if (error instanceof EngineNotRunning) return null;
       if (error instanceof BlackboxError && NOT_READ.has(error.status)) return UNREAD;

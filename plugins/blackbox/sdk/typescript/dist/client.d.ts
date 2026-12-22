@@ -19,7 +19,8 @@ import type * as m from "./models.ts";
 import * as ns from "./namespaces.ts";
 import { type Answer } from "./transport.ts";
 export declare const API = "v1";
-export declare const MIN_ENGINE_VERSION = "1.10.0";
+/** The oldest engine this client works with: the engine its own install runs (DEC-301; the release raises both). */
+export declare const MIN_ENGINE_VERSION = "1.9.1";
 /** How a client talks to the engine (the Python client's `ClientOptions`). */
 export interface ClientOptions {
     /** Milliseconds per request (default 5000). */

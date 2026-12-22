@@ -55,7 +55,9 @@ if TYPE_CHECKING:
 
 #: The API this client speaks, and the oldest engine that serves it.
 API = "v1"
-MIN_ENGINE_VERSION = "1.10.0"
+#: The oldest engine this client works with: the engine its own install runs (DEC-301; the release raises both, and a
+#: guard test keeps the minimum never above the tree's engine). An engine that serves no /api/v1 fails the API check.
+MIN_ENGINE_VERSION = "1.9.1"
 HEALTH_PATH, CHECK_PATH = "/api/v1/health", "/api/v1/check"
 ALLOW, BLOCK = "allow", "block"
 #: The decisions a verdict may carry; anything else is not a verdict.

@@ -329,11 +329,11 @@ def test_a_held_change_is_returned_not_raised(home):
 
 
 def test_an_old_engine_is_said_in_plain_words(home):
-    with FakeListener(home, version="1.9.1") as engine:
+    with FakeListener(home, version="1.0.0") as engine:   # below any minimum (DEC-301: the minimum is the tree's)
         engine.write_record()
         with pytest.raises(errors.EngineTooOld) as raised:
             blackbox.connect(home=home, as_agent=True)
-        assert "1.10.0" in str(raised.value) and "1.9.1" in str(raised.value)
+        assert blackbox.MIN_ENGINE_VERSION in str(raised.value) and "1.0.0" in str(raised.value)
 
 
 def test_the_home_is_found_by_asking_the_port_and_checked_against_its_record(tmp_path, monkeypatch):

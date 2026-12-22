@@ -36,7 +36,7 @@
  *   verdict.findings, verdict.blocked, verdict.decision, verdict.message
  */
 
-import { BlackboxError, EngineNotRunning, EngineTimeout, NotFound, connect, proveListener, type ListenerProof } from "../../../plugins/blackbox/sdk/typescript/dist/index.js";
+import { BlackboxError, EngineNotRunning, EngineTimeout, EngineTooOld, NotFound, connect, proveListener, type ListenerProof } from "../../../plugins/blackbox/sdk/typescript/dist/index.js";
 import { localFetch } from "./localHttp.js";
 
 /** One finding as Blackbox's Python writes it (`Finding.to_dict()`); only these fields are read. */
@@ -259,8 +259,10 @@ export class VerdictClient {
   }
 
   private link(): Promise<Link> {
-    // connect() never raises when no engine answers; it connects on the next call (the SDK's contract).
-    this.linkPromise ??= connect({ asAgent: true, port: portOf(this.baseUrl) }) as unknown as Promise<Link>;
+    // connect() never raises when no engine answers; it connects on the next call (the SDK's contract). A connection
+    // that failed (an engine too old for this SDK, say) is asked again on the next call: an upgrade then takes.
+    this.linkPromise ??= (connect({ asAgent: true, port: portOf(this.baseUrl) }) as unknown as Promise<Link>)
+      .catch((error) => { this.linkPromise = null; throw error; });
     return this.linkPromise;
   }
 
@@ -282,7 +284,9 @@ export class VerdictClient {
       const answer = await (await this.link()).request("POST", "/api/v1/check", { body: { tool: toolName, args }, timeoutMs: this.left(deadline) });
       return fromV1(answer.body) ?? await this.afterFailure(deadline);   // an answer that is not a verdict
     } catch (error) {
-      if (error instanceof NotFound) return this.legacy.ask(toolName, args);   // an engine older than v1
+      // An engine older than v1 (404), or older than this SDK needs (OpenClaw can update before the engine): asked on
+      // the route it had (Lina's live proof: it was refused outright).
+      if (error instanceof NotFound || error instanceof EngineTooOld) return this.legacy.ask(toolName, args);
       if (error instanceof EngineTimeout || Date.now() >= deadline) return LATE;
       if (error instanceof EngineNotRunning) return null;
       if (error instanceof BlackboxError && NOT_READ.has(error.status)) return UNREAD;

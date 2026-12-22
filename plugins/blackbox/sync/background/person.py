@@ -57,7 +57,10 @@ def _through_engine(args: argparse.Namespace) -> Optional[int]:
     """The exit code of a sync the engine ran, or None when no engine answers as the owner's (sync here then)."""
     from ...kernel import bundled_sdk
     sdk = bundled_sdk.client()
-    bb = sdk.connect()
+    try:
+        bb = sdk.connect()
+    except sdk.errors.EngineTooOld:   # an engine older than this command: sync here, as with no engine
+        return None
     if not bb.running or not isinstance(bb, sdk.Client):
         return None
     try:

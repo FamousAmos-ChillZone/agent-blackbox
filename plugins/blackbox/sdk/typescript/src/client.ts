@@ -25,7 +25,8 @@ import * as ns from "./namespaces.ts";
 import { Transport, type Answer, type OwnerProof } from "./transport.ts";
 
 export const API = "v1";
-export const MIN_ENGINE_VERSION = "1.10.0";
+/** The oldest engine this client works with: the engine its own install runs (DEC-301; the release raises both). */
+export const MIN_ENGINE_VERSION = "1.9.1";
 const HEALTH_PATH = "/api/v1/health";
 const CHECK_PATH = "/api/v1/check";
 const DECISIONS: ReadonlySet<string> = new Set(["allow", "flag", "ask", "block"]);
