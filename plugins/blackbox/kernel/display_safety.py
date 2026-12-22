@@ -71,6 +71,17 @@ def show_hidden(value: object, limit: int = 600) -> str:
     return shown if len(text) <= limit else f"{shown}… ({len(text) - limit} more characters)"
 
 
+def non_ascii_beside(value: object, limit: int = 300) -> str:
+    """*value* as written, and when any character in it is not plain ASCII, the same text spelt out beside it
+    (``Dосker (written D<U+043E><U+0441>ker)``): a name in look-alike letters (Cyrillic о for Latin o) reads like
+    another, so a person deciding on it sees which letters it really holds (security review B3). Invisible and control
+    characters are spelt out as :func:`show_hidden` does."""
+    text = show_hidden(value, limit)
+    if text.isascii():
+        return text
+    return f"{text} (written {''.join(ch if ch.isascii() else f'<U+{ord(ch):04X}>' for ch in text)})"
+
+
 class Worded(str):
     """A sentence about *values* that may show them shortened; *whole* carries every one in full, so two
     sentences that read alike about different values can be told apart. A plain ``str`` elsewhere."""
