@@ -108,3 +108,10 @@ def test_a_word_the_lexer_can_not_decode_is_refused_in_every_mode(mode, command)
 ])
 def test_ordinary_ansi_c_quoting_is_not_refused(mode, command):
     assert _decision(command) != "block"
+
+
+def test_a_control_escape_past_ascii_leaves_the_line_unread_never_raises():
+    """``\\cß``: its upper case is two letters, and the decoder raised TypeError out of the lexer (found porting the
+    reader to the OpenClaw bridge). It is a word the lexer can not decode: unread, never a crash."""
+    from plugins.blackbox.detection.command_line import lexer
+    assert lexer._lexed("echo $'\\cß' x")[2] is True
