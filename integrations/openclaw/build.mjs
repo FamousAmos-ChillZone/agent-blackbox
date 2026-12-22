@@ -28,6 +28,9 @@ const DIST = join(HERE, "dist");
 const BUNDLE = join(DIST, "index.js");
 /** Read at runtime beside the bundle (seedPhrase.ts: `new URL("./bip39-english.txt", import.meta.url)`). */
 const RUNTIME_FILES = ["bip39-english.txt"];
+/** The engine SDK's committed build, bundled in through verdictClient.ts (DEC-283): fingerprinted too, so an SDK change
+ * without a rebuild fails as a src/ change does. */
+const SDK_DIST = join(HERE, "..", "..", "plugins", "blackbox", "sdk", "typescript", "dist");
 const BANNER_PREFIX = "/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:";
 
 function sourceFiles(dir = SRC) {
@@ -38,17 +41,20 @@ function sourceFiles(dir = SRC) {
 }
 
 /**
- * sha256 over every file under src/, in sorted relative-path order: `path NUL bytes NUL`, with
- * CRLF read as LF so a Windows checkout gives the same answer. The Python test computes the same.
+ * sha256 over every file under src/, in sorted relative-path order, then every .js file of the engine SDK's build
+ * (`sdk/<name>`, sorted): `path NUL bytes NUL`, with CRLF read as LF so a Windows checkout gives the same answer. The
+ * Python test computes the same.
  */
 export function sourceFingerprint() {
   const hash = createHash("sha256");
-  for (const path of sourceFiles()) {
-    hash.update(relative(SRC, path).split(sep).join("/"));
+  const add = (name, path) => {
+    hash.update(name);
     hash.update("\0");
     hash.update(readFileSync(path, "latin1").replaceAll("\r\n", "\n"), "latin1");
     hash.update("\0");
-  }
+  };
+  for (const path of sourceFiles()) add(relative(SRC, path).split(sep).join("/"), path);
+  for (const name of readdirSync(SDK_DIST).filter((file) => file.endsWith(".js")).sort()) add(`sdk/${name}`, join(SDK_DIST, name));
   return hash.digest("hex");
 }
 

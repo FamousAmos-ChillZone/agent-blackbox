@@ -34,11 +34,15 @@ plugin_copy = load_blackbox("attach.plugin_copy")
 
 
 def _source_fingerprint() -> str:
-    """The same sum build.mjs writes: sorted relative path, NUL, bytes (CRLF as LF), NUL."""
+    """The same sum build.mjs writes: sorted relative path, NUL, bytes (CRLF as LF), NUL — src/, then the engine
+    SDK's build files it bundles (``sdk/<name>``)."""
     digest = hashlib.sha256()
     source = BRIDGE / "src"
-    for path in sorted(p for p in source.rglob("*") if p.is_file()):
-        digest.update(path.relative_to(source).as_posix().encode())
+    sdk = BRIDGE.parents[1] / "plugins" / "blackbox" / "sdk" / "typescript" / "dist"   # bundled in (DEC-283)
+    named = [(path.relative_to(source).as_posix(), path) for path in sorted(p for p in source.rglob("*") if p.is_file())]
+    named += [(f"sdk/{path.name}", path) for path in sorted(sdk.glob("*.js"))]
+    for name, path in named:
+        digest.update(name.encode())
         digest.update(b"\0")
         digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
         digest.update(b"\0")
