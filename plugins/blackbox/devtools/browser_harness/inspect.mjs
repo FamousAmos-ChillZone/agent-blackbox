@@ -4,11 +4,11 @@
 //
 // Run:  node inspect.mjs
 
-import { openDashboard, ensurePaired, DASH } from './lib/harness.mjs';
+import { openDashboard, ensureReadable, DASH } from './lib/harness.mjs';
 
-const { context, page, net } = await openDashboard({ headless: false });
+const { context, page, net } = await openDashboard();
 try {
-  await ensurePaired(page);
+  await ensureReadable(page);
   await page.goto(DASH + '/security', { waitUntil: 'networkidle' });
   await page.waitForTimeout(1500);
 

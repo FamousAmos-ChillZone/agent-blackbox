@@ -1,16 +1,17 @@
 // Permission card, real-browser check (misc/sdk-card-browser-check.md).
-// Covers steps 2, 3, 5 (Deny), 6, 7 and 8. The macOS password-confirm steps
+// Covers steps 2, 3, 5 (Deny), 6, 7 and 8. Reads are authorized with the owner
+// token (DEC-308; see lib/harness.mjs). The macOS password-confirm steps
 // (step 4 save; step 5 full Allow grant; step 7 Stop-it confirm) are left
 // MANUAL by design — this harness drives only the read, routing and the
 // at-once (no-dialog) decisions, and reports the rest as SKIP with a note.
 //
-// Run (after `node pair.mjs`):  node permission-card.mjs
+// Run (on the test VM, as owner):  node permission-card.mjs   (BB_HEADLESS=1 ok)
 
-import { openDashboard, ensurePaired, selectAgentAndShow, Report, DASH } from './lib/harness.mjs';
+import { openDashboard, ensureReadable, selectAgentAndShow, Report, DASH } from './lib/harness.mjs';
 
 const FIELD_LABELS = ['While blocked:', 'If you relax it:', 'Strict default:', 'When it applies:'];
 
-const { context, page, net } = await openDashboard({ headless: false });
+const { context, page, net } = await openDashboard();
 const r = new Report('permission-card');
 
 async function textCount(label) {
@@ -18,7 +19,7 @@ async function textCount(label) {
 }
 
 try {
-  await ensurePaired(page);
+  await ensureReadable(page);
   await page.goto(DASH + '/security', { waitUntil: 'networkidle' });
   await page.waitForSelector('text=Strict default:', { timeout: 15000 });
 
@@ -89,10 +90,14 @@ try {
   //      "Stop it" confirm is a manual password step. ----
   try {
     await page.goto(DASH + '/shields/file-shield/', { waitUntil: 'networkidle' });
-    const sameCard = (await textCount('Strict default:')) > 0 && (await textCount('Refused in Audit mode too')) > 0;
-    const restartNeeded = (await textCount('restart needed')) > 0 || (await page.getByRole('button', { name: /Stop it/i }).count()) > 0;
+    await page.waitForTimeout(1500);
+    // The same permission card (the "Refused in Audit mode too" list is a
+    // Security-page section, not the File Shield page — so check the card).
+    const sameCard = (await textCount('Strict default:')) > 0 && (await textCount('While blocked:')) > 0;
+    const restartNeededNow = (await textCount('restart needed')) > 0;
+    const stopItAffordance = (await page.getByText(/Stop it/i).count()) > 0;
     r.add('Step 7 (File Shield parity)', sameCard ? 'PASS' : 'FAIL',
-      `sameCard=${sameCard} restartNeededVisible=${restartNeeded} (Stop-it confirm is MANUAL)`);
+      `sameCard=${sameCard} stopItAffordance=${stopItAffordance} restartNeededNow=${restartNeededNow} (Stop-it confirm is MANUAL)`);
     if (!sameCard) await r.shot(page, 'step7');
   } catch (e) {
     await r.shot(page, 'step7');
