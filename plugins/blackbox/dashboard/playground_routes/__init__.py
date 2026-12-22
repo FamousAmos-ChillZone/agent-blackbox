@@ -25,7 +25,7 @@ the session token on it (KI-028 / LES-006); nothing here bypasses that.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 #: The panel script, kept with the dashboard's other static files (``dashboard/static/``).
 SCRIPT = Path(__file__).resolve().parents[1] / "static" / "playground.js"
@@ -39,17 +39,20 @@ LaneReader = Callable[[Any], Any]
 LANE_TTL_SECONDS = 10.0
 
 
+#: Reads the Blackbox settings: the app's ``engine.Wiring.config`` (a fresh wiring's when None).
+Settings = Callable[[], Any]
+
+
 def _read_now(cfg: Any) -> Any:
     from ... import playground
     return playground.read_lane(cfg)
 
 
-def state_payload(lane_of: LaneReader = _read_now) -> dict[str, Any]:
+def state_payload(lane_of: LaneReader = _read_now, settings: Optional[Settings] = None) -> dict[str, Any]:
     """Everything the panel draws, in one read."""
-    from ... import playground
-    from ...kernel.config import load_blackbox_config
+    from ... import engine, playground
 
-    cfg = load_blackbox_config()
+    cfg = engine.Wiring.settings_now(settings)
     view = lane_of(cfg) if cfg.community_sandbox else None
     return {
         "sandbox": cfg.community_sandbox,
@@ -84,42 +87,40 @@ def _safe_detail(detail: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _sandbox_view(lane_of: LaneReader) -> Any:
+def _sandbox_view(lane_of: LaneReader, settings: Optional[Settings] = None) -> Any:
     """The sandbox lane when sandbox mode is on, else an empty unreadable view."""
-    from ... import playground
-    from ...kernel.config import load_blackbox_config
+    from ... import engine, playground
 
-    cfg = load_blackbox_config()
+    cfg = engine.Wiring.settings_now(settings)
     return lane_of(cfg) if cfg.community_sandbox else playground.LaneView(cfg.context_graph_id, False, ())
 
 
 def graph_payload(q: str, category: str, ecosystem: str, offset: int, limit: int,
-                  lane_of: LaneReader = _read_now) -> dict[str, Any]:
+                  lane_of: LaneReader = _read_now, settings: Optional[Settings] = None) -> dict[str, Any]:
     """The sandbox lane as a Community graph page."""
     from ... import playground
 
     from ..safe_payloads import safe_identifier, safe_text
 
-    page = playground.graph.graph_page(_sandbox_view(lane_of), q=q, category=category, ecosystem=ecosystem,
+    page = playground.graph.graph_page(_sandbox_view(lane_of, settings), q=q, category=category, ecosystem=ecosystem,
                                        offset=offset, limit=limit)
     page["threats"] = [{**threat, "identifier": safe_identifier(threat["identifier"]), "name": safe_text(threat["name"]),
                         "severity": safe_text(threat["severity"], 16)} for threat in page["threats"]]
     return page
 
 
-def threat_payload(identifier: str, lane_of: LaneReader = _read_now) -> dict[str, Any]:
+def threat_payload(identifier: str, lane_of: LaneReader = _read_now, settings: Optional[Settings] = None) -> dict[str, Any]:
     """One sandbox threat as a Community threat detail."""
     from ... import playground
 
-    return _safe_detail(playground.graph.threat_detail(_sandbox_view(lane_of), identifier))
+    return _safe_detail(playground.graph.threat_detail(_sandbox_view(lane_of, settings), identifier))
 
 
-def local_payload() -> dict[str, Any]:
+def local_payload(settings: Optional[Settings] = None) -> dict[str, Any]:
     """This node's sandbox tests for the findings table and the Local tab (empty outside sandbox mode)."""
-    from ... import playground
-    from ...kernel.config import load_blackbox_config
+    from ... import engine, playground
 
-    if not load_blackbox_config().community_sandbox:
+    if not engine.Wiring.settings_now(settings).community_sandbox:
         return {"sandbox": False, "findings": [], "audit": [],
                 "local": {"sessions": [], "sessionCount": 0, "threatCount": 0}}
     return {"sandbox": True, "findings": playground.recent_tests(limit=100), "audit": playground.sandbox_audit(),
@@ -137,12 +138,11 @@ def run_payload(body: Any) -> tuple[int, dict[str, Any]]:
         return 409, {"ok": False, "error": str(exc)}
 
 
-def wallet_list_payload() -> dict[str, Any]:
+def wallet_list_payload(settings: Optional[Settings] = None) -> dict[str, Any]:
     """The wallet tests the panel lists (empty outside sandbox mode)."""
-    from ... import playground
-    from ...kernel.config import load_blackbox_config
+    from ... import engine, playground
 
-    return {"tests": playground.wallet_tests() if load_blackbox_config().community_sandbox else []}
+    return {"tests": playground.wallet_tests() if engine.Wiring.settings_now(settings).community_sandbox else []}
 
 
 def wallet_run_payload(body: Any) -> tuple[int, dict[str, Any]]:
@@ -156,18 +156,27 @@ def wallet_run_payload(body: Any) -> tuple[int, dict[str, Any]]:
         return 409, {"ok": False, "error": str(exc)}
 
 
-def register(app: Any, swr: Cache) -> None:
-    """Add the panel script and the Playground routes to *app*. The sandbox lane is read through
-    *swr* (the dashboard's stale-while-revalidate node cache): one node query per graph per
-    :data:`LANE_TTL_SECONDS`, however many tabs poll — never one per request."""
-    from fastapi import Body, Query
-    from fastapi.responses import FileResponse, JSONResponse
+def _cached_lanes(swr: Cache) -> LaneReader:
+    """The sandbox lane read through *swr*: one node query per graph per :data:`LANE_TTL_SECONDS`."""
     from ... import playground
 
     def cached_lane(cfg: Any) -> Any:
         graph = cfg.context_graph_id
         view = swr(f"playground:lane:{graph}", lambda: playground.read_lane(cfg), None, LANE_TTL_SECONDS)
         return view if view is not None else playground.LaneView(graph, False, ())   # first read still in flight
+    return cached_lane
+
+
+def register(app: Any, swr: Cache) -> None:
+    """Add the panel script and the Playground routes to *app*. The sandbox lane is read through
+    *swr* (the dashboard's stale-while-revalidate node cache): one node query per graph per
+    :data:`LANE_TTL_SECONDS`, however many tabs poll — never one per request."""
+    from fastapi import Body, Query
+    from fastapi.responses import FileResponse, JSONResponse
+    from ... import engine
+
+    settings = engine.Wiring.of(app).config   # the app's settings reader (I2)
+    cached_lane = _cached_lanes(swr)
 
     @app.get("/playground.js")
     def playground_script() -> Any:
@@ -175,20 +184,20 @@ def register(app: Any, swr: Cache) -> None:
 
     @app.get("/api/playground")
     def playground_state() -> Any:
-        return JSONResponse(state_payload(cached_lane), headers=NO_CACHE)
+        return JSONResponse(state_payload(cached_lane, settings), headers=NO_CACHE)
 
     @app.get("/api/playground/graph")
     def playground_graph(q: str = Query(""), category: str = Query(""), ecosystem: str = Query(""),
                          offset: int = Query(0), limit: int = Query(200)) -> Any:
-        return JSONResponse(graph_payload(q, category, ecosystem, offset, limit, cached_lane), headers=NO_CACHE)
+        return JSONResponse(graph_payload(q, category, ecosystem, offset, limit, cached_lane, settings), headers=NO_CACHE)
 
     @app.get("/api/playground/local")
     def playground_local() -> Any:
-        return JSONResponse(local_payload(), headers=NO_CACHE)
+        return JSONResponse(local_payload(settings), headers=NO_CACHE)
 
     @app.get("/api/playground/threat")
     def playground_threat(identifier: str = Query(..., min_length=1)) -> Any:
-        return JSONResponse(threat_payload(identifier, cached_lane), headers=NO_CACHE)
+        return JSONResponse(threat_payload(identifier, cached_lane, settings), headers=NO_CACHE)
 
     # A plain (sync) handler: FastAPI runs it in its thread pool, so a test that waits
     # up to ~90 s for its share never blocks the dashboard. The body is a plain dict
@@ -200,7 +209,7 @@ def register(app: Any, swr: Cache) -> None:
 
     @app.get("/api/playground/wallets")
     def playground_wallets() -> Any:
-        return JSONResponse(wallet_list_payload(), headers=NO_CACHE)
+        return JSONResponse(wallet_list_payload(settings), headers=NO_CACHE)
 
     @app.post("/api/playground/wallets/run")
     def playground_wallet_run(body: dict[str, Any] = Body(default={})) -> Any:
