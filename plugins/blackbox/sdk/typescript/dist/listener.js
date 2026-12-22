@@ -11,8 +11,10 @@
  * either, and says so). The OS code is in `platform/`: Linux reads /proc; macOS asks the hook runner's own lookup
  * (`platform/macos.ts`).
  */
+import * as fs from "node:fs";
+import * as path from "node:path";
 import * as discovery from "./discovery.js";
-import { listeningOwner, startedAt } from "./platform/linux.js";
+import { listeningOwner, startedAt, startTicks } from "./platform/linux.js";
 import { listenerOf, lookupInstalled } from "./platform/macos.js";
 /** How much later than its record the listener may have started (the record is written right after the bind). */
 const RECORDED_SLACK_SECONDS = 2;
@@ -20,6 +22,8 @@ const RECORDED_SLACK_SECONDS = 2;
  * record names another listener or that process is gone. A failed proof is never kept. */
 export const PROOF_TTL_MS = 30_000;
 const kept = new Map();
+/** The dashboard's own record of its process, beside the hook runner (`dashboard.command.DASHBOARD_RECORD_FILE`). */
+const DASHBOARD_RECORD = "dashboard.json";
 /** Whether *pid* is a running process of this user (signal 0: nothing is sent). */
 function alive(pid) {
     try {
@@ -30,24 +34,81 @@ function alive(pid) {
         return false;
     }
 }
-/** The engine's record for *port*: in *home* when given, else in the first home the SDK's discovery expects
- * (`BLACKBOX_HOME`, then `<HERMES_HOME>/blackbox`) whose record names this port. */
 function homesFor(home, env) {
     return home ? [home] : [discovery.homeFrom(undefined, env), ...discovery.expectedHomes(env)].filter((each) => !!each);
 }
+function dashboardRecord(home, port) {
+    try {
+        const row = JSON.parse(fs.readFileSync(path.join(home, "agent-hooks", DASHBOARD_RECORD), "utf8").slice(0, 4096));
+        if (row?.port !== port || !Number.isInteger(row?.pid))
+            return null;
+        return { home, pid: row.pid, engineStart: null, dashboardStart: Number.isInteger(row.start) ? row.start : null };
+    }
+    catch {
+        return null;
+    }
+}
+/** The record for *port*: in *home* when given, else in the homes the SDK's discovery expects (`BLACKBOX_HOME`, then
+ * `<HERMES_HOME>/blackbox`) — an engine record first in every home, then a dashboard record. */
 function recordFor(port, home, env) {
     const homes = homesFor(home, env);
     for (const candidate of homes) {
         try {
             const record = discovery.readRecord(candidate);
             if (record.port === port)
-                return { ...record, home: candidate };
+                return { home: candidate, pid: record.pid, engineStart: record.startedAt, dashboardStart: null };
         }
         catch {
             // no engine recorded there
         }
     }
+    for (const candidate of homes) {
+        const found = dashboardRecord(candidate, port);
+        if (found !== null)
+            return found;
+    }
     return null;
+}
+/** The listener's start held to its record: *unixStart* in unix seconds, *osStart* in this OS's own units. */
+function startHolds(record, unixStart, osStart) {
+    if (record.engineStart !== null) {
+        if (unixStart === null)
+            return "could-not-tell";
+        return unixStart <= record.engineStart + RECORDED_SLACK_SECONDS ? "proven" : "not-ours";
+    }
+    if (record.dashboardStart === null)
+        return "proven"; // a record with no start (1.9.x on macOS): its pid, as the hook runner
+    return osStart === record.dashboardStart ? "proven" : "not-ours"; // unreadable or another start: reused, as the runner
+}
+function proveOnMac(port, record, now) {
+    if (!lookupInstalled(record.home))
+        return "could-not-tell"; // the engine's own home has no lookup to ask
+    // WHY kept, and keyed so: while the recorded listener runs it holds the port, so nothing else can take it; a new
+    // record (another pid or start), the process gone or 30 s passed each prove it again.
+    const key = `${record.home}\0${port}`;
+    const start = record.engineStart ?? record.dashboardStart;
+    const last = kept.get(key);
+    if (last && last.pid === record.pid && last.start === start && now() - last.at < PROOF_TTL_MS && alive(record.pid)) {
+        return "proven";
+    }
+    kept.delete(key);
+    const found = listenerOf(port, record.home);
+    if (found === null)
+        return "could-not-tell";
+    if (found.pid !== record.pid)
+        return "not-ours";
+    const proof = startHolds(record, found.start, found.start); // macOS: the lookup's start is unix seconds, the OS's own unit
+    if (proof === "proven")
+        kept.set(key, { pid: record.pid, start, at: now() });
+    return proof;
+}
+function proveOnLinux(port, record, root) {
+    const owner = listeningOwner(port, root);
+    if (owner === null)
+        return "could-not-tell";
+    if (owner !== record.pid)
+        return "not-ours";
+    return startHolds(record, startedAt(owner, root), startTicks(owner, root));
 }
 export function proveListener(port, home = null, platform = process.platform, env = process.env, root, now = Date.now) {
     if (platform !== "linux" && platform !== "darwin")
@@ -60,34 +121,5 @@ export function proveListener(port, home = null, platform = process.platform, en
     const record = recordFor(port, home, env);
     if (record === null)
         return "could-not-tell";
-    if (platform === "darwin") {
-        if (!lookupInstalled(record.home))
-            return "could-not-tell"; // the engine's own home has no lookup to ask
-        // WHY kept, and keyed so: while the recorded listener runs it holds the port, so nothing else can take it; a
-        // new record (another pid or start), the process gone or 30 s passed each prove it again.
-        const key = `${record.home}\0${port}`;
-        const last = kept.get(key);
-        if (last && last.pid === record.pid && last.start === record.startedAt && now() - last.at < PROOF_TTL_MS
-            && alive(record.pid))
-            return "proven";
-        kept.delete(key);
-        const found = listenerOf(port, record.home);
-        if (found === null)
-            return "could-not-tell";
-        if (found.pid !== record.pid)
-            return "not-ours";
-        if (found.start > record.startedAt + RECORDED_SLACK_SECONDS)
-            return "not-ours";
-        kept.set(key, { pid: record.pid, start: record.startedAt, at: now() });
-        return "proven";
-    }
-    const owner = listeningOwner(port, root);
-    if (owner === null)
-        return "could-not-tell";
-    if (owner !== record.pid)
-        return "not-ours";
-    const started = startedAt(owner, root);
-    if (started === null)
-        return "could-not-tell";
-    return started <= record.startedAt + RECORDED_SLACK_SECONDS ? "proven" : "not-ours";
+    return platform === "darwin" ? proveOnMac(port, record, now) : proveOnLinux(port, record, root);
 }
