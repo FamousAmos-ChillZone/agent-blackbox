@@ -68,6 +68,7 @@ gaps found while testing 1.9.0 on real macOS and Linux machines.
 - **OpenClaw** reaches Blackbox again for its verdicts.
 - **The dashboard.** Every dashboard read now needs the session key, as every change already did.
 - **Open places.** Taking back an opened place closes it again.
+- **Linux password dialog.** An agent may not register itself as the system's password dialog on Linux.
 - **Copies and archives.** A copy or archive that deletes what it copies is judged as a change to
   what it deletes.
 - **Agent launchers come first** in every kind of zsh, including login shells without a terminal,
