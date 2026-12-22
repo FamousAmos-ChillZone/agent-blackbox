@@ -31,6 +31,7 @@ from .agent_records import (
     AgentProtection,
     AgentScopeSettings,
     AttachedAgent,
+    ConnectedAgent,
 )
 from .conversation_records import ConversationTurn, FindingConversation, KeptPrompt
 from .file_records import (
@@ -108,7 +109,7 @@ from .shield_records import (
 MODELS.update({model.__name__: model for model in (Agent, AgentProtection, AgentAction, AgentInstance, AgentCoverage, AgentProblem, AgentProfile,
                                                     AgentProcess, AgentFacet, AgentHistoryFacets, AgentInstructionFile,
                                                     AgentScopeSettings, AgentMcpServer, AgentProfileDetail, AttachedAgent,
-                                                    AgentAttachCoverage, AgentProtectAll)})   # a nested record before its user   # the agents screen's records (A3)
+                                                    AgentAttachCoverage, AgentProtectAll, ConnectedAgent)})   # a nested record before its user   # the agents screen's records (A3)
 MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt)})   # DEC-290
 MODELS.update({model.__name__: model for model in (   # the shields screen's events (§18)
     ShieldEventFact, ShieldEventStep, ShieldEventSession, ShieldEvent)})
@@ -151,6 +152,7 @@ __all__ = [
     "BadRecord",
     "CataloguePermission",
     "CheckRequest",
+    "ConnectedAgent",
     "ConversationTurn",
     "ErrorBody",
     "Event",

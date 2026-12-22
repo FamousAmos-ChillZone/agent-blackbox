@@ -177,6 +177,21 @@ def _agent_process(call: Call) -> Any:
     return answers.ok(call.front.agent_process(int(call.ident)))
 
 
+def _connected(call: Call) -> Any:
+    """The Connected agents strip: the dashboard's own builder (``agents_routes.agents_payload``), so v1 and the
+    dashboard's route can not drift; its wallet address, report counts and community agents are left out."""
+    from .. import agents_routes
+    sources = getattr(call.request.app.state, "agent_sources", None)
+    if sources is None:
+        return answers.error(call.request, 503, "engine_unavailable", "the agents screen is not set up in this app")
+    cards = tuple(engine.models.ConnectedAgent(
+        kind=str(row.get("framework") or ""), folder=str(row.get("workspace") or ""), label=str(row.get("workspace_label") or ""),
+        active=row.get("is_active") is True, findings=int(row.get("findings") or 0), local=row.get("is_local") is True,
+        blackbox_host=row.get("blackbox_host") is True, dashboard_managed=row.get("dashboard_managed") is True)
+        for row in agents_routes.agents_payload(sources).get("agents") or ())
+    return answers.page(cards, None)
+
+
 def _found(call: Call, record: Any, what: str) -> Any:
     return answers.ok(record) if record is not None else answers.error(call.request, 404, "not_found", f"no such {what}")
 
@@ -198,6 +213,7 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
     "agents.coverage": lambda call: answers.page(call.front.agent_coverage(), None),
     "agents.instance_actions": _agent_actions,
     "agents.profiles": lambda call: answers.page(call.front.agent_profiles(), None),
+    "agents.connected": _connected,
     "agents.profile": lambda call: _found(call, call.front.agent_profile(call.query.get("agent") or "", call.query.get("home") or "",
                                                                          call.query.get("project") or ""), "agent profile"),
     "agents.process": _agent_process,

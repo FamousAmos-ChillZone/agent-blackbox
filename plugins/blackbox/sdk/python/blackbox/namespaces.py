@@ -247,6 +247,10 @@ class Agents(_Namespace):
     def protect(self, agent_id: str, on: bool = True) -> Change[models.Agent]:
         return self._change(f"/api/v1/agents/{_one(agent_id)}/protection", {"on": on}, models.Agent)
 
+    def connected(self) -> Page[models.ConnectedAgent]:
+        """The Connected agents strip: one card per protected agent, whether it is active and its findings."""
+        return self._list("/api/v1/agents/connected", models.ConnectedAgent)
+
     def attach_coverage(self) -> models.AgentAttachCoverage:
         """Whether new agents are protected automatically, the agents not protected, and the recent automatic ones."""
         return self._get("/api/v1/agents/attach-coverage", models.AgentAttachCoverage)

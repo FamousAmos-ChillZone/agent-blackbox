@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:6581539fc4443b863f5006b4c206593dfcea7d2f919e3886196f2586f7820a1c */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:58fe8397934f689046bf9bed803ac67293de5844409acab195ad4251468375a4 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4155,6 +4155,10 @@ var Agents = class extends Namespace {
   /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
   forget(id) {
     return this.change(`/api/v1/agents/${one(id)}/forget`, {});
+  }
+  /** The Connected agents strip: one card per protected agent, whether it is active and its findings. */
+  connected() {
+    return this.fetchPage("/api/v1/agents/connected");
   }
   /** Whether new agents are protected automatically, the agents not protected, and the recent automatic ones. */
   attachCoverage() {

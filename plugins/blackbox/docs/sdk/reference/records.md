@@ -386,6 +386,21 @@ An action to judge: the tool and its arguments as the agent would run it. ``args
 | `session` | text or null | no |
 | `tool` | text | yes |
 
+## ConnectedAgent
+
+One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a ``label`` ("" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the dashboard manages. Never the node's wallet address or community counts.
+
+| Field | Type | Always there |
+|---|---|---|
+| `active` | true or false | no |
+| `blackbox_host` | true or false | no |
+| `dashboard_managed` | true or false | no |
+| `findings` | whole number | no |
+| `folder` | text | no |
+| `kind` | text | yes |
+| `label` | text | no |
+| `local` | true or false | no |
+
 ## ConversationTurn
 
 One turn of the conversation around a finding.

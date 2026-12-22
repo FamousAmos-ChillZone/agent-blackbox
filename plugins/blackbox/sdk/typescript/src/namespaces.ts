@@ -241,6 +241,8 @@ export class Agents extends Namespace {
   protect(id: string, on = true): Promise<Change<m.Agent>> { return this.change(`/api/v1/agents/${one(id)}/protection`, { on }); }
   /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
   forget(id: string): Promise<Change<m.Agent>> { return this.change(`/api/v1/agents/${one(id)}/forget`, {}); }
+  /** The Connected agents strip: one card per protected agent, whether it is active and its findings. */
+  connected(): Promise<Page<m.ConnectedAgent>> { return this.fetchPage("/api/v1/agents/connected"); }
   /** Whether new agents are protected automatically, the agents not protected, and the recent automatic ones. */
   attachCoverage(): Promise<m.AgentAttachCoverage> { return this.fetchOne("/api/v1/agents/attach-coverage"); }
   /** Protect every agent, now and later (never one the person switched off): how many, and every error. */
