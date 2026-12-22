@@ -241,8 +241,7 @@ def _owner_get(v1, path):
 
 def test_anyone_reads_the_threat_status(v1, monkeypatch):
     sync = load_blackbox("sync")
-    monkeypatch.setattr(sync, "threat_status", lambda cfg, rs: {"state": "behind", "verified_rules": 9,
-                                                                "community_rules": 0, "last_sync": None})
+    monkeypatch.setattr(sync, "threat_status", lambda cfg, rs: sync.GraphStatus("behind", 9, 0))
     _as_plain_program(v1)
     assert v1.client.get("/api/v1/threats").json() == {"state": "behind", "verified_rules": 9, "community_rules": 0,
                                                         "last_sync": None}

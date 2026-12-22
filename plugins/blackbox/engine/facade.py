@@ -152,8 +152,8 @@ class Engine:
         from .. import ruleset, sync
         from ..kernel.config import load_blackbox_config
         status = sync.threat_status(load_blackbox_config(), ruleset)
-        return models.ThreatStatus(state=status["state"], verified_rules=int(status["verified_rules"]),
-                                   community_rules=int(status["community_rules"]), last_sync=status["last_sync"])
+        return models.ThreatStatus(state=status.state, verified_rules=status.verified_rules,
+                                   community_rules=status.community_rules, last_sync=status.last_sync)
 
     def threat_lookup(self, value: str) -> models.ThreatMatch:
         """What the threat graph says about one exact *value* (``ruleset.lookup_value``). A lookup that could not
