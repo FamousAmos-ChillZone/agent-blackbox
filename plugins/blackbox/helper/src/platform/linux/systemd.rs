@@ -31,13 +31,36 @@ pub trait Systemd {
     fn reload(&self);
     /// Whether *unit* is active (`is-active`).
     fn active(&self, unit: &str) -> bool;
+    /// Whether *unit* is still stopping (its ActiveState is `deactivating`).
+    fn stopping(&self, unit: &str) -> bool;
     /// Gives *paths* SELinux's default labels when SELinux is on.
     fn relabel(&self, paths: &[&Path]);
     /// Waits *pause* (a fake returns at once).
     fn pause(&self, pause: Duration);
 }
 
-/// Enables and starts *unit*, then waits until it is active. Call [`Systemd::stop`] first.
+/// How many times ([`ACTIVE_PAUSE`] apart) to ask whether a stopped unit is gone (100 s). WHY past
+/// systemd's own 90 s stop timeout: an older helper waits out a slow plan read before it stops
+/// (BB-LINUX-126), and systemd kills it at 90 s, so the unit is gone before this runs out.
+pub const STOP_TRIES: u32 = 400;
+
+/// Stops *unit* and waits (bounded, [`STOP_TRIES`]) until it is no longer stopping: true when it is
+/// gone. WHY: `systemctl stop` is bounded at 10 s here, and a helper still stopping after that would
+/// make the next start queue behind it and time out, or, in an uninstall, apply one more plan after
+/// DNS was put back and then be killed with DNS pointing at its resolver (BB-LINUX-126).
+pub fn stop_and_wait(systemd: &dyn Systemd, unit: &str) -> bool {
+    systemd.stop(unit);
+    for _ in 0..STOP_TRIES {
+        if !systemd.stopping(unit) {
+            return true;
+        }
+        systemd.pause(ACTIVE_PAUSE);
+    }
+    eprintln!("blackbox-netd: {unit} was still stopping after {} s; going on", STOP_TRIES as u64 * ACTIVE_PAUSE.as_millis() as u64 / 1000);
+    false
+}
+
+/// Enables and starts *unit*, then waits until it is active. Call [`stop_and_wait`] first.
 pub fn start(systemd: &dyn Systemd, unit: &str) -> Result<(), String> {
     systemd.enable_now(unit)?;
     for _ in 0..ACTIVE_TRIES {
@@ -82,6 +105,10 @@ impl Systemd for SystemSystemd {
     fn active(&self, unit: &str) -> bool {
         Self::run(SYSTEMCTL, &["is-active", "--quiet", unit]).is_ok()
     }
+    fn stopping(&self, unit: &str) -> bool {
+        Self::run(SYSTEMCTL, &["show", "--property=ActiveState", "--value", unit])
+            .map(|state| state.trim() == "deactivating").unwrap_or(false)
+    }
 
     fn relabel(&self, paths: &[&Path]) {
         if !Path::new(SELINUX_ENFORCE).exists() {
@@ -118,6 +145,9 @@ pub(crate) mod fake {
         pub enabled: bool,
         pub starts: u32,
         pub stops: u32,
+        /// How many more times the unit answers "still stopping" after a stop (an old helper
+        /// waiting out a slow plan read).
+        pub stopping_for: u32,
         pub relabelled: Vec<String>,
     }
 
@@ -145,6 +175,12 @@ pub(crate) mod fake {
         fn reload(&self) {}
         fn active(&self, _unit: &str) -> bool {
             self.state.borrow().active
+        }
+        fn stopping(&self, _unit: &str) -> bool {
+            let mut state = self.state.borrow_mut();
+            let still = state.stopping_for > 0;
+            state.stopping_for = state.stopping_for.saturating_sub(1);
+            still
         }
         fn relabel(&self, paths: &[&Path]) {
             self.state.borrow_mut().relabelled.extend(paths.iter().map(|path| path.display().to_string()));
