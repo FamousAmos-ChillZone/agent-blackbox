@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:787527cc9cfadc2c35063fb45df0458f04772159771c11c48d15af352d43977e */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:436f6589672445d5ec17fde3cbe1df068c042cf8cb4c8775ef88ec6bda4db1e7 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4162,6 +4162,17 @@ var Approvals = class extends Namespace {
 var Agents = class extends Namespace {
   list() {
     return this.fetchPage("/api/v1/agents");
+  }
+  /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
+  instances(options2 = {}) {
+    return this.fetchPage("/api/v1/agents/instances", { state: options2.state ?? "live", limit: options2.limit ?? 20, cursor: options2.cursor });
+  }
+  instance(id) {
+    return this.fetchOne(`/api/v1/agents/instances/${one(id)}`);
+  }
+  /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
+  coverage() {
+    return this.fetchPage("/api/v1/agents/coverage");
   }
   protect(id, on = true) {
     return this.change(`/api/v1/agents/${one(id)}/protection`, { on });
