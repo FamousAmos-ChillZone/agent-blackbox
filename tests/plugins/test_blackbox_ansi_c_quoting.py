@@ -1,5 +1,5 @@
 """The shell lexer reads ``$'…'`` (ANSI-C quoting) and ``$"…"`` as bash does, and a word it can not decode is unread
-(BB-123, Sara: HIGH, must-fix for 1.9.2).
+(BB-123, rated High, a must-fix for 1.9.2).
 
 Found by a probe: ``detection/paths/shell_words._words`` returned ``$pkttyagent`` for ``$'pkttyagent'`` and
 ``$\\x70kttyagent`` for ``$'\\x70kttyagent'``, while bash runs ``pkttyagent`` for both. About 28 detection modules
