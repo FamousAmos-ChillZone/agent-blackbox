@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 from ... import engine, shields
 from . import answers
-from .handlers import Call
+from .handlers import Call, own_instance
 from .scope import AGENT
 
 #: A shield refusal's status, as the v1 code the client maps.
@@ -67,6 +67,7 @@ def _own_agent(call: Call) -> Any:
     return call.caller.agent if call.caller.scope == AGENT else None
 
 
+
 def _permissions(call: Call) -> Any:
     agent = call.caller.agent if call.caller.scope == AGENT else call.query.get("agent") or None
     return answers.page(call.front.asks.permissions(agent), None)
@@ -79,7 +80,8 @@ def _set_permission(call: Call) -> Any:
 def _request_permission(call: Call) -> Any:
     request = _record(call, engine.models.AskRequest)
     try:
-        return answers.ok(call.front.asks.ask(request, agent=call.caller.agent, pid=call.caller.pid))
+        return answers.ok(call.front.asks.ask(request, agent=call.caller.agent, pid=call.caller.pid,
+                                              instance=own_instance(call)))
     except engine.asks.NotAsked:
         return answers.error(call.request, 400, "invalid_request",
                              f"{request.capability} is not asked for: it is allowed or blocked for this agent")
@@ -133,7 +135,7 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: _guarded(work) for na
     "threats.accept_listing": lambda call: _outcome(call, call.front.configuration.accept_listing()),
     "permissions.list": _permissions,
     "permissions.set": _set_permission,
-    "permissions.requests": lambda call: answers.page(call.front.asks.asks(_own_agent(call)), None),
+    "permissions.requests": lambda call: answers.page(call.front.asks.asks(_own_agent(call), own_instance(call)), None),
     "permissions.request": _request_permission,
     "permissions.answer": _answer_ask,
     "approvals.waiting": lambda call: answers.page(call.front.asks.approvals_waiting(), None),

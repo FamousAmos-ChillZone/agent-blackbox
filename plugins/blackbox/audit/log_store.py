@@ -138,7 +138,9 @@ def append_finding(path: Path, row: dict[str, Any], framework: str) -> None:
     (LES-226)."""
     _append_jsonl(path, row)
     finding = row.get("finding") or {}
-    event_log.emit("finding", str(finding.get("identifier") or ""), str(finding.get("title") or ""), agent=framework)
+    detail = row.get("detail") if isinstance(row.get("detail"), dict) else {}
+    event_log.emit("finding", str(finding.get("identifier") or ""), str(finding.get("title") or ""), agent=framework,
+                   instance=str(detail.get("session_id") or ""))   # an agent reads only its own instance's (U1)
 
 
 def _append_jsonl(path: Path, record: dict[str, Any]) -> None:

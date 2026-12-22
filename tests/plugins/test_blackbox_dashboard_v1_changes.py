@@ -83,10 +83,13 @@ def test_an_agent_sees_its_own_and_asks_from_its_own_process(v1, monkeypatch):
     monkeypatch.setattr(shields, "permissions_view", lambda agent=None, project=None: viewed.append(agent) or {
         "permissions": [{"id": "docker", "mode": "ask"}]})
     monkeypatch.setattr(shields, "permission_requests", lambda: {"requests": [
-        {"id": "r-1", "agent": "codex", "permission": "docker", "what": "build", "created": 5.0, "text": "Codex wants"},
-        {"id": "r-2", "agent": "claude-code", "permission": "docker", "what": "x", "created": 6.0}]})
+        {"id": "r-1", "agent": "codex", "permission": "docker", "what": "build", "created": 5.0, "text": "Codex wants",
+         "instance": "codex:mine"},
+        {"id": "r-2", "agent": "claude-code", "permission": "docker", "what": "x", "created": 6.0, "instance": "claude-code:x"},
+        {"id": "r-4", "agent": "codex", "permission": "docker", "what": "y", "created": 8.0, "instance": "codex:another"}]})
+    monkeypatch.setattr(load_blackbox("agent_hooks"), "instance_of", lambda agent, pid: "codex:mine")   # U1
     monkeypatch.setattr(shields, "request_permission", lambda capability, agent, what, pid=0, folder="", instance="":
-                        opened.append((capability, agent, what, pid)) or {
+                        opened.append((capability, agent, what, pid, instance)) or {
                             "id": "r-3", "agent": agent, "permission": capability, "what": what, "created": 7.0})
     as_agent(v1, "codex")
     assert v1.client.get("/api/v1/permissions", params={"agent": "claude-code"}).json()["items"] == [
@@ -94,7 +97,7 @@ def test_an_agent_sees_its_own_and_asks_from_its_own_process(v1, monkeypatch):
     assert [row["id"] for row in v1.client.get("/api/v1/asks").json()["items"]] == ["r-1"]
     ask = v1.client.post("/api/v1/asks", json={"capability": "docker", "what": "build the image"}).json()
     assert (ask["id"], ask["agent"], ask["state"]) == ("r-3", "codex", "waiting")
-    assert opened == [("docker", "codex", "build the image", 4242)]   # the pid of the connection
+    assert opened == [("docker", "codex", "build the image", 4242, "codex:mine")]   # the connection's pid and instance
     assert v1.client.post("/api/v1/asks", json={"capability": "docker", "pid": 1}).status_code == 400
     monkeypatch.setattr(shields, "request_permission", lambda *a, **k: None)
     not_asked = v1.client.post("/api/v1/asks", json={"capability": "docker", "what": "x"})

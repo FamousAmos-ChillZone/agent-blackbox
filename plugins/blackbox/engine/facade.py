@@ -59,6 +59,12 @@ def _event(row: dict) -> models.Event:
                         gap_from=row.get("gap_from"), gap_to=row.get("gap_to"))
 
 
+def _own(row: dict, agent: str, instance: str) -> bool:
+    """A finding row is the asking agent's own only when it is its INSTANCE's (Sara's U1: never every instance of its
+    type); an instance that could not be told owns nothing."""
+    return bool(instance) and row.get("framework") == agent and row.get("session_id") == instance
+
+
 def _offset(cursor: Optional[str]) -> int:
     return int(cursor) if cursor and cursor.isdigit() else 0
 
@@ -95,8 +101,8 @@ class Engine:
             return verdict
         return dataclasses.replace(verdict, findings=tuple(agent_view(found) for found in verdict.findings))
 
-    def findings_recent(self, *, limit: int = 20, cursor: Optional[str] = None,
-                        agent: Optional[str] = None) -> Page[models.Finding]:
+    def findings_recent(self, *, limit: int = 20, cursor: Optional[str] = None, agent: Optional[str] = None,
+                        instance: str = "") -> Page[models.Finding]:
         """Findings newest first; for an *agent*, only the rows it made (looked for in the newest
         :data:`MAX_SCAN`), with no rule id."""
         from .. import audit
@@ -104,7 +110,7 @@ class Engine:
         if agent is None:
             rows = audit.read_findings(limit=limit + 1, offset=offset)
         else:
-            rows = [row for row in audit.read_findings(limit=MAX_SCAN, offset=0) if row.get("framework") == agent]
+            rows = [row for row in audit.read_findings(limit=MAX_SCAN, offset=0) if _own(row, agent, instance)]
             rows = rows[offset:offset + limit + 1]
         more = len(rows) > limit
         items = tuple(to_finding(row) for row in rows[:limit])
@@ -115,23 +121,23 @@ class Engine:
         return Page(items, str(offset + limit) if more else None, audit.count_findings() if agent is None else None)
 
     def events_after(self, *, cursor: str = "", kinds: tuple[str, ...] = (), wait: float = 0.0,
-                     agent: Optional[str] = None) -> Page[models.Event]:
+                     agent: Optional[str] = None, instance: str = "") -> Page[models.Event]:
         """The events after *cursor* (``kernel.event_log``: a gap first when its place is gone); with *wait*, up to
         that many seconds (at most :data:`MAX_WAIT_SECONDS`) for the next when there is none. *agent*: only its own."""
         from ..kernel import event_log
-        page = event_log.after(cursor, kinds=kinds, agent=agent)
+        page = event_log.after(cursor, kinds=kinds, agent=agent, instance=None if agent is None else instance)
         if not page.items and cursor != "now" and wait > 0:
             deadline, seen, pause = time.monotonic() + min(wait, MAX_WAIT_SECONDS), event_log.stamp(), threading.Event()
             while time.monotonic() < deadline and event_log.stamp() == seen:
                 pause.wait(WAIT_STEP_SECONDS)
-            page = event_log.after(cursor, kinds=kinds, agent=agent)
+            page = event_log.after(cursor, kinds=kinds, agent=agent, instance=None if agent is None else instance)
         return Page(tuple(_event(row) for row in page.items), page.next_cursor)
 
-    def finding(self, finding_id: str, *, agent: Optional[str] = None) -> Optional[models.Finding]:
+    def finding(self, finding_id: str, *, agent: Optional[str] = None, instance: str = "") -> Optional[models.Finding]:
         """One finding by its id (an agent: only its own, with no rule id); None when there is none."""
         from .. import audit
         for row in audit.read_findings(limit=MAX_SCAN, offset=0):
-            if row.get("identifier") == finding_id and (agent is None or row.get("framework") == agent):
+            if row.get("identifier") == finding_id and (agent is None or _own(row, agent, instance)):
                 found = to_finding(row)
                 return agent_view(found) if agent is not None else found
         return None

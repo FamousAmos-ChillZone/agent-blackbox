@@ -27,7 +27,35 @@ from ...kernel.redaction import redact_secret_values
 from . import links, refusals, store
 from .model import LAUNCHES, Action, Instance
 
-__all__ = ["links", "record", "refusals", "store", "sub_key"]
+__all__ = ["instance_of", "links", "record", "refusals", "store", "sub_key"]
+
+#: How much later than its session's start the agent process may have started (clock steps): a process that began
+#: after its instance's session is a reused pid, not that agent.
+STARTED_SLACK_SECONDS = 5.0
+
+
+def instance_of(agent: str, pid: int) -> str:
+    """The session instance of *agent* that a connection from process *pid* belongs to: the running instance whose
+    agent process is *pid* or its nearest ancestor — and that process started no later than the session (a pid and its
+    start time, never the pid alone: LES-PENDING-b5fd23). "" when none can be told (the caller then shows nothing).
+    Read-only: it opens, closes or records nothing (engine SDK U1)."""
+    import psutil
+    try:
+        chain = [psutil.Process(int(pid)), *psutil.Process(int(pid)).parents()]
+    except (psutil.Error, ValueError, OSError):
+        return ""
+    running = {each.pid: each for each in store.all_instances()
+               if each.agent == agent and each.kind == "session" and each.ended is None and each.pid}
+    for process in chain:
+        found = running.get(process.pid)
+        if found is None:
+            continue
+        try:
+            started_in_time = process.create_time() <= found.started + STARTED_SLACK_SECONDS
+        except (psutil.Error, OSError):
+            return ""
+        return found.key if started_in_time else ""
+    return ""
 
 MAX_WHAT = 200
 MAX_TASK = 200

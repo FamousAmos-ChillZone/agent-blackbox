@@ -214,13 +214,20 @@ def test_a_written_help_page_is_served_escaped(v1, tmp_path, monkeypatch):
     assert "the thing is gone" in page and "<script>" not in page and "&lt;script&gt;" in page
 
 
-def test_events_resume_and_an_agent_sees_only_its_own(v1):
+def _instance_is(monkeypatch, key):
+    """The connection resolves to the agent instance *key* (U1); the two U1 tests resolve it from real ancestry."""
+    monkeypatch.setattr(load_blackbox("agent_hooks"), "instance_of", lambda agent, pid: key)
+
+
+def test_events_resume_and_an_agent_sees_only_its_own(v1, monkeypatch):
     log = load_blackbox("kernel.event_log")
-    log.emit("finding", "f-codex", "x", agent="codex")
-    log.emit("finding", "f-claude", "y", agent="claude-code")
+    log.emit("finding", "f-codex", "x", agent="codex", instance="codex:mine")
+    log.emit("finding", "f-claude", "y", agent="claude-code", instance="claude-code:theirs")
+    log.emit("finding", "f-codex-2", "z", agent="codex", instance="codex:another")
+    _instance_is(monkeypatch, "codex:mine")
     _as_plain_program(v1)
     owner = v1.client.get("/api/v1/events", headers={"X-Blackbox-Token": v1.bearer}).json()
-    assert [event["ref"] for event in owner["items"]] == ["f-codex", "f-claude"] and owner["next_cursor"]
+    assert [event["ref"] for event in owner["items"]] == ["f-codex", "f-claude", "f-codex-2"] and owner["next_cursor"]
     _as_agent(v1, "codex")
     own = v1.client.get("/api/v1/events").json()
     assert [event["ref"] for event in own["items"]] == ["f-codex"]
@@ -370,7 +377,7 @@ def _prompt_row(**more):
     return {"identifier": "inj-1", "category": "injection", "severity": "high", "title": "prompt injection",
             "framework": "codex", "evidence": "the person's own words here", "matched": "ignore previous",
             "found_in": "in-user-prompt", "fields": {"context": "in-user-prompt", "pattern": "p-1"},
-            "rule_subject": "urn:rule:7", **more}
+            "rule_subject": "urn:rule:7", "session_id": "codex:mine", **more}
 
 
 def test_an_agent_never_gets_the_persons_words_from_a_prompt_finding(v1, monkeypatch):
@@ -379,6 +386,7 @@ def test_an_agent_never_gets_the_persons_words_from_a_prompt_finding(v1, monkeyp
     audit = load_blackbox("audit")
     monkeypatch.setattr(audit, "read_findings", lambda limit=100, offset=0: [_prompt_row()][offset:offset + limit])
     _as_agent(v1, "codex")
+    _instance_is(monkeypatch, "codex:mine")
     for found in (v1.client.get("/api/v1/findings").json()["items"][0], v1.client.get("/api/v1/findings/inj-1").json()):
         assert (found["evidence"], found["matched"], found["rule"]) == ("", "", "")
         assert found["fields"] == {"context": "in-user-prompt"} and found["found_in"] == "in-user-prompt"
@@ -402,3 +410,49 @@ def test_a_check_verdict_gives_an_agent_neither_the_persons_words_nor_rule_ids(v
     _as_plain_program(v1)
     owner = v1.client.post("/api/v1/check", headers={"X-Blackbox-Token": v1.bearer}, json={"tool": "bash"}).json()
     assert owner["findings"][0]["evidence"] == "the person's own words here" and owner["findings"][1]["rule"] == "urn:rule:8"
+
+
+def _two_instances(v1, monkeypatch):
+    """Two claude-code instances in two projects. The asking process is THIS test process; instance A's agent process
+    is its parent (an ancestor), instance B's a process that is no ancestor of it."""
+    import os
+    import time
+    instances = load_blackbox("agent_hooks.instances")
+    model = load_blackbox("agent_hooks.instances.model")
+    now = time.time()
+    for key, pid, folder in (("claude-code:aaaaaaaaaaaaaaaa", os.getppid(), "project-a"),
+                             ("claude-code:bbbbbbbbbbbbbbbb", 999_999_999, "project-b")):
+        instances.store.put(model.Instance(key=key, agent="claude-code", kind="session", started=now, last=now,
+                                           pid=pid, folder=folder), flush=True)
+    v1.caller["asker"] = v1.asker(pid=os.getpid(), program="/usr/bin/claude", signer="", agent="claude-code", read=True)
+    audit = load_blackbox("audit")
+    rows = [{"identifier": ident, "category": "dependency", "severity": "high", "title": title, "framework": "claude-code",
+             "session_id": session, "workspace": workspace, "evidence": "e"}
+            for ident, title, session, workspace in (("f-a", "in project a", "claude-code:aaaaaaaaaaaaaaaa", "/a"),
+                                                     ("f-b", "in project b", "claude-code:bbbbbbbbbbbbbbbb", "/b"))]
+    monkeypatch.setattr(audit, "read_findings", lambda limit=100, offset=0: rows[offset:offset + limit])
+    return rows
+
+
+def test_u1_an_agent_sees_only_its_own_instances_findings(v1, monkeypatch):
+    """Sara's U1: an agent's view is keyed on the instance its connection resolves to, never its agent TYPE: another
+    claude-code instance in another project is not readable — list, one finding or events."""
+    _two_instances(v1, monkeypatch)
+    assert [row["id"] for row in v1.client.get("/api/v1/findings").json()["items"]] == ["f-a"]
+    assert v1.client.get("/api/v1/findings/f-b").status_code == 404
+    assert v1.client.get("/api/v1/findings/f-a").status_code == 200
+    log = load_blackbox("kernel.event_log")
+    log.emit("finding", "f-a", "in project a", agent="claude-code", instance="claude-code:aaaaaaaaaaaaaaaa")
+    log.emit("finding", "f-b", "in project b", agent="claude-code", instance="claude-code:bbbbbbbbbbbbbbbb")
+    assert [event["ref"] for event in v1.client.get("/api/v1/events").json()["items"]] == ["f-a"]
+
+
+def test_u1_an_agent_whose_instance_can_not_be_told_sees_nothing(v1, monkeypatch):
+    """Could not tell which instance is asking: nothing, never every instance of its type (LES-159)."""
+    import os
+    _two_instances(v1, monkeypatch)
+    v1.caller["asker"] = v1.asker(pid=os.getpid(), program="/usr/bin/x", signer="", agent="codex", read=True)
+    assert v1.client.get("/api/v1/findings").json()["items"] == []
+    _as_plain_program(v1)
+    owner = v1.client.get("/api/v1/findings", headers={"X-Blackbox-Token": v1.bearer}).json()["items"]
+    assert [row["id"] for row in owner] == ["f-a", "f-b"]   # the owner sees every instance

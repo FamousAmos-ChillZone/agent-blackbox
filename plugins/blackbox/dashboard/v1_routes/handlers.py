@@ -70,17 +70,25 @@ def _own_agent(call: Call) -> Any:
     return call.caller.agent if call.caller.scope == AGENT else None
 
 
+def own_instance(call: Call) -> str:
+    """The agent instance the connection resolves to ("" for the owner, and when it can not be told): an agent reads
+    only its own instance's findings and events (Sara's U1)."""
+    from ... import agent_hooks
+    return agent_hooks.instance_of(call.caller.agent, call.caller.pid) if call.caller.scope == AGENT else ""
+
+
 def _findings_recent(call: Call) -> Any:
     try:
         limit = int(call.query.get("limit") or 20)
     except ValueError:
         return answers.error(call.request, 400, "invalid_request", "limit is a number")
-    found = call.front.findings_recent(limit=limit, cursor=call.query.get("cursor"), agent=_own_agent(call))
+    found = call.front.findings_recent(limit=limit, cursor=call.query.get("cursor"), agent=_own_agent(call),
+                                       instance=own_instance(call))
     return answers.page(found.items, found.next_cursor, total=found.total)
 
 
 def _findings_get(call: Call) -> Any:
-    finding = call.front.finding(call.ident, agent=_own_agent(call))
+    finding = call.front.finding(call.ident, agent=_own_agent(call), instance=own_instance(call))
     return answers.ok(finding) if finding else answers.error(call.request, 404, "not_found", "no such finding")
 
 
@@ -91,7 +99,7 @@ def _events(call: Call) -> Any:
         return answers.error(call.request, 400, "invalid_request", "wait is a number of seconds")
     kinds = tuple(kind for kind in (call.query.get("kinds") or "").split(",") if kind)
     found = call.front.events_after(cursor=call.query.get("cursor") or "", kinds=kinds, wait=wait,
-                                    agent=_own_agent(call))
+                                    agent=_own_agent(call), instance=own_instance(call))
     return answers.page(found.items, found.next_cursor)
 
 
@@ -131,4 +139,4 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
     "shields.network.freeze": lambda call: answers.ok(call.front.freeze()),
 }
 
-__all__ = ["HANDLERS", "MAX_BODY_BYTES", "MAX_VALUE_CHARS", "Call"]
+__all__ = ["HANDLERS", "MAX_BODY_BYTES", "MAX_VALUE_CHARS", "Call", "own_instance"]

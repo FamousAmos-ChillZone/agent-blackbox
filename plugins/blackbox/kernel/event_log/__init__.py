@@ -66,8 +66,10 @@ def _append(event: dict, epoch: str, seq: int) -> None:
         atomic_write(folder() / "log.jsonl", "".join(json.dumps(row) + "\n" for row in kept), mode=0o600)
 
 
-def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "") -> Optional[dict]:
-    """Append one event; return it, or None when it could not be written (a warning says so)."""
+def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instance: str = "") -> Optional[dict]:
+    """Append one event; return it, or None when it could not be written (a warning says so). *agent* is the agent
+    type, *instance* the agent instance's session key it is about ("" when none): an agent reads only its own
+    instance's events (U1)."""
     try:
         folder().mkdir(parents=True, exist_ok=True)
         with file_lock(folder() / "lock", timeout_s=LOCK_SECONDS) as held:
@@ -77,7 +79,7 @@ def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "") -> Opt
             epoch, seq = _head()
             seq += 1
             event = {"epoch": epoch, "seq": seq, "cursor": f"{epoch}.{seq}", "kind": str(kind), "at": time.time(),
-                     "ref": str(ref), "summary": str(summary)[:300], "agent": str(agent)}
+                     "ref": str(ref), "summary": str(summary)[:300], "agent": str(agent), "instance": str(instance)[:200]}
             _append(event, epoch, seq)
             return event
     except OSError as failure:
@@ -89,9 +91,11 @@ def _public(row: dict) -> dict:
     return {name: row.get(name) for name in ("cursor", "kind", "at", "ref", "summary", "agent")}
 
 
-def after(cursor: str, *, kinds: Iterable[str] = (), limit: int = 500, agent: Optional[str] = None) -> Page:
+def after(cursor: str, *, kinds: Iterable[str] = (), limit: int = 500, agent: Optional[str] = None,
+          instance: Optional[str] = None) -> Page:
     """The events after *cursor* (``""``: the oldest kept; ``"now"``: none, and the head), at most *limit*; a gap
-    first when *cursor*'s place was trimmed or its epoch is gone. *agent*: only that agent's events."""
+    first when *cursor*'s place was trimmed or its epoch is gone. *agent*: only that agent's events; *instance*: only
+    that instance's (an event with no instance is no instance's)."""
     epoch, head = _head()
     if cursor == "now":
         return Page([], f"{epoch}.{head}")
@@ -105,7 +109,8 @@ def after(cursor: str, *, kinds: Iterable[str] = (), limit: int = 500, agent: Op
         start, gap = oldest - 1, (cursor or f"{epoch}.0", f"{epoch}.{oldest - 1}")
     wanted = set(kinds)
     items = [_public(row) for row in rows if row["seq"] > start and (not wanted or row["kind"] in wanted)
-             and (agent is None or row.get("agent") == agent)][:limit]
+             and (agent is None or row.get("agent") == agent)
+             and (instance is None or (bool(instance) and row.get("instance") == instance))][:limit]
     if gap:
         items.insert(0, {"cursor": gap[1], "kind": "gap", "at": time.time(), "ref": "", "agent": "",
                          "summary": "events behind this cursor can no longer be read", "gap_from": gap[0],

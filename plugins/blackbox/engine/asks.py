@@ -65,16 +65,17 @@ def _open_rows() -> list[Mapping[str, Any]]:
     return list((shields.permission_requests() or {}).get("requests") or ())
 
 
-def asks(agent: Optional[str] = None) -> tuple[models.Ask, ...]:
-    """The open asks (an *agent*: only its own)."""
-    return tuple(_ask(row) for row in _open_rows() if agent is None or row.get("agent") == agent)
+def asks(agent: Optional[str] = None, instance: str = "") -> tuple[models.Ask, ...]:
+    """The open asks; an *agent*: only its own INSTANCE's (Sara's U1), none when its instance can not be told."""
+    return tuple(_ask(row) for row in _open_rows()
+                 if agent is None or (bool(instance) and row.get("agent") == agent and row.get("instance") == instance))
 
 
-def ask(request: models.AskRequest, *, agent: str, pid: int) -> models.Ask:
-    """Open *agent*'s ask (its process *pid* named from the connection, never from the request). Raises
-    :class:`NotAsked` when the capability is not on "ask" for it."""
+def ask(request: models.AskRequest, *, agent: str, pid: int, instance: str = "") -> models.Ask:
+    """Open *agent*'s ask (its process *pid* and its *instance* named from the connection, never from the request).
+    Raises :class:`NotAsked` when the capability is not on "ask" for it."""
     from .. import shields
-    row = shields.request_permission(request.capability, agent=agent, what=request.what, pid=pid)
+    row = shields.request_permission(request.capability, agent=agent, what=request.what, pid=pid, instance=instance)
     if row is None:
         raise NotAsked(request.capability)
     return _ask(row)

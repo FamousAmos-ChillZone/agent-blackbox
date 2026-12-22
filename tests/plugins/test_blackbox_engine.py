@@ -142,17 +142,21 @@ def test_recent_findings_are_mapped_and_paged(the_engine, monkeypatch):
 
 
 def test_an_agent_sees_only_its_own_findings(the_engine, monkeypatch):
-    rows = [_finding(identifier=f"f-{n}", framework="claude-code" if n % 2 else "codex") for n in range(6)]
+    """Its own INSTANCE's rows (U1): not another agent type's, not another instance of its own type, nothing when its
+    instance can not be told."""
+    rows = [_finding(identifier=f"f-{n}", framework="claude-code" if n % 2 else "codex",
+                     session_id="codex:mine" if n in (0, 4) else "codex:other") for n in range(6)]
     monkeypatch.setattr(audit, "read_findings", lambda limit=100, offset=0: rows[offset:offset + limit])
-    page = the_engine.findings_recent(limit=10, agent="codex")
-    assert [item.id for item in page.items] == ["f-0", "f-2", "f-4"] and page.next_cursor is None
+    page = the_engine.findings_recent(limit=10, agent="codex", instance="codex:mine")
+    assert [item.id for item in page.items] == ["f-0", "f-4"] and page.next_cursor is None
+    assert the_engine.findings_recent(limit=10, agent="codex").items == ()
 
 
 def test_an_agents_view_names_no_rule(the_engine, monkeypatch):
     """Sara's S6: rule ids would let an agent map which rules exist and probe around them."""
-    rows = [_finding(identifier="f-0", framework="codex")]
+    rows = [_finding(identifier="f-0", framework="codex", session_id="codex:mine")]
     monkeypatch.setattr(audit, "read_findings", lambda limit=100, offset=0: rows[offset:offset + limit])
-    assert the_engine.findings_recent(agent="codex").items[0].rule == ""
+    assert the_engine.findings_recent(agent="codex", instance="codex:mine").items[0].rule == ""
     assert the_engine.findings_recent().items[0].rule == "urn:rule:1"
 
 
