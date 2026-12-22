@@ -88,3 +88,20 @@ def test_a_trader_event_keeps_its_id_while_its_session_grows():
     assert shields.event_id("trader", early) == shields.event_id("trader", later)
     other_session = dataclasses.replace(early, session=dataclasses.replace(early.session, id="s-43"))
     assert shields.event_id("trader", other_session) != shields.event_id("trader", early)
+
+
+def test_two_events_of_one_second_on_one_path_are_two_events():
+    """Review of fa769ecfa9: hashing only the fixed-width facts left out what tells such events apart — a file created
+    and deleted in one second, two programs the sandbox refused on one path — and they shared one id, so the
+    one-event read answered one of them for the other. The facts that name WHICH thing happened (the kind of change,
+    the program, the account, the agent) are identity facts and are in the id; Blackbox's prose still is not."""
+    shields, events, changes = load_blackbox("shields"), load_blackbox("shields.files.events"), load_blackbox("shields.files.changes")
+
+    def change(kind: str, program: str = "") -> object:
+        return changes.FileChange(seq=1, ts=12.0, path="/Users/me/.ssh/id_rsa", kind=kind, item="~/.ssh",
+                                  scope=changes.PROTECTED, program=program)
+
+    created, removed = events._change_event(change("created")), events._change_event(change("removed"))
+    assert shields.event_id("files", created) != shields.event_id("files", removed)
+    first, second = events._denial_event(change(changes.DENIED, "python3")), events._denial_event(change(changes.DENIED, "curl"))
+    assert shields.event_id("files", first) != shields.event_id("files", second)
