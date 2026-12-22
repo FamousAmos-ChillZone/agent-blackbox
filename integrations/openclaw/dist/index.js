@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:0e19aacd8938c5db67e5ee1df3d93532f26e9216d98cbf192ae2884a9d8770a4 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:4dbb90ccc90a046c452049a44131b9e435c3d50c0c60b6e6ca2a09263b800840 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4295,6 +4295,10 @@ var Shields = class extends Namespace {
   }
   get(id) {
     return this.fetchOne(`/api/v1/shields/${one(id)}`);
+  }
+  /** The shield's local events report, newest first (never the person's request in a list: DEC-290). */
+  events(id) {
+    return this.fetchPage(`/api/v1/shields/${one(id)}/events`);
   }
 };
 var Protection = class extends Namespace {

@@ -239,6 +239,8 @@ export class Shields extends Namespace {
   constructor(c: Requester) { super(c); this.network = new NetworkShield(c); this.files = new FileShield(c); }
   list(): Promise<Page<m.ShieldStatus>> { return this.fetchPage("/api/v1/shields"); }
   get(id: string): Promise<m.ShieldStatus> { return this.fetchOne(`/api/v1/shields/${one(id)}`); }
+  /** The shield's local events report, newest first (never the person's request in a list: DEC-290). */
+  events(id: string): Promise<Page<m.ShieldEvent>> { return this.fetchPage(`/api/v1/shields/${one(id)}/events`); }
 }
 
 /** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */

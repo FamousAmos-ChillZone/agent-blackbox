@@ -39,6 +39,7 @@ export const ROUTES = [
     { method: "POST", path: "/api/v1/agents/rescan", operation: "agents.rescan", scopes: ["owner"], changes: true, mayHold: false },
     { method: "GET", path: "/api/v1/shields", operation: "shields.list", scopes: ["owner"], changes: false, mayHold: false },
     { method: "GET", path: "/api/v1/shields/{id}", operation: "shields.get", scopes: ["owner"], changes: false, mayHold: false },
+    { method: "GET", path: "/api/v1/shields/{id}/events", operation: "shields.events", scopes: ["owner"], changes: false, mayHold: false },
     { method: "GET", path: "/api/v1/shields/network-shield/ssh", operation: "shields.network.ssh", scopes: ["owner"], changes: false, mayHold: false },
     { method: "GET", path: "/api/v1/shields/network-shield/freeze", operation: "shields.network.freeze", scopes: ["owner"], changes: false, mayHold: false },
     { method: "GET", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protected", scopes: ["owner"], changes: false, mayHold: false },

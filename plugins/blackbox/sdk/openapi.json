@@ -1904,6 +1904,151 @@
         },
         "type": "object"
       },
+      "ShieldEvent": {
+        "description": "One event of a shield's local report (the shields screen's events, design §18): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. In a LIST the person's request is never served (DEC-290, Leah's R5): ``asked`` is always \"\", and ``story`` is \"\" for an event whose story would hold the request (Trader Shield's, until its prose is built without it).",
+        "properties": {
+          "asked": {
+            "type": "string"
+          },
+          "at": {
+            "type": "number"
+          },
+          "command": {
+            "type": "string"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/ShieldEventFact"
+            },
+            "type": "array"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "session": {
+            "$ref": "#/components/schemas/ShieldEventSession"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "story": {
+            "type": "string"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/ShieldEventStep"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "what_to_do": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "at",
+          "identifier"
+        ],
+        "type": "object"
+      },
+      "ShieldEventFact": {
+        "description": "One labelled fact of a shield event; ``mono``: shown in a fixed-width font.",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "mono": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "type": "object"
+      },
+      "ShieldEventSession": {
+        "description": "The agent session a shield event happened in.",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ShieldEventStep": {
+        "description": "One step of the session around a shield event (a model call, a tool call, a file read …): the agent's own action, never the person's words; ``this``: the step the event is about.",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "this": {
+            "type": "boolean"
+          },
+          "threat_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "threats": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
       "ShieldOption": {
         "description": "One of a shield's chosen options and its values (a personal option — the person's own wallet addresses — never).",
         "properties": {
@@ -5040,6 +5185,73 @@
           }
         ],
         "summary": "One shield.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/{id}/events": {
+      "get": {
+        "operationId": "shields.events",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/ShieldEvent"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "A shield's local events report, newest first: what happened, what to do, the facts and the session's steps (never the person's request in a list: DEC-290).",
         "tags": [
           "shields"
         ],

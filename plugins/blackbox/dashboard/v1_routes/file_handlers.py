@@ -56,7 +56,14 @@ def _catalogue(call: Call) -> Any:
                                                       project=call.query.get("project") or ""))
 
 
+def _shield_events(call: Call) -> Any:
+    found = call.front.shield_events(call.ident)
+    return answers.page(found, None) if found is not None else answers.error(call.request, 404, "not_found",
+                                                                              "no such shield")
+
+
 FILE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for name, work in {
+    "shields.events": _shield_events,
     "permissions.catalogue": _catalogue,
     "permissions.held_back": lambda call: answers.page(call.front.asks.held_back(), None),
     "permissions.clear": lambda call: outcome(call, call.front.permission_clear(record(call, engine.models.PermissionClear))),

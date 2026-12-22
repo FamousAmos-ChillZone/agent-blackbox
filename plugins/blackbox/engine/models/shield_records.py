@@ -5,7 +5,7 @@ and freeze views. Split from ``records.py`` (the size alarm), which re-exports t
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 
@@ -75,4 +75,64 @@ class FreezeStatus:
     reason: str = ""
 
 
-__all__ = ["FreezeStatus", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus"]
+
+@dataclass(frozen=True)
+class ShieldEventFact:
+    """One labelled fact of a shield event; ``mono``: shown in a fixed-width font."""
+
+    label: str
+    value: str = ""
+    mono: bool = False
+
+
+@dataclass(frozen=True)
+class ShieldEventStep:
+    """One step of the session around a shield event (a model call, a tool call, a file read …): the agent's own
+    action, never the person's words; ``this``: the step the event is about."""
+
+    type: str
+    at: float = 0.0
+    tool: str = ""
+    label: str = ""
+    result: str = ""
+    threats: tuple[str, ...] = ()
+    threat_titles: tuple[str, ...] = ()
+    this: bool = False
+
+
+@dataclass(frozen=True)
+class ShieldEventSession:
+    """The agent session a shield event happened in."""
+
+    id: str = ""
+    agent: str = ""
+    model: str = ""
+    start: str = ""
+    end: str = ""
+    status: str = ""
+    steps: int = 0
+
+
+@dataclass(frozen=True)
+class ShieldEvent:
+    """One event of a shield's local report (the shields screen's events, design §18): what happened, what to do, its
+    facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. In a LIST the person's request
+    is never served (DEC-290, Leah's R5): ``asked`` is always "", and ``story`` is "" for an event whose story would
+    hold the request (Trader Shield's, until its prose is built without it)."""
+
+    at: float
+    identifier: str
+    title: str = ""
+    severity: str = ""
+    outcome: str = ""
+    tool: str = ""
+    command: str = ""
+    asked: str = ""
+    logo: str = ""
+    story: str = ""
+    session: ShieldEventSession = field(default_factory=ShieldEventSession)
+    what_to_do: tuple[str, ...] = ()
+    facts: tuple[ShieldEventFact, ...] = ()
+    timeline: tuple[ShieldEventStep, ...] = ()
+
+__all__ = ["FreezeStatus", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus"]

@@ -357,6 +357,10 @@ class Shields(_Namespace):
     def get(self, shield_id: str) -> models.ShieldStatus:
         return self._get(f"/api/v1/shields/{_one(shield_id)}", models.ShieldStatus)
 
+    def events(self, shield_id: str) -> Page[models.ShieldEvent]:
+        """The shield's local events report, newest first (never the person's request in a list: DEC-290)."""
+        return self._list(f"/api/v1/shields/{_one(shield_id)}/events", models.ShieldEvent)
+
 
 class Protection(_Namespace):
     """The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it."""

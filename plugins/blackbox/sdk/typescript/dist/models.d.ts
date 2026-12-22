@@ -362,6 +362,50 @@ export interface KeptPrompt {
     at?: number;
     text?: string;
 }
+/** One labelled fact of a shield event; ``mono``: shown in a fixed-width font. */
+export interface ShieldEventFact {
+    label: string;
+    value?: string;
+    mono?: boolean;
+}
+/** One step of the session around a shield event (a model call, a tool call, a file read …): the agent's own action, never the person's words; ``this``: the step the event is about. */
+export interface ShieldEventStep {
+    type: string;
+    at?: number;
+    tool?: string;
+    label?: string;
+    result?: string;
+    threats?: readonly string[];
+    threat_titles?: readonly string[];
+    this?: boolean;
+}
+/** The agent session a shield event happened in. */
+export interface ShieldEventSession {
+    id?: string;
+    agent?: string;
+    model?: string;
+    start?: string;
+    end?: string;
+    status?: string;
+    steps?: number;
+}
+/** One event of a shield's local report (the shields screen's events, design §18): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. In a LIST the person's request is never served (DEC-290, Leah's R5): ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until its prose is built without it). */
+export interface ShieldEvent {
+    at: number;
+    identifier: string;
+    title?: string;
+    severity?: string;
+    outcome?: string;
+    tool?: string;
+    command?: string;
+    asked?: string;
+    logo?: string;
+    story?: string;
+    session?: ShieldEventSession;
+    what_to_do?: readonly string[];
+    facts?: readonly ShieldEventFact[];
+    timeline?: readonly ShieldEventStep[];
+}
 /** One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode. */
 export interface ProtectedItem {
     item: string;

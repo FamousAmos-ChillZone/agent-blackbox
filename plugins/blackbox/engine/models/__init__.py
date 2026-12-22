@@ -89,10 +89,18 @@ from .records import (
     Verdict,
 )
 from .schema import FieldFact, choices, fields_of, json_schema
+from .shield_records import (
+    ShieldEvent,
+    ShieldEventFact,
+    ShieldEventSession,
+    ShieldEventStep,
+)
 
 MODELS.update({model.__name__: model for model in (AgentInstance, AgentCoverage, AgentAction, AgentProblem, AgentProfile,
                                                     AgentProcess)})   # the agents screen's records (A3)
 MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt)})   # DEC-290
+MODELS.update({model.__name__: model for model in (   # the shields screen's events (§18)
+    ShieldEventFact, ShieldEventStep, ShieldEventSession, ShieldEvent)})
 MODELS.update({model.__name__: model for model in (   # the File Shield page's records (A2)
     ProtectedItem, FileRefusal, FileChange, SandboxLayer, SandboxLaunch, SandboxAgent, SandboxApp, SandboxStatus,
     ProtectRequest, OpenInSandbox, SandboxOpened)})
@@ -163,6 +171,10 @@ __all__ = [
     "ScopeAgent",
     "Settings",
     "SettingsChange",
+    "ShieldEvent",
+    "ShieldEventFact",
+    "ShieldEventSession",
+    "ShieldEventStep",
     "ShieldOption",
     "ShieldRow",
     "ShieldSection",

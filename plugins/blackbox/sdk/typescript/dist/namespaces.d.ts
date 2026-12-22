@@ -194,6 +194,8 @@ export declare class Shields extends Namespace {
     constructor(c: Requester);
     list(): Promise<Page<m.ShieldStatus>>;
     get(id: string): Promise<m.ShieldStatus>;
+    /** The shield's local events report, newest first (never the person's request in a list: DEC-290). */
+    events(id: string): Promise<Page<m.ShieldEvent>>;
 }
 /** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */
 export declare class Protection extends Namespace {

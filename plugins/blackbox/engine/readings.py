@@ -194,5 +194,27 @@ def catalogue_record(view: Mapping[str, Any]) -> models.PermissionCatalogue:
         scope_agents=tuple(models.ScopeAgent(id=_text(row, "id"), name=_text(row, "name"),
                                              sandboxed=bool(row.get("sandboxed"))) for row in view.get("scope_agents") or ()))
 
+
+
+# -- the shields screen's events (§18; DEC-290, Leah's R5) --------------------------------------------------------------
+
+def shield_event_record(event: Any) -> models.ShieldEvent:
+    """A shield's event (``shields.ShieldEvent``) as the LIST serves it: never the person's request — ``asked`` is
+    always "", and ``story`` is "" when the event holds a request (Trader Shield writes it into the sentence; R5:
+    never strip a quote out of finished text). Facts and steps are the agent's own actions and Blackbox's words."""
+    session = event.session
+    return models.ShieldEvent(
+        at=float(event.ts), identifier=str(event.identifier), title=str(event.title), severity=str(event.severity),
+        outcome=str(event.outcome), tool=str(event.tool), command=str(event.command), asked="", logo=str(event.logo),
+        story="" if event.asked else str(event.story),
+        session=models.ShieldEventSession(id=session.id, agent=session.agent, model=session.model, start=session.start,
+                                          end=session.end, status=session.status, steps=int(session.steps)),
+        what_to_do=tuple(str(each) for each in event.what_to_do),
+        facts=tuple(models.ShieldEventFact(label=fact.label, value=fact.value, mono=bool(fact.mono)) for fact in event.facts),
+        timeline=tuple(models.ShieldEventStep(type=step.type, at=float(step.ts), tool=step.tool, label=step.label,
+                                              result=step.result, threats=tuple(step.threats),
+                                              threat_titles=tuple(step.threat_titles), this=bool(step.this))
+                       for step in event.timeline))
+
 __all__ = ["AGENT_NAMES", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record", "freeze_record", "protected_record",
-           "refusal_record", "sandbox_record", "shield_record", "ssh_record", "threat_record"]
+           "refusal_record", "sandbox_record", "shield_event_record", "shield_record", "ssh_record", "threat_record"]
