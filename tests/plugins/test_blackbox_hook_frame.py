@@ -141,7 +141,9 @@ def test_the_dashboard_is_asked_directly_whatever_proxy_the_environment_names(ma
         for server in servers:
             server.shutdown()
     assert proxy.seen == []
-    if sys.platform != "linux":   # on Linux an unproven listener is not asked at all (DEC-176), and is judged here
+    if sys.platform in ("linux", "darwin"):   # an unproven listener is not asked at all (DEC-176; macOS since U3)
+        assert dashboard.seen == []
+    else:
         assert dashboard.seen == ["/api/v1/hooks/event"] and _refused(done)   # the v1 contract (DEC-283)
 
 

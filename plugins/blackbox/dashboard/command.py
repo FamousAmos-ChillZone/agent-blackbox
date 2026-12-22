@@ -44,7 +44,11 @@ def record_dashboard(port: int) -> None:
     start time — the hook runner takes a verdict only from the process this names (DEC-176)."""
     record = constants.blackbox_home() / "agent-hooks" / DASHBOARD_RECORD_FILE
     record.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write(record, json.dumps({"pid": os.getpid(), "port": port, "start": started_ticks()}) + "\n")
+    start = started_ticks()
+    if start is None:   # no /proc (macOS): the start this OS's hook runner compares, read the same way
+        from .. import agent_hooks
+        start = agent_hooks.process_facts.started(os.getpid())
+    atomic_write(record, json.dumps({"pid": os.getpid(), "port": port, "start": start}) + "\n")
 
 
 def record_when_serving(server: Any) -> None:

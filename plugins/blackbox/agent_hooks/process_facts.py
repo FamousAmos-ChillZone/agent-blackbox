@@ -84,10 +84,16 @@ def facts(pid: int) -> ProcessFacts:
                         sandboxed=platform.process_sandboxed(pid), app_sandbox=_app_sandbox(path))
 
 
+def started(pid: int) -> Optional[int]:
+    """When *pid* started, in the units this OS's hook runner compares (``protect.identity``): clock ticks since boot
+    on Linux, seconds since the epoch on macOS; None where it can not be read."""
+    return platform.process_started(pid)
+
+
 def forget() -> None:
     """Drops the kept entitlement answers (tests)."""
     with _lock:
         _entitled.clear()
 
 
-__all__ = ["APP_SANDBOX", "ProcessFacts", "facts", "forget"]
+__all__ = ["APP_SANDBOX", "ProcessFacts", "facts", "forget", "started"]
