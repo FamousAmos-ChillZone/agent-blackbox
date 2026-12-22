@@ -926,19 +926,19 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-886 Python files, 137,515 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+886 Python files, 137,667 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 208 | 29,945 | `████████████████████` |
 | `kernel/` | 132 | 16,853 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
-| `detection/` | 89 | 14,700 | `██████████` |
+| `detection/` | 89 | 14,759 | `██████████` |
 | `agent_hooks/` | 57 | 11,498 | `████████` |
 | `community/` | 72 | 10,809 | `███████` |
 | `ruleset/` | 44 | 8,226 | `█████` |
 | `dashboard/` | 48 | 7,937 | `█████` |
-| `sync/` | 31 | 5,128 | `███` |
+| `sync/` | 31 | 5,156 | `███` |
 | `setup/` | 20 | 2,811 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 13 | 2,375 | `██` |
@@ -946,7 +946,7 @@ plugins/blackbox/
 | `notify/` | 12 | 1,614 | `█` |
 | `approvals/` | 8 | 1,272 | `█` |
 | `desktop/` | 4 | 886 | `█` |
-| `devtools/` | 2 | 618 | `█` |
+| `devtools/` | 2 | 683 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
 | `watch/` | 3 | 420 | `█` |
@@ -987,7 +987,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 89 files · 14,700 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 89 files · 14,759 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1432,7 +1432,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 31 files · 5,128 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 31 files · 5,156 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -1931,11 +1931,11 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>devtools/</code></b> · 2 files · 618 lines</summary>
+<summary><b><code>devtools/</code></b> · 2 files · 683 lines</summary>
 
 | File | What it does |
 |---|---|
-| `message_labels.py` | Refuse a push whose new commit messages name one of the team's internal labels |
+| `message_labels.py` | Refuse a push whose new commit messages, or the text it adds to Blackbox's files, name a team label |
 | `run_targeted.py` | Run a targeted list of Blackbox test files, safely: the team's one way in |
 
 </details>
