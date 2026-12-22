@@ -179,8 +179,9 @@ def process_argv(pid: int, proc_root: str = PROC_ROOT) -> list[str]:
 def process_started(pid: int, proc_root: str = PROC_ROOT) -> int | None:
     """When *pid* started: ``/proc/<pid>/stat`` field 22 (clock ticks since boot), the value the hook runner compares
     (``protect.identity``) and the dashboard records; None when it can not be read."""
+    stat = f"{proc_root}/{int(pid)}/stat"
     try:
-        with open(f"{proc_root}/{int(pid)}/stat", "rb") as handle:
+        with open(stat, "rb") as handle:
             return int(handle.read(4096).rsplit(b")", 1)[1].split()[19])
     except (OSError, ValueError, IndexError):
         return None
