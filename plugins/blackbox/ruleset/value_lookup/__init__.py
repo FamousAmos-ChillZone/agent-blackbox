@@ -22,10 +22,15 @@ from typing import Any, Mapping, Optional
 from ...kernel import threat_ids
 from ..live import CLEAN, COULD_NOT_TELL, HIT
 
-#: A package written ``ecosystem:name@version`` (a scoped npm name keeps its ``@scope/``).
-PACKAGE = re.compile(r"^([a-z0-9_.-]+):(@?[^@\s]+)@([^@\s]+)$", re.IGNORECASE)
-#: The longest value looked up.
+#: A package written ``ecosystem:name@version`` (a scoped npm name keeps its ``@scope/``), for an ecosystem Blackbox
+#: names a dependency in (``threat_ids.PACKAGE_ECOSYSTEMS``): ``https://user@host`` or ``mailto:a@b`` is never a package.
+PACKAGE = re.compile(r"^(" + "|".join(map(re.escape, threat_ids.PACKAGE_ECOSYSTEMS)) + r"):(@?[^@\s]+)@([^@\s]+)$",
+                     re.IGNORECASE)
+#: The longest value looked up: a longer one is not read, and its answer is could-not-tell (never its first part's).
 MAX_VALUE_CHARS = 2048
+#: Why a value was not looked up.
+TOO_LONG = f"the value is longer than {MAX_VALUE_CHARS} characters, so it was not read"
+NO_KIND = "not a value the threat graph holds (a domain, an address, a URL, a hash, a wallet or ecosystem:name@version)"
 
 
 @dataclass(frozen=True)
@@ -52,11 +57,13 @@ def _ioc_identifiers(value: str) -> list[str]:
 def lookup_value(value: str, *, config: Any = None) -> ValueLookup:
     """The graph's answer for *value* (module doc)."""
     from ... import ruleset   # the package entry's ruleset (compiled once, shared); read at call time
-    text = str(value or "").strip()[:MAX_VALUE_CHARS]
+    text = str(value or "").strip()
+    if len(text) > MAX_VALUE_CHARS:   # an unread value has not been checked (LES-PENDING-d0a9dd)
+        return ValueLookup(text[:MAX_VALUE_CHARS], outcome=COULD_NOT_TELL, reason=TOO_LONG)
     package = PACKAGE.match(text)
     identifiers = [] if package else _ioc_identifiers(text)
     if not package and not identifiers:
-        return ValueLookup(text)
+        return ValueLookup(text, reason=NO_KIND)
     rules = ruleset.get(config)
     if package:
         ecosystem, name, version = package.group(1).lower(), package.group(2), package.group(3)
@@ -71,4 +78,4 @@ def lookup_value(value: str, *, config: Any = None) -> ValueLookup:
     return ValueLookup(text, False, outcome, reason=getattr(answer, "reason", ""))
 
 
-__all__ = ["MAX_VALUE_CHARS", "ValueLookup", "lookup_value"]
+__all__ = ["MAX_VALUE_CHARS", "NO_KIND", "TOO_LONG", "ValueLookup", "lookup_value"]
