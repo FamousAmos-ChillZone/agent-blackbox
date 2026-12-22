@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Generic, Optional, TypeVar
 
-from . import asks, configuration, models, readings
+from . import asks, configuration, instances, models, readings
 from .jobs import JobBook
 from .proof import sign_proof
 from .verdicts import agent_view, to_finding, to_verdict
@@ -182,6 +182,24 @@ class Engine:
         from . import custom_agents
         return (tuple(readings.agent_record(row) for row in attach.agents())
                 + tuple(readings.custom_agent_record(name) for name in sorted(custom_agents.bound())))
+
+    def agent_instances(self, *, state: str = "live", limit: int = 20, cursor: Optional[str] = None,
+                        agent: Optional[str] = None, instance: str = "") -> Page[models.AgentInstance]:
+        """The agent sessions running now (*state* "live") or ended ("ended", newest first, a page at a time); an
+        *agent* sees only its own *instance* (``engine.instances``, security review U1)."""
+        if state == "ended":
+            items, following = instances.ended(limit, cursor, agent, instance)
+            return Page(items, following)
+        return Page(instances.live(agent, instance), None)
+
+    def agent_instance(self, instance_id: str, *, agent: Optional[str] = None,
+                       instance: str = "") -> Optional[models.AgentInstance]:
+        """One agent session or sub-agent; None when there is none or it is not the asking agent's."""
+        return instances.one(instance_id, agent, instance)
+
+    def agent_coverage(self) -> tuple[models.AgentCoverage, ...]:
+        """Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session."""
+        return instances.coverage()
 
     def start_rescan(self) -> models.Job:
         """Look for agents again and attach the new ones (``attach.AgentRescan``, one forced round), as a job."""

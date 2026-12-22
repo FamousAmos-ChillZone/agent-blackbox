@@ -38,6 +38,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from .. import client, discovery, models, proof
 from ..routes import ROUTES, Route
+from . import agents
 from .event_log import EventLog
 from .impostor import start_impostor
 
@@ -68,7 +69,7 @@ class FakeEngine:
     #: The operations it serves; every other v1 route answers 501.
     SERVED = ("health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get",
               "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
-              "permissions.requests", "shields.list", "agents.list")
+              "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage")
     #: What ``trouble_on_check`` can make a check answer: no verdict in time, an error, or a body that
     #: is not a verdict (the client must block on each, Sara's S3).
     TROUBLES = ("late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage")
@@ -92,6 +93,7 @@ class FakeEngine:
         self.trouble_on_check: Optional[str] = None
         self.shields = [models.ShieldStatus(id="file-shield", name="File Shield", enabled=True, blocking=True)]
         self.agents = [models.Agent(id="claude-code", name="Claude Code", installed=True, protected=True)]
+        self.instances, self.coverage = agents.seeded()
         self._asks: list[models.Ask] = []
         self._released = threading.Event()
         self._failures: dict[str, list[int]] = {}   # operation -> statuses to answer first
@@ -266,8 +268,8 @@ class FakeEngine:
             return {"items": _plain(self._asks), "next_cursor": None}
         if op == "shields.list":
             return {"items": _plain(self.shields), "next_cursor": None}
-        if op == "agents.list":
-            return {"items": _plain(self.agents), "next_cursor": None}
+        if op.startswith("agents."):
+            return agents.serve(self, op, ident, query, plain=_plain, missing=_missing)
         raise _Refused(501, "internal", f"the fake engine does not serve {op}")
 
     def _check(self, body: dict) -> object:

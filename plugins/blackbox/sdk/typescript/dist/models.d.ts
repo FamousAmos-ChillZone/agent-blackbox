@@ -224,6 +224,42 @@ export interface ErrorBody {
     retryable?: boolean;
     details?: Record<string, string>;
 }
+/** One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. */
+export interface AgentInstance {
+    id: string;
+    agent: string;
+    kind: "session" | "sub-agent";
+    status: "live" | "waiting" | "ended";
+    started?: number;
+    last?: number;
+    ended?: number | null;
+    end_reason?: string;
+    parent?: string;
+    sub_agents?: readonly string[];
+    project?: string;
+    task?: string;
+    model?: string;
+    launch?: string;
+    protection?: "sandboxed" | "shells" | "hooks";
+    protection_label?: string;
+    waiting_for?: string;
+    checked?: number;
+    refused?: number;
+    flagged?: number;
+    too_late?: number;
+    last_action?: string;
+    root_note?: string;
+}
+/** One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``). */
+export interface AgentCoverage {
+    agent: string;
+    name?: string;
+    state?: string;
+    detail?: string;
+    last_event?: number | null;
+    events?: number;
+    unprotected_runs?: number;
+}
 /** One v1 operation: its method, path and the scopes that may call it. */
 export interface Route {
     method: string;

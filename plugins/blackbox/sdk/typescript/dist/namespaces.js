@@ -131,6 +131,13 @@ export class Approvals extends Namespace {
 }
 export class Agents extends Namespace {
     list() { return this.fetchPage("/api/v1/agents"); }
+    /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
+    instances(options = {}) {
+        return this.fetchPage("/api/v1/agents/instances", { state: options.state ?? "live", limit: options.limit ?? 20, cursor: options.cursor });
+    }
+    instance(id) { return this.fetchOne(`/api/v1/agents/instances/${one(id)}`); }
+    /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
+    coverage() { return this.fetchPage("/api/v1/agents/coverage"); }
     protect(id, on = true) { return this.change(`/api/v1/agents/${one(id)}/protection`, { on }); }
     /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
     forget(id) { return this.change(`/api/v1/agents/${one(id)}/forget`, {}); }

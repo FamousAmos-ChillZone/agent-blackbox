@@ -100,6 +100,15 @@ export declare class Approvals extends Namespace {
 }
 export declare class Agents extends Namespace {
     list(): Promise<Page<m.Agent>>;
+    /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
+    instances(options?: {
+        state?: "live" | "ended";
+        limit?: number;
+        cursor?: string | null;
+    }): Promise<Page<m.AgentInstance>>;
+    instance(id: string): Promise<m.AgentInstance>;
+    /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
+    coverage(): Promise<Page<m.AgentCoverage>>;
     protect(id: string, on?: boolean): Promise<Change<m.Agent>>;
     /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
     forget(id: string): Promise<Change<m.Agent>>;

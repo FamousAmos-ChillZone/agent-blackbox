@@ -46,10 +46,13 @@ from .records import (
     ThreatStatus,
     Verdict,
 )
+from .agent_records import AgentCoverage, AgentInstance
 from .schema import FieldFact, choices, fields_of, json_schema
 
+MODELS.update({model.__name__: model for model in (AgentInstance, AgentCoverage)})   # the agents screen's records (A3)
+
 __all__ = [
-    "MODELS", "Agent", "AgentProtection", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest",
+    "MODELS", "Agent", "AgentCoverage", "AgentInstance", "AgentProtection", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest",
     "BadRecord", "CheckRequest", "ErrorBody", "Event", "FieldFact", "Finding", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted",
     "NotificationPolicy", "Permission", "PermissionChange", "ProtectionChange", "ProtectionState", "Settings", "SettingsChange", "ShieldStatus",
     "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict", "choices", "fields_of", "json_schema",

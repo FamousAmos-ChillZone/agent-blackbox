@@ -54,6 +54,148 @@
         ],
         "type": "object"
       },
+      "AgentCoverage": {
+        "description": "One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``).",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "events": {
+            "type": "integer"
+          },
+          "last_event": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "unprotected_runs": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "agent"
+        ],
+        "type": "object"
+      },
+      "AgentInstance": {
+        "description": "One agent session (``kind`` \"session\") or a sub-agent it started (\"sub-agent\", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root.",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "checked": {
+            "type": "integer"
+          },
+          "end_reason": {
+            "type": "string"
+          },
+          "ended": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flagged": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "session",
+              "sub-agent"
+            ],
+            "type": "string"
+          },
+          "last": {
+            "type": "number"
+          },
+          "last_action": {
+            "type": "string"
+          },
+          "launch": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "parent": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "protection": {
+            "enum": [
+              "sandboxed",
+              "shells",
+              "hooks"
+            ],
+            "type": "string"
+          },
+          "protection_label": {
+            "type": "string"
+          },
+          "refused": {
+            "type": "integer"
+          },
+          "root_note": {
+            "type": "string"
+          },
+          "started": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "live",
+              "waiting",
+              "ended"
+            ],
+            "type": "string"
+          },
+          "sub_agents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "task": {
+            "type": "string"
+          },
+          "too_late": {
+            "type": "integer"
+          },
+          "waiting_for": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "agent",
+          "kind",
+          "status"
+        ],
+        "type": "object"
+      },
       "AgentProtection": {
         "description": "Turn protection for one agent on or off (off waits for the person).",
         "properties": {
@@ -1020,6 +1162,195 @@
         ],
         "x-blackbox-scopes": [
           "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/coverage": {
+      "get": {
+        "operationId": "agents.coverage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/AgentCoverage"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox session now.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/instances": {
+      "get": {
+        "operationId": "agents.instances",
+        "parameters": [
+          {
+            "description": "live (running now, or ended in the last minute) or ended (the history).",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The most items to return (the engine caps it).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Where the previous page ended.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/AgentInstance"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          },
+          {}
+        ],
+        "summary": "The agent sessions running now (state=live, the default) or ended (state=ended, newest first, a page at a time); an agent sees only its own instance.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner",
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agents/instances/{id}": {
+      "get": {
+        "operationId": "agents.instance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentInstance"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          },
+          {}
+        ],
+        "summary": "One agent session or sub-agent (an agent: only its own instance).",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner",
+          "agent"
         ]
       }
     },

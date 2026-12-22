@@ -44,6 +44,11 @@ def test_the_committed_client_models_are_what_the_source_generates():
     assert committed == contract.python_models_text(), "run: python -m plugins.blackbox.engine.contract"
 
 
+def test_the_committed_client_record_base_is_what_the_source_generates():
+    committed = (SDK / "python" / "blackbox" / "_record.py").read_text(encoding="utf-8")
+    assert committed == contract.python_record_text(), "run: python -m plugins.blackbox.engine.contract"
+
+
 def test_the_committed_client_routes_are_what_the_source_generates():
     committed = (SDK / "python" / "blackbox" / "routes.py").read_text(encoding="utf-8")
     assert committed == contract.python_routes_text(), "run: python -m plugins.blackbox.engine.contract"

@@ -97,6 +97,16 @@ ROUTES: tuple[Route, ...] = (
           "AskAnswer", changes=True, may_hold=True),
     Route("GET", "/api/v1/agents", "agents.list", "agents",
           "The agents on this machine and whether each is protected.", _OWNER, "Agent", many=True),
+    Route("GET", "/api/v1/agents/instances", "agents.instances", "agents",
+          "The agent sessions running now (state=live, the default) or ended (state=ended, newest first, a page at a "
+          "time); an agent sees only its own instance.", _OWNER_AGENT, "AgentInstance", many=True,
+          params=(Param("state", "live (running now, or ended in the last minute) or ended (the history)."), _LIMIT,
+                  _CURSOR)),
+    Route("GET", "/api/v1/agents/instances/{id}", "agents.instance", "agents",
+          "One agent session or sub-agent (an agent: only its own instance).", _OWNER_AGENT, "AgentInstance"),
+    Route("GET", "/api/v1/agents/coverage", "agents.coverage", "agents",
+          "Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox "
+          "session now.", _OWNER, "AgentCoverage", many=True),
     Route("POST", "/api/v1/agents/{id}/protection", "agents.protect", "agents",
           "Protect an agent, or stop protecting it (that waits for the person).", _OWNER, "Agent",
           "AgentProtection", changes=True, may_hold=True),

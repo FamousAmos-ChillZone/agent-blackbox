@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .client_source import python_models_text, python_routes_text
+from .client_source import python_models_text, python_record_text, python_routes_text
 from .openapi import API_VERSION, openapi_document, openapi_text
 from .routes import AGENT, OWNER, ROUTES, UNIDENTIFIED, Param, Route
 from .typescript_source import typescript_models_text
@@ -27,6 +27,7 @@ from .typescript_source import typescript_models_text
 SDK_FOLDER = Path(__file__).resolve().parents[2] / "sdk"
 SPEC_FILE = SDK_FOLDER / "openapi.json"
 PYTHON_MODELS_FILE = SDK_FOLDER / "python" / "blackbox" / "models.py"
+PYTHON_RECORD_FILE = SDK_FOLDER / "python" / "blackbox" / "_record.py"
 PYTHON_ROUTES_FILE = SDK_FOLDER / "python" / "blackbox" / "routes.py"
 TYPESCRIPT_MODELS_FILE = SDK_FOLDER / "typescript" / "src" / "models.ts"
 
@@ -35,12 +36,13 @@ def write_generated() -> list[Path]:
     """Write the spec and the Python client models; return the paths written."""
     SPEC_FILE.write_text(openapi_text(), encoding="utf-8")
     PYTHON_MODELS_FILE.write_text(python_models_text(), encoding="utf-8")
+    PYTHON_RECORD_FILE.write_text(python_record_text(), encoding="utf-8")
     PYTHON_ROUTES_FILE.write_text(python_routes_text(), encoding="utf-8")
     TYPESCRIPT_MODELS_FILE.write_text(typescript_models_text(), encoding="utf-8")
-    return [SPEC_FILE, PYTHON_MODELS_FILE, PYTHON_ROUTES_FILE, TYPESCRIPT_MODELS_FILE]
+    return [SPEC_FILE, PYTHON_MODELS_FILE, PYTHON_RECORD_FILE, PYTHON_ROUTES_FILE, TYPESCRIPT_MODELS_FILE]
 
 
 __all__ = [
-    "AGENT", "API_VERSION", "OWNER", "PYTHON_MODELS_FILE", "PYTHON_ROUTES_FILE", "ROUTES", "SPEC_FILE", "TYPESCRIPT_MODELS_FILE", "UNIDENTIFIED", "Param", "Route",
-    "openapi_document", "openapi_text", "python_models_text", "python_routes_text", "typescript_models_text", "write_generated",
+    "AGENT", "API_VERSION", "OWNER", "PYTHON_MODELS_FILE", "PYTHON_RECORD_FILE", "PYTHON_ROUTES_FILE", "ROUTES", "SPEC_FILE", "TYPESCRIPT_MODELS_FILE", "UNIDENTIFIED", "Param", "Route",
+    "openapi_document", "openapi_text", "python_models_text", "python_record_text", "python_routes_text", "typescript_models_text", "write_generated",
 ]

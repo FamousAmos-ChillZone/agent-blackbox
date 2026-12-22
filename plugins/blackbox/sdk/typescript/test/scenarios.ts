@@ -63,6 +63,11 @@ const scenarios: Record<string, () => Promise<void>> = {
     assert.ok(["synced", "syncing", "behind", "unavailable", "unknown"].includes((await bb.threats.status()).state));
     assert.ok((await bb.shields.list()).items.every((item) => typeof item.id === "string" && item.id.length > 0));
     assert.ok((await bb.agents.list()).items.every((item) => typeof item.id === "string" && item.id.length > 0));
+    const running = await bb.agents.instances();
+    assert.ok(running.items.every((item) => item.id.length > 0 && ["live", "waiting", "ended"].includes(item.status)));
+    for (const item of running.items) assert.equal((await bb.agents.instance(item.id)).id, item.id);
+    assert.ok((await bb.agents.instances({ state: "ended" })).items.every((item) => item.status === "ended"));
+    assert.ok((await bb.agents.coverage()).items.every((item) => typeof item.agent === "string" && item.agent.length > 0));
   },
   async owner_reads() {
     const bb = await connect();

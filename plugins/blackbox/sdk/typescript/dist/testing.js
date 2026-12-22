@@ -28,7 +28,7 @@ import { bearer, sign } from "./proof.js";
 /** The operations it serves; every other v1 route answers 501. */
 export const SERVED = ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting",
     "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
-    "permissions.requests", "shields.list", "agents.list"];
+    "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage"];
 /** What `troubleOnCheck` can make a check answer (the client must block on each, Sara's S3). */
 export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"];
 class Refused extends Error {
@@ -77,6 +77,9 @@ export class FakeEngine {
     #impostor = null;
     shields = [{ id: "file-shield", name: "File Shield", enabled: true, blocking: true }];
     agents = [{ id: "claude-code", name: "Claude Code", installed: true, protected: true }];
+    instances = [{ id: "claude-code:0000000000000001", agent: "claude-code", kind: "session", status: "live",
+            started: Date.now() / 1000, last: Date.now() / 1000, project: "demo" }];
+    coverage = [{ agent: "claude-code", name: "Claude Code", state: "hooked" }];
     #verdict = { decision: "allow", checked: true };
     #findings = [];
     #settings = { mode: "block" };
@@ -257,6 +260,9 @@ export class FakeEngine {
         "permissions.requests": () => this.page(this.#asks),
         "shields.list": () => this.page(this.shields),
         "agents.list": () => this.page(this.agents),
+        "agents.instances": ({ query }) => this.page(this.instances.filter((item) => (item.status === "ended") === (query.get("state") === "ended"))),
+        "agents.instance": ({ id }) => this.instances.find((item) => item.id === id) ?? missing(),
+        "agents.coverage": () => this.page(this.coverage),
     };
     /** The events after `cursor`: a gap first when its epoch is gone or its place was trimmed; waits up to
      * `wait` seconds (at most 25) for the next when there is none. */

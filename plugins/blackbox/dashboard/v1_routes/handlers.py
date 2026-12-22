@@ -119,6 +119,23 @@ def _threat_lookup(call: Call) -> Any:
         return answers.error(call.request, 503, "graph_unavailable", "the threat graph could not be asked about this value")
 
 
+#: The two views of agents.instances.
+INSTANCE_STATES = ("live", "ended")
+
+
+def _agent_instances(call: Call) -> Any:
+    state = call.query.get("state") or "live"
+    if state not in INSTANCE_STATES:
+        return answers.error(call.request, 400, "invalid_request", "state is live or ended")
+    try:
+        limit = int(call.query.get("limit") or 20)
+    except ValueError:
+        return answers.error(call.request, 400, "invalid_request", "limit is a number")
+    found = call.front.agent_instances(state=state, limit=limit, cursor=call.query.get("cursor"),
+                                       agent=_own_agent(call), instance=own_instance(call))
+    return answers.page(found.items, found.next_cursor)
+
+
 def _found(call: Call, record: Any, what: str) -> Any:
     return answers.ok(record) if record is not None else answers.error(call.request, 404, "not_found", f"no such {what}")
 
@@ -133,6 +150,10 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
     "jobs.get": lambda call: _found(call, call.front.job(call.ident), "job"),
     "agents.list": lambda call: answers.page(call.front.agents(), None),
     "agents.rescan": lambda call: answers.ok(call.front.start_rescan()),
+    "agents.instances": _agent_instances,
+    "agents.instance": lambda call: _found(call, call.front.agent_instance(call.ident, agent=_own_agent(call),
+                                                                          instance=own_instance(call)), "agent instance"),
+    "agents.coverage": lambda call: answers.page(call.front.agent_coverage(), None),
     "shields.list": lambda call: answers.page(call.front.shields(), None),
     "shields.get": lambda call: _found(call, call.front.shield(call.ident), "shield"),
     "shields.network.ssh": lambda call: answers.ok(call.front.ssh_access()),

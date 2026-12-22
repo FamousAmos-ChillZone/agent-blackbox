@@ -208,6 +208,18 @@ class Agents(_Namespace):
     def list(self) -> Page[models.Agent]:
         return self._list("/api/v1/agents", models.Agent)
 
+    def instances(self, state: str = "live", limit: int = 20, cursor: Optional[str] = None) -> Page[models.AgentInstance]:
+        """The agent sessions running now (``state="live"``) or ended (``"ended"``, newest first, a page at a time).
+        An agent's own client sees only its own instance."""
+        return self._list("/api/v1/agents/instances", models.AgentInstance, state=state, limit=limit, cursor=cursor)
+
+    def instance(self, instance_id: str) -> models.AgentInstance:
+        return self._get(f"/api/v1/agents/instances/{_one(instance_id)}", models.AgentInstance)
+
+    def coverage(self) -> Page[models.AgentCoverage]:
+        """Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session."""
+        return self._list("/api/v1/agents/coverage", models.AgentCoverage)
+
     def protect(self, agent_id: str, on: bool = True) -> Change[models.Agent]:
         return self._change(f"/api/v1/agents/{_one(agent_id)}/protection", {"on": on}, models.Agent)
 

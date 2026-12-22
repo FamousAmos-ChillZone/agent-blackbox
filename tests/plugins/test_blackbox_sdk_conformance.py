@@ -194,11 +194,17 @@ def _py_owner_reads(fake, _pause):
 
 
 def _py_owner_lists(fake, _pause):
-    """The threat status, the shields and the agents read as their public records (on the real engine too)."""
+    """The threat status, the shields, the agents and their instances and coverage read as their public records (on the
+    real engine too)."""
     bb = blackbox.connect(home=fake.home)
     assert bb.threats.status().state in ("synced", "syncing", "behind", "unavailable", "unknown")
     assert all(isinstance(item, models.ShieldStatus) and item.id for item in bb.shields.list().items)
     assert all(isinstance(item, models.Agent) and item.id for item in bb.agents.list().items)
+    running = bb.agents.instances().items   # A3: the instances and the coverage, as their public records
+    assert all(isinstance(item, models.AgentInstance) and item.status in ("live", "waiting", "ended") for item in running)
+    assert all(bb.agents.instance(item.id).id == item.id for item in running)
+    assert all(item.status == "ended" for item in bb.agents.instances(state="ended").items)
+    assert all(isinstance(item, models.AgentCoverage) and item.agent for item in bb.agents.coverage().items)
 
 
 def _py_held(expect_applied):
