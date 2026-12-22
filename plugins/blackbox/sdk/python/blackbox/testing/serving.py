@@ -12,12 +12,41 @@ from __future__ import annotations
 import dataclasses
 import json
 import secrets
+import threading
 from http.server import BaseHTTPRequestHandler
 from typing import Optional
 
 from .. import models
 
 RETRY_AFTER = "Retry-After"
+#: As the engine's v1 router (``dashboard/v1_routes/idempotency``): the answers a key keeps, and the replay's mark.
+KEPT_STATUSES = frozenset({400, 403, 404, 409, 413})
+REPLAYED = "Idempotent-Replayed"
+
+
+class Keys:
+    """The fake's Idempotency-Keys: a change sent again with its key answers its first outcome (marked), one sent with
+    another body is refused (409 ``idempotency_key_reused``); a held (428), rate-limited or failed answer is not kept."""
+
+    def __init__(self) -> None:
+        self._kept: dict[str, tuple[str, int, object]] = {}
+        self._lock = threading.Lock()
+
+    def replay(self, key: str, path: str, body: object) -> Optional[tuple[int, object]]:
+        if not key:
+            return None
+        with self._lock:
+            kept = self._kept.get(key)
+        if kept is None:
+            return None
+        if kept[0] != path + json.dumps(body, sort_keys=True):
+            raise Refused(409, "idempotency_key_reused", "this Idempotency-Key was sent with another change")
+        return kept[1], kept[2]
+
+    def keep(self, key: str, path: str, body: object, status: int, answer: object) -> None:
+        if key and (200 <= status < 300 or status in KEPT_STATUSES):
+            with self._lock:
+                self._kept.setdefault(key, (path + json.dumps(body, sort_keys=True), status, answer))
 
 
 def plain(record: object) -> object:
@@ -70,9 +99,16 @@ class FakeHandler(BaseHTTPRequestHandler):
         request_id, extra = "fake-" + secrets.token_hex(4), {}
         self.fake.clients.append(str(self.headers.get("Blackbox-Client") or ""))
         length = int(self.headers.get("content-length") or 0)
+        key = str(self.headers.get("Idempotency-Key") or "") if method == "POST" else ""
+        body, replayed = {}, None
         try:
             body = json.loads(self.rfile.read(length) or b"{}") if length else {}
-            status, answer = self.fake._answer(method, self.path, self.headers.get("X-Blackbox-Token", ""), body)
+            replayed = self.fake.keys.replay(key, self.path, body)
+            if replayed is not None:
+                status, answer = replayed
+                extra[REPLAYED] = "true"
+            else:
+                status, answer = self.fake._answer(method, self.path, self.headers.get("X-Blackbox-Token", ""), body)
         except Dropped as dropped:
             self.close_connection = True   # the client sees the connection end
             if dropped.garbage:   # not HTTP at all
@@ -93,6 +129,8 @@ class FakeHandler(BaseHTTPRequestHandler):
                 "code": refused.code, "message": refused.message, "request_id": request_id,
                 "doc_url": f"http://127.0.0.1:{self.fake.port}/docs/errors/{refused.code}", "retryable": refused.retryable,
                 "details": {}}}
+        if replayed is None:
+            self.fake.keys.keep(key, self.path, body, status, answer)
         data = json.dumps(answer).encode("utf-8")
         self.send_response(status)
         self.send_header("content-type", "application/json")
@@ -115,4 +153,4 @@ def handler_class(fake) -> type:
     return type("Handler", (FakeHandler,), {"fake": fake})
 
 
-__all__ = ["Dropped", "FakeHandler", "HeldChange", "Refused", "handler_class", "plain"]
+__all__ = ["Dropped", "FakeHandler", "HeldChange", "Keys", "Refused", "handler_class", "plain"]

@@ -58,6 +58,10 @@ Relaunch a GUI editor (cursor or windsurf) inside the sandbox.
 - **Takes:** [OpenInSandbox](records.md#openinsandbox)
 - **Answers:** [SandboxOpened](records.md#sandboxopened)
 
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `shields.files.protect`
 
 `POST /api/v1/shields/file-shield/protected`
@@ -68,6 +72,10 @@ Protect one more file or folder (at once); answers the protected list.
 - **Changes Blackbox:** yes
 - **Takes:** [ProtectRequest](records.md#protectrequest)
 - **Answers:** object
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `shields.files.protected`
 
@@ -113,6 +121,10 @@ Stop protecting a file or folder (that waits for the person); answers the protec
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [ProtectRequest](records.md#protectrequest)
 - **Answers:** object
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `shields.get`
 

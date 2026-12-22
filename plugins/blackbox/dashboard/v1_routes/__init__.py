@@ -24,7 +24,7 @@ from urllib.parse import unquote
 from ... import engine
 from ...kernel import constants, session_token
 from ...kernel.bounded_files import atomic_write
-from . import answers, browser_files, handlers, help_pages, scope
+from . import answers, browser_files, handlers, help_pages, idempotency, scope
 from .change_handlers import CHANGE_HANDLERS
 from .conversation_handlers import CONVERSATION_HANDLERS
 from .file_handlers import FILE_HANDLERS
@@ -78,9 +78,39 @@ def _endpoint(route: Any):
         call = handlers.Call(request=request, caller=caller, front=state.engine, change_token=state.change_token,
                              instance_id=state.engine_instance, ident=unquote(request.path_params.get("id", "")),
                              query=dict(request.query_params), body=body)
-        return await run_in_threadpool(handler, call)
+        key = request.headers.get(idempotency.KEY_HEADER) if route.changes else None
+        if key is None:
+            return await run_in_threadpool(handler, call)
+        return await _once(request, route, caller, key, body, lambda: handler(call))
 
     return endpoint
+
+
+async def _once(request: Any, route: Any, caller: Any, key: str, body: bytes, apply: Any) -> Any:
+    """A change sent with an Idempotency-Key: its first answer replayed, never applied twice (``idempotency``)."""
+    from starlette.concurrency import run_in_threadpool
+    from starlette.responses import Response
+    if not idempotency.valid(key):
+        return answers.error(request, 400, "invalid_request", "Idempotency-Key is 8 to 128 letters, digits or _ . : -",
+                             param="Idempotency-Key")
+    claim = await run_in_threadpool(idempotency.BOOK.claim, f"{caller.scope}:{caller.agent}", key, route.operation, body)
+    if claim.reused:
+        return answers.error(request, 409, "idempotency_key_reused",
+                             "this Idempotency-Key was sent with another change; use a new key for a new change")
+    if claim.busy:
+        return answers.error(request, 503, "engine_unavailable",
+                             "the first request with this Idempotency-Key is still being applied; ask again shortly")
+    if claim.replay is not None:
+        return Response(claim.replay.content, status_code=claim.replay.status, media_type="application/json",
+                        headers={**answers.NO_CACHE, answers.REQUEST_ID_HEADER: answers.request_id(),
+                                 idempotency.REPLAYED_HEADER: "true"})
+    try:
+        response = await run_in_threadpool(apply)
+    except BaseException:
+        idempotency.BOOK.settle(claim, 500, None)   # never kept: the same key may be sent again
+        raise
+    idempotency.BOOK.settle(claim, response.status_code, getattr(response, "body", None))
+    return response
 
 
 def register(app: Any, _swr: Any = None) -> None:

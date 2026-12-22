@@ -36,6 +36,15 @@ export const SERVED = ["health.get", "check.run", "events.read", "findings.recen
 /** What `troubleOnCheck` can make a check answer (the client must block on each, security review S3). */
 export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"] as const;
 
+/** A JSON value with every object's keys in order, so two spellings of one body compare equal. */
+function sorted(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value as object).sort().map((name) => [name, sorted((value as Record<string, unknown>)[name])]));
+  }
+  return value;
+}
+
 class Refused extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly retryable = false,
               readonly retryAfter: number | null = null) { super(message); }
@@ -72,6 +81,8 @@ export class FakeEngine {
   readonly checked: Record<string, unknown>[] = [];
   /** Every request's `blackbox-client` header ("" none), in order. */
   readonly clients: string[] = [];
+  /** The Idempotency-Keys it has seen, as the engine's router keeps them: the change, its status and its answer. */
+  #keys = new Map<string, [string, number, unknown]>();
   /** Every credential a request carried, in order. */
   readonly tokensSeen: string[] = [];
   /** What an impostor on the port was sent (`swapInImpostor`). */
@@ -346,12 +357,22 @@ export class FakeEngine {
     for await (const chunk of request) chunks.push(chunk as Buffer);
     let status: number, answer: unknown;
     const extra: Record<string, string> = {};
+    const sentKey = request.headers["idempotency-key"];
+    const key = request.method === "POST" && typeof sentKey === "string" ? sentKey : "";
+    let change = "", replayed = false;
     try {
       const text = Buffer.concat(chunks).toString("utf8");
       const token = request.headers["x-blackbox-token"];
-      [status, answer] = await this.answer(request.method ?? "GET", request.url ?? "/", typeof token === "string" ? token : "",
-                                           text ? JSON.parse(text) : {}, response);
-      if (answer === undefined) return;   // a late answer the test ended
+      const body: Record<string, unknown> = text ? JSON.parse(text) : {};
+      change = (request.url ?? "/") + JSON.stringify(sorted(body));
+      const kept = key ? this.#keys.get(key) : undefined;
+      if (kept && kept[0] !== change) throw new Refused(409, "idempotency_key_reused", "this Idempotency-Key was sent with another change");
+      if (kept) { [, status, answer] = kept; replayed = true; extra["idempotent-replayed"] = "true"; }
+      else {
+        [status, answer] = await this.answer(request.method ?? "GET", request.url ?? "/", typeof token === "string" ? token : "",
+                                             body, response);
+        if (answer === undefined) return;   // a late answer the test ended
+      }
     } catch (error) {
       if (error instanceof Held) { [status, answer] = [428, { approval: error.approval }]; }
       else {
@@ -360,6 +381,10 @@ export class FakeEngine {
         [status, answer] = [refused.status, { error: { code: refused.code, message: refused.message, request_id: requestId,
           doc_url: `http://127.0.0.1:${this.port}/docs/errors/${refused.code}`, retryable: refused.retryable, details: {} } }];
       }
+    }
+    // As the engine's router: a final answer is kept for its key; a held (428), rate-limited or failed one is not.
+    if (key && !replayed && !this.#keys.has(key) && ((status >= 200 && status < 300) || [400, 403, 404, 409, 413].includes(status))) {
+      this.#keys.set(key, [change, status, answer]);
     }
     const data = Buffer.from(JSON.stringify(answer), "utf8");
     response.writeHead(status, { "content-type": "application/json", "content-length": data.length, "x-request-id": requestId, ...extra });

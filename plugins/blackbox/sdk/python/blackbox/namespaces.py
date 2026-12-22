@@ -56,7 +56,8 @@ class _Namespace:
                           _ask=lambda ident: models.Approval.from_json(
                               self._c.request("GET", f"/api/v1/approvals/{_one(ident)}").body),
                           _resend=lambda: self._change(path, body, record, many=many))
-        return Change(True, value=_page(answer, record) if many else record.from_json(answer.body))
+        return Change(True, value=_page(answer, record) if many else record.from_json(answer.body),
+                      replayed=answer.replayed)
 
 
 class Findings(_Namespace):

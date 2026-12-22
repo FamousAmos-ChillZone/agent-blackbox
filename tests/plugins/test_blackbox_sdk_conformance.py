@@ -16,6 +16,8 @@ Contracts:
   connected (every connection is proven first, J13); the raw key never goes on the wire (a derived bearer);
 - ``check()`` blocks when a reached engine gives no verdict, and fails open when the engine is gone;
 - ``connect()`` never throws because the engine is down (DEC-PENDING-6c963e): the client says it is not running;
+- a change sent again with its Idempotency-Key is applied once and answers its first outcome (replayed); the
+  same key with another change is refused (IdempotencyKeyReused); a new key applies anew;
 - every request names the client that sent it (Blackbox-Client: python/<v> or ts/<v>, the proof's included);
 - reads are retried after a retryable failure; a check never is; a retry waits what the engine's Retry-After asks,
   and a wait longer than the client's retry budget is the error at once, its retry_after set;
@@ -122,6 +124,11 @@ def _after_client_named(fake):
     assert len(named) >= 3 and set(named) in ({f"python/{blackbox.__version__}"}, {f"ts/{blackbox.__version__}"}), named
 
 
+def _after_change_once(fake):
+    operations = [operation for operation, _scope in fake.calls]
+    assert operations.count("settings.update") == 2, operations   # the first and the fresh key; the replay not again
+
+
 def _after_waits(fake):
     operations = [operation for operation, _scope in fake.calls]
     assert operations.count("findings.recent") == 2 and operations.count("threats.status") == 1
@@ -182,6 +189,7 @@ SETUP: dict[str, Callable] = {
     "agent_fail_open_and_closed": lambda fake: None, "agent_bad_names": lambda fake: None,
     "connect_while_down": _down, "reads_retried_checks_never": _fail_reads_and_a_check,
     "reads_wait_as_the_engine_asks": _engine_asks_to_wait, "requests_name_the_client": lambda fake: None,
+    "change_sent_again_applies_once": lambda fake: None,
     "events_resume": _emit("f-1", "f-2", "f-3"), "events_gap_after_trim": _trimmed,
     "events_gap_after_reset": _emit("e1"), "events_now_and_on": _emit("old"),
     "impostor_after_connect": lambda fake: None,
@@ -196,7 +204,8 @@ PAUSE: dict[str, Callable] = {
     "impostor_after_connect": lambda fake: fake.swap_in_impostor(),
 }
 AFTER: dict[str, Callable] = {"reads_retried_checks_never": _after_retries, "reads_wait_as_the_engine_asks": _after_waits,
-                              "requests_name_the_client": _after_client_named, "impostor_after_connect": _after_impostor, "owner_reads": _after_owner, "agent_never_changes": _after_agent,
+                              "requests_name_the_client": _after_client_named,
+                              "change_sent_again_applies_once": _after_change_once, "impostor_after_connect": _after_impostor, "owner_reads": _after_owner, "agent_never_changes": _after_agent,
                               "unproven": _after_unproven, "agent_label_and_session": _after_label}
 
 
@@ -382,6 +391,20 @@ def _py_names_the_client(fake, _pause):
     bb.settings.update(mode="block")
 
 
+def _py_change_once(fake, _pause):
+    bb = blackbox.connect(home=fake.home)
+    with bb.idempotency_key() as key:
+        first = bb.settings.update(mode="block")
+        again = bb.settings.update(mode="block")   # as after a lost answer: the SAME change, the same key
+    assert (first.applied, first.replayed, again.applied, again.replayed) == (True, False, True, True)
+    assert again.value == first.value
+    with bb.idempotency_key(key), pytest.raises(errors.IdempotencyKeyReused) as reused:
+        bb.settings.update(mode="audit")
+    assert reused.value.idempotency_key == key
+    fresh = bb.settings.update(mode="block")
+    assert fresh.applied and not fresh.replayed
+
+
 def _py_events_resume(fake, pause):
     bb = blackbox.connect(home=fake.home)
     stream, seen = bb.events.stream(wait=1), []
@@ -454,6 +477,7 @@ PYTHON: dict[str, Callable] = {
     "agent_fail_open_and_closed": _py_agent_fail_modes, "agent_bad_names": _py_agent_bad_names,
     "connect_while_down": _py_connect_while_down, "reads_retried_checks_never": _py_reads_retried,
     "reads_wait_as_the_engine_asks": _py_reads_wait, "requests_name_the_client": _py_names_the_client,
+    "change_sent_again_applies_once": _py_change_once,
     "events_resume": _py_events_resume, "events_gap_after_trim": _py_events_gap(["e4", "e5", "e6"]),
     "events_gap_after_reset": _py_events_gap(["r1"]), "events_now_and_on": _py_events_now_and_on,
     "impostor_after_connect": _py_impostor_after_connect,

@@ -21,7 +21,7 @@ DOC_PATH = "/docs/errors/"
 #: Every code a v1 answer may carry (design §5.3). Adding one: add it here, in both clients' tables, and a page.
 CODES = ("engine_unavailable", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused",
          "agent_cannot_change", "caller_unverified", "agent_not_trusted", "approval_denied", "approval_expired", "not_found", "invalid_request", "query_limit",
-         "too_large", "rate_limited", "graph_unavailable", "internal", "conversation_text_off")
+         "too_large", "rate_limited", "graph_unavailable", "internal", "conversation_text_off", "idempotency_key_reused")
 #: The codes a CLIENT raises itself, never in an engine's answer (no engine answered, or the client refused the call on
 #: the engine's verdict). They are no answer's code, but every client error links a help page, so these have pages too.
 CLIENT_CODES = ("engine_not_running", "engine_timeout", "engine_connection_lost", "blocked")
@@ -52,6 +52,8 @@ DESCRIPTIONS = {
     "engine_timeout": "The engine took the request but did not answer in time.",
     "engine_connection_lost": "The connection to the engine ended without a full answer; it may or may not have acted.",
     "blocked": "Blackbox's verdict on this action was block, so the client did not run it.",
+    "idempotency_key_reused": ("This Idempotency-Key was already sent with another change (another body or another "
+                               "operation). A key names ONE change: send a new key for a new change."),
     "conversation_text_off": ("The person has not let this program read conversation text (their messages, the agent's "
                               "replies and tool output around a finding). Only the person can allow it, in Blackbox's "
                               "settings, and it is a consent setting, not a lock against their own programs."),

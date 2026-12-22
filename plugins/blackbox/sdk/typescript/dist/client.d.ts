@@ -21,6 +21,8 @@ import { type Answer } from "./transport.ts";
 export declare const API = "v1";
 /** The oldest engine this client works with: the engine its own install runs (DEC-301; the release raises both). */
 export declare const MIN_ENGINE_VERSION = "1.9.1";
+/** A fresh key for one change (a random UUID's 32 hex digits). */
+export declare function newIdempotencyKey(): string;
 /** The longest computed pause between two read attempts; the engine's own Retry-After is not capped. */
 export declare const MAX_BACKOFF_MS = 4000;
 /** How a client talks to the engine (the Python client's `ClientOptions`). */
@@ -90,6 +92,17 @@ export declare class AgentClient implements ns.Requester {
     check(tool: string, args?: Record<string, unknown>, options?: CheckOptions): Promise<m.Verdict>;
     /** One v1 request with this client's credential, connecting first when needed. A 428 is returned, every
      * other failure thrown. Reads are retried (`options.readRetries`); changes never. */
+    /** Every change sent inside `run` carries `key` (a new one when none): sent again inside, the SAME change is applied
+     * once and answers its first outcome (`Change.replayed`). Use it to retry a change whose answer was lost:
+     *
+     *   await bb.withIdempotencyKey(async () => {
+     *     try { await bb.settings.update({ mode: "block" }); }
+     *     catch (error) { if (error instanceof EngineConnectionLost) await bb.settings.update({ mode: "block" }); else throw error; }
+     *   });
+     *
+     * Changes are still never retried for you. A key names one change: another change under it is refused
+     * (`IdempotencyKeyReused`). The engine keeps a key's answer 10 minutes, in memory. */
+    withIdempotencyKey<R>(run: (key: string) => Promise<R>, key?: string): Promise<R>;
     request(method: string, path: string, options?: {
         query?: Record<string, string>;
         body?: unknown;

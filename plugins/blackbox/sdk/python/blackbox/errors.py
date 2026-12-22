@@ -57,6 +57,9 @@ class BlackboxError(Exception):
         #: The seconds the engine asked the caller to wait before asking again (its ``Retry-After``; None: it named
         #: no wait). A read the client retries waits exactly this long, when it fits the client's retry budget.
         self.retry_after = retry_after
+        #: The Idempotency-Key of the change this error is about ("" for any other call): send the SAME change again
+        #: inside ``bb.idempotency_key(this)`` and it is applied once, whether or not the first one reached the engine.
+        self.idempotency_key = ""
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(code={self.code!r}, message={self.message!r}, request_id={self.request_id!r})"
@@ -125,6 +128,12 @@ class InvalidRequest(BlackboxError):
     default_code = "invalid_request"
 
 
+class IdempotencyKeyReused(InvalidRequest):
+    """An ``Idempotency-Key`` already sent with another change: a key names one change (a new change, a new key)."""
+
+    default_code = "idempotency_key_reused"
+
+
 class TooLarge(BlackboxError):
     default_code = "too_large"
 
@@ -166,6 +175,7 @@ BY_CODE: dict[str, type[BlackboxError]] = {
     "not_found": NotFound,
     "invalid_request": InvalidRequest,
     "query_limit": InvalidRequest,
+    "idempotency_key_reused": IdempotencyKeyReused,
     "too_large": TooLarge,
     "rate_limited": RateLimited,
     "graph_unavailable": EngineError,
@@ -210,6 +220,7 @@ __all__ = [
     "EngineTimeout",
     "EngineTooOld",
     "EngineUnavailable",
+    "IdempotencyKeyReused",
     "InvalidRequest",
     "NotAuthorized",
     "NotFound",
