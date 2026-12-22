@@ -78,3 +78,9 @@ def test_registering_behind_a_prefix_is_refused(command):
 
 def test_an_ordinary_sudo_stays_a_flag():   # the elevation reading is unchanged by the shared walker
     assert _decision("terminal", {"command": "sudo apt install jq"}) != "block"
+
+
+def test_a_line_continued_with_a_backslash_is_read_as_one_command():
+    """The shell joins ``pkttyagen\\<newline>t`` into one word; the check read each line on its own and missed it."""
+    assert _decision("terminal", {"command": "pkttyagen\\\nt --process 1"}) == "block"
+

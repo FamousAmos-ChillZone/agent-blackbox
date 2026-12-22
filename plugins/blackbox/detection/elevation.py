@@ -105,7 +105,7 @@ def registers_auth_agent(command: str = "", code: str = "") -> bool:
     the method or the agent library. Reading about it (``grep …``, introspection) is not."""
     if code and _REGISTERS.search(code):
         return True
-    for line in command.splitlines():
+    for line in command.replace("\\\n", "").splitlines():   # a backslash-newline continues the line, for the shell
         for program, rest in _simple_commands(line, past_sudo=True):
             if program in _AUTH_AGENT_PROGRAMS and not (rest and all(word in _ONLY_HELP for word in rest)):
                 return True
