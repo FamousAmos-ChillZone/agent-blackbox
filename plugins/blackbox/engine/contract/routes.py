@@ -174,6 +174,13 @@ ROUTES: tuple[Route, ...] = (
           "Re-trust a developer's own agent (custom:<name>): forget which program its name is bound to, so the next "
           "use from the person's own program binds it again (that waits for the person).", _OWNER, "Agent",
           changes=True, may_hold=True),
+    Route("GET", "/api/v1/agents/attach-coverage", "agents.attach_coverage", "agents",
+          "Whether new agents are protected automatically, each agent Blackbox does not protect (never one the person "
+          "switched off) and the recent automatic protections.", _OWNER, "AgentAttachCoverage"),
+    Route("POST", "/api/v1/agents/protect-all", "agents.protect_all", "agents",
+          "Protect every agent, now and later: protect new agents automatically from now on, and every agent found now "
+          "except one the person switched off. Answers how many it protected and every error.", _OWNER,
+          "AgentProtectAll", changes=True),
     Route("POST", "/api/v1/agents/rescan", "agents.rescan", "agents",
           "Look for agents again.", _OWNER, "Job", changes=True),
     Route("GET", "/api/v1/shields", "shields.list", "shields", "Every shield and whether it is on.", _OWNER,

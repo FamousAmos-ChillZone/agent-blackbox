@@ -16,6 +16,7 @@ from __future__ import annotations
 from .agent_records import (
     Agent,
     AgentAction,
+    AgentAttachCoverage,
     AgentCoverage,
     AgentFacet,
     AgentHistoryFacets,
@@ -26,8 +27,10 @@ from .agent_records import (
     AgentProcess,
     AgentProfile,
     AgentProfileDetail,
+    AgentProtectAll,
     AgentProtection,
     AgentScopeSettings,
+    AttachedAgent,
 )
 from .conversation_records import ConversationTurn, FindingConversation, KeptPrompt
 from .file_records import (
@@ -104,7 +107,8 @@ from .shield_records import (
 
 MODELS.update({model.__name__: model for model in (Agent, AgentProtection, AgentAction, AgentInstance, AgentCoverage, AgentProblem, AgentProfile,
                                                     AgentProcess, AgentFacet, AgentHistoryFacets, AgentInstructionFile,
-                                                    AgentScopeSettings, AgentMcpServer, AgentProfileDetail)})   # a nested record before its user   # the agents screen's records (A3)
+                                                    AgentScopeSettings, AgentMcpServer, AgentProfileDetail, AttachedAgent,
+                                                    AgentAttachCoverage, AgentProtectAll)})   # a nested record before its user   # the agents screen's records (A3)
 MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt)})   # DEC-290
 MODELS.update({model.__name__: model for model in (   # the shields screen's events (§18)
     ShieldEventFact, ShieldEventStep, ShieldEventSession, ShieldEvent)})
@@ -120,6 +124,7 @@ __all__ = [
     "MODELS",
     "Agent",
     "AgentAction",
+    "AgentAttachCoverage",
     "AgentCoverage",
     "AgentFacet",
     "AgentHistoryFacets",
@@ -130,6 +135,7 @@ __all__ = [
     "AgentProcess",
     "AgentProfile",
     "AgentProfileDetail",
+    "AgentProtectAll",
     "AgentProtection",
     "AgentScopeSettings",
     "AgentStop",
@@ -141,6 +147,7 @@ __all__ = [
     "AskChoice",
     "AskHeldBack",
     "AskRequest",
+    "AttachedAgent",
     "BadRecord",
     "CataloguePermission",
     "CheckRequest",

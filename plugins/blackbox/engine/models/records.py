@@ -299,6 +299,7 @@ class Settings:
     #: falls back to), and when "on" ends while it is in force.
     conversation_text: str = one_of("off", "this-dashboard", "on", default="off")
     conversation_text_until: Optional[float] = None
+    auto_attach: Optional[bool] = None   # new agents protected automatically (None: settings not read yet, never "off")
 
 
 @dataclass(frozen=True)
@@ -310,6 +311,7 @@ class SettingsChange:
     notifications: Optional[NotificationPolicy] = None
     #: "off", "this-dashboard" or "on" (24 hours); each step up waits for the person (DEC-290).
     conversation_text: Optional[str] = None
+    auto_attach: Optional[bool] = None   # protect new agents automatically; off waits for the person (protecting switch)
 
 
 @dataclass(frozen=True)

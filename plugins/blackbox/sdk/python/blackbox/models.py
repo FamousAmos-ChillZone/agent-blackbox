@@ -17,6 +17,7 @@ from typing import ClassVar, Mapping, Optional
 from ._models.agent import (
     Agent,
     AgentAction,
+    AgentAttachCoverage,
     AgentCoverage,
     AgentFacet,
     AgentHistoryFacets,
@@ -27,8 +28,10 @@ from ._models.agent import (
     AgentProcess,
     AgentProfile,
     AgentProfileDetail,
+    AgentProtectAll,
     AgentProtection,
     AgentScopeSettings,
+    AttachedAgent,
 )
 from ._models.conversation import ConversationTurn, KeptPrompt
 from ._models.file import (
@@ -302,6 +305,7 @@ class Settings(_Record):
     notifications: NotificationPolicy = field(default_factory=NotificationPolicy)
     conversation_text: str = 'off'
     conversation_text_until: Optional[float] = None
+    auto_attach: Optional[bool] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -314,6 +318,7 @@ class SettingsChange(_Record):
     block_severity: Optional[str] = None
     notifications: Optional[NotificationPolicy] = None
     conversation_text: Optional[str] = None
+    auto_attach: Optional[bool] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -377,4 +382,4 @@ class FindingConversation(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["Agent", "AgentAction", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtection", "AgentScopeSettings", "AgentStop", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "CataloguePermission", "CheckRequest", "ConversationTurn", "ErrorBody", "Event", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "FreezeStatus", "Health", "HookAnswer", "Job", "KeptPrompt", "ListingAccepted", "NamedRule", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "UnreadRule", "Verdict"]
+__all__ = ["Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentStop", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AttachedAgent", "CataloguePermission", "CheckRequest", "ConversationTurn", "ErrorBody", "Event", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "FreezeStatus", "Health", "HookAnswer", "Job", "KeptPrompt", "ListingAccepted", "NamedRule", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "UnreadRule", "Verdict"]

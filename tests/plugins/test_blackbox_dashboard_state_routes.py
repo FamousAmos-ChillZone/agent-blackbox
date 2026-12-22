@@ -88,6 +88,7 @@ ROUTES = {
     "/api/v1/shields/file-shield/protected": (V1, "protecting one more file or folder: applies at once (stricter)"),
     "/api/v1/shields/file-shield/protected/remove": (V1, "stopping protecting an item: always held for the person"),
     "/api/v1/shields/file-shield/sandbox/open": (V1, "relaunching an editor inside the sandbox (stricter)"),
+    "/api/v1/agents/protect-all": (V1, "protecting every agent, now and later: applies at once (stricter)"),
     "/api/v1/permissions/clear": (V1, "removing a rule: held when it blocked or asked (the judge's permission-clear)"),
     "/api/v1/permissions/folders/clear": (V1, "removing a folder rule: held for the person"),
     "/api/v1/permissions/open-places": (V1, "accepting a place this machine can not close as open: held"),

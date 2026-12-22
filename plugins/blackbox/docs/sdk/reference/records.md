@@ -36,6 +36,16 @@ One thing an instance did, as its timeline shows it: when, the hook event's ``ki
 | `verdict` | `` \| `allow` \| `flag` \| `block` \| `too-late` | no |
 | `what` | text | no |
 
+## AgentAttachCoverage
+
+The coverage bar (the owner's): whether new agents are protected automatically (``auto_attach``; None while the settings are not read yet, never "off"), each agent Blackbox does not protect that the person did not switch off, and the recent automatic protections, newest last.
+
+| Field | Type | Always there |
+|---|---|---|
+| `auto_attach` | true or false or null | no |
+| `recent` | list of [AttachedAgent](records.md#attachedagent) | no |
+| `unprotected` | list of [AttachedAgent](records.md#attachedagent) | no |
+
 ## AgentCoverage
 
 One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``).
@@ -200,6 +210,15 @@ What one agent profile (an ``agent`` and its config ``home``, optionally for a `
 | `verified` | true or false or null | no |
 | `version` | text | no |
 
+## AgentProtectAll
+
+What "protect every agent, now and later" did: how many agents it protected, and every error (empty: all done).
+
+| Field | Type | Always there |
+|---|---|---|
+| `errors` | list of text | no |
+| `protected` | whole number | no |
+
 ## AgentProtection
 
 Turn protection for one agent on or off (off waits for the person).
@@ -322,6 +341,18 @@ What an agent asks for: one capability, what it is for, and why.
 | `capability` | text | yes |
 | `reason` | text | no |
 | `what` | text | no |
+
+## AttachedAgent
+
+One Hermes or OpenClaw agent as the coverage bar names it: its ``kind``, its folder (``target``) and a ``label`` for people ("Hermes · coder", "OpenClaw"); ``seq`` and ``at``: for one the sweep protected by itself, its place in that list (rising by one each time) and when (0 otherwise).
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | no |
+| `kind` | text | yes |
+| `label` | text | no |
+| `seq` | whole number | no |
+| `target` | text | no |
 
 ## CataloguePermission
 
@@ -811,6 +842,7 @@ The protection settings a client may read and set (sharing consent is not one: o
 
 | Field | Type | Always there |
 |---|---|---|
+| `auto_attach` | true or false or null | no |
 | `block_severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
 | `conversation_text` | `off` \| `this-dashboard` \| `on` | no |
 | `conversation_text_until` | number or null | no |
@@ -823,6 +855,7 @@ The settings to change; a field left out stays as it is. Lowering protection wai
 
 | Field | Type | Always there |
 |---|---|---|
+| `auto_attach` | true or false or null | no |
 | `block_severity` | text or null | no |
 | `conversation_text` | text or null | no |
 | `mode` | text or null | no |
