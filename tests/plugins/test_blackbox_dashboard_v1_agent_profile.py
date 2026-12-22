@@ -1,8 +1,7 @@
 """One agent profile's detail through v1: what it actually runs under, from the real files (engine SDK M2, the agents
 screen's profile page; DEC-298).
 
-The profile page reads ``/api/agent-instances/profile`` (``agent_hooks.profile_detail``) and v1 had no route for it
-(misc/proposals/engine-sdk-agents-screen-map.md, item 4). Contracts for ``GET /api/v1/agents/profiles/detail``:
+The profile page reads ``/api/agent-instances/profile`` (``agent_hooks.profile_detail``) and v1 had no route for it. Contracts for ``GET /api/v1/agents/profiles/detail``:
 - the owner reads a known home's detail: the program and its signer (flat, as ``AgentProcess`` gives it), the
   instruction files in effect with their text redacted, the settings per scope, the MCP servers, the definitions,
   the sessions folder, the running flags and the risk sentences;
@@ -78,3 +77,8 @@ def test_a_home_or_agent_blackbox_does_not_know_is_not_found(v1, home, tmp_path)
 def test_an_agent_is_refused_the_detail(v1, home):
     as_agent(v1)
     assert v1.client.get("/api/v1/agents/profiles/detail", params={"agent": "claude-code", "home": str(home)}).status_code == 403
+
+
+def test_a_missing_agent_or_home_is_a_bad_request(v1, home):
+    assert _owner(v1, "/api/v1/agents/profiles/detail", agent="claude-code").status_code == 400
+    assert _owner(v1, "/api/v1/agents/profiles/detail", home=str(home)).status_code == 400

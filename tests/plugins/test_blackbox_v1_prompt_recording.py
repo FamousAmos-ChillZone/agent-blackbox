@@ -2,7 +2,7 @@
 (engine SDK M2, the agents screen's settings; DEC-290's kept prompts are read only while it is on).
 
 The agents screen saves ``agent_activity.record_prompt_text`` and ``history_days`` through ``/api/settings``; v1 had
-neither (misc/proposals/engine-sdk-agents-screen-map.md, item 7). This is NOT DEC-290's conversation-text switch
+neither. This is NOT DEC-290's conversation-text switch
 (who may READ kept text): this one decides whether it is recorded at all. Contracts, through the real approvals judge:
 - the v1 settings carry ``record_prompt_text`` and ``history_days``;
 - turning recording ON waits for the person (a privacy change, said in plain words); turning it OFF applies at once;

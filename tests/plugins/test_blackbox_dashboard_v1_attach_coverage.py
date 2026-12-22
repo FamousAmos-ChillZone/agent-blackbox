@@ -2,8 +2,7 @@
 later", and the auto-attach switch (engine SDK M2; DEC-298).
 
 The bar reads ``/api/agent-coverage`` and posts ``/api/agent-coverage/protect-all`` (``attach.coverage``), and the
-switch is saved through ``/api/settings``; v1 had none of them (misc/proposals/engine-sdk-agents-screen-map.md,
-items 5 and 7). Contracts, on the real attach code over a fake home (a main Hermes home and one profile):
+switch is saved through ``/api/settings``; v1 had none of them. Contracts, on the real attach code over a fake home (a main Hermes home and one profile):
 - ``agents.attach_coverage`` (owner only): ``auto_attach`` (None while the settings are not read, never "off"), each
   agent Blackbox does not protect that the person did NOT switch off, with its label, and the recent automatic
   protections;
@@ -73,3 +72,26 @@ def test_the_auto_attach_switch_turns_on_at_once_and_off_only_with_the_person(ma
     off = v1.client.post("/api/v1/settings", headers=_owner(v1), json={"auto_attach": False})
     assert off.status_code == 428, off.text   # held: protecting new agents is a protecting switch
     assert v1.client.get("/api/v1/settings", headers=_owner(v1)).json()["auto_attach"] is True
+
+
+def test_protect_all_tries_every_agent_and_names_the_one_that_failed(machine, monkeypatch):
+    """Review of d590ccfbdf: one agent whose attach raised made a plain-text 500 and the rest were skipped."""
+    v1, _main = machine
+    coverage = load_blackbox("attach.coverage")
+    real = coverage.set_protection
+
+    def broken_for_the_profile(kind, target, on):
+        if target.endswith("work"):
+            raise OSError("its config is not writable")
+        return real(kind, target, on)
+    monkeypatch.setattr(coverage, "set_protection", broken_for_the_profile)
+    answer = v1.client.post("/api/v1/agents/protect-all", headers=_owner(v1), json={})
+    assert answer.status_code == 200, answer.text
+    assert any("not writable" in error and "work" in error for error in answer.json()["errors"])
+    assert answer.json()["protected"] >= 1   # the main home was still tried
+
+
+def test_protect_all_refuses_a_field_it_does_not_take(machine):
+    v1, _main = machine
+    answer = v1.client.post("/api/v1/agents/protect-all", headers=_owner(v1), json={"auto_attach": False})
+    assert answer.status_code == 400 and answer.json()["error"]["param"] == "auto_attach"

@@ -1,7 +1,6 @@
 """What the agents screen reads of an instance, and its history, through v1 (engine SDK M2, design §17; DEC-298).
 
-The screen moves onto v1 only whole (DEC-298); a call-by-call map of what it reads found v1 short of it
-(misc/proposals/engine-sdk-agents-screen-map.md, items 2, 3 and 9). Contracts:
+The screen moves onto v1 only whole (DEC-298); a call-by-call map of what it reads found v1 short of it. Contracts:
 - an instance carries its ``type`` (a sub-agent's type, an agent's --agent name), its ``prompts`` count and its
   latest timeline entry as a record (``latest_action``: when, kind, tool, what, verdict, entry_id) — never a
   prompt's text;
