@@ -27,7 +27,8 @@ import threading
 from typing import AsyncIterator, Callable, Iterable, Iterator, Optional
 
 from . import errors, models
-from .namespaces import Page, _Namespace, _page
+from .namespaces import _Namespace
+from .pages import Page, _page
 
 PATH = "/api/v1/events"
 #: The longest an engine holds one long-poll (the engine caps it too), and the pause after a failed poll.
