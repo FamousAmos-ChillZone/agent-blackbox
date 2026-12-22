@@ -64,6 +64,7 @@ def test_network_shield_never_enforces_an_own_network_address():
     values = ("192.168.54.1", "169.254.169.254", "100.110.56.1", "45.130.148.102")
     assets = {graph: network_lists.Rows(values, bytes([network_lists.IP_KIND] * 4),
                                         b"".join(network_lists.subject_digest(f"urn:t:{n}") for n in range(4)))}
+    from plugins.blackbox.ruleset.live.asset_facts import AssetFacts, AssetTier
     scope = VerifiedScope(context_graph_id="0xabc/agent-blackbox-vm", store_url="http://127.0.0.1:7879",
-                          assertion_graphs=frozenset({graph}))
+                          assertion_graphs=frozenset({graph}), asset_facts={graph: AssetFacts(tier=AssetTier.BLOCK)})
     assert network_lists.indicators_from(assets, scope).ips == frozenset({"45.130.148.102"})

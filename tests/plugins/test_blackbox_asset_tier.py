@@ -224,7 +224,9 @@ def test_a_flag_tier_assets_rules_are_capped_at_flag_and_the_others_unchanged():
     assert set(by_package) == {"flagged-pkg", "blocked-pkg", "undecided-pkg"}
     assert by_package["flagged-pkg"]["source"] == scope_mod.FLAG_ONLY_SOURCE
     assert by_package["flagged-pkg"]["asset_tier"] == "flag"
-    assert by_package["blocked-pkg"]["source"] == "public" and by_package["undecided-pkg"]["source"] == "public"
+    assert by_package["blocked-pkg"]["source"] == "public"
+    # Undecided (no pinned manifest, or an asset forged into _meta) is flag-only too (LOOP-002/24).
+    assert by_package["undecided-pkg"]["source"] == scope_mod.FLAG_ONLY_SOURCE
     from plugins.blackbox.detection.finding import _rule_source
     assert _rule_source(by_package["flagged-pkg"]) != "public"               # a finding from it is never confirmed
 
