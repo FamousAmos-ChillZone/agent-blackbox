@@ -165,9 +165,7 @@ def test_in_sandbox_mode_recent_events_include_the_tests_tagged(machine, monkeyp
     from plugins.blackbox.dashboard import shields_routes
 
     monkeypatch.setattr(config_mod, "load_blackbox_config", lambda: _cfg())
-    monkeypatch.setattr(shields_routes, "load_blackbox_config", lambda: _cfg())
     playground.run_wallet_test(next(t["id"] for t in playground.wallet_tests() if t["id"].startswith("vault:")), _cfg())
-    events = shields_routes.events_payload("trader")
+    events = shields_routes.events_payload("trader", lambda: _cfg())
     assert events and all(event.get("sandbox") is True for event in events)
-    monkeypatch.setattr(shields_routes, "load_blackbox_config", lambda: _cfg(community_sandbox=False))
-    assert shields_routes.events_payload("trader") == []
+    assert shields_routes.events_payload("trader", lambda: _cfg(community_sandbox=False)) == []

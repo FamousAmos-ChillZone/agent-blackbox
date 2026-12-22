@@ -38,7 +38,7 @@ Usage::
     return shields_routes.with_shields(settings.read_settings())   # GET /api/settings
     return shields_routes.with_shields(settings.write_settings(payload, validators=...))   # POST
     shields_routes.register(app, _swr)   # from dashboard.server.create_app
-    shields_routes.events_payload("trader")   # -> [ShieldEvent.as_json()], or None for an unknown id
+    shields_routes.events_payload("trader", settings)   # -> [ShieldEvent.as_json()], or None for an unknown id
     shields_routes.attacks_payload("trader")  # -> the page's table with its browser-folder rows
 """
 
@@ -50,8 +50,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from ... import audit, shields
-from ...kernel.config import load_blackbox_config
+from ... import audit, engine, shields
 from ...kernel.display_safety import strip_controls
 from ..safe_payloads import safe_identifier, safe_text
 
@@ -158,8 +157,9 @@ def statuses_payload() -> list[Any]:
     return [sanitised(card(status)) for status in shields.statuses()]
 
 
-def events_payload(shield_id: str) -> list[Any] | None:
-    """*shield_id*'s events report as served, sanitised once; None when no shield has that id.
+def events_payload(shield_id: str, settings: Callable[[], Any]) -> list[Any] | None:
+    """*shield_id*'s events report as served, sanitised once; None when no shield has that id. *settings* reads the
+    Blackbox settings (the app's ``engine.Wiring.config``).
 
     In sandbox mode the Playground's tests are events too (Amos, 2026-10-27): the same report
     read from the sandbox's own logs, each marked ``"sandbox": true``, merged newest first —
@@ -168,7 +168,7 @@ def events_payload(shield_id: str) -> list[Any] | None:
     if shield is None:
         return None
     rows = [sanitised(event.as_json(), _local_text) for event in shield.events()]
-    if load_blackbox_config().community_sandbox:
+    if settings().community_sandbox:
         with audit.sandbox_run():
             tests = [{**sanitised(event.as_json(), _local_text), "sandbox": True} for event in shield.events()]
         rows = sorted(rows + tests, key=lambda row: float(row.get("ts") or 0), reverse=True)
@@ -253,9 +253,11 @@ def register(app: Any, swr: Cache) -> None:
     def shield_statuses() -> Any:
         return swr(CACHE_KEY, statuses_payload, [], STATUS_TTL_SECONDS)
 
+    settings = engine.Wiring.of(app).config   # the app's settings reader (I2)
+
     @app.get("/api/shields/{shield_id}/events")
     def shield_events(shield_id: str) -> Any:
-        payload = events_payload(shield_id)
+        payload = events_payload(shield_id, settings)
         if payload is None:
             return JSONResponse({"error": "not found"}, status_code=404)
         return payload
