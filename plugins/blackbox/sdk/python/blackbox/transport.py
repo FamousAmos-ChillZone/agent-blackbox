@@ -41,6 +41,9 @@ MAX_ANSWER_BYTES = 4 * 1024 * 1024
 HELD = 428
 TOKEN_HEADER = "X-Blackbox-Token"
 REQUEST_ID_HEADER = "X-Request-Id"
+RETRY_AFTER_HEADER = "Retry-After"
+#: The longest wait a Retry-After is read as (a day): a larger or malformed value is no wait named.
+MAX_RETRY_AFTER = 86_400
 HEALTH_PATH = "/api/v1/health"
 #: Connect errors that mean nothing can be reached on the port (as good as refused).
 _UNREACHABLE = frozenset({errno.EHOSTUNREACH, errno.ENETUNREACH, errno.EADDRNOTAVAIL})
@@ -48,11 +51,13 @@ _UNREACHABLE = frozenset({errno.EHOSTUNREACH, errno.ENETUNREACH, errno.EADDRNOTA
 
 @dataclass(frozen=True)
 class Answer:
-    """One answer: its HTTP status, its decoded JSON body (``{}`` when empty) and its request id."""
+    """One answer: its HTTP status, its decoded JSON body (``{}`` when empty), its request id and the wait it asked
+    for (``Retry-After`` in seconds; None when it named none)."""
 
     status: int
     body: object = field(default_factory=dict)
     request_id: str = ""
+    retry_after: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -102,7 +107,8 @@ class Transport:
         finally:
             connection.close()
         if answer.status >= 300 and answer.status != HELD:
-            raise errors.from_answer(answer.status, answer.body, base_url=self.base_url, request_id=answer.request_id)
+            raise errors.from_answer(answer.status, answer.body, base_url=self.base_url, request_id=answer.request_id,
+                                     retry_after=answer.retry_after)
         return answer
 
     def _prove(self, connection: http.client.HTTPConnection, owner: OwnerProof) -> object:
@@ -137,6 +143,7 @@ class Transport:
 
     def _answer(self, status: int, raw: bytes, headers) -> Answer:
         request_id = str(headers.get(REQUEST_ID_HEADER, "") if headers else "")
+        wait = retry_after(headers.get(RETRY_AFTER_HEADER) if headers else None)
         internal = self.base_url + errors.DOC_PATH + "internal"
         if len(raw) > MAX_ANSWER_BYTES:
             raise errors.EngineError("the engine's answer is larger than the client reads", status=status,
@@ -145,12 +152,20 @@ class Transport:
             raise errors.EngineError(f"the engine answered a redirect ({status}); it is never followed", status=status,
                                      request_id=request_id, doc_url=internal)
         try:
-            return Answer(status, json.loads(raw.decode("utf-8")) if raw.strip() else {}, request_id)
+            return Answer(status, json.loads(raw.decode("utf-8")) if raw.strip() else {}, request_id, wait)
         except (UnicodeDecodeError, ValueError, RecursionError):   # RecursionError: JSON nested too deep to read
             if status < 400:
                 raise errors.EngineError("the engine's answer is not JSON", status=status, request_id=request_id,
                                          doc_url=internal) from None
-            return Answer(status, {}, request_id)
+            return Answer(status, {}, request_id, wait)
 
 
-__all__ = ["HELD", "LOOPBACK_HOSTS", "MAX_ANSWER_BYTES", "TOKEN_HEADER", "Answer", "OwnerProof", "Transport"]
+def retry_after(value: Optional[str]) -> Optional[float]:
+    """A ``Retry-After`` header's wait in seconds: a whole number from 0 to :data:`MAX_RETRY_AFTER`; anything else
+    (an HTTP date, a negative or huge number, text) names no wait."""
+    text = (value or "").strip()
+    return float(text) if text.isdigit() and int(text) <= MAX_RETRY_AFTER else None
+
+
+__all__ = ["HELD", "LOOPBACK_HOSTS", "MAX_ANSWER_BYTES", "TOKEN_HEADER", "Answer", "OwnerProof", "Transport",
+           "retry_after"]

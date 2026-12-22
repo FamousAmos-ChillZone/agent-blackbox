@@ -27,6 +27,15 @@ export const MIN_ENGINE_VERSION = "1.9.1";
 const HEALTH_PATH = "/api/v1/health";
 const CHECK_PATH = "/api/v1/check";
 const DECISIONS = new Set(["allow", "flag", "ask", "block"]);
+/** The longest computed pause between two read attempts; the engine's own Retry-After is not capped. */
+export const MAX_BACKOFF_MS = 4000;
+/** How long to wait before retry `attempt` + 1: the engine's `Retry-After` exactly, else "full jitter" — a random wait
+ * up to the doubled backoff, capped — so many clients turned away at once do not come back at once. */
+function pauseBeforeRetry(error, attempt, backoffMs) {
+    if (error instanceof BlackboxError && error.retryAfter !== null)
+        return error.retryAfter * 1000;
+    return Math.random() * Math.min(MAX_BACKOFF_MS, backoffMs * 2 ** attempt);
+}
 function version(text) {
     return text.split("+")[0].split("-")[0].split(".").map((piece) => (/^\d+$/.test(piece) ? Number(piece) : 0));
 }
@@ -43,11 +52,12 @@ function unchecked(decision, reason) {
 }
 function settle(options) {
     const settled = { timeoutMs: options.timeoutMs ?? 5000, readRetries: options.readRetries ?? 2,
-        retryBackoffMs: options.retryBackoffMs ?? 250, onUnavailable: options.onUnavailable ?? "allow" };
+        retryBackoffMs: options.retryBackoffMs ?? 250, retryBudgetMs: options.retryBudgetMs ?? 10_000,
+        onUnavailable: options.onUnavailable ?? "allow" };
     if (settled.onUnavailable !== "allow" && settled.onUnavailable !== "block")
         throw new Error("onUnavailable is 'allow' or 'block'");
-    if (!(settled.timeoutMs > 0) || settled.readRetries < 0 || settled.retryBackoffMs < 0) {
-        throw new Error("timeoutMs must be positive; readRetries and retryBackoffMs not negative");
+    if (!(settled.timeoutMs > 0) || settled.readRetries < 0 || settled.retryBackoffMs < 0 || settled.retryBudgetMs < 0) {
+        throw new Error("timeoutMs must be positive; readRetries, retryBackoffMs and retryBudgetMs not negative");
     }
     return settled;
 }
@@ -207,15 +217,21 @@ export class AgentClient {
      * other failure thrown. Reads are retried (`options.readRetries`); changes never. */
     async request(method, path, options = {}) {
         const attempts = 1 + (method === "GET" ? this.options.readRetries : 0);
+        let waited = 0;
         for (let attempt = 0;; attempt++) {
+            let wait;
             try {
                 return await this.sendOnce(method, path, options);
             }
             catch (error) {
                 if (attempt + 1 >= attempts || !retryable(error))
                     throw error;
+                wait = pauseBeforeRetry(error, attempt, this.options.retryBackoffMs);
+                if (waited + wait > this.options.retryBudgetMs)
+                    throw error; // the engine asks for longer than this read may wait
             }
-            await new Promise((done) => setTimeout(done, this.options.retryBackoffMs * 2 ** attempt));
+            await new Promise((done) => setTimeout(done, wait));
+            waited += wait;
         }
     }
     async sendOnce(method, path, options) {

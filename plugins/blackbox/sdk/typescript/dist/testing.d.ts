@@ -65,8 +65,9 @@ export declare class FakeEngine {
     /** The log is lost (as after a reinstall): a new epoch, nothing kept. Cursors from before get a gap. */
     resetEvents(): void;
     private wake;
-    /** The next `times` calls of `operation` answer `status` (a 5xx is marked retryable). */
-    failNext(operation: string, times?: number, status?: number): void;
+    /** The next `times` calls of `operation` answer `status` (a 5xx or a 429 is marked retryable), with a `Retry-After`
+     * of `retryAfter` seconds when given. */
+    failNext(operation: string, times?: number, status?: number, retryAfter?: number | null): void;
     /** The person said yes: the same change, sent again, applies (as the engine's approvals do). */
     approve(id: string): void;
     deny(id: string): void;

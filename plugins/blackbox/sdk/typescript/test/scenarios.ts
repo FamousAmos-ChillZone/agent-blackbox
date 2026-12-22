@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import readline from "node:readline";
-import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, NotAuthorized, PageNotFollowable, ScopeRefused, connect } from "../src/index.ts";
+import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, NotAuthorized, PageNotFollowable, RateLimited, ScopeRefused, connect } from "../src/index.ts";
 
 async function pause(): Promise<void> {
   console.log("ready");
@@ -167,6 +167,15 @@ const scenarios: Record<string, () => Promise<void>> = {
     const bb = await connect({ retryBackoffMs: 0 });
     assert.deepEqual((await bb.findings.recent()).items, []);
     assert.equal((await bb.check("bash", { command: "ls" })).decision, "block");
+  },
+  async reads_wait_as_the_engine_asks() {
+    const bb = await connect({ retryBackoffMs: 0 });   // no backoff of its own: any pause is the engine's ask
+    let started = Date.now();
+    assert.deepEqual((await bb.findings.recent()).items, []);
+    assert.ok(Date.now() - started >= 900);
+    started = Date.now();
+    await assert.rejects(bb.threats.status(), (error: unknown) => error instanceof RateLimited && error.retryAfter === 120);
+    assert.ok(Date.now() - started < 5000);
   },
   async events_resume() {
     const bb = await connect();
