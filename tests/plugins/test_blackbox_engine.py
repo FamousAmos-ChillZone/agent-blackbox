@@ -84,7 +84,36 @@ def test_a_finding_is_mapped_to_the_public_record(the_engine, monkeypatch):
     (found,) = the_engine.check(models.CheckRequest(tool="bash")).findings
     assert found == models.Finding(id="f-1", category="dependency", severity="high", title="a bad package",
                                    tier="verified", confirmed=True, tool="bash", kind="malware", rule="urn:rule:1",
-                                   advice="do not install it")
+                                   advice="do not install it", matched="x", evidence="secret-ish text",
+                                   fields={"pattern": "p"})
+
+
+def test_the_findings_that_block_the_call_are_marked(the_engine, monkeypatch):
+    verdict = {**_verdict("block", [_finding(), _finding(identifier="f-2")]), "blocked": ["f-2"]}
+    monkeypatch.setattr(guard, "tool_call_verdict", lambda **_: verdict)
+    found = the_engine.check(models.CheckRequest(tool="bash")).findings
+    assert [(each.id, each.blocking) for each in found] == [("f-1", False), ("f-2", True)]
+
+
+def test_matched_evidence_and_extras_reach_a_client_only_redacted_and_capped(the_engine, monkeypatch):
+    secret = "export OPENAI_API_KEY=sk-proj-SECRETVALUE1234567890"   # the fake key the redaction tests use
+    row = _finding(evidence=secret + " " + "x" * 5000, matched=secret, fields={"cmd": secret, "nested": {"a": 1},
+                                                                                **{f"k{n}": "v" for n in range(40)}})
+    monkeypatch.setattr(guard, "tool_call_verdict", lambda **_: _verdict("flag", [row]))
+    (found,) = the_engine.check(models.CheckRequest(tool="bash")).findings
+    shown = found.matched + found.evidence + "".join(found.fields.values())
+    assert "SECRETVALUE" not in shown and "nested" not in found.fields
+    assert found.evidence.endswith("[truncated]") and len(found.evidence) <= engine.verdicts.MAX_EVIDENCE + 32
+    assert len(found.fields) <= 32
+
+
+def test_an_audit_row_gives_its_time_agent_project_and_display_key():
+    to_finding = engine.verdicts.to_finding
+    row = _finding(ts=1766361600, framework="codex", workspace="/work/app", display_key="k-1")
+    found = to_finding(row)
+    assert (found.at, found.agent, found.project, found.key) == (1766361600.0, "codex", "/work/app", "k-1")
+    assert to_finding(_finding(ts="2025-12-22T00:00:00Z")).at == 1766361600.0
+    assert to_finding(_finding(ts="not a time")).at is None and to_finding(_finding()).at is None
 
 
 def test_an_unknown_severity_or_source_is_kept_not_dropped(the_engine, monkeypatch):

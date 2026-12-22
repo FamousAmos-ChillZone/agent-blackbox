@@ -25,6 +25,14 @@ export interface Finding {
   kind?: string | null;
   rule?: string;
   advice?: string;
+  at?: number | null;
+  agent?: string;
+  project?: string;
+  matched?: string;
+  evidence?: string;
+  fields?: Record<string, string>;
+  key?: string;
+  blocking?: boolean;
 }
 
 /** Blackbox's judgement of one action. ``checked`` is False when the engine could not judge it (the client then applies its fail-open policy); ``ask_id`` names the question put to the person. */

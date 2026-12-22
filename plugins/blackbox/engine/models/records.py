@@ -61,6 +61,19 @@ class Finding:
     kind: Optional[str] = None
     rule: str = ""
     advice: str = ""
+    #: When it was found (unix seconds), and the agent and project folder of the call that made it.
+    at: Optional[float] = None
+    agent: str = ""
+    project: str = ""
+    #: The exact indicator that matched, the evidence line and the detector's small extras — each redacted and
+    #: size-capped as the audit log writes them (``audit.sanitize_text``).
+    matched: str = ""
+    evidence: str = ""
+    fields: Mapping[str, str] = field(default_factory=dict)
+    #: The key the dashboard de-duplicates by: one threat, however many detector rows (``audit.finding_display``).
+    key: str = ""
+    #: In a Verdict: this finding is why the call is blocked.
+    blocking: bool = False
 
 
 @dataclass(frozen=True)

@@ -326,13 +326,41 @@
           "advice": {
             "type": "string"
           },
+          "agent": {
+            "type": "string"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blocking": {
+            "type": "boolean"
+          },
           "category": {
             "type": "string"
           },
           "confirmed": {
             "type": "boolean"
           },
+          "evidence": {
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "id": {
+            "type": "string"
+          },
+          "key": {
             "type": "string"
           },
           "kind": {
@@ -344,6 +372,12 @@
                 "type": "null"
               }
             ]
+          },
+          "matched": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
           },
           "rule": {
             "type": "string"

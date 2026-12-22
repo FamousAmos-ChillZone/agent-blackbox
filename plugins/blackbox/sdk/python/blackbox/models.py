@@ -64,6 +64,14 @@ class Finding(_Record):
     kind: Optional[str] = None
     rule: str = ''
     advice: str = ''
+    at: Optional[float] = None
+    agent: str = ''
+    project: str = ''
+    matched: str = ''
+    evidence: str = ''
+    fields: Mapping[str, str] = field(default_factory=dict)
+    key: str = ''
+    blocking: bool = False
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
