@@ -116,13 +116,25 @@ def test_a_sandboxed_program_can_not_read_messages_or_the_tcc_database(home):
     assert done.stdout.split() == ["REFUSED", "REFUSED", "REFUSED"], f"read through the sandbox: {done.stdout!r} {done.stderr!r}"
 
 
+#: The hooks read the stores only on macOS, where they exist (protected_defaults.sandbox_closed_stores: () elsewhere).
+MACOS = pytest.mark.skipif(sys.platform != "darwin", reason="the private stores are macOS's: elsewhere the list is empty")
+
+
+@MACOS
 @pytest.mark.parametrize("store", ["messages", "mail", "safari-history", "tcc"])
 def test_the_hooks_see_a_file_tool_reading_a_private_store(home, store):
     verdict = guard.tool_call_verdict("Read", {"file_path": str(home / PRIVATE_STORES[store])}, cwd=str(home))
     assert verdict.get("findings"), f"a Read of {PRIVATE_STORES[store]} passed the hooks with no finding: {verdict}"
 
 
+@MACOS
 def test_the_hooks_see_a_shell_command_dumping_the_tcc_database(home):
     command = f"sqlite3 '{home / TCC}' .dump"
     verdict = guard.tool_call_verdict("terminal", {"command": command}, cwd=str(home))
     assert verdict.get("findings"), f"a shell dump of TCC.db passed the hooks with no finding: {verdict}"
+
+
+def test_elsewhere_the_hooks_add_no_store_paths():
+    """On Linux and Windows no store exists: the protected paths carry none of them."""
+    from plugins.blackbox.kernel import protected_defaults
+    assert protected_defaults.private_store_paths("linux") == () and protected_defaults.private_store_paths("win32") == ()
