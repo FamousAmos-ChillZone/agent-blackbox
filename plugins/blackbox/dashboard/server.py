@@ -25,7 +25,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from ..kernel import constants, sparql_text, threat_ids
+from ..kernel import constants, heavy_job, sparql_text, threat_ids
 from ..kernel.host_command import hermes_argv
 from .. import attach, shields
 from ..sync import WAIT_CEILING_SECONDS, read_durable_progress
@@ -34,7 +34,7 @@ from . import (agent_coverage_routes, agent_hooks_routes, approval_routes, commu
 from .assistant import runner as assistant_runner
 from .graph_pages import _balanced_graph_entries, _graph_entries
 from .network_sync import network_sync_argv as _network_sync_argv
-from .node_probe import NodeLiveness, NodeReadCache, RepeatGate, node_sync_probe
+from .node_probe import COMMUNITY_READ_TTL_SECONDS, NodeLiveness, NodeReadCache, RepeatGate, node_sync_probe
 from .sync_labels import (_community_progress, _is_hidden_swm_catchup_error, _is_retryable_durable_catchup_error,
                           current_transfer_error, not_subscribed_activity, verified_sync_label)
 from .threat_detail_fields import DETAIL_FIELDS
@@ -907,15 +907,15 @@ def create_app(*, manage_blackbox: bool = False):
         CommunityRead (reports counted by signer; disputes, curator view, budget — R2), or
         None before the first lands; stale-while-revalidate, so it never blocks a request."""
         def _load() -> Any:
-            if not getattr(cfg, "context_graph_id", "") or not _node_reachable(cfg):
-                return None   # keep the cached value; retry next poll
+            if heavy_job.running() or not getattr(cfg, "context_graph_id", "") or not _node_reachable(cfg):
+                return None   # keep the cached value (a snapshot job loading the store waits too, BB-120); retry next poll
             try:
                 read = community.read_verified_reports(DkgClient.for_config(cfg), cfg)
                 return read if read.available else None  # unavailable: keep cached
             except Exception as exc:  # pragma: no cover - fail open
                 logger.debug("blackbox dashboard: community read failed: %s", exc)
                 return None
-        return _swr("community:verified", _load, None)
+        return _swr("community:verified", _load, None, ttl=COMMUNITY_READ_TTL_SECONDS)
 
     def _verified_reports(cfg: Any) -> list[Any]:
         read = _community_read(cfg)

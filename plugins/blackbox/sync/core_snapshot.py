@@ -19,7 +19,7 @@ import json
 import sys
 import time
 from copy import deepcopy
-from ..kernel import constants
+from ..kernel import constants, heavy_job
 from ..kernel.bounded_files import atomic_write, read_json_object
 from ..kernel.config import load_blackbox_config, reads_graph_directly
 from ..kernel.store import StoreClient, current_store_url
@@ -30,6 +30,8 @@ from . import state
 
 PATH = "/api/context-graph/snapshot-sync"
 POLL_SECONDS = 2.0
+#: What the heavy-job mark says while a snapshot job recovers the store (kernel.heavy_job, BB-120).
+SNAPSHOT_JOB = "a DKG snapshot job"
 #: Past ``--timeout`` the wait goes on while the job still moves (its reply or the usable rules
 #: change), ending after this long without a change or at :data:`CEILING_SECONDS` (FIX-0603:
 #: a 4-CPU machine's first sync outlasted a fixed hour while still loading, and was cut off).
@@ -357,7 +359,9 @@ def run(client, cfg, args):
         while wait.goes_on(job, progress):
             outcome = _observe(job, payload, progress, args)
             if outcome is not None:
+                heavy_job.clear()   # the job ended: the store's timed readers run again
                 return outcome
+            heavy_job.write(SNAPSHOT_JOB)   # BB-120: the timed readers wait while the job loads the store
             progress.record("partial" if progress.coverage else "running",
                             "awaiting-local-rule-readiness" if progress.coverage else "recovering-core-snapshot",
                             error=progress.readiness_error)
@@ -378,6 +382,7 @@ def run(client, cfg, args):
         return 0
     except DkgError as exc:
         # Detailed peer/endpoint errors stay in the DKG log; the node's own reason for a failed job is kept.
+        heavy_job.clear()
         progress.record("failed", "snapshot-recovery-unavailable", error=str(exc))
         if str(exc).startswith("SNAPSHOT_RECOVERY_FAILED"):
             _note_job(str(exc).partition(": ")[2] or "SNAPSHOT_RECOVERY_FAILED")
