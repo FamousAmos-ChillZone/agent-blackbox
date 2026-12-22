@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 import pytest
+from _dashboard_token import dashboard_client
 from fastapi.testclient import TestClient
 
 from plugins.blackbox import shields
@@ -26,7 +27,10 @@ EXTERNAL_LOAD = re.compile(r"""(?:src|href)\s*=\s*["']\s*(?:https?:)?//|url\(\s*
 def client(tmp_path_factory):
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("HOME", str(tmp_path_factory.mktemp("home")))   # never the real ~/.hermes
-        with TestClient(server.create_app(), base_url=LOCAL) as test_client:
+        # A paired browser, as the page is (module scope: the conftest's per-test pairing comes too late here).
+        from plugins.blackbox.dashboard import session_gate
+        patch.setattr(session_gate, "paired_browser", lambda _request: True)
+        with dashboard_client(server.create_app(), base_url=LOCAL) as test_client:
             yield test_client
 
 

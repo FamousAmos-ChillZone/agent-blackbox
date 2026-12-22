@@ -7,10 +7,10 @@ of the dashboard's API routes to the dashboard already running on this machine's
 return its answer unchanged.
 
 The dashboard's browser boundary stays as it is: a loopback request with the dashboard's Host
-header and no Origin is the same request its own page makes, and a change carries the
-dashboard's per-process change token, read from its ``/api/session`` on loopback (and read again
-once when the dashboard restarts and answers 403). Embedding the dashboard page in Hermes Desktop instead
-would need it to accept an opaque origin, which is what a hostile site's sandboxed frame sends.
+header and no Origin is the same request its own page makes, and every request — a read as well as
+a change (FIX-0919) — carries the dashboard's per-process session token, read from Blackbox's own key
+file (``kernel.session_token``; read again once when the dashboard restarts and answers 403).
+Embedding the dashboard page in Hermes Desktop instead would need it to accept an opaque origin, which is what a hostile site's sandboxed frame sends.
 
 Usage::
 
@@ -84,7 +84,7 @@ class DashboardLink:
         if ".." in path or not self.allowed(method, path):
             return LinkAnswer(404, {"error": "not a dashboard route the Hermes Desktop page uses"})
         answer = self._send(method, path, query, body)
-        if answer.status == 403 and method == "POST":
+        if answer.status == 403:
             with self._lock:
                 self._token = None            # the dashboard restarted: its token changed
             answer = self._send(method, path, query, body)
@@ -97,8 +97,8 @@ class DashboardLink:
             return self._token
 
     def _send(self, method: str, path: str, query: str, body: Any) -> LinkAnswer:
-        token = self._token_value() if method == "POST" else None
-        if method == "POST" and token is None:
+        token = self._token_value()
+        if token is None:
             return LinkAnswer(503, {"error": "the Blackbox dashboard is not running", "dashboardDown": True})
         return self._request(method, path, query, body, token=token)
 
