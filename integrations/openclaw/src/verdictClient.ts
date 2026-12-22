@@ -36,7 +36,7 @@
  *   verdict.findings, verdict.blocked, verdict.decision, verdict.message
  */
 
-import { BlackboxError, EngineNotRunning, EngineTimeout, NotFound, connect } from "../../../plugins/blackbox/sdk/typescript/dist/index.js";
+import { BlackboxError, EngineNotRunning, EngineTimeout, NotFound, connect, proveListener, type ListenerProof } from "../../../plugins/blackbox/sdk/typescript/dist/index.js";
 import { localFetch } from "./localHttp.js";
 
 /** One finding as Blackbox's Python writes it (`Finding.to_dict()`); only these fields are read. */
@@ -242,15 +242,20 @@ export class VerdictClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
   private readonly legacy: LegacyVerdictClient;
+  private readonly prove: () => ListenerProof;
   private linkPromise: Promise<Link> | null;
+  /** Why the last call was not asked: the listener was not proven to be Blackbox's ("" when it was asked). */
+  lastUnproven: "" | "not-ours" | "could-not-tell" = "";
 
-  /** `link` (an SDK connection), `fetchImpl` (the older route's) and `timeoutMs` are seams for tests; an empty
-   * `baseUrl` means "never ask". */
-  constructor(baseUrl: string, seams: { link?: Link; fetchImpl?: Fetch } = {}, timeoutMs: number = VERDICT_TIMEOUT_MS) {
+  /** `link` (an SDK connection), `fetchImpl` (the older route's), `prove` (the listener's proof) and `timeoutMs` are
+   * seams for tests; an empty `baseUrl` means "never ask". */
+  constructor(baseUrl: string, seams: { link?: Link; fetchImpl?: Fetch; prove?: () => ListenerProof } = {},
+              timeoutMs: number = VERDICT_TIMEOUT_MS) {
     this.baseUrl = (baseUrl || "").replace(/\/+$/, "");
     this.timeoutMs = timeoutMs;
     this.legacy = new LegacyVerdictClient(this.baseUrl, seams.fetchImpl, timeoutMs);
     this.linkPromise = seams.link ? Promise.resolve(seams.link) : null;
+    this.prove = seams.prove ?? (() => proveListener(portOf(this.baseUrl)));
   }
 
   private link(): Promise<Link> {
@@ -266,6 +271,12 @@ export class VerdictClient {
    */
   async ask(toolName: string, args: unknown): Promise<RemoteVerdict | typeof LATE | typeof UNREAD | null> {
     if (!this.baseUrl) return null;
+    // DEC-176, as the hook runner: a verdict only from a listener proven to be Blackbox's engine. Any local program that
+    // binds the port first (before the engine starts, after it stopped) would otherwise answer "allow" to every call.
+    // Unproven: the answer is not taken and the plugin's own checks decide ("unchecked": this OS has no lookup).
+    const proof = this.prove();
+    this.lastUnproven = proof === "not-ours" || proof === "could-not-tell" ? proof : "";
+    if (this.lastUnproven) return null;
     const deadline = Date.now() + this.timeoutMs;
     try {
       const answer = await (await this.link()).request("POST", "/api/v1/check", { body: { tool: toolName, args }, timeoutMs: this.left(deadline) });

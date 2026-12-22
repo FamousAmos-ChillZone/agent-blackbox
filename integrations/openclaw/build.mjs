@@ -54,7 +54,10 @@ export function sourceFingerprint() {
     hash.update("\0");
   };
   for (const path of sourceFiles()) add(relative(SRC, path).split(sep).join("/"), path);
-  for (const name of readdirSync(SDK_DIST).filter((file) => file.endsWith(".js")).sort()) add(`sdk/${name}`, join(SDK_DIST, name));
+  // sorted by the whole relative path, as the Python test sorts it (a file and a folder of one stem order alike)
+  const sdkFiles = sourceFiles(SDK_DIST).filter((file) => file.endsWith(".js"))
+    .map((path) => [relative(SDK_DIST, path).split(sep).join("/"), path]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [name, path] of sdkFiles) add(`sdk/${name}`, path);
   return hash.digest("hex");
 }
 

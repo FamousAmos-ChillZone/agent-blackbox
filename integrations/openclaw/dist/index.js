@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:b7b0a591ddd50bfc68525f7639d24c28c8444f203c32e3efa8ecb48e93c085a5 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:2235d07f09227058517aac932ae2ecab82bd3c1e7fd1dd5ff6b0ce54d77fe4b9 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4641,6 +4641,122 @@ async function connect(options2 = {}) {
   return link.token ? new Client(link) : new AgentClient(link);
 }
 
+// ../../plugins/blackbox/sdk/typescript/dist/platform/linux.js
+import * as fs4 from "node:fs";
+var PROC_ROOT = "/proc";
+var MAX_PROCESSES = 4096;
+var MAX_TABLE_BYTES = 8 * 1024 * 1024;
+var LISTEN = "0A";
+var LOOPBACK_OR_ANY = /* @__PURE__ */ new Set([
+  "0100007F",
+  "00000000",
+  "00000000000000000000000001000000",
+  "00000000000000000000000000000000",
+  "0000000000000000FFFF00000100007F",
+  "0000000000000000FFFF000000000000"
+]);
+function listenerInodes(table, port) {
+  const inodes = /* @__PURE__ */ new Set();
+  for (const line of table.split("\n").slice(1)) {
+    const columns = line.trim().split(/\s+/);
+    if (columns.length < 10)
+      continue;
+    const [address, portHex] = (columns[1] ?? "").split(":");
+    if (columns[3] !== LISTEN || parseInt(portHex ?? "", 16) !== port || !LOOPBACK_OR_ANY.has((address ?? "").toUpperCase()))
+      continue;
+    if (columns[9] && columns[9] !== "0")
+      inodes.add(columns[9]);
+  }
+  return inodes;
+}
+function readBounded(path4) {
+  try {
+    if (fs4.statSync(path4).size > MAX_TABLE_BYTES)
+      return null;
+    const text2 = fs4.readFileSync(path4, "latin1");
+    return text2.length > MAX_TABLE_BYTES ? null : text2;
+  } catch {
+    return null;
+  }
+}
+function listeningOwner(port, root = PROC_ROOT) {
+  const inodes = /* @__PURE__ */ new Set();
+  for (const table of ["net/tcp", "net/tcp6"]) {
+    const text2 = readBounded(`${root}/${table}`);
+    if (text2 === null)
+      return null;
+    for (const inode of listenerInodes(text2, port))
+      inodes.add(inode);
+  }
+  if (inodes.size === 0)
+    return null;
+  const wanted = new Set([...inodes].map((inode) => `socket:[${inode}]`));
+  const owners = /* @__PURE__ */ new Set();
+  let entries;
+  try {
+    entries = fs4.readdirSync(root).filter((name) => /^\d+$/.test(name)).slice(0, MAX_PROCESSES);
+  } catch {
+    return null;
+  }
+  for (const pid of entries) {
+    let fds;
+    try {
+      fds = fs4.readdirSync(`${root}/${pid}/fd`);
+    } catch {
+      continue;
+    }
+    for (const fd of fds) {
+      try {
+        if (wanted.has(fs4.readlinkSync(`${root}/${pid}/fd/${fd}`)))
+          owners.add(Number(pid));
+      } catch {
+      }
+    }
+  }
+  return owners.size === 1 ? [...owners][0] : null;
+}
+function startedAt(pid, root = PROC_ROOT, ticksPerSecond = 100) {
+  try {
+    const stat = fs4.readFileSync(`${root}/${pid}/stat`, "latin1");
+    const ticks = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]);
+    const boot = Number(/^btime (\d+)$/m.exec(fs4.readFileSync(`${root}/stat`, "latin1"))?.[1]);
+    return Number.isFinite(ticks) && Number.isFinite(boot) && boot > 0 ? boot + ticks / ticksPerSecond : null;
+  } catch {
+    return null;
+  }
+}
+
+// ../../plugins/blackbox/sdk/typescript/dist/listener.js
+var RECORDED_SLACK_SECONDS = 2;
+function recordFor(port, home, env) {
+  const homes = home ? [home] : [homeFrom(void 0, env), ...expectedHomes(env)].filter((each) => !!each);
+  for (const candidate of homes) {
+    try {
+      const record = readRecord(candidate);
+      if (record.port === port)
+        return record;
+    } catch {
+    }
+  }
+  return null;
+}
+function proveListener(port, home = null, platform = process.platform, env = process.env, root) {
+  if (platform !== "linux")
+    return "unchecked";
+  const record = recordFor(port, home, env);
+  if (record === null)
+    return "could-not-tell";
+  const owner = listeningOwner(port, root);
+  if (owner === null)
+    return "could-not-tell";
+  if (owner !== record.pid)
+    return "not-ours";
+  const started = startedAt(owner, root);
+  if (started === null)
+    return "could-not-tell";
+  return started <= record.startedAt + RECORDED_SLACK_SECONDS ? "proven" : "not-ours";
+}
+
 // src/verdictClient.ts
 var VERDICT_TIMEOUT_MS = 6500;
 var LATE = "late";
@@ -4783,14 +4899,18 @@ var VerdictClient = class {
   baseUrl;
   timeoutMs;
   legacy;
+  prove;
   linkPromise;
-  /** `link` (an SDK connection), `fetchImpl` (the older route's) and `timeoutMs` are seams for tests; an empty
-   * `baseUrl` means "never ask". */
+  /** Why the last call was not asked: the listener was not proven to be Blackbox's ("" when it was asked). */
+  lastUnproven = "";
+  /** `link` (an SDK connection), `fetchImpl` (the older route's), `prove` (the listener's proof) and `timeoutMs` are
+   * seams for tests; an empty `baseUrl` means "never ask". */
   constructor(baseUrl, seams = {}, timeoutMs = VERDICT_TIMEOUT_MS) {
     this.baseUrl = (baseUrl || "").replace(/\/+$/, "");
     this.timeoutMs = timeoutMs;
     this.legacy = new LegacyVerdictClient(this.baseUrl, seams.fetchImpl, timeoutMs);
     this.linkPromise = seams.link ? Promise.resolve(seams.link) : null;
+    this.prove = seams.prove ?? (() => proveListener(portOf(this.baseUrl)));
   }
   link() {
     this.linkPromise ??= connect({ asAgent: true, port: portOf(this.baseUrl) });
@@ -4803,6 +4923,9 @@ var VerdictClient = class {
    */
   async ask(toolName, args) {
     if (!this.baseUrl) return null;
+    const proof = this.prove();
+    this.lastUnproven = proof === "not-ours" || proof === "could-not-tell" ? proof : "";
+    if (this.lastUnproven) return null;
     const deadline = Date.now() + this.timeoutMs;
     try {
       const answer = await (await this.link()).request("POST", "/api/v1/check", { body: { tool: toolName, args }, timeoutMs: this.left(deadline) });
@@ -5039,7 +5162,7 @@ function resolveConfig(pluginConfig = {}) {
 }
 
 // src/ruleset.ts
-import { mkdirSync as mkdirSync3, readFileSync as readFileSync6, writeFileSync as writeFileSync3 } from "node:fs";
+import { mkdirSync as mkdirSync3, readFileSync as readFileSync7, writeFileSync as writeFileSync3 } from "node:fs";
 import { homedir as homedir4 } from "node:os";
 import { dirname as dirname2, join as join6 } from "node:path";
 var SCHEMA_ADVISORY = "http://schema.org/identifier";
@@ -5424,7 +5547,7 @@ var RulesetCache = class {
   }
   loadFromDisk(path4) {
     try {
-      const parsed = JSON.parse(readFileSync6(path4, "utf8"));
+      const parsed = JSON.parse(readFileSync7(path4, "utf8"));
       if (parsed && Array.isArray(parsed.injection)) {
         const publicOnly = (rows) => (rows ?? []).filter((row) => row.source !== "community");
         const dependencies = Object.fromEntries(

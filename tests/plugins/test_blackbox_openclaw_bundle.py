@@ -40,7 +40,7 @@ def _source_fingerprint() -> str:
     source = BRIDGE / "src"
     sdk = BRIDGE.parents[1] / "plugins" / "blackbox" / "sdk" / "typescript" / "dist"   # bundled in (DEC-283)
     named = [(path.relative_to(source).as_posix(), path) for path in sorted(p for p in source.rglob("*") if p.is_file())]
-    named += [(f"sdk/{path.name}", path) for path in sorted(sdk.glob("*.js"))]
+    named += [(f"sdk/{path.relative_to(sdk).as_posix()}", path) for path in sorted(p for p in sdk.rglob("*.js") if p.is_file())]
     for name, path in named:
         digest.update(name.encode())
         digest.update(b"\0")

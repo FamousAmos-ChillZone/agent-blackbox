@@ -110,7 +110,10 @@ for (const [name, answers] of Object.entries(scenarios)) {
   const fetched = [];
   const fetchImpl = async (url) => { fetched.push(url);
     return new Response(JSON.stringify({ findings: [], blocked: [], decision: "", message: "" }), { status: 200 }); };
-  const got = await new VerdictClient("http://127.0.0.1:9700", { link, fetchImpl }, 2000).ask("exec", { command: "npm i x" });
+  // The listener's proof is test_blackbox_sdk_listener's subject; here it is fixed, so the policy reads the same on
+  // Linux (where the real proof would read this machine's /proc) and elsewhere (LES-295).
+  const prove = () => "unchecked";
+  const got = await new VerdictClient("http://127.0.0.1:9700", { link, fetchImpl, prove }, 2000).ask("exec", { command: "npm i x" });
   out[name] = { got: got === LATE ? "LATE" : got === UNREAD ? "UNREAD" : got, calls, fetched };
 }
 process.stdout.write(JSON.stringify(out));

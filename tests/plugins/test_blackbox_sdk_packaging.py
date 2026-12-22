@@ -83,8 +83,10 @@ def test_the_committed_typescript_build_is_what_the_sources_build_to(tmp_path):
     out = tmp_path / "dist"
     subprocess.run([str(TSC), "-p", str(TS_SDK / "tsconfig.build.json"), "--outDir", str(out)], check=True,
                    capture_output=True, text=True, timeout=RUN_SECONDS)
-    committed = sorted(path.name for path in (TS_SDK / "dist").iterdir())
-    assert sorted(path.name for path in out.iterdir()) == committed, "run: npm run build (in sdk/typescript)"
+    def files(root):   # every file of the build, by its path under dist/ (dist/platform/ too)
+        return sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file())
+    committed = files(TS_SDK / "dist")
+    assert files(out) == committed, "run: npm run build (in sdk/typescript)"
     _same, mismatch, errors_ = filecmp.cmpfiles(out, TS_SDK / "dist", committed, shallow=False)
     assert not mismatch and not errors_, f"stale dist/ files {mismatch + errors_}: run npm run build"
 
