@@ -191,7 +191,12 @@ def _shield_lists(sections: Any, current: Current) -> list[str]:
                 continue
             was = now.get(option) if isinstance(now.get(option), list) else None
             if was is None and not now:
-                was = []   # current state unknown: judge against nothing (an allow-list addition asks)
+                if allow is None or option not in allow:
+                    # WHY: unknown takes the protective branch (LES-159). Judged against nothing, a removal is
+                    # invisible, so emptying a protecting list saved at once; what it would remove can not be told.
+                    out.append(_unknown_list(shield_id, option))
+                    continue
+                was = []   # an allow-list: judged against nothing, every entry is an addition and asks
             if was is None:
                 continue
             # Unknown direction (allow-lists not readable) judges both ways: fails toward asking.
@@ -206,6 +211,17 @@ def _shield_lists(sections: Any, current: Current) -> list[str]:
                 if dropped:
                     out.append(_describe(shield_id, option, dropped, False))
     return out
+
+
+def _unknown_list(shield_id: str, option: str) -> str:
+    """The person's sentence for a protecting list changed while what it holds now could not be read."""
+    from .. import shields
+    try:
+        shield = shields.get(shield_id)
+        label = next((field.label for field in shield.settings_fields() if field.key == option), "") if shield else ""
+    except Exception:   # health: allow BLE001 -- the fields unreadable: the option's own name still says which list
+        label = ""
+    return f"Change {_name(shield_id)}'s list \"{label or option}\" while what it holds now could not be read"
 
 
 def _folded(shield_id: str, option: str, values: list[Any]) -> list[str]:
