@@ -989,7 +989,8 @@
               "verified",
               "community",
               "heuristic",
-              "custom"
+              "custom",
+              "local"
             ],
             "type": "string"
           },

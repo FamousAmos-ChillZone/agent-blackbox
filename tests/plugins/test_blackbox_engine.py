@@ -121,7 +121,7 @@ def test_an_unknown_severity_or_source_is_kept_not_dropped(the_engine, monkeypat
     monkeypatch.setattr(guard, "tool_call_verdict",
                         lambda **_: _verdict("flag", [_finding(severity="weird", source="mystery")]))
     (found,) = the_engine.check(models.CheckRequest(tool="bash"), owner_view=True).findings
-    assert (found.severity, found.tier) == ("info", "community")
+    assert (found.severity, found.tier) == ("info", "local")   # an unnamed source is never a community match (BB-127)
 
 
 def test_an_engine_failure_is_raised_never_allowed_here(the_engine, monkeypatch):

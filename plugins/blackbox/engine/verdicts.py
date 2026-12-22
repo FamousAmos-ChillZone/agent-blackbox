@@ -7,7 +7,8 @@ Usage::
     to_finding(row)                            # -> models.Finding
 
 Nothing is dropped for being unknown: a severity the contract does not name is "info" and a source it
-does not name is the tier "community" (as ``detection.finding`` reads an unknown tier). ``matched``,
+does not name is the tier "local": Blackbox's own checks of this machine (secret, engine, helper, llm) are never
+shared and never come from a graph, so an unnamed source is never shown as a community match (BB-127, DEC-315). ``matched``,
 ``evidence`` and ``fields`` reach an application only redacted and size-capped as the audit log writes them
 (``audit.sanitize_text``): the same text today's ``/api/guard/verdict`` gives an agent's runtime about its own call,
 never a secret's raw shape.
@@ -27,8 +28,8 @@ if TYPE_CHECKING:   # the engine imports the packages lazily, inside its functio
 #: The guard's decision words, and what each is in the contract (``""``: nothing was found).
 _DECISIONS = {"": ("allow", False), "flag": ("flag", False), "flag (local override)": ("flag", True),
               "block": ("block", False)}
-#: ``detection.Finding.source`` "public" is the verified graph.
-_TIER_OF_SOURCE = {"public": "verified"}
+#: ``detection.Finding.source`` "public" is the verified graph; the built-in local checks are the tier "local".
+_TIER_OF_SOURCE = {"public": "verified", "secret": "local", "engine": "local", "helper": "local", "llm": "local"}
 
 
 #: The longest matched value and evidence line kept, and the most detector extras.
@@ -68,7 +69,7 @@ def to_finding(row: audit.FindingRow, *, blocking: bool = False) -> models.Findi
     tier = _TIER_OF_SOURCE.get(row.source, row.source)
     return models.Finding(
         id=row.identifier, category=row.category, severity=row.severity if row.severity in SEVERITIES else "info",
-        title=row.title, tier=tier if tier in TIERS else "community", confirmed=row.confirmed, tool=row.tool_name,
+        title=row.title, tier=tier if tier in TIERS else "local", confirmed=row.confirmed, tool=row.tool_name,
         kind=row.kind, rule=row.rule_subject, advice=row.advice, at=row.at, agent=row.framework or row.agent,
         project=row.workspace, matched=audit.sanitize_text(row.matched, MAX_MATCHED),
         evidence=audit.sanitize_text(row.evidence, MAX_EVIDENCE), fields=_extras(row.fields), key=row.display_key,

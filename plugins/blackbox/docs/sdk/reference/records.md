@@ -359,7 +359,7 @@ One thing Blackbox found in an action: what kind, how severe, which rule tier, a
 | `rule` | text | no |
 | `session` | text | no |
 | `severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | yes |
-| `tier` | `verified` \| `community` \| `heuristic` \| `custom` | no |
+| `tier` | `verified` \| `community` \| `heuristic` \| `custom` \| `local` | no |
 | `title` | text | no |
 | `tool` | text | no |
 
