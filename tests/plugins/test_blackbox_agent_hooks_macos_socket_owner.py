@@ -167,3 +167,34 @@ def test_a_process_whose_sockets_can_not_be_listed_is_could_not_tell_but_a_gone_
     assert lookup_macos._socket_owner(LISTENING_8080) is None, "an unreadable process: could not tell"
     monkeypatch.setattr(lookup_macos, "_libc", lambda: _FakeLibc([10, 11], lambda pid: (0, errno.ESRCH), holders=[10]))
     assert lookup_macos._socket_owner(LISTENING_8080) == 10, "a process gone since holds nothing"
+
+
+
+# -- U3: the same file is the hook runner's macOS lookup (copied as dashboard_lookup.py) ------------------------------
+
+def test_the_lookup_stands_alone_the_runner_imports_nothing_else():
+    """The runner copies this ONE file beside itself: it may import the standard library only, never the plugin."""
+    import ast
+    tree = ast.parse(open(lookup_macos.__file__, encoding="utf-8").read())
+    names = {alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+    names |= {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.level == 0}
+    assert not any(isinstance(node, ast.ImportFrom) and node.level for node in ast.walk(tree)), "a relative import"
+    assert names <= set(sys.stdlib_module_names) | {"__future__"}, names - set(sys.stdlib_module_names)
+
+
+def test_the_lookups_command_refuses_a_port_that_is_not_one(capsys):
+    assert lookup_macos.main(["dashboard_lookup.py", "x"]) == 2 and capsys.readouterr().out.strip() == "{}"
+
+
+@MAC
+def test_the_lookups_command_names_this_listener_and_when_it_started(capsys):
+    """What OpenClaw's verdict client reads (the TS SDK runs this file): this process, and the kernel's start time."""
+    import json
+    import time
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        assert lookup_macos.main(["dashboard_lookup.py", str(listener.getsockname()[1])]) == 0
+    answer = json.loads(capsys.readouterr().out)
+    assert answer["pid"] == os.getpid() and answer["start"] == lookup_macos.started(os.getpid())
+    assert 0 < answer["start"] <= time.time()

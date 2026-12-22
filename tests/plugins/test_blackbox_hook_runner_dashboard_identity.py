@@ -17,6 +17,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import sys
 import threading
 from types import SimpleNamespace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -108,18 +109,19 @@ def test_the_recorded_dashboard_still_decides(squatter, lookup):
 
 
 def test_where_the_os_has_no_lookup_the_dashboard_is_asked_as_before(squatter, monkeypatch):
-    """macOS until its lookup lands, Windows: today's behaviour, and the status page says so."""
+    """Windows: today's behaviour, and the status page says so."""
     monkeypatch.setattr(identity, "_lookup", lambda: None)
     assert judge_here.answer_in_time(squatter, "pre_tool", BODY).answer == {"decision": "allow", "message": ""}
 
 
 def test_the_status_says_where_the_dashboard_identity_is_not_checked(monkeypatch):
     from plugins.blackbox.dashboard import agent_hooks_routes
-    monkeypatch.setattr(agent_hooks_routes.sys, "platform", "darwin")   # os-marker: ok — dashboard_identity reads only the platform name
+    monkeypatch.setattr(agent_hooks_routes.sys, "platform", "win32")   # os-marker: ok — dashboard_identity reads only the platform name
     identity_now = agent_hooks_routes.dashboard_identity()
     assert (identity_now["checked"], identity_now["note"]) == (False, "dashboard identity not checked on this system")
-    monkeypatch.setattr(agent_hooks_routes.sys, "platform", "linux")
-    assert agent_hooks_routes.dashboard_identity()["checked"] is True
+    for system in ("linux", "darwin"):   # U3: macOS has its lookup now
+        monkeypatch.setattr(agent_hooks_routes.sys, "platform", system)
+        assert agent_hooks_routes.dashboard_identity()["checked"] is True, system
 
 
 @pytest.fixture
@@ -131,7 +133,7 @@ def home(monkeypatch, tmp_path):
     return tmp_path
 
 
-@pytest.mark.parametrize("system, copied", [("linux", True), ("darwin", False), ("win32", False)])
+@pytest.mark.parametrize("system, copied", [("linux", True), ("darwin", True), ("win32", False)])
 def test_the_runner_is_copied_with_this_oss_lookup_only(home, monkeypatch, system, copied):
     from plugins.blackbox import agent_hooks
     from plugins.blackbox.dashboard import command
@@ -143,11 +145,12 @@ def test_the_runner_is_copied_with_this_oss_lookup_only(home, monkeypatch, syste
     assert identity.LOOKUP_FILE == "dashboard_lookup.py" and identity.DASHBOARD_RECORD == command.DASHBOARD_RECORD_FILE
 
 
-def test_the_copied_runner_loads_the_lookup_beside_it(home, monkeypatch):
+@pytest.mark.parametrize("system", ["linux", "darwin"])
+def test_the_copied_runner_loads_the_lookup_beside_it(home, monkeypatch, system):
     """The installed layout: identity.py and the lookup side by side, nothing of the plugin imported."""
     from plugins.blackbox import agent_hooks
     from plugins.blackbox.kernel import constants
-    monkeypatch.setattr(agent_hooks.sys, "platform", "linux")
+    monkeypatch.setattr(agent_hooks.sys, "platform", system)
     agent_hooks._runner()
     folder = constants.blackbox_home() / "agent-hooks"
     spec = importlib.util.spec_from_file_location("copied_identity", folder / "identity.py")
@@ -161,7 +164,11 @@ def test_the_dashboard_records_its_own_process(home):
     from plugins.blackbox.kernel import constants
     command.record_dashboard(9711)
     record = constants.blackbox_home() / "agent-hooks" / command.DASHBOARD_RECORD_FILE
-    assert json.loads(record.read_text(encoding="utf-8")) == {"pid": os.getpid(), "port": 9711, "start": command.started_ticks()}
+    from plugins.blackbox import agent_hooks
+    start = command.started_ticks()
+    start = start if start is not None else agent_hooks.process_facts.started(os.getpid())   # macOS: no /proc (U3)
+    assert json.loads(record.read_text(encoding="utf-8")) == {"pid": os.getpid(), "port": 9711, "start": start}
+    assert start is not None or sys.platform not in ("linux", "darwin")   # both systems record a start now
 
 
 def test_an_agent_can_not_write_its_own_pid_into_the_record(home, monkeypatch):
@@ -308,3 +315,25 @@ def test_an_event_naming_any_other_reason_counts_nothing(home):
     from plugins.blackbox.agent_hooks.protect import unverified
     _record("made-up")
     assert unverified.dashboard_counts() == {}
+
+
+
+# -- U3: macOS -------------------------------------------------------------------------------------------------------
+
+
+def test_the_runner_takes_a_start_from_the_lookup_that_keeps_one(monkeypatch):
+    """macOS's lookup answers when a process started (no /proc there): the runner compares that, so a pid another
+    program took after the dashboard ended is not the dashboard on macOS either."""
+    monkeypatch.setattr(identity, "_lookup_module", lambda: SimpleNamespace(listening_owner=lambda port: 1, started=lambda pid: 99))
+    assert identity._started(4242) == 99
+
+
+def test_on_macos_the_dashboard_records_the_start_the_runner_compares(home, monkeypatch):
+    from plugins.blackbox import agent_hooks
+    from plugins.blackbox.dashboard import command
+    from plugins.blackbox.kernel import constants
+    monkeypatch.setattr(command, "started_ticks", lambda pid="self": None)   # no /proc
+    monkeypatch.setattr(agent_hooks.process_facts, "started", lambda pid: 1766400000 if pid == os.getpid() else None)
+    command.record_dashboard(9700)
+    written = json.loads((constants.blackbox_home() / "agent-hooks" / command.DASHBOARD_RECORD_FILE).read_text(encoding="utf-8"))
+    assert (written["pid"], written["start"]) == (os.getpid(), 1766400000)

@@ -123,3 +123,102 @@ def test_openclaw_asks_nothing_of_a_listener_that_is_not_proven(tmp_path):
     assert out["client_could-not-tell"] == {"got": None, "why": "could-not-tell"}
     assert out["client_unchecked"] == {"got": "verdict", "why": ""} and out["client_proven"] == {"got": "verdict", "why": ""}
     assert out["asked"] == 2   # only the unchecked and the proven listener were asked
+
+
+# -- macOS (U3): the hook runner's own lookup, run with the interpreter Blackbox recorded --------------------------
+
+DARWIN_HARNESS = """
+import { proveListener } from "%(src)s/listener.ts";
+const out = { proof: proveListener(%(port)d, %(home)s, "darwin", {}) };
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def _darwin(tmp: Path, answer: str | None, record: dict = RECORD, interpreter: str = sys.executable) -> str:
+    """proveListener on macOS against a home whose installed lookup prints *answer* (None: no lookup installed)."""
+    home = tmp / "home"
+    (home / "agent-hooks").mkdir(parents=True)
+    (home / "engine.json").write_text(json.dumps(record), encoding="utf-8")
+    if answer is not None:
+        (home / "agent-hooks" / "judge-here.json").write_text(json.dumps({"interpreters": [interpreter]}), encoding="utf-8")
+        (home / "agent-hooks" / "dashboard_lookup.py").write_text(
+            f"import sys\nassert sys.argv[1] == '{PORT}'\nprint({answer!r})\n", encoding="utf-8")
+    script = tmp / "darwin.mts"
+    script.write_text(DARWIN_HARNESS % {"src": SRC.as_uri(), "home": json.dumps(str(home)), "port": PORT}, encoding="utf-8")
+    done = subprocess.run([TSX, str(script)], capture_output=True, text=True, timeout=120, check=False)
+    assert done.returncode == 0, done.stderr[-2000:]
+    return json.loads(done.stdout)["proof"]
+
+
+@pytest.mark.parametrize("answer, proof", [
+    ('{"pid": 4242, "start": 1000005}', "proven"),          # the recorded engine, started before its record
+    ('{"pid": 31337, "start": 1000005}', "not-ours"),       # another of this user's processes holds the port
+    ('{"pid": 4242, "start": 1009999}', "not-ours"),        # the recorded pid, but it started later: reused
+    ("{}", "could-not-tell"),                               # the lookup could not tell
+    ("not json", "could-not-tell"),
+    (None, "unchecked"),                                    # no lookup installed: as the hook runner, not checked
+])
+def test_on_macos_the_hook_runners_own_lookup_proves_the_listener(tmp_path, answer, proof):
+    assert _darwin(tmp_path, answer) == proof
+
+
+def test_on_macos_a_lookup_without_a_recorded_absolute_interpreter_is_not_run(tmp_path):
+    """Never a bare or system interpreter (an install dialog on a Mac without the developer tools): a relative one in
+    the record means no lookup installed."""
+    assert _darwin(tmp_path, '{"pid": 4242, "start": 1000005}', interpreter="python3") == "unchecked"
+
+
+CACHE_HARNESS = """
+import { proveListener } from "%(src)s/listener.ts";
+import * as fs from "node:fs";
+let clock = 1_000_000;
+const now = () => clock;
+const home = %(home)s, port = %(port)d, record = home + "/engine.json";
+const out = {};
+const prove = () => proveListener(port, home, "darwin", {}, undefined, now);
+out.first = prove(); out.again = prove();                         // the second is kept: no lookup run
+clock += 31_000; out.after_ttl = prove();                         // 30 s passed: proved again
+const original = fs.readFileSync(record, "utf8");
+fs.writeFileSync(record, JSON.stringify({ ...JSON.parse(original), started_at: JSON.parse(original).started_at + 1 }));
+out.new_record = prove();                                         // the record changed: proved again
+fs.writeFileSync(record, original);
+out.restored = prove();
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def _cached(tmp: Path, lookup_answer: str, record: dict) -> tuple[dict, int]:
+    """The cache harness against a home whose lookup prints *lookup_answer* and counts each run."""
+    home = tmp / "home"
+    (home / "agent-hooks").mkdir(parents=True)
+    (home / "engine.json").write_text(json.dumps(record), encoding="utf-8")
+    runs = tmp / "runs.txt"
+    (home / "agent-hooks" / "judge-here.json").write_text(json.dumps({"interpreters": [sys.executable]}), encoding="utf-8")
+    (home / "agent-hooks" / "dashboard_lookup.py").write_text(
+        f"open({str(runs)!r}, 'a', encoding='utf-8').write('run\\n')\nprint({lookup_answer!r})\n", encoding="utf-8")
+    script = tmp / "cache.mts"
+    script.write_text(CACHE_HARNESS % {"src": SRC.as_uri(), "home": json.dumps(str(home)), "port": PORT}, encoding="utf-8")
+    done = subprocess.run([TSX, str(script)], capture_output=True, text=True, timeout=120, check=False)
+    assert done.returncode == 0, done.stderr[-2000:]
+    return json.loads(done.stdout), len(runs.read_text(encoding="utf-8").splitlines()) if runs.exists() else 0
+
+
+def test_on_macos_a_proof_is_kept_for_30_seconds_and_proved_again_when_its_record_changes(tmp_path):
+    """The lookup starts a Python process (~50 ms), so a proof is kept, keyed on the port and the recorded listener's
+    pid and start: kept within 30 s, proved again after them, and again when the record changes. The recorded
+    listener is a live process (this test's own: the cache also asks that it still runs)."""
+    record = {**RECORD, "pid": os.getpid(), "started_at": 1000010}
+    out, runs = _cached(tmp_path, f'{{"pid": {os.getpid()}, "start": 1000005}}', record)
+    assert out == {"first": "proven", "again": "proven", "after_ttl": "proven", "new_record": "proven",
+                   "restored": "proven"}
+    assert runs == 4   # first, after 30 s, the changed record, the record changed back — never the kept "again"
+
+
+def test_on_macos_a_failed_proof_is_never_kept_and_a_gone_listener_is_proved_again(tmp_path):
+    """not-ours is asked again every time; a proof whose recorded process is gone is not kept either."""
+    out, runs = _cached(tmp_path, '{"pid": 31337, "start": 1000005}', {**RECORD, "pid": os.getpid()})
+    assert set(out.values()) == {"not-ours"} and runs == 5
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    out, runs = _cached(gone, '{"pid": 999999999, "start": 1000005}', {**RECORD, "pid": 999999999})
+    assert set(out.values()) == {"proven"} and runs == 5   # proven each time, never kept: that pid runs nothing

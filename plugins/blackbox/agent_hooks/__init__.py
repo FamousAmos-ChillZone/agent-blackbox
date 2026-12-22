@@ -94,7 +94,7 @@ def _home() -> Path:
 #: The runner and the modules it imports, copied together; per OS (``sys.platform``), the lookup it proves the dashboard
 #: with (DEC-176), copied beside it as ``identity.LOOKUP_FILE`` (an OS not named is not checked; the status page says so).
 RUNNER_FILES = ("runner.py", "answers.py", "identity.py", "judge_here.py", "judge_apart.py", "tool_shapes.py")
-RUNNER_LOOKUPS = {"linux": "platform/linux.py"}
+RUNNER_LOOKUPS = {"linux": "platform/linux.py", "darwin": "platform/macos.py"}
 
 
 def _runner() -> Path:

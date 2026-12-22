@@ -201,18 +201,26 @@ class UnprovenDashboard(Exception):
     is :data:`NOT_OURS` or :data:`COULD_NOT_TELL`. The runner then judges the call itself."""
 
 
+_LOADED: dict = {}
+
+
+def _lookup_module():
+    """This OS's lookup, loaded once from :data:`LOOKUP_FILE` beside this file; None where there is none."""
+    if "module" not in _LOADED:
+        path, module = Path(__file__).with_name(LOOKUP_FILE), None
+        if path.is_file():
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("blackbox_dashboard_lookup", path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+        _LOADED["module"] = module
+    return _LOADED["module"]
+
+
 def _lookup():
-    """This OS's ``listening_owner``, loaded from :data:`LOOKUP_FILE` beside this file; None where
-    there is none (macOS until its lookup lands, Windows): the dashboard is then not checked, as
-    the status page says ("dashboard identity not checked on this system")."""
-    path = Path(__file__).with_name(LOOKUP_FILE)
-    if not path.is_file():
-        return None
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("blackbox_dashboard_lookup", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return getattr(module, "listening_owner", None)
+    """This OS's ``listening_owner`` (Linux, macOS); None where there is none (Windows): the dashboard is then
+    not checked, as the status page says ("dashboard identity not checked on this system")."""
+    return getattr(_lookup_module(), "listening_owner", None)
 
 
 def _recorded(port: int) -> tuple | None:
@@ -228,8 +236,12 @@ def _recorded(port: int) -> tuple | None:
 
 
 def _started(pid: int) -> int | None:
-    """When *pid* started (``/proc/<pid>/stat`` field 22), as the dashboard recorded its own
-    (``dashboard.command.started_ticks``); None where it can not be read."""
+    """When *pid* started, as the dashboard recorded its own: the lookup's own ``started`` where it has one (macOS:
+    seconds since the epoch), else ``/proc/<pid>/stat`` field 22 (``dashboard.command.started_ticks``); None where it
+    can not be read."""
+    own = getattr(_lookup_module(), "started", None)
+    if own is not None:
+        return own(pid)
     try:
         with open(f"/proc/{pid}/stat", "rb") as handle:
             return int(handle.read(4096).rsplit(b")", 1)[1].split()[19])
