@@ -54,7 +54,8 @@ function query(values) {
 }
 function page(answer) {
     const body = (answer.body ?? {});
-    return { items: body.items ?? [], nextCursor: body.next_cursor ?? null };
+    return { items: body.items ?? [], nextCursor: body.next_cursor ?? null,
+        total: typeof body.total === "number" && Number.isInteger(body.total) ? body.total : null };
 }
 class Namespace {
     c;

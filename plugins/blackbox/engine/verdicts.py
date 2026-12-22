@@ -50,6 +50,10 @@ def _extras(value: object) -> dict[str, str]:
     return {audit.sanitize_text(name, 64): audit.sanitize_text(str(item), MAX_FIELD) for name, item in plain[:MAX_FIELDS]}
 
 
+def _rank(value: object) -> int:
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+
+
 def to_finding(row: Mapping[str, object], *, blocking: bool = False) -> models.Finding:
     """The public record of one finding row (*blocking*: in a verdict, this finding blocks the call)."""
     from .. import audit
@@ -65,7 +69,11 @@ def to_finding(row: Mapping[str, object], *, blocking: bool = False) -> models.F
         agent=str(row.get("framework") or row.get("agent") or ""), project=str(row.get("workspace") or ""),
         matched=audit.sanitize_text(str(row.get("matched") or ""), MAX_MATCHED),
         evidence=audit.sanitize_text(str(row.get("evidence") or ""), MAX_EVIDENCE),
-        fields=_extras(row.get("fields")), key=str(row.get("display_key") or ""), blocking=blocking)
+        fields=_extras(row.get("fields")), key=str(row.get("display_key") or ""), blocking=blocking,
+        rank=_rank(row.get("display_rank")), event=str(row.get("event") or "")[:64],
+        decision=str(row.get("decision") or "")[:32], found_in=str(row.get("found_in") or "")[:64],
+        session=str(row.get("session_id") or "")[:200], folder=str(row.get("folder") or "")[:4096],
+        after_install=row.get("after_install") is True)
 
 
 def to_verdict(verdict: Mapping[str, object]) -> models.Verdict:

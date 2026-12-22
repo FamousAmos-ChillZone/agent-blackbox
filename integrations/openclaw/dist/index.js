@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ba23916cd3d4dc0f0be330398934bca231061a0a0906a447c9a4105d0ed1f920 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:b7b0a591ddd50bfc68525f7639d24c28c8444f203c32e3efa8ecb48e93c085a5 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3915,7 +3915,7 @@ function query(cursor, kinds, wait) {
 async function page(c, cursor, kinds, wait) {
   const answer = await c.request("GET", PATH, { query: query(cursor, kinds, wait), timeoutMs: wait * 1e3 + c.options.timeoutMs });
   const body = answer.body ?? {};
-  return { items: body.items ?? [], nextCursor: body.next_cursor ?? null };
+  return { items: body.items ?? [], nextCursor: body.next_cursor ?? null, total: null };
 }
 var EventStream = class {
   c;
@@ -4057,7 +4057,11 @@ function query2(values) {
 }
 function page2(answer) {
   const body = answer.body ?? {};
-  return { items: body.items ?? [], nextCursor: body.next_cursor ?? null };
+  return {
+    items: body.items ?? [],
+    nextCursor: body.next_cursor ?? null,
+    total: typeof body.total === "number" && Number.isInteger(body.total) ? body.total : null
+  };
 }
 var Namespace = class {
   c;

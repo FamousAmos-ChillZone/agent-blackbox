@@ -301,7 +301,8 @@ export class FakeEngine {
     }
     findingsPage(limit, offset) {
         const more = this.#findings.length > offset + limit;
-        return { items: this.#findings.slice(offset, offset + limit), next_cursor: more ? String(offset + limit) : null };
+        return { items: this.#findings.slice(offset, offset + limit), next_cursor: more ? String(offset + limit) : null,
+            total: this.#findings.length }; // as the engine answers the owner (an exact count)
     }
     updateSettings(body) {
         if (this.holdChanges)

@@ -74,6 +74,18 @@ class Finding:
     key: str = ""
     #: In a Verdict: this finding is why the call is blocked.
     blocking: bool = False
+    #: Which of the rows sharing a ``key`` stands for the threat on screen (the highest wins; ``audit.finding_display``).
+    rank: int = 0
+    #: What happened, as the audit log recorded it: the hook event, what the hook decided (``block`` / ``flag``; ""
+    #: for older rows), where an injection was met (a closed word), the agent's session, the folder the agent works
+    #: in, and whether an install that already landed set it off. The person's own words (a prompt) are never here:
+    #: DEC-290 makes them an owner-only capability of their own.
+    event: str = ""
+    decision: str = ""
+    found_in: str = ""
+    session: str = ""
+    folder: str = ""
+    after_install: bool = False
 
 
 @dataclass(frozen=True)

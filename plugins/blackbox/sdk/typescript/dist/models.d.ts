@@ -27,6 +27,13 @@ export interface Finding {
     fields?: Record<string, string>;
     key?: string;
     blocking?: boolean;
+    rank?: number;
+    event?: string;
+    decision?: string;
+    found_in?: string;
+    session?: string;
+    folder?: string;
+    after_install?: boolean;
 }
 /** Blackbox's judgement of one action. ``checked`` is False when the engine could not judge it (the client then applies its fail-open policy); ``ask_id`` names the question put to the person. */
 export interface Verdict {

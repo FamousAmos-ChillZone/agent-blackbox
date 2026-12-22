@@ -49,6 +49,8 @@ class Page(Generic[Item]):
 
     items: tuple[Item, ...]
     next_cursor: Optional[str] = None
+    #: How many there are in all, when the engine can tell exactly (the owner's findings); None otherwise.
+    total: Optional[int] = None
 
 
 def _event(row: dict) -> models.Event:
@@ -103,7 +105,9 @@ class Engine:
         items = tuple(to_finding(row) for row in rows[:limit])
         if agent is not None:   # an agent's view names no rule (Sara's S6: it would map the rules to probe)
             items = tuple(dataclasses.replace(item, rule="") for item in items)
-        return Page(items, str(offset + limit) if more else None)
+        # The owner's total is the audit's own count (the dashboard's stat); an agent's view scans a window, so it has
+        # no exact total and gives none.
+        return Page(items, str(offset + limit) if more else None, audit.count_findings() if agent is None else None)
 
     def events_after(self, *, cursor: str = "", kinds: tuple[str, ...] = (), wait: float = 0.0,
                      agent: Optional[str] = None) -> Page[models.Event]:

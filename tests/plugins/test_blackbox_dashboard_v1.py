@@ -350,3 +350,14 @@ def test_r2_a_sync_asked_while_one_runs_answers_the_running_job(v1, monkeypatch)
     wait_until(lambda: v1.client.get(f"/api/v1/jobs/{first['id']}", headers=headers).json()["state"] == "done",
                what="the sync job")
     assert v1.client.post("/api/v1/threats/sync", headers=headers).json()["id"] != first["id"]   # a new one after
+
+
+def test_the_owners_findings_page_carries_its_total_an_agents_does_not(v1, monkeypatch):
+    audit = load_blackbox("audit")
+    rows = [{"identifier": f"f-{n}", "category": "dependency", "severity": "high", "title": "t", "framework": "codex"}
+            for n in range(3)]
+    monkeypatch.setattr(audit, "read_findings", lambda limit=100, offset=0: rows[offset:offset + limit])
+    monkeypatch.setattr(audit, "count_findings", lambda: 3)
+    assert _owner_get(v1, "/api/v1/findings?limit=2").json()["total"] == 3
+    _as_agent(v1, "codex")
+    assert "total" not in v1.client.get("/api/v1/findings?limit=2").json()

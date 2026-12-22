@@ -203,3 +203,23 @@ def test_the_engine_codes_are_the_clients_codes():
     listed = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60,
                             check=True).stdout
     assert set(json.loads(listed)) == set(engine.errors.CODES)
+
+
+def test_an_audit_row_gives_what_happened_and_never_the_persons_words():
+    """Batch 1 of the findings screen's fields (DEC-298): rank, event, decision, where found, session, folder and
+    after-install come from the row; the conversation snapshot (``context``) never reaches the record (DEC-290)."""
+    row = _finding(display_rank=3, event="pre_tool", decision="block", found_in="tool_output", session_id="s-1",
+                   folder="/work/app", after_install=True, context=[{"role": "user", "text": "my words"}])
+    found = engine.verdicts.to_finding(row)
+    assert (found.rank, found.event, found.decision, found.found_in, found.session, found.folder, found.after_install) \
+        == (3, "pre_tool", "block", "tool_output", "s-1", "/work/app", True)
+    assert not hasattr(found, "context") and "my words" not in repr(found)
+    assert engine.verdicts.to_finding(_finding(display_rank=True)).rank == 0   # a bool is not a rank
+
+
+def test_the_owners_findings_page_has_the_exact_total_an_agents_has_none(the_engine, monkeypatch):
+    rows = [_finding(identifier=f"f-{n}", framework="codex") for n in range(3)]
+    monkeypatch.setattr(audit, "read_findings", lambda limit=100, offset=0: rows[offset:offset + limit])
+    monkeypatch.setattr(audit, "count_findings", lambda: 3)
+    assert the_engine.findings_recent(limit=2).total == 3
+    assert the_engine.findings_recent(limit=2, agent="codex").total is None

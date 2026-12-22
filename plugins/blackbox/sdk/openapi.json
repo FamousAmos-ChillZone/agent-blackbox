@@ -326,6 +326,9 @@
           "advice": {
             "type": "string"
           },
+          "after_install": {
+            "type": "boolean"
+          },
           "agent": {
             "type": "string"
           },
@@ -348,6 +351,12 @@
           "confirmed": {
             "type": "boolean"
           },
+          "decision": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string"
+          },
           "evidence": {
             "type": "string"
           },
@@ -356,6 +365,12 @@
               "type": "string"
             },
             "type": "object"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "found_in": {
+            "type": "string"
           },
           "id": {
             "type": "string"
@@ -379,7 +394,13 @@
           "project": {
             "type": "string"
           },
+          "rank": {
+            "type": "integer"
+          },
           "rule": {
+            "type": "string"
+          },
+          "session": {
             "type": "string"
           },
           "severity": {
@@ -960,6 +981,10 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -1175,6 +1200,10 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -1406,6 +1435,10 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -1640,6 +1673,10 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -1715,6 +1752,10 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -1936,6 +1977,10 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -1999,6 +2044,10 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
                     }
                   },
                   "required": [
@@ -2250,6 +2299,10 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
                     }
                   },
                   "required": [

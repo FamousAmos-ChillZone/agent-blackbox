@@ -25,6 +25,8 @@ export interface Requester {
 export interface Page<T> {
     items: readonly T[];
     nextCursor: string | null;
+    /** How many there are in all, when the engine can tell it exactly (the owner's findings); else null. */
+    total: number | null;
 }
 /** The result of a change: applied with its new `value`, or held with its `approval`. */
 export declare class Change<T> {

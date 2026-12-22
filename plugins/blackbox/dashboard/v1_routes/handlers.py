@@ -76,7 +76,7 @@ def _findings_recent(call: Call) -> Any:
     except ValueError:
         return answers.error(call.request, 400, "invalid_request", "limit is a number")
     found = call.front.findings_recent(limit=limit, cursor=call.query.get("cursor"), agent=_own_agent(call))
-    return answers.page(found.items, found.next_cursor)
+    return answers.page(found.items, found.next_cursor, total=found.total)
 
 
 def _findings_get(call: Call) -> Any:

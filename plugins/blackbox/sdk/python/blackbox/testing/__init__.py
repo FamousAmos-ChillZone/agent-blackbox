@@ -241,7 +241,8 @@ class FakeEngine:
             limit, offset = int(query.get("limit") or 20), int(query.get("cursor") or 0)
             items = self._findings[offset:offset + limit]
             more = len(self._findings) > offset + limit
-            return {"items": _plain(items), "next_cursor": str(offset + limit) if more else None}
+            return {"items": _plain(items), "next_cursor": str(offset + limit) if more else None,
+                    "total": len(self._findings)}   # as the engine answers the owner (an exact count)
         if op == "findings.get":
             return next((item for item in self._findings if item.id == ident), None) or _missing()
         if op == "approvals.waiting":

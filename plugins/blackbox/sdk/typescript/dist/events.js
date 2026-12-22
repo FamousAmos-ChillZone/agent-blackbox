@@ -27,7 +27,7 @@ function query(cursor, kinds, wait) {
 async function page(c, cursor, kinds, wait) {
     const answer = await c.request("GET", PATH, { query: query(cursor, kinds, wait), timeoutMs: wait * 1000 + c.options.timeoutMs });
     const body = (answer.body ?? {});
-    return { items: body.items ?? [], nextCursor: body.next_cursor ?? null };
+    return { items: body.items ?? [], nextCursor: body.next_cursor ?? null, total: null }; // events have no total
 }
 /** An endless, resumable async iterable of events. */
 export class EventStream {

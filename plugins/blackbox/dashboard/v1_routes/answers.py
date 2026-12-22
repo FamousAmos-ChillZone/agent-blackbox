@@ -39,8 +39,12 @@ def ok(record: Any, rid: Optional[str] = None) -> Any:
     return _json(_plain(record), 200, rid or request_id())
 
 
-def page(items: Iterable[Any], next_cursor: Optional[str], rid: Optional[str] = None) -> Any:
-    return _json({"items": [_plain(item) for item in items], "next_cursor": next_cursor}, 200, rid or request_id())
+def page(items: Iterable[Any], next_cursor: Optional[str], rid: Optional[str] = None, total: Optional[int] = None) -> Any:
+    """A page; *total* (how many in all) only when the engine can tell it exactly."""
+    body = {"items": [_plain(item) for item in items], "next_cursor": next_cursor}
+    if total is not None:
+        body["total"] = int(total)
+    return _json(body, 200, rid or request_id())
 
 
 def held(approval: Any, rid: Optional[str] = None) -> Any:

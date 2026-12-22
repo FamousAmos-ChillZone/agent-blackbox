@@ -83,6 +83,7 @@ def test_findings_come_as_a_page_of_records(fake):
     bb = fake.connect()
     page = bb.findings.recent(limit=2)
     assert [item.id for item in page.items] == ["f-0", "f-1"] and isinstance(page.items[0], models.Finding)
+    assert page.total == 3
     assert [item.id for item in bb.findings.recent(limit=2, cursor=page.next_cursor).items] == ["f-2"]
     assert bb.findings.get("f-1").id == "f-1"
     with pytest.raises(errors.NotFound):

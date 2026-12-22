@@ -26,6 +26,8 @@ export interface Requester {
 export interface Page<T> {
   items: readonly T[];
   nextCursor: string | null;
+  /** How many there are in all, when the engine can tell it exactly (the owner's findings); else null. */
+  total: number | null;
 }
 
 /** The result of a change: applied with its new `value`, or held with its `approval`. */
@@ -60,8 +62,9 @@ function query(values: Record<string, string | number | null | undefined>): Reco
 }
 
 function page<T>(answer: Answer): Page<T> {
-  const body = (answer.body ?? {}) as { items?: T[]; next_cursor?: string | null };
-  return { items: body.items ?? [], nextCursor: body.next_cursor ?? null };
+  const body = (answer.body ?? {}) as { items?: T[]; next_cursor?: string | null; total?: unknown };
+  return { items: body.items ?? [], nextCursor: body.next_cursor ?? null,
+           total: typeof body.total === "number" && Number.isInteger(body.total) ? body.total : null };
 }
 
 class Namespace {

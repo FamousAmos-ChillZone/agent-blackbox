@@ -32,6 +32,7 @@ def _answer(route: Route) -> dict:
     return {"type": "object", "required": ["items"], "properties": {
         "items": {"type": "array", "items": _ref(route.response)},
         "next_cursor": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "total": {"type": "integer", "description": "How many there are in all, when the engine can tell it exactly."},
     }}
 
 

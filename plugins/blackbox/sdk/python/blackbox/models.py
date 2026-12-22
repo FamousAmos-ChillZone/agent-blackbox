@@ -72,6 +72,13 @@ class Finding(_Record):
     fields: Mapping[str, str] = field(default_factory=dict)
     key: str = ''
     blocking: bool = False
+    rank: int = 0
+    event: str = ''
+    decision: str = ''
+    found_in: str = ''
+    session: str = ''
+    folder: str = ''
+    after_install: bool = False
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

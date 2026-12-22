@@ -38,6 +38,8 @@ class Page(Generic[Record]):
 
     items: tuple[Record, ...]
     next_cursor: Optional[str] = None
+    #: How many there are in all, when the engine can tell it exactly (the owner's findings); else None.
+    total: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -77,7 +79,9 @@ def _one(ident: str) -> str:
 
 def _page(answer: Answer, record: type) -> Page:
     body = answer.body if isinstance(answer.body, dict) else {}
-    return Page(tuple(record.from_json(item) for item in body.get("items") or ()), body.get("next_cursor"))
+    total = body.get("total")
+    return Page(tuple(record.from_json(item) for item in body.get("items") or ()), body.get("next_cursor"),
+                total if isinstance(total, int) and not isinstance(total, bool) else None)
 
 
 def _query(**values: object) -> dict[str, str]:
