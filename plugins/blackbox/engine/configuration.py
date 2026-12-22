@@ -86,5 +86,22 @@ def protect_agent(agent_id: str, change: models.AgentProtection) -> Optional[Out
     return through_approvals(AGENTS_ROUTE, payload, apply)
 
 
-__all__ = ["AGENTS_ROUTE", "NOTIFICATION_SWITCHES", "SETTINGS_ROUTE", "NotApplied", "NotRead", "protect_agent",
+def forget_custom(agent_id: str) -> Optional[Outcome]:
+    """The person re-trusts the developer's agent *agent_id* (``custom:<name>``): its binding is forgotten, so the
+    next use from the person's own program binds it again — held for the person (``approvals.CUSTOM_FORGET_ROUTE``).
+    None when no such name is bound."""
+    from .. import approvals
+    from . import custom_agents
+    name = agent_id[len(custom_agents.PREFIX):] if agent_id.startswith(custom_agents.PREFIX) else ""
+    if name not in custom_agents.bound():
+        return None
+    payload = {"name": name}
+
+    def apply() -> models.Agent:
+        custom_agents.forget(name)
+        return models.Agent(id=agent_id, name=name, installed=False, protected=False, custom=True)
+    return through_approvals(approvals.CUSTOM_FORGET_ROUTE, payload, apply)
+
+
+__all__ = ["AGENTS_ROUTE", "NOTIFICATION_SWITCHES", "SETTINGS_ROUTE", "NotApplied", "NotRead", "forget_custom", "protect_agent",
            "settings", "update_settings"]

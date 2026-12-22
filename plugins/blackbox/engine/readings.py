@@ -34,6 +34,12 @@ def agent_record(row: Mapping[str, Any]) -> models.Agent:
                         installed=bool(row.get("available")), protected=bool(row.get("protected")), custom=False)
 
 
+def custom_agent_record(name: str) -> models.Agent:
+    """A developer's own agent bound by name (``custom_agents``): registered (``installed``), never ``protected`` —
+    its checks are cooperative, not a boundary (S3); Blackbox's hooks and sandbox guard the rest."""
+    return models.Agent(id=f"custom:{name}", name=name, installed=True, protected=False, custom=True)
+
+
 def shield_record(status: Any, name: str) -> models.ShieldStatus:
     return models.ShieldStatus(id=status.shield_id, name=name, enabled=bool(status.mode.enabled),
                                blocking=bool(status.blocking))
@@ -66,4 +72,4 @@ def threat_record(found: Any) -> models.ThreatMatch:
                               severity=rule.get("severity"), title=rule.get("title") or rule.get("name"))
 
 
-__all__ = ["AGENT_NAMES", "agent_id", "agent_record", "freeze_record", "shield_record", "ssh_record", "threat_record"]
+__all__ = ["AGENT_NAMES", "agent_id", "agent_record", "custom_agent_record", "freeze_record", "shield_record", "ssh_record", "threat_record"]

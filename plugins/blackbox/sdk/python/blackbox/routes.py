@@ -43,6 +43,7 @@ ROUTES: tuple[Route, ...] = (
     Route('POST', '/api/v1/asks/{id}/answer', 'permissions.answer', ('owner',), 'Ask', many=False, changes=True, may_hold=True),
     Route('GET', '/api/v1/agents', 'agents.list', ('owner',), 'Agent', many=True, changes=False, may_hold=False),
     Route('POST', '/api/v1/agents/{id}/protection', 'agents.protect', ('owner',), 'Agent', many=False, changes=True, may_hold=True),
+    Route('POST', '/api/v1/agents/{id}/forget', 'agents.forget', ('owner',), 'Agent', many=False, changes=True, may_hold=True),
     Route('POST', '/api/v1/agents/rescan', 'agents.rescan', ('owner',), 'Job', many=False, changes=True, may_hold=False),
     Route('GET', '/api/v1/shields', 'shields.list', ('owner',), 'ShieldStatus', many=True, changes=False, may_hold=False),
     Route('GET', '/api/v1/shields/{id}', 'shields.get', ('owner',), 'ShieldStatus', many=False, changes=False, may_hold=False),

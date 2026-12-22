@@ -97,6 +97,8 @@ export declare class Approvals extends Namespace {
 export declare class Agents extends Namespace {
     list(): Promise<Page<m.Agent>>;
     protect(id: string, on?: boolean): Promise<Change<m.Agent>>;
+    /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
+    forget(id: string): Promise<Change<m.Agent>>;
     rescan(): Promise<m.Job>;
 }
 export declare class NetworkShield extends Namespace {

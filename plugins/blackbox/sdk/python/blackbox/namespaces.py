@@ -206,6 +206,11 @@ class Agents(_Namespace):
     def rescan(self) -> models.Job:
         return models.Job.from_json(self._c.request("POST", "/api/v1/agents/rescan", body={}).body)
 
+    def forget(self, agent_id: str) -> Change[models.Agent]:
+        """Re-trust a developer's own agent (``custom:<name>``): the next use from your own program binds its name
+        again. It waits for the person (``Change.wait``)."""
+        return self._change(f"/api/v1/agents/{_one(agent_id)}/forget", {}, models.Agent)
+
 
 class NetworkShield(_Namespace):
     """Network Shield's read-only views (a client never freezes a machine)."""

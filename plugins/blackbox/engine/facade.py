@@ -164,7 +164,9 @@ class Engine:
     def agents(self) -> tuple[models.Agent, ...]:
         """The agents Blackbox can attach to and whether each is protected (``attach.agents``)."""
         from .. import attach
-        return tuple(readings.agent_record(row) for row in attach.agents())
+        from . import custom_agents
+        return (tuple(readings.agent_record(row) for row in attach.agents())
+                + tuple(readings.custom_agent_record(name) for name in sorted(custom_agents.bound())))
 
     def start_rescan(self) -> models.Job:
         """Look for agents again and attach the new ones (``attach.AgentRescan``, one forced round), as a job."""

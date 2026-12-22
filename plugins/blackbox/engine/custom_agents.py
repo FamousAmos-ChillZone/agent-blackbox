@@ -149,6 +149,12 @@ def decide(label: Optional[str], *, scope: str, program: str, signer: str, pid: 
     return Label(refusal=(403, "agent_not_trusted", f"custom:{name} is not registered (the owner's programs register a name)"))
 
 
+def bound() -> dict[str, dict]:
+    """Every bound name and what it is bound to (``program``, ``signer``, ``files``, ``bound_at``)."""
+    with _lock:
+        return _read()
+
+
 def forget(name: str) -> bool:
     """The person re-trusts *name*: its binding is removed, and the next owner use binds it again."""
     with _lock:
@@ -159,4 +165,4 @@ def forget(name: str) -> bool:
         return True
 
 
-__all__ = ["FILE", "INTERPRETER", "MAX_AGENTS", "NAME", "PREFIX", "Label", "command_of", "decide", "forget", "named_files"]
+__all__ = ["FILE", "INTERPRETER", "MAX_AGENTS", "NAME", "PREFIX", "Label", "bound", "command_of", "decide", "forget", "named_files"]
