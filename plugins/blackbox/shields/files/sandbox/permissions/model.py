@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Optional
 
+from .....kernel.display_safety import non_ascii_beside
+
 
 class Mode(str, Enum):
     """What happens when an agent uses a permission; :attr:`rank` orders them, most protective first."""
@@ -180,7 +182,7 @@ def target_words(kind: str, target: str) -> str:
         return target
     action, item_kind, name = target.split("/", 2)
     doing = {"read": "reading", "write": "saving", "delete": "deleting"}.get(action, action)
-    return f"{doing} the {'internet password' if item_kind == 'internet' else 'keychain item'} “{name}”"
+    return f"{doing} the {'internet password' if item_kind == 'internet' else 'keychain item'} “{non_ascii_beside(name)}”"
 
 
 def target_lasts(kind: str, target: str) -> bool:
