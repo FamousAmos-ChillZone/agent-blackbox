@@ -45,7 +45,9 @@ def settings() -> models.Settings:
                            notifications=models.NotificationPolicy(
                                **{name: bool(getattr(policy, name)) for name in NOTIFICATION_SWITCHES}),
                            conversation_text=conversation.serving(), conversation_text_until=conversation.on_until(),
-                           auto_attach=view["auto_attach"] if isinstance(view.get("auto_attach"), bool) else None)
+                           auto_attach=view["auto_attach"] if isinstance(view.get("auto_attach"), bool) else None,
+                           record_prompt_text=(view.get("agent_activity") or {}).get("record_prompt_text") is True,
+                           history_days=int((view.get("agent_activity") or {}).get("history_days") or 30))
 
 
 def _settings_payload(change: models.SettingsChange) -> dict[str, Any]:
@@ -59,6 +61,10 @@ def _settings_payload(change: models.SettingsChange) -> dict[str, Any]:
         payload["conversation_text"] = {"serve": change.conversation_text}
     if change.auto_attach is not None:   # off is a protecting switch the approvals judge holds for the person
         payload["auto_attach"] = bool(change.auto_attach)
+    activity = {name: value for name, value in (("record_prompt_text", change.record_prompt_text),
+                                                 ("history_days", change.history_days)) if value is not None}
+    if activity:   # deep-merged by the writer; recording on is a privacy change the judge holds (approvals.weakening)
+        payload["agent_activity"] = activity
     return payload
 
 

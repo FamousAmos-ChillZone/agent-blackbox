@@ -307,6 +307,8 @@ class Settings(_Record):
     conversation_text: str = 'off'
     conversation_text_until: Optional[float] = None
     auto_attach: Optional[bool] = None
+    record_prompt_text: bool = False
+    history_days: int = 30
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -320,6 +322,8 @@ class SettingsChange(_Record):
     notifications: Optional[NotificationPolicy] = None
     conversation_text: Optional[str] = None
     auto_attach: Optional[bool] = None
+    record_prompt_text: Optional[bool] = None
+    history_days: Optional[int] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
