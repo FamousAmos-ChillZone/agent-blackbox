@@ -164,8 +164,8 @@ def _node_and_ruleset(inputs: HealthInputs) -> list[HealthItem]:
     if inputs.rule_count == 0:
         items.append(_empty_ruleset_item(inputs.first_sync))
     if inputs.verified_lookup_problem:   # BB-095: a store that answers still runs every check; it only clears nothing
-        partial = inputs.verified_lookup_store_answers
-        items.append(HealthItem(_OPERATOR, HealthClass.ACTION, f"DEGRADED: verified {'checks can not clear packages' if partial else 'rules cannot be looked up'} — {inputs.verified_lookup_problem}",
+        partial = inputs.verified_lookup_store_answers   # BB-120: what then keeps assets missing is the last sync's failure
+        items.append(HealthItem(_OPERATOR, HealthClass.ACTION, f"DEGRADED: verified {'checks can not clear packages' if partial else 'rules cannot be looked up'} — {inputs.verified_lookup_problem}" + (f"; last try failed: {inputs.graph_sync_problem}" if partial and inputs.graph_sync_problem else ""),
                                 "verified checks still run and flag what they match; run `blackbox sync --wait`" if partial else
                                 "actions pass unchecked by the verified graph; check the DKG node and its store, then run `blackbox sync --wait`"))
     if inputs.legacy_list_refused:
