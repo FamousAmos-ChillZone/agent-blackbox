@@ -81,11 +81,15 @@ def test_only_owner_changes_may_be_held():
             assert route.changes and route.scopes == (contract.OWNER,), route.operation
 
 
-def test_the_unidentified_scope_reaches_health_check_threat_status_and_hook_events_only():
+def test_the_unidentified_scope_reaches_health_check_threat_status_hook_events_and_the_helper_only():
     """``hooks.event`` is the hook runner's event: open without a token as ``/api/agent-hooks/event`` always was, its
-    handler records an event only when the agent's own runner sent it (DEC-144) — so it widens nothing."""
+    handler records an event only when the agent's own runner sent it (DEC-144) — so it widens nothing. The root
+    helper's rows (design §14) prove the helper by its key on every call (a signed plan request, a v2-signed report),
+    as their old shield routes do, and are internal: no public client calls them."""
     reached = {route.operation for route in contract.ROUTES if contract.UNIDENTIFIED in route.scopes}
-    assert reached == {"health.get", "check.run", "threats.status", "hooks.event"}
+    helper = {route.operation for route in contract.ROUTES if route.tag == "helper"}
+    assert len(helper) == 7 and all(route.internal for route in contract.ROUTES if route.operation in helper)
+    assert reached == {"health.get", "check.run", "threats.status", "hooks.event"} | helper
 
 
 def test_every_route_is_v1_unique_documented_and_typed():
@@ -98,7 +102,9 @@ def test_every_route_is_v1_unique_documented_and_typed():
         seen.add((route.method, route.path))
         operations.add(route.operation)
         assert route.summary and route.tag and route.scopes
-        assert route.response in known and (route.request is None or route.request in known)
+        # An internal row (the root helper's) answers the shield's own bytes, never a public record.
+        assert (route.response == contract.RAW if route.internal else route.response in known), route.operation
+        assert route.request is None or route.request in known
 
 
 def test_every_model_is_documented_and_every_field_has_a_supported_type():

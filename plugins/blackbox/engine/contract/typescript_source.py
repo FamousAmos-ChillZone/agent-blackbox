@@ -50,7 +50,7 @@ def _routes() -> str:
         f'  {{ method: "{route.method}", path: "{route.path}", operation: "{route.operation}", '
         f'scopes: [{", ".join(repr(scope).replace(chr(39), chr(34)) for scope in route.scopes)}], '
         f'changes: {str(route.changes).lower()}, mayHold: {str(route.may_hold).lower()} }},'
-        for route in ROUTES)
+        for route in ROUTES if not route.internal)   # the root helper's internal rows are not the client's
     return ("\n\n/** One v1 operation: its method, path and the scopes that may call it. */\n"
             "export interface Route {\n  method: string;\n  path: string;\n  operation: string;\n"
             "  scopes: readonly string[];\n  changes: boolean;\n  mayHold: boolean;\n}\n\n"

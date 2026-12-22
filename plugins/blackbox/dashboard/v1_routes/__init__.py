@@ -35,8 +35,11 @@ HANDLERS = {**READ_HANDLERS, **CHANGE_HANDLERS, **FILE_HANDLERS, **CONVERSATION_
 #: runner's event is answered by the agent-hooks handler itself (its verdict threads, its DEC-144 proof of the
 #: sending runner), so the v1 route judges and records exactly as ``/api/agent-hooks/event`` does. WHY no scope is
 #: resolved for them: the contract opens them to every caller, and the handler proves its sender itself — a second
-#: process lookup would only add to the hook's 6.5 s budget.
-DELEGATED = frozenset({"hooks.event"})
+#: process lookup would only add to the hook's 6.5 s budget. Every ``internal`` row (the root helper's plans and
+#: reports, design §14) is delegated too: the shield endpoint that answers it today answers it here, its
+#: ``helper_link`` checks included (``dashboard.shields_routes.api_routes.HELPER_V1_TARGETS``); the helper proves
+#: itself by its key on every call (a signed request for a plan, the v2 signature for a report), never by a scope.
+DELEGATED = frozenset({"hooks.event"} | {route.operation for route in engine.contract.ROUTES if route.internal})
 
 PREFIX = "/api/v1"
 #: The operations served now (the rest of the contract answers 501 until its part lands).

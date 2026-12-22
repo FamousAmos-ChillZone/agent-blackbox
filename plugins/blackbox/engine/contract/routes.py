@@ -11,6 +11,10 @@ engine code already does its work. The scopes are decided by the engine per requ
 ``changes`` marks a route that changes state; ``may_hold`` one whose change can wait for the person
 (answered 428 with an :class:`Approval`). The dashboard mounts its v1 handlers from this table (P4), so
 a route can not exist without its row.
+
+``internal`` marks a row that is part of the contract but not of the public clients: the root helper's plan reads and
+reports (design §14), whose bodies are the shields' own formats (a signed plan, a report), never a public record. The
+spec lists such a row (``x-internal``), the generated Python and TypeScript clients have no method or route for it.
 """
 
 from __future__ import annotations
@@ -50,6 +54,21 @@ class Route:
     changes: bool = False
     may_hold: bool = False
     params: tuple[Param, ...] = ()
+    internal: bool = False
+
+
+#: What an internal row answers instead of a record: the shield's own bytes, sent exactly as built.
+RAW = ""
+_PLAN_NONCE = Param("nonce", "The helper's fresh nonce (32 lower-case hex): the plan answer is signed for it, and the "
+                             "request's own X-Blackbox-Helper-Nonce must be this same value.", required=True)
+
+
+def _helper(method: str, kind: str, what: str, summary: str) -> Route:
+    """One of the root helper's rows (design §14.2): open to every caller — the helper proves itself by its key on
+    every call (a signed request for a plan, a v2-signed body for a report), like ``hooks.event`` — and internal."""
+    plural = "plans" if kind == "plan" else "reports"
+    return Route(method, f"/api/v1/helper/{plural}/{what}", f"helper.{kind}.{what}", "helper", summary, _ANYONE, RAW,
+                 params=(_PLAN_NONCE,) if kind == "plan" else (), internal=True)
 
 
 _LIMIT = Param("limit", "The most items to return (the engine caps it).")
@@ -208,6 +227,14 @@ ROUTES: tuple[Route, ...] = (
           "An agent hook's event, from the hook runner: judged, and recorded as that agent's when its own runner "
           "sent it (the runner proves the engine, and judges the call itself when the engine does not answer in time).",
           _ANYONE, "HookAnswer"),
+    # -- the root helper (design §14, M6): its plans and reports, internal (the bodies are the shields' own) ------------
+    _helper("GET", "plan", "network", "Network Shield's DNS, firewall, cut and SSH plan, signed for the helper's nonce."),
+    _helper("GET", "plan", "files", "File Shield's places to watch and the sandboxed agents' rules, signed likewise."),
+    _helper("GET", "plan", "system", "The posture and exposure plan, signed likewise."),
+    _helper("POST", "report", "network", "What the enforcer applied and has in effect (a v2-signed report)."),
+    _helper("POST", "report", "files", "The file events the helper saw (a v2-signed report)."),
+    _helper("POST", "report", "system", "The posture and exposure findings (a v2-signed report)."),
+    _helper("POST", "report", "incident", "An incident collection (a v2-signed report)."),
     Route("GET", "/api/v1/protection", "protection.get", "protection",
           "Whether the person stopped Blackbox, and since when.", _OWNER, "ProtectionState"),
     Route("POST", "/api/v1/protection", "protection.set", "protection",
@@ -222,4 +249,4 @@ ROUTES: tuple[Route, ...] = (
           "SettingsChange", changes=True, may_hold=True),
 )
 
-__all__ = ["AGENT", "OWNER", "ROUTES", "UNIDENTIFIED", "Param", "Route"]
+__all__ = ["AGENT", "OWNER", "RAW", "ROUTES", "UNIDENTIFIED", "Param", "Route"]

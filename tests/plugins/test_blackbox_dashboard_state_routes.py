@@ -53,6 +53,9 @@ ROUTES = {
     "/api/blackbox-chat": (ANSWERS, "the assistant answers questions; it changes no setting"),
     "/api/agent-hooks/event": (PROVEN, "recorded only when the agent's own hook runner sent it (DEC-144)"),
     "/api/v1/hooks/event": (PROVEN, "the same handler as /api/agent-hooks/event (v1 delegates it): DEC-144 the same"),
+    **{f"/api/v1/helper/reports/{what}": (PROVEN, "the root helper's report, answered by its shield endpoint: "
+                                                   "recorded only with the helper key's v2 signature (helper_link)")
+       for what in ("network", "files", "system", "incident")},
     "/api/companion/approvals/pair": (APPROVAL, "a first key is held for the person (FIX-0853)"),
     "/api/browser-pair": (APPROVAL, "holds a browser pairing for the person; grants nothing (dashboard.session_gate)"),
     "/api/browser-pair/confirm": (APPROVAL, "the person's password through the system prompt"),

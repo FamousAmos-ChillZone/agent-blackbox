@@ -3857,6 +3857,300 @@
         ]
       }
     },
+    "/api/v1/helper/plans/files": {
+      "get": {
+        "operationId": "helper.plan.files",
+        "parameters": [
+          {
+            "description": "The helper's fresh nonce (32 lower-case hex): the plan answer is signed for it, and the request's own X-Blackbox-Helper-Nonce must be this same value.",
+            "in": "query",
+            "name": "nonce",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The shield's own format (internal to Blackbox and its root helper); the exact bytes are what is signed.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "File Shield's places to watch and the sandboxed agents' rules, signed likewise.",
+        "tags": [
+          "helper"
+        ],
+        "x-blackbox-scopes": [
+          "owner",
+          "agent",
+          "unidentified"
+        ],
+        "x-internal": true
+      }
+    },
+    "/api/v1/helper/plans/network": {
+      "get": {
+        "operationId": "helper.plan.network",
+        "parameters": [
+          {
+            "description": "The helper's fresh nonce (32 lower-case hex): the plan answer is signed for it, and the request's own X-Blackbox-Helper-Nonce must be this same value.",
+            "in": "query",
+            "name": "nonce",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The shield's own format (internal to Blackbox and its root helper); the exact bytes are what is signed.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "Network Shield's DNS, firewall, cut and SSH plan, signed for the helper's nonce.",
+        "tags": [
+          "helper"
+        ],
+        "x-blackbox-scopes": [
+          "owner",
+          "agent",
+          "unidentified"
+        ],
+        "x-internal": true
+      }
+    },
+    "/api/v1/helper/plans/system": {
+      "get": {
+        "operationId": "helper.plan.system",
+        "parameters": [
+          {
+            "description": "The helper's fresh nonce (32 lower-case hex): the plan answer is signed for it, and the request's own X-Blackbox-Helper-Nonce must be this same value.",
+            "in": "query",
+            "name": "nonce",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The shield's own format (internal to Blackbox and its root helper); the exact bytes are what is signed.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "The posture and exposure plan, signed likewise.",
+        "tags": [
+          "helper"
+        ],
+        "x-blackbox-scopes": [
+          "owner",
+          "agent",
+          "unidentified"
+        ],
+        "x-internal": true
+      }
+    },
+    "/api/v1/helper/reports/files": {
+      "post": {
+        "operationId": "helper.report.files",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "The shield's own format (internal to Blackbox and its root helper); the exact bytes are what is signed.",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The shield's own format (internal to Blackbox and its root helper); the exact bytes are what is signed.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "The file events the helper saw (a v2-signed report).",
+        "tags": [
+          "helper"
+        ],
+        "x-blackbox-scopes": [
+          "owner",
+          "agent",
+          "unidentified"
+        ],
+        "x-internal": true
+      }
+    },
+    "/api/v1/helper/reports/incident": {
+      "post": {
+        "operationId": "helper.report.incident",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "The shield's own format (internal to Blackbox and its root helper); the exact bytes are what is signed.",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The shield's own format (internal to Blackbox and its root helper); the exact bytes are what is signed.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "An incident collection (a v2-signed report).",
+        "tags": [
+          "helper"
+        ],
+        "x-blackbox-scopes": [
+          "owner",
+          "agent",
+          "unidentified"
+        ],
+        "x-internal": true
+      }
+    },
+    "/api/v1/helper/reports/network": {
+      "post": {
+        "operationId": "helper.report.network",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "The shield's own format (internal to Blackbox and its root helper); the exact bytes are what is signed.",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The shield's own format (internal to Blackbox and its root helper); the exact bytes are what is signed.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "What the enforcer applied and has in effect (a v2-signed report).",
+        "tags": [
+          "helper"
+        ],
+        "x-blackbox-scopes": [
+          "owner",
+          "agent",
+          "unidentified"
+        ],
+        "x-internal": true
+      }
+    },
+    "/api/v1/helper/reports/system": {
+      "post": {
+        "operationId": "helper.report.system",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "The shield's own format (internal to Blackbox and its root helper); the exact bytes are what is signed.",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "The shield's own format (internal to Blackbox and its root helper); the exact bytes are what is signed.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "summary": "The posture and exposure findings (a v2-signed report).",
+        "tags": [
+          "helper"
+        ],
+        "x-blackbox-scopes": [
+          "owner",
+          "agent",
+          "unidentified"
+        ],
+        "x-internal": true
+      }
+    },
     "/api/v1/hooks/event": {
       "post": {
         "operationId": "hooks.event",
