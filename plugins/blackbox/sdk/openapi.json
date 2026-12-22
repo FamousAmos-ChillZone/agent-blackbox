@@ -60,6 +60,9 @@
           "at": {
             "type": "number"
           },
+          "entry_id": {
+            "type": "string"
+          },
           "kind": {
             "type": "string"
           },

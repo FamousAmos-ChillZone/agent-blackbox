@@ -134,7 +134,8 @@ def actions(instance_id: str, agent: Optional[str] = None, instance: str = "", l
     items = tuple(models.AgentAction(at=float(row.get("ts") or 0), kind=str(row.get("kind") or ""),
                                      tool=str(row.get("tool") or ""), what=str(row.get("what") or "")[:300],
                                      verdict=str(row.get("verdict") or ""), reason=str(row.get("reason") or "")[:300],
-                                     late=row.get("late") is True) for row in rows[:size])
+                                     late=row.get("late") is True, entry_id=agent_hooks.entry_id(instance_id, row))
+                  for row in rows[:size])
     return items, (str(offset + size) if len(rows) > size else None)
 
 

@@ -307,6 +307,7 @@ export interface AgentAction {
     verdict?: "" | "allow" | "flag" | "block" | "too-late";
     reason?: string;
     late?: boolean;
+    entry_id?: string;
 }
 /** What keeps Blackbox's hooks from running in one agent home: its ``kind`` (hooks-off, managed-only, hooks-missing, hook-invalid, unreadable), the ``file`` it is in, in words (``detail``), and whether Blackbox can fix it. */
 export interface AgentProblem {

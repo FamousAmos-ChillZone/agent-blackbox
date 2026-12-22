@@ -65,6 +65,7 @@ class AgentAction(_Record):
     verdict: str = ''
     reason: str = ''
     late: bool = False
+    entry_id: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

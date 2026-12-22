@@ -80,6 +80,8 @@ class AgentAction:
     verdict: str = one_of("", "allow", "flag", "block", "too-late", default="")
     reason: str = ""
     late: bool = False
+    #: This entry's id (``agent_hooks.entry_id``: never its place, which a trim shifts); the kept-prompt read takes it.
+    entry_id: str = ""
 
 
 @dataclass(frozen=True)

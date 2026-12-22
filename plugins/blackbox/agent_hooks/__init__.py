@@ -42,7 +42,7 @@ from ..kernel.bounded_files import atomic_write
 from .. import audit
 from ..kernel.config import hook_payload_limit_mb, load_blackbox_config
 from . import judge_python, owners, process_facts, profiles, prompt_text, tracking, versions
-from .instances import instance_of
+from .instances import entry_id, instance_of
 from .observe import hook_trust
 from .observe.launched import SandboxedProcess, still_sandboxed
 from .observe.asker import Asker, launch_folder, who_asks
@@ -55,7 +55,7 @@ from .protect.events import answer_event, note_error, read_state, record_event, 
 from .observe.session_start import SessionStart, on_session_start, refuse_sessions_with
 from ..kernel.agent_hosts import BY_ID, HOSTS, Host, agent_installs, runner_record
 
-__all__ = ["KINDS", "AgentRow", "Asker", "RefusalSeen", "SandboxedProcess", "Sender", "SessionStart", "answer_event", "answer_hidden_sockets_with", "answer_retry_with", "hooked_agents", "instance_of", "keep_hooks", "launch_folder", "note_error", "on_sandbox_refusal", "on_session_start", "owners", "present", "process_facts", "prompt_text", "record_event", "refuse_sessions_with", "remove_all", "rows", "set_protection", "settle", "spool_folder", "still_sandboxed", "sweep", "tracking", "unverified", "versions", "who_asks"]
+__all__ = ["KINDS", "AgentRow", "Asker", "RefusalSeen", "SandboxedProcess", "Sender", "SessionStart", "answer_event", "answer_hidden_sockets_with", "answer_retry_with", "entry_id", "hooked_agents", "instance_of", "keep_hooks", "launch_folder", "note_error", "on_sandbox_refusal", "on_session_start", "owners", "present", "process_facts", "prompt_text", "record_event", "refuse_sessions_with", "remove_all", "rows", "set_protection", "settle", "spool_folder", "still_sandboxed", "sweep", "tracking", "unverified", "versions", "who_asks"]
 
 #: Where hook events wait while the dashboard is away (``protect.spool``); uninstall deletes it with the data.
 spool_folder = spool.folder
