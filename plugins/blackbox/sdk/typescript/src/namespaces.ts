@@ -238,9 +238,42 @@ export class Agents extends Namespace {
   keptPrompt(id: string, entry: string): Promise<m.KeptPrompt> { return this.fetchOne(`/api/v1/agents/instances/${one(id)}/prompts`, { entry }); }
 }
 
+const NETWORK = "/api/v1/shields/network-shield/";
+
+/** Network Shield: the machine, its internet traffic, SSH access and the freeze, the public lists, remote access.
+ * Every call is the owner's. What turns protection down (approving a key, lowering SSH access, lifting a freeze,
+ * accepting a list's new size, unlocking remote access, switching the automatic block off, unblocking an address)
+ * waits for the person (`Change.wait`). A client never freezes a machine (DEC-275). */
 export class NetworkShield extends Namespace {
-  ssh(): Promise<m.SshAccessStatus> { return this.fetchOne("/api/v1/shields/network-shield/ssh"); }
-  freeze(): Promise<m.FreezeStatus> { return this.fetchOne("/api/v1/shields/network-shield/freeze"); }
+  system(): Promise<m.SystemStatus> { return this.fetchOne(NETWORK + "system"); }
+  traffic(): Promise<m.NetworkTraffic> { return this.fetchOne(NETWORK + "traffic"); }
+  ssh(): Promise<m.SshAccessStatus> { return this.fetchOne(NETWORK + "ssh"); }
+  freeze(): Promise<m.FreezeStatus> { return this.fetchOne(NETWORK + "freeze"); }
+  lists(): Promise<Page<m.PublicList>> { return this.fetchPage(NETWORK + "lists"); }
+  remote(): Promise<m.RemoteAccess> { return this.fetchOne(NETWORK + "remote"); }
+  /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
+  sshSettings(options: { level?: string; removeUnreadable?: string[] }): Promise<Change<m.SshAccessStatus>> {
+    return this.change(NETWORK + "ssh/settings", { remove_unreadable: options.removeUnreadable ?? [],
+                                                   ...(options.level !== undefined ? { level: options.level } : {}) });
+  }
+  /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
+  approveKey(fingerprint: string, users: string[] = []): Promise<Change<m.SshAccessStatus>> { return this.change(NETWORK + "ssh/keys/approve", { fingerprint, users }); }
+  unapproveKey(fingerprint: string): Promise<Change<m.SshAccessStatus>> { return this.change(NETWORK + "ssh/keys/unapprove", { fingerprint }); }
+  /** Remove a key from `user`'s authorized_keys (the system protection helper does it). */
+  removeKey(user: string, fingerprint: string): Promise<Change<m.SshKeyRemovalRequested>> { return this.change(NETWORK + "ssh/keys/remove", { user, fingerprint }); }
+  /** Lift the freeze: with the organisation's release code, or the person's own yes (that waits for them). */
+  unfreeze(releaseCode?: string): Promise<Change<m.FreezeStatus>> {
+    return this.change(NETWORK + "freeze/lift", releaseCode ? { by: "code", release_code: releaseCode } : { by: "local" });
+  }
+  /** Accept a public list's new size (that waits for the person); the change's value is every list. */
+  acceptListSize(list: string): Promise<Change<Page<m.PublicList>>> { return this.change(NETWORK + "lists/accept-size", { list }, true); }
+  /** Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person). */
+  remoteSettings(options: { lock?: boolean; autoBlock?: boolean }): Promise<Change<m.RemoteLock>> {
+    return this.change(NETWORK + "remote/settings", { ...(options.lock !== undefined ? { lock: options.lock } : {}),
+                                                      ...(options.autoBlock !== undefined ? { brute_force_enabled: options.autoBlock } : {}) });
+  }
+  /** Unblock an address the automatic block blocked (that waits for the person). */
+  unblock(ip: string): Promise<Change<m.RemoteLock>> { return this.change(NETWORK + "remote/unblock", { ip }); }
 }
 
 /** File Shield: the files and folders protected from agents, its refusals and real-time changes, and the OS sandbox.

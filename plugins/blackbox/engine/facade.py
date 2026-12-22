@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Generic, Optional, TypeVar
 
 from ..kernel import agent_hosts
-from . import asks, configuration, instances, models, readings
+from . import asks, configuration, instances, models, network, readings
 from .changes import Outcome, through_approvals
 from .jobs import JobBook
 from .proof import sign_proof
@@ -86,6 +86,8 @@ class Engine:
 
     #: The permissions, asks and held changes (``engine/asks.py``): ``engine.asks.permissions(agent)`` and the rest.
     asks = asks
+    #: The Network Shield page's reads and writes (``engine/network.py``, A4): ``engine.network.traffic()`` and the rest.
+    network = network
     #: The protection settings and each agent's protection (``engine/configuration.py``).
     configuration = configuration
 
@@ -260,12 +262,10 @@ class Engine:
         return next((each for each in self.shields() if each.id == shield_id), None)
 
     def ssh_access(self) -> models.SshAccessStatus:
-        from .. import shields
-        return readings.ssh_record(shields.ssh_status())
+        return network.ssh()
 
     def freeze(self) -> models.FreezeStatus:
-        from .. import shields
-        return readings.freeze_record(shields.freeze_status())
+        return network.freeze()
 
     def job(self, job_id: str) -> Optional[models.Job]:
         return self.jobs.get(job_id)

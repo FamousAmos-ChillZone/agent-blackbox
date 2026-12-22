@@ -138,6 +138,28 @@ Every shield and whether it is on.
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
 
+## `shields.network.accept_list_size`
+
+`POST /api/v1/shields/network-shield/lists/accept-size`
+
+Accept a public list's new size (that waits for the person); answers every list.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [ListSizeAcceptance](records.md#listsizeacceptance)
+- **Answers:** object
+
+## `shields.network.approve_key`
+
+`POST /api/v1/shields/network-shield/ssh/keys/approve`
+
+Let a key that can log in here log in over SSH (that waits for the person).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [SshKeyApproval](records.md#sshkeyapproval)
+- **Answers:** [SshAccessStatus](records.md#sshaccessstatus)
+
 ## `shields.network.freeze`
 
 `GET /api/v1/shields/network-shield/freeze`
@@ -148,6 +170,48 @@ Whether this machine is frozen.
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [FreezeStatus](records.md#freezestatus)
 
+## `shields.network.lists`
+
+`GET /api/v1/shields/network-shield/lists`
+
+The public blocklists Network Shield reads, and whether a new size waits for the person.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+## `shields.network.remote`
+
+`GET /api/v1/shields/network-shield/remote`
+
+Remote access to this machine: its lock, the automatic block, blocked addresses and failed logins.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [RemoteAccess](records.md#remoteaccess)
+
+## `shields.network.remote_settings`
+
+`POST /api/v1/shields/network-shield/remote/settings`
+
+Lock or unlock remote access, or switch the automatic block (unlocking and switching it off wait for the person).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [RemoteSettingsChange](records.md#remotesettingschange)
+- **Answers:** [RemoteLock](records.md#remotelock)
+
+## `shields.network.remove_key`
+
+`POST /api/v1/shields/network-shield/ssh/keys/remove`
+
+Remove a key from one user's authorized_keys (the system protection helper does it).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Takes:** [SshKeyRemoval](records.md#sshkeyremoval)
+- **Answers:** [SshKeyRemovalRequested](records.md#sshkeyremovalrequested)
+
 ## `shields.network.ssh`
 
 `GET /api/v1/shields/network-shield/ssh`
@@ -157,3 +221,67 @@ SSH access as Network Shield sees it.
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [SshAccessStatus](records.md#sshaccessstatus)
+
+## `shields.network.ssh_settings`
+
+`POST /api/v1/shields/network-shield/ssh/settings`
+
+Set SSH access's level (lowering it waits for the person) or remove stored approvals not in force.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [SshSettingsChange](records.md#sshsettingschange)
+- **Answers:** [SshAccessStatus](records.md#sshaccessstatus)
+
+## `shields.network.system`
+
+`GET /api/v1/shields/network-shield/system`
+
+The machine now: CPU, memory, disks and uptime.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [SystemStatus](records.md#systemstatus)
+
+## `shields.network.traffic`
+
+`GET /api/v1/shields/network-shield/traffic`
+
+Which programs talk to the internet now, and how fast.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [NetworkTraffic](records.md#networktraffic)
+
+## `shields.network.unapprove_key`
+
+`POST /api/v1/shields/network-shield/ssh/keys/unapprove`
+
+Take back the person's own approval of a key (at once).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Takes:** [SshKeyChoice](records.md#sshkeychoice)
+- **Answers:** [SshAccessStatus](records.md#sshaccessstatus)
+
+## `shields.network.unblock`
+
+`POST /api/v1/shields/network-shield/remote/unblock`
+
+Unblock an address the automatic block blocked (that waits for the person).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [AddressUnblock](records.md#addressunblock)
+- **Answers:** [RemoteLock](records.md#remotelock)
+
+## `shields.network.unfreeze`
+
+`POST /api/v1/shields/network-shield/freeze/lift`
+
+Lift this machine's freeze: the person's own yes (that waits for them) or the organisation's release code.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [Unfreeze](records.md#unfreeze)
+- **Answers:** [FreezeStatus](records.md#freezestatus)

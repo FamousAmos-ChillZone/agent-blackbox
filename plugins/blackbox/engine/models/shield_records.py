@@ -58,21 +58,109 @@ class ShieldStatus:
 
 
 @dataclass(frozen=True)
+class SshKey:
+    """One key that can log in to this machine: whose ``authorized_keys`` it is in, its comment and type, its SHA256
+    fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key)."""
+
+    user: str
+    fingerprint: str
+    key_type: str = ""
+    comment: str = ""
+    approved: bool = False
+    cert_authority: bool = False
+
+
+@dataclass(frozen=True)
+class SshLogin:
+    """One SSH session now: ``in`` to this machine or ``out`` from it, the remote address, the user, the program, how
+    it logged in, and whether its key is approved (None when it can not be told)."""
+
+    direction: str = "in"
+    remote_ip: str = ""
+    user: str = ""
+    program: str = ""
+    method: str = ""
+    approved: Optional[bool] = None
+
+
+@dataclass(frozen=True)
+class SshUnreadable:
+    """One stored approval that is not in force (it can not be read): how it is shown, why, and its stored ``text`` —
+    what a removal names."""
+
+    shown: str
+    why: str = ""
+    text: str = ""
+
+
+@dataclass(frozen=True)
+class SshNote:
+    """One recent SSH access event: when, what (one line), and its kind."""
+
+    at: float
+    text: str = ""
+    kind: str = ""
+
+
+@dataclass(frozen=True)
+class SshControl:
+    """Whether the system protection helper enforces SSH access here: ``supported`` on this system, its ``error`` ("" none),
+    whether the setting is ``in_effect`` (None until the helper says), and ``fresh``: the helper reported lately."""
+
+    supported: bool = False
+    error: str = ""
+    in_effect: Optional[bool] = None
+    fresh: bool = False
+
+
+@dataclass(frozen=True)
+class SshOrganisation:
+    """The organisation that manages this machine's SSH access, and the level it sets (None: it sets none)."""
+
+    name: str
+    level: Optional[str] = None
+
+
+@dataclass(frozen=True)
 class SshAccessStatus:
-    """SSH access as Network Shield sees it (read only in v1)."""
+    """SSH access as Network Shield sees it. *enabled*: the helper reports SSH control in effect now; *sessions*: live
+    sessions into this machine; *keys_waiting*: keys that can log in and are not approved. The Network Shield page's
+    whole view: the stored and effective level and every level there is, the organisation that manages it,
+    why the level would lock everyone out (``refused``, "" when it would not), the helper's control, the keys that can
+    log in (``keys_complete`` False with ``keys_reason`` when they could not all be read), the fingerprints the person
+    approved here (``own_approvals``), stored approvals not in force, the sessions now, recent events and the freeze."""
 
     enabled: bool = False
     sessions: int = 0
     keys_waiting: int = 0
+    level: str = ""
+    effective_level: str = ""
+    levels: tuple[str, ...] = ()
+    organisation: Optional[SshOrganisation] = None
+    refused: str = ""
+    control: SshControl = field(default_factory=SshControl)
+    keys_complete: bool = True
+    keys_reason: str = ""
+    keys: tuple[SshKey, ...] = ()
+    own_approvals: tuple[str, ...] = ()
+    unreadable: tuple[SshUnreadable, ...] = ()
+    logins: tuple[SshLogin, ...] = ()
+    recent: tuple[SshNote, ...] = ()
+    freeze: Optional[FreezeStatus] = None
 
 
 @dataclass(frozen=True)
 class FreezeStatus:
-    """Whether this machine is frozen (read only: a client never freezes a machine)."""
+    """Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the
+    organisation's addresses), by which ``organisation`` ("" the person's own), and whether it is ``in_effect`` now.
+    A client lifts a freeze (``shields.network.unfreeze``) but never freezes a machine."""
 
     frozen: bool = False
     since: Optional[float] = None
     reason: str = ""
+    level: str = ""
+    organisation: str = ""
+    in_effect: bool = False
 
 
 
@@ -137,4 +225,5 @@ class ShieldEvent:
     timeline: tuple[ShieldEventStep, ...] = ()
     event_id: str = ""
 
-__all__ = ["FreezeStatus", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus"]
+__all__ = ["FreezeStatus", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection",
+           "ShieldStatus", "SshAccessStatus", "SshControl", "SshKey", "SshLogin", "SshNote", "SshOrganisation", "SshUnreadable"]

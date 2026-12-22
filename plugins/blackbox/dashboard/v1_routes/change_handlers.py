@@ -22,7 +22,9 @@ from .handlers import Call, own_instance
 from .scope import AGENT
 
 #: A shield refusal's status, as the v1 code the client maps.
-SHIELD_CODES = {400: "invalid_request", 404: "not_found", 409: "invalid_request", 413: "too_large"}   # 409: not now (an editor not installed)
+# 409: not now (an editor not installed, Network Shield off); 403: the shield will not take it (a release code that does
+# not lift the freeze) — the request is refused, the shield's words kept.
+SHIELD_CODES = {400: "invalid_request", 403: "invalid_request", 404: "not_found", 409: "invalid_request", 413: "too_large"}
 
 
 def record(call: Call, model: type) -> Any:

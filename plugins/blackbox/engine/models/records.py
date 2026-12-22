@@ -22,12 +22,8 @@ from dataclasses import dataclass, field
 from typing import Mapping, Optional
 
 from .shield_records import (
-    FreezeStatus,
-    ShieldOption,
-    ShieldRow,
-    ShieldSection,
-    ShieldStatus,
-    SshAccessStatus,
+    FreezeStatus, ShieldOption, ShieldRow, ShieldSection, ShieldStatus, SshAccessStatus, SshControl, SshKey, SshLogin,
+    SshNote, SshOrganisation, SshUnreadable,
 )
 
 #: The field metadata key that names a field's allowed values.
@@ -393,6 +389,7 @@ class ErrorBody:
 #: Every public record, by name, in the order the spec and the client list them.
 MODELS: dict[str, type] = {model.__name__: model for model in (
     Health, Finding, Verdict, CheckRequest, AskChoice, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, ApprovalChallenge, Permission,
-    PermissionChange, Agent, AgentProtection, ShieldRow, ShieldSection, ShieldOption, ShieldStatus, SshAccessStatus, FreezeStatus, ProtectionState, ProtectionChange, ListingAccepted, ThreatStatus,
+    PermissionChange, Agent, AgentProtection, ShieldRow, ShieldSection, ShieldOption, ShieldStatus,
+    SshKey, SshLogin, SshUnreadable, SshNote, SshControl, SshOrganisation, FreezeStatus, SshAccessStatus, ProtectionState, ProtectionChange, ListingAccepted, ThreatStatus,
     ThreatMatch, NotificationPolicy, Settings, SettingsChange, Event, Job, HookAnswer, ErrorBody,
 )}

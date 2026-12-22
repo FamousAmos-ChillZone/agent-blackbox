@@ -176,9 +176,38 @@ export declare class Agents extends Namespace {
      * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
     keptPrompt(id: string, entry: string): Promise<m.KeptPrompt>;
 }
+/** Network Shield: the machine, its internet traffic, SSH access and the freeze, the public lists, remote access.
+ * Every call is the owner's. What turns protection down (approving a key, lowering SSH access, lifting a freeze,
+ * accepting a list's new size, unlocking remote access, switching the automatic block off, unblocking an address)
+ * waits for the person (`Change.wait`). A client never freezes a machine (DEC-275). */
 export declare class NetworkShield extends Namespace {
+    system(): Promise<m.SystemStatus>;
+    traffic(): Promise<m.NetworkTraffic>;
     ssh(): Promise<m.SshAccessStatus>;
     freeze(): Promise<m.FreezeStatus>;
+    lists(): Promise<Page<m.PublicList>>;
+    remote(): Promise<m.RemoteAccess>;
+    /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
+    sshSettings(options: {
+        level?: string;
+        removeUnreadable?: string[];
+    }): Promise<Change<m.SshAccessStatus>>;
+    /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
+    approveKey(fingerprint: string, users?: string[]): Promise<Change<m.SshAccessStatus>>;
+    unapproveKey(fingerprint: string): Promise<Change<m.SshAccessStatus>>;
+    /** Remove a key from `user`'s authorized_keys (the system protection helper does it). */
+    removeKey(user: string, fingerprint: string): Promise<Change<m.SshKeyRemovalRequested>>;
+    /** Lift the freeze: with the organisation's release code, or the person's own yes (that waits for them). */
+    unfreeze(releaseCode?: string): Promise<Change<m.FreezeStatus>>;
+    /** Accept a public list's new size (that waits for the person); the change's value is every list. */
+    acceptListSize(list: string): Promise<Change<Page<m.PublicList>>>;
+    /** Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person). */
+    remoteSettings(options: {
+        lock?: boolean;
+        autoBlock?: boolean;
+    }): Promise<Change<m.RemoteLock>>;
+    /** Unblock an address the automatic block blocked (that waits for the person). */
+    unblock(ip: string): Promise<Change<m.RemoteLock>>;
 }
 /** File Shield: the files and folders protected from agents, its refusals and real-time changes, and the OS sandbox.
  * Every call is the owner's. Protecting is at once; stopping protection waits for the person (`Change.wait`). */

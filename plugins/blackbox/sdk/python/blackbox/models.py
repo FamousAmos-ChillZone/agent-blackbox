@@ -22,6 +22,12 @@ from ._models.file import (
     FileChange, FileRefusal, OpenInSandbox, ProtectedItem, ProtectRequest, SandboxAgent,
     SandboxApp, SandboxLaunch, SandboxLayer, SandboxOpened, SandboxStatus,
 )
+from ._models.network import (
+    AddressUnblock, AppConnection, AppTraffic, AutoBlock, BlockedAddress, BruteForce,
+    DiskUse, FailedLogin, ListSizeAcceptance, NetworkTraffic, PublicList, RemoteAccess,
+    RemoteLock, RemoteSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval,
+    SshKeyRemovalRequested, SshSettingsChange, SystemStatus, Unfreeze,
+)
 from ._models.permission import (
     AgentStop, AskHeldBack, CataloguePermission, FolderClear, FolderRule, NamedRule,
     OpenPlace, OpenPlaceChange, PermissionCatalogue, PermissionClear, PermissionRule,
@@ -29,7 +35,8 @@ from ._models.permission import (
 )
 from ._models.shield import (
     FreezeStatus, ShieldEvent, ShieldEventFact, ShieldEventSession, ShieldEventStep,
-    ShieldOption, ShieldRow, ShieldSection, ShieldStatus, SshAccessStatus,
+    ShieldOption, ShieldRow, ShieldSection, ShieldStatus, SshAccessStatus, SshControl,
+    SshKey, SshLogin, SshNote, SshOrganisation, SshUnreadable,
 )
 from ._record import _Record
 
@@ -357,4 +364,4 @@ class FindingConversation(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["Agent", "AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProtection", "AgentStop", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "CataloguePermission", "CheckRequest", "ConversationTurn", "ErrorBody", "Event", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "FreezeStatus", "Health", "HookAnswer", "Job", "KeptPrompt", "ListingAccepted", "NamedRule", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "UnreadRule", "Verdict"]
+__all__ = ["AddressUnblock", "Agent", "AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProtection", "AgentStop", "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AutoBlock", "BlockedAddress", "BruteForce", "CataloguePermission", "CheckRequest", "ConversationTurn", "DiskUse", "ErrorBody", "Event", "FailedLogin", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "FreezeStatus", "Health", "HookAnswer", "Job", "KeptPrompt", "ListSizeAcceptance", "ListingAccepted", "NamedRule", "NetworkTraffic", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "PublicList", "RemoteAccess", "RemoteLock", "RemoteSettingsChange", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "SshControl", "SshKey", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshLogin", "SshNote", "SshOrganisation", "SshSettingsChange", "SshUnreadable", "SystemStatus", "ThreatMatch", "ThreatStatus", "Unfreeze", "UnreadRule", "Verdict"]
