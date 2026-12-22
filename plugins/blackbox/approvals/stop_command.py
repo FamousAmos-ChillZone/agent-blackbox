@@ -3,7 +3,7 @@
 ``stop`` asks the dashboard (``POST /api/protection/stop {"stopped": true}``). That turns every
 check and the agent sandbox off, so the approval gate holds it; the command then asks the person
 on their own terminal and proves the yes with their sudo password (``blackbox approve``'s flow,
-:func:`.approve_command.approve`), and sends the Stop again, which now applies. A script or an
+:func:`.approve_command.confirm_held`), and sends the Stop again, which now applies. A script or an
 agent can not answer: the question is on ``/dev/tty`` and the proof needs the password.
 
 ``start`` turns protection back on. It only strengthens, so it applies at once — through the
@@ -26,7 +26,7 @@ from typing import Any, Callable, TextIO
 from ..kernel import local_http, protection_stop, session_token
 from ..kernel.config import load_blackbox_config
 from ..kernel.display_safety import show_hidden
-from .approve_command import TIMEOUT_SECONDS, add_approve_parser, approve, open_terminal
+from .approve_command import TIMEOUT_SECONDS, add_approve_parser, confirm_held, open_terminal
 
 #: The dashboard's answer for a held change (``dashboard/approval_routes``).
 HELD_STATUS = 428
@@ -56,7 +56,7 @@ def send(url: str, token: str, route: str, body: dict[str, Any]) -> tuple[int, d
     return status, answer if isinstance(answer, dict) else {}
 
 
-def stop(url: str, tty: TextIO, confirm: Approve = approve) -> int:
+def stop(url: str, tty: TextIO, confirm: Approve = confirm_held) -> int:
     """Stop protection through the dashboard at *url*, asking the person on *tty* (*confirm*: tests
     pass a fake). 0 when stopped, 1 when not confirmed or refused, 2 when the dashboard is down."""
     try:

@@ -113,6 +113,14 @@ def cmd_approve(_args: argparse.Namespace) -> int:
         return approve(bb.approvals, tty) if bb is not None else 1
 
 
+def confirm_held(_url: str, tty: TextIO) -> int:
+    """``blackbox stop`` / ``accept-listing``'s confirmation of their held change: :func:`approve` over the bundled SDK
+    client's owner connection (*_url*: the dashboard they sent the change to, not used — the client finds the engine
+    itself). 1 when it can not be confirmed."""
+    bb = _owner_client(tty)
+    return approve(bb.approvals, tty, run=_sudo) if bb is not None else 1
+
+
 def _owner_client(tty: TextIO) -> Any:
     """The engine SDK's owner client (the key file, the engine proven first: J13), or None with why said on *tty*."""
     from ..kernel import bundled_sdk

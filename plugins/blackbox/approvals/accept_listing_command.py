@@ -17,13 +17,13 @@ from __future__ import annotations
 import argparse
 from typing import Any, TextIO
 
-from .approve_command import approve, open_terminal
+from .approve_command import confirm_held, open_terminal
 from .stop_command import HELD_STATUS, Approve, dashboard_url, send, token
 
 ROUTE = "/api/verified/accept-listing"
 
 
-def accept_listing(url: str, tty: TextIO, confirm: Approve = approve) -> int:
+def accept_listing(url: str, tty: TextIO, confirm: Approve = confirm_held) -> int:
     """Accept through the dashboard at *url*, asking the person on *tty*. 0 when accepted (or nothing
     was missing), 1 when not confirmed or refused, 2 when the dashboard is down."""
     try:

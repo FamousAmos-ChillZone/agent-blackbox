@@ -288,3 +288,19 @@ def test_blackbox_approve_says_so_when_the_engine_is_not_running_or_the_key_is_n
         monkeypatch.setattr(sdk, "connect", lambda client=client: client)
         tty = Tty("")
         assert command._owner_client(tty) is None and words in tty.shown.getvalue()
+
+
+def test_a_held_stop_is_confirmed_through_the_engine_sdk_by_default(monkeypatch):
+    """Regression (76e226e504): blackbox stop's DEFAULT confirmation is blackbox approve over the bundled SDK client's
+    owner connection; it was still handed the dashboard's URL and crashed on a held Stop."""
+    from plugins.blackbox.kernel import bundled_sdk
+    sdk, command = bundled_sdk.client(), approvals.stop_command
+    engine = FakeApprovals([("abc123", ["Stop Blackbox"])])
+    owner = type("Owner", (sdk.Client,), {"__init__": lambda self: None, "running": True, "approvals": engine})()
+    monkeypatch.setattr(sdk, "connect", lambda: owner)
+    sent = iter([(command.HELD_STATUS, {}), (200, {"stopped": True})])
+    monkeypatch.setattr(command, "token", lambda url: "t")
+    monkeypatch.setattr(command, "_send", lambda url, change, stopped: next(sent))
+    monkeypatch.setattr(approvals.approve_command, "_sudo", lambda argv, tty: 0)
+    tty = Tty("y\n")
+    assert command.stop("http://127.0.0.1:9", tty) == 0 and engine.asked == [("challenge", "abc123"), ("confirm", "abc123")]
