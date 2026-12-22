@@ -65,7 +65,7 @@ def state_brief(settings: Optional[Callable[[], Any]] = None) -> str:
     Blackbox settings (the app's ``engine.Wiring.config``; a fresh wiring's when None)."""
     from ... import attach, audit, engine, ruleset
 
-    cfg = (settings or engine.Wiring().config)()
+    cfg = engine.Wiring.settings_now(settings)
     lines = [_HEADER, f"mode: {cfg.mode} (blocks at {cfg.block_severity} and above in block mode)",
              f"threat sharing: {'on' if cfg.community_enabled else 'off'}"]
     rules = ruleset.peek(cfg)

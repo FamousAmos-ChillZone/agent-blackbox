@@ -39,17 +39,11 @@ IDLE_RECHECK_SECONDS = 60.0
 MIN_INTERVAL_SECONDS = 5.0
 
 
-def _settings_now(settings: Optional[Settings]) -> Any:
-    """The settings as *settings* reads them; a fresh ``engine.Wiring``'s reading when None (the same kernel read)."""
-    from .. import engine
-    return (settings or engine.Wiring().config)()
-
-
 def beat_once(settings: Optional[Settings] = None) -> None:
     """Offer the pulse one beat with the current config (it decides if it is due)."""
-    from .. import audit, ruleset, sync
+    from .. import audit, engine, ruleset, sync
     from ..kernel import memory_kills, node_pause
-    cfg = _settings_now(settings)
+    cfg = engine.Wiring.settings_now(settings)
     # The disk floor rides the same beat (FIX-0624): a statvfs, cheap; pausing is said loudly.
     if sync.disk_floor_check(cfg) == "paused":
         audit.record(event="node_paused_disk", detail={"severity": "high", "reason": node_pause.reason()})
@@ -67,7 +61,8 @@ def beat_once(settings: Optional[Settings] = None) -> None:
 
 def poll_interval(settings: Optional[Settings] = None) -> float:
     """The configured ``community_poll_interval`` in seconds (0 = pulse off)."""
-    return float(getattr(_settings_now(settings), "community_poll_interval", 0) or 0)
+    from .. import engine
+    return float(getattr(engine.Wiring.settings_now(settings), "community_poll_interval", 0) or 0)
 
 
 class PulseDriver:

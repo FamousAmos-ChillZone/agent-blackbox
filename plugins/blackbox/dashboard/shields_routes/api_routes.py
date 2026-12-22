@@ -89,7 +89,6 @@ def context(body: bytes = b"", headers: Any = None, peer: Optional[shields.Peer]
             settings: Optional[Callable[[], Any]] = None) -> shields.ShieldContext:
     """The context one shield endpoint call receives (*body* / *headers* / *peer*: the request's own; *settings*:
     the app's settings reader, ``engine.Wiring.config`` — a fresh wiring's when None)."""
-    settings = settings or engine.Wiring().config
     return shields.ShieldContext(
         peer=peer,
         request_body=body,
@@ -100,7 +99,7 @@ def context(body: bytes = b"", headers: Any = None, peer: Optional[shields.Peer]
         graph_sync_state=sync_meter.current_state,
         ask_assistant=lambda message: ask_assistant(message, settings),
         lookup_hashes=lookup_hashes,
-        blocking=settings().mode == "block",
+        blocking=engine.Wiring.settings_now(settings).mode == "block",
         finding_owners=finding_owners,
         tool_call_verdict=lambda tool, args, agent="": guard.tool_call_verdict(tool_name=tool, args=args, agent=agent),
         owner_of_pid=owner_of_pid,

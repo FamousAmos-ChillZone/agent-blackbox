@@ -46,3 +46,9 @@ def test_a_bare_app_gets_one_wiring_every_route_package_shares():
     built = FastAPI()
     built.state.wiring = engine.Wiring()
     assert engine.Wiring.of(built) is built.state.wiring
+
+
+def test_settings_now_reads_the_given_reader_or_the_kernels():
+    marker = object()
+    assert engine.Wiring.settings_now(lambda: marker) is marker
+    assert engine.Wiring.settings_now() == config_mod.load_blackbox_config()

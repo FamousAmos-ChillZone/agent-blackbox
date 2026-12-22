@@ -24,7 +24,7 @@ Usage::
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from ..kernel import config as kernel_config
 from ..kernel import dkg_client
@@ -56,6 +56,12 @@ class Wiring:
     def node_reachable(self, cfg: Any = None) -> bool:
         """Whether the node answers: the cached answer now, re-asked off the request when it is older than its TTL."""
         return self._liveness.reachable(cfg if cfg is not None else self.config())
+
+    @classmethod
+    def settings_now(cls, settings: Optional[Callable[[], Any]] = None) -> BlackboxConfig:
+        """The settings as *settings* reads them (an app's ``Wiring.config``); a fresh wiring's reading when None —
+        the same kernel read, for a caller with no app (a test, the CLI)."""
+        return (settings or cls().config)()
 
     @classmethod
     def of(cls, app: Any) -> Wiring:
