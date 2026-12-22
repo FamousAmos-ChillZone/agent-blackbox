@@ -7,7 +7,7 @@ A NEW job starts only for a reason (BB-120): the first download is not complete,
 changed in the local store, the node's asset list lost assets, or the last job left assets
 uncommitted; never on a bare timer over a node that holds the whole graph. Not while the store
 answers slowly (a job is heavy work for it), and not again soon after a job failed: the next waits
-:data:`BACKOFF_FIRST_SECONDS`, doubling per failure in a row up to :data:`BACKOFF_MAX_SECONDS`,
+``state.BACKOFF_FIRST_SECONDS``, doubling per failure in a row up to ``state.BACKOFF_MAX_SECONDS``,
 unless a person runs the sync in a terminal. A job already running is always observed. A failed
 job's own reason from the node ("Snapshot recovery incomplete: N/M committed") is kept in the
 sync state, where status and health read it.
@@ -19,8 +19,7 @@ import json
 import sys
 import time
 from copy import deepcopy
-from ..kernel import constants, heavy_job
-from ..kernel.bounded_files import atomic_write, read_json_object
+from ..kernel import heavy_job
 from ..kernel.config import load_blackbox_config, reads_graph_directly
 from ..kernel.store import StoreClient, current_store_url
 from ..kernel.dkg_client import DkgClient, DkgError
@@ -40,11 +39,6 @@ STALL_SECONDS = 600.0
 #: (BB-120: a 20-minute watch printed nothing).
 HEARTBEAT_SECONDS = 60.0
 CEILING_SECONDS = 6 * 3600.0
-#: After a failed job the next one waits this long, doubling per failure in a row up to the
-#: most (BB-120: a job failing every 20 minutes kept a busy store busy). Kept in BACKOFF_NAME.
-BACKOFF_FIRST_SECONDS = 20 * 60.0
-BACKOFF_MAX_SECONDS = 4 * 3600.0
-BACKOFF_NAME = "snapshot-job-backoff.json"
 #: A cheap store read slower than this means the store is busy or recovering: no new job then.
 BUSY_READ_SECONDS = 2.0
 #: The longest node reason kept in the sync state.
@@ -122,7 +116,7 @@ def _why_not_start(cfg) -> str:
         return f"the node's store is busy or recovering ({busy}); the next sync tries again"
     # WHY a terminal goes ahead: the person asked for this sync now; the dashboard's automatic
     # sync runs with no terminal (stdin closed), and it is the loop the back-off is for.
-    return "" if sys.stdin.isatty() else _backoff()
+    return "" if sys.stdin.isatty() else state.snapshot_backoff()
 
 
 def _reason_for_job(cfg, scope) -> str:
@@ -155,35 +149,6 @@ def _store_busy(cfg, scope) -> str:
     if not answer.known:
         return f"a read did not answer: {answer.reason}"
     return f"a read took {took:.1f} s" if took > BUSY_READ_SECONDS else ""
-
-
-def _backoff() -> str:
-    """Why the last failed job holds a new one back ("" = it does not)."""
-    record = read_json_object(constants.blackbox_home() / BACKOFF_NAME) or {}
-    failures, failed_at = int(record.get("failures") or 0), float(record.get("failed_at") or 0.0)
-    if failures < 1:
-        return ""
-    until = failed_at + min(BACKOFF_MAX_SECONDS, BACKOFF_FIRST_SECONDS * 2 ** (failures - 1))
-    if time.time() >= until:
-        return ""
-    return (f"the last DKG snapshot job failed at {_utc(failed_at)} ({record.get('reason') or 'no reason given'}); "
-            f"the next try is after {_utc(until)} (run `blackbox sync --wait` in a terminal to try now)")
-
-
-def _note_job(failed_reason: str = "") -> None:
-    """Record a job's outcome for :func:`_backoff`: a failure counts one more in a row, a success clears."""
-    path = constants.blackbox_home() / BACKOFF_NAME
-    record = read_json_object(path) or {}
-    if not failed_reason and not record:
-        return
-    new = ({"failures": int(record.get("failures") or 0) + 1, "failed_at": time.time(), "reason": failed_reason}
-           if failed_reason else {})
-    path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write(path, json.dumps(new))
-
-
-def _utc(at: float) -> str:
-    return time.strftime("%H:%M UTC", time.gmtime(at))
 
 
 def _node_reason(job) -> str:
@@ -273,7 +238,7 @@ def _observe(job, payload, progress, args):
         return None
     progress.record("complete" if complete else "partial", "snapshot-coverage-checked", result=result)
     if complete:
-        _note_job()
+        state.note_snapshot_job()
     print(f"Snapshot coverage: {result['committed']}/{result['assets']} assets; "
           f"current={complete}; usable rule sample={progress.usable if progress.usable is not None else 'unavailable'}.")
     return 0 if complete and (progress.readiness_state == "ready" or not getattr(args, "require_rules", False)) else 2
@@ -389,7 +354,7 @@ def run(client, cfg, args):
         # Detailed peer/endpoint errors stay in the DKG log; the node's own reason for a failed job is kept.
         progress.record("failed", "snapshot-recovery-unavailable", error=str(exc))
         if str(exc).startswith("SNAPSHOT_RECOVERY_FAILED"):
-            _note_job(str(exc).partition(": ")[2] or "SNAPSHOT_RECOVERY_FAILED")
+            state.note_snapshot_job(str(exc).partition(": ")[2] or "SNAPSHOT_RECOVERY_FAILED")
         print(f"Snapshot sync unavailable: {exc}")
         return _job_ended(2)
     except KeyboardInterrupt:
