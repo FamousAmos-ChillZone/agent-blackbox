@@ -41,6 +41,10 @@ SLOW_CHECK_SECONDS = 2.0
 #: A condition that keeps repeating (slow checks, a long outage) is re-logged
 #: at most this often.
 REPEAT_LOG_SECONDS = 300.0
+#: How long the dashboard reuses its community read (the reports counts on the reports sub-graph, BB-120): it loads
+#: the store, and what it shows (statistics, the trust panel) moves slowly; detection reads the community tier
+#: through the pulse, never through this read.
+COMMUNITY_READ_TTL_SECONDS = 120.0
 
 _LogLine = tuple[int, str, tuple[Any, ...]]
 
