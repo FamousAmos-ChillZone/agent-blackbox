@@ -133,8 +133,24 @@ export declare class NetworkShield extends Namespace {
     ssh(): Promise<m.SshAccessStatus>;
     freeze(): Promise<m.FreezeStatus>;
 }
+/** File Shield: the files and folders protected from agents, its refusals and real-time changes, and the OS sandbox.
+ * Every call is the owner's. Protecting is at once; stopping protection waits for the person (`Change.wait`). */
+export declare class FileShield extends Namespace {
+    protected(): Promise<Page<m.ProtectedItem>>;
+    /** Protect one more file or folder (from `~/` or `/`); the change's value is the protected list. */
+    protect(path: string): Promise<Change<Page<m.ProtectedItem>>>;
+    /** Stop protecting a file or folder: it turns protection down, so it waits for the person. */
+    unprotect(path: string): Promise<Change<Page<m.ProtectedItem>>>;
+    refusals(limit?: number): Promise<Page<m.FileRefusal>>;
+    /** The real-time changes after `cursor`; read on from the page's `next_cursor` (also when it is empty). */
+    changes(cursor?: string): Promise<Page<m.FileChange>>;
+    sandbox(): Promise<m.SandboxStatus>;
+    /** Relaunch GUI editor `app` (`cursor` | `windsurf`) inside the sandbox. */
+    openInSandbox(app: string): Promise<Change<m.SandboxOpened>>;
+}
 export declare class Shields extends Namespace {
     readonly network: NetworkShield;
+    readonly files: FileShield;
     constructor(c: Requester);
     list(): Promise<Page<m.ShieldStatus>>;
     get(id: string): Promise<m.ShieldStatus>;

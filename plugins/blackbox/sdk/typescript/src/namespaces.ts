@@ -183,9 +183,26 @@ export class NetworkShield extends Namespace {
   freeze(): Promise<m.FreezeStatus> { return this.fetchOne("/api/v1/shields/network-shield/freeze"); }
 }
 
+/** File Shield: the files and folders protected from agents, its refusals and real-time changes, and the OS sandbox.
+ * Every call is the owner's. Protecting is at once; stopping protection waits for the person (`Change.wait`). */
+export class FileShield extends Namespace {
+  protected(): Promise<Page<m.ProtectedItem>> { return this.fetchPage("/api/v1/shields/file-shield/protected"); }
+  /** Protect one more file or folder (from `~/` or `/`); the change's value is the protected list. */
+  protect(path: string): Promise<Change<Page<m.ProtectedItem>>> { return this.change("/api/v1/shields/file-shield/protected", { path }, true); }
+  /** Stop protecting a file or folder: it turns protection down, so it waits for the person. */
+  unprotect(path: string): Promise<Change<Page<m.ProtectedItem>>> { return this.change("/api/v1/shields/file-shield/protected/remove", { path }, true); }
+  refusals(limit = 50): Promise<Page<m.FileRefusal>> { return this.fetchPage("/api/v1/shields/file-shield/refusals", { limit }); }
+  /** The real-time changes after `cursor`; read on from the page's `next_cursor` (also when it is empty). */
+  changes(cursor?: string): Promise<Page<m.FileChange>> { return this.fetchPage("/api/v1/shields/file-shield/changes", { cursor }); }
+  sandbox(): Promise<m.SandboxStatus> { return this.fetchOne("/api/v1/shields/file-shield/sandbox"); }
+  /** Relaunch GUI editor `app` (`cursor` | `windsurf`) inside the sandbox. */
+  openInSandbox(app: string): Promise<Change<m.SandboxOpened>> { return this.change("/api/v1/shields/file-shield/sandbox/open", { app }); }
+}
+
 export class Shields extends Namespace {
   readonly network: NetworkShield;
-  constructor(c: Requester) { super(c); this.network = new NetworkShield(c); }
+  readonly files: FileShield;
+  constructor(c: Requester) { super(c); this.network = new NetworkShield(c); this.files = new FileShield(c); }
   list(): Promise<Page<m.ShieldStatus>> { return this.fetchPage("/api/v1/shields"); }
   get(id: string): Promise<m.ShieldStatus> { return this.fetchOne(`/api/v1/shields/${one(id)}`); }
 }

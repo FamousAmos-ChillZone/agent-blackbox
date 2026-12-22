@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9776f56aac8133943ce18fbe2caf801bddcb2e9806a28e862d438ec640126281 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:6d012183a40357aba558895ed2d9c301cab1aec030f46b1620c450cf07bda75a */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4215,11 +4215,40 @@ var NetworkShield = class extends Namespace {
     return this.fetchOne("/api/v1/shields/network-shield/freeze");
   }
 };
+var FileShield = class extends Namespace {
+  protected() {
+    return this.fetchPage("/api/v1/shields/file-shield/protected");
+  }
+  /** Protect one more file or folder (from `~/` or `/`); the change's value is the protected list. */
+  protect(path4) {
+    return this.change("/api/v1/shields/file-shield/protected", { path: path4 }, true);
+  }
+  /** Stop protecting a file or folder: it turns protection down, so it waits for the person. */
+  unprotect(path4) {
+    return this.change("/api/v1/shields/file-shield/protected/remove", { path: path4 }, true);
+  }
+  refusals(limit = 50) {
+    return this.fetchPage("/api/v1/shields/file-shield/refusals", { limit });
+  }
+  /** The real-time changes after `cursor`; read on from the page's `next_cursor` (also when it is empty). */
+  changes(cursor) {
+    return this.fetchPage("/api/v1/shields/file-shield/changes", { cursor });
+  }
+  sandbox() {
+    return this.fetchOne("/api/v1/shields/file-shield/sandbox");
+  }
+  /** Relaunch GUI editor `app` (`cursor` | `windsurf`) inside the sandbox. */
+  openInSandbox(app) {
+    return this.change("/api/v1/shields/file-shield/sandbox/open", { app });
+  }
+};
 var Shields = class extends Namespace {
   network;
+  files;
   constructor(c) {
     super(c);
     this.network = new NetworkShield(c);
+    this.files = new FileShield(c);
   }
   list() {
     return this.fetchPage("/api/v1/shields");

@@ -635,6 +635,95 @@
         ],
         "type": "object"
       },
+      "FileChange": {
+        "description": "One change the system protection helper saw: a file ``created``, ``modified``, ``removed``, ``renamed`` or ``changed``, or an access the OS sandbox ``denied``; under which protected ``item`` or watched folder (``scope``). ``cursor`` orders changes: read on from the last one. ``program`` is \"\" when the OS can not say.",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "item": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "created",
+              "modified",
+              "removed",
+              "renamed",
+              "changed",
+              "denied"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "program": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "protected",
+              "watched"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "cursor",
+          "at",
+          "path",
+          "kind",
+          "item",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "FileRefusal": {
+        "description": "One refusal: when, what kind, the protected ``item`` and the ``path`` asked for, the ``route`` it was reached by, the agent, its tool and the decision, and the agent ``instance`` (and ``sub_agent``) it belongs to (\"\" unknown).",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "at": {
+            "type": "number"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "item": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "sub_agent": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "kind",
+          "item",
+          "path"
+        ],
+        "type": "object"
+      },
       "Finding": {
         "description": "One thing Blackbox found in an action: what kind, how severe, which rule tier, and what to do.",
         "properties": {
@@ -906,6 +995,18 @@
         },
         "type": "object"
       },
+      "OpenInSandbox": {
+        "description": "A GUI editor to relaunch inside the sandbox: ``cursor`` or ``windsurf``.",
+        "properties": {
+          "app": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "type": "object"
+      },
       "Permission": {
         "description": "One capability's setting for an agent (or every agent) and a project (or every project).",
         "properties": {
@@ -984,6 +1085,51 @@
         ],
         "type": "object"
       },
+      "ProtectRequest": {
+        "description": "One file or folder, written from ``~/`` or ``/`` (never the whole disk, the home folder or a system folder).",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "ProtectedItem": {
+        "description": "One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode.",
+        "properties": {
+          "built_in": {
+            "type": "boolean"
+          },
+          "enforced": {
+            "type": "boolean"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "hits": {
+            "type": "integer"
+          },
+          "item": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "file",
+              "folder",
+              "pattern"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "kind"
+        ],
+        "type": "object"
+      },
       "ProtectionChange": {
         "description": "Stop protection (``true``: waits for the person) or turn it back on (``false``: at once).",
         "properties": {
@@ -1011,6 +1157,159 @@
           },
           "stopped": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "SandboxAgent": {
+        "description": "One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected (in the sandbox, only its shells, or hooks only), with the note that says why.",
+        "properties": {
+          "commands": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "launcher": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "protection": {
+            "enum": [
+              "sandboxed",
+              "shells",
+              "hooks"
+            ],
+            "type": "string"
+          },
+          "protection_note": {
+            "type": "string"
+          },
+          "sandboxed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "SandboxApp": {
+        "description": "One GUI editor Blackbox can open inside the sandbox, and whether it is installed.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "SandboxLaunch": {
+        "description": "One way of starting an agent, and whether the sandbox's launchers reach it (``how``: the startup file, or why not).",
+        "properties": {
+          "covered": {
+            "type": "boolean"
+          },
+          "how": {
+            "type": "string"
+          },
+          "launch": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "launch"
+        ],
+        "type": "object"
+      },
+      "SandboxLayer": {
+        "description": "One layer of the OS sandbox (Linux has several; macOS's one is not listed apart): enforced \"yes\" or \"no\", why.",
+        "properties": {
+          "enforced": {
+            "enum": [
+              "yes",
+              "no"
+            ],
+            "type": "string"
+          },
+          "layer": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "layer",
+          "enforced"
+        ],
+        "type": "object"
+      },
+      "SandboxOpened": {
+        "description": "What File Shield says about the editor it opened.",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SandboxStatus": {
+        "description": "The OS sandbox: ``unavailable`` says why it can not run here (\"\" when it can); its layers, its profile's place, whether its launchers are first on PATH, the restart note, the agents, which ways of starting one it reaches, and the editors it can open.",
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/SandboxAgent"
+            },
+            "type": "array"
+          },
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/SandboxApp"
+            },
+            "type": "array"
+          },
+          "coverage": {
+            "items": {
+              "$ref": "#/components/schemas/SandboxLaunch"
+            },
+            "type": "array"
+          },
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/SandboxLayer"
+            },
+            "type": "array"
+          },
+          "on_path": {
+            "type": "boolean"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "restart_note": {
+            "type": "string"
+          },
+          "unavailable": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -3155,6 +3454,423 @@
           }
         ],
         "summary": "Every shield and whether it is on.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/file-shield/changes": {
+      "get": {
+        "operationId": "shields.files.changes",
+        "parameters": [
+          {
+            "description": "Where the previous page ended.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/FileChange"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Real-time changes inside protected items and watched folders after a cursor, in order; next_cursor is where to read on.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/file-shield/protected": {
+      "get": {
+        "operationId": "shields.files.protected",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/ProtectedItem"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The files and folders protected from agents: the person's own, then the built-in ones.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      },
+      "post": {
+        "operationId": "shields.files.protect",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/ProtectedItem"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Protect one more file or folder (at once); answers the protected list.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/file-shield/protected/remove": {
+      "post": {
+        "operationId": "shields.files.unprotect",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/ProtectedItem"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Stop protecting a file or folder (that waits for the person); answers the protected list.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/file-shield/refusals": {
+      "get": {
+        "operationId": "shields.files.refusals",
+        "parameters": [
+          {
+            "description": "How many (at most 200; 50 when not given).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/FileRefusal"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The newest times an agent was refused a protected item, newest first.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/file-shield/sandbox": {
+      "get": {
+        "operationId": "shields.files.sandbox",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The OS sandbox agents run in: its layers, agents, launchers and editors.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/file-shield/sandbox/open": {
+      "post": {
+        "operationId": "shields.files.open",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenInSandbox"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxOpened"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Relaunch a GUI editor (cursor or windsurf) inside the sandbox.",
         "tags": [
           "shields"
         ],

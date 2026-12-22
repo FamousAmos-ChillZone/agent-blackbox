@@ -1,0 +1,135 @@
+"""The engine SDK's file screen's records, as the client receives them: a part of ``models.py``, which re-exports them.
+
+GENERATED from ``plugins/blackbox/engine/models/file_records.py`` by ``python -m plugins.blackbox.engine.contract``.
+Do not edit: change the records and regenerate. Import them from ``blackbox.models``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import ClassVar, Mapping
+
+from .._record import _Record
+
+
+@dataclass(frozen=True)
+class ProtectedItem(_Record):
+    """One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode."""
+
+    item: str = ""
+    kind: str = ""
+    exists: bool = False
+    hits: int = 0
+    built_in: bool = False
+    enforced: bool = False
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class FileRefusal(_Record):
+    """One refusal: when, what kind, the protected ``item`` and the ``path`` asked for, the ``route`` it was reached by, the agent, its tool and the decision, and the agent ``instance`` (and ``sub_agent``) it belongs to ("" unknown)."""
+
+    at: float = 0.0
+    kind: str = ""
+    item: str = ""
+    path: str = ""
+    route: str = ''
+    agent: str = ''
+    tool: str = ''
+    decision: str = ''
+    instance: str = ''
+    sub_agent: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class FileChange(_Record):
+    """One change the system protection helper saw: a file ``created``, ``modified``, ``removed``, ``renamed`` or ``changed``, or an access the OS sandbox ``denied``; under which protected ``item`` or watched folder (``scope``). ``cursor`` orders changes: read on from the last one. ``program`` is "" when the OS can not say."""
+
+    cursor: str = ""
+    at: float = 0.0
+    path: str = ""
+    kind: str = ""
+    item: str = ""
+    scope: str = ""
+    program: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class SandboxLayer(_Record):
+    """One layer of the OS sandbox (Linux has several; macOS's one is not listed apart): enforced "yes" or "no", why."""
+
+    layer: str = ""
+    enforced: str = ""
+    note: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class SandboxLaunch(_Record):
+    """One way of starting an agent, and whether the sandbox's launchers reach it (``how``: the startup file, or why not)."""
+
+    launch: str = ""
+    covered: bool = False
+    how: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class SandboxAgent(_Record):
+    """One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected (in the sandbox, only its shells, or hooks only), with the note that says why."""
+
+    id: str = ""
+    name: str = ""
+    commands: tuple[str, ...] = ()
+    sandboxed: bool = False
+    launcher: bool = False
+    protection: str = 'hooks'
+    protection_note: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class SandboxApp(_Record):
+    """One GUI editor Blackbox can open inside the sandbox, and whether it is installed."""
+
+    id: str = ""
+    name: str = ""
+    installed: bool = False
+    note: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class SandboxStatus(_Record):
+    """The OS sandbox: ``unavailable`` says why it can not run here ("" when it can); its layers, its profile's place, whether its launchers are first on PATH, the restart note, the agents, which ways of starting one it reaches, and the editors it can open."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"layers": SandboxLayer, "agents": SandboxAgent, "coverage": SandboxLaunch, "apps": SandboxApp}
+
+    unavailable: str = ''
+    layers: tuple[SandboxLayer, ...] = ()
+    profile: str = ''
+    on_path: bool = False
+    restart_note: str = ''
+    agents: tuple[SandboxAgent, ...] = ()
+    coverage: tuple[SandboxLaunch, ...] = ()
+    apps: tuple[SandboxApp, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class ProtectRequest(_Record):
+    """One file or folder, written from ``~/`` or ``/`` (never the whole disk, the home folder or a system folder)."""
+
+    path: str = ""
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class OpenInSandbox(_Record):
+    """A GUI editor to relaunch inside the sandbox: ``cursor`` or ``windsurf``."""
+
+    app: str = ""
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class SandboxOpened(_Record):
+    """What File Shield says about the editor it opened."""
+
+    message: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+
+__all__ = ["FileChange", "FileRefusal", "OpenInSandbox", "ProtectRequest", "ProtectedItem", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus"]

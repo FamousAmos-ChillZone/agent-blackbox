@@ -108,4 +108,35 @@ def threat_record(found: Any) -> models.ThreatMatch:
                               severity=rule.get("severity"), title=rule.get("title") or rule.get("name"))
 
 
-__all__ = ["AGENT_NAMES", "agent_id", "agent_record", "custom_agent_record", "freeze_record", "shield_record", "ssh_record", "threat_record"]
+
+
+# -- the File Shield page (A2, §19): File Shield's typed views into the public records --------------------------------
+
+def protected_record(item: Any) -> models.ProtectedItem:
+    return models.ProtectedItem(item=item.item, kind=item.kind, exists=item.exists, hits=item.hits,
+                                built_in=item.built_in, enforced=item.enforced)
+
+
+def refusal_record(row: Any) -> models.FileRefusal:
+    return models.FileRefusal(at=row.ts, kind=row.kind, item=row.item, path=row.path, route=row.route, agent=row.agent,
+                              tool=row.tool, decision=row.decision, instance=row.instance, sub_agent=row.sub_agent)
+
+
+def change_record(change: Any) -> models.FileChange:
+    return models.FileChange(cursor=str(change.seq), at=change.ts, path=change.path, kind=change.kind, item=change.item,
+                             scope=change.scope, program=change.program)
+
+
+def sandbox_record(view: Any) -> models.SandboxStatus:
+    return models.SandboxStatus(
+        unavailable=view.unavailable, profile=view.profile, on_path=view.on_path, restart_note=view.restart_note,
+        layers=tuple(models.SandboxLayer(layer=row.layer, enforced=row.enforced, note=row.note) for row in view.layers),
+        agents=tuple(models.SandboxAgent(id=row.id, name=row.name, commands=row.commands, sandboxed=row.sandboxed,
+                                         launcher=row.launcher, protection=row.protection,
+                                         protection_note=row.protection_note) for row in view.agents),
+        coverage=tuple(models.SandboxLaunch(launch=row.launch, covered=row.covered, how=row.how) for row in view.coverage),
+        apps=tuple(models.SandboxApp(id=row.id, name=row.name, installed=row.installed, note=row.note)
+                   for row in view.apps))
+
+__all__ = ["AGENT_NAMES", "agent_id", "agent_record", "change_record", "custom_agent_record", "freeze_record", "protected_record",
+           "refusal_record", "sandbox_record", "shield_record", "ssh_record", "threat_record"]
