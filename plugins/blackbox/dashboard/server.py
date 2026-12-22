@@ -577,7 +577,7 @@ def create_app(*, manage_blackbox: bool = False):
     # spawns each refresh, the second lands it. Ends with the app (lifecycle.run_in_background).
     lifecycle.run_in_background(app, name="cache warm", passes=2, pause_s=2.5, calls=[
         lambda: _liveness.check_now(_wiring.config()),
-        graph_status,
+        lambda: graph_status.status_payload(_wiring, _swr, _node_reachable),
         # Explicit arguments: outside a request the Query(...) defaults are objects (KI-498).
         lambda: graph(tier="public", limit=5000, offset=0, q="", category="", ecosystem=""),
         lambda: community_endpoints.reports(50),
