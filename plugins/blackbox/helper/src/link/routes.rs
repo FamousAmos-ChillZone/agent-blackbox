@@ -17,6 +17,15 @@ use std::time::{Duration, Instant};
 /// the dashboard within that, and one extra 404 per link per window costs nothing.
 pub const V1_RETRY_AFTER: Duration = Duration::from_secs(600);
 
+/// Whether *status*, answered on a v1 route, means the engine has no v1 routes: a 404, or a 403 from
+/// an engine before v1, whose session gate asks a token of every read and change it does not know
+/// (seen on a Linux test droplet: the new helper got no plan from such an engine). WHY a 403 is safe
+/// to read so: an engine with v1 never answers its helper rows 403 (they are open at the boundary,
+/// and the helper's key is judged with a 401), and a squatter could already answer 404.
+pub fn means_no_v1(status: u16) -> bool {
+    matches!(status, 403 | 404)
+}
+
 /// One link's memory of whether the engine has the v1 routes.
 #[derive(Debug, Default)]
 pub struct Routes {

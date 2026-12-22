@@ -103,11 +103,11 @@ fn a_v1_404_falls_back_to_the_old_route_once_and_remembers_for_a_while() {
     assert_eq!(server.paths()[3], NETWORK_PLAN_V1, "after the window v1 is asked again");
 }
 
-/// Any refusal but a 404 is final: a fallback on a 401, 403 or 5xx would let a squatter answering
-/// v1 send the helper to a route of its choosing.
+/// A refusal of the request itself is final: a fallback on a 401 (the engine's helper_link refusing
+/// the signature) or a 5xx would let a squatter answering v1 send the helper to a route of its choosing.
 #[test]
 fn a_v1_refusal_other_than_404_is_refused_and_the_old_route_is_never_asked() {
-    for status in [401, 403, 500] {
+    for status in [401, 500] {
         let server = StandIn::start(plans(status));
         let mut link = keyed_link(&format!("v1-{status}"));
         let fetched: Fetched<Value> = link.plan_from(&server.base, NETWORK_PLAN, "", TIMEOUT);
@@ -150,14 +150,36 @@ fn a_v1_report_404_goes_to_the_old_route_as_today() {
     assert_eq!(server.paths().last().map(String::as_str), Some(NETWORK_REPORT), "v1 is remembered missing");
 }
 
-/// A v1 401 or 403 is tried once more (a fresh time and nonce), then not delivered; a 5xx counts as
-/// today; neither ever reaches the old route.
+/// A v1 401 is tried once more (a fresh time and nonce), then not delivered; a 5xx counts as today;
+/// neither ever reaches the old route.
 #[test]
 fn a_v1_report_refusal_other_than_404_never_reaches_the_old_route() {
-    for (status, delivered, tries) in [(401, false, 2), (403, false, 2), (500, true, 1)] {
+    for (status, delivered, tries) in [(401, false, 2), (500, true, 1)] {
         let server = StandIn::start(move |seen: &Seen| if seen.path == NETWORK_REPORT_V1 { Answer::status(status) } else { Answer::json("{}") });
         let mut link = reporting_link(&format!("v1-report-{status}"));
         assert_eq!(link.post_to(&server.base, NETWORK_REPORT, &json!({}), TIMEOUT), delivered, "{status}");
         assert_eq!(server.paths(), vec![NETWORK_REPORT_V1; tries], "{status}");
     }
+}
+
+/// An engine from before v1 whose session gate refuses an unknown /api/v1/ path with a 403 (it asks
+/// a token of every read and change it does not know) has no v1 either: seen on the Linux test
+/// droplet, where the new helper got no plan at all from a 1.9.2 candidate. A plan read goes to the
+/// old route, and a report too, as on a 404.
+#[test]
+fn a_v1_403_from_an_engine_without_v1_falls_back_like_a_404() {
+    let server = StandIn::start(plans(403));
+    let mut link = keyed_link("v1-403");
+    let fetched: Fetched<Value> = link.plan_from(&server.base, NETWORK_PLAN, "", TIMEOUT);
+    assert!(matches!(fetched, Fetched::Plan(_)), "{fetched:?}");
+    assert_eq!(server.paths(), [NETWORK_PLAN_V1, NETWORK_PLAN]);
+
+    let reports = StandIn::start(|seen: &Seen| match seen.path.as_str() {
+        NETWORK_REPORT_V1 => Answer::status(403),
+        "/api/session" => Answer::json(r#"{"token":"t0"}"#),
+        _ => Answer::json("{}"),
+    });
+    let mut link = reporting_link("v1-report-403");
+    assert!(link.post_to(&reports.base, NETWORK_REPORT, &json!({"running": true}), TIMEOUT));
+    assert_eq!(reports.paths(), [NETWORK_REPORT_V1, "/api/session", NETWORK_REPORT]);
 }

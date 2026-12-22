@@ -217,9 +217,10 @@ impl Link {
     }
 
     /// [`Link::plan`] against *base* (tests point it at a local stand-in server). The v1 route for
-    /// *path* ([`V1_ROUTES`]) is asked first, its request signed ([`sign_plan_request`]); only its 404
-    /// (an engine too old for v1) sends the request to *path* itself, as before v1. WHY nothing else
-    /// falls back: a 401, 403 or 5xx comes from a server that has v1, or from a squatter.
+    /// *path* ([`V1_ROUTES`]) is asked first, its request signed ([`sign_plan_request`]); only an
+    /// answer saying the engine has no v1 ([`routes::means_no_v1`]: a 404, or an older gate's 403) sends
+    /// the request to *path* itself, as before v1. WHY nothing else falls back: a 401 or 5xx comes
+    /// from a server that has v1, or from a squatter.
     pub fn plan_from<T: DeserializeOwned>(&mut self, base: &str, path: &str, query: &str, timeout: Duration) -> Fetched<T> {
         if self.broken_key {
             return Fetched::Refused("the helper's key file is damaged: reinstall the helper".into());
@@ -253,7 +254,7 @@ impl Link {
         }
         let response = match request.send() {
             Ok(response) if response.status().is_success() => response,
-            Ok(response) if response.status().as_u16() == 404 => return None,
+            Ok(response) if signed_request && routes::means_no_v1(response.status().as_u16()) => return None,
             Ok(response) => return Some(Fetched::Refused(format!("the plan was refused: HTTP {}", response.status().as_u16()))),
             Err(error) => return Some(Fetched::Refused(format!("the plan could not be read: {error}"))),
         };
@@ -296,8 +297,9 @@ impl Link {
     /// POSTs *body* to *path*, signed. True when delivered (or refused on purpose with a status
     /// other than 401/403 — resending would block later reports). The v1 route for *path* is tried
     /// first and carries no session token (the engine proves the helper by its signature, §14.2.1);
-    /// only its 404 sends the report to *path* itself with the token from `/api/session`, as before
-    /// v1. A 401 or 403 is tried once more on the same route, never on another.
+    /// only an answer saying the engine has no v1 ([`routes::means_no_v1`]) sends the report to *path*
+    /// itself with the token from `/api/session`, as before v1. A 401 is tried once more on the same
+    /// route, never on another.
     pub fn post(&mut self, path: &str, body: &Value, timeout: Duration) -> bool {
         self.post_to(PLUGIN, path, body, timeout)
     }
@@ -334,7 +336,7 @@ impl Link {
                 Err(_) => return false,
             };
             match (status, route) {
-                (404, Some(_)) => {
+                (status, Some(_)) if routes::means_no_v1(status) => {
                     self.routes.v1_missing();
                     (route, attempt) = (None, 0);
                 }
