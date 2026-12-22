@@ -372,6 +372,101 @@ export interface AgentProcess {
   app_sandbox?: boolean | null;
 }
 
+/** One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode. */
+export interface ProtectedItem {
+  item: string;
+  kind: "file" | "folder" | "pattern";
+  exists?: boolean;
+  hits?: number;
+  built_in?: boolean;
+  enforced?: boolean;
+}
+
+/** One refusal: when, what kind, the protected ``item`` and the ``path`` asked for, the ``route`` it was reached by, the agent, its tool and the decision, and the agent ``instance`` (and ``sub_agent``) it belongs to ("" unknown). */
+export interface FileRefusal {
+  at: number;
+  kind: string;
+  item: string;
+  path: string;
+  route?: string;
+  agent?: string;
+  tool?: string;
+  decision?: string;
+  instance?: string;
+  sub_agent?: string;
+}
+
+/** One change the system protection helper saw: a file ``created``, ``modified``, ``removed``, ``renamed`` or ``changed``, or an access the OS sandbox ``denied``; under which protected ``item`` or watched folder (``scope``). ``cursor`` orders changes: read on from the last one. ``program`` is "" when the OS can not say. */
+export interface FileChange {
+  cursor: string;
+  at: number;
+  path: string;
+  kind: "created" | "modified" | "removed" | "renamed" | "changed" | "denied";
+  item: string;
+  scope: "protected" | "watched";
+  program?: string;
+}
+
+/** One layer of the OS sandbox (Linux has several; macOS's one is not listed apart): enforced "yes" or "no", why. */
+export interface SandboxLayer {
+  layer: string;
+  enforced: "yes" | "no";
+  note?: string;
+}
+
+/** One way of starting an agent, and whether the sandbox's launchers reach it (``how``: the startup file, or why not). */
+export interface SandboxLaunch {
+  launch: string;
+  covered?: boolean;
+  how?: string;
+}
+
+/** One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected (in the sandbox, only its shells, or hooks only), with the note that says why. */
+export interface SandboxAgent {
+  id: string;
+  name: string;
+  commands?: readonly string[];
+  sandboxed?: boolean;
+  launcher?: boolean;
+  protection?: "sandboxed" | "shells" | "hooks";
+  protection_note?: string;
+}
+
+/** One GUI editor Blackbox can open inside the sandbox, and whether it is installed. */
+export interface SandboxApp {
+  id: string;
+  name: string;
+  installed?: boolean;
+  note?: string;
+}
+
+/** The OS sandbox: ``unavailable`` says why it can not run here ("" when it can); its layers, its profile's place, whether its launchers are first on PATH, the restart note, the agents, which ways of starting one it reaches, and the editors it can open. */
+export interface SandboxStatus {
+  unavailable?: string;
+  layers?: readonly SandboxLayer[];
+  profile?: string;
+  on_path?: boolean;
+  restart_note?: string;
+  agents?: readonly SandboxAgent[];
+  coverage?: readonly SandboxLaunch[];
+  apps?: readonly SandboxApp[];
+}
+
+/** One file or folder, written from ``~/`` or ``/`` (never the whole disk, the home folder or a system folder). */
+export interface ProtectRequest {
+  path: string;
+}
+
+/** A GUI editor to relaunch inside the sandbox: ``cursor`` or ``windsurf``. */
+export interface OpenInSandbox {
+  app: string;
+}
+
+/** What File Shield says about the editor it opened. */
+export interface SandboxOpened {
+  message?: string;
+}
+
 /** One v1 operation: its method, path and the scopes that may call it. */
 export interface Route {
   method: string;
@@ -412,6 +507,13 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/shields/{id}", operation: "shields.get", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/shields/network-shield/ssh", operation: "shields.network.ssh", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/shields/network-shield/freeze", operation: "shields.network.freeze", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protected", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protect", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "POST", path: "/api/v1/shields/file-shield/protected/remove", operation: "shields.files.unprotect", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/shields/file-shield/refusals", operation: "shields.files.refusals", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/file-shield/changes", operation: "shields.files.changes", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/file-shield/sandbox", operation: "shields.files.sandbox", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/shields/file-shield/sandbox/open", operation: "shields.files.open", scopes: ["owner"], changes: true, mayHold: false },
   { method: "GET", path: "/api/v1/threats", operation: "threats.status", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/threats/lookup", operation: "threats.lookup", scopes: ["owner", "agent"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/threats/sync", operation: "threats.sync", scopes: ["owner"], changes: true, mayHold: false },

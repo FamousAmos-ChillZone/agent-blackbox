@@ -261,12 +261,44 @@ class NetworkShield(_Namespace):
         return self._get("/api/v1/shields/network-shield/freeze", models.FreezeStatus)
 
 
+class FileShield(_Namespace):
+    """File Shield: the files and folders protected from agents, its refusals and real-time changes, and the OS sandbox.
+    Every call is the owner's. Protecting is at once; stopping protection waits for the person (``Change.wait``)."""
+
+    def protected(self) -> Page[models.ProtectedItem]:
+        return self._list("/api/v1/shields/file-shield/protected", models.ProtectedItem)
+
+    def protect(self, path: str) -> Change[Page[models.ProtectedItem]]:
+        """Protect one more file or folder (from ``~/`` or ``/``); the change's value is the protected list."""
+        return self._change("/api/v1/shields/file-shield/protected", {"path": path}, models.ProtectedItem, many=True)
+
+    def unprotect(self, path: str) -> Change[Page[models.ProtectedItem]]:
+        """Stop protecting *path*: it turns protection down, so it waits for the person."""
+        return self._change("/api/v1/shields/file-shield/protected/remove", {"path": path}, models.ProtectedItem,
+                            many=True)
+
+    def refusals(self, limit: int = 50) -> Page[models.FileRefusal]:
+        return self._list("/api/v1/shields/file-shield/refusals", models.FileRefusal, limit=limit)
+
+    def changes(self, cursor: str = "") -> Page[models.FileChange]:
+        """The real-time changes after *cursor*; read on from the page's ``next_cursor`` (also when it is empty)."""
+        return self._list("/api/v1/shields/file-shield/changes", models.FileChange, cursor=cursor or None)
+
+    def sandbox(self) -> models.SandboxStatus:
+        return self._get("/api/v1/shields/file-shield/sandbox", models.SandboxStatus)
+
+    def open_in_sandbox(self, app: str) -> Change[models.SandboxOpened]:
+        """Relaunch GUI editor *app* (``cursor`` | ``windsurf``) inside the sandbox."""
+        return self._change("/api/v1/shields/file-shield/sandbox/open", {"app": app}, models.SandboxOpened)
+
+
 class Shields(_Namespace):
     """Every shield's state."""
 
     def __init__(self, connection):
         super().__init__(connection)
         self.network = NetworkShield(connection)
+        self.files = FileShield(connection)
 
     def list(self) -> Page[models.ShieldStatus]:
         return self._list("/api/v1/shields", models.ShieldStatus)
