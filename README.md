@@ -926,11 +926,11 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,003 Python files, 149,306 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,003 Python files, 149,328 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 210 | 30,388 | `████████████████████` |
+| `shields/` | 210 | 30,395 | `████████████████████` |
 | `kernel/` | 134 | 17,287 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
@@ -939,14 +939,14 @@ plugins/blackbox/
 | `dashboard/` | 68 | 8,695 | `██████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `engine/` | 34 | 5,171 | `███` |
+| `engine/` | 34 | 5,169 | `███` |
 | `sdk/` | 29 | 4,007 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,526 | `██` |
 | `audit/` | 14 | 2,246 | `█` |
 | `notify/` | 12 | 1,614 | `█` |
-| `approvals/` | 11 | 1,513 | `█` |
+| `approvals/` | 11 | 1,530 | `█` |
 | `desktop/` | 4 | 886 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
@@ -1140,7 +1140,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 210 files · 30,388 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 210 files · 30,395 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1939,7 +1939,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 11 files · 1,513 lines</summary>
+<summary><b><code>approvals/</code></b> · 11 files · 1,530 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2006,7 +2006,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 34 files · 5,171 lines</summary>
+<summary><b><code>engine/</code></b> · 34 files · 5,169 lines</summary>
 
 | File | What it does |
 |---|---|
