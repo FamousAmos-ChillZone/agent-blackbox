@@ -45,6 +45,7 @@ const SETUP: Record<string, Setup> = {
   agent_bad_names: nothing,
   connect_while_down: (fake) => fake.stop(),
   reads_retried_checks_never(fake) { fake.failNext("findings.recent", 2, 503); fake.failNext("check.run", 1, 503); },
+  reads_wait_as_the_engine_asks(fake) { fake.failNext("findings.recent", 1, 503, 1); fake.failNext("threats.status", 1, 429, 120); },
   events_resume: emit("f-1", "f-2", "f-3"),
   events_gap_after_trim(fake) { fake.maxEvents = 3; emit("e1", "e2")(fake); },
   events_gap_after_reset: emit("e1"),

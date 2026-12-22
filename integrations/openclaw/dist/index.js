@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:07d70760c98191b77efc253ff24c80ba9e1eff26a298351ba9a3899b0ce2e0f4 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:aed499c2d89878e8fa486aa174018d6005c7ea1ef4b66b1bd0b5d3647344daea */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3691,6 +3691,9 @@ var BlackboxError = class extends Error {
   details;
   status;
   param;
+  /** The seconds the engine asked the caller to wait before asking again (its `Retry-After`; null: it named no
+   * wait). A read the client retries waits exactly this long, when it fits the client's retry budget. */
+  retryAfter;
   constructor(message, facts = {}) {
     super(message);
     this.name = new.target.name;
@@ -3701,6 +3704,7 @@ var BlackboxError = class extends Error {
     this.details = facts.details ?? {};
     this.status = facts.status ?? 0;
     this.param = facts.param ?? "";
+    this.retryAfter = facts.retryAfter ?? null;
   }
 };
 var EngineUnavailable = class extends BlackboxError {
@@ -3793,7 +3797,7 @@ function text(envelope, name, fallback) {
   const value = envelope?.[name];
   return typeof value === "string" && value ? value : fallback;
 }
-function fromAnswer(status, body, baseUrl, requestId = "") {
+function fromAnswer(status, body, baseUrl, requestId = "", retryAfter = null) {
   const envelope = isRecord(body) && isRecord(body.error) ? body.error : null;
   const fallback = BY_STATUS[status] ?? "internal";
   const code = text(envelope, "code", fallback);
@@ -3804,6 +3808,7 @@ function fromAnswer(status, body, baseUrl, requestId = "") {
     details,
     status,
     param: text(envelope, "param", ""),
+    retryAfter,
     docUrl: text(envelope, "doc_url", baseUrl + DOC_PATH + code),
     requestId: text(envelope, "request_id", requestId),
     retryable: envelope ? envelope.retryable === true : status >= 500
@@ -4569,6 +4574,11 @@ var MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 var TOKEN_HEADER = "x-blackbox-token";
 var HEALTH_PATH = "/api/v1/health";
 var UNREACHABLE = /* @__PURE__ */ new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EADDRNOTAVAIL"]);
+var MAX_RETRY_AFTER = 86400;
+function retryAfterOf(value) {
+  const text2 = (typeof value === "string" ? value : "").trim();
+  return /^[0-9]+$/.test(text2) && Number(text2) <= MAX_RETRY_AFTER ? Number(text2) : null;
+}
 var Transport = class {
   host;
   port;
@@ -4648,7 +4658,13 @@ var Transport = class {
             return;
           }
           const rid = response.headers["x-request-id"];
-          resolve2({ status: response.statusCode ?? 0, data: Buffer.concat(chunks), requestId: typeof rid === "string" ? rid : "", socket });
+          resolve2({
+            status: response.statusCode ?? 0,
+            data: Buffer.concat(chunks),
+            requestId: typeof rid === "string" ? rid : "",
+            retryAfter: retryAfterOf(response.headers["retry-after"]),
+            socket
+          });
         });
       });
       request.on("socket", (given) => {
@@ -4688,7 +4704,7 @@ var Transport = class {
     if (status >= 300 && status < 400)
       throw this.engineError(`the engine answered a redirect (${status}); it is never followed`, status, requestId);
     if (status >= 400 && status !== HELD)
-      throw fromAnswer(status, body, this.baseUrl, requestId);
+      throw fromAnswer(status, body, this.baseUrl, requestId, raw.retryAfter);
     return { status, body, requestId };
   }
 };
@@ -4699,6 +4715,12 @@ var MIN_ENGINE_VERSION = "1.9.1";
 var HEALTH_PATH2 = "/api/v1/health";
 var CHECK_PATH = "/api/v1/check";
 var DECISIONS = /* @__PURE__ */ new Set(["allow", "flag", "ask", "block"]);
+var MAX_BACKOFF_MS = 4e3;
+function pauseBeforeRetry(error, attempt, backoffMs) {
+  if (error instanceof BlackboxError && error.retryAfter !== null)
+    return error.retryAfter * 1e3;
+  return Math.random() * Math.min(MAX_BACKOFF_MS, backoffMs * 2 ** attempt);
+}
 function version(text2) {
   return text2.split("+")[0].split("-")[0].split(".").map((piece) => /^\d+$/.test(piece) ? Number(piece) : 0);
 }
@@ -4726,12 +4748,13 @@ function settle(options2) {
     timeoutMs: options2.timeoutMs ?? 5e3,
     readRetries: options2.readRetries ?? 2,
     retryBackoffMs: options2.retryBackoffMs ?? 250,
+    retryBudgetMs: options2.retryBudgetMs ?? 1e4,
     onUnavailable: options2.onUnavailable ?? "allow"
   };
   if (settled.onUnavailable !== "allow" && settled.onUnavailable !== "block")
     throw new Error("onUnavailable is 'allow' or 'block'");
-  if (!(settled.timeoutMs > 0) || settled.readRetries < 0 || settled.retryBackoffMs < 0) {
-    throw new Error("timeoutMs must be positive; readRetries and retryBackoffMs not negative");
+  if (!(settled.timeoutMs > 0) || settled.readRetries < 0 || settled.retryBackoffMs < 0 || settled.retryBudgetMs < 0) {
+    throw new Error("timeoutMs must be positive; readRetries, retryBackoffMs and retryBudgetMs not negative");
   }
   return settled;
 }
@@ -4900,14 +4923,20 @@ var AgentClient = class {
    * other failure thrown. Reads are retried (`options.readRetries`); changes never. */
   async request(method, path6, options2 = {}) {
     const attempts = 1 + (method === "GET" ? this.options.readRetries : 0);
+    let waited = 0;
     for (let attempt = 0; ; attempt++) {
+      let wait;
       try {
         return await this.sendOnce(method, path6, options2);
       } catch (error) {
         if (attempt + 1 >= attempts || !retryable(error))
           throw error;
+        wait = pauseBeforeRetry(error, attempt, this.options.retryBackoffMs);
+        if (waited + wait > this.options.retryBudgetMs)
+          throw error;
       }
-      await new Promise((done) => setTimeout(done, this.options.retryBackoffMs * 2 ** attempt));
+      await new Promise((done) => setTimeout(done, wait));
+      waited += wait;
     }
   }
   async sendOnce(method, path6, options2) {

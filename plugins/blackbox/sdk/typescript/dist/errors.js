@@ -25,6 +25,9 @@ export class BlackboxError extends Error {
     details;
     status;
     param;
+    /** The seconds the engine asked the caller to wait before asking again (its `Retry-After`; null: it named no
+     * wait). A read the client retries waits exactly this long, when it fits the client's retry budget. */
+    retryAfter;
     constructor(message, facts = {}) {
         super(message);
         this.name = new.target.name;
@@ -37,6 +40,7 @@ export class BlackboxError extends Error {
         this.details = facts.details ?? {};
         this.status = facts.status ?? 0;
         this.param = facts.param ?? "";
+        this.retryAfter = facts.retryAfter ?? null;
     }
 }
 export class EngineUnavailable extends BlackboxError {
@@ -117,7 +121,7 @@ function text(envelope, name, fallback) {
     return typeof value === "string" && value ? value : fallback;
 }
 /** The typed error for an error answer with HTTP `status` and decoded JSON `body` (anything). */
-export function fromAnswer(status, body, baseUrl, requestId = "") {
+export function fromAnswer(status, body, baseUrl, requestId = "", retryAfter = null) {
     const envelope = isRecord(body) && isRecord(body.error) ? body.error : null;
     const fallback = BY_STATUS[status] ?? "internal";
     const code = text(envelope, "code", fallback);
@@ -125,7 +129,7 @@ export function fromAnswer(status, body, baseUrl, requestId = "") {
         ? Object.fromEntries(Object.entries(envelope.details).map(([key, value]) => [key, String(value)])) : {};
     const Class = BY_CODE[code] ?? BY_CODE[fallback] ?? EngineError;
     return new Class(text(envelope, "message", `the engine answered ${status}`), {
-        code, details, status, param: text(envelope, "param", ""),
+        code, details, status, param: text(envelope, "param", ""), retryAfter,
         docUrl: text(envelope, "doc_url", baseUrl + DOC_PATH + code),
         requestId: text(envelope, "request_id", requestId),
         retryable: envelope ? envelope.retryable === true : status >= 500,

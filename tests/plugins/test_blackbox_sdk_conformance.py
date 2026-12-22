@@ -16,7 +16,8 @@ Contracts:
   connected (every connection is proven first, J13); the raw key never goes on the wire (a derived bearer);
 - ``check()`` blocks when a reached engine gives no verdict, and fails open when the engine is gone;
 - ``connect()`` never throws because the engine is down (DEC-PENDING-6c963e): the client says it is not running;
-- reads are retried after a retryable failure; a check never is;
+- reads are retried after a retryable failure; a check never is; a retry waits what the engine's Retry-After asks,
+  and a wait longer than the client's retry budget is the error at once, its retry_after set;
 - events resume after a saved cursor; a trimmed or reset log gives ONE gap event first, never a silent
   skip (LES-226); "now" starts from the head; a subscription gets only its kind;
 - ``bb.agent(name)``: its checks carry ``custom:<name>``; its guard runs the call on allow
@@ -112,6 +113,16 @@ def _after_retries(fake):
     assert operations.count("findings.recent") == 3 and operations.count("check.run") == 1
 
 
+def _engine_asks_to_wait(fake):
+    fake.fail_next("findings.recent", times=1, status=503, retry_after=1)     # a wait inside the budget: waited, then read
+    fake.fail_next("threats.status", times=1, status=429, retry_after=120)   # longer than the budget: the error at once
+
+
+def _after_waits(fake):
+    operations = [operation for operation, _scope in fake.calls]
+    assert operations.count("findings.recent") == 2 and operations.count("threats.status") == 1
+
+
 def _emit(*refs, kind="finding"):
     def act(fake):
         for ref in refs:
@@ -176,6 +187,7 @@ SETUP: dict[str, Callable] = {
     "agent_guard_ask_allowed": _ask("allowed"), "agent_guard_ask_denied": _ask("denied"),
     "agent_fail_open_and_closed": lambda fake: None, "agent_bad_names": lambda fake: None,
     "connect_while_down": _down, "reads_retried_checks_never": _fail_reads_and_a_check,
+    "reads_wait_as_the_engine_asks": _engine_asks_to_wait,
     "events_resume": _emit("f-1", "f-2", "f-3"), "events_gap_after_trim": _trimmed,
     "events_gap_after_reset": _emit("e1"), "events_now_and_on": _emit("old"),
     "impostor_after_connect": lambda fake: None,
@@ -189,7 +201,7 @@ PAUSE: dict[str, Callable] = {
     "events_gap_after_reset": _reset_then_one, "events_now_and_on": _approval_then_finding,
     "impostor_after_connect": lambda fake: fake.swap_in_impostor(),
 }
-AFTER: dict[str, Callable] = {"reads_retried_checks_never": _after_retries, "impostor_after_connect": _after_impostor, "owner_reads": _after_owner, "agent_never_changes": _after_agent,
+AFTER: dict[str, Callable] = {"reads_retried_checks_never": _after_retries, "reads_wait_as_the_engine_asks": _after_waits, "impostor_after_connect": _after_impostor, "owner_reads": _after_owner, "agent_never_changes": _after_agent,
                               "unproven": _after_unproven, "agent_label": _after_label,
                               "agent_guard_sends_the_command": _after_guard_command}
 
@@ -371,6 +383,17 @@ def _py_reads_retried(fake, _pause):
     assert bb.check("bash", {"command": "ls"}).decision == "block"
 
 
+def _py_reads_wait(fake, _pause):
+    bb = blackbox.connect(home=fake.home, retry_backoff=0.0)   # no backoff of its own: any pause is the engine's ask
+    started = time.monotonic()
+    assert bb.findings.recent().items == ()
+    assert time.monotonic() - started >= 0.9
+    started = time.monotonic()
+    with pytest.raises(errors.RateLimited) as refused:
+        bb.threats.status()
+    assert refused.value.retry_after == 120 and time.monotonic() - started < 5
+
+
 def _py_events_resume(fake, pause):
     bb = blackbox.connect(home=fake.home)
     stream, seen = bb.events.stream(wait=1), []
@@ -443,6 +466,7 @@ PYTHON: dict[str, Callable] = {
     "agent_guard_ask_allowed": _py_agent_ask(True), "agent_guard_ask_denied": _py_agent_ask(False),
     "agent_fail_open_and_closed": _py_agent_fail_modes, "agent_bad_names": _py_agent_bad_names,
     "connect_while_down": _py_connect_while_down, "reads_retried_checks_never": _py_reads_retried,
+    "reads_wait_as_the_engine_asks": _py_reads_wait,
     "events_resume": _py_events_resume, "events_gap_after_trim": _py_events_gap(["e4", "e5", "e6"]),
     "events_gap_after_reset": _py_events_gap(["r1"]), "events_now_and_on": _py_events_now_and_on,
     "impostor_after_connect": _py_impostor_after_connect,
@@ -525,7 +549,7 @@ class RealEngine:
         self.tokens_seen: list[str] = []
         self.calls: list[tuple[str, str]] = []     # (operation, "") per request, as the fake records them
         self.checked: list[dict] = []              # what each check asked the guard (a stand-in verdict records it)
-        self._failures: dict[str, list[int]] = {}  # operation -> [times left, status] (fail_next)
+        self._failures: dict[str, list] = {}       # operation -> [times left, status, retry_after] (fail_next)
         self._impostor = None
         self.undo: list[tuple[object, str, object]] = []   # (object, attribute, original), restored on exit
 
@@ -555,8 +579,10 @@ class RealEngine:
             if failing and failing[0] > 0:   # fail_next: the engine's own envelope, as an engine that can not now
                 failing[0] -= 1
                 from starlette.responses import JSONResponse
-                return JSONResponse({"error": {"code": "engine_unavailable", "message": "not now", "retryable": True}},
-                                    status_code=failing[1])
+                code = "rate_limited" if failing[1] == 429 else "engine_unavailable"
+                wait = {"Retry-After": str(failing[2])} if failing[2] is not None else {}
+                return JSONResponse({"error": {"code": code, "message": "not now", "retryable": True}},
+                                    status_code=failing[1], headers=wait)
             return await call_next(request)
 
         with socket.socket() as probe:
@@ -578,9 +604,10 @@ class RealEngine:
         self._server.should_exit = True
         self._thread.join(timeout=10)
 
-    def fail_next(self, operation: str, *, times: int = 1, status: int = 503) -> None:
-        """As the fake's: the next *times* requests for *operation* answer *status* before any route runs."""
-        self._failures[operation] = [int(times), int(status)]
+    def fail_next(self, operation: str, *, times: int = 1, status: int = 503, retry_after=None) -> None:
+        """As the fake's: the next *times* requests for *operation* answer *status* (with a Retry-After of
+        *retry_after* seconds when given) before any route runs."""
+        self._failures[operation] = [int(times), int(status), retry_after]
 
     # The fakes' event controls, over the real log (kernel.event_log in this temp home).
     def emit(self, kind: str, ref: str = "", summary: str = "") -> None:
@@ -773,6 +800,7 @@ REAL_SETUP: dict[str, Callable] = {"unproven": _real_unproven, "connect_while_do
                                                                                     _stand_in_verdict(engine)),
                                    "reads_retried_checks_never": lambda engine: (
                                        _stand_in_verdict(engine, "block"), _fail_reads_and_a_check(engine)),
+                                   "reads_wait_as_the_engine_asks": _engine_asks_to_wait,
                                    "id_encoded": _real_findings("a/b?c=d"),
                                    "events_resume": lambda engine: SETUP["events_resume"](engine),
                                    "events_gap_after_trim": lambda engine: SETUP["events_gap_after_trim"](engine),
@@ -784,6 +812,7 @@ REAL_AFTER: dict[str, Callable] = {"unproven": lambda engine: engine.tokens_seen
                                    "agent_never_changes": lambda engine: engine.tokens_seen == []
                                    or pytest.fail("an agent client sent a token"),
                                    "reads_retried_checks_never": _after_retries,
+                                   "reads_wait_as_the_engine_asks": _after_waits,
                                    "impostor_after_connect": _after_impostor,
                                    "agent_label": lambda engine: engine.judged_as == ["custom:my-bot"] * 2
                                    or pytest.fail(f"judged as {engine.judged_as}"),

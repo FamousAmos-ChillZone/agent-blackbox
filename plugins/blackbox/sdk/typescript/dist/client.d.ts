@@ -21,14 +21,20 @@ import { type Answer } from "./transport.ts";
 export declare const API = "v1";
 /** The oldest engine this client works with: the engine its own install runs (the release raises both). */
 export declare const MIN_ENGINE_VERSION = "1.9.1";
+/** The longest computed pause between two read attempts; the engine's own Retry-After is not capped. */
+export declare const MAX_BACKOFF_MS = 4000;
 /** How a client talks to the engine (the Python client's `ClientOptions`). */
 export interface ClientOptions {
     /** Milliseconds per request (default 5000). */
     timeoutMs?: number;
     /** How many times a read is asked again after a retryable failure; never a change, never a check (default 2). */
     readRetries?: number;
-    /** The first pause before a retry, doubled each time (default 250 ms). */
+    /** The first pause before a retry, doubled each time, capped at `MAX_BACKOFF_MS` and jittered (a random wait up to
+     * it; default 250 ms). */
     retryBackoffMs?: number;
+    /** The most milliseconds one read waits in all; an engine asking for a longer wait (its `Retry-After`) is answered
+     * with the error at once, its `retryAfter` set (default 10000). */
+    retryBudgetMs?: number;
     /** What `check()` does when no engine is there: "allow" (fail-open, the default) or "block". */
     onUnavailable?: "allow" | "block";
 }
