@@ -18,7 +18,6 @@
     "dashboard/shields_routes/__init__.py::config": 1,
     "dashboard/shields_routes/api_routes.py::config": 1,
     "dashboard/sync_meter/download_counts.py::dkg_client": 1,
-    "dashboard/trust_routes.py::config": 1,
     "desktop/__init__.py::config": 7,
     "desktop/__init__.py::ruleset": 1,
     "desktop/dashboard_link.py::key_file": 1,

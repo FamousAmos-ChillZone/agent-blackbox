@@ -36,3 +36,13 @@ def test_the_dashboards_engine_holds_the_apps_wiring(tmp_path, monkeypatch):
     app.state.wiring = engine.Wiring()
     v1_routes.register(app)
     assert app.state.engine.wiring is app.state.wiring
+
+
+def test_a_bare_app_gets_one_wiring_every_route_package_shares():
+    from fastapi import FastAPI
+    app = FastAPI()
+    first = engine.Wiring.of(app)
+    assert engine.Wiring.of(app) is first and app.state.wiring is first
+    built = FastAPI()
+    built.state.wiring = engine.Wiring()
+    assert engine.Wiring.of(built) is built.state.wiring

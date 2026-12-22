@@ -24,12 +24,12 @@ MAX_ROWS = 200
 KEY_CHARS = 16
 
 
-def trust_payload(community_read: Callable[[Any], Any]) -> dict[str, Any]:
-    """The trust panel for the page, sanitized."""
+def trust_payload(community_read: Callable[[Any], Any], settings: Callable[[], Any]) -> dict[str, Any]:
+    """The trust panel for the page, sanitized; *settings* reads the Blackbox settings (the app's
+    ``engine.Wiring.config``)."""
     from .. import community
-    from ..kernel.config import load_blackbox_config
 
-    cfg = load_blackbox_config()
+    cfg = settings()
     if not getattr(cfg, "context_graph_id", ""):
         return {"configured": False}
     panel = community.trust_panel(community_read(cfg))
@@ -60,8 +60,11 @@ def trust_payload(community_read: Callable[[Any], Any]) -> dict[str, Any]:
 
 
 def register_trust_routes(app: Any, *, community_read: Callable[[Any], Any]) -> None:
-    """Add ``GET /api/trust`` to *app* (a FastAPI app)."""
+    """Add ``GET /api/trust`` to *app* (a FastAPI app); the settings come from the app's wiring (I2)."""
+    from .. import engine
+
+    settings = engine.Wiring.of(app).config
 
     @app.get("/api/trust")
     def trust() -> Any:
-        return trust_payload(community_read)
+        return trust_payload(community_read, settings)

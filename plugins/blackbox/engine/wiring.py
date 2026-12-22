@@ -57,6 +57,15 @@ class Wiring:
         """Whether the node answers: the cached answer now, re-asked off the request when it is older than its TTL."""
         return self._liveness.reachable(cfg if cfg is not None else self.config())
 
+    @classmethod
+    def of(cls, app: Any) -> Wiring:
+        """*app*'s wiring (``app.state.wiring``, set by ``create_app``); a route package mounted on a bare app (a
+        test's) gets one made and kept there, so every package on that app still reads the same one."""
+        wiring = getattr(app.state, "wiring", None)
+        if wiring is None:
+            wiring = app.state.wiring = cls()
+        return wiring
+
     @property
     def liveness(self) -> NodeLiveness:
         """The probe itself (its outage state and log, for the views that show them)."""
