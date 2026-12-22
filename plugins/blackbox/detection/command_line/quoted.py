@@ -44,7 +44,7 @@ def ansi_c_end(text: str, start: int) -> int:
 
 def ansi_c_decoded(body: str) -> Optional[str]:
     """*body* (what stands between ``$'`` and its closing ``'``) as bash decodes it, or None when it can not be read as
-    text: a ``\\u`` / ``\\U`` naming a surrogate (one past Unicode is kept as written), a ``\\c`` with nothing after it, bytes that are not UTF-8.
+    text: a ``\\u`` / ``\\U`` naming a surrogate (one past Unicode is kept as written), a ``\\c`` with nothing or no ASCII character after it, bytes that are not UTF-8.
     Bytes from ``\\xHH`` and octal escapes are read together as UTF-8 (a UTF-8 terminal's reading), and a NUL ends the
     string, as it does in bash (``read -d $'\\0'`` is ``read -d ''``)."""
     out, at = bytearray(), 0
@@ -59,7 +59,7 @@ def ansi_c_decoded(body: str) -> Optional[str]:
                 point = int(small or big, 16)   # past Unicode: kept as written, as bash leaves it; a surrogate raises
                 out += (escape.group(0) if point > 0x10FFFF else chr(point)).encode("utf-8")
             elif control is not None:
-                if not control:
+                if not control or not control.isascii():   # none, or past ASCII (``\\cß`` uppers to two)
                     return None
                 out.append(0x7F if control == "?" else ord(control.upper()) & 0x1F)
             else:

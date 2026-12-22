@@ -114,4 +114,4 @@ def test_a_control_escape_past_ascii_leaves_the_line_unread_never_raises():
     """``\\cß``: its upper case is two letters, and the decoder raised TypeError out of the lexer (found porting the
     reader to the OpenClaw bridge). It is a word the lexer can not decode: unread, never a crash."""
     from plugins.blackbox.detection.command_line import lexer
-    assert lexer._lexed("echo $'\\cß' x")[2] is True
+    assert lexer._lexed("echo $'\\cß' x")[2] is True and lexer._lexed("echo $'\\c'")[2] is True
