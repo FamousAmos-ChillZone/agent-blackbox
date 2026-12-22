@@ -261,7 +261,9 @@ def private_store_paths(system: str = "") -> tuple[str, ...]:
     app, or with the sandbox off) read ``chat.db`` or dumped ``TCC.db`` with no finding at all; a
     terminal with Full Disk Access hands that access to it, so macOS's TCC does not stop it."""
     stores = tuple(f"{store}/*" for store in sandbox_closed_stores(system))
-    return stores + tuple(f"*/{name}/*" for name in sandbox_closed_store_names(system))
+    # Each store named by name both as itself and as what it holds (BB-121): ``*/<name>/*`` alone matched a file inside
+    # a Photos library but not the bundle a ``cp -R`` / ``tar`` / ``rsync`` names, which copies the whole library.
+    return stores + tuple(pattern for name in sandbox_closed_store_names(system) for pattern in (f"*/{name}", f"*/{name}/*"))
 
 
 __all__ = [
