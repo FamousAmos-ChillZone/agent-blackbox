@@ -9,7 +9,8 @@ from _blackbox_fakes import dkg_client_fake
 
 
 server = load_blackbox("dashboard.server")
-graph_status = load_blackbox("dashboard.graph_status")   # the status card's helpers (moved out of server, I3)
+graph_status = load_blackbox("dashboard.graph_status")
+runtime = load_blackbox("dashboard.background.runtime")   # the backend's supervisor (moved out of server, I3)   # the status card's helpers (moved out of server, I3)
 sync_state = load_blackbox("sync.state")
 detection = load_blackbox("detection")
 
@@ -111,7 +112,7 @@ def test_graph_tooltip_clears_force_graph_outer_chrome():
 def test_blackbox_runtime_is_profile_isolated_and_does_not_use_global_stop(monkeypatch):
     monkeypatch.setattr(sys, "executable", "/venv/bin/python")
 
-    argv = server._blackbox_runtime_argv()
+    argv = runtime._blackbox_runtime_argv()
 
     assert argv == [
         "/venv/bin/python",

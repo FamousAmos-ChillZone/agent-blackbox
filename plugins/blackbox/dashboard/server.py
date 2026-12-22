@@ -17,19 +17,14 @@ from __future__ import annotations
 
 import logging
 import os
-import socket
-import subprocess
-import threading
-import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
 from ..kernel import constants, sparql_text, threat_ids
-from ..kernel.host_command import hermes_argv
 from .. import attach, engine, sync
-from . import (v1_routes, activity_routes, graph_status, page_routes, settings_routes, agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, direct_reads, docs_routes, frame_guard, graph_pages, guard_routes, lifecycle, model_connect_routes,
-               notify_routes, playground_routes, protection_routes, security_routes, session_gate, shields_routes, sync_meter, sync_timing, verified_listing_routes)
+from . import (v1_routes, activity_routes, background, graph_status, page_routes, settings_routes, agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, direct_reads, docs_routes, frame_guard, graph_pages, guard_routes, lifecycle, model_connect_routes,
+               notify_routes, playground_routes, protection_routes, security_routes, session_gate, shields_routes, sync_meter, verified_listing_routes)
 from .assistant import runner as assistant_runner
 from .graph_pages import _balanced_graph_entries, _graph_entries
 from ..kernel.node_probe import NodeReadCache, RepeatGate
@@ -39,42 +34,13 @@ from .safe_payloads import graph_tier_item, safe_text
 logger = logging.getLogger(__name__)
 
 _SLOW_NODE_READ_SEC = 10.0   # a cached node read slower than this is logged (KI-335)
-_RULESET_EMPTY_RETRY_SEC = 10.0
-_RULESET_MIN_RETRY_SEC = 5.0
 # A complete VM refresh pages through every curated rule. On a large graph it
 # can take several minutes and saturate Blazegraph, so never repeat it on the
 # dashboard's short status-poll interval. Manual sync remains available.
 _RULESET_HEAVY_REFRESH_MIN_SEC = 15 * 60.0
-_BLACKBOX_PROFILE = constants.BLACKBOX_CHAT_PROFILE
-_BLACKBOX_RUNTIME_HOST = "127.0.0.1"
-_BLACKBOX_RUNTIME_PORT = 9121
-_BLACKBOX_RESTART_DELAY_SEC = 2.0
 
 #: The sub-packages that add their own routes and pages, each through ``register(app, swr)``.
 _ROUTE_PACKAGES = (v1_routes, shields_routes, docs_routes, playground_routes, model_connect_routes, agent_coverage_routes, guard_routes, agent_hooks_routes, approval_routes, notify_routes, protection_routes, security_routes, verified_listing_routes)
-
-
-def _blackbox_runtime_argv(port: int = _BLACKBOX_RUNTIME_PORT) -> list[str]:
-    """Command for the dashboard-owned, profile-isolated Agent Blackbox backend."""
-    return hermes_argv("--profile", _BLACKBOX_PROFILE, "serve", "--host", _BLACKBOX_RUNTIME_HOST,
-                       "--port", str(int(port)), "--isolated")
-
-
-def _blackbox_runtime_env() -> dict[str, str]:
-    """Build a clean named-profile environment without changing the parent."""
-    env = dict(os.environ)
-    # The explicit --profile selector must win even when Blackbox itself was
-    # launched from another Hermes profile.
-    env.pop("HERMES_HOME", None)
-    return env
-
-
-def _port_is_listening(host: str, port: int) -> bool:
-    try:
-        with socket.create_connection((host, int(port)), timeout=0.2):
-            return True
-    except OSError:
-        return False
 
 
 def _workspace_key(value: Any) -> str:
@@ -167,204 +133,8 @@ def create_app(*, manage_blackbox: bool = False):
     session_gate.install(app)   # loopback Hosts only
     frame_guard.install(app)   # outermost: no other page frames the dashboard, refusals included (clickjacking)
 
-    _rescan_state: dict[str, Any] = {"stop": False}   # the background loops' "shutting down" flag
-    _agent_rescan = agent_coverage_routes.AgentRescan(stopped=lambda: _rescan_state["stop"])
-    _blackbox_stop = threading.Event()
-    _blackbox_state: dict[str, Any] = {
-        "process": None,
-        "thread": None,
-        "ready": False,
-        "error": "",
-        "lock": threading.Lock(),
-    }
-
-    def _blackbox_profile_dir() -> Path:
-        from hermes_cli.profiles import get_profile_dir
-
-        return get_profile_dir(_BLACKBOX_PROFILE)
-
-    def _set_blackbox_state(**updates: Any) -> None:
-        with _blackbox_state["lock"]:
-            _blackbox_state.update(updates)
-
-    def _blackbox_snapshot() -> dict[str, Any]:
-        with _blackbox_state["lock"]:
-            process = _blackbox_state.get("process")
-            return {
-                "managed": bool(manage_blackbox),
-                "ready": bool(_blackbox_state.get("ready")),
-                "error": str(_blackbox_state.get("error") or ""),
-                "pid": process.pid if process is not None and process.poll() is None else None,
-                "profile": _BLACKBOX_PROFILE,
-                "host": _BLACKBOX_RUNTIME_HOST,
-                "port": _BLACKBOX_RUNTIME_PORT,
-            }
-
-    def _blackbox_runtime_loop() -> None:
-        """Keep one dashboard-owned Agent Blackbox backend alive, fail-open.
-
-        This supervisor only terminates the exact ``Popen`` child it created.
-        An occupied port is treated as a conflict; it never searches for or
-        stops an unrelated process.
-        """
-        profile_dir = _blackbox_profile_dir()
-        if not profile_dir.is_dir():
-            _set_blackbox_state(error="Agent Blackbox profile is not installed")
-            logger.warning("agent blackbox runtime: profile not found at %s", profile_dir)
-            return
-        log_dir = profile_dir / "logs"
-        log_dir.mkdir(parents=True, exist_ok=True)
-        log_path = log_dir / "blackbox-dashboard-runtime.log"
-
-        while not _blackbox_stop.is_set():
-            if _port_is_listening(_BLACKBOX_RUNTIME_HOST, _BLACKBOX_RUNTIME_PORT):
-                _set_blackbox_state(
-                    ready=False,
-                    error=f"Port {_BLACKBOX_RUNTIME_PORT} is already in use",
-                )
-                logger.warning(
-                    "agent blackbox runtime: port %d is occupied; leaving its process untouched",
-                    _BLACKBOX_RUNTIME_PORT,
-                )
-                _blackbox_stop.wait(_BLACKBOX_RESTART_DELAY_SEC)
-                continue
-
-            process = None
-            try:
-                with log_path.open("a", encoding="utf-8") as log_handle:
-                    process = subprocess.Popen(
-                        _blackbox_runtime_argv(),
-                        cwd=str(attach.repo_root()),
-                        env=_blackbox_runtime_env(),
-                        stdin=subprocess.DEVNULL,
-                        stdout=log_handle,
-                        stderr=subprocess.STDOUT,
-                    )
-                    _set_blackbox_state(process=process, ready=False, error="")
-                    logger.info(
-                        "agent blackbox runtime: started pid %d on %s:%d",
-                        process.pid,
-                        _BLACKBOX_RUNTIME_HOST,
-                        _BLACKBOX_RUNTIME_PORT,
-                    )
-
-                    deadline = time.monotonic() + 30.0
-                    while (
-                        not _blackbox_stop.is_set()
-                        and process.poll() is None
-                        and time.monotonic() < deadline
-                    ):
-                        if _port_is_listening(_BLACKBOX_RUNTIME_HOST, _BLACKBOX_RUNTIME_PORT):
-                            _set_blackbox_state(ready=True, error="")
-                            break
-                        _blackbox_stop.wait(0.2)
-                    else:
-                        if process.poll() is None and not _blackbox_stop.is_set():
-                            _set_blackbox_state(error="Agent Blackbox runtime did not become ready")
-
-                    while not _blackbox_stop.is_set() and process.poll() is None:
-                        _blackbox_stop.wait(0.5)
-            except Exception as exc:  # pragma: no cover - fail open
-                _set_blackbox_state(ready=False, error=str(exc))
-                logger.warning("agent blackbox runtime: failed to start: %s", exc)
-            finally:
-                if process is not None and process.poll() is None and _blackbox_stop.is_set():
-                    # Only the child created above is in scope for shutdown.
-                    process.terminate()
-                    try:
-                        process.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.wait(timeout=2)
-                exit_code = process.poll() if process is not None else None
-                _set_blackbox_state(process=None, ready=False)
-                if process is not None and not _blackbox_stop.is_set():
-                    _set_blackbox_state(error=f"Agent Blackbox runtime exited with code {exit_code}")
-                    logger.warning(
-                        "agent blackbox runtime: pid %d exited with code %s; restarting",
-                        process.pid,
-                        exit_code,
-                    )
-            if not _blackbox_stop.is_set():
-                _blackbox_stop.wait(_BLACKBOX_RESTART_DELAY_SEC)
-
-    def _ruleset_sync_loop() -> None:
-        """Keep verified VM threat rows network-synced while the dashboard runs.
-
-        ``sync_interval`` is a period, not a post-sync sleep: the sync's own
-        duration is deducted from the wait so a refresh *starts* every
-        ``sync_interval`` seconds even when the sync itself is slow."""
-        last_total: Any = None
-        growth = ruleset.GrowthWatch.for_config(_wiring.config)   # new verified assets: refresh now, not hourly
-        first_cfg = _wiring.config()   # KI-205: a never-compiled home refreshes soon, not in an hour
-        initial_interval = sync_timing.initial_sync_delay(first_cfg, ruleset.peek(first_cfg), _RULESET_MIN_RETRY_SEC, _RULESET_EMPTY_RETRY_SEC)
-        if sync_timing.wait_or_wake(initial_interval, lambda: _rescan_state["stop"], lambda: growth.check() and ruleset.request_refresh_now(_wiring.config())):
-            return
-        while not _rescan_state["stop"]:
-            wait = _RULESET_EMPTY_RETRY_SEC
-            started = time.monotonic()
-            try:
-                cfg = _wiring.config()
-                result = sync.run_once(lambda: cfg, ruleset)
-                counts = result
-                total = int(counts.get("total") or 0)
-                public = int(counts.get("public") or 0)
-                community = int(counts.get("community") or 0)
-                elapsed = time.monotonic() - started
-                wait = sync_timing.next_sync_delay(cfg, ruleset.peek(cfg), elapsed, _RULESET_MIN_RETRY_SEC)
-                if public == 0:
-                    wait = min(_RULESET_EMPTY_RETRY_SEC, wait)
-                if total != last_total:
-                    logger.info(
-                        "blackbox automatic graph sync: %d rule(s), %d public, %d community; next sync in %.0fs",
-                        total,
-                        public,
-                        community,
-                        wait,
-                    )
-                    last_total = total
-                else:
-                    logger.debug(
-                        "blackbox automatic graph sync: %d rule(s), %d public, %d community; next sync in %.0fs",
-                        total,
-                        public,
-                        community,
-                        wait,
-                    )
-            except Exception as exc:  # pragma: no cover - fail open
-                logger.debug("blackbox automatic graph sync: iteration failed: %s", exc)
-                wait = _RULESET_EMPTY_RETRY_SEC
-            if sync_timing.wait_or_wake(wait, lambda: _rescan_state["stop"], lambda: growth.check() and ruleset.request_refresh_now(_wiring.config())):
-                return
-
-    @lifecycle.on_startup(app)
-    def _start_rescanner() -> None:
-        threading.Thread(target=_agent_rescan.loop, name="blackbox-rescan", daemon=True).start()
-        logger.info("blackbox rescan: background thread started")
-        threading.Thread(target=_ruleset_sync_loop, name="blackbox-ruleset-sync", daemon=True).start()
-        logger.info("blackbox automatic graph sync: background thread started")
-        if manage_blackbox:
-            blackbox_thread = threading.Thread(
-                target=_blackbox_runtime_loop,
-                name="agent-blackbox-runtime",
-                daemon=True,
-            )
-            _set_blackbox_state(thread=blackbox_thread)
-            blackbox_thread.start()
-            logger.info("agent blackbox runtime: supervisor started")
-
-    @lifecycle.on_shutdown(app)
-    def _stop_rescanner() -> None:
-        _rescan_state["stop"] = True
-        _blackbox_stop.set()
-        with _blackbox_state["lock"]:
-            blackbox_process = _blackbox_state.get("process")
-            blackbox_thread = _blackbox_state.get("thread")
-        if blackbox_process is not None and blackbox_process.poll() is None:
-            # Wake the supervisor immediately; it still owns final reap/kill.
-            blackbox_process.terminate()
-        if blackbox_thread is not None:
-            blackbox_thread.join(timeout=6)
+    work = background.install(app, manage_blackbox)   # the rescanner, the graph sync, the backend (I3)
+    _agent_rescan, _blackbox_snapshot, _blackbox_profile_dir = work.rescan, work.runtime.snapshot, work.runtime.profile_dir
 
     _PREFIX = sparql_text.GUARDIAN_PREFIX + " "
 

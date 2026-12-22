@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-954 Python files, 144,378 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+957 Python files, 144,478 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,8 +936,8 @@ plugins/blackbox/
 | `detection/` | 89 | 14,612 | `██████████` |
 | `agent_hooks/` | 57 | 11,550 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
+| `dashboard/` | 62 | 8,294 | `██████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
-| `dashboard/` | 59 | 8,194 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `engine/` | 25 | 2,943 | `██` |
 | `sdk/` | 21 | 2,838 | `██` |
@@ -1499,7 +1499,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 59 files · 8,194 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 62 files · 8,294 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1512,6 +1512,9 @@ Click a module to open its file list.
 | `assistant/__init__.py` | The dashboard assistant's helpers: reading what ``blackbox chat`` printed (POST /api/blackbox-chat) |
 | `assistant/runner.py` | One Blackbox assistant turn (``blackbox chat`` in the managed profile) — the one runner |
 | `assistant/state_brief.py` | A short, fresh snapshot of Blackbox's state handed to the assistant with every question |
+| `background/__init__.py` | The dashboard's background work, started and stopped with the app: the agent rescanner, the automatic |
+| `background/ruleset_loop.py` | The dashboard's automatic verified-graph sync: one daemon loop that refreshes the verified rows every |
+| `background/runtime.py` | The dashboard-owned Agent Blackbox backend: one supervised ``hermes`` gateway process on 127.0.0.1:9121, run |
 | `command.py` | ``blackbox dashboard`` — start the local dashboard (replacing a stale one on the port) |
 | `community_routes.py` | The dashboard's community endpoints — statistics, the reports board, statements |
 | `direct_reads/__init__.py` | Response shaping for the direct graph backend |

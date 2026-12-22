@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from plugins.blackbox import attach
 from plugins.blackbox.attach import plugin_copy as attach_plugin_copy
 from plugins.blackbox.dashboard import graph_status, server
+from plugins.blackbox.dashboard.background import ruleset_loop
 from plugins.blackbox.dashboard.assistant import runner as assistant_runner
 
 
@@ -610,7 +611,7 @@ def test_dashboard_graph_sync_state_tracks_real_dkg_catchup():
 
 
 def test_dashboard_retries_empty_ruleset_promptly():
-    assert server._RULESET_EMPTY_RETRY_SEC <= 30
+    assert ruleset_loop._RULESET_EMPTY_RETRY_SEC <= 30
 
 
 def test_blackbox_dashboard_chat_starts_session(monkeypatch):
@@ -620,7 +621,7 @@ def test_blackbox_dashboard_chat_starts_session(monkeypatch):
         calls.append([*argv, "<stdin>" + str(kwargs.get("input"))])
         return subprocess.CompletedProcess(argv, 0, stdout="hello\n", stderr="\nsession_id: sid-1\n")
 
-    monkeypatch.setattr(server.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)   # the assistant runner's process start
     monkeypatch.setattr(attach_plugin_copy, "repo_root", lambda: Path("/tmp/repo"))
     monkeypatch.setattr(assistant_runner, "with_state_brief", lambda message, settings=None: message)   # the snapshot has its own tests
 
@@ -640,7 +641,7 @@ def test_blackbox_dashboard_chat_resumes_session(monkeypatch):
         calls.append([*argv, "<stdin>" + str(kwargs.get("input"))])
         return subprocess.CompletedProcess(argv, 0, stdout="follow-up\n", stderr="\nsession_id: sid-1\n")
 
-    monkeypatch.setattr(server.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)   # the assistant runner's process start
     monkeypatch.setattr(attach_plugin_copy, "repo_root", lambda: Path("/tmp/repo"))
     monkeypatch.setattr(assistant_runner, "with_state_brief", lambda message, settings=None: message)   # the snapshot has its own tests
 
@@ -665,7 +666,7 @@ def test_blackbox_dashboard_chat_resumes_session(monkeypatch):
 
 
 def _chat(monkeypatch, fake_run, body):
-    monkeypatch.setattr(server.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)   # the assistant runner's process start
     monkeypatch.setattr(attach_plugin_copy, "repo_root", lambda: Path("/tmp/repo"))
     monkeypatch.setattr(assistant_runner, "with_state_brief", lambda message, settings=None: message)   # the snapshot has its own tests
     client = TestClient(server.create_app(), base_url="http://127.0.0.1")
