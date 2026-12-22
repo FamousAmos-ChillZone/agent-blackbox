@@ -90,9 +90,10 @@ def _version(text: str) -> tuple[int, ...]:
 
 
 def _retryable(failure: errors.BlackboxError) -> bool:
-    return isinstance(failure, (errors.EngineNotRunning, errors.EngineTimeout, errors.EngineConnectionLost,
-                                errors.RateLimited)) or (
-        isinstance(failure, errors.EngineError) and failure.retryable)
+    """Whether a read may be asked again: the engine said so (``retryable`` on any answer: its own 503 is
+    ``engine_unavailable``), or the engine was not reached, late or cut off, or asked us to slow down."""
+    return failure.retryable or isinstance(failure, (errors.EngineNotRunning, errors.EngineTimeout,
+                                                     errors.EngineConnectionLost, errors.RateLimited))
 
 
 class _Link:

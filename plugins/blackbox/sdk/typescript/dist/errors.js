@@ -102,9 +102,11 @@ export const BY_CODE = {
     not_found: NotFound, invalid_request: InvalidRequest, query_limit: InvalidRequest, too_large: TooLarge,
     rate_limited: RateLimited, graph_unavailable: EngineError, internal: EngineError,
 };
-const BY_STATUS = {
+/** The code an answer of each status means when it carries no envelope (the real engine's: a bare 503 is
+ * `engine_unavailable`). The test engine answers its injected failures with the same codes. */
+export const BY_STATUS = {
     400: "invalid_request", 401: "not_authorized", 403: "scope_refused", 404: "not_found", 413: "too_large",
-    422: "invalid_request", 429: "rate_limited",
+    422: "invalid_request", 429: "rate_limited", 503: "engine_unavailable",
 };
 function isRecord(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);

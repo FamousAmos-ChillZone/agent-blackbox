@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:59b10e3a2424ef672170ca9921552c4a7f0eb8362c824485f4e3df655a98c3e6 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d2b131e366326194dd0ba28c6f975c3b556698b69ca9b4cbbf476ab1c95344de */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3738,7 +3738,8 @@ var BY_STATUS = {
   404: "not_found",
   413: "too_large",
   422: "invalid_request",
-  429: "rate_limited"
+  429: "rate_limited",
+  503: "engine_unavailable"
 };
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -4551,7 +4552,7 @@ function realPath(target) {
   }
 }
 function retryable(error) {
-  return error instanceof EngineNotRunning || error instanceof EngineTimeout || error instanceof EngineConnectionLost || error instanceof RateLimited || error instanceof EngineError && error.retryable;
+  return error instanceof BlackboxError && error.retryable || error instanceof EngineNotRunning || error instanceof EngineTimeout || error instanceof EngineConnectionLost || error instanceof RateLimited;
 }
 var Link = class {
   home;

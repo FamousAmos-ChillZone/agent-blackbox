@@ -170,7 +170,8 @@ BY_CODE: dict[str, type[BlackboxError]] = {
 }
 #: The code an answer without the envelope gets, by its HTTP status.
 BY_STATUS: dict[int, str] = {400: "invalid_request", 401: "not_authorized", 403: "scope_refused",
-                             404: "not_found", 413: "too_large", 422: "invalid_request", 429: "rate_limited"}
+                             404: "not_found", 413: "too_large", 422: "invalid_request", 429: "rate_limited",
+                             503: "engine_unavailable"}
 
 
 def from_answer(status: int, body: object, *, base_url: str, request_id: str = "") -> BlackboxError:
@@ -194,6 +195,7 @@ def from_answer(status: int, body: object, *, base_url: str, request_id: str = "
 
 __all__ = [
     "BY_CODE",
+    "BY_STATUS",
     "DEFAULT_ENGINE_URL",
     "ApprovalDenied",
     "ApprovalExpired",

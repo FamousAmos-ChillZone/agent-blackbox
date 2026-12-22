@@ -92,6 +92,9 @@ export declare class Blocked extends BlackboxError {
 type ErrorClass = new (message: string, facts?: ErrorFacts) => BlackboxError;
 /** The class each code the engine sends maps to; unknown codes fall back to the HTTP status. */
 export declare const BY_CODE: Readonly<Record<string, ErrorClass>>;
+/** The code an answer of each status means when it carries no envelope (the real engine's: a bare 503 is
+ * `engine_unavailable`). The test engine answers its injected failures with the same codes. */
+export declare const BY_STATUS: Readonly<Record<number, string>>;
 /** The typed error for an error answer with HTTP `status` and decoded JSON `body` (anything). */
 export declare function fromAnswer(status: number, body: unknown, baseUrl: string, requestId?: string): BlackboxError;
 export {};

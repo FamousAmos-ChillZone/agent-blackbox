@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from .. import client, discovery, models, proof
+from .. import client, discovery, errors, models, proof
 from ..routes import ROUTES, Route
 from . import agents
 from .event_log import EventLog
@@ -321,7 +321,7 @@ class FakeEngine:
                     queued = self._failures.get(route.operation)
                     status = queued.pop(0) if queued else 0
                 if status:
-                    raise _Refused(status, "internal" if status >= 500 else "invalid_request",
+                    raise _Refused(status, errors.BY_STATUS.get(status, "internal" if status >= 500 else "invalid_request"),
                                    f"the fake engine answered {status} on purpose", retryable=status >= 500)
                 return 200, _plain(self._serve(route, unquote(found.group(1)) if found.groups() else "", query, body))
         raise _Refused(404, "not_found", f"no v1 route {method} {url.path}")

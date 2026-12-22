@@ -14,7 +14,7 @@
  * before the key is sent; the version. A 401 re-reads the key once. The key is never shown.
  */
 
-import { BlackboxError, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.ts";
+import { BlackboxError, EngineConnectionLost, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.ts";
 import { Agent, type AgentOptions } from "./agent.ts";
 import fs from "node:fs";
 import path from "node:path";
@@ -93,10 +93,12 @@ function realPath(target: string): string {
   try { return fs.realpathSync(target); } catch { return path.resolve(target); }
 }
 
+/** Whether a read may be asked again: the engine said so (`retryable` on any answer: its own 503 is
+ * `engine_unavailable`), or the engine was not reached, late or cut off, or asked us to slow down. */
 function retryable(error: unknown): boolean {
-  return error instanceof EngineNotRunning || error instanceof EngineTimeout || error instanceof EngineConnectionLost
-    || error instanceof RateLimited
-    || (error instanceof EngineError && error.retryable);
+  return (error instanceof BlackboxError && error.retryable)
+    || error instanceof EngineNotRunning || error instanceof EngineTimeout || error instanceof EngineConnectionLost
+    || error instanceof RateLimited;
 }
 
 /** The connection state one client keeps: where the engine is and, once it proved itself, how to reach it. */

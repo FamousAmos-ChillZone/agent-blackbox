@@ -25,6 +25,7 @@ import path from "node:path";
 import { API, MIN_ENGINE_VERSION, connect, type AgentClient, type ConnectOptions } from "./client.ts";
 import { KEY_FILE, RECORD_FILE } from "./discovery.ts";
 import * as m from "./models.ts";
+import { BY_STATUS } from "./errors.ts";
 import { bearer, sign } from "./proof.ts";
 
 /** The operations it serves; every other v1 route answers 501. */
@@ -325,7 +326,7 @@ export class FakeEngine {
       this.calls.push([route.operation, scope]);
       this.admit(route, scope);
       const status = this.#failures.get(route.operation)?.shift();
-      if (status) throw new Refused(status, status >= 500 ? "internal" : "invalid_request", `the fake engine answered ${status} on purpose`, status >= 500);
+      if (status) throw new Refused(status, BY_STATUS[status] ?? (status >= 500 ? "internal" : "invalid_request"), `the fake engine answered ${status} on purpose`, status >= 500);
       const handler = this.handlers[route.operation];
       if (!handler) throw new Refused(501, "internal", `the fake engine does not serve ${route.operation}`);
       return [200, await handler({ id: decodeURIComponent(found[1] ?? ""), query: url.searchParams, body, response })];

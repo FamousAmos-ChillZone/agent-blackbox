@@ -24,6 +24,7 @@ import path from "node:path";
 import { API, MIN_ENGINE_VERSION, connect } from "./client.js";
 import { KEY_FILE, RECORD_FILE } from "./discovery.js";
 import * as m from "./models.js";
+import { BY_STATUS } from "./errors.js";
 import { bearer, sign } from "./proof.js";
 /** The operations it serves; every other v1 route answers 501. */
 export const SERVED = ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting",
@@ -342,7 +343,7 @@ export class FakeEngine {
             this.admit(route, scope);
             const status = this.#failures.get(route.operation)?.shift();
             if (status)
-                throw new Refused(status, status >= 500 ? "internal" : "invalid_request", `the fake engine answered ${status} on purpose`, status >= 500);
+                throw new Refused(status, BY_STATUS[status] ?? (status >= 500 ? "internal" : "invalid_request"), `the fake engine answered ${status} on purpose`, status >= 500);
             const handler = this.handlers[route.operation];
             if (!handler)
                 throw new Refused(501, "internal", `the fake engine does not serve ${route.operation}`);
