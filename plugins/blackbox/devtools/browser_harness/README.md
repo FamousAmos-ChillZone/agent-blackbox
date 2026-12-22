@@ -70,7 +70,16 @@ Failures drop a full-page screenshot in `screenshots/` (git-ignored).
 - `BB_DASH` overrides the dashboard URL (default `http://127.0.0.1:9700`).
 - `BB_CHANGE_KEY` overrides the owner key-file path; `BB_PROFILE` the profile
   dir; `BB_HEADLESS=1` runs headless.
-- Steps 5 and 6 need a **live ask** (an agent action such as `docker ps` in a
-  sandboxed agent). With no ask present the harness reports `SKIP`, not `FAIL`.
+- Steps 5 and 6 need a **live ask**, and a sandbox-permission ask is raised only
+  when the post_tool_call hook sees a **real, canary-proven, agent-classified
+  sandboxed run**'s refusal output (`agent_hooks/protect/sandbox_errors.py`) —
+  not a bare `sandbox-exec`, and not a synthetic event. So there is no model-free
+  way to raise one from the harness (confirmed; LES-321). Per DEC-308 (c): the
+  harness does **not** spend on a model and the product gets **no** test-pairing
+  or test-ask affordance — steps 5 and 6 stay `SKIP` unattended, and the harness
+  is ready for any live ask. They are proven end to end in the **founder's own
+  console session** (Claude Code signed in with their subscription, no key
+  spend): a real sandboxed `docker ps` → **Deny** (applies at once) → the
+  **held-back** line after repeated denies.
 - Keep screenshots and the profile local — they are not committed and may hold
   session state.
