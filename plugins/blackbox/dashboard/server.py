@@ -27,14 +27,14 @@ from typing import Any
 
 from ..kernel import constants, heavy_job, sparql_text, threat_ids
 from ..kernel.host_command import hermes_argv
-from .. import attach, shields
+from .. import attach, shields, sync
 from ..sync import WAIT_CEILING_SECONDS, read_durable_progress
 from . import (agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, direct_reads, docs_routes, frame_guard, graph_pages, guard_routes, lifecycle, model_connect_routes,
                notify_routes, playground_routes, protection_routes, security_routes, session_gate, shields_routes, sync_meter, sync_timing, verified_listing_routes)
 from .assistant import runner as assistant_runner
 from .graph_pages import _balanced_graph_entries, _graph_entries
 from .network_sync import network_sync_argv as _network_sync_argv
-from .node_probe import COMMUNITY_READ_TTL_SECONDS, NOT_ASKED, GraphReadiness, NodeLiveness, NodeReadCache, RepeatGate, node_sync_probe
+from .node_probe import COMMUNITY_READ_TTL_SECONDS, NOT_ASKED, EmptyReadWitness, GraphReadiness, NodeLiveness, NodeReadCache, RepeatGate, node_sync_probe
 from .sync_labels import (_community_progress, _is_hidden_swm_catchup_error, _is_retryable_durable_catchup_error,
                           current_transfer_error, not_subscribed_activity, verified_sync_label)
 from .threat_detail_fields import DETAIL_FIELDS
@@ -898,7 +898,7 @@ def create_app(*, manage_blackbox: bool = False):
     _liveness = NodeLiveness(lambda cfg, timeout: DkgClient.for_config(cfg).reachable(timeout=timeout),
                              ttl=15.0, timeout=5.0)
     _node_reachable, _graph_ready = _liveness.reachable, GraphReadiness(_liveness.reachable).ready   # BB-124
-    _node_read_log = RepeatGate()
+    _node_read_log, _empty_reads = RepeatGate(), EmptyReadWitness(lambda cfg: sync.node_starting(cfg))   # BB-126
     _node_reads = NodeReadCache(default_ttl=_SWR_TTL, slow_seconds=_SLOW_NODE_READ_SEC, log_gate=_node_read_log)
     _swr, _swr_store = _node_reads.get, _node_reads.store
 
@@ -911,7 +911,7 @@ def create_app(*, manage_blackbox: bool = False):
                 return NOT_ASKED   # keep the cached value: a snapshot job (BB-120) or a graph not listed ready yet (BB-124)
             try:
                 read = community.read_verified_reports(DkgClient.for_config(cfg), cfg)
-                return read if read.available else None  # unavailable: keep cached
+                return read if read.available and _empty_reads.believed(read, cfg) else None  # could not tell: keep cached
             except Exception as exc:  # pragma: no cover - fail open
                 logger.debug("blackbox dashboard: community read failed: %s", exc)
                 return None

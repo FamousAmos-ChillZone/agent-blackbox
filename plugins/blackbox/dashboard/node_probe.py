@@ -261,6 +261,40 @@ class GraphReadiness:
         return self._since is not None and now - self._since >= GRAPH_SETTLE_SECONDS
 
 
+class EmptyReadWitness:
+    """Whether a community read with no reports is believed (BB-126), the rule detection's community tier follows.
+
+    After a node or store restart the store answers the read PROMPTLY with no rows for about a minute while it holds
+    the reports, and the node's listing already says synced: ``query_rows`` takes a prompt empty answer as true. So:
+    a read with reports is believed and ends any spell; an empty read after one with reports is believed only once
+    the emptiness has lasted ``ruleset.COMMUNITY_EMPTY_READ_WITNESS_SECONDS``; with no earlier read, an empty read is
+    believed unless the node is still inside its restart wait (*starting*). Not believed = could not tell: the caller
+    keeps what it showed. One per dashboard, per graph.
+
+        witness = EmptyReadWitness(sync.node_starting)
+        if witness.believed(read, cfg): ...show it...
+    """
+
+    def __init__(self, starting: Callable[[Any], bool], *, clock: Optional[Callable[[], float]] = None) -> None:
+        self._starting, self._clock = starting, clock or (lambda: time.time())   # looked up per call: a test's clock reaches it
+        self._lock = threading.Lock()
+        self._graph, self._had_reports, self._empty_since = "", False, 0.0
+
+    def believed(self, read: Any, cfg: Any) -> bool:
+        from .. import ruleset
+        graph = str(getattr(cfg, "context_graph_id", "") or "")
+        with self._lock:
+            if graph != self._graph:
+                self._graph, self._had_reports, self._empty_since = graph, False, 0.0
+            if getattr(read, "reports", ()):
+                self._had_reports, self._empty_since = True, 0.0
+                return True
+            if self._had_reports:
+                self._empty_since = self._empty_since or self._clock()
+                return self._clock() - self._empty_since >= ruleset.COMMUNITY_EMPTY_READ_WITNESS_SECONDS
+        return not self._starting(cfg)
+
+
 def node_sync_probe(cfg: Any, *, reachable: bool) -> Optional[dict[str, Any]]:
     if not reachable:
         return None

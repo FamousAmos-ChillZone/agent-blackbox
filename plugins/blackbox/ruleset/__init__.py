@@ -33,6 +33,7 @@ Usage::
 
 from __future__ import annotations
 
+from .community_tier import EMPTY_READ_WITNESS_SECONDS as COMMUNITY_EMPTY_READ_WITNESS_SECONDS
 from .compiler import Ruleset, build_from_rows
 from .errors import RulesetRefreshIncomplete, RulesetRefreshLockUnavailable, RulesetRefreshUnavailable
 from .fetching import fetch_local_records, fetch_tier
@@ -54,6 +55,7 @@ from .direct.semantic import semantic_candidates, INDEX_SPEC as semantic_index_s
 from .direct.client import local_url as local_graph_url
 
 __all__ = [
+    "COMMUNITY_EMPTY_READ_WITNESS_SECONDS",
     "SAMPLE_GRAPH",
     "DetectionRead",
     "DownloadTotals",
