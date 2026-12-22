@@ -28,7 +28,7 @@ from plugins.blackbox.kernel.store import StoreAnswer, StoreClient
 from plugins.blackbox.ruleset.live import asset_integrity
 from plugins.blackbox.ruleset.live.asset_facts import AssetFacts
 
-COLD_READ_SECONDS = 1.4          # one asset's fingerprint, cold (measured 1.27 s and 1.64 s)
+COLD_READ_SECONDS = 1.4          # one 10,000-triple asset's fingerprint, cold (measured 1.27 s and 1.64 s)
 COUNT_SECONDS = 0.02             # one asset's triple count (measured)
 TRIPLES = 10_000                 # a typical verified asset (measured)
 NOW = 1_000_000.0
@@ -52,12 +52,13 @@ class _Clock:
 
 
 class _MeasuredStore(StoreClient):
-    """Answers the count and fingerprint queries for the graphs a query's VALUES names, at the cost
-    measured on the VM; *busy_over* assets in one fingerprint query time out whatever they cost."""
+    """Answers the count and fingerprint queries for the graphs a query's VALUES names (each holds
+    *sizes* triples, :data:`TRIPLES` unless named), at the cost measured on the VM; more than
+    *busy_over* assets in one fingerprint query time out whatever they cost."""
 
-    def __init__(self, clock: _Clock, *, busy_over: int = 10**9) -> None:
+    def __init__(self, clock: _Clock, *, busy_over: int = 10**9, sizes: dict | None = None) -> None:
         super().__init__("http://127.0.0.1:7878/query")
-        self.clock, self.busy_over = clock, busy_over
+        self.clock, self.busy_over, self.sizes = clock, busy_over, sizes or {}
         self.fingerprints: list[list[str]] = []
         self.timeouts: list[float] = []
 
@@ -65,7 +66,8 @@ class _MeasuredStore(StoreClient):
         graphs = re.findall(r"<([^>]+)>", sparql.split("VALUES", 1)[1].split("}", 1)[0])
         self.timeouts.append(timeout)
         hashed = "MD5(" in sparql
-        cost = len(graphs) * (COLD_READ_SECONDS if hashed else COUNT_SECONDS)
+        size = {g: self.sizes.get(g, TRIPLES) for g in graphs}
+        cost = sum(size.values()) / TRIPLES * COLD_READ_SECONDS if hashed else len(graphs) * COUNT_SECONDS
         if hashed:
             self.fingerprints.append(graphs)
         if cost > timeout or (hashed and len(graphs) > self.busy_over):
@@ -73,8 +75,8 @@ class _MeasuredStore(StoreClient):
             return StoreAnswer(None, "timeout")
         self.clock.at += cost
         if hashed:
-            return StoreAnswer([{"g": g, "n": str(TRIPLES), "s0": "1", "s1": "2", "s2": "3", "s3": "4"} for g in graphs])
-        return StoreAnswer([{"g": g, "n": str(TRIPLES)} for g in graphs])
+            return StoreAnswer([{"g": g, "n": str(size[g]), "s0": "1", "s1": "2", "s2": "3", "s3": "4"} for g in graphs])
+        return StoreAnswer([{"g": g, "n": str(size[g])} for g in graphs])
 
 
 @pytest.fixture
@@ -125,11 +127,11 @@ def test_no_query_names_more_than_a_batch_of_triples_and_none_times_out(clock):
 
 
 def test_an_asset_of_unknown_size_counts_as_a_typical_one_and_a_large_one_goes_alone(clock):
-    big = {f"urn:asset:big:{index}": replace(_believed(NOW - 100 + index), fingerprint="40000:1:2:3:4") for index in range(3)}
+    big = {f"urn:asset:big:{index}": replace(_believed(NOW - 100 + index), fingerprint="45000:1:2:3:4") for index in range(3)}
     new = {f"urn:asset:new:{index}": replace(AssetFacts(counts={"npm": 1}), checked_at=NOW - 50 + index) for index in range(12)}
-    store = _MeasuredStore(clock)
+    store = _MeasuredStore(clock, sizes={graph: 45_000 for graph in big})
     asset_integrity.recheck(store, {**big, **new}, [*big, *new], now=NOW)
-    sizes = {graph: 40_000 if graph in big else asset_integrity.UNKNOWN_TRIPLES for graph in [*big, *new]}
+    sizes = {graph: 45_000 if graph in big else asset_integrity.UNKNOWN_TRIPLES for graph in [*big, *new]}
     assert all(sum(sizes[g] for g in asked) <= asset_integrity.BATCH_TRIPLES or len(asked) == 1 for asked in store.fingerprints)
     assert [asked for asked in store.fingerprints if set(asked) & set(big)] == [[graph] for graph in big]
 
@@ -137,7 +139,7 @@ def test_an_asset_of_unknown_size_counts_as_a_typical_one_and_a_large_one_goes_a
 def test_a_batch_that_timed_out_is_split_and_read_in_the_same_round(clock):
     """(C): a busy store times out any query naming more than two assets; its halves are asked
     again at once, every asset is read this round and none is marked for the batch's slowness."""
-    facts = {f"urn:asset:{index}": _believed(NOW - 100 + index) for index in range(10)}
+    facts = {f"urn:asset:{index}": _believed(NOW - 100 + index) for index in range(5)}   # one batch
     after = asset_integrity.recheck(_MeasuredStore(clock, busy_over=2), facts, list(facts), now=NOW)
     assert all(fact.checked_at == NOW and fact.check_failures == 0 for fact in after.values())
 
