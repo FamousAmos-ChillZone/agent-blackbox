@@ -26,7 +26,7 @@ from plugins.blackbox.shields.files import api
 from plugins.blackbox.shields.files.sandbox import permissions, platform
 from plugins.blackbox.shields.files.sandbox.brokered import keychain_items
 from plugins.blackbox.shields.files.sandbox.packages import jobs
-from plugins.blackbox.shields.files.sandbox.permissions import BY_ID, grants, judge, requests
+from plugins.blackbox.shields.files.sandbox.permissions import BY_ID, TARGET_ITEM, grants, judge, requests
 from plugins.blackbox.shields.shield_api import InstanceRef, Peer, ShieldApiError, ShieldContext
 
 CLAUDE_PID, CODEX_PID = 4242, 5353
@@ -319,3 +319,22 @@ def test_claude_codes_config_folder_items_are_its_own_only_in_their_exact_shape(
     from plugins.blackbox.kernel import agent_hosts
     assert agent_hosts.keychain_items.own_item("claude-code", item) is own
     assert agent_hosts.keychain_items.own_item("codex", item) is False
+
+
+# -- security review B3: an item name in look-alike letters is shown spelt out ------------------------------------------
+
+LOOKALIKE = "D\u043e\u0441ker Credentials"   # Cyrillic о and с in "Docker"
+
+
+def test_the_target_words_spell_out_an_item_name_in_other_letters():
+    from plugins.blackbox.shields.files.sandbox.permissions.model import target_words
+    words = target_words(TARGET_ITEM, f"read/generic/{LOOKALIKE}")
+    assert "<U+043E>" in words and "<U+0441>" in words
+    assert target_words(TARGET_ITEM, "read/generic/Docker Credentials") == "reading the keychain item “Docker Credentials”"
+
+
+@MACOS_KEYCHAIN
+def test_the_ask_for_an_item_in_other_letters_spells_it_out(entry, ran):
+    assert _status(["find-generic-password", "-w", "-s", LOOKALIKE]) == 423
+    [request] = requests.pending()
+    assert "<U+043E>" in request.what and "<U+0441>" in request.what
