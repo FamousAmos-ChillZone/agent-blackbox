@@ -47,7 +47,70 @@ def real_app(tmp_path, monkeypatch):
     return client
 
 
-@pytest.mark.parametrize("path", ["api/agents", "api/settings", "api/audit", "api/findings"])
+@pytest.mark.parametrize("path", ["api/agents", "api/settings"])   # never the activity (X1, below)
 def test_the_hermes_desktop_link_reads_through_the_token_gate(real_app, path):
     answer = dashboard_link.DashboardLink(9700).forward("GET", path)
     assert answer.status == 200, f"GET {path} through the Hermes Desktop link: {answer.status} {answer.body}"
+
+
+# X1 (Medium; review of the W1 read gate): Hermes's web server mounts Blackbox's plugin route at
+# /api/plugins/blackbox/, and its /dash/<path> forwards through this link, which since W1 sends Blackbox's token
+# on reads. Hermes puts its own session token in its page at `/`, which any local program can fetch, so Hermes's
+# token reopened the findings, the audit trail and the sessions. The forwarded reads never include them, and the
+# route refuses a caller an agent started.
+@pytest.mark.parametrize("path", ["api/findings", "api/audit", "api/local-activity", "api/findings/", "api/audit/x"])
+def test_the_hermes_desktop_link_never_forwards_the_activity(real_app, path):
+    answer = dashboard_link.DashboardLink(9700).forward("GET", path)
+    assert answer.status == 404, f"GET {path} was forwarded: {answer.status}"
+
+
+def _plugin_route(monkeypatch, asker):
+    """Blackbox's plugin route as Hermes mounts it, with the asking process faked (a test has no other process)
+    and a link that records what it was asked to forward."""
+    import importlib.util
+    import sys
+    import types
+    from pathlib import Path
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from plugins.blackbox import agent_hooks
+    name = "hermes_dashboard_plugin_blackbox_x1"
+    spec = importlib.util.spec_from_file_location(
+        name, Path(dashboard_link.__file__).resolve().parents[1] / "dashboard" / "plugin_api.py")
+    api = importlib.util.module_from_spec(spec)
+    sys.modules[name] = api
+    spec.loader.exec_module(api)
+    forwarded: list[str] = []
+
+    class Link:
+        def forward(self, method, path, query="", body=None):
+            forwarded.append(path)
+            return dashboard_link.LinkAnswer(200, {"ok": True})
+
+    monkeypatch.setattr(api, "_desktop_module", lambda: types.SimpleNamespace(dashboard_link=Link))
+    monkeypatch.setattr(api, "_asker_of", lambda _request: agent_hooks.Asker(*asker), raising=False)
+    app = FastAPI()
+    app.include_router(api.router, prefix="/api/plugins/blackbox")
+    return TestClient(app, base_url="http://127.0.0.1:9119"), forwarded
+
+
+@pytest.mark.parametrize("asker", [
+    (4410, "/usr/bin/curl", "", "claude-code"),        # a program an agent started
+    (4410, "/usr/bin/python3", "", ""),                 # with no agent found, but its parents unreadable
+    (0, "", "", ""),                                    # Blackbox could not tell which program asked
+], ids=["agent-started", "ancestry unreadable", "unknown"])
+def test_the_plugin_route_refuses_a_caller_an_agent_may_have_started(monkeypatch, asker):
+    read = asker[1] != "/usr/bin/python3"
+    client, forwarded = _plugin_route(monkeypatch, (*asker, read))
+    for path in ("/api/plugins/blackbox/dash/api/graph-status", "/api/plugins/blackbox/dash/api/settings"):
+        assert client.get(path).status_code == 403
+    assert client.post("/api/plugins/blackbox/dash/api/settings", json={"mode": "audit"}).status_code == 403
+    assert forwarded == []
+
+
+def test_the_plugin_route_forwards_for_a_caller_no_agent_started(monkeypatch):
+    client, forwarded = _plugin_route(monkeypatch, (5120, "/Applications/Hermes.app/Contents/MacOS/Hermes", "", "", True))
+    assert client.get("/api/plugins/blackbox/dash/api/graph-status").status_code == 200
+    assert forwarded == ["api/graph-status"]
