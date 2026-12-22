@@ -139,3 +139,16 @@ def test_a_failed_node_read_is_not_sent_again_at_the_next_poll():
     cache.get("community:verified", lambda: calls.append(1), None, ttl=900.0)
     wait_until(lambda: "community:verified" not in cache._busy, what="any second read to end")
     assert len(calls) == 1, "a failed read was sent again at the next poll"
+
+
+def test_a_poll_a_gate_held_back_is_tried_again_at_the_next_poll():
+    """Only a read that was sent and failed backs off: one the readiness gate held back (``NOT_ASKED``) waits for
+    nothing, so the first read after the graph turns ready is not delayed."""
+    from plugins.blackbox.dashboard.node_probe import NOT_ASKED, NodeReadCache, RepeatGate
+    cache = NodeReadCache(default_ttl=20.0, slow_seconds=10.0, log_gate=RepeatGate())
+    calls: list = []
+    cache.get("community:verified", lambda: calls.append(1) or NOT_ASKED, None, ttl=900.0)
+    wait_until(lambda: calls and "community:verified" not in cache._busy, what="the held-back poll to end")
+    assert cache.get("community:verified", lambda: calls.append(1) or "read", None, ttl=900.0) is None
+    wait_until(lambda: len(calls) == 2 and "community:verified" not in cache._busy, what="the next poll to read")
+    assert cache.get("community:verified", lambda: "again", None, ttl=900.0) == "read"
