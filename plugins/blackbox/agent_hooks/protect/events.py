@@ -38,7 +38,7 @@ from ... import audit, guard
 from ...kernel import action_context, constants
 from ...kernel.config import one_entry_read
 from ...kernel.bounded_files import read_json_object, write_json_object
-from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
+from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, session_key   # session_key: moved to the kernel, still named here
 from ..observe import Sender, acting_event, why_not_sent_by_runner
 from ..observe import session_start
 from . import recorder, sandbox_errors, unverified
@@ -111,12 +111,6 @@ def read_state() -> dict[str, Any]:
 
 def write_state(state: Mapping[str, Any]) -> None:
     write_json_object(state_path(), state, what="the agent hooks state")
-
-
-def session_key(agent: str, raw: str, cwd: str) -> str:
-    """``<agent>:<16 hex>`` for the agent's session id (or, when it sends none, its folder + day): never stored as given."""
-    seed = raw or f"{cwd}|{time.strftime('%Y-%m-%d')}"
-    return f"{agent}:{hashlib.sha256(f'{agent}|{seed}'.encode('utf-8', 'surrogatepass')).hexdigest()[:16]}"
 
 
 def _merge(verdicts: list[Mapping[str, Any]]) -> dict[str, Any]:
