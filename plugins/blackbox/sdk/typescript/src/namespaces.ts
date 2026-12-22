@@ -207,6 +207,9 @@ export class Agents extends Namespace {
   /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
   forget(id: string): Promise<Change<m.Agent>> { return this.change(`/api/v1/agents/${one(id)}/forget`, {}); }
   rescan(): Promise<m.Job> { return this.post("/api/v1/agents/rescan", {}); }
+  /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
+   * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
+  keptPrompt(id: string, entry: string): Promise<m.KeptPrompt> { return this.fetchOne(`/api/v1/agents/instances/${one(id)}/prompts`, { entry }); }
 }
 
 export class NetworkShield extends Namespace {

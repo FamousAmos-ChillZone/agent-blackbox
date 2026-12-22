@@ -291,6 +291,11 @@ class Agents(_Namespace):
     def rescan(self) -> models.Job:
         return models.Job.from_json(self._c.request("POST", "/api/v1/agents/rescan", body={}).body)
 
+    def kept_prompt(self, instance_id: str, entry: str) -> models.KeptPrompt:
+        """A prompt the person chose to keep, as one timeline entry (``AgentAction.entry_id``), while the person's
+        conversation-text switch allows this program (else ``ScopeRefused``) and recording is on (else ``NotFound``)."""
+        return self._get(f"/api/v1/agents/instances/{_one(instance_id)}/prompts", models.KeptPrompt, entry=entry)
+
     def forget(self, agent_id: str) -> Change[models.Agent]:
         """Re-trust a developer's own agent (``custom:<name>``): the next use from your own program binds its name
         again. It waits for the person (``Change.wait``)."""

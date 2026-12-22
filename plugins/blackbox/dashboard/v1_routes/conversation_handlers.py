@@ -22,14 +22,25 @@ from .handlers import Call
 
 def _occurrence(call: Call) -> Any:
     include = (call.query.get("include") or "") == "conversation"
-    asker = engine.conversation.Asker(verified=call.caller.verified, dashboard_page=paired_browser(call.request),
-                                      program=call.caller.program, pid=call.caller.pid)
     try:
-        return answers.ok(engine.conversation.finding_conversation(call.ident, include=include, asker=asker))
+        return answers.ok(engine.conversation.finding_conversation(call.ident, include=include, asker=_asker(call)))
     except engine.conversation.Refused as refused:
         return answers.error(call.request, refused.status, refused.code, refused.words)
 
 
-CONVERSATION_HANDLERS: dict[str, Callable[[Call], Any]] = {"findings.occurrence": _occurrence}
+def _asker(call: Call) -> Any:
+    return engine.conversation.Asker(verified=call.caller.verified, dashboard_page=paired_browser(call.request),
+                                     program=call.caller.program, pid=call.caller.pid)
+
+
+def _kept_prompt(call: Call) -> Any:
+    try:
+        return answers.ok(engine.conversation.kept_prompt(call.ident, call.query.get("entry") or "", asker=_asker(call)))
+    except engine.conversation.Refused as refused:
+        return answers.error(call.request, refused.status, refused.code, refused.words)
+
+
+CONVERSATION_HANDLERS: dict[str, Callable[[Call], Any]] = {"findings.occurrence": _occurrence,
+                                                           "agents.kept_prompt": _kept_prompt}
 
 __all__ = ["CONVERSATION_HANDLERS"]

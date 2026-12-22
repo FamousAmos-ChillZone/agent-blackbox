@@ -29,6 +29,7 @@ export const ROUTES = [
     { method: "GET", path: "/api/v1/agents", operation: "agents.list", scopes: ["owner"], changes: false, mayHold: false },
     { method: "GET", path: "/api/v1/agents/instances", operation: "agents.instances", scopes: ["owner", "agent"], changes: false, mayHold: false },
     { method: "GET", path: "/api/v1/agents/instances/{id}", operation: "agents.instance", scopes: ["owner", "agent"], changes: false, mayHold: false },
+    { method: "GET", path: "/api/v1/agents/instances/{id}/prompts", operation: "agents.kept_prompt", scopes: ["owner"], changes: false, mayHold: false },
     { method: "GET", path: "/api/v1/agents/instances/{id}/actions", operation: "agents.instance_actions", scopes: ["owner", "agent"], changes: false, mayHold: false },
     { method: "GET", path: "/api/v1/agents/profiles", operation: "agents.profiles", scopes: ["owner"], changes: false, mayHold: false },
     { method: "GET", path: "/api/v1/agents/processes/{id}", operation: "agents.process", scopes: ["owner"], changes: false, mayHold: false },

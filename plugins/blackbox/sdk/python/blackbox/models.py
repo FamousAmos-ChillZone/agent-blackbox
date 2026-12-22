@@ -22,7 +22,7 @@ from ._models.agent import (
     AgentProcess,
     AgentProfile,
 )
-from ._models.conversation import ConversationTurn
+from ._models.conversation import ConversationTurn, KeptPrompt
 from ._models.file import (
     FileChange,
     FileRefusal,
@@ -385,4 +385,4 @@ class FindingConversation(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["Agent", "AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProtection", "AgentStop", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "CataloguePermission", "CheckRequest", "ConversationTurn", "ErrorBody", "Event", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted", "NamedRule", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "UnreadRule", "Verdict"]
+__all__ = ["Agent", "AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProtection", "AgentStop", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "CataloguePermission", "CheckRequest", "ConversationTurn", "ErrorBody", "Event", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "FreezeStatus", "Health", "HookAnswer", "Job", "KeptPrompt", "ListingAccepted", "NamedRule", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "UnreadRule", "Verdict"]

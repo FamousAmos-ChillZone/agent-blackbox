@@ -138,6 +138,11 @@ ROUTES: tuple[Route, ...] = (
                   Param("outcome", "ended only: refused (Blackbox stopped an action), too-late, or stopped (either)."))),
     Route("GET", "/api/v1/agents/instances/{id}", "agents.instance", "agents",
           "One agent session or sub-agent (an agent: only its own instance).", _OWNER_AGENT, "AgentInstance"),
+    Route("GET", "/api/v1/agents/instances/{id}/prompts", "agents.kept_prompt", "agents",
+          "A prompt the person chose to keep, as one entry of the instance's timeline (entry: its entry_id), while the "
+          "person's conversation-text switch allows this caller and prompt-text recording is on (owner only, every "
+          "read audited first, never cached).", _OWNER, "KeptPrompt",
+          params=(Param("entry", "The timeline entry's entry_id.", required=True),)),
     Route("GET", "/api/v1/agents/instances/{id}/actions", "agents.instance_actions", "agents",
           "An instance's timeline, oldest first, a page at a time: what it did and Blackbox's verdict, never a "
           "prompt's text (an agent: only its own instance).", _OWNER_AGENT, "AgentAction", many=True,

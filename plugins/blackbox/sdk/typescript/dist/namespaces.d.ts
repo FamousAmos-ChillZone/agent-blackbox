@@ -165,6 +165,9 @@ export declare class Agents extends Namespace {
     /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
     forget(id: string): Promise<Change<m.Agent>>;
     rescan(): Promise<m.Job>;
+    /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
+     * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
+    keptPrompt(id: string, entry: string): Promise<m.KeptPrompt>;
 }
 export declare class NetworkShield extends Namespace {
     ssh(): Promise<m.SshAccessStatus>;

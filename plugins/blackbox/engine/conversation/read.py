@@ -38,8 +38,12 @@ REPEAT_SECONDS = 60 * 60
 MAX_ARGUMENTS = 400
 _OCCURRENCE = re.compile(r"[0-9a-f]{32}")
 _ROLES = ("user", "assistant", "system", "tool")
-_seen: dict[tuple[str, str, str], tuple[float, int]] = {}
+_seen: dict[tuple[tuple[tuple[str, str], ...], str, str], tuple[float, int]] = {}
 _seen_lock = threading.Lock()
+
+
+#: The answer when the read's audit row could not be written.
+_UNRECORDED_WORDS = "the read could not be recorded, so it is not served"
 
 
 class Refused(Exception):
@@ -66,19 +70,19 @@ def _arguments(pid: int) -> str:
     return audit.sanitize_text(" ".join(words), MAX_ARGUMENTS) if words else "(could not be read)"
 
 
-def _audited(occurrence: str, asker: Asker) -> bool:
-    """Write the read's audit row (module doc, 4); False when it could not be written."""
+def _audited(subject: dict[str, str], asker: Asker) -> bool:
+    """Write the read's audit row (module doc, 4) naming *subject* (what was read: a finding occurrence, or an
+    instance's kept-prompt entry, with its ``kind``); False when it could not be written."""
     from ... import audit
     caller = "dashboard-page" if asker.dashboard_page else "owner-program"
-    key, now = (occurrence, caller, asker.program), time.time()
+    key, now = (tuple(sorted(subject.items())), caller, asker.program), time.time()
     with _seen_lock:
         first, count = _seen.get(key, (0.0, 0))
         if first and now - first < REPEAT_SECONDS:
             _seen[key] = (first, count + 1)
             return True
-    written = audit.record_strict(READ_EVENT, {"occurrence": occurrence, "kind": "finding", "caller": caller,
-                                               "program": asker.program, "arguments": _arguments(asker.pid),
-                                               "repeats": count})
+    written = audit.record_strict(READ_EVENT, {**subject, "caller": caller, "program": asker.program,
+                                               "arguments": _arguments(asker.pid), "repeats": count})
     if written:
         with _seen_lock:
             _seen[key] = (now, 0)
@@ -115,11 +119,28 @@ def finding_conversation(occurrence: str, *, include: bool, asker: Asker) -> mod
     refused = _allowed(asker)
     if refused is not None:
         raise refused
-    if not _audited(occurrence, asker):
-        raise Refused(503, "engine_unavailable", "the read could not be recorded, so it is not served")
+    if not _audited({"occurrence": occurrence, "kind": "finding"}, asker):
+        raise Refused(503, "engine_unavailable", _UNRECORDED_WORDS)
     context = row.get("context") if isinstance(row.get("context"), dict) else {}
     return models.FindingConversation(finding=finding, included=True, conversation=_turns(context),
                                       tool_input=str(context.get("input") or ""))
 
 
-__all__ = ["MAX_ARGUMENTS", "READ_EVENT", "REPEAT_SECONDS", "Asker", "Refused", "finding_conversation"]
+def kept_prompt(instance: str, entry: str, *, asker: Asker) -> models.KeptPrompt:
+    """The prompt kept as *entry* of agent *instance* (``agent_hooks.entry_id``), through the same order as a finding's
+    conversation: the caller, the switch, the audit row first (kind ``kept-prompt``), then the text. Only while its
+    own recording is on (Leah's R1): recording off, no such entry or no kept text is 404."""
+    from ... import agent_hooks
+    refused = _allowed(asker)
+    if refused is not None:
+        raise refused
+    found = agent_hooks.tracking.kept_prompt(instance, entry) if instance and entry else None
+    if found is None:
+        raise Refused(404, "not_found", "no kept prompt by that entry (or prompt-text recording is off)")
+    if not _audited({"instance": instance, "entry": entry, "kind": "kept-prompt"}, asker):
+        raise Refused(503, "engine_unavailable", _UNRECORDED_WORDS)
+    at, text = found
+    return models.KeptPrompt(instance=instance, entry=entry, at=at, text=text)
+
+
+__all__ = ["MAX_ARGUMENTS", "READ_EVENT", "REPEAT_SECONDS", "Asker", "Refused", "finding_conversation", "kept_prompt"]

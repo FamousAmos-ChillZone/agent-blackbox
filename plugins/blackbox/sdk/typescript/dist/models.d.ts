@@ -355,6 +355,13 @@ export interface FindingConversation {
     conversation?: readonly ConversationTurn[];
     tool_input?: string;
 }
+/** A prompt the person chose to keep (``agent_activity.record_prompt_text``), as one entry of an agent instance's timeline: which instance and entry (``AgentAction.entry_id``), when, and its text (secrets removed when kept). */
+export interface KeptPrompt {
+    instance: string;
+    entry: string;
+    at?: number;
+    text?: string;
+}
 /** One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode. */
 export interface ProtectedItem {
     item: string;

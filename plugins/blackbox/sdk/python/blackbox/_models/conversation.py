@@ -20,5 +20,15 @@ class ConversationTurn(_Record):
     text: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
+@dataclass(frozen=True)
+class KeptPrompt(_Record):
+    """A prompt the person chose to keep (``agent_activity.record_prompt_text``), as one entry of an agent instance's timeline: which instance and entry (``AgentAction.entry_id``), when, and its text (secrets removed when kept)."""
 
-__all__ = ["ConversationTurn"]
+    instance: str = ""
+    entry: str = ""
+    at: float = 0.0
+    text: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+
+__all__ = ["ConversationTurn", "KeptPrompt"]

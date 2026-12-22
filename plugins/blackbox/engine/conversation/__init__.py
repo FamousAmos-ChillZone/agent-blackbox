@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from ... import approvals
 from ...kernel import settings as kernel_settings
-from .read import READ_EVENT, Asker, Refused, finding_conversation
+from .read import READ_EVENT, Asker, Refused, finding_conversation, kept_prompt
 from .setting import (
     MAX_HISTORY,
     OFF,
@@ -51,7 +51,7 @@ __all__ = [
     "WORDS",
     "Asker",
     "Refused",
-    "finding_conversation",
+    "finding_conversation", "kept_prompt",
     "on_until",
     "serving",
     "stamp",

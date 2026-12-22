@@ -1200,6 +1200,28 @@
         ],
         "type": "object"
       },
+      "KeptPrompt": {
+        "description": "A prompt the person chose to keep (``agent_activity.record_prompt_text``), as one entry of an agent instance's timeline: which instance and entry (``AgentAction.entry_id``), when, and its text (secrets removed when kept).",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "entry": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance",
+          "entry"
+        ],
+        "type": "object"
+      },
       "ListingAccepted": {
         "description": "The person accepted that verified threat records the DKG node listed before are gone: how many were accepted, and how many the node still lists (those stay checked).",
         "properties": {
@@ -2572,6 +2594,57 @@
         "x-blackbox-scopes": [
           "owner",
           "agent"
+        ]
+      }
+    },
+    "/api/v1/agents/instances/{id}/prompts": {
+      "get": {
+        "operationId": "agents.kept_prompt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The timeline entry's entry_id.",
+            "in": "query",
+            "name": "entry",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeptPrompt"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "A prompt the person chose to keep, as one entry of the instance's timeline (entry: its entry_id), while the person's conversation-text switch allows this caller and prompt-text recording is on (owner only, every read audited first, never cached).",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
         ]
       }
     },

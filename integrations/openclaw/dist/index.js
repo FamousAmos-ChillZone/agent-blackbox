@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:62b7e29771d9fa43af41ad7c2fe06e375c488ba85c07420f98224d90700d119b */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:0e19aacd8938c5db67e5ee1df3d93532f26e9216d98cbf192ae2884a9d8770a4 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4240,6 +4240,11 @@ var Agents = class extends Namespace {
   }
   rescan() {
     return this.post("/api/v1/agents/rescan", {});
+  }
+  /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
+   * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
+  keptPrompt(id, entry) {
+    return this.fetchOne(`/api/v1/agents/instances/${one(id)}/prompts`, { entry });
   }
 };
 var NetworkShield = class extends Namespace {
