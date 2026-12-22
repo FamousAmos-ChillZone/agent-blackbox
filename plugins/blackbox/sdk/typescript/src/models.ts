@@ -19,7 +19,7 @@ export interface Finding {
   category: string;
   severity: "info" | "low" | "medium" | "high" | "critical";
   title?: string;
-  tier?: "verified" | "community" | "heuristic" | "custom";
+  tier?: "verified" | "community" | "heuristic" | "custom" | "local";
   confirmed?: boolean;
   tool?: string;
   kind?: string | null;

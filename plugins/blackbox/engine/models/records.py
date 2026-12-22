@@ -33,7 +33,7 @@ from .shield_records import (
 #: The field metadata key that names a field's allowed values.
 CHOICES = "choices"
 SEVERITIES = ("info", "low", "medium", "high", "critical")   # kernel.constants.SEVERITY_ORDER
-TIERS = ("verified", "community", "heuristic", "custom")
+TIERS = ("verified", "community", "heuristic", "custom", "local")
 MODES = ("audit", "block")
 
 
