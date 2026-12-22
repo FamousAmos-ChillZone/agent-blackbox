@@ -40,8 +40,7 @@ from typing import Any, Callable, Optional
 
 from agent.memory_provider import spawn_context_thread
 
-from ... import ruleset
-from ...kernel.dkg_client import DkgClient
+from ... import engine, ruleset
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +101,7 @@ class DownloadCountReader:
 
     @staticmethod
     def _read_from_node(cfg: Any) -> Optional[ruleset.DownloadTotals]:
-        client = DkgClient.for_config(cfg)
+        client = engine.Wiring().graph_client(cfg)   # THE client for cfg's node, the engine's (I2)
         return ruleset.verified_download_totals(client, cfg.context_graph_id, timeout=QUERY_TIMEOUT_SECONDS)
 
     def reading(self, cfg: Any, *, reachable: bool) -> CountReading:
