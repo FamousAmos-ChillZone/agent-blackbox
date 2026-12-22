@@ -306,3 +306,16 @@ def test_the_ask_for_another_tools_item_says_it_is_not_the_agents_own(entry, ran
     assert _status(["find-generic-password", "-w", "-s", "Docker Credentials"]) == 423
     [request] = requests.pending()
     assert "another tool's item" in request.what and "not Claude Code's own" in request.what
+
+
+@pytest.mark.parametrize("item, own", [
+    ("Claude Code-credentials-1a2b3c4d", True),     # its sign-in for a config folder of its own (8 hex of its hash)
+    ("Claude Code-9f8e7d6c", True),                 # its API key for such a folder
+    ("Claude Code-credentials-anything", False),    # security review Q1: no longer any suffix
+    ("Claude Code-credentials-1a2b3c4d5", False), ("Claude Code-credentials-1A2B3C4D", False),
+    ("Claude Code-credentials-", False), ("Claude Code-credentials-1a2b3c4d/x", False),
+])
+def test_claude_codes_config_folder_items_are_its_own_only_in_their_exact_shape(item, own):
+    from plugins.blackbox.kernel import agent_hosts
+    assert agent_hosts.keychain_items.own_item("claude-code", item) is own
+    assert agent_hosts.keychain_items.own_item("codex", item) is False
