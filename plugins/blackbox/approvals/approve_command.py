@@ -155,7 +155,12 @@ def _owner_client(tty: TextIO, not_running: str = NOT_RUNNING) -> Any:
     (*not_running*: the words when no engine answers)."""
     from ..kernel import bundled_sdk
     sdk = bundled_sdk.client()
-    bb = sdk.connect()
+    try:
+        bb = sdk.connect()
+    except sdk.errors.EngineTooOld as old:   # a running engine older than this command (restart it after an upgrade)
+        print(f"Blackbox's running engine is older than this command: {old.message}. Restart it (blackbox dashboard) "
+              "and try again.", file=tty)
+        return None
     if not bb.running:
         print(not_running, file=tty)
         return None

@@ -207,7 +207,11 @@ def _print_engine() -> Any:
     answers as the owner's, else None — the installation checks that follow read this install directly either way."""
     from .kernel import bundled_sdk
     sdk = bundled_sdk.client()
-    bb = sdk.connect()
+    try:
+        bb = sdk.connect()
+    except sdk.errors.EngineTooOld as old:
+        print(f"  engine:            running, but older than this command ({old.message}); restart it after an upgrade")
+        return None
     if not bb.running:
         print("  engine:            not running — start it with `blackbox dashboard` (the checks below read this install)")
         return None

@@ -496,12 +496,6 @@ class RealEngine:
         asker = load_blackbox("agent_hooks").Asker
         self._pinned = (v1_routes.scope, v1_routes.scope.asker_of)
         v1_routes.scope.asker_of = lambda _request: asker(pid=1, program=REAL_PROGRAM, signer="", agent="", read=True)
-        # WHY the version is pinned: the branch's engine still says 1.9.0 (the release number is the founder's
-        # call); the SDK rightly needs 1.10.0, the release that ships /api/v1 (DEC-267). Remove the pin when the
-        # plugin's own version reaches it (test_the_engine_version_pin_is_still_needed fails then).
-        constants = load_blackbox("kernel.constants")
-        self._version = (constants, constants.__version__)
-        constants.__version__ = SHIPS_AS
         app = load_blackbox("dashboard.server").create_app()
         seen = self.tokens_seen
 
@@ -574,8 +568,6 @@ class RealEngine:
             from _blackbox_loader import load_blackbox
             log = load_blackbox("kernel.event_log")
             log.MAX_EVENTS, log.TRIM_EVERY = self._limits
-        constants, version = self._version
-        constants.__version__ = version
         if self._saved is None:
             os.environ.pop("BLACKBOX_HOME", None)
         else:
@@ -635,8 +627,6 @@ def _real_person(answer: str):
 
 #: The program every request to the real target comes from (the asker is pinned to it).
 REAL_PROGRAM = "/usr/bin/python3"
-#: The engine version that ships /api/v1 (DEC-267); the real target reports it until the plugin's version does.
-SHIPS_AS = "1.10.0"
 #: What the real engine serves now (P4a); every other scenario needs a route a later part serves.
 REAL_SCENARIOS = ("unproven", "connect_while_down", "gone", "unidentified_reads_nothing", "impostor_after_connect",
                   "port_discovery_bound_to_home", "events_resume", "events_gap_after_trim", "events_gap_after_reset",
@@ -734,13 +724,6 @@ def test_the_client_meets_the_contract_on_the_real_engine(client, scenario, monk
     with RealEngine(scenario) as real:
         client(real, scenario)
         REAL_AFTER.get(scenario, lambda _engine: None)(real)
-
-
-def test_the_engine_version_pin_is_still_needed():
-    """Fails once the plugin's own version reaches SHIPS_AS: then remove the pin in RealEngine."""
-    from _blackbox_loader import load_blackbox
-    version = load_blackbox("kernel.constants").__version__
-    assert tuple(int(part) for part in version.split(".")[:3]) < (1, 10, 0), "remove RealEngine's version pin"
 
 
 def test_every_real_scenario_is_a_contract_scenario():

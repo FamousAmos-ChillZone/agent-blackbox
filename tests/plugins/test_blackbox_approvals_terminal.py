@@ -316,3 +316,22 @@ def test_a_held_stop_is_confirmed_through_the_engine_sdk_by_default(monkeypatch)
     monkeypatch.setattr(command.protection_stop, "start", lambda: started.append(True))
     down = type("Down", (), {"running": False})()
     assert command.start(bb=down) == 0 and started == [True]   # protection never waits for a running engine
+
+
+def test_an_engine_older_than_the_sdk_is_said_plainly_never_a_crash(monkeypatch):
+    """Lina's live proof (HIGH): connect() raises EngineTooOld for an engine older than the bundled SDK; every
+    command through the SDK says so in plain words — approve/stop/accept-listing/forget-agent and status — and sync
+    syncs here, as it does with no engine."""
+    from plugins.blackbox import cli
+    from plugins.blackbox.kernel import bundled_sdk
+    from plugins.blackbox.sync.background import person
+    sdk = bundled_sdk.client()
+
+    def too_old(**_):
+        raise sdk.errors.EngineTooOld("this SDK needs Blackbox 9.9.9 or newer; you have 1.0.0")
+
+    monkeypatch.setattr(sdk, "connect", too_old)
+    tty = Tty("")
+    assert approvals.approve_command._owner_client(tty) is None and "older" in tty.shown.getvalue()
+    assert cli._print_engine() is None
+    assert person._through_engine(type("Args", (), {"timeout": 5, "require_rules": False})()) is None
