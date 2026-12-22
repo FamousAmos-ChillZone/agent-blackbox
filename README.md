@@ -926,17 +926,17 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-960 Python files, 144,590 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+960 Python files, 144,725 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 209 | 30,072 | `████████████████████` |
-| `kernel/` | 133 | 17,236 | `███████████` |
+| `shields/` | 209 | 30,073 | `████████████████████` |
+| `kernel/` | 133 | 17,251 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
-| `detection/` | 89 | 14,612 | `██████████` |
+| `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 57 | 11,550 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 65 | 8,406 | `██████` |
+| `dashboard/` | 65 | 8,456 | `██████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `engine/` | 25 | 2,943 | `██` |
@@ -947,12 +947,12 @@ plugins/blackbox/
 | `audit/` | 13 | 2,195 | `█` |
 | `notify/` | 12 | 1,614 | `█` |
 | `approvals/` | 11 | 1,513 | `█` |
-| `desktop/` | 4 | 884 | `█` |
+| `desktop/` | 4 | 886 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
 | `watch/` | 3 | 422 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
-| `chat/` | 2 | 381 | `█` |
+| `chat/` | 2 | 361 | `█` |
 | `devtools/` | 1 | 296 | `█` |
 | `semantic/` | 4 | 278 | `█` |
 | `overrides/` | 3 | 188 | `█` |
@@ -989,7 +989,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 89 files · 14,612 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 89 files · 14,699 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1139,7 +1139,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 209 files · 30,072 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 209 files · 30,073 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1499,7 +1499,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 65 files · 8,406 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 65 files · 8,456 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1715,7 +1715,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>chat/</code></b> · 2 files · 381 lines · The Blackbox operator chat.</summary>
+<summary><b><code>chat/</code></b> · 2 files · 361 lines · The Blackbox operator chat.</summary>
 
 | File | What it does |
 |---|---|
@@ -1725,7 +1725,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 133 files · 17,236 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 133 files · 17,251 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1950,7 +1950,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>desktop/</code></b> · 4 files · 884 lines</summary>
+<summary><b><code>desktop/</code></b> · 4 files · 886 lines</summary>
 
 | File | What it does |
 |---|---|

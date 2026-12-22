@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from fastapi.testclient import TestClient
+from tests.plugins._dashboard_token import dashboard_client, pair_this_browser
 
 from plugins.blackbox import attach
 from plugins.blackbox.attach import plugin_copy as attach_plugin_copy
@@ -18,7 +18,7 @@ def _a_paired_browser(monkeypatch):
     """These tests read the change token from /api/session as the page does: they stand for a browser
     the person paired (``dashboard.session_gate``; its own tests meet the real check)."""
     from plugins.blackbox.dashboard import session_gate
-    monkeypatch.setattr(session_gate, "paired_browser", lambda _request: True)
+    pair_this_browser(monkeypatch, session_gate)
 
 
 #: A child `hermes` is the Hermes that is running: this Python, never whichever `hermes` is on PATH.
@@ -80,7 +80,7 @@ def test_dashboard_public_graph_uses_vm_verified_ruleset_rows(monkeypatch):
         ),
     )
 
-    client = TestClient(server.create_app(), base_url="http://127.0.0.1")
+    client = dashboard_client(server.create_app(), base_url="http://127.0.0.1")
 
     status = client.get("/api/graph-status").json()
     assert status["curated"] == 2
@@ -151,7 +151,7 @@ def test_dashboard_keeps_partial_vm_count_loading_during_curator_transfer(monkey
     )
     monkeypatch.setattr(dkg_client.DkgClient, "query", lambda *args, **kwargs: [])
 
-    status = TestClient(server.create_app(), base_url="http://127.0.0.1").get("/api/graph-status").json()
+    status = dashboard_client(server.create_app(), base_url="http://127.0.0.1").get("/api/graph-status").json()
 
     assert status["curated"] == 460
     assert status["sync_progress"]["public"] == {
@@ -309,7 +309,7 @@ def test_dashboard_lists_more_than_five_thousand_vm_threats_with_exact_totals(mo
     monkeypatch.setattr(config, "load_blackbox_config", lambda: cfg)
     monkeypatch.setattr(ruleset, "peek", lambda _cfg=None: LargeThreatGraph())
 
-    result = TestClient(server.create_app(), base_url="http://127.0.0.1").get("/api/graph?tier=public&limit=6001").json()
+    result = dashboard_client(server.create_app(), base_url="http://127.0.0.1").get("/api/graph?tier=public&limit=6001").json()
 
     assert result["total"] == 6001
     assert result["category_totals"] == {"dependency": 6001}
@@ -351,7 +351,7 @@ def test_dashboard_graph_search_filters_the_full_verified_cache(monkeypatch):
     monkeypatch.setattr(config, "load_blackbox_config", lambda: cfg)
     monkeypatch.setattr(ruleset, "peek", lambda _cfg=None: SearchableThreats())
 
-    client = TestClient(server.create_app(), base_url="http://127.0.0.1")
+    client = dashboard_client(server.create_app(), base_url="http://127.0.0.1")
     result = client.get(
         "/api/graph?tier=public&limit=100&q=needle"
     ).json()
@@ -590,7 +590,7 @@ def test_dashboard_graph_has_fullscreen_control():
 
 
 def test_dashboard_serves_only_allowlisted_brand_fonts():
-    client = TestClient(server.create_app(), base_url="http://127.0.0.1")
+    client = dashboard_client(server.create_app(), base_url="http://127.0.0.1")
 
     font = client.get("/fonts/archivo-latin.woff2")
     assert font.status_code == 200
@@ -625,7 +625,7 @@ def test_blackbox_dashboard_chat_starts_session(monkeypatch):
     monkeypatch.setattr(attach_plugin_copy, "repo_root", lambda: Path("/tmp/repo"))
     monkeypatch.setattr(assistant_runner, "with_state_brief", lambda message, settings=None: message)   # the snapshot has its own tests
 
-    client = TestClient(server.create_app(), base_url="http://127.0.0.1")
+    client = dashboard_client(server.create_app(), base_url="http://127.0.0.1")
     token = client.get("/api/session").json()["token"]
     res = client.post("/api/blackbox-chat", json={"message": "hi"}, headers={"X-Blackbox-Token": token})
 
@@ -645,7 +645,7 @@ def test_blackbox_dashboard_chat_resumes_session(monkeypatch):
     monkeypatch.setattr(attach_plugin_copy, "repo_root", lambda: Path("/tmp/repo"))
     monkeypatch.setattr(assistant_runner, "with_state_brief", lambda message, settings=None: message)   # the snapshot has its own tests
 
-    client = TestClient(server.create_app(), base_url="http://127.0.0.1")
+    client = dashboard_client(server.create_app(), base_url="http://127.0.0.1")
     token = client.get("/api/session").json()["token"]
     res = client.post("/api/blackbox-chat", json={"message": "which of these?", "session_id": "sid-1"}, headers={"X-Blackbox-Token": token})
 
@@ -669,7 +669,7 @@ def _chat(monkeypatch, fake_run, body):
     monkeypatch.setattr(subprocess, "run", fake_run)   # the assistant runner's process start
     monkeypatch.setattr(attach_plugin_copy, "repo_root", lambda: Path("/tmp/repo"))
     monkeypatch.setattr(assistant_runner, "with_state_brief", lambda message, settings=None: message)   # the snapshot has its own tests
-    client = TestClient(server.create_app(), base_url="http://127.0.0.1")
+    client = dashboard_client(server.create_app(), base_url="http://127.0.0.1")
     token = client.get("/api/session").json()["token"]
     return client.post("/api/blackbox-chat", json=body, headers={"X-Blackbox-Token": token})
 
@@ -725,7 +725,7 @@ def test_attach_targets_include_unavailable_supported_agents(monkeypatch):
 
     monkeypatch.setattr(attach, "attach_all", fake_attach_all)
 
-    client = TestClient(server.create_app(), base_url="http://127.0.0.1")
+    client = dashboard_client(server.create_app(), base_url="http://127.0.0.1")
     res = client.get("/api/attach-targets")
 
     assert res.status_code == 200
@@ -756,7 +756,7 @@ def test_attach_targets_do_not_duplicate_errored_supported_agents(monkeypatch):
 
     monkeypatch.setattr(attach, "attach_all", fake_attach_all)
 
-    client = TestClient(server.create_app(), base_url="http://127.0.0.1")
+    client = dashboard_client(server.create_app(), base_url="http://127.0.0.1")
     res = client.get("/api/attach-targets")
 
     assert res.status_code == 200
@@ -795,7 +795,7 @@ def test_agent_cards_distinguish_attached_from_active(monkeypatch):
         },
     )
 
-    agents = TestClient(server.create_app(), base_url="http://127.0.0.1").get("/api/agents").json()["agents"]
+    agents = dashboard_client(server.create_app(), base_url="http://127.0.0.1").get("/api/agents").json()["agents"]
     by_framework = {row["framework"]: row for row in agents}
 
     assert by_framework["hermes"]["is_active"] is True

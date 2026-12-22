@@ -29,9 +29,9 @@ from _blackbox_loader import load_blackbox
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
     (tmp_path / "bb").mkdir()
-    from fastapi.testclient import TestClient
+    from _dashboard_token import dashboard_client
     app = load_blackbox("dashboard.server").create_app()
-    return TestClient(app, base_url="http://127.0.0.1:9700")   # never `with` (LES-PENDING-c7e5f0)
+    return dashboard_client(app, base_url="http://127.0.0.1:9700")   # never `with` (LES-PENDING-c7e5f0); reads need the token
 
 
 # -- attach ---------------------------------------------------------------------------------------------------
