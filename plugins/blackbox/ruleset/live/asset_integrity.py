@@ -24,19 +24,20 @@ node's listing can name an asset while its triples are still landing, and a half
 taken as its content would be mistrusted for good. A store rebuild (``blackbox sync
 --rebuild-store``) calls :func:`forget_fingerprints`, so the new copy is read afresh.
 
-Cost (LES-184/186): one query per :data:`BATCH` assets (:data:`FINGERPRINT_QUERY`), bound to their
-graphs by VALUES, never a whole-store aggregate; a per-refresh :data:`BUDGET_SECONDS`, assets checked
-longest ago first, so a slow store spreads the round over refreshes. A batch that times out is
-asked again one asset at a time; an asset that times out alone backs off
-(:data:`BACKOFF_FIRST_SECONDS` doubling to :data:`BACKOFF_MAX_SECONDS`), so one slow asset neither
-holds the others back nor puts a 20 s query on the node every refresh. An asset whose read timed out
-on :data:`DISTRUST_AFTER_TIMEOUTS` refreshes running is NOT believed (changed :data:`UNREADABLE`): a
-check that cannot read its input has not checked it (LES-PENDING-d0a9dd), and a writer could pad the
-graph until the aggregate times out. Unreadable is a read that failed, never a change (BB-120): such an
-asset is read again after :data:`UNREADABLE_RETRY_SECONDS`, the alarm says it could not be read, no catch-up is asked for it,
-and its first good read ends it (judged then like any reading: matched, changed, or pending again). A store that does not answer at all
-ends the round (no asset is judged on it). Its cost on a real store copy, with the read-front hop, is a release gate
-(timed by the DKG node specialist).
+Cost (LES-184/186): one query (:data:`FINGERPRINT_QUERY`) per batch of at most :data:`BATCH_TRIPLES` saved triples,
+bound to its graphs by VALUES, never a whole-store aggregate; a per-refresh :data:`BUDGET_SECONDS`, not-believed assets
+first, then those checked longest ago, so a slow store spreads the round over refreshes. A batch that times out is split
+and its halves asked at once, in the same round; an asset that times out alone backs off (:data:`BACKOFF_FIRST_SECONDS`
+doubling to :data:`BACKOFF_MAX_SECONDS`) and is asked alone from then on, so one slow asset neither holds the others back
+nor puts a 20 s query on the node every refresh. WHY by triples (BB-120, the 1.9.1 test VM): a cold read costs ~1.4 s per
+10,000-triple asset, so 20-asset batches all timed out and the not-believed assets sat days back in the queue of assets
+asked alone. The 20 s limit is never raised: a timed-out query keeps running in the store. An asset whose read timed out
+on :data:`DISTRUST_AFTER_TIMEOUTS` refreshes running is NOT believed (changed :data:`UNREADABLE`): a check that cannot
+read its input has not checked it (LES-PENDING-d0a9dd), and a writer could pad the graph until the aggregate times out.
+Unreadable is a read that failed, never a change (BB-120): such an asset is read again after
+:data:`UNREADABLE_RETRY_SECONDS`, the alarm says it could not be read, no catch-up is asked for it, and its first good
+read ends it (judged then like any reading). A store that does not answer at all ends the round (no asset is judged on
+it). Its cost on a real store copy, with the read-front hop, is a release gate (timed by the DKG node specialist).
 
 Detection window (a security bound, LES-141): the check runs with the ruleset refresh, at most the
 sync interval apart (``sync_interval``, at least 1 h), so a change is caught within one interval
@@ -59,8 +60,8 @@ from __future__ import annotations
 
 import json
 import logging
-import random
 import time
+from collections import deque
 from dataclasses import replace
 from typing import Iterable, Mapping, Optional
 
@@ -75,8 +76,11 @@ logger = logging.getLogger(__name__)
 
 #: The fingerprint query's name, for timing on a real store.
 FINGERPRINT_QUERY = "asset-content-fingerprint"
-#: Assets per query, seconds each query may take, the pause between queries and the
+#: Saved triples per query (~7 s cold on the test VM), an asset of unknown size counted as a typical
+#: one, the most assets one query names, seconds each query may take, the pause between queries and the
 #: seconds one refresh spends here (the rest waits for the next refresh).
+BATCH_TRIPLES = 50_000
+UNKNOWN_TRIPLES = 10_000
 BATCH = 20
 QUERY_TIMEOUT_SECONDS = 20.0
 PAUSE_SECONDS = 0.2
@@ -104,10 +108,8 @@ _COUNT_DIFFERS = "count-differs"
 _SLICES = 4
 #: What the store gives for an asset graph that holds nothing (no row comes back for it).
 EMPTY = "0" + ":0" * _SLICES
-#: Verified assets asked for before "clean", and how long a process believes they were all there.
+#: Verified assets asked for before "clean" (:func:`.lookup.missing_from_store`).
 WITNESSES = 8
-WITNESS_SECONDS = 5.0
-_all_there: dict[tuple[str, frozenset[str]], float] = {}
 #: The store client's reason for a query that ran past its timeout.
 _TIMEOUT = "timeout"
 #: Hex digits of each triple's MD5 summed (24 bits: a 100k-triple asset sums under 2^41).
@@ -133,37 +135,6 @@ def present_sparql(batch: list[str]) -> str:
     """Which assets in *batch* hold anything at all (``?g``). EXISTS stops at an asset's first
     triple, so the cost is the number of assets asked, never their size."""
     return f"SELECT ?g WHERE {{ VALUES ?g {{ {_values(batch)} }} FILTER EXISTS {{ GRAPH ?g {{ ?t ?p ?o . }} }} }}"
-
-
-def missing_from_store(store: StoreClient, facts: Mapping[str, AssetFacts], graphs: Iterable[str]) -> tuple[str, bool]:
-    """``(why, the store answered)``: why what a lookup did not find is not "clean" — some of the
-    assets this machine has verified are gone from the store, or the store did not answer the check.
-    ``("", True)`` when the ones asked are all there, or none is verified yet.
-
-    WHY: a wiped or emptied store answers every lookup with no rows, which read as clean until the
-    next refresh compared it. Asks :data:`WITNESSES` verified assets, chosen at random each time, so
-    a store that lost half of them is seen 255 times in 256. It is a check for a wiped store, not for
-    a careful cut: a few whole assets gone (one of 565: noticed 1 time in 70), or one rule cut from
-    an asset that is still there, are the refresh's to find (:func:`recheck`). A yes holds
-    :data:`WITNESS_SECONDS`."""
-    if not facts:
-        return "", True
-    key = (store.url, frozenset(graphs))
-    if time.monotonic() - _all_there.get(key, float("-inf")) < WITNESS_SECONDS:
-        return "", True
-    verified = [graph for graph in key[1] if (fact := facts.get(graph)) is not None and fact.fingerprint]
-    asked = random.sample(verified, min(WITNESSES, len(verified)))
-    if not asked:
-        return "", True
-    answer = store.select(present_sparql(asked))
-    if not answer.known:
-        return answer.reason, False
-    gone = set(asked) - {extract_binding(row.get("g")) for row in answer.rows or []}
-    if gone:
-        return f"{len(gone)} of {len(asked)} verified assets asked for are gone from the local store", True
-    _all_there.clear()   # one entry: this process reads one store, and an old scope's answer is of no use
-    _all_there[key] = time.monotonic()
-    return "", True
 
 
 def _values(batch: list[str]) -> str:
@@ -210,25 +181,38 @@ def recheck(store: Optional[StoreClient], facts: Mapping[str, AssetFacts], graph
     cleared when it matches again). Assets checked longest ago go first, those that timed out
     before one at a time and only once their back-off is over (module doc)."""
     reset = reset_at()
-    checked = {graph: _forgotten(fact) if fact.checked_at <= reset or _older_shape(fact) else fact
-               for graph, fact in facts.items()}
+    checked = {graph: _loaded(fact, reset) for graph, fact in facts.items()}
     if store is None:
         return checked
     now = time.time() if now is None else now
     deadline = time.monotonic() + budget_seconds
-    for index, batch in enumerate(_batches(checked, graphs, now)):
+    queue, asked = deque(_batches(checked, graphs, now)), 0
+    while queue:
         if time.monotonic() >= deadline:
             logger.info("blackbox: verified asset fingerprints — the rest wait for the next refresh")
             break
-        if index:
+        batch = queue.popleft()
+        if asked:
             time.sleep(PAUSE_SECONDS)   # between queries, so the node's own queries run in the gaps
+        asked += 1
         read, reason = _read(store, batch, checked)
         if read is None and reason != _TIMEOUT:
             break                       # the store is not answering at all: nothing to learn this round
+        if read is None and len(batch) > 1:
+            queue.extendleft([batch[len(batch) // 2:], batch[:len(batch) // 2]])   # the halves, next (BB-120)
+            continue
         for graph in batch:
             checked[graph] = _judged(graph, checked[graph], read.get(graph, EMPTY), now) if read is not None \
-                else _backed_off(graph, checked[graph], alone=len(batch) == 1, now=now)
+                else _backed_off(graph, checked[graph], now=now)
     return checked
+
+
+def _loaded(fact: AssetFacts, reset: float) -> AssetFacts:
+    """*fact* as this round starts: forgotten after a store rebuild or in an older shape; a timeout mark
+    a batch left before batches were split (no retry time: never slow on its own) dropped (BB-120)."""
+    if fact.checked_at <= reset or _older_shape(fact):
+        return _forgotten(fact)
+    return replace(fact, check_failures=0) if fact.check_failures and not fact.retry_at else fact
 
 
 def _older_shape(fact: AssetFacts) -> bool:
@@ -237,21 +221,34 @@ def _older_shape(fact: AssetFacts) -> bool:
 
 
 def _batches(facts: Mapping[str, AssetFacts], graphs: Iterable[str], now: float) -> list[list[str]]:
-    """This round's queries: assets never slow in batches of :data:`BATCH`, then each asset that
-    timed out before on its own; assets still backing off are left out."""
+    """This round's queries in order: the not-believed assets first (they hold the lookups off, BB-120),
+    then those checked longest ago, packed up to :data:`BATCH_TRIPLES` saved triples and :data:`BATCH`
+    assets (:func:`_triples`); assets still backing off are left out."""
     due = sorted((graph for graph in graphs if graph in facts and facts[graph].retry_at <= now),
-                 key=lambda graph: (facts[graph].checked_at, graph))
-    plain = [graph for graph in due if not facts[graph].check_failures]
-    alone = [[graph] for graph in due if facts[graph].check_failures]
-    return [plain[start:start + BATCH] for start in range(0, len(plain), BATCH)] + alone
+                 key=lambda graph: (not facts[graph].changed, facts[graph].checked_at, graph))
+    batches: list[list[str]] = []
+    weight = 0
+    for graph in due:
+        size = _triples(facts[graph])
+        if not batches or weight + size > BATCH_TRIPLES or len(batches[-1]) >= BATCH:
+            batches.append([])
+            weight = 0
+        batches[-1].append(graph)
+        weight += size
+    return batches
 
 
-def _backed_off(graph: str, fact: AssetFacts, *, alone: bool, now: float) -> AssetFacts:
-    """*fact* after a fingerprint read that timed out: asked alone next round; and when it was
-    already alone, not before its back-off is over. On the :data:`DISTRUST_AFTER_TIMEOUTS`-th
-    refresh running it is not believed (:data:`UNREADABLE`) until a read succeeds."""
-    if not alone:
-        return replace(fact, check_failures=max(1, fact.check_failures))
+def _triples(fact: AssetFacts) -> int:
+    """What *fact* weighs in a batch: its saved triple count (:data:`UNKNOWN_TRIPLES` before its first
+    read); a whole batch once it timed out on its own (it has a retry time), so it is asked alone."""
+    saved = (fact.fingerprint or fact.pending).split(":", 1)[0]
+    return BATCH_TRIPLES if fact.retry_at else int(saved) if saved.isdigit() and int(saved) else UNKNOWN_TRIPLES
+
+
+def _backed_off(graph: str, fact: AssetFacts, *, now: float) -> AssetFacts:
+    """*fact* after its fingerprint read timed out with the asset asked alone: not asked again before its
+    back-off is over, and alone. On the :data:`DISTRUST_AFTER_TIMEOUTS`-th refresh running it is not
+    believed (:data:`UNREADABLE`) until a read succeeds."""
     failures = fact.check_failures + 1
     wait = min(BACKOFF_MAX_SECONDS, BACKOFF_FIRST_SECONDS * 2 ** (failures - 2)) if failures > 1 else BACKOFF_FIRST_SECONDS
     # checked_at moves too: an asset never read once stays at 0, which a store reset's comparison
