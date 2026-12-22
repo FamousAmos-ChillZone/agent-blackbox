@@ -296,6 +296,8 @@ class Settings:
     conversation_text: str = one_of("off", "this-dashboard", "on", default="off")
     conversation_text_until: Optional[float] = None
     auto_attach: Optional[bool] = None   # new agents protected automatically (None: settings not read yet, never "off")
+    record_prompt_text: bool = False   # the text of the person's prompts is kept (on this machine, secrets removed)
+    history_days: int = 30   # how long the agent history, and any kept text, is kept (1-365 days)
 
 
 @dataclass(frozen=True)
@@ -308,6 +310,8 @@ class SettingsChange:
     #: "off", "this-dashboard" or "on" (24 hours); each step up waits for the person (DEC-290).
     conversation_text: Optional[str] = None
     auto_attach: Optional[bool] = None   # protect new agents automatically; off waits for the person (protecting switch)
+    record_prompt_text: Optional[bool] = None   # keep prompts' text: on waits for the person (a privacy change), off at once
+    history_days: Optional[int] = None   # the history's retention, 1-365 days
 
 
 @dataclass(frozen=True)

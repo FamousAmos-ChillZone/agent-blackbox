@@ -2528,6 +2528,9 @@
               }
             ]
           },
+          "history_days": {
+            "type": "integer"
+          },
           "mode": {
             "enum": [
               "audit",
@@ -2537,6 +2540,9 @@
           },
           "notifications": {
             "$ref": "#/components/schemas/NotificationPolicy"
+          },
+          "record_prompt_text": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -2577,6 +2583,16 @@
               }
             ]
           },
+          "history_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mode": {
             "anyOf": [
               {
@@ -2591,6 +2607,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/NotificationPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "record_prompt_text": {
+            "anyOf": [
+              {
+                "type": "boolean"
               },
               {
                 "type": "null"
