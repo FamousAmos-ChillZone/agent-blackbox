@@ -105,10 +105,12 @@ class Gate:
             await _json(send, 413, {"ok": False, "errors": [approvals.system_prompt.TOO_LONG]})
         elif decision.outcome == approvals.decision.APPLY:
             await self.app(scope, _replay(body, False), send)
-        else:
+        elif decision.outcome == approvals.decision.HELD and decision.held is not None:
             message = ASK if self.store.paired() else not_paired()
             await _json(send, HELD_STATUS, {"ok": False, "approval": decision.held.as_json(),
                                             "errors": [message, *decision.reasons]})
+        else:   # fail closed: a decision the gate does not know is never applied (owner review of I1)
+            await _json(send, 500, {"ok": False, "errors": ["Blackbox could not decide this change, so it was not made."]})
 
 
 async def _read(receive: Receive) -> tuple[bytes, bool]:
