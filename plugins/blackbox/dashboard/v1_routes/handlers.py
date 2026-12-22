@@ -177,6 +177,14 @@ def _agent_process(call: Call) -> Any:
     return answers.ok(call.front.agent_process(int(call.ident)))
 
 
+def _agent_profile(call: Call) -> Any:
+    agent, home = call.query.get("agent") or "", call.query.get("home") or ""
+    if not agent or not home:
+        return answers.error(call.request, 400, "invalid_request", "agent and home are both needed",
+                             param="agent" if not agent else "home")
+    return _found(call, call.front.agent_profile(agent, home, call.query.get("project") or ""), "agent profile")
+
+
 def _connected(call: Call) -> Any:
     """The Connected agents strip: the dashboard's own builder (``agents_routes.agents_payload``), so v1 and the
     dashboard's route can not drift; its wallet address, report counts and community agents are left out."""
@@ -214,8 +222,7 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
     "agents.instance_actions": _agent_actions,
     "agents.profiles": lambda call: answers.page(call.front.agent_profiles(), None),
     "agents.connected": _connected,
-    "agents.profile": lambda call: _found(call, call.front.agent_profile(call.query.get("agent") or "", call.query.get("home") or "",
-                                                                         call.query.get("project") or ""), "agent profile"),
+    "agents.profile": _agent_profile,
     "agents.process": _agent_process,
     "shields.list": lambda call: answers.page(call.front.shields(), None),
     "shields.get": lambda call: _found(call, call.front.shield(call.ident), "shield"),
