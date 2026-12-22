@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:7b4ac712362e90966f906edc74e9ba4ec68f84f4abd8f60f1e2126cca0b38ff3 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:3806e8a97d86df59314373964c69c12a996d9f9c1cf937309f02b502f6981198 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4166,12 +4166,78 @@ var Agents = class extends Namespace {
     return this.fetchOne(`/api/v1/agents/instances/${one(id)}/prompts`, { entry });
   }
 };
+var NETWORK = "/api/v1/shields/network-shield/";
 var NetworkShield = class extends Namespace {
+  system() {
+    return this.fetchOne(NETWORK + "system");
+  }
+  traffic() {
+    return this.fetchOne(NETWORK + "traffic");
+  }
   ssh() {
-    return this.fetchOne("/api/v1/shields/network-shield/ssh");
+    return this.fetchOne(NETWORK + "ssh");
   }
   freeze() {
-    return this.fetchOne("/api/v1/shields/network-shield/freeze");
+    return this.fetchOne(NETWORK + "freeze");
+  }
+  lists() {
+    return this.fetchPage(NETWORK + "lists");
+  }
+  remote() {
+    return this.fetchOne(NETWORK + "remote");
+  }
+  /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
+  sshSettings(options2) {
+    return this.change(NETWORK + "ssh/settings", {
+      remove_unreadable: options2.removeUnreadable ?? [],
+      ...options2.level !== void 0 ? { level: options2.level } : {}
+    });
+  }
+  /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
+  approveKey(fingerprint, users = []) {
+    return this.change(NETWORK + "ssh/keys/approve", { fingerprint, users });
+  }
+  unapproveKey(fingerprint) {
+    return this.change(NETWORK + "ssh/keys/unapprove", { fingerprint });
+  }
+  /** Remove a key from `user`'s authorized_keys (the system protection helper does it). */
+  removeKey(user, fingerprint) {
+    return this.change(NETWORK + "ssh/keys/remove", { user, fingerprint });
+  }
+  /** Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
+   * `reason` is shown with the freeze; `autoReleaseSeconds` lifts it by itself after that long (0 never). */
+  freezeMachine(options2 = {}) {
+    return this.change(NETWORK + "freeze", { reason: options2.reason ?? "", auto_release_seconds: options2.autoReleaseSeconds ?? 0 });
+  }
+  /** Lift the freeze: with the organisation's release code, or the person's own yes (that waits for them). */
+  unfreeze(releaseCode) {
+    return this.change(NETWORK + "freeze/lift", releaseCode ? { by: "code", release_code: releaseCode } : { by: "local" });
+  }
+  /** Lift the freeze with the organisation's signed release: its ed25519 signature and the command, expiry and machine
+   * it is bound to (that waits for the person). */
+  unfreezeSigned(signatureHex, options2 = {}) {
+    return this.change(NETWORK + "freeze/lift", {
+      by: "organisation",
+      signature_hex: signatureHex,
+      command_id: options2.commandId ?? "",
+      expires_at: options2.expiresAt ?? 0,
+      machine_id: options2.machineId ?? ""
+    });
+  }
+  /** Accept a public list's new size (that waits for the person); the change's value is every list. */
+  acceptListSize(list) {
+    return this.change(NETWORK + "lists/accept-size", { list }, true);
+  }
+  /** Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person). */
+  remoteSettings(options2) {
+    return this.change(NETWORK + "remote/settings", {
+      ...options2.lock !== void 0 ? { lock: options2.lock } : {},
+      ...options2.autoBlock !== void 0 ? { brute_force_enabled: options2.autoBlock } : {}
+    });
+  }
+  /** Unblock an address the automatic block blocked (that waits for the person). */
+  unblock(ip) {
+    return this.change(NETWORK + "remote/unblock", { ip });
   }
 };
 var FileShield = class extends Namespace {

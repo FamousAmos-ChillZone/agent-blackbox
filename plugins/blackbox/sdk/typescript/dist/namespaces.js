@@ -216,9 +216,53 @@ export class Agents extends Namespace {
      * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
     keptPrompt(id, entry) { return this.fetchOne(`/api/v1/agents/instances/${one(id)}/prompts`, { entry }); }
 }
+const NETWORK = "/api/v1/shields/network-shield/";
+/** Network Shield: the machine, its internet traffic, SSH access and the freeze, the public lists, remote access.
+ * Every call is the owner's. What turns protection down (approving a key, lowering SSH access, lifting a freeze,
+ * accepting a list's new size, unlocking remote access, switching the automatic block off, unblocking an address)
+ * waits for the person (`Change.wait`). `freezeMachine` freezes at the trusted level only, which the person can lift
+ * themselves (a full freeze, which only the organisation can lift, is never a client's). */
 export class NetworkShield extends Namespace {
-    ssh() { return this.fetchOne("/api/v1/shields/network-shield/ssh"); }
-    freeze() { return this.fetchOne("/api/v1/shields/network-shield/freeze"); }
+    system() { return this.fetchOne(NETWORK + "system"); }
+    traffic() { return this.fetchOne(NETWORK + "traffic"); }
+    ssh() { return this.fetchOne(NETWORK + "ssh"); }
+    freeze() { return this.fetchOne(NETWORK + "freeze"); }
+    lists() { return this.fetchPage(NETWORK + "lists"); }
+    remote() { return this.fetchOne(NETWORK + "remote"); }
+    /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
+    sshSettings(options) {
+        return this.change(NETWORK + "ssh/settings", { remove_unreadable: options.removeUnreadable ?? [],
+            ...(options.level !== undefined ? { level: options.level } : {}) });
+    }
+    /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
+    approveKey(fingerprint, users = []) { return this.change(NETWORK + "ssh/keys/approve", { fingerprint, users }); }
+    unapproveKey(fingerprint) { return this.change(NETWORK + "ssh/keys/unapprove", { fingerprint }); }
+    /** Remove a key from `user`'s authorized_keys (the system protection helper does it). */
+    removeKey(user, fingerprint) { return this.change(NETWORK + "ssh/keys/remove", { user, fingerprint }); }
+    /** Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
+     * `reason` is shown with the freeze; `autoReleaseSeconds` lifts it by itself after that long (0 never). */
+    freezeMachine(options = {}) {
+        return this.change(NETWORK + "freeze", { reason: options.reason ?? "", auto_release_seconds: options.autoReleaseSeconds ?? 0 });
+    }
+    /** Lift the freeze: with the organisation's release code, or the person's own yes (that waits for them). */
+    unfreeze(releaseCode) {
+        return this.change(NETWORK + "freeze/lift", releaseCode ? { by: "code", release_code: releaseCode } : { by: "local" });
+    }
+    /** Lift the freeze with the organisation's signed release: its ed25519 signature and the command, expiry and machine
+     * it is bound to (that waits for the person). */
+    unfreezeSigned(signatureHex, options = {}) {
+        return this.change(NETWORK + "freeze/lift", { by: "organisation", signature_hex: signatureHex, command_id: options.commandId ?? "",
+            expires_at: options.expiresAt ?? 0, machine_id: options.machineId ?? "" });
+    }
+    /** Accept a public list's new size (that waits for the person); the change's value is every list. */
+    acceptListSize(list) { return this.change(NETWORK + "lists/accept-size", { list }, true); }
+    /** Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person). */
+    remoteSettings(options) {
+        return this.change(NETWORK + "remote/settings", { ...(options.lock !== undefined ? { lock: options.lock } : {}),
+            ...(options.autoBlock !== undefined ? { brute_force_enabled: options.autoBlock } : {}) });
+    }
+    /** Unblock an address the automatic block blocked (that waits for the person). */
+    unblock(ip) { return this.change(NETWORK + "remote/unblock", { ip }); }
 }
 /** File Shield: the files and folders protected from agents, its refusals and real-time changes, and the OS sandbox.
  * Every call is the owner's. Protecting is at once; stopping protection waits for the person (`Change.wait`). */

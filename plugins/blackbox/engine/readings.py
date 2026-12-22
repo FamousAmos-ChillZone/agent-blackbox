@@ -6,8 +6,6 @@ Usage::
 
     agent_record(attach_row)                    # -> models.Agent (its id: agent_id(kind, target))
     shield_record(shield_status, name)          # -> models.ShieldStatus
-    ssh_record(ssh_access_view)                 # -> models.SshAccessStatus
-    freeze_record(freeze_view)                  # -> models.FreezeStatus
     threat_record(ruleset_value_lookup)         # -> models.ThreatMatch
 """
 
@@ -79,23 +77,6 @@ def shield_record(status: Any, name: str, shield: Any = None) -> models.ShieldSt
                                beta=bool(getattr(shield, "beta", False)), claims=claims, options=options,
                                problems=tuple(_card_text(problem) for problem in mode.problems),
                                sections=tuple(_section(section) for section in status.sections))
-
-
-def ssh_record(view: Mapping[str, Any]) -> models.SshAccessStatus:
-    """*enabled*: the helper reports SSH control in effect now (LES-166: measured, never the saved setting);
-    *sessions*: live sessions into this machine; *keys_waiting*: keys that can log in and are not approved."""
-    control = view.get("control") or {}
-    keys = (view.get("inventory") or {}).get("keys") or ()
-    return models.SshAccessStatus(
-        enabled=bool(control.get("fresh")),
-        sessions=sum(1 for session in view.get("sessions") or () if session.get("direction") == "in"),
-        keys_waiting=sum(1 for key in keys if not key.get("approved")))
-
-
-def freeze_record(view: Mapping[str, Any]) -> models.FreezeStatus:
-    frozen = bool(view.get("frozen"))
-    return models.FreezeStatus(frozen=frozen, since=float(view.get("since") or 0) or None if frozen else None,
-                               reason=str(view.get("reason") or "") if frozen else "")
 
 
 def threat_record(found: Any) -> models.ThreatMatch:
@@ -219,5 +200,5 @@ def shield_event_record(event: Any, shield_id: str, *, whole: bool = False) -> m
                                               threat_titles=tuple(step.threat_titles), this=bool(step.this))
                        for step in event.timeline), event_id=shields.event_id(shield_id, event))
 
-__all__ = ["AGENT_NAMES", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record", "freeze_record", "protected_record",
-           "refusal_record", "sandbox_record", "shield_event_record", "shield_record", "ssh_record", "threat_record"]
+__all__ = ["AGENT_NAMES", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record", "protected_record",
+           "refusal_record", "sandbox_record", "shield_event_record", "shield_record", "threat_record"]
