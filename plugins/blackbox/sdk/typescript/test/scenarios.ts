@@ -83,6 +83,10 @@ const scenarios: Record<string, () => Promise<void>> = {
     const page = await bb.findings.recent({ limit: 2 });
     assert.deepEqual(page.items.map((item) => item.id), ["f-0", "f-1"]);
     assert.deepEqual((await bb.findings.recent({ limit: 2, cursor: page.nextCursor })).items.map((item) => item.id), ["f-2"]);
+    const every: string[] = [];
+    for await (const item of page.iterAll()) every.push(item.id);   // auto-paging, from the same page
+    assert.deepEqual(every, ["f-0", "f-1", "f-2"]);
+    assert.equal(await (await page.nextPage())?.nextPage(), null);
     assert.equal((await bb.threats.status()).state, "synced");
     const secret = process.env.EXPECTED_SECRET ?? "never-empty";
     assert.ok(!String(bb).includes(secret) && !JSON.stringify({ bb }).includes(secret));

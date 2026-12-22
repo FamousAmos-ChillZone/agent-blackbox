@@ -189,6 +189,8 @@ def _py_owner_reads(fake, _pause):
     page = bb.findings.recent(limit=2)
     assert [item.id for item in page.items] == ["f-0", "f-1"]
     assert [item.id for item in bb.findings.recent(limit=2, cursor=page.next_cursor).items] == ["f-2"]
+    assert [item.id for item in page.iter_all()] == ["f-0", "f-1", "f-2"]   # auto-paging, from the same page
+    assert page.next_page().next_page() is None
     assert bb.threats.status().state == "synced"
     assert fake.key not in repr(bb) and fake.key not in str(bb)
 

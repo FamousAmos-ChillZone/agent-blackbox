@@ -3,6 +3,9 @@
 Usage::
 
     page = bb.findings.recent(limit=20)          # Page[Finding]: .items, .next_cursor, .total
+    for finding in page.iter_all():              # every item, asking for the next pages as it goes
+        ...
+    async for finding in page.aiter_all():       # the same from the async client, off the event loop
     change = bb.settings.update(mode="audit")    # Change: applied at once, or held for the person
     if not change.applied:
         change = change.wait(timeout=120)        # resends the same change once the person said yes
@@ -13,10 +16,11 @@ not one namespace's operations.
 
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
-from dataclasses import dataclass
-from typing import Callable, Generic, Optional, TypeVar
+from dataclasses import dataclass, field
+from typing import AsyncIterator, Callable, Generic, Iterator, Optional, TypeVar
 
 from . import errors, models
 from .transport import Answer
@@ -34,6 +38,34 @@ class Page(Generic[Record]):
     next_cursor: Optional[str] = None
     #: How many there are in all, when the engine can tell it exactly (the owner's findings); else None.
     total: Optional[int] = None
+    #: Asks the same list again from a cursor (set by the namespace that read this page; None: no more pages).
+    _fetch: Optional[Callable[[str], Page[Record]]] = field(default=None, repr=False, compare=False)
+
+    def next_page(self) -> Optional[Page[Record]]:
+        """The next page of the same list, or None when this is the last one."""
+        if self.next_cursor is None or self._fetch is None:
+            return None
+        return self._fetch(self.next_cursor)
+
+    def iter_all(self) -> Iterator[Record]:
+        """Every item from this page on, asking for each next page as the last one runs out (auto-paging). An
+        engine that gives a cursor twice raises :class:`errors.EngineError` instead of looping forever."""
+        page: Optional[Page[Record]] = self
+        seen: set[str] = set()
+        while page is not None:
+            yield from page.items
+            if page.next_cursor in seen:
+                raise errors.EngineError(f"the engine gave the cursor {page.next_cursor!r} twice")
+            if page.next_cursor is not None:
+                seen.add(page.next_cursor)
+            page = page.next_page()
+
+    async def aiter_all(self) -> AsyncIterator[Record]:
+        """:meth:`iter_all` for the async client: each next page is asked in a worker thread, never on the loop."""
+        pages = self.iter_all()
+        done = object()
+        while (item := await asyncio.to_thread(next, pages, done)) is not done:
+            yield item  # type: ignore[misc]
 
 
 @dataclass(frozen=True)
@@ -66,11 +98,12 @@ class Change(Generic[Record]):
             pause.wait(poll_every)
 
 
-def _page(answer: Answer, record: type) -> Page:
+def _page(answer: Answer, record: type, fetch: Optional[Callable[[str], Page]] = None) -> Page:
+    """*answer*'s list as a :class:`Page` of *record*; *fetch* asks the same list from a cursor (auto-paging)."""
     body = answer.body if isinstance(answer.body, dict) else {}
     total = body.get("total")
     return Page(tuple(record.from_json(item) for item in body.get("items") or ()), body.get("next_cursor"),
-                total if isinstance(total, int) and not isinstance(total, bool) else None)
+                total if isinstance(total, int) and not isinstance(total, bool) else None, _fetch=fetch)
 
 
 __all__ = ["POLL_SECONDS", "Change", "Page"]

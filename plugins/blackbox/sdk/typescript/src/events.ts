@@ -15,7 +15,7 @@
 
 import { EngineConnectionLost, EngineNotRunning, EngineTimeout } from "./errors.ts";
 import type * as m from "./models.ts";
-import type { Page, Requester } from "./namespaces.ts";
+import { makePage, type Page, type Requester } from "./namespaces.ts";
 
 const PATH = "/api/v1/events";
 export const MAX_WAIT_SECONDS = 25;
@@ -40,7 +40,7 @@ function query(cursor: string | null | undefined, kinds: string[] | undefined, w
 async function page(c: Timed, cursor: string | null | undefined, kinds: string[] | undefined, wait: number): Promise<Page<m.Event>> {
   const answer = await c.request("GET", PATH, { query: query(cursor, kinds, wait), timeoutMs: wait * 1000 + c.options.timeoutMs });
   const body = (answer.body ?? {}) as { items?: m.Event[]; next_cursor?: string | null };
-  return { items: body.items ?? [], nextCursor: body.next_cursor ?? null, total: null };   // events have no total
+  return makePage(body.items ?? [], body.next_cursor ?? null, null);   // events have no total; the stream pages itself
 }
 
 /** An endless, resumable async iterable of events. */

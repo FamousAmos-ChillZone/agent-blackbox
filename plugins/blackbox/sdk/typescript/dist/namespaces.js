@@ -11,9 +11,28 @@
  * Not here on purpose: `approvals.answer` (waits for the closed pairing record, S4), the assistant
  * (DEC-275) and per-shield actions (design §2).
  */
-import { ApprovalDenied, ApprovalExpired } from "./errors.js";
+import { ApprovalDenied, ApprovalExpired, EngineError } from "./errors.js";
 import { HELD } from "./wire.js";
 export const POLL_MS = 500;
+/** A page of `items`; `fetch` asks the same list again from a cursor (none: no more pages). */
+export function makePage(items, nextCursor, total, fetch) {
+    const self = {
+        items, nextCursor, total,
+        nextPage: async () => (nextCursor !== null && fetch ? fetch(nextCursor) : null),
+        async *iterAll() {
+            const seen = new Set();
+            for (let current = self; current; current = await current.nextPage()) {
+                yield* current.items;
+                if (current.nextCursor !== null && seen.has(current.nextCursor)) {
+                    throw new EngineError(`the engine gave the cursor ${JSON.stringify(current.nextCursor)} twice`);
+                }
+                if (current.nextCursor !== null)
+                    seen.add(current.nextCursor);
+            }
+        },
+    };
+    return self;
+}
 /** The result of a change: applied with its new `value`, or held with its `approval`. */
 export class Change {
     applied;
@@ -52,10 +71,9 @@ function query(values) {
     return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== undefined)
         .map(([key, value]) => [key, String(value)]));
 }
-function page(answer) {
+function page(answer, fetch) {
     const body = (answer.body ?? {});
-    return { items: body.items ?? [], nextCursor: body.next_cursor ?? null,
-        total: typeof body.total === "number" && Number.isInteger(body.total) ? body.total : null };
+    return makePage(body.items ?? [], body.next_cursor ?? null, typeof body.total === "number" && Number.isInteger(body.total) ? body.total : null, fetch);
 }
 class Namespace {
     c;
@@ -66,7 +84,7 @@ class Namespace {
         return (await this.c.request("GET", path, { query: query(values) })).body;
     }
     async fetchPage(path, values = {}) {
-        return page(await this.c.request("GET", path, { query: query(values) }));
+        return page(await this.c.request("GET", path, { query: query(values) }), (cursor) => this.fetchPage(path, { ...values, cursor }));
     }
     async post(path, body) {
         return (await this.c.request("POST", path, { body })).body;

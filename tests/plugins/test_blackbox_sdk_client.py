@@ -479,3 +479,27 @@ def test_a_redirect_is_never_followed(home):
         engine.answers["/api/v1/findings"] = [(307, {})]
         with pytest.raises(errors.EngineError):
             bb.request("GET", "/api/v1/findings")
+
+
+def test_auto_paging_stops_at_the_last_page_and_refuses_a_cursor_given_twice():
+    """Auto-paging (the industry benchmark's gap): ``iter_all`` asks each next page until one has no cursor, and an
+    engine that hands back a cursor it already gave raises instead of looping forever; ``aiter_all`` is the same from
+    the async client."""
+    from blackbox.pages import Page
+    asked = []
+
+    def pages(cursor):
+        asked.append(cursor)
+        return {"1": Page(("b",), "2", _fetch=pages), "2": Page(("c",), None, _fetch=pages)}[cursor]
+
+    first = Page(("a",), "1", _fetch=pages)
+    assert list(first.iter_all()) == ["a", "b", "c"] and asked == ["1", "2"]
+
+    async def every():
+        return [item async for item in first.aiter_all()]
+
+    assert asyncio.run(every()) == ["a", "b", "c"]
+    looping = Page(("x",), "1", _fetch=lambda cursor: Page(("y",), "1", _fetch=None))
+    with pytest.raises(errors.EngineError):
+        list(looping.iter_all())
+    assert Page(("only",)).next_page() is None

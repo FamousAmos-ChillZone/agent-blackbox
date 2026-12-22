@@ -43,7 +43,10 @@ class _Namespace:
         return record.from_json(self._c.request("GET", path, query=_query(**query)).body)
 
     def _list(self, path: str, record: type, **query: object) -> Page:
-        return _page(self._c.request("GET", path, query=_query(**query)), record)
+        """One page of the list at *path*; its ``iter_all`` asks the same list from each next cursor."""
+        def fetch(cursor: str) -> Page:
+            return self._list(path, record, **{**query, "cursor": cursor})
+        return _page(self._c.request("GET", path, query=_query(**query)), record, fetch)
 
     def _change(self, path: str, body: dict, record: type, *, many: bool = False) -> Change:
         answer = self._c.request("POST", path, body=body)

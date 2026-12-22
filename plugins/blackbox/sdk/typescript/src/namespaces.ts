@@ -12,7 +12,7 @@
  * (DEC-275) and per-shield actions (design §2).
  */
 
-import { ApprovalDenied, ApprovalExpired } from "./errors.ts";
+import { ApprovalDenied, ApprovalExpired, EngineError } from "./errors.ts";
 import type * as m from "./models.ts";
 import { HELD, type Answer } from "./wire.ts";
 
@@ -28,6 +28,31 @@ export interface Page<T> {
   nextCursor: string | null;
   /** How many there are in all, when the engine can tell it exactly (the owner's findings); else null. */
   total: number | null;
+  /** The next page of the same list, or null when this is the last one. */
+  nextPage(): Promise<Page<T> | null>;
+  /** Every item from this page on, asking for each next page as the last one runs out (auto-paging):
+   * `for await (const finding of page.iterAll())`. An engine that gives a cursor twice throws `EngineError`. */
+  iterAll(): AsyncIterable<T>;
+}
+
+/** A page of `items`; `fetch` asks the same list again from a cursor (none: no more pages). */
+export function makePage<T>(items: readonly T[], nextCursor: string | null, total: number | null,
+                            fetch?: (cursor: string) => Promise<Page<T>>): Page<T> {
+  const self: Page<T> = {
+    items, nextCursor, total,
+    nextPage: async () => (nextCursor !== null && fetch ? fetch(nextCursor) : null),
+    async *iterAll() {
+      const seen = new Set<string>();
+      for (let current: Page<T> | null = self; current; current = await current.nextPage()) {
+        yield* current.items;
+        if (current.nextCursor !== null && seen.has(current.nextCursor)) {
+          throw new EngineError(`the engine gave the cursor ${JSON.stringify(current.nextCursor)} twice`);
+        }
+        if (current.nextCursor !== null) seen.add(current.nextCursor);
+      }
+    },
+  };
+  return self;
 }
 
 /** The result of a change: applied with its new `value`, or held with its `approval`. */
@@ -61,10 +86,10 @@ function query(values: Record<string, string | number | null | undefined>): Reco
     .map(([key, value]) => [key, String(value)]));
 }
 
-function page<T>(answer: Answer): Page<T> {
+function page<T>(answer: Answer, fetch?: (cursor: string) => Promise<Page<T>>): Page<T> {
   const body = (answer.body ?? {}) as { items?: T[]; next_cursor?: string | null; total?: unknown };
-  return { items: body.items ?? [], nextCursor: body.next_cursor ?? null,
-           total: typeof body.total === "number" && Number.isInteger(body.total) ? body.total : null };
+  return makePage(body.items ?? [], body.next_cursor ?? null,
+                  typeof body.total === "number" && Number.isInteger(body.total) ? body.total : null, fetch);
 }
 
 class Namespace {
@@ -75,7 +100,8 @@ class Namespace {
   }
 
   protected async fetchPage<T>(path: string, values: Record<string, string | number | null | undefined> = {}): Promise<Page<T>> {
-    return page<T>(await this.c.request("GET", path, { query: query(values) }));
+    return page<T>(await this.c.request("GET", path, { query: query(values) }),
+                   (cursor) => this.fetchPage<T>(path, { ...values, cursor }));
   }
 
   protected async post<T>(path: string, body: unknown): Promise<T> {

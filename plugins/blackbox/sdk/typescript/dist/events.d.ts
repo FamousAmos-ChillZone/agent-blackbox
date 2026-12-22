@@ -13,7 +13,7 @@
  * keeps it in `gaps` and warns. While the engine is away a stream waits and resumes from the same cursor.
  */
 import type * as m from "./models.ts";
-import type { Page, Requester } from "./namespaces.ts";
+import { type Page, type Requester } from "./namespaces.ts";
 export declare const MAX_WAIT_SECONDS = 25;
 export interface StreamOptions {
     cursor?: string | null;

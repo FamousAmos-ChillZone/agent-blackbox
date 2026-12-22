@@ -13,6 +13,7 @@
  * keeps it in `gaps` and warns. While the engine is away a stream waits and resumes from the same cursor.
  */
 import { EngineConnectionLost, EngineNotRunning, EngineTimeout } from "./errors.js";
+import { makePage } from "./namespaces.js";
 const PATH = "/api/v1/events";
 export const MAX_WAIT_SECONDS = 25;
 const AWAY_PAUSE_MS = 1000;
@@ -27,7 +28,7 @@ function query(cursor, kinds, wait) {
 async function page(c, cursor, kinds, wait) {
     const answer = await c.request("GET", PATH, { query: query(cursor, kinds, wait), timeoutMs: wait * 1000 + c.options.timeoutMs });
     const body = (answer.body ?? {});
-    return { items: body.items ?? [], nextCursor: body.next_cursor ?? null, total: null }; // events have no total
+    return makePage(body.items ?? [], body.next_cursor ?? null, null); // events have no total; the stream pages itself
 }
 /** An endless, resumable async iterable of events. */
 export class EventStream {

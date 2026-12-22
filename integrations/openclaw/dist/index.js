@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:27e222f8999b0b2aa20c7c6248f3ca5ffe246bd3666e646f7c857f9396bafa9a */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:59b10e3a2424ef672170ca9921552c4a7f0eb8362c824485f4e3df655a98c3e6 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3908,125 +3908,31 @@ function readOwnerKey(home) {
   }
 }
 
-// ../../plugins/blackbox/sdk/typescript/dist/events.js
-var PATH = "/api/v1/events";
-var MAX_WAIT_SECONDS = 25;
-var AWAY_PAUSE_MS = 1e3;
-function query(cursor, kinds, wait) {
-  const values = { wait: String(wait) };
-  if (cursor)
-    values.cursor = cursor;
-  if (kinds?.length)
-    values.kinds = kinds.join(",");
-  return values;
-}
-async function page(c, cursor, kinds, wait) {
-  const answer = await c.request("GET", PATH, { query: query(cursor, kinds, wait), timeoutMs: wait * 1e3 + c.options.timeoutMs });
-  const body = answer.body ?? {};
-  return { items: body.items ?? [], nextCursor: body.next_cursor ?? null, total: null };
-}
-var EventStream = class {
-  c;
-  cursor;
-  #closed = false;
-  #wait;
-  constructor(c, options2) {
-    this.c = c;
-    this.cursor = options2.cursor ?? null;
-    this.#wait = Math.max(0, Math.min(options2.wait ?? MAX_WAIT_SECONDS, MAX_WAIT_SECONDS));
-    this.kinds = options2.kinds;
-  }
-  kinds;
-  /** End the stream (after the poll in flight, at most `wait` seconds). */
-  close() {
-    this.#closed = true;
-  }
-  get closed() {
-    return this.#closed;
-  }
-  async *[Symbol.asyncIterator]() {
-    while (!this.#closed) {
-      let next;
-      try {
-        next = await page(this.c, this.cursor, this.kinds, this.#wait);
-      } catch (error) {
-        if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost))
-          throw error;
-        await new Promise((done) => setTimeout(done, AWAY_PAUSE_MS));
-        continue;
-      }
-      for (const event of next.items) {
-        this.cursor = event.cursor;
-        yield event;
-        if (this.#closed)
-          return;
-      }
-      this.cursor = next.nextCursor ?? this.cursor;
-    }
-  }
-};
-var Subscription = class {
-  stream;
-  kind;
-  handler;
-  gaps = [];
-  done;
-  constructor(stream, kind, handler) {
-    this.stream = stream;
-    this.kind = kind;
-    this.handler = handler;
-    this.done = this.run();
-  }
-  get cursor() {
-    return this.stream.cursor;
-  }
-  cancel() {
-    this.stream.close();
-  }
-  async run() {
-    for await (const event of this.stream) {
-      if (this.kind === event.kind || this.kind === "*") {
-        try {
-          await this.handler(event);
-        } catch (error) {
-          console.error(`blackbox: an events handler failed on ${event.kind} ${event.cursor}:`, error);
-        }
-      } else if (event.kind === "gap") {
-        this.gaps.push(event);
-        console.warn(`blackbox: events from ${event.gap_from} to ${event.gap_to} can no longer be read`);
-      }
-    }
-  }
-};
-var Events = class {
-  c;
-  constructor(c) {
-    this.c = c;
-  }
-  /** One page after `cursor` (none: the oldest kept; "now": only what comes next). Throws when the engine is away. */
-  read(options2 = {}) {
-    return page(this.c, options2.cursor, options2.kinds, Math.min(options2.wait ?? 0, MAX_WAIT_SECONDS));
-  }
-  /** Every event after `cursor`, forever (iterate it; `close()` ends it). */
-  stream(options2 = {}) {
-    return new EventStream(this.c, options2);
-  }
-  /** Call `handler` with every event of `kind` ("*": all) from `cursor` on ("now" by default). */
-  on(kind, handler, options2 = {}) {
-    const stream = new EventStream(this.c, {
-      ...options2,
-      cursor: options2.cursor === void 0 ? "now" : options2.cursor,
-      kinds: kind === "*" ? void 0 : [kind]
-    });
-    return new Subscription(stream, kind, handler);
-  }
-};
-
 // ../../plugins/blackbox/sdk/typescript/dist/wire.js
 var HELD = 428;
 
 // ../../plugins/blackbox/sdk/typescript/dist/namespaces.js
 var POLL_MS2 = 500;
+function makePage(items, nextCursor, total, fetch2) {
+  const self = {
+    items,
+    nextCursor,
+    total,
+    nextPage: async () => nextCursor !== null && fetch2 ? fetch2(nextCursor) : null,
+    async *iterAll() {
+      const seen = /* @__PURE__ */ new Set();
+      for (let current = self; current; current = await current.nextPage()) {
+        yield* current.items;
+        if (current.nextCursor !== null && seen.has(current.nextCursor)) {
+          throw new EngineError(`the engine gave the cursor ${JSON.stringify(current.nextCursor)} twice`);
+        }
+        if (current.nextCursor !== null)
+          seen.add(current.nextCursor);
+      }
+    }
+  };
+  return self;
+}
 var Change = class {
   applied;
   value;
@@ -4060,16 +3966,12 @@ var Change = class {
     }
   }
 };
-function query2(values) {
+function query(values) {
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== void 0).map(([key, value]) => [key, String(value)]));
 }
-function page2(answer) {
+function page(answer, fetch2) {
   const body = answer.body ?? {};
-  return {
-    items: body.items ?? [],
-    nextCursor: body.next_cursor ?? null,
-    total: typeof body.total === "number" && Number.isInteger(body.total) ? body.total : null
-  };
+  return makePage(body.items ?? [], body.next_cursor ?? null, typeof body.total === "number" && Number.isInteger(body.total) ? body.total : null, fetch2);
 }
 var Namespace = class {
   c;
@@ -4077,10 +3979,10 @@ var Namespace = class {
     this.c = c;
   }
   async fetchOne(path6, values = {}) {
-    return (await this.c.request("GET", path6, { query: query2(values) })).body;
+    return (await this.c.request("GET", path6, { query: query(values) })).body;
   }
   async fetchPage(path6, values = {}) {
-    return page2(await this.c.request("GET", path6, { query: query2(values) }));
+    return page(await this.c.request("GET", path6, { query: query(values) }), (cursor) => this.fetchPage(path6, { ...values, cursor }));
   }
   async post(path6, body) {
     return (await this.c.request("POST", path6, { body })).body;
@@ -4091,7 +3993,7 @@ var Namespace = class {
       const approval = answer.body.approval;
       return new Change(false, null, approval, (id) => this.fetchOne(`/api/v1/approvals/${encodeURIComponent(id)}`), () => this.change(path6, body, many));
     }
-    return new Change(true, many ? page2(answer) : answer.body, null);
+    return new Change(true, many ? page(answer) : answer.body, null);
   }
 };
 var one = encodeURIComponent;
@@ -4324,6 +4226,120 @@ var Protection = class extends Namespace {
 var Jobs = class extends Namespace {
   get(id) {
     return this.fetchOne(`/api/v1/jobs/${one(id)}`);
+  }
+};
+
+// ../../plugins/blackbox/sdk/typescript/dist/events.js
+var PATH = "/api/v1/events";
+var MAX_WAIT_SECONDS = 25;
+var AWAY_PAUSE_MS = 1e3;
+function query2(cursor, kinds, wait) {
+  const values = { wait: String(wait) };
+  if (cursor)
+    values.cursor = cursor;
+  if (kinds?.length)
+    values.kinds = kinds.join(",");
+  return values;
+}
+async function page2(c, cursor, kinds, wait) {
+  const answer = await c.request("GET", PATH, { query: query2(cursor, kinds, wait), timeoutMs: wait * 1e3 + c.options.timeoutMs });
+  const body = answer.body ?? {};
+  return makePage(body.items ?? [], body.next_cursor ?? null, null);
+}
+var EventStream = class {
+  c;
+  cursor;
+  #closed = false;
+  #wait;
+  constructor(c, options2) {
+    this.c = c;
+    this.cursor = options2.cursor ?? null;
+    this.#wait = Math.max(0, Math.min(options2.wait ?? MAX_WAIT_SECONDS, MAX_WAIT_SECONDS));
+    this.kinds = options2.kinds;
+  }
+  kinds;
+  /** End the stream (after the poll in flight, at most `wait` seconds). */
+  close() {
+    this.#closed = true;
+  }
+  get closed() {
+    return this.#closed;
+  }
+  async *[Symbol.asyncIterator]() {
+    while (!this.#closed) {
+      let next;
+      try {
+        next = await page2(this.c, this.cursor, this.kinds, this.#wait);
+      } catch (error) {
+        if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost))
+          throw error;
+        await new Promise((done) => setTimeout(done, AWAY_PAUSE_MS));
+        continue;
+      }
+      for (const event of next.items) {
+        this.cursor = event.cursor;
+        yield event;
+        if (this.#closed)
+          return;
+      }
+      this.cursor = next.nextCursor ?? this.cursor;
+    }
+  }
+};
+var Subscription = class {
+  stream;
+  kind;
+  handler;
+  gaps = [];
+  done;
+  constructor(stream, kind, handler) {
+    this.stream = stream;
+    this.kind = kind;
+    this.handler = handler;
+    this.done = this.run();
+  }
+  get cursor() {
+    return this.stream.cursor;
+  }
+  cancel() {
+    this.stream.close();
+  }
+  async run() {
+    for await (const event of this.stream) {
+      if (this.kind === event.kind || this.kind === "*") {
+        try {
+          await this.handler(event);
+        } catch (error) {
+          console.error(`blackbox: an events handler failed on ${event.kind} ${event.cursor}:`, error);
+        }
+      } else if (event.kind === "gap") {
+        this.gaps.push(event);
+        console.warn(`blackbox: events from ${event.gap_from} to ${event.gap_to} can no longer be read`);
+      }
+    }
+  }
+};
+var Events = class {
+  c;
+  constructor(c) {
+    this.c = c;
+  }
+  /** One page after `cursor` (none: the oldest kept; "now": only what comes next). Throws when the engine is away. */
+  read(options2 = {}) {
+    return page2(this.c, options2.cursor, options2.kinds, Math.min(options2.wait ?? 0, MAX_WAIT_SECONDS));
+  }
+  /** Every event after `cursor`, forever (iterate it; `close()` ends it). */
+  stream(options2 = {}) {
+    return new EventStream(this.c, options2);
+  }
+  /** Call `handler` with every event of `kind` ("*": all) from `cursor` on ("now" by default). */
+  on(kind, handler, options2 = {}) {
+    const stream = new EventStream(this.c, {
+      ...options2,
+      cursor: options2.cursor === void 0 ? "now" : options2.cursor,
+      kinds: kind === "*" ? void 0 : [kind]
+    });
+    return new Subscription(stream, kind, handler);
   }
 };
 
