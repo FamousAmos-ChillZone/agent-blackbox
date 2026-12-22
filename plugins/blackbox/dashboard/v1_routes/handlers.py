@@ -72,7 +72,7 @@ def _own_agent(call: Call) -> Any:
 
 def own_instance(call: Call) -> str:
     """The agent instance the connection resolves to ("" for the owner, and when it can not be told): an agent reads
-    only its own instance's findings and events (Sara's U1)."""
+    only its own instance's findings and events (security review U1)."""
     from ... import agent_hooks
     return agent_hooks.instance_of(call.caller.agent, call.caller.pid) if call.caller.scope == AGENT else ""
 

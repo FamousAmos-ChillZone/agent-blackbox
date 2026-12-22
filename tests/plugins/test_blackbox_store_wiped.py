@@ -265,7 +265,7 @@ def test_an_asset_the_node_still_lists_under_any_status_is_never_a_proven_drop(v
 
 
 def _probe(verified):
-    """Theo's probe (review of 43cb96bfff): X (PART_A) leaves the node's list, B (PART_B) stays listed
+    """A reviewer's probe (review of 43cb96bfff): X (PART_A) leaves the node's list, B (PART_B) stays listed
     unconfirmed, and a newer confirmed asset keeps the list from being empty (BB-096)."""
     from tests.plugins.test_blackbox_live_lookup import VM
     newer = f"{VM}999"

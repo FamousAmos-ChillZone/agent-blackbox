@@ -1,4 +1,4 @@
-"""Every finding row is one occurrence (DEC-290, Leah's review L1): a finding's ``id`` is the threat's identifier, so
+"""Every finding row is one occurrence (DEC-290, the privacy review L1): a finding's ``id`` is the threat's identifier, so
 two sessions' rows share it, and a read by it could answer another session's row. Contracts:
 
 * the audit writer gives each finding row its own occurrence id (128 random bits, hex), written in BOTH logs

@@ -56,7 +56,7 @@ def _found_in(row: audit.FindingRow) -> str:
 def agent_view(finding: models.Finding) -> models.Finding:
     """*finding* as any caller but the owner may see it: no rule id (S6: it would map the rules to probe), and — for a
     finding met in the person's own prompt — no ``evidence``, no ``matched`` and of its ``fields`` only the context
-    word: those hold up to 200 characters of the person's conversation (Leah's review of DEC-290, item 5)."""
+    word: those hold up to 200 characters of the person's conversation (the privacy review of DEC-290, item 5)."""
     if finding.found_in != PERSONS_PROMPT:
         return dataclasses.replace(finding, rule="")
     return dataclasses.replace(finding, rule="", evidence="", matched="", fields={"context": PERSONS_PROMPT})
@@ -79,7 +79,7 @@ def to_finding(row: audit.FindingRow, *, blocking: bool = False) -> models.Findi
 
 def to_verdict(verdict: Mapping[str, object]) -> models.Verdict:
     """The public record of a guard verdict. A decision word the contract does not know is a block: a verdict
-    nobody can read is not one to let a call through on (Sara's review)."""
+    nobody can read is not one to let a call through on (the security review)."""
     decision, overridden = _DECISIONS.get(str(verdict.get("decision") or ""), ("block", False))
     blocked = {str(ident) for ident in verdict.get("blocked") or ()}
     from .. import audit

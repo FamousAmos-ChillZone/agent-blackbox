@@ -214,7 +214,7 @@ def test_every_agent_without_the_project_tick_names_no_project_and_deny_applies_
 
 
 def test_one_bad_answer_entry_is_dropped_never_the_whole_ask_read():
-    """Elias's review of F2b (LES-PENDING-72c44c: read a stored list entry by entry): an answer entry that is not a
+    """The engine owner's review of F2b (LES-PENDING-72c44c: read a stored list entry by entry): an answer entry that is not a
     mapping, or names no choice, is dropped alone; the ask and its good answers stay. Answers that are not a list are
     none."""
     front = load_blackbox("shields").front
@@ -225,7 +225,7 @@ def test_one_bad_answer_entry_is_dropped_never_the_whole_ask_read():
 
 
 def test_real_denials_through_v1_make_the_held_back_line_v1_serves(v1):
-    """The card's step 6 end to end, below the browser (the PM's ask after Mira's VM check): an agent instance asks for
+    """The card's step 6 end to end, below the browser (asked after the VM check): an agent instance asks for
     keychain items one after another, the person denies each through v1's own answer route, and after the store's
     limit Blackbox stops asking — the one line v1's held-back read serves, in the shield's words. Nothing is faked:
     the real request store, its limits and the real answer path."""

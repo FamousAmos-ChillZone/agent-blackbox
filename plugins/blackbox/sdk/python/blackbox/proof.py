@@ -8,7 +8,7 @@ Usage::
         # the same connection may now carry bearer(key) in X-Blackbox-Token
         ...
 
-Two keys are derived from the owner key, and the raw key never leaves the program (Sara's review):
+Two keys are derived from the owner key, and the raw key never leaves the program (the security review):
 
 * the PROOF key, ``HMAC(key, "blackbox-proof-key/v1")``: the engine signs ``blackbox-engine-proof/v1 \\n nonce
   \\n port \\n instance_id`` with it. Only a holder of the key can sign a fresh nonce, so a program that took

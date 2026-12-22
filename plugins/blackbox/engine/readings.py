@@ -196,7 +196,7 @@ def catalogue_record(view: Mapping[str, Any]) -> models.PermissionCatalogue:
 
 
 
-# -- the shields screen's events (§18; DEC-290, Leah's R5) --------------------------------------------------------------
+# -- the shields screen's events (§18; DEC-290, privacy review R5) --------------------------------------------------------------
 
 def shield_event_record(event: Any) -> models.ShieldEvent:
     """A shield's event (``shields.ShieldEvent``) as the LIST serves it: never the person's request — ``asked`` is

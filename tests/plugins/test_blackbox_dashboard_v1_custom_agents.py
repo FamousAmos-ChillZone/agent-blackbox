@@ -9,10 +9,10 @@ Contracts:
 - an agent's process is judged as its own agent: its label is ignored and it registers nothing;
 - an unidentified program may use a name bound to its own program and never registers one;
 - an owner whose program could not be named binds nothing (403 ``caller_unverified``);
-- T1 (Sara): a name binds to the program AND the files its command line names, so another script under the same
+- T1 (security review): a name binds to the program AND the files its command line names, so another script under the same
   interpreter is not trusted; an interpreter that names no file (``-c``, ``-m``, stdin) or a command line that can
   not be read binds nothing;
-- T2 (Sara): every USE of a bound name, not only the binding, needs the caller's ancestry read.
+- T2 (security review): every USE of a bound name, not only the binding, needs the caller's ancestry read.
 """
 
 from __future__ import annotations
@@ -149,7 +149,7 @@ def test_re_trusting_a_name_is_held_for_the_person_then_the_next_owner_use_binds
 
 
 def test_t3_an_interpreter_told_to_run_code_from_its_arguments_binds_nothing(tmp_path, monkeypatch):
-    """Sara's T3: ``python3 -c '<code>' /path/bot.py`` names bot.py but runs other code — it must not pass as
+    """Security review T3: ``python3 -c '<code>' /path/bot.py`` names bot.py but runs other code — it must not pass as
     ``python3 bot.py``. With code from the arguments (-c, -m, -e, …, or stdin), nothing binds or matches."""
     custom = load_blackbox("engine.custom_agents")
     bot = tmp_path / "bot.py"

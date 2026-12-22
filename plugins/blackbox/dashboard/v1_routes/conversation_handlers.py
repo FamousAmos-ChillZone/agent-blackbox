@@ -7,7 +7,7 @@ Usage::
     CONVERSATION_HANDLERS["findings.occurrence"](call)   # -> a JSON response
 
 Owner only (the route table's scope). "The page the engine served" is the paired browser's cookie as well as the
-bearer (``session_gate.paired_browser``: Sara's S1).
+bearer (``session_gate.paired_browser``: security review S1).
 """
 
 from __future__ import annotations

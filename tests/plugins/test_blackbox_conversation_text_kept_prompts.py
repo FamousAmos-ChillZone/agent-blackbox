@@ -1,4 +1,4 @@
-"""A prompt the person chose to keep, read through v1 (DEC-290 kind B, design §16.6; Leah's R1), on the real app and
+"""A prompt the person chose to keep, read through v1 (DEC-290 kind B, design §16.6; privacy review R1), on the real app and
 the real instance store. Contracts, in the read's order:
 
 * an agent is refused; an owner whose ancestry could not be read gets ``caller_unverified``;
@@ -98,7 +98,7 @@ def test_the_switch_and_the_caller_refuse_as_for_a_findings_conversation(v1, mon
 
 
 def test_a_prompt_kept_longer_than_the_history_keeps_is_never_served(v1, monkeypatch):
-    """Elias's review (a): the hourly expiry may not have run yet, so the read itself holds the retention — an entry
+    """The engine owner's review (a): the hourly expiry may not have run yet, so the read itself holds the retention — an entry
     older than ``agent_activity.history_days`` is 404 while recording is on."""
     instances, model, hooks = (load_blackbox("agent_hooks.instances"), load_blackbox("agent_hooks.instances.model"),
                                load_blackbox("agent_hooks"))
@@ -114,7 +114,7 @@ def test_a_prompt_kept_longer_than_the_history_keeps_is_never_served(v1, monkeyp
 
 
 def test_an_unreadable_line_never_hides_the_kept_prompt_behind_it(v1, monkeypatch):
-    """Elias's review (b): the store skips a line it can not read, so a full page of the timeline comes back short
+    """The engine owner's review (b): the store skips a line it can not read, so a full page of the timeline comes back short
     while more follow; the read never takes a short page for the end. A first page of 500 lines, one unreadable,
     then the kept prompt."""
     instances, model, hooks = (load_blackbox("agent_hooks.instances"), load_blackbox("agent_hooks.instances.model"),

@@ -20,7 +20,7 @@ def _finding_summary(finding: dict[str, Any]) -> dict[str, Any]:
     return {
         "identifier": finding.get("identifier"),
         # WHY one id per row, in both logs: the identifier names the threat, so a read by it could answer another
-        # session's row (DEC-290, Leah's L1); the conversation is read, audited and deleted by this id alone.
+        # session's row (DEC-290, privacy review L1); the conversation is read, audited and deleted by this id alone.
         "occurrence": secrets.token_hex(OCCURRENCE_BYTES),
         "category": finding.get("category"),
         "severity": finding.get("severity"),

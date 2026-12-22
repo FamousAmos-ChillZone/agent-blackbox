@@ -289,7 +289,7 @@ def detail(key: str, *, with_text: bool = False, **page: Any) -> Optional[dict[s
 def kept_prompt(key: str, entry: str) -> Optional[tuple[float, str]]:
     """``(when, text)`` of the prompt kept as *entry* of instance *key* (``instances.entry_id``), while prompt-text
     recording is on; None otherwise — recording off, no such entry, an entry with no kept text, or one older than the
-    history's retention (DEC-290: the switch never serves what the person stopped keeping; Elias's review: the hourly
+    history's retention (DEC-290: the switch never serves what the person stopped keeping; the engine owner's review: the hourly
     expiry may not have run yet). The timeline is read once, whole: an unreadable line can not end the search."""
     from .instances import entry_id
     if not prompt_text.recording():

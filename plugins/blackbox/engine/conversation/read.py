@@ -1,11 +1,11 @@
-"""Reading the conversation around ONE finding occurrence through v1 (DEC-290, design §16.3; Leah's L1, L2, (b); Sara's
+"""Reading the conversation around ONE finding occurrence through v1 (DEC-290, design §16.3; privacy review L1, L2, (b); security review
 S2, S3). The order is the contract:
 
-1. the occurrence (Leah's L1): keyed on its own id, never the threat's identifier; a row written before occurrences
+1. the occurrence (privacy review L1): keyed on its own id, never the threat's identifier; a row written before occurrences
    existed has none and is never served here (could not tell which session: the protective branch);
 2. the caller (L2): an owner whose ancestry could not be read is refused (``caller_unverified``);
 3. the person's switch (``setting.serving``): ``on`` serves any owner program, ``this-dashboard`` only the page the
-   engine served (its paired browser's cookie as well as the bearer: Sara's S1), ``off`` nobody
+   engine served (its paired browser's cookie as well as the bearer: security review S1), ``off`` nobody
    (``conversation_text_off``) — a consent setting, not a lock against the person's own programs (S2);
 4. the audit row, BEFORE the text is served: which occurrence, which caller class, the asking program and its
    arguments (bounded, secrets removed: S3), when — never the text. When it can not be written, the read is refused
@@ -129,7 +129,7 @@ def finding_conversation(occurrence: str, *, include: bool, asker: Asker) -> mod
 def kept_prompt(instance: str, entry: str, *, asker: Asker) -> models.KeptPrompt:
     """The prompt kept as *entry* of agent *instance* (``agent_hooks.entry_id``), through the same order as a finding's
     conversation: the caller, the switch, the audit row first (kind ``kept-prompt``), then the text. Only while its
-    own recording is on (Leah's R1): recording off, no such entry or no kept text is 404."""
+    own recording is on (privacy review R1): recording off, no such entry or no kept text is 404."""
     from ... import agent_hooks
     refused = _allowed(asker)
     if refused is not None:

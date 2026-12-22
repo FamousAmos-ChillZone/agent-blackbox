@@ -72,7 +72,7 @@ class FakeEngine:
               "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage",
               "agents.instance_actions", "agents.profiles", "agents.process")
     #: What ``trouble_on_check`` can make a check answer: no verdict in time, an error, or a body that
-    #: is not a verdict (the client must block on each, Sara's S3).
+    #: is not a verdict (the client must block on each, security review S3).
     TROUBLES = ("late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage")
 
     def __init__(self, *, engine_version: str = client.MIN_ENGINE_VERSION):

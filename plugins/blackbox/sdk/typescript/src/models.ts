@@ -244,7 +244,7 @@ export interface NotificationPolicy {
   digest?: boolean;
 }
 
-/** The protection settings a client may read and set (sharing consent is not one: DEC-275). */
+/** The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client). */
 export interface Settings {
   mode: "audit" | "block";
   block_severity?: "info" | "low" | "medium" | "high" | "critical";
@@ -261,7 +261,7 @@ export interface SettingsChange {
   conversation_text?: string | null;
 }
 
-/** One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip (LES-226). */
+/** One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip. */
 export interface Event {
   cursor: string;
   kind: "finding" | "verdict.blocked" | "ask.waiting" | "ask.answered" | "approval.waiting" | "approval.done" | "shield.changed" | "protection.changed" | "health.changed" | "gap";
@@ -282,7 +282,7 @@ export interface Job {
   error_code?: string | null;
 }
 
-/** The engine's answer to one agent hook event (the hook runner's ``hooks.event``): ``decision`` is ``block`` for an action stopped (``message`` says why, for the agent), ``flag`` or ``allow`` otherwise (empty when the event decides nothing); ``note`` is what an agent is told after a tool ran; ``recorded`` whether the event was recorded as that agent's (only an event from its own hook runner is: DEC-144). */
+/** The engine's answer to one agent hook event (the hook runner's ``hooks.event``): ``decision`` is ``block`` for an action stopped (``message`` says why, for the agent), ``flag`` or ``allow`` otherwise (empty when the event decides nothing); ``note`` is what an agent is told after a tool ran; ``recorded`` whether the event was recorded as that agent's (only an event from its own hook runner is). */
 export interface HookAnswer {
   decision?: string;
   message?: string;
@@ -338,7 +338,7 @@ export interface AgentCoverage {
   unprotected_runs?: number;
 }
 
-/** One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. Never a prompt's text (that waits for DEC-290). */
+/** One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch. */
 export interface AgentAction {
   at: number;
   kind?: string;
@@ -439,7 +439,7 @@ export interface ShieldEventSession {
   steps?: number;
 }
 
-/** One event of a shield's local report (the shields screen's events, design §18): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. In a LIST the person's request is never served (DEC-290, Leah's R5): ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until its prose is built without it). */
+/** One event of a shield's local report (the shields screen's events): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. A LIST never serves the person's request: ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until its prose is built without it). */
 export interface ShieldEvent {
   at: number;
   identifier: string;

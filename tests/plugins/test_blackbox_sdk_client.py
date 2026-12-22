@@ -408,7 +408,7 @@ def test_the_environment_names_the_home(home, monkeypatch):
 
 
 def test_only_127_0_0_1_is_ever_asked():
-    """Sara's review (Low): ``localhost`` can resolve elsewhere and ``::1`` is not what the engine binds."""
+    """The security review (Low): ``localhost`` can resolve elsewhere and ``::1`` is not what the engine binds."""
     from blackbox import transport
     for host in ("10.0.0.5", "example.com", "0.0.0.0", "192.168.1.2", "localhost", "::1"):
         with pytest.raises(ValueError):

@@ -73,7 +73,7 @@ def _open_rows() -> tuple[shields.front.OpenAsk, ...]:
 
 
 def asks(agent: Optional[str] = None, instance: str = "") -> tuple[models.Ask, ...]:
-    """The open asks; an *agent*: only its own INSTANCE's (Sara's U1), none when its instance can not be told."""
+    """The open asks; an *agent*: only its own INSTANCE's (security review U1), none when its instance can not be told."""
     return tuple(_ask(row) for row in _open_rows()
                  if agent is None or (bool(instance) and row.agent == agent and row.instance == instance))
 

@@ -1,8 +1,8 @@
-"""The person's switch for conversation text through v1 (DEC-290 S2, design §16.2; Leah's R1 and R2; DEC-299), on
+"""The person's switch for conversation text through v1 (DEC-290 S2, design §16.2; privacy review R1 and R2; DEC-299), on
 the real dashboard app with the real approvals judge and store. Contracts:
 
 * nothing saved is ``off``; the switch is read through v1's settings;
-* a step up (off → this-dashboard → on) waits for the person, asked in EXACTLY Leah's words for what it opens; turning
+* a step up (off → this-dashboard → on) waits for the person, asked in EXACTLY the privacy review's words for what it opens; turning
   ``on`` again asks again (it renews the 24 hours); any step down applies at once;
 * ``on`` is stamped by the writer to last 24 hours, never by the caller (a caller's ``on_until`` is refused);
 * the ONE gate (``conversation.serving``) answers "on" only while ``0 < on_until - now <= 24 h``; otherwise a readable
@@ -52,7 +52,7 @@ def test_nothing_saved_is_off(v1):
     assert _settings(v1)["conversation_text"] == "off" and _settings(v1)["conversation_text_until"] is None
 
 
-def test_on_waits_for_the_person_in_leahs_words_then_lasts_24_hours_and_is_recorded(v1):
+def test_on_waits_for_the_person_in_the_privacy_reviews_words_then_lasts_24_hours_and_is_recorded(v1):
     conversation, approvals = load_blackbox("engine.conversation"), load_blackbox("approvals")
     held = _set(v1, "on")
     assert held.status_code == 428 and held.json()["approval"]["reasons"] == [conversation.WORDS["on"]]

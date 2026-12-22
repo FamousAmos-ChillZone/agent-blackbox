@@ -1,4 +1,4 @@
-"""The conversation around ONE finding occurrence through v1 (DEC-290 S3, design §16.3; Leah's L1, L2, (b); Sara's
+"""The conversation around ONE finding occurrence through v1 (DEC-290 S3, design §16.3; privacy review L1, L2, (b); security review
 S1, S3), on the real dashboard app and the real audit writer. Contracts, in the read's order:
 
 * an unknown occurrence (or a row written before occurrences existed) is 404; two sessions' rows of the same threat

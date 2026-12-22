@@ -1,5 +1,5 @@
 """``/api/v1`` on the real dashboard app: every route from the contract table, its scopes, the engine record and the
-key written only after the port is bound (engine SDK design §3–§4, P4a; Sara's S1, G2, J15).
+key written only after the port is bound (engine SDK design §3–§4, P4a; security review S1, G2, J15).
 
 Contracts:
 - every route of the v1 table is mounted; one the engine does not serve yet answers 501 ``internal``, never a
@@ -154,7 +154,7 @@ def test_v1_passes_the_browser_boundary_without_the_raw_token_but_not_a_foreign_
 
 
 def test_an_owner_whose_ancestry_can_not_be_read_may_read_but_not_change(v1):
-    """Sara's P1: the owner credential from a process whose parents can not be read is owner for READS only; a
+    """Security review P1: the owner credential from a process whose parents can not be read is owner for READS only; a
     change answers "could not tell" (``caller_unverified``) — it may come from an agent S1 would have caught."""
     v1.caller["asker"] = v1.asker(pid=4245, program="/x", signer="", agent="", read=False)
     headers = {"X-Blackbox-Token": v1.bearer}
@@ -167,7 +167,7 @@ def test_an_owner_whose_ancestry_can_not_be_read_may_read_but_not_change(v1):
 
 def _unresolved_v1_routes(app) -> list[str]:
     """Every /api/v1 route of *app* that is neither a contract route (same path and method) nor the catch-all:
-    such a route would skip the boundary's token check without resolving its caller (Sara's P2)."""
+    such a route would skip the boundary's token check without resolving its caller (security review P2)."""
     contract = load_blackbox("engine").contract
     allowed = {(route.path, route.method) for route in contract.ROUTES}
     found = []
@@ -329,7 +329,7 @@ def test_the_shields_ssh_access_and_the_freeze_are_public_records(v1, monkeypatc
 
 
 def test_r1_an_agents_lookups_are_rate_limited_per_agent(v1, monkeypatch):
-    """Sara's S6 (R1): an agent can not sweep the threat graph value by value; the limit is per agent, keyed on the
+    """Security review S6 (R1): an agent can not sweep the threat graph value by value; the limit is per agent, keyed on the
     agent the engine resolved from the process, and the owner is not limited."""
     ruleset, limits = load_blackbox("ruleset"), load_blackbox("dashboard.v1_routes.limits")
     monkeypatch.setattr(ruleset, "lookup_value", lambda value: ruleset.ValueLookup(value))
@@ -380,7 +380,7 @@ def _prompt_row(**more):
 
 
 def test_an_agent_never_gets_the_persons_words_from_a_prompt_finding(v1, monkeypatch):
-    """Leah's review, item 5: for a finding met in the person's own prompt, evidence and matched hold their
+    """The privacy review, item 5: for a finding met in the person's own prompt, evidence and matched hold their
     conversation — withheld from every caller but the owner; the owner still sees them."""
     audit = load_blackbox("audit")
     monkeypatch.setattr(audit, "read_findings", lambda limit=100, offset=0: [_prompt_row()][offset:offset + limit])
@@ -434,7 +434,7 @@ def _two_instances(v1, monkeypatch):
 
 
 def test_u1_an_agent_sees_only_its_own_instances_findings(v1, monkeypatch):
-    """Sara's U1: an agent's view is keyed on the instance its connection resolves to, never its agent TYPE: another
+    """Security review U1: an agent's view is keyed on the instance its connection resolves to, never its agent TYPE: another
     claude-code instance in another project is not readable — list, one finding or events."""
     _two_instances(v1, monkeypatch)
     assert [row["id"] for row in v1.client.get("/api/v1/findings").json()["items"]] == ["f-a"]
@@ -458,7 +458,7 @@ def test_u1_an_agent_whose_instance_can_not_be_told_sees_nothing(v1, monkeypatch
 
 
 def test_u1_a_hermes_caller_sees_its_own_findings_and_events_through_its_tracked_instance(v1, monkeypatch):
-    """Sara's check of U1 (the instance key equals the rows' session_id): the Hermes guard writes the agent's RAW
+    """The security review's check of U1 (the instance key equals the rows' session_id): the Hermes guard writes the agent's RAW
     session id, while the tracker keys a Hermes session ``session_key("hermes", raw, "")``. A Hermes caller then saw
     none of its own findings and events (it failed closed, but "an agent reads its own" did not hold). Written through
     the real audit writer; another Hermes session's finding stays unreadable."""
@@ -477,7 +477,7 @@ def test_u1_a_hermes_caller_sees_its_own_findings_and_events_through_its_tracked
 
 
 def test_u1_two_open_sessions_on_one_pid_resolve_to_the_newest(v1):
-    """Elias's review: /clear or a resume can leave two open sessions on one agent process; the connection belongs to
+    """The engine owner's review: /clear or a resume can leave two open sessions on one agent process; the connection belongs to
     the one started last, whatever order the store keeps them in."""
     import os
     import time

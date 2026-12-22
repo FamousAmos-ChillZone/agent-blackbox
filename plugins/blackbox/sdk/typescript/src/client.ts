@@ -199,7 +199,7 @@ export class AgentClient implements ns.Requester {
   /**
    * Blackbox's verdict on one action before it runs. Never throws for the engine's sake, never retried.
    *
-   * COOPERATIVE, NOT A BOUNDARY (Sara's S3): it protects a program that calls it and obeys it; a program
+   * COOPERATIVE, NOT A BOUNDARY (security review S3): it protects a program that calls it and obeys it; a program
    * that skips it is protected only by Blackbox's hooks and sandbox. Without a verdict, `checked` is false
    * and `reason` says why: an engine that is not there gives `onUnavailable` (the client's, "allow" by
    * default); an engine that was reached and gave anything but a verdict (late, an error, a half-formed

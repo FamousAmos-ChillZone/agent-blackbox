@@ -8,7 +8,7 @@ Usage::
 
 Importing this registers the ``conversation_text`` section with the settings writer (``kernel.settings
 .SECTION_VALIDATORS``) and its privacy judge with the approvals gate (``approvals.SECTION_JUDGES``), as the other
-packages that own a section do: a step up waits for the person, in Leah's words.
+packages that own a section do: a step up waits for the person, in the privacy review's words.
 """
 
 from __future__ import annotations

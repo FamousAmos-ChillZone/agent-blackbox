@@ -1,4 +1,4 @@
-"""``/api/v1`` never enables CORS (Sara's S4 for DEC-290, design §16.7): no answer of any v1 route — the
+"""``/api/v1`` never enables CORS (security review S4 for DEC-290, design §16.7): no answer of any v1 route — the
 conversation-text read included, refused or not — carries an ``Access-Control-Allow-*`` header, to a caller of the
 same origin, of a foreign origin, or a browser's preflight. A web page of another site can then never read an engine
 answer, whatever the switch says. Every route of the contract is walked, so a new one is held to it at once.

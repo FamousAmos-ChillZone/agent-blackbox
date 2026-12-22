@@ -144,7 +144,7 @@ def test_openclaw_asks_v1_through_the_sdk_and_keeps_its_failure_policy(tmp_path)
         "not_running": None, "late": "LATE", "too_large": "UNREAD", "this_call_broke": "UNREAD",
         "broken_for_every_call": None, "not_a_verdict": "UNREAD"}
     assert out["older_engine"]["fetched"] == ["http://127.0.0.1:9700/api/guard/verdict"]
-    # Lina's live proof (HIGH): an engine older than this SDK needs is asked on its old route, never refused outright
+    # The Linux live proof (HIGH): an engine older than this SDK needs is asked on its old route, never refused outright
     assert out["too_old_engine"]["fetched"] == ["http://127.0.0.1:9700/api/guard/verdict"]
     assert out["too_old_engine"]["got"] == {"findings": [], "blocked": [], "decision": "", "message": ""}
     paths = {call["path"] for result in out.values() for call in result["calls"]}

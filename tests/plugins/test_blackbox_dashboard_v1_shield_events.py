@@ -1,4 +1,4 @@
-"""A shield's events through v1 (the shields screen, design §18; DEC-290, Leah's R5). Contracts:
+"""A shield's events through v1 (the shields screen, design §18; DEC-290, privacy review R5). Contracts:
 
 * ``GET /api/v1/shields/{id}/events`` serves the shield's local events report, owner only, newest first; an unknown
   shield is 404;

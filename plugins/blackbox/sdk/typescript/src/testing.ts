@@ -32,7 +32,7 @@ export const SERVED = ["health.get", "check.run", "events.read", "findings.recen
   "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
   "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage",
   "agents.instance_actions", "agents.profiles", "agents.process"] as const;
-/** What `troubleOnCheck` can make a check answer (the client must block on each, Sara's S3). */
+/** What `troubleOnCheck` can make a check answer (the client must block on each, security review S3). */
 export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"] as const;
 
 class Refused extends Error {

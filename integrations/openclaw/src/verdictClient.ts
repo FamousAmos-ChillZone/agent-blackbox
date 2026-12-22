@@ -285,7 +285,7 @@ export class VerdictClient {
       return fromV1(answer.body) ?? await this.afterFailure(deadline);   // an answer that is not a verdict
     } catch (error) {
       // An engine older than v1 (404), or older than this SDK needs (OpenClaw can update before the engine): asked on
-      // the route it had (Lina's live proof: it was refused outright).
+      // the route it had (the Linux live proof: it was refused outright).
       if (error instanceof NotFound || error instanceof EngineTooOld) return this.legacy.ask(toolName, args);
       if (error instanceof EngineTimeout || Date.now() >= deadline) return LATE;
       if (error instanceof EngineNotRunning) return null;

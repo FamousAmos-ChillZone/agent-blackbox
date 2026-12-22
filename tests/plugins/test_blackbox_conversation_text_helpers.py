@@ -1,4 +1,4 @@
-"""The helpers DEC-290's read stands on (Elias's owner review of S3, the audit and agent_hooks packages). Contracts:
+"""The helpers DEC-290's read stands on (the engine owner's review of S3, the audit and agent_hooks packages). Contracts:
 
 * ``audit.record_strict`` writes ONE row shape with ``_record`` (``iso``, ``workspace``, ``event``, the detail
   redacted), so a read's row shows in the activity views; it answers False — never raises — for a detail that can not

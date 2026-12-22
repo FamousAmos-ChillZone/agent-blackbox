@@ -37,7 +37,7 @@ def entry_id(instance_key: str, action: Any) -> str:
     """The id of one entry of *instance_key*'s timeline (an :class:`~.model.Action` or its row): a short sha256 of the
     instance key, its time (``repr``), its kind, its tool and its summary. WHY never its place: a timeline is trimmed,
     and a place shifts with it, so a read by place could answer another entry (DEC-290, as an occurrence for a
-    finding). WHY the tool and summary too (Elias's review): one sweep records several kernel refusals at one time
+    finding). WHY the tool and summary too (the engine owner's review): one sweep records several kernel refusals at one time
     and of one kind; each is its own entry. The ONE id: the v1 timeline (``AgentAction.entry_id``) and the kept-prompt
     read both use this."""
     def field(name: str, default: Any) -> Any:
@@ -66,7 +66,7 @@ def instance_of(agent: str, pid: int) -> str:
         if each.agent != agent or each.kind != "session" or each.ended is not None or not each.pid:
             continue
         # /clear or a resume can leave two open sessions on one agent process: the connection is the newest's
-        # (Elias's review), whatever order the store keeps them in.
+        # (the engine owner's review), whatever order the store keeps them in.
         if each.pid not in running or each.started > running[each.pid].started:
             running[each.pid] = each
     for process in chain:

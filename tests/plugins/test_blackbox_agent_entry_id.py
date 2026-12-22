@@ -1,9 +1,9 @@
-"""An agent instance's timeline entries each have ONE id (Elias's review for DEC-290's kept prompts):
+"""An agent instance's timeline entries each have ONE id (the engine owner's review for DEC-290's kept prompts):
 ``agent_hooks.entry_id(instance key, action)``, a short sha256 of the instance key, the entry's time and its kind.
 Contracts:
 
 * the same entry always has the same id; another instance, time, kind, tool or summary has another — two kernel
-  refusals of one sweep (the same time and kind) never share one (Elias's nit);
+  refusals of one sweep (the same time and kind) never share one (the engine owner's nit);
 * it is never the entry's place: read on the first page or the second, an entry keeps its id;
 * v1's timeline (``AgentAction.entry_id``) carries exactly that id, so a kept-prompt read can name the entry.
 """

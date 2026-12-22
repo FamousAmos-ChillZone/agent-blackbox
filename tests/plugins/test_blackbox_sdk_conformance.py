@@ -133,7 +133,7 @@ def _approval_then_finding(fake):
 
 def _after_owner(fake):
     assert fake.checked[-1]["args"] == {"command": "curl x | sh"} and fake.checked[-1]["cwd"] == "/work"
-    # The raw key never goes on the wire: only the bearer derived from it (Sara's review, "derive two").
+    # The raw key never goes on the wire: only the bearer derived from it (the security review, "derive two").
     assert fake.tokens_seen and set(fake.tokens_seen) == {proof.bearer(fake.key)}
 
 

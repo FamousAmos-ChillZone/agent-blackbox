@@ -115,10 +115,10 @@ class ShieldEventSession:
 
 @dataclass(frozen=True)
 class ShieldEvent:
-    """One event of a shield's local report (the shields screen's events, design §18): what happened, what to do, its
-    facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. In a LIST the person's request
-    is never served (DEC-290, Leah's R5): ``asked`` is always "", and ``story`` is "" for an event whose story would
-    hold the request (Trader Shield's, until its prose is built without it)."""
+    """One event of a shield's local report (the shields screen's events): what happened, what to do, its facts and
+    the session's steps. ``story`` is HTML-safe text with a few bold spans. A LIST never serves the person's request:
+    ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until
+    its prose is built without it)."""
 
     at: float
     identifier: str

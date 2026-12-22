@@ -71,7 +71,8 @@ class AgentCoverage:
 class AgentAction:
     """One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short
     redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told.
-    ``late``: it arrived after its instance had ended. Never a prompt's text (that waits for DEC-290)."""
+    ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt
+    the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch."""
 
     at: float
     kind: str = ""

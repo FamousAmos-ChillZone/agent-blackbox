@@ -1,4 +1,4 @@
-"""OpenClaw against an engine older than its SDK needs, end to end (Lina's live proof of U2, HIGH): the real verdict
+"""OpenClaw against an engine older than its SDK needs, end to end (the Linux live proof of U2, HIGH): the real verdict
 client and the real SDK connect() against a stand-in engine on loopback. Too old: asked on its old route
 (/api/guard/verdict), never refused outright. After an upgrade (it reports a version the SDK accepts), the next call
 connects again and asks /api/v1/check: a failed connection is not kept.

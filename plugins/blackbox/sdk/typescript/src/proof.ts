@@ -1,6 +1,6 @@
 /**
  * The engine's proof that it is the engine the record names, and the credential sent after it — the same as
- * the Python client's `proof` (design §3.3, Sara's review).
+ * the Python client's `proof` (design §3.3, the security review).
  *
  * Two keys are derived from the owner key and the raw key never leaves the program: the PROOF key
  * (`HMAC(key, "blackbox-proof-key/v1")`), which the engine signs `blackbox-engine-proof/v1 \n nonce \n port \n

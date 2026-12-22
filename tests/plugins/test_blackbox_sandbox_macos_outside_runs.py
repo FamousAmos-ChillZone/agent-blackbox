@@ -163,7 +163,7 @@ def _actions(text: str) -> list[str]:
 
 
 def test_every_stand_ins_action_has_a_live_endpoint(synced):
-    """Sara's A1: a stand-in whose endpoint is missing would refuse every call (Claude Code's sign-in included)."""
+    """Security review A1: a stand-in whose endpoint is missing would refuse every call (Claude Code's sign-in included)."""
     from plugins.blackbox.shields.files.sandbox import brokered
     written = {entry.name: entry.read_bytes().decode("utf-8", "ignore") for entry in synced.iterdir() if entry.is_file()}   # ps is a binary
     actions = [action for text in written.values() for action in _actions(text)]

@@ -5,7 +5,7 @@ Usage::
 
     serving()                      # "off" | "this-dashboard" | "on": the ONE gate every conversation read asks
     validate({"serve": "on"}, errors)   # the settings writer's validator (kernel.settings.SECTION_VALIDATORS)
-    weakening({"serve": "on"})     # the approvals judge's reasons, in Leah's words (approvals.SECTION_JUDGES)
+    weakening({"serve": "on"})     # the approvals judge's reasons, in the privacy review's words (approvals.SECTION_JUDGES)
 
 Two saved sections, split by what the person confirms (LES-228: no clock value inside what is approved):
 
@@ -19,7 +19,7 @@ Two saved sections, split by what the person confirms (LES-228: no clock value i
 
 * ``on`` lasts 24 hours (DEC-299): ``on_until`` is stamped at the write, and :func:`serving` answers "on" only while
   ``0 < on_until - now <= 24 h`` — the upper bound too, so an edited date or a clock set back can not stretch it
-  (Leah's R2). Otherwise it falls back to the value ``on`` replaced when that is a readable ``this-dashboard``, and to
+  (privacy review R2). Otherwise it falls back to the value ``on`` replaced when that is a readable ``this-dashboard``, and to
   ``off`` in every other case (expired, missing, unreadable, out of bounds): the one value that proves "on" is tested,
   never "not off" (LES-159). ``this-dashboard`` does not expire.
 * every change of ``serve`` is kept in ``history`` (when, from, to; the last :data:`MAX_HISTORY`): the consent
@@ -45,7 +45,7 @@ ON_FOR_SECONDS = 24 * 60 * 60
 #: The consent record's length: the newest changes of the switch.
 MAX_HISTORY = 20
 _RANK = {OFF: 0, THIS_DASHBOARD: 1, ON: 2}
-#: What the person is asked before a step up, in Leah's words (R1): everything the switch opens.
+#: What the person is asked before a step up, in the privacy review's words (R1): everything the switch opens.
 WORDS = {
     ON: "Let any program that holds Blackbox's owner key read, for 24 hours: the conversation around a finding or a "
         "wallet event (your messages, the agent's replies and tool output), and any prompts you chose to keep. Known "

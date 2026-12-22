@@ -7,7 +7,7 @@ Contracts:
   marked overridden, a block keeps its message; a finding's "public" source is the tier "verified" and
   a severity the contract does not know is "info", never dropped;
 - ``findings_recent`` maps the audit rows and, for an agent, returns only that agent's own rows, paged
-  with a cursor, and names no rule (Sara's S6);
+  with a cursor, and names no rule (security review S6);
 - the engine's proof is the one the client checks (the two sides can not drift);
 - an engine failure is raised to the caller, never turned into an allow here (the caller's fail-open
   policy decides, design §4.8);
@@ -74,7 +74,7 @@ def test_a_guard_verdict_becomes_a_typed_verdict(the_engine, monkeypatch, decisi
 
 
 def test_a_decision_word_the_contract_does_not_know_is_a_block(the_engine, monkeypatch):
-    """Sara's review (Low): an unknown decision word was read as "flag" and the call ran; it is a block."""
+    """The security review (Low): an unknown decision word was read as "flag" and the call ran; it is a block."""
     monkeypatch.setattr(guard, "tool_call_verdict", lambda **_: _verdict("quarantine", [_finding()]))
     assert the_engine.check(models.CheckRequest(tool="bash")).decision == "block"
 
@@ -154,7 +154,7 @@ def test_an_agent_sees_only_its_own_findings(the_engine, monkeypatch):
 
 
 def test_an_agents_view_names_no_rule(the_engine, monkeypatch):
-    """Sara's S6: rule ids would let an agent map which rules exist and probe around them."""
+    """Security review S6: rule ids would let an agent map which rules exist and probe around them."""
     rows = [_finding(identifier="f-0", framework="codex", session_id="codex:mine")]
     monkeypatch.setattr(audit, "read_findings", lambda limit=100, offset=0: rows[offset:offset + limit])
     assert the_engine.findings_recent(agent="codex", instance="codex:mine").items[0].rule == ""
@@ -186,7 +186,7 @@ def test_the_bearer_is_derived_and_the_same_on_both_sides():
 
 
 def test_every_engine_error_carries_its_help_page():
-    """Felix's review: the engine fills ``doc_url`` for every error; an unknown code is ``internal``."""
+    """The open-source review: the engine fills ``doc_url`` for every error; an unknown code is ``internal``."""
     for code in engine.errors.CODES:
         body = engine.errors.error_body(code, "words", request_id="r-1", base_url="http://127.0.0.1:9700/")
         assert body.doc_url == f"http://127.0.0.1:9700/docs/errors/{code}" and body.code == code

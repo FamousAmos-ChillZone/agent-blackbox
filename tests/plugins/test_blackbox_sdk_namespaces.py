@@ -1,5 +1,5 @@
 """The Python client's namespaces, its async twin and ``check()``'s fail-open policy, on the FakeEngine
-(engine SDK design §2, §4.8; Sara's S3, S4; Elias's connection rule, FIX-1092).
+(engine SDK design §2, §4.8; security review S3, S4; the engine's connection rule, FIX-1092).
 
 Contracts:
 - an owner ``connect()`` is a ``Client``; a client without the key (an agent's) is an ``AgentClient``
@@ -148,7 +148,7 @@ def test_the_async_client_has_the_same_shape(fake):
 
 
 def test_connect_to_nothing_returns_a_client_that_says_so(tmp_path):
-    """DEC-PENDING-6c963e (Penn's DX finding): the simple path is safe — no try/except around connect()."""
+    """DEC-PENDING-6c963e (the docs review's DX finding): the simple path is safe — no try/except around connect()."""
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -264,6 +264,6 @@ def test_a_subscription_keeps_a_gap_it_does_not_listen_to(fake):
 
 
 def test_an_id_is_sent_encoded(fake):
-    """Sara's review (Low): an id with "/" or "?" must not change the path the client asks."""
+    """The security review (Low): an id with "/" or "?" must not change the path the client asks."""
     fake.add_finding(models.Finding(id="a/b?c=d", category="dependency", severity="high"))
     assert blackbox.connect(home=fake.home).findings.get("a/b?c=d").id == "a/b?c=d"

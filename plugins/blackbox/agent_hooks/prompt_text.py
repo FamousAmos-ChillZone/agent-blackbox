@@ -134,6 +134,6 @@ def expire(now: float | None = None) -> int:
 def retention_cutoff(now: float | None = None) -> float:
     """The time before which kept text is past the history's retention (``agent_activity.history_days``). ONE
     definition: :func:`expire` strips by it, and a read serves nothing older (it runs at most hourly, so a read can
-    not wait for it — Elias's review of the kept-prompt read)."""
+    not wait for it — the engine owner's review of the kept-prompt read)."""
     now = time.time() if now is None else now
     return now - agent_activity().history_days * 86400

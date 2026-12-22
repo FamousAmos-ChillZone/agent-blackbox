@@ -145,7 +145,7 @@ class _Link:
 
 
 class AgentClient:
-    """A client with no secret: what code an agent runs may use (Elias's rule, FIX-1092). The engine names
+    """A client with no secret: what code an agent runs may use (the engine's connection rule, FIX-1092). The engine names
     the caller from its connection and answers only about itself. Namespaces: ``check``, ``findings`` (its
     own), ``events`` (its own asks), ``permissions`` (its own, and asking), ``threats`` (status, lookup),
     ``agent()``."""
@@ -211,7 +211,7 @@ class AgentClient:
         """Blackbox's verdict on one action before it runs. Never raises for the engine's sake, and is never
         retried (a verdict that came late is not one to ask for again).
 
-        COOPERATIVE, NOT A BOUNDARY (Sara's S3): it protects a program that calls it and obeys it; a
+        COOPERATIVE, NOT A BOUNDARY (security review S3): it protects a program that calls it and obeys it; a
         program that skips it is protected only by Blackbox's hooks and sandbox. When it can not get a
         verdict, ``checked`` is False and ``reason`` says why:
 

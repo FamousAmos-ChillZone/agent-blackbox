@@ -1,6 +1,6 @@
 """A program that takes the engine's port after a client connected: answers like an engine (a proof it can not
 sign, empty lists) and keeps every credential it is sent. Tests that a client proves every connection before
-it sends anything secret on it (Sara's J13).
+it sends anything secret on it (security review J13).
 
 Usage::
 

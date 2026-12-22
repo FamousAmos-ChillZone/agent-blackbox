@@ -1,4 +1,4 @@
-"""Who is asking a v1 route, decided per request (engine SDK design §4; Sara's S1).
+"""Who is asking a v1 route, decided per request (engine SDK design §4; security review S1).
 
 Usage::
 
@@ -8,7 +8,7 @@ Usage::
 * OWNER — the request carries the bearer derived from the change token (``engine.bearer_token``, never the token
   itself) AND the process holding the connection is not an agent's (S1: a hooks-only agent that read the key
   file is downgraded to AGENT, and a HIGH finding is recorded). When that process's parents can not be read, S1
-  could not look: such an owner READS, and a change answers ``caller_unverified`` (Sara's P1);
+  could not look: such an owner READS, and a change answers ``caller_unverified`` (security review P1);
 * AGENT — no owner credential, and the asking process descends from an agent this machine knows;
 * UNIDENTIFIED — anything else, an ancestry that could not be read included (never a guessed agent).
 """

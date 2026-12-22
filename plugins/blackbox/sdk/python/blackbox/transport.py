@@ -6,7 +6,7 @@ Usage::
     wire.send("GET", "/api/v1/health")                                       # no credential
     wire.send("GET", "/api/v1/findings", owner=OwnerProof(key, port, iid))   # proven, then the bearer
 
-For an OWNER request the connection is proven before the credential goes on it (Sara's J13): on that very
+For an OWNER request the connection is proven before the credential goes on it (security review J13): on that very
 connection the client asks ``GET /api/v1/health?nonce=…``, checks the engine signed the nonce for the recorded
 port and instance, and only then sends the request carrying the bearer (``proof.bearer``, derived from the
 key — the raw key never crosses the wire). If the engine closed the proven connection, nothing is sent on a

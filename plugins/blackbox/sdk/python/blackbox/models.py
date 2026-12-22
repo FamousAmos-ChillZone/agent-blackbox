@@ -306,7 +306,7 @@ class NotificationPolicy(_Record):
 
 @dataclass(frozen=True)
 class Settings(_Record):
-    """The protection settings a client may read and set (sharing consent is not one: DEC-275)."""
+    """The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client)."""
 
     _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicy}
 
@@ -331,7 +331,7 @@ class SettingsChange(_Record):
 
 @dataclass(frozen=True)
 class Event(_Record):
-    """One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip (LES-226)."""
+    """One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip."""
 
     cursor: str = ""
     kind: str = ""
@@ -356,7 +356,7 @@ class Job(_Record):
 
 @dataclass(frozen=True)
 class HookAnswer(_Record):
-    """The engine's answer to one agent hook event (the hook runner's ``hooks.event``): ``decision`` is ``block`` for an action stopped (``message`` says why, for the agent), ``flag`` or ``allow`` otherwise (empty when the event decides nothing); ``note`` is what an agent is told after a tool ran; ``recorded`` whether the event was recorded as that agent's (only an event from its own hook runner is: DEC-144)."""
+    """The engine's answer to one agent hook event (the hook runner's ``hooks.event``): ``decision`` is ``block`` for an action stopped (``message`` says why, for the agent), ``flag`` or ``allow`` otherwise (empty when the event decides nothing); ``note`` is what an agent is told after a tool ran; ``recorded`` whether the event was recorded as that agent's (only an event from its own hook runner is)."""
 
     decision: str = ''
     message: str = ''

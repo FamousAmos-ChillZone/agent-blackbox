@@ -1,4 +1,4 @@
-"""Per-agent rate limits on what an agent may read of the threat graph (Sara's S6, R1): an agent asks about the
+"""Per-agent rate limits on what an agent may read of the threat graph (security review S6, R1): an agent asks about the
 values it meets, it never sweeps the graph value by value to learn what is listed.
 
 Usage::

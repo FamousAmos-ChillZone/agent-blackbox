@@ -10,10 +10,10 @@ Usage::
 Each method is one v1 operation (``routes.ROUTES``) and returns the generated records. A change the
 engine holds for the person comes back as a :class:`Change` with its :class:`~models.Approval`, never as
 an error. The owner :class:`~client.Client` has every namespace; an :class:`~client.AgentClient` only the
-self-scoped ones (Elias's rule, FIX-1092): its own findings, its own asks, threat lookups.
+self-scoped ones (the engine's connection rule, FIX-1092): its own findings, its own asks, threat lookups.
 
 Not here on purpose: ``approvals.answer`` (it waits for the trust-on-first-use pairing record to be closed,
-Sara's S4), the assistant (DEC-275) and per-shield actions (design §2).
+Security review S4), the assistant (DEC-275) and per-shield actions (design §2).
 """
 
 from __future__ import annotations

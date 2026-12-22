@@ -1,7 +1,7 @@
-"""The SDK the install bundles accepts the engine the same install runs (Lina's live proof of U2, HIGH): a bundled
+"""The SDK the install bundles accepts the engine the same install runs (the Linux live proof of U2, HIGH): a bundled
 SDK whose minimum is above its own tree's engine version refuses that engine — every OpenClaw call refused, every
 CLI command through the SDK failing — so the minimum is never above it. Both clients name the same minimum. The
-release bump (Rhea's) raises both together; this guard keeps them in step.
+release bump raises both together; this guard keeps them in step.
 """
 
 from __future__ import annotations

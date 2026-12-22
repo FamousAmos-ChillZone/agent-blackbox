@@ -69,7 +69,7 @@ def _event(row: dict) -> models.Event:
 
 
 def _own(row: audit.FindingRow, agent: str, instance: str) -> bool:
-    """A finding row is the asking agent's own only when it is its INSTANCE's (Sara's U1: never every instance of its
+    """A finding row is the asking agent's own only when it is its INSTANCE's (security review U1: never every instance of its
     type); an instance that could not be told owns nothing."""
     return bool(instance) and row.framework == agent and \
         agent_hosts.instance_key(row.framework, row.session_id or "") == instance
@@ -81,7 +81,7 @@ def _offset(cursor: Optional[str]) -> int:
 
 class Engine:
     """The engine's front. *home* is the Blackbox home it serves (named in its health answer); *port* is the
-    port its server BOUND — the one its proofs sign, never a port a request names (Sara's J15: a proof for a
+    port its server BOUND — the one its proofs sign, never a port a request names (security review J15: a proof for a
     port taken from the request would let a relay on another port pass)."""
 
     #: The permissions, asks and held changes (``engine/asks.py``): ``engine.asks.permissions(agent)`` and the rest.
@@ -128,7 +128,7 @@ class Engine:
             rows = rows[offset:offset + limit + 1]
         more = len(rows) > limit
         items = tuple(to_finding(row) for row in rows[:limit])
-        if agent is not None:   # an agent's view: no rule (S6), no conversation text from a prompt finding (Leah, 5)
+        if agent is not None:   # an agent's view: no rule (S6), no conversation text from a prompt finding (privacy review, 5)
             items = tuple(agent_view(item) for item in items)
         # The owner's total is the audit's own count (the dashboard's stat); an agent's view scans a window, so it has
         # no exact total and gives none.

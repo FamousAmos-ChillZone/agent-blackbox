@@ -90,7 +90,7 @@ class Finding:
     #: in, and whether an install that already landed set it off. The conversation snapshot (``context``) is never
     #: here (DEC-290 makes it an owner-only capability of its own). But a finding met IN the person's prompt
     #: (``found_in == "in-user-prompt"``) holds up to 200 characters of their words in ``evidence`` and ``matched``:
-    #: only the owner sees those — every other caller gets ``verdicts.agent_view`` (Leah's review, item 5).
+    #: only the owner sees those — every other caller gets ``verdicts.agent_view`` (the privacy review, item 5).
     event: str = ""
     decision: str = ""
     found_in: str = ""
@@ -312,7 +312,8 @@ class NotificationPolicy:
 
 @dataclass(frozen=True)
 class Settings:
-    """The protection settings a client may read and set (sharing consent is not one: DEC-275)."""
+    """The protection settings a client may read and set (sharing consent is not one: only the
+    person gives it, never a client)."""
 
     mode: str = one_of(*MODES)
     block_severity: str = one_of(*SEVERITIES, default="critical")
@@ -338,7 +339,7 @@ class SettingsChange:
 class Event:
     """One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about
     (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to
-    ``gap_to`` can no longer be read — never a silent skip (LES-226)."""
+    ``gap_to`` can no longer be read — never a silent skip."""
 
     cursor: str
     kind: str = one_of("finding", "verdict.blocked", "ask.waiting", "ask.answered", "approval.waiting",
@@ -367,7 +368,7 @@ class HookAnswer:
     """The engine's answer to one agent hook event (the hook runner's ``hooks.event``): ``decision`` is ``block``
     for an action stopped (``message`` says why, for the agent), ``flag`` or ``allow`` otherwise (empty when the
     event decides nothing); ``note`` is what an agent is told after a tool ran; ``recorded`` whether the event was
-    recorded as that agent's (only an event from its own hook runner is: DEC-144)."""
+    recorded as that agent's (only an event from its own hook runner is)."""
 
     decision: str = ""
     message: str = ""

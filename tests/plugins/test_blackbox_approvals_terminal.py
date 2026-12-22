@@ -319,7 +319,7 @@ def test_a_held_stop_is_confirmed_through_the_engine_sdk_by_default(monkeypatch)
 
 
 def test_an_engine_older_than_the_sdk_is_said_plainly_never_a_crash(monkeypatch):
-    """Lina's live proof (HIGH): connect() raises EngineTooOld for an engine older than the bundled SDK; every
+    """The Linux live proof (HIGH): connect() raises EngineTooOld for an engine older than the bundled SDK; every
     command through the SDK says so in plain words — approve/stop/accept-listing/forget-agent and status — and sync
     syncs here, as it does with no engine."""
     from plugins.blackbox import cli

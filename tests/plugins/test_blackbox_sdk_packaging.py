@@ -1,5 +1,5 @@
 """The SDK installs like any library: ``pip install <folder>`` and ``npm install <folder>`` work with no
-PYTHONPATH and no tsx (Penn's DX finding 2; the founder's SDK gap list item 4).
+PYTHONPATH and no tsx (the docs review's DX finding 2; the founder's SDK gap list item 4).
 
 Contracts:
 - the Python package's version (pyproject.toml) is ``blackbox.__version__``; the TypeScript package's
@@ -64,11 +64,36 @@ def test_the_changelogs_newest_entry_is_the_packages_version():
 
 
 def test_the_public_package_files_name_no_internal_record():
-    """Felix's review: the changelog and the package files are read by people outside the team; internal record
+    """The open-source review: the changelog and the package files are read by people outside the team; internal record
     numbers (decisions, lessons, fixes, issues) stay out of them."""
     import re
     for path in (SDK / "CHANGELOG.md", PY_SDK / "pyproject.toml", TS_SDK / "package.json"):
         assert not re.search(r"\b(DEC|LES|FIX|BB|KI)-[A-Z0-9-]*\d", path.read_text(encoding="utf-8")), path.name
+
+
+def test_the_public_contract_attributes_nothing_to_a_person():
+    """The spec and the generated client models are read by people outside the team, and the generator copies the
+    engine's doc comments into them: no doc there credits a person for a review or a finding ("<Name>'s review",
+    "<Name>'s R5"); a doc names the review it comes from (the security review, the privacy review)."""
+    import re
+    credited = re.compile(r"\b[A-Z][a-z]+'s (review|owner review|nit|rule|connection rule|live proof|words|[A-Z]{1,2}\d)")
+    generated = [SDK / "openapi.json", PY_SDK / "blackbox" / "models.py", TS_SDK / "src" / "models.ts",
+                 *sorted((PY_SDK / "blackbox" / "_models").glob("*.py"))]
+    for path in generated:
+        found = credited.search(path.read_text(encoding="utf-8"))
+        assert found is None, f"{path.name}: {found.group(0)!r}"
+
+
+
+def test_the_public_spec_carries_no_internal_record_number_or_design_section():
+    """The spec is published: its descriptions say a reason in words, never an internal record number (a decision, a
+    lesson, a fix, an issue) or a section of the internal design, which a reader outside the team can not open."""
+    import re
+    internal = re.compile(r"\b(DEC|LES|FIX|BB|KI)-[A-Z0-9-]*\d|§\s?\d|\bdesign §")
+    for path in (SDK / "openapi.json", PY_SDK / "blackbox" / "models.py", TS_SDK / "src" / "models.ts",
+                 *sorted((PY_SDK / "blackbox" / "_models").glob("*.py"))):
+        found = internal.search(path.read_text(encoding="utf-8"))
+        assert found is None, f"{path.name}: {found.group(0)!r}"
 
 
 def test_the_typescript_package_version_is_the_clients():
@@ -146,7 +171,7 @@ def _relative_imports(module: Path) -> list[str]:
 
 def test_the_core_entry_never_reaches_node():
     """A browser view imports ``@umanitek/blackbox/core`` (records, errors, Change, HELD, Answer, Requester,
-    namespaces) and must never pull ``node:http`` or any other Node module, however deep (Daria's packaging gap)."""
+    namespaces) and must never pull ``node:http`` or any other Node module, however deep (the packaging gap)."""
     package = json.loads((TS_SDK / "package.json").read_text(encoding="utf-8"))
     entry = package["exports"]["./core"]
     seen, todo, node_modules_used = set(), [TS_SDK / entry["import"]], []
