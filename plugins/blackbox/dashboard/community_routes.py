@@ -46,6 +46,8 @@ class CommunityEndpoints:
 VerifiedReportsRead = Callable[[Any], list[Any]]
 #: The server's cached community read: cfg -> CommunityRead, or None before the first lands.
 CommunityReadSource = Callable[[Any], Any]
+#: Reads the Blackbox settings: the app's ``engine.Wiring.config`` (a fresh wiring's when None).
+Settings = Callable[[], Any]
 #: Most rows of each statement kind one response carries.
 _MAX_ROWS = 200
 
@@ -81,12 +83,11 @@ def effective_sharing(result: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def community_stats_payload(verified_reports: VerifiedReportsRead) -> Any:
+def community_stats_payload(verified_reports: VerifiedReportsRead, settings: Optional[Settings] = None) -> Any:
     """The launch instruments: contributing agents, corroboration, health."""
-    from .. import community, ruleset
-    from ..kernel.config import load_blackbox_config
+    from .. import community, engine, ruleset
 
-    cfg = load_blackbox_config()
+    cfg = engine.Wiring.settings_now(settings)
     rs = ruleset.peek(cfg)
     community_rules = getattr(rs, "community", {}) or {}
     now = time.time()
@@ -131,15 +132,14 @@ def community_stats_payload(verified_reports: VerifiedReportsRead) -> Any:
     return stats
 
 
-def reports_payload(verified_reports: VerifiedReportsRead, limit: int) -> Any:
+def reports_payload(verified_reports: VerifiedReportsRead, limit: int, settings: Optional[Settings] = None) -> Any:
     """The community corroboration board + this node's outbound ledger."""
-    from .. import community, ruleset
-    from ..kernel.config import load_blackbox_config
+    from .. import community, engine, ruleset
 
     # B7 (KI-006): the dead code lives — community corroboration board,
     # served from the community's shared memory, plus this node's own outbound
     # ledger so 'what did I contribute' is one call.
-    cfg = load_blackbox_config()
+    cfg = engine.Wiring.settings_now(settings)
     if not getattr(cfg, "context_graph_id", ""):
         return {
             "reports": [],
@@ -165,11 +165,11 @@ def reports_payload(verified_reports: VerifiedReportsRead, limit: int) -> Any:
     }
 
 
-def community_statements_payload(community_read: CommunityReadSource) -> dict[str, Any]:
+def community_statements_payload(community_read: CommunityReadSource, settings: Optional[Settings] = None) -> dict[str, Any]:
     """Refine R2: the statements the reader honoured, with who / when / why."""
-    from ..kernel.config import load_blackbox_config
+    from .. import engine
 
-    cfg = load_blackbox_config()
+    cfg = engine.Wiring.settings_now(settings)
     if not getattr(cfg, "context_graph_id", ""):
         return {"configured": False}
     read = community_read(cfg)
@@ -231,14 +231,13 @@ class MembershipStatusCache:
 
     def read(self, cfg: Any) -> Any:
         """A ``community.MembershipStatus`` for ``cfg.context_graph_id`` (cached)."""
-        from .. import community
-        from ..kernel.dkg_client import DkgClient
+        from .. import community, engine
 
         graph = str(getattr(cfg, "context_graph_id", "") or "")
         with self._lock:
             if graph == self._graph and self._clock() - self._at < self.TTL_SECONDS:
                 return self._status
-        status = community.read_membership_status(DkgClient.for_config(cfg), graph)
+        status = community.read_membership_status(engine.Wiring().graph_client(cfg), graph)
         with self._lock:
             self._graph, self._at, self._status = graph, self._clock(), status
         return status
@@ -261,14 +260,14 @@ def _admission_value(cfg: Any) -> str:
     return status.admission.value if status is not None else ""
 
 
-def health_payload(community_read: CommunityReadSource, node_reachable: Callable[[Any], bool]) -> dict[str, Any]:
+def health_payload(community_read: CommunityReadSource, node_reachable: Callable[[Any], bool],
+                   settings: Optional[Settings] = None) -> dict[str, Any]:
     """R10: the operator's health items from the same inputs `blackbox status` uses."""
-    from .. import audit, community, ruleset, sync
+    from .. import audit, community, engine, ruleset, sync
     from ..kernel import health
-    from ..kernel.config import load_blackbox_config
     from . import sync_meter
 
-    cfg = load_blackbox_config()
+    cfg = engine.Wiring.settings_now(settings)
     ruleset.pulse(cfg)   # R16: the dashboard is a long-lived process — its health poll keeps the pulse going
     rs = ruleset.peek(cfg)
     read = community_read(cfg) if getattr(cfg, "context_graph_id", "") else None
@@ -306,10 +305,9 @@ def _envelope_proof(signed_text: str) -> dict[str, Any]:
 def _node_network(cfg: Any) -> dict[str, str]:
     """This node's DKG network: its id and readable name ("DKG V10 Base Mainnet"), so a
     proof can say "this node's network" instead of a hash. Empty when the node is down."""
-    from ..kernel.dkg_client import DkgClient
-
+    from .. import engine
     try:
-        status = DkgClient.for_config(cfg).status(timeout=2.0)
+        status = engine.Wiring().graph_client(cfg).status(timeout=2.0)
     except Exception:   # fail open: the proof still shows the raw network id
         return {}
     return {"id": str(status.get("networkId") or ""),
@@ -323,7 +321,8 @@ def _named(proof: dict[str, Any], network: dict[str, str]) -> dict[str, Any]:
     return {**proof, "this_network": False} if proof else proof
 
 
-def threat_proof_payload(identifier: str, tier: str, verified_reports: VerifiedReportsRead) -> dict[str, Any]:
+def threat_proof_payload(identifier: str, tier: str, verified_reports: VerifiedReportsRead,
+                         settings: Optional[Settings] = None) -> dict[str, Any]:
     """The proof behind one threat (threat profiles, 2026-10-12).
 
     ``community``: every VERIFIED report of *identifier* this node holds — each
@@ -333,11 +332,10 @@ def threat_proof_payload(identifier: str, tier: str, verified_reports: VerifiedR
     ``local``: whether this node shared the threat, when and with what outcome
     (the share ledger), and the proof of the report it signed (its keep-alive copy).
     """
-    from .. import audit, community, ruleset
+    from .. import audit, community, engine, ruleset
     from ..kernel import reporter_key
-    from ..kernel.config import load_blackbox_config
 
-    cfg = load_blackbox_config()
+    cfg = engine.Wiring.settings_now(settings)
     network = _node_network(cfg)
     out: dict[str, Any] = {"identifier": safe_identifier(identifier), "tier": tier}
     if tier == "community":
@@ -372,29 +370,30 @@ def register_community_routes(app: Any, *, community_read: CommunityReadSource,
     approvals.SECTION_JUDGES[community.consent.SHARING_KEY] = approvals.privacy(community.consent.sharing_weakening)   # consent is the person's
     verified_reports = _reports_of(community_read)
     reachable = node_reachable or (lambda cfg: True)
-    driver = pulse_driver or PulseDriver(settings=engine.Wiring.of(app).config)
+    settings = engine.Wiring.of(app).config   # the app's settings reader (I2)
+    driver = pulse_driver or PulseDriver(settings=settings)
     on_startup(app)(driver.start)
     on_shutdown(app)(driver.stop)
 
     @app.get("/api/health")
     def health_items() -> Any:
-        return health_payload(community_read, reachable)
+        return health_payload(community_read, reachable, settings)
 
     @app.get("/api/community-stats")
     def community_stats() -> Any:
-        return community_stats_payload(verified_reports)
+        return community_stats_payload(verified_reports, settings)
 
     @app.get("/api/reports")
     def reports(limit: int = Query(50, ge=1, le=200)) -> Any:
-        return reports_payload(verified_reports, limit)
+        return reports_payload(verified_reports, limit, settings)
 
     @app.get("/api/threat-proof")
     def threat_proof(identifier: str = Query(..., min_length=1), tier: str = Query("community")) -> Any:
-        return threat_proof_payload(identifier, "community" if tier == "community" else "local", verified_reports)
+        return threat_proof_payload(identifier, "community" if tier == "community" else "local", verified_reports, settings)
 
     @app.get("/api/community-statements")
     def community_statements() -> Any:
-        return community_statements_payload(community_read)
+        return community_statements_payload(community_read, settings)
 
     trust_routes.register_trust_routes(app, community_read=community_read)   # Community Curation C10: GET /api/trust
     return CommunityEndpoints(community_stats=community_stats, reports=reports)

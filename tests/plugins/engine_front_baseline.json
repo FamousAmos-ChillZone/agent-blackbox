@@ -9,8 +9,6 @@
     "community/report_cli/report_rights.py::config": 1,
     "community/report_cli/report_tracking.py::dkg_client": 1,
     "dashboard/command.py::config": 1,
-    "dashboard/community_routes.py::config": 5,
-    "dashboard/community_routes.py::dkg_client": 2,
     "dashboard/platform/linux.py::config": 1,
     "dashboard/playground_routes/__init__.py::config": 4,
     "dashboard/sync_meter/download_counts.py::dkg_client": 1,
