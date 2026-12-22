@@ -6,6 +6,14 @@ Every record the API sends or takes. A client keeps any field it does not know y
 
 Back to [the reference](README.md).
 
+## AddressUnblock
+
+Unblock one address (that waits for the person).
+
+| Field | Type | Always there |
+|---|---|---|
+| `ip` | text | yes |
+
 ## Agent
 
 An agent on this machine: whether it is installed and whether Blackbox protects it.
@@ -142,6 +150,28 @@ A running agent instance to stop so it restarts with its new permissions (the pe
 |---|---|---|
 | `instance` | text | yes |
 
+## AppConnection
+
+One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8,::1); the remote address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote address ("" none).
+
+| Field | Type | Always there |
+|---|---|---|
+| `direction` | `out` \| `in` | no |
+| `local` | true or false | no |
+| `remote_ip` | text | yes |
+| `remote_port` | whole number | no |
+| `threat` | text | no |
+
+## AppTraffic
+
+One program with open connections: its name, the AI agent it belongs to ("" none) and its connections.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | no |
+| `connections` | list of [AppConnection](records.md#appconnection) | no |
+| `name` | text | yes |
+
 ## Approval
 
 A change held for the person's confirmation (a weakening change). It applies only once they say yes, and only as it was asked.
@@ -230,6 +260,36 @@ What an agent asks for: one capability, what it is for, and why.
 | `reason` | text | no |
 | `what` | text | no |
 
+## AutoBlock
+
+Whether the automatic block is in force now, and ``because`` of what (``ssh-access``: SSH access's level puts it in force, so it can not be switched off here).
+
+| Field | Type | Always there |
+|---|---|---|
+| `because` | text | no |
+| `in_force` | true or false | no |
+
+## BlockedAddress
+
+One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked).
+
+| Field | Type | Always there |
+|---|---|---|
+| `ip` | text | yes |
+| `reason` | text | no |
+| `until` | number | no |
+
+## BruteForce
+
+The automatic block of addresses that fail to log in: on or off, after how many failures within how many minutes, for how many minutes.
+
+| Field | Type | Always there |
+|---|---|---|
+| `block_minutes` | whole number | no |
+| `enabled` | true or false | no |
+| `failures` | whole number | no |
+| `window_minutes` | whole number | no |
+
 ## CataloguePermission
 
 One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``.
@@ -271,6 +331,15 @@ One turn of the conversation around a finding.
 | `role` | `user` \| `assistant` \| `system` \| `tool` | no |
 | `text` | text | no |
 
+## DiskUse
+
+One mounted disk: where it is mounted and how full it is (percent).
+
+| Field | Type | Always there |
+|---|---|---|
+| `mount` | text | yes |
+| `percent` | number | no |
+
 ## ErrorBody
 
 Why a request failed: a stable ``code``, words for people, a help page and the request's id. ``param``: the request field refused, for ``invalid_request`` ("scope.folder", "rules[2]"; "" when no one field is).
@@ -298,6 +367,17 @@ One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names wh
 | `kind` | `finding` \| `verdict.blocked` \| `ask.waiting` \| `ask.answered` \| `approval.waiting` \| `approval.done` \| `shield.changed` \| `protection.changed` \| `health.changed` \| `gap` | yes |
 | `ref` | text | no |
 | `summary` | text | no |
+
+## FailedLogin
+
+One address that failed to log in lately: how many times, as which users, and when last.
+
+| Field | Type | Always there |
+|---|---|---|
+| `count` | whole number | no |
+| `ip` | text | yes |
+| `last` | number | no |
+| `users` | list of text | no |
 
 ## FileChange
 
@@ -400,11 +480,14 @@ A folder kept from agents in one scope: ``none`` (no read, no write) or ``read``
 
 ## FreezeStatus
 
-Whether this machine is frozen (read only: a client never freezes a machine).
+Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), and whether it is ``in_effect`` now. A client lifts a freeze (``shields.network.unfreeze``) but never freezes a machine.
 
 | Field | Type | Always there |
 |---|---|---|
 | `frozen` | true or false | no |
+| `in_effect` | true or false | no |
+| `level` | text | no |
+| `organisation` | text | no |
 | `reason` | text | no |
 | `since` | number or null | no |
 
@@ -456,6 +539,14 @@ A prompt the person chose to keep (``agent_activity.record_prompt_text``), as on
 | `instance` | text | yes |
 | `text` | text | no |
 
+## ListSizeAcceptance
+
+Accept a public list's new size (that waits for the person); answers every list.
+
+| Field | Type | Always there |
+|---|---|---|
+| `list` | text | yes |
+
 ## ListingAccepted
 
 The person accepted that verified threat records the DKG node listed before are gone: how many were accepted, and how many the node still lists (those stay checked).
@@ -474,6 +565,21 @@ One entry of a list no setting relaxes (always on, never allowed, not controllab
 | `name` | text | yes |
 | `permission` | text | no |
 | `why` | text | no |
+
+## NetworkTraffic
+
+Which programs talk to the internet now: bytes per second in and out (internet, then loopback) and each program. ``available`` False with ``reason`` when the system can not be read (then nothing else is filled).
+
+| Field | Type | Always there |
+|---|---|---|
+| `apps` | list of [AppTraffic](records.md#apptraffic) | no |
+| `available` | true or false | no |
+| `local_rate_in` | whole number | no |
+| `local_rate_out` | whole number | no |
+| `rate_in` | whole number | no |
+| `rate_out` | whole number | no |
+| `reason` | text | no |
+| `taken_at` | number | no |
 
 ## NotificationPolicy
 
@@ -622,6 +728,51 @@ Whether the person stopped Blackbox (every agent's hooks then pass everything an
 |---|---|---|
 | `since` | number or null | no |
 | `stopped` | true or false | no |
+
+## PublicList
+
+One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), whether its new size is ``refused`` until the person accepts it, and the date of the copy in use.
+
+| Field | Type | Always there |
+|---|---|---|
+| `copy_date` | text | no |
+| `id` | text | yes |
+| `name` | text | no |
+| `names` | whole number | no |
+| `problem` | text | no |
+| `refused` | true or false | no |
+
+## RemoteAccess
+
+Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked, the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins.
+
+| Field | Type | Always there |
+|---|---|---|
+| `auto_block` | [AutoBlock](records.md#autoblock) | no |
+| `blocked` | list of [BlockedAddress](records.md#blockedaddress) | no |
+| `brute_force` | [BruteForce](records.md#bruteforce) | no |
+| `failed_logins` | list of [FailedLogin](records.md#failedlogin) | no |
+| `lock` | true or false | no |
+| `watching` | true or false | no |
+
+## RemoteLock
+
+What a remote write answers: the lock, the automatic block's settings and the blocked addresses.
+
+| Field | Type | Always there |
+|---|---|---|
+| `blocked` | list of [BlockedAddress](records.md#blockedaddress) | no |
+| `brute_force` | [BruteForce](records.md#bruteforce) | no |
+| `lock` | true or false | no |
+
+## RemoteSettingsChange
+
+Lock or unlock remote access, and/or switch the automatic block on or off (unlocking and switching it off wait for the person).
+
+| Field | Type | Always there |
+|---|---|---|
+| `brute_force_enabled` | true or false or null | no |
+| `lock` | true or false or null | no |
 
 ## RestartNeeded
 
@@ -846,13 +997,148 @@ One shield: whether it is on, and whether Blackbox stops what it finds (block) o
 
 ## SshAccessStatus
 
-SSH access as Network Shield sees it (read only in v1).
+SSH access as Network Shield sees it. *enabled*: the helper reports SSH control in effect now; *sessions*: live sessions into this machine; *keys_waiting*: keys that can log in and are not approved. The Network Shield page's whole view: the stored and effective level and every level there is, the organisation that manages it, why the level would lock everyone out (``refused``, "" when it would not), the helper's control, the keys that can log in (``keys_complete`` False with ``keys_reason`` when they could not all be read), the fingerprints the person approved here (``own_approvals``), stored approvals not in force, the sessions now, recent events and the freeze.
 
 | Field | Type | Always there |
 |---|---|---|
+| `control` | [SshControl](records.md#sshcontrol) | no |
+| `effective_level` | text | no |
 | `enabled` | true or false | no |
+| `freeze` | [FreezeStatus](records.md#freezestatus) or null | no |
+| `keys` | list of [SshKey](records.md#sshkey) | no |
+| `keys_complete` | true or false | no |
+| `keys_reason` | text | no |
 | `keys_waiting` | whole number | no |
+| `level` | text | no |
+| `levels` | list of text | no |
+| `logins` | list of [SshLogin](records.md#sshlogin) | no |
+| `organisation` | [SshOrganisation](records.md#sshorganisation) or null | no |
+| `own_approvals` | list of text | no |
+| `recent` | list of [SshNote](records.md#sshnote) | no |
+| `refused` | text | no |
 | `sessions` | whole number | no |
+| `unreadable` | list of [SshUnreadable](records.md#sshunreadable) | no |
+
+## SshControl
+
+Whether the system protection helper enforces SSH access here: ``supported`` on this system, its ``error`` ("" none), whether the setting is ``in_effect`` (None until the helper says), and ``fresh``: the helper reported lately.
+
+| Field | Type | Always there |
+|---|---|---|
+| `error` | text | no |
+| `fresh` | true or false | no |
+| `in_effect` | true or false or null | no |
+| `supported` | true or false | no |
+
+## SshKey
+
+One key that can log in to this machine: whose ``authorized_keys`` it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key).
+
+| Field | Type | Always there |
+|---|---|---|
+| `approved` | true or false | no |
+| `cert_authority` | true or false | no |
+| `comment` | text | no |
+| `fingerprint` | text | yes |
+| `key_type` | text | no |
+| `user` | text | yes |
+
+## SshKeyApproval
+
+Approve the key with this fingerprint for these users (that waits for the person).
+
+| Field | Type | Always there |
+|---|---|---|
+| `fingerprint` | text | yes |
+| `users` | list of text | no |
+
+## SshKeyChoice
+
+One key, by its SHA256 fingerprint (an unapproval applies at once).
+
+| Field | Type | Always there |
+|---|---|---|
+| `fingerprint` | text | yes |
+
+## SshKeyRemoval
+
+Remove this key from this user's ``authorized_keys`` (the helper does it).
+
+| Field | Type | Always there |
+|---|---|---|
+| `fingerprint` | text | yes |
+| `user` | text | yes |
+
+## SshKeyRemovalRequested
+
+A removal was handed to the system protection helper (read SSH access again to see it gone).
+
+| Field | Type | Always there |
+|---|---|---|
+| `requested` | true or false | no |
+
+## SshLogin
+
+One SSH session now: ``in`` to this machine or ``out`` from it, the remote address, the user, the program, how it logged in, and whether its key is approved (None when it can not be told).
+
+| Field | Type | Always there |
+|---|---|---|
+| `approved` | true or false or null | no |
+| `direction` | text | no |
+| `method` | text | no |
+| `program` | text | no |
+| `remote_ip` | text | no |
+| `user` | text | no |
+
+## SshNote
+
+One recent SSH access event: when, what (one line), and its kind.
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | yes |
+| `kind` | text | no |
+| `text` | text | no |
+
+## SshOrganisation
+
+The organisation that manages this machine's SSH access, and the level it sets (None: it sets none).
+
+| Field | Type | Always there |
+|---|---|---|
+| `level` | text or null | no |
+| `name` | text | yes |
+
+## SshSettingsChange
+
+Set SSH access's ``level`` (lowering it waits for the person) and/or remove stored approvals that are not in force, by their ``text`` (at once).
+
+| Field | Type | Always there |
+|---|---|---|
+| `level` | text or null | no |
+| `remove_unreadable` | list of text | no |
+
+## SshUnreadable
+
+One stored approval that is not in force (it can not be read): how it is shown, why, and its stored ``text`` — what a removal names.
+
+| Field | Type | Always there |
+|---|---|---|
+| `shown` | text | yes |
+| `text` | text | no |
+| `why` | text | no |
+
+## SystemStatus
+
+The machine now: CPU and memory use (percent), its disks, and how long it has been up (seconds).
+
+| Field | Type | Always there |
+|---|---|---|
+| `cpu_percent` | number | no |
+| `disks` | list of [DiskUse](records.md#diskuse) | no |
+| `memory_percent` | number | no |
+| `taken_at` | number | no |
+| `uptime_seconds` | number | no |
 
 ## ThreatMatch
 
@@ -877,6 +1163,19 @@ The local copy of the threat graph: how current it is and how many rules it hold
 | `last_sync` | number or null | no |
 | `state` | `synced` \| `syncing` \| `behind` \| `unavailable` \| `unknown` | yes |
 | `verified_rules` | whole number | no |
+
+## Unfreeze
+
+Lift this machine's freeze: ``local`` (the person's own yes), ``code`` with the organisation's ``release_code``, or ``organisation`` with its signed release (``signature_hex``, an ed25519 signature, and the ``command_id``, ``expires_at`` and ``machine_id`` it is bound to). Lifting a freeze in force waits for the person; the held approval never keeps the release code.
+
+| Field | Type | Always there |
+|---|---|---|
+| `by` | `local` \| `code` \| `organisation` | no |
+| `command_id` | text | no |
+| `expires_at` | whole number | no |
+| `machine_id` | text | no |
+| `release_code` | text | no |
+| `signature_hex` | text | no |
 
 ## UnreadRule
 

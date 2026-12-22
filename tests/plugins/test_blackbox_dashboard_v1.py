@@ -323,9 +323,13 @@ def test_the_shields_ssh_access_and_the_freeze_are_public_records(v1, monkeypatc
         "control": {"fresh": True}, "sessions": [{"direction": "in"}, {"direction": "out"}],
         "inventory": {"keys": [{"approved": True}, {"approved": False}]}})
     monkeypatch.setattr(shields, "freeze_status", lambda: {"frozen": True, "since": 12.0, "reason": "a HIGH finding"})
-    assert _owner_get(v1, "/api/v1/shields/network-shield/ssh").json() == {"enabled": True, "sessions": 1,
-                                                                            "keys_waiting": 1}
-    assert _owner_get(v1, "/api/v1/shields/network-shield/freeze").json() == {"frozen": True, "since": 12.0,
+    # The three counts keep their meaning; the record has grown (additively) to the Network Shield page's whole view
+    # (A4, test_blackbox_dashboard_v1_network.py).
+    ssh = _owner_get(v1, "/api/v1/shields/network-shield/ssh").json()
+    assert {name: ssh[name] for name in ("enabled", "sessions", "keys_waiting")} == {"enabled": True, "sessions": 1,
+                                                                                    "keys_waiting": 1}
+    freeze = _owner_get(v1, "/api/v1/shields/network-shield/freeze").json()
+    assert {name: freeze[name] for name in ("frozen", "since", "reason")} == {"frozen": True, "since": 12.0,
                                                                                "reason": "a HIGH finding"}
 
 

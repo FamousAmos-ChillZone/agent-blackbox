@@ -1,6 +1,6 @@
-"""The shields' front for the engine: the File Shield permission and ask endpoints and Network Shield's SSH and freeze
-views as plain entries — what the engine's v1 ``permissions.*``, ``shields.network.ssh`` / ``freeze`` read and write
-(engine SDK I1). No route changes: each entry is exactly the shield endpoint the dashboard calls (``call_api``).
+"""The shields' front for the engine: the File Shield permission and ask endpoints, Network Shield's SSH and freeze
+views and its page's reads and writes (A4) as plain entries — what the engine's v1 ``permissions.*``,
+``shields.network.*`` read and write (engine SDK I1). No route changes: each entry is exactly the shield endpoint the dashboard calls (``call_api``).
 
 Usage::
 
@@ -9,6 +9,7 @@ Usage::
     shields.permission_requests(); shields.answer_permission({"id": "r-1", "choice": "once"})
     shields.request_permission("network", agent="codex", what="fetch the docs", pid=4242)   # an agent's own ask
     shields.ssh_status(); shields.freeze_status()           # read only (a client never freezes a machine)
+    shields.front.network_read("connections"); shields.front.network_write("unblock-address", {"ip": "203.0.113.9"})
 
 A change that can lower protection is judged by the same ``write_weakening`` the dashboard's approval gate reads;
 the caller holds it (``approvals``). The context is a quiet one: none of these endpoints asks the assistant or
@@ -138,5 +139,28 @@ def freeze_status() -> JsonValue:
     return call_api(NETWORK, "GET", "freeze", quiet_context(), {})
 
 
-__all__ = ["OpenAsk", "PermissionMode", "answer_permission", "call_api", "freeze_status", "open_asks", "permission_modes",
-           "permission_requests", "permissions_view", "quiet_context", "request_permission", "set_permission", "ssh_status"]
+#: The Network Shield page's own endpoints (engine SDK A4, §20): what the engine's v1 ``shields.network.*`` read and
+#: write. Every other Network Shield endpoint (the helper's signed plans and reports, the companion app's) is not one.
+NETWORK_READS = frozenset({"system", "connections", "ssh-access", "lists", "remote-access"})
+NETWORK_WRITES = frozenset({"ssh-settings", "ssh-key-approve", "ssh-key-unapprove", "ssh-key-remove", "unfreeze",
+                            "list-accept-size", "remote-settings", "unblock-address"})
+
+
+def network_read(name: str) -> JsonValue:
+    """One of the page's reads (:data:`NETWORK_READS`); Network Shield's own refusal (a 409 while it is off) raised."""
+    if name not in NETWORK_READS:
+        raise ValueError(f"not a Network Shield page read: {name}")
+    return call_api(NETWORK, "GET", name, quiet_context(), {})
+
+
+def network_write(name: str, body: Mapping[str, Any]) -> JsonValue:
+    """One of the page's writes (:data:`NETWORK_WRITES`), applied AS GIVEN: the caller passes it through the approval
+    gate first (``approvals.decide`` reads Network Shield's own judge of what turns protection down)."""
+    if name not in NETWORK_WRITES:
+        raise ValueError(f"not a Network Shield page write: {name}")
+    return call_api(NETWORK, "POST", name, quiet_context(), dict(body))
+
+
+__all__ = ["NETWORK_READS", "NETWORK_WRITES", "OpenAsk", "PermissionMode", "answer_permission", "call_api", "freeze_status",
+           "network_read", "network_write", "open_asks", "permission_modes", "permission_requests", "permissions_view",
+           "quiet_context", "request_permission", "set_permission", "ssh_status"]

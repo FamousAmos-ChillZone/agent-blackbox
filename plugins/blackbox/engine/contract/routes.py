@@ -55,6 +55,46 @@ class Route:
 _LIMIT = Param("limit", "The most items to return (the engine caps it).")
 _CURSOR = Param("cursor", "Where the previous page ended.")
 
+_NETWORK = "/api/v1/shields/network-shield/"
+#: The Network Shield page's operations (A4, §20; DEC-298). Each change is judged by Network Shield's own rule of
+#: what turns protection down (the approval gate); a client lifts a freeze but never freezes a machine (DEC-275).
+_NETWORK_ROUTES: tuple[Route, ...] = (
+    Route("GET", _NETWORK + "system", "shields.network.system", "shields",
+          "The machine now: CPU, memory, disks and uptime.", _OWNER, "SystemStatus"),
+    Route("GET", _NETWORK + "traffic", "shields.network.traffic", "shields",
+          "Which programs talk to the internet now, and how fast.", _OWNER, "NetworkTraffic"),
+    Route("POST", _NETWORK + "ssh/settings", "shields.network.ssh_settings", "shields",
+          "Set SSH access's level (lowering it waits for the person) or remove stored approvals not in force.", _OWNER,
+          "SshAccessStatus", "SshSettingsChange", changes=True, may_hold=True),
+    Route("POST", _NETWORK + "ssh/keys/approve", "shields.network.approve_key", "shields",
+          "Let a key that can log in here log in over SSH (that waits for the person).", _OWNER, "SshAccessStatus",
+          "SshKeyApproval", changes=True, may_hold=True),
+    Route("POST", _NETWORK + "ssh/keys/unapprove", "shields.network.unapprove_key", "shields",
+          "Take back the person's own approval of a key (at once).", _OWNER, "SshAccessStatus", "SshKeyChoice",
+          changes=True),
+    Route("POST", _NETWORK + "ssh/keys/remove", "shields.network.remove_key", "shields",
+          "Remove a key from one user's authorized_keys (the system protection helper does it).", _OWNER,
+          "SshKeyRemovalRequested", "SshKeyRemoval", changes=True),
+    Route("POST", _NETWORK + "freeze/lift", "shields.network.unfreeze", "shields",
+          "Lift this machine's freeze: the person's own yes (that waits for them) or the organisation's release code.",
+          _OWNER, "FreezeStatus", "Unfreeze", changes=True, may_hold=True),
+    Route("GET", _NETWORK + "lists", "shields.network.lists", "shields",
+          "The public blocklists Network Shield reads, and whether a new size waits for the person.", _OWNER,
+          "PublicList", many=True),
+    Route("POST", _NETWORK + "lists/accept-size", "shields.network.accept_list_size", "shields",
+          "Accept a public list's new size (that waits for the person); answers every list.", _OWNER, "PublicList",
+          "ListSizeAcceptance", many=True, changes=True, may_hold=True),
+    Route("GET", _NETWORK + "remote", "shields.network.remote", "shields",
+          "Remote access to this machine: its lock, the automatic block, blocked addresses and failed logins.", _OWNER,
+          "RemoteAccess"),
+    Route("POST", _NETWORK + "remote/settings", "shields.network.remote_settings", "shields",
+          "Lock or unlock remote access, or switch the automatic block (unlocking and switching it off wait for the "
+          "person).", _OWNER, "RemoteLock", "RemoteSettingsChange", changes=True, may_hold=True),
+    Route("POST", _NETWORK + "remote/unblock", "shields.network.unblock", "shields",
+          "Unblock an address the automatic block blocked (that waits for the person).", _OWNER, "RemoteLock",
+          "AddressUnblock", changes=True, may_hold=True),
+)
+
 ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/health", "health.get", "health",
           "Whether the engine is on, what it serves and where its home is.", _ANYONE, "Health",
@@ -180,6 +220,8 @@ ROUTES: tuple[Route, ...] = (
           "SSH access as Network Shield sees it.", _OWNER, "SshAccessStatus"),
     Route("GET", "/api/v1/shields/network-shield/freeze", "shields.network.freeze", "shields",
           "Whether this machine is frozen.", _OWNER, "FreezeStatus"),
+    # -- the Network Shield page (A4, §20): every one the owner's (users, keys, addresses and programs are the person's)
+    *_NETWORK_ROUTES,
     # -- the File Shield page (A2, §19): every one the owner's (the protected list maps what the person values most)
     Route("GET", "/api/v1/shields/file-shield/protected", "shields.files.protected", "shields",
           "The files and folders protected from agents: the person's own, then the built-in ones.", _OWNER,

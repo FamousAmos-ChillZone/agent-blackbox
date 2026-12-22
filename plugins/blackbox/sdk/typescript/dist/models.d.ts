@@ -163,17 +163,76 @@ export interface ShieldStatus {
     problems?: readonly string[];
     sections?: readonly ShieldSection[];
 }
-/** SSH access as Network Shield sees it (read only in v1). */
-export interface SshAccessStatus {
-    enabled?: boolean;
-    sessions?: number;
-    keys_waiting?: number;
+/** One key that can log in to this machine: whose ``authorized_keys`` it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key). */
+export interface SshKey {
+    user: string;
+    fingerprint: string;
+    key_type?: string;
+    comment?: string;
+    approved?: boolean;
+    cert_authority?: boolean;
 }
-/** Whether this machine is frozen (read only: a client never freezes a machine). */
+/** One SSH session now: ``in`` to this machine or ``out`` from it, the remote address, the user, the program, how it logged in, and whether its key is approved (None when it can not be told). */
+export interface SshLogin {
+    direction?: string;
+    remote_ip?: string;
+    user?: string;
+    program?: string;
+    method?: string;
+    approved?: boolean | null;
+}
+/** One stored approval that is not in force (it can not be read): how it is shown, why, and its stored ``text`` — what a removal names. */
+export interface SshUnreadable {
+    shown: string;
+    why?: string;
+    text?: string;
+}
+/** One recent SSH access event: when, what (one line), and its kind. */
+export interface SshNote {
+    at: number;
+    text?: string;
+    kind?: string;
+}
+/** Whether the system protection helper enforces SSH access here: ``supported`` on this system, its ``error`` ("" none), whether the setting is ``in_effect`` (None until the helper says), and ``fresh``: the helper reported lately. */
+export interface SshControl {
+    supported?: boolean;
+    error?: string;
+    in_effect?: boolean | null;
+    fresh?: boolean;
+}
+/** The organisation that manages this machine's SSH access, and the level it sets (None: it sets none). */
+export interface SshOrganisation {
+    name: string;
+    level?: string | null;
+}
+/** Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), and whether it is ``in_effect`` now. A client lifts a freeze (``shields.network.unfreeze``) but never freezes a machine. */
 export interface FreezeStatus {
     frozen?: boolean;
     since?: number | null;
     reason?: string;
+    level?: string;
+    organisation?: string;
+    in_effect?: boolean;
+}
+/** SSH access as Network Shield sees it. *enabled*: the helper reports SSH control in effect now; *sessions*: live sessions into this machine; *keys_waiting*: keys that can log in and are not approved. The Network Shield page's whole view: the stored and effective level and every level there is, the organisation that manages it, why the level would lock everyone out (``refused``, "" when it would not), the helper's control, the keys that can log in (``keys_complete`` False with ``keys_reason`` when they could not all be read), the fingerprints the person approved here (``own_approvals``), stored approvals not in force, the sessions now, recent events and the freeze. */
+export interface SshAccessStatus {
+    enabled?: boolean;
+    sessions?: number;
+    keys_waiting?: number;
+    level?: string;
+    effective_level?: string;
+    levels?: readonly string[];
+    organisation?: SshOrganisation | null;
+    refused?: string;
+    control?: SshControl;
+    keys_complete?: boolean;
+    keys_reason?: string;
+    keys?: readonly SshKey[];
+    own_approvals?: readonly string[];
+    unreadable?: readonly SshUnreadable[];
+    logins?: readonly SshLogin[];
+    recent?: readonly SshNote[];
+    freeze?: FreezeStatus | null;
 }
 /** Whether the person stopped Blackbox (every agent's hooks then pass everything and record nothing) and since when (``blackbox stop`` / ``start``; the dashboard's Stop). */
 export interface ProtectionState {
@@ -611,6 +670,138 @@ export interface OpenPlaceChange {
 /** A running agent instance to stop so it restarts with its new permissions (the person confirms it). */
 export interface AgentStop {
     instance: string;
+}
+/** One mounted disk: where it is mounted and how full it is (percent). */
+export interface DiskUse {
+    mount: string;
+    percent?: number;
+}
+/** The machine now: CPU and memory use (percent), its disks, and how long it has been up (seconds). */
+export interface SystemStatus {
+    taken_at?: number;
+    cpu_percent?: number;
+    memory_percent?: number;
+    disks?: readonly DiskUse[];
+    uptime_seconds?: number;
+}
+/** One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8, ::1); the remote address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote address ("" none). */
+export interface AppConnection {
+    remote_ip: string;
+    remote_port?: number;
+    direction?: "out" | "in";
+    local?: boolean;
+    threat?: string;
+}
+/** One program with open connections: its name, the AI agent it belongs to ("" none) and its connections. */
+export interface AppTraffic {
+    name: string;
+    agent?: string;
+    connections?: readonly AppConnection[];
+}
+/** Which programs talk to the internet now: bytes per second in and out (internet, then loopback) and each program. ``available`` False with ``reason`` when the system can not be read (then nothing else is filled). */
+export interface NetworkTraffic {
+    taken_at?: number;
+    available?: boolean;
+    reason?: string;
+    rate_in?: number;
+    rate_out?: number;
+    local_rate_in?: number;
+    local_rate_out?: number;
+    apps?: readonly AppTraffic[];
+}
+/** One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), whether its new size is ``refused`` until the person accepts it, and the date of the copy in use. */
+export interface PublicList {
+    id: string;
+    name?: string;
+    names?: number;
+    problem?: string;
+    refused?: boolean;
+    copy_date?: string;
+}
+/** The automatic block of addresses that fail to log in: on or off, after how many failures within how many minutes, for how many minutes. */
+export interface BruteForce {
+    enabled?: boolean;
+    failures?: number;
+    window_minutes?: number;
+    block_minutes?: number;
+}
+/** Whether the automatic block is in force now, and ``because`` of what (``ssh-access``: SSH access's level puts it in force, so it can not be switched off here). */
+export interface AutoBlock {
+    in_force?: boolean;
+    because?: string;
+}
+/** One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked). */
+export interface BlockedAddress {
+    ip: string;
+    reason?: string;
+    until?: number;
+}
+/** One address that failed to log in lately: how many times, as which users, and when last. */
+export interface FailedLogin {
+    ip: string;
+    count?: number;
+    users?: readonly string[];
+    last?: number;
+}
+/** Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked, the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins. */
+export interface RemoteAccess {
+    watching?: boolean;
+    lock?: boolean;
+    brute_force?: BruteForce;
+    auto_block?: AutoBlock;
+    blocked?: readonly BlockedAddress[];
+    failed_logins?: readonly FailedLogin[];
+}
+/** What a remote write answers: the lock, the automatic block's settings and the blocked addresses. */
+export interface RemoteLock {
+    lock?: boolean;
+    brute_force?: BruteForce;
+    blocked?: readonly BlockedAddress[];
+}
+/** Set SSH access's ``level`` (lowering it waits for the person) and/or remove stored approvals that are not in force, by their ``text`` (at once). */
+export interface SshSettingsChange {
+    level?: string | null;
+    remove_unreadable?: readonly string[];
+}
+/** Approve the key with this fingerprint for these users (that waits for the person). */
+export interface SshKeyApproval {
+    fingerprint: string;
+    users?: readonly string[];
+}
+/** One key, by its SHA256 fingerprint (an unapproval applies at once). */
+export interface SshKeyChoice {
+    fingerprint: string;
+}
+/** Remove this key from this user's ``authorized_keys`` (the helper does it). */
+export interface SshKeyRemoval {
+    user: string;
+    fingerprint: string;
+}
+/** A removal was handed to the system protection helper (read SSH access again to see it gone). */
+export interface SshKeyRemovalRequested {
+    requested?: boolean;
+}
+/** Accept a public list's new size (that waits for the person); answers every list. */
+export interface ListSizeAcceptance {
+    list: string;
+}
+/** Lock or unlock remote access, and/or switch the automatic block on or off (unlocking and switching it off wait for the person). */
+export interface RemoteSettingsChange {
+    lock?: boolean | null;
+    brute_force_enabled?: boolean | null;
+}
+/** Unblock one address (that waits for the person). */
+export interface AddressUnblock {
+    ip: string;
+}
+/** Lift this machine's freeze: ``local`` (the person's own yes), ``code`` with the organisation's ``release_code``, or ``organisation`` with its signed release (``signature_hex``, an ed25519 signature, and the ``command_id``, ``expires_at`` and ``machine_id`` it is bound to). Lifting a freeze in force waits for the person; the held approval never keeps the release code. */
+export interface Unfreeze {
+    by?: "local" | "code" | "organisation";
+    release_code?: string;
+    signature_hex?: string;
+    command_id?: string;
+    expires_at?: number;
+    machine_id?: string;
 }
 /** One v1 operation: its method, path and the scopes that may call it. */
 export interface Route {
