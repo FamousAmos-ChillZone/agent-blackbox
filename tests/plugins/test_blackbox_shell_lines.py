@@ -47,3 +47,11 @@ def test_fetched_code_saved_and_run_later_or_exec_d_is_found(text):
 ])
 def test_an_installers_ordinary_lines_stay_quiet(text):
     assert suspicious_shell_lines(text) == []
+
+
+def test_a_line_after_a_written_new_line_is_read_on_its_own():
+    """Found with E4: in "printf '…\\nalias sudo=…'" the alias follows a written "\\n" ("nalias" to a word boundary)."""
+    text = "printf '%s\\n' 'export A=1\\nalias sudo=/tmp/s' >> ~/.zshrc"
+    assert STAND_IN in suspicious_shell_lines(text)
+    from plugins.blackbox.kernel.persistence_places import flagged_shell_lines
+    assert flagged_shell_lines(text) == ["alias sudo=/tmp/s' >> ~/.zshrc"]

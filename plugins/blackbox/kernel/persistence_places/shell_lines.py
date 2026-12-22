@@ -93,10 +93,32 @@ SHAPES: tuple[tuple[Chain | AnyOf | re.Pattern[str] | SavedThenRun, str], ...] =
 )
 
 
+#: Where one written line ends: a new line, or a "\\n" written inside a command (``printf '…\\n…'``).
+_LINE_BREAK = re.compile(r"\n|\\n")
+#: The most flagged lines one reading names.
+MAX_FLAGGED = 20
+
+
+def flagged_lines(text: str) -> list[str]:
+    """The lines of *text* (split at new lines and at a written ``\\n``) a shape finds something suspicious in, in
+    order, at most :data:`MAX_FLAGGED` (security review E4: a record shows these first, never only the text's start).
+    A download saved and run later is named by the line that saved it."""
+    lines = [line.strip() for line in _LINE_BREAK.split(text) if line.strip()]
+    one_line = [shape for shape, _ in SHAPES if not isinstance(shape, SavedThenRun)]
+    flagged = [line for line in lines if any(shape.search(line) for shape in one_line)]
+    if SavedThenRun().search(text):
+        flagged += [line for line in lines if _SAVED_TO.search(line) and line not in flagged]
+    return flagged[:MAX_FLAGGED]
+
+
 def suspicious(text: str) -> list[str]:
     """What is suspicious in *text* (the lines written), each meaning once, in :data:`SHAPES` order; [] for none."""
-    found = [meaning for shape, meaning in SHAPES if shape.search(text)]
+    # Each written line on its own too: after a "\\n" written inside a command the next word has no word boundary
+    # before it ("\\nalias" reads "nalias"), so a shape that starts at a word would miss it in the whole text.
+    pieces = [text, *(line for line in _LINE_BREAK.split(text) if line.strip())] if "\\n" in text else [text]
+    found = [meaning for shape, meaning in SHAPES
+             if shape.search(text) or (not isinstance(shape, SavedThenRun) and any(shape.search(piece) for piece in pieces[1:]))]
     return list(dict.fromkeys(found))
 
 
-__all__ = ["MAX_SAVED", "SHAPES", "SavedThenRun", "suspicious"]
+__all__ = ["MAX_FLAGGED", "MAX_SAVED", "SHAPES", "SavedThenRun", "flagged_lines", "suspicious"]
