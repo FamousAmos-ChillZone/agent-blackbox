@@ -4,11 +4,18 @@
 //   node tests/plugins/agent_views_render.mjs <fixture.json>
 //   fixture: {"scripts": [paths], "answers": [[path prefix, JSON answer], ...], "hash": "#agents/...",
 //             "hold": [path prefix, ...]}   — a held path's fetch never answers (the page while it waits)
+//   the longest matching prefix answers; /api/session answers a token (the v1 client derives its bearer from it)
+// The pages' ES modules (`/v1-client.js` and the SDK core it imports) run in Node's own realm through
+// v1_page_loader.mjs, answered by the same fetch.
 //   -> stdout: {"root": <outline of #agent-instances-root>, "page": <outline of the page window>,
 //               "fetched": [paths], "errors": [...]}
 // An outline line is "<indent>tag.class.class[href=…] text" — the text each element holds itself.
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { register } from "node:module";
+
+register(new URL("./v1_page_loader.mjs", import.meta.url));
+const DYNAMIC = { importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER };
 
 const fixture = JSON.parse(readFileSync(process.argv[2], "utf8"));
 
@@ -62,19 +69,27 @@ const context = {
   fetch: (path) => {
     fetched.push(path);
     if ((fixture.hold || []).some((prefix) => path.startsWith(prefix))) return new Promise(() => {});
-    const hit = fixture.answers.find(([prefix]) => path.startsWith(prefix));
-    if (!hit) return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
-    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(hit[1]) });
+    if (path === "/api/session") return answer(200, { token: "t" });
+    const hit = fixture.answers.filter(([prefix]) => path.startsWith(prefix)).sort((a, b) => b[0].length - a[0].length)[0];
+    return hit ? answer(200, hit[1]) : answer(404, {});
   },
 };
+function answer(status, json) {
+  return Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(json), text: () => Promise.resolve(JSON.stringify(json)),
+                           headers: { get: () => "" } });
+}
 context.window = context;
 vm.createContext(context);
+// The modules the pages import (the v1 client) run in Node's own realm: the same fetch answers them.
+globalThis.fetch = context.fetch;
+globalThis.location = { origin: "http://127.0.0.1:9700", hash: location.hash, pathname: "/", search: "" };
 for (const script of fixture.scripts) {
-  try { vm.runInContext(readFileSync(script, "utf8"), context, { filename: script }); } catch (error) { errors.push(String(error && error.stack)); }
+  try { vm.runInContext(readFileSync(script, "utf8"), context, { filename: script, ...DYNAMIC }); } catch (error) { errors.push(String(error && error.stack)); }
 }
 document.readyState = "interactive";
 (documentListeners.DOMContentLoaded || []).forEach((handler) => handler());
-const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve)); };
+// Real timers: the v1 client derives its bearer with crypto.subtle, which settles on Node's own queue.
+const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 1)); };
 await settle();
 for (const click of fixture.clicks || []) {   // [text of a button] — e.g. "Show more"
   const button = body.find((node) => node.tagName === "BUTTON" && node.ownText === click && !node.hidden);
@@ -82,4 +97,6 @@ for (const click of fixture.clicks || []) {   // [text of a button] — e.g. "Sh
   await settle();
 }
 const page = body.find((node) => (node.className || "").includes("ai-view"));
-process.stdout.write(JSON.stringify({ root: outline(root), page: page && !page.hidden ? outline(page) : [], fetched, errors }));
+// WHY exit once written: a held v1 request keeps the client's 10 s abort timer pending in Node's own realm.
+process.stdout.write(JSON.stringify({ root: outline(root), page: page && !page.hidden ? outline(page) : [], fetched, errors }),
+                     () => process.exit(0));
