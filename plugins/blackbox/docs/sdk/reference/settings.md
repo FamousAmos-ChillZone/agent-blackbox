@@ -24,3 +24,7 @@ Change protection settings (lowering protection waits for the person).
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [SettingsChange](records.md#settingschange)
 - **Answers:** [Settings](records.md#settings)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |

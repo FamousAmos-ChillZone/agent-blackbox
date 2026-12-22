@@ -10,7 +10,7 @@
  * The same contract as the Python client (blackbox); its records are generated from the engine.
  */
 export { VERSION } from "./version.js";
-export { API, AgentClient, Client, MIN_ENGINE_VERSION, connect } from "./client.js";
+export { API, AgentClient, Client, MIN_ENGINE_VERSION, connect, newIdempotencyKey } from "./client.js";
 export { Agent } from "./agent.js";
 export * from "./errors.js";
 export { EventStream, Subscription } from "./events.js";

@@ -73,6 +73,8 @@ export class Change<T> {
     readonly approval: m.Approval | null,
     private readonly ask?: (id: string) => Promise<m.Approval>,
     private readonly resend?: () => Promise<Change<T>>,
+    /** True when the engine answered this change's FIRST outcome again (its Idempotency-Key was seen): not applied twice. */
+    readonly replayed = false,
   ) {}
 
   /** Wait for the person: resend the same change once they said yes; throw `ApprovalDenied` or
@@ -126,7 +128,7 @@ class Namespace {
         (id) => this.fetchOne<m.Approval>(`/api/v1/approvals/${encodeURIComponent(id)}`),
         () => this.change<T>(path, body, many));
     }
-    return new Change<T>(true, (many ? page(answer) : answer.body) as T, null);
+    return new Change<T>(true, (many ? page(answer) : answer.body) as T, null, undefined, undefined, answer.replayed === true);
   }
 }
 

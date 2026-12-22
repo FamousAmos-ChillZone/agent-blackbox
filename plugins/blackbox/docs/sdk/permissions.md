@@ -118,6 +118,21 @@ If the person says no, `wait()` raises [`ApprovalDenied`](errors/approval_denied
 answers in time, it raises [`ApprovalExpired`](errors/approval_expired.md). A held change is a
 normal result, not an error. An approval covers that exact change and nothing else.
 
+## Sending a change again
+
+A change is never sent twice for you. If the connection drops before the answer comes, you can not tell whether
+Blackbox applied it. Every change carries an `Idempotency-Key`. Send the same change again under the same key and it
+is applied once: if the first one did reach Blackbox, you get its answer back and `change.replayed` is true.
+
+In Python, put both sends inside `with bb.idempotency_key():`. In TypeScript, put them inside
+`await bb.withIdempotencyKey(async () => { ... })`. A connection error from a change also names its key
+(`error.idempotency_key`, `error.idempotencyKey`), so you can send that change again under it later.
+
+- One key names one change. Another change under the same key is refused with `idempotency_key_reused`.
+- Blackbox keeps a key's answer for 10 minutes, in memory. After a restart, the same change applies again.
+- A held change is not kept under its key. After the person says yes, the same change sent with its key applies, and
+  only then is its answer kept.
+
 ## Approvals
 
 | Python | TypeScript | What it does |

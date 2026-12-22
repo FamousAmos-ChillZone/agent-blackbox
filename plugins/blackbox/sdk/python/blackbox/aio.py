@@ -21,8 +21,9 @@ from typing import Any
 from . import client
 from .namespaces import _Namespace
 
-#: Attributes passed through as they are (values, not calls).
-_PLAIN = frozenset({"home", "scope"})
+#: Attributes passed through as they are (values, not calls). ``idempotency_key`` is a context manager: its key is a
+#: context variable, and ``asyncio.to_thread`` copies the context, so a change awaited inside carries it.
+_PLAIN = frozenset({"home", "scope", "idempotency_key"})
 
 
 class _Awaitable:

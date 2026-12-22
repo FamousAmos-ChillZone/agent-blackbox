@@ -98,4 +98,10 @@ export declare class FakeEngine {
     private newAsk;
     private answer;
     private reply;
+    /** A failed request's status and answer: a held change (428) or the error envelope (a Retry-After into `extra`). */
+    private failure;
+    /** The first answer kept for this key, when it named this same change; another change under it is refused. */
+    private replayFor;
+    /** As the engine's router: a final answer is kept for its key; a held (428), rate-limited or failed one is not. */
+    private keep;
 }

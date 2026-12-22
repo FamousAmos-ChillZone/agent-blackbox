@@ -58,6 +58,10 @@ Relaunch a GUI editor (cursor or windsurf) inside the sandbox.
 - **Takes:** [OpenInSandbox](records.md#openinsandbox)
 - **Answers:** [SandboxOpened](records.md#sandboxopened)
 
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `shields.files.protect`
 
 `POST /api/v1/shields/file-shield/protected`
@@ -68,6 +72,10 @@ Protect one more file or folder (at once); answers the protected list.
 - **Changes Blackbox:** yes
 - **Takes:** [ProtectRequest](records.md#protectrequest)
 - **Answers:** object
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `shields.files.protected`
 
@@ -114,6 +122,10 @@ Stop protecting a file or folder (that waits for the person); answers the protec
 - **Takes:** [ProtectRequest](records.md#protectrequest)
 - **Answers:** object
 
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `shields.get`
 
 `GET /api/v1/shields/{id}`
@@ -149,6 +161,10 @@ Accept a public list's new size (that waits for the person); answers every list.
 - **Takes:** [ListSizeAcceptance](records.md#listsizeacceptance)
 - **Answers:** object
 
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `shields.network.approve_key`
 
 `POST /api/v1/shields/network-shield/ssh/keys/approve`
@@ -159,6 +175,10 @@ Let a key that can log in here log in over SSH (that waits for the person).
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [SshKeyApproval](records.md#sshkeyapproval)
 - **Answers:** [SshAccessStatus](records.md#sshaccessstatus)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `shields.network.freeze`
 
@@ -180,6 +200,10 @@ Freeze this machine now, at the trusted level: only approved SSH keys and the or
 - **Changes Blackbox:** yes
 - **Takes:** [Freeze](records.md#freeze)
 - **Answers:** [FreezeStatus](records.md#freezestatus)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `shields.network.lists`
 
@@ -212,6 +236,10 @@ Lock or unlock remote access, or switch the automatic block (unlocking and switc
 - **Takes:** [RemoteSettingsChange](records.md#remotesettingschange)
 - **Answers:** [RemoteLock](records.md#remotelock)
 
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `shields.network.remove_key`
 
 `POST /api/v1/shields/network-shield/ssh/keys/remove`
@@ -222,6 +250,10 @@ Remove a key from one user's authorized-keys file (the system protection helper 
 - **Changes Blackbox:** yes
 - **Takes:** [SshKeyRemoval](records.md#sshkeyremoval)
 - **Answers:** [SshKeyRemovalRequested](records.md#sshkeyremovalrequested)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `shields.network.ssh`
 
@@ -243,6 +275,10 @@ Set SSH access's level (lowering it waits for the person) or remove stored appro
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [SshSettingsChange](records.md#sshsettingschange)
 - **Answers:** [SshAccessStatus](records.md#sshaccessstatus)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `shields.network.system`
 
@@ -275,6 +311,10 @@ Take back the person's own approval of a key (at once).
 - **Takes:** [SshKeyChoice](records.md#sshkeychoice)
 - **Answers:** [SshAccessStatus](records.md#sshaccessstatus)
 
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `shields.network.unblock`
 
 `POST /api/v1/shields/network-shield/remote/unblock`
@@ -286,6 +326,10 @@ Unblock an address the automatic block blocked (that waits for the person).
 - **Takes:** [AddressUnblock](records.md#addressunblock)
 - **Answers:** [RemoteLock](records.md#remotelock)
 
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `shields.network.unfreeze`
 
 `POST /api/v1/shields/network-shield/freeze/lift`
@@ -296,6 +340,10 @@ Lift this machine's freeze: the person's own yes (that waits for them) or the or
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [Unfreeze](records.md#unfreeze)
 - **Answers:** [FreezeStatus](records.md#freezestatus)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `shields.settings`
 
@@ -325,3 +373,4 @@ Switch a shield on or off and change its settings (turning protection down waits
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |

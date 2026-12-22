@@ -46,6 +46,9 @@ export class BlackboxError extends Error {
   /** The seconds the engine asked the caller to wait before asking again (its `Retry-After`; null: it named no
    * wait). A read the client retries waits exactly this long, when it fits the client's retry budget. */
   readonly retryAfter: number | null;
+  /** The Idempotency-Key of the change this error is about ("" for any other call): send the SAME change again
+   * inside `bb.withIdempotencyKey(..., this)` and it is applied once, whether or not the first reached the engine. */
+  idempotencyKey = "";
 
   constructor(message: string, facts: ErrorFacts = {}) {
     super(message);
@@ -76,6 +79,8 @@ export class ApprovalDenied extends BlackboxError { static override defaultCode 
 export class ApprovalExpired extends BlackboxError { static override defaultCode = "approval_expired"; }
 export class NotFound extends BlackboxError { static override defaultCode = "not_found"; }
 export class InvalidRequest extends BlackboxError { static override defaultCode = "invalid_request"; }
+/** An `Idempotency-Key` already sent with another change: a key names one change (a new change, a new key). */
+export class IdempotencyKeyReused extends InvalidRequest { static override defaultCode = "idempotency_key_reused"; }
 export class TooLarge extends BlackboxError { static override defaultCode = "too_large"; }
 export class RateLimited extends BlackboxError { static override defaultCode = "rate_limited"; }
 export class EngineError extends BlackboxError { static override defaultCode = "internal"; }
@@ -93,7 +98,7 @@ export const BY_CODE: Readonly<Record<string, ErrorClass>> = {
   engine_unavailable: EngineUnavailable, engine_identity_unproven: EngineIdentityUnproven,
   engine_too_old: EngineTooOld, not_authorized: NotAuthorized, scope_refused: ScopeRefused,
   agent_cannot_change: ScopeRefused, caller_unverified: ScopeRefused, conversation_text_off: ScopeRefused, agent_not_trusted: ScopeRefused, approval_denied: ApprovalDenied, approval_expired: ApprovalExpired,
-  not_found: NotFound, invalid_request: InvalidRequest, query_limit: InvalidRequest, too_large: TooLarge,
+  not_found: NotFound, invalid_request: InvalidRequest, query_limit: InvalidRequest, idempotency_key_reused: IdempotencyKeyReused, too_large: TooLarge,
   rate_limited: RateLimited, graph_unavailable: EngineError, internal: EngineError,
 };
 /** The code an answer of each status means when it carries no envelope (the real engine's: a bare 503 is

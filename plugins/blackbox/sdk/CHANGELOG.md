@@ -18,6 +18,13 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- Idempotency keys on changes: every change (every POST but a check) carries an `Idempotency-Key`, the one set by
+  `with bb.idempotency_key(key):` / `bb.withIdempotencyKey(run, key)` or a fresh one. The engine answers a change
+  sent again with its key with its FIRST outcome (`Idempotent-Replayed: true`, `Change.replayed`), applying it once.
+  It refuses the key with another change (new code `idempotency_key_reused`, `IdempotencyKeyReused`, a kind of
+  `InvalidRequest`), and keeps answers 10 minutes in memory: never a held 428, a 429 or a 5xx. An error from a change
+  names its key (`idempotency_key` / `idempotencyKey`). Changes are still never retried for you. The spec declares the
+  optional header on every change route. Both test engines keep keys the same way.
 - Every request names its client: `Blackbox-Client: python/<version>` (`ts/<version>`) and a matching `User-Agent`,
   the connection proof's request included. The engine reads only that exact form and writes it into its audit of a
   conversation read and of an owner key used from an agent's process. The version is in `blackbox.transport` /

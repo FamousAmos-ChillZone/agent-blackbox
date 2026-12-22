@@ -47,6 +47,7 @@ Re-trust a developer's own agent (custom:<name>): forget which program its name 
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `agents.history_facets`
 
@@ -194,6 +195,7 @@ Protect an agent, or stop protecting it (that waits for the person).
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `agents.protect_all`
 
@@ -205,6 +207,10 @@ Protect every agent, now and later: protect new agents automatically from now on
 - **Changes Blackbox:** yes
 - **Answers:** [AgentProtectAll](records.md#agentprotectall)
 
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `agents.rescan`
 
 `POST /api/v1/agents/rescan`
@@ -214,6 +220,10 @@ Look for agents again.
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** yes
 - **Answers:** [Job](records.md#job)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `agents.unprotected`
 

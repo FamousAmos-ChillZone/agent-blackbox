@@ -49,6 +49,8 @@ CLIENT_HEADERS = {CLIENT_HEADER: f"python/{VERSION}", "User-Agent": f"blackbox-p
 TOKEN_HEADER = "X-Blackbox-Token"
 REQUEST_ID_HEADER = "X-Request-Id"
 RETRY_AFTER_HEADER = "Retry-After"
+#: A change's key (sent by the client), and the engine's mark on an answer it replayed for a key it had seen.
+IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER = "Idempotency-Key", "Idempotent-Replayed"
 #: The longest wait a Retry-After is read as (a day): a larger or malformed value is no wait named.
 MAX_RETRY_AFTER = 86_400
 HEALTH_PATH = "/api/v1/health"
@@ -72,6 +74,8 @@ class Answer:
     body: object = field(default_factory=dict)
     request_id: str = ""
     retry_after: Optional[float] = None
+    #: True when the engine answered a change's FIRST outcome again, for an Idempotency-Key it had seen.
+    replayed: bool = False
 
 
 @dataclass(frozen=True)
@@ -98,11 +102,13 @@ class Transport:
         self.base_url = f"http://{host}:{self.port}"
 
     def send(self, method: str, path: str, *, query: Optional[Mapping[str, str]] = None, body: object = None,
-             owner: Optional[OwnerProof] = None, timeout: Optional[float] = None) -> Answer:
-        """Send one request (on a connection proven first when *owner* is given) and return its answer."""
+             owner: Optional[OwnerProof] = None, timeout: Optional[float] = None,
+             extra: Optional[Mapping[str, str]] = None) -> Answer:
+        """Send one request (on a connection proven first when *owner* is given) and return its answer. *extra*:
+        headers of this request alone (a change's Idempotency-Key)."""
         connection = http.client.HTTPConnection(self.host, self.port, timeout=timeout or self.timeout)
         try:
-            headers = {**CLIENT_HEADERS, "Accept": "application/json"}
+            headers = {**CLIENT_HEADERS, "Accept": "application/json", **(extra or {})}
             if owner is not None:
                 proven = self._prove(connection, owner)
                 if connection.sock is None or connection.sock is not proven:
@@ -158,6 +164,7 @@ class Transport:
     def _answer(self, status: int, raw: bytes, headers) -> Answer:
         request_id = str(headers.get(REQUEST_ID_HEADER, "") if headers else "")
         wait = retry_after(headers.get(RETRY_AFTER_HEADER) if headers else None)
+        replayed = bool(headers) and str(headers.get(REPLAYED_HEADER, "")).strip().lower() == "true"
         internal = self.base_url + errors.DOC_PATH + "internal"
         if len(raw) > MAX_ANSWER_BYTES:
             raise errors.EngineError("the engine's answer is larger than the client reads", status=status,
@@ -166,12 +173,12 @@ class Transport:
             raise errors.EngineError(f"the engine answered a redirect ({status}); it is never followed", status=status,
                                      request_id=request_id, doc_url=internal)
         try:
-            return Answer(status, json.loads(raw.decode("utf-8")) if raw.strip() else {}, request_id, wait)
+            return Answer(status, json.loads(raw.decode("utf-8")) if raw.strip() else {}, request_id, wait, replayed)
         except (UnicodeDecodeError, ValueError, RecursionError):   # RecursionError: JSON nested too deep to read
             if status < 400:
                 raise errors.EngineError("the engine's answer is not JSON", status=status, request_id=request_id,
                                          doc_url=internal) from None
-            return Answer(status, {}, request_id, wait)
+            return Answer(status, {}, request_id, wait, replayed)
 
 
 def retry_after(value: Optional[str]) -> Optional[float]:

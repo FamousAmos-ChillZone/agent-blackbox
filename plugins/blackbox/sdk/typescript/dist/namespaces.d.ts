@@ -49,7 +49,11 @@ export declare class Change<T> {
     readonly approval: m.Approval | null;
     private readonly ask?;
     private readonly resend?;
-    constructor(applied: boolean, value: T | null, approval: m.Approval | null, ask?: ((id: string) => Promise<m.Approval>) | undefined, resend?: (() => Promise<Change<T>>) | undefined);
+    /** True when the engine answered this change's FIRST outcome again (its Idempotency-Key was seen): not applied twice. */
+    readonly replayed: boolean;
+    constructor(applied: boolean, value: T | null, approval: m.Approval | null, ask?: ((id: string) => Promise<m.Approval>) | undefined, resend?: (() => Promise<Change<T>>) | undefined, 
+    /** True when the engine answered this change's FIRST outcome again (its Idempotency-Key was seen): not applied twice. */
+    replayed?: boolean);
     /** Wait for the person: resend the same change once they said yes; throw `ApprovalDenied` or
      * `ApprovalExpired` when they said no or it ran out; resolve to this held change when time is up. */
     wait(options?: {

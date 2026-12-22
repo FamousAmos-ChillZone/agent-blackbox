@@ -33,6 +33,8 @@ export interface SendOptions {
     body?: unknown;
     owner?: OwnerProof | null;
     timeoutMs?: number;
+    /** Headers of this request alone (a change's idempotency-key). */
+    headers?: Record<string, string>;
 }
 /** The longest wait a Retry-After is read as (a day): a larger or malformed value is no wait named. */
 export declare const MAX_RETRY_AFTER = 86400;

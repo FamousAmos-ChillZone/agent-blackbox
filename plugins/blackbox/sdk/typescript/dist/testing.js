@@ -33,6 +33,22 @@ export const SERVED = ["health.get", "check.run", "events.read", "findings.recen
     "agents.instance_actions", "agents.profiles", "agents.process"];
 /** What `troubleOnCheck` can make a check answer (the client must block on each, security review S3). */
 export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"];
+/** The statuses whose answer is final for a repeated change (as the engine's router keeps them). */
+const KEPT_STATUSES = new Set([400, 403, 404, 409, 413]);
+/** One request header as text ("" when absent or repeated). */
+function header(request, name) {
+    const value = request.headers[name];
+    return typeof value === "string" ? value : "";
+}
+/** A JSON value with every object's keys in order, so two spellings of one body compare equal. */
+function sorted(value) {
+    if (Array.isArray(value))
+        return value.map(sorted);
+    if (value && typeof value === "object") {
+        return Object.fromEntries(Object.keys(value).sort().map((name) => [name, sorted(value[name])]));
+    }
+    return value;
+}
 class Refused extends Error {
     status;
     code;
@@ -76,6 +92,8 @@ export class FakeEngine {
     checked = [];
     /** Every request's `blackbox-client` header ("" none), in order. */
     clients = [];
+    /** The Idempotency-Keys it has seen, as the engine's router keeps them: the change, its status and its answer. */
+    #keys = new Map();
     /** Every credential a request carried, in order. */
     tokensSeen = [];
     /** What an impostor on the port was sent (`swapInImpostor`). */
@@ -358,34 +376,60 @@ export class FakeEngine {
     }
     async reply(request, response) {
         const requestId = "fake-" + hex(4);
-        const named = request.headers["blackbox-client"];
-        this.clients.push(typeof named === "string" ? named : "");
+        this.clients.push(header(request, "blackbox-client"));
         const chunks = [];
         for await (const chunk of request)
             chunks.push(chunk);
         let status, answer;
         const extra = {};
+        const key = request.method === "POST" ? header(request, "idempotency-key") : "";
+        let change = "", replayed = false;
         try {
             const text = Buffer.concat(chunks).toString("utf8");
-            const token = request.headers["x-blackbox-token"];
-            [status, answer] = await this.answer(request.method ?? "GET", request.url ?? "/", typeof token === "string" ? token : "", text ? JSON.parse(text) : {}, response);
-            if (answer === undefined)
-                return; // a late answer the test ended
-        }
-        catch (error) {
-            if (error instanceof Held) {
-                [status, answer] = [428, { approval: error.approval }];
+            const body = text ? JSON.parse(text) : {};
+            change = (request.url ?? "/") + JSON.stringify(sorted(body));
+            const kept = this.replayFor(key, change);
+            if (kept) {
+                [status, answer] = kept;
+                replayed = true;
+                extra["idempotent-replayed"] = "true";
             }
             else {
-                const refused = error instanceof Refused ? error : new Refused(500, "internal", String(error));
-                if (refused.retryAfter !== null)
-                    extra["retry-after"] = String(refused.retryAfter);
-                [status, answer] = [refused.status, { error: { code: refused.code, message: refused.message, request_id: requestId,
-                            doc_url: `http://127.0.0.1:${this.port}/docs/errors/${refused.code}`, retryable: refused.retryable, details: {} } }];
+                [status, answer] = await this.answer(request.method ?? "GET", request.url ?? "/", header(request, "x-blackbox-token"), body, response);
+                if (answer === undefined)
+                    return; // a late answer the test ended
             }
         }
+        catch (error) {
+            [status, answer] = this.failure(error, requestId, extra);
+        }
+        if (!replayed)
+            this.keep(key, change, status, answer);
         const data = Buffer.from(JSON.stringify(answer), "utf8");
         response.writeHead(status, { "content-type": "application/json", "content-length": data.length, "x-request-id": requestId, ...extra });
         response.end(data);
+    }
+    /** A failed request's status and answer: a held change (428) or the error envelope (a Retry-After into `extra`). */
+    failure(error, requestId, extra) {
+        if (error instanceof Held)
+            return [428, { approval: error.approval }];
+        const refused = error instanceof Refused ? error : new Refused(500, "internal", String(error));
+        if (refused.retryAfter !== null)
+            extra["retry-after"] = String(refused.retryAfter);
+        return [refused.status, { error: { code: refused.code, message: refused.message, request_id: requestId,
+                    doc_url: `http://127.0.0.1:${this.port}/docs/errors/${refused.code}`, retryable: refused.retryable, details: {} } }];
+    }
+    /** The first answer kept for this key, when it named this same change; another change under it is refused. */
+    replayFor(key, change) {
+        const kept = key ? this.#keys.get(key) : undefined;
+        if (kept && kept[0] !== change)
+            throw new Refused(409, "idempotency_key_reused", "this Idempotency-Key was sent with another change");
+        return kept ? [kept[1], kept[2]] : undefined;
+    }
+    /** As the engine's router: a final answer is kept for its key; a held (428), rate-limited or failed one is not. */
+    keep(key, change, status, answer) {
+        if (!key || this.#keys.has(key) || !((status >= 200 && status < 300) || KEPT_STATUSES.has(status)))
+            return;
+        this.#keys.set(key, [change, status, answer]);
     }
 }

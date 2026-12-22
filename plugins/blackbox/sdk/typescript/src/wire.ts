@@ -10,4 +10,6 @@ export interface Answer {
   status: number;
   body: unknown;
   requestId: string;
+  /** True when the engine answered a change's FIRST outcome again, for an Idempotency-Key it had seen. */
+  replayed?: boolean;
 }
