@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-976 Python files, 147,276 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+996 Python files, 147,725 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,11 +936,11 @@ plugins/blackbox/
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,711 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 67 | 8,597 | `██████` |
+| `dashboard/` | 67 | 8,606 | `██████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `engine/` | 31 | 4,233 | `███` |
-| `sdk/` | 25 | 3,419 | `██` |
+| `engine/` | 31 | 4,261 | `███` |
+| `sdk/` | 26 | 3,449 | `██` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,526 | `██` |
@@ -952,6 +952,7 @@ plugins/blackbox/
 | `killlist/` | 5 | 574 | `█` |
 | `watch/` | 3 | 422 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
+| `docs/` | 19 | 382 | `█` |
 | `chat/` | 2 | 361 | `█` |
 | `devtools/` | 1 | 296 | `█` |
 | `semantic/` | 4 | 278 | `█` |
@@ -1501,7 +1502,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 67 files · 8,597 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 67 files · 8,606 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1565,7 +1566,7 @@ Click a module to open its file list.
 | `v1_routes/answers.py` | The shapes every v1 answer takes: a record (or a page of records) as JSON, or the error envelope |
 | `v1_routes/browser_files.py` | The files the dashboard page needs to speak v1 itself: the TypeScript client's Node-free core |
 | `v1_routes/change_handlers.py` | The v1 operations over the settings, agent protection, permissions, asks and held changes: parse the body as its public record, call the engine |
-| `v1_routes/conversation_handlers.py` | The v1 read of conversation text: one finding occurrence, and (``include=conversation``) |
+| `v1_routes/conversation_handlers.py` | The v1 reads of conversation text: one finding occurrence, and (``include=conversation``) |
 | `v1_routes/file_handlers.py` | The v1 operations of the File Shield page and its permissions card: parse the |
 | `v1_routes/handlers.py` | What each served v1 operation does: parse, call the Engine, answer a record (design §6: a handler only parses |
 | `v1_routes/help_pages.py` | ``/docs/errors/<code>``: the help page every error's ``doc_url`` names (engine SDK design §5.3) |
@@ -1977,7 +1978,34 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 31 files · 4,233 lines</summary>
+<summary><b><code>docs/</code></b> · 19 files · 382 lines</summary>
+
+| File | What it does |
+|---|---|
+| `sdk/reference/build.py` | Render the SDK's HTTP API reference from the published contract, ``plugins/blackbox/sdk/openapi.json`` |
+| `sdk/samples/python/basics/check_command.py` |  |
+| `sdk/samples/python/basics/connect_agent.py` |  |
+| `sdk/samples/python/basics/connect_owner.py` |  |
+| `sdk/samples/python/basics/connection_lost.py` |  |
+| `sdk/samples/python/basics/fail_open.py` |  |
+| `sdk/samples/python/basics/quickstart.py` |  |
+| `sdk/samples/python/guides/agent_check.py` |  |
+| `sdk/samples/python/guides/agent_guard.py` |  |
+| `sdk/samples/python/guides/agents_overview.py` |  |
+| `sdk/samples/python/guides/ask_permission.py` |  |
+| `sdk/samples/python/guides/events_on.py` |  |
+| `sdk/samples/python/guides/events_stream.py` |  |
+| `sdk/samples/python/guides/findings_recent.py` |  |
+| `sdk/samples/python/guides/held_change.py` |  |
+| `sdk/samples/python/guides/settings_view.py` |  |
+| `sdk/samples/python/guides/shields_list.py` |  |
+| `sdk/samples/python/testing/fake_engine.py` |  |
+| `sdk/samples/python/testing/run_with_test_engine.py` |  |
+
+</details>
+
+<details>
+<summary><b><code>engine/</code></b> · 31 files · 4,261 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2060,7 +2088,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 25 files · 3,419 lines</summary>
+<summary><b><code>sdk/</code></b> · 26 files · 3,449 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2082,6 +2110,7 @@ Click a module to open its file list.
 | `python/blackbox/events.py` | ``bb.events``: what happens in the engine, in order, resumable, with every loss said out loud (design §5.4) |
 | `python/blackbox/models.py` | The engine SDK's records, as the client receives them |
 | `python/blackbox/namespaces.py` | The namespaces of a client: ``bb.findings``, ``bb.settings``, ``bb.permissions`` and the rest |
+| `python/blackbox/pages.py` | What a namespace call answers besides a record: a:class:`Page` of a list, and a:class:`Change` |
 | `python/blackbox/proof.py` | The engine's proof that it is the engine the record names, and the credential the client sends after it |
 | `python/blackbox/routes.py` | The v1 routes as the client knows them: each operation's method, path, scopes and whether it changes |
 | `python/blackbox/testing/__init__.py` | ``FakeEngine``: a test engine for the SDK's own tests and for developers' tests — no Blackbox install |

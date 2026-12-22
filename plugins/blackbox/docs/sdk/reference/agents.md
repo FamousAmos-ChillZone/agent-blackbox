@@ -1,0 +1,155 @@
+<!-- Generated from plugins/blackbox/sdk/openapi.json by build.py: do not edit by hand. -->
+
+# agents
+
+Back to [the reference](README.md).
+
+## `agents.coverage`
+
+`GET /api/v1/agents/coverage`
+
+Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox session now.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+## `agents.forget`
+
+`POST /api/v1/agents/{id}/forget`
+
+Re-trust a developer's own agent (custom:<name>): forget which program its name is bound to, so the next use from the person's own program binds it again (that waits for the person).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Answers:** [Agent](records.md#agent)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+
+## `agents.instance`
+
+`GET /api/v1/agents/instances/{id}`
+
+One agent session or sub-agent (an agent: only its own instance).
+
+- **Who may call it:** the person's own programs (owner), code an agent runs (agent)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [AgentInstance](records.md#agentinstance)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+
+## `agents.instance_actions`
+
+`GET /api/v1/agents/instances/{id}/actions`
+
+An instance's timeline, oldest first, a page at a time: what it did and Blackbox's verdict, never a prompt's text (an agent: only its own instance).
+
+- **Who may call it:** the person's own programs (owner), code an agent runs (agent)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+| `limit` | query | no | text | The most items to return (the engine caps it). |
+| `cursor` | query | no | text | Where the previous page ended. |
+
+## `agents.instances`
+
+`GET /api/v1/agents/instances`
+
+The agent sessions running now (state=live, the default) or ended (state=ended, newest first, a page at a time); an agent sees only its own instance.
+
+- **Who may call it:** the person's own programs (owner), code an agent runs (agent)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `state` | query | no | text | live (running now, or ended in the last minute) or ended (the history). |
+| `limit` | query | no | text | The most items to return (the engine caps it). |
+| `cursor` | query | no | text | Where the previous page ended. |
+| `wait` | query | no | text | live only: up to this many seconds (at most 25) for the next change after cursor, the cursor a live page answered with. |
+| `agent` | query | no | text | ended only: one agent's sessions. |
+| `project` | query | no | text | ended only: one project's. |
+| `since` | query | no | text | ended only: ended at or after this time (unix seconds). |
+| `until` | query | no | text | ended only: ended before this time (unix seconds). |
+| `outcome` | query | no | text | ended only: refused (Blackbox stopped an action), too-late, or stopped (either). |
+
+## `agents.kept_prompt`
+
+`GET /api/v1/agents/instances/{id}/prompts`
+
+A prompt the person chose to keep, as one entry of the instance's timeline (entry: its entry_id), while the person's conversation-text switch allows this caller and prompt-text recording is on (owner only, every read audited first, never cached).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [KeptPrompt](records.md#keptprompt)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+| `entry` | query | yes | text | The timeline entry's entry_id. |
+
+## `agents.list`
+
+`GET /api/v1/agents`
+
+The agents on this machine and whether each is protected.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+## `agents.process`
+
+`GET /api/v1/agents/processes/{id}`
+
+One process by its id: whose agent session it belongs to, its program, its code signer and its sandbox.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [AgentProcess](records.md#agentprocess)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+
+## `agents.profiles`
+
+`GET /api/v1/agents/profiles`
+
+Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+## `agents.protect`
+
+`POST /api/v1/agents/{id}/protection`
+
+Protect an agent, or stop protecting it (that waits for the person).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [AgentProtection](records.md#agentprotection)
+- **Answers:** [Agent](records.md#agent)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+
+## `agents.rescan`
+
+`POST /api/v1/agents/rescan`
+
+Look for agents again.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Answers:** [Job](records.md#job)

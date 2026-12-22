@@ -1,0 +1,904 @@
+<!-- Generated from plugins/blackbox/sdk/openapi.json by build.py: do not edit by hand. -->
+
+# Records
+
+Every record the API sends or takes. A client keeps any field it does not know yet, so an older client still works with a newer engine.
+
+Back to [the reference](README.md).
+
+## Agent
+
+An agent on this machine: whether it is installed and whether Blackbox protects it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `custom` | true or false | no |
+| `folder` | text | no |
+| `id` | text | yes |
+| `installed` | true or false | no |
+| `kind` | text | no |
+| `name` | text | no |
+| `protected` | true or false | no |
+| `reason` | text | no |
+
+## AgentAction
+
+One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch.
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | yes |
+| `entry_id` | text | no |
+| `kind` | text | no |
+| `late` | true or false | no |
+| `reason` | text | no |
+| `tool` | text | no |
+| `verdict` | `` \| `allow` \| `flag` \| `block` \| `too-late` | no |
+| `what` | text | no |
+
+## AgentCoverage
+
+One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``).
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | yes |
+| `detail` | text | no |
+| `events` | whole number | no |
+| `last_event` | number or null | no |
+| `name` | text | no |
+| `state` | text | no |
+| `unprotected_runs` | whole number | no |
+
+## AgentInstance
+
+One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | yes |
+| `checked` | whole number | no |
+| `end_reason` | text | no |
+| `ended` | number or null | no |
+| `flagged` | whole number | no |
+| `id` | text | yes |
+| `kind` | `session` \| `sub-agent` | yes |
+| `last` | number | no |
+| `last_action` | text | no |
+| `launch` | text | no |
+| `model` | text | no |
+| `parent` | text | no |
+| `project` | text | no |
+| `protection` | `sandboxed` \| `shells` \| `hooks` | no |
+| `protection_label` | text | no |
+| `refused` | whole number | no |
+| `root_note` | text | no |
+| `started` | number | no |
+| `status` | `live` \| `waiting` \| `ended` | yes |
+| `sub_agents` | list of text | no |
+| `task` | text | no |
+| `too_late` | whole number | no |
+| `waiting_for` | text | no |
+
+## AgentProblem
+
+What keeps Blackbox's hooks from running in one agent home: its ``kind`` (hooks-off, managed-only, hooks-missing, hook-invalid, unreadable), the ``file`` it is in, in words (``detail``), and whether Blackbox can fix it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `detail` | text | no |
+| `file` | text | no |
+| `fixable` | true or false | no |
+| `kind` | text | yes |
+
+## AgentProcess
+
+One process (the owner's): whose it is — the ``agent``, its ``instance`` and ``sub_agent``, the agent process ``agent_pid`` and its project ``folder`` — and what it is: its program ``path``, its code signer (``signer_kind``, ``signer``, ``team``; ``verified`` None when it could not be checked; ``notarised``), whether the kernel runs it in a sandbox and whether its program asks for App Sandbox (None: could not tell).
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | no |
+| `agent_pid` | whole number | no |
+| `app_sandbox` | true or false or null | no |
+| `folder` | text | no |
+| `found` | true or false | no |
+| `instance` | text | no |
+| `notarised` | true or false | no |
+| `path` | text | no |
+| `pid` | whole number | yes |
+| `sandboxed` | true or false or null | no |
+| `signer` | text | no |
+| `signer_kind` | text | no |
+| `sub_agent` | text | no |
+| `team` | text | no |
+| `verified` | true or false or null | no |
+
+## AgentProfile
+
+One config home of one agent (the owner's: it names folders): its hook config, whether it is the agent's default home, whether Blackbox's hooks are in it, and what keeps them from running there.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | yes |
+| `config` | text | no |
+| `default` | true or false | no |
+| `home` | text | yes |
+| `hooked` | true or false | no |
+| `problems` | list of [AgentProblem](records.md#agentproblem) | no |
+
+## AgentProtection
+
+Turn protection for one agent on or off (off waits for the person).
+
+| Field | Type | Always there |
+|---|---|---|
+| `on` | true or false | yes |
+
+## AgentStop
+
+A running agent instance to stop so it restarts with its new permissions (the person confirms it).
+
+| Field | Type | Always there |
+|---|---|---|
+| `instance` | text | yes |
+
+## Approval
+
+A change held for the person's confirmation (a weakening change). It applies only once they say yes, and only as it was asked.
+
+| Field | Type | Always there |
+|---|---|---|
+| `expires_at` | number | no |
+| `id` | text | yes |
+| `reasons` | list of text | no |
+| `state` | `waiting` \| `approved` \| `denied` \| `expired` | no |
+| `summary` | text | no |
+
+## ApprovalAnswer
+
+A companion app's signed answer to a held change (the proof is made with its paired key).
+
+| Field | Type | Always there |
+|---|---|---|
+| `approve` | true or false | yes |
+| `proof` | text | yes |
+
+## ApprovalChallenge
+
+``blackbox approve``'s one-time challenge for one held change: the person confirms it from their own terminal when root writes *nonce* into *folder* (the root-owned folder the engine checks).
+
+| Field | Type | Always there |
+|---|---|---|
+| `folder` | text | yes |
+| `nonce` | text | yes |
+
+## Ask
+
+An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none).
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | yes |
+| `answers` | list of [AskChoice](records.md#askchoice) | no |
+| `asked_at` | number | no |
+| `capability` | text | yes |
+| `default` | text | no |
+| `detail` | text | no |
+| `id` | text | yes |
+| `project_choice` | text | no |
+| `state` | `waiting` \| `allowed` \| `denied` \| `expired` | no |
+| `what` | text | no |
+
+## AskAnswer
+
+The person's answer to an ask: allow this ``once``, for this ``agent`` type, for ``all`` agents, ``always`` (this agent in this project: an older client's answer), or ``deny``. ``project``: keep an ``agent`` or ``all`` allow to the ask's project (``Ask.project_choice``). Every allow waits for the person; deny applies at once.
+
+| Field | Type | Always there |
+|---|---|---|
+| `answer` | `once` \| `agent` \| `all` \| `always` \| `deny` | yes |
+| `project` | true or false | no |
+
+## AskChoice
+
+One answer a person is offered for an ask, in the words every client shows: ``once``, ``agent`` (this agent type), ``all`` (every agent) or ``deny``.
+
+| Field | Type | Always there |
+|---|---|---|
+| `choice` | `once` \| `agent` \| `all` \| `deny` | yes |
+| `label` | text | no |
+
+## AskHeldBack
+
+A permission Blackbox stopped asking an agent instance about after several denials (it refuses them until ``until``): one line for the person, never another question.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | no |
+| `asked` | whole number | no |
+| `capability` | text | no |
+| `instance` | text | no |
+| `text` | text | no |
+| `until` | number | no |
+
+## AskRequest
+
+What an agent asks for: one capability, what it is for, and why.
+
+| Field | Type | Always there |
+|---|---|---|
+| `capability` | text | yes |
+| `reason` | text | no |
+| `what` | text | no |
+
+## CataloguePermission
+
+One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``.
+
+| Field | Type | Always there |
+|---|---|---|
+| `applies` | `now` \| `after restart` | no |
+| `applies_line` | text | no |
+| `controllable` | true or false | no |
+| `cost` | text | no |
+| `default` | `block` \| `ask` \| `allow` | no |
+| `id` | text | yes |
+| `mode` | `block` \| `ask` \| `allow` | no |
+| `modes` | list of text | no |
+| `name` | text | yes |
+| `note` | text | no |
+| `set_here` | true or false | no |
+| `unlocks` | text | no |
+| `when_blocked` | text | no |
+
+## CheckRequest
+
+An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one free-form object in the contract, because every tool has its own arguments. ``agent`` is the label a developer's own agent gives itself (always ``custom:<name>``; the engine binds it to the calling program on first use and never lets it name a catalogue agent); ``session`` groups its actions in the trail.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text or null | no |
+| `args` | object | no |
+| `cwd` | text | no |
+| `session` | text or null | no |
+| `tool` | text | yes |
+
+## ConversationTurn
+
+One turn of the conversation around a finding.
+
+| Field | Type | Always there |
+|---|---|---|
+| `role` | `user` \| `assistant` \| `system` \| `tool` | no |
+| `text` | text | no |
+
+## ErrorBody
+
+Why a request failed: a stable ``code``, words for people, a help page and the request's id.
+
+| Field | Type | Always there |
+|---|---|---|
+| `code` | text | yes |
+| `details` | map of text to text | no |
+| `doc_url` | text | no |
+| `message` | text | no |
+| `request_id` | text | no |
+| `retryable` | true or false | no |
+
+## Event
+
+One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip.
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | no |
+| `cursor` | text | yes |
+| `gap_from` | text or null | no |
+| `gap_to` | text or null | no |
+| `kind` | `finding` \| `verdict.blocked` \| `ask.waiting` \| `ask.answered` \| `approval.waiting` \| `approval.done` \| `shield.changed` \| `protection.changed` \| `health.changed` \| `gap` | yes |
+| `ref` | text | no |
+| `summary` | text | no |
+
+## FileChange
+
+One change the system protection helper saw: a file ``created``, ``modified``, ``removed``, ``renamed`` or ``changed``, or an access the OS sandbox ``denied``; under which protected ``item`` or watched folder (``scope``). ``cursor`` orders changes: read on from the last one. ``program`` is "" when the OS can not say.
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | yes |
+| `cursor` | text | yes |
+| `item` | text | yes |
+| `kind` | `created` \| `modified` \| `removed` \| `renamed` \| `changed` \| `denied` | yes |
+| `path` | text | yes |
+| `program` | text | no |
+| `scope` | `protected` \| `watched` | yes |
+
+## FileRefusal
+
+One refusal: when, what kind, the protected ``item`` and the ``path`` asked for, the ``route`` it was reached by, the agent, its tool and the decision, and the agent ``instance`` (and ``sub_agent``) it belongs to ("" unknown).
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | no |
+| `at` | number | yes |
+| `decision` | text | no |
+| `instance` | text | no |
+| `item` | text | yes |
+| `kind` | text | yes |
+| `path` | text | yes |
+| `route` | text | no |
+| `sub_agent` | text | no |
+| `tool` | text | no |
+
+## Finding
+
+One thing Blackbox found in an action: what kind, how severe, which rule tier, and what to do.
+
+| Field | Type | Always there |
+|---|---|---|
+| `advice` | text | no |
+| `after_install` | true or false | no |
+| `agent` | text | no |
+| `at` | number or null | no |
+| `blocking` | true or false | no |
+| `category` | text | yes |
+| `confirmed` | true or false | no |
+| `decision` | text | no |
+| `event` | text | no |
+| `evidence` | text | no |
+| `fields` | map of text to text | no |
+| `folder` | text | no |
+| `found_in` | text | no |
+| `id` | text | yes |
+| `key` | text | no |
+| `kind` | text or null | no |
+| `matched` | text | no |
+| `occurrence` | text | no |
+| `project` | text | no |
+| `rank` | whole number | no |
+| `rule` | text | no |
+| `session` | text | no |
+| `severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | yes |
+| `tier` | `verified` \| `community` \| `heuristic` \| `custom` | no |
+| `title` | text | no |
+| `tool` | text | no |
+
+## FindingConversation
+
+One finding occurrence. ``conversation`` and ``tool_input`` are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was.
+
+| Field | Type | Always there |
+|---|---|---|
+| `conversation` | list of [ConversationTurn](records.md#conversationturn) | no |
+| `finding` | [Finding](records.md#finding) | no |
+| `included` | true or false | no |
+| `tool_input` | text | no |
+
+## FolderClear
+
+Remove one folder rule — by its path and scope, or a stored row that can not be read by its ``row`` id.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | no |
+| `path` | text | no |
+| `project` | text | no |
+| `row` | text | no |
+
+## FolderRule
+
+A folder kept from agents in one scope: ``none`` (no read, no write) or ``read`` (read only).
+
+| Field | Type | Always there |
+|---|---|---|
+| `access` | `none` \| `read` | yes |
+| `agent` | text | no |
+| `path` | text | yes |
+| `path_shown` | text | no |
+| `project` | text | no |
+| `project_shown` | text | no |
+
+## FreezeStatus
+
+Whether this machine is frozen (read only: a client never freezes a machine).
+
+| Field | Type | Always there |
+|---|---|---|
+| `frozen` | true or false | no |
+| `reason` | text | no |
+| `since` | number or null | no |
+
+## Health
+
+The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine).
+
+| Field | Type | Always there |
+|---|---|---|
+| `api` | text | no |
+| `engine_version` | text | no |
+| `home` | text | no |
+| `instance_id` | text | no |
+| `proof` | text or null | no |
+| `state` | `on` \| `degraded` \| `off` | yes |
+
+## HookAnswer
+
+The engine's answer to one agent hook event (the hook runner's ``hooks.event``): ``decision`` is ``block`` for an action stopped (``message`` says why, for the agent), ``flag`` or ``allow`` otherwise (empty when the event decides nothing); ``note`` is what an agent is told after a tool ran; ``recorded`` whether the event was recorded as that agent's (only an event from its own hook runner is).
+
+| Field | Type | Always there |
+|---|---|---|
+| `decision` | text | no |
+| `message` | text | no |
+| `note` | text | no |
+| `recorded` | true or false | no |
+
+## Job
+
+A long call (a sync, a rescan) running in the engine; ask it again by ``id`` until it is done.
+
+| Field | Type | Always there |
+|---|---|---|
+| `error_code` | text or null | no |
+| `finished_at` | number or null | no |
+| `id` | text | yes |
+| `kind` | text | no |
+| `started_at` | number | no |
+| `state` | `running` \| `done` \| `failed` | no |
+
+## KeptPrompt
+
+A prompt the person chose to keep (``agent_activity.record_prompt_text``), as one entry of an agent instance's timeline: which instance and entry (``AgentAction.entry_id``), when, and its text (secrets removed when kept).
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | no |
+| `entry` | text | yes |
+| `instance` | text | yes |
+| `text` | text | no |
+
+## ListingAccepted
+
+The person accepted that verified threat records the DKG node listed before are gone: how many were accepted, and how many the node still lists (those stay checked).
+
+| Field | Type | Always there |
+|---|---|---|
+| `accepted` | whole number | no |
+| `still_listed` | whole number | no |
+
+## NamedRule
+
+One entry of a list no setting relaxes (always on, never allowed, not controllable, refused in every mode); ``permission``: the permission that lets an agent outside the sandbox through, when there is one.
+
+| Field | Type | Always there |
+|---|---|---|
+| `name` | text | yes |
+| `permission` | text | no |
+| `why` | text | no |
+
+## NotificationPolicy
+
+What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page.
+
+| Field | Type | Always there |
+|---|---|---|
+| `digest` | true or false | no |
+| `enabled` | true or false | no |
+| `lifecycle` | true or false | no |
+| `security` | true or false | no |
+
+## OpenInSandbox
+
+A GUI editor to relaunch inside the sandbox: ``cursor`` or ``windsurf``.
+
+| Field | Type | Always there |
+|---|---|---|
+| `app` | text | yes |
+
+## OpenPlace
+
+A place this machine can not close to agents (Linux): accepted open, or lately not closed (``refused``: the agent was then not started).
+
+| Field | Type | Always there |
+|---|---|---|
+| `path` | text | yes |
+| `path_shown` | text | no |
+| `refused` | true or false | no |
+
+## OpenPlaceChange
+
+A place to accept open (agents may start with it although this machine could not close it), or to stop accepting; ``row`` names a stored row that can not be read.
+
+| Field | Type | Always there |
+|---|---|---|
+| `path` | text | no |
+| `row` | text | no |
+
+## Permission
+
+One capability's setting for an agent (or every agent) and a project (or every project).
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text or null | no |
+| `capability` | text | yes |
+| `mode` | `allow` \| `ask` \| `block` | yes |
+| `project` | text or null | no |
+
+## PermissionCatalogue
+
+The permissions card for one scope (``scope_words``: "every agent", or the agent and/or project it shows).
+
+| Field | Type | Always there |
+|---|---|---|
+| `always_blocked` | list of [NamedRule](records.md#namedrule) | no |
+| `always_on` | list of [NamedRule](records.md#namedrule) | no |
+| `folders` | list of [FolderRule](records.md#folderrule) | no |
+| `loosening_note` | text | no |
+| `never` | list of [NamedRule](records.md#namedrule) | no |
+| `not_closed` | list of [OpenPlace](records.md#openplace) | no |
+| `not_controllable` | list of [NamedRule](records.md#namedrule) | no |
+| `open_places` | list of [OpenPlace](records.md#openplace) | no |
+| `permissions` | list of [CataloguePermission](records.md#cataloguepermission) | no |
+| `restart_needed` | list of [RestartNeeded](records.md#restartneeded) | no |
+| `rules` | list of [PermissionRule](records.md#permissionrule) | no |
+| `sandbox_unavailable` | text | no |
+| `scope_agent` | text | no |
+| `scope_agents` | list of [ScopeAgent](records.md#scopeagent) | no |
+| `scope_project` | text | no |
+| `scope_words` | text | no |
+| `unread` | list of [UnreadRule](records.md#unreadrule) | no |
+
+## PermissionChange
+
+Set one capability for some agents: tightening applies at once, loosening waits for the person.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agents` | list of text | no |
+| `capability` | text | yes |
+| `mode` | `allow` \| `ask` \| `block` | yes |
+| `project` | text or null | no |
+
+## PermissionClear
+
+Remove one rule — named by its words, or a stored row that can not be read by its ``row`` id. Removing a rule that blocks or asks is a loosening: it waits for the person.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | no |
+| `permission` | text | no |
+| `project` | text | no |
+| `row` | text | no |
+| `target` | text | no |
+
+## PermissionRule
+
+One rule for an agent and/or a project ("" = every one); ``target`` and ``ports`` narrow some permissions.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | no |
+| `mode` | `block` \| `ask` \| `allow` | yes |
+| `permission` | text | yes |
+| `ports` | list of whole number | no |
+| `project` | text | no |
+| `project_shown` | text | no |
+| `target` | text | no |
+
+## ProtectRequest
+
+One file or folder, written from ``~/`` or ``/`` (never the whole disk, the home folder or a system folder).
+
+| Field | Type | Always there |
+|---|---|---|
+| `path` | text | yes |
+
+## ProtectedItem
+
+One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode.
+
+| Field | Type | Always there |
+|---|---|---|
+| `built_in` | true or false | no |
+| `enforced` | true or false | no |
+| `exists` | true or false | no |
+| `hits` | whole number | no |
+| `item` | text | yes |
+| `kind` | `file` \| `folder` \| `pattern` | yes |
+
+## ProtectionChange
+
+Stop protection (``true``: waits for the person) or turn it back on (``false``: at once).
+
+| Field | Type | Always there |
+|---|---|---|
+| `stopped` | true or false | yes |
+
+## ProtectionState
+
+Whether the person stopped Blackbox (every agent's hooks then pass everything and record nothing) and since when (``blackbox stop`` / ``start``; the dashboard's Stop).
+
+| Field | Type | Always there |
+|---|---|---|
+| `since` | number or null | no |
+| `stopped` | true or false | no |
+
+## RestartNeeded
+
+A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | no |
+| `instance` | text | yes |
+| `name` | text | no |
+| `note` | text | no |
+
+## SandboxAgent
+
+One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected (in the sandbox, only its shells, or hooks only), with the note that says why.
+
+| Field | Type | Always there |
+|---|---|---|
+| `commands` | list of text | no |
+| `id` | text | yes |
+| `launcher` | true or false | no |
+| `name` | text | yes |
+| `protection` | `sandboxed` \| `shells` \| `hooks` | no |
+| `protection_note` | text | no |
+| `sandboxed` | true or false | no |
+
+## SandboxApp
+
+One GUI editor Blackbox can open inside the sandbox, and whether it is installed.
+
+| Field | Type | Always there |
+|---|---|---|
+| `id` | text | yes |
+| `installed` | true or false | no |
+| `name` | text | yes |
+| `note` | text | no |
+
+## SandboxLaunch
+
+One way of starting an agent, and whether the sandbox's launchers reach it (``how``: the startup file, or why not).
+
+| Field | Type | Always there |
+|---|---|---|
+| `covered` | true or false | no |
+| `how` | text | no |
+| `launch` | text | yes |
+
+## SandboxLayer
+
+One layer of the OS sandbox (Linux has several; macOS's one is not listed apart): enforced "yes" or "no", why.
+
+| Field | Type | Always there |
+|---|---|---|
+| `enforced` | `yes` \| `no` | yes |
+| `layer` | text | yes |
+| `note` | text | no |
+
+## SandboxOpened
+
+What File Shield says about the editor it opened.
+
+| Field | Type | Always there |
+|---|---|---|
+| `message` | text | no |
+
+## SandboxStatus
+
+The OS sandbox: ``unavailable`` says why it can not run here ("" when it can); its layers, its profile's place, whether its launchers are first on PATH, the restart note, the agents, which ways of starting one it reaches, and the editors it can open.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agents` | list of [SandboxAgent](records.md#sandboxagent) | no |
+| `apps` | list of [SandboxApp](records.md#sandboxapp) | no |
+| `coverage` | list of [SandboxLaunch](records.md#sandboxlaunch) | no |
+| `layers` | list of [SandboxLayer](records.md#sandboxlayer) | no |
+| `on_path` | true or false | no |
+| `profile` | text | no |
+| `restart_note` | text | no |
+| `unavailable` | text | no |
+
+## ScopeAgent
+
+An agent a rule may name, and whether it runs in the sandbox.
+
+| Field | Type | Always there |
+|---|---|---|
+| `id` | text | yes |
+| `name` | text | no |
+| `sandboxed` | true or false | no |
+
+## Settings
+
+The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client).
+
+| Field | Type | Always there |
+|---|---|---|
+| `block_severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
+| `conversation_text` | `off` \| `this-dashboard` \| `on` | no |
+| `conversation_text_until` | number or null | no |
+| `mode` | `audit` \| `block` | yes |
+| `notifications` | [NotificationPolicy](records.md#notificationpolicy) | no |
+
+## SettingsChange
+
+The settings to change; a field left out stays as it is. Lowering protection waits for the person.
+
+| Field | Type | Always there |
+|---|---|---|
+| `block_severity` | text or null | no |
+| `conversation_text` | text or null | no |
+| `mode` | text or null | no |
+| `notifications` | [NotificationPolicy](records.md#notificationpolicy) or null | no |
+
+## ShieldEvent
+
+One event of a shield's local report (the shields screen's events): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. A LIST never serves the person's request: ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until its prose is built without it). ``event_id``: the event's one id (``shields.event_id``: derived from the event, never its place); the one-event read takes it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `asked` | text | no |
+| `at` | number | yes |
+| `command` | text | no |
+| `event_id` | text | no |
+| `facts` | list of [ShieldEventFact](records.md#shieldeventfact) | no |
+| `identifier` | text | yes |
+| `logo` | text | no |
+| `outcome` | text | no |
+| `session` | [ShieldEventSession](records.md#shieldeventsession) | no |
+| `severity` | text | no |
+| `story` | text | no |
+| `timeline` | list of [ShieldEventStep](records.md#shieldeventstep) | no |
+| `title` | text | no |
+| `tool` | text | no |
+| `what_to_do` | list of text | no |
+
+## ShieldEventFact
+
+One labelled fact of a shield event; ``mono``: shown in a fixed-width font.
+
+| Field | Type | Always there |
+|---|---|---|
+| `label` | text | yes |
+| `mono` | true or false | no |
+| `value` | text | no |
+
+## ShieldEventSession
+
+The agent session a shield event happened in.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | no |
+| `end` | text | no |
+| `id` | text | no |
+| `model` | text | no |
+| `start` | text | no |
+| `status` | text | no |
+| `steps` | whole number | no |
+
+## ShieldEventStep
+
+One step of the session around a shield event (a model call, a tool call, a file read …): the agent's own action, never the person's words; ``this``: the step the event is about.
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | no |
+| `label` | text | no |
+| `result` | text | no |
+| `this` | true or false | no |
+| `threat_titles` | list of text | no |
+| `threats` | list of text | no |
+| `tool` | text | no |
+| `type` | text | yes |
+
+## ShieldOption
+
+One of a shield's chosen options and its values (a personal option — the person's own wallet addresses — never).
+
+| Field | Type | Always there |
+|---|---|---|
+| `name` | text | yes |
+| `values` | list of text | no |
+
+## ShieldRow
+
+One row of a shield's card: an icon and a state (``ok``, ``warn``, ``off`` …), its words, a second line, a logo (a path on this engine, "" when none).
+
+| Field | Type | Always there |
+|---|---|---|
+| `icon` | text | no |
+| `logo` | text | no |
+| `state` | text | no |
+| `sub` | text | no |
+| `text` | text | no |
+
+## ShieldSection
+
+A titled group of rows on a shield's card ("Found on this machine", "Always watching").
+
+| Field | Type | Always there |
+|---|---|---|
+| `help` | text | no |
+| `rows` | list of [ShieldRow](records.md#shieldrow) | no |
+| `title` | text | no |
+
+## ShieldStatus
+
+One shield: whether it is on, and whether Blackbox stops what it finds (block) or records it — and the card the person sees: its tagline, whether it is in beta, the identifier patterns of the findings it claims (its mark on a finding), its chosen options, what is wrong with its settings, and its card's sections.
+
+| Field | Type | Always there |
+|---|---|---|
+| `beta` | true or false | no |
+| `blocking` | true or false | no |
+| `claims` | list of text | no |
+| `enabled` | true or false | no |
+| `id` | text | yes |
+| `name` | text | no |
+| `options` | list of [ShieldOption](records.md#shieldoption) | no |
+| `problems` | list of text | no |
+| `sections` | list of [ShieldSection](records.md#shieldsection) | no |
+| `tagline` | text | no |
+
+## SshAccessStatus
+
+SSH access as Network Shield sees it (read only in v1).
+
+| Field | Type | Always there |
+|---|---|---|
+| `enabled` | true or false | no |
+| `keys_waiting` | whole number | no |
+| `sessions` | whole number | no |
+
+## ThreatMatch
+
+What the threat graph says about one value (a domain, an address, a package).
+
+| Field | Type | Always there |
+|---|---|---|
+| `category` | text or null | no |
+| `found` | true or false | no |
+| `severity` | text or null | no |
+| `tier` | text or null | no |
+| `title` | text or null | no |
+| `value` | text | yes |
+
+## ThreatStatus
+
+The local copy of the threat graph: how current it is and how many rules it holds.
+
+| Field | Type | Always there |
+|---|---|---|
+| `community_rules` | whole number | no |
+| `last_sync` | number or null | no |
+| `state` | `synced` \| `syncing` \| `behind` \| `unavailable` \| `unknown` | yes |
+| `verified_rules` | whole number | no |
+
+## UnreadRule
+
+A stored row that can not be read now, so it is not in force; ``id`` takes it out (``list`` says which).
+
+| Field | Type | Always there |
+|---|---|---|
+| `id` | text | yes |
+| `list` | `permissions` \| `folders` \| `open_places` | yes |
+| `text` | text | no |
+| `why` | text | no |
+
+## Verdict
+
+Blackbox's judgement of one action. ``checked`` is False when the engine could not judge it (the client then applies its fail-open policy); ``ask_id`` names the question put to the person.
+
+| Field | Type | Always there |
+|---|---|---|
+| `ask_id` | text or null | no |
+| `checked` | true or false | no |
+| `decision` | `allow` \| `flag` \| `ask` \| `block` | yes |
+| `doc_url` | text | no |
+| `findings` | list of [Finding](records.md#finding) | no |
+| `message` | text | no |
+| `overridden` | true or false | no |
+| `reason` | text | no |
