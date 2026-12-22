@@ -23,7 +23,7 @@ from typing import Any
 from ... import engine
 from ...kernel import constants, session_token
 from ...kernel.bounded_files import atomic_write
-from . import answers, handlers, help_pages, scope
+from . import answers, browser_files, handlers, help_pages, scope
 from .change_handlers import CHANGE_HANDLERS
 from .handlers import HANDLERS as READ_HANDLERS
 
@@ -95,6 +95,7 @@ def register(app: Any, _swr: Any = None) -> None:
         return HTMLResponse(text, status_code=status, headers=answers.NO_CACHE)
 
     app.add_api_route("/docs/errors/{code}", help_page, methods=["GET"], include_in_schema=False)
+    browser_files.register(app)   # the page speaks v1 itself through the TypeScript client's core (M2)
 
     async def unknown(request: Request, rest: str) -> Any:
         return answers.error(request, 404, "not_found", f"no v1 route {request.method} /api/v1/{rest}")
