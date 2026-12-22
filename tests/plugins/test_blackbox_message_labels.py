@@ -9,6 +9,9 @@ Contracts:
   what it had; a clean push goes through;
 - only commits the remote does not have are judged, so history already pushed never blocks a
   later push;
+- a line a push adds to Blackbox's own files (code, docs, generated files) naming a label is refused too,
+  naming the file; text outside them and vendored third-party files are not judged, and a label already
+  published in a file never blocks a later change to it;
 - a label matches as a capitalised whole word: a lower-case word spelling it does not;
 - the labels come from Foreman's directory text, one per person's line;
 - the live directory's list is kept in the clone's hooks folder and used, with a note, when the
@@ -124,6 +127,37 @@ def test_a_new_branch_is_judged_on_the_commits_no_remote_branch_has(repo):
     pushed = _git(repo, "push", "origin", "topic")
     assert pushed.returncode != 0 and "names: Zorblat" in pushed.stderr
     assert _git(repo, "ls-remote", "origin", "refs/heads/topic").stdout == ""
+
+
+def _add(repo: Path, relative: str, text: str, message: str) -> None:
+    target = repo / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    _git(repo, "add", "-A")
+    assert _git(repo, "commit", "-q", "-m", message).returncode == 0
+
+
+def test_text_a_push_adds_to_blackbox_files_naming_a_label_is_refused(repo):
+    before = _remote_head(repo)
+    _add(repo, "plugins/blackbox/engine/routes.py", '"""The routes, as Quexa drew them."""\n', "feat: the routes")
+    pushed = _git(repo, "push", "origin", "main")
+    assert pushed.returncode != 0
+    assert "plugins/blackbox/engine/routes.py" in pushed.stderr and "names: Quexa" in pushed.stderr
+    assert _remote_head(repo) == before
+
+
+def test_text_outside_blackbox_files_and_in_vendored_files_is_not_judged(repo):
+    _add(repo, "agent/host_notes.md", "Quexa\n", "docs: a Hermes note")
+    _add(repo, "plugins/blackbox/kernel/public_suffix/public_suffix_list.dat", "// Submitted by Quexa\n",
+         "chore: the public suffix list")
+    assert _git(repo, "push", "origin", "main").returncode == 0
+
+
+def test_a_label_already_published_in_a_file_never_blocks_a_later_change_to_it(repo):
+    _add(repo, "plugins/blackbox/docs/notes.md", "Written with Zorblat.\n", "docs: notes")
+    assert _git(repo, "push", "--no-verify", "origin", "main").returncode == 0     # already public
+    _add(repo, "plugins/blackbox/docs/notes.md", "Written with Zorblat.\nA plain second line.\n", "docs: more")
+    assert _git(repo, "push", "origin", "main").returncode == 0
 
 
 def test_only_a_capitalised_whole_word_is_a_label():
@@ -288,11 +322,12 @@ def test_two_other_hooks_are_both_kept_and_nothing_is_moved(repo, chained):
 #: A first push this long once took one git process per commit and held the push for minutes.
 MANY_COMMITS = 500
 #: The ``git log`` commands one judgement may start for one pushed ref, however many commits it
-#: reads. WHY a count and not a time: a count does not move with the machine.
-LOG_CALLS_PER_REF = 1
+#: reads: one for the messages, one for the added text. WHY a count and not a time: a count does
+#: not move with the machine.
+LOG_CALLS_PER_REF = 2
 
 
-def test_a_first_push_of_many_commits_is_judged_with_one_git_log(repo, tmp_path, monkeypatch):
+def test_a_first_push_of_many_commits_is_judged_with_two_git_logs(repo, tmp_path, monkeypatch):
     stream = []
     for number in range(MANY_COMMITS):
         message = "chore: one of many for Zorblat" if number == 7 else f"chore: one of many, {number}"
