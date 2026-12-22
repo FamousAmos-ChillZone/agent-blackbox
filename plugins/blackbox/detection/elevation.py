@@ -97,6 +97,11 @@ _ONLY_HELP = frozenset({"-h", "--help", "--version"})
 _BUS_CALLERS = frozenset({"busctl", "gdbus", "dbus-send", "qdbus", "qdbus6", "qdbus-qt5", "qdbus-qt6"})
 _INTERPRETER = re.compile(r"(?:python[\d.]*|perl|ruby|node(?:js)?|gjs|lua[\d.]*|php[\d.]*|deno|bun)$")
 _REGISTERS = re.compile(r"RegisterAuthenticationAgent|polkit_agent_listener_register|\bPolkitAgent\b", re.IGNORECASE)
+#: Every name the check below can match, read in the text with what splits a word only for a reader taken out (quotes,
+#: backslashes, a backslash-newline). WHY (LES-271): the check walks every word of the whole command, nested shells
+#: included; most commands name nothing of polkit, and one search of the text tells so at a fraction of the cost.
+_MENTIONS = re.compile(r"pkttyagent|RegisterAuthenticationAgent|polkit_agent_listener_register|PolkitAgent", re.IGNORECASE)
+_SPLITS_A_WORD = re.compile(r"\\\n|[\\\"']")
 
 
 def registers_auth_agent(command: str = "", code: str = "") -> bool:
@@ -105,6 +110,9 @@ def registers_auth_agent(command: str = "", code: str = "") -> bool:
     the method or the agent library. Reading about it (``grep …``, introspection) is not."""
     if code and _REGISTERS.search(code):
         return True
+    # ANSI-C quoting ($'…') is not read by the word reader, so its text is never judged by the cheap search alone.
+    if "$'" not in command and not _MENTIONS.search(_SPLITS_A_WORD.sub("", command)):
+        return False
     for line in command.replace("\\\n", "").splitlines():   # a backslash-newline continues the line, for the shell
         for program, rest in _simple_commands(line, past_sudo=True):
             if program in _AUTH_AGENT_PROGRAMS and not (rest and all(word in _ONLY_HELP for word in rest)):
