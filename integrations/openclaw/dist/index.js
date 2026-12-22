@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:30248d2d69e4fc29985db663f4f991384d6070c6df82292f65a1ba8582645242 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:e1cd386e30dbd17db48dfdf95e44e9dd2bbcebb5d0f73c7959c65b49acc8ade4 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3650,6 +3650,9 @@ var BlackboxError = class extends Error {
   /** The seconds the engine asked the caller to wait before asking again (its `Retry-After`; null: it named no
    * wait). A read the client retries waits exactly this long, when it fits the client's retry budget. */
   retryAfter;
+  /** The Idempotency-Key of the change this error is about ("" for any other call): send the SAME change again
+   * inside `bb.withIdempotencyKey(..., this)` and it is applied once, whether or not the first reached the engine. */
+  idempotencyKey = "";
   constructor(message, facts = {}) {
     super(message);
     this.name = new.target.name;
@@ -3699,6 +3702,9 @@ var NotFound = class extends BlackboxError {
 var InvalidRequest = class extends BlackboxError {
   static defaultCode = "invalid_request";
 };
+var IdempotencyKeyReused = class extends InvalidRequest {
+  static defaultCode = "idempotency_key_reused";
+};
 var TooLarge = class extends BlackboxError {
   static defaultCode = "too_large";
 };
@@ -3731,6 +3737,7 @@ var BY_CODE = {
   not_found: NotFound,
   invalid_request: InvalidRequest,
   query_limit: InvalidRequest,
+  idempotency_key_reused: IdempotencyKeyReused,
   too_large: TooLarge,
   rate_limited: RateLimited,
   graph_unavailable: EngineError,
@@ -3834,6 +3841,8 @@ var Agent = class {
 };
 
 // ../../plugins/blackbox/sdk/typescript/dist/client.js
+import { AsyncLocalStorage as AsyncLocalStorage2 } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import fs3 from "node:fs";
 import path3 from "node:path";
 
@@ -3955,12 +3964,14 @@ var Change = class {
   approval;
   ask;
   resend;
-  constructor(applied, value, approval, ask, resend) {
+  replayed;
+  constructor(applied, value, approval, ask, resend, replayed = false) {
     this.applied = applied;
     this.value = value;
     this.approval = approval;
     this.ask = ask;
     this.resend = resend;
+    this.replayed = replayed;
   }
   /** Wait for the person: resend the same change once they said yes; throw `ApprovalDenied` or
    * `ApprovalExpired` when they said no or it ran out; resolve to this held change when time is up. */
@@ -4009,7 +4020,7 @@ var Namespace = class {
       const approval = answer.body.approval;
       return new Change(false, null, approval, (id) => this.fetchOne(`/api/v1/approvals/${encodeURIComponent(id)}`), () => this.change(path6, body, many));
     }
-    return new Change(true, many ? page(answer) : answer.body, null);
+    return new Change(true, many ? page(answer) : answer.body, null, void 0, void 0, answer.replayed === true);
   }
 };
 var one = encodeURIComponent;
@@ -4484,7 +4495,7 @@ var Transport = class {
     const search = options2.query && Object.keys(options2.query).length ? "?" + new URLSearchParams(options2.query) : "";
     const timeoutMs = options2.timeoutMs ?? this.timeoutMs;
     if (!options2.owner)
-      return this.answer(await this.once(method, path6 + search, options2.body, {}, false, timeoutMs));
+      return this.answer(await this.once(method, path6 + search, options2.body, { ...options2.headers }, false, timeoutMs));
     const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
     try {
       const proven = await this.prove(agent, options2.owner, timeoutMs);
@@ -4492,7 +4503,7 @@ var Transport = class {
         process.nextTick(() => created(new EngineIdentityUnproven("the engine closed the proven connection; the credential was not sent on another one")));
         return void 0;
       };
-      const raw = await this.once(method, path6 + search, options2.body, { [TOKEN_HEADER]: bearer(options2.owner.key) }, agent, timeoutMs, proven);
+      const raw = await this.once(method, path6 + search, options2.body, { ...options2.headers, [TOKEN_HEADER]: bearer(options2.owner.key) }, agent, timeoutMs, proven);
       return this.answer(raw);
     } finally {
       agent.destroy();
@@ -4549,6 +4560,7 @@ var Transport = class {
             data: Buffer.concat(chunks),
             requestId: typeof rid === "string" ? rid : "",
             retryAfter: retryAfterOf(response.headers["retry-after"]),
+            replayed: String(response.headers["idempotent-replayed"] ?? "").trim().toLowerCase() === "true",
             socket
           });
         });
@@ -4591,7 +4603,7 @@ var Transport = class {
       throw this.engineError(`the engine answered a redirect (${status}); it is never followed`, status, requestId);
     if (status >= 400 && status !== HELD)
       throw fromAnswer(status, body, this.baseUrl, requestId, raw.retryAfter);
-    return { status, body, requestId };
+    return { status, body, requestId, replayed: raw.replayed };
   }
 };
 
@@ -4601,6 +4613,10 @@ var MIN_ENGINE_VERSION = "1.9.1";
 var HEALTH_PATH2 = "/api/v1/health";
 var CHECK_PATH = "/api/v1/check";
 var DECISIONS = /* @__PURE__ */ new Set(["allow", "flag", "ask", "block"]);
+var changeKey = new AsyncLocalStorage2();
+function newIdempotencyKey() {
+  return randomUUID().replaceAll("-", "");
+}
 var MAX_BACKOFF_MS = 4e3;
 function pauseBeforeRetry(error, attempt, backoffMs) {
   if (error instanceof BlackboxError && error.retryAfter !== null)
@@ -4809,7 +4825,31 @@ var AgentClient = class {
   }
   /** One v1 request with this client's credential, connecting first when needed. A 428 is returned, every
    * other failure thrown. Reads are retried (`options.readRetries`); changes never. */
+  /** Every change sent inside `run` carries `key` (a new one when none): sent again inside, the SAME change is applied
+   * once and answers its first outcome (`Change.replayed`). Use it to retry a change whose answer was lost:
+   *
+   *   await bb.withIdempotencyKey(async () => {
+   *     try { await bb.settings.update({ mode: "block" }); }
+   *     catch (error) { if (error instanceof EngineConnectionLost) await bb.settings.update({ mode: "block" }); else throw error; }
+   *   });
+   *
+   * Changes are still never retried for you. A key names one change: another change under it is refused
+   * (`IdempotencyKeyReused`). The engine keeps a key's answer 10 minutes, in memory. */
+  withIdempotencyKey(run, key) {
+    const chosen = key ?? newIdempotencyKey();
+    return changeKey.run(chosen, () => run(chosen));
+  }
   async request(method, path6, options2 = {}) {
+    if (method === "POST" && path6 !== CHECK_PATH) {
+      const key = changeKey.getStore() ?? newIdempotencyKey();
+      try {
+        return await this.sendOnce(method, path6, { ...options2, headers: { "idempotency-key": key } });
+      } catch (error) {
+        if (error instanceof BlackboxError)
+          error.idempotencyKey = key;
+        throw error;
+      }
+    }
     const attempts = 1 + (method === "GET" ? this.options.readRetries : 0);
     let waited = 0;
     for (let attempt = 0; ; attempt++) {

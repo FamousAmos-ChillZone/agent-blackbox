@@ -14,6 +14,10 @@ Accept that verified records the DKG node listed before are gone (that waits for
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Answers:** [ListingAccepted](records.md#listingaccepted)
 
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `threats.lookup`
 
 `GET /api/v1/threats/lookup`
@@ -47,3 +51,7 @@ Bring the local threat graph up to date.
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** yes
 - **Answers:** [Job](records.md#job)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |

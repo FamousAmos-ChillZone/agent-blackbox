@@ -18,6 +18,7 @@ A companion app's signed answer to a held change (needs its paired key).
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `approvals.challenge`
 
@@ -32,6 +33,7 @@ blackbox approve's first step: a one-time challenge for one held change, proved 
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `approvals.confirm`
 
@@ -46,6 +48,7 @@ Its second step: the held change is approved only when root wrote the challenge.
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `approvals.get`
 

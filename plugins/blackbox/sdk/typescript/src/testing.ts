@@ -36,6 +36,24 @@ export const SERVED = ["health.get", "check.run", "events.read", "findings.recen
 /** What `troubleOnCheck` can make a check answer (the client must block on each, security review S3). */
 export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"] as const;
 
+/** The statuses whose answer is final for a repeated change (as the engine's router keeps them). */
+const KEPT_STATUSES: ReadonlySet<number> = new Set([400, 403, 404, 409, 413]);
+
+/** One request header as text ("" when absent or repeated). */
+function header(request: http.IncomingMessage, name: string): string {
+  const value = request.headers[name];
+  return typeof value === "string" ? value : "";
+}
+
+/** A JSON value with every object's keys in order, so two spellings of one body compare equal. */
+function sorted(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value as object).sort().map((name) => [name, sorted((value as Record<string, unknown>)[name])]));
+  }
+  return value;
+}
+
 class Refused extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly retryable = false,
               readonly retryAfter: number | null = null) { super(message); }
@@ -72,6 +90,8 @@ export class FakeEngine {
   readonly checked: Record<string, unknown>[] = [];
   /** Every request's `blackbox-client` header ("" none), in order. */
   readonly clients: string[] = [];
+  /** The Idempotency-Keys it has seen, as the engine's router keeps them: the change, its status and its answer. */
+  #keys = new Map<string, [string, number, unknown]>();
   /** Every credential a request carried, in order. */
   readonly tokensSeen: string[] = [];
   /** What an impostor on the port was sent (`swapInImpostor`). */
@@ -340,29 +360,52 @@ export class FakeEngine {
 
   private async reply(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
     const requestId = "fake-" + hex(4);
-    const named = request.headers["blackbox-client"];
-    this.clients.push(typeof named === "string" ? named : "");
+    this.clients.push(header(request, "blackbox-client"));
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
     let status: number, answer: unknown;
     const extra: Record<string, string> = {};
+    const key = request.method === "POST" ? header(request, "idempotency-key") : "";
+    let change = "", replayed = false;
     try {
       const text = Buffer.concat(chunks).toString("utf8");
-      const token = request.headers["x-blackbox-token"];
-      [status, answer] = await this.answer(request.method ?? "GET", request.url ?? "/", typeof token === "string" ? token : "",
-                                           text ? JSON.parse(text) : {}, response);
-      if (answer === undefined) return;   // a late answer the test ended
-    } catch (error) {
-      if (error instanceof Held) { [status, answer] = [428, { approval: error.approval }]; }
+      const body: Record<string, unknown> = text ? JSON.parse(text) : {};
+      change = (request.url ?? "/") + JSON.stringify(sorted(body));
+      const kept = this.replayFor(key, change);
+      if (kept) { [status, answer] = kept; replayed = true; extra["idempotent-replayed"] = "true"; }
       else {
-        const refused = error instanceof Refused ? error : new Refused(500, "internal", String(error));
-        if (refused.retryAfter !== null) extra["retry-after"] = String(refused.retryAfter);
-        [status, answer] = [refused.status, { error: { code: refused.code, message: refused.message, request_id: requestId,
-          doc_url: `http://127.0.0.1:${this.port}/docs/errors/${refused.code}`, retryable: refused.retryable, details: {} } }];
+        [status, answer] = await this.answer(request.method ?? "GET", request.url ?? "/", header(request, "x-blackbox-token"),
+                                             body, response);
+        if (answer === undefined) return;   // a late answer the test ended
       }
+    } catch (error) {
+      [status, answer] = this.failure(error, requestId, extra);
     }
+    if (!replayed) this.keep(key, change, status, answer);
     const data = Buffer.from(JSON.stringify(answer), "utf8");
     response.writeHead(status, { "content-type": "application/json", "content-length": data.length, "x-request-id": requestId, ...extra });
     response.end(data);
+  }
+
+  /** A failed request's status and answer: a held change (428) or the error envelope (a Retry-After into `extra`). */
+  private failure(error: unknown, requestId: string, extra: Record<string, string>): [number, unknown] {
+    if (error instanceof Held) return [428, { approval: error.approval }];
+    const refused = error instanceof Refused ? error : new Refused(500, "internal", String(error));
+    if (refused.retryAfter !== null) extra["retry-after"] = String(refused.retryAfter);
+    return [refused.status, { error: { code: refused.code, message: refused.message, request_id: requestId,
+      doc_url: `http://127.0.0.1:${this.port}/docs/errors/${refused.code}`, retryable: refused.retryable, details: {} } }];
+  }
+
+  /** The first answer kept for this key, when it named this same change; another change under it is refused. */
+  private replayFor(key: string, change: string): [number, unknown] | undefined {
+    const kept = key ? this.#keys.get(key) : undefined;
+    if (kept && kept[0] !== change) throw new Refused(409, "idempotency_key_reused", "this Idempotency-Key was sent with another change");
+    return kept ? [kept[1], kept[2]] : undefined;
+  }
+
+  /** As the engine's router: a final answer is kept for its key; a held (428), rate-limited or failed one is not. */
+  private keep(key: string, change: string, status: number, answer: unknown): void {
+    if (!key || this.#keys.has(key) || !((status >= 200 && status < 300) || KEPT_STATUSES.has(status))) return;
+    this.#keys.set(key, [change, status, answer]);
   }
 }

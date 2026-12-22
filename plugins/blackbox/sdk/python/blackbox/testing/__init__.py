@@ -43,6 +43,7 @@ from .event_log import EventLog
 from .impostor import start_impostor
 from .serving import Dropped as _Dropped
 from .serving import HeldChange as _HeldChange
+from .serving import Keys
 from .serving import Refused as _Refused
 from .serving import handler_class
 from .serving import plain as _plain
@@ -76,6 +77,7 @@ class FakeEngine:
         self.calls: list[tuple[str, str]] = []   # (operation, scope)
         self.checked: list[dict] = []            # every check's body, in order
         self.clients: list[str] = []             # every request's Blackbox-Client header ("" none), in order
+        self.keys = Keys()                       # the Idempotency-Keys it has seen (as the engine's router)
         self.tokens_seen: list[str] = []         # every credential a request carried, in order
         self.impostor_tokens: list[str] = []     # what an impostor on the port was sent (swap_in_impostor)
         self._impostor: Optional[ThreadingHTTPServer] = None

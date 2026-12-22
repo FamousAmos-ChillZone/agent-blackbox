@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import readline from "node:readline";
-import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, NotAuthorized, PageNotFollowable, RateLimited, ScopeRefused, connect } from "../src/index.ts";
+import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, IdempotencyKeyReused, NotAuthorized, PageNotFollowable, RateLimited, ScopeRefused, connect } from "../src/index.ts";
 
 async function pause(): Promise<void> {
   console.log("ready");
@@ -167,6 +167,22 @@ const scenarios: Record<string, () => Promise<void>> = {
     const bb = await connect({ retryBackoffMs: 0 });
     assert.deepEqual((await bb.findings.recent()).items, []);
     assert.equal((await bb.check("bash", { command: "ls" })).decision, "block");
+  },
+  async change_sent_again_applies_once() {
+    const bb = (await connect()) as Client;
+    const key = await bb.withIdempotencyKey(async (chosen) => {
+      const first = await bb.settings.update({ mode: "block" });
+      const again = await bb.settings.update({ mode: "block" });   // as after a lost answer: the SAME change, the same key
+      assert.deepEqual([first.applied, first.replayed, again.applied, again.replayed], [true, false, true, true]);
+      assert.deepEqual(again.value, first.value);
+      return chosen;
+    });
+    await bb.withIdempotencyKey(async () => {
+      await assert.rejects(bb.settings.update({ mode: "audit" }),
+                           (error: unknown) => error instanceof IdempotencyKeyReused && error.idempotencyKey === key);
+    }, key);
+    const fresh = await bb.settings.update({ mode: "block" });
+    assert.ok(fresh.applied && !fresh.replayed);
   },
   async requests_name_the_client() {
     const bb = (await connect()) as Client;

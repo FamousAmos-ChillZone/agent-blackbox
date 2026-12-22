@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,003 Python files, 149,296 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,004 Python files, 149,579 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,11 +936,11 @@ plugins/blackbox/
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,711 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 68 | 8,709 | `██████` |
+| `dashboard/` | 69 | 8,877 | `██████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `engine/` | 33 | 5,000 | `███` |
-| `sdk/` | 29 | 4,019 | `███` |
+| `engine/` | 33 | 5,010 | `███` |
+| `sdk/` | 29 | 4,124 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,526 | `██` |
@@ -1502,7 +1502,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 68 files · 8,709 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 69 files · 8,877 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1570,6 +1570,7 @@ Click a module to open its file list.
 | `v1_routes/file_handlers.py` | The v1 operations of the File Shield page and its permissions card: parse the |
 | `v1_routes/handlers.py` | What each served v1 operation does: parse, call the Engine, answer a record (design §6: a handler only parses |
 | `v1_routes/help_pages.py` | ``/docs/errors/<code>``: the help page every error's ``doc_url`` names (engine SDK design §5.3) |
+| `v1_routes/idempotency.py` | Idempotency keys for v1 changes: a change sent again with the same ``Idempotency-Key`` answers its FIRST outcome |
 | `v1_routes/limits.py` | Per-agent rate limits on what an agent may read of the threat graph: an agent asks about the |
 | `v1_routes/network_handlers.py` | The v1 operations of the Network Shield page: parse the body as its public |
 | `v1_routes/scope.py` | Who is asking a v1 route, decided per request |
@@ -2007,7 +2008,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 33 files · 5,000 lines</summary>
+<summary><b><code>engine/</code></b> · 33 files · 5,010 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2092,7 +2093,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 29 files · 4,019 lines</summary>
+<summary><b><code>sdk/</code></b> · 29 files · 4,124 lines</summary>
 
 | File | What it does |
 |---|---|

@@ -46,9 +46,11 @@ export interface SendOptions {
   body?: unknown;
   owner?: OwnerProof | null;
   timeoutMs?: number;
+  /** Headers of this request alone (a change's idempotency-key). */
+  headers?: Record<string, string>;
 }
 
-interface Raw { status: number; data: Buffer; requestId: string; retryAfter: number | null; socket: Socket | null }
+interface Raw { status: number; data: Buffer; requestId: string; retryAfter: number | null; replayed: boolean; socket: Socket | null }
 
 /** The longest wait a Retry-After is read as (a day): a larger or malformed value is no wait named. */
 export const MAX_RETRY_AFTER = 86_400;
@@ -72,7 +74,7 @@ export class Transport {
   async send(method: string, path: string, options: SendOptions = {}): Promise<Answer> {
     const search = options.query && Object.keys(options.query).length ? "?" + new URLSearchParams(options.query) : "";
     const timeoutMs = options.timeoutMs ?? this.timeoutMs;
-    if (!options.owner) return this.answer(await this.once(method, path + search, options.body, {}, false, timeoutMs));
+    if (!options.owner) return this.answer(await this.once(method, path + search, options.body, { ...options.headers }, false, timeoutMs));
     // One socket for the proof and the request: a keep-alive agent that may hold only one.
     const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
     try {
@@ -82,7 +84,7 @@ export class Transport {
         process.nextTick(() => created(new EngineIdentityUnproven("the engine closed the proven connection; the credential was not sent on another one")));
         return undefined;
       };
-      const raw = await this.once(method, path + search, options.body, { [TOKEN_HEADER]: proof.bearer(options.owner.key) },
+      const raw = await this.once(method, path + search, options.body, { ...options.headers, [TOKEN_HEADER]: proof.bearer(options.owner.key) },
                                   agent, timeoutMs, proven);
       return this.answer(raw);
     } finally {
@@ -126,7 +128,8 @@ export class Transport {
           if (response.complete === false) { lost(); return; }
           const rid = response.headers["x-request-id"];
           resolve({ status: response.statusCode ?? 0, data: Buffer.concat(chunks), requestId: typeof rid === "string" ? rid : "",
-                    retryAfter: retryAfterOf(response.headers["retry-after"]), socket });
+                    retryAfter: retryAfterOf(response.headers["retry-after"]),
+                    replayed: String(response.headers["idempotent-replayed"] ?? "").trim().toLowerCase() === "true", socket });
         });
       });
       request.on("socket", (given: Socket) => {
@@ -162,6 +165,6 @@ export class Transport {
     }
     if (status >= 300 && status < 400) throw this.engineError(`the engine answered a redirect (${status}); it is never followed`, status, requestId);
     if (status >= 400 && status !== HELD) throw fromAnswer(status, body, this.baseUrl, requestId, raw.retryAfter);
-    return { status, body, requestId };
+    return { status, body, requestId, replayed: raw.replayed };
   }
 }

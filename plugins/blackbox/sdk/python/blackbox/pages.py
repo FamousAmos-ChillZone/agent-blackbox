@@ -85,6 +85,8 @@ class Change(Generic[Record]):
     applied: bool
     value: Optional[Record] = None
     approval: Optional[models.Approval] = None
+    #: True when the engine answered this change's FIRST outcome again (its Idempotency-Key was seen): not applied twice.
+    replayed: bool = False
     _ask: Optional[Callable[[str], models.Approval]] = None
     _resend: Optional[Callable[[], Change[Record]]] = None
 

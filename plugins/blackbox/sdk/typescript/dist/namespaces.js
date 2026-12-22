@@ -52,12 +52,16 @@ export class Change {
     approval;
     ask;
     resend;
-    constructor(applied, value, approval, ask, resend) {
+    replayed;
+    constructor(applied, value, approval, ask, resend, 
+    /** True when the engine answered this change's FIRST outcome again (its Idempotency-Key was seen): not applied twice. */
+    replayed = false) {
         this.applied = applied;
         this.value = value;
         this.approval = approval;
         this.ask = ask;
         this.resend = resend;
+        this.replayed = replayed;
     }
     /** Wait for the person: resend the same change once they said yes; throw `ApprovalDenied` or
      * `ApprovalExpired` when they said no or it ran out; resolve to this held change when time is up. */
@@ -107,7 +111,7 @@ class Namespace {
             const approval = answer.body.approval;
             return new Change(false, null, approval, (id) => this.fetchOne(`/api/v1/approvals/${encodeURIComponent(id)}`), () => this.change(path, body, many));
         }
-        return new Change(true, (many ? page(answer) : answer.body), null);
+        return new Change(true, (many ? page(answer) : answer.body), null, undefined, undefined, answer.replayed === true);
     }
 }
 const one = encodeURIComponent;

@@ -16,6 +16,8 @@
 
 import { BlackboxError, EngineConnectionLost, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.ts";
 import { Agent, type AgentOptions } from "./agent.ts";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import * as discovery from "./discovery.ts";
@@ -30,6 +32,12 @@ export const MIN_ENGINE_VERSION = "1.9.1";
 const HEALTH_PATH = "/api/v1/health";
 const CHECK_PATH = "/api/v1/check";
 const DECISIONS: ReadonlySet<string> = new Set(["allow", "flag", "ask", "block"]);
+/** The key every change sent inside `withIdempotencyKey` carries (none outside: each change gets a key of its own). */
+const changeKey = new AsyncLocalStorage<string>();
+
+/** A fresh key for one change (a random UUID's 32 hex digits). */
+export function newIdempotencyKey(): string { return randomUUID().replaceAll("-", ""); }
+
 /** The longest computed pause between two read attempts; the engine's own Retry-After is not capped. */
 export const MAX_BACKOFF_MS = 4000;
 
@@ -245,7 +253,27 @@ export class AgentClient implements ns.Requester {
 
   /** One v1 request with this client's credential, connecting first when needed. A 428 is returned, every
    * other failure thrown. Reads are retried (`options.readRetries`); changes never. */
+  /** Every change sent inside `run` carries `key` (a new one when none): sent again inside, the SAME change is applied
+   * once and answers its first outcome (`Change.replayed`). Use it to retry a change whose answer was lost:
+   *
+   *   await bb.withIdempotencyKey(async () => {
+   *     try { await bb.settings.update({ mode: "block" }); }
+   *     catch (error) { if (error instanceof EngineConnectionLost) await bb.settings.update({ mode: "block" }); else throw error; }
+   *   });
+   *
+   * Changes are still never retried for you. A key names one change: another change under it is refused
+   * (`IdempotencyKeyReused`). The engine keeps a key's answer 10 minutes, in memory. */
+  withIdempotencyKey<R>(run: (key: string) => Promise<R>, key?: string): Promise<R> {
+    const chosen = key ?? newIdempotencyKey();
+    return changeKey.run(chosen, () => run(chosen));
+  }
+
   async request(method: string, path: string, options: { query?: Record<string, string>; body?: unknown; timeoutMs?: number } = {}): Promise<Answer> {
+    if (method === "POST" && path !== CHECK_PATH) {   // a change: never retried, always keyed
+      const key = changeKey.getStore() ?? newIdempotencyKey();
+      try { return await this.sendOnce(method, path, { ...options, headers: { "idempotency-key": key } }); }
+      catch (error) { if (error instanceof BlackboxError) error.idempotencyKey = key; throw error; }
+    }
     const attempts = 1 + (method === "GET" ? this.options.readRetries : 0);
     let waited = 0;
     for (let attempt = 0; ; attempt++) {
@@ -261,7 +289,7 @@ export class AgentClient implements ns.Requester {
     }
   }
 
-  private async sendOnce(method: string, path: string, options: { query?: Record<string, string>; body?: unknown; timeoutMs?: number }): Promise<Answer> {
+  private async sendOnce(method: string, path: string, options: { query?: Record<string, string>; body?: unknown; timeoutMs?: number; headers?: Record<string, string> }): Promise<Answer> {
     const link = this.#link;
     if (!link.transport) await link.establish();
     try {

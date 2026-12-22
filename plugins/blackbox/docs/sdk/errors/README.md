@@ -19,6 +19,7 @@ From Blackbox 1.10, an error's `doc_url` opens its page, served by Blackbox itse
 | [`engine_too_old`](engine_too_old.md) | `EngineTooOld` |
 | [`engine_unavailable`](engine_unavailable.md) | `EngineUnavailable` |
 | [`graph_unavailable`](graph_unavailable.md) | `EngineError` |
+| [`idempotency_key_reused`](idempotency_key_reused.md) | `IdempotencyKeyReused` |
 | [`internal`](internal.md) | `EngineError` |
 | [`invalid_request`](invalid_request.md) | `InvalidRequest` |
 | [`not_authorized`](not_authorized.md) | `NotAuthorized` |
