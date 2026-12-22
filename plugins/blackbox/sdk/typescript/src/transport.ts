@@ -103,7 +103,7 @@ export class Transport {
         const chunks: Buffer[] = [];
         let size = 0;
         // J11: a stream error (the line cut mid-answer) is a lost connection, never an unhandled crash.
-        const lost = () => reject(new EngineConnectionLost(`the engine on port ${this.port} cut its answer short`));
+        const lost = () => reject(new EngineConnectionLost(`the engine on port ${this.port} cut its answer short`, { baseUrl: this.baseUrl }));
         response.on("error", lost);
         response.on("aborted", lost);
         response.on("data", (chunk: Buffer) => {
@@ -123,14 +123,14 @@ export class Transport {
           request.destroy(new EngineIdentityUnproven("the engine closed the proven connection; the credential was not sent on another one"));
         }
       });
-      request.setTimeout(timeoutMs, () => request.destroy(new EngineTimeout(`the engine on port ${this.port} did not answer in time`)));
+      request.setTimeout(timeoutMs, () => request.destroy(new EngineTimeout(`the engine on port ${this.port} did not answer in time`, { baseUrl: this.baseUrl })));
       request.on("error", (error) => {
         // Only a REFUSED connection (or no route to the host) is "not running"; anything after the engine took
         // the connection — a reset, a hang-up — is lost, and a check() blocks on it (BB-109).
         const code = (error as NodeJS.ErrnoException).code ?? "";
         if (error instanceof EngineTimeout || error instanceof EngineIdentityUnproven) reject(error);
-        else if (UNREACHABLE.has(code)) reject(new EngineNotRunning(`nothing answers on port ${this.port}`));
-        else reject(new EngineConnectionLost(`the connection to the engine on port ${this.port} ended without an answer (${code || error.message})`));
+        else if (UNREACHABLE.has(code)) reject(new EngineNotRunning(`nothing answers on port ${this.port}`, { baseUrl: this.baseUrl }));
+        else reject(new EngineConnectionLost(`the connection to the engine on port ${this.port} ended without an answer (${code || error.message})`, { baseUrl: this.baseUrl }));
       });
       request.end(data);
     });

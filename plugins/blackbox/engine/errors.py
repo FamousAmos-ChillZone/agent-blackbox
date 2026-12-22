@@ -22,6 +22,11 @@ DOC_PATH = "/docs/errors/"
 CODES = ("engine_unavailable", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused",
          "agent_cannot_change", "caller_unverified", "agent_not_trusted", "approval_denied", "approval_expired", "not_found", "invalid_request", "query_limit",
          "too_large", "rate_limited", "graph_unavailable", "internal", "conversation_text_off")
+#: The codes a CLIENT raises itself, never in an engine's answer (no engine answered, or the client refused the call on
+#: the engine's verdict). They are no answer's code, but every client error links a help page, so these have pages too.
+CLIENT_CODES = ("engine_not_running", "engine_timeout", "engine_connection_lost", "blocked")
+#: Every code with a help page (``/docs/errors/<code>``).
+HELP_CODES = CODES + CLIENT_CODES
 #: One line per code: what it means and what to do. The fallback help page when no written page exists.
 DESCRIPTIONS = {
     "engine_unavailable": "The engine could not do this right now (it is starting, or broken). Try again shortly.",
@@ -43,6 +48,10 @@ DESCRIPTIONS = {
     "rate_limited": "Too many requests; wait and try again.",
     "graph_unavailable": "The local threat graph could not be read right now; try again shortly.",
     "internal": "The engine failed, or does not serve this operation yet.",
+    "engine_not_running": "Nothing answers where the engine should be: Blackbox is not running, or not installed.",
+    "engine_timeout": "The engine took the request but did not answer in time.",
+    "engine_connection_lost": "The connection to the engine ended without a full answer; it may or may not have acted.",
+    "blocked": "Blackbox's verdict on this action was block, so the client did not run it.",
     "conversation_text_off": ("The person has not let this program read conversation text (their messages, the agent's "
                               "replies and tool output around a finding). Only the person can allow it, in Blackbox's "
                               "settings, and it is a consent setting, not a lock against their own programs."),
@@ -59,4 +68,4 @@ def error_body(code: str, message: str, *, request_id: str, base_url: str,
                      retryable=code in RETRYABLE, details=dict(details or {}))
 
 
-__all__ = ["CODES", "DESCRIPTIONS", "DOC_PATH", "RETRYABLE", "error_body"]
+__all__ = ["CLIENT_CODES", "CODES", "DESCRIPTIONS", "DOC_PATH", "HELP_CODES", "RETRYABLE", "error_body"]

@@ -196,8 +196,9 @@ def test_the_v1_route_guard_catches_a_route_outside_the_contract(v1):
 def test_every_error_code_has_a_help_page_that_resolves(v1):
     """Every error's ``doc_url`` (``/docs/errors/<code>``) answers a page: the written page from
     ``docs/sdk/errors/<code>.md`` when there is one, else the engine's own one-line description — never a 404 for
-    a code the engine sends; an unknown code is a 404."""
-    codes = load_blackbox("engine").errors.CODES
+    a code the engine or a client raises (the benchmark's gap: a client's own codes had no page); an unknown code is
+    a 404."""
+    codes = load_blackbox("engine").errors.HELP_CODES
     for code in codes:
         page = v1.client.get(f"/docs/errors/{code}")
         assert page.status_code == 200 and code in page.text and "text/html" in page.headers["content-type"], code

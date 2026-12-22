@@ -93,12 +93,12 @@ class Transport:
             answer = self._exchange(connection, method, path + ("?" + urlencode(dict(query)) if query else ""),
                                     body, headers)
         except TimeoutError as late:   # socket.timeout is TimeoutError
-            raise errors.EngineTimeout(f"the engine on port {self.port} did not answer in time") from late
+            raise errors.EngineTimeout(f"the engine on port {self.port} did not answer in time", base_url=self.base_url) from late
         except OSError as failure:
             raise self._failure(failure) from None
         except http.client.HTTPException as failure:   # not HTTP, or a cut body: the engine was reached (BB-109)
             raise errors.EngineConnectionLost(f"the engine on port {self.port} gave no proper answer "
-                                              f"({type(failure).__name__})") from None
+                                              f"({type(failure).__name__})", base_url=self.base_url) from None
         finally:
             connection.close()
         if answer.status >= 300 and answer.status != HELD:
@@ -129,11 +129,11 @@ class Transport:
         """The typed error for a connection failure. Only a REFUSED connection (or no route to the host) is
         "not running"; anything after the engine took the connection is lost or late (BB-109)."""
         if isinstance(reason, TimeoutError):
-            return errors.EngineTimeout(f"the engine on port {self.port} did not answer in time")
+            return errors.EngineTimeout(f"the engine on port {self.port} did not answer in time", base_url=self.base_url)
         if isinstance(reason, (ConnectionRefusedError, FileNotFoundError)) or getattr(reason, "errno", None) in _UNREACHABLE:
-            return errors.EngineNotRunning(f"nothing answers on port {self.port}")
+            return errors.EngineNotRunning(f"nothing answers on port {self.port}", base_url=self.base_url)
         return errors.EngineConnectionLost(f"the connection to the engine on port {self.port} ended without an answer "
-                                           f"({type(reason).__name__})")
+                                           f"({type(reason).__name__})", base_url=self.base_url)
 
     def _answer(self, status: int, raw: bytes, headers) -> Answer:
         request_id = str(headers.get(REQUEST_ID_HEADER, "") if headers else "")

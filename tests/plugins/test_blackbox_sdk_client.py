@@ -30,6 +30,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from _blackbox_loader import load_blackbox
+
 SDK = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk" / "python"
 if str(SDK) not in sys.path:
     sys.path.insert(0, str(SDK))
@@ -207,6 +209,28 @@ def test_the_async_client_reports_an_engine_that_is_not_there_as_the_sync_client
             await bb.findings.recent(limit=1)
 
     asyncio.run(scenario())
+
+
+def test_an_error_the_client_raises_itself_links_its_help_page(home):
+    """The benchmark's gap: an error no engine answered (not running, a timeout, a lost connection) or the client's
+    own refusal had an empty ``doc_url``. Each links its help page: on the engine the client asked, else the default
+    engine; every code a client error carries has a page on the engine."""
+    from blackbox import discovery
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    (home / "engine.json").write_text(json.dumps({"api": "v1", "engine_version": "1.10.0", "port": port,
+                                                  "pid": 1, "started_at": 1, "instance_id": INSTANCE}),
+                                      encoding="utf-8")
+    bb = blackbox.connect(home=home, as_agent=True, read_retries=0)
+    with pytest.raises(errors.EngineNotRunning) as refused:
+        bb.request("GET", "/api/v1/findings")
+    assert refused.value.doc_url == f"http://127.0.0.1:{port}/docs/errors/engine_not_running"
+    assert errors.Blocked("no").doc_url == f"http://127.0.0.1:{discovery.DEFAULT_PORT}/docs/errors/blocked"
+    help_codes = load_blackbox("engine").errors.HELP_CODES
+    raised = {cls.default_code for cls in vars(errors).values()
+              if isinstance(cls, type) and issubclass(cls, errors.BlackboxError)}
+    assert raised <= set(help_codes), raised - set(help_codes)
 
 
 class SilentListener:

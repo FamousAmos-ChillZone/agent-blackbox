@@ -25,6 +25,13 @@ from typing import Mapping, Optional
 
 #: Where the help pages for each code live on the local engine (served by its docs pages, offline).
 DOC_PATH = "/docs/errors/"
+#: The engine's address when a client raises an error before it knows one (its default port, ``discovery.DEFAULT_PORT``).
+DEFAULT_ENGINE_URL = "http://127.0.0.1:9700"
+
+
+def help_url(code: str, base_url: str = "") -> str:
+    """The help page of *code* on the engine at *base_url* (the default engine when it is not known)."""
+    return (base_url or DEFAULT_ENGINE_URL).rstrip("/") + DOC_PATH + code
 
 
 class BlackboxError(Exception):
@@ -33,11 +40,14 @@ class BlackboxError(Exception):
     default_code = "internal"
 
     def __init__(self, message: str, *, code: str = "", doc_url: str = "", request_id: str = "",
-                 retryable: bool = False, details: Optional[Mapping[str, object]] = None, status: int = 0):
+                 retryable: bool = False, details: Optional[Mapping[str, object]] = None, status: int = 0,
+                 base_url: str = ""):
         super().__init__(message)
         self.message = message
         self.code = code or self.default_code
-        self.doc_url = doc_url
+        # WHY never empty: an error the client raises itself (no engine answered) still links its help page, on the
+        # engine at *base_url* when the client knows it, else the default engine's address.
+        self.doc_url = doc_url or help_url(self.code, base_url)
         self.request_id = request_id
         self.retryable = retryable
         self.details = dict(details or {})
@@ -181,6 +191,7 @@ def from_answer(status: int, body: object, *, base_url: str, request_id: str = "
 
 __all__ = [
     "BY_CODE",
+    "DEFAULT_ENGINE_URL",
     "ApprovalDenied",
     "ApprovalExpired",
     "BlackboxError",
@@ -197,4 +208,5 @@ __all__ = [
     "ScopeRefused",
     "TooLarge",
     "from_answer",
+    "help_url",
 ]

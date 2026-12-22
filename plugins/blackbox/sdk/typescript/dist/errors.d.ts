@@ -10,9 +10,15 @@
  * refuses one it asked about and got no answer to in time.
  */
 export declare const DOC_PATH = "/docs/errors/";
+/** The engine's address when a client throws before it knows one (its default port, `DEFAULT_PORT`). */
+export declare const DEFAULT_ENGINE_URL = "http://127.0.0.1:9700";
+/** The help page of `code` on the engine at `baseUrl` (the default engine when it is not known). */
+export declare function helpUrl(code: string, baseUrl?: string): string;
 export interface ErrorFacts {
     code?: string;
     docUrl?: string;
+    /** The engine the error is about, for its help link when `docUrl` is not given. */
+    baseUrl?: string;
     requestId?: string;
     retryable?: boolean;
     details?: Record<string, string>;

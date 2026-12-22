@@ -2,12 +2,12 @@
 
 Usage (``v1_routes.register``)::
 
-    page(code)   # -> (200, html) for a code the engine sends; (404, html) otherwise
+    page(code)   # -> (200, html) for a code the engine or a client raises; (404, html) otherwise
 
 The written page ``plugins/blackbox/docs/sdk/errors/<code>.md`` when there is one, else the engine's one-line
-description (``engine.errors.DESCRIPTIONS``): a code the engine sends never leads to a dead link. The page's text is
+description (``engine.errors.DESCRIPTIONS``): no error's ``doc_url`` leads to a dead link, a client's own included. The page's text is
 escaped and shown as written (no markdown renderer: nothing in a page can run). Only codes in
-``engine.errors.CODES`` are looked up, so no request names a file.
+``engine.errors.HELP_CODES`` are looked up, so no request names a file.
 """
 
 from __future__ import annotations
@@ -30,9 +30,9 @@ _SHELL = ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title
 
 def page(code: str) -> tuple[int, str]:
     """The help page of *code*: (status, html)."""
-    if code not in engine.errors.CODES:
+    if code not in engine.errors.HELP_CODES:
         return 404, _SHELL.format(title="Unknown error code", code=html.escape(code[:64]),
-                                  body="<p>This is not an error code the Blackbox engine sends.</p>")
+                                  body="<p>This is not a Blackbox error code.</p>")
     written = read_small_text(str(PAGES / f"{code}.md"), MAX_PAGE_BYTES, nofollow=True)
     body = (f"<pre style=\"white-space:pre-wrap\">{html.escape(written)}</pre>" if written
             else f"<p>{html.escape(engine.errors.DESCRIPTIONS.get(code, ''))}</p>")

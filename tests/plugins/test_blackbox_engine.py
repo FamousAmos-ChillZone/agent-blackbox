@@ -210,6 +210,28 @@ def test_the_engine_codes_are_the_clients_codes():
     assert set(json.loads(listed)) == set(engine.errors.CODES)
 
 
+def test_every_typescript_client_error_links_a_help_page_the_engine_serves():
+    """The TypeScript twin of the Python client's help links (the benchmark's gap): an error the client throws itself
+    links its page on the engine it asked, else the default engine, and every code a client error carries has a page."""
+    import json
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not installed")
+    built = (SDK.parent / "typescript" / "dist" / "errors.js").as_uri()
+    script = (f"import * as e from {json.dumps(built)};"
+              "const codes = Object.values(e).filter((c) => typeof c === 'function' && c.prototype instanceof Error)"
+              ".map((c) => c.defaultCode).filter(Boolean);"
+              "console.log(JSON.stringify({codes, given: new e.EngineNotRunning('x', {baseUrl: 'http://127.0.0.1:1234'})"
+              ".docUrl, fallback: new e.Blocked('x', {}).docUrl}));")
+    told = json.loads(subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True,
+                                     timeout=60, check=True).stdout)
+    assert told["given"] == "http://127.0.0.1:1234/docs/errors/engine_not_running"
+    assert told["fallback"] == "http://127.0.0.1:9700/docs/errors/blocked"
+    assert set(told["codes"]) <= set(engine.errors.HELP_CODES), set(told["codes"]) - set(engine.errors.HELP_CODES)
+
+
 def test_an_audit_row_gives_what_happened_and_never_the_persons_words():
     """Batch 1 of the findings screen's fields (DEC-298): rank, event, decision, where found, session, folder and
     after-install come from the row; the conversation snapshot (``context``) never reaches the record (DEC-290)."""

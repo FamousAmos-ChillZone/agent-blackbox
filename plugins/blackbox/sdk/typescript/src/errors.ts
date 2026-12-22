@@ -11,10 +11,19 @@
  */
 
 export const DOC_PATH = "/docs/errors/";
+/** The engine's address when a client throws before it knows one (its default port, `DEFAULT_PORT`). */
+export const DEFAULT_ENGINE_URL = "http://127.0.0.1:9700";
+
+/** The help page of `code` on the engine at `baseUrl` (the default engine when it is not known). */
+export function helpUrl(code: string, baseUrl = ""): string {
+  return (baseUrl || DEFAULT_ENGINE_URL).replace(/\/+$/, "") + DOC_PATH + code;
+}
 
 export interface ErrorFacts {
   code?: string;
   docUrl?: string;
+  /** The engine the error is about, for its help link when `docUrl` is not given. */
+  baseUrl?: string;
   requestId?: string;
   retryable?: boolean;
   details?: Record<string, string>;
@@ -34,7 +43,9 @@ export class BlackboxError extends Error {
     super(message);
     this.name = new.target.name;
     this.code = facts.code || (new.target as typeof BlackboxError).defaultCode;
-    this.docUrl = facts.docUrl ?? "";
+    // WHY never empty: an error the client throws itself (no engine answered) still links its help page, on the
+    // engine at `baseUrl` when the client knows it, else the default engine's address.
+    this.docUrl = facts.docUrl || helpUrl(this.code, facts.baseUrl);
     this.requestId = facts.requestId ?? "";
     this.retryable = facts.retryable ?? false;
     this.details = facts.details ?? {};

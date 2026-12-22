@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9548e8497027020d384f3419b6c74d685f3568a53233677ff5fa830dc504bb82 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:47ab5a94173a22439dbf5f08fb4764f915941809c931a926139c82d9d9a5e03a */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3633,6 +3633,10 @@ function trimIfNeeded(path6) {
 
 // ../../plugins/blackbox/sdk/typescript/dist/errors.js
 var DOC_PATH = "/docs/errors/";
+var DEFAULT_ENGINE_URL = "http://127.0.0.1:9700";
+function helpUrl(code, baseUrl = "") {
+  return (baseUrl || DEFAULT_ENGINE_URL).replace(/\/+$/, "") + DOC_PATH + code;
+}
 var BlackboxError = class extends Error {
   static defaultCode = "internal";
   code;
@@ -3645,7 +3649,7 @@ var BlackboxError = class extends Error {
     super(message);
     this.name = new.target.name;
     this.code = facts.code || new.target.defaultCode;
-    this.docUrl = facts.docUrl ?? "";
+    this.docUrl = facts.docUrl || helpUrl(this.code, facts.baseUrl);
     this.requestId = facts.requestId ?? "";
     this.retryable = facts.retryable ?? false;
     this.details = facts.details ?? {};
@@ -4415,7 +4419,7 @@ var Transport = class {
       const request = http.request({ host: this.host, port: this.port, method, path: path6, headers, agent }, (response) => {
         const chunks = [];
         let size = 0;
-        const lost = () => reject(new EngineConnectionLost(`the engine on port ${this.port} cut its answer short`));
+        const lost = () => reject(new EngineConnectionLost(`the engine on port ${this.port} cut its answer short`, { baseUrl: this.baseUrl }));
         response.on("error", lost);
         response.on("aborted", lost);
         response.on("data", (chunk) => {
@@ -4442,15 +4446,15 @@ var Transport = class {
           request.destroy(new EngineIdentityUnproven("the engine closed the proven connection; the credential was not sent on another one"));
         }
       });
-      request.setTimeout(timeoutMs, () => request.destroy(new EngineTimeout(`the engine on port ${this.port} did not answer in time`)));
+      request.setTimeout(timeoutMs, () => request.destroy(new EngineTimeout(`the engine on port ${this.port} did not answer in time`, { baseUrl: this.baseUrl })));
       request.on("error", (error) => {
         const code = error.code ?? "";
         if (error instanceof EngineTimeout || error instanceof EngineIdentityUnproven)
           reject(error);
         else if (UNREACHABLE.has(code))
-          reject(new EngineNotRunning(`nothing answers on port ${this.port}`));
+          reject(new EngineNotRunning(`nothing answers on port ${this.port}`, { baseUrl: this.baseUrl }));
         else
-          reject(new EngineConnectionLost(`the connection to the engine on port ${this.port} ended without an answer (${code || error.message})`));
+          reject(new EngineConnectionLost(`the connection to the engine on port ${this.port} ended without an answer (${code || error.message})`, { baseUrl: this.baseUrl }));
       });
       request.end(data);
     });
