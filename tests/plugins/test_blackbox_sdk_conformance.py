@@ -595,7 +595,10 @@ def _real_label(engine) -> None:
     for only to see which agent the engine judged each check as."""
     from _blackbox_loader import load_blackbox
     custom = load_blackbox("engine.custom_agents")
-    assert custom.decide("custom:my-bot", scope="owner", program=REAL_PROGRAM, signer="").agent == "custom:my-bot"
+    # The pinned asker (pid 1) runs a script: this file (T1: a name binds to the script, not the interpreter alone).
+    engine.undo.append((custom, "command_of", custom.command_of))
+    custom.command_of = lambda pid: ([REAL_PROGRAM, __file__], "/")
+    assert custom.decide("custom:my-bot", scope="owner", program=REAL_PROGRAM, signer="", pid=1).agent == "custom:my-bot"
     guard = load_blackbox("guard")
     engine.judged_as = []
     engine.undo.append((guard, "tool_call_verdict", guard.tool_call_verdict))

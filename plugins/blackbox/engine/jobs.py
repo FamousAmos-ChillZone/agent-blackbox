@@ -36,9 +36,15 @@ class JobBook:
         self._jobs: dict[str, models.Job] = {}
         self._lock = threading.Lock()
 
-    def start(self, kind: str, work: Work) -> models.Job:
+    def start(self, kind: str, work: Work, *, one_at_a_time: bool = False) -> models.Job:
+        """Start *work* as a job of *kind*; with *one_at_a_time*, a job of that kind still running is answered instead
+        (R2: a second sync asked while one runs is the same sync, not a new watcher)."""
         job = models.Job(id="job_" + secrets.token_hex(8), kind=kind, state="running", started_at=time.time())
         with self._lock:
+            running = next((each for each in reversed(self._jobs.values())
+                            if one_at_a_time and each.kind == kind and each.state == "running"), None)
+            if running is not None:
+                return running
             self._jobs[job.id] = job
             self._forget_old()
         # WHY spawn_context_thread: a job reads the config and credentials under the caller's profile scope

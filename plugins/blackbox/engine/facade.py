@@ -159,7 +159,7 @@ class Engine:
                     pause.wait(SYNC_WATCH_STEP_SECONDS)
                 return None if not sync.background.LOCK.locked() else "engine_unavailable"
             return None if result.get("ok") else "graph_unavailable"
-        return self.jobs.start("threats.sync", work)
+        return self.jobs.start("threats.sync", work, one_at_a_time=True)
 
     def agents(self) -> tuple[models.Agent, ...]:
         """The agents Blackbox can attach to and whether each is protected (``attach.agents``)."""

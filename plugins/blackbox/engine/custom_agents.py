@@ -13,10 +13,15 @@ The rules (design §2, P7):
   its rules — anything else is refused 400;
 * an AGENT caller (its process descends from an agent instance) is judged as that agent: the label is ignored, an
   agent can not register or speak as another agent;
-* the OWNER (its ancestry read, P1) registers a name on its first use, binding it to the calling program (its path and signer). The same
+* the OWNER registers a name on its first use, binding it to the calling program — its path and signer AND the
+  files its command line names (T1: for a script the program is the interpreter, so ``python3 other.py`` must not
+  pass as ``python3 bot.py``; a launcher such as ``tsx bot.ts`` names the launcher and the script). An interpreter
+  whose command line names no file (``-c``, ``-m``, stdin) or a command line that can not be read binds nothing and
+  uses nothing (403 ``caller_unverified``). The same
   name from another program is refused 403 ``agent_not_trusted`` and recorded HIGH, until the person re-trusts it
   (:func:`forget`). A program that could not be named can not be bound (403 ``caller_unverified``);
-* an UNIDENTIFIED caller may use a name already bound to its own program, and never registers one.
+* an UNIDENTIFIED caller may use a name already bound to its own program, and never registers one;
+* every use, not only the binding, needs the caller's process ancestry read (T2): an unread one could be an agent's.
 
 The bindings live in ``$BLACKBOX_HOME/custom-agents.json`` (at most :data:`MAX_AGENTS`), written whole by rename.
 """
@@ -38,6 +43,11 @@ PREFIX = "custom:"
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
 FILE = "custom-agents.json"
 MAX_AGENTS, MAX_FILE_BYTES = 64, 64 * 1024
+#: The most files of a command line an identity names, and the longest path kept.
+MAX_NAMED_FILES, MAX_PATH_CHARS = 16, 4096
+#: Programs that run a file they are given: their identity is only as good as the files their command line names.
+INTERPRETER = re.compile(r"(python|pypy)[\d.]*|node(js)?|bun|deno|ruby[\d.]*|perl[\d.]*|php[\d.]*|"
+                         r"(ba|z|da|k|c|tc)?sh|fish|lua[\d.]*|rscript|osascript|java|tclsh[\d.]*|ts-node|tsx", re.IGNORECASE)
 _lock = threading.Lock()
 
 
@@ -47,6 +57,36 @@ class Label:
 
     agent: str = ""
     refusal: Optional[tuple[int, str, str]] = None
+
+
+def command_of(pid: int) -> tuple[list[str], str]:
+    """The command line and working folder of process *pid*; ``([], "")`` when they can not be read."""
+    import psutil
+    try:
+        process = psutil.Process(int(pid))
+        return list(process.cmdline()), process.cwd()
+    except (psutil.Error, OSError, ValueError):
+        return [], ""
+
+
+def named_files(program: str, pid: int) -> Optional[tuple[str, ...]]:
+    """The files *pid*'s command line names (resolved against its own folder, links followed), in order; None when
+    its command line can not be read, or when an interpreter names no file (nothing to tell its scripts apart by)."""
+    argv, cwd = command_of(pid)
+    if not argv:
+        return None
+    found = []
+    for word in argv[1:]:
+        if word.startswith("-") or len(word) > MAX_PATH_CHARS:
+            continue
+        place = Path(word) if Path(word).is_absolute() else Path(cwd or "/") / word
+        if place.is_file():
+            found.append(str(place.resolve()))
+        if len(found) == MAX_NAMED_FILES:
+            break
+    if not found and INTERPRETER.fullmatch(Path(program).name):
+        return None
+    return tuple(found)
 
 
 def _path() -> Path:
@@ -79,10 +119,10 @@ def _record_high(name: str, program: str) -> None:
                  detail={"name": name, "program": program[:512]})
 
 
-def decide(label: Optional[str], *, scope: str, program: str, signer: str, agent: str = "",
+def decide(label: Optional[str], *, scope: str, program: str, signer: str, pid: int = 0, agent: str = "",
            verified: bool = True) -> Label:
-    """*verified*: the caller's process ancestry was read (P1: an owner whose ancestry is unread could be an agent's
-    process, so it may use a name bound to its program but never registers one)."""
+    """*verified*: the caller's process ancestry was read (P1, T2); *pid*: the asking process, whose command line
+    names the files the identity binds (T1)."""
     if scope == AGENT:
         return Label(agent)
     if label is None:
@@ -90,16 +130,18 @@ def decide(label: Optional[str], *, scope: str, program: str, signer: str, agent
     name = label[len(PREFIX):] if label.startswith(PREFIX) else ""
     if not NAME.fullmatch(name):
         return Label(refusal=(400, "invalid_request", "an agent's label is custom:<name>, a lowercase name"))
-    if not program:
-        return Label(refusal=(403, "caller_unverified", "the calling program could not be named, so no name binds to it"))
+    files = named_files(program, pid) if program and pid else None
+    if not verified or files is None:
+        return Label(refusal=(403, "caller_unverified", "the calling program could not be told apart from others (its "
+                              "parents, its command line, or the file an interpreter runs could not be read)"))
     with _lock:
         bound = _read()
         row = bound.get(name)
-        if row is None and scope == OWNER and verified and len(bound) < MAX_AGENTS:
-            bound[name] = {"program": program, "signer": signer, "bound_at": time.time()}
+        if row is None and scope == OWNER and len(bound) < MAX_AGENTS:
+            bound[name] = {"program": program, "signer": signer, "files": list(files), "bound_at": time.time()}
             _write(bound)
             return Label(PREFIX + name)
-    if row is not None and row.get("program") == program and row.get("signer", "") == signer:
+    if row is not None and (row.get("program"), row.get("signer", ""), tuple(row.get("files") or ())) == (program, signer, files):
         return Label(PREFIX + name)
     if row is not None:
         _record_high(name, program)
@@ -117,4 +159,4 @@ def forget(name: str) -> bool:
         return True
 
 
-__all__ = ["FILE", "MAX_AGENTS", "NAME", "PREFIX", "Label", "decide", "forget"]
+__all__ = ["FILE", "INTERPRETER", "MAX_AGENTS", "NAME", "PREFIX", "Label", "command_of", "decide", "forget", "named_files"]
