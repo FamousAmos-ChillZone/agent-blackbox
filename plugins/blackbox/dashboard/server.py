@@ -594,10 +594,11 @@ def create_app(*, manage_blackbox: bool = False):
     from .. import audit, community, ruleset
     from ..kernel import settings
     from ..sync import state as sync_state
-    from ..kernel.config import load_blackbox_config, mode_answer
-    from ..kernel.dkg_client import DkgClient, extract_binding
+    from ..kernel.config import mode_answer
+    from ..kernel.dkg_client import extract_binding
 
     app = FastAPI(title="Agent Blackbox", docs_url=None, redoc_url=None)
+    _wiring = app.state.wiring = engine.Wiring()   # the run's one settings reader, node clients and node probe (I2)
 
     # Browser-boundary hardening (KI-028 / LES-006): Host + Origin allowlist and a per-process change
     # token on every state-changing request, given only to a browser the person paired (session_gate).
@@ -732,16 +733,16 @@ def create_app(*, manage_blackbox: bool = False):
         duration is deducted from the wait so a refresh *starts* every
         ``sync_interval`` seconds even when the sync itself is slow."""
         last_total: Any = None
-        growth = ruleset.GrowthWatch.for_config(load_blackbox_config)   # new verified assets: refresh now, not hourly
-        first_cfg = load_blackbox_config()   # KI-205: a never-compiled home refreshes soon, not in an hour
+        growth = ruleset.GrowthWatch.for_config(_wiring.config)   # new verified assets: refresh now, not hourly
+        first_cfg = _wiring.config()   # KI-205: a never-compiled home refreshes soon, not in an hour
         initial_interval = sync_timing.initial_sync_delay(first_cfg, ruleset.peek(first_cfg), _RULESET_MIN_RETRY_SEC, _RULESET_EMPTY_RETRY_SEC)
-        if sync_timing.wait_or_wake(initial_interval, lambda: _rescan_state["stop"], lambda: growth.check() and ruleset.request_refresh_now(load_blackbox_config())):
+        if sync_timing.wait_or_wake(initial_interval, lambda: _rescan_state["stop"], lambda: growth.check() and ruleset.request_refresh_now(_wiring.config())):
             return
         while not _rescan_state["stop"]:
             wait = _RULESET_EMPTY_RETRY_SEC
             started = time.monotonic()
             try:
-                cfg = load_blackbox_config()
+                cfg = _wiring.config()
                 result = sync.run_once(lambda: cfg, ruleset)
                 counts = result
                 total = int(counts.get("total") or 0)
@@ -771,7 +772,7 @@ def create_app(*, manage_blackbox: bool = False):
             except Exception as exc:  # pragma: no cover - fail open
                 logger.debug("blackbox automatic graph sync: iteration failed: %s", exc)
                 wait = _RULESET_EMPTY_RETRY_SEC
-            if sync_timing.wait_or_wake(wait, lambda: _rescan_state["stop"], lambda: growth.check() and ruleset.request_refresh_now(load_blackbox_config())):
+            if sync_timing.wait_or_wake(wait, lambda: _rescan_state["stop"], lambda: growth.check() and ruleset.request_refresh_now(_wiring.config())):
                 return
 
     @lifecycle.on_startup(app)
@@ -816,7 +817,6 @@ def create_app(*, manage_blackbox: bool = False):
     # Node liveness: cached, debounced, and its outages logged (KI-335). The
     # 5 s check timeout stays generous — /api/status can take a couple of
     # seconds under load, and the debounce absorbs one check that still misses.
-    _wiring = app.state.wiring = engine.Wiring()   # the run's one settings reader, node clients and node probe (I2)
     _liveness = _wiring.liveness
     _node_reachable = _wiring.node_reachable
     _node_read_log = RepeatGate()
@@ -831,7 +831,7 @@ def create_app(*, manage_blackbox: bool = False):
             if not getattr(cfg, "context_graph_id", "") or not _node_reachable(cfg):
                 return None   # keep the cached value; retry next poll
             try:
-                read = community.read_verified_reports(DkgClient.for_config(cfg), cfg)
+                read = community.read_verified_reports(_wiring.graph_client(cfg), cfg)
                 return read if read.available else None  # unavailable: keep cached
             except Exception as exc:  # pragma: no cover - fail open
                 logger.debug("blackbox dashboard: community read failed: %s", exc)
@@ -920,7 +920,7 @@ def create_app(*, manage_blackbox: bool = False):
     def findings(limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0)) -> Any:
         items = audit.read_findings(limit=limit, offset=offset)
         return {
-            "mode": mode_answer(load_blackbox_config()),
+            "mode": mode_answer(_wiring.config()),
             "findings": items,
             "total": audit.count_findings(),
         }
@@ -930,7 +930,7 @@ def create_app(*, manage_blackbox: bool = False):
         """Full agent-activity trail: session lifecycle + API + tool-call events."""
         items = audit.read_audit(limit=limit, offset=offset)
         return {
-            "mode": mode_answer(load_blackbox_config()),
+            "mode": mode_answer(_wiring.config()),
             "entries": items,
             "total": audit.count_audit(),
         }
@@ -942,11 +942,11 @@ def create_app(*, manage_blackbox: bool = False):
         Reconstructed from this machine's event logs, never the DKG node.
         """
         data = audit.read_local_activity(max_sessions=sessions)
-        return {"mode": mode_answer(load_blackbox_config()), **data}
+        return {"mode": mode_answer(_wiring.config()), **data}
 
     @app.get("/api/graph-status")
     def graph_status() -> Any:
-        cfg = load_blackbox_config()
+        cfg = _wiring.config()
         result = direct_reads.status(cfg)
         if isinstance(result, JSONResponse):
             return result
@@ -1087,7 +1087,7 @@ def create_app(*, manage_blackbox: bool = False):
         one node wallet, so a Hermes and an OpenClaw on one machine are two
         agents. Fail-open.
         """
-        cfg = load_blackbox_config()
+        cfg = _wiring.config()
         # Keyed by (framework, lowercased-address) so the same wallet under two
         # frameworks shows as two agents, and the same wallet+framework folds.
         found: dict[tuple, dict[str, Any]] = {}
@@ -1098,7 +1098,7 @@ def create_app(*, manage_blackbox: bool = False):
             if not _node_reachable(cfg):
                 return None   # retry next poll; don't cache a "down" as empty
             try:
-                ident = DkgClient.for_config(cfg).agent_identity() or {}
+                ident = _wiring.graph_client(cfg).agent_identity() or {}
                 return str(ident.get("agentAddress") or ident.get("agentDid") or "")
             except Exception as exc:  # pragma: no cover - fail open
                 logger.debug("blackbox dashboard: agent identity failed: %s", exc)
@@ -1284,7 +1284,7 @@ def create_app(*, manage_blackbox: bool = False):
     @app.post("/api/sync")
     def sync_graphs() -> Any:
         """Start the canonical verified network sync without blocking HTTP (``sync.start_background``)."""
-        return sync.start_background(load_blackbox_config, ruleset)
+        return sync.start_background(_wiring.config, ruleset)
 
     def _tier_view(tier: str, default: str = "public") -> tuple:
         """Map a UI tier name to a DKG SPARQL view.
@@ -1314,7 +1314,7 @@ def create_app(*, manage_blackbox: bool = False):
     ) -> Any:
         """Threats from one graph tier: ``public`` | ``community`` | ``local``."""
         tier, _view = _tier_view(tier)
-        cfg = load_blackbox_config()
+        cfg = _wiring.config()
 
         if direct_reads.handles(cfg, tier):
             return direct_reads.page(cfg, limit=limit, offset=offset, q=q, category=category, ecosystem=ecosystem)
@@ -1356,7 +1356,7 @@ def create_app(*, manage_blackbox: bool = False):
                 return None   # keep the default (empty) cached briefly; retry next poll
             seen: dict[str, dict[str, Any]] = {}
             try:
-                client = DkgClient.for_config(cfg)
+                client = _wiring.graph_client(cfg)
                 agent_address = str(client.agent_identity().get("agentAddress") or "")
                 # This machine's private audit records live in its OWN graph (audit.local_graph).
                 local_graph = audit.local_audit_graph(client) or cfg.context_graph_id
@@ -1378,14 +1378,14 @@ def create_app(*, manage_blackbox: bool = False):
         return _swr("graph:" + tier, _load, {"tier": tier, "threats": []})
 
     community_endpoints = community_routes.register_community_routes(app, community_read=_community_read, node_reachable=_node_reachable)
-    sync_meter.register_sync_meter_routes(app, load_config=load_blackbox_config, node_reachable=_node_reachable, verified_rules=lambda cfg: sync.graph_source_count(ruleset.peek(cfg), "public"))
+    sync_meter.register_sync_meter_routes(app, load_config=_wiring.config, node_reachable=_node_reachable, verified_rules=lambda cfg: sync.graph_source_count(ruleset.peek(cfg), "public"))
     for routes in _ROUTE_PACKAGES:   # /api/shields* and each shield page; /docs and /api/docs
         routes.register(app, _swr)
     @app.get("/api/threat")
     def threat(identifier: str = Query(..., min_length=1), tier: str = Query("public")) -> Any:
         """Targeted threat detail in the requested tier; unavailable reads are explicit."""
         tier, view = _tier_view(tier, default="public")
-        cfg = load_blackbox_config()
+        cfg = _wiring.config()
         if direct_reads.handles(cfg, tier):
             return direct_reads.lookup(cfg, identifier, tier)
         if tier == "community":
@@ -1416,7 +1416,7 @@ def create_app(*, manage_blackbox: bool = False):
         try:
             # Skip the point-lookup on an unreachable node so opening a threat
             # can't hang on a dead node.
-            client = DkgClient.for_config(cfg) if _node_reachable(cfg) else None
+            client = _wiring.graph_client(cfg) if _node_reachable(cfg) else None
             if client is None:
                 rows = []
             else:
@@ -1469,7 +1469,7 @@ def create_app(*, manage_blackbox: bool = False):
     # window. Liveness first, so the reads see the node's true state; two passes: the first
     # spawns each refresh, the second lands it. Ends with the app (lifecycle.run_in_background).
     lifecycle.run_in_background(app, name="cache warm", passes=2, pause_s=2.5, calls=[
-        lambda: _liveness.check_now(load_blackbox_config()),
+        lambda: _liveness.check_now(_wiring.config()),
         graph_status,
         # Explicit arguments: outside a request the Query(...) defaults are objects (KI-498).
         lambda: graph(tier="public", limit=5000, offset=0, q="", category="", ecosystem=""),

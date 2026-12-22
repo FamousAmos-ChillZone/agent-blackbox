@@ -26,7 +26,9 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from ..kernel.config import BlackboxConfig, load_blackbox_config
+from ..kernel import config as kernel_config
+from ..kernel import dkg_client
+from ..kernel.config import BlackboxConfig
 from ..kernel.dkg_client import DkgClient
 from ..kernel.node_probe import NodeLiveness
 
@@ -44,11 +46,12 @@ class Wiring:
 
     def config(self) -> BlackboxConfig:
         """The Blackbox settings as saved, with the environment's precedence."""
-        return load_blackbox_config()
+        return kernel_config.load_blackbox_config()   # read at the call, as each route read it before
 
     def graph_client(self, cfg: Any = None) -> DkgClient:
         """The client for the node *cfg* (the current settings when None) names."""
-        return DkgClient.for_config(cfg if cfg is not None else self.config())
+        # The class read at the call (kernel.dkg_client.DkgClient), as the dashboard read it when it built its clients.
+        return dkg_client.DkgClient.for_config(cfg if cfg is not None else self.config())
 
     def node_reachable(self, cfg: Any = None) -> bool:
         """Whether the node answers: the cached answer now, re-asked off the request when it is older than its TTL."""
