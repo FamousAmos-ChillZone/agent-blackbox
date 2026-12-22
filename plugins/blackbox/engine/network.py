@@ -174,14 +174,13 @@ def _remote_lock(answer: Any) -> models.RemoteLock:
 
 # -- the writes (each through the approval gate) ----------------------------------------------------------------------
 
-def _write(name: str, body: dict, read: Callable[[Any], Any], judged: Optional[dict] = None) -> Outcome:
-    """Apply Network Shield write *name* with *body* once the approval gate lets it. *judged* (default *body*) is what
-    the gate judges and an approval binds and keeps: a body without its secret (a release code), so a held change never
-    stores one; the shield receives *body* only when the change applies."""
+def _write(name: str, body: dict, read: Callable[[Any], Any]) -> Outcome:
+    """Apply Network Shield write *name* with *body* once the approval gate lets it (an approval never binds a field
+    the shield keeps out of it, such as a release code: ``approvals.decide``)."""
     def apply() -> Any:
         from .. import shields
         return read(shields.front.network_write(name, body))
-    return through_approvals(NETWORK_API + name, body if judged is None else judged, apply)
+    return through_approvals(NETWORK_API + name, body, apply)
 
 
 def ssh_settings(change: models.SshSettingsChange) -> Outcome:
@@ -224,11 +223,10 @@ def unfreeze(change: models.Unfreeze) -> Outcome:
     the approval binds the way it is lifted and never keeps the release code (the shield checks the code on apply)."""
     if change.by not in ("local", "code", "organisation"):
         raise ValueError("by is local, code or organisation")
-    if change.by == "code":
-        return _write("unfreeze", {"by": "code", "release_code": change.release_code},
-                      lambda state: freeze_record(_map(state)), judged={"by": "code"})
     body: dict = {"by": change.by}
-    if change.by == "organisation":
+    if change.by == "code":
+        body["release_code"] = change.release_code
+    elif change.by == "organisation":
         body.update(signature_hex=change.signature_hex, command_id=change.command_id, expires_at=change.expires_at,
                     machine_id=change.machine_id)
     return _write("unfreeze", body, lambda state: freeze_record(_map(state)))

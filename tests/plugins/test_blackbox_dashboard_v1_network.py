@@ -187,3 +187,23 @@ def test_the_organisations_signed_release_reaches_the_shield_whole(v1, monkeypat
                "machine_id": "m-1"}
     assert _send(v1, "POST", "freeze/lift", release).status_code == 200
     assert v1.sent == [("unfreeze", release)]
+
+
+def test_the_shields_own_unfreeze_endpoint_never_keeps_the_code_either(v1, monkeypatch):
+    """The page's old endpoint goes through the dashboard's gate, not v1: the same rule holds there (one definition,
+    the shield's ``ShieldApi.unbound``)."""
+    freezing = load_blackbox("shields.network.ssh_access.freezing")
+    approvals = load_blackbox("approvals")
+    monkeypatch.setattr(freezing, "freeze_state", lambda *_a: freezing.FreezeState(**FREEZE))
+    old = "/api/shields/network-shield/api/unfreeze"
+    raw = b'{"by": "code", "release_code": "8217-5530"}'
+    headers = {"X-Blackbox-Token": v1.token, "Content-Type": "application/json"}
+    held = v1.client.post(old, content=raw, headers=headers)
+    assert held.status_code == 428, held.text
+    kept = {each.body_sha256 for each in approvals.STORE._held.values()}
+    assert approvals.store.body_digest(raw) not in kept and v1.sent == []
+    other = v1.client.post(old, content=b'{"by": "code", "release_code": "0000-0001"}', headers=headers)
+    assert other.json()["approval"]["id"] == held.json()["approval"]["id"]
+    assert approvals.STORE.approve_confirmed(held.json()["approval"]["id"])
+    assert v1.client.post(old, content=raw, headers=headers).status_code == 200
+    assert v1.sent == [("unfreeze", {"by": "code", "release_code": "8217-5530"})]

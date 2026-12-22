@@ -29,6 +29,7 @@ Usage::
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional
@@ -327,6 +328,21 @@ def gated(route: str) -> bool:
         return False
     from .. import shields
     return shields.write_weakening(write[0], write[1], {}) is not None
+
+
+def bound_body(route: str, payload: Any, body: bytes) -> bytes:
+    """The bytes an approval of the change on *route* binds: *body*, or — for a shield write with fields it never lets
+    an approval keep (``ShieldApi.unbound``: a release code) — the payload without them, as canonical JSON."""
+    write = _shield_write(route)
+    if write is None or not isinstance(payload, Mapping):
+        return body
+    from .. import shields
+    shield = shields.get(write[0])
+    unbound = shield.api.unbound.get(write[1], frozenset()) if shield is not None and shield.api is not None else ()
+    if not any(name in payload for name in unbound):
+        return body
+    kept = {name: value for name, value in payload.items() if name not in unbound}
+    return json.dumps(kept, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
 def judge(route: str, body: Any, current: Current) -> Verdict:

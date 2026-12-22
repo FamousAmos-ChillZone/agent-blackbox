@@ -8,7 +8,7 @@ Usage::
     decision.outcome        # REFUSED (.problems) | TOO_LONG | APPLY | HELD (.held, .reasons)
 
 *route* and *payload* are the change as the judge reads it (``weakening.judge``); *body* is its exact bytes (the
-approval binds them). A change with no reasons applies at once; one approved before with this exact body and the same
+approval binds them, less the fields the shield never lets an approval keep: ``weakening.bound_body``). A change with no reasons applies at once; one approved before with this exact body and the same
 whole meaning applies ONCE (``Approvals.consume``); any other weakening change is held. Call it inside one
 ``shields.one_resolution()`` and ``attach.one_discovery()``, so the judge, the person and the write see the same
 paths and agents.
@@ -21,7 +21,7 @@ from typing import Any, Literal, Optional
 
 from . import system_prompt
 from .store import Approvals, Held
-from .weakening import Current, judge
+from .weakening import Current, bound_body, judge
 
 REFUSED, TOO_LONG, APPLY, HELD = "refused", "too-long", "apply", "held"
 #: The four outcomes a decision has.
@@ -45,6 +45,7 @@ def decide(route: str, payload: Any, body: bytes, store: Approvals, current: Cur
     reasons = list(verdict.reasons)
     if not system_prompt.fits(reasons):
         return Decision(TOO_LONG, reasons=tuple(reasons))
+    body = bound_body(route, payload, body)   # never a secret the shield checks itself (a release code)
     if not reasons or store.consume(route, body, verdict.meaning):
         return Decision(APPLY)
     return Decision(HELD, reasons=tuple(reasons), held=store.hold(route, body, reasons, verdict.meaning))

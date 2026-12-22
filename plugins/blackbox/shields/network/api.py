@@ -260,4 +260,5 @@ API = ShieldApi(
             "remote-settings": _remote_write(sessions.remote_settings), **system_api.WRITES, **ssh_api.WRITES,
             "list-accept-size": accept_list_size, **incident_api.WRITES},
     weakening={**weakening.JUDGES, **ssh_api.JUDGES},   # the writes that turn protection down wait for the person
+    unbound=ssh_api.UNBOUND,
 )
