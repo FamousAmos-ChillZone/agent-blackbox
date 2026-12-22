@@ -130,6 +130,9 @@ export interface Agent {
   installed?: boolean;
   protected?: boolean;
   custom?: boolean;
+  kind?: string;
+  folder?: string;
+  reason?: string;
 }
 
 /** Turn protection for one agent on or off (off waits for the person). */

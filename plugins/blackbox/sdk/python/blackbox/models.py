@@ -193,6 +193,9 @@ class Agent(_Record):
     installed: bool = False
     protected: bool = False
     custom: bool = False
+    kind: str = ''
+    folder: str = ''
+    reason: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

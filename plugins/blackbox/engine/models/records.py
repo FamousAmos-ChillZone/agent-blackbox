@@ -208,6 +208,11 @@ class Agent:
     installed: bool = False
     protected: bool = False
     custom: bool = False
+    #: The agent's kind (``hermes``, ``openclaw``, or ``custom`` for a developer's own), the folder it lives in (its
+    #: home or workspace; "" when none was found), and — when it is not installed — why, in words for the person.
+    kind: str = ""
+    folder: str = ""
+    reason: str = ""
 
 
 @dataclass(frozen=True)

@@ -99,7 +99,7 @@ def forget_custom(agent_id: str) -> Optional[Outcome]:
 
     def apply() -> models.Agent:
         custom_agents.forget(name)
-        return models.Agent(id=agent_id, name=name, installed=False, protected=False, custom=True)
+        return models.Agent(id=agent_id, name=name, installed=False, protected=False, custom=True, kind="custom")
     return through_approvals(approvals.CUSTOM_FORGET_ROUTE, payload, apply)
 
 

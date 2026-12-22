@@ -30,14 +30,16 @@ def agent_id(kind: str, target: str) -> str:
 
 def agent_record(row: Mapping[str, Any]) -> models.Agent:
     kind, target = str(row.get("kind") or ""), str(row.get("target") or "")
-    return models.Agent(id=agent_id(kind, target), name=AGENT_NAMES.get(kind, kind),
-                        installed=bool(row.get("available")), protected=bool(row.get("protected")), custom=False)
+    available = bool(row.get("available"))
+    return models.Agent(id=agent_id(kind, target), name=AGENT_NAMES.get(kind, kind), installed=available,
+                        protected=bool(row.get("protected")), custom=False, kind=kind, folder=target[:4096],
+                        reason="" if available else str(row.get("disabled_reason") or "")[:500])
 
 
 def custom_agent_record(name: str) -> models.Agent:
     """A developer's own agent bound by name (``custom_agents``): registered (``installed``), never ``protected`` —
     its checks are cooperative, not a boundary (S3); Blackbox's hooks and sandbox guard the rest."""
-    return models.Agent(id=f"custom:{name}", name=name, installed=True, protected=False, custom=True)
+    return models.Agent(id=f"custom:{name}", name=name, installed=True, protected=False, custom=True, kind="custom")
 
 
 def shield_record(status: Any, name: str) -> models.ShieldStatus:

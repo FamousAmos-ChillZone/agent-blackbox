@@ -27,17 +27,26 @@
           "custom": {
             "type": "boolean"
           },
+          "folder": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
           "installed": {
             "type": "boolean"
           },
+          "kind": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
           "protected": {
             "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
           }
         },
         "required": [

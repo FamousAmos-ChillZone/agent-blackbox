@@ -136,7 +136,7 @@ def test_re_trusting_a_name_is_held_for_the_person_then_the_next_owner_use_binds
     assert _check(v1, owner, "custom:my-bot").status_code == 200
     listed = {row["id"]: row for row in v1.client.get("/api/v1/agents", headers=owner).json()["items"]}
     assert listed["custom:my-bot"] == {"id": "custom:my-bot", "name": "my-bot", "installed": True, "protected": False,
-                                       "custom": True}
+                                       "custom": True, "kind": "custom", "folder": "", "reason": ""}
     held = v1.client.post("/api/v1/agents/custom:my-bot/forget", headers=owner)
     assert held.status_code == 428 and "custom:my-bot" in held.json()["approval"]["summary"]
     assert _check(v1, _from(v1, "/tmp/other"), "custom:my-bot").status_code == 403   # still bound while it waits

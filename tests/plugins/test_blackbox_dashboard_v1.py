@@ -293,6 +293,9 @@ def test_the_agents_are_listed_with_stable_ids_and_a_rescan_is_a_job(v1, monkeyp
     assert [(row["name"], row["installed"], row["protected"]) for row in listed] == [
         ("Hermes", True, True), ("OpenClaw", False, False)]
     assert listed[0]["id"].startswith("hermes-") and listed[1]["id"] == "openclaw"
+    # the agents screen's batch (§17): each row's kind and folder, and why one is not available (DEC-298)
+    assert [(row["kind"], row["folder"], row["reason"]) for row in listed] == [
+        ("hermes", "/home/a/.hermes", ""), ("openclaw", "", "not found")]
     assert listed == _owner_get(v1, "/api/v1/agents").json()["items"]   # stable from one read to the next
     job = v1.client.post("/api/v1/agents/rescan", headers={"X-Blackbox-Token": v1.bearer}).json()
     wait_until(lambda: _owner_get(v1, f"/api/v1/jobs/{job['id']}").json()["state"] == "done", what="the rescan job")
