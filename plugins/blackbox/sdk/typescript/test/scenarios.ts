@@ -97,7 +97,7 @@ const scenarios: Record<string, () => Promise<void>> = {
     const bb = await connect({ asAgent: true });
     assert.ok(bb instanceof AgentClient && !(bb instanceof Client));
     assert.ok(!("settings" in bb) && !("approvals" in bb));
-    assert.equal((await bb.permissions.request("network-outbound", { what: "fetch the docs" })).state, "waiting");
+    assert.equal((await bb.permissions.request("docker", { what: "build the image" })).state, "waiting");
     await assert.rejects(bb.request("POST", "/api/v1/settings", { body: { mode: "audit" } }),
       (error: unknown) => error instanceof ScopeRefused && error.code === "agent_cannot_change"
         && error.docUrl.endsWith("/docs/errors/agent_cannot_change"));

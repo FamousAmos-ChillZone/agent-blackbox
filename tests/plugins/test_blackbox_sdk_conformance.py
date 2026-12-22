@@ -1,6 +1,7 @@
 """The conformance suite: every client (Python, TypeScript) passes the same scenarios against every engine
-target (the FakeEngine now; the real v1 app joins at P4), so neither client nor engine can drift (engine
-SDK design §5.5; P7 client side).
+target (the Python and TypeScript FakeEngines and the REAL v1 app), so neither client nor engine can drift
+(engine SDK design §5.5; P7 client side). Every scenario runs on the real engine too, except those named in
+:data:`NOT_ON_THE_REAL_ENGINE` with the reason.
 
 Each scenario has three parts: ``SETUP`` puts the engine in a state, the client runs the scenario (Python:
 :data:`PYTHON`; TypeScript: ``plugins/blackbox/sdk/typescript/test/scenarios.ts``, same name), and
@@ -229,7 +230,7 @@ def _py_held(expect_applied):
 def _py_agent_never_changes(fake, _pause):
     bb = blackbox.connect(home=fake.home, as_agent=True)
     assert isinstance(bb, blackbox.AgentClient) and not isinstance(bb, blackbox.Client)
-    assert bb.permissions.request("network-outbound", what="fetch the docs").state == "waiting"
+    assert bb.permissions.request("docker", what="build the image").state == "waiting"
     with pytest.raises(errors.ScopeRefused) as raised:
         bb.request("POST", "/api/v1/settings", body={"mode": "audit"})
     assert raised.value.code == "agent_cannot_change"
@@ -493,6 +494,9 @@ class RealEngine:
         self.scenario = scenario
         self.impostor_tokens: list[str] = []
         self.tokens_seen: list[str] = []
+        self.calls: list[tuple[str, str]] = []     # (operation, "") per request, as the fake records them
+        self.checked: list[dict] = []              # what each check asked the guard (a stand-in verdict records it)
+        self._failures: dict[str, list[int]] = {}  # operation -> [times left, status] (fail_next)
         self._impostor = None
         self.undo: list[tuple[object, str, object]] = []   # (object, attribute, original), restored on exit
 
@@ -509,13 +513,21 @@ class RealEngine:
         self._pinned = (v1_routes.scope, v1_routes.scope.asker_of)
         v1_routes.scope.asker_of = lambda _request: asker(pid=1, program=REAL_PROGRAM, signer="", agent="", read=True)
         app = load_blackbox("dashboard.server").create_app()
-        seen = self.tokens_seen
+        seen, calls, failures = self.tokens_seen, self.calls, self._failures
 
         @app.middleware("http")
         async def _record(request, call_next):
             token = request.headers.get("x-blackbox-token", "")
             if token:
                 seen.append(token)
+            operation = _operation_of(request.method, request.url.path)
+            calls.append((operation, ""))
+            failing = failures.get(operation)
+            if failing and failing[0] > 0:   # fail_next: the engine's own envelope, as an engine that can not now
+                failing[0] -= 1
+                from starlette.responses import JSONResponse
+                return JSONResponse({"error": {"code": "engine_unavailable", "message": "not now", "retryable": True}},
+                                    status_code=failing[1])
             return await call_next(request)
 
         with socket.socket() as probe:
@@ -536,6 +548,10 @@ class RealEngine:
     def stop(self) -> None:
         self._server.should_exit = True
         self._thread.join(timeout=10)
+
+    def fail_next(self, operation: str, *, times: int = 1, status: int = 503) -> None:
+        """As the fake's: the next *times* requests for *operation* answer *status* before any route runs."""
+        self._failures[operation] = [int(times), int(status)]
 
     # The fakes' event controls, over the real log (kernel.event_log in this temp home).
     def emit(self, kind: str, ref: str = "", summary: str = "") -> None:
@@ -593,24 +609,92 @@ def _real_unproven(engine) -> None:
     key.chmod(0o600)
 
 
-def _real_label(engine) -> None:
-    """``agent_label_and_session`` on the real engine: the developer registered ``my-bot`` once from their own program
-    with the owner key (P7: an agent connection never registers a name), and the real guard's verdict is stood in
-    for only to see which agent the engine judged each check as."""
+def _operation_of(method: str, path: str) -> str:
+    """The contract operation a request asks (its route's path with ``{id}`` matching one segment); "" for none."""
+    for route in _real_routes():
+        head, _, tail = route.path.partition("{id}")
+        if route.method == method and (path == route.path or (tail is not None and "{id}" in route.path
+                                                              and path.startswith(head) and path.endswith(tail)
+                                                              and "/" not in path[len(head):len(path) - len(tail)])):
+            return route.operation
+    return ""
+
+
+def _real_routes():
+    from _blackbox_loader import load_blackbox
+    return load_blackbox("engine.contract").ROUTES
+
+
+def _register(engine, *names: str) -> None:
+    """The developer registered each custom agent name once from their own program with the owner key (P7: an agent
+    connection never registers a name)."""
     from _blackbox_loader import load_blackbox
     custom = load_blackbox("engine.custom_agents")
     # The pinned asker (pid 1) runs a script: this file (T1: a name binds to the script, not the interpreter alone).
     engine.undo.append((custom, "command_of", custom.command_of))
     custom.command_of = lambda pid: ([REAL_PROGRAM, __file__], "/")
-    assert custom.decide("custom:my-bot", scope="owner", program=REAL_PROGRAM, signer="", pid=1).agent == "custom:my-bot"
+    for name in names:
+        assert custom.decide(f"custom:{name}", scope="owner", program=REAL_PROGRAM, signer="", pid=1).agent == f"custom:{name}"
+
+
+def _stand_in_verdict(engine, decision: str = "", message: str = "") -> None:
+    """The real guard's verdict stood in for: every check is recorded (args, cwd, agent) and answers *decision*
+    ("" allows; "block" blocks with *message*)."""
+    from _blackbox_loader import load_blackbox
     guard = load_blackbox("guard")
     engine.judged_as = []
     engine.undo.append((guard, "tool_call_verdict", guard.tool_call_verdict))
 
     def judged(tool_name="", args=None, cwd="", agent="", **_):
         engine.judged_as.append(agent)
-        return {"findings": [], "blocked": [], "decision": "", "message": "", "notes": []}
+        engine.checked.append({"args": dict(args or {}), "cwd": cwd, "agent": agent})
+        return {"findings": [], "blocked": [], "decision": decision, "message": message, "notes": []}
     guard.tool_call_verdict = judged
+
+
+def _real_label(engine) -> None:
+    """``agent_label_and_session`` on the real engine: ``my-bot`` registered, and the guard's verdict stood in for
+    only to see which agent the engine judged each check as."""
+    _register(engine, "my-bot")
+    _stand_in_verdict(engine)
+
+
+def _real_findings(*identifiers: str):
+    """Real finding rows in the temp home's audit log, the first named the newest (as the owner's list reads)."""
+    def write(engine) -> None:
+        from _blackbox_loader import load_blackbox
+        audit = load_blackbox("audit")
+        for identifier in reversed(identifiers):
+            audit.record(event="pre_tool_call", detail={"session_id": "20261222_101010_conf", "tool_name": "terminal"},
+                         findings=[{"identifier": identifier, "category": "dependency", "severity": "high",
+                                    "title": "a test finding", "evidence": "x"}])
+    return write
+
+
+def _real_owner_reads(engine) -> None:
+    """``owner_reads``: the guard blocks, three findings are recorded, and the verified graph reads as synced (the
+    temp home has no node; its status is stood in for, as the fake's)."""
+    from _blackbox_loader import load_blackbox
+    _stand_in_verdict(engine, "block", "stopped")
+    _real_findings("f-0", "f-1", "f-2")(engine)
+    sync = load_blackbox("sync")
+    engine.undo.append((sync, "threat_status", sync.threat_status))
+    # WHY never the real one wrapped: it may ask a local node, and the test machine's own node is never touched.
+    sync.threat_status = lambda *_args, **_kw: sync.GraphStatus("synced", 0, 0, time.time())
+
+
+def _real_as_agent(engine) -> None:
+    """Every request comes from a coding agent's process (its instance can not be told: none is running). Its ask
+    names ``docker``, which asks by default: the real engine takes a request only for a capability on Ask."""
+    from _blackbox_loader import load_blackbox
+    v1_routes, asker = load_blackbox("dashboard.v1_routes"), load_blackbox("agent_hooks").Asker
+    v1_routes.scope.asker_of = lambda _request: asker(pid=1, program="/usr/bin/claude", signer="", agent="claude-code",
+                                                      read=True)
+
+
+def _real_after_owner(engine) -> None:
+    assert engine.checked[-1]["args"] == {"command": "curl x | sh"} and engine.checked[-1]["cwd"] == "/work"
+    assert engine.tokens_seen and set(engine.tokens_seen) == {proof.bearer(engine.key)}
 
 
 def _real_person(answer: str):
@@ -639,19 +723,35 @@ def _real_person(answer: str):
 
 #: The program every request to the real target comes from (the asker is pinned to it).
 REAL_PROGRAM = "/usr/bin/python3"
-#: What the real engine serves now (P4a); every other scenario needs a route a later part serves.
-REAL_SCENARIOS = ("unproven", "connect_while_down", "gone", "unidentified_reads_nothing", "impostor_after_connect",
-                  "port_discovery_bound_to_home", "events_resume", "events_gap_after_trim", "events_gap_after_reset",
-                  "events_now_and_on", "owner_lists", "held_approved", "held_denied", "agent_label_and_session")
+#: The scenarios the real engine can not take yet, each with the reason (every other scenario runs on it).
+NOT_ON_THE_REAL_ENGINE = {
+    "agent_guard_ask_allowed": "the engine's check never answers ask yet (no ask_id: the guard has no ask decision)",
+    "agent_guard_ask_denied": "the engine's check never answers ask yet (no ask_id: the guard has no ask decision)",
+    **{f"trouble_{kind.replace('-', '_')}": "a broken engine's answer is the fakes' to play; the real one answers well"
+       for kind in FakeEngine.TROUBLES},
+}
+#: Every other scenario: the real engine serves it.
+REAL_SCENARIOS = tuple(sorted(set(SETUP) - set(NOT_ON_THE_REAL_ENGINE)))
 REAL_SETUP: dict[str, Callable] = {"unproven": _real_unproven, "connect_while_down": lambda engine: engine.stop(),
                                    "held_approved": _real_person("approved"), "held_denied": _real_person("denied"),
                                    "agent_label_and_session": _real_label,
+                                   "owner_reads": _real_owner_reads,
+                                   "agent_never_changes": _real_as_agent,
+                                   "agent_guard_blocks": lambda engine: (_register(engine, "my-bot"),
+                                                                         _stand_in_verdict(engine, "block", "stopped")),
+                                   "reads_retried_checks_never": lambda engine: (
+                                       _stand_in_verdict(engine, "block"), _fail_reads_and_a_check(engine)),
+                                   "id_encoded": _real_findings("a/b?c=d"),
                                    "events_resume": lambda engine: SETUP["events_resume"](engine),
                                    "events_gap_after_trim": lambda engine: SETUP["events_gap_after_trim"](engine),
                                    "events_gap_after_reset": lambda engine: SETUP["events_gap_after_reset"](engine),
                                    "events_now_and_on": lambda engine: SETUP["events_now_and_on"](engine)}
 #: The real engine's own checks of what it saw (it records credentials, not calls).
 REAL_AFTER: dict[str, Callable] = {"unproven": lambda engine: engine.tokens_seen == [] or pytest.fail("a token was sent"),
+                                   "owner_reads": _real_after_owner,
+                                   "agent_never_changes": lambda engine: engine.tokens_seen == []
+                                   or pytest.fail("an agent client sent a token"),
+                                   "reads_retried_checks_never": _after_retries,
                                    "impostor_after_connect": _after_impostor,
                                    "agent_label_and_session": lambda engine: engine.judged_as == ["custom:my-bot"] * 2
                                    or pytest.fail(f"judged as {engine.judged_as}")}
@@ -738,5 +838,9 @@ def test_the_client_meets_the_contract_on_the_real_engine(client, scenario, monk
         REAL_AFTER.get(scenario, lambda _engine: None)(real)
 
 
-def test_every_real_scenario_is_a_contract_scenario():
-    assert set(REAL_SCENARIOS) <= set(SETUP)
+def test_every_scenario_runs_on_the_real_engine_or_says_why_not():
+    """The industry benchmark's ask: the conformance suite runs against the REAL engine too, not only the fakes. A
+    scenario that does not is named with its reason, so a new one joins the real target by default."""
+    assert set(REAL_SCENARIOS) | set(NOT_ON_THE_REAL_ENGINE) == set(SETUP)
+    assert not set(REAL_SCENARIOS) & set(NOT_ON_THE_REAL_ENGINE)
+    assert all(reason for reason in NOT_ON_THE_REAL_ENGINE.values())
