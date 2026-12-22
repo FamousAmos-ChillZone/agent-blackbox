@@ -17,20 +17,22 @@ paths and agents.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from . import system_prompt
 from .store import Approvals, Held
 from .weakening import Current, judge
 
 REFUSED, TOO_LONG, APPLY, HELD = "refused", "too-long", "apply", "held"
+#: The four outcomes a decision has.
+Outcome = Literal["refused", "too-long", "apply", "held"]
 
 
 @dataclass(frozen=True)
 class Decision:
     """What to do with one change (module doc)."""
 
-    outcome: str
+    outcome: Outcome
     problems: tuple[str, ...] = ()
     reasons: tuple[str, ...] = ()
     held: Optional[Held] = None
