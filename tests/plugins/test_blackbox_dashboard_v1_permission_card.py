@@ -222,3 +222,26 @@ def test_one_bad_answer_entry_is_dropped_never_the_whole_ask_read():
            "answers": [{"choice": "once", "label": "Allow once"}, "junk", {"label": "no choice"}, {"choice": ""}]}
     assert front.OpenAsk.of(row).answers == (("once", "Allow once"),)
     assert front.OpenAsk.of({**row, "answers": "not a list"}).answers == ()
+
+
+def test_real_denials_through_v1_make_the_held_back_line_v1_serves(v1):
+    """The card's step 6 end to end, below the browser (the PM's ask after Mira's VM check): an agent instance asks for
+    keychain items one after another, the person denies each through v1's own answer route, and after the store's
+    limit Blackbox stops asking — the one line v1's held-back read serves, in the shield's words. Nothing is faked:
+    the real request store, its limits and the real answer path."""
+    import time
+    requests = load_blackbox("shields.files.sandbox.permissions.requests")
+    requests.reset()
+    start = time.time() - 600   # within the cool-down window, a minute apart (the store's new-per-minute bound)
+    for n in range(requests.DENIED_TARGETS):
+        asked = requests.raise_request("keychain-items", "claude-code", "claude-code:s1", "",
+                                       f"security find-generic-password -s item-{n}", now=start + 61 * n, target=f"item-{n}")
+        assert asked is not None
+        denied = _post(v1, f"/api/v1/asks/{asked.id}/answer", {"answer": "deny"})
+        assert denied.status_code == 200 and denied.json()["state"] == "denied"
+    assert requests.raise_request("keychain-items", "claude-code", "claude-code:s1", "", "one more",
+                                  now=start + 61 * requests.DENIED_TARGETS, target="item-new") is None   # not asked
+    (line,) = v1.client.get("/api/v1/asks/held-back", headers=_owner(v1)).json()["items"]
+    assert (line["agent"], line["instance"], line["capability"]) == ("claude-code", "claude-code:s1", "keychain-items")
+    assert line["text"].startswith("Claude Code asked for") and "stopped asking" in line["text"]
+    requests.reset()
