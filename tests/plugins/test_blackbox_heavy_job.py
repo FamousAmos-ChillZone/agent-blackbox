@@ -111,7 +111,7 @@ def test_the_dashboards_community_read_waits_while_a_heavy_job_runs(monkeypatch)
     assert (asked.get("community:verified") or 0) >= 60, "the community read is cached longer than 20 s"
 
 
-def test_a_snapshot_run_marks_the_heavy_job_while_it_runs_and_clears_it_at_the_end(tmp_path, local_server, monkeypatch):
+def test_a_snapshot_run_marks_the_heavy_job_while_it_runs_and_clears_it_at_the_end(tmp_path, local_server, monkeypatch):  # health: allow F811 -- pytest injects the imported local_server fixture by parameter name
     from plugins.blackbox.sync import core_snapshot as core
     from test_blackbox_core_snapshot import cfg
     url, _calls, _state = local_server
