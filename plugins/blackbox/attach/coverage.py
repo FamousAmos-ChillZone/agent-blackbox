@@ -30,7 +30,7 @@ from typing import Any, Iterable, TypedDict
 
 from ..kernel.config import load_blackbox_config, settings_known
 from . import declined, hermes_homes, openclaw_discovery, serial
-from .sweep import Target, automatic_targets, is_attached, set_protection
+from .sweep import Target, attach_all, is_attached, set_protection
 
 logger = logging.getLogger(__name__)
 
@@ -137,23 +137,14 @@ def protect_all() -> dict[str, Any]:
     """The person's "protect every agent, now and later": save ``auto_attach`` on (the one writer the installers'
     ``blackbox attach --all --auto`` uses) and protect every agent found now, except one the person switched off.
     Answers ``{"saved", "protected", "errors"}``: whether the yes was saved, how many agents the pass protected and
-    every error, so a half that failed is never reported as done (LES-PENDING-d28c14). Each agent is tried on its
-    own: one that raises is named in ``errors`` and the others still run (review of d590ccfbdf)."""
+    every error, so a half that failed is never reported as done (LES-PENDING-d28c14). :func:`attach_all` tries each
+    agent on its own, so one that fails is named in ``errors`` and the others still run."""
     from ..kernel import settings
     saved = settings.write_settings({"auto_attach": True})
     if not saved.get("ok"):
         return {"saved": False, "protected": 0, "errors": [str(error) for error in saved.get("errors") or ["could not save"]]}
-    protected, errors = 0, []
-    # automatic: an agent the person switched off stays off (automatic_targets never includes one)
-    for kind, target in sorted(automatic_targets(_discovered(), (), reconcile=True, auto_attach=True)):
-        try:
-            row = dict(set_protection(kind, target, True) or {})
-        except Exception as exc:   # health: allow BLE001 -- one agent's broken config never stops the others
-            errors.append(f"{agent_label(kind, target)}: {exc}")
-            continue
-        if row.get("error"):
-            errors.append(f"{agent_label(kind, target)}: {row['error']}")
-        else:
-            protected += 1
-    return {"saved": True, "protected": protected, "errors": errors}
+    report = attach_all(auto_attach=True)   # automatic: an agent switched off stays off
+    failed = [f"{agent_label(kind, str(row.get('target') or ''))}: {row['error']}"
+              for kind in ("hermes", "openclaw") for row in report.get(kind, []) if row.get("error")]
+    return {"saved": True, "protected": int(report.get("count") or 0), "errors": failed}
 

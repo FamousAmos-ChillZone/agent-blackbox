@@ -88,14 +88,14 @@ def test_the_auto_attach_switch_turns_on_at_once_and_off_only_with_the_person(ma
 def test_protect_all_tries_every_agent_and_names_the_one_that_failed(machine, monkeypatch):
     """Review of d590ccfbdf: one agent whose attach raised made a plain-text 500 and the rest were skipped."""
     v1, _main = machine
-    coverage = load_blackbox("attach.coverage")
-    real = coverage.set_protection
+    homes = load_blackbox("attach.hermes_homes")
+    real = homes.attach_hermes
 
-    def broken_for_the_profile(kind, target, on):
-        if target.endswith("work"):
+    def broken_for_the_profile(home, *, dry_run=False):
+        if str(home).endswith("work"):
             raise OSError("its config is not writable")
-        return real(kind, target, on)
-    monkeypatch.setattr(coverage, "set_protection", broken_for_the_profile)
+        return real(home, dry_run=dry_run)
+    monkeypatch.setattr(homes, "attach_hermes", broken_for_the_profile)
     answer = v1.client.post("/api/v1/agents/protect-all", headers=_owner(v1), json={})
     assert answer.status_code == 200, answer.text
     assert any("not writable" in error and "work" in error for error in answer.json()["errors"])
