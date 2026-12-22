@@ -211,11 +211,15 @@
     }).catch(function () {});
   }
   // The permission list, its exceptions and the never-list: the dashboard's one permission card.
-  var permissionCard = BlackboxPermissionCard.mount({
-    api: API, getJSON: getJSON, post: post,
-    hosts: { list: "permissions", restart: "permission-restart", rules: "permission-rules", never: "permission-never", note: "permissions-note" },
-  });
-  function readPermissions() { permissionCard.read(); }
+  // The permissions card reads and changes through the engine's v1 API (DEC-302), on this page and the Security page.
+  function readPermissions() {
+    import("/permission-card-v1.js").then(function (loaded) {
+      BlackboxPermissionCard.mount({
+        api: "", getJSON: loaded.source.getJSON, post: loaded.source.post,
+        hosts: { list: "permissions", restart: "permission-restart", rules: "permission-rules", never: "permission-never", note: "permissions-note" },
+      }).read();
+    }).catch(function () { document.getElementById("permissions-note").textContent = "The permissions could not be read."; });
+  }
   var since = 0;
   function readChanges() {
     getJSON(API + "changes?since=0").then(function (view) {

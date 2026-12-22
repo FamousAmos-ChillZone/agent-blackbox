@@ -9,6 +9,11 @@
 // An outline line is "<indent>tag.class text" — the text each element holds itself.
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { register } from "node:module";
+
+// The permissions card loads its data module by address (`/permission-card-v1.js`, DEC-302): resolved to the tree.
+register(new URL("./v1_page_loader.mjs", import.meta.url));
+const DYNAMIC = { importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER };
 
 const [htmlPath, fixturePath] = process.argv.slice(2);
 const fixture = JSON.parse(readFileSync(fixturePath, "utf8"));
@@ -36,13 +41,16 @@ for (const match of html.matchAll(/<(\w+)[^>]*\sid="([^"]+)"[^>]*>/g)) { const n
 const document = { getElementById: (id) => hosts[id] || null, createElement: (tag) => new Element(tag),
                    createTextNode: (text) => { const node = new Element("#text"); node.ownText = String(text); return node; } };
 const posts = [], errors = [];
-const answer = (status, json) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(json) });
+const answer = (status, json) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(json),
+                                                  text: () => Promise.resolve(JSON.stringify(json)), headers: { get: () => "" } });
+// A v1 change is recorded by its path (/api/v1/permissions/clear); File Shield's own by its name, as before.
+const nameOf = (url) => (url.startsWith("/api/v1/") ? url.split("?")[0] : url.split("/").pop());
 const context = {
   encodeURIComponent, document, console, Promise, Date, Math, Number, String, Array, Object, JSON, setInterval() {}, setTimeout() {},
   fetch: (url, options) => {
     if (url.endsWith("/api/session")) return answer(200, { token: "t" });
     if (options && options.method === "POST") {
-      const name = url.split("/").pop();
+      const name = nameOf(url);
       posts.push([name, JSON.parse(options.body)]);
       const [status, json] = (fixture.post || {})[name] || [200, {}];
       return answer(status, json);
@@ -52,15 +60,19 @@ const context = {
   },
 };
 vm.createContext(context);
+// The modules the page imports (the card's v1 data, the v1 client) run in Node's own realm: the same fetch answers them.
+globalThis.fetch = context.fetch;
+globalThis.location = { origin: "http://127.0.0.1:9700", search: "", hash: "" };
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
 // The dashboard's shared scripts the page loads by address (the permission card), from the tree.
 const STATIC = new URL("../../plugins/blackbox/dashboard/static/", import.meta.url);
 const SHARED = { "/permission-card.js": "permission_card.js" };
 for (const match of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
-  if (SHARED[match[1]]) vm.runInContext(readFileSync(new URL(SHARED[match[1]], STATIC), "utf8"), context);
+  if (SHARED[match[1]]) vm.runInContext(readFileSync(new URL(SHARED[match[1]], STATIC), "utf8"), context, DYNAMIC);
 }
-try { vm.runInContext(scripts[scripts.length - 1], context); } catch (error) { errors.push(String(error && error.stack)); }
-const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve)); };
+try { vm.runInContext(scripts[scripts.length - 1], context, DYNAMIC); } catch (error) { errors.push(String(error && error.stack)); }
+// Real timers: the v1 client derives its bearer with crypto.subtle, which settles on Node's own queue.
+const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 1)); };
 await settle();
 for (const [hostId, text] of fixture.clicks || []) {
   const button = hosts[hostId] && hosts[hostId].find((node) => node.tagName === "BUTTON" && node.ownText === text);
