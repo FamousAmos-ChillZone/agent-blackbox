@@ -250,8 +250,18 @@ def default_protected_paths() -> tuple[str, ...]:
     ``~/.hermes/…`` written out (FIX-0572): an engine whose home is elsewhere (``~/Library/
     Application Support/…``) showed and protected folders that did not exist, while reads of its
     real state were not refused."""
-    return (*DEFAULT_PROTECTED_PATHS, _from_home(constants.blackbox_home()) + "/*",
+    return (*DEFAULT_PROTECTED_PATHS, *private_store_paths(), _from_home(constants.blackbox_home()) + "/*",
             _from_home(constants.hermes_home() / "plugins" / "blackbox") + "/*")
+
+
+def private_store_paths(system: str = "") -> tuple[str, ...]:
+    """The macOS private stores (:data:`MACOS_PRIVATE_STORES`, every Photos library by name) as
+    protected paths, so the HOOKS read the same list the sandbox closes (LES-137). WHY (LOOP-002
+    cycle 7, scorecard M-A3): an agent the sandbox launcher did not start (one hosted in an editor
+    app, or with the sandbox off) read ``chat.db`` or dumped ``TCC.db`` with no finding at all; a
+    terminal with Full Disk Access hands that access to it, so macOS's TCC does not stop it."""
+    stores = tuple(f"{store}/*" for store in sandbox_closed_stores(system))
+    return stores + tuple(f"*/{name}/*" for name in sandbox_closed_store_names(system))
 
 
 __all__ = [
@@ -274,6 +284,7 @@ __all__ = [
     "SSH_OPEN_NAMES",
     "default_protected_paths",
     "is_dev_credential",
+    "private_store_paths",
     "sandbox_closed_secrets",
     "sandbox_closed_store_names",
     "sandbox_closed_stores",
