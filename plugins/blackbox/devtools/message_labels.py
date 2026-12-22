@@ -10,10 +10,13 @@ out of the files.
 Usage::
 
     python3 plugins/blackbox/devtools/message_labels.py --install-hook   # once per clone
+    python3 plugins/blackbox/devtools/message_labels.py --uninstall-hook # and back
     python3 plugins/blackbox/devtools/message_labels.py --check <rev-range> [--labels-file F]
 
 As a pre-push hook, git runs it with the remote's name and URL as arguments, and one line per
-ref on stdin (``<local ref> <local sha> <remote ref> <remote sha>``). It checks every commit
+ref on stdin (``<local ref> <local sha> <remote ref> <remote sha>``). A pre-push hook that was
+there first (scripts/check's, lefthook's) is kept, unchanged, and run after this guard with the
+same arguments and refs (see :func:`install_hook`). It checks every commit
 being pushed that the remote does not already have. A deleted ref is skipped. For a new
 branch, that is every commit not yet on any branch of that remote. Commits already pushed are
 never judged again: what is on a remote stays as it is.
@@ -31,9 +34,12 @@ public and the team changes):
 
 A label matches as a whole, capitalised word. The match is case-sensitive, so a lower-case
 word that happens to spell a label (a branch suffix, a setting called ``max``) is not a
-label. A guard that cannot get the list has NOT checked the push. It refuses and says why
-(the project's standard for a check that cannot read its input). ``git push --no-verify``
-skips it once, as with every git hook.
+label. Each list the directory gives is kept in the clone's hooks folder (inside ``.git``). When
+the directory does not answer in time, the push is checked against that last list and says so.
+WHY: Foreman can be busy for a minute, and the team changes far more slowly than that. A guard
+with no list at all has NOT checked the push: it refuses and says why (the project's standard for
+a check that cannot read its input). ``git push --no-verify`` skips it once, as with every git
+hook.
 
 Exit status: 0 when nothing names a label. 1 when a message names one (each commit and word
 is listed). 2 when the label list could not be read. Stdlib only, and nothing in the plugin
@@ -58,7 +64,10 @@ DEFAULT_FOREMAN = "http://127.0.0.1:4100"
 #: How long one git command may take (a hook must never hang a push).
 GIT_TIMEOUT_SECONDS = 60
 #: How long the directory read may take before the push is refused as unchecked.
-DIRECTORY_TIMEOUT_SECONDS = 30
+DIRECTORY_TIMEOUT_SECONDS = 10
+#: The last list the directory gave, kept in the clone's hooks folder (inside ``.git``, never
+#: committed) for a push made while Foreman is slow or away.
+LAST_LABELS = "blackbox-team-labels.txt"
 #: A label: one capitalised word of letters.
 LABEL_SHAPE = re.compile(r"^[A-Z][a-z]{1,30}$")
 #: One person's line in the directory text: an indented label (optionally after ``YOU ARE``
@@ -70,9 +79,21 @@ HOOK_MARK = "# blackbox message-labels guard"
 #: existed has no script in its tree, and a hook that called the tree's copy would then fail
 #: every such push. ``--install-hook`` again refreshes the copy.
 HOOK_COPY = "blackbox-message-labels.py"
+#: Where a pre-push hook that was there first is kept, unchanged, and run after this guard.
+#: Not a name git runs by itself. ``--uninstall-hook`` moves it back.
+CHAINED_HOOK = "pre-push.before-blackbox"
+#: WHY stdin is read once and handed to both: git writes the pushed refs to the hook's stdin a
+#: single time, and the chained hook (scripts/check's, lefthook's) reads the same lines.
 HOOK_BODY = f"""#!/bin/sh
 {HOOK_MARK} (plugins/blackbox/devtools/message_labels.py --install-hook; skip once with --no-verify)
-exec python3 "$(dirname "$0")/{HOOK_COPY}" "$@"
+here="$(dirname "$0")"
+refs="$(cat)"
+feed() {{ if [ -n "$refs" ]; then printf '%s\\n' "$refs"; fi; }}
+feed | python3 "$here/{HOOK_COPY}" "$@" || exit $?
+if [ -e "$here/{CHAINED_HOOK}" ]; then
+  feed | "$here/{CHAINED_HOOK}" "$@" || exit $?
+fi
+exit 0
 """
 
 
@@ -106,16 +127,35 @@ def labels_from_foreman(base_url: str, repo: Path) -> frozenset[str]:
     return labels
 
 
+def _from_file(path: Path) -> frozenset[str]:
+    try:
+        return labels_from_file(path)
+    except OSError as failure:
+        raise LabelsUnavailable(f"the labels file {path} could not be read ({failure})") from None
+
+
+def _from_directory(directory_path: Path, kept: Path) -> frozenset[str]:
+    """The live directory's labels, kept for next time; the last kept list when it does not answer."""
+    try:
+        labels = labels_from_foreman(os.environ.get("FOREMAN_DAEMON_URL", DEFAULT_FOREMAN), directory_path)
+    except LabelsUnavailable as why:
+        if not kept.is_file():
+            raise
+        print(f"note: {why}; checked against the labels last read from it ({kept})", file=sys.stderr)
+        return _from_file(kept)
+    staged = kept.with_name(kept.name + ".new")
+    staged.write_text("".join(f"{label}\n" for label in sorted(labels)), encoding="utf-8")
+    os.replace(staged, kept)
+    return labels
+
+
 def load_labels(labels_file: Optional[str], repo: Path) -> frozenset[str]:
     """The labels to refuse: from the named file when given, else from the live directory."""
     named = labels_file or os.environ.get("BLACKBOX_TEAM_LABELS_FILE", "")
     if named:
-        try:
-            labels = labels_from_file(Path(named))
-        except OSError as failure:
-            raise LabelsUnavailable(f"the labels file {named} could not be read ({failure})") from None
+        labels = _from_file(Path(named))
     else:
-        labels = labels_from_foreman(os.environ.get("FOREMAN_DAEMON_URL", DEFAULT_FOREMAN), repo)
+        labels = _from_directory(main_checkout(repo), _hooks_dir(repo) / LAST_LABELS)
     malformed = sorted(label for label in labels if not LABEL_SHAPE.match(label))
     if malformed:
         raise LabelsUnavailable(f"these entries are not one capitalised word: {', '.join(malformed)}")
@@ -143,48 +183,103 @@ def main_checkout(repo: Path) -> Path:
     return common.resolve().parent
 
 
-def commits_to_push(repo: Path, remote: str, stdin_lines: Iterable[str]) -> list[str]:
-    """The commits a pre-push would send that the remote does not have, oldest first."""
-    shas: list[str] = []
+#: Separators for one ``git log`` over many commits: a record per commit, sha then message.
+#: git writes them from its ``%x`` placeholders (an argument can not carry a NUL byte).
+_RECORD, _FIELD = "\x1e", "\x00"
+_LOG_FORMAT = "--format=%H%x00%B%x1e"
+
+
+def pushed_ranges(remote: str, stdin_lines: Iterable[str]) -> list[list[str]]:
+    """The ``git log`` revision arguments for each pushed ref: what the remote does not have yet."""
+    ranges = []
     for line in stdin_lines:
         parts = line.split()
         if len(parts) != 4 or parts[1] == ZERO_SHA:          # a malformed line, or a deleted ref
             continue
         local_sha, remote_sha = parts[1], parts[3]
-        excluded = [f"^{remote_sha}"] if remote_sha != ZERO_SHA else ["--not", f"--remotes={remote}"]
-        for sha in _git(repo, "rev-list", "--reverse", local_sha, *excluded).split():
-            if sha not in shas:
-                shas.append(sha)
-    return shas
+        ranges.append([local_sha, f"^{remote_sha}"] if remote_sha != ZERO_SHA
+                      else [local_sha, "--not", f"--remotes={remote}"])
+    return ranges
 
 
-def findings(repo: Path, shas: Sequence[str], labels: frozenset[str]) -> list[tuple[str, str, list[str]]]:
+def messages(repo: Path, ranges: Sequence[Sequence[str]]) -> list[tuple[str, str]]:
+    """(sha, full message) of every commit in the ranges, each once.
+
+    WHY one ``git log`` per range and not one per commit: a first push of a long-lived branch
+    (or to a remote with no branches yet) can hold thousands of commits, and a process each
+    would hold the push for minutes.
+    """
+    seen: set[str] = set()
+    found = []
+    for revisions in ranges:
+        out = _git(repo, "log", _LOG_FORMAT, *revisions)
+        for record in out.split(_RECORD):
+            sha, _, message = record.strip("\n").partition(_FIELD)
+            if sha and sha not in seen:
+                seen.add(sha)
+                found.append((sha, message))
+    return found
+
+
+def findings(commits: Iterable[tuple[str, str]], labels: frozenset[str]) -> list[tuple[str, str, list[str]]]:
     """(short sha, subject, labels named) for each commit whose full message names a label."""
     found = []
-    for sha in shas:
-        message = _git(repo, "log", "-1", "--format=%B", sha)
+    for sha, message in commits:
         named = labels_in(message, labels)
         if named:
             found.append((sha[:10], message.splitlines()[0] if message else "", named))
     return found
 
 
-def install_hook(repo: Path) -> int:
-    """Write the pre-push hook and its own copy of this script. Never replaces another program's
-    hook: it says how to chain this guard into it instead."""
+def _hooks_dir(repo: Path) -> Path:
     hooks = Path(_git(repo, "rev-parse", "--git-path", "hooks").strip())
-    if not hooks.is_absolute():
-        hooks = repo / hooks
-    hook = hooks / "pre-push"
-    if hook.exists() and HOOK_MARK not in hook.read_text(encoding="utf-8-sig", errors="replace"):
-        print(f"{hook} already exists and is not this guard's. Add this line to it, before its own checks:\n"
-              f'  python3 "$(git rev-parse --show-toplevel)/plugins/blackbox/devtools/message_labels.py" "$@" || exit 1')
-        return 1
+    return hooks if hooks.is_absolute() else repo / hooks
+
+
+def _is_ours(hook: Path) -> bool:
+    return hook.is_file() and HOOK_MARK in hook.read_text(encoding="utf-8-sig", errors="replace")
+
+
+def install_hook(repo: Path) -> int:
+    """Write the pre-push hook and its own copy of this script, keeping any hook that was there.
+
+    A pre-push hook another program installed first (scripts/check's, lefthook's) is moved,
+    unchanged, to :data:`CHAINED_HOOK`. The new hook runs this guard, then that hook, with the
+    same arguments and the same refs on stdin; either refusing refuses the push. Installing
+    again only refreshes the copy. If a kept hook is already there and yet another program's
+    hook now sits in front of it, nothing is moved: both are kept and the clash is reported.
+    """
+    hooks = _hooks_dir(repo)
+    hook, chained = hooks / "pre-push", hooks / CHAINED_HOOK
+    if hook.exists() and not _is_ours(hook):
+        if chained.exists():
+            print(f"not installed: {hook} is another program's hook, and {chained} already holds one; "
+                  "keep one of them, then install again")
+            return 1
+        os.replace(hook, chained)
+        print(f"kept the existing hook as {chained}; it runs after this guard")
     hooks.mkdir(parents=True, exist_ok=True)
     (hooks / HOOK_COPY).write_bytes(Path(__file__).read_bytes())
     hook.write_text(HOOK_BODY, encoding="utf-8")
     hook.chmod(0o755)
     print(f"installed {hook}")
+    return 0
+
+
+def uninstall_hook(repo: Path) -> int:
+    """Remove this guard's hook and copy, and put back the hook it kept (if any)."""
+    hooks = _hooks_dir(repo)
+    hook, chained = hooks / "pre-push", hooks / CHAINED_HOOK
+    if not _is_ours(hook):
+        print(f"not removed: {hook} is not this guard's hook")
+        return 1
+    hook.unlink()
+    (hooks / HOOK_COPY).unlink(missing_ok=True)
+    if chained.exists():
+        os.replace(chained, hook)
+        print(f"removed this guard; {hook} is the hook that was there before")
+    else:
+        print(f"removed {hook}")
     return 0
 
 
@@ -205,22 +300,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--labels-file", help="one label per line, instead of the live team directory")
     parser.add_argument("--check", metavar="REV_RANGE", help="judge the commits of a range, e.g. origin/main..HEAD")
     parser.add_argument("--install-hook", action="store_true", help="install this guard as the clone's pre-push hook")
+    parser.add_argument("--uninstall-hook", action="store_true", help="remove it and put back the hook it kept")
     options = parser.parse_args(argv)
     repo = Path(_git(Path.cwd(), "rev-parse", "--show-toplevel").strip())
     if options.install_hook:
         return install_hook(repo)
+    if options.uninstall_hook:
+        return uninstall_hook(repo)
     try:
-        labels = load_labels(options.labels_file, main_checkout(repo))
+        labels = load_labels(options.labels_file, repo)
     except LabelsUnavailable as why:
         print(f"Push refused: the commit messages were not checked for team labels: {why}.\n"
               "Start Foreman, or pass --labels-file / set BLACKBOX_TEAM_LABELS_FILE; "
               "git push --no-verify skips this check once.", file=sys.stderr)
         return 2
-    if options.check:
-        shas = _git(repo, "rev-list", "--reverse", options.check).split()
-    else:
-        shas = commits_to_push(repo, options.remote or "origin", sys.stdin)
-    return _report(findings(repo, shas, labels))
+    ranges = [[options.check]] if options.check else pushed_ranges(options.remote or "origin", sys.stdin)
+    return _report(findings(messages(repo, ranges), labels))
 
 
 if __name__ == "__main__":

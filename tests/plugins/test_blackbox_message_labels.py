@@ -11,9 +11,11 @@ Contracts:
   later push;
 - a label matches as a capitalised whole word: a lower-case word spelling it does not;
 - the labels come from Foreman's directory text, one per person's line;
-- without a label list the push is refused as unchecked (exit 2), never let through;
+- the live directory's list is kept in the clone's hooks folder and used, with a note, when the
+  directory later does not answer; with no list at all the push is refused as unchecked (exit 2);
 - the installed hook runs its own copy, so a branch without the tool is still judged;
-- installing never replaces another program's pre-push hook.
+- installing never replaces another program's pre-push hook: it keeps it and chains to it, with
+  the same arguments and refs, and either one refusing refuses the push; uninstalling puts it back.
 
 The labels here are made up. The real ones are read live at push time and never committed.
 Every repository is a temporary one, with a local bare remote. Nothing reaches the network.
@@ -163,12 +165,148 @@ def test_the_hook_runs_its_own_copy_so_a_branch_without_the_tool_still_pushes(re
     assert pushed.returncode != 0 and "names: Zorblat" in pushed.stderr
 
 
-def test_installing_never_replaces_another_programs_hook(repo):
-    hook = Path(_git(repo, "rev-parse", "--git-path", "hooks").stdout.strip())
-    hook = (hook if hook.is_absolute() else repo / hook) / "pre-push"
-    hook.write_text("#!/bin/sh\necho another program's hook\n", encoding="utf-8")
-    installed = subprocess.run([sys.executable, str(SCRIPT), "--install-hook"], cwd=repo, capture_output=True, text=True,
-                               encoding="utf-8", check=False)
+class _Directory:
+    """A stand-in for Foreman's team directory on a loopback port, answering DIRECTORY_TEXT."""
+
+    def __init__(self):
+        import http.server
+        import threading
+
+        class Answer(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):                                          # the stdlib names it so
+                body = DIRECTORY_TEXT.encode("utf-8")
+                self.send_response(200)
+                self.send_header("content-type", "text/plain; charset=utf-8")
+                self.send_header("content-length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answer)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+def test_the_live_directory_is_kept_and_used_when_it_later_does_not_answer(repo, monkeypatch):
+    monkeypatch.delenv("BLACKBOX_TEAM_LABELS_FILE")
+    directory = _Directory()
+    monkeypatch.setenv("FOREMAN_DAEMON_URL", directory.url)
+    _commit(repo, "fix: a plain message")
+    assert _git(repo, "push", "origin", "main").returncode == 0           # read live, and kept
+    directory.close()                                                     # Foreman away now
+    _commit(repo, "fix: what Quexa asked for")
+    pushed = _git(repo, "push", "origin", "main")
+    assert pushed.returncode != 0 and "names: Quexa" in pushed.stderr
+    assert "checked against the labels last read" in pushed.stderr
+
+
+#: A stand-in for a pre-push hook another program installed first, shaped like scripts/check's
+#: (its marker line and its loop over the refs on stdin). It records its arguments and every
+#: local sha it was handed, then exits with ``$PRIOR_EXIT``.
+PRIOR_HOOK = """#!/usr/bin/env bash
+# hermes-agent scripts/check hook (`scripts/check --install-hook`; skip once with --no-verify)
+echo "args: $*" >> "$PRIOR_LOG"
+while read -r _ local_sha _ _; do echo "sha: $local_sha" >> "$PRIOR_LOG"; done
+exit "${PRIOR_EXIT:-0}"
+"""
+
+
+def _hooks(repo: Path) -> Path:
+    hooks = Path(_git(repo, "rev-parse", "--git-path", "hooks").stdout.strip())
+    return hooks if hooks.is_absolute() else repo / hooks
+
+
+def _install(repo: Path) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(SCRIPT), "--install-hook"], cwd=repo, capture_output=True,
+                          text=True, encoding="utf-8", check=False)
+
+
+@pytest.fixture
+def chained(repo, tmp_path, monkeypatch):
+    """The repo with the guard uninstalled, the prior hook in place, then the guard installed again."""
+    assert subprocess.run([sys.executable, str(SCRIPT), "--uninstall-hook"], cwd=repo, capture_output=True,
+                          text=True, encoding="utf-8", check=False).returncode == 0
+    prior = _hooks(repo) / "pre-push"
+    prior.write_text(PRIOR_HOOK, encoding="utf-8")
+    prior.chmod(0o755)
+    log = tmp_path / "prior.log"
+    monkeypatch.setenv("PRIOR_LOG", str(log))
+    installed = _install(repo)
+    assert installed.returncode == 0, installed.stdout
+    return log
+
+
+def test_installing_keeps_the_hook_that_was_there_and_runs_it_with_the_same_refs(repo, chained):
+    assert (_hooks(repo) / message_labels.CHAINED_HOOK).read_text(encoding="utf-8") == PRIOR_HOOK
+    _commit(repo, "fix: a plain message")
+    head = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    assert _git(repo, "push", "origin", "main").returncode == 0
+    lines = chained.read_text(encoding="utf-8").splitlines()
+    assert lines[0].startswith("args: origin ") and lines[1:] == [f"sha: {head}"]
+
+
+def test_the_kept_hook_refusing_refuses_the_push(repo, chained, monkeypatch):
+    monkeypatch.setenv("PRIOR_EXIT", "1")
+    before = _remote_head(repo)
+    _commit(repo, "fix: a plain message")
+    assert _git(repo, "push", "origin", "main").returncode != 0
+    assert _remote_head(repo) == before
+
+
+def test_a_refused_label_stops_the_push_before_the_kept_hook_runs(repo, chained):
+    _commit(repo, "fix: what Quexa asked for")
+    pushed = _git(repo, "push", "origin", "main")
+    assert pushed.returncode != 0 and "names: Quexa" in pushed.stderr
+    assert not chained.exists()
+
+
+def test_installing_again_keeps_the_chain_and_uninstalling_puts_the_hook_back(repo, chained):
+    assert _install(repo).returncode == 0
+    assert (_hooks(repo) / message_labels.CHAINED_HOOK).read_text(encoding="utf-8") == PRIOR_HOOK
+    removed = subprocess.run([sys.executable, str(SCRIPT), "--uninstall-hook"], cwd=repo, capture_output=True,
+                             text=True, encoding="utf-8", check=False)
+    assert removed.returncode == 0
+    assert (_hooks(repo) / "pre-push").read_text(encoding="utf-8") == PRIOR_HOOK
+    assert not (_hooks(repo) / message_labels.CHAINED_HOOK).exists()
+
+
+def test_two_other_hooks_are_both_kept_and_nothing_is_moved(repo, chained):
+    hooks = _hooks(repo)
+    (hooks / "pre-push").write_text("#!/bin/sh\necho a third program\n", encoding="utf-8")
+    installed = _install(repo)
     assert installed.returncode == 1
-    assert "message_labels.py" in installed.stdout
-    assert hook.read_text(encoding="utf-8") == "#!/bin/sh\necho another program's hook\n"
+    assert (hooks / "pre-push").read_text(encoding="utf-8") == "#!/bin/sh\necho a third program\n"
+    assert (hooks / message_labels.CHAINED_HOOK).read_text(encoding="utf-8") == PRIOR_HOOK
+
+
+#: A first push this long once took one git process per commit and held the push for minutes.
+MANY_COMMITS = 500
+#: The ``git log`` commands one judgement may start for one pushed ref, however many commits it
+#: reads. WHY a count and not a time: a count does not move with the machine.
+LOG_CALLS_PER_REF = 1
+
+
+def test_a_first_push_of_many_commits_is_judged_with_one_git_log(repo, tmp_path, monkeypatch):
+    stream = []
+    for number in range(MANY_COMMITS):
+        message = "chore: one of many for Zorblat" if number == 7 else f"chore: one of many, {number}"
+        stream.append(f"commit refs/heads/many\ncommitter Test <test@example.invalid> {1700000000 + number} +0000\n"
+                      f"data {len(message)}\n{message}\n" + ("" if number else "deleteall\n"))
+    imported = subprocess.run(["git", "fast-import", "--quiet"], cwd=repo, input="".join(stream), text=True,
+                              encoding="utf-8", capture_output=True, check=False)
+    assert imported.returncode == 0, imported.stderr
+    _git(repo, "update-ref", "-d", "refs/remotes/origin/main")       # no remote branch: every commit is new
+    trace = tmp_path / "git-trace.log"
+    monkeypatch.setenv("GIT_TRACE", str(trace))        # git logs every git command it starts, children too
+    pushed = _git(repo, "push", "origin", "many")
+    monkeypatch.delenv("GIT_TRACE")
+    assert pushed.returncode != 0 and "names: Zorblat" in pushed.stderr
+    reads = [line for line in trace.read_text(encoding="utf-8").splitlines()
+             if "built-in: git log" in line or "built-in: git rev-list" in line]
+    assert len(reads) <= LOG_CALLS_PER_REF, f"{len(reads)} git log / rev-list calls for one ref"
