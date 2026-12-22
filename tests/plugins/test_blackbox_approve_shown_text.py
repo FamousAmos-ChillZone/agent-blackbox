@@ -11,7 +11,7 @@ import pytest
 
 from plugins.blackbox.approvals import approve_command, stop_command, system_prompt
 
-from _fake_approvals import FakeApprovals
+from _fake_approvals import FakeApprovals, FakeOwner, sdk
 from plugins.blackbox.kernel import display_safety, session_token
 
 #: One of each kind: escape, carriage return, line feed, C1 control, right-to-left override, isolate,
@@ -71,9 +71,9 @@ def test_approve_and_stop_show_an_error_the_same_way(monkeypatch):
     tty = Tty("y\n")
     assert approve_command.approve(FakeApprovals([("a" * 24, ["x"])], refuse_challenge=REASON), tty, run=lambda *_a: 1) == 1
     assert _nothing_hidden(tty.shown.getvalue()) and "<U+202E>" in tty.shown.getvalue()
-    monkeypatch.setattr(stop_command, "_send", lambda *_a: (500, {"errors": [REASON]}))
+    refused = FakeOwner(refusal=sdk.errors.BlackboxError(REASON, code="internal"))
     tty = Tty()
-    assert stop_command.stop("http://127.0.0.1:9", tty) == 1
+    assert stop_command.stop(tty, bb=refused) == 1
     assert _nothing_hidden(tty.shown.getvalue()) and tty.shown.getvalue().count("\n") == 1
 
 
