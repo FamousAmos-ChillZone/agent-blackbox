@@ -213,6 +213,9 @@ export class Shields extends Namespace {
     get(id) { return this.fetchOne(`/api/v1/shields/${one(id)}`); }
     /** The shield's local events report, newest first (never the person's request in a list: DEC-290). */
     events(id) { return this.fetchPage(`/api/v1/shields/${one(id)}/events`); }
+    /** One event whole (the person's request and the story that quotes it) by its `event_id`, while the person's
+     * conversation-text switch allows this program (else `ScopeRefused`). */
+    event(id, eventId) { return this.fetchOne(`/api/v1/shields/${one(id)}/event`, { event: eventId }); }
 }
 /** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */
 export class Protection extends Namespace {

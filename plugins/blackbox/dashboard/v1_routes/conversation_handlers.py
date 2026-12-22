@@ -1,6 +1,7 @@
-"""The v1 read of conversation text (DEC-290, design §16): one finding occurrence, and (``include=conversation``)
-the conversation around it, served by ``engine.conversation`` in its fixed order — the occurrence, the caller, the
-person's switch, the audit row, then the answer.
+"""The v1 reads of conversation text (DEC-290, design §16): one finding occurrence, and (``include=conversation``)
+the conversation around it; a prompt the person kept, by its timeline entry; one shield event whole (its request and
+story). Each is served by ``engine.conversation`` in its fixed order — the caller, the person's switch, what is read,
+the audit row, then the answer.
 
 Usage::
 
@@ -20,10 +21,10 @@ from . import answers
 from .handlers import Call
 
 
-def _occurrence(call: Call) -> Any:
-    include = (call.query.get("include") or "") == "conversation"
+def _served(read: Callable[[], Any], call: Call) -> Any:
+    """*read*'s record as the answer, or the refusal it raised as its error answer."""
     try:
-        return answers.ok(engine.conversation.finding_conversation(call.ident, include=include, asker=_asker(call)))
+        return answers.ok(read())
     except engine.conversation.Refused as refused:
         return answers.error(call.request, refused.status, refused.code, refused.words)
 
@@ -33,14 +34,22 @@ def _asker(call: Call) -> Any:
                                      program=call.caller.program, pid=call.caller.pid)
 
 
+def _occurrence(call: Call) -> Any:
+    include = (call.query.get("include") or "") == "conversation"
+    return _served(lambda: engine.conversation.finding_conversation(call.ident, include=include, asker=_asker(call)),
+                   call)
+
+
 def _kept_prompt(call: Call) -> Any:
-    try:
-        return answers.ok(engine.conversation.kept_prompt(call.ident, call.query.get("entry") or "", asker=_asker(call)))
-    except engine.conversation.Refused as refused:
-        return answers.error(call.request, refused.status, refused.code, refused.words)
+    entry = call.query.get("entry") or ""
+    return _served(lambda: engine.conversation.kept_prompt(call.ident, entry, asker=_asker(call)), call)
+
+
+def _shield_event(call: Call) -> Any:
+    event = call.query.get("event") or ""
+    return _served(lambda: engine.conversation.shield_event(call.ident, event, asker=_asker(call)), call)
 
 
 CONVERSATION_HANDLERS: dict[str, Callable[[Call], Any]] = {"findings.occurrence": _occurrence,
-                                                           "agents.kept_prompt": _kept_prompt}
-
-__all__ = ["CONVERSATION_HANDLERS"]
+                                                           "agents.kept_prompt": _kept_prompt,
+                                                           "shields.event": _shield_event}

@@ -143,4 +143,24 @@ def kept_prompt(instance: str, entry: str, *, asker: Asker) -> models.KeptPrompt
     return models.KeptPrompt(instance=instance, entry=entry, at=at, text=text)
 
 
-__all__ = ["MAX_ARGUMENTS", "READ_EVENT", "REPEAT_SECONDS", "Asker", "Refused", "finding_conversation", "kept_prompt"]
+def shield_event(shield_id: str, event: str, *, asker: Asker) -> models.ShieldEvent:
+    """One event of *shield_id*'s report by its ``event_id`` (``shields.event_id``), WHOLE: the person's request
+    (``asked``) and the story that quotes it, which a list never serves. Through the same order as a finding's
+    conversation: the caller, the switch, the event (404 when the shield has no event by that id), the audit row
+    first (kind ``shield-event``: the shield and the event id, never the text), then the answer."""
+    from ... import shields
+    from .. import readings
+    refused = _allowed(asker)
+    if refused is not None:
+        raise refused
+    found = next((each for each in (shields.events(shield_id) if shield_id and event else ())
+                  if shields.event_id(shield_id, each) == event), None)
+    if found is None:
+        raise Refused(404, "not_found", "no event of that shield by that id")
+    if not _audited({"shield": shield_id, "event": event, "kind": "shield-event"}, asker):
+        raise Refused(503, "engine_unavailable", _UNRECORDED_WORDS)
+    return readings.shield_event_record(found, shield_id, whole=True)
+
+
+__all__ = ["MAX_ARGUMENTS", "READ_EVENT", "REPEAT_SECONDS", "Asker", "Refused", "finding_conversation", "kept_prompt",
+           "shield_event"]

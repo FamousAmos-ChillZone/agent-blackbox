@@ -171,6 +171,11 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/shields/{id}/events", "shields.events", "shields",
           "A shield's local events report, newest first: what happened, what to do, the facts and the session's steps "
           "(never the person's request in a list).", _OWNER, "ShieldEvent", many=True),
+    Route("GET", "/api/v1/shields/{id}/event", "shields.event", "shields",
+          "One event of a shield's report by its event_id, WHOLE: the person's request (asked) and the story that "
+          "quotes it, while the person's conversation-text switch allows this caller (owner only, every read audited "
+          "first, never cached).", _OWNER, "ShieldEvent",
+          params=(Param("event", "The event's event_id.", required=True),)),
     Route("GET", "/api/v1/shields/network-shield/ssh", "shields.network.ssh", "shields",
           "SSH access as Network Shield sees it.", _OWNER, "SshAccessStatus"),
     Route("GET", "/api/v1/shields/network-shield/freeze", "shields.network.freeze", "shields",

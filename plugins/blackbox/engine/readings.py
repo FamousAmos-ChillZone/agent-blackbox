@@ -198,17 +198,18 @@ def catalogue_record(view: Mapping[str, Any]) -> models.PermissionCatalogue:
 
 # -- the shields screen's events (§18; DEC-290, privacy review R5) --------------------------------------------------------------
 
-def shield_event_record(event: Any, shield_id: str) -> models.ShieldEvent:
+def shield_event_record(event: Any, shield_id: str, *, whole: bool = False) -> models.ShieldEvent:
     """A shield's event (``shields.ShieldEvent``) as the LIST serves it: never the person's request — ``asked`` is
     always "", and ``story`` is "" when the event holds a request (Trader Shield writes it into the sentence; R5:
     never strip a quote out of finished text). Facts and steps are the agent's own actions and Blackbox's words.
-    ``event_id`` is *shield_id*'s one id for it (``shields.event_id``)."""
+    ``event_id`` is *shield_id*'s one id for it (``shields.event_id``). *whole*: with the request and the story, for
+    the gated one-event read only (``engine.conversation.shield_event``), never a list."""
     from .. import shields
     session = event.session
     return models.ShieldEvent(
         at=float(event.ts), identifier=str(event.identifier), title=str(event.title), severity=str(event.severity),
-        outcome=str(event.outcome), tool=str(event.tool), command=str(event.command), asked="", logo=str(event.logo),
-        story="" if event.asked else str(event.story),
+        outcome=str(event.outcome), tool=str(event.tool), command=str(event.command), asked=str(event.asked) if whole else "",
+        logo=str(event.logo), story=str(event.story) if whole or not event.asked else "",
         session=models.ShieldEventSession(id=session.id, agent=session.agent, model=session.model, start=session.start,
                                           end=session.end, status=session.status, steps=int(session.steps)),
         what_to_do=tuple(str(each) for each in event.what_to_do),

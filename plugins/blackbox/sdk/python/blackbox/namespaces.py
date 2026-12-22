@@ -308,6 +308,11 @@ class Shields(_Namespace):
         """The shield's local events report, newest first (never the person's request in a list: DEC-290)."""
         return self._list(f"/api/v1/shields/{_one(shield_id)}/events", models.ShieldEvent)
 
+    def event(self, shield_id: str, event_id: str) -> models.ShieldEvent:
+        """One event whole (the person's request and the story that quotes it) by its ``event_id``, while the
+        person's conversation-text switch allows this program (else ``ScopeRefused``)."""
+        return self._get(f"/api/v1/shields/{_one(shield_id)}/event", models.ShieldEvent, event=event_id)
+
 
 class Protection(_Namespace):
     """The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it."""

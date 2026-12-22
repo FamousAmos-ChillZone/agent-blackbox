@@ -5196,6 +5196,57 @@
         ]
       }
     },
+    "/api/v1/shields/{id}/event": {
+      "get": {
+        "operationId": "shields.event",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The event's event_id.",
+            "in": "query",
+            "name": "event",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShieldEvent"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "One event of a shield's report by its event_id, WHOLE: the person's request (asked) and the story that quotes it, while the person's conversation-text switch allows this caller (owner only, every read audited first, never cached).",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/shields/{id}/events": {
       "get": {
         "operationId": "shields.events",

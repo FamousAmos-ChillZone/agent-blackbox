@@ -63,6 +63,7 @@ ROUTES: tuple[Route, ...] = (
     Route('GET', '/api/v1/shields', 'shields.list', ('owner',), 'ShieldStatus', many=True, changes=False, may_hold=False),
     Route('GET', '/api/v1/shields/{id}', 'shields.get', ('owner',), 'ShieldStatus', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/shields/{id}/events', 'shields.events', ('owner',), 'ShieldEvent', many=True, changes=False, may_hold=False),
+    Route('GET', '/api/v1/shields/{id}/event', 'shields.event', ('owner',), 'ShieldEvent', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/shields/network-shield/ssh', 'shields.network.ssh', ('owner',), 'SshAccessStatus', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/shields/network-shield/freeze', 'shields.network.freeze', ('owner',), 'FreezeStatus', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/shields/file-shield/protected', 'shields.files.protected', ('owner',), 'ProtectedItem', many=True, changes=False, may_hold=False),

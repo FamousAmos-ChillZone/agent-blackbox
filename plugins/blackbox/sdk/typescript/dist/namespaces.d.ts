@@ -196,6 +196,9 @@ export declare class Shields extends Namespace {
     get(id: string): Promise<m.ShieldStatus>;
     /** The shield's local events report, newest first (never the person's request in a list: DEC-290). */
     events(id: string): Promise<Page<m.ShieldEvent>>;
+    /** One event whole (the person's request and the story that quotes it) by its `event_id`, while the person's
+     * conversation-text switch allows this program (else `ScopeRefused`). */
+    event(id: string, eventId: string): Promise<m.ShieldEvent>;
 }
 /** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */
 export declare class Protection extends Namespace {
