@@ -31,7 +31,7 @@ import shutil
 import tempfile
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -41,26 +41,13 @@ from ..routes import ROUTES, Route
 from . import agents
 from .event_log import EventLog
 from .impostor import start_impostor
+from .serving import Dropped as _Dropped
+from .serving import HeldChange as _HeldChange
+from .serving import Refused as _Refused
+from .serving import handler_class
+from .serving import plain as _plain
 
 _ROUTES = [(route, re.compile("^" + re.escape(route.path).replace(r"\{id\}", "([^/]+)") + "$")) for route in ROUTES]
-
-
-def _plain(record: object) -> object:
-    """A record as JSON (its ``extra`` left out)."""
-    if dataclasses.is_dataclass(record):
-        return {item.name: _plain(getattr(record, item.name)) for item in dataclasses.fields(record)
-                if item.name != "extra"}
-    if isinstance(record, (list, tuple)):
-        return [_plain(item) for item in record]
-    if isinstance(record, dict):
-        return {key: _plain(value) for key, value in record.items()}
-    return record
-
-
-class _Refused(Exception):
-    def __init__(self, status: int, code: str, message: str, *, retryable: bool = False):
-        super().__init__(message)
-        self.status, self.code, self.message, self.retryable = status, code, message, retryable
 
 
 class FakeEngine:
@@ -107,7 +94,7 @@ class FakeEngine:
         self._resendable: set[str] = set()                       # approved bodies not yet sent again
         self._lock = threading.Lock()
         self.home = Path(tempfile.mkdtemp(prefix="blackbox-fake-"))
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler_class())
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler_class(self))
         self.port = self._server.server_address[1]
         self._thread = threading.Thread(target=self._server.serve_forever, name="blackbox-fake-engine", daemon=True)   # health: allow HX012 -- the client imports nothing of Hermes; a test server's thread carries no profile scope
 
@@ -325,70 +312,6 @@ class FakeEngine:
                                    f"the fake engine answered {status} on purpose", retryable=status >= 500)
                 return 200, _plain(self._serve(route, unquote(found.group(1)) if found.groups() else "", query, body))
         raise _Refused(404, "not_found", f"no v1 route {method} {url.path}")
-
-    def _handler_class(self) -> type:
-        fake = self
-
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"   # keep-alive: an owner client proves a connection, then uses it
-
-            def log_message(self, *_args) -> None:
-                pass
-
-            def _reply(self, method: str) -> None:
-                request_id = "fake-" + secrets.token_hex(4)
-                length = int(self.headers.get("content-length") or 0)
-                try:
-                    body = json.loads(self.rfile.read(length) or b"{}") if length else {}
-                    status, answer = fake._answer(method, self.path, self.headers.get("X-Blackbox-Token", ""), body)
-                except _Dropped as dropped:
-                    self.close_connection = True   # the client sees the connection end
-                    if dropped.garbage:   # not HTTP at all
-                        self.wfile.write(b"NOT HTTP AT ALL\r\n\r\n")
-                    if dropped.partial:
-                        self.send_response(200)
-                        self.send_header("content-type", "application/json")
-                        self.send_header("content-length", "400")
-                        self.end_headers()
-                        self.wfile.write(b'{"decision": "allow", "checked": tr')
-                    return
-                except _HeldChange as held:
-                    status, answer = 428, {"approval": _plain(held.approval)}
-                except _Refused as refused:
-                    status, answer = refused.status, {"error": {
-                        "code": refused.code, "message": refused.message, "request_id": request_id,
-                        "doc_url": f"http://127.0.0.1:{fake.port}/docs/errors/{refused.code}", "retryable": refused.retryable,
-                        "details": {}}}
-                data = json.dumps(answer).encode("utf-8")
-                self.send_response(status)
-                self.send_header("content-type", "application/json")
-                self.send_header("content-length", str(len(data)))
-                self.send_header("X-Request-Id", request_id)
-                self.end_headers()
-                self.wfile.write(data)
-
-            def do_GET(self) -> None:
-                self._reply("GET")
-
-            def do_POST(self) -> None:
-                self._reply("POST")
-
-        return Handler
-
-
-class _Dropped(Exception):
-    """Close the connection without an answer (an engine that died mid-request); *partial*: after a 200 status
-    line and part of the body (it died mid-answer)."""
-
-    def __init__(self, partial: bool = False, garbage: bool = False):
-        super().__init__("dropped")
-        self.partial, self.garbage = partial, garbage
-
-
-class _HeldChange(Exception):
-    def __init__(self, approval: models.Approval):
-        super().__init__(approval.id)
-        self.approval = approval
 
 
 def _missing() -> Optional[object]:
