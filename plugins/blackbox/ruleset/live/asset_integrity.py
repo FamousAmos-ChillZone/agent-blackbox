@@ -308,6 +308,12 @@ def changed_reason(changed: frozenset[str], facts: Optional[Mapping[str, AssetFa
     return "; ".join(parts)
 
 
+def content_changed(facts: Mapping[str, AssetFacts], graphs: Iterable[str]) -> frozenset[str]:
+    """The assets among *graphs* whose content no longer matches their fingerprint, leaving out those
+    that only could not be read: what a fresh download could fix (BB-120)."""
+    return _really_changed(changed_assets(facts, graphs), facts)
+
+
 def _really_changed(graphs: frozenset[str], facts: Mapping[str, AssetFacts]) -> frozenset[str]:
     """*graphs* less those whose ``changed`` is :data:`UNREADABLE` in *facts* (a read that failed)."""
     return frozenset(graph for graph in graphs if (fact := facts.get(graph)) is None or fact.changed != UNREADABLE)
