@@ -19,6 +19,7 @@ Contracts:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import socket
 import sys
@@ -183,6 +184,29 @@ def test_a_closed_port_is_a_client_that_is_not_running(home):
     assert bb.check("bash", {"command": "ls"}).reason == "engine_not_running"
     with pytest.raises(errors.EngineNotRunning):
         bb.request("GET", "/api/v1/findings")
+
+
+def test_the_async_client_reports_an_engine_that_is_not_there_as_the_sync_client_does(home):
+    """The industry benchmark's bug: through ``connect_async`` the client's plain values (``running``, ``options``,
+    ``owner_unavailable``) came back wrapped as if they were namespaces, so ``running`` was always true. A value
+    stays a value; a namespace's calls stay awaitable."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    (home / "engine.json").write_text(json.dumps({"api": "v1", "engine_version": "1.10.0", "port": port,
+                                                  "pid": 1, "started_at": 1, "instance_id": INSTANCE}),
+                                      encoding="utf-8")
+
+    async def scenario():
+        bb = await blackbox.connect_async(home=home, as_agent=True, read_retries=0)
+        assert bb.running is False
+        assert isinstance(bb.options, blackbox.ClientOptions) and bb.options.read_retries == 0
+        assert isinstance(bb.owner_unavailable, str)
+        assert (await bb.check("bash", {"command": "ls"})).reason == "engine_not_running"
+        with pytest.raises(errors.EngineNotRunning):
+            await bb.findings.recent(limit=1)
+
+    asyncio.run(scenario())
 
 
 class SilentListener:

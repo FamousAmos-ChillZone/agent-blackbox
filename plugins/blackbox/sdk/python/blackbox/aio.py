@@ -19,13 +19,16 @@ import functools
 from typing import Any
 
 from . import client
+from .namespaces import _Namespace
 
 #: Attributes passed through as they are (values, not calls).
 _PLAIN = frozenset({"home", "scope"})
 
 
 class _Awaitable:
-    """Wraps an object so its methods return coroutines and its namespaces are wrapped too."""
+    """Wraps an object so its methods return coroutines and its namespaces are wrapped too. Any other attribute (a
+    property's value: ``running``, ``options``, ``owner_unavailable``) is returned as it is. WHY only namespaces: a
+    wrapped value is always truthy, so ``if bb.running`` read true with no engine at all."""
 
     PLAIN: frozenset[str] = _PLAIN
 
@@ -41,7 +44,7 @@ class _Awaitable:
             async def call(*args: Any, **kwargs: Any) -> Any:
                 return await asyncio.to_thread(value, *args, **kwargs)
             return call
-        return _Awaitable(value)
+        return _Awaitable(value) if isinstance(value, _Namespace) else value
 
     def __repr__(self) -> str:
         return f"<async {self._wrapped!r}>"
