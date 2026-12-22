@@ -27,9 +27,9 @@ from typing import Any
 
 from ..kernel import constants, sparql_text, threat_ids
 from ..kernel.host_command import hermes_argv
-from .. import attach, engine, shields, sync
+from .. import attach, engine, sync
 from ..sync import read_durable_progress
-from . import (v1_routes, activity_routes, page_routes, agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, direct_reads, docs_routes, frame_guard, graph_pages, guard_routes, lifecycle, model_connect_routes,
+from . import (v1_routes, activity_routes, page_routes, settings_routes, agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, direct_reads, docs_routes, frame_guard, graph_pages, guard_routes, lifecycle, model_connect_routes,
                notify_routes, playground_routes, protection_routes, security_routes, session_gate, shields_routes, sync_meter, sync_timing, verified_listing_routes)
 from .assistant import runner as assistant_runner
 from .graph_pages import _balanced_graph_entries, _graph_entries
@@ -581,7 +581,6 @@ def create_app(*, manage_blackbox: bool = False):
     from fastapi.responses import JSONResponse
 
     from .. import audit, community, ruleset
-    from ..kernel import settings
     from ..sync import state as sync_state
     from ..kernel.config import mode_answer
     from ..kernel.dkg_client import extract_binding
@@ -833,30 +832,7 @@ def create_app(*, manage_blackbox: bool = False):
 
     page_routes.register(app)   # the page shell, its brand assets, fonts and vendored bundle (I3)
 
-    @app.get("/api/settings")
-    def get_settings() -> Any:
-        """Current user-tunable detection policy (defaults included)."""
-        try:
-            return shields_routes.with_shields(community_routes.effective_sharing(settings.read_settings()))
-        except Exception as exc:  # pragma: no cover - fail open
-            logger.debug("blackbox dashboard: read settings failed: %s", exc)
-            return JSONResponse({"error": "could not read settings"}, status_code=500)
-
-    @app.post("/api/settings")
-    def post_settings(payload: dict[str, Any] = Body(...)) -> Any:
-        """Validate + persist detection policy under plugins.entries.blackbox.*.
-
-        Loopback-only; writes are validated server-side in :mod:`settings` so a
-        malformed body can't corrupt config.
-        """
-        try:
-            result = community.consent.save_settings(payload, validators=shields.settings_validators())   # turning sharing on = opting in
-            if result.get("ok"):
-                shields_routes.refresh_after_save(_swr_store)
-            return JSONResponse(shields_routes.with_shields(community_routes.effective_sharing(result)), status_code=200 if result.get("ok") else 400)
-        except Exception as exc:  # pragma: no cover - fail open
-            logger.debug("blackbox dashboard: write settings failed: %s", exc)
-            return JSONResponse({"ok": False, "errors": ["internal error"]}, status_code=500)
+    settings_routes.register(app, _swr_store)   # GET/POST /api/settings (I3)
 
     @app.post("/api/blackbox-chat")
     def blackbox_chat(payload: dict[str, Any] = Body(...)) -> Any:
