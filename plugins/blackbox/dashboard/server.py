@@ -914,7 +914,7 @@ def create_app(*, manage_blackbox: bool = False):
     def blackbox_chat(payload: dict[str, Any] = Body(...)) -> Any:
         """Run one scoped Blackbox assistant turn through the managed profile (:mod:`.assistant.runner`)."""
         payload = payload or {}
-        return JSONResponse(*assistant_runner.ask(payload.get("message") or "", payload.get("session_id") or ""))
+        return JSONResponse(*assistant_runner.ask(payload.get("message") or "", payload.get("session_id") or "", settings=_wiring.config))
 
     @app.get("/api/findings")
     def findings(limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0)) -> Any:

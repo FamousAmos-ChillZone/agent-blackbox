@@ -21,7 +21,7 @@ from __future__ import annotations
 import logging
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -60,12 +60,12 @@ def _finding_line(finding: dict[str, Any]) -> str:
     return "- " + " · ".join(field for field in fields if field)
 
 
-def state_brief() -> str:
-    """The snapshot text (see the module doc). Reads only this machine's own files and config."""
-    from ... import attach, audit, ruleset
-    from ...kernel.config import load_blackbox_config
+def state_brief(settings: Optional[Callable[[], Any]] = None) -> str:
+    """The snapshot text (see the module doc). Reads only this machine's own files and config; *settings* reads the
+    Blackbox settings (the app's ``engine.Wiring.config``; a fresh wiring's when None)."""
+    from ... import attach, audit, engine, ruleset
 
-    cfg = load_blackbox_config()
+    cfg = (settings or engine.Wiring().config)()
     lines = [_HEADER, f"mode: {cfg.mode} (blocks at {cfg.block_severity} and above in block mode)",
              f"threat sharing: {'on' if cfg.community_enabled else 'off'}"]
     rules = ruleset.peek(cfg)
@@ -83,10 +83,10 @@ def state_brief() -> str:
     return "\n".join(lines)[:MAX_BRIEF_CHARS]
 
 
-def with_state_brief(message: str) -> str:
+def with_state_brief(message: str, settings: Optional[Callable[[], Any]] = None) -> str:
     """*message* with the snapshot in front; the bare message when the snapshot cannot be read."""
     try:
-        brief = state_brief()
+        brief = state_brief(settings)
     except Exception:   # fail-open: a snapshot never stops the question (the traceback is logged)
         logger.warning("blackbox dashboard: assistant state snapshot unavailable", exc_info=True)
         return message

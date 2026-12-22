@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 import subprocess
-from typing import Any
+from typing import Any, Callable, Optional
 
 from ... import attach
 from ...kernel.host_command import NO_MODEL_EXIT, hermes_argv
@@ -28,8 +28,9 @@ MAX_MESSAGE = 4000
 TIMEOUT_SECONDS = 240
 
 
-def ask(message: str, session_id: str = "") -> tuple[dict[str, Any], int]:
-    """Runs one turn; answers ``(payload, http status)`` exactly as the chat route serves them."""
+def ask(message: str, session_id: str = "", settings: Optional[Callable[[], Any]] = None) -> tuple[dict[str, Any], int]:
+    """Runs one turn; answers ``(payload, http status)`` exactly as the chat route serves them. *settings* reads the
+    Blackbox settings for the state brief (the app's ``engine.Wiring.config``)."""
     message = str(message or "").strip()
     if not message:
         return {"ok": False, "error": "Message is required."}, 400
@@ -47,7 +48,7 @@ def ask(message: str, session_id: str = "") -> tuple[dict[str, Any], int]:
             argv,
             cwd=str(attach.repo_root()),
             text=True,
-            input=with_state_brief(message), capture_output=True,
+            input=with_state_brief(message, settings), capture_output=True,
             timeout=TIMEOUT_SECONDS, check=False,
         )
     except subprocess.TimeoutExpired:
