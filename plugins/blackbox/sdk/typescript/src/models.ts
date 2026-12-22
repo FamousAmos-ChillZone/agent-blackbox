@@ -144,6 +144,23 @@ export interface FreezeStatus {
   reason?: string;
 }
 
+/** Whether the person stopped Blackbox (every agent's hooks then pass everything and record nothing) and since when (``blackbox stop`` / ``start``; the dashboard's Stop). */
+export interface ProtectionState {
+  stopped?: boolean;
+  since?: number | null;
+}
+
+/** Stop protection (``true``: waits for the person) or turn it back on (``false``: at once). */
+export interface ProtectionChange {
+  stopped: boolean;
+}
+
+/** The person accepted that verified threat records the DKG node listed before are gone: how many were accepted, and how many the node still lists (those stay checked). */
+export interface ListingAccepted {
+  accepted?: number;
+  still_listed?: number;
+}
+
 /** The local copy of the threat graph: how current it is and how many rules it holds. */
 export interface ThreatStatus {
   state: "synced" | "syncing" | "behind" | "unavailable" | "unknown";
@@ -262,6 +279,9 @@ export const ROUTES: readonly Route[] = [
   { method: "POST", path: "/api/v1/threats/sync", operation: "threats.sync", scopes: ["owner"], changes: true, mayHold: false },
   { method: "GET", path: "/api/v1/jobs/{id}", operation: "jobs.get", scopes: ["owner"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/hooks/event", operation: "hooks.event", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/protection", operation: "protection.get", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/protection", operation: "protection.set", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "POST", path: "/api/v1/threats/accept-listing", operation: "threats.accept_listing", scopes: ["owner"], changes: true, mayHold: true },
   { method: "GET", path: "/api/v1/settings", operation: "settings.get", scopes: ["owner"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true },
 ];

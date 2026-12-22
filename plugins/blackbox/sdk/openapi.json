@@ -506,6 +506,18 @@
         ],
         "type": "object"
       },
+      "ListingAccepted": {
+        "description": "The person accepted that verified threat records the DKG node listed before are gone: how many were accepted, and how many the node still lists (those stay checked).",
+        "properties": {
+          "accepted": {
+            "type": "integer"
+          },
+          "still_listed": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "NotificationPolicy": {
         "description": "What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page.",
         "properties": {
@@ -600,6 +612,37 @@
           "capability",
           "mode"
         ],
+        "type": "object"
+      },
+      "ProtectionChange": {
+        "description": "Stop protection (``true``: waits for the person) or turn it back on (``false``: at once).",
+        "properties": {
+          "stopped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stopped"
+        ],
+        "type": "object"
+      },
+      "ProtectionState": {
+        "description": "Whether the person stopped Blackbox (every agent's hooks then pass everything and record nothing) and since when (``blackbox stop`` / ``start``; the dashboard's Stop).",
+        "properties": {
+          "since": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stopped": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "Settings": {
@@ -1969,6 +2012,96 @@
         ]
       }
     },
+    "/api/v1/protection": {
+      "get": {
+        "operationId": "protection.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtectionState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Whether the person stopped Blackbox, and since when.",
+        "tags": [
+          "protection"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      },
+      "post": {
+        "operationId": "protection.set",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtectionChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtectionState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Stop Blackbox (that waits for the person) or turn protection back on (at once).",
+        "tags": [
+          "protection"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/settings": {
       "get": {
         "operationId": "settings.get",
@@ -2244,6 +2377,56 @@
           "owner",
           "agent",
           "unidentified"
+        ]
+      }
+    },
+    "/api/v1/threats/accept-listing": {
+      "post": {
+        "operationId": "threats.accept_listing",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingAccepted"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Accept that verified records the DKG node listed before are gone (that waits for the person).",
+        "tags": [
+          "threats"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
         ]
       }
     },

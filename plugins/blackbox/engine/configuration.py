@@ -103,5 +103,52 @@ def forget_custom(agent_id: str) -> Optional[Outcome]:
     return through_approvals(approvals.CUSTOM_FORGET_ROUTE, payload, apply)
 
 
-__all__ = ["AGENTS_ROUTE", "NOTIFICATION_SWITCHES", "SETTINGS_ROUTE", "NotApplied", "NotRead", "forget_custom", "protect_agent",
-           "settings", "update_settings"]
+STOP_ROUTE, ACCEPT_LISTING_ROUTE = "/api/protection/stop", "/api/verified/accept-listing"
+
+
+def protection_state() -> models.ProtectionState:
+    from ..kernel import protection_stop
+    return models.ProtectionState(stopped=bool(protection_stop.stopped()), since=protection_stop.since() or None)
+
+
+def set_protection(change: models.ProtectionChange) -> Outcome:
+    """The person's Stop (``kernel.protection_stop``, FIX-0617), judged as the dashboard's: a Stop is held for the
+    person, a Start applies at once."""
+    from ..kernel import protection_stop
+    payload = {"stopped": bool(change.stopped)}
+
+    def apply() -> models.ProtectionState:
+        if change.stopped:
+            protection_stop.stop()
+        else:
+            protection_stop.start()
+        return protection_state()
+    return through_approvals(STOP_ROUTE, payload, apply)
+
+
+def accept_listing() -> Outcome:
+    """Believe a smaller verified listing the node has not proven (``ruleset.live.asset_listing``): always held."""
+    from .. import ruleset
+
+    def apply() -> models.ListingAccepted:
+        done = ruleset.live.asset_listing.accept_all()
+        return models.ListingAccepted(accepted=int(done.accepted), still_listed=int(done.still_listed))
+    return through_approvals(ACCEPT_LISTING_ROUTE, {}, apply)
+
+
+__all__ = [
+    "ACCEPT_LISTING_ROUTE",
+    "AGENTS_ROUTE",
+    "NOTIFICATION_SWITCHES",
+    "SETTINGS_ROUTE",
+    "STOP_ROUTE",
+    "NotApplied",
+    "NotRead",
+    "accept_listing",
+    "forget_custom",
+    "protect_agent",
+    "protection_state",
+    "set_protection",
+    "settings",
+    "update_settings",
+]

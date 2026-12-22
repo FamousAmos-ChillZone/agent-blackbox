@@ -80,6 +80,8 @@ export declare class Threats extends Namespace {
 }
 export declare class OwnerThreats extends Threats {
     sync(): Promise<m.Job>;
+    /** Accept that verified records the node listed before are gone; it waits for the person. */
+    acceptListing(): Promise<Change<m.ListingAccepted>>;
 }
 export declare class Settings extends Namespace {
     get(): Promise<m.Settings>;
@@ -110,6 +112,11 @@ export declare class Shields extends Namespace {
     constructor(c: Requester);
     list(): Promise<Page<m.ShieldStatus>>;
     get(id: string): Promise<m.ShieldStatus>;
+}
+/** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */
+export declare class Protection extends Namespace {
+    get(): Promise<m.ProtectionState>;
+    set(stopped: boolean): Promise<Change<m.ProtectionState>>;
 }
 export declare class Jobs extends Namespace {
     get(id: string): Promise<m.Job>;

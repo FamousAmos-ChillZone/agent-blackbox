@@ -260,6 +260,7 @@ export class Client extends AgentClient {
   readonly agents: ns.Agents;
   readonly shields: ns.Shields;
   readonly jobs: ns.Jobs;
+  readonly protection: ns.Protection;
   declare readonly permissions: ns.Permissions;
   declare readonly threats: ns.OwnerThreats;
 
@@ -271,6 +272,7 @@ export class Client extends AgentClient {
     this.agents = new ns.Agents(this);
     this.shields = new ns.Shields(this);
     this.jobs = new ns.Jobs(this);
+    this.protection = new ns.Protection(this);
   }
 
   protected override makePermissions(): ns.Permissions { return new ns.Permissions(this); }

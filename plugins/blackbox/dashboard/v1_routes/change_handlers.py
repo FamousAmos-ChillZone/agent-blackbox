@@ -127,6 +127,10 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: _guarded(work) for na
         _record(call, engine.models.SettingsChange))),
     "agents.protect": _protect_agent,
     "agents.forget": _forget_agent,
+    "protection.get": lambda call: answers.ok(call.front.configuration.protection_state()),
+    "protection.set": lambda call: _outcome(call, call.front.configuration.set_protection(
+        _record(call, engine.models.ProtectionChange))),
+    "threats.accept_listing": lambda call: _outcome(call, call.front.configuration.accept_listing()),
     "permissions.list": _permissions,
     "permissions.set": _set_permission,
     "permissions.requests": lambda call: answers.page(call.front.asks.asks(_own_agent(call)), None),
