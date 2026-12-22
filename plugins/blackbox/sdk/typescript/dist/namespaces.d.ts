@@ -74,6 +74,34 @@ export declare class Permissions extends AgentPermissions {
         project?: string | null;
     }): Promise<Change<Page<m.Permission>>>;
     answer(askId: string, answer: "once" | "always" | "deny"): Promise<Change<m.Ask>>;
+    /** The permissions card: each permission explained where it is set, the exceptions, the agents waiting for a
+     * restart and the lists no setting relaxes — for every agent, or one agent and/or one project. */
+    catalogue(options?: {
+        agent?: string;
+        project?: string;
+    }): Promise<m.PermissionCatalogue>;
+    /** Remove one rule (by its words, or an unreadable stored row by `row`); removing a block waits for the person. */
+    clear(rule: {
+        permission?: string;
+        agent?: string;
+        project?: string;
+        target?: string;
+        row?: string;
+    }): Promise<Change<m.PermissionCatalogue>>;
+    clearFolder(rule: {
+        path?: string;
+        agent?: string;
+        project?: string;
+        row?: string;
+    }): Promise<Change<m.PermissionCatalogue>>;
+    /** Accept a place this machine could not close to agents as open (that waits for the person). */
+    acceptOpenPlace(path: string): Promise<Change<m.PermissionCatalogue>>;
+    clearOpenPlace(place: {
+        path?: string;
+        row?: string;
+    }): Promise<Change<m.PermissionCatalogue>>;
+    /** Stop a running agent that still has its old permissions, so it restarts with the new ones (the person confirms). */
+    stopForRestart(instance: string): Promise<Change<m.PermissionCatalogue>>;
 }
 export declare class Threats extends Namespace {
     status(): Promise<m.ThreatStatus>;

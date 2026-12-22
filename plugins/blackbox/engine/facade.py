@@ -309,6 +309,55 @@ class Engine:
             return models.SandboxOpened(message=shields.open_in_sandbox(app))
         return through_approvals(FILE_SHIELD_API + "open-protected", {"app": app}, apply)
 
+    # -- the permissions card (A2 F2, §19; DEC-302): one view, its writes through the approval gate ------------------
+
+    def permission_catalogue(self, agent: str = "", project: str = "") -> models.PermissionCatalogue:
+        """The permissions card for every agent and folder, or for one agent and/or one project (File Shield refuses an
+        unknown agent or a too-broad folder with its own words: ``shields.ShieldApiError``)."""
+        from .. import shields
+        return readings.catalogue_record(shields.card_view(agent=agent, project=project, runs=_sandboxed_runs))
+
+    def permission_clear(self, change: models.PermissionClear) -> Outcome:
+        """Remove one rule (a loosening when it blocked or asked: held). Answers the card for every agent."""
+        body = {"row": change.row} if change.row else _given(permission=change.permission, agent=change.agent,
+                                                              project=change.project, target=change.target)
+        return self._card_change("permission-clear", body)
+
+    def folder_clear(self, change: models.FolderClear) -> Outcome:
+        body = {"row": change.row} if change.row else _given(path=change.path, agent=change.agent, project=change.project)
+        return self._card_change("folder-clear", body)
+
+    def open_place_accept(self, change: models.OpenPlaceChange) -> Outcome:
+        """Accept a place this machine could not close as open (a loosening: held)."""
+        return self._card_change("open-place-accept", {"path": change.path})
+
+    def open_place_clear(self, change: models.OpenPlaceChange) -> Outcome:
+        return self._card_change("open-place-clear", {"row": change.row} if change.row else {"path": change.path})
+
+    def stop_for_restart(self, change: models.AgentStop) -> Outcome:
+        """Stop a running agent that still has its old permissions, so it restarts with the new ones (held: the person
+        confirms it)."""
+        return self._card_change("stop-agent", {"instance": change.instance})
+
+    def _card_change(self, name: str, body: dict) -> Outcome:
+        def apply() -> models.PermissionCatalogue:
+            from .. import shields
+            shields.card_write(name, body, runs=_sandboxed_runs)
+            return self.permission_catalogue()
+        return through_approvals(FILE_SHIELD_API + name, body, apply)
+
+
+def _given(**fields: str) -> dict:
+    """Only the fields a request gave: the shield reads a missing scope as "every one", never an empty name."""
+    return {name: value for name, value in fields.items() if value}
+
+
+def _sandboxed_runs() -> list:
+    """The live sandboxed agents and the profile each started in, as the shields' own record — built as the dashboard's
+    shields routes build it (the shields may not import the agent tracker)."""
+    from .. import agent_hooks, shields
+    return [shields.RunningAgent(run.agent, run.instance, run.pid, run.profile) for run in agent_hooks.owners.sandboxed_runs()]
+
 
 def _finding_owners() -> Callable[[Any], Any]:
     """The agent tracker's resolver for a refusal's row, as the shields' own record (KI-588) — built once per listing.

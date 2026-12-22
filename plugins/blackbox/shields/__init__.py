@@ -76,13 +76,13 @@ logger = logging.getLogger(__name__)
 
 from . import front   # the engine's front (engine SDK I1); it reads call_api, below, at call time
 from .front import answer_permission, freeze_status, permission_requests, permissions_view, request_permission, set_permission, ssh_status
-from .files.front import file_changes, file_refusals, open_in_sandbox, protect_item, protected_items, sandbox_view, unprotect_item
+from .files.front import card_view, card_write, file_changes, file_refusals, open_in_sandbox, protect_item, protected_items, sandbox_view, unprotect_item
 
 __all__ = ["AGENT_PERMISSIONS", "AGENT_SANDBOX", "ALWAYS_ON", "API_MAX_WRITE_BYTES", "API_NAME_PATTERN", "ASK_ALLOWED", "ASK_WAITING",
     "PACKAGE_INSTALLS", "AssistantAnswer", "BrowserRoot", "Capability", "HookPermissions", "InstanceRef", "Pack", "Peer", "RawAnswer", "Registrar",
     "RunningAgent", "SelfTest", "Shield", "ShieldAlert", "ShieldApi", "ShieldApiError", "ShieldContext", "ShieldEvent", "ShieldExtension",
     "ShieldMode", "ShieldStatus", "ShieldsSnapshot", "addon_routes", "agent_sandbox_weakening", "alerts", "all_shields", "allow_lists", "allows", "answer_permission",
-    "apply_sandbox_default", "ask_once", "attack_table", "browser_roots", "call_api", "check", "check_agent_session", "describe_change",
+    "apply_sandbox_default", "ask_once", "attack_table", "browser_roots", "call_api", "card_view", "card_write", "check", "check_agent_session", "describe_change",
     "enter_hermes_process", "events", "file_changes", "file_refusals", "freeze_status", "front", "get", "guard_path_block", "hook_permissions", "hosts_in", "judge_git_config_with", "loaded_packs",
     "one_resolution", "open_in_sandbox", "pack_logo", "package_installs_weakening", "permission_refused", "permission_requests", "permission_retry_route", "permissions_view", "prompt_findings", "protect_item", "protected_items",
     "protection_name", "reload_registry", "removals", "remove_sandbox_placeholders", "request_permission", "run_hides_socket", "sandbox_view", "sandboxed_agents", "self_tests",
