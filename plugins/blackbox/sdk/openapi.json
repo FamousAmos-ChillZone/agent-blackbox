@@ -21,6 +21,18 @@
       }
     },
     "schemas": {
+      "AddressUnblock": {
+        "description": "Unblock one address (that waits for the person).",
+        "properties": {
+          "ip": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ip"
+        ],
+        "type": "object"
+      },
       "Agent": {
         "description": "An agent on this machine: whether it is installed and whether Blackbox protects it.",
         "properties": {
@@ -387,6 +399,55 @@
         ],
         "type": "object"
       },
+      "AppConnection": {
+        "description": "One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8, ::1); the remote address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote address (\"\" none).",
+        "properties": {
+          "direction": {
+            "enum": [
+              "out",
+              "in"
+            ],
+            "type": "string"
+          },
+          "local": {
+            "type": "boolean"
+          },
+          "remote_ip": {
+            "type": "string"
+          },
+          "remote_port": {
+            "type": "integer"
+          },
+          "threat": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "remote_ip"
+        ],
+        "type": "object"
+      },
+      "AppTraffic": {
+        "description": "One program with open connections: its name, the AI agent it belongs to (\"\" none) and its connections.",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/AppConnection"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "Approval": {
         "description": "A change held for the person's confirmation (a weakening change). It applies only once they say yes, and only as it was asked.",
         "properties": {
@@ -587,6 +648,54 @@
         ],
         "type": "object"
       },
+      "AutoBlock": {
+        "description": "Whether the automatic block is in force now, and ``because`` of what (``ssh-access``: SSH access's level puts it in force, so it can not be switched off here).",
+        "properties": {
+          "because": {
+            "type": "string"
+          },
+          "in_force": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "BlockedAddress": {
+        "description": "One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked).",
+        "properties": {
+          "ip": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "until": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "ip"
+        ],
+        "type": "object"
+      },
+      "BruteForce": {
+        "description": "The automatic block of addresses that fail to log in: on or off, after how many failures within how many minutes, for how many minutes.",
+        "properties": {
+          "block_minutes": {
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "window_minutes": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "CataloguePermission": {
         "description": "One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` \"now\" or \"after restart\", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``.",
         "properties": {
@@ -709,6 +818,21 @@
         },
         "type": "object"
       },
+      "DiskUse": {
+        "description": "One mounted disk: where it is mounted and how full it is (percent).",
+        "properties": {
+          "mount": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "mount"
+        ],
+        "type": "object"
+      },
       "ErrorBody": {
         "description": "Why a request failed: a stable ``code``, words for people, a help page and the request's id.",
         "properties": {
@@ -793,6 +917,30 @@
         "required": [
           "cursor",
           "kind"
+        ],
+        "type": "object"
+      },
+      "FailedLogin": {
+        "description": "One address that failed to log in lately: how many times, as which users, and when last.",
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "last": {
+            "type": "number"
+          },
+          "users": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ip"
         ],
         "type": "object"
       },
@@ -1076,10 +1224,19 @@
         "type": "object"
       },
       "FreezeStatus": {
-        "description": "Whether this machine is frozen (read only: a client never freezes a machine).",
+        "description": "Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` (\"\" the person's own), and whether it is ``in_effect`` now. A client lifts a freeze (``shields.network.unfreeze``) but never freezes a machine (DEC-275).",
         "properties": {
           "frozen": {
             "type": "boolean"
+          },
+          "in_effect": {
+            "type": "boolean"
+          },
+          "level": {
+            "type": "string"
+          },
+          "organisation": {
+            "type": "string"
           },
           "reason": {
             "type": "string"
@@ -1222,6 +1379,18 @@
         ],
         "type": "object"
       },
+      "ListSizeAcceptance": {
+        "description": "Accept a public list's new size (that waits for the person); answers every list.",
+        "properties": {
+          "list": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "list"
+        ],
+        "type": "object"
+      },
       "ListingAccepted": {
         "description": "The person accepted that verified threat records the DKG node listed before are gone: how many were accepted, and how many the node still lists (those stay checked).",
         "properties": {
@@ -1250,6 +1419,39 @@
         "required": [
           "name"
         ],
+        "type": "object"
+      },
+      "NetworkTraffic": {
+        "description": "Which programs talk to the internet now: bytes per second in and out (internet, then loopback) and each program. ``available`` False with ``reason`` when the system can not be read (then nothing else is filled).",
+        "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/AppTraffic"
+            },
+            "type": "array"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "local_rate_in": {
+            "type": "integer"
+          },
+          "local_rate_out": {
+            "type": "integer"
+          },
+          "rate_in": {
+            "type": "integer"
+          },
+          "rate_out": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "taken_at": {
+            "type": "number"
+          }
+        },
         "type": "object"
       },
       "NotificationPolicy": {
@@ -1615,6 +1817,107 @@
           },
           "stopped": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "PublicList": {
+        "description": "One public blocklist: its id and name, how many names it holds, its ``problem`` (\"\" none), whether its new size is ``refused`` until the person accepts it, and the date of the copy in use.",
+        "properties": {
+          "copy_date": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "names": {
+            "type": "integer"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "refused": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "RemoteAccess": {
+        "description": "Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked, the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins.",
+        "properties": {
+          "auto_block": {
+            "$ref": "#/components/schemas/AutoBlock"
+          },
+          "blocked": {
+            "items": {
+              "$ref": "#/components/schemas/BlockedAddress"
+            },
+            "type": "array"
+          },
+          "brute_force": {
+            "$ref": "#/components/schemas/BruteForce"
+          },
+          "failed_logins": {
+            "items": {
+              "$ref": "#/components/schemas/FailedLogin"
+            },
+            "type": "array"
+          },
+          "lock": {
+            "type": "boolean"
+          },
+          "watching": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "RemoteLock": {
+        "description": "What a remote write answers: the lock, the automatic block's settings and the blocked addresses.",
+        "properties": {
+          "blocked": {
+            "items": {
+              "$ref": "#/components/schemas/BlockedAddress"
+            },
+            "type": "array"
+          },
+          "brute_force": {
+            "$ref": "#/components/schemas/BruteForce"
+          },
+          "lock": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "RemoteSettingsChange": {
+        "description": "Lock or unlock remote access, and/or switch the automatic block on or off (unlocking and switching it off wait for the person).",
+        "properties": {
+          "brute_force_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lock": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"
@@ -2158,16 +2461,333 @@
         "type": "object"
       },
       "SshAccessStatus": {
-        "description": "SSH access as Network Shield sees it (read only in v1).",
+        "description": "SSH access as Network Shield sees it. *enabled*: the helper reports SSH control in effect now; *sessions*: live sessions into this machine; *keys_waiting*: keys that can log in and are not approved. The Network Shield page's whole view (A4, §20): the stored and effective level and every level there is, the organisation that manages it, why the level would lock everyone out (``refused``, \"\" when it would not), the helper's control, the keys that can log in (``keys_complete`` False with ``keys_reason`` when they could not all be read), the fingerprints the person approved here (``own_approvals``), stored approvals not in force, the sessions now, recent events and the freeze.",
         "properties": {
+          "control": {
+            "$ref": "#/components/schemas/SshControl"
+          },
+          "effective_level": {
+            "type": "string"
+          },
           "enabled": {
             "type": "boolean"
+          },
+          "freeze": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FreezeStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/SshKey"
+            },
+            "type": "array"
+          },
+          "keys_complete": {
+            "type": "boolean"
+          },
+          "keys_reason": {
+            "type": "string"
           },
           "keys_waiting": {
             "type": "integer"
           },
+          "level": {
+            "type": "string"
+          },
+          "levels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "logins": {
+            "items": {
+              "$ref": "#/components/schemas/SshLogin"
+            },
+            "type": "array"
+          },
+          "organisation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SshOrganisation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "own_approvals": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/SshNote"
+            },
+            "type": "array"
+          },
+          "refused": {
+            "type": "string"
+          },
           "sessions": {
             "type": "integer"
+          },
+          "unreadable": {
+            "items": {
+              "$ref": "#/components/schemas/SshUnreadable"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SshControl": {
+        "description": "Whether the system protection helper enforces SSH access here: ``supported`` on this system, its ``error`` (\"\" none), whether the setting is ``in_effect`` (None until the helper says), and ``fresh``: the helper reported lately.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "fresh": {
+            "type": "boolean"
+          },
+          "in_effect": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "supported": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "SshKey": {
+        "description": "One key that can log in to this machine: whose ``authorized_keys`` it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key).",
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "cert_authority": {
+            "type": "boolean"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "key_type": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "fingerprint"
+        ],
+        "type": "object"
+      },
+      "SshKeyApproval": {
+        "description": "Approve the key with this fingerprint for these users (that waits for the person).",
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "users": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "fingerprint"
+        ],
+        "type": "object"
+      },
+      "SshKeyChoice": {
+        "description": "One key, by its SHA256 fingerprint (an unapproval applies at once).",
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint"
+        ],
+        "type": "object"
+      },
+      "SshKeyRemoval": {
+        "description": "Remove this key from this user's ``authorized_keys`` (the helper does it).",
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "user",
+          "fingerprint"
+        ],
+        "type": "object"
+      },
+      "SshKeyRemovalRequested": {
+        "description": "A removal was handed to the system protection helper (read SSH access again to see it gone).",
+        "properties": {
+          "requested": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "SshLogin": {
+        "description": "One SSH session now: ``in`` to this machine or ``out`` from it, the remote address, the user, the program, how it logged in, and whether its key is approved (None when it can not be told).",
+        "properties": {
+          "approved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "direction": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "program": {
+            "type": "string"
+          },
+          "remote_ip": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SshNote": {
+        "description": "One recent SSH access event: when, what (one line), and its kind.",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "SshOrganisation": {
+        "description": "The organisation that manages this machine's SSH access, and the level it sets (None: it sets none).",
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "SshSettingsChange": {
+        "description": "Set SSH access's ``level`` (lowering it waits for the person) and/or remove stored approvals that are not in force, by their ``text`` (at once).",
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remove_unreadable": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "SshUnreadable": {
+        "description": "One stored approval that is not in force (it can not be read): how it is shown, why, and its stored ``text`` — what a removal names.",
+        "properties": {
+          "shown": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "shown"
+        ],
+        "type": "object"
+      },
+      "SystemStatus": {
+        "description": "The machine now: CPU and memory use (percent), its disks, and how long it has been up (seconds).",
+        "properties": {
+          "cpu_percent": {
+            "type": "number"
+          },
+          "disks": {
+            "items": {
+              "$ref": "#/components/schemas/DiskUse"
+            },
+            "type": "array"
+          },
+          "memory_percent": {
+            "type": "number"
+          },
+          "taken_at": {
+            "type": "number"
+          },
+          "uptime_seconds": {
+            "type": "number"
           }
         },
         "type": "object"
@@ -2260,6 +2880,22 @@
         "required": [
           "state"
         ],
+        "type": "object"
+      },
+      "Unfreeze": {
+        "description": "Lift this machine's freeze: ``local`` (the person's own yes, which waits for them) or ``code`` with the organisation's ``release_code``.",
+        "properties": {
+          "by": {
+            "enum": [
+              "local",
+              "code"
+            ],
+            "type": "string"
+          },
+          "release_code": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UnreadRule": {
@@ -5119,6 +5755,360 @@
         ]
       }
     },
+    "/api/v1/shields/network-shield/freeze/lift": {
+      "post": {
+        "operationId": "shields.network.unfreeze",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Unfreeze"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreezeStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Lift this machine's freeze: the person's own yes (that waits for them) or the organisation's release code.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/lists": {
+      "get": {
+        "operationId": "shields.network.lists",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/PublicList"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The public blocklists Network Shield reads, and whether a new size waits for the person.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/lists/accept-size": {
+      "post": {
+        "operationId": "shields.network.accept_list_size",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListSizeAcceptance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/PublicList"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Accept a public list's new size (that waits for the person); answers every list.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/remote": {
+      "get": {
+        "operationId": "shields.network.remote",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteAccess"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Remote access to this machine: its lock, the automatic block, blocked addresses and failed logins.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/remote/settings": {
+      "post": {
+        "operationId": "shields.network.remote_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoteSettingsChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteLock"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Lock or unlock remote access, or switch the automatic block (unlocking and switching it off wait for the person).",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/remote/unblock": {
+      "post": {
+        "operationId": "shields.network.unblock",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressUnblock"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteLock"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Unblock an address the automatic block blocked (that waits for the person).",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/shields/network-shield/ssh": {
       "get": {
         "operationId": "shields.network.ssh",
@@ -5143,6 +6133,274 @@
           }
         ],
         "summary": "SSH access as Network Shield sees it.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/ssh/keys/approve": {
+      "post": {
+        "operationId": "shields.network.approve_key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SshKeyApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SshAccessStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Let a key that can log in here log in over SSH (that waits for the person).",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/ssh/keys/remove": {
+      "post": {
+        "operationId": "shields.network.remove_key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SshKeyRemoval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SshKeyRemovalRequested"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Remove a key from one user's authorized_keys (the system protection helper does it).",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/ssh/keys/unapprove": {
+      "post": {
+        "operationId": "shields.network.unapprove_key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SshKeyChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SshAccessStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Take back the person's own approval of a key (at once).",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/ssh/settings": {
+      "post": {
+        "operationId": "shields.network.ssh_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SshSettingsChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SshAccessStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Set SSH access's level (lowering it waits for the person) or remove stored approvals not in force.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/system": {
+      "get": {
+        "operationId": "shields.network.system",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The machine now: CPU, memory, disks and uptime.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/traffic": {
+      "get": {
+        "operationId": "shields.network.traffic",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkTraffic"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Which programs talk to the internet now, and how fast.",
         "tags": [
           "shields"
         ],

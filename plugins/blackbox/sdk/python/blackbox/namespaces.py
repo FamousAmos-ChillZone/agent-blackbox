@@ -302,16 +302,6 @@ class Agents(_Namespace):
         return self._change(f"/api/v1/agents/{_one(agent_id)}/forget", {}, models.Agent)
 
 
-class NetworkShield(_Namespace):
-    """Network Shield's read-only views (a client never freezes a machine)."""
-
-    def ssh(self) -> models.SshAccessStatus:
-        return self._get("/api/v1/shields/network-shield/ssh", models.SshAccessStatus)
-
-    def freeze(self) -> models.FreezeStatus:
-        return self._get("/api/v1/shields/network-shield/freeze", models.FreezeStatus)
-
-
 class FileShield(_Namespace):
     """File Shield: the files and folders protected from agents, its refusals and real-time changes, and the OS sandbox.
     Every call is the owner's. Protecting is at once; stopping protection waits for the person (``Change.wait``)."""
@@ -341,6 +331,9 @@ class FileShield(_Namespace):
     def open_in_sandbox(self, app: str) -> Change[models.SandboxOpened]:
         """Relaunch GUI editor *app* (``cursor`` | ``windsurf``) inside the sandbox."""
         return self._change("/api/v1/shields/file-shield/sandbox/open", {"app": app}, models.SandboxOpened)
+
+
+from ._network import NetworkShield   # WHY here, not at the top: it builds on _Namespace, Change and Page above
 
 
 class Shields(_Namespace):

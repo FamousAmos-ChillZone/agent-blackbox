@@ -1,0 +1,54 @@
+"""The v1 operations of the Network Shield page (engine SDK A4, design §20; DEC-298): parse the body as its public
+record, call the engine's Network Shield entries (``engine.network``), and answer the record, a page, a held change
+(428) or the error.
+
+Usage::
+
+    NETWORK_HANDLERS["shields.network.traffic"](call)   # -> a JSON response
+
+Every one is the owner's (the route table's scopes; the router refuses an agent before a handler runs). A refusal is
+Network Shield's own, its words kept (``change_handlers``' guard): the shield is off (409), a fingerprint that is not
+one, a release code that does not lift the freeze (403). There is no freeze write: a client never freezes a machine
+(DEC-275).
+"""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from ... import engine
+from . import answers
+from .change_handlers import guarded, outcome, record
+from .handlers import Call
+
+
+def _unfreeze(call: Call) -> Any:
+    try:
+        return outcome(call, call.front.network.unfreeze(record(call, engine.models.Unfreeze)))
+    except ValueError as bad:
+        return answers.error(call.request, 400, "invalid_request", str(bad))
+
+
+def _change(entry: str, model: str, *, many: bool = False) -> Callable[[Call], Any]:
+    """The handler of one write: the body read as *model*, passed to ``engine.network.<entry>``."""
+    def work(call: Call) -> Any:
+        return outcome(call, getattr(call.front.network, entry)(record(call, getattr(engine.models, model))), many=many)
+    return work
+
+
+NETWORK_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for name, work in {
+    "shields.network.system": lambda call: answers.ok(call.front.network.system()),
+    "shields.network.traffic": lambda call: answers.ok(call.front.network.traffic()),
+    "shields.network.lists": lambda call: answers.page(call.front.network.lists(), None),
+    "shields.network.remote": lambda call: answers.ok(call.front.network.remote()),
+    "shields.network.ssh_settings": _change("ssh_settings", "SshSettingsChange"),
+    "shields.network.approve_key": _change("approve_key", "SshKeyApproval"),
+    "shields.network.unapprove_key": _change("unapprove_key", "SshKeyChoice"),
+    "shields.network.remove_key": _change("remove_key", "SshKeyRemoval"),
+    "shields.network.unfreeze": _unfreeze,
+    "shields.network.accept_list_size": _change("accept_list_size", "ListSizeAcceptance", many=True),
+    "shields.network.remote_settings": _change("remote_settings", "RemoteSettingsChange"),
+    "shields.network.unblock": _change("unblock", "AddressUnblock"),
+}.items()}
+
+__all__ = ["NETWORK_HANDLERS"]

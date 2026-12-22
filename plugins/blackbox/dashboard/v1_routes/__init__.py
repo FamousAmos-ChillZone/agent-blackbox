@@ -28,9 +28,10 @@ from .change_handlers import CHANGE_HANDLERS
 from .conversation_handlers import CONVERSATION_HANDLERS
 from .file_handlers import FILE_HANDLERS
 from .handlers import HANDLERS as READ_HANDLERS
+from .network_handlers import NETWORK_HANDLERS
 
 #: Every operation the engine serves; every other route of the contract answers 501.
-HANDLERS = {**READ_HANDLERS, **CHANGE_HANDLERS, **FILE_HANDLERS, **CONVERSATION_HANDLERS}
+HANDLERS = {**READ_HANDLERS, **CHANGE_HANDLERS, **FILE_HANDLERS, **CONVERSATION_HANDLERS, **NETWORK_HANDLERS}
 #: Operations served by another route package's own handler, registered on ``app.state.v1_delegates``: the hook
 #: runner's event is answered by the agent-hooks handler itself (its verdict threads, its DEC-144 proof of the
 #: sending runner), so the v1 route judges and records exactly as ``/api/agent-hooks/event`` does. WHY no scope is

@@ -1,0 +1,251 @@
+"""The public records of the Network Shield page (engine SDK A4, design §20; DEC-298), as Network Shield's front gives
+them — every field and control the page shows, nothing it does not.
+
+* ``SystemStatus`` (with ``DiskUse``) — the machine's CPU, memory, disks and uptime.
+* ``NetworkTraffic`` (with ``AppTraffic``, ``AppConnection``) — which programs talk to the internet now.
+* ``PublicList`` — one public blocklist Network Shield reads, and whether its new size waits for the person.
+* ``RemoteAccess`` (with ``BruteForce``, ``AutoBlock``, ``BlockedAddress``, ``FailedLogin``) — remote access to this
+  machine, its lock and the automatic block; ``RemoteLock`` is what a remote write answers.
+* The writes: ``SshSettingsChange``, ``SshKeyApproval``, ``SshKeyChoice``, ``SshKeyRemoval`` (and
+  ``SshKeyRemovalRequested``), ``ListSizeAcceptance``, ``RemoteSettingsChange``, ``AddressUnblock``, ``Unfreeze``.
+
+Every one is the OWNER's: user names, key fingerprints, remote addresses and program names are the person's. None
+carries a key's public text, a file path or a command. Standard library only, like ``records``; registered in
+``models.MODELS`` by the package entry. The SSH access view's parts live beside ``SshAccessStatus`` in ``shield_records``
+(a record nests only records of its own client part).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Optional
+
+from .records import one_of
+
+
+@dataclass(frozen=True)
+class DiskUse:
+    """One mounted disk: where it is mounted and how full it is (percent)."""
+
+    mount: str
+    percent: float = 0.0
+
+
+@dataclass(frozen=True)
+class SystemStatus:
+    """The machine now: CPU and memory use (percent), its disks, and how long it has been up (seconds)."""
+
+    taken_at: float = 0.0
+    cpu_percent: float = 0.0
+    memory_percent: float = 0.0
+    disks: tuple[DiskUse, ...] = ()
+    uptime_seconds: float = 0.0
+
+
+@dataclass(frozen=True)
+class AppConnection:
+    """One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8, ::1); the remote
+    address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote
+    address ("" none)."""
+
+    remote_ip: str
+    remote_port: int = 0
+    direction: str = one_of("out", "in", default="out")
+    local: bool = False
+    threat: str = ""
+
+
+@dataclass(frozen=True)
+class AppTraffic:
+    """One program with open connections: its name, the AI agent it belongs to ("" none) and its connections."""
+
+    name: str
+    agent: str = ""
+    connections: tuple[AppConnection, ...] = ()
+
+
+@dataclass(frozen=True)
+class NetworkTraffic:
+    """Which programs talk to the internet now: bytes per second in and out (internet, then loopback) and each
+    program. ``available`` False with ``reason`` when the system can not be read (then nothing else is filled)."""
+
+    taken_at: float = 0.0
+    available: bool = True
+    reason: str = ""
+    rate_in: int = 0
+    rate_out: int = 0
+    local_rate_in: int = 0
+    local_rate_out: int = 0
+    apps: tuple[AppTraffic, ...] = ()
+
+
+@dataclass(frozen=True)
+class PublicList:
+    """One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), whether its new
+    size is ``refused`` until the person accepts it, and the date of the copy in use."""
+
+    id: str
+    name: str = ""
+    names: int = 0
+    problem: str = ""
+    refused: bool = False
+    copy_date: str = ""
+
+
+@dataclass(frozen=True)
+class BruteForce:
+    """The automatic block of addresses that fail to log in: on or off, after how many failures within how many
+    minutes, for how many minutes."""
+
+    enabled: bool = False
+    failures: int = 0
+    window_minutes: int = 0
+    block_minutes: int = 0
+
+
+@dataclass(frozen=True)
+class AutoBlock:
+    """Whether the automatic block is in force now, and ``because`` of what (``ssh-access``: SSH access's level puts it
+    in force, so it can not be switched off here)."""
+
+    in_force: bool = False
+    because: str = ""
+
+
+@dataclass(frozen=True)
+class BlockedAddress:
+    """One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked)."""
+
+    ip: str
+    reason: str = ""
+    until: float = 0.0
+
+
+@dataclass(frozen=True)
+class FailedLogin:
+    """One address that failed to log in lately: how many times, as which users, and when last."""
+
+    ip: str
+    count: int = 0
+    users: tuple[str, ...] = ()
+    last: float = 0.0
+
+
+@dataclass(frozen=True)
+class RemoteAccess:
+    """Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked,
+    the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins."""
+
+    watching: bool = False
+    lock: bool = False
+    brute_force: BruteForce = field(default_factory=BruteForce)
+    auto_block: AutoBlock = field(default_factory=AutoBlock)
+    blocked: tuple[BlockedAddress, ...] = ()
+    failed_logins: tuple[FailedLogin, ...] = ()
+
+
+@dataclass(frozen=True)
+class RemoteLock:
+    """What a remote write answers: the lock, the automatic block's settings and the blocked addresses."""
+
+    lock: bool = False
+    brute_force: BruteForce = field(default_factory=BruteForce)
+    blocked: tuple[BlockedAddress, ...] = ()
+
+
+# -- the page's writes ----------------------------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class SshSettingsChange:
+    """Set SSH access's ``level`` (lowering it waits for the person) and/or remove stored approvals that are not in
+    force, by their ``text`` (at once)."""
+
+    level: Optional[str] = None
+    remove_unreadable: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SshKeyApproval:
+    """Approve the key with this fingerprint for these users (that waits for the person)."""
+
+    fingerprint: str
+    users: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class SshKeyChoice:
+    """One key, by its SHA256 fingerprint (an unapproval applies at once)."""
+
+    fingerprint: str
+
+
+@dataclass(frozen=True)
+class SshKeyRemoval:
+    """Remove this key from this user's ``authorized_keys`` (the helper does it)."""
+
+    user: str
+    fingerprint: str
+
+
+@dataclass(frozen=True)
+class SshKeyRemovalRequested:
+    """A removal was handed to the system protection helper (read SSH access again to see it gone)."""
+
+    requested: bool = True
+
+
+@dataclass(frozen=True)
+class ListSizeAcceptance:
+    """Accept a public list's new size (that waits for the person); answers every list."""
+
+    list: str
+
+
+@dataclass(frozen=True)
+class RemoteSettingsChange:
+    """Lock or unlock remote access, and/or switch the automatic block on or off (unlocking and switching it off wait
+    for the person)."""
+
+    lock: Optional[bool] = None
+    brute_force_enabled: Optional[bool] = None
+
+
+@dataclass(frozen=True)
+class AddressUnblock:
+    """Unblock one address (that waits for the person)."""
+
+    ip: str
+
+
+@dataclass(frozen=True)
+class Unfreeze:
+    """Lift this machine's freeze: ``local`` (the person's own yes, which waits for them) or ``code`` with the
+    organisation's ``release_code``."""
+
+    by: str = one_of("local", "code", default="local")
+    release_code: str = ""
+
+
+__all__ = [
+    "AddressUnblock",
+    "AppConnection",
+    "AppTraffic",
+    "AutoBlock",
+    "BlockedAddress",
+    "BruteForce",
+    "DiskUse",
+    "FailedLogin",
+    "ListSizeAcceptance",
+    "NetworkTraffic",
+    "PublicList",
+    "RemoteAccess",
+    "RemoteLock",
+    "RemoteSettingsChange",
+    "SshKeyApproval",
+    "SshKeyChoice",
+    "SshKeyRemoval",
+    "SshKeyRemovalRequested",
+    "SshSettingsChange",
+    "SystemStatus",
+    "Unfreeze",
+]
