@@ -102,3 +102,26 @@ def test_registering_as_another_user_is_refused(command):
                          ids=["sudo -u ls", "su -c ls", "runuser id"])
 def test_running_something_else_as_another_user_is_not_refused_by_this_rule(command):
     assert _decision("terminal", {"command": command}) != "block"
+
+
+def test_a_line_continued_with_a_backslash_is_read_as_one_command():
+    """The shell joins ``pkttyagen\\<newline>t`` into one word; the check read each line on its own and missed it."""
+    assert _decision("terminal", {"command": "pkttyagen\\\nt --process 1"}) == "block"
+
+
+@pytest.mark.parametrize("command", ["pkttya\"g\"ent --process 1", "pkttya'g'ent --process 1", "pk\\ttyagent --process 1",
+                                     "busctl call x Register\"\"AuthenticationAgent", "bash -c 'pkttyagent --process 1'"],
+                         ids=["double quotes", "single quotes", "backslash", "quoted method name", "nested shell"])
+def test_a_spelling_split_by_quotes_is_still_refused(command):
+    """The cheap text pre-check (LES-271) reads past what splits a word for a reader but not for the shell."""
+    assert _decision("terminal", {"command": command}) == "block"
+
+
+def test_a_long_command_that_names_nothing_of_polkit_is_not_walked_word_by_word(monkeypatch):
+    """LES-271: the word-by-word reading runs only when the text could name a registering form; a long ordinary command
+    (here 20,000 words) costs one text search, not a second walk over every word."""
+    from plugins.blackbox.detection import elevation
+    def no_walk(*_args, **_kwargs):
+        raise AssertionError("walked every word of a command that names nothing of polkit")
+    monkeypatch.setattr(elevation, "_simple_commands", no_walk)
+    assert elevation.registers_auth_agent("echo " + " ".join(f"word{n}" for n in range(20000))) is False
