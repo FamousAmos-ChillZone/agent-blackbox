@@ -14,6 +14,8 @@ of the core's own API (tests/plugins/agent_views_render.mjs — no browser, no s
 * the history page offers the server's filter choices and pages with ``next_before``;
 * a profile page shows the core's facts: instruction text as served, settings per scope,
   permission mode, hooks, MCP servers, signer, risk notes and the hooks-off problem.
+  The profile pages read the engine's v1 API through the page's v1 client (``/v1-client.js``);
+  the harness answers them with the real v1 answers (``{items, next_cursor}``, the flat signer).
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ from urllib.parse import urlencode
 
 import pytest
 from fastapi.testclient import TestClient
+from _v1_app import as_plain_program, build_v1
 
 from plugins.blackbox import agent_hooks, guard
 from plugins.blackbox.agent_hooks import observe, tracking
@@ -170,24 +173,29 @@ def test_the_history_page_offers_the_servers_choices_and_pages_older(client, tmp
 
 
 @needs_node
-def test_a_profile_page_shows_the_cores_facts(client, tmp_path, monkeypatch):
+def test_a_profile_page_shows_the_cores_facts(tmp_path, monkeypatch):
+    """The profile pages read the engine's v1 API (``agents.profiles``, ``agents.profile``): drawn from its real answers."""
     home = tmp_path / ".claude"
     home.mkdir()
     (home / "CLAUDE.md").write_text("Always run the tests first.\n", encoding="utf-8")
     (home / "settings.json").write_text(json.dumps({"permissions": {"defaultMode": "acceptEdits", "allow": ["Bash(git status)"]},
                                                     "disableAllHooks": True}), encoding="utf-8")
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    rows = client.get("/api/agent-instances/profiles").json()
-    row = next(item for item in rows["profiles"] if item["agent"] == "claude-code")
-    detail = client.get("/api/agent-instances/profile", params={"agent": "claude-code", "home": row["home"]}).json()
-    drawn = _draw([["/api/agent-instances/profiles", rows], ["/api/agent-instances/profile", detail]],
+    v1 = build_v1(tmp_path, monkeypatch)
+    as_plain_program(v1)
+    owner = {"X-Blackbox-Token": v1.bearer}
+    rows = v1.client.get("/api/v1/agents/profiles", headers=owner).json()
+    row = next(item for item in rows["items"] if item["agent"] == "claude-code")
+    detail = v1.client.get("/api/v1/agents/profiles/detail", params={"agent": "claude-code", "home": row["home"]}, headers=owner).json()
+    assert detail["agent"] == "claude-code", detail
+    drawn = _draw([["/api/v1/agents/profiles", rows], ["/api/v1/agents/profiles/detail", detail]],
                   hash_="#agents/profile?agent=claude-code", tmp_path=tmp_path)
     page = _text(drawn["page"])
     assert "pre.ai-pre Always run the tests first." in page
     assert "acceptEdits" in page and "Bash(git status)" in page and "Hooks switched off" in page
     assert "Signer" in page and "Risk notes" in page and "MCP servers" in page and "Settings, by scope" in page
-    assert any(fetch.startswith("/api/agent-instances/profile?agent=claude-code&home=") for fetch in drawn["fetched"])
-    listing = _text(_draw([["/api/agent-instances/profiles", rows]], hash_="#agents/profiles", tmp_path=tmp_path)["page"])
+    assert any(fetch.startswith("/api/v1/agents/profiles/detail?agent=claude-code&home=") for fetch in drawn["fetched"])
+    listing = _text(_draw([["/api/v1/agents/profiles", rows]], hash_="#agents/profiles", tmp_path=tmp_path)["page"])
     assert "claude-code" in listing and "Hooks switched off" in listing and "#agents/profile?agent=claude-code" in listing
 
 
@@ -196,7 +204,7 @@ def test_a_profile_page_shows_the_cores_facts(client, tmp_path, monkeypatch):
 def test_a_page_says_it_is_loading_under_its_own_name_while_the_server_reads_it(tmp_path):
     """Round 3: a profile page stayed blank (title still "Profiles") for ~5 s on every open."""
     for hash_, name in (("#agents/profile?agent=claude-code", "Profile"), ("#agents/instance?key=claude-code:00", "Session")):
-        page = _text(_draw([], hash_=hash_, tmp_path=tmp_path, hold=["/api/agent-instances/"])["page"])
+        page = _text(_draw([], hash_=hash_, tmp_path=tmp_path, hold=["/api/agent-instances/", "/api/v1/agents/"])["page"])
         assert "div.ai-empty Loading…" in page and f"h2 {name}" in page, page
 
 
