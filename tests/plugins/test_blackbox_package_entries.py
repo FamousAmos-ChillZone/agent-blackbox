@@ -209,7 +209,7 @@ def test_threat_status_says_synced_only_when_the_sync_is_done(monkeypatch, recor
     monkeypatch.setattr(sync.state, "read_for_graph", lambda _graph: record)
     cfg = type("Cfg", (), {"context_graph_id": "g"})()
     status = sync.threat_status(cfg, _RulesetModule(_Counts(public=7)))
-    assert (status["state"], status["last_sync"]) == expected and status["verified_rules"] == 7
+    assert (status.state, status.last_sync) == expected and status.verified_rules == 7
 
 
 # -- shields -------------------------------------------------------------------------------------------------

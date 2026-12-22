@@ -21,7 +21,7 @@ import argparse
 from pathlib import Path
 
 from . import background, node_service, progress, state
-from .background import graph_source_count, person_sync, ruleset_sync_counts, run_once, start_background, threat_status
+from .background import GraphStatus, graph_source_count, person_sync, ruleset_sync_counts, run_once, start_background, threat_status
 from .node_service import LAUNCHD_LABELS, SYSTEMD_UNITS, SYSTEM_UNIT_DIR, WINDOWS_TASKS
 from .core_snapshot import CEILING_SECONDS as WAIT_CEILING_SECONDS   # the longest a moving sync is watched
 from ..kernel import health
@@ -31,7 +31,7 @@ from .command import cmd_sync as _sync_with_node
 from .progress import read_durable_progress, read_recovery_backlog
 from .snapshot_readiness import defaults as snapshot_defaults, validate_requested_profile as validate_snapshot_profile
 
-__all__ = ["LAUNCHD_LABELS", "SYSTEMD_UNITS", "SYSTEM_UNIT_DIR", "WAIT_CEILING_SECONDS", "WINDOWS_TASKS", "background", "cmd_sync", "disk_floor_check",
+__all__ = ["LAUNCHD_LABELS", "SYSTEMD_UNITS", "SYSTEM_UNIT_DIR", "WAIT_CEILING_SECONDS", "WINDOWS_TASKS", "GraphStatus", "background", "cmd_sync", "disk_floor_check",
            "graph_source_count", "is_node_process", "memory_kill_check",
            "node_starting", "person_sync", "progress", "read_durable_progress", "read_recovery_backlog", "ruleset_sync_counts", "run_once", "snapshot_defaults",
            "start_background", "state", "store_damage", "store_fallback_check", "store_open", "threat_status", "unfinished_reason", "validate_snapshot_profile", "write_node_profile"]

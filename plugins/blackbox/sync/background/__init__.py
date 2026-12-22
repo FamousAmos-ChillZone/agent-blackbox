@@ -6,7 +6,7 @@ Usage::
 
     sync.start_background(load_config, ruleset)   # {"ok", "started", "busy"}: never two syncs at once
     sync.run_once(load_config, ruleset)            # one sync, waited for (the dashboard's loop)
-    sync.threat_status(cfg, ruleset)               # {"state", "verified_rules", "community_rules", "last_sync"}
+    sync.threat_status(cfg, ruleset)               # GraphStatus(state, verified_rules, community_rules, last_sync)
 
 A sync runs ``blackbox sync`` in a lowered-priority child process (``argv.network_sync_argv``), one per process at
 a time (:data:`LOCK`). ``threat_status`` reads the sync's own record (``sync.state``): only ``done`` is ``synced``
@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 import subprocess
 import threading
+from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from .. import state
@@ -133,15 +134,26 @@ def _seconds(value: Any) -> Optional[float]:
         return None
 
 
-def threat_status(cfg: Any, ruleset_mod: Any) -> dict[str, Any]:
-    """The local threat graph's state (module doc) and its rule counts."""
+@dataclass(frozen=True)
+class GraphStatus:
+    """The local threat graph's *state* (synced, syncing, behind, unavailable or unknown: only a finished sync is
+    synced), its verified and community rule counts, and when the last finished sync ended (None when none has)."""
+
+    state: str
+    verified_rules: int
+    community_rules: int
+    last_sync: Optional[float] = None
+
+
+def threat_status(cfg: Any, ruleset_mod: Any) -> GraphStatus:
+    """The local threat graph's state (module doc) and its rule counts (engine SDK I1: a typed record)."""
     record = state.read_for_graph(cfg.context_graph_id)
     status = str(record.get("status") or "")
     synced_at = _seconds(record.get("updated_at")) if status == "done" else None
     counts = ruleset_sync_counts(ruleset_mod.peek(cfg))
-    return {"state": "syncing" if LOCK.locked() else _STATES.get(status, "unknown"),
-            "verified_rules": counts["public"], "community_rules": counts["community"], "last_sync": synced_at}
+    return GraphStatus(state="syncing" if LOCK.locked() else _STATES.get(status, "unknown"),
+                       verified_rules=int(counts["public"]), community_rules=int(counts["community"]), last_sync=synced_at)
 
 
-__all__ = ["LOCK", "graph_source_count", "network_sync_argv", "person_sync", "ruleset_sync_counts", "run_once", "start_background",
+__all__ = ["LOCK", "GraphStatus", "graph_source_count", "network_sync_argv", "person_sync", "ruleset_sync_counts", "run_once", "start_background",
            "threat_status"]

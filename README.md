@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-944 Python files, 143,515 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+947 Python files, 143,813 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -934,19 +934,19 @@ plugins/blackbox/
 | `kernel/` | 132 | 16,966 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,612 | `██████████` |
-| `agent_hooks/` | 57 | 11,542 | `████████` |
+| `agent_hooks/` | 57 | 11,549 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
 | `dashboard/` | 54 | 8,263 | `█████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
-| `sync/` | 34 | 5,244 | `███` |
+| `sync/` | 34 | 5,259 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
+| `sdk/` | 21 | 2,734 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
-| `sdk/` | 19 | 2,653 | `██` |
+| `engine/` | 24 | 2,684 | `██` |
 | `attach/` | 15 | 2,526 | `██` |
-| `engine/` | 23 | 2,498 | `██` |
 | `audit/` | 13 | 2,195 | `█` |
 | `notify/` | 12 | 1,614 | `█` |
-| `approvals/` | 11 | 1,508 | `█` |
+| `approvals/` | 11 | 1,513 | `█` |
 | `desktop/` | 4 | 884 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
@@ -1436,7 +1436,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 34 files · 5,244 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 34 files · 5,259 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -1854,7 +1854,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 57 files · 11,542 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 57 files · 11,549 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1919,7 +1919,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 11 files · 1,508 lines</summary>
+<summary><b><code>approvals/</code></b> · 11 files · 1,513 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1959,7 +1959,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 23 files · 2,498 lines</summary>
+<summary><b><code>engine/</code></b> · 24 files · 2,684 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1969,7 +1969,7 @@ Click a module to open its file list.
 | `configuration.py` | The engine's protection settings and each agent's protection: read, and changed through the approvals judge like |
 | `contract/__init__.py` | The v1 contract: the route table, the OpenAPI document and the client models generated from it |
 | `contract/__main__.py` | ``python -m plugins.blackbox.engine.contract``: regenerate the committed spec and client models |
-| `contract/client_source.py` | The Python client's models (``blackbox/models.py``), generated from the public records |
+| `contract/client_source.py` | The Python client's models (``blackbox/models.py`` and its parts), generated from the public records |
 | `contract/openapi.py` | The OpenAPI document of ``/api/v1``, built from the route table and the public records |
 | `contract/routes.py` | The v1 routes: every operation an application may call, who may call it, and what it takes and gives |
 | `contract/typescript_source.py` | The TypeScript client's records and route scopes (``sdk/typescript/src/models.ts``), generated from the |
@@ -1983,6 +1983,7 @@ Click a module to open its file list.
 | `models/reading.py` | ``read_record(model, data)``: a request body as a public record, strictly — the fields the record declares, each |
 | `models/records.py` | The public records of the engine SDK: what every ``/api/v1`` answer and request holds (design §5.2) |
 | `models/schema.py` | Read a public record's fields as plain facts: their type, whether they may be left out, their choices |
+| `models/shield_records.py` | The shields screen's public records (engine SDK §18): a shield's card and its parts, and Network Shield's SSH access |
 | `proof.py` | The engine's side of the connection proof and the credential (the client's ``blackbox/proof.py``) |
 | `readings.py` | How the engine's reads map each package's own answer onto a public record (``engine.models``): the agents, the |
 | `verdicts.py` | Today's guard and audit answers as the public records: a ``ToolCallVerdict`` as a ``Verdict``, a |
@@ -2034,14 +2035,16 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 19 files · 2,653 lines</summary>
+<summary><b><code>sdk/</code></b> · 21 files · 2,734 lines</summary>
 
 | File | What it does |
 |---|---|
 | `example_apps/python/findings_monitor.py` | A live findings monitor: prints every finding Blackbox makes, as it happens |
 | `example_apps/python/guarded_bot.py` | A guarded bot: your own agent, protected by Blackbox with a few lines |
 | `python/blackbox/__init__.py` | The Blackbox engine client for Python: the standard way an application uses the local Blackbox engine |
+| `python/blackbox/_agent_models.py` | The engine SDK's agent screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_record.py` | The base every client record extends: ``from_json`` with nested records, tuples, defaults and ``extra`` |
+| `python/blackbox/_shield_models.py` | The engine SDK's shield screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/agent.py` | ``bb.agent(name)``: protect your own agent or bot with the same judgement every coding agent gets |
 | `python/blackbox/aio.py` | ``AsyncClient``: the same client, every call awaitable (design §2: sync and async have one shape) |
 | `python/blackbox/client.py` | ``connect()`` and the clients: the one connection rule |
