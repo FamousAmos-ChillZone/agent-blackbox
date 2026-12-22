@@ -16,10 +16,13 @@ shield's ``keep-blocked`` and applies at once.
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from . import models
 from .changes import Outcome, approval_record, through_approvals
+
+if TYPE_CHECKING:   # imported lazily inside the functions
+    from .. import shields
 
 FILES = "file-shield"
 PERMISSION_SET_ROUTE = f"/api/shields/{FILES}/api/permission-set"
@@ -34,9 +37,7 @@ class NotAsked(Exception):
 
 def permissions(agent: Optional[str] = None) -> tuple[models.Permission, ...]:
     from .. import shields
-    view = shields.permissions_view(agent=agent) or {}
-    return tuple(models.Permission(capability=str(row["id"]), mode=str(row["mode"]), agent=agent)
-                 for row in view.get("permissions") or ())
+    return tuple(models.Permission(capability=row.id, mode=row.mode, agent=agent) for row in shields.front.permission_modes(agent=agent))
 
 
 def set_permission(change: models.PermissionChange) -> Outcome:
@@ -54,21 +55,20 @@ def set_permission(change: models.PermissionChange) -> Outcome:
     return through_approvals(PERMISSION_SET_ROUTE, payload, apply)
 
 
-def _ask(row: Mapping[str, Any], state: str = "waiting") -> models.Ask:
-    return models.Ask(id=str(row["id"]), agent=str(row.get("agent") or ""), capability=str(row["permission"]),
-                      what=str(row.get("what") or ""), state=state, asked_at=float(row.get("created") or 0),
-                      detail=str(row.get("text") or ""))
+def _ask(row: shields.front.OpenAsk, state: str = "waiting") -> models.Ask:
+    return models.Ask(id=row.id, agent=row.agent, capability=row.permission, what=row.what, state=state,
+                      asked_at=row.created, detail=row.text)
 
 
-def _open_rows() -> list[Mapping[str, Any]]:
+def _open_rows() -> tuple[shields.front.OpenAsk, ...]:
     from .. import shields
-    return list((shields.permission_requests() or {}).get("requests") or ())
+    return shields.front.open_asks()
 
 
 def asks(agent: Optional[str] = None, instance: str = "") -> tuple[models.Ask, ...]:
     """The open asks; an *agent*: only its own INSTANCE's (Sara's U1), none when its instance can not be told."""
     return tuple(_ask(row) for row in _open_rows()
-                 if agent is None or (bool(instance) and row.get("agent") == agent and row.get("instance") == instance))
+                 if agent is None or (bool(instance) and row.agent == agent and row.instance == instance))
 
 
 def ask(request: models.AskRequest, *, agent: str, pid: int, instance: str = "") -> models.Ask:
@@ -84,7 +84,7 @@ def ask(request: models.AskRequest, *, agent: str, pid: int, instance: str = "")
 def answer_ask(ask_id: str, answer: models.AskAnswer) -> Optional[Outcome]:
     """The person's *answer* to ask *ask_id*; None when no such ask is open."""
     from .. import shields
-    row = next((each for each in _open_rows() if each.get("id") == ask_id), None)
+    row = next((each for each in _open_rows() if each.id == ask_id), None)
     if row is None:
         return None
     payload = {"id": ask_id, "choice": CHOICES[answer.answer]}

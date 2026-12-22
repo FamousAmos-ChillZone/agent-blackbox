@@ -17,6 +17,7 @@ reads the network indicators.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
 from .files.sandbox import permissions
@@ -57,6 +58,45 @@ def permission_requests() -> JsonValue:
     return call_api(FILES, "GET", "permission-requests", quiet_context(), {})
 
 
+@dataclass(frozen=True)
+class PermissionMode:
+    """One permission's mode in File Shield's permissions view (``block`` | ``ask`` | ``allow``)."""
+
+    id: str
+    mode: str
+
+
+@dataclass(frozen=True)
+class OpenAsk:
+    """One open ask: an agent wanted *permission* (``what`` it was doing, the shield's ``text`` for the person), when
+    it was ``created``, and the agent ``instance`` it came from ("" when it was not told)."""
+
+    id: str
+    agent: str
+    permission: str
+    what: str = ""
+    created: float = 0.0
+    text: str = ""
+    instance: str = ""
+
+    @classmethod
+    def of(cls, row: Mapping[str, Any]) -> OpenAsk:
+        return cls(id=str(row["id"]), agent=str(row.get("agent") or ""), permission=str(row["permission"]),
+                   what=str(row.get("what") or ""), created=float(row.get("created") or 0), text=str(row.get("text") or ""),
+                   instance=str(row.get("instance") or ""))
+
+
+def permission_modes(agent: Optional[str] = None, project: Optional[str] = None) -> tuple[PermissionMode, ...]:
+    """Each permission's mode for *agent* (in *project*), typed (engine SDK I1: permissions)."""
+    view = permissions_view(agent=agent, project=project) or {}
+    return tuple(PermissionMode(id=str(row["id"]), mode=str(row["mode"])) for row in view.get("permissions") or ())
+
+
+def open_asks() -> tuple[OpenAsk, ...]:
+    """The open asks, typed (engine SDK I1: permissions)."""
+    return tuple(OpenAsk.of(row) for row in (permission_requests() or {}).get("requests") or ())
+
+
 def answer_permission(body: Mapping[str, Any]) -> JsonValue:
     """Answer an agent's ask AS GIVEN: no approval check here. A caller passes the answer through ``approvals.decide``
     first (the engine's ``through_approvals``), so an "Allow" waits for the person; called directly it would apply."""
@@ -64,14 +104,13 @@ def answer_permission(body: Mapping[str, Any]) -> JsonValue:
 
 
 def request_permission(permission: str, *, agent: str, what: str, pid: int = 0, folder: str = "",
-                       instance: str = "") -> Optional[dict[str, Any]]:
+                       instance: str = "") -> Optional[OpenAsk]:
     """Open an agent's ask for *permission* (the person answers it) and answer it as the ``permission-requests`` read
     shows it — the one already open for this agent and permission when there is one. None when the permission is not
     on "ask" for that agent there (it is allowed, or blocked, and nobody is asked)."""
     permissions.ask(permission, agent, instance, folder, what, pid)
-    open_now = [row for row in (permission_requests() or {}).get("requests") or ()
-                if row.get("agent") == agent and row.get("permission") == permission
-                and (not instance or row.get("instance") == instance)]
+    open_now = [row for row in open_asks()
+                if row.agent == agent and row.permission == permission and (not instance or row.instance == instance)]
     return open_now[-1] if open_now else None
 
 
@@ -83,5 +122,5 @@ def freeze_status() -> JsonValue:
     return call_api(NETWORK, "GET", "freeze", quiet_context(), {})
 
 
-__all__ = ["answer_permission", "call_api", "freeze_status", "permission_requests", "permissions_view", "quiet_context",
-           "request_permission", "set_permission", "ssh_status"]
+__all__ = ["OpenAsk", "PermissionMode", "answer_permission", "call_api", "freeze_status", "open_asks", "permission_modes",
+           "permission_requests", "permissions_view", "quiet_context", "request_permission", "set_permission", "ssh_status"]

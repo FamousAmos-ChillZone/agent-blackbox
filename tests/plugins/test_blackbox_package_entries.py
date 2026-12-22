@@ -248,7 +248,7 @@ def test_an_agents_ask_goes_through_the_permission_stores_ask_and_answers_the_op
     monkeypatch.setattr(shields.front.permissions, "ask", ask)
     monkeypatch.setattr(shields.front, "permission_requests", lambda: {"requests": [
         {"id": "r-0", "agent": "claude-code", "permission": "network", "instance": ""}, *open_rows]})
-    assert shields.request_permission("network", agent="codex", what="fetch the docs", pid=42)["id"] == "r-1"
+    assert shields.request_permission("network", agent="codex", what="fetch the docs", pid=42).id == "r-1"
     assert asked == [("network", "codex", "", "", "fetch the docs", 42)]
     monkeypatch.setattr(shields.front.permissions, "ask", lambda *a, **k: False)
     assert shields.request_permission("docker", agent="codex", what="build") is None   # not on ask: nobody asked
