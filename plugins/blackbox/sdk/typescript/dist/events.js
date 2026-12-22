@@ -17,6 +17,9 @@ import { makePage } from "./namespaces.js";
 const PATH = "/api/v1/events";
 export const MAX_WAIT_SECONDS = 25;
 const AWAY_PAUSE_MS = 1000;
+/** What an events page says when asked to page itself: the log never ends, so its cursor is followed by a stream. */
+const FOLLOW_EVENTS = "the event log never ends: follow it with bb.events.stream({ cursor }), or ask "
+    + "bb.events.read({ cursor: page.nextCursor })";
 function query(cursor, kinds, wait) {
     const values = { wait: String(wait) };
     if (cursor)
@@ -28,7 +31,7 @@ function query(cursor, kinds, wait) {
 async function page(c, cursor, kinds, wait) {
     const answer = await c.request("GET", PATH, { query: query(cursor, kinds, wait), timeoutMs: wait * 1000 + c.options.timeoutMs });
     const body = (answer.body ?? {});
-    return makePage(body.items ?? [], body.next_cursor ?? null, null); // events have no total; the stream pages itself
+    return makePage(body.items ?? [], body.next_cursor ?? null, null, undefined, FOLLOW_EVENTS); // events have no total
 }
 /** An endless, resumable async iterable of events. */
 export class EventStream {

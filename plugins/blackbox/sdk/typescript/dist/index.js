@@ -16,5 +16,5 @@ export { Agent } from "./agent.js";
 export * from "./errors.js";
 export { EventStream, Subscription } from "./events.js";
 export { ROUTES } from "./models.js";
-export { Change } from "./namespaces.js";
+export { Change, PageNotFollowable } from "./namespaces.js";
 export { proveListener } from "./listener.js";

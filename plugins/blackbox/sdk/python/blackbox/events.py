@@ -38,6 +38,10 @@ GAP = "gap"
 log = logging.getLogger("blackbox.events")
 
 
+#: What an events page says when asked to page itself: the log never ends, so its cursor is followed by a stream.
+FOLLOW_EVENTS = ("the event log never ends: follow it with bb.events.stream(cursor), or ask "
+                 "bb.events.read(cursor=page.next_cursor)")
+
 class EventStream:
     """An endless, resumable iterator of events. ``cursor`` is where the next page starts; ``close()`` ends it
     (after the poll in flight, at most ``wait`` seconds)."""
@@ -130,7 +134,7 @@ class Events(_Namespace):
         query = {name: value for name, value in (("cursor", cursor), ("kinds", ",".join(kinds) if kinds else None),
                                                  ("wait", str(min(float(wait), MAX_WAIT_SECONDS)))) if value}
         return _page(self._c.request("GET", PATH, query=query, timeout=float(wait) + self._c.options.timeout),
-                     models.Event)
+                     models.Event, instead=FOLLOW_EVENTS)
 
     def stream(self, cursor: Optional[str] = None, *, kinds: Optional[Iterable[str]] = None,
                wait: float = MAX_WAIT_SECONDS) -> EventStream:

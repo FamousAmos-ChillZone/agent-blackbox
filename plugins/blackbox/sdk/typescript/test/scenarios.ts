@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import readline from "node:readline";
-import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, NotAuthorized, ScopeRefused, connect } from "../src/index.ts";
+import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, NotAuthorized, PageNotFollowable, ScopeRefused, connect } from "../src/index.ts";
 
 async function pause(): Promise<void> {
   console.log("ready");
@@ -179,6 +179,8 @@ const scenarios: Record<string, () => Promise<void>> = {
     const bb = await connect();
     const now = await bb.events.read({ cursor: "now" });
     assert.ok(now.items.length === 0 && now.nextCursor);
+    await assert.rejects(async () => { for await (const _ of now.iterAll()) { /* never a silent end */ } },
+                         (error: Error) => error instanceof PageNotFollowable && /stream/.test(error.message));
     const got: string[] = [];
     let arrived!: () => void;
     const first = new Promise<void>((done) => { arrived = done; });

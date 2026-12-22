@@ -14,11 +14,23 @@
 import { ApprovalDenied, ApprovalExpired, EngineError } from "./errors.js";
 import { HELD } from "./wire.js";
 export const POLL_MS = 500;
-/** A page of `items`; `fetch` asks the same list again from a cursor (none: no more pages). */
-export function makePage(items, nextCursor, total, fetch) {
+/** This page holds a cursor the page itself can not follow; the message says what to do instead (for events:
+ * `bb.events.stream()`, or `read({ cursor: page.nextCursor })`). A use of the client, not an engine failure. */
+export class PageNotFollowable extends Error {
+    name = "PageNotFollowable";
+}
+/** A page of `items`; `fetch` asks the same list again from a cursor; `instead` says what to do for a page with a
+ * cursor and no `fetch`. */
+export function makePage(items, nextCursor, total, fetch, instead = "") {
     const self = {
         items, nextCursor, total,
-        nextPage: async () => (nextCursor !== null && fetch ? fetch(nextCursor) : null),
+        nextPage: async () => {
+            if (nextCursor === null)
+                return null;
+            if (!fetch)
+                throw new PageNotFollowable(instead || "this page was not read from a list the client can ask again");
+            return fetch(nextCursor);
+        },
         async *iterAll() {
             const seen = new Set();
             for (let current = self; current; current = await current.nextPage()) {

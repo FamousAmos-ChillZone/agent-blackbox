@@ -28,6 +28,10 @@ export interface StreamOptions {
   wait?: number;
 }
 
+/** What an events page says when asked to page itself: the log never ends, so its cursor is followed by a stream. */
+const FOLLOW_EVENTS = "the event log never ends: follow it with bb.events.stream({ cursor }), or ask "
+  + "bb.events.read({ cursor: page.nextCursor })";
+
 interface Timed extends Requester { readonly options: { timeoutMs: number } }
 
 function query(cursor: string | null | undefined, kinds: string[] | undefined, wait: number): Record<string, string> {
@@ -40,7 +44,7 @@ function query(cursor: string | null | undefined, kinds: string[] | undefined, w
 async function page(c: Timed, cursor: string | null | undefined, kinds: string[] | undefined, wait: number): Promise<Page<m.Event>> {
   const answer = await c.request("GET", PATH, { query: query(cursor, kinds, wait), timeoutMs: wait * 1000 + c.options.timeoutMs });
   const body = (answer.body ?? {}) as { items?: m.Event[]; next_cursor?: string | null };
-  return makePage(body.items ?? [], body.next_cursor ?? null, null);   // events have no total; the stream pages itself
+  return makePage(body.items ?? [], body.next_cursor ?? null, null, undefined, FOLLOW_EVENTS);   // events have no total
 }
 
 /** An endless, resumable async iterable of events. */

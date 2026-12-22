@@ -38,14 +38,24 @@ class Page(Generic[Record]):
     next_cursor: Optional[str] = None
     #: How many there are in all, when the engine can tell it exactly (the owner's findings); else None.
     total: Optional[int] = None
-    #: Asks the same list again from a cursor (set by the namespace that read this page; None: no more pages).
+    #: Asks the same list again from a cursor (set by the namespace that read this page).
     _fetch: Optional[Callable[[str], Page[Record]]] = field(default=None, repr=False, compare=False)
+    #: What to do instead, for a page with a cursor that this page can not follow itself (an events page).
+    _instead: str = field(default="", repr=False, compare=False)
 
     def next_page(self) -> Optional[Page[Record]]:
-        """The next page of the same list, or None when this is the last one."""
-        if self.next_cursor is None or self._fetch is None:
+        """The next page of the same list, or None when this is the last one. A page holding a cursor it can not
+        follow (an events page: the log never ends; a change's answer) raises :class:`PageNotFollowable` saying
+        what to do instead, never None: None would read as "that was all"."""
+        if self.next_cursor is None:
             return None
+        if self._fetch is None:
+            raise PageNotFollowable(self._instead or "this page was not read from a list the client can ask again")
         return self._fetch(self.next_cursor)
+
+    async def anext_page(self) -> Optional[Page[Record]]:
+        """:meth:`next_page` for the async client, asked in a worker thread, never on the event loop."""
+        return await asyncio.to_thread(self.next_page)
 
     def iter_all(self) -> Iterator[Record]:
         """Every item from this page on, asking for each next page as the last one runs out (auto-paging). An
@@ -98,12 +108,20 @@ class Change(Generic[Record]):
             pause.wait(poll_every)
 
 
-def _page(answer: Answer, record: type, fetch: Optional[Callable[[str], Page]] = None) -> Page:
-    """*answer*'s list as a :class:`Page` of *record*; *fetch* asks the same list from a cursor (auto-paging)."""
+class PageNotFollowable(RuntimeError):
+    """This page holds a cursor the page itself can not follow; the message says what to do instead (for events:
+    ``bb.events.stream()``, or ``read(cursor=page.next_cursor)``). A use of the client, not an engine failure."""
+
+
+def _page(answer: Answer, record: type, fetch: Optional[Callable[[str], Page]] = None, *,
+          instead: str = "") -> Page:
+    """*answer*'s list as a :class:`Page` of *record*; *fetch* asks the same list from a cursor (auto-paging),
+    *instead* says what to do for a page with a cursor and no *fetch*."""
     body = answer.body if isinstance(answer.body, dict) else {}
     total = body.get("total")
     return Page(tuple(record.from_json(item) for item in body.get("items") or ()), body.get("next_cursor"),
-                total if isinstance(total, int) and not isinstance(total, bool) else None, _fetch=fetch)
+                total if isinstance(total, int) and not isinstance(total, bool) else None, _fetch=fetch,
+                _instead=instead)
 
 
-__all__ = ["POLL_SECONDS", "Change", "Page"]
+__all__ = ["POLL_SECONDS", "Change", "Page", "PageNotFollowable"]

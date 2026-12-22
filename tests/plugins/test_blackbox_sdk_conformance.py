@@ -374,6 +374,8 @@ def _py_events_now_and_on(fake, pause):
     bb = blackbox.connect(home=fake.home)
     now = bb.events.read("now")
     assert now.items == () and now.next_cursor
+    with pytest.raises(blackbox.PageNotFollowable, match="stream"):   # never a silent end: the log goes on
+        list(now.iter_all())
     got, arrived = [], threading.Event()
     subscription = bb.events.on("finding", lambda event: (got.append(event.ref), arrived.set()),
                                 cursor=now.next_cursor, wait=1)

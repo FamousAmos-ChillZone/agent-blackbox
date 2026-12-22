@@ -27,14 +27,22 @@ export interface Page<T> {
     nextCursor: string | null;
     /** How many there are in all, when the engine can tell it exactly (the owner's findings); else null. */
     total: number | null;
-    /** The next page of the same list, or null when this is the last one. */
+    /** The next page of the same list, or null when this is the last one. A page holding a cursor it can not follow
+     * (an events page: the log never ends; a change's answer) throws `PageNotFollowable` saying what to do instead,
+     * never null: null would read as "that was all". */
     nextPage(): Promise<Page<T> | null>;
     /** Every item from this page on, asking for each next page as the last one runs out (auto-paging):
      * `for await (const finding of page.iterAll())`. An engine that gives a cursor twice throws `EngineError`. */
     iterAll(): AsyncIterable<T>;
 }
-/** A page of `items`; `fetch` asks the same list again from a cursor (none: no more pages). */
-export declare function makePage<T>(items: readonly T[], nextCursor: string | null, total: number | null, fetch?: (cursor: string) => Promise<Page<T>>): Page<T>;
+/** This page holds a cursor the page itself can not follow; the message says what to do instead (for events:
+ * `bb.events.stream()`, or `read({ cursor: page.nextCursor })`). A use of the client, not an engine failure. */
+export declare class PageNotFollowable extends Error {
+    name: string;
+}
+/** A page of `items`; `fetch` asks the same list again from a cursor; `instead` says what to do for a page with a
+ * cursor and no `fetch`. */
+export declare function makePage<T>(items: readonly T[], nextCursor: string | null, total: number | null, fetch?: (cursor: string) => Promise<Page<T>>, instead?: string): Page<T>;
 /** The result of a change: applied with its new `value`, or held with its `approval`. */
 export declare class Change<T> {
     readonly applied: boolean;

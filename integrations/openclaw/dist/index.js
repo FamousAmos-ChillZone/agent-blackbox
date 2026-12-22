@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d2b131e366326194dd0ba28c6f975c3b556698b69ca9b4cbbf476ab1c95344de */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:7b4ac712362e90966f906edc74e9ba4ec68f84f4abd8f60f1e2126cca0b38ff3 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3914,12 +3914,21 @@ var HELD = 428;
 
 // ../../plugins/blackbox/sdk/typescript/dist/namespaces.js
 var POLL_MS2 = 500;
-function makePage(items, nextCursor, total, fetch2) {
+var PageNotFollowable = class extends Error {
+  name = "PageNotFollowable";
+};
+function makePage(items, nextCursor, total, fetch2, instead = "") {
   const self = {
     items,
     nextCursor,
     total,
-    nextPage: async () => nextCursor !== null && fetch2 ? fetch2(nextCursor) : null,
+    nextPage: async () => {
+      if (nextCursor === null)
+        return null;
+      if (!fetch2)
+        throw new PageNotFollowable(instead || "this page was not read from a list the client can ask again");
+      return fetch2(nextCursor);
+    },
     async *iterAll() {
       const seen = /* @__PURE__ */ new Set();
       for (let current = self; current; current = await current.nextPage()) {
@@ -4234,6 +4243,7 @@ var Jobs = class extends Namespace {
 var PATH = "/api/v1/events";
 var MAX_WAIT_SECONDS = 25;
 var AWAY_PAUSE_MS = 1e3;
+var FOLLOW_EVENTS = "the event log never ends: follow it with bb.events.stream({ cursor }), or ask bb.events.read({ cursor: page.nextCursor })";
 function query2(cursor, kinds, wait) {
   const values = { wait: String(wait) };
   if (cursor)
@@ -4245,7 +4255,7 @@ function query2(cursor, kinds, wait) {
 async function page2(c, cursor, kinds, wait) {
   const answer = await c.request("GET", PATH, { query: query2(cursor, kinds, wait), timeoutMs: wait * 1e3 + c.options.timeoutMs });
   const body = answer.body ?? {};
-  return makePage(body.items ?? [], body.next_cursor ?? null, null);
+  return makePage(body.items ?? [], body.next_cursor ?? null, null, void 0, FOLLOW_EVENTS);
 }
 var EventStream = class {
   c;

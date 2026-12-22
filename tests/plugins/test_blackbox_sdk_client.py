@@ -503,3 +503,31 @@ def test_auto_paging_stops_at_the_last_page_and_refuses_a_cursor_given_twice():
     with pytest.raises(errors.EngineError):
         list(looping.iter_all())
     assert Page(("only",)).next_page() is None
+
+
+def test_a_page_with_a_cursor_it_can_not_follow_says_so_in_both_clients():
+    """The reviewer's finding on auto-paging: a page that holds a cursor but has nothing to follow it with (a change's
+    answer, an events page) ended ``iter_all`` after its first page, as if that were all. It raises
+    ``PageNotFollowable`` instead, in both clients; ``anext_page`` is the async client's own. (Events pages:
+    the conformance scenario events_now_and_on.)"""
+    import json as _json
+    import shutil
+    import subprocess
+    from blackbox.pages import Page
+
+    held = Page(("a",), "c-1")   # as a change's answer comes back: no fetch
+    with pytest.raises(blackbox.PageNotFollowable):
+        list(held.iter_all())
+    with pytest.raises(blackbox.PageNotFollowable):
+        asyncio.run(held.anext_page())
+    assert Page(("only",)).next_page() is None and asyncio.run(Page(("only",)).anext_page()) is None
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not installed")
+    built = (SDK.parent / "typescript" / "dist" / "namespaces.js").as_uri()
+    script = (f"import {{ makePage, PageNotFollowable }} from {_json.dumps(built)};"
+              "const page = makePage(['a'], 'c-1', null);"
+              "page.nextPage().then(() => console.log('followed'), (e) => console.log(e instanceof PageNotFollowable));")
+    told = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60,
+                          check=True).stdout.strip()
+    assert told == "true"
