@@ -24,6 +24,7 @@ from typing import Any, Callable, Optional
 from .. import state
 from ..core_snapshot import CEILING_SECONDS as WAIT_CEILING_SECONDS
 from .argv import network_sync_argv
+from .person import person_sync
 
 logger = logging.getLogger(__name__)
 #: One background sync per process.
@@ -134,5 +135,5 @@ def threat_status(cfg: Any, ruleset_mod: Any) -> dict[str, Any]:
             "verified_rules": counts["public"], "community_rules": counts["community"], "last_sync": synced_at}
 
 
-__all__ = ["LOCK", "graph_source_count", "network_sync_argv", "ruleset_sync_counts", "run_once", "start_background",
+__all__ = ["LOCK", "graph_source_count", "network_sync_argv", "person_sync", "ruleset_sync_counts", "run_once", "start_background",
            "threat_status"]
