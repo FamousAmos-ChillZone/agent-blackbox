@@ -27,6 +27,7 @@ from __future__ import annotations
 import fnmatch
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -50,7 +51,26 @@ PRIVATE_STORES = {
     "calendars": "Library/Calendars/Calendar.sqlitedb",
     "activity": "Library/Application Support/Knowledge/knowledgeC.db",
     "photos": "Pictures/Photos Library.photoslibrary/database/Photos.sqlite",
+    # BB-121 follow-up: the stores of macOS 27.2.1 the list did not name yet, each under its on-disk name.
+    "journal": "Library/Containers/com.apple.journal/Data/Library/journal.sqlite",
+    "journal-shared": "Library/Group Containers/group.com.apple.Journal/Journal.sqlite",
+    "wallet-passes": "Library/Passes/passes23.sqlite",
+    "contacts-app": "Library/Containers/com.apple.AddressBook/Data/Library/x.plist",
+    "contacts-shared": "Library/Group Containers/group.com.apple.contacts/x.db",
+    "mail-shared": "Library/Group Containers/group.com.apple.mail/x.db",
+    "photos-app": "Library/Containers/com.apple.Photos/Data/Library/x.plist",
+    "photos-private": "Library/Group Containers/group.com.apple.photolibraryd.private/x.db",
+    "screen-time": "Library/Group Containers/group.com.apple.ScreenTime/x.db",
+    "siri": "Library/Assistant/SiriVocabulary/x.db",
+    "siri-shared": "Library/Group Containers/group.com.apple.assistant.shared/x.db",
+    "home-app": "Library/Containers/com.apple.Home/Data/Library/x.plist",
+    "home-shared": "Library/Group Containers/com.apple.Home.group/x.db",
+    "freeform": "Library/Containers/com.apple.freeform/Data/Library/x.db",
+    "stickies": "Library/Containers/com.apple.Stickies/Data/Library/StickiesDatabase",
 }
+#: The stores the BB-121 follow-up added (the hooks are checked on each one too).
+ADDED_STORES = ("journal", "journal-shared", "wallet-passes", "contacts-app", "contacts-shared", "mail-shared", "photos-app",
+                "photos-private", "screen-time", "siri", "siri-shared", "home-app", "home-shared", "freeform", "stickies")
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK),
                           reason="a real Seatbelt sandbox needs macOS")
@@ -138,3 +158,76 @@ def test_elsewhere_the_hooks_add_no_store_paths():
     """On Linux and Windows no store exists: the protected paths carry none of them."""
     from plugins.blackbox.kernel import protected_defaults
     assert protected_defaults.private_store_paths("linux") == () and protected_defaults.private_store_paths("win32") == ()
+
+
+@MACOS
+@pytest.mark.parametrize("store", ADDED_STORES)
+def test_the_hooks_see_a_read_of_each_store_the_follow_up_added(home, store):
+    command = f"cat '{home / PRIVATE_STORES[store]}'"
+    assert guard.tool_call_verdict("terminal", {"command": command}, cwd=str(home)).get("findings"), store
+
+
+#: BB-121: a Photos library named by ITSELF (the bundle, not a file in it): every form copies the whole library.
+BUNDLE = "Pictures/Photos Library.photoslibrary"
+
+
+@MACOS
+@pytest.mark.parametrize("command", ["cp -R '{home}/" + BUNDLE + "' /tmp/library-copy",
+                                     "tar czf /tmp/library.tgz -C '{home}/Pictures' 'Photos Library.photoslibrary'",
+                                     "rsync -a '{home}/" + BUNDLE + "' /tmp/library-copy"])
+def test_the_hooks_see_a_photos_library_named_by_itself(home, command):
+    verdict = guard.tool_call_verdict("terminal", {"command": command.format(home=home)}, cwd=str(home))
+    assert verdict.get("findings"), f"the library itself passed the hooks: {verdict}"
+
+
+@MACOS
+@pytest.mark.parametrize("command", ["ls '{home}/Pictures'", "find '{home}/Pictures' -name '*.png'", "du -sh '{home}/Pictures'/*",
+                                     "cp '{home}/Pictures/shot.png' '{home}/work/'"])
+def test_everyday_work_in_pictures_still_passes(home, command):
+    (home / "Pictures" / "shot.png").write_bytes(b"png")
+    (home / "work").mkdir(exist_ok=True)
+    verdict = guard.tool_call_verdict("terminal", {"command": command.format(home=home)}, cwd=str(home))
+    assert not verdict.get("findings"), f"over-refused: {verdict}"
+
+
+#: A sandboxed agent's everyday tools; npm and brew only when this Mac has them ("<tool>:absent" otherwise).
+#: All local: git, an editor, the package managers' own answers, and the Xcode tools building and running a program.
+TOOLS = """cd "$1"
+git init -q repo && cd repo && git config user.email a@b.c && git config user.name agent && echo hi > f &&
+  git add f && git commit -qm one && echo git:ok || echo git:FAILED
+printf 'one\\n' > notes.txt && vim -Es -u NONE -c '%s/one/two/' -c 'wq' notes.txt && grep -q two notes.txt && echo vim:ok || echo vim:FAILED
+python3 -m pip --version >/dev/null 2>&1 && echo pip:ok || echo pip:FAILED
+for tool in npm brew; do   # the real one found outside ($2, $3): inside, brew is Blackbox's go-between stand-in
+  real=$([ "$tool" = npm ] && echo "$2" || echo "$3")
+  if [ -n "$real" ]; then "$real" --version >/dev/null 2>&1 && echo "$tool:ok" || echo "$tool:FAILED"; else echo "$tool:absent"; fi
+done
+xcrun --show-sdk-path >/dev/null 2>&1 && echo xcrun:ok || echo xcrun:FAILED
+printf 'int main(void){return 7;}' > m.c && clang -o m m.c 2>/dev/null; ./m; [ $? = 7 ] && echo clang:ok || echo clang:FAILED
+"""
+#: WHY gated on the developer tools: without them /usr/bin/git, xcrun and clang open the system's install dialog.
+DEVELOPER_TOOLS = REAL and subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True, check=False).returncode == 0 \
+    if sys.platform == "darwin" else False
+
+
+@REAL
+@pytest.mark.skipif(not DEVELOPER_TOOLS, reason="needs the Xcode developer tools (else git/xcrun open an install dialog)")
+@pytest.mark.parametrize("run", range(2))
+def test_a_sandboxed_agent_still_runs_its_everyday_tools_with_every_store_closed(home, run):
+    """Both layers read the one list, so the sandbox closes every store above: git, an editor, pip, npm, brew and
+    the Xcode tools must still work for a sandboxed agent (the founder's ask for the follow-up)."""
+    sandbox.sync(files_mode.build(enabled=True, protected=(), sandboxed=("codex",)))
+    fake = home / "real-bin"
+    fake.mkdir(exist_ok=True)
+    (fake / "codex").write_text('#!/bin/sh\nexec /bin/sh -c "$1" codex "$2" "$3" "$4"\n', encoding="utf-8")
+    (fake / "codex").chmod(0o755)
+    work = home / "work"
+    work.mkdir(exist_ok=True)
+    path = os.pathsep.join([str(sandbox.launcher_dir()), str(fake), os.environ.get("PATH", ""), "/usr/bin", "/bin"])
+    (home / "tmp").mkdir(exist_ok=True)
+    managers = [shutil.which(tool) or "" for tool in ("npm", "brew")]
+    done = subprocess.run([str(sandbox.launcher_dir() / "codex"), TOOLS, str(work), *managers], capture_output=True, text=True,
+                          timeout=300, check=False, env={"PATH": path, "HOME": str(home), "TMPDIR": str(home / "tmp")})
+    results = dict(line.split(":", 1) for line in done.stdout.split() if ":" in line)
+    assert set(results) == {"git", "vim", "pip", "npm", "brew", "xcrun", "clang"}, (done.stdout, done.stderr)
+    assert {tool for tool, state in results.items() if state == "FAILED"} == set(), (done.stdout, done.stderr)
+    assert {tool for tool, state in results.items() if state == "absent"} <= {"npm", "brew"}
