@@ -14,6 +14,7 @@ plugins.blackbox.engine.contract``); the drift test fails until both are committ
 from __future__ import annotations
 
 from .agent_records import (
+    Agent,
     AgentAction,
     AgentCoverage,
     AgentFacet,
@@ -25,6 +26,7 @@ from .agent_records import (
     AgentProcess,
     AgentProfile,
     AgentProfileDetail,
+    AgentProtection,
     AgentScopeSettings,
 )
 from .conversation_records import ConversationTurn, FindingConversation, KeptPrompt
@@ -60,8 +62,6 @@ from .permission_records import (
 from .reading import BadRecord, read_record
 from .records import (
     MODELS,
-    Agent,
-    AgentProtection,
     Approval,
     ApprovalAnswer,
     ApprovalChallenge,
@@ -102,7 +102,7 @@ from .shield_records import (
     ShieldEventStep,
 )
 
-MODELS.update({model.__name__: model for model in (AgentAction, AgentInstance, AgentCoverage, AgentProblem, AgentProfile,
+MODELS.update({model.__name__: model for model in (Agent, AgentProtection, AgentAction, AgentInstance, AgentCoverage, AgentProblem, AgentProfile,
                                                     AgentProcess, AgentFacet, AgentHistoryFacets, AgentInstructionFile,
                                                     AgentScopeSettings, AgentMcpServer, AgentProfileDetail)})   # a nested record before its user   # the agents screen's records (A3)
 MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt)})   # DEC-290

@@ -13,6 +13,27 @@ from .._record import _Record
 
 
 @dataclass(frozen=True)
+class Agent(_Record):
+    """An agent on this machine: whether it is installed and whether Blackbox protects it."""
+
+    id: str = ""
+    name: str = ''
+    installed: bool = False
+    protected: bool = False
+    custom: bool = False
+    kind: str = ''
+    folder: str = ''
+    reason: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class AgentProtection(_Record):
+    """Turn protection for one agent on or off (off waits for the person)."""
+
+    on: bool = False
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class AgentAction(_Record):
     """One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch."""
 
@@ -207,4 +228,4 @@ class AgentProfileDetail(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AgentAction", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentScopeSettings"]
+__all__ = ["Agent", "AgentAction", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtection", "AgentScopeSettings"]
