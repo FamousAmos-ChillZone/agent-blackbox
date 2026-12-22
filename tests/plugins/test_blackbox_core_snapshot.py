@@ -43,7 +43,8 @@ def local_server():
             else:
                 reply = {"id": "owned", "state": state["terminal"], "request": state["request"],
                          "result": {"mode": state["request"]["mode"], "current": state["current"],
-                                    "completeAsOfSnapshot": True, "assets": 12, "committed": 12}}
+                                    "completeAsOfSnapshot": True, "assets": 12, "committed": state.get("committed", 12)},
+                         **({"error": state["error"]} if state.get("error") else {})}
             data = json.dumps(reply).encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(data)))
@@ -164,3 +165,90 @@ def test_a_wait_on_a_running_snapshot_job_says_what_it_waits_for(tmp_path, local
     monkeypatch.setattr(core.ruleset, "ready_sample", lambda *_, **__: 0)
     core.run(core.SnapshotSyncClient(configured), configured, argparse.Namespace(wait=True, require_rules=True, timeout=0.3))
     assert "Waiting: the DKG snapshot job is running" in capsys.readouterr().out
+
+
+
+# ------------------------------------------------ a job only for a reason, never on a failing loop (BB-120)
+
+class _Scope:
+    """The cached verified scope a sync reads its reasons from: *changed* assets, none unreadable."""
+    def __init__(self, changed=(), listing_problem=""):
+        from plugins.blackbox.ruleset.live.asset_facts import AssetFacts
+        self.ready, self.listing_problem, self.store_url = True, listing_problem, ""
+        self.changed_assets = frozenset(changed)
+        self.assertion_graphs = frozenset(changed) or frozenset({"urn:a"})
+        self.asset_facts = {graph: AssetFacts(changed="7:1:2:3:4") for graph in changed}
+
+
+def _reasons(monkeypatch, scope, loading=False, home=None):
+    if home is not None:   # the back-off record and the sync state: one home per test
+        monkeypatch.setenv("BLACKBOX_HOME", str(home / "bb"))
+    monkeypatch.setattr(core.ruleset, "peek", lambda _cfg: type("Rules", (), {"verified_scope": scope})())
+    monkeypatch.setattr(core.ruleset.live.first_load, "still_loading", lambda _graph: loading)
+    monkeypatch.setattr(core, "_store_busy", lambda _cfg, _scope: "", raising=False)
+    monkeypatch.setattr(core.ruleset, "ready_sample", lambda *_, **__: 3)
+    monkeypatch.setattr(core, "POLL_SECONDS", 0.01)
+
+
+def _posts(calls):
+    return sum(method == "POST" and path == core.PATH for method, path, _ in calls)
+
+
+def _run(configured, **args):
+    return core.run(core.SnapshotSyncClient(configured), configured,
+                    argparse.Namespace(**{"wait": True, "require_rules": True, "timeout": 2, **args}))
+
+
+def test_no_job_is_started_when_the_node_holds_every_asset_and_none_changed(tmp_path, local_server, monkeypatch, capsys):
+    """BB-120: the dashboard started (or watched) a full DKG snapshot job every 20 minutes on a node
+    that held the whole graph; each one failed under load and added to it."""
+    url, calls, _state = local_server
+    _reasons(monkeypatch, _Scope(), home=tmp_path)
+    assert _run(replace(cfg(tmp_path), dkg_url=url)) == 0
+    assert _posts(calls) == 0
+    assert "No DKG snapshot job started" in capsys.readouterr().out
+
+
+def test_a_job_is_started_for_assets_that_changed(tmp_path, local_server, monkeypatch):
+    url, calls, _state = local_server
+    _reasons(monkeypatch, _Scope(changed=["urn:a"]), home=tmp_path)
+    _run(replace(cfg(tmp_path), dkg_url=url))
+    assert _posts(calls) == 1
+
+
+def test_after_a_failed_job_the_next_automatic_one_waits_its_back_off(tmp_path, local_server, monkeypatch, capsys):
+    url, calls, server_state = local_server
+    server_state.update(terminal="failed", error="Snapshot recovery incomplete: 847/2815 committed")
+    _reasons(monkeypatch, _Scope(changed=["urn:a"]), home=tmp_path)
+    configured = replace(cfg(tmp_path), dkg_url=url)
+    _run(configured)
+    server_state.pop("request", None)                 # the node is idle again
+    capsys.readouterr()
+    assert _run(configured) == 0
+    assert _posts(calls) == 1, "a second job started right after the first failed"
+    said = capsys.readouterr().out
+    assert "last DKG snapshot job failed" in said and "847/2815" in said and "next try" in said
+
+
+def test_no_job_is_started_while_the_store_answers_slowly(tmp_path, local_server, monkeypatch, capsys):
+    url, calls, _state = local_server
+    _reasons(monkeypatch, _Scope(changed=["urn:a"]), home=tmp_path)
+    monkeypatch.setattr(core, "_store_busy", lambda _cfg, _scope: "a read took 4.0 s", raising=False)
+    assert _run(replace(cfg(tmp_path), dkg_url=url)) == 0
+    assert _posts(calls) == 0
+    assert "busy" in capsys.readouterr().out
+
+
+def test_the_nodes_own_reason_reaches_the_sync_state_and_health(tmp_path, local_server, monkeypatch):
+    """The node says why its job failed; the sync record and health's "did not finish" say it too,
+    even when every listed asset is compiled (the node itself is still missing assets)."""
+    sync = load_blackbox("sync")
+    url, _calls, server_state = local_server
+    server_state.update(terminal="failed", error="Snapshot recovery incomplete: 847/2815 committed")
+    _reasons(monkeypatch, _Scope(changed=["urn:a"]), home=tmp_path)
+    configured = replace(cfg(tmp_path), dkg_url=url)
+    monkeypatch.setattr(core.ruleset, "verified_progress", lambda _graph: {"assets_total": 9, "assets_compiled": 9})
+    _run(configured)
+    recorded = core.state.read_for_graph(configured.context_graph_id)
+    assert recorded["status"] == "failed" and "847/2815" in recorded["error"]
+    assert "847/2815" in sync.unfinished_reason(configured)
