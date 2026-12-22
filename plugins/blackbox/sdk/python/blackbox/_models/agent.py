@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 
-from ._record import _Record
+from .._record import _Record
 
 
 @dataclass(frozen=True)

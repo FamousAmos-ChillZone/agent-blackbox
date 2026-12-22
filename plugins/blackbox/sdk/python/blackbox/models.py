@@ -14,9 +14,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar, Mapping, Optional
 
-from ._agent_models import AgentCoverage, AgentInstance
-from ._record import _Record
-from ._shield_models import (
+from ._models.agent import AgentCoverage, AgentInstance
+from ._models.shield import (
     FreezeStatus,
     ShieldOption,
     ShieldRow,
@@ -24,6 +23,7 @@ from ._shield_models import (
     ShieldStatus,
     SshAccessStatus,
 )
+from ._record import _Record
 
 
 @dataclass(frozen=True)
