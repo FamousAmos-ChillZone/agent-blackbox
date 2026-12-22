@@ -75,6 +75,7 @@ class FakeEngine:
         self.answer_asks: Optional[str] = None
         self.calls: list[tuple[str, str]] = []   # (operation, scope)
         self.checked: list[dict] = []            # every check's body, in order
+        self.clients: list[str] = []             # every request's Blackbox-Client header ("" none), in order
         self.tokens_seen: list[str] = []         # every credential a request carried, in order
         self.impostor_tokens: list[str] = []     # what an impostor on the port was sent (swap_in_impostor)
         self._impostor: Optional[ThreadingHTTPServer] = None

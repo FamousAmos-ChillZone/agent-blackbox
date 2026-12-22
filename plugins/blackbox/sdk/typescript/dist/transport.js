@@ -18,6 +18,7 @@
  * followed; a host that is not 127.0.0.1 is a programming error.
  */
 import http from "node:http";
+import { CLIENT_HEADERS } from "./version.js";
 import { DOC_PATH, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, fromAnswer } from "./errors.js";
 import * as proof from "./proof.js";
 import { HELD } from "./wire.js";
@@ -91,7 +92,7 @@ export class Transport {
     /** One request and its whole raw answer. With `mustUse`, the request is refused unless it goes on that socket. */
     once(method, path, body, extra, agent, timeoutMs, mustUse) {
         const data = body === undefined ? undefined : Buffer.from(JSON.stringify(body), "utf8");
-        const headers = { accept: "application/json", ...extra };
+        const headers = { ...CLIENT_HEADERS, accept: "application/json", ...extra };
         if (data) {
             headers["content-type"] = "application/json";
             headers["content-length"] = String(data.length);

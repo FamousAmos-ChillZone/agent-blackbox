@@ -70,6 +70,8 @@ export class FakeEngine {
   troubleOnCheck: (typeof TROUBLES)[number] | null = null;
   readonly calls: [string, string][] = [];
   readonly checked: Record<string, unknown>[] = [];
+  /** Every request's `blackbox-client` header ("" none), in order. */
+  readonly clients: string[] = [];
   /** Every credential a request carried, in order. */
   readonly tokensSeen: string[] = [];
   /** What an impostor on the port was sent (`swapInImpostor`). */
@@ -338,6 +340,8 @@ export class FakeEngine {
 
   private async reply(request: http.IncomingMessage, response: http.ServerResponse): Promise<void> {
     const requestId = "fake-" + hex(4);
+    const named = request.headers["blackbox-client"];
+    this.clients.push(typeof named === "string" ? named : "");
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
     let status: number, answer: unknown;

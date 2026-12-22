@@ -40,6 +40,12 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1"})
 MAX_ANSWER_BYTES = 4 * 1024 * 1024
 #: The status of a change the engine holds for the person (returned, never raised).
 HELD = 428
+#: This client's version (pyproject.toml's and ``blackbox.__version__``; a test keeps them equal), and how it names
+#: itself on EVERY request, the connection proof's included: ``Blackbox-Client`` (``python/<version>``) is what the
+#: engine reads and records; ``User-Agent`` (``blackbox-python/<version>``) the same for any HTTP tool between.
+VERSION = "0.1.0"
+CLIENT_HEADER = "Blackbox-Client"
+CLIENT_HEADERS = {CLIENT_HEADER: f"python/{VERSION}", "User-Agent": f"blackbox-python/{VERSION}"}
 TOKEN_HEADER = "X-Blackbox-Token"
 REQUEST_ID_HEADER = "X-Request-Id"
 RETRY_AFTER_HEADER = "Retry-After"
@@ -96,7 +102,7 @@ class Transport:
         """Send one request (on a connection proven first when *owner* is given) and return its answer."""
         connection = http.client.HTTPConnection(self.host, self.port, timeout=timeout or self.timeout)
         try:
-            headers = {"Accept": "application/json"}
+            headers = {**CLIENT_HEADERS, "Accept": "application/json"}
             if owner is not None:
                 proven = self._prove(connection, owner)
                 if connection.sock is None or connection.sock is not proven:
@@ -123,7 +129,7 @@ class Transport:
         """Ask for a signed nonce on *connection*; return its socket when the engine proved itself on it."""
         nonce = proof.new_nonce()
         answer = self._exchange(connection, "GET", f"{HEALTH_PATH}?{urlencode({'nonce': nonce})}", None,
-                                {"Accept": "application/json"})
+                                {**CLIENT_HEADERS, "Accept": "application/json"})
         signed = answer.body.get("proof") if isinstance(answer.body, dict) else None
         if answer.status != 200 or not proof.verify(owner.key, nonce, owner.port, owner.instance_id, signed):
             raise errors.EngineIdentityUnproven(f"the program on port {self.port} could not prove it is the recorded "
@@ -175,5 +181,5 @@ def retry_after(value: Optional[str]) -> Optional[float]:
     return float(text) if text.isdigit() and int(text) <= MAX_RETRY_AFTER else None
 
 
-__all__ = ["HELD", "LOOPBACK_HOSTS", "MAX_ANSWER_BYTES", "TOKEN_HEADER", "Answer", "OwnerProof", "Transport",
+__all__ = ["CLIENT_HEADER", "CLIENT_HEADERS", "HELD", "LOOPBACK_HOSTS", "MAX_ANSWER_BYTES", "TOKEN_HEADER", "VERSION", "Answer", "OwnerProof", "Transport",
            "retry_after"]

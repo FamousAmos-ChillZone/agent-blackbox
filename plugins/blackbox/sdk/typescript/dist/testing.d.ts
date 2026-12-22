@@ -39,6 +39,8 @@ export declare class FakeEngine {
     troubleOnCheck: (typeof TROUBLES)[number] | null;
     readonly calls: [string, string][];
     readonly checked: Record<string, unknown>[];
+    /** Every request's `blackbox-client` header ("" none), in order. */
+    readonly clients: string[];
     /** Every credential a request carried, in order. */
     readonly tokensSeen: string[];
     /** What an impostor on the port was sent (`swapInImpostor`). */
