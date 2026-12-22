@@ -89,6 +89,10 @@ export declare class Settings extends Namespace {
 export declare class Approvals extends Namespace {
     waiting(): Promise<Page<m.Approval>>;
     get(id: string): Promise<m.Approval>;
+    /** `blackbox approve`'s first step: a one-time challenge root proves from the person's own terminal. */
+    challenge(id: string): Promise<m.ApprovalChallenge>;
+    /** Its second step: approved only when root wrote the challenge (refused: `ApprovalDenied`). */
+    confirm(id: string): Promise<m.Approval>;
 }
 export declare class Agents extends Namespace {
     list(): Promise<Page<m.Agent>>;

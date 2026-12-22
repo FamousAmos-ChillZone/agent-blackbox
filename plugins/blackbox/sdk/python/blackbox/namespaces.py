@@ -183,6 +183,16 @@ class Approvals(_Namespace):
     def get(self, approval_id: str) -> models.Approval:
         return self._get(f"/api/v1/approvals/{_one(approval_id)}", models.Approval)
 
+    def challenge(self, approval_id: str) -> models.ApprovalChallenge:
+        """``blackbox approve``'s first step: a one-time challenge root proves from the person's own terminal."""
+        return models.ApprovalChallenge.from_json(
+            self._c.request("POST", f"/api/v1/approvals/{_one(approval_id)}/challenge", body={}).body)
+
+    def confirm(self, approval_id: str) -> models.Approval:
+        """Its second step: approved only when root wrote the challenge (refused: :class:`errors.ApprovalDenied`)."""
+        return models.Approval.from_json(
+            self._c.request("POST", f"/api/v1/approvals/{_one(approval_id)}/confirm", body={}).body)
+
 
 class Agents(_Namespace):
     """The agents on this machine."""

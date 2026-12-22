@@ -92,6 +92,19 @@ def _answer_ask(call: Call) -> Any:
     return _outcome(call, outcome) if outcome else answers.error(call.request, 404, "not_found", "no such open ask")
 
 
+def _challenge(call: Call) -> Any:
+    try:
+        return answers.ok(call.front.asks.challenge(call.ident))
+    except engine.asks.NotConfirmable as refused:
+        return answers.error(call.request, 409, "approval_expired", str(refused))
+
+
+def _confirm(call: Call) -> Any:
+    confirmed = call.front.asks.confirm(call.ident)
+    return answers.ok(confirmed) if confirmed else answers.error(call.request, 403, "approval_denied",
+                                                                 "not confirmed: protection stays on")
+
+
 def _approval(call: Call) -> Any:
     found = call.front.asks.approval(call.ident)
     return answers.ok(found) if found else answers.error(call.request, 404, "not_found", "no such held change")
@@ -114,6 +127,8 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: _guarded(work) for na
     "permissions.answer": _answer_ask,
     "approvals.waiting": lambda call: answers.page(call.front.asks.approvals_waiting(), None),
     "approvals.get": _approval,
+    "approvals.challenge": _challenge,
+    "approvals.confirm": _confirm,
 }.items()}
 
 __all__ = ["CHANGE_HANDLERS", "SHIELD_CODES"]

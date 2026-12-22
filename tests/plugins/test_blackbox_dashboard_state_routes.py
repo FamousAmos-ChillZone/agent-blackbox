@@ -77,6 +77,8 @@ ROUTES = {
     "/api/v1/check": (ANSWERS, "the engine's verdict on one action; recorded nothing as anyone's (engine SDK)"),
     "/api/v1/asks": (V1, "an agent's own ask for a permission; the person answers it"),
     "/api/v1/asks/{id}/answer": (V1, "the owner answers an ask; allowing is held for the person"),
+    "/api/v1/approvals/{id}/challenge": (V1, "blackbox approve's one-time challenge for one held change (owner only)"),
+    "/api/v1/approvals/{id}/confirm": (V1, "approved only when root wrote the challenge (approvals.terminal.proved)"),
     "/api/v1/approvals/{id}/answer": (V1, "a paired companion key's signed answer (waits for the TOFU record, S4)"),
     "/api/v1/permissions": (V1, "tightening applies; loosening is held for the person"),
     "/api/v1/agents/{id}/protection": (V1, "protecting an agent; switching it off is held for the person"),

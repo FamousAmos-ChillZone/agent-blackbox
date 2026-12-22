@@ -77,12 +77,19 @@ export interface Approval {
   summary?: string;
   state?: "waiting" | "approved" | "denied" | "expired";
   expires_at?: number;
+  reasons?: readonly string[];
 }
 
 /** A companion app's signed answer to a held change (the proof is made with its paired key). */
 export interface ApprovalAnswer {
   approve: boolean;
   proof: string;
+}
+
+/** ``blackbox approve``'s one-time challenge for one held change: the person confirms it from their own terminal when root writes *nonce* into *folder* (the root-owned folder the engine checks). */
+export interface ApprovalChallenge {
+  nonce: string;
+  folder: string;
 }
 
 /** One capability's setting for an agent (or every agent) and a project (or every project). */
@@ -235,6 +242,8 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/approvals", operation: "approvals.waiting", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/approvals/{id}", operation: "approvals.get", scopes: ["owner"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/approvals/{id}/answer", operation: "approvals.answer", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "POST", path: "/api/v1/approvals/{id}/challenge", operation: "approvals.challenge", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "POST", path: "/api/v1/approvals/{id}/confirm", operation: "approvals.confirm", scopes: ["owner"], changes: true, mayHold: false },
   { method: "GET", path: "/api/v1/permissions", operation: "permissions.list", scopes: ["owner", "agent"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/permissions", operation: "permissions.set", scopes: ["owner"], changes: true, mayHold: true },
   { method: "GET", path: "/api/v1/asks", operation: "permissions.requests", scopes: ["owner", "agent"], changes: false, mayHold: false },

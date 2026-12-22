@@ -75,6 +75,12 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/v1/approvals/{id}/answer", "approvals.answer", "approvals",
           "A companion app's signed answer to a held change (needs its paired key).", _OWNER, "Approval",
           "ApprovalAnswer", changes=True),
+    Route("POST", "/api/v1/approvals/{id}/challenge", "approvals.challenge", "approvals",
+          "blackbox approve's first step: a one-time challenge for one held change, proved by root from the "
+          "person's own terminal.", _OWNER, "ApprovalChallenge", changes=True),
+    Route("POST", "/api/v1/approvals/{id}/confirm", "approvals.confirm", "approvals",
+          "Its second step: the held change is approved only when root wrote the challenge.", _OWNER, "Approval",
+          changes=True),
     Route("GET", "/api/v1/permissions", "permissions.list", "permissions",
           "Each capability's setting for an agent (an agent may read its own).", _OWNER_AGENT, "Permission",
           many=True, params=(Param("agent", "Only this agent's settings."),)),
