@@ -2221,8 +2221,10 @@ ensure_node() {
             return 0
         fi
     fi
+    # --no-use: sourced plainly, nvm runs `nvm use` against the .nvmrc of the folder it is in (a clone's: Hermes', naming
+    # a Node not installed yet), returns 3 and `set -e` ends the install with no reason shown; the lines below choose Node.
     # shellcheck disable=SC1091
-    . "$NVM_DIR/nvm.sh"
+    . "$NVM_DIR/nvm.sh" --no-use
     step "Installing Node $NODE_MAJOR (nvm install $NODE_MAJOR) …"
     if nvm install "$NODE_MAJOR" >/dev/null 2>&1 && nvm use "$NODE_MAJOR" >/dev/null 2>&1 && _node_ok; then
         ok "Node.js $(node -v) installed via nvm"

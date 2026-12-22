@@ -57,6 +57,10 @@ def shown(monkeypatch):
         calls.append((list(argv), prompt, folder))
         return 0, "done"
     monkeypatch.setattr(admin, "run_as_admin", run_as_admin)
+    # The platform's own checks (K4) judge the machine's real programs (launchctl is a Mac's; Linux refuses a program it
+    # does not have): these tests are the broker's, so the platform stand-in refuses nothing; the order of a real
+    # refusal before the question has its own test (test_the_platforms_own_refusal_comes_before_anyone_is_asked).
+    monkeypatch.setattr(admin, "platform_refusal", lambda argv, prompt, folder: "")
     return calls
 
 
