@@ -116,21 +116,6 @@ export interface PermissionChange {
     agents?: readonly string[];
     project?: string | null;
 }
-/** An agent on this machine: whether it is installed and whether Blackbox protects it. */
-export interface Agent {
-    id: string;
-    name?: string;
-    installed?: boolean;
-    protected?: boolean;
-    custom?: boolean;
-    kind?: string;
-    folder?: string;
-    reason?: string;
-}
-/** Turn protection for one agent on or off (off waits for the person). */
-export interface AgentProtection {
-    on: boolean;
-}
 /** One row of a shield's card: an icon and a state (``ok``, ``warn``, ``off`` …), its words, a second line, a logo (a path on this engine, "" when none). */
 export interface ShieldRow {
     icon?: string;
@@ -321,6 +306,21 @@ export interface ErrorBody {
     retryable?: boolean;
     details?: Record<string, string>;
     param?: string;
+}
+/** An agent on this machine: whether it is installed and whether Blackbox protects it. */
+export interface Agent {
+    id: string;
+    name?: string;
+    installed?: boolean;
+    protected?: boolean;
+    custom?: boolean;
+    kind?: string;
+    folder?: string;
+    reason?: string;
+}
+/** Turn protection for one agent on or off (off waits for the person). */
+export interface AgentProtection {
+    on: boolean;
 }
 /** One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch. */
 export interface AgentAction {

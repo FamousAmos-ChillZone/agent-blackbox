@@ -15,9 +15,9 @@ from dataclasses import dataclass, field
 from typing import ClassVar, Mapping, Optional
 
 from ._models.agent import (
-    AgentAction, AgentCoverage, AgentFacet, AgentHistoryFacets, AgentInstance,
+    Agent, AgentAction, AgentCoverage, AgentFacet, AgentHistoryFacets, AgentInstance,
     AgentInstructionFile, AgentMcpServer, AgentProblem, AgentProcess, AgentProfile,
-    AgentProfileDetail, AgentScopeSettings,
+    AgentProfileDetail, AgentProtection, AgentScopeSettings,
 )
 from ._models.conversation import ConversationTurn, KeptPrompt
 from ._models.file import (
@@ -202,27 +202,6 @@ class PermissionChange(_Record):
     mode: str = ""
     agents: tuple[str, ...] = ()
     project: Optional[str] = None
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class Agent(_Record):
-    """An agent on this machine: whether it is installed and whether Blackbox protects it."""
-
-    id: str = ""
-    name: str = ''
-    installed: bool = False
-    protected: bool = False
-    custom: bool = False
-    kind: str = ''
-    folder: str = ''
-    reason: str = ''
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class AgentProtection(_Record):
-    """Turn protection for one agent on or off (off waits for the person)."""
-
-    on: bool = False
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

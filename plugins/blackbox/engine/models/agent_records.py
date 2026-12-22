@@ -1,5 +1,7 @@
 """The public records of the agents screen's instances and coverage (engine SDK A3, design §17; DEC-298).
 
+* ``Agent`` / ``AgentProtection`` — an agent on this machine and whether Blackbox protects it, and the switch that
+  turns that on or off (moved here from ``records``: they are the agents screen's).
 * ``AgentInstance`` — one running or ended agent session or sub-agent, as ``agent_hooks.tracking`` keeps it
   (``agent_hooks.instances``): what the agents screen shows of it. Never a prompt's text, a process id, a full path or
   a sandbox profile: the project is the folder's NAME, the last action its redacted summary.
@@ -16,6 +18,29 @@ from dataclasses import dataclass
 from typing import Optional
 
 from .records import one_of
+
+
+@dataclass(frozen=True)
+class Agent:
+    """An agent on this machine: whether it is installed and whether Blackbox protects it."""
+
+    id: str
+    name: str = ""
+    installed: bool = False
+    protected: bool = False
+    custom: bool = False
+    #: The agent's kind (``hermes``, ``openclaw``, or ``custom`` for a developer's own), the folder it lives in (its
+    #: home or workspace; "" when none was found), and — when it is not installed — why, in words for the person.
+    kind: str = ""
+    folder: str = ""
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class AgentProtection:
+    """Turn protection for one agent on or off (off waits for the person)."""
+
+    on: bool
 
 
 @dataclass(frozen=True)
@@ -235,5 +260,5 @@ class AgentProfileDetail:
     risks: tuple[str, ...] = ()
 
 
-__all__ = ["AgentAction", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile",
-           "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentScopeSettings"]
+__all__ = ["Agent", "AgentAction", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile",
+           "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtection", "AgentScopeSettings"]

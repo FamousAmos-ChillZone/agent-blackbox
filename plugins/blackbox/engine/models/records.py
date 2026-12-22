@@ -13,7 +13,7 @@ What each is built from in today's engine (the services in ``engine`` do the map
 * ``Verdict``  — ``guard.ToolCallVerdict``, with "ask" as a decision of its own;
 * ``Ask``      — a sandbox ``PermissionRequest`` (an agent wanted a permission it does not have);
 * ``Approval`` — a change held by the approvals gate for the person;
-* ``Agent``, ``Permission``, ``ShieldStatus``, ``ThreatStatus``, ``Settings`` — the dashboard's reads.
+* ``Permission``, ``ShieldStatus``, ``ThreatStatus``, ``Settings`` — the dashboard's reads (``Agent`` is in ``agent_records``).
 """
 
 from __future__ import annotations
@@ -224,29 +224,6 @@ class PermissionChange:
 
 
 @dataclass(frozen=True)
-class Agent:
-    """An agent on this machine: whether it is installed and whether Blackbox protects it."""
-
-    id: str
-    name: str = ""
-    installed: bool = False
-    protected: bool = False
-    custom: bool = False
-    #: The agent's kind (``hermes``, ``openclaw``, or ``custom`` for a developer's own), the folder it lives in (its
-    #: home or workspace; "" when none was found), and — when it is not installed — why, in words for the person.
-    kind: str = ""
-    folder: str = ""
-    reason: str = ""
-
-
-@dataclass(frozen=True)
-class AgentProtection:
-    """Turn protection for one agent on or off (off waits for the person)."""
-
-    on: bool
-
-
-@dataclass(frozen=True)
 class ProtectionState:
     """Whether the person stopped Blackbox (every agent's hooks then pass everything and record nothing) and since
     when (``blackbox stop`` / ``start``; the dashboard's Stop)."""
@@ -389,7 +366,7 @@ class ErrorBody:
 #: Every public record, by name, in the order the spec and the client list them.
 MODELS: dict[str, type] = {model.__name__: model for model in (
     Health, Finding, Verdict, CheckRequest, AskChoice, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, ApprovalChallenge, Permission,
-    PermissionChange, Agent, AgentProtection, ShieldRow, ShieldSection, ShieldOption, ShieldStatus,
+    PermissionChange, ShieldRow, ShieldSection, ShieldOption, ShieldStatus,
     SshKey, SshLogin, SshUnreadable, SshNote, SshControl, SshOrganisation, FreezeStatus, SshAccessStatus, ProtectionState, ProtectionChange, ListingAccepted, ThreatStatus,
     ThreatMatch, NotificationPolicy, Settings, SettingsChange, Event, Job, HookAnswer, ErrorBody,
 )}
