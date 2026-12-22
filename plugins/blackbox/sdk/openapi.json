@@ -1227,8 +1227,20 @@
         ],
         "type": "object"
       },
+      "Freeze": {
+        "description": "Freeze this machine now, at the trusted level: only approved SSH keys and the organisation's addresses stay reachable, and the person can lift it themselves (``shields.network.unfreeze``, which waits for them). *reason* is shown with the freeze (\"\" says it was frozen by the person); *auto_release_seconds* lifts it by itself after that long (0 never). A full freeze, which only the organisation can lift, is never a client's.",
+        "properties": {
+          "auto_release_seconds": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "FreezeStatus": {
-        "description": "Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` (\"\" the person's own), and whether it is ``in_effect`` now. A client lifts a freeze (``shields.network.unfreeze``) but never freezes a machine.",
+        "description": "Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` (\"\" the person's own), and whether it is ``in_effect`` now. The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``).",
         "properties": {
           "frozen": {
             "type": "boolean"
@@ -5767,6 +5779,46 @@
           }
         ],
         "summary": "Whether this machine is frozen.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      },
+      "post": {
+        "operationId": "shields.network.freeze_machine",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Freeze"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreezeStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Freeze this machine now, at the trusted level: only approved SSH keys and the organisation's addresses stay reachable, and the person can lift it.",
         "tags": [
           "shields"
         ],

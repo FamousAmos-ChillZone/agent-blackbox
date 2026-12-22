@@ -49,6 +49,7 @@ export const ROUTES = [
     { method: "POST", path: "/api/v1/shields/network-shield/ssh/keys/approve", operation: "shields.network.approve_key", scopes: ["owner"], changes: true, mayHold: true },
     { method: "POST", path: "/api/v1/shields/network-shield/ssh/keys/unapprove", operation: "shields.network.unapprove_key", scopes: ["owner"], changes: true, mayHold: false },
     { method: "POST", path: "/api/v1/shields/network-shield/ssh/keys/remove", operation: "shields.network.remove_key", scopes: ["owner"], changes: true, mayHold: false },
+    { method: "POST", path: "/api/v1/shields/network-shield/freeze", operation: "shields.network.freeze_machine", scopes: ["owner"], changes: true, mayHold: false },
     { method: "POST", path: "/api/v1/shields/network-shield/freeze/lift", operation: "shields.network.unfreeze", scopes: ["owner"], changes: true, mayHold: true },
     { method: "GET", path: "/api/v1/shields/network-shield/lists", operation: "shields.network.lists", scopes: ["owner"], changes: false, mayHold: false },
     { method: "POST", path: "/api/v1/shields/network-shield/lists/accept-size", operation: "shields.network.accept_list_size", scopes: ["owner"], changes: true, mayHold: true },

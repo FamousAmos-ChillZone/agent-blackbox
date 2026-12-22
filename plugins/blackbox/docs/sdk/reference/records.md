@@ -478,9 +478,18 @@ A folder kept from agents in one scope: ``none`` (no read, no write) or ``read``
 | `project` | text | no |
 | `project_shown` | text | no |
 
+## Freeze
+
+Freeze this machine now, at the trusted level: only approved SSH keys and the organisation's addresses stay reachable, and the person can lift it themselves (``shields.network.unfreeze``, which waits for them). *reason* is shown with the freeze ("" says it was frozen by the person); *auto_release_seconds* lifts it by itself after that long (0 never). A full freeze, which only the organisation can lift, is never a client's.
+
+| Field | Type | Always there |
+|---|---|---|
+| `auto_release_seconds` | whole number | no |
+| `reason` | text | no |
+
 ## FreezeStatus
 
-Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), and whether it is ``in_effect`` now. A client lifts a freeze (``shields.network.unfreeze``) but never freezes a machine.
+Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), and whether it is ``in_effect`` now. The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``).
 
 | Field | Type | Always there |
 |---|---|---|

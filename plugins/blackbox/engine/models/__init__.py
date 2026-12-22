@@ -44,6 +44,7 @@ from .network_records import (
     BruteForce,
     DiskUse,
     FailedLogin,
+    Freeze,
     ListSizeAcceptance,
     NetworkTraffic,
     PublicList,
@@ -138,7 +139,7 @@ MODELS.update({model.__name__: model for model in (   # the permissions card's r
     CataloguePermission, PermissionRule, FolderRule, UnreadRule, OpenPlace, RestartNeeded, NamedRule, ScopeAgent,
     PermissionCatalogue, PermissionClear, FolderClear, OpenPlaceChange, AgentStop)})
 MODELS.update({model.__name__: model for model in (   # the Network Shield page's records (A4, §20)
-    DiskUse, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, RemoteAccess, RemoteLock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Unfreeze)})
+    DiskUse, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, RemoteAccess, RemoteLock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Freeze, Unfreeze)})
 
 __all__ = [
     "MODELS",
@@ -180,6 +181,7 @@ __all__ = [
     "FindingConversation",
     "FolderClear",
     "FolderRule",
+    "Freeze",
     "FreezeStatus",
     "Health",
     "HookAnswer",

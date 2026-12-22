@@ -62,10 +62,28 @@ less waits for the person, and comes back as a held change (see
 
 | Python | TypeScript | What it does |
 |---|---|---|
-| `bb.shields.network.ssh()` | `bb.shields.network.ssh()` | SSH access, as Network Shield sees it |
+| `bb.shields.network.system()` | `bb.shields.network.system()` | the machine now: CPU, memory, disks and uptime |
+| `bb.shields.network.traffic()` | `bb.shields.network.traffic()` | which programs talk to the internet now, and how fast |
+| `bb.shields.network.ssh()` | `bb.shields.network.ssh()` | SSH access, as Network Shield sees it: the level, the keys, the sessions |
 | `bb.shields.network.freeze()` | `bb.shields.network.freeze()` | whether this machine is frozen |
+| `bb.shields.network.lists()` | `bb.shields.network.lists()` | the public blocklists Network Shield reads |
+| `bb.shields.network.remote()` | `bb.shields.network.remote()` | remote access: its lock, the automatic block, blocked addresses, failed logins |
+| `bb.shields.network.ssh_settings(level=…)` | `bb.shields.network.sshSettings({ level })` | set SSH access's level; lowering it waits for the person |
+| `bb.shields.network.approve_key(fingerprint)` | `bb.shields.network.approveKey(fingerprint)` | let a key log in over SSH; this waits for the person |
+| `bb.shields.network.unapprove_key(fingerprint)` | `bb.shields.network.unapproveKey(fingerprint)` | take back the person's own approval of a key |
+| `bb.shields.network.remove_key(user, fingerprint)` | `bb.shields.network.removeKey(user, fingerprint)` | remove a key from one user's `authorized_keys` |
+| `bb.shields.network.freeze_machine(reason)` | `bb.shields.network.freezeMachine({ reason })` | freeze this machine now; this applies at once |
+| `bb.shields.network.unfreeze()` | `bb.shields.network.unfreeze()` | lift the freeze; this waits for the person (or give the organisation's release code) |
+| `bb.shields.network.accept_list_size(list_id)` | `bb.shields.network.acceptListSize(list)` | accept a public list's new, smaller size; this waits for the person |
+| `bb.shields.network.remote_settings(lock=…)` | `bb.shields.network.remoteSettings({ lock })` | lock or unlock remote access, or switch the automatic block |
+| `bb.shields.network.unblock(ip)` | `bb.shields.network.unblock(ip)` | unblock an address the automatic block blocked; this waits for the person |
 
-Through the SDK, Network Shield can only be read. Freezing and unfreezing a machine stay with the
-person, in Blackbox itself.
+Every Network Shield call is the owner's: an agent is refused each one, because the users, keys,
+addresses and programs are the person's. Freezing makes protection stronger, so it applies at once.
+A client always freezes at the trusted level: only approved SSH keys and the organisation's
+addresses stay reachable, and the person can lift it. A full freeze, which only the organisation
+can lift, is never started through the SDK. Everything that turns protection down (lifting a
+freeze, approving a key, unlocking, unblocking) comes back as a held change (see
+[Permissions and approvals](permissions.md#held-changes)).
 
 Every argument and field is in the [reference](reference/shields.md).

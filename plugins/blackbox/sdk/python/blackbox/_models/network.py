@@ -206,6 +206,14 @@ class AddressUnblock(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
+class Freeze(_Record):
+    """Freeze this machine now, at the trusted level: only approved SSH keys and the organisation's addresses stay reachable, and the person can lift it themselves (``shields.network.unfreeze``, which waits for them). *reason* is shown with the freeze ("" says it was frozen by the person); *auto_release_seconds* lifts it by itself after that long (0 never). A full freeze, which only the organisation can lift, is never a client's."""
+
+    reason: str = ''
+    auto_release_seconds: int = 0
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class Unfreeze(_Record):
     """Lift this machine's freeze: ``local`` (the person's own yes), ``code`` with the organisation's ``release_code``, or ``organisation`` with its signed release (``signature_hex``, an ed25519 signature, and the ``command_id``, ``expires_at`` and ``machine_id`` it is bound to). Lifting a freeze in force waits for the person; the held approval never keeps the release code."""
 
@@ -218,4 +226,4 @@ class Unfreeze(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AddressUnblock", "AppConnection", "AppTraffic", "AutoBlock", "BlockedAddress", "BruteForce", "DiskUse", "FailedLogin", "ListSizeAcceptance", "NetworkTraffic", "PublicList", "RemoteAccess", "RemoteLock", "RemoteSettingsChange", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshSettingsChange", "SystemStatus", "Unfreeze"]
+__all__ = ["AddressUnblock", "AppConnection", "AppTraffic", "AutoBlock", "BlockedAddress", "BruteForce", "DiskUse", "FailedLogin", "Freeze", "ListSizeAcceptance", "NetworkTraffic", "PublicList", "RemoteAccess", "RemoteLock", "RemoteSettingsChange", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshSettingsChange", "SystemStatus", "Unfreeze"]

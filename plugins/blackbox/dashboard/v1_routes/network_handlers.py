@@ -8,8 +8,8 @@ Usage::
 
 Every one is the owner's (the route table's scopes; the router refuses an agent before a handler runs). A refusal is
 Network Shield's own, its words kept (``change_handlers``' guard): the shield is off (409), a fingerprint that is not
-one, a release code that does not lift the freeze (403). There is no freeze write: a client never freezes a machine
-(DEC-275).
+one, a release code that does not lift the freeze (403). The owner's freeze is always the trusted level
+(``engine.network.freeze_machine``).
 """
 
 from __future__ import annotations
@@ -45,6 +45,7 @@ NETWORK_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for na
     "shields.network.approve_key": _change("approve_key", "SshKeyApproval"),
     "shields.network.unapprove_key": _change("unapprove_key", "SshKeyChoice"),
     "shields.network.remove_key": _change("remove_key", "SshKeyRemoval"),
+    "shields.network.freeze_machine": _change("freeze_machine", "Freeze"),
     "shields.network.unfreeze": _unfreeze,
     "shields.network.accept_list_size": _change("accept_list_size", "ListSizeAcceptance", many=True),
     "shields.network.remote_settings": _change("remote_settings", "RemoteSettingsChange"),

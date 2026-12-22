@@ -208,7 +208,8 @@ const NETWORK = "/api/v1/shields/network-shield/";
 /** Network Shield: the machine, its internet traffic, SSH access and the freeze, the public lists, remote access.
  * Every call is the owner's. What turns protection down (approving a key, lowering SSH access, lifting a freeze,
  * accepting a list's new size, unlocking remote access, switching the automatic block off, unblocking an address)
- * waits for the person (`Change.wait`). A client never freezes a machine (DEC-275). */
+ * waits for the person (`Change.wait`). `freezeMachine` freezes at the trusted level only, which the person can lift
+ * themselves (a full freeze, which only the organisation can lift, is never a client's). */
 export class NetworkShield extends Namespace {
     system() { return this.fetchOne(NETWORK + "system"); }
     traffic() { return this.fetchOne(NETWORK + "traffic"); }
@@ -226,6 +227,11 @@ export class NetworkShield extends Namespace {
     unapproveKey(fingerprint) { return this.change(NETWORK + "ssh/keys/unapprove", { fingerprint }); }
     /** Remove a key from `user`'s authorized_keys (the system protection helper does it). */
     removeKey(user, fingerprint) { return this.change(NETWORK + "ssh/keys/remove", { user, fingerprint }); }
+    /** Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
+     * `reason` is shown with the freeze; `autoReleaseSeconds` lifts it by itself after that long (0 never). */
+    freezeMachine(options = {}) {
+        return this.change(NETWORK + "freeze", { reason: options.reason ?? "", auto_release_seconds: options.autoReleaseSeconds ?? 0 });
+    }
     /** Lift the freeze: with the organisation's release code, or the person's own yes (that waits for them). */
     unfreeze(releaseCode) {
         return this.change(NETWORK + "freeze/lift", releaseCode ? { by: "code", release_code: releaseCode } : { by: "local" });

@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:7a7a4a2ef6dd3d4c9dd3e1515084b525eb253f8470ca49313704b1ffdafadd57 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:b977ab14baa5b8b1f9f0e8c7b8a7fdaee7f089862fbb61942ed1174ee785cc53 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4191,6 +4191,11 @@ var NetworkShield = class extends Namespace {
   /** Remove a key from `user`'s authorized_keys (the system protection helper does it). */
   removeKey(user, fingerprint) {
     return this.change(NETWORK + "ssh/keys/remove", { user, fingerprint });
+  }
+  /** Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
+   * `reason` is shown with the freeze; `autoReleaseSeconds` lifts it by itself after that long (0 never). */
+  freezeMachine(options2 = {}) {
+    return this.change(NETWORK + "freeze", { reason: options2.reason ?? "", auto_release_seconds: options2.autoReleaseSeconds ?? 0 });
   }
   /** Lift the freeze: with the organisation's release code, or the person's own yes (that waits for them). */
   unfreeze(releaseCode) {

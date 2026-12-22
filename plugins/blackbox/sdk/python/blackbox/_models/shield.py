@@ -122,7 +122,7 @@ class SshOrganisation(_Record):
 
 @dataclass(frozen=True)
 class FreezeStatus(_Record):
-    """Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), and whether it is ``in_effect`` now. A client lifts a freeze (``shields.network.unfreeze``) but never freezes a machine."""
+    """Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), and whether it is ``in_effect`` now. The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``)."""
 
     frozen: bool = False
     since: Optional[float] = None

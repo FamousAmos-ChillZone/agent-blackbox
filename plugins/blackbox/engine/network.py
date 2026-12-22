@@ -11,8 +11,9 @@ Each read is exactly the Network Shield endpoint the page calls (``shields.front
 a record here — keeping what the page shows, never a key's public text, a file path, a pid or a command. Each write is
 judged by Network Shield's own rule of what turns protection down (``approvals.decide`` → the shield's judges), so
 approving a key, lowering SSH access, lifting a freeze, accepting a list's new size, unlocking remote access, switching
-the automatic block off and unblocking an address wait for the person; the rest apply at once. A client never freezes a
-machine (DEC-275): there is no freeze entry. A refusal is Network Shield's own (``ShieldApiError``), its words kept.
+the automatic block off and unblocking an address wait for the person; the rest apply at once. The owner's freeze
+(``freeze_machine``) is always the trusted level, which the person can lift themselves: a full freeze, which only the
+organisation can lift, is never a client's. A refusal is Network Shield's own (``ShieldApiError``), its words kept.
 """
 
 from __future__ import annotations
@@ -206,6 +207,17 @@ def remove_key(change: models.SshKeyRemoval) -> Outcome:
                   lambda answer: models.SshKeyRemovalRequested(requested=bool(_map(answer).get("requested"))))
 
 
+#: The one freeze level a client asks for. WHY: a full freeze cuts this machine off until the organisation's release
+#: code or key lifts it; a client that started one could lock the person out of their own machine.
+CLIENT_FREEZE_LEVEL = "trusted"
+
+
+def freeze_machine(change: models.Freeze) -> Outcome:
+    """Freeze this machine now at the trusted level (tightening: it applies at once, never held)."""
+    body = {"level": CLIENT_FREEZE_LEVEL, "reason": change.reason, "auto_release_seconds": change.auto_release_seconds}
+    return _write("freeze", body, lambda state: freeze_record(_map(state)))
+
+
 def unfreeze(change: models.Unfreeze) -> Outcome:
     """Lift the freeze: the person's own yes (``local``), the organisation's release code (``code``) or its signed
     release (``organisation``: the signature and what it is bound to). Lifting a freeze in force waits for the person;
@@ -239,5 +251,6 @@ def unblock(change: models.AddressUnblock) -> Outcome:
     return _write("unblock-address", {"ip": change.ip}, _remote_lock)
 
 
-__all__ = ["NETWORK_API", "accept_list_size", "approve_key", "freeze", "freeze_record", "lists", "remote", "remote_settings",
-           "remove_key", "ssh", "ssh_record", "ssh_settings", "system", "traffic", "unapprove_key", "unblock", "unfreeze"]
+__all__ = ["CLIENT_FREEZE_LEVEL", "NETWORK_API", "accept_list_size", "approve_key", "freeze", "freeze_machine",
+           "freeze_record", "lists", "remote", "remote_settings", "remove_key", "ssh", "ssh_record", "ssh_settings",
+           "system", "traffic", "unapprove_key", "unblock", "unfreeze"]

@@ -93,6 +93,7 @@ ROUTES = {
     "/api/v1/shields/network-shield/ssh/keys/approve": (V1, "letting a key log in: always held for the person"),
     "/api/v1/shields/network-shield/ssh/keys/unapprove": (V1, "taking back the person's own approval (stricter)"),
     "/api/v1/shields/network-shield/ssh/keys/remove": (V1, "removing a key from authorized_keys (stricter)"),
+    "/api/v1/shields/network-shield/freeze": (V1, "freezing at the trusted level: the owner's, at once (it tightens)"),
     "/api/v1/shields/network-shield/freeze/lift": (V1, "lifting a freeze in force: held for the person (or the organisation's code)"),
     "/api/v1/shields/network-shield/lists/accept-size": (V1, "believing a public list's smaller size: always held"),
     "/api/v1/shields/network-shield/remote/settings": (V1, "unlocking or switching the automatic block off is held"),

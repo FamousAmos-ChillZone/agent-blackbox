@@ -72,6 +72,7 @@ ROUTES: tuple[Route, ...] = (
     Route('POST', '/api/v1/shields/network-shield/ssh/keys/approve', 'shields.network.approve_key', ('owner',), 'SshAccessStatus', many=False, changes=True, may_hold=True),
     Route('POST', '/api/v1/shields/network-shield/ssh/keys/unapprove', 'shields.network.unapprove_key', ('owner',), 'SshAccessStatus', many=False, changes=True, may_hold=False),
     Route('POST', '/api/v1/shields/network-shield/ssh/keys/remove', 'shields.network.remove_key', ('owner',), 'SshKeyRemovalRequested', many=False, changes=True, may_hold=False),
+    Route('POST', '/api/v1/shields/network-shield/freeze', 'shields.network.freeze_machine', ('owner',), 'FreezeStatus', many=False, changes=True, may_hold=False),
     Route('POST', '/api/v1/shields/network-shield/freeze/lift', 'shields.network.unfreeze', ('owner',), 'FreezeStatus', many=False, changes=True, may_hold=True),
     Route('GET', '/api/v1/shields/network-shield/lists', 'shields.network.lists', ('owner',), 'PublicList', many=True, changes=False, may_hold=False),
     Route('POST', '/api/v1/shields/network-shield/lists/accept-size', 'shields.network.accept_list_size', ('owner',), 'PublicList', many=True, changes=True, may_hold=True),

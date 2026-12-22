@@ -179,7 +179,8 @@ export declare class Agents extends Namespace {
 /** Network Shield: the machine, its internet traffic, SSH access and the freeze, the public lists, remote access.
  * Every call is the owner's. What turns protection down (approving a key, lowering SSH access, lifting a freeze,
  * accepting a list's new size, unlocking remote access, switching the automatic block off, unblocking an address)
- * waits for the person (`Change.wait`). A client never freezes a machine (DEC-275). */
+ * waits for the person (`Change.wait`). `freezeMachine` freezes at the trusted level only, which the person can lift
+ * themselves (a full freeze, which only the organisation can lift, is never a client's). */
 export declare class NetworkShield extends Namespace {
     system(): Promise<m.SystemStatus>;
     traffic(): Promise<m.NetworkTraffic>;
@@ -197,6 +198,12 @@ export declare class NetworkShield extends Namespace {
     unapproveKey(fingerprint: string): Promise<Change<m.SshAccessStatus>>;
     /** Remove a key from `user`'s authorized_keys (the system protection helper does it). */
     removeKey(user: string, fingerprint: string): Promise<Change<m.SshKeyRemovalRequested>>;
+    /** Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
+     * `reason` is shown with the freeze; `autoReleaseSeconds` lifts it by itself after that long (0 never). */
+    freezeMachine(options?: {
+        reason?: string;
+        autoReleaseSeconds?: number;
+    }): Promise<Change<m.FreezeStatus>>;
     /** Lift the freeze: with the organisation's release code, or the person's own yes (that waits for them). */
     unfreeze(releaseCode?: string): Promise<Change<m.FreezeStatus>>;
     /** Lift the freeze with the organisation's signed release: its ed25519 signature and the command, expiry and machine

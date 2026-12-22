@@ -57,7 +57,9 @@ _CURSOR = Param("cursor", "Where the previous page ended.")
 
 _NETWORK = "/api/v1/shields/network-shield/"
 #: The Network Shield page's operations (A4, §20; DEC-298). Each change is judged by Network Shield's own rule of
-#: what turns protection down (the approval gate); a client lifts a freeze but never freezes a machine (DEC-275).
+#: what turns protection down (the approval gate). Freezing is the owner's and applies at once, at the trusted level
+#: only (the founder's change to DEC-275: freeze is public already, so it is in the SDK for the owner); lifting a
+#: freeze in force waits for the person.
 _NETWORK_ROUTES: tuple[Route, ...] = (
     Route("GET", _NETWORK + "system", "shields.network.system", "shields",
           "The machine now: CPU, memory, disks and uptime.", _OWNER, "SystemStatus"),
@@ -75,6 +77,9 @@ _NETWORK_ROUTES: tuple[Route, ...] = (
     Route("POST", _NETWORK + "ssh/keys/remove", "shields.network.remove_key", "shields",
           "Remove a key from one user's authorized_keys (the system protection helper does it).", _OWNER,
           "SshKeyRemovalRequested", "SshKeyRemoval", changes=True),
+    Route("POST", _NETWORK + "freeze", "shields.network.freeze_machine", "shields",
+          "Freeze this machine now, at the trusted level: only approved SSH keys and the organisation's addresses stay "
+          "reachable, and the person can lift it.", _OWNER, "FreezeStatus", "Freeze", changes=True),
     Route("POST", _NETWORK + "freeze/lift", "shields.network.unfreeze", "shields",
           "Lift this machine's freeze: the person's own yes (that waits for them) or the organisation's release code.",
           _OWNER, "FreezeStatus", "Unfreeze", changes=True, may_hold=True),

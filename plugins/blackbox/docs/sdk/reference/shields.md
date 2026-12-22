@@ -170,6 +170,17 @@ Whether this machine is frozen.
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [FreezeStatus](records.md#freezestatus)
 
+## `shields.network.freeze_machine`
+
+`POST /api/v1/shields/network-shield/freeze`
+
+Freeze this machine now, at the trusted level: only approved SSH keys and the organisation's addresses stay reachable, and the person can lift it.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Takes:** [Freeze](records.md#freeze)
+- **Answers:** [FreezeStatus](records.md#freezestatus)
+
 ## `shields.network.lists`
 
 `GET /api/v1/shields/network-shield/lists`

@@ -8,7 +8,7 @@ Usage::
     shields.set_permission({"permission": "network", "mode": "block", "agents": ["codex"]})
     shields.permission_requests(); shields.answer_permission({"id": "r-1", "choice": "once"})
     shields.request_permission("network", agent="codex", what="fetch the docs", pid=4242)   # an agent's own ask
-    shields.ssh_status(); shields.freeze_status()           # read only (a client never freezes a machine)
+    shields.ssh_status(); shields.freeze_status()           # the SSH and freeze views
     shields.front.network_read("connections"); shields.front.network_write("unblock-address", {"ip": "203.0.113.9"})
 
 A change that can lower protection is judged by the same ``write_weakening`` the dashboard's approval gate reads;
@@ -142,8 +142,8 @@ def freeze_status() -> JsonValue:
 #: The Network Shield page's own endpoints (engine SDK A4, §20): what the engine's v1 ``shields.network.*`` read and
 #: write. Every other Network Shield endpoint (the helper's signed plans and reports, the companion app's) is not one.
 NETWORK_READS = frozenset({"system", "connections", "ssh-access", "lists", "remote-access"})
-NETWORK_WRITES = frozenset({"ssh-settings", "ssh-key-approve", "ssh-key-unapprove", "ssh-key-remove", "unfreeze",
-                            "list-accept-size", "remote-settings", "unblock-address"})
+NETWORK_WRITES = frozenset({"ssh-settings", "ssh-key-approve", "ssh-key-unapprove", "ssh-key-remove", "freeze",
+                            "unfreeze", "list-accept-size", "remote-settings", "unblock-address"})
 
 
 def network_read(name: str) -> JsonValue:

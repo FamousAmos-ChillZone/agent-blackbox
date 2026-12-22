@@ -7,7 +7,7 @@ them — every field and control the page shows, nothing it does not.
 * ``RemoteAccess`` (with ``BruteForce``, ``AutoBlock``, ``BlockedAddress``, ``FailedLogin``) — remote access to this
   machine, its lock and the automatic block; ``RemoteLock`` is what a remote write answers.
 * The writes: ``SshSettingsChange``, ``SshKeyApproval``, ``SshKeyChoice``, ``SshKeyRemoval`` (and
-  ``SshKeyRemovalRequested``), ``ListSizeAcceptance``, ``RemoteSettingsChange``, ``AddressUnblock``, ``Unfreeze``.
+  ``SshKeyRemovalRequested``), ``ListSizeAcceptance``, ``RemoteSettingsChange``, ``AddressUnblock``, ``Freeze``, ``Unfreeze``.
 
 Every one is the OWNER's: user names, key fingerprints, remote addresses and program names are the person's. None
 carries a key's public text, a file path or a command. Standard library only, like ``records``; registered in
@@ -218,6 +218,17 @@ class AddressUnblock:
 
 
 @dataclass(frozen=True)
+class Freeze:
+    """Freeze this machine now, at the trusted level: only approved SSH keys and the organisation's addresses stay
+    reachable, and the person can lift it themselves (``shields.network.unfreeze``, which waits for them). *reason* is
+    shown with the freeze ("" says it was frozen by the person); *auto_release_seconds* lifts it by itself after that
+    long (0 never). A full freeze, which only the organisation can lift, is never a client's."""
+
+    reason: str = ""
+    auto_release_seconds: int = 0
+
+
+@dataclass(frozen=True)
 class Unfreeze:
     """Lift this machine's freeze: ``local`` (the person's own yes), ``code`` with the organisation's
     ``release_code``, or ``organisation`` with its signed release (``signature_hex``, an ed25519 signature, and the
@@ -241,6 +252,7 @@ __all__ = [
     "BruteForce",
     "DiskUse",
     "FailedLogin",
+    "Freeze",
     "ListSizeAcceptance",
     "NetworkTraffic",
     "PublicList",

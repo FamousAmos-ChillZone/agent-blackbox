@@ -9,18 +9,21 @@ Shield's real endpoint dispatch and its real judges of what turns protection dow
 * the writes that turn protection down — approving a key, unblocking an address, accepting a list's new size — are held
   for the person (428) and reach the shield only after the person's confirmation, once; the others apply at once, with
   exactly the body the page sends;
-* a freeze is lifted with the organisation's code or the person's own yes; a client never freezes a machine (DEC-275):
-  no v1 route freezes one.
+* a freeze is lifted with the organisation's code or the person's own yes; lifting one in force waits for the person;
+* the owner freezes the machine at once, always at the trusted level (the person can lift it themselves, so no release
+  code is needed): an agent, an unidentified caller and an owner whose ancestry could not be read are refused, and
+  nothing reaches the shield (the founder's change: freeze is in the SDK for the owner only).
 
-The shield's data sources are faked (``monkeypatch.setitem`` on its read and write tables: the real machine's network,
-SSH and lists are never read); the dispatch, the approvals judge and the store are real (a temp home).
+The shield's data sources are faked (``_v1_network``: the real machine's network, SSH and lists are never read); the
+dispatch, the approvals judge and the store are real (a temp home).
 """
 
 from __future__ import annotations
 
 import pytest
 from _blackbox_loader import load_blackbox
-from _v1_app import as_agent, as_plain_program, build_v1
+from _v1_app import as_agent, as_plain_program
+from _v1_network import FREEZE, LISTS, REMOTE, SSH_VIEW, network_v1
 
 BASE = "/api/v1/shields/network-shield/"
 ROUTES = (("GET", "system", None), ("GET", "traffic", None), ("GET", "ssh", None), ("GET", "freeze", None),
@@ -28,62 +31,14 @@ ROUTES = (("GET", "system", None), ("GET", "traffic", None), ("GET", "ssh", None
           ("POST", "ssh/settings", {"level": "strict"}), ("POST", "ssh/keys/approve", {"fingerprint": "SHA256:x"}),
           ("POST", "ssh/keys/unapprove", {"fingerprint": "SHA256:x"}),
           ("POST", "ssh/keys/remove", {"user": "me", "fingerprint": "SHA256:x"}), ("POST", "freeze/lift", {"by": "local"}),
+          ("POST", "freeze", {}),
           ("POST", "lists/accept-size", {"list": "urlhaus"}), ("POST", "remote/settings", {"lock": True}),
           ("POST", "remote/unblock", {"ip": "203.0.113.9"}))
-SYSTEM = {"taken_at": 5.0, "cpu": {"percent": 12.5, "cores": [10, 15]}, "memory": {"percent": 40.0, "total": 8},
-          "disks": [{"mount": "/", "percent": 61.0, "total": 100}], "uptime_seconds": 3600, "boot_time": 1.0}
-CONNECTIONS = {"taken_at": 6.0, "available": True, "reason": "", "rate_in": 100, "rate_out": 50, "local_rate_in": 7,
-               "local_rate_out": 8, "processes": [{"pid": 4242, "name": "node", "agent": "Codex", "cpu": 1.0,
-                                                   "connections": [{"protocol": "tcp", "remote_ip": "198.51.100.7",
-                                                                    "remote_port": 443, "local_port": 51000,
-                                                                    "direction": "out", "local": False,
-                                                                    "threat": "malware"}]}]}
-FREEZE = {"frozen": True, "freeze_id": "f-1", "level": "trusted", "by": "local", "reason": "frozen by the person",
-          "trigger": "", "since": 9.0, "auto_release_at": 0, "organisation": "", "in_effect": True}
-SSH_VIEW = {"level": "strict", "effective_level": "strict", "levels": ["open", "watch", "strict", "maximum"],
-            "organisation": {"name": "Acme", "level": None, "local_entries_allowed": True},
-            "approved": [], "local": [{"fingerprint": "SHA256:mine", "public_key": "ssh-ed25519 AAAA"}], "problems": [],
-            "unreadable": [{"shown": "an old entry", "why": "unreadable", "text": "SHA256:old"}],
-            "inventory": {"keys": [{"user": "me", "fingerprint": "SHA256:k1", "key_type": "ed25519", "comment": "laptop",
-                                    "file": "/Users/me/.ssh/authorized_keys", "cert_authority": False,
-                                    "approved": False}],
-                          "read_at": 1.0, "complete": True, "reason": ""},
-            "sessions": [{"direction": "in", "user": "me", "remote_ip": "192.0.2.4", "remote_port": 5000,
-                          "local_port": 22, "pid": 99, "started": 1.0, "method": "publickey", "fingerprint": "SHA256:k1",
-                          "approved": None, "program": "sshd"}],
-            "freeze": FREEZE, "control": {"supported": True, "error": "", "in_effect": True, "fresh": True},
-            "refused": None, "events": [{"ts": 3.0, "text": "A key logged in", "kind": "login", "severity": "info"}]}
-LISTS = [{"id": "urlhaus", "name": "URLhaus", "names": 1200, "problem": "", "refused": True, "copy_date": "2026-12-20"}]
-REMOTE = {"watching": True, "sessions": [], "lock": False, "brute_force": {"enabled": True, "failures": 5,
-                                                                            "window_minutes": 10, "block_minutes": 60},
-          "blocked": [{"ip": "203.0.113.9", "reason": "failed logins", "until": 0, "at": 2.0}],
-          "auto_block": {"in_force": True, "because": ""},
-          "failed_logins": [{"ip": "203.0.113.9", "count": 6, "users": ["root"], "last": 4.0}]}
-LOCK_ANSWER = {"lock": True, "brute_force": REMOTE["brute_force"], "blocked": []}
 
 
 @pytest.fixture()
 def v1(tmp_path, monkeypatch):
-    app = build_v1(tmp_path, monkeypatch)
-    api = load_blackbox("shields.network.api").API
-    sent: list = []
-
-    def writer(name, answer):
-        def write(_context, body):
-            sent.append((name, dict(body)))
-            return answer
-        return write
-
-    for name, answer in (("system", SYSTEM), ("connections", CONNECTIONS), ("ssh-access", SSH_VIEW),
-                         ("freeze", FREEZE), ("lists", LISTS), ("remote-access", REMOTE)):
-        monkeypatch.setitem(api.reads, name, lambda _context, _params, answer=answer: answer)
-    for name, answer in (("ssh-settings", SSH_VIEW), ("ssh-key-approve", SSH_VIEW), ("ssh-key-unapprove", SSH_VIEW),
-                         ("ssh-key-remove", {"requested": True}), ("unfreeze", {**FREEZE, "frozen": False}),
-                         ("list-accept-size", LISTS), ("remote-settings", LOCK_ANSWER),
-                         ("unblock-address", LOCK_ANSWER)):
-        monkeypatch.setitem(api.writes, name, writer(name, answer))
-    app.sent = sent
-    return app
+    return network_v1(tmp_path, monkeypatch)
 
 
 def _send(v1, method, path, body=None):
@@ -172,16 +127,32 @@ def test_a_write_that_turns_protection_down_waits_for_the_person_then_applies_on
     assert [sent_name for sent_name, _ in v1.sent] == [name]
 
 
-def test_a_freeze_is_lifted_by_code_or_the_persons_yes_and_never_set_by_a_client(v1, monkeypatch):
+def test_a_freeze_is_lifted_by_code_or_the_persons_yes(v1, monkeypatch):
     freezing = load_blackbox("shields.network.ssh_access.freezing")
     monkeypatch.setattr(freezing, "freeze_state", lambda *_a: freezing.FreezeState(**{**FREEZE, "frozen": False}))
     lifted = _send(v1, "POST", "freeze/lift", {"by": "code", "release_code": "1234-5678"})
     assert lifted.status_code == 200 and lifted.json()["frozen"] is False
     assert v1.sent == [("unfreeze", {"by": "code", "release_code": "1234-5678"})]
     assert _send(v1, "POST", "freeze/lift", {"by": "timer"}).status_code == 400   # the helper's own, never a client's
-    routes = load_blackbox("engine.contract.routes").ROUTES
-    assert not [route for route in routes if route.changes and route.path.rstrip("/").endswith("/freeze")]
-    assert _send(v1, "POST", "freeze", {"level": "trusted"}).status_code in (404, 405)
+
+
+def test_the_owner_freezes_the_machine_at_once_and_only_at_the_trusted_level(v1):
+    frozen = _send(v1, "POST", "freeze", {"reason": "I saw a login I do not know", "auto_release_seconds": 3600})
+    assert frozen.status_code == 200, frozen.text
+    assert frozen.json() == {"frozen": True, "since": 9.0, "reason": "frozen by the person", "level": "trusted",
+                             "organisation": "", "in_effect": True}
+    assert v1.sent == [("freeze", {"level": "trusted", "reason": "I saw a login I do not know",
+                                   "auto_release_seconds": 3600})]
+    assert _send(v1, "POST", "freeze", {"level": "full"}).status_code == 400   # a full freeze is never a client's
+    assert len(v1.sent) == 1
+
+
+def test_an_unidentified_caller_or_an_unread_owner_is_refused_freeze(v1):
+    as_plain_program(v1)
+    assert v1.client.post(BASE + "freeze", json={}).status_code in (401, 403)          # no owner key: unidentified
+    v1.caller["asker"] = v1.asker(pid=0, program="", signer="", agent="", read=False)   # who asked could not be read
+    assert v1.client.post(BASE + "freeze", headers={"X-Blackbox-Token": v1.bearer}, json={}).status_code == 403
+    assert v1.sent == []
 
 
 def test_lifting_a_freeze_in_force_waits_for_the_person(v1, monkeypatch):
@@ -194,11 +165,11 @@ def test_lifting_a_freeze_in_force_waits_for_the_person(v1, monkeypatch):
 def test_a_held_unfreeze_by_code_never_keeps_the_code_and_applies_with_it_once_confirmed(v1, monkeypatch):
     freezing = load_blackbox("shields.network.ssh_access.freezing")
     approvals = load_blackbox("approvals")
-    changes = load_blackbox("engine.changes")
     monkeypatch.setattr(freezing, "freeze_state", lambda *_a: freezing.FreezeState(**FREEZE))
     body = {"by": "code", "release_code": "8217-5530"}
     held = _send(v1, "POST", "freeze/lift", body)
     assert held.status_code == 428 and v1.sent == []
+    changes = load_blackbox("engine.changes")
     # WHY a digest check: the store keeps each held body's plain SHA-256, and a short code is guessed back from it
     with_code = approvals.store.body_digest(changes.canonical_body(body))
     assert with_code not in {held.body_sha256 for held in approvals.STORE._held.values()}

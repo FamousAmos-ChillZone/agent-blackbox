@@ -11,7 +11,8 @@ Usage::
 
 Every call is the owner's. What turns protection down — approving a key, lowering SSH access, lifting a freeze,
 accepting a list's new size, unlocking remote access, switching the automatic block off, unblocking an address — waits
-for the person (``Change.wait``); the rest apply at once. A client never freezes a machine (DEC-275).
+for the person (``Change.wait``); the rest apply at once. ``freeze_machine`` freezes at the trusted level only, which
+the person can lift themselves (a full freeze, which only the organisation can lift, is never a client's).
 """
 
 from __future__ import annotations
@@ -65,6 +66,12 @@ class NetworkShield(_Namespace):
         """Remove a key from *user*'s ``authorized_keys`` (the system protection helper does it)."""
         return self._change(_PATH + "ssh/keys/remove", {"user": user, "fingerprint": fingerprint},
                             models.SshKeyRemovalRequested)
+
+    def freeze_machine(self, reason: str = "", auto_release_seconds: int = 0) -> Change[models.FreezeStatus]:
+        """Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
+        *reason* is shown with the freeze; *auto_release_seconds* lifts it by itself after that long (0 never)."""
+        return self._change(_PATH + "freeze", {"reason": reason, "auto_release_seconds": auto_release_seconds},
+                            models.FreezeStatus)
 
     def unfreeze(self, release_code: Optional[str] = None) -> Change[models.FreezeStatus]:
         """Lift the freeze: with the organisation's *release_code*, or the person's own yes (that waits for them)."""
