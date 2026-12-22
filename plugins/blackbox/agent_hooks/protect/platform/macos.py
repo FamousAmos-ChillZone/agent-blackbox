@@ -8,6 +8,10 @@ Usage::
 
     listening_owner(9700)        # -> the pid of the ONE process of this user listening on TCP 9700, or None
     connection_owner(51000, 9700)   # -> the pid holding the client end of a connection to 9700, or None
+    started(4242)                # -> when it started (whole seconds since the epoch, the kernel's), or None
+
+    python3 -I dashboard_lookup.py 9700   # the same, for a program that is not Python (the TS SDK: OpenClaw):
+                                          # prints {"pid": 4242, "start": 1766400000}, or {} when it can not tell
 
 None always means could not tell: the caller trusts nothing (DEC-176). Another user's process is never seen.
 """
@@ -18,8 +22,10 @@ import ctypes
 import ctypes.util
 import errno
 import functools
+import json
 import os
 import struct
+import sys
 
 _CTL_KERN, _KERN_PROCARGS2 = 1, 49
 _KERN_PROC, _KERN_PROC_PID = 14, 1
@@ -137,4 +143,33 @@ def connection_owner(client_port: int, server_port: int) -> int | None:
         return None
 
 
-__all__ = ["MAX_FDS", "MAX_PIDS", "connection_owner", "listening_owner"]
+def started(pid: int) -> int | None:
+    """When *pid* started: the kernel's ``kp_proc.p_starttime``, whole seconds since the epoch; None when it is gone
+    or can not be read. The dashboard records its own start the same way (``agent_hooks.process_facts.started``), so a
+    pid another program took after the dashboard ended has another start (review of DEC-176: a reused pid)."""
+    try:
+        found = _kinfo(_libc(), int(pid))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+    return int(found[1]) if found is not None else None
+
+
+def main(argv: list[str]) -> int:
+    """``dashboard_lookup.py <port>``: who listens on *port* and when it started, as one JSON line on stdout.
+    WHY a command too: OpenClaw's verdict client is Node and can not call libproc; it runs THIS file with the
+    interpreter the hook runner was recorded with, so there is one lookup, not a second one in TypeScript."""
+    try:
+        port = int(argv[1])
+    except (IndexError, ValueError):
+        print("{}")
+        return 2
+    owner = listening_owner(port)
+    print(json.dumps({"pid": owner, "start": started(owner)} if owner is not None else {}))
+    return 0
+
+
+__all__ = ["MAX_FDS", "MAX_PIDS", "connection_owner", "listening_owner", "main", "started"]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
