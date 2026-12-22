@@ -14,6 +14,7 @@ Usage::
 from __future__ import annotations
 
 import hashlib
+import re
 from typing import Any, Mapping
 
 from . import models
@@ -42,9 +43,42 @@ def custom_agent_record(name: str) -> models.Agent:
     return models.Agent(id=f"custom:{name}", name=name, installed=True, protected=False, custom=True, kind="custom")
 
 
-def shield_record(status: Any, name: str) -> models.ShieldStatus:
-    return models.ShieldStatus(id=status.shield_id, name=name, enabled=bool(status.mode.enabled),
-                               blocking=bool(status.blocking))
+#: How long a card's text may be (``dashboard.shields_routes.MAX_CARD_TEXT``: the same cap), and a claim pattern.
+MAX_CARD_TEXT, MAX_CLAIM = 1000, 512
+_LOCAL_PATH = re.compile(r"/[A-Za-z0-9_-]+(?:[./][A-Za-z0-9_-]+)*")
+
+
+def _card_text(value: Any) -> str:
+    """A card's words as the dashboard serves them: controls stripped, clamped, indicators defanged
+    (``display_safety.web_safe``, the dashboard's ``safe_text``); a client escapes once when it shows them."""
+    from ..kernel import display_safety
+    return display_safety.web_safe(value, MAX_CARD_TEXT)
+
+
+def _logo(value: Any) -> str:
+    return value if isinstance(value, str) and _LOCAL_PATH.fullmatch(value) else ""   # a path on this engine, or none
+
+
+def _section(section: Any) -> models.ShieldSection:
+    return models.ShieldSection(title=_card_text(section.title), help=_card_text(section.help), rows=tuple(
+        models.ShieldRow(icon=_card_text(row.icon), state=_card_text(row.state), text=_card_text(row.text),
+                         sub=_card_text(row.sub), logo=_logo(row.logo)) for row in section.rows))
+
+
+def shield_record(status: Any, name: str, shield: Any = None) -> models.ShieldStatus:
+    """*status* (``shields.ShieldStatus``) and its *shield* (``shields.Shield``, for the card's description) as the
+    public record — every word sanitised as the dashboard's card is; a personal option (``mode.personal``) never."""
+    from ..kernel import display_safety
+    mode = status.mode
+    options = tuple(models.ShieldOption(name=_card_text(option), values=tuple(_card_text(value) for value in values))
+                    for option, values in sorted(mode.options.items()) if option not in mode.personal)
+    claims = tuple(display_safety.strip_controls(kind.identifier)[:MAX_CLAIM]
+                   for kind in getattr(shield, "finding_kinds", ()) if getattr(kind, "identifier", ""))
+    return models.ShieldStatus(id=status.shield_id, name=_card_text(name), enabled=bool(mode.enabled),
+                               blocking=bool(status.blocking), tagline=_card_text(getattr(shield, "tagline", "")),
+                               beta=bool(getattr(shield, "beta", False)), claims=claims, options=options,
+                               problems=tuple(_card_text(problem) for problem in mode.problems),
+                               sections=tuple(_section(section) for section in status.sections))
 
 
 def ssh_record(view: Mapping[str, Any]) -> models.SshAccessStatus:
