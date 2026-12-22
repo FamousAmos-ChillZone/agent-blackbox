@@ -15,7 +15,8 @@ Both packages are not yet published to PyPI or npm.
 
 ## 0.1.0 (unreleased)
 
-Needs Blackbox 1.10.0 or newer (API v1).
+Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
+each release.
 
 - The agents screen's instances and coverage (A3): `bb.agents.instances()` — the sessions running now, each followed
   by its sub-agents, or `state="ended"` for the history, newest first —, `bb.agents.instance(id)` and

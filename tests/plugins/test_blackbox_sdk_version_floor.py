@@ -25,3 +25,12 @@ def test_the_bundled_sdks_minimum_is_never_above_its_own_engine():
     ts_minimum = re.search(r'MIN_ENGINE_VERSION = "([^"]+)"', ts).group(1)
     assert python_minimum == ts_minimum, (python_minimum, ts_minimum)
     assert _version(python_minimum) <= _version(engine_version), (python_minimum, engine_version)
+
+
+def test_the_changelog_names_the_minimum_the_clients_enforce():
+    """The benchmark's mismatch (DEC-301): the changelog said 1.10.0 while both clients accept 1.9.1. A reader is
+    told the version the code holds them to."""
+    python_minimum = load_blackbox("kernel.bundled_sdk").client().MIN_ENGINE_VERSION
+    changelog = (REPO / "plugins/blackbox/sdk/CHANGELOG.md").read_text(encoding="utf-8")
+    stated = re.findall(r"Needs Blackbox (\d+(?:\.\d+)*) or newer", changelog)
+    assert stated and stated[0] == python_minimum, (stated, python_minimum)
