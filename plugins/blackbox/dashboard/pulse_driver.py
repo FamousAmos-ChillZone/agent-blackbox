@@ -16,7 +16,7 @@ just offers it a chance every ``community_poll_interval`` seconds.
 
 Usage::
 
-    driver = PulseDriver(beat=beat_once, interval=poll_interval)
+    driver = PulseDriver(settings=wiring.config)   # beat_once / poll_interval, reading the app's settings
     driver.start()      # on dashboard startup
     driver.stop()       # on shutdown
 """
@@ -25,7 +25,10 @@ from __future__ import annotations
 
 import logging
 import threading
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
+
+#: Reads the Blackbox settings (the app's ``engine.Wiring.config``).
+Settings = Callable[[], Any]
 
 logger = logging.getLogger(__name__)
 
@@ -36,12 +39,17 @@ IDLE_RECHECK_SECONDS = 60.0
 MIN_INTERVAL_SECONDS = 5.0
 
 
-def beat_once() -> None:
+def _settings_now(settings: Optional[Settings]) -> Any:
+    """The settings as *settings* reads them; a fresh ``engine.Wiring``'s reading when None (the same kernel read)."""
+    from .. import engine
+    return (settings or engine.Wiring().config)()
+
+
+def beat_once(settings: Optional[Settings] = None) -> None:
     """Offer the pulse one beat with the current config (it decides if it is due)."""
     from .. import audit, ruleset, sync
     from ..kernel import memory_kills, node_pause
-    from ..kernel.config import load_blackbox_config
-    cfg = load_blackbox_config()
+    cfg = _settings_now(settings)
     # The disk floor rides the same beat (FIX-0624): a statvfs, cheap; pausing is said loudly.
     if sync.disk_floor_check(cfg) == "paused":
         audit.record(event="node_paused_disk", detail={"severity": "high", "reason": node_pause.reason()})
@@ -57,10 +65,9 @@ def beat_once() -> None:
     ruleset.pulse(cfg)
 
 
-def poll_interval() -> float:
+def poll_interval(settings: Optional[Settings] = None) -> float:
     """The configured ``community_poll_interval`` in seconds (0 = pulse off)."""
-    from ..kernel.config import load_blackbox_config
-    return float(getattr(load_blackbox_config(), "community_poll_interval", 0) or 0)
+    return float(getattr(_settings_now(settings), "community_poll_interval", 0) or 0)
 
 
 class PulseDriver:
@@ -72,11 +79,12 @@ class PulseDriver:
     """
 
     def __init__(self, beat: Optional[Callable[[], None]] = None,
-                 interval: Optional[Callable[[], float]] = None) -> None:
+                 interval: Optional[Callable[[], float]] = None, settings: Optional[Settings] = None) -> None:
         # None = the module's functions, looked up at each beat (not bound here),
         # so the test harness can keep real beats out of tests that start apps.
         self._beat = beat
         self._interval = interval
+        self._settings = settings   # what the default beat and interval read (the app's wiring, I2)
         self._stopping = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
@@ -97,7 +105,7 @@ class PulseDriver:
             wait = self._next_wait()
             if wait > 0:
                 try:
-                    (self._beat or beat_once)()
+                    self._beat() if self._beat else beat_once(self._settings)
                 except Exception as exc:  # fail-open: one bad beat never stops the loop
                     logger.warning("blackbox: community pulse beat failed: %s", exc)
             self._stopping.wait(wait if wait > 0 else IDLE_RECHECK_SECONDS)
@@ -105,7 +113,7 @@ class PulseDriver:
     def _next_wait(self) -> float:
         """Seconds until the next offer; 0 means the pulse is switched off."""
         try:
-            interval = float((self._interval or poll_interval)())
+            interval = float(self._interval() if self._interval else poll_interval(self._settings))
         except Exception as exc:
             logger.warning("blackbox: could not read the community poll interval: %s", exc)
             return MIN_INTERVAL_SECONDS
