@@ -129,9 +129,19 @@ class CheckRequest:
 
 
 @dataclass(frozen=True)
+class AskChoice:
+    """One answer a person is offered for an ask, in the words every client shows: ``once``, ``agent`` (this agent type),
+    ``all`` (every agent) or ``deny``."""
+
+    choice: str = one_of("once", "agent", "all", "deny")
+    label: str = ""
+
+
+@dataclass(frozen=True)
 class Ask:
     """An agent asked for a permission it does not have; the person answers it. ``detail`` is text the
-    person must read before answering (empty for most)."""
+    person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to
+    suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none)."""
 
     id: str
     agent: str
@@ -140,6 +150,9 @@ class Ask:
     state: str = one_of("waiting", "allowed", "denied", "expired", default="waiting")
     asked_at: float = 0.0
     detail: str = ""
+    answers: tuple[AskChoice, ...] = ()
+    default: str = ""
+    project_choice: str = ""
 
 
 @dataclass(frozen=True)
@@ -153,9 +166,12 @@ class AskRequest:
 
 @dataclass(frozen=True)
 class AskAnswer:
-    """The person's answer to an ask: allow this once, allow always, or deny."""
+    """The person's answer to an ask: allow this ``once``, for this ``agent`` type, for ``all`` agents, ``always`` (this
+    agent in this project: an older client's answer), or ``deny``. ``project``: keep an ``agent`` or ``all`` allow to
+    the ask's project (``Ask.project_choice``). Every allow waits for the person; deny applies at once."""
 
-    answer: str = one_of("once", "always", "deny")
+    answer: str = one_of("once", "agent", "all", "always", "deny")
+    project: bool = False
 
 
 @dataclass(frozen=True)
@@ -364,7 +380,7 @@ class ErrorBody:
 
 #: Every public record, by name, in the order the spec and the client list them.
 MODELS: dict[str, type] = {model.__name__: model for model in (
-    Health, Finding, Verdict, CheckRequest, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, ApprovalChallenge, Permission,
+    Health, Finding, Verdict, CheckRequest, AskChoice, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, ApprovalChallenge, Permission,
     PermissionChange, Agent, AgentProtection, ShieldRow, ShieldSection, ShieldOption, ShieldStatus, SshAccessStatus, FreezeStatus, ProtectionState, ProtectionChange, ListingAccepted, ThreatStatus,
     ThreatMatch, NotificationPolicy, Settings, SettingsChange, Event, Job, HookAnswer, ErrorBody,
 )}

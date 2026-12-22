@@ -44,6 +44,7 @@ ROUTES: tuple[Route, ...] = (
     Route('POST', '/api/v1/permissions/open-places', 'permissions.open_place_accept', ('owner',), 'PermissionCatalogue', many=False, changes=True, may_hold=True),
     Route('POST', '/api/v1/permissions/open-places/clear', 'permissions.open_place_clear', ('owner',), 'PermissionCatalogue', many=False, changes=True, may_hold=True),
     Route('POST', '/api/v1/permissions/restart-needed/stop', 'permissions.stop_for_restart', ('owner',), 'PermissionCatalogue', many=False, changes=True, may_hold=True),
+    Route('GET', '/api/v1/asks/held-back', 'permissions.held_back', ('owner',), 'AskHeldBack', many=True, changes=False, may_hold=False),
     Route('GET', '/api/v1/asks', 'permissions.requests', ('owner', 'agent'), 'Ask', many=True, changes=False, may_hold=False),
     Route('POST', '/api/v1/asks', 'permissions.request', ('agent',), 'Ask', many=False, changes=True, may_hold=False),
     Route('POST', '/api/v1/asks/{id}/answer', 'permissions.answer', ('owner',), 'Ask', many=False, changes=True, may_hold=True),

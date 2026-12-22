@@ -28,7 +28,11 @@ FILES = "file-shield"
 PERMISSION_SET_ROUTE = f"/api/shields/{FILES}/api/permission-set"
 PERMISSION_ANSWER_ROUTE = f"/api/shields/{FILES}/api/permission-answer"
 #: The public answer to an ask, as the shield's choice (``always`` keeps its meaning: this agent in this project).
-CHOICES = {"once": "once", "always": "always", "deny": "keep-blocked"}
+CHOICES = {"once": "once", "agent": "agent", "all": "all", "always": "always", "deny": "keep-blocked"}
+#: The answers a ``project`` flag may keep to the ask's project (a lasting allow for an agent type or for every agent).
+PROJECT_SCOPED = frozenset({"agent", "all"})
+#: The shield's offered choices as the public answers (its ``keep-blocked`` is ``deny``; ``always`` is not offered).
+_OFFERED = {"once": "once", "agent": "agent", "all": "all", "keep-blocked": "deny"}
 
 
 class NotAsked(Exception):
@@ -57,7 +61,10 @@ def set_permission(change: models.PermissionChange) -> Outcome:
 
 def _ask(row: shields.front.OpenAsk, state: str = "waiting") -> models.Ask:
     return models.Ask(id=row.id, agent=row.agent, capability=row.permission, what=row.what, state=state,
-                      asked_at=row.created, detail=row.text)
+                      asked_at=row.created, detail=row.text, project_choice=row.project_choice,
+                      default=_OFFERED.get(row.default, ""),
+                      answers=tuple(models.AskChoice(choice=_OFFERED[choice], label=label)
+                                    for choice, label in row.answers if choice in _OFFERED))
 
 
 def _open_rows() -> tuple[shields.front.OpenAsk, ...]:
@@ -88,11 +95,20 @@ def answer_ask(ask_id: str, answer: models.AskAnswer) -> Optional[Outcome]:
     if row is None:
         return None
     payload = {"id": ask_id, "choice": CHOICES[answer.answer]}
+    if answer.project and answer.answer in PROJECT_SCOPED:
+        payload["project"] = True   # kept to the ask's own project (the shield reads the project from the ask)
 
     def apply() -> models.Ask:
         shields.answer_permission(payload)
         return _ask(row, "denied" if answer.answer == "deny" else "allowed")
     return through_approvals(PERMISSION_ANSWER_ROUTE, payload, apply)
+
+
+def held_back() -> tuple[models.AskHeldBack, ...]:
+    """The permissions Blackbox stopped asking an agent instance about after several denials (the owner's)."""
+    from .. import shields
+    return tuple(models.AskHeldBack(agent=row.agent, instance=row.instance, capability=row.permission, asked=row.asked,
+                                    until=row.until, text=row.text) for row in shields.held_back_asks())
 
 
 def approvals_waiting() -> tuple[models.Approval, ...]:
@@ -137,6 +153,7 @@ def confirm(approval_id: str) -> Optional[models.Approval]:
 
 __all__ = [
     "CHOICES",
+    "PROJECT_SCOPED",
     "NotAsked",
     "NotConfirmable",
     "answer_ask",
@@ -146,6 +163,7 @@ __all__ = [
     "asks",
     "challenge",
     "confirm",
+    "held_back",
     "permissions",
     "set_permission",
 ]

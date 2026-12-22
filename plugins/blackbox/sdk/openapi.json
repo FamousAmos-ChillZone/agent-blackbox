@@ -450,10 +450,16 @@
         "type": "object"
       },
       "Ask": {
-        "description": "An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most).",
+        "description": "An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to (\"\" when none).",
         "properties": {
           "agent": {
             "type": "string"
+          },
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/AskChoice"
+            },
+            "type": "array"
           },
           "asked_at": {
             "type": "number"
@@ -461,10 +467,16 @@
           "capability": {
             "type": "string"
           },
+          "default": {
+            "type": "string"
+          },
           "detail": {
             "type": "string"
           },
           "id": {
+            "type": "string"
+          },
+          "project_choice": {
             "type": "string"
           },
           "state": {
@@ -488,20 +500,70 @@
         "type": "object"
       },
       "AskAnswer": {
-        "description": "The person's answer to an ask: allow this once, allow always, or deny.",
+        "description": "The person's answer to an ask: allow this ``once``, for this ``agent`` type, for ``all`` agents, ``always`` (this agent in this project: an older client's answer), or ``deny``. ``project``: keep an ``agent`` or ``all`` allow to the ask's project (``Ask.project_choice``). Every allow waits for the person; deny applies at once.",
         "properties": {
           "answer": {
             "enum": [
               "once",
+              "agent",
+              "all",
               "always",
               "deny"
             ],
             "type": "string"
+          },
+          "project": {
+            "type": "boolean"
           }
         },
         "required": [
           "answer"
         ],
+        "type": "object"
+      },
+      "AskChoice": {
+        "description": "One answer a person is offered for an ask, in the words every client shows: ``once``, ``agent`` (this agent type), ``all`` (every agent) or ``deny``.",
+        "properties": {
+          "choice": {
+            "enum": [
+              "once",
+              "agent",
+              "all",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "choice"
+        ],
+        "type": "object"
+      },
+      "AskHeldBack": {
+        "description": "A permission Blackbox stopped asking an agent instance about after several denials (it refuses them until ``until``): one line for the person, never another question.",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "asked": {
+            "type": "integer"
+          },
+          "capability": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "until": {
+            "type": "number"
+          }
+        },
         "type": "object"
       },
       "AskRequest": {
@@ -3033,6 +3095,63 @@
         ],
         "x-blackbox-scopes": [
           "agent"
+        ]
+      }
+    },
+    "/api/v1/asks/held-back": {
+      "get": {
+        "operationId": "permissions.held_back",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/AskHeldBack"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The permissions Blackbox stopped asking an agent about after several denials (it refuses them meanwhile).",
+        "tags": [
+          "permissions"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
         ]
       }
     },

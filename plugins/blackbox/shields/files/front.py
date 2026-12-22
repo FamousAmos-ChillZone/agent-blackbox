@@ -179,6 +179,27 @@ def unprotect_item(path: str) -> None:
     _post("unprotect", {"path": path})
 
 
+@dataclass(frozen=True)
+class HeldBackAsk:
+    """A permission Blackbox stopped asking an agent instance about after several denials: *asked* times, refused
+    until *until*, and the shield's one line for the person (*text*)."""
+
+    agent: str
+    instance: str
+    permission: str
+    asked: int
+    until: float
+    text: str
+
+
+def held_back_asks() -> tuple[HeldBackAsk, ...]:
+    """The permission card's held-back lines (File Shield's ``permission-requests`` read, ``held_back``)."""
+    return tuple(HeldBackAsk(agent=str(row.get("agent") or ""), instance=str(row.get("instance") or ""),
+                             permission=str(row["permission"]), asked=int(row.get("asked") or 0),
+                             until=float(row.get("until") or 0), text=str(row.get("text") or ""))
+                 for row in _get("permission-requests", {}).get("held_back") or ())
+
+
 #: The permission card's writes beyond setting a permission (File Shield's own endpoints; each answers the view).
 CARD_WRITES = frozenset({"permission-clear", "folder-clear", "open-place-accept", "open-place-clear", "stop-agent"})
 #: ``runs() -> [RunningAgent]`` — the live agents inside the sandbox, as the agent tracker sees them.

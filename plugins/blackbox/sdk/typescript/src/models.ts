@@ -63,7 +63,13 @@ export interface CheckRequest {
   session?: string | null;
 }
 
-/** An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). */
+/** One answer a person is offered for an ask, in the words every client shows: ``once``, ``agent`` (this agent type), ``all`` (every agent) or ``deny``. */
+export interface AskChoice {
+  choice: "once" | "agent" | "all" | "deny";
+  label?: string;
+}
+
+/** An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none). */
 export interface Ask {
   id: string;
   agent: string;
@@ -72,6 +78,9 @@ export interface Ask {
   state?: "waiting" | "allowed" | "denied" | "expired";
   asked_at?: number;
   detail?: string;
+  answers?: readonly AskChoice[];
+  default?: string;
+  project_choice?: string;
 }
 
 /** What an agent asks for: one capability, what it is for, and why. */
@@ -81,9 +90,10 @@ export interface AskRequest {
   reason?: string;
 }
 
-/** The person's answer to an ask: allow this once, allow always, or deny. */
+/** The person's answer to an ask: allow this ``once``, for this ``agent`` type, for ``all`` agents, ``always`` (this agent in this project: an older client's answer), or ``deny``. ``project``: keep an ``agent`` or ``all`` allow to the ask's project (``Ask.project_choice``). Every allow waits for the person; deny applies at once. */
 export interface AskAnswer {
-  answer: "once" | "always" | "deny";
+  answer: "once" | "agent" | "all" | "always" | "deny";
+  project?: boolean;
 }
 
 /** A change held for the person's confirmation (a weakening change). It applies only once they say yes, and only as it was asked. */
@@ -467,6 +477,16 @@ export interface SandboxOpened {
   message?: string;
 }
 
+/** A permission Blackbox stopped asking an agent instance about after several denials (it refuses them until ``until``): one line for the person, never another question. */
+export interface AskHeldBack {
+  agent?: string;
+  instance?: string;
+  capability?: string;
+  asked?: number;
+  until?: number;
+  text?: string;
+}
+
 /** One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``. */
 export interface CataloguePermission {
   id: string;
@@ -620,6 +640,7 @@ export const ROUTES: readonly Route[] = [
   { method: "POST", path: "/api/v1/permissions/open-places", operation: "permissions.open_place_accept", scopes: ["owner"], changes: true, mayHold: true },
   { method: "POST", path: "/api/v1/permissions/open-places/clear", operation: "permissions.open_place_clear", scopes: ["owner"], changes: true, mayHold: true },
   { method: "POST", path: "/api/v1/permissions/restart-needed/stop", operation: "permissions.stop_for_restart", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/asks/held-back", operation: "permissions.held_back", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/asks", operation: "permissions.requests", scopes: ["owner", "agent"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/asks", operation: "permissions.request", scopes: ["agent"], changes: true, mayHold: false },
   { method: "POST", path: "/api/v1/asks/{id}/answer", operation: "permissions.answer", scopes: ["owner"], changes: true, mayHold: true },

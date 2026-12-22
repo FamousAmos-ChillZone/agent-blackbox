@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9b52e9b2e6ae1057efe3f15d6e87da072106fde08b2e364ba5c25888d24b20ba */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:1a23774f431003ada74ea9d79aabffe490097405f0c0491e7feb263fb04dbd82 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4112,8 +4112,14 @@ var Permissions = class extends AgentPermissions {
   set(capability, mode2, options2 = {}) {
     return this.change("/api/v1/permissions", { capability, mode: mode2, agents: options2.agents ?? [], project: options2.project ?? null }, true);
   }
-  answer(askId, answer) {
-    return this.change(`/api/v1/asks/${one(askId)}/answer`, { answer });
+  /** Answer with one of the ask's `answers` (`always` still answers, as an older client's); `project` keeps an
+   * `agent` or `all` allow to the ask's `project_choice`. Every allow waits for the person; deny applies at once. */
+  answer(askId, answer, project = false) {
+    return this.change(`/api/v1/asks/${one(askId)}/answer`, { answer, project });
+  }
+  /** The permissions Blackbox stopped asking an agent about after several denials (one line each). */
+  heldBack() {
+    return this.fetchPage("/api/v1/asks/held-back");
   }
   /** The permissions card: each permission explained where it is set, the exceptions, the agents waiting for a
    * restart and the lists no setting relaxes — for every agent, or one agent and/or one project. */
