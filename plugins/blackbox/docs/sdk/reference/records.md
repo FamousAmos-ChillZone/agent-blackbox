@@ -58,14 +58,33 @@ One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in
 | `state` | text | no |
 | `unprotected_runs` | whole number | no |
 
+## AgentFacet
+
+One agent a history view can be narrowed to: its id and its display name.
+
+| Field | Type | Always there |
+|---|---|---|
+| `id` | text | yes |
+| `name` | text | no |
+
+## AgentHistoryFacets
+
+What a history view offers to narrow by (``agents.history_facets``): the agents and the project folder names among every ended instance of one kind.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agents` | list of [AgentFacet](records.md#agentfacet) | no |
+| `projects` | list of text | no |
+
 ## AgentInstance
 
-One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root.
+One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the config home it ran with, "" = the default) are the owner's only: "" for any other caller.
 
 | Field | Type | Always there |
 |---|---|---|
 | `agent` | text | yes |
 | `checked` | whole number | no |
+| `cwd` | text | no |
 | `end_reason` | text | no |
 | `ended` | number or null | no |
 | `flagged` | whole number | no |
@@ -73,10 +92,13 @@ One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", i
 | `kind` | `session` \| `sub-agent` | yes |
 | `last` | number | no |
 | `last_action` | text | no |
+| `latest_action` | [AgentAction](records.md#agentaction) or null | no |
 | `launch` | text | no |
 | `model` | text | no |
 | `parent` | text | no |
+| `profile` | text | no |
 | `project` | text | no |
+| `prompts` | whole number | no |
 | `protection` | `sandboxed` \| `shells` \| `hooks` | no |
 | `protection_label` | text | no |
 | `refused` | whole number | no |
@@ -86,6 +108,7 @@ One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", i
 | `sub_agents` | list of text | no |
 | `task` | text | no |
 | `too_late` | whole number | no |
+| `type` | text | no |
 | `waiting_for` | text | no |
 
 ## AgentProblem

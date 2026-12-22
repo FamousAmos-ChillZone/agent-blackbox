@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:508e10cccd2863a854f1e06c217dec71a907be9a2e53ddc346f5b51dd7018f05 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:379164f3e9096cc84506870f37e53f06fc26f3abe597aee90b44251a993911f5 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4128,8 +4128,13 @@ var Agents = class extends Namespace {
       project: options2.project,
       since: options2.since,
       until: options2.until,
-      outcome: options2.outcome
+      outcome: options2.outcome,
+      kind: options2.kind
     });
+  }
+  /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
+  historyFacets(kind = "session") {
+    return this.fetchOne("/api/v1/agents/history/facets", { kind });
   }
   /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
   actions(id, options2 = {}) {

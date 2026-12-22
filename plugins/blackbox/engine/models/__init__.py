@@ -16,6 +16,8 @@ from __future__ import annotations
 from .agent_records import (
     AgentAction,
     AgentCoverage,
+    AgentFacet,
+    AgentHistoryFacets,
     AgentInstance,
     AgentProblem,
     AgentProcess,
@@ -126,8 +128,8 @@ from .shield_records import (
     SshUnreadable,
 )
 
-MODELS.update({model.__name__: model for model in (AgentInstance, AgentCoverage, AgentAction, AgentProblem, AgentProfile,
-                                                    AgentProcess)})   # the agents screen's records (A3)
+MODELS.update({model.__name__: model for model in (AgentAction, AgentInstance, AgentCoverage, AgentProblem, AgentProfile,
+                                                    AgentProcess, AgentFacet, AgentHistoryFacets)})   # a nested record before its user   # the agents screen's records (A3)
 MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt)})   # DEC-290
 MODELS.update({model.__name__: model for model in (   # the shields screen's events (§18)
     ShieldEventFact, ShieldEventStep, ShieldEventSession, ShieldEvent)})
@@ -147,6 +149,8 @@ __all__ = [
     "Agent",
     "AgentAction",
     "AgentCoverage",
+    "AgentFacet",
+    "AgentHistoryFacets",
     "AgentInstance",
     "AgentProblem",
     "AgentProcess",

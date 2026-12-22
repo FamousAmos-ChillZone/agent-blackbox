@@ -19,13 +19,34 @@ from .records import one_of
 
 
 @dataclass(frozen=True)
+class AgentAction:
+    """One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short
+    redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told.
+    ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt
+    the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch."""
+
+    at: float
+    kind: str = ""
+    tool: str = ""
+    what: str = ""
+    verdict: str = one_of("", "allow", "flag", "block", "too-late", default="")
+    reason: str = ""
+    late: bool = False
+    #: This entry's id (``agent_hooks.entry_id``: never its place, which a trim shifts); the kept-prompt read takes it.
+    entry_id: str = ""
+
+
+@dataclass(frozen=True)
 class AgentInstance:
     """One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``).
 
     ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``).
     ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in
     words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop
-    too late (they ran). ``root_note`` says when a program it started runs as root."""
+    too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type
+    (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest
+    timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the
+    config home it ran with, "" = the default) are the owner's only: "" for any other caller."""
 
     id: str
     agent: str
@@ -50,6 +71,11 @@ class AgentInstance:
     too_late: int = 0
     last_action: str = ""
     root_note: str = ""
+    type: str = ""
+    prompts: int = 0
+    latest_action: Optional[AgentAction] = None
+    cwd: str = ""
+    profile: str = ""
 
 
 @dataclass(frozen=True)
@@ -65,24 +91,6 @@ class AgentCoverage:
     last_event: Optional[float] = None
     events: int = 0
     unprotected_runs: int = 0
-
-
-@dataclass(frozen=True)
-class AgentAction:
-    """One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short
-    redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told.
-    ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt
-    the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch."""
-
-    at: float
-    kind: str = ""
-    tool: str = ""
-    what: str = ""
-    verdict: str = one_of("", "allow", "flag", "block", "too-late", default="")
-    reason: str = ""
-    late: bool = False
-    #: This entry's id (``agent_hooks.entry_id``: never its place, which a trim shifts); the kept-prompt read takes it.
-    entry_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -133,4 +141,22 @@ class AgentProcess:
     app_sandbox: Optional[bool] = None
 
 
-__all__ = ["AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile"]
+@dataclass(frozen=True)
+class AgentFacet:
+    """One agent a history view can be narrowed to: its id and its display name."""
+
+    id: str
+    name: str = ""
+
+
+@dataclass(frozen=True)
+class AgentHistoryFacets:
+    """What a history view offers to narrow by (``agents.history_facets``): the agents and the project folder names
+    among every ended instance of one kind."""
+
+    agents: tuple[AgentFacet, ...] = ()
+    projects: tuple[str, ...] = ()
+
+
+__all__ = ["AgentAction", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentProblem", "AgentProcess",
+           "AgentProfile"]

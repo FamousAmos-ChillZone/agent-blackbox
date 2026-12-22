@@ -163,7 +163,10 @@ export declare class Agents extends Namespace {
         since?: number;
         until?: number;
         outcome?: "refused" | "too-late" | "stopped";
+        kind?: "session" | "sub-agent";
     }): Promise<Page<m.AgentInstance>>;
+    /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
+    historyFacets(kind?: "session" | "sub-agent"): Promise<m.AgentHistoryFacets>;
     /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
     actions(id: string, options?: {
         limit?: number;

@@ -195,7 +195,11 @@ export class Agents extends Namespace {
     instances(options = {}) {
         return this.fetchPage("/api/v1/agents/instances", { state: options.state ?? "live", limit: options.limit ?? 20,
             cursor: options.cursor, wait: options.wait, agent: options.agent, project: options.project, since: options.since,
-            until: options.until, outcome: options.outcome });
+            until: options.until, outcome: options.outcome, kind: options.kind });
+    }
+    /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
+    historyFacets(kind = "session") {
+        return this.fetchOne("/api/v1/agents/history/facets", { kind });
     }
     /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
     actions(id, options = {}) {

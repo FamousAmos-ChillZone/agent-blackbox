@@ -28,6 +28,20 @@ Re-trust a developer's own agent (custom:<name>): forget which program its name 
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
 
+## `agents.history_facets`
+
+`GET /api/v1/agents/history/facets`
+
+The agents and project folders a history view of one kind offers to narrow by.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [AgentHistoryFacets](records.md#agenthistoryfacets)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `kind` | query | no | text | session (the default) or sub-agent. |
+
 ## `agents.instance`
 
 `GET /api/v1/agents/instances/{id}`
@@ -79,6 +93,7 @@ The agent sessions running now (state=live, the default) or ended (state=ended, 
 | `since` | query | no | text | ended only: ended at or after this time (unix seconds). |
 | `until` | query | no | text | ended only: ended before this time (unix seconds). |
 | `outcome` | query | no | text | ended only: refused (Blackbox stopped an action), too-late, or stopped (either). |
+| `kind` | query | no | text | ended only: session (the default) or sub-agent. |
 
 ## `agents.kept_prompt`
 
