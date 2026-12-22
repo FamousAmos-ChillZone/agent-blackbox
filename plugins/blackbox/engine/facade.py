@@ -31,7 +31,7 @@ from typing import Generic, Optional, TypeVar
 from . import asks, configuration, models, readings
 from .jobs import JobBook
 from .proof import sign_proof
-from .verdicts import to_finding, to_verdict
+from .verdicts import agent_view, to_finding, to_verdict
 
 API = "v1"
 #: The most findings one page holds, and the most rows read to filter one agent's own.
@@ -84,11 +84,16 @@ class Engine:
                              instance_id=instance_id,
                              proof=sign_proof(key, nonce, self.port, instance_id) if nonce else None)
 
-    def check(self, request: models.CheckRequest, *, agent: str = "") -> models.Verdict:
-        """Judge one action with the same checks every agent gets, for the asking *agent* and folder."""
+    def check(self, request: models.CheckRequest, *, agent: str = "", owner_view: bool = False) -> models.Verdict:
+        """Judge one action with the same checks every agent gets, for the asking *agent* and folder. Its findings
+        are the owner's whole view only with *owner_view*; any other caller gets ``verdicts.agent_view`` (no rule id;
+        no conversation text from a prompt finding). The safe side is the default."""
         from .. import guard
-        return to_verdict(guard.tool_call_verdict(tool_name=request.tool, args=dict(request.args), cwd=request.cwd,
-                                                  agent=agent))
+        verdict = to_verdict(guard.tool_call_verdict(tool_name=request.tool, args=dict(request.args), cwd=request.cwd,
+                                                     agent=agent))
+        if owner_view:
+            return verdict
+        return dataclasses.replace(verdict, findings=tuple(agent_view(found) for found in verdict.findings))
 
     def findings_recent(self, *, limit: int = 20, cursor: Optional[str] = None,
                         agent: Optional[str] = None) -> Page[models.Finding]:
@@ -103,8 +108,8 @@ class Engine:
             rows = rows[offset:offset + limit + 1]
         more = len(rows) > limit
         items = tuple(to_finding(row) for row in rows[:limit])
-        if agent is not None:   # an agent's view names no rule (Sara's S6: it would map the rules to probe)
-            items = tuple(dataclasses.replace(item, rule="") for item in items)
+        if agent is not None:   # an agent's view: no rule (S6), no conversation text from a prompt finding (Leah, 5)
+            items = tuple(agent_view(item) for item in items)
         # The owner's total is the audit's own count (the dashboard's stat); an agent's view scans a window, so it has
         # no exact total and gives none.
         return Page(items, str(offset + limit) if more else None, audit.count_findings() if agent is None else None)
@@ -128,7 +133,7 @@ class Engine:
         for row in audit.read_findings(limit=MAX_SCAN, offset=0):
             if row.get("identifier") == finding_id and (agent is None or row.get("framework") == agent):
                 found = to_finding(row)
-                return dataclasses.replace(found, rule="") if agent is not None else found
+                return agent_view(found) if agent is not None else found
         return None
 
 

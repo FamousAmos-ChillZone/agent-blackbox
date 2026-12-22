@@ -15,7 +15,7 @@ from typing import Any, Callable, Mapping
 
 from ... import engine
 from . import answers, limits
-from .scope import AGENT, Caller
+from .scope import AGENT, OWNER, Caller
 
 logger = logging.getLogger(__name__)
 #: The largest body read (a tool call's arguments can be a long command or a file being written).
@@ -60,7 +60,7 @@ def _check(call: Call) -> Any:
     if label.refusal:
         return answers.error(call.request, *label.refusal)
     try:
-        return answers.ok(call.front.check(request, agent=label.agent))
+        return answers.ok(call.front.check(request, agent=label.agent, owner_view=caller.scope == OWNER))
     except Exception:   # Blackbox itself is broken: answer 503, the asker's fail-open policy decides (design §4.8)
         logger.exception("blackbox: the engine could not judge a v1 check")
         return answers.error(call.request, 503, "engine_unavailable", "the engine could not judge this call")

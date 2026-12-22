@@ -361,3 +361,41 @@ def test_the_owners_findings_page_carries_its_total_an_agents_does_not(v1, monke
     assert _owner_get(v1, "/api/v1/findings?limit=2").json()["total"] == 3
     _as_agent(v1, "codex")
     assert "total" not in v1.client.get("/api/v1/findings?limit=2").json()
+
+
+def _prompt_row(**more):
+    return {"identifier": "inj-1", "category": "injection", "severity": "high", "title": "prompt injection",
+            "framework": "codex", "evidence": "the person's own words here", "matched": "ignore previous",
+            "found_in": "in-user-prompt", "fields": {"context": "in-user-prompt", "pattern": "p-1"},
+            "rule_subject": "urn:rule:7", **more}
+
+
+def test_an_agent_never_gets_the_persons_words_from_a_prompt_finding(v1, monkeypatch):
+    """Leah's review, item 5: for a finding met in the person's own prompt, evidence and matched hold their
+    conversation — withheld from every caller but the owner; the owner still sees them."""
+    audit = load_blackbox("audit")
+    monkeypatch.setattr(audit, "read_findings", lambda limit=100, offset=0: [_prompt_row()][offset:offset + limit])
+    _as_agent(v1, "codex")
+    for found in (v1.client.get("/api/v1/findings").json()["items"][0], v1.client.get("/api/v1/findings/inj-1").json()):
+        assert (found["evidence"], found["matched"], found["rule"]) == ("", "", "")
+        assert found["fields"] == {"context": "in-user-prompt"} and found["found_in"] == "in-user-prompt"
+    owner = _owner_get(v1, "/api/v1/findings").json()["items"][0]
+    assert owner["evidence"] == "the person's own words here" and owner["matched"] == "ignore previous"
+
+
+def test_a_check_verdict_gives_an_agent_neither_the_persons_words_nor_rule_ids(v1, monkeypatch):
+    """The check path too: a live verdict's finding names its prompt context only in fields (no found_in key yet),
+    and an agent's view of a verdict names no rule (S6, as its findings list)."""
+    guard = load_blackbox("guard")
+    row = _prompt_row()
+    row.pop("found_in")
+    monkeypatch.setattr(guard, "tool_call_verdict", lambda **_: {"findings": [row, {
+        "identifier": "f-2", "category": "dependency", "severity": "high", "title": "bad", "evidence": "npm i x",
+        "matched": "x", "rule_subject": "urn:rule:8"}], "blocked": [], "decision": "flag", "message": "", "notes": []})
+    _as_agent(v1, "codex")
+    first, second = v1.client.post("/api/v1/check", json={"tool": "bash", "args": {}}).json()["findings"]
+    assert (first["evidence"], first["matched"], first["rule"]) == ("", "", "")
+    assert (second["evidence"], second["matched"], second["rule"]) == ("npm i x", "x", "")   # not a prompt finding
+    _as_plain_program(v1)
+    owner = v1.client.post("/api/v1/check", headers={"X-Blackbox-Token": v1.bearer}, json={"tool": "bash"}).json()
+    assert owner["findings"][0]["evidence"] == "the person's own words here" and owner["findings"][1]["rule"] == "urn:rule:8"

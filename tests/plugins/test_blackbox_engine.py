@@ -81,7 +81,7 @@ def test_a_decision_word_the_contract_does_not_know_is_a_block(the_engine, monke
 
 def test_a_finding_is_mapped_to_the_public_record(the_engine, monkeypatch):
     monkeypatch.setattr(guard, "tool_call_verdict", lambda **_: _verdict("flag", [_finding()]))
-    (found,) = the_engine.check(models.CheckRequest(tool="bash")).findings
+    (found,) = the_engine.check(models.CheckRequest(tool="bash"), owner_view=True).findings
     assert found == models.Finding(id="f-1", category="dependency", severity="high", title="a bad package",
                                    tier="verified", confirmed=True, tool="bash", kind="malware", rule="urn:rule:1",
                                    advice="do not install it", matched="x", evidence="secret-ish text",
@@ -91,7 +91,7 @@ def test_a_finding_is_mapped_to_the_public_record(the_engine, monkeypatch):
 def test_the_findings_that_block_the_call_are_marked(the_engine, monkeypatch):
     verdict = {**_verdict("block", [_finding(), _finding(identifier="f-2")]), "blocked": ["f-2"]}
     monkeypatch.setattr(guard, "tool_call_verdict", lambda **_: verdict)
-    found = the_engine.check(models.CheckRequest(tool="bash")).findings
+    found = the_engine.check(models.CheckRequest(tool="bash"), owner_view=True).findings
     assert [(each.id, each.blocking) for each in found] == [("f-1", False), ("f-2", True)]
 
 
@@ -100,7 +100,7 @@ def test_matched_evidence_and_extras_reach_a_client_only_redacted_and_capped(the
     row = _finding(evidence=secret + " " + "x" * 5000, matched=secret, fields={"cmd": secret, "nested": {"a": 1},
                                                                                 **{f"k{n}": "v" for n in range(40)}})
     monkeypatch.setattr(guard, "tool_call_verdict", lambda **_: _verdict("flag", [row]))
-    (found,) = the_engine.check(models.CheckRequest(tool="bash")).findings
+    (found,) = the_engine.check(models.CheckRequest(tool="bash"), owner_view=True).findings
     shown = found.matched + found.evidence + "".join(found.fields.values())
     assert "SECRETVALUE" not in shown and "nested" not in found.fields
     assert found.evidence.endswith("[truncated]") and len(found.evidence) <= engine.verdicts.MAX_EVIDENCE + 32
@@ -119,7 +119,7 @@ def test_an_audit_row_gives_its_time_agent_project_and_display_key():
 def test_an_unknown_severity_or_source_is_kept_not_dropped(the_engine, monkeypatch):
     monkeypatch.setattr(guard, "tool_call_verdict",
                         lambda **_: _verdict("flag", [_finding(severity="weird", source="mystery")]))
-    (found,) = the_engine.check(models.CheckRequest(tool="bash")).findings
+    (found,) = the_engine.check(models.CheckRequest(tool="bash"), owner_view=True).findings
     assert (found.severity, found.tier) == ("info", "community")
 
 
@@ -208,11 +208,11 @@ def test_the_engine_codes_are_the_clients_codes():
 def test_an_audit_row_gives_what_happened_and_never_the_persons_words():
     """Batch 1 of the findings screen's fields (DEC-298): rank, event, decision, where found, session, folder and
     after-install come from the row; the conversation snapshot (``context``) never reaches the record (DEC-290)."""
-    row = _finding(display_rank=3, event="pre_tool", decision="block", found_in="tool_output", session_id="s-1",
+    row = _finding(display_rank=3, event="pre_tool", decision="block", found_in="in-tool-output", session_id="s-1",
                    folder="/work/app", after_install=True, context=[{"role": "user", "text": "my words"}])
     found = engine.verdicts.to_finding(row)
     assert (found.rank, found.event, found.decision, found.found_in, found.session, found.folder, found.after_install) \
-        == (3, "pre_tool", "block", "tool_output", "s-1", "/work/app", True)
+        == (3, "pre_tool", "block", "in-tool-output", "s-1", "/work/app", True)
     assert not hasattr(found, "context") and "my words" not in repr(found)
     assert engine.verdicts.to_finding(_finding(display_rank=True)).rank == 0   # a bool is not a rank
 

@@ -15,6 +15,7 @@ never a secret's raw shape.
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import datetime
 from typing import Mapping, Optional
 
@@ -50,6 +51,28 @@ def _extras(value: object) -> dict[str, str]:
     return {audit.sanitize_text(name, 64): audit.sanitize_text(str(item), MAX_FIELD) for name, item in plain[:MAX_FIELDS]}
 
 
+#: The context word of a finding met in the person's own prompt (``constants.INJECTION_CONTEXTS``).
+PERSONS_PROMPT = "in-user-prompt"
+
+
+def _found_in(row: Mapping[str, object]) -> str:
+    """Where an injection was met: the audit row's ``found_in``, else (a live verdict's finding) its ``fields.context``
+    — a closed word either way."""
+    from ..kernel import constants
+    fields = row.get("fields") if isinstance(row.get("fields"), Mapping) else {}
+    found = str(row.get("found_in") or fields.get("context") or "")
+    return found if found in constants.INJECTION_CONTEXTS else ""
+
+
+def agent_view(finding: models.Finding) -> models.Finding:
+    """*finding* as any caller but the owner may see it: no rule id (S6: it would map the rules to probe), and — for a
+    finding met in the person's own prompt — no ``evidence``, no ``matched`` and of its ``fields`` only the context
+    word: those hold up to 200 characters of the person's conversation (Leah's review of DEC-290, item 5)."""
+    if finding.found_in != PERSONS_PROMPT:
+        return dataclasses.replace(finding, rule="")
+    return dataclasses.replace(finding, rule="", evidence="", matched="", fields={"context": PERSONS_PROMPT})
+
+
 def _rank(value: object) -> int:
     return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
 
@@ -71,7 +94,7 @@ def to_finding(row: Mapping[str, object], *, blocking: bool = False) -> models.F
         evidence=audit.sanitize_text(str(row.get("evidence") or ""), MAX_EVIDENCE),
         fields=_extras(row.get("fields")), key=str(row.get("display_key") or ""), blocking=blocking,
         rank=_rank(row.get("display_rank")), event=str(row.get("event") or "")[:64],
-        decision=str(row.get("decision") or "")[:32], found_in=str(row.get("found_in") or "")[:64],
+        decision=str(row.get("decision") or "")[:32], found_in=_found_in(row),
         session=str(row.get("session_id") or "")[:200], folder=str(row.get("folder") or "")[:4096],
         after_install=row.get("after_install") is True)
 
@@ -87,4 +110,4 @@ def to_verdict(verdict: Mapping[str, object]) -> models.Verdict:
                           message=str(verdict.get("message") or ""), findings=findings, overridden=overridden)
 
 
-__all__ = ["MAX_EVIDENCE", "MAX_FIELD", "MAX_FIELDS", "MAX_MATCHED", "to_finding", "to_verdict"]
+__all__ = ["MAX_EVIDENCE", "MAX_FIELD", "MAX_FIELDS", "MAX_MATCHED", "PERSONS_PROMPT", "agent_view", "to_finding", "to_verdict"]

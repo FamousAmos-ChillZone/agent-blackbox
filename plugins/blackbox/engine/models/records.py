@@ -78,8 +78,10 @@ class Finding:
     rank: int = 0
     #: What happened, as the audit log recorded it: the hook event, what the hook decided (``block`` / ``flag``; ""
     #: for older rows), where an injection was met (a closed word), the agent's session, the folder the agent works
-    #: in, and whether an install that already landed set it off. The person's own words (a prompt) are never here:
-    #: DEC-290 makes them an owner-only capability of their own.
+    #: in, and whether an install that already landed set it off. The conversation snapshot (``context``) is never
+    #: here (DEC-290 makes it an owner-only capability of its own). But a finding met IN the person's prompt
+    #: (``found_in == "in-user-prompt"``) holds up to 200 characters of their words in ``evidence`` and ``matched``:
+    #: only the owner sees those — every other caller gets ``verdicts.agent_view`` (Leah's review, item 5).
     event: str = ""
     decision: str = ""
     found_in: str = ""
