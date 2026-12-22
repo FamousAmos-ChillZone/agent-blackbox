@@ -158,5 +158,82 @@ class AgentHistoryFacets:
     projects: tuple[str, ...] = ()
 
 
-__all__ = ["AgentAction", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentProblem", "AgentProcess",
-           "AgentProfile"]
+@dataclass(frozen=True)
+class AgentInstructionFile:
+    """One instruction file in effect for a profile (CLAUDE.md, AGENTS.md, a rules file): where (``scope``: user,
+    project, above the project, rules), how big, when changed, and its ``text`` through Blackbox's redactor ("" when
+    larger than the reader's bound or unreadable; ``truncated`` then says so)."""
+
+    path: str
+    scope: str = ""
+    size: int = 0
+    modified: float = 0.0
+    text: str = ""
+    truncated: bool = False
+
+
+@dataclass(frozen=True)
+class AgentScopeSettings:
+    """One settings file of a profile (``scope`` user or project): its permission mode, allowed and denied tools, the
+    NAMES of its environment overrides, its model, the hooks in it (Blackbox's and others; ``hooks_off``: all hooks
+    switched off), the settings that skip the person's permission prompts and why Blackbox's hooks would not run as
+    written (``unloadable``)."""
+
+    path: str
+    scope: str = ""
+    permission_mode: str = ""
+    allowed: tuple[str, ...] = ()
+    denied: tuple[str, ...] = ()
+    env_names: tuple[str, ...] = ()
+    model: str = ""
+    blackbox_hooks: int = 0
+    other_hooks: int = 0
+    hooks_off: bool = False
+    skips_prompts: tuple[str, ...] = ()
+    unloadable: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AgentMcpServer:
+    """One MCP server a profile configures: its name, the file that configures it and how it starts (its command
+    line or URL, redacted)."""
+
+    name: str
+    source: str = ""
+    launch: str = ""
+
+
+@dataclass(frozen=True)
+class AgentProfileDetail:
+    """What one agent profile (an ``agent`` and its config ``home``, optionally for a ``project`` one of its sessions
+    ran in) actually runs under, read from the real files (the owner's): the ``program``, its ``version`` and code
+    signer (``signature`` in a sentence; ``signer_kind``, ``signer``, ``team``, ``verified`` — None: could not check —
+    and ``notarised``; ``signature_pending``: being checked, ask again), where its sessions are kept (the path only),
+    the flags of its running processes that skip prompts, its instruction files, settings, MCP servers, sub-agent and
+    skill definitions, and the risks those facts make, in sentences."""
+
+    agent: str
+    name: str = ""
+    home: str = ""
+    project: str = ""
+    program: str = ""
+    version: str = ""
+    signature: str = ""
+    signer_kind: str = ""
+    signer: str = ""
+    team: str = ""
+    verified: Optional[bool] = None
+    notarised: bool = False
+    signature_pending: bool = False
+    sessions_path: str = ""
+    sessions_exist: bool = False
+    running_flags: tuple[str, ...] = ()
+    instructions: tuple[AgentInstructionFile, ...] = ()
+    settings: tuple[AgentScopeSettings, ...] = ()
+    mcp_servers: tuple[AgentMcpServer, ...] = ()
+    definitions: tuple[str, ...] = ()
+    risks: tuple[str, ...] = ()
+
+
+__all__ = ["AgentAction", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile",
+           "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentScopeSettings"]

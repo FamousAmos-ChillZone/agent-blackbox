@@ -219,6 +219,10 @@ export class Agents extends Namespace {
       cursor: options.cursor, wait: options.wait, agent: options.agent, project: options.project, since: options.since,
       until: options.until, outcome: options.outcome, kind: options.kind });
   }
+  /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
+  profile(agent: string, home: string, project?: string): Promise<m.AgentProfileDetail> {
+    return this.fetchOne("/api/v1/agents/profiles/detail", { agent, home, project });
+  }
   /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
   historyFacets(kind: "session" | "sub-agent" = "session"): Promise<m.AgentHistoryFacets> {
     return this.fetchOne("/api/v1/agents/history/facets", { kind });

@@ -134,6 +134,22 @@ One process by its id: whose agent session it belongs to, its program, its code 
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
 
+## `agents.profile`
+
+`GET /api/v1/agents/profiles/detail`
+
+What one agent profile runs under, read from the real files: its program and signer, instruction files (redacted), settings, MCP servers, definitions and the risks they make. Only a config home Blackbox knows.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [AgentProfileDetail](records.md#agentprofiledetail)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `agent` | query | yes | text | The agent (claude-code, codex,...). |
+| `home` | query | yes | text | The config home, as agents.profiles lists it. |
+| `project` | query | no | text | A project folder one of its sessions ran in (its project-level files too). |
+
 ## `agents.profiles`
 
 `GET /api/v1/agents/profiles`

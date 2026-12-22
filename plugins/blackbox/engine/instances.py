@@ -11,6 +11,7 @@ Usage::
                                                        # with *wait*, up to that many seconds for the next change
     ended(limit=20, cursor=None, agent=None, instance="", filters=HistoryFilters())   # (items, next cursor), newest first
     history_facets(kind="session")                    # AgentHistoryFacets: the agents and projects history offers
+    profile(agent, home, project="")                  # AgentProfileDetail | None: what one profile runs under
     one(instance_id, agent=None, instance="")          # AgentInstance or None
     actions(instance_id, agent=None, instance="", limit=50, cursor=None)   # (tuple[AgentAction, ...], next cursor) | None
     coverage(); profiles(); process(pid)               # AgentCoverage / AgentProfile tuples, an AgentProcess
@@ -205,3 +206,40 @@ def coverage() -> tuple[models.AgentCoverage, ...]:
 
 __all__ = ["MAX_ACTIONS_PAGE", "MAX_HISTORY_PAGE", "MAX_WAIT_SECONDS", "BadFilter", "HistoryFilters", "actions", "coverage",
            "ended", "live", "one", "process", "profiles", "to_instance"]
+
+
+def profile(agent: str, home: str, project: str = "") -> Optional[models.AgentProfileDetail]:
+    """What one profile runs under, from the real files (``agent_hooks.tracking.profile``); None for an agent or a home
+    Blackbox does not know (it never reads a path a caller chooses). The owner's."""
+    from .. import agent_hooks
+    found = agent_hooks.tracking.profile(agent[:60], home[:1000], project[:1000])
+    if found is None:
+        return None
+    signer = found.get("signer") or {}
+    return models.AgentProfileDetail(
+        agent=str(found.get("agent") or ""), name=str(found.get("name") or ""), home=str(found.get("home") or ""),
+        project=str(found.get("project") or ""), program=str(found.get("program") or ""),
+        version=str(found.get("version") or ""), signature=str(found.get("signature") or ""),
+        signer_kind=str(signer.get("kind") or ""), signer=str(signer.get("signer") or ""), team=str(signer.get("team") or ""),
+        verified=signer.get("verified") if isinstance(signer.get("verified"), bool) else None,
+        notarised=signer.get("notarised") is True, signature_pending=found.get("signature_pending") is True,
+        sessions_path=str(found.get("sessions_path") or ""), sessions_exist=found.get("sessions_exist") is True,
+        running_flags=_texts(found.get("running_flags")),
+        instructions=tuple(models.AgentInstructionFile(
+            path=str(row.get("path") or ""), scope=str(row.get("scope") or ""), size=int(row.get("size") or 0),
+            modified=float(row.get("modified") or 0), text=str(row.get("text") or ""), truncated=row.get("truncated") is True)
+            for row in found.get("instructions") or ()),
+        settings=tuple(models.AgentScopeSettings(
+            path=str(row.get("path") or ""), scope=str(row.get("scope") or ""),
+            permission_mode=str(row.get("permission_mode") or ""), allowed=_texts(row.get("allowed")),
+            denied=_texts(row.get("denied")), env_names=_texts(row.get("env_names")), model=str(row.get("model") or ""),
+            blackbox_hooks=int(row.get("blackbox_hooks") or 0), other_hooks=int(row.get("other_hooks") or 0),
+            hooks_off=row.get("hooks_off") is True, skips_prompts=_texts(row.get("skips_prompts")),
+            unloadable=_texts(row.get("unloadable"))) for row in found.get("settings") or ()),
+        mcp_servers=tuple(models.AgentMcpServer(name=str(row.get("name") or ""), source=str(row.get("source") or ""),
+                                                launch=str(row.get("launch") or "")) for row in found.get("mcp_servers") or ()),
+        definitions=_texts(found.get("definitions")), risks=_texts(found.get("risks")))
+
+
+def _texts(values: Any) -> tuple[str, ...]:
+    return tuple(str(value) for value in values or ())

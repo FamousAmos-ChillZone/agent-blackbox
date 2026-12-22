@@ -231,6 +231,11 @@ class Agents(_Namespace):
         """Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running."""
         return self._list("/api/v1/agents/profiles", models.AgentProfile)
 
+    def profile(self, agent: str, home: str, project: str = "") -> models.AgentProfileDetail:
+        """What one profile (an agent and its config home, as ``profiles()`` lists it) runs under, from the real files."""
+        return self._get("/api/v1/agents/profiles/detail", models.AgentProfileDetail, agent=agent, home=home,
+                         project=project or None)
+
     def process(self, pid: int) -> models.AgentProcess:
         """One process: whose agent session it is, its program, its code signer and its sandbox."""
         return self._get(f"/api/v1/agents/processes/{int(pid)}", models.AgentProcess)

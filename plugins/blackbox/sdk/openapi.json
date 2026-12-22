@@ -291,6 +291,51 @@
         ],
         "type": "object"
       },
+      "AgentInstructionFile": {
+        "description": "One instruction file in effect for a profile (CLAUDE.md, AGENTS.md, a rules file): where (``scope``: user, project, above the project, rules), how big, when changed, and its ``text`` through Blackbox's redactor (\"\" when larger than the reader's bound or unreadable; ``truncated`` then says so).",
+        "properties": {
+          "modified": {
+            "type": "number"
+          },
+          "path": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "AgentMcpServer": {
+        "description": "One MCP server a profile configures: its name, the file that configures it and how it starts (its command line or URL, redacted).",
+        "properties": {
+          "launch": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "AgentProblem": {
         "description": "What keeps Blackbox's hooks from running in one agent home: its ``kind`` (hooks-off, managed-only, hooks-missing, hook-invalid, unreadable), the ``file`` it is in, in words (``detail``), and whether Blackbox can fix it.",
         "properties": {
@@ -418,6 +463,103 @@
         ],
         "type": "object"
       },
+      "AgentProfileDetail": {
+        "description": "What one agent profile (an ``agent`` and its config ``home``, optionally for a ``project`` one of its sessions ran in) actually runs under, read from the real files (the owner's): the ``program``, its ``version`` and code signer (``signature`` in a sentence; ``signer_kind``, ``signer``, ``team``, ``verified`` — None: could not check — and ``notarised``; ``signature_pending``: being checked, ask again), where its sessions are kept (the path only), the flags of its running processes that skip prompts, its instruction files, settings, MCP servers, sub-agent and skill definitions, and the risks those facts make, in sentences.",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "definitions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "home": {
+            "type": "string"
+          },
+          "instructions": {
+            "items": {
+              "$ref": "#/components/schemas/AgentInstructionFile"
+            },
+            "type": "array"
+          },
+          "mcp_servers": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMcpServer"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notarised": {
+            "type": "boolean"
+          },
+          "program": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "risks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "running_flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sessions_exist": {
+            "type": "boolean"
+          },
+          "sessions_path": {
+            "type": "string"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/AgentScopeSettings"
+            },
+            "type": "array"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "signature_pending": {
+            "type": "boolean"
+          },
+          "signer": {
+            "type": "string"
+          },
+          "signer_kind": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "verified": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent"
+        ],
+        "type": "object"
+      },
       "AgentProtection": {
         "description": "Turn protection for one agent on or off (off waits for the person).",
         "properties": {
@@ -427,6 +569,66 @@
         },
         "required": [
           "on"
+        ],
+        "type": "object"
+      },
+      "AgentScopeSettings": {
+        "description": "One settings file of a profile (``scope`` user or project): its permission mode, allowed and denied tools, the NAMES of its environment overrides, its model, the hooks in it (Blackbox's and others; ``hooks_off``: all hooks switched off), the settings that skip the person's permission prompts and why Blackbox's hooks would not run as written (``unloadable``).",
+        "properties": {
+          "allowed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "blackbox_hooks": {
+            "type": "integer"
+          },
+          "denied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "env_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hooks_off": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "other_hooks": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "permission_mode": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "skips_prompts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unloadable": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "path"
         ],
         "type": "object"
       },
@@ -2997,6 +3199,67 @@
           }
         ],
         "summary": "Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/profiles/detail": {
+      "get": {
+        "operationId": "agents.profile",
+        "parameters": [
+          {
+            "description": "The agent (claude-code, codex, ...).",
+            "in": "query",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The config home, as agents.profiles lists it.",
+            "in": "query",
+            "name": "home",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A project folder one of its sessions ran in (its project-level files too).",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProfileDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "What one agent profile runs under, read from the real files: its program and signer, instruction files (redacted), settings, MCP servers, definitions and the risks they make. Only a config home Blackbox knows.",
         "tags": [
           "agents"
         ],

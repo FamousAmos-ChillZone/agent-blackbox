@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:445a61eedaf4ec7782cb8dec1b645f7979a9e279aad36eb7b7563ce5a4a67300 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:5b614670fada12bead43680afa2312c8293196fabc9ab2386e50d1d7f11cc7f0 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4121,6 +4121,10 @@ var Agents = class extends Namespace {
       outcome: options2.outcome,
       kind: options2.kind
     });
+  }
+  /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
+  profile(agent, home, project) {
+    return this.fetchOne("/api/v1/agents/profiles/detail", { agent, home, project });
   }
   /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
   historyFacets(kind = "session") {

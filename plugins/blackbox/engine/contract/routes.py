@@ -154,6 +154,13 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/agents/profiles", "agents.profiles", "agents",
           "Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running.",
           _OWNER, "AgentProfile", many=True),
+    Route("GET", "/api/v1/agents/profiles/detail", "agents.profile", "agents",
+          "What one agent profile runs under, read from the real files: its program and signer, instruction files "
+          "(redacted), settings, MCP servers, definitions and the risks they make. Only a config home Blackbox knows.",
+          _OWNER, "AgentProfileDetail",
+          params=(Param("agent", "The agent (claude-code, codex, ...).", required=True),
+                  Param("home", "The config home, as agents.profiles lists it.", required=True),
+                  Param("project", "A project folder one of its sessions ran in (its project-level files too)."))),
     Route("GET", "/api/v1/agents/processes/{id}", "agents.process", "agents",
           "One process by its id: whose agent session it belongs to, its program, its code signer and its sandbox.",
           _OWNER, "AgentProcess"),
