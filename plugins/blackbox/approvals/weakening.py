@@ -71,7 +71,10 @@ class Current:
         except Exception:   # health: allow BLE001 -- unknown current value: a possibly weakening change asks
             view = {}
         try:
-            modes = {shield_id: entry.get("mode") or {} for shield_id, entry in shields.settings_view().items()}
+            # WHY drop an unreadable one: it reads as off with no lists, so judged against it a removal was
+            # invisible (security review AJ1); left out, its state is unknown and every protecting-list change asks.
+            modes = {shield_id: entry.get("mode") or {} for shield_id, entry in shields.settings_view().items()
+                     if not (entry.get("mode") or {}).get("unreadable")}
         except Exception:   # health: allow BLE001 -- as above
             modes = {}
         try:

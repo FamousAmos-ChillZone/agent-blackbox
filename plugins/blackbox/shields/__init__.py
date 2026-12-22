@@ -210,7 +210,7 @@ def _mode_of(shield: Shield) -> ShieldMode:
         return shield.mode()
     except Exception as exc:   # a mode that cannot be read is off (fails toward OFF)
         logger.warning("blackbox: shield %s mode could not be read: %s", shield.id, exc)
-        return ShieldMode(enabled=False)
+        return ShieldMode(enabled=False, unreadable=True)
 
 
 def snapshot() -> ShieldsSnapshot:

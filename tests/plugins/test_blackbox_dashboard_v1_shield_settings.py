@@ -92,3 +92,16 @@ def test_a_value_for_a_key_the_form_does_not_have_is_refused(v1, values):
     refused = _post(v1, {"values": values})
     assert refused.status_code == 400 and refused.json()["error"]["code"] == "invalid_request"
     assert _get(v1).json() == before
+
+
+def test_a_shield_whose_settings_can_not_be_read_says_so_in_its_form(v1, monkeypatch):
+    import dataclasses
+    entry = load_blackbox("shields")
+    real = entry.all_shields()
+
+    def broken():
+        raise OSError("unreadable")
+    monkeypatch.setattr(entry, "all_shields", lambda: tuple(dataclasses.replace(shield, mode=broken)
+                                                            if shield.id == "network-shield" else shield for shield in real))
+    form = _get(v1).json()
+    assert form["enabled"] is False and any("could not be read" in problem for problem in form["problems"])
