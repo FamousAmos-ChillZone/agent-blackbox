@@ -23,16 +23,7 @@ from pathlib import Path
 from typing import Any, Mapping, Optional
 
 from ..kernel.agent_hosts import BY_ID, HERMES_ID, HOSTS
-from . import (
-    hermes_load,
-    hermes_sessions,
-    observe,
-    profiles,
-    prompt_text,
-    root_watch,
-    state_secrets,
-    unguarded,
-)
+from . import hermes_load, hermes_sessions, observe, profiles, prompt_text, root_watch, state_secrets, unguarded
 from .instances import kernel_refusals, links, record, store, sub_key, views
 from .instances.model import Profile, Running
 from .protect import config_edit, own_files, spool
@@ -40,7 +31,7 @@ from .protect.events import session_key as key_of_session
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["HISTORY_OUTCOMES", "KEPT_PROMPT_PAGE", "Captured", "capture", "detail", "export", "history", "kept_prompt", "live", "new_profiles", "observe_now", "process_table", "profile", "profile_rows", "prompt_text", "track", "wait"]
+__all__ = ["HISTORY_OUTCOMES", "Captured", "capture", "detail", "export", "history", "kept_prompt", "live", "new_profiles", "observe_now", "process_table", "profile", "profile_rows", "prompt_text", "track", "wait"]
 
 #: How long one reading of the process list is reused.
 TABLE_SECONDS = 1.5
@@ -247,7 +238,7 @@ KERNEL_REFUSALS_SCANNED = 200
 def attribute_kernel_refusals() -> int:
     """Each new OS-sandbox refusal File Shield recorded, given to the sandboxed instance it belongs
     to (``instances.kernel_refusals``, KI-568). Fail-open: 0 on any error."""
-    from .. import audit  # late: only the live view and post-tool events ask
+    from .. import audit   # late: only the live view and post-tool events ask
     try:
         return kernel_refusals.attribute(audit.read_findings(limit=KERNEL_REFUSALS_SCANNED))
     except Exception:   # the view is shown without them; the reason is logged
@@ -297,24 +288,17 @@ def detail(key: str, *, with_text: bool = False, **page: Any) -> Optional[dict[s
 
 def kept_prompt(key: str, entry: str) -> Optional[tuple[float, str]]:
     """``(when, text)`` of the prompt kept as *entry* of instance *key* (``instances.entry_id``), while prompt-text
-    recording is on; None otherwise — recording off, no such entry, or an entry with no kept text (DEC-290: the switch
-    never serves what the person stopped keeping)."""
+    recording is on; None otherwise — recording off, no such entry, an entry with no kept text, or one older than the
+    history's retention (DEC-290: the switch never serves what the person stopped keeping; Elias's review: the hourly
+    expiry may not have run yet). The timeline is read once, whole: an unreadable line can not end the search."""
     from .instances import entry_id
     if not prompt_text.recording():
         return None
-    offset = 0
-    while True:
-        page = store.actions(key, offset=offset, limit=KEPT_PROMPT_PAGE)
-        for action in page:
-            if action.text and entry_id(key, action) == entry:
-                return action.ts, action.text
-        if len(page) < KEPT_PROMPT_PAGE:
-            return None
-        offset += KEPT_PROMPT_PAGE
-
-
-#: How many timeline entries :func:`kept_prompt` reads at a time (the store's own page cap).
-KEPT_PROMPT_PAGE = 500
+    cutoff = prompt_text.retention_cutoff()
+    for action in store.timeline(key):
+        if action.text and action.ts >= cutoff and entry_id(key, action) == entry:
+            return action.ts, action.text
+    return None
 
 
 def export() -> dict[str, Any]:

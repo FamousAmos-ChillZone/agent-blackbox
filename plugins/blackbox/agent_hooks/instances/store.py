@@ -216,10 +216,24 @@ def append_action(key: str, action: Action, count: int) -> None:
 
 
 def actions(key: str, *, offset: int = 0, limit: int = 200) -> list[Action]:
-    """*key*'s timeline, oldest first."""
-    text = read_small_text(str(_actions_path(key)), MAX_ACTIONS_BYTES) or ""
+    """*key*'s timeline, oldest first: lines *offset* to *offset* + *limit* (at most 500) of its file; a line that
+    can not be read is skipped, so a page may come back shorter than *limit* while more follow."""
+    return _readable(_timeline_lines(key)[offset:offset + max(1, min(limit, 500))])
+
+
+def timeline(key: str) -> list[Action]:
+    """Every readable entry of *key*'s timeline, oldest first, in one read of its capped file
+    (:data:`MAX_ACTIONS_BYTES`). For a search by entry (the kept-prompt read): no page can end it early."""
+    return _readable(_timeline_lines(key))
+
+
+def _timeline_lines(key: str) -> list[str]:
+    return (read_small_text(str(_actions_path(key)), MAX_ACTIONS_BYTES) or "").splitlines()
+
+
+def _readable(lines: list[str]) -> list[Action]:
     out = []
-    for line in text.splitlines()[offset:offset + max(1, min(limit, 500))]:
+    for line in lines:
         try:
             found = _action(json.loads(line))
         except ValueError:

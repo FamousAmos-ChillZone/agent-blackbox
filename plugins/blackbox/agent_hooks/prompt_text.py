@@ -128,4 +128,12 @@ def expire(now: float | None = None) -> int:
         if now - _last_expiry < EXPIRE_EVERY_SECONDS or not consent_path().exists():
             return 0
         _last_expiry = now
-    return store.strip_text(older_than=now - agent_activity().history_days * 86400)
+    return store.strip_text(older_than=retention_cutoff(now))
+
+
+def retention_cutoff(now: float | None = None) -> float:
+    """The time before which kept text is past the history's retention (``agent_activity.history_days``). ONE
+    definition: :func:`expire` strips by it, and a read serves nothing older (it runs at most hourly, so a read can
+    not wait for it — Elias's review of the kept-prompt read)."""
+    now = time.time() if now is None else now
+    return now - agent_activity().history_days * 86400

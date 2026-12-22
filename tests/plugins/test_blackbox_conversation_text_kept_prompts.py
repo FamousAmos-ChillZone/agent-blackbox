@@ -95,3 +95,40 @@ def test_the_switch_and_the_caller_refuse_as_for_a_findings_conversation(v1, mon
     as_agent(v1)
     assert v1.client.get(f"/api/v1/agents/instances/{KEY}/prompts?entry={prompt}").status_code == 403
     assert _read_rows() == []
+
+
+def test_a_prompt_kept_longer_than_the_history_keeps_is_never_served(v1, monkeypatch):
+    """Elias's review (a): the hourly expiry may not have run yet, so the read itself holds the retention — an entry
+    older than ``agent_activity.history_days`` is 404 while recording is on."""
+    instances, model, hooks = (load_blackbox("agent_hooks.instances"), load_blackbox("agent_hooks.instances.model"),
+                               load_blackbox("agent_hooks"))
+    now = time.time()
+    instances.store.put(model.Instance(key=KEY, agent="claude-code", kind="session", started=now, last=now,
+                                       pid=os.getppid(), folder="project-a"), flush=True)
+    old = model.Action(ts=now - 2 * 86400, kind="prompt", what="a prompt", text=KEPT)
+    instances.store.append_action(KEY, old, 1)
+    _on(monkeypatch)
+    prompt_text = load_blackbox("agent_hooks.prompt_text")
+    monkeypatch.setattr(prompt_text, "agent_activity", lambda: type("A", (), {"history_days": 1})())
+    assert _read(v1, hooks.entry_id(KEY, old)).status_code == 404
+
+
+def test_an_unreadable_line_never_hides_the_kept_prompt_behind_it(v1, monkeypatch):
+    """Elias's review (b): the store skips a line it can not read, so a full page of the timeline comes back short
+    while more follow; the read never takes a short page for the end. A first page of 500 lines, one unreadable,
+    then the kept prompt."""
+    instances, model, hooks = (load_blackbox("agent_hooks.instances"), load_blackbox("agent_hooks.instances.model"),
+                               load_blackbox("agent_hooks"))
+    now = time.time() - 600
+    instances.store.put(model.Instance(key=KEY, agent="claude-code", kind="session", started=now, last=now,
+                                       pid=os.getppid(), folder="project-a"), flush=True)
+    for n in range(499):
+        instances.store.append_action(KEY, model.Action(ts=now + n * 0.01, kind="pre_tool", tool="Bash", what=f"step {n}"),
+                                      n + 1)
+    with open(instances.store._actions_path(KEY), "a", encoding="utf-8") as log:
+        log.write("not a json line\n")
+    prompt = model.Action(ts=now + 10, kind="prompt", what="a prompt", text=KEPT)
+    instances.store.append_action(KEY, prompt, 501)
+    _on(monkeypatch)
+    answer = _read(v1, hooks.entry_id(KEY, prompt))
+    assert answer.status_code == 200 and answer.json()["text"] == KEPT
