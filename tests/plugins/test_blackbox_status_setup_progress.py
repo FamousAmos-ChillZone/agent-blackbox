@@ -30,6 +30,7 @@ def test_empty_graph_status_distinguishes_setup_and_compilation(
     })
     monkeypatch.setattr(cli, "_print_health", lambda *args: None)
     monkeypatch.setattr(cli, "_print_attached_targets", lambda: None)
+    monkeypatch.setattr(cli, "_print_engine", lambda: None)   # never a real port in a test (LES-120)
     monkeypatch.setattr(cli, "print_community_status", lambda cfg: None)
     monkeypatch.setattr(cli.audit, "count_findings", lambda: 0)
 

@@ -166,8 +166,9 @@ def _cmd_status(args: argparse.Namespace) -> int:
     if reads_graph_directly(cfg):
         print("  protection source: live local graph queries (no ruleset export)")
         print("  counts below:      confirmed graph entities; not a full-coverage proof")
-    print(f"  mode:              {cfg.mode}")
-    print(f"  block severity:    {cfg.block_severity}")
+    settings = _engine_settings(_print_engine()) or cfg   # the engine's own (and its section) when it answers
+    print(f"  mode:              {settings.mode}")
+    print(f"  block severity:    {settings.block_severity}")
     print(f"  context graph:     {cfg.context_graph_id}")
     print(f"  DKG node:          {cfg.dkg_url}  [{'reachable' if reachable else 'unreachable'}]")
     print(f"  DKG home:          {cfg.dkg_home}")
@@ -198,6 +199,43 @@ def _cmd_status(args: argparse.Namespace) -> int:
     _print_attached_targets()
     _print_coding_agents()
     return 0
+
+
+def _print_engine() -> Any:
+    """The engine's own state, read through the bundled engine SDK client (I4, DEC-PENDING-a8f472): running or not
+    in plain words, its version, the person's Stop and the changes waiting for them. The owner client when it
+    answers as the owner's, else None — the installation checks that follow read this install directly either way."""
+    from .kernel import bundled_sdk
+    sdk = bundled_sdk.client()
+    bb = sdk.connect()
+    if not bb.running:
+        print("  engine:            not running — start it with `blackbox dashboard` (the checks below read this install)")
+        return None
+    if not isinstance(bb, sdk.Client):
+        print("  engine:            running (this program does not hold Blackbox's owner key: its state is not shown)")
+        return None
+    try:
+        health, stop, waiting = bb.health(), bb.protection.get(), bb.approvals.waiting().items
+    except sdk.errors.BlackboxError as refused:
+        print(f"  engine:            running, but it did not answer ({refused.message})")
+        return None
+    print(f"  engine:            running, version {health.engine_version} ({health.state})")
+    print("  protection:        STOPPED — `blackbox start` turns it back on" if stop.stopped else "  protection:        on")
+    if waiting:
+        print(f"  waiting for you:   {len(waiting)} change(s) that turn protection down — confirm with `blackbox approve`")
+    return bb
+
+
+def _engine_settings(bb: Any) -> Any:
+    """The engine's settings (mode, block severity), or None when there is no engine or it can not answer yet (it
+    answers 503 while it is still reading them): status never fails on the engine it diagnoses."""
+    if bb is None:
+        return None
+    from .kernel import bundled_sdk
+    try:
+        return bb.settings.get()
+    except bundled_sdk.client().errors.BlackboxError:
+        return None
 
 
 def _print_this_machine(cfg: Any) -> None:
