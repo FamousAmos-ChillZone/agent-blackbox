@@ -1,0 +1,8 @@
+# Installed on use (see README). Never committed.
+node_modules/
+package-lock.json
+
+# Per-run artefacts
+.browser-profile/
+screenshots/
+*.log

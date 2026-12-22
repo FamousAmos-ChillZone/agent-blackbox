@@ -1,0 +1,15 @@
+{
+  "name": "blackbox-browser-harness",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Real-browser (Playwright) harness for the Blackbox SDK security screens. Manual tooling, excluded from the pytest suite. See README.md.",
+  "scripts": {
+    "pair": "node pair.mjs",
+    "inspect": "node inspect.mjs",
+    "permission-card": "node permission-card.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.49.1"
+  }
+}
