@@ -13,6 +13,7 @@ import pytest
 from plugins.blackbox.kernel.store import StoreAnswer, StoreClient
 from plugins.blackbox.ruleset import compiler, disk_cache, live
 from plugins.blackbox.ruleset.live import lookup as live_lookup
+from plugins.blackbox.ruleset.live.asset_facts import AssetFacts, AssetTier
 
 
 @pytest.fixture(autouse=True)
@@ -97,6 +98,9 @@ SCOPE = live.VerifiedScope(
     suppressed_subjects=frozenset({"urn:defender:signal:b2"}),
     revoked_identifiers=frozenset({"dep:npm:revoked-pkg@*"}),
     package_aliases={"npm:avnjs": ("AVNjs",)},
+    # Both decided BLOCK, as a pinned curator manifest decides them: an undecided asset only flags.
+    asset_facts={PART_A: AssetFacts(aliases={"npm:avnjs": ("AVNjs",)}, tier=AssetTier.BLOCK),
+                 PART_B: AssetFacts(tier=AssetTier.BLOCK)},
     built_at=1.0,
 )
 

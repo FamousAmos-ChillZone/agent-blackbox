@@ -13,6 +13,7 @@ import threading
 from types import SimpleNamespace
 
 from plugins.blackbox.ruleset.live import network_lists as nl
+from plugins.blackbox.ruleset.live.asset_facts import AssetFacts, AssetTier
 from plugins.blackbox.ruleset.live.scope import VerifiedScope
 
 CG = "0x37b1fdfd134e2b17583bcbdd3034f91504cd9c70/agent-blackbox-vm"
@@ -21,7 +22,9 @@ A1, A2, A3 = VM + "asset-1", VM + "asset-2", VM + "asset-3"
 
 
 def _scope(graphs=(A1, A2), **overrides):
-    values = dict(context_graph_id=CG, store_url="http://127.0.0.1:7879", assertion_graphs=frozenset(graphs))
+    # Each asset decided BLOCK (as a pinned curator manifest decides it): only those may list (LOOP-002/24).
+    values = dict(context_graph_id=CG, store_url="http://127.0.0.1:7879", assertion_graphs=frozenset(graphs),
+                  asset_facts={graph: AssetFacts(counts={"ioc": 1}, tier=AssetTier.BLOCK) for graph in graphs})
     values.update(overrides)
     return VerifiedScope(**values)
 
@@ -99,7 +102,7 @@ def test_a_page_never_waits_and_the_plan_gets_the_built_list():
 def test_assets_the_facts_count_no_indicators_in_are_not_read():
     nl.forget()
     store = _Store(ROWS)
-    facts = {A1: SimpleNamespace(counts={"ioc": 2}), A2: SimpleNamespace(counts={"ioc": 0})}
+    facts = {A1: AssetFacts(counts={"ioc": 2}, tier=AssetTier.BLOCK), A2: AssetFacts(counts={"ioc": 0}, tier=AssetTier.BLOCK)}
     scope = _scope(asset_facts=facts)
     found = nl.network_indicators(scope, store_factory=lambda _url: store, wait=True)
     assert found.complete and all(f"<{A2}>" not in q for q in store.queries)

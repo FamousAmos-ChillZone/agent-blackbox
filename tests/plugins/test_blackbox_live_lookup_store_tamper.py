@@ -155,7 +155,12 @@ def test_the_changed_verdict_survives_the_scope_being_saved_and_read_back(node, 
 
 
 def test_a_changed_asset_leaves_the_network_lists_incomplete(node, first_read):
+    from dataclasses import replace
+    from plugins.blackbox.ruleset.live.asset_facts import AssetTier
     tampered = _refresh(node, first_read, _without("urn:defender:signal:a1"))
+    # Both decided BLOCK (a pinned manifest's work): only a blockable asset can list (LOOP-002/24).
+    tampered = replace(tampered, asset_facts={graph: replace(fact, tier=AssetTier.BLOCK)
+                                              for graph, fact in tampered.asset_facts.items()})
     found = network_lists.indicators_from({PART_A: network_lists.EMPTY_ROWS, PART_B: network_lists.EMPTY_ROWS}, tampered)
     assert not found.complete and found.read == 1
 

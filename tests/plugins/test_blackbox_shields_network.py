@@ -217,7 +217,7 @@ def test_a_graph_never_synced_yet_is_never_the_complete_graph(monkeypatch):
     monkeypatch.setattr(enforcement, "_plan_cache", {"key": None, "plan": None})
     monkeypatch.setattr(network_mode, "current", lambda: network_mode.build(enabled=True, protections=(network_mode.DNS, network_mode.FIREWALL)))
     empty = SimpleNamespace(assertion_graphs=frozenset(), suppressed_subjects=frozenset(), revoked_identifiers=frozenset(),
-                            changed_assets=frozenset())
+                            changed_assets=frozenset(), blockable_graphs=frozenset())
     lists = indicators_from({}, empty)
     assert (lists.assets, lists.read, lists.complete) == (0, 0, False)
     for state in ("synced", "unknown", "unavailable"):   # whatever the meter says before the first pass
