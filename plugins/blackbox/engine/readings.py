@@ -198,10 +198,12 @@ def catalogue_record(view: Mapping[str, Any]) -> models.PermissionCatalogue:
 
 # -- the shields screen's events (§18; DEC-290, Leah's R5) --------------------------------------------------------------
 
-def shield_event_record(event: Any) -> models.ShieldEvent:
+def shield_event_record(event: Any, shield_id: str) -> models.ShieldEvent:
     """A shield's event (``shields.ShieldEvent``) as the LIST serves it: never the person's request — ``asked`` is
     always "", and ``story`` is "" when the event holds a request (Trader Shield writes it into the sentence; R5:
-    never strip a quote out of finished text). Facts and steps are the agent's own actions and Blackbox's words."""
+    never strip a quote out of finished text). Facts and steps are the agent's own actions and Blackbox's words.
+    ``event_id`` is *shield_id*'s one id for it (``shields.event_id``)."""
+    from .. import shields
     session = event.session
     return models.ShieldEvent(
         at=float(event.ts), identifier=str(event.identifier), title=str(event.title), severity=str(event.severity),
@@ -214,7 +216,7 @@ def shield_event_record(event: Any) -> models.ShieldEvent:
         timeline=tuple(models.ShieldEventStep(type=step.type, at=float(step.ts), tool=step.tool, label=step.label,
                                               result=step.result, threats=tuple(step.threats),
                                               threat_titles=tuple(step.threat_titles), this=bool(step.this))
-                       for step in event.timeline))
+                       for step in event.timeline), event_id=shields.event_id(shield_id, event))
 
 __all__ = ["AGENT_NAMES", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record", "freeze_record", "protected_record",
            "refusal_record", "sandbox_record", "shield_event_record", "shield_record", "ssh_record", "threat_record"]

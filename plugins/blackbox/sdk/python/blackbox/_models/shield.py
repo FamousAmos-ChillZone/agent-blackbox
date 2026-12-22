@@ -116,7 +116,7 @@ class ShieldEventSession(_Record):
 
 @dataclass(frozen=True)
 class ShieldEvent(_Record):
-    """One event of a shield's local report (the shields screen's events, design §18): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. In a LIST the person's request is never served (DEC-290, Leah's R5): ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until its prose is built without it)."""
+    """One event of a shield's local report (the shields screen's events, design §18): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. In a LIST the person's request is never served (DEC-290, Leah's R5): ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until its prose is built without it). ``event_id``: the event's one id (``shields.event_id``: derived from the event, never its place); the one-event read takes it."""
 
     _NESTED: ClassVar[dict[str, type]] = {"session": ShieldEventSession, "facts": ShieldEventFact, "timeline": ShieldEventStep}
 
@@ -134,6 +134,7 @@ class ShieldEvent(_Record):
     what_to_do: tuple[str, ...] = ()
     facts: tuple[ShieldEventFact, ...] = ()
     timeline: tuple[ShieldEventStep, ...] = ()
+    event_id: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 

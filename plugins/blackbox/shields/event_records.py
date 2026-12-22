@@ -2,11 +2,12 @@
 
 A shield's ``events()`` answers :class:`ShieldEvent` records: the story of one event, what to do,
 its facts and the timeline of the agent session around it. ``contract.py`` re-exports them, so
-callers keep importing them from the contract.
+callers keep importing them from the contract. :func:`event_id` names one event (DEC-290's one-event read).
 """
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 
 from .json_records import JsonValue, _record_json
@@ -82,3 +83,23 @@ class ShieldEvent:
 
     def as_json(self) -> dict[str, JsonValue]:
         return _record_json(self)
+
+
+#: An event id's length (hex).
+EVENT_ID_CHARS = 16
+
+
+def event_id(shield_id: str, event: ShieldEvent) -> str:
+    """The id of one event of *shield_id*'s report: a short sha256 of the shield, the event's time (``repr``), its rule
+    identifier, tool, command and its facts' values. WHY never its place: the list shifts as events arrive and logs
+    are trimmed, so a read by place could answer another event (DEC-290, as an occurrence for a finding, an entry_id
+    for a timeline entry). WHY not the request, the title or the story: the request is the person's own words, and
+    prose is reworded between versions (R5 rebuilt Trader's story) — the id must outlive both. The ONE id: the v1
+    list (``ShieldEvent.event_id``) and the one-event read both use this.
+
+        event_id("files", event)   # "3f9a…", 16 hex digits
+    """
+    seed = "\x1f".join((shield_id, repr(float(event.ts)), event.identifier, event.tool, event.command,
+                        *(fact.value for fact in event.facts)))
+    return hashlib.sha256(seed.encode("utf-8", "surrogatepass")).hexdigest()[:EVENT_ID_CHARS]
+
