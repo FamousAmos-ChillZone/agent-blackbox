@@ -23,9 +23,9 @@ As a pre-push hook, git runs it with the remote's name and URL as arguments, and
 ref on stdin (``<local ref> <local sha> <remote ref> <remote sha>``). A pre-push hook that was
 there first (scripts/check's, lefthook's) is kept, unchanged, and run after this guard with the
 same arguments and refs (see :func:`install_hook`). It checks every commit
-being pushed that the remote does not already have. A deleted ref is skipped. For a new
-branch, that is every commit not yet on any branch of that remote. Commits already pushed are
-never judged again: what is on a remote stays as it is.
+being pushed that the remote does not already have, on the ref it updates or on any other of
+its branches (so landing a branch that is already on the remote judges nothing again). A deleted
+ref is skipped. Commits already pushed are never judged again: what is on a remote stays as it is.
 
 Where the labels come from (WHY: the list is never committed, because this repository is
 public and the team changes):
@@ -208,8 +208,10 @@ def pushed_ranges(remote: str, stdin_lines: Iterable[str]) -> list[list[str]]:
         if len(parts) != 4 or parts[1] == ZERO_SHA:          # a malformed line, or a deleted ref
             continue
         local_sha, remote_sha = parts[1], parts[3]
-        ranges.append([local_sha, f"^{remote_sha}"] if remote_sha != ZERO_SHA
-                      else [local_sha, "--not", f"--remotes={remote}"])
+        # WHY every remote branch, not only the one updated: landing a branch already on the remote
+        # (a merge into the land branch) brings commits the remote already has under another name.
+        already = [f"^{remote_sha}"] if remote_sha != ZERO_SHA else []
+        ranges.append([local_sha, *already, "--not", f"--remotes={remote}"])
     return ranges
 
 

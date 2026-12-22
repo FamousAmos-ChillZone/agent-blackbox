@@ -7,8 +7,8 @@ rewrite nothing already pushed and to stop new ones at the push.
 Contracts:
 - a push whose new commits name a label is refused by the installed hook, and the remote keeps
   what it had; a clean push goes through;
-- only commits the remote does not have are judged, so history already pushed never blocks a
-  later push;
+- only commits the remote does not have on any of its branches are judged, so history already
+  pushed never blocks a later push, nor landing a branch that is already on the remote;
 - a line a push adds to Blackbox's own files (code, docs, generated files) naming a label is refused too,
   naming the file; text outside them and vendored third-party files are not judged, and a label already
   published in a file never blocks a later change to it;
@@ -118,6 +118,15 @@ def test_history_already_on_the_remote_never_blocks_a_later_push(repo):
     _commit(repo, "docs: a note for Zorblat")
     assert _git(repo, "push", "--no-verify", "origin", "main").returncode == 0     # already public
     _commit(repo, "docs: a plain follow-up")
+    assert _git(repo, "push", "origin", "main").returncode == 0
+
+
+def test_landing_a_branch_already_on_the_remote_judges_none_of_its_commits_again(repo):
+    _git(repo, "checkout", "-q", "-b", "topic")
+    _commit(repo, "feat: what Zorblat built")
+    assert _git(repo, "push", "--no-verify", "origin", "topic").returncode == 0      # already public
+    _git(repo, "checkout", "-q", "main")
+    assert _git(repo, "merge", "-q", "--no-ff", "-m", "merge: the topic branch", "topic").returncode == 0
     assert _git(repo, "push", "origin", "main").returncode == 0
 
 
