@@ -247,9 +247,10 @@ def test_dashboard_automatic_sync_runs_canonical_verified_cli(monkeypatch):
         calls.append((argv, kwargs))
         return subprocess.CompletedProcess(argv, 0, stdout="Ruleset synced", stderr="")
 
-    monkeypatch.setattr(server.subprocess, "run", fake_run)
+    from plugins.blackbox.sync import background as sync_background   # the dashboard's sync moved to sync (I1, 0692c86253)
+    monkeypatch.setattr(sync_background.subprocess, "run", fake_run)
 
-    result = server._network_sync_once(lambda: cfg, RulesetModule, timeout=123)
+    result = sync_background.run_once(lambda: cfg, RulesetModule, timeout=123)
 
     assert result == {
         "ok": True,
@@ -260,7 +261,8 @@ def test_dashboard_automatic_sync_runs_canonical_verified_cli(monkeypatch):
         "community": 0,
     }
     # The canonical CLI, run at a lower priority where `nice` / `ionice` exist (L-W4, network_sync).
-    assert calls[0][0][-9:] == [
+    # ...as the engine's own sync child: --worker (DEC-295, 7a48ae02ab), so it never hands itself back to the engine.
+    assert calls[0][0][-10:] == [
         sys.executable,
         "-m",
         "hermes_cli.main",
@@ -270,11 +272,12 @@ def test_dashboard_automatic_sync_runs_canonical_verified_cli(monkeypatch):
         "--timeout",
         "123",
         "--require-rules",
+        "--worker",
     ]
     # The outer subprocess kill follows the 6 h ceiling (plus a 60 s grace), not the soft --timeout
     # (123 s, below the ceiling): a sync still making progress past --timeout is not cut off
-    # (dfc8ad76b3 — server._network_sync_once).
-    assert calls[0][1]["timeout"] == int(server.WAIT_CEILING_SECONDS) + 60
+    # (dfc8ad76b3 — now sync.background.run_once).
+    assert calls[0][1]["timeout"] == int(sync_background.WAIT_CEILING_SECONDS) + 60
 
 
 def test_dashboard_lists_more_than_five_thousand_vm_threats_with_exact_totals(monkeypatch):
