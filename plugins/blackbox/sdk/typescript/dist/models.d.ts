@@ -121,12 +121,37 @@ export interface Agent {
 export interface AgentProtection {
     on: boolean;
 }
-/** One shield: whether it is on, and whether Blackbox stops what it finds (block) or records it. */
+/** One row of a shield's card: an icon and a state (``ok``, ``warn``, ``off`` …), its words, a second line, a logo (a path on this engine, "" when none). */
+export interface ShieldRow {
+    icon?: string;
+    state?: string;
+    text?: string;
+    sub?: string;
+    logo?: string;
+}
+/** A titled group of rows on a shield's card ("Found on this machine", "Always watching"). */
+export interface ShieldSection {
+    title?: string;
+    help?: string;
+    rows?: readonly ShieldRow[];
+}
+/** One of a shield's chosen options and its values (a personal option — the person's own wallet addresses — never). */
+export interface ShieldOption {
+    name: string;
+    values?: readonly string[];
+}
+/** One shield: whether it is on, and whether Blackbox stops what it finds (block) or records it — and the card the person sees: its tagline, whether it is in beta, the identifier patterns of the findings it claims (its mark on a finding), its chosen options, what is wrong with its settings, and its card's sections. */
 export interface ShieldStatus {
     id: string;
     name?: string;
     enabled?: boolean;
     blocking?: boolean;
+    tagline?: string;
+    beta?: boolean;
+    claims?: readonly string[];
+    options?: readonly ShieldOption[];
+    problems?: readonly string[];
+    sections?: readonly ShieldSection[];
 }
 /** SSH access as Network Shield sees it (read only in v1). */
 export interface SshAccessStatus {

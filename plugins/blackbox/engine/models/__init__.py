@@ -40,6 +40,9 @@ from .records import (
     ProtectionState,
     Settings,
     SettingsChange,
+    ShieldOption,
+    ShieldRow,
+    ShieldSection,
     ShieldStatus,
     SshAccessStatus,
     ThreatMatch,
@@ -51,7 +54,7 @@ from .schema import FieldFact, choices, fields_of, json_schema
 __all__ = [
     "MODELS", "Agent", "AgentProtection", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest",
     "BadRecord", "CheckRequest", "ErrorBody", "Event", "FieldFact", "Finding", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted",
-    "NotificationPolicy", "Permission", "PermissionChange", "ProtectionChange", "ProtectionState", "Settings", "SettingsChange", "ShieldStatus",
+    "NotificationPolicy", "Permission", "PermissionChange", "ProtectionChange", "ProtectionState", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus",
     "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict", "choices", "fields_of", "json_schema",
     "read_record",
 ]

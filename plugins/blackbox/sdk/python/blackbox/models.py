@@ -206,13 +206,51 @@ class AgentProtection(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
+class ShieldRow(_Record):
+    """One row of a shield's card: an icon and a state (``ok``, ``warn``, ``off`` …), its words, a second line, a logo (a path on this engine, "" when none)."""
+
+    icon: str = ''
+    state: str = ''
+    text: str = ''
+    sub: str = ''
+    logo: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class ShieldSection(_Record):
+    """A titled group of rows on a shield's card ("Found on this machine", "Always watching")."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"rows": ShieldRow}
+
+    title: str = ''
+    help: str = ''
+    rows: tuple[ShieldRow, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class ShieldOption(_Record):
+    """One of a shield's chosen options and its values (a personal option — the person's own wallet addresses — never)."""
+
+    name: str = ""
+    values: tuple[str, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class ShieldStatus(_Record):
-    """One shield: whether it is on, and whether Blackbox stops what it finds (block) or records it."""
+    """One shield: whether it is on, and whether Blackbox stops what it finds (block) or records it — and the card the person sees: its tagline, whether it is in beta, the identifier patterns of the findings it claims (its mark on a finding), its chosen options, what is wrong with its settings, and its card's sections."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"options": ShieldOption, "sections": ShieldSection}
 
     id: str = ""
     name: str = ''
     enabled: bool = False
     blocking: bool = False
+    tagline: str = ''
+    beta: bool = False
+    claims: tuple[str, ...] = ()
+    options: tuple[ShieldOption, ...] = ()
+    problems: tuple[str, ...] = ()
+    sections: tuple[ShieldSection, ...] = ()
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -358,4 +396,4 @@ class ErrorBody(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["Agent", "AgentProtection", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest", "CheckRequest", "ErrorBody", "Event", "Finding", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted", "NotificationPolicy", "Permission", "PermissionChange", "ProtectionChange", "ProtectionState", "Settings", "SettingsChange", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict"]
+__all__ = ["Agent", "AgentProtection", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest", "CheckRequest", "ErrorBody", "Event", "Finding", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted", "NotificationPolicy", "Permission", "PermissionChange", "ProtectionChange", "ProtectionState", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict"]

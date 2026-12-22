@@ -195,7 +195,7 @@ class Engine:
     def shields(self) -> tuple[models.ShieldStatus, ...]:
         """Every shield and whether it is on (``shields.statuses``, one snapshot)."""
         from .. import shields
-        return tuple(readings.shield_record(status, shields.shield_name(status.shield_id))
+        return tuple(readings.shield_record(status, shields.shield_name(status.shield_id), shields.get(status.shield_id))
                      for status in shields.statuses())
 
     def shield(self, shield_id: str) -> Optional[models.ShieldStatus]:

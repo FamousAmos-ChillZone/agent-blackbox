@@ -21,6 +21,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 
+from .shield_records import (
+    FreezeStatus,
+    ShieldOption,
+    ShieldRow,
+    ShieldSection,
+    ShieldStatus,
+    SshAccessStatus,
+)
+
 #: The field metadata key that names a field's allowed values.
 CHOICES = "choices"
 SEVERITIES = ("info", "low", "medium", "high", "critical")   # kernel.constants.SEVERITY_ORDER
@@ -223,34 +232,6 @@ class AgentProtection:
 
 
 @dataclass(frozen=True)
-class ShieldStatus:
-    """One shield: whether it is on, and whether Blackbox stops what it finds (block) or records it."""
-
-    id: str
-    name: str = ""
-    enabled: bool = False
-    blocking: bool = False
-
-
-@dataclass(frozen=True)
-class SshAccessStatus:
-    """SSH access as Network Shield sees it (read only in v1)."""
-
-    enabled: bool = False
-    sessions: int = 0
-    keys_waiting: int = 0
-
-
-@dataclass(frozen=True)
-class FreezeStatus:
-    """Whether this machine is frozen (read only: a client never freezes a machine)."""
-
-    frozen: bool = False
-    since: Optional[float] = None
-    reason: str = ""
-
-
-@dataclass(frozen=True)
 class ProtectionState:
     """Whether the person stopped Blackbox (every agent's hooks then pass everything and record nothing) and since
     when (``blackbox stop`` / ``start``; the dashboard's Stop)."""
@@ -384,6 +365,6 @@ class ErrorBody:
 #: Every public record, by name, in the order the spec and the client list them.
 MODELS: dict[str, type] = {model.__name__: model for model in (
     Health, Finding, Verdict, CheckRequest, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, ApprovalChallenge, Permission,
-    PermissionChange, Agent, AgentProtection, ShieldStatus, SshAccessStatus, FreezeStatus, ProtectionState, ProtectionChange, ListingAccepted, ThreatStatus,
+    PermissionChange, Agent, AgentProtection, ShieldRow, ShieldSection, ShieldOption, ShieldStatus, SshAccessStatus, FreezeStatus, ProtectionState, ProtectionChange, ListingAccepted, ThreatStatus,
     ThreatMatch, NotificationPolicy, Settings, SettingsChange, Event, Job, HookAnswer, ErrorBody,
 )}

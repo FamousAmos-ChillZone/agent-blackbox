@@ -314,8 +314,8 @@ def test_the_agents_are_listed_with_stable_ids_and_a_rescan_is_a_job(v1, monkeyp
 def test_the_shields_ssh_access_and_the_freeze_are_public_records(v1, monkeypatch):
     listed = _owner_get(v1, "/api/v1/shields").json()["items"]
     ids = {row["id"] for row in listed}
-    assert {"file-shield", "network-shield"} <= ids and all(set(row) == {"id", "name", "enabled", "blocking"}
-                                                            for row in listed)
+    card = {"id", "name", "enabled", "blocking", "tagline", "beta", "claims", "options", "problems", "sections"}
+    assert {"file-shield", "network-shield"} <= ids and all(set(row) == card for row in listed)
     assert _owner_get(v1, "/api/v1/shields/file-shield").json()["id"] == "file-shield"
     assert _owner_get(v1, "/api/v1/shields/no-such-shield").status_code == 404
     shields = load_blackbox("shields")
@@ -470,3 +470,26 @@ def test_u1_two_open_sessions_on_one_pid_resolve_to_the_newest(v1):
         instances.store.put(model.Instance(key=key, agent="claude-code", kind="session", started=started, last=now,
                                            pid=os.getppid()), flush=True)
     assert instances.instance_of("claude-code", os.getpid()) == "claude-code:newnewnewnewnewne"
+
+
+def test_a_shields_card_is_sanitised_as_the_dashboards_and_never_shows_a_personal_option(v1, monkeypatch):
+    """The shields screen's batch (§18): the card's words through the dashboard's one sanitiser (controls stripped,
+    indicators defanged), a logo only as a path on this engine, a personal option (the person's own wallet
+    addresses) never, and the identifier patterns the shield claims (its mark on a finding)."""
+    shields = load_blackbox("shields")
+    contract = load_blackbox("shields.contract")
+    mode = contract.ShieldMode(enabled=True, options={"wallets": ("metamask",), "own_addresses": ("0xabc",)},
+                               personal=frozenset({"own_addresses"}), problems=("bad\u202eoption",))
+    row = contract.StatusRow(icon="ok", state="ok", text="see https://evil.example/x", sub="", logo="https://x/y.svg")
+    status = contract.ShieldStatus(shield_id="trader", mode=mode, blocking=True,
+                                   sections=(contract.StatusSection(title="Found", help="h", rows=(row,)),))
+    monkeypatch.setattr(shields, "statuses", lambda: [status])
+    kind = type("Kind", (), {"identifier": "trader-*"})()
+    monkeypatch.setattr(shields, "get", lambda shield_id: type("S", (), {"name": "Trader Shield", "tagline": "wallets", "beta": True,
+                                                                          "finding_kinds": (kind,)})())
+    (card,) = _owner_get(v1, "/api/v1/shields").json()["items"]
+    assert card["options"] == [{"name": "wallets", "values": ["metamask"]}] and "0xabc" not in str(card)
+    assert card["claims"] == ["trader-*"] and (card["tagline"], card["beta"], card["blocking"]) == ("wallets", True, True)
+    shown = card["sections"][0]["rows"][0]
+    assert "https://evil.example" not in shown["text"] and shown["logo"] == ""
+    assert "\u202e" not in card["problems"][0]

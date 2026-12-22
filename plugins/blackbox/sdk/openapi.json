@@ -774,11 +774,77 @@
         },
         "type": "object"
       },
-      "ShieldStatus": {
-        "description": "One shield: whether it is on, and whether Blackbox stops what it finds (block) or records it.",
+      "ShieldOption": {
+        "description": "One of a shield's chosen options and its values (a personal option — the person's own wallet addresses — never).",
         "properties": {
+          "name": {
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "ShieldRow": {
+        "description": "One row of a shield's card: an icon and a state (``ok``, ``warn``, ``off`` …), its words, a second line, a logo (a path on this engine, \"\" when none).",
+        "properties": {
+          "icon": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "sub": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShieldSection": {
+        "description": "A titled group of rows on a shield's card (\"Found on this machine\", \"Always watching\").",
+        "properties": {
+          "help": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ShieldRow"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShieldStatus": {
+        "description": "One shield: whether it is on, and whether Blackbox stops what it finds (block) or records it — and the card the person sees: its tagline, whether it is in beta, the identifier patterns of the findings it claims (its mark on a finding), its chosen options, what is wrong with its settings, and its card's sections.",
+        "properties": {
+          "beta": {
+            "type": "boolean"
+          },
           "blocking": {
             "type": "boolean"
+          },
+          "claims": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "enabled": {
             "type": "boolean"
@@ -787,6 +853,27 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ShieldOption"
+            },
+            "type": "array"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/ShieldSection"
+            },
+            "type": "array"
+          },
+          "tagline": {
             "type": "string"
           }
         },
