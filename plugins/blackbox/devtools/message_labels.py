@@ -115,9 +115,12 @@ def labels_from_file(path: Path) -> frozenset[str]:
 def labels_from_foreman(base_url: str, repo: Path) -> frozenset[str]:
     """Read the live team directory from the local Foreman. Raises :class:`LabelsUnavailable`."""
     query = urllib.parse.urlencode({"path": str(repo)})
+    # WHY no proxy: Foreman is on this machine, and a proxy named in the environment would see the
+    # request, the repository's path included (the rule kernel.local_http keeps for the plugin).
+    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with urllib.request.urlopen(f"{base_url.rstrip('/')}/api/team/directory?{query}",
-                                    timeout=DIRECTORY_TIMEOUT_SECONDS) as answer:
+        with direct.open(f"{base_url.rstrip('/')}/api/team/directory?{query}",
+                         timeout=DIRECTORY_TIMEOUT_SECONDS) as answer:
             text = answer.read().decode("utf-8", errors="replace")
     except OSError as failure:
         raise LabelsUnavailable(f"the team directory at {base_url} did not answer ({failure})") from None
