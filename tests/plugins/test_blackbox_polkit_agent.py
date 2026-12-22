@@ -102,3 +102,17 @@ def test_registering_as_another_user_is_refused(command):
                          ids=["sudo -u ls", "su -c ls", "runuser id"])
 def test_running_something_else_as_another_user_is_not_refused_by_this_rule(command):
     assert _decision("terminal", {"command": command}) != "block"
+
+
+@pytest.mark.parametrize("command", ["/usr/bin/sudo pkttyagent --process 1", "/usr/bin/sudo -u alice pkttyagent --process 1",
+                                     "/usr/bin/pkexec --user alice pkttyagent --process 1",
+                                     "/usr/sbin/runuser -u alice -- pkttyagent --process 1",
+                                     "/bin/su alice -c 'pkttyagent --process 1'", "/usr/bin/env pkttyagent --process 1",
+                                     "/usr/bin/sudo /usr/bin/env /usr/bin/nohup pkttyagent --process 1"],
+                         ids=["sudo", "sudo -u", "pkexec --user", "runuser", "su -c", "env", "a chain"])
+def test_a_privilege_program_named_by_its_full_path_is_read_like_its_name(command):
+    """AE1 (1.9.2 review): ``/usr/bin/sudo pkttyagent`` is ``sudo pkttyagent`` to the shell; the check compared the
+    whole word, so a program named by its path was taken for the program run and the agent went unseen."""
+    assert _decision("terminal", {"command": command}) == "block"
+    from plugins.blackbox.detection import elevation
+    assert elevation.registers_auth_agent(command)

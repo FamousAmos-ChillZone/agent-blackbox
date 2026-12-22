@@ -119,11 +119,12 @@ def _simple_commands(command: str, past_sudo: bool = False) -> list[tuple[str, l
         cursor = index
         while cursor < end:
             word = words[cursor]
-            if past_sudo and word in _ELEVATORS:
-                cursor, nested = _past_elevator(word, words, cursor + 1, end)
+            name = word.rsplit("/", 1)[-1]   # ``/usr/bin/sudo`` is ``sudo`` to the shell (AE1)
+            if past_sudo and name in _ELEVATORS:
+                cursor, nested = _past_elevator(name, words, cursor + 1, end)
                 if nested:
                     found.extend(_simple_commands(nested, past_sudo=True))
-            elif shell_words._ASSIGNMENT.match(word) or word in _PREFIXES or (word.startswith("-") and cursor > index):
+            elif shell_words._ASSIGNMENT.match(word) or name in _PREFIXES or (word.startswith("-") and cursor > index):
                 cursor += 1
             else:
                 break
