@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:508e10cccd2863a854f1e06c217dec71a907be9a2e53ddc346f5b51dd7018f05 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:4d9de6a9063deaf2af78417774c367f7209f4defb588f3e7c4f47d23cc2f2ab4 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -5179,7 +5179,14 @@ function notRunning(error) {
   const code = error;
   return code?.code === NOT_RUNNING || code?.cause?.code === NOT_RUNNING;
 }
-var SOURCE_OF_TIER = { verified: "public", community: "community", custom: "custom" };
+var SOURCE_OF_TIER = {
+  verified: "public",
+  community: "community",
+  heuristic: "heuristic",
+  custom: "custom",
+  local: "secret"
+};
+var UNKNOWN_TIER_SOURCE = "secret";
 var V1_DECISIONS = /* @__PURE__ */ new Set(["allow", "flag", "ask", "block"]);
 function remoteFinding(row) {
   if (!isRecord2(row)) return null;
@@ -5195,7 +5202,7 @@ function remoteFinding(row) {
     matched: text2(row.matched),
     evidence: text2(row.evidence),
     confirmed: row.confirmed === true,
-    source: SOURCE_OF_TIER[String(row.tier)] ?? "community",
+    source: SOURCE_OF_TIER[String(row.tier)] ?? UNKNOWN_TIER_SOURCE,
     kind: text2(row.kind) || null,
     fields: isRecord2(row.fields) ? row.fields : {}
   };

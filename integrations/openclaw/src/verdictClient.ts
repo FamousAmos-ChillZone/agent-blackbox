@@ -190,7 +190,15 @@ export interface Link {
 }
 
 /** The v1 contract's tier, as the source a finding row names (`detection.Finding.source`). */
-const SOURCE_OF_TIER: Record<string, string> = { verified: "public", community: "community", custom: "custom" };
+/**
+ * Each v1 Finding tier as the source this plugin's checks read. `local` (Blackbox's own checks of this machine:
+ * secrets, the engine, the root helper, the model review) is `secret`, a source NEVER_SHARED_SOURCES keeps on the
+ * machine; a tier this plugin does not know is `secret` too, never `community` — a match it might report (BB-127).
+ */
+const SOURCE_OF_TIER: Record<string, string> = {
+  verified: "public", community: "community", heuristic: "heuristic", custom: "custom", local: "secret",
+};
+const UNKNOWN_TIER_SOURCE = "secret";
 const V1_DECISIONS = new Set(["allow", "flag", "ask", "block"]);
 
 /** One v1 `Finding` as the row this plugin reads; null when it lacks what every finding has. */
@@ -205,7 +213,7 @@ function remoteFinding(row: unknown): RemoteFinding | null {
     matched: text(row.matched),
     evidence: text(row.evidence),
     confirmed: row.confirmed === true,
-    source: SOURCE_OF_TIER[String(row.tier)] ?? "community",
+    source: SOURCE_OF_TIER[String(row.tier)] ?? UNKNOWN_TIER_SOURCE,
     kind: text(row.kind) || null,
     fields: isRecord(row.fields) ? row.fields : {},
   };
