@@ -19,6 +19,7 @@ import os
 import secrets
 import time
 from typing import Any
+from urllib.parse import unquote
 
 from ... import engine
 from ...kernel import constants, session_token
@@ -75,7 +76,7 @@ def _endpoint(route: Any):
         if handler is None:
             return answers.error(request, 501, "internal", f"the engine does not serve {route.operation} yet")
         call = handlers.Call(request=request, caller=caller, front=state.engine, change_token=state.change_token,
-                             instance_id=state.engine_instance, ident=request.path_params.get("id", ""),
+                             instance_id=state.engine_instance, ident=unquote(request.path_params.get("id", "")),
                              query=dict(request.query_params), body=body)
         return await run_in_threadpool(handler, call)
 
@@ -91,6 +92,17 @@ def register(app: Any, _swr: Any = None) -> None:
     app.state.engine_instance = "i-" + secrets.token_hex(6)
     for route in engine.contract.ROUTES:
         app.add_api_route(route.path, _endpoint(route), methods=[route.method], include_in_schema=False)
+
+    @app.middleware("http")
+    async def _route_on_the_encoded_path(request: Request, call_next: Any) -> Any:
+        # WHY: an id is ONE segment, sent percent-encoded (a scoped npm package "@scope/name", "a/b?c=d"). Routing on
+        # the decoded path splits it at its "/" and no route matches; on the still-encoded path every "{id}" holds
+        # the id whole, and the endpoint decodes it once (``unquote``). The contract's own segments are plain ASCII,
+        # so they read the same either way.
+        raw = request.scope.get("raw_path")
+        if raw and request.scope.get("path", "").startswith(PREFIX + "/"):
+            request.scope["path"] = raw.split(b"?", 1)[0].decode("latin-1")   # never the query, wherever a server puts it
+        return await call_next(request)
 
     def help_page(code: str) -> Any:
         from fastapi.responses import HTMLResponse
