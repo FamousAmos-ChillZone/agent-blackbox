@@ -8,7 +8,6 @@
     "community/report_cli/report_command.py::dkg_client": 2,
     "community/report_cli/report_rights.py::config": 1,
     "community/report_cli/report_tracking.py::dkg_client": 1,
-    "dashboard/command.py::config": 1,
     "dashboard/platform/linux.py::config": 1,
     "desktop/__init__.py::config": 7,
     "desktop/__init__.py::ruleset": 1,
