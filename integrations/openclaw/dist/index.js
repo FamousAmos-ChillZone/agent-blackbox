@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:f92fd502c5711d7e357763334a5a94b355fe7b91aa3e1940d65f4256d1562c52 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:895024569e9edc2455c0111ef9cc88132973b7da1e99c310724bbe4d5846b37c */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4114,6 +4114,29 @@ var Permissions = class extends AgentPermissions {
   }
   answer(askId, answer) {
     return this.change(`/api/v1/asks/${one(askId)}/answer`, { answer });
+  }
+  /** The permissions card: each permission explained where it is set, the exceptions, the agents waiting for a
+   * restart and the lists no setting relaxes — for every agent, or one agent and/or one project. */
+  catalogue(options2 = {}) {
+    return this.fetchOne("/api/v1/permissions/catalogue", { agent: options2.agent, project: options2.project });
+  }
+  /** Remove one rule (by its words, or an unreadable stored row by `row`); removing a block waits for the person. */
+  clear(rule) {
+    return this.change("/api/v1/permissions/clear", rule);
+  }
+  clearFolder(rule) {
+    return this.change("/api/v1/permissions/folders/clear", rule);
+  }
+  /** Accept a place this machine could not close to agents as open (that waits for the person). */
+  acceptOpenPlace(path4) {
+    return this.change("/api/v1/permissions/open-places", { path: path4 });
+  }
+  clearOpenPlace(place) {
+    return this.change("/api/v1/permissions/open-places/clear", place);
+  }
+  /** Stop a running agent that still has its old permissions, so it restarts with the new ones (the person confirms). */
+  stopForRestart(instance) {
+    return this.change("/api/v1/permissions/restart-needed/stop", { instance });
   }
 };
 var Threats = class extends Namespace {

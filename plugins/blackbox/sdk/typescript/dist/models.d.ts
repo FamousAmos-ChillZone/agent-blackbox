@@ -369,6 +369,117 @@ export interface OpenInSandbox {
 export interface SandboxOpened {
     message?: string;
 }
+/** One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``. */
+export interface CataloguePermission {
+    id: string;
+    name: string;
+    unlocks?: string;
+    when_blocked?: string;
+    cost?: string;
+    default?: "block" | "ask" | "allow";
+    modes?: readonly string[];
+    mode?: "block" | "ask" | "allow";
+    set_here?: boolean;
+    applies?: "now" | "after restart";
+    applies_line?: string;
+    controllable?: boolean;
+    note?: string;
+}
+/** One rule for an agent and/or a project ("" = every one); ``target`` and ``ports`` narrow some permissions. */
+export interface PermissionRule {
+    permission: string;
+    mode: "block" | "ask" | "allow";
+    agent?: string;
+    project?: string;
+    project_shown?: string;
+    target?: string;
+    ports?: readonly number[];
+}
+/** A folder kept from agents in one scope: ``none`` (no read, no write) or ``read`` (read only). */
+export interface FolderRule {
+    path: string;
+    access: "none" | "read";
+    agent?: string;
+    project?: string;
+    path_shown?: string;
+    project_shown?: string;
+}
+/** A stored row that can not be read now, so it is not in force; ``id`` takes it out (``list`` says which). */
+export interface UnreadRule {
+    id: string;
+    list: "permissions" | "folders" | "open_places";
+    text?: string;
+    why?: string;
+}
+/** A place this machine can not close to agents (Linux): accepted open, or lately not closed (``refused``: the agent was then not started). */
+export interface OpenPlace {
+    path: string;
+    path_shown?: string;
+    refused?: boolean;
+}
+/** A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones. */
+export interface RestartNeeded {
+    instance: string;
+    agent?: string;
+    name?: string;
+    note?: string;
+}
+/** One entry of a list no setting relaxes (always on, never allowed, not controllable, refused in every mode); ``permission``: the permission that lets an agent outside the sandbox through, when there is one. */
+export interface NamedRule {
+    name: string;
+    why?: string;
+    permission?: string;
+}
+/** An agent a rule may name, and whether it runs in the sandbox. */
+export interface ScopeAgent {
+    id: string;
+    name?: string;
+    sandboxed?: boolean;
+}
+/** The permissions card for one scope (``scope_words``: "every agent", or the agent and/or project it shows). */
+export interface PermissionCatalogue {
+    scope_agent?: string;
+    scope_project?: string;
+    scope_words?: string;
+    sandbox_unavailable?: string;
+    loosening_note?: string;
+    permissions?: readonly CataloguePermission[];
+    rules?: readonly PermissionRule[];
+    folders?: readonly FolderRule[];
+    unread?: readonly UnreadRule[];
+    open_places?: readonly OpenPlace[];
+    not_closed?: readonly OpenPlace[];
+    restart_needed?: readonly RestartNeeded[];
+    always_on?: readonly NamedRule[];
+    always_blocked?: readonly NamedRule[];
+    never?: readonly NamedRule[];
+    not_controllable?: readonly NamedRule[];
+    scope_agents?: readonly ScopeAgent[];
+}
+/** Remove one rule — named by its words, or a stored row that can not be read by its ``row`` id. Removing a rule that blocks or asks is a loosening: it waits for the person. */
+export interface PermissionClear {
+    permission?: string;
+    agent?: string;
+    project?: string;
+    target?: string;
+    row?: string;
+}
+/** Remove one folder rule — by its path and scope, or a stored row that can not be read by its ``row`` id. */
+export interface FolderClear {
+    path?: string;
+    agent?: string;
+    project?: string;
+    row?: string;
+}
+/** A place to accept open (agents may start with it although this machine could not close it), or to stop accepting; ``row`` names a stored row that can not be read. */
+export interface OpenPlaceChange {
+    path?: string;
+    row?: string;
+}
+/** A running agent instance to stop so it restarts with its new permissions (the person confirms it). */
+export interface AgentStop {
+    instance: string;
+}
 /** One v1 operation: its method, path and the scopes that may call it. */
 export interface Route {
     method: string;

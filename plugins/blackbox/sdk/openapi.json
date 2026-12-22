@@ -208,6 +208,18 @@
         ],
         "type": "object"
       },
+      "AgentStop": {
+        "description": "A running agent instance to stop so it restarts with its new permissions (the person confirms it).",
+        "properties": {
+          "instance": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance"
+        ],
+        "type": "object"
+      },
       "Approval": {
         "description": "A change held for the person's confirmation (a weakening change). It applies only once they say yes, and only as it was asked.",
         "properties": {
@@ -343,6 +355,72 @@
         },
         "required": [
           "capability"
+        ],
+        "type": "object"
+      },
+      "CataloguePermission": {
+        "description": "One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` \"now\" or \"after restart\", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``.",
+        "properties": {
+          "applies": {
+            "enum": [
+              "now",
+              "after restart"
+            ],
+            "type": "string"
+          },
+          "applies_line": {
+            "type": "string"
+          },
+          "controllable": {
+            "type": "boolean"
+          },
+          "cost": {
+            "type": "string"
+          },
+          "default": {
+            "enum": [
+              "block",
+              "ask",
+              "allow"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "block",
+              "ask",
+              "allow"
+            ],
+            "type": "string"
+          },
+          "modes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "set_here": {
+            "type": "boolean"
+          },
+          "unlocks": {
+            "type": "string"
+          },
+          "when_blocked": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -676,6 +754,56 @@
         ],
         "type": "object"
       },
+      "FolderClear": {
+        "description": "Remove one folder rule — by its path and scope, or a stored row that can not be read by its ``row`` id.",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "row": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FolderRule": {
+        "description": "A folder kept from agents in one scope: ``none`` (no read, no write) or ``read`` (read only).",
+        "properties": {
+          "access": {
+            "enum": [
+              "none",
+              "read"
+            ],
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "path_shown": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "project_shown": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "access"
+        ],
+        "type": "object"
+      },
       "FreezeStatus": {
         "description": "Whether this machine is frozen (read only: a client never freezes a machine).",
         "properties": {
@@ -813,6 +941,24 @@
         },
         "type": "object"
       },
+      "NamedRule": {
+        "description": "One entry of a list no setting relaxes (always on, never allowed, not controllable, refused in every mode); ``permission``: the permission that lets an agent outside the sandbox through, when there is one.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "NotificationPolicy": {
         "description": "What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page.",
         "properties": {
@@ -841,6 +987,36 @@
         "required": [
           "app"
         ],
+        "type": "object"
+      },
+      "OpenPlace": {
+        "description": "A place this machine can not close to agents (Linux): accepted open, or lately not closed (``refused``: the agent was then not started).",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "path_shown": {
+            "type": "string"
+          },
+          "refused": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "OpenPlaceChange": {
+        "description": "A place to accept open (agents may start with it although this machine could not close it), or to stop accepting; ``row`` names a stored row that can not be read.",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "row": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Permission": {
@@ -884,6 +1060,99 @@
         ],
         "type": "object"
       },
+      "PermissionCatalogue": {
+        "description": "The permissions card for one scope (``scope_words``: \"every agent\", or the agent and/or project it shows).",
+        "properties": {
+          "always_blocked": {
+            "items": {
+              "$ref": "#/components/schemas/NamedRule"
+            },
+            "type": "array"
+          },
+          "always_on": {
+            "items": {
+              "$ref": "#/components/schemas/NamedRule"
+            },
+            "type": "array"
+          },
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/FolderRule"
+            },
+            "type": "array"
+          },
+          "loosening_note": {
+            "type": "string"
+          },
+          "never": {
+            "items": {
+              "$ref": "#/components/schemas/NamedRule"
+            },
+            "type": "array"
+          },
+          "not_closed": {
+            "items": {
+              "$ref": "#/components/schemas/OpenPlace"
+            },
+            "type": "array"
+          },
+          "not_controllable": {
+            "items": {
+              "$ref": "#/components/schemas/NamedRule"
+            },
+            "type": "array"
+          },
+          "open_places": {
+            "items": {
+              "$ref": "#/components/schemas/OpenPlace"
+            },
+            "type": "array"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/CataloguePermission"
+            },
+            "type": "array"
+          },
+          "restart_needed": {
+            "items": {
+              "$ref": "#/components/schemas/RestartNeeded"
+            },
+            "type": "array"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/PermissionRule"
+            },
+            "type": "array"
+          },
+          "sandbox_unavailable": {
+            "type": "string"
+          },
+          "scope_agent": {
+            "type": "string"
+          },
+          "scope_agents": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeAgent"
+            },
+            "type": "array"
+          },
+          "scope_project": {
+            "type": "string"
+          },
+          "scope_words": {
+            "type": "string"
+          },
+          "unread": {
+            "items": {
+              "$ref": "#/components/schemas/UnreadRule"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "PermissionChange": {
         "description": "Set one capability for some agents: tightening applies at once, loosening waits for the person.",
         "properties": {
@@ -917,6 +1186,66 @@
         },
         "required": [
           "capability",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "PermissionClear": {
+        "description": "Remove one rule — named by its words, or a stored row that can not be read by its ``row`` id. Removing a rule that blocks or asks is a loosening: it waits for the person.",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "row": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PermissionRule": {
+        "description": "One rule for an agent and/or a project (\"\" = every one); ``target`` and ``ports`` narrow some permissions.",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "block",
+              "ask",
+              "allow"
+            ],
+            "type": "string"
+          },
+          "permission": {
+            "type": "string"
+          },
+          "ports": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "project": {
+            "type": "string"
+          },
+          "project_shown": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "permission",
           "mode"
         ],
         "type": "object"
@@ -995,6 +1324,27 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "RestartNeeded": {
+        "description": "A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones.",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance"
+        ],
         "type": "object"
       },
       "SandboxAgent": {
@@ -1148,6 +1498,24 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ScopeAgent": {
+        "description": "An agent a rule may name, and whether it runs in the sandbox.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sandboxed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
         "type": "object"
       },
       "Settings": {
@@ -1425,6 +1793,33 @@
         },
         "required": [
           "state"
+        ],
+        "type": "object"
+      },
+      "UnreadRule": {
+        "description": "A stored row that can not be read now, so it is not in force; ``id`` takes it out (``list`` says which).",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "list": {
+            "enum": [
+              "permissions",
+              "folders",
+              "open_places"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "list"
         ],
         "type": "object"
       },
@@ -2813,6 +3208,358 @@
           }
         ],
         "summary": "Set a capability for some agents: tightening applies, loosening waits for the person.",
+        "tags": [
+          "permissions"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/permissions/catalogue": {
+      "get": {
+        "operationId": "permissions.catalogue",
+        "parameters": [
+          {
+            "description": "Only this agent's view.",
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this project folder's view.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionCatalogue"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The permissions card: each permission explained where it is set, the exceptions, the agents waiting for a restart and the lists no setting relaxes — for every agent, or one agent and/or one project.",
+        "tags": [
+          "permissions"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/permissions/clear": {
+      "post": {
+        "operationId": "permissions.clear",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PermissionClear"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionCatalogue"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Remove one rule (removing a block or an ask waits for the person); answers the card.",
+        "tags": [
+          "permissions"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/permissions/folders/clear": {
+      "post": {
+        "operationId": "permissions.folders_clear",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderClear"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionCatalogue"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Remove one folder rule (that waits for the person); answers the card.",
+        "tags": [
+          "permissions"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/permissions/open-places": {
+      "post": {
+        "operationId": "permissions.open_place_accept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenPlaceChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionCatalogue"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Accept a place this machine could not close to agents as open; that waits for the person.",
+        "tags": [
+          "permissions"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/permissions/open-places/clear": {
+      "post": {
+        "operationId": "permissions.open_place_clear",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenPlaceChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionCatalogue"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Stop accepting a place as open; answers the card.",
+        "tags": [
+          "permissions"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/permissions/restart-needed/stop": {
+      "post": {
+        "operationId": "permissions.stop_for_restart",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentStop"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionCatalogue"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Stop a running agent that still has its old permissions, so it restarts with the new ones (the person confirms it).",
         "tags": [
           "permissions"
         ],

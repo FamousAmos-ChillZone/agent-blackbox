@@ -28,6 +28,21 @@ from ._models.file import (
     SandboxOpened,
     SandboxStatus,
 )
+from ._models.permission import (
+    AgentStop,
+    CataloguePermission,
+    FolderClear,
+    FolderRule,
+    NamedRule,
+    OpenPlace,
+    OpenPlaceChange,
+    PermissionCatalogue,
+    PermissionClear,
+    PermissionRule,
+    RestartNeeded,
+    ScopeAgent,
+    UnreadRule,
+)
 from ._models.shield import (
     FreezeStatus,
     ShieldOption,
@@ -331,4 +346,4 @@ class ErrorBody(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["Agent", "AgentCoverage", "AgentInstance", "AgentProtection", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest", "CheckRequest", "ErrorBody", "Event", "FileChange", "FileRefusal", "Finding", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted", "NotificationPolicy", "OpenInSandbox", "Permission", "PermissionChange", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict"]
+__all__ = ["Agent", "AgentCoverage", "AgentInstance", "AgentProtection", "AgentStop", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest", "CataloguePermission", "CheckRequest", "ErrorBody", "Event", "FileChange", "FileRefusal", "Finding", "FolderClear", "FolderRule", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted", "NamedRule", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "UnreadRule", "Verdict"]

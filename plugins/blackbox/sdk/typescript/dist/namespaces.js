@@ -103,6 +103,27 @@ export class Permissions extends AgentPermissions {
     answer(askId, answer) {
         return this.change(`/api/v1/asks/${one(askId)}/answer`, { answer });
     }
+    /** The permissions card: each permission explained where it is set, the exceptions, the agents waiting for a
+     * restart and the lists no setting relaxes — for every agent, or one agent and/or one project. */
+    catalogue(options = {}) {
+        return this.fetchOne("/api/v1/permissions/catalogue", { agent: options.agent, project: options.project });
+    }
+    /** Remove one rule (by its words, or an unreadable stored row by `row`); removing a block waits for the person. */
+    clear(rule) {
+        return this.change("/api/v1/permissions/clear", rule);
+    }
+    clearFolder(rule) {
+        return this.change("/api/v1/permissions/folders/clear", rule);
+    }
+    /** Accept a place this machine could not close to agents as open (that waits for the person). */
+    acceptOpenPlace(path) { return this.change("/api/v1/permissions/open-places", { path }); }
+    clearOpenPlace(place) {
+        return this.change("/api/v1/permissions/open-places/clear", place);
+    }
+    /** Stop a running agent that still has its old permissions, so it restarts with the new ones (the person confirms). */
+    stopForRestart(instance) {
+        return this.change("/api/v1/permissions/restart-needed/stop", { instance });
+    }
 }
 export class Threats extends Namespace {
     status() { return this.fetchOne("/api/v1/threats"); }
