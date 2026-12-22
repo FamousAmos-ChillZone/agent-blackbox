@@ -35,12 +35,14 @@ ENTRY_ID_CHARS = 16
 
 def entry_id(instance_key: str, action: Any) -> str:
     """The id of one entry of *instance_key*'s timeline (an :class:`~.model.Action` or its row): a short sha256 of the
-    instance key, its time (``repr``) and its kind. WHY never its place: a timeline is trimmed, and a place shifts
-    with it, so a read by place could answer another entry (DEC-290, as an occurrence for a finding). The ONE id: the
-    v1 timeline (``AgentAction.entry_id``) and the kept-prompt read both use this."""
-    ts = action.get("ts") if isinstance(action, Mapping) else getattr(action, "ts", 0)
-    kind = action.get("kind") if isinstance(action, Mapping) else getattr(action, "kind", "")
-    seed = f"{instance_key}|{float(ts or 0)!r}|{kind or ''}"
+    instance key, its time (``repr``), its kind, its tool and its summary. WHY never its place: a timeline is trimmed,
+    and a place shifts with it, so a read by place could answer another entry (DEC-290, as an occurrence for a
+    finding). WHY the tool and summary too (Elias's review): one sweep records several kernel refusals at one time
+    and of one kind; each is its own entry. The ONE id: the v1 timeline (``AgentAction.entry_id``) and the kept-prompt
+    read both use this."""
+    def field(name: str, default: Any) -> Any:
+        return action.get(name, default) if isinstance(action, Mapping) else getattr(action, name, default)
+    seed = "|".join((instance_key, repr(float(field("ts", 0) or 0)), *(str(field(name, "") or "") for name in ("kind", "tool", "what"))))
     return hashlib.sha256(seed.encode("utf-8", "surrogatepass")).hexdigest()[:ENTRY_ID_CHARS]
 
 #: How much later than its session's start the agent process may have started (clock steps): a process that began
