@@ -110,24 +110,54 @@ def cmd_approve(_args: argparse.Namespace) -> int:
         return 2
     with tty:
         bb = _owner_client(tty)
-        return approve(bb.approvals, tty) if bb is not None else 1
+        return confirm_held(bb, tty) if bb is not None else 1
 
 
-def confirm_held(_url: str, tty: TextIO) -> int:
-    """``blackbox stop`` / ``accept-listing``'s confirmation of their held change: :func:`approve` over the bundled SDK
-    client's owner connection (*_url*: the dashboard they sent the change to, not used — the client finds the engine
-    itself). 1 when it can not be confirmed."""
-    bb = _owner_client(tty)
-    return approve(bb.approvals, tty, run=_sudo) if bb is not None else 1
+def confirm_held(bb: Any, tty: TextIO) -> int:
+    """Confirm a change the engine holds: :func:`approve` over *bb*'s ``approvals`` (an owner client). 0 when approved."""
+    return approve(bb.approvals, tty, run=_sudo)
 
 
-def _owner_client(tty: TextIO) -> Any:
-    """The engine SDK's owner client (the key file, the engine proven first: J13), or None with why said on *tty*."""
+#: How long a confirmed change is waited for before it is sent again (the approval is already given by then).
+CONFIRMED_WAIT_SECONDS = 30.0
+
+
+def held_change(bb: Any, tty: TextIO, send: Callable[[], Any], *, asking: str, declined: str, not_done: str,
+                confirm: Callable[[Any, TextIO], int] = confirm_held) -> Any:
+    """Send a change that may be held for the person (*send*: one engine SDK call answering a ``Change``); when held,
+    say *asking*, have the person confirm it (*confirm*: ``blackbox approve`` here), then send it again — it applies
+    once. The applied value, or None after saying why on *tty* (*declined* when the person did not confirm;
+    ``<not_done>: <the engine's words>.`` when the engine refused)."""
+    from ..kernel import bundled_sdk
+    errors = bundled_sdk.client().errors
+    try:
+        change = send()
+        if not change.applied:
+            print(asking, file=tty, flush=True)
+            # WHY the engine is asked: approve() answers 0 when the person said no (no is not a failure), so only the
+            # engine's state of THIS held change tells it was approved.
+            if confirm(bb, tty) != 0 or bb.approvals.get(change.approval.id).state != "approved":
+                print(declined, file=tty)
+                return None
+            change = change.wait(timeout=CONFIRMED_WAIT_SECONDS)
+    except errors.BlackboxError as refused:
+        print(f"{not_done}: {show_hidden(refused.message)}.", file=tty)
+        return None
+    return change.value
+
+
+#: What blackbox approve says when no engine answers.
+NOT_RUNNING = "Blackbox is not running, so nothing is waiting for your confirmation. Start it with: blackbox dashboard"
+
+
+def _owner_client(tty: TextIO, not_running: str = NOT_RUNNING) -> Any:
+    """The engine SDK's owner client (the key file, the engine proven first: J13), or None with why said on *tty*
+    (*not_running*: the words when no engine answers)."""
     from ..kernel import bundled_sdk
     sdk = bundled_sdk.client()
     bb = sdk.connect()
     if not bb.running:
-        print("Blackbox is not running, so nothing is waiting for your confirmation. Start it with: blackbox dashboard", file=tty)
+        print(not_running, file=tty)
         return None
     if not isinstance(bb, sdk.Client):
         print("blackbox approve needs Blackbox's owner key: run it as the person Blackbox protects, from your own terminal.", file=tty)

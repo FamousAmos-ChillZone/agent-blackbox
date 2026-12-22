@@ -311,15 +311,15 @@ def test_accept_listing_reports_what_it_accepted_and_what_the_node_still_lists(m
     verified_listing_routes.register(app)
     answer = TestClient(app).post(verified_listing_routes.ROUTE).json()   # no `with`: no start-up loops
     assert answer == {"accepted": 1, "still_listed": 1}
-    monkeypatch.setattr(command, "token", lambda _url: "t")
-    monkeypatch.setattr(command, "send", lambda *args: (200, answer))
+    from _fake_approvals import FakeChange, FakeOwner
+    listed = sdk_records().ListingAccepted(**answer)
     tty = io.StringIO()
-    assert command.accept_listing("http://dashboard", tty) == 0
+    assert command.accept_listing(tty, bb=FakeOwner(FakeChange(True, listed))) == 0
     said = tty.getvalue()
     assert "Accepted: 1 verified asset(s)" in said and "Not accepted: 1 asset the node still lists unconfirmed" in said
-    monkeypatch.setattr(command, "send", lambda *args: (200, {"accepted": 0, "still_listed": 2}))
     nothing = io.StringIO()
-    assert command.accept_listing("http://dashboard", nothing) == 0
+    two = sdk_records().ListingAccepted(accepted=0, still_listed=2)
+    assert command.accept_listing(nothing, bb=FakeOwner(FakeChange(True, two))) == 0
     assert nothing.getvalue().startswith("Not accepted: 2 assets the node still lists unconfirmed"), nothing.getvalue()
     assert "usually re-confirms" in nothing.getvalue()
 
@@ -400,16 +400,25 @@ def test_accepting_a_smaller_list_is_held_for_the_persons_approval():
     assert approvals.reasons("/api/verified/accept-listing", {}, weakening.Current()) == [weakening.ACCEPT_LISTING_REASON]
 
 
+def sdk_records():
+    """The bundled engine SDK client's records (what the command reads)."""
+    from plugins.blackbox.kernel import bundled_sdk
+    return bundled_sdk.client().models
+
+
 def test_the_command_sends_again_only_after_the_person_confirms(monkeypatch):
     import io
     from plugins.blackbox.approvals import accept_listing_command as command
-    sent = []
-    answers = iter([(428, {}), (200, {"accepted": 3})])
-    monkeypatch.setattr(command, "token", lambda _url: "t")
-    monkeypatch.setattr(command, "send", lambda *args: sent.append(args) or next(answers))
+    from _fake_approvals import FakeChange, FakeOwner
+    three = sdk_records().ListingAccepted(accepted=3)
     tty = io.StringIO()
-    assert command.accept_listing("http://dashboard", tty, confirm=lambda _url, _tty: 1) == 1 and len(sent) == 1
-    sent.clear()
-    answers = iter([(428, {}), (200, {"accepted": 3})])
-    assert command.accept_listing("http://dashboard", tty, confirm=lambda _url, _tty: 0) == 0 and len(sent) == 2
+    held = FakeChange(False, three)
+    assert command.accept_listing(tty, bb=FakeOwner(held), confirm=lambda _bb, _tty: 1) == 1 and not held.waited
+    held = FakeChange(False, three)
+    def confirmed(bb, _tty):
+        bb.approvals.asked.append(("confirm", "abc123"))   # the person confirmed this held change
+        return 0
+    assert command.accept_listing(tty, bb=FakeOwner(held), confirm=confirmed) == 0 and held.waited
+    said_no = FakeChange(False, three)   # approve() answers 0 for a "no" too: the engine's state decides
+    assert command.accept_listing(tty, bb=FakeOwner(said_no), confirm=lambda _bb, _tty: 0) == 1 and not said_no.waited
     assert "3 verified asset(s)" in tty.getvalue()

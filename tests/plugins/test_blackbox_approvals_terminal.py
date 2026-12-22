@@ -29,7 +29,7 @@ from plugins.blackbox.approvals import terminal
 from plugins.blackbox.approvals.store import Approvals
 from plugins.blackbox.detection.paths import guard_commands
 
-from _fake_approvals import FakeApprovals
+from _fake_approvals import FakeApprovals, FakeChange, FakeOwner, sdk
 
 
 def test_the_held_message_names_blackbox_approve_where_there_is_no_dialog(monkeypatch):
@@ -198,7 +198,7 @@ os.setsid()
 fd = os.open(sys.argv[1], os.O_RDWR)
 fcntl.ioctl(fd, termios.TIOCSCTTY, 0)
 from plugins.blackbox.approvals import approve_command as command
-def approve(engine, tty):
+def approve(engine, tty, run=None):
     print("Approve this change? [y/N] ", end="", file=tty, flush=True)
     answer = tty.readline().strip()
     print(f"ANSWER={answer} FD={tty.fileno() >= 0}", file=tty, flush=True)
@@ -291,16 +291,20 @@ def test_blackbox_approve_says_so_when_the_engine_is_not_running_or_the_key_is_n
 
 
 def test_a_held_stop_is_confirmed_through_the_engine_sdk_by_default(monkeypatch):
-    """Regression (76e226e504): blackbox stop's DEFAULT confirmation is blackbox approve over the bundled SDK client's
-    owner connection; it was still handed the dashboard's URL and crashed on a held Stop."""
-    from plugins.blackbox.kernel import bundled_sdk
-    sdk, command = bundled_sdk.client(), approvals.stop_command
+    """Regression (FIX-1118): blackbox stop's DEFAULT confirmation is blackbox approve over the owner client's own
+    approvals; then the Stop, sent again, applies once. Start applies at once, and directly when no engine answers."""
+    command = approvals.stop_command
     engine = FakeApprovals([("abc123", ["Stop Blackbox"])])
-    owner = type("Owner", (sdk.Client,), {"__init__": lambda self: None, "running": True, "approvals": engine})()
-    monkeypatch.setattr(sdk, "connect", lambda: owner)
-    sent = iter([(command.HELD_STATUS, {}), (200, {"stopped": True})])
-    monkeypatch.setattr(command, "token", lambda url: "t")
-    monkeypatch.setattr(command, "_send", lambda url, change, stopped: next(sent))
+    held = FakeChange(False, sdk.models.ProtectionState(stopped=True, since=1.0))
+    owner = FakeOwner(held, approvals=engine)
     monkeypatch.setattr(approvals.approve_command, "_sudo", lambda argv, tty: 0)
     tty = Tty("y\n")
-    assert command.stop("http://127.0.0.1:9", tty) == 0 and engine.asked == [("challenge", "abc123"), ("confirm", "abc123")]
+    assert command.stop(tty, bb=owner) == 0 and held.waited and owner.sent == [("stopped", True)]
+    assert engine.asked == [("challenge", "abc123"), ("confirm", "abc123")] and "Blackbox is stopped" in tty.shown.getvalue()
+    declined = FakeChange(False, sdk.models.ProtectionState(stopped=True))
+    assert command.stop(Tty("n\n"), bb=FakeOwner(declined, approvals=FakeApprovals([("abc123", ["x"])]))) == 1
+    assert not declined.waited
+    started = []
+    monkeypatch.setattr(command.protection_stop, "start", lambda: started.append(True))
+    down = type("Down", (), {"running": False})()
+    assert command.start(bb=down) == 0 and started == [True]   # protection never waits for a running engine

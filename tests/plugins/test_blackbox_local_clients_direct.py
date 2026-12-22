@@ -81,7 +81,6 @@ def _sdk_transport(url: str):
 
 def _clients(url: str) -> dict:
     from plugins.blackbox.agent_hooks.protect import judge_here
-    from plugins.blackbox.approvals import stop_command
     from plugins.blackbox.kernel import dkg_client, local_http
     import urllib.request
     return {
@@ -89,7 +88,6 @@ def _clients(url: str) -> dict:
         "the DKG node client": lambda: dkg_client.DkgClient(url=url, token="t").status(timeout=5),
         # blackbox approve speaks through the bundled engine SDK client (I4): its transport, as the command uses it
         "blackbox approve (the engine SDK client)": lambda: _sdk_transport(url).send("GET", "/api/v1/health"),
-        "blackbox stop": lambda: stop_command._send(url, "t", True),
         "the hook runner": lambda: judge_here._direct().open(urllib.request.Request(url + "/api/agent-hooks/event"), timeout=5).read(),
         "the sandbox package client": lambda: _standalone("shields/files/sandbox/packages/client.py")._call(url, "/api/x", "t"),
         "the installer's node check": lambda: _standalone("setup/blackbox-dkg-runtime-fingerprint.py").wait_for_runtime(url, "abcdef1", 5),

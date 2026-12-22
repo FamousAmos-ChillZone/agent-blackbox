@@ -14,6 +14,10 @@ class FakeApprovals:
         self.held = [sdk.models.Approval(id=ident, reasons=tuple(reasons)) for ident, reasons in waiting]
         self.nonce, self.refuse_challenge, self.confirmed, self.asked = nonce, refuse_challenge, confirmed, []
 
+    def get(self, ident):
+        approved = ("confirm", ident) in self.asked and self.confirmed
+        return sdk.models.Approval(id=ident, state="approved" if approved else "waiting")
+
     def waiting(self):
         return sdk.Page(tuple(self.held), None)
 
@@ -28,3 +32,38 @@ class FakeApprovals:
         if not self.confirmed:
             raise sdk.errors.ApprovalDenied("not confirmed: protection stays on", code="approval_denied")
         return sdk.models.Approval(id=ident, state="approved")
+
+
+class FakeChange:
+    """A stand-in ``Change``: applied with *value*, or held until :meth:`wait` (then applied with *value*)."""
+
+    def __init__(self, applied, value=None, approval_id="abc123"):
+        self.applied, self.value, self.waited = applied, value, False
+        self.approval = None if applied else sdk.models.Approval(id=approval_id)
+
+    def wait(self, timeout):
+        self.waited = True
+        return FakeChange(True, self.value)
+
+
+class FakeOwner:
+    """A stand-in owner client: its ``protection.set`` / ``threats.accept_listing`` answer the given change (or raise
+    *refusal*), and its ``approvals`` is a :class:`FakeApprovals`."""
+
+    def __init__(self, change=None, refusal=None, approvals=None):
+        self.change, self.refusal, self.sent = change, refusal, []
+        self.approvals = approvals or FakeApprovals([])
+        self.protection = self.threats = self
+        self.running = True
+
+    def _answer(self, what):
+        self.sent.append(what)
+        if self.refusal:
+            raise self.refusal
+        return self.change
+
+    def set(self, *, stopped):
+        return self._answer(("stopped", stopped))
+
+    def accept_listing(self):
+        return self._answer("accept-listing")
