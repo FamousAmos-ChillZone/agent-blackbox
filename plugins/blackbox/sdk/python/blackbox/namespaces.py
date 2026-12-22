@@ -211,8 +211,11 @@ class Settings(_Namespace):
         return self._get("/api/v1/settings", models.Settings)
 
     def update(self, *, mode: Optional[str] = None, block_severity: Optional[str] = None,
-               notifications: Optional[models.NotificationPolicy] = None) -> Change[models.Settings]:
-        body: dict[str, object] = {"mode": mode, "block_severity": block_severity}
+               notifications: Optional[models.NotificationPolicy] = None,
+               conversation_text: Optional[str] = None) -> Change[models.Settings]:
+        """*conversation_text*: who may read the conversation text Blackbox keeps — "off", "this-dashboard" or "on"
+        (24 hours). Each step up waits for the person (DEC-290)."""
+        body: dict[str, object] = {"mode": mode, "block_severity": block_severity, "conversation_text": conversation_text}
         if notifications is not None:
             body["notifications"] = {"enabled": notifications.enabled, "security": notifications.security,
                                      "lifecycle": notifications.lifecycle, "digest": notifications.digest}

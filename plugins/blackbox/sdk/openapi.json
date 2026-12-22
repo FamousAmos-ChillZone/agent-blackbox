@@ -1760,6 +1760,24 @@
             ],
             "type": "string"
           },
+          "conversation_text": {
+            "enum": [
+              "off",
+              "this-dashboard",
+              "on"
+            ],
+            "type": "string"
+          },
+          "conversation_text_until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mode": {
             "enum": [
               "audit",
@@ -1780,6 +1798,16 @@
         "description": "The settings to change; a field left out stays as it is. Lowering protection waits for the person.",
         "properties": {
           "block_severity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "conversation_text": {
             "anyOf": [
               {
                 "type": "string"

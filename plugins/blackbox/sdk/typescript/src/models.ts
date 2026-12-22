@@ -249,6 +249,8 @@ export interface Settings {
   mode: "audit" | "block";
   block_severity?: "info" | "low" | "medium" | "high" | "critical";
   notifications?: NotificationPolicy;
+  conversation_text?: "off" | "this-dashboard" | "on";
+  conversation_text_until?: number | null;
 }
 
 /** The settings to change; a field left out stays as it is. Lowering protection waits for the person. */
@@ -256,6 +258,7 @@ export interface SettingsChange {
   mode?: string | null;
   block_severity?: string | null;
   notifications?: NotificationPolicy | null;
+  conversation_text?: string | null;
 }
 
 /** One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip (LES-226). */

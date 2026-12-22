@@ -40,9 +40,11 @@ def settings() -> models.Settings:
     if view.get("starting") or view.get("mode") not in models.choices(models.Settings, "mode"):
         raise NotRead("the settings are still being read")
     policy = notify.read_policy()
+    from . import conversation
     return models.Settings(mode=view["mode"], block_severity=view["block_severity"],
                            notifications=models.NotificationPolicy(
-                               **{name: bool(getattr(policy, name)) for name in NOTIFICATION_SWITCHES}))
+                               **{name: bool(getattr(policy, name)) for name in NOTIFICATION_SWITCHES}),
+                           conversation_text=conversation.serving(), conversation_text_until=conversation.on_until())
 
 
 def _settings_payload(change: models.SettingsChange) -> dict[str, Any]:
@@ -52,6 +54,8 @@ def _settings_payload(change: models.SettingsChange) -> dict[str, Any]:
     if change.notifications is not None:
         payload["notifications"] = {**notify.read_policy().as_json(),
                                     **{name: getattr(change.notifications, name) for name in NOTIFICATION_SWITCHES}}
+    if change.conversation_text is not None:   # the section's own validator refuses any other word (DEC-290)
+        payload["conversation_text"] = {"serve": change.conversation_text}
     return payload
 
 
@@ -61,9 +65,14 @@ def update_settings(change: models.SettingsChange) -> Outcome:
     payload = _settings_payload(change)
 
     def apply() -> models.Settings:
+        from . import conversation
+        was = conversation.serving()
         result = saved.write_settings(payload, validators=shields.settings_validators())
         if not result.get("ok"):
             raise NotApplied("; ".join(result.get("errors") or ["the settings could not be saved"]))
+        if change.conversation_text is not None and not conversation.stamp(was):
+            # WHY say so: "on" without its stamp reads off (the gate's protective branch) — never on without an end
+            raise NotApplied("the conversation-text switch was saved, but its end time could not be: it reads off")
         return settings()
     return through_approvals(SETTINGS_ROUTE, payload, apply)
 

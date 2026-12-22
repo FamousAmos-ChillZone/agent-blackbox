@@ -317,6 +317,10 @@ class Settings:
     mode: str = one_of(*MODES)
     block_severity: str = one_of(*SEVERITIES, default="critical")
     notifications: NotificationPolicy = field(default_factory=NotificationPolicy)
+    #: Who may read the conversation text Blackbox keeps (DEC-290): as it is served NOW (an expired "on" reads what it
+    #: falls back to), and when "on" ends while it is in force.
+    conversation_text: str = one_of("off", "this-dashboard", "on", default="off")
+    conversation_text_until: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -326,6 +330,8 @@ class SettingsChange:
     mode: Optional[str] = None
     block_severity: Optional[str] = None
     notifications: Optional[NotificationPolicy] = None
+    #: "off", "this-dashboard" or "on" (24 hours); each step up waits for the person (DEC-290).
+    conversation_text: Optional[str] = None
 
 
 @dataclass(frozen=True)

@@ -308,6 +308,8 @@ class Settings(_Record):
     mode: str = ""
     block_severity: str = 'critical'
     notifications: NotificationPolicy = field(default_factory=NotificationPolicy)
+    conversation_text: str = 'off'
+    conversation_text_until: Optional[float] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -319,6 +321,7 @@ class SettingsChange(_Record):
     mode: Optional[str] = None
     block_severity: Optional[str] = None
     notifications: Optional[NotificationPolicy] = None
+    conversation_text: Optional[str] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
