@@ -69,12 +69,45 @@ def command_of(pid: int) -> tuple[list[str], str]:
         return [], ""
 
 
+#: Per interpreter family, the short option LETTERS and long options that make it run code taken from its arguments
+#: (or stdin) instead of a file. A short letter counts inside a cluster too (``python -Bc …``, ``python -um …``).
+CODE_FROM_ARGUMENTS: tuple[tuple[re.Pattern, frozenset[str], frozenset[str]], ...] = (
+    (re.compile(r"(python|pypy)[\d.]*", re.IGNORECASE), frozenset("cm"), frozenset()),
+    (re.compile(r"node(js)?|bun|deno|tsx|ts-node", re.IGNORECASE), frozenset("ep"), frozenset({"--eval", "--print"})),
+    (re.compile(r"(ruby|perl)[\d.]*", re.IGNORECASE), frozenset("eE"), frozenset()),
+    (re.compile(r"php[\d.]*", re.IGNORECASE), frozenset("rRBE"), frozenset()),
+    (re.compile(r"(ba|z|da|k|c|tc)?sh|fish", re.IGNORECASE), frozenset("cs"), frozenset({"--command"})),
+    (re.compile(r"lua[\d.]*|osascript|rscript", re.IGNORECASE), frozenset("e"), frozenset()),
+)
+
+
+def runs_code_from_arguments(program: str, argv: list[str]) -> bool:
+    """True when the interpreter *program* is told to run code from its command line or stdin (T3): then the files
+    the line names prove nothing about what runs. ``-`` alone (stdin) counts for every interpreter; ``deno eval``
+    too. Stops at ``--`` (the rest is the program's own arguments)."""
+    name = Path(program).name
+    letters, longs = next(((short, long) for family, short, long in CODE_FROM_ARGUMENTS if family.fullmatch(name)),
+                          (frozenset(), frozenset()))
+    for word in argv[1:]:
+        if word == "--":
+            break
+        if word == "-" or (name.lower() == "deno" and word == "eval"):
+            return True
+        if word.startswith("--"):
+            if word.split("=", 1)[0] in longs:
+                return True
+        elif word.startswith("-") and letters & set(word[1:]):
+            return True
+    return False
+
+
 def named_files(program: str, pid: int) -> Optional[tuple[str, ...]]:
     """The files *pid*'s command line names (resolved against its own folder, links followed), in order; None when
-    its command line can not be read, or when an interpreter names no file (nothing to tell its scripts apart by)."""
+    its command line can not be read, when an interpreter names no file (nothing to tell its scripts apart by), or
+    when an interpreter is told to run code from its arguments or stdin (:func:`runs_code_from_arguments`, T3)."""
     argv, cwd = command_of(pid)
-    if not argv:
-        return None
+    if not argv or (INTERPRETER.fullmatch(Path(program).name) and runs_code_from_arguments(program, argv)):
+        return None   # T3: code from the arguments — whatever files the line also names, they prove nothing
     found = []
     for word in argv[1:]:
         if word.startswith("-") or len(word) > MAX_PATH_CHARS:
@@ -165,4 +198,4 @@ def forget(name: str) -> bool:
         return True
 
 
-__all__ = ["FILE", "INTERPRETER", "MAX_AGENTS", "NAME", "PREFIX", "Label", "bound", "command_of", "decide", "forget", "named_files"]
+__all__ = ["CODE_FROM_ARGUMENTS", "FILE", "INTERPRETER", "MAX_AGENTS", "NAME", "PREFIX", "Label", "bound", "command_of", "decide", "forget", "named_files", "runs_code_from_arguments"]
