@@ -7,7 +7,9 @@ site can reach 127.0.0.1, so each way it could ask is refused:
 * through DNS rebinding (a ``Host`` that is not this engine's name): 403;
 * with no ``Origin`` (a cross-site navigation or an ``<img>``/``<script>`` GET): such a request can carry neither the
   owner's header (a custom header needs a preflight, and v1 enables no CORS) nor the paired browser's cookie
-  (``SameSite=Strict``), so an owner-only route never answers it with a 2xx.
+  (``SameSite=Strict``), so an owner-only route never answers it with a 2xx. That rests on the cookie's
+  attributes, which a test client can not enforce as a browser does: the last test holds the cookie the dashboard
+  really sets to them (the session-gate tests pin the pairing flow itself).
 """
 
 from __future__ import annotations
@@ -61,3 +63,14 @@ def test_a_cross_site_request_without_origin_reads_and_changes_nothing_of_the_ow
     for route in owner_only:
         answer = _ask(v1, route, browser)
         assert not 200 <= answer.status_code < 300 and answer.status_code != 428, (route.operation, answer.status_code)
+
+
+def test_the_cookie_a_cross_site_request_can_not_carry_is_http_only_and_same_site_strict():
+    """The premise of the no-Origin test: the paired browser's cookie is what makes a request the dashboard page, so
+    a browser must never attach it to a request another site starts (SameSite=Strict), nor let a page's script read
+    it (HttpOnly)."""
+    from starlette.responses import Response
+    gate = load_blackbox("dashboard.session_gate")
+    cookie = gate._with_cookie(Response(), "a-secret").headers["set-cookie"]
+    assert cookie.startswith(gate.BROWSER_COOKIE + "=") and "httponly" in cookie.lower()
+    assert "samesite=strict" in cookie.lower()

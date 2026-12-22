@@ -249,3 +249,25 @@ def test_real_denials_through_v1_make_the_held_back_line_v1_serves(v1):
     assert (line["agent"], line["instance"], line["capability"]) == ("claude-code", "claude-code:s1", "keychain-items")
     assert line["text"].startswith("Claude Code asked for") and "stopped asking" in line["text"]
     requests.reset()
+
+
+def test_on_a_machine_that_can_not_sandbox_the_card_says_so_and_offers_no_sandbox_control(v1, monkeypatch):
+    """The reviewer's Low: the card itself where no agent sandbox runs (a container, the Linux test VM). It answers
+    File Shield's "not here" view whole: the reason, every sandbox permission not controllable with that reason, the
+    hook-enforced ones still settable (each agent a rule may name stays, none of them sandboxed), and no never-list or
+    restart list."""
+    why = "Agents can not be sandboxed on this machine: user namespaces are off."
+    monkeypatch.setattr(load_blackbox("shields.files.sandbox").platform, "unavailable", lambda: why)
+    answer = _card(v1)
+    assert answer.status_code == 200
+    card, view = answer.json(), _shield_view()
+    assert card["sandbox_unavailable"] == why
+    assert card["never"] == [] and card["restart_needed"] == []
+    assert card["scope_agents"] and not any(agent["sandboxed"] for agent in card["scope_agents"])
+    route = {row["id"]: row["route"] for row in view["permissions"]}   # the shield's own: v1 does not carry it
+    hook = [row for row in card["permissions"] if route[row["id"]] == "hook"]
+    sandboxed = [row for row in card["permissions"] if route[row["id"]] != "hook"]
+    assert sandboxed and all(not row["controllable"] and row["note"] == why for row in sandboxed)
+    assert hook and all(row["controllable"] for row in hook)
+    for name, key in LISTS.items():
+        assert [row[key] for row in card[name]] == [row[key] for row in view.get(name) or ()], name
