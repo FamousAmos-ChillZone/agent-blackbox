@@ -18,15 +18,12 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from ..kernel import constants, sparql_text, threat_ids
+from ..kernel import constants
 from .. import engine, sync
-from . import (v1_routes, activity_routes, agents_routes, background, graph_status, page_routes, settings_routes, agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, direct_reads, docs_routes, frame_guard, graph_pages, guard_routes, lifecycle, model_connect_routes,
+from . import (v1_routes, activity_routes, agents_routes, background, graph_routes, graph_status, page_routes, settings_routes, agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, docs_routes, frame_guard, guard_routes, lifecycle, model_connect_routes,
                notify_routes, playground_routes, protection_routes, security_routes, session_gate, shields_routes, sync_meter, verified_listing_routes)
 from .assistant import runner as assistant_runner
-from .graph_pages import _balanced_graph_entries, _graph_entries
 from ..kernel.node_probe import NodeReadCache, RepeatGate
-from .threat_detail_fields import DETAIL_FIELDS
-from .safe_payloads import graph_tier_item
 
 logger = logging.getLogger(__name__)
 
@@ -42,10 +39,9 @@ _ROUTE_PACKAGES = (v1_routes, shields_routes, docs_routes, playground_routes, mo
 
 def create_app(*, manage_blackbox: bool = False):
     """Build and return the FastAPI application."""
-    from fastapi import FastAPI, Query
+    from fastapi import FastAPI
 
-    from .. import audit, community, ruleset
-    from ..kernel.dkg_client import extract_binding
+    from .. import community, ruleset
 
     app = FastAPI(title="Agent Blackbox", docs_url=None, redoc_url=None)
     _wiring = app.state.wiring = engine.Wiring()   # the run's one settings reader, node clients and node probe (I2)
@@ -56,8 +52,6 @@ def create_app(*, manage_blackbox: bool = False):
     frame_guard.install(app)   # outermost: no other page frames the dashboard, refusals included (clickjacking)
 
     work = background.install(app, manage_blackbox)   # the rescanner, the graph sync, the backend (I3)
-
-    _PREFIX = sparql_text.GUARDIAN_PREFIX + " "
 
     # ---- non-blocking node reads -------------------------------------------
     # Node-backed reads are served stale-while-revalidate: the handler returns
@@ -108,189 +102,13 @@ def create_app(*, manage_blackbox: bool = False):
     agent_sources = agents_routes.AgentSources(_wiring, _swr, _node_reachable, _verified_reports, work.runtime)
     agents_routes.register(app, agent_sources, work.rescan)   # the Agents screen's routes (I3)
 
-    @app.post("/api/sync")
-    def sync_graphs() -> Any:
-        """Start the canonical verified network sync without blocking HTTP (``sync.start_background``)."""
-        return sync.start_background(_wiring.config, ruleset)
-
-    def _tier_view(tier: str, default: str = "public") -> tuple:
-        """Map a UI tier name to a DKG SPARQL view.
-
-        ``public`` → verifiable-memory (the curated source of truth),
-        ``community`` → shared-working-memory (the community's reports; flag-only),
-        ``local`` → working-memory (this node's own private graph).
-        """
-        tier = (tier or default).lower()
-        views = {
-            "public": constants.VIEW_VERIFIABLE_MEMORY,
-            "community": constants.VIEW_SHARED_WORKING_MEMORY,
-            "local": constants.VIEW_WORKING_MEMORY,
-        }
-        if tier not in views:
-            tier = default
-        return tier, views[tier]
-
-    @app.get("/api/graph")
-    def graph(
-        tier: str = Query("public"),
-        limit: int = Query(5000, ge=1, le=50000),
-        offset: int = Query(0, ge=0),
-        q: str = Query("", max_length=200),
-        category: str = Query("", max_length=40),
-        ecosystem: str = Query("", max_length=80),
-    ) -> Any:
-        """Threats from one graph tier: ``public`` | ``community`` | ``local``."""
-        tier, _view = _tier_view(tier)
-        cfg = _wiring.config()
-
-        if direct_reads.handles(cfg, tier):
-            return direct_reads.page(cfg, limit=limit, offset=offset, q=q, category=category, ecosystem=ecosystem)
-        if tier in {"public", "community"}:
-            rs = ruleset.peek(cfg)
-            # One shaping function: category from the identifier, community
-            # strings sanitized, R3 stage fields carried (KI-197 / KI-198).
-            all_threats = [graph_tier_item(item, community=tier == "community") for item in _graph_entries(rs, tier)]
-            needle = str(q or "").strip().casefold()
-            wanted_category = str(category or "").strip().casefold()
-            wanted_ecosystem = str(ecosystem or "").strip().casefold()
-            if wanted_category:
-                all_threats = [
-                    item for item in all_threats
-                    if str(item.get("category") or "other").casefold() == wanted_category
-                ]
-            if wanted_ecosystem:
-                all_threats = [
-                    item for item in all_threats
-                    if (str(item.get("identifier") or "").split(":")[1:2] or [""])[0].casefold()
-                    == wanted_ecosystem
-                ]
-            if needle:
-                all_threats = [
-                    item for item in all_threats
-                    if needle in " ".join(
-                        str(item.get(key) or "")
-                        for key in ("identifier", "name", "category", "severity")
-                    ).casefold()
-                ]
-            elif not wanted_category and not wanted_ecosystem:
-                all_threats = _balanced_graph_entries(all_threats)
-            return graph_pages.page_response(rs, tier, all_threats, needle=needle, category=wanted_category, ecosystem=wanted_ecosystem, offset=offset, limit=limit)
-
-        # The local tier reads the live working-memory view and is served
-        # stale-while-revalidate.
-        def _load() -> Any:
-            if not _node_reachable(cfg):
-                return None   # keep the default (empty) cached briefly; retry next poll
-            seen: dict[str, dict[str, Any]] = {}
-            try:
-                client = _wiring.graph_client(cfg)
-                agent_address = str(client.agent_identity().get("agentAddress") or "")
-                # This machine's private audit records live in its OWN graph (audit.local_graph).
-                local_graph = audit.local_audit_graph(client) or cfg.context_graph_id
-                rows = ruleset.fetch_local_records(client, local_graph, agent_address) or []
-                local_rules = ruleset.build_from_rows(rows, source="local")
-                for rule in local_rules.graph_entries("local"):
-                    identifier = str(rule.get("identifier") or "")
-                    if identifier and identifier not in seen:
-                        seen[identifier] = {
-                            "identifier": identifier,
-                            "category": rule.get("category") or "other",
-                            "severity": str(rule.get("severity") or "info").lower(),
-                            "name": rule.get("name") or "",
-                        }
-            except Exception as exc:  # pragma: no cover - fail open
-                logger.debug("blackbox dashboard: graph query failed: %s", exc)
-            return {"tier": tier, "threats": list(seen.values())}
-
-        return _swr("graph:" + tier, _load, {"tier": tier, "threats": []})
+    graph_sources = graph_routes.GraphSources(_wiring, _swr, _node_reachable, _community_read)
+    graph_routes.register(app, graph_sources)   # /api/sync, /api/graph, /api/threat (I3)
 
     community_endpoints = community_routes.register_community_routes(app, community_read=_community_read, node_reachable=_node_reachable)
     sync_meter.register_sync_meter_routes(app, load_config=_wiring.config, node_reachable=_node_reachable, verified_rules=lambda cfg: sync.graph_source_count(ruleset.peek(cfg), "public"))
     for routes in _ROUTE_PACKAGES:   # /api/shields* and each shield page; /docs and /api/docs
         routes.register(app, _swr)
-    @app.get("/api/threat")
-    def threat(identifier: str = Query(..., min_length=1), tier: str = Query("public")) -> Any:
-        """Targeted threat detail in the requested tier; unavailable reads are explicit."""
-        tier, view = _tier_view(tier, default="public")
-        cfg = _wiring.config()
-        if direct_reads.handles(cfg, tier):
-            return direct_reads.lookup(cfg, identifier, tier)
-        if tier == "community":
-            return graph_pages.community_threat(ruleset.peek(cfg), identifier)
-        category = threat_ids.category_for(identifier)
-        detail: dict[str, Any] = {
-            "identifier": identifier,
-            "tier": tier,
-            "category": category,
-            "sources": [],
-            "references": [],
-            "found": False,
-        }
-        cached_rule = graph_pages.rule_for(ruleset.peek(cfg), tier, identifier)
-        if cached_rule:
-            detail.update({
-                key: value
-                for key, value in cached_rule.items()
-                if key not in {"pattern", "source"} and value is not None and value != ""
-            })
-            detail["found"] = True
-        # A threat and its ThreatReports share g:identifier; one point-lookup
-        # returns both and we separate them in Python. Far cheaper than a SPARQL
-        # FILTER NOT EXISTS (~3x slower, re-scans the view per row) and folds the
-        # reporter count into the same round-trip.
-        lit = sparql_text.sparql_string_literal(identifier)   # the kernel's one escaper: quotes, backslashes, newlines
-        rdf_type = constants.RDF_TYPE
-        try:
-            # Skip the point-lookup on an unreachable node so opening a threat
-            # can't hang on a dead node.
-            client = _wiring.graph_client(cfg) if _node_reachable(cfg) else None
-            if client is None:
-                rows = []
-            else:
-                subject = sparql_text.sparql_iri(cached_rule.get("subject"))   # "" when it cannot be written as <iri>
-                if subject:
-                    lookup = f"SELECT ?t ?p ?o WHERE {{ VALUES ?t {{ {subject} }} ?t ?p ?o }}"
-                else:
-                    lookup = _PREFIX + f'SELECT ?t ?p ?o WHERE {{ ?t g:identifier {lit} . ?t ?p ?o }}'
-                agent_address = None
-                if tier == "local":
-                    identity = client.agent_identity()
-                    agent_address = str(identity.get("agentAddress") or "")
-                graph = (audit.local_audit_graph(client) or cfg.context_graph_id) if tier == "local" else cfg.context_graph_id
-                rows = client.query(lookup, graph, view=view, agent_address=agent_address)
-            subjects: dict[str, list[Any]] = {}
-            for row in rows:
-                subjects.setdefault(extract_binding(row.get("t")), []).append(
-                    (extract_binding(row.get("p")), extract_binding(row.get("o")))
-                )
-            reporters = set()
-            for pairs in subjects.values():
-                types = {obj for (pred, obj) in pairs if pred == rdf_type}
-                if constants.REPORT_TYPE_IRI in types:  # a sighting, not the threat
-                    for pred, obj in pairs:
-                        if pred == constants.REPORTER_PRED and obj:
-                            reporters.add(obj)
-                        elif pred == constants.FRAMEWORK_PRED and obj:
-                            detail.setdefault("framework", obj)
-                    continue
-                if constants.FALSE_POSITIVE_TYPE_IRI in types:
-                    continue
-                detail["found"] = True  # the threat asset itself
-                for pred, obj in pairs:
-                    if pred in {constants.REFERENCE_PRED, "http://schema.org/citation"}:
-                        if obj and obj not in detail["references"]:
-                            detail["references"].append(obj)
-                    elif pred in {constants.SOURCE_PRED, "urn:defender:p:source"}:
-                        if obj and obj not in detail["sources"]:
-                            detail["sources"].append(obj)
-                    elif pred == "urn:defender:p:contributor":
-                        detail["contributor"] = obj
-                    elif pred in DETAIL_FIELDS:
-                        detail[DETAIL_FIELDS[pred]] = obj
-            detail["reporters"] = len(reporters)
-        except Exception as exc:  # pragma: no cover - fail open
-            logger.debug("blackbox dashboard: threat detail query failed: %s", exc)
-        return detail
 
     # Prime the SWR node caches at boot so the first load shows data instead of a "Loading…"
     # window. Liveness first, so the reads see the node's true state; two passes: the first
@@ -299,7 +117,7 @@ def create_app(*, manage_blackbox: bool = False):
         lambda: _liveness.check_now(_wiring.config()),
         lambda: graph_status.status_payload(_wiring, _swr, _node_reachable),
         # Explicit arguments: outside a request the Query(...) defaults are objects (KI-498).
-        lambda: graph(tier="public", limit=5000, offset=0, q="", category="", ecosystem=""),
+        lambda: graph_routes.graph_payload(graph_sources, "public", 5000, 0, "", "", ""),
         lambda: community_endpoints.reports(50),
         lambda: agents_routes.agents_payload(agent_sources),
     ])

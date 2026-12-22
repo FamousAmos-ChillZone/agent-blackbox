@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-959 Python files, 144,537 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+960 Python files, 144,590 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,7 +936,7 @@ plugins/blackbox/
 | `detection/` | 89 | 14,612 | `██████████` |
 | `agent_hooks/` | 57 | 11,550 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 64 | 8,353 | `██████` |
+| `dashboard/` | 65 | 8,406 | `██████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `engine/` | 25 | 2,943 | `██` |
@@ -1499,7 +1499,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 64 files · 8,353 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 65 files · 8,406 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1526,6 +1526,7 @@ Click a module to open its file list.
 | `docs_routes/record_test.py` | Record one test run in the agent registry — the command a VM test run ends with |
 | `frame_guard/__init__.py` | No other page may show the dashboard inside a frame |
 | `graph_pages.py` | The dashboard's graph pages: how a tier's threats become one page |
+| `graph_routes/__init__.py` | The threat graph's reads and its sync button: ``GET /api/graph`` (one tier's threats, paged and filtered |
 | `graph_status/__init__.py` | ``GET /api/graph-status``: the counts and the configuration the dashboard's status card draws, and how the |
 | `graph_status/activity.py` | What the verified graph's sync is doing right now, in words the card shows (:func:`_sync_activity`): the |
 | `graph_status/health.py` | How the verified graph's sync is going, as the Graph status card says it: the verified tier's state |

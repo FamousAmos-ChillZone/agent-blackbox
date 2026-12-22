@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from plugins.blackbox import attach
 from plugins.blackbox.attach import plugin_copy as attach_plugin_copy
-from plugins.blackbox.dashboard import graph_status, server
+from plugins.blackbox.dashboard import graph_pages, graph_status, server
 from plugins.blackbox.dashboard.background import ruleset_loop
 from plugins.blackbox.dashboard.assistant import runner as assistant_runner
 
@@ -376,7 +376,7 @@ def test_dashboard_graph_front_loads_every_populated_category():
         {"identifier": "ioc:one", "category": "ioc"},
     ]
 
-    balanced = server._balanced_graph_entries(entries)
+    balanced = graph_pages._balanced_graph_entries(entries)
 
     assert {item["category"] for item in balanced[:4]} == {
         "dependency", "injection", "skill", "ioc"
