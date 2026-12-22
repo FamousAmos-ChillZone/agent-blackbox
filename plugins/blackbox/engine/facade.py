@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Generic, Optional, TypeVar
 
+from ..kernel import agent_hosts
 from . import asks, configuration, instances, models, readings
 from .changes import Outcome, through_approvals
 from .jobs import JobBook
@@ -70,7 +71,8 @@ def _event(row: dict) -> models.Event:
 def _own(row: audit.FindingRow, agent: str, instance: str) -> bool:
     """A finding row is the asking agent's own only when it is its INSTANCE's (Sara's U1: never every instance of its
     type); an instance that could not be told owns nothing."""
-    return bool(instance) and row.framework == agent and row.session_id == instance
+    return bool(instance) and row.framework == agent and \
+        agent_hosts.instance_key(row.framework, row.session_id or "") == instance
 
 
 def _offset(cursor: Optional[str]) -> int:

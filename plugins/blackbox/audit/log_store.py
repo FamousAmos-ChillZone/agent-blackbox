@@ -15,7 +15,7 @@ import secrets
 import threading
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Optional, TypeVar
-from ..kernel import constants, event_log
+from ..kernel import agent_hosts, constants, event_log
 from ..kernel.bounded_files import append_line, atomic_write, file_lock, read_jsonl
 from . import tamper
 
@@ -139,8 +139,9 @@ def append_finding(path: Path, row: dict[str, Any], framework: str) -> None:
     _append_jsonl(path, row)
     finding = row.get("finding") or {}
     detail = row.get("detail") if isinstance(row.get("detail"), dict) else {}
-    event_log.emit("finding", str(finding.get("identifier") or ""), str(finding.get("title") or ""), agent=framework,
-                   instance=str(detail.get("session_id") or ""))   # an agent reads only its own instance's (U1)
+    agent = framework or str(finding.get("framework") or "")   # the Hermes guard's own rows name it on the finding
+    event_log.emit("finding", str(finding.get("identifier") or ""), str(finding.get("title") or ""), agent=agent,
+                   instance=agent_hosts.instance_key(agent, str(detail.get("session_id") or "")))   # its own only (U1)
 
 
 def _append_jsonl(path: Path, record: dict[str, Any]) -> None:
