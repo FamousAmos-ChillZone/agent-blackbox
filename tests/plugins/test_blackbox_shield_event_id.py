@@ -66,3 +66,25 @@ def test_the_v1_list_carries_each_events_id_never_its_place(v1, monkeypatch):
     monkeypatch.setattr(shields, "events", lambda shield_id: [newer, asked, plain] if shield_id == "trader" else [])
     again = v1.client.get("/api/v1/shields/trader/events", headers={"X-Blackbox-Token": v1.bearer}).json()["items"]
     assert [item["event_id"] for item in again[1:]] == [item["event_id"] for item in items], "a new event moved the ids"
+
+
+def test_a_trader_event_keeps_its_id_while_its_session_grows():
+    """Review of 774262df10: Trader's facts carry the Session line (its status and step count) and warning signs in
+    Blackbox's words, so the same threat and step got another id once the session moved, and the one-event read
+    answered 404 on an id the list had just given. Only the data facts (shown fixed-width: the command, the rule,
+    a path) and the session's id are in the id now, never the prose around them."""
+    contract, trader = load_blackbox("shields.contract"), load_blackbox("shields.trader.events")
+    shields = load_blackbox("shields")
+
+    def seen(status: str, steps: int, warned: list[str]):
+        session = contract.SessionSummary(id="s-42", agent="claude-code", model="m", start="", end="", status=status, steps=steps)
+        bare = contract.ShieldEvent(ts=7.0, identifier="trader-seed", title="A wallet seed was read", severity="high",
+                                    outcome="blocked", tool="Bash", command="cat ~/wallet/seed.txt", asked="", logo="",
+                                    story="", session=session)
+        return dataclasses.replace(bare, facts=trader._facts(bare, "", "", {}, warned))
+
+    early, later = seen("running", 3, []), seen("ended", 9, ["it listed the wallet folder first"])
+    assert early.facts != later.facts, "control: the session line and the warning signs did change"
+    assert shields.event_id("trader", early) == shields.event_id("trader", later)
+    other_session = dataclasses.replace(early, session=dataclasses.replace(early.session, id="s-43"))
+    assert shields.event_id("trader", other_session) != shields.event_id("trader", early)

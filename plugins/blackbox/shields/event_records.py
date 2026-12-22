@@ -91,7 +91,11 @@ EVENT_ID_CHARS = 16
 
 def event_id(shield_id: str, event: ShieldEvent) -> str:
     """The id of one event of *shield_id*'s report: a short sha256 of the shield, the event's time (``repr``), its rule
-    identifier, tool, command and its facts' values. WHY never its place: the list shifts as events arrive and logs
+    identifier, tool, command, its session's id and the values of its DATA facts (``mono``: a path, a command, the rule,
+    a host). WHY only those facts: the others are Blackbox's prose about the event, and some move while it is read —
+    Trader's Session line (status, step count) and its warning signs — which gave one event a new id as its session
+    grew, and the one-event read 404'd on an id the list had just given; the data facts keep two changes of one second
+    on different paths apart. WHY never its place: the list shifts as events arrive and logs
     are trimmed, so a read by place could answer another event (DEC-290, as an occurrence for a finding, an entry_id
     for a timeline entry). WHY not the request, the title or the story: the request is the person's own words, and
     prose is reworded between versions (R5 rebuilt Trader's story) — the id must outlive both. The ONE id: the v1
@@ -99,7 +103,7 @@ def event_id(shield_id: str, event: ShieldEvent) -> str:
 
         event_id("files", event)   # "3f9a…", 16 hex digits
     """
-    seed = "\x1f".join((shield_id, repr(float(event.ts)), event.identifier, event.tool, event.command,
-                        *(fact.value for fact in event.facts)))
+    seed = "\x1f".join((shield_id, repr(float(event.ts)), event.identifier, event.tool, event.command, event.session.id,
+                        *(fact.value for fact in event.facts if fact.mono)))
     return hashlib.sha256(seed.encode("utf-8", "surrogatepass")).hexdigest()[:EVENT_ID_CHARS]
 

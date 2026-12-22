@@ -926,21 +926,21 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-996 Python files, 147,810 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+996 Python files, 147,829 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 210 | 30,364 | `████████████████████` |
+| `shields/` | 210 | 30,368 | `████████████████████` |
 | `kernel/` | 134 | 17,287 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,711 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 67 | 8,609 | `██████` |
+| `dashboard/` | 67 | 8,621 | `██████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `engine/` | 31 | 4,288 | `███` |
-| `sdk/` | 26 | 3,504 | `██` |
+| `sdk/` | 26 | 3,507 | `██` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,526 | `██` |
@@ -1140,7 +1140,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 210 files · 30,364 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 210 files · 30,368 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1502,7 +1502,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 67 files · 8,609 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 67 files · 8,621 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -2088,7 +2088,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 26 files · 3,504 lines</summary>
+<summary><b><code>sdk/</code></b> · 26 files · 3,507 lines</summary>
 
 | File | What it does |
 |---|---|
