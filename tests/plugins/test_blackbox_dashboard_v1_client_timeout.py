@@ -1,0 +1,28 @@
+"""The page's v1 client lets a live long-poll run as long as it asked to wait (engine SDK M2, the agents screen).
+
+``dashboard/static/v1_client.js`` gave every request 10 s and the SDK's pages pass no timeout, so the agents screen's
+live view — ``agents.instances`` with ``wait`` up to 25 s, the engine's own long-poll bound — would be cut at 10 s and
+read as a failure (misc/proposals/engine-sdk-agents-screen-map.md, item 8). Contract: a request that carries ``wait``
+seconds is given that long and a margin; any other keeps 10 s. Red on d590ccfbdf.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+NODE = shutil.which("node")
+HARNESS = Path(__file__).with_name("v1_client_timeout.mjs")
+
+
+@pytest.mark.skipif(NODE is None, reason="node runs the page's client")
+def test_a_long_poll_is_given_its_wait_and_a_plain_read_ten_seconds():
+    done = subprocess.run([NODE, str(HARNESS)], capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode == 0, done.stderr[-2000:]
+    long_poll, plain = json.loads(done.stdout.strip().splitlines()[-1])[-2:]
+    assert long_poll > 25_000, "a 25 s wait would be cut off before the engine answers"
+    assert plain == 10_000
