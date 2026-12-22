@@ -19,12 +19,15 @@ from __future__ import annotations
 
 from . import decision, system_prompt, terminal
 from .decision import Decision, decide
+from .gate import Challenge, Gate, NotConfirmable
 from .stop_command import add_terminal_parsers
 from .store import APPROVAL_TTL_SECONDS, GONE, PRIVACY, PROTECTION, Approvals, Held, PrivacyReason, answer_message, kind_of, meaning_of, pair_message, privacy, sign
 from .weakening import CUSTOM_FORGET_ROUTE, SECTION_JUDGES, Current, Verdict, gated, judge, reasons
 
 #: The one store for this dashboard run.
 STORE = Approvals()
+#: The held changes as callers outside this package use them (engine SDK I1); it reads STORE at each call.
+GATE = Gate(lambda: STORE)
 
 
-__all__ = ["APPROVAL_TTL_SECONDS", "CUSTOM_FORGET_ROUTE", "GONE", "PRIVACY", "PROTECTION", "SECTION_JUDGES", "STORE", "Approvals", "Current", "Decision", "Held", "PrivacyReason", "Verdict", "add_terminal_parsers", "answer_message", "decide", "decision", "gated", "judge", "kind_of", "meaning_of", "pair_message", "privacy", "reasons", "sign", "system_prompt", "terminal"]
+__all__ = ["APPROVAL_TTL_SECONDS", "CUSTOM_FORGET_ROUTE", "GATE", "GONE", "PRIVACY", "PROTECTION", "SECTION_JUDGES", "STORE", "Approvals", "Challenge", "Current", "Decision", "Gate", "Held", "NotConfirmable", "PrivacyReason", "Verdict", "add_terminal_parsers", "answer_message", "decide", "decision", "gated", "judge", "kind_of", "meaning_of", "pair_message", "privacy", "reasons", "sign", "system_prompt", "terminal"]
