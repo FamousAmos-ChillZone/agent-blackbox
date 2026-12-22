@@ -97,7 +97,7 @@ def answer_ask(ask_id: str, answer: models.AskAnswer) -> Optional[Outcome]:
 
 def approvals_waiting() -> tuple[models.Approval, ...]:
     from .. import approvals
-    return tuple(approval_record(held) for held in approvals.STORE.waiting())
+    return tuple(approval_record(held) for held in approvals.GATE.waiting())
 
 
 def approval(approval_id: str) -> Optional[models.Approval]:
@@ -105,37 +105,34 @@ def approval(approval_id: str) -> Optional[models.Approval]:
     (it expired, or was used — the store keeps no record of an id it never held, so that reads expired too). None
     for an empty id."""
     from .. import approvals
-    held = approvals.STORE.get(approval_id)
+    held = approvals.GATE.get(approval_id)
     if held is not None:
         return approval_record(held)
-    if approvals.STORE.denied(approval_id):
+    if approvals.GATE.denied(approval_id):
         return models.Approval(id=approval_id, state="denied")
     return models.Approval(id=approval_id, state="expired") if approval_id else None
 
 
 class NotConfirmable(Exception):
-    """The held change can not be confirmed from the terminal now (the words say why)."""
+    """The held change can not be confirmed from the terminal now (the words say why: ``approvals.NotConfirmable``'s)."""
 
 
 def challenge(approval_id: str) -> models.ApprovalChallenge:
-    """``blackbox approve``'s first step for *approval_id* (``Approvals.challenge``: claims its one prompt). Raises
-    :class:`NotConfirmable` when two apps contest a pairing, or there is nothing to confirm."""
+    """``blackbox approve``'s first step for *approval_id* (``approvals.GATE.challenge``: claims its one prompt).
+    Raises :class:`NotConfirmable` when two apps contest a pairing, or there is nothing to confirm."""
     from .. import approvals
-    if approvals.STORE.contested(approval_id):
-        raise NotConfirmable("two different apps ask to pair: neither can be confirmed")
-    nonce = approvals.STORE.challenge(approval_id)
-    if nonce is None:
-        raise NotConfirmable("nothing to confirm (unknown, expired or already asked)")
-    return models.ApprovalChallenge(nonce=nonce, folder=str(approvals.terminal.ROOT_FOLDER))
+    try:
+        step = approvals.GATE.challenge(approval_id)
+    except approvals.NotConfirmable as refused:
+        raise NotConfirmable(str(refused)) from refused
+    return models.ApprovalChallenge(nonce=step.nonce, folder=step.folder)
 
 
 def confirm(approval_id: str) -> Optional[models.Approval]:
-    """Its second step: the change approved only when root wrote the challenge (``terminal.proved``); None when not."""
+    """Its second step: the change approved only when root wrote the challenge (``approvals.GATE.confirm``); None
+    when not."""
     from .. import approvals
-    folder = approvals.terminal.ROOT_FOLDER
-    if not approvals.STORE.confirm_from_terminal(approval_id, lambda rid, nonce: approvals.terminal.proved(folder, rid, nonce)):
-        return None
-    return approval(approval_id)
+    return approval(approval_id) if approvals.GATE.confirm(approval_id) else None
 
 
 __all__ = [

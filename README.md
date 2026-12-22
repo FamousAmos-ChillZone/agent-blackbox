@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-943 Python files, 143,403 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+944 Python files, 143,476 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -943,10 +943,10 @@ plugins/blackbox/
 | `guard/` | 19 | 2,711 | `██` |
 | `sdk/` | 19 | 2,653 | `██` |
 | `attach/` | 15 | 2,526 | `██` |
-| `engine/` | 23 | 2,501 | `██` |
+| `engine/` | 23 | 2,498 | `██` |
 | `audit/` | 13 | 2,195 | `█` |
 | `notify/` | 12 | 1,614 | `█` |
-| `approvals/` | 10 | 1,432 | `█` |
+| `approvals/` | 11 | 1,508 | `█` |
 | `desktop/` | 4 | 884 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
@@ -1919,7 +1919,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 10 files · 1,432 lines</summary>
+<summary><b><code>approvals/</code></b> · 11 files · 1,508 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1928,6 +1928,7 @@ Click a module to open its file list.
 | `approve_command.py` | ``blackbox approve`` — confirm held changes from the person's own terminal |
 | `decision.py` | ``decide``: the one decision for a change that may turn protection down — refused, too long to show, applied, or |
 | `forget_agent_command.py` | ``blackbox forget-agent <name>``: the person re-trusts a developer's own agent |
+| `gate.py` | ``Gate``: what a caller outside the approvals package may do with the held changes — list |
 | `stop_command.py` | ``blackbox stop`` and ``blackbox start`` — the person's Stop from a terminal |
 | `store.py` | Pending approvals of changes that turn protection DOWN, and the paired companion app's key |
 | `system_prompt.py` | Confirming a held change WITHOUT a paired companion app: the operating system asks for the user's |
@@ -1958,7 +1959,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 23 files · 2,501 lines</summary>
+<summary><b><code>engine/</code></b> · 23 files · 2,498 lines</summary>
 
 | File | What it does |
 |---|---|
