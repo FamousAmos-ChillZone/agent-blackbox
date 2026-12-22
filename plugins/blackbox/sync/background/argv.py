@@ -32,4 +32,6 @@ def _lowered(argv: list[str]) -> list[str]:
 
 def network_sync_argv(timeout: int = 3600) -> list[str]:
     """Run the canonical verified graph sync in an isolated, lowered-priority process."""
-    return _lowered(hermes_argv("blackbox", "sync", "--wait", "--timeout", str(max(1, int(timeout))), "--require-rules"))
+    # --worker: this child IS the engine's sync — it syncs here, never asks the engine back (DEC-295)
+    return _lowered(hermes_argv("blackbox", "sync", "--wait", "--timeout", str(max(1, int(timeout))), "--require-rules",
+                                "--worker"))
