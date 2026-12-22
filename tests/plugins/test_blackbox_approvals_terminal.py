@@ -29,6 +29,8 @@ from plugins.blackbox.approvals import terminal
 from plugins.blackbox.approvals.store import Approvals
 from plugins.blackbox.detection.paths import guard_commands
 
+from _fake_approvals import FakeApprovals
+
 
 def test_the_held_message_names_blackbox_approve_where_there_is_no_dialog(monkeypatch):
     from plugins.blackbox.dashboard import approval_routes
@@ -158,36 +160,29 @@ def _as_root(result: os.stat_result) -> os.stat_result:
     return os.stat_result(fields)
 
 
-def test_blackbox_approve_asks_on_the_terminal_and_proves_through_sudo(monkeypatch):
-    calls, posted = [], []
-    answers = {"/api/session": {"token": "t"}, "/api/companion/approvals": {"waiting": [{"id": "abc123", "reasons": ["DNS Shield: off"]}]},
-               "/api/approvals/terminal-challenge": {"ok": True, "nonce": "n0nce", "folder": "/var/lib/blackbox/approvals"},
-               "/api/approvals/terminal-confirm": {"ok": True}}
-    monkeypatch.setattr(approvals.approve_command, "_call", lambda url, path, token, body=None: posted.append(path) or answers[path])
-
-    class Session(io.BytesIO):
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-    monkeypatch.setattr(approvals.approve_command.urllib.request, "urlopen", lambda *a, **k: Session(b'{"token": "t"}'))
+def test_blackbox_approve_asks_on_the_terminal_and_proves_through_sudo():
+    calls, engine = [], FakeApprovals([("abc123", ["DNS Shield: off"])])
     tty = Tty("y\n")
-    code = approvals.approve_command.approve("http://127.0.0.1:9700", tty, run=lambda argv, _tty: calls.append(argv) or 0)
-    assert code == 0 and posted[-1] == "/api/approvals/terminal-confirm"
-    assert calls[0] == ["-k"] and calls[1][:2] == ["/bin/sh", "-c"] and calls[1][-3:] == ["/var/lib/blackbox/approvals", "abc123", "n0nce"]
-    assert calls[-2] == ["-n", "/bin/sh", "-c", terminal.REMOVE_PROOF, "sh", "/var/lib/blackbox/approvals", "abc123"]
+    code = approvals.approve_command.approve(engine, tty, run=lambda argv, _tty: calls.append(argv) or 0)
+    assert code == 0 and engine.asked == [("challenge", "abc123"), ("confirm", "abc123")]
+    # the folder is the command's own constant, never the engine's answer (root runs it)
+    root = str(terminal.ROOT_FOLDER)
+    assert calls[0] == ["-k"] and calls[1][:2] == ["/bin/sh", "-c"] and calls[1][-3:] == [root, "abc123", "n0nce"]
+    assert calls[-2] == ["-n", "/bin/sh", "-c", terminal.REMOVE_PROOF, "sh", root, "abc123"]
     assert calls[-1] == ["-k"], "sudo forgets the password again"
 
 
-def test_saying_no_proves_nothing(monkeypatch):
-    calls = []
-    monkeypatch.setattr(approvals.approve_command, "_call", lambda url, path, token, body=None:
-                        {"waiting": [{"id": "abc123", "reasons": ["x"]}]} if path.endswith("approvals") else {"ok": True})
+def test_saying_no_proves_nothing():
+    calls, engine = [], FakeApprovals([("abc123", ["x"])])
+    assert approvals.approve_command.approve(engine, Tty("\n"), run=lambda argv, _tty: calls.append(argv) or 0) == 0
+    assert calls == [] and engine.asked == []
 
-    class Session(io.BytesIO):
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-    monkeypatch.setattr(approvals.approve_command.urllib.request, "urlopen", lambda *a, **k: Session(b'{"token": "t"}'))
-    assert approvals.approve_command.approve("http://x", Tty("\n"), run=lambda argv, _tty: calls.append(argv) or 0) == 0
-    assert calls == []
+
+def test_a_refused_confirmation_leaves_protection_on():
+    tty = Tty("y\n")
+    engine = FakeApprovals([("abc123", ["x"])], confirmed=False)
+    assert approvals.approve_command.approve(engine, tty, run=lambda argv, _tty: 0) == 1
+    assert "Not confirmed: protection stays on." in tty.shown.getvalue()
 
 
 @pytest.mark.parametrize("command", ["blackbox approve", "hermes blackbox approve", "echo y | blackbox approve"])
@@ -203,12 +198,13 @@ os.setsid()
 fd = os.open(sys.argv[1], os.O_RDWR)
 fcntl.ioctl(fd, termios.TIOCSCTTY, 0)
 from plugins.blackbox.approvals import approve_command as command
-def approve(url, tty):
+def approve(engine, tty):
     print("Approve this change? [y/N] ", end="", file=tty, flush=True)
     answer = tty.readline().strip()
     print(f"ANSWER={answer} FD={tty.fileno() >= 0}", file=tty, flush=True)
     return 0 if answer == "y" else 1
 command.approve = approve
+command._owner_client = lambda tty: type("Owner", (), {"approvals": None})()   # no engine in this test
 sys.exit(command.cmd_approve(None))
 """
 
@@ -279,3 +275,16 @@ def test_blackbox_approve_opens_a_real_terminal_and_reads_the_answer_typed_there
         os.close(slave)
         if child.poll() is None:
             child.kill()
+
+
+def test_blackbox_approve_says_so_when_the_engine_is_not_running_or_the_key_is_not_held(monkeypatch):
+    """I4: the command reaches the engine only through the bundled SDK client's owner connection."""
+    from plugins.blackbox.kernel import bundled_sdk
+    sdk = bundled_sdk.client()
+    command = approvals.approve_command
+    agent_only = type("AgentOnly", (sdk.AgentClient,), {"__init__": lambda self: None, "running": True})()
+    for client, words in ((type("Down", (), {"running": False})(), "Blackbox is not running"),
+                          (agent_only, "needs Blackbox's owner key")):
+        monkeypatch.setattr(sdk, "connect", lambda client=client: client)
+        tty = Tty("")
+        assert command._owner_client(tty) is None and words in tty.shown.getvalue()
