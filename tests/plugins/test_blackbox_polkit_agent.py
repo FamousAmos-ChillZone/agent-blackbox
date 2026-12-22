@@ -68,3 +68,13 @@ def test_code_a_code_tool_runs_is_refused():
 ], ids=["reading about it", "help", "listing the bus", "introspecting polkit"])
 def test_reading_about_polkit_is_not_refused(command):   # controls
     assert _decision("terminal", {"command": command}) != "block"
+
+
+@pytest.mark.parametrize("command", ["sudo -u someone pkttyagent --process 1", "env A=1 nohup pkttyagent -p 1 &"],
+                         ids=["behind sudo and its options", "behind env and nohup"])
+def test_registering_behind_a_prefix_is_refused(command):
+    assert _decision("terminal", {"command": command}) == "block"
+
+
+def test_an_ordinary_sudo_stays_a_flag():   # the elevation reading is unchanged by the shared walker
+    assert _decision("terminal", {"command": "sudo apt install jq"}) != "block"
