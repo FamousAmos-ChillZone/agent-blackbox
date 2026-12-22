@@ -2763,7 +2763,7 @@
         "type": "object"
       },
       "SshKey": {
-        "description": "One key that can log in to this machine: whose ``authorized_keys`` it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key).",
+        "description": "One key that can log in to this machine: whose authorized-keys file it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key).",
         "properties": {
           "approved": {
             "type": "boolean"
@@ -2821,7 +2821,7 @@
         "type": "object"
       },
       "SshKeyRemoval": {
-        "description": "Remove this key from this user's ``authorized_keys`` (the helper does it).",
+        "description": "Remove this key from this user's authorized-keys file (the helper does it).",
         "properties": {
           "fingerprint": {
             "type": "string"
@@ -6475,7 +6475,7 @@
             "ownerKey": []
           }
         ],
-        "summary": "Remove a key from one user's authorized_keys (the system protection helper does it).",
+        "summary": "Remove a key from one user's authorized-keys file (the system protection helper does it).",
         "tags": [
           "shields"
         ],

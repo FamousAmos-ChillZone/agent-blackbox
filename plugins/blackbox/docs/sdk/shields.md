@@ -77,7 +77,7 @@ less waits for the person, and comes back as a held change (see
 | `bb.shields.network.ssh_settings(level=…)` | `bb.shields.network.sshSettings({ level })` | set SSH access's level; lowering it waits for the person |
 | `bb.shields.network.approve_key(fingerprint)` | `bb.shields.network.approveKey(fingerprint)` | let a key log in over SSH; this waits for the person |
 | `bb.shields.network.unapprove_key(fingerprint)` | `bb.shields.network.unapproveKey(fingerprint)` | take back the person's own approval of a key |
-| `bb.shields.network.remove_key(user, fingerprint)` | `bb.shields.network.removeKey(user, fingerprint)` | remove a key from one user's `authorized_keys` |
+| `bb.shields.network.remove_key(user, fingerprint)` | `bb.shields.network.removeKey(user, fingerprint)` | remove a key from one user's authorized-keys file |
 | `bb.shields.network.freeze_machine(reason)` | `bb.shields.network.freezeMachine({ reason })` | freeze this machine now; this applies at once |
 | `bb.shields.network.unfreeze()` | `bb.shields.network.unfreeze()` | lift the freeze; this waits for the person (or give the organisation's release code) |
 | `bb.shields.network.accept_list_size(list_id)` | `bb.shields.network.acceptListSize(list)` | accept a public list's new, smaller size; this waits for the person |

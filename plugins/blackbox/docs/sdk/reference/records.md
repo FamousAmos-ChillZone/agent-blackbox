@@ -1110,7 +1110,7 @@ Whether the system protection helper enforces SSH access here: ``supported`` on 
 
 ## SshKey
 
-One key that can log in to this machine: whose ``authorized_keys`` it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key).
+One key that can log in to this machine: whose authorized-keys file it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key).
 
 | Field | Type | Always there |
 |---|---|---|
@@ -1140,7 +1140,7 @@ One key, by its SHA256 fingerprint (an unapproval applies at once).
 
 ## SshKeyRemoval
 
-Remove this key from this user's ``authorized_keys`` (the helper does it).
+Remove this key from this user's authorized-keys file (the helper does it).
 
 | Field | Type | Always there |
 |---|---|---|
