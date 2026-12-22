@@ -456,3 +456,17 @@ def test_u1_an_agent_whose_instance_can_not_be_told_sees_nothing(v1, monkeypatch
     _as_plain_program(v1)
     owner = v1.client.get("/api/v1/findings", headers={"X-Blackbox-Token": v1.bearer}).json()["items"]
     assert [row["id"] for row in owner] == ["f-a", "f-b"]   # the owner sees every instance
+
+
+def test_u1_two_open_sessions_on_one_pid_resolve_to_the_newest(v1):
+    """Elias's review: /clear or a resume can leave two open sessions on one agent process; the connection belongs to
+    the one started last, whatever order the store keeps them in."""
+    import os
+    import time
+    instances = load_blackbox("agent_hooks.instances")
+    model = load_blackbox("agent_hooks.instances.model")
+    now = time.time()
+    for key, started in (("claude-code:newnewnewnewnewne", now), ("claude-code:oldoldoldoldoldo", now - 60)):
+        instances.store.put(model.Instance(key=key, agent="claude-code", kind="session", started=started, last=now,
+                                           pid=os.getppid()), flush=True)
+    assert instances.instance_of("claude-code", os.getpid()) == "claude-code:newnewnewnewnewne"

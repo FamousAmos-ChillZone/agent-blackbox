@@ -36,7 +36,8 @@ STARTED_SLACK_SECONDS = 5.0
 
 def instance_of(agent: str, pid: int) -> str:
     """The session instance of *agent* that a connection from process *pid* belongs to: the running instance whose
-    agent process is *pid* or its nearest ancestor — and that process started no later than the session (a pid and its
+    agent process is *pid* or its nearest ancestor (of several open on one process, the latest started) — and that
+    process started no later than the session (a pid and its
     start time, never the pid alone: LES-PENDING-b5fd23). "" when none can be told (the caller then shows nothing).
     Read-only: it opens, closes or records nothing (engine SDK U1)."""
     import psutil
@@ -44,8 +45,14 @@ def instance_of(agent: str, pid: int) -> str:
         chain = [psutil.Process(int(pid)), *psutil.Process(int(pid)).parents()]
     except (psutil.Error, ValueError, OSError):
         return ""
-    running = {each.pid: each for each in store.all_instances()
-               if each.agent == agent and each.kind == "session" and each.ended is None and each.pid}
+    running: dict[int, Instance] = {}
+    for each in store.all_instances():
+        if each.agent != agent or each.kind != "session" or each.ended is not None or not each.pid:
+            continue
+        # /clear or a resume can leave two open sessions on one agent process: the connection is the newest's
+        # (Elias's review), whatever order the store keeps them in.
+        if each.pid not in running or each.started > running[each.pid].started:
+            running[each.pid] = each
     for process in chain:
         found = running.get(process.pid)
         if found is None:
