@@ -70,3 +70,23 @@ def test_the_dashboards_save_holds_emptying_the_block_list_when_the_state_can_no
                             headers={"X-Blackbox-Token": v1.token})
     assert answer.status_code == 428, answer.text
     assert "block" not in ((saved.read_settings().get("shields") or {}).get("network-shield") or {})   # nothing saved
+
+
+def test_one_shield_whose_own_state_fails_to_read_holds_its_protecting_lists(tmp_path, monkeypatch):
+    """The security review's AJ1: the whole view read, but ONE shield's own mode raised (read as off, with no lists)."""
+    import dataclasses
+    v1 = build_v1(tmp_path, monkeypatch)
+    entry = load_blackbox("shields")
+    saved = load_blackbox("kernel.settings")
+    real = entry.all_shields()
+
+    def broken():
+        raise OSError("this shield's settings are unreadable")
+    patched = tuple(dataclasses.replace(shield, mode=broken) if shield.id == "network-shield" else shield
+                    for shield in real)
+    monkeypatch.setattr(entry, "all_shields", lambda: patched)
+    for option in ("block", "protections", "lists"):
+        answer = v1.client.post("/api/settings", json={"shields": {"network-shield": {option: []}}},
+                                headers={"X-Blackbox-Token": v1.token})
+        assert answer.status_code == 428, (option, answer.text)
+    assert not ((saved.read_settings().get("shields") or {}).get("network-shield") or {})   # nothing saved
