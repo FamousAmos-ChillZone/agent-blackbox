@@ -108,7 +108,8 @@ def test_matched_evidence_and_extras_reach_a_client_only_redacted_and_capped(the
 
 
 def test_an_audit_row_gives_its_time_agent_project_and_display_key():
-    to_finding = engine.verdicts.to_finding
+    def to_finding(row):   # an audit row, read once as audit's typed record (engine SDK I1)
+        return engine.verdicts.to_finding(audit.FindingRow.of(row))
     row = _finding(ts=1766361600, framework="codex", workspace="/work/app", display_key="k-1")
     found = to_finding(row)
     assert (found.at, found.agent, found.project, found.key) == (1766361600.0, "codex", "/work/app", "k-1")
@@ -214,11 +215,11 @@ def test_an_audit_row_gives_what_happened_and_never_the_persons_words():
     after-install come from the row; the conversation snapshot (``context``) never reaches the record (DEC-290)."""
     row = _finding(display_rank=3, event="pre_tool", decision="block", found_in="in-tool-output", session_id="s-1",
                    folder="/work/app", after_install=True, context=[{"role": "user", "text": "my words"}])
-    found = engine.verdicts.to_finding(row)
+    found = engine.verdicts.to_finding(audit.FindingRow.of(row))
     assert (found.rank, found.event, found.decision, found.found_in, found.session, found.folder, found.after_install) \
         == (3, "pre_tool", "block", "in-tool-output", "s-1", "/work/app", True)
     assert not hasattr(found, "context") and "my words" not in repr(found)
-    assert engine.verdicts.to_finding(_finding(display_rank=True)).rank == 0   # a bool is not a rank
+    assert engine.verdicts.to_finding(audit.FindingRow.of(_finding(display_rank=True))).rank == 0   # a bool is not a rank
 
 
 def test_the_owners_findings_page_has_the_exact_total_an_agents_has_none(the_engine, monkeypatch):

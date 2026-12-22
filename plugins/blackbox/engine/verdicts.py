@@ -16,11 +16,13 @@ never a secret's raw shape.
 from __future__ import annotations
 
 import dataclasses
-from datetime import datetime
-from typing import Mapping, Optional
+from typing import TYPE_CHECKING, Mapping
 
 from . import models
 from .models.records import SEVERITIES, TIERS
+
+if TYPE_CHECKING:   # the engine imports the packages lazily, inside its functions
+    from .. import audit
 
 #: The guard's decision words, and what each is in the contract (``""``: nothing was found).
 _DECISIONS = {"": ("allow", False), "flag": ("flag", False), "flag (local override)": ("flag", True),
@@ -31,16 +33,6 @@ _TIER_OF_SOURCE = {"public": "verified"}
 
 #: The longest matched value and evidence line kept, and the most detector extras.
 MAX_MATCHED, MAX_EVIDENCE, MAX_FIELDS, MAX_FIELD = 512, 2000, 32, 300
-
-
-def _at(value: object) -> Optional[float]:
-    """A row's time (epoch seconds, or an ISO-8601 text) as unix seconds; None when it has none or can not be read."""
-    if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
-        return float(value)
-    try:
-        return datetime.fromisoformat(str(value)).timestamp() if value else None
-    except ValueError:
-        return None
 
 
 def _extras(value: object) -> dict[str, str]:
@@ -55,13 +47,10 @@ def _extras(value: object) -> dict[str, str]:
 PERSONS_PROMPT = "in-user-prompt"
 
 
-def _found_in(row: Mapping[str, object]) -> str:
-    """Where an injection was met: the audit row's ``found_in``, else (a live verdict's finding) its ``fields.context``
-    — a closed word either way."""
+def _found_in(row: audit.FindingRow) -> str:
+    """Where an injection was met (the row's ``found_in`` or its ``fields.context``), a closed word or ""."""
     from ..kernel import constants
-    fields = row.get("fields") if isinstance(row.get("fields"), Mapping) else {}
-    found = str(row.get("found_in") or fields.get("context") or "")
-    return found if found in constants.INJECTION_CONTEXTS else ""
+    return row.found_in if row.found_in in constants.INJECTION_CONTEXTS else ""
 
 
 def agent_view(finding: models.Finding) -> models.Finding:
@@ -73,30 +62,18 @@ def agent_view(finding: models.Finding) -> models.Finding:
     return dataclasses.replace(finding, rule="", evidence="", matched="", fields={"context": PERSONS_PROMPT})
 
 
-def _rank(value: object) -> int:
-    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
-
-
-def to_finding(row: Mapping[str, object], *, blocking: bool = False) -> models.Finding:
+def to_finding(row: audit.FindingRow, *, blocking: bool = False) -> models.Finding:
     """The public record of one finding row (*blocking*: in a verdict, this finding blocks the call)."""
     from .. import audit
-    severity = str(row.get("severity") or "")
-    tier = _TIER_OF_SOURCE.get(str(row.get("source") or ""), str(row.get("source") or ""))
-    kind = row.get("kind")
+    tier = _TIER_OF_SOURCE.get(row.source, row.source)
     return models.Finding(
-        id=str(row.get("identifier") or ""), category=str(row.get("category") or ""),
-        severity=severity if severity in SEVERITIES else "info", title=str(row.get("title") or ""),
-        tier=tier if tier in TIERS else "community", confirmed=bool(row.get("confirmed", False)),
-        tool=str(row.get("tool_name") or ""), kind=str(kind) if kind else None, rule=str(row.get("rule_subject") or ""),
-        advice=str(row.get("advice") or ""), at=_at(row.get("ts") or row.get("time") or row.get("timestamp")),
-        agent=str(row.get("framework") or row.get("agent") or ""), project=str(row.get("workspace") or ""),
-        matched=audit.sanitize_text(str(row.get("matched") or ""), MAX_MATCHED),
-        evidence=audit.sanitize_text(str(row.get("evidence") or ""), MAX_EVIDENCE),
-        fields=_extras(row.get("fields")), key=str(row.get("display_key") or ""), blocking=blocking,
-        rank=_rank(row.get("display_rank")), event=str(row.get("event") or "")[:64],
-        decision=str(row.get("decision") or "")[:32], found_in=_found_in(row),
-        session=str(row.get("session_id") or "")[:200], folder=str(row.get("folder") or "")[:4096],
-        after_install=row.get("after_install") is True)
+        id=row.identifier, category=row.category, severity=row.severity if row.severity in SEVERITIES else "info",
+        title=row.title, tier=tier if tier in TIERS else "community", confirmed=row.confirmed, tool=row.tool_name,
+        kind=row.kind, rule=row.rule_subject, advice=row.advice, at=row.at, agent=row.framework or row.agent,
+        project=row.workspace, matched=audit.sanitize_text(row.matched, MAX_MATCHED),
+        evidence=audit.sanitize_text(row.evidence, MAX_EVIDENCE), fields=_extras(row.fields), key=row.display_key,
+        blocking=blocking, rank=row.display_rank, event=row.event[:64], decision=row.decision[:32],
+        found_in=_found_in(row), session=row.session_id[:200], folder=row.folder[:4096], after_install=row.after_install)
 
 
 def to_verdict(verdict: Mapping[str, object]) -> models.Verdict:
@@ -104,8 +81,9 @@ def to_verdict(verdict: Mapping[str, object]) -> models.Verdict:
     nobody can read is not one to let a call through on (Sara's review)."""
     decision, overridden = _DECISIONS.get(str(verdict.get("decision") or ""), ("block", False))
     blocked = {str(ident) for ident in verdict.get("blocked") or ()}
-    findings = tuple(to_finding(row, blocking=str(row.get("identifier") or "") in blocked)
-                     for row in verdict.get("findings") or () if isinstance(row, Mapping))
+    from .. import audit
+    rows = [audit.FindingRow.of(row) for row in verdict.get("findings") or () if isinstance(row, Mapping)]
+    findings = tuple(to_finding(row, blocking=row.identifier in blocked) for row in rows)
     return models.Verdict(decision=decision, checked=True, reason=findings[0].title if findings else "",
                           message=str(verdict.get("message") or ""), findings=findings, overridden=overridden)
 

@@ -26,12 +26,15 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, Optional, TypeVar
+from typing import TYPE_CHECKING, Generic, Optional, TypeVar
 
 from . import asks, configuration, instances, models, readings
 from .jobs import JobBook
 from .proof import sign_proof
 from .verdicts import agent_view, to_finding, to_verdict
+
+if TYPE_CHECKING:   # imported lazily inside the methods
+    from .. import audit
 
 API = "v1"
 #: The most findings one page holds, and the most rows read to filter one agent's own.
@@ -59,10 +62,10 @@ def _event(row: dict) -> models.Event:
                         gap_from=row.get("gap_from"), gap_to=row.get("gap_to"))
 
 
-def _own(row: dict, agent: str, instance: str) -> bool:
+def _own(row: audit.FindingRow, agent: str, instance: str) -> bool:
     """A finding row is the asking agent's own only when it is its INSTANCE's (Sara's U1: never every instance of its
     type); an instance that could not be told owns nothing."""
-    return bool(instance) and row.get("framework") == agent and row.get("session_id") == instance
+    return bool(instance) and row.framework == agent and row.session_id == instance
 
 
 def _offset(cursor: Optional[str]) -> int:
@@ -108,9 +111,10 @@ class Engine:
         from .. import audit
         limit, offset = max(1, min(int(limit), MAX_PAGE)), _offset(cursor)
         if agent is None:
-            rows = audit.read_findings(limit=limit + 1, offset=offset)
+            rows = [audit.FindingRow.of(row) for row in audit.read_findings(limit=limit + 1, offset=offset)]
         else:
-            rows = [row for row in audit.read_findings(limit=MAX_SCAN, offset=0) if _own(row, agent, instance)]
+            rows = [row for row in map(audit.FindingRow.of, audit.read_findings(limit=MAX_SCAN, offset=0))
+                    if _own(row, agent, instance)]
             rows = rows[offset:offset + limit + 1]
         more = len(rows) > limit
         items = tuple(to_finding(row) for row in rows[:limit])
@@ -136,8 +140,8 @@ class Engine:
     def finding(self, finding_id: str, *, agent: Optional[str] = None, instance: str = "") -> Optional[models.Finding]:
         """One finding by its id (an agent: only its own, with no rule id); None when there is none."""
         from .. import audit
-        for row in audit.read_findings(limit=MAX_SCAN, offset=0):
-            if row.get("identifier") == finding_id and (agent is None or _own(row, agent, instance)):
+        for row in map(audit.FindingRow.of, audit.read_findings(limit=MAX_SCAN, offset=0)):
+            if row.identifier == finding_id and (agent is None or _own(row, agent, instance)):
                 found = to_finding(row)
                 return agent_view(found) if agent is not None else found
         return None
