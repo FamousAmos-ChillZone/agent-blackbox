@@ -289,6 +289,18 @@ def _accept_listing(_body: Mapping[str, Any], _current: Current) -> list[str]:
     return [ACCEPT_LISTING_REASON]
 
 
+#: The change a developer's own agent's re-trust is judged as (``engine.custom_agents.forget``; v1 ``agents.forget``).
+CUSTOM_FORGET_ROUTE = "/api/agents/custom-forget"
+
+
+def _custom_forget(body: Mapping[str, Any], _current: Current) -> list[str]:
+    """Forgetting which program a ``custom:<name>`` agent is bound to lets the NEXT program that uses the name become
+    it (its permissions and rules): always the person's to confirm. The engine checks the name is bound first."""
+    name = str(body.get("name") or "")
+    return [Worded(f"Let the next program that uses the name custom:{named(name)} become that agent, with its "
+                   "permissions and rules", [name])] if name else []
+
+
 Judge = Callable[[Mapping[str, Any], Current], list[str]]
 JUDGES: dict[str, Judge] = {
     "/api/settings": _settings,
@@ -296,6 +308,7 @@ JUDGES: dict[str, Judge] = {
     "/api/agent-hooks/protection": _agent_hooks,
     "/api/protection/stop": _protection_stop,
     "/api/verified/accept-listing": _accept_listing,
+    CUSTOM_FORGET_ROUTE: _custom_forget,
 }
 SHIELD_API = re.compile(r"/api/shields/([a-z0-9-]{1,48})/api/([a-z][a-z0-9-]{0,47})")
 

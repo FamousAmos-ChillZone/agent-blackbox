@@ -944,6 +944,66 @@
         ]
       }
     },
+    "/api/v1/agents/{id}/forget": {
+      "post": {
+        "operationId": "agents.forget",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Re-trust a developer's own agent (custom:<name>): forget which program its name is bound to, so the next use from the person's own program binds it again (that waits for the person).",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/agents/{id}/protection": {
       "post": {
         "operationId": "agents.protect",

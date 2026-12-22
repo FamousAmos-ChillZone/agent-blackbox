@@ -20,6 +20,7 @@ export const ROUTES = [
     { method: "POST", path: "/api/v1/asks/{id}/answer", operation: "permissions.answer", scopes: ["owner"], changes: true, mayHold: true },
     { method: "GET", path: "/api/v1/agents", operation: "agents.list", scopes: ["owner"], changes: false, mayHold: false },
     { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true },
+    { method: "POST", path: "/api/v1/agents/{id}/forget", operation: "agents.forget", scopes: ["owner"], changes: true, mayHold: true },
     { method: "POST", path: "/api/v1/agents/rescan", operation: "agents.rescan", scopes: ["owner"], changes: true, mayHold: false },
     { method: "GET", path: "/api/v1/shields", operation: "shields.list", scopes: ["owner"], changes: false, mayHold: false },
     { method: "GET", path: "/api/v1/shields/{id}", operation: "shields.get", scopes: ["owner"], changes: false, mayHold: false },

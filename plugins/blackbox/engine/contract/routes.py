@@ -100,6 +100,10 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/v1/agents/{id}/protection", "agents.protect", "agents",
           "Protect an agent, or stop protecting it (that waits for the person).", _OWNER, "Agent",
           "AgentProtection", changes=True, may_hold=True),
+    Route("POST", "/api/v1/agents/{id}/forget", "agents.forget", "agents",
+          "Re-trust a developer's own agent (custom:<name>): forget which program its name is bound to, so the next "
+          "use from the person's own program binds it again (that waits for the person).", _OWNER, "Agent",
+          changes=True, may_hold=True),
     Route("POST", "/api/v1/agents/rescan", "agents.rescan", "agents",
           "Look for agents again.", _OWNER, "Job", changes=True),
     Route("GET", "/api/v1/shields", "shields.list", "shields", "Every shield and whether it is on.", _OWNER,

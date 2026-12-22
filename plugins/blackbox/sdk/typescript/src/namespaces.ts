@@ -150,6 +150,8 @@ export class Approvals extends Namespace {
 export class Agents extends Namespace {
   list(): Promise<Page<m.Agent>> { return this.fetchPage("/api/v1/agents"); }
   protect(id: string, on = true): Promise<Change<m.Agent>> { return this.change(`/api/v1/agents/${one(id)}/protection`, { on }); }
+  /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
+  forget(id: string): Promise<Change<m.Agent>> { return this.change(`/api/v1/agents/${one(id)}/forget`, {}); }
   rescan(): Promise<m.Job> { return this.post("/api/v1/agents/rescan", {}); }
 }
 

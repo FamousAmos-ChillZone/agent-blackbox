@@ -112,8 +112,10 @@ def cmd_start(_args: argparse.Namespace) -> int:
 
 
 def add_terminal_parsers(sub: Any) -> None:
-    """``blackbox approve``, ``stop``, ``start`` and ``accept-listing``: the commands the person answers on their own terminal."""
+    """``blackbox approve``, ``stop``, ``start``, ``accept-listing`` and ``forget-agent``: the commands the person answers on their own terminal."""
     add_approve_parser(sub)
+    from .forget_agent_command import add_forget_agent_parser
+    add_forget_agent_parser(sub)
     from .accept_listing_command import add_accept_listing_parser   # it uses this module's send
     add_accept_listing_parser(sub)
     sub.add_parser("stop", help="Stop all protection until `blackbox start` (asks for your password)").set_defaults(func=cmd_stop)

@@ -129,6 +129,8 @@ export class Approvals extends Namespace {
 export class Agents extends Namespace {
     list() { return this.fetchPage("/api/v1/agents"); }
     protect(id, on = true) { return this.change(`/api/v1/agents/${one(id)}/protection`, { on }); }
+    /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
+    forget(id) { return this.change(`/api/v1/agents/${one(id)}/forget`, {}); }
     rescan() { return this.post("/api/v1/agents/rescan", {}); }
 }
 export class NetworkShield extends Namespace {

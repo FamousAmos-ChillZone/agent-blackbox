@@ -81,6 +81,7 @@ ROUTES = {
     "/api/v1/approvals/{id}/confirm": (V1, "approved only when root wrote the challenge (approvals.terminal.proved)"),
     "/api/v1/approvals/{id}/answer": (V1, "a paired companion key's signed answer (waits for the TOFU record, S4)"),
     "/api/v1/permissions": (V1, "tightening applies; loosening is held for the person"),
+    "/api/v1/agents/{id}/forget": (V1, "re-trusting a developer's own agent: always held for the person"),
     "/api/v1/agents/{id}/protection": (V1, "protecting an agent; switching it off is held for the person"),
     "/api/v1/agents/rescan": (V1, "looks for agents again (only adds protection)"),
     "/api/v1/threats/sync": (V1, "fetches the verified graph again (only adds protection)"),

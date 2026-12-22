@@ -115,11 +115,18 @@ def _protect_agent(call: Call) -> Any:
     return _outcome(call, outcome) if outcome else answers.error(call.request, 404, "not_found", "no such agent")
 
 
+def _forget_agent(call: Call) -> Any:
+    outcome = call.front.configuration.forget_custom(call.ident)
+    return _outcome(call, outcome) if outcome else answers.error(call.request, 404, "not_found",
+                                                                 "no custom agent by that name is bound")
+
+
 CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: _guarded(work) for name, work in {
     "settings.get": lambda call: answers.ok(call.front.configuration.settings()),
     "settings.update": lambda call: _outcome(call, call.front.configuration.update_settings(
         _record(call, engine.models.SettingsChange))),
     "agents.protect": _protect_agent,
+    "agents.forget": _forget_agent,
     "permissions.list": _permissions,
     "permissions.set": _set_permission,
     "permissions.requests": lambda call: answers.page(call.front.asks.asks(_own_agent(call)), None),

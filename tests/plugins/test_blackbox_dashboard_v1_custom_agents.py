@@ -125,3 +125,24 @@ def test_t1_the_files_a_command_line_names(tmp_path, monkeypatch):
     assert custom.named_files("/usr/bin/node", 1) == (str(launcher.resolve()), str((tmp_path / "bot.ts").resolve()))
     assert custom.named_files("/opt/bot/run", 2) == ()       # a compiled program is told apart by its own path
     assert custom.named_files("/usr/local/bin/python3.12", 3) is None and custom.named_files("/x", 4) is None
+
+
+def test_re_trusting_a_name_is_held_for_the_person_then_the_next_owner_use_binds_again(v1):
+    """``agents.forget`` (the re-trust control): a loosening, judged and held in the one approvals store; once the
+    person confirms, the same request forgets the binding once, and another program may then register the name."""
+    approvals = load_blackbox("approvals")
+    owner = _from(v1, "/opt/bot/run")
+    assert v1.client.post("/api/v1/agents/custom:my-bot/forget", headers=owner).status_code == 404   # nothing bound
+    assert _check(v1, owner, "custom:my-bot").status_code == 200
+    listed = {row["id"]: row for row in v1.client.get("/api/v1/agents", headers=owner).json()["items"]}
+    assert listed["custom:my-bot"] == {"id": "custom:my-bot", "name": "my-bot", "installed": True, "protected": False,
+                                       "custom": True}
+    held = v1.client.post("/api/v1/agents/custom:my-bot/forget", headers=owner)
+    assert held.status_code == 428 and "custom:my-bot" in held.json()["approval"]["summary"]
+    assert _check(v1, _from(v1, "/tmp/other"), "custom:my-bot").status_code == 403   # still bound while it waits
+    assert approvals.STORE.approve_confirmed(held.json()["approval"]["id"])
+    forgotten = v1.client.post("/api/v1/agents/custom:my-bot/forget", headers=_from(v1, "/opt/bot/run"))
+    assert forgotten.status_code == 200 and forgotten.json()["custom"] is True
+    assert _check(v1, _from(v1, "/tmp/other"), "custom:my-bot").status_code == 200   # the next owner use binds it
+    as_agent(v1)
+    assert v1.client.post("/api/v1/agents/custom:my-bot/forget").status_code == 403
