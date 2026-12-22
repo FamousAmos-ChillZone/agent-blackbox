@@ -8,6 +8,7 @@ framework helpers serve the CLI and dashboard.
 
 from __future__ import annotations
 
+import copy
 import logging
 import time
 from typing import Any, Optional
@@ -163,18 +164,23 @@ def read_findings(limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
 
 
 def finding_by_occurrence(occurrence: str) -> Optional[dict[str, Any]]:
-    """The one finding row met as *occurrence* (with its local ``context``); None for "" or no such row (DEC-290)."""
-    return next((row for row in _all_findings() if occurrence and row.get("occurrence") == occurrence), None)
+    """A COPY of the one finding row met as *occurrence* (with its local ``context``); None for "" or no such row
+    (DEC-290). A copy: the rows are one cached list every reader shares."""
+    row = next((row for row in _all_findings() if occurrence and row.get("occurrence") == occurrence), None)
+    return copy.deepcopy(row) if row is not None else None
 
 
 def record_strict(event: str, detail: dict[str, Any]) -> bool:
-    """One audit row, redacted, that says whether it was WRITTEN (``record`` never says): for a read the person must be
-    able to see — when this answers False, the read is refused (DEC-290: a read nobody can see did not happen)."""
+    """One audit row (the same shape as every row, so the activity views show it) that says whether it was kept
+    (``record`` never says): for a read the person must be able to see — when this answers False, the read is refused
+    (DEC-290: a read nobody can see did not happen). True means kept: in the log, or, while another process holds the
+    logs' lock, in the ``.pending-records`` side file the next append merges in. False: it could not be written (the
+    disk, or a detail the log can not encode) — never an exception."""
     try:
-        log_store._append_jsonl(log_store._home() / "audit.jsonl", {"ts": time.time(), "event": event,
-                                                                      "detail": redaction.redact(detail)})
+        log_store._append_jsonl(log_store._home() / "audit.jsonl",
+                                _row(event, detail, framework="", workspace=str(constants.hermes_home())))
         return True
-    except OSError:
+    except (OSError, TypeError, ValueError):
         return False
 
 
@@ -285,29 +291,30 @@ def record_for(framework: str, *, event: str, workspace: str = "",
             framework=framework, workspace=workspace)
 
 
+def _row(event: str, detail: Optional[dict[str, Any]], *, framework: str, workspace: str) -> dict[str, Any]:
+    """The ONE audit row shape (``_record``'s and ``record_strict``'s): when, which event, whose, the detail redacted."""
+    now = time.time()
+    base: dict[str, Any] = {"ts": now, "iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)), "event": event,
+                            "workspace": workspace}
+    if framework:
+        base["framework"] = framework
+    if detail:
+        # Redact the detail normally, but rebuild ``detail.context`` via ``_bounded_context``: a plain ``redact``
+        # would re-clamp the conversation snapshot to the 1200-char ``input``/``prompt`` cap.
+        raw_context = detail.get("context") if isinstance(detail, dict) else None
+        base["detail"] = redaction.redact(detail)
+        bounded = _bounded_context(raw_context) if isinstance(raw_context, dict) else None
+        if bounded:
+            base["detail"]["context"] = bounded
+        elif isinstance(base["detail"], dict):
+            base["detail"].pop("context", None)
+    return base
+
+
 def _record(event: str, findings: Optional[list[dict[str, Any]]], detail: Optional[dict[str, Any]],
             *, framework: str, workspace: str) -> None:
     try:
-        now = time.time()
-        base = {
-            "ts": now,
-            "iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
-            "event": event,
-            "workspace": workspace,
-        }
-        if framework:
-            base["framework"] = framework
-        if detail:
-            # Redact the detail normally, but rebuild ``detail.context`` via
-            # ``_bounded_context``: a plain ``redact`` would re-clamp the
-            # conversation snapshot to the 1200-char ``input``/``prompt`` cap.
-            raw_context = detail.get("context") if isinstance(detail, dict) else None
-            base["detail"] = redaction.redact(detail)
-            bounded = _bounded_context(raw_context) if isinstance(raw_context, dict) else None
-            if bounded:
-                base["detail"]["context"] = bounded
-            elif isinstance(base["detail"], dict):
-                base["detail"].pop("context", None)
+        base = _row(event, detail, framework=framework, workspace=workspace)
         summaries = [_finding_summary(f) for f in findings or []]   # one each: both logs carry its occurrence id
         if summaries:
             base["findingCount"], base["findings"] = len(summaries), summaries

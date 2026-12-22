@@ -91,13 +91,20 @@ def started(pid: int) -> Optional[int]:
     return platform.process_started(pid)
 
 
+#: The most words of a process's arguments :func:`arguments` answers, and the most characters of each.
+MAX_ARGUMENT_WORDS, MAX_ARGUMENT_CHARS = 64, 1024
+
+
 def arguments(pid: int) -> list[str]:
-    """The words *pid* was started with, as the kernel keeps them (``[]`` when they can not be read): what an audit row
-    names a reader by (DEC-290: which run of a program read the conversation)."""
+    """The words *pid* was started with, as the kernel keeps them, bounded (at most :data:`MAX_ARGUMENT_WORDS` words of
+    :data:`MAX_ARGUMENT_CHARS`, then a "…(+N more)" word); ``[]`` when they can not be read: what an audit row names a
+    reader by (DEC-290: which run of a program read the conversation)."""
     try:
-        return [str(word) for word in platform.process_argv(pid)] if pid > 0 else []
+        words = [str(word) for word in platform.process_argv(pid)] if pid > 0 else []
     except Exception:   # health: allow BLE001 -- unread arguments are named as unread by the caller
         return []
+    kept = [word[:MAX_ARGUMENT_CHARS] for word in words[:MAX_ARGUMENT_WORDS]]
+    return kept + ([f"…(+{len(words) - MAX_ARGUMENT_WORDS} more)"] if len(words) > MAX_ARGUMENT_WORDS else [])
 
 
 def forget() -> None:
@@ -106,4 +113,4 @@ def forget() -> None:
         _entitled.clear()
 
 
-__all__ = ["APP_SANDBOX", "ProcessFacts", "arguments", "facts", "forget", "started"]
+__all__ = ["APP_SANDBOX", "MAX_ARGUMENT_CHARS", "MAX_ARGUMENT_WORDS", "ProcessFacts", "arguments", "facts", "forget", "started"]
