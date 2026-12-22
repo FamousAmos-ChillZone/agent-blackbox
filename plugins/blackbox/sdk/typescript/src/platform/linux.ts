@@ -80,13 +80,24 @@ export function listeningOwner(port: number, root: string = PROC_ROOT): number |
   return owners.size === 1 ? [...owners][0]! : null;
 }
 
-/** When *pid* started (unix seconds): its start in clock ticks after boot (`stat` field 22) and the boot time. */
-export function startedAt(pid: number, root: string = PROC_ROOT, ticksPerSecond = 100): number | null {
+/** When *pid* started, in clock ticks after boot (`stat` field 22): the value the hook runner compares and the dashboard
+ * records (`agent-hooks/dashboard.json`); null when it can not be read. */
+export function startTicks(pid: number, root: string = PROC_ROOT): number | null {
   try {
     const stat = fs.readFileSync(`${root}/${pid}/stat`, "latin1");
     const ticks = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]);
+    return Number.isInteger(ticks) ? ticks : null;
+  } catch {
+    return null;
+  }
+}
+
+/** When *pid* started (unix seconds): its start in clock ticks after boot (`stat` field 22) and the boot time. */
+export function startedAt(pid: number, root: string = PROC_ROOT, ticksPerSecond = 100): number | null {
+  const ticks = startTicks(pid, root);
+  try {
     const boot = Number(/^btime (\d+)$/m.exec(fs.readFileSync(`${root}/stat`, "latin1"))?.[1]);
-    return Number.isFinite(ticks) && Number.isFinite(boot) && boot > 0 ? boot + ticks / ticksPerSecond : null;
+    return ticks !== null && Number.isFinite(boot) && boot > 0 ? boot + ticks / ticksPerSecond : null;
   } catch {
     return null;
   }
