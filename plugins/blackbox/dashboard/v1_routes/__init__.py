@@ -84,7 +84,8 @@ def register(app: Any, _swr: Any = None) -> None:
     """Mount every v1 route on *app* and build its Engine (the port is set by :func:`publish`)."""
     from fastapi import Request
 
-    app.state.engine = engine.Engine(home=constants.blackbox_home(), port=0)
+    # The app's own wiring when create_app built one (its settings reader, node clients and node probe, I2).
+    app.state.engine = engine.Engine(home=constants.blackbox_home(), port=0, wiring=getattr(app.state, "wiring", None))
     app.state.engine_instance = "i-" + secrets.token_hex(6)
     for route in engine.contract.ROUTES:
         app.add_api_route(route.path, _endpoint(route), methods=[route.method], include_in_schema=False)

@@ -1,0 +1,63 @@
+"""``Wiring``: the pieces one dashboard run builds once and every route reads — the settings, the clients of the local
+DKG node and the one node-liveness probe (engine SDK I2, design §12; DEC-283).
+
+Before, each route module loaded the settings and built its own node clients, and the dashboard built its own probe:
+the I5 ratchet (``test_blackbox_engine_front.py``) counts those sites, and each moves here one at a time. One
+``Wiring`` per app (``create_app`` builds it, the app's ``Engine`` holds the same one), never one per process: two
+apps in one process (tests) keep apart.
+
+* :meth:`Wiring.config` — the Blackbox settings, read as ``kernel.config.load_blackbox_config`` reads them (no cache
+  of its own yet: a change-aware cache is a behaviour change, for its own commit);
+* :meth:`Wiring.graph_client` — THE client for the node the settings name (``DkgClient.for_config``);
+* :meth:`Wiring.node_reachable` — is the node answering: cached, debounced, every outage logged once
+  (``kernel.node_probe.NodeLiveness``; re-asked off the request, so a poll never waits on it).
+
+Pattern: **Facade** over the kernel's config reader, node client and node probe.
+
+Usage::
+
+    wiring = engine.Wiring()
+    cfg = wiring.config()
+    if wiring.node_reachable(cfg):
+        wiring.graph_client(cfg).agent_identity()
+"""
+
+from __future__ import annotations
+
+from typing import Any, Optional
+
+from ..kernel.config import BlackboxConfig, load_blackbox_config
+from ..kernel.dkg_client import DkgClient
+from ..kernel.node_probe import NodeLiveness
+
+#: How long a liveness answer is reused, and how long one check may take (KI-335: /api/status can take a couple of
+#: seconds under load, and the debounce absorbs one check that still misses).
+LIVENESS_TTL_SECONDS, LIVENESS_TIMEOUT_SECONDS = 15.0, 5.0
+
+
+class Wiring:
+    """The settings, the node's clients and the node probe of one dashboard run (module doc)."""
+
+    def __init__(self, liveness: Optional[NodeLiveness] = None) -> None:
+        self._liveness = liveness or NodeLiveness(lambda cfg, timeout: self.graph_client(cfg).reachable(timeout=timeout),
+                                                  ttl=LIVENESS_TTL_SECONDS, timeout=LIVENESS_TIMEOUT_SECONDS)
+
+    def config(self) -> BlackboxConfig:
+        """The Blackbox settings as saved, with the environment's precedence."""
+        return load_blackbox_config()
+
+    def graph_client(self, cfg: Any = None) -> DkgClient:
+        """The client for the node *cfg* (the current settings when None) names."""
+        return DkgClient.for_config(cfg if cfg is not None else self.config())
+
+    def node_reachable(self, cfg: Any = None) -> bool:
+        """Whether the node answers: the cached answer now, re-asked off the request when it is older than its TTL."""
+        return self._liveness.reachable(cfg if cfg is not None else self.config())
+
+    @property
+    def liveness(self) -> NodeLiveness:
+        """The probe itself (its outage state and log, for the views that show them)."""
+        return self._liveness
+
+
+__all__ = ["LIVENESS_TIMEOUT_SECONDS", "LIVENESS_TTL_SECONDS", "Wiring"]

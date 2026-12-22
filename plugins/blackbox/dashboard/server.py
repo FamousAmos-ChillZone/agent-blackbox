@@ -27,13 +27,13 @@ from typing import Any
 
 from ..kernel import constants, sparql_text, threat_ids
 from ..kernel.host_command import hermes_argv
-from .. import attach, shields, sync
+from .. import attach, engine, shields, sync
 from ..sync import read_durable_progress
 from . import (v1_routes, agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, direct_reads, docs_routes, frame_guard, graph_pages, guard_routes, lifecycle, model_connect_routes,
                notify_routes, playground_routes, protection_routes, security_routes, session_gate, shields_routes, sync_meter, sync_timing, verified_listing_routes)
 from .assistant import runner as assistant_runner
 from .graph_pages import _balanced_graph_entries, _graph_entries
-from ..kernel.node_probe import NodeLiveness, NodeReadCache, RepeatGate, node_sync_probe
+from ..kernel.node_probe import NodeReadCache, RepeatGate, node_sync_probe
 from .sync_labels import (_community_progress, _is_hidden_swm_catchup_error, _is_retryable_durable_catchup_error,
                           current_transfer_error, not_subscribed_activity, verified_sync_label)
 from .threat_detail_fields import DETAIL_FIELDS
@@ -816,9 +816,9 @@ def create_app(*, manage_blackbox: bool = False):
     # Node liveness: cached, debounced, and its outages logged (KI-335). The
     # 5 s check timeout stays generous — /api/status can take a couple of
     # seconds under load, and the debounce absorbs one check that still misses.
-    _liveness = NodeLiveness(lambda cfg, timeout: DkgClient.for_config(cfg).reachable(timeout=timeout),
-                             ttl=15.0, timeout=5.0)
-    _node_reachable = _liveness.reachable
+    _wiring = app.state.wiring = engine.Wiring()   # the run's one settings reader, node clients and node probe (I2)
+    _liveness = _wiring.liveness
+    _node_reachable = _wiring.node_reachable
     _node_read_log = RepeatGate()
     _node_reads = NodeReadCache(default_ttl=_SWR_TTL, slow_seconds=_SLOW_NODE_READ_SEC, log_gate=_node_read_log)
     _swr, _swr_store = _node_reads.get, _node_reads.store

@@ -16,7 +16,7 @@
     "dashboard/playground_routes/__init__.py::config": 4,
     "dashboard/pulse_driver.py::config": 2,
     "dashboard/server.py::config": 12,
-    "dashboard/server.py::dkg_client": 5,
+    "dashboard/server.py::dkg_client": 4,
     "dashboard/shields_routes/__init__.py::config": 1,
     "dashboard/shields_routes/api_routes.py::config": 1,
     "dashboard/sync_meter/download_counts.py::dkg_client": 1,

@@ -32,6 +32,7 @@ from . import asks, configuration, instances, models, readings
 from .jobs import JobBook
 from .proof import sign_proof
 from .verdicts import agent_view, to_finding, to_verdict
+from .wiring import Wiring
 
 if TYPE_CHECKING:   # imported lazily inside the methods
     from .. import audit
@@ -82,9 +83,12 @@ class Engine:
     #: The protection settings and each agent's protection (``engine/configuration.py``).
     configuration = configuration
 
-    def __init__(self, home: Path, *, port: int):
+    def __init__(self, home: Path, *, port: int, wiring: Optional[Wiring] = None):
         self.home, self.port = Path(home), int(port)
         self.jobs = JobBook()
+        #: The settings, the node's clients and the one node probe of this run (``engine.wiring``, I2): the app's own
+        #: when the dashboard hands it over, so its routes and the engine read the same.
+        self.wiring = wiring or Wiring()
 
     def health(self, *, instance_id: str, key: str, nonce: str = "") -> models.Health:
         """The coarse health; with *nonce*, signed with the owner *key* for this engine's bound port."""
