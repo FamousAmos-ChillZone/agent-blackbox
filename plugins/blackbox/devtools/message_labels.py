@@ -143,6 +143,8 @@ def _from_directory(directory_path: Path, kept: Path) -> frozenset[str]:
             raise
         print(f"note: {why}; checked against the labels last read from it ({kept})", file=sys.stderr)
         return _from_file(kept)
+    # WHY os.replace and not kernel.bounded_files.atomic_write: the hook's copy runs from .git/hooks
+    # without the plugin on its path (MAY_REPLACE in tests/plugins/test_blackbox_atomic_write.py).
     staged = kept.with_name(kept.name + ".new")
     staged.write_text("".join(f"{label}\n" for label in sorted(labels)), encoding="utf-8")
     os.replace(staged, kept)
@@ -256,7 +258,7 @@ def install_hook(repo: Path) -> int:
             print(f"not installed: {hook} is another program's hook, and {chained} already holds one; "
                   "keep one of them, then install again")
             return 1
-        os.replace(hook, chained)
+        os.replace(hook, chained)                    # a true rename: that hook's bytes and mode stay as they were
         print(f"kept the existing hook as {chained}; it runs after this guard")
     hooks.mkdir(parents=True, exist_ok=True)
     (hooks / HOOK_COPY).write_bytes(Path(__file__).read_bytes())
