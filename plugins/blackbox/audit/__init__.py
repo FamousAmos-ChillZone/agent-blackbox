@@ -22,6 +22,7 @@ Usage::
 from __future__ import annotations
 
 from .activity import count_audit, read_audit, read_local_activity
+from .finding_rows import FindingRow   # one finding row as a typed record (engine SDK I1)
 from .findings import (
     count_findings,
     blocked_counts_by_identifier,
@@ -56,6 +57,7 @@ from .share_ledger import (
 __all__ = [
     "NOT_AGENTS",
     "SANDBOX_RECORDER",
+    "FindingRow",
     "TamperCount",
     "allow_report",
     "blocked_counts_by_identifier",

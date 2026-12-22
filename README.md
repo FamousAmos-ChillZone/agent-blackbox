@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-942 Python files, 143,332 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+943 Python files, 143,403 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -943,8 +943,8 @@ plugins/blackbox/
 | `guard/` | 19 | 2,711 | `██` |
 | `sdk/` | 19 | 2,653 | `██` |
 | `attach/` | 15 | 2,526 | `██` |
-| `engine/` | 23 | 2,519 | `██` |
-| `audit/` | 12 | 2,106 | `█` |
+| `engine/` | 23 | 2,501 | `██` |
+| `audit/` | 13 | 2,195 | `█` |
 | `notify/` | 12 | 1,614 | `█` |
 | `approvals/` | 10 | 1,432 | `█` |
 | `desktop/` | 4 | 884 | `█` |
@@ -1478,13 +1478,14 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 12 files · 2,106 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 13 files · 2,195 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
 | `__init__.py` | Audit — the RECORD flow: what Blackbox saw, kept locally and redacted |
 | `activity.py` | The merged local activity timeline the dashboard shows |
 | `finding_display.py` | Which finding rows are ONE threat on screen, and which row stands for it |
+| `finding_rows.py` | One finding row as a typed record: what an audit log line or a live verdict's finding holds, read |
 | `findings.py` | Recording and reading findings (what Blackbox flagged or blocked) |
 | `local_graph.py` | This machine's own private graph for the local audit record |
 | `log_store.py` | The local JSONL log files under ``$BLACKBOX_HOME`` and their size cap |
@@ -1957,7 +1958,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 23 files · 2,519 lines</summary>
+<summary><b><code>engine/</code></b> · 23 files · 2,501 lines</summary>
 
 | File | What it does |
 |---|---|
