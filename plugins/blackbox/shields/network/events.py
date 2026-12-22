@@ -35,7 +35,7 @@ def _finding_event(row: dict[str, Any]) -> ShieldEvent:
         story=f"<b>{escape(agent)}</b> tried to reach <b>{escape(host)}</b>, which {reason}. "
               + ("Blackbox refused the tool call." if blocked else "Blackbox is in Audit mode, so it only flagged it."),
         what_to_do=(f"If {host} is fine, add it to the hosts AI agents may reach in Network Shield's settings.",),
-        facts=(EventFact("Host", host, mono=True), EventFact("Agent", agent)),
+        facts=(EventFact("Host", host, mono=True), EventFact("Agent", agent, identity=True)),
     )
 
 

@@ -105,3 +105,18 @@ def test_two_events_of_one_second_on_one_path_are_two_events():
     assert shields.event_id("files", created) != shields.event_id("files", removed)
     first, second = events._denial_event(change(changes.DENIED, "python3")), events._denial_event(change(changes.DENIED, "curl"))
     assert shields.event_id("files", first) != shields.event_id("files", second)
+
+
+def test_two_reaches_into_one_protected_folder_in_one_second_are_two_events_and_identity_is_not_shown():
+    """Review of 5a5f9a881f: a File Shield hit named only the protected item and the agent, so two files of one
+    protected folder reached in one second shared an id; and the identity flag reached every event's JSON, though
+    only the id reads it."""
+    shields, events = load_blackbox("shields"), load_blackbox("shields.files.events")
+
+    def hit(path: str) -> object:
+        return events._hit_event({"ts": 9.0, "identifier": events.FOLDER_HIT_ID, "framework": "claude-code", "decision": "block",
+                                  "tool_name": "Read", "fields": {"item": "~/.ssh", "path": path, "route": "read"}})
+
+    first, second = hit("~/.ssh/id_rsa"), hit("~/.ssh/id_ed25519")
+    assert shields.event_id("files", first) != shields.event_id("files", second)
+    assert all("identity" not in fact for fact in first.as_json()["facts"])
