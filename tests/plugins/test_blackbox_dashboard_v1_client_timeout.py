@@ -2,7 +2,7 @@
 
 ``dashboard/static/v1_client.js`` gave every request 10 s and the SDK's pages pass no timeout, so the agents screen's
 live view — ``agents.instances`` with ``wait`` up to 25 s, the engine's own long-poll bound — would be cut at 10 s and
-read as a failure (misc/proposals/engine-sdk-agents-screen-map.md, item 8). Contract: a request that carries ``wait``
+read as a failure. Contract: a request that carries ``wait``
 seconds is given that long and a margin; any other keeps 10 s. Red on d590ccfbdf.
 """
 

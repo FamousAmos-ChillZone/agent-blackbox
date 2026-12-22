@@ -1,7 +1,6 @@
 """The agents screen's Connected agents strip through v1 (engine SDK M2; DEC-298).
 
-The strip reads ``/api/agents`` (``dashboard/agents_routes.agents_payload``) and v1 had none of it
-(misc/proposals/engine-sdk-agents-screen-map.md, item 6). Contracts for ``GET /api/v1/agents/connected``:
+The strip reads ``/api/agents`` (``dashboard/agents_routes.agents_payload``) and v1 had none of it. Contracts for ``GET /api/v1/agents/connected``:
 - the owner reads one card per protected agent (kind, its folder and a label, whether it is active, how many findings
   it has, whether it is local, whether it is the Hermes home Blackbox runs in or the one the dashboard manages) —
   the same builder the dashboard's own route uses, so the two can not drift;
