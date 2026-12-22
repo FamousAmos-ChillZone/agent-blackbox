@@ -4,6 +4,16 @@
 
 Back to [the reference](README.md).
 
+## `agents.attach_coverage`
+
+`GET /api/v1/agents/attach-coverage`
+
+Whether new agents are protected automatically, each agent Blackbox does not protect (never one the person switched off) and the recent automatic protections.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [AgentAttachCoverage](records.md#agentattachcoverage)
+
 ## `agents.coverage`
 
 `GET /api/v1/agents/coverage`
@@ -174,6 +184,16 @@ Protect an agent, or stop protecting it (that waits for the person).
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
+
+## `agents.protect_all`
+
+`POST /api/v1/agents/protect-all`
+
+Protect every agent, now and later: protect new agents automatically from now on, and every agent found now except one the person switched off. Answers how many it protected and every error.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Answers:** [AgentProtectAll](records.md#agentprotectall)
 
 ## `agents.rescan`
 

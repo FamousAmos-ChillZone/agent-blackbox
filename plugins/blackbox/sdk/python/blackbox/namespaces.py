@@ -247,6 +247,14 @@ class Agents(_Namespace):
     def protect(self, agent_id: str, on: bool = True) -> Change[models.Agent]:
         return self._change(f"/api/v1/agents/{_one(agent_id)}/protection", {"on": on}, models.Agent)
 
+    def attach_coverage(self) -> models.AgentAttachCoverage:
+        """Whether new agents are protected automatically, the agents not protected, and the recent automatic ones."""
+        return self._get("/api/v1/agents/attach-coverage", models.AgentAttachCoverage)
+
+    def protect_all(self) -> models.AgentProtectAll:
+        """Protect every agent, now and later (never one the person switched off): how many, and every error."""
+        return models.AgentProtectAll.from_json(self._c.request("POST", "/api/v1/agents/protect-all", body={}).body)
+
     def rescan(self) -> models.Job:
         return models.Job.from_json(self._c.request("POST", "/api/v1/agents/rescan", body={}).body)
 

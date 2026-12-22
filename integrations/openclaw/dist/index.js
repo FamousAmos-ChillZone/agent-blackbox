@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:34f430b78e62e681c781716c7ef3e3d5e358ccfabb764505a47cd79102d5347b */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:5674c93eb6fd6a4196d1d1e364bf2c3576c2a4406f5a869eff29658f57ebd732 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4165,6 +4165,14 @@ var Agents = class extends Namespace {
   /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
   forget(id) {
     return this.change(`/api/v1/agents/${one(id)}/forget`, {});
+  }
+  /** Whether new agents are protected automatically, the agents not protected, and the recent automatic ones. */
+  attachCoverage() {
+    return this.fetchOne("/api/v1/agents/attach-coverage");
+  }
+  /** Protect every agent, now and later (never one the person switched off): how many, and every error. */
+  protectAll() {
+    return this.post("/api/v1/agents/protect-all", {});
   }
   rescan() {
     return this.post("/api/v1/agents/rescan", {});

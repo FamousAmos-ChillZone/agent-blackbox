@@ -184,6 +184,10 @@ export declare class Agents extends Namespace {
     protect(id: string, on?: boolean): Promise<Change<m.Agent>>;
     /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
     forget(id: string): Promise<Change<m.Agent>>;
+    /** Whether new agents are protected automatically, the agents not protected, and the recent automatic ones. */
+    attachCoverage(): Promise<m.AgentAttachCoverage>;
+    /** Protect every agent, now and later (never one the person switched off): how many, and every error. */
+    protectAll(): Promise<m.AgentProtectAll>;
     rescan(): Promise<m.Job>;
     /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
      * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */

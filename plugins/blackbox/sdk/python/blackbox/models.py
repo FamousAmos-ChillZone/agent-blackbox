@@ -15,9 +15,10 @@ from dataclasses import dataclass, field
 from typing import ClassVar, Mapping, Optional
 
 from ._models.agent import (
-    Agent, AgentAction, AgentCoverage, AgentFacet, AgentHistoryFacets, AgentInstance,
-    AgentInstructionFile, AgentMcpServer, AgentProblem, AgentProcess, AgentProfile,
-    AgentProfileDetail, AgentProtection, AgentScopeSettings,
+    Agent, AgentAction, AgentAttachCoverage, AgentCoverage, AgentFacet,
+    AgentHistoryFacets, AgentInstance, AgentInstructionFile, AgentMcpServer,
+    AgentProblem, AgentProcess, AgentProfile, AgentProfileDetail, AgentProtectAll,
+    AgentProtection, AgentScopeSettings, AttachedAgent,
 )
 from ._models.conversation import ConversationTurn, KeptPrompt
 from ._models.file import (
@@ -270,6 +271,7 @@ class Settings(_Record):
     notifications: NotificationPolicy = field(default_factory=NotificationPolicy)
     conversation_text: str = 'off'
     conversation_text_until: Optional[float] = None
+    auto_attach: Optional[bool] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -282,6 +284,7 @@ class SettingsChange(_Record):
     block_severity: Optional[str] = None
     notifications: Optional[NotificationPolicy] = None
     conversation_text: Optional[str] = None
+    auto_attach: Optional[bool] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -345,4 +348,4 @@ class FindingConversation(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AddressUnblock", "Agent", "AgentAction", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtection", "AgentScopeSettings", "AgentStop", "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AutoBlock", "BlockedAddress", "BruteForce", "CataloguePermission", "CheckRequest", "ConversationTurn", "DiskUse", "ErrorBody", "Event", "FailedLogin", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "Freeze", "FreezeStatus", "Health", "HookAnswer", "Job", "KeptPrompt", "ListSizeAcceptance", "ListingAccepted", "NamedRule", "NetworkTraffic", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "PublicList", "RemoteAccess", "RemoteLock", "RemoteSettingsChange", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "SshControl", "SshKey", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshLogin", "SshNote", "SshOrganisation", "SshSettingsChange", "SshUnreadable", "SystemStatus", "ThreatMatch", "ThreatStatus", "Unfreeze", "UnreadRule", "Verdict"]
+__all__ = ["AddressUnblock", "Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentStop", "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AttachedAgent", "AutoBlock", "BlockedAddress", "BruteForce", "CataloguePermission", "CheckRequest", "ConversationTurn", "DiskUse", "ErrorBody", "Event", "FailedLogin", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "Freeze", "FreezeStatus", "Health", "HookAnswer", "Job", "KeptPrompt", "ListSizeAcceptance", "ListingAccepted", "NamedRule", "NetworkTraffic", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "PublicList", "RemoteAccess", "RemoteLock", "RemoteSettingsChange", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "SshControl", "SshKey", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshLogin", "SshNote", "SshOrganisation", "SshSettingsChange", "SshUnreadable", "SystemStatus", "ThreatMatch", "ThreatStatus", "Unfreeze", "UnreadRule", "Verdict"]

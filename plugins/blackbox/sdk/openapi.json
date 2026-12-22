@@ -106,6 +106,34 @@
         ],
         "type": "object"
       },
+      "AgentAttachCoverage": {
+        "description": "The coverage bar (the owner's): whether new agents are protected automatically (``auto_attach``; None while the settings are not read yet, never \"off\"), each agent Blackbox does not protect that the person did not switch off, and the recent automatic protections, newest last.",
+        "properties": {
+          "auto_attach": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/AttachedAgent"
+            },
+            "type": "array"
+          },
+          "unprotected": {
+            "items": {
+              "$ref": "#/components/schemas/AttachedAgent"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "AgentCoverage": {
         "description": "One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``).",
         "properties": {
@@ -572,6 +600,21 @@
         ],
         "type": "object"
       },
+      "AgentProtectAll": {
+        "description": "What \"protect every agent, now and later\" did: how many agents it protected, and every error (empty: all done).",
+        "properties": {
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "protected": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "AgentProtection": {
         "description": "Turn protection for one agent on or off (off waits for the person).",
         "properties": {
@@ -902,6 +945,30 @@
         },
         "required": [
           "capability"
+        ],
+        "type": "object"
+      },
+      "AttachedAgent": {
+        "description": "One Hermes or OpenClaw agent as the coverage bar names it: its ``kind``, its folder (``target``) and a ``label`` for people (\"Hermes · coder\", \"OpenClaw\"); ``seq`` and ``at``: for one the sweep protected by itself, its place in that list (rising by one each time) and when (0 otherwise).",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
         ],
         "type": "object"
       },
@@ -2390,6 +2457,16 @@
       "Settings": {
         "description": "The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client).",
         "properties": {
+          "auto_attach": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "block_severity": {
             "enum": [
               "info",
@@ -2437,6 +2514,16 @@
       "SettingsChange": {
         "description": "The settings to change; a field left out stays as it is. Lowering protection waits for the person.",
         "properties": {
+          "auto_attach": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "block_severity": {
             "anyOf": [
               {
@@ -3337,6 +3424,38 @@
         ]
       }
     },
+    "/api/v1/agents/attach-coverage": {
+      "get": {
+        "operationId": "agents.attach_coverage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentAttachCoverage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Whether new agents are protected automatically, each agent Blackbox does not protect (never one the person switched off) and the recent automatic protections.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/agents/coverage": {
       "get": {
         "operationId": "agents.coverage",
@@ -3922,6 +4041,38 @@
           }
         ],
         "summary": "What one agent profile runs under, read from the real files: its program and signer, instruction files (redacted), settings, MCP servers, definitions and the risks they make. Only a config home Blackbox knows.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/protect-all": {
+      "post": {
+        "operationId": "agents.protect_all",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProtectAll"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Protect every agent, now and later: protect new agents automatically from now on, and every agent found now except one the person switched off. Answers how many it protected and every error.",
         "tags": [
           "agents"
         ],

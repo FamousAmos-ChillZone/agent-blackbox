@@ -299,6 +299,7 @@ export interface Settings {
   notifications?: NotificationPolicy;
   conversation_text?: "off" | "this-dashboard" | "on";
   conversation_text_until?: number | null;
+  auto_attach?: boolean | null;
 }
 
 /** The settings to change; a field left out stays as it is. Lowering protection waits for the person. */
@@ -307,6 +308,7 @@ export interface SettingsChange {
   block_severity?: string | null;
   notifications?: NotificationPolicy | null;
   conversation_text?: string | null;
+  auto_attach?: boolean | null;
 }
 
 /** One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip. */
@@ -526,6 +528,28 @@ export interface AgentProfileDetail {
   mcp_servers?: readonly AgentMcpServer[];
   definitions?: readonly string[];
   risks?: readonly string[];
+}
+
+/** One Hermes or OpenClaw agent as the coverage bar names it: its ``kind``, its folder (``target``) and a ``label`` for people ("Hermes · coder", "OpenClaw"); ``seq`` and ``at``: for one the sweep protected by itself, its place in that list (rising by one each time) and when (0 otherwise). */
+export interface AttachedAgent {
+  kind: string;
+  target?: string;
+  label?: string;
+  seq?: number;
+  at?: number;
+}
+
+/** The coverage bar (the owner's): whether new agents are protected automatically (``auto_attach``; None while the settings are not read yet, never "off"), each agent Blackbox does not protect that the person did not switch off, and the recent automatic protections, newest last. */
+export interface AgentAttachCoverage {
+  auto_attach?: boolean | null;
+  unprotected?: readonly AttachedAgent[];
+  recent?: readonly AttachedAgent[];
+}
+
+/** What "protect every agent, now and later" did: how many agents it protected, and every error (empty: all done). */
+export interface AgentProtectAll {
+  protected?: number;
+  errors?: readonly string[];
 }
 
 /** One turn of the conversation around a finding. */
@@ -1033,6 +1057,8 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/agents/coverage", operation: "agents.coverage", scopes: ["owner"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true },
   { method: "POST", path: "/api/v1/agents/{id}/forget", operation: "agents.forget", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/agents/attach-coverage", operation: "agents.attach_coverage", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/agents/protect-all", operation: "agents.protect_all", scopes: ["owner"], changes: true, mayHold: false },
   { method: "POST", path: "/api/v1/agents/rescan", operation: "agents.rescan", scopes: ["owner"], changes: true, mayHold: false },
   { method: "GET", path: "/api/v1/shields", operation: "shields.list", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/shields/{id}", operation: "shields.get", scopes: ["owner"], changes: false, mayHold: false },

@@ -252,6 +252,10 @@ export class Agents extends Namespace {
   protect(id: string, on = true): Promise<Change<m.Agent>> { return this.change(`/api/v1/agents/${one(id)}/protection`, { on }); }
   /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
   forget(id: string): Promise<Change<m.Agent>> { return this.change(`/api/v1/agents/${one(id)}/forget`, {}); }
+  /** Whether new agents are protected automatically, the agents not protected, and the recent automatic ones. */
+  attachCoverage(): Promise<m.AgentAttachCoverage> { return this.fetchOne("/api/v1/agents/attach-coverage"); }
+  /** Protect every agent, now and later (never one the person switched off): how many, and every error. */
+  protectAll(): Promise<m.AgentProtectAll> { return this.post("/api/v1/agents/protect-all", {}); }
   rescan(): Promise<m.Job> { return this.post("/api/v1/agents/rescan", {}); }
   /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
    * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */

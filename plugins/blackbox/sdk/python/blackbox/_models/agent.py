@@ -227,5 +227,35 @@ class AgentProfileDetail(_Record):
     risks: tuple[str, ...] = ()
     extra: Mapping[str, object] = field(default_factory=dict)
 
+@dataclass(frozen=True)
+class AttachedAgent(_Record):
+    """One Hermes or OpenClaw agent as the coverage bar names it: its ``kind``, its folder (``target``) and a ``label`` for people ("Hermes · coder", "OpenClaw"); ``seq`` and ``at``: for one the sweep protected by itself, its place in that list (rising by one each time) and when (0 otherwise)."""
 
-__all__ = ["Agent", "AgentAction", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtection", "AgentScopeSettings"]
+    kind: str = ""
+    target: str = ''
+    label: str = ''
+    seq: int = 0
+    at: float = 0.0
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class AgentAttachCoverage(_Record):
+    """The coverage bar (the owner's): whether new agents are protected automatically (``auto_attach``; None while the settings are not read yet, never "off"), each agent Blackbox does not protect that the person did not switch off, and the recent automatic protections, newest last."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"unprotected": AttachedAgent, "recent": AttachedAgent}
+
+    auto_attach: Optional[bool] = None
+    unprotected: tuple[AttachedAgent, ...] = ()
+    recent: tuple[AttachedAgent, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class AgentProtectAll(_Record):
+    """What "protect every agent, now and later" did: how many agents it protected, and every error (empty: all done)."""
+
+    protected: int = 0
+    errors: tuple[str, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+
+__all__ = ["Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AttachedAgent"]

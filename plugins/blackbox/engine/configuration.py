@@ -44,7 +44,8 @@ def settings() -> models.Settings:
     return models.Settings(mode=view["mode"], block_severity=view["block_severity"],
                            notifications=models.NotificationPolicy(
                                **{name: bool(getattr(policy, name)) for name in NOTIFICATION_SWITCHES}),
-                           conversation_text=conversation.serving(), conversation_text_until=conversation.on_until())
+                           conversation_text=conversation.serving(), conversation_text_until=conversation.on_until(),
+                           auto_attach=view["auto_attach"] if isinstance(view.get("auto_attach"), bool) else None)
 
 
 def _settings_payload(change: models.SettingsChange) -> dict[str, Any]:
@@ -56,7 +57,33 @@ def _settings_payload(change: models.SettingsChange) -> dict[str, Any]:
                                     **{name: getattr(change.notifications, name) for name in NOTIFICATION_SWITCHES}}
     if change.conversation_text is not None:   # the section's own validator refuses any other word (DEC-290)
         payload["conversation_text"] = {"serve": change.conversation_text}
+    if change.auto_attach is not None:   # off is a protecting switch the approvals judge holds for the person
+        payload["auto_attach"] = bool(change.auto_attach)
     return payload
+
+
+def attach_coverage() -> models.AgentAttachCoverage:
+    """The coverage bar (``attach.coverage``): the switch, the agents not protected, the recent automatic ones."""
+    from .. import attach
+    view = attach.coverage()
+
+    def agent(row: Any) -> models.AttachedAgent:
+        return models.AttachedAgent(kind=str(row.get("kind") or ""), target=str(row.get("target") or ""),
+                                    label=str(row.get("label") or ""), seq=int(row.get("seq") or 0), at=float(row.get("at") or 0))
+    auto = view.get("auto_attach")
+    return models.AgentAttachCoverage(auto_attach=auto if isinstance(auto, bool) else None,
+                                      unprotected=tuple(agent(row) for row in view.get("unprotected") or ()),
+                                      recent=tuple(agent(row) for row in view.get("recent") or ()))
+
+
+def protect_all() -> models.AgentProtectAll:
+    """"Protect every agent, now and later" (``attach.protect_all``): it only strengthens, so nothing waits. A save that
+    failed raises :class:`NotApplied`; agents it could not protect are in ``errors``."""
+    from .. import attach
+    done = attach.protect_all()
+    if not done["saved"]:
+        raise NotApplied("; ".join(done["errors"]))
+    return models.AgentProtectAll(protected=int(done["protected"]), errors=tuple(str(error) for error in done["errors"]))
 
 
 def update_settings(change: models.SettingsChange) -> Outcome:
