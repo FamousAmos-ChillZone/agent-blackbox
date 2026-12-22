@@ -25,16 +25,16 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, FrozenSet, Iterable, Mapping, Optional, Sequence, Tuple
 
-from ...kernel import signing, threat_ids
+from ...kernel import threat_ids
 from ...kernel.config import BlackboxConfig
 from ...kernel.dkg_client import DkgClient, DkgError
 from ...kernel.signing import GraphMigration
 from ...kernel.store import StoreClient, reader_endpoint
 from . import asset_integrity, asset_listing, health
 from .asset_facts import AssetFacts, AssetTier, read_new_asset_facts, tier_assets, totals
-from .envelope_tier import decide_by_envelope, rule_disagrees
+from .envelope_tier import _by_graph, _tier_new_assets, rule_disagrees
 from ... import community
-from .. import anchors, fetching, graph_queries, row_adapters
+from .. import anchors, fetching, row_adapters
 
 logger = logging.getLogger(__name__)
 
@@ -304,13 +304,6 @@ def _listed_assets(graph_id: str, previous: VerifiedScope, confirmed: Optional[S
     return graphs, new_graphs, problem or new_problem
 
 
-def _by_graph(assets: frozenset[str], successor: str) -> tuple[frozenset[str], frozenset[str]]:
-    """*assets* split into (the configured graph's, the *successor*'s) by IRI prefix."""
-    prefix = graph_queries.verifiable_memory_prefix(successor) if successor else ""
-    in_successor = frozenset(asset for asset in assets if prefix and asset.startswith(prefix))
-    return assets - in_successor, in_successor
-
-
 def _before_cut(assets: frozenset[str], facts: Mapping[str, AssetFacts], from_day: str,
                 legacy_uals: frozenset[str]) -> frozenset[str]:
     """The configured graph's *assets* still in scope once a successor is in
@@ -325,43 +318,6 @@ def _before_cut(assets: frozenset[str], facts: Mapping[str, AssetFacts], from_da
         logger.info("blackbox: successor graph in effect — %d asset(s) of the configured graph dated from %s "
                     "(or undated) are out of the verified scope", len(assets) - len(kept), from_day)
     return kept
-
-
-def _tier_new_assets(client: DkgClient, context_graph_id: str, store: StoreClient,
-                     facts: dict[str, AssetFacts], legacy_uals: frozenset[str],
-                     successor: str = "") -> dict[str, AssetFacts]:
-    """Decide every undecided asset once (§03.4): BLOCK when it is in the
-    verified legacy list (R1), else from its signed envelopes against the
-    manifest in force on its day (R2). The manifest history is read only when
-    an asset is still undecided — zero cost on the recurring path — and when
-    it cannot be read, or holds no list, envelopes decide nothing (LES-011).
-
-    The envelope must name the graph its asset lives in: the configured graph,
-    or the *successor* (R5) for the successor's assets. The manifests are the
-    configured graph's either way — the migration moves where rows are
-    published, not who curates them."""
-    history = _manifest_history(client, context_graph_id) if any(f.tier is None for f in facts.values()) else None
-    if legacy_uals or history:                            # an empty list and no history: no _meta read
-        facts = tier_assets(store, facts, legacy=legacy_uals)
-    if history:
-        old_assets, new_assets = _by_graph(frozenset(facts), successor)
-        for verified_graph, assets in ((context_graph_id, old_assets), (successor, new_assets)):
-            if assets:
-                facts.update(decide_by_envelope(store, {asset: facts[asset] for asset in assets},
-                                                manifest_for_day=lambda day: community.manifest_on_day(history, day),
-                                                verified_graph=verified_graph, today=community.curator_today()))
-    return facts
-
-
-def _manifest_history(client: DkgClient, context_graph_id: str) -> Optional[tuple[Any, ...]]:
-    """The verified graph's root-signed manifests (None = unreadable or none)."""
-    try:
-        node = signing.NodeNetwork.from_status(client.status(timeout=5.0))
-    except DkgError as exc:
-        logger.debug("blackbox: node status unavailable for the asset tiers: %s", exc)
-        return None
-    return community.verified_manifest_history(client, context_graph_id, node.environment,
-                                               development=node.development) or None
 
 
 def _store_url(client: DkgClient, previous: VerifiedScope) -> str:

@@ -926,17 +926,17 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-883 Python files, 136,668 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+884 Python files, 136,770 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 208 | 29,941 | `████████████████████` |
-| `kernel/` | 130 | 16,683 | `███████████` |
+| `kernel/` | 131 | 16,760 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,695 | `██████████` |
 | `agent_hooks/` | 57 | 11,498 | `████████` |
-| `community/` | 72 | 10,805 | `███████` |
-| `ruleset/` | 44 | 8,134 | `█████` |
+| `community/` | 72 | 10,809 | `███████` |
+| `ruleset/` | 44 | 8,155 | `█████` |
 | `dashboard/` | 48 | 7,844 | `█████` |
 | `sync/` | 31 | 4,972 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
@@ -1084,7 +1084,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 44 files · 8,134 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 44 files · 8,155 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1352,7 +1352,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>community/</code></b> · 72 files · 10,805 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
+<summary><b><code>community/</code></b> · 72 files · 10,809 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
 
 | File | What it does |
 |---|---|
@@ -1698,7 +1698,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 130 files · 16,683 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 131 files · 16,760 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1829,6 +1829,7 @@ Click a module to open its file list.
 | `threat_ids/__init__.py` | Deterministic threat identifiers and URIs — the shared naming vocabulary |
 | `threat_ids/address_spellings.py` | An address written another way: a number, hex, short dotted form, a bracketed or IPv4-mapped IPv6 |
 | `threat_ids/ioc.py` | IOC identifiers: the network and crypto indicator types, their canonical spellings and the |
+| `threat_ids/private_hosts.py` | Names and addresses that belong to a person's own network: never sent in a community report |
 | `threat_ids/versions.py` | Version ranges an install names, and whether a listed version is one the range could install |
 | `whole_numbers/__init__.py` | Numbers read out of text someone else wrote: total, bounded, and said plainly when there is none |
 | `yaml_files.py` | YAML config files (Hermes ``config.yaml`` and friends), read and written safely |
