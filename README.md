@@ -926,19 +926,19 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-942 Python files, 143,187 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+942 Python files, 143,332 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 209 | 30,025 | `████████████████████` |
-| `kernel/` | 132 | 16,853 | `███████████` |
+| `shields/` | 209 | 30,033 | `████████████████████` |
+| `kernel/` | 132 | 16,966 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
-| `detection/` | 89 | 14,609 | `██████████` |
+| `detection/` | 89 | 14,612 | `██████████` |
 | `agent_hooks/` | 57 | 11,542 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 54 | 8,261 | `██████` |
-| `ruleset/` | 45 | 8,211 | `█████` |
-| `sync/` | 34 | 5,236 | `███` |
+| `dashboard/` | 54 | 8,263 | `██████` |
+| `ruleset/` | 45 | 8,218 | `█████` |
+| `sync/` | 34 | 5,244 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `sdk/` | 19 | 2,653 | `██` |
@@ -946,11 +946,11 @@ plugins/blackbox/
 | `engine/` | 23 | 2,519 | `██` |
 | `audit/` | 12 | 2,106 | `█` |
 | `notify/` | 12 | 1,614 | `█` |
-| `approvals/` | 10 | 1,430 | `█` |
+| `approvals/` | 10 | 1,432 | `█` |
 | `desktop/` | 4 | 884 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
-| `watch/` | 3 | 420 | `█` |
+| `watch/` | 3 | 422 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
 | `chat/` | 2 | 381 | `█` |
 | `devtools/` | 1 | 296 | `█` |
@@ -989,7 +989,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 89 files · 14,609 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 89 files · 14,612 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1086,7 +1086,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 45 files · 8,211 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 45 files · 8,218 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1139,7 +1139,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 209 files · 30,025 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 209 files · 30,033 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1436,7 +1436,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 34 files · 5,236 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 34 files · 5,244 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -1498,7 +1498,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 54 files · 8,261 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 54 files · 8,263 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1565,7 +1565,7 @@ Click a module to open its file list.
 | File | What it does |
 |---|---|
 | `__init__.py` | Attach — wire Blackbox protection into the agents the operator chooses on this machine |
-| `agents.py` | ``agents()``: every agent target Blackbox can attach to — what ``/api/attach-targets`` lists and what the engine's |
+| `agent_list.py` | ``agents()``: every agent target Blackbox can attach to — what ``/api/attach-targets`` lists and what the engine's |
 | `command.py` | ``blackbox attach`` / ``blackbox detach`` — and the report rows they print |
 | `copy_fingerprint.py` | The content fingerprint of a plugin tree — how an installed copy is known to be current |
 | `coverage.py` | Which agents on this machine Blackbox protects, and which new ones it just protected |
@@ -1713,7 +1713,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 132 files · 16,853 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 132 files · 16,966 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1918,7 +1918,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 10 files · 1,430 lines</summary>
+<summary><b><code>approvals/</code></b> · 10 files · 1,432 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2099,7 +2099,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>watch/</code></b> · 3 files · 420 lines</summary>
+<summary><b><code>watch/</code></b> · 3 files · 422 lines</summary>
 
 | File | What it does |
 |---|---|
