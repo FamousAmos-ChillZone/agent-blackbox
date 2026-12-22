@@ -559,3 +559,14 @@ def test_an_operators_own_blazegraph_is_never_touched(machine):
     assert plan.store is None
     calls, _ = _execute(plan)
     assert not [call for call in calls if call[:1] == ["docker"]]
+
+
+def test_every_node_token_is_kept_not_only_auth_token(machine):
+    """FIX-0893's follow-up: the installer reads every auth*.token in the node home as a node token and the hooks
+    protect them all, so an uninstall keeps them all in the backup, not only auth.token."""
+    dkg = machine / ".hermes" / "blackbox" / "node" / ".dkg"
+    for name in ("auth.token", "auth-node2.token", "auth.backup.token"):
+        (dkg / name).write_text(f"secret {name}", encoding="utf-8")
+    plan = uninstall.build_plan(homes=[machine / ".hermes"], purge=False, keep_logs=False)
+    kept = {path.name for path in plan.key_files}
+    assert {"auth.token", "auth-node2.token", "auth.backup.token"} <= kept
