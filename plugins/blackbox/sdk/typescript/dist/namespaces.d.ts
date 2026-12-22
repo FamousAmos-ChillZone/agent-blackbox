@@ -196,7 +196,7 @@ export declare class NetworkShield extends Namespace {
     /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
     approveKey(fingerprint: string, users?: string[]): Promise<Change<m.SshAccessStatus>>;
     unapproveKey(fingerprint: string): Promise<Change<m.SshAccessStatus>>;
-    /** Remove a key from `user`'s authorized_keys (the system protection helper does it). */
+    /** Remove a key from `user`'s authorized-keys file (the system protection helper does it). */
     removeKey(user: string, fingerprint: string): Promise<Change<m.SshKeyRemovalRequested>>;
     /** Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
      * `reason` is shown with the freeze; `autoReleaseSeconds` lifts it by itself after that long (0 never). */
