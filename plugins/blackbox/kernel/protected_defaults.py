@@ -149,6 +149,18 @@ MACOS_PRIVATE_STORES: tuple[str, ...] = (
     "~/Library/Application Support/Knowledge", "~/Library/Biome", "~/Library/Suggestions",
     "~/Library/Containers/com.apple.Maps",
     "~/Library/Application Support/MobileSync/Backup",
+    # BB-121 follow-up: the rest of macOS 27's private app data, each under its on-disk name (measured on 27.2.1;
+    # the case is the folder's own): Journal, Wallet passes, Contacts' and Mail's other containers, Photos' app and
+    # library daemon, Screen Time, Siri, Home, Freeform and Stickies.
+    "~/Library/Containers/com.apple.journal", "~/Library/Group Containers/group.com.apple.Journal",
+    "~/Library/Passes",
+    "~/Library/Containers/com.apple.AddressBook", "~/Library/Group Containers/group.com.apple.contacts",
+    "~/Library/Group Containers/group.com.apple.mail",
+    "~/Library/Containers/com.apple.Photos", "~/Library/Group Containers/group.com.apple.photolibraryd.private",
+    "~/Library/Group Containers/group.com.apple.ScreenTime",
+    "~/Library/Assistant", "~/Library/Group Containers/group.com.apple.assistant.shared",
+    "~/Library/Containers/com.apple.Home", "~/Library/Group Containers/com.apple.Home.group",
+    "~/Library/Containers/com.apple.freeform", "~/Library/Containers/com.apple.Stickies",
 )
 #: Store folder NAMES closed wherever they are, everything inside included: every Photos library, on
 #: any disk and under any name (``~/Pictures/Photos Library.photoslibrary`` is only the default).
