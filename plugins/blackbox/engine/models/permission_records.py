@@ -139,6 +139,19 @@ class PermissionCatalogue:
 
 
 @dataclass(frozen=True)
+class AskHeldBack:
+    """A permission Blackbox stopped asking an agent instance about after several denials (it refuses them until
+    ``until``): one line for the person, never another question."""
+
+    agent: str = ""
+    instance: str = ""
+    capability: str = ""
+    asked: int = 0
+    until: float = 0.0
+    text: str = ""
+
+
+@dataclass(frozen=True)
 class PermissionClear:
     """Remove one rule — named by its words, or a stored row that can not be read by its ``row`` id. Removing a rule
     that blocks or asks is a loosening: it waits for the person."""
@@ -176,5 +189,5 @@ class AgentStop:
     instance: str
 
 
-__all__ = ["AgentStop", "CataloguePermission", "FolderClear", "FolderRule", "NamedRule", "OpenPlace", "OpenPlaceChange",
+__all__ = ["AgentStop", "AskHeldBack", "CataloguePermission", "FolderClear", "FolderRule", "NamedRule", "OpenPlace", "OpenPlaceChange",
            "PermissionCatalogue", "PermissionClear", "PermissionRule", "RestartNeeded", "ScopeAgent", "UnreadRule"]

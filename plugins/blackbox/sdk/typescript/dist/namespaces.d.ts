@@ -73,7 +73,11 @@ export declare class Permissions extends AgentPermissions {
         agents?: string[];
         project?: string | null;
     }): Promise<Change<Page<m.Permission>>>;
-    answer(askId: string, answer: "once" | "always" | "deny"): Promise<Change<m.Ask>>;
+    /** Answer with one of the ask's `answers` (`always` still answers, as an older client's); `project` keeps an
+     * `agent` or `all` allow to the ask's `project_choice`. Every allow waits for the person; deny applies at once. */
+    answer(askId: string, answer: "once" | "agent" | "all" | "always" | "deny", project?: boolean): Promise<Change<m.Ask>>;
+    /** The permissions Blackbox stopped asking an agent about after several denials (one line each). */
+    heldBack(): Promise<Page<m.AskHeldBack>>;
     /** The permissions card: each permission explained where it is set, the exceptions, the agents waiting for a
      * restart and the lists no setting relaxes — for every agent, or one agent and/or one project. */
     catalogue(options?: {

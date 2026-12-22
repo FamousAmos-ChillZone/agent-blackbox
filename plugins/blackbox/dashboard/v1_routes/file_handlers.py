@@ -58,6 +58,7 @@ def _catalogue(call: Call) -> Any:
 
 FILE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for name, work in {
     "permissions.catalogue": _catalogue,
+    "permissions.held_back": lambda call: answers.page(call.front.asks.held_back(), None),
     "permissions.clear": lambda call: outcome(call, call.front.permission_clear(record(call, engine.models.PermissionClear))),
     "permissions.folders_clear": lambda call: outcome(call, call.front.folder_clear(record(call, engine.models.FolderClear))),
     "permissions.open_place_accept": lambda call: outcome(call, call.front.open_place_accept(record(call, engine.models.OpenPlaceChange))),

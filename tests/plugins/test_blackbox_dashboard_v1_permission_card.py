@@ -8,7 +8,11 @@ File Shield's real endpoints, the real approvals judge and the real store. Contr
 * a scope File Shield refuses (an unknown agent) keeps its words;
 * removing a block rule and accepting an open place wait for the person (428) and apply once after the confirmation;
   each applied change answers the card;
-* stopping an agent for its restart waits for the person, then stops exactly that run.
+* stopping an agent for its restart waits for the person, then stops exactly that run;
+* (F2b) an ask carries the answers File Shield offers (its keep-blocked as ``deny``), the one to suggest and the
+  project a lasting allow may be kept to; the held-back lines are the owner's, in the shield's words; a lasting allow
+  kept to the project waits for the person, then reaches the shield with ``project``; deny applies at once, and the
+  project tick never rides on it.
 
 ``sandbox.sync`` is faked (it writes launchers and shell startup files), as are the tracker's sandboxed runs and the
 stop itself (a real process). The settings writes are real (a temp home).
@@ -138,3 +142,72 @@ def test_accepting_an_open_place_waits_for_the_person_and_stopping_for_a_restart
     assert approvals.STORE.approve_confirmed(stop.json()["approval"]["id"])
     assert _post(v1, "/api/v1/permissions/restart-needed/stop", {"instance": "codex:1"}).status_code == 200
     assert v1.stopped == ["codex:1"]
+
+
+# -- F2b: the asks side of the card (the answers offered, the project tick, the held-back lines) --------------------
+
+
+def _pending(monkeypatch):
+    """One open ask and one held-back permission, as File Shield's own request store holds them: its real ``row`` and
+    ``offered`` shape what the card shows."""
+    requests = load_blackbox("shields.files.sandbox.permissions.requests")
+    model = load_blackbox("shields.files.sandbox.permissions.model")
+    asked = model.PermissionRequest(id="r-1", permission="docker", agent="codex", instance="codex:1",
+                                    project="/Users/me/shop", what="build the image", digest="d", pid=4242, created=5.0)
+    monkeypatch.setattr(requests, "pending", lambda *_a, **_k: [asked])
+    monkeypatch.setattr(requests, "get", lambda ask_id: asked if ask_id == asked.id else None)   # what the judge reads
+    monkeypatch.setattr(requests, "held_back", lambda *_a, **_k: [requests.HeldBack("codex:2", "codex", "docker", 1.0, 4)])
+    return asked
+
+
+def _answered(monkeypatch):
+    sent = []
+    monkeypatch.setattr(load_blackbox("shields"), "answer_permission", lambda body: sent.append(dict(body)) or {"ok": True})
+    return sent
+
+
+def test_an_ask_carries_the_answers_the_card_offers_its_default_and_its_project(v1, monkeypatch):
+    asked = _pending(monkeypatch)
+    answers = load_blackbox("shields.files.sandbox.permissions.answers")
+    (shown,) = v1.client.get("/api/v1/asks", headers=_owner(v1)).json()["items"]
+    words = {"keep-blocked": "deny"}
+    assert shown["answers"] == [{"choice": words.get(each["choice"], each["choice"]), "label": each["label"]}
+                                for each in answers.offered(asked)]
+    assert {each["choice"] for each in shown["answers"]} == {"once", "agent", "all", "deny"}
+    row = answers.row(asked)
+    assert (shown["default"], shown["project_choice"]) == (words.get(row["default"], row["default"]), row["project_choice"])
+
+
+def test_the_held_back_lines_are_the_owners_with_the_shields_words(v1, monkeypatch):
+    _pending(monkeypatch)
+    (line,) = v1.client.get("/api/v1/asks/held-back", headers=_owner(v1)).json()["items"]
+    cooldown = load_blackbox("shields.files.sandbox.permissions.requests").COOLDOWN_SECONDS
+    assert (line["agent"], line["instance"], line["capability"], line["asked"], line["until"]) == \
+        ("codex", "codex:2", "docker", 4, 1.0 + cooldown)
+    assert line["text"].startswith("Codex asked for 4")
+    as_agent(v1)
+    assert v1.client.get("/api/v1/asks/held-back").status_code == 403
+
+
+def test_a_lasting_allow_kept_to_the_project_waits_then_reaches_the_shield_with_its_project(v1, monkeypatch):
+    _pending(monkeypatch)
+    sent, approvals = _answered(monkeypatch), load_blackbox("approvals")
+    body = {"answer": "agent", "project": True}
+    held = _post(v1, "/api/v1/asks/r-1/answer", body)
+    assert held.status_code == 428 and sent == []
+    assert approvals.STORE.approve_confirmed(held.json()["approval"]["id"])
+    assert _post(v1, "/api/v1/asks/r-1/answer", body).status_code == 200
+    assert sent == [{"id": "r-1", "choice": "agent", "project": True}]
+
+
+def test_every_agent_without_the_project_tick_names_no_project_and_deny_applies_at_once(v1, monkeypatch):
+    _pending(monkeypatch)
+    sent, approvals = _answered(monkeypatch), load_blackbox("approvals")
+    denied = _post(v1, "/api/v1/asks/r-1/answer", {"answer": "deny", "project": True})
+    assert denied.status_code == 200 and denied.json()["state"] == "denied"
+    assert sent == [{"id": "r-1", "choice": "keep-blocked"}]   # the tick keeps only a lasting allow to the project
+    held = _post(v1, "/api/v1/asks/r-1/answer", {"answer": "all"})
+    assert held.status_code == 428
+    assert approvals.STORE.approve_confirmed(held.json()["approval"]["id"])
+    assert _post(v1, "/api/v1/asks/r-1/answer", {"answer": "all"}).status_code == 200
+    assert sent[-1] == {"id": "r-1", "choice": "all"}

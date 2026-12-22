@@ -142,9 +142,15 @@ class Permissions(AgentPermissions):
         body = {"capability": capability, "mode": mode, "agents": list(agents), "project": project}
         return self._change("/api/v1/permissions", body, models.Permission, many=True)
 
-    def answer(self, ask_id: str, answer: str) -> Change[models.Ask]:
-        """Answer an agent's ask: ``once``, ``always`` or ``deny``."""
-        return self._change(f"/api/v1/asks/{_one(ask_id)}/answer", {"answer": answer}, models.Ask)
+    def answer(self, ask_id: str, answer: str, *, project: bool = False) -> Change[models.Ask]:
+        """Answer an agent's ask with one of its ``answers``: ``once``, ``agent`` (this agent type), ``all`` (every
+        agent) or ``deny`` (``always`` still answers, as an older client's). *project*: keep an ``agent`` or ``all``
+        allow to the ask's ``project_choice``. Every allow waits for the person; deny applies at once."""
+        return self._change(f"/api/v1/asks/{_one(ask_id)}/answer", {"answer": answer, "project": project}, models.Ask)
+
+    def held_back(self) -> Page[models.AskHeldBack]:
+        """The permissions Blackbox stopped asking an agent about after several denials (one line each)."""
+        return self._list("/api/v1/asks/held-back", models.AskHeldBack)
 
     # -- the permissions card: everything it draws, and the changes it makes (each answers the card, or is held)
 

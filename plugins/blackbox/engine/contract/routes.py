@@ -108,6 +108,9 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/v1/permissions/restart-needed/stop", "permissions.stop_for_restart", "permissions",
           "Stop a running agent that still has its old permissions, so it restarts with the new ones (the person "
           "confirms it).", _OWNER, "PermissionCatalogue", "AgentStop", changes=True, may_hold=True),
+    Route("GET", "/api/v1/asks/held-back", "permissions.held_back", "permissions",
+          "The permissions Blackbox stopped asking an agent about after several denials (it refuses them meanwhile).",
+          _OWNER, "AskHeldBack", many=True),
     Route("GET", "/api/v1/asks", "permissions.requests", "permissions",
           "Permissions agents asked for (an agent sees only its own).", _OWNER_AGENT, "Ask", many=True),
     Route("POST", "/api/v1/asks", "permissions.request", "permissions",

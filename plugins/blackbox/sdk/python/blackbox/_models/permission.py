@@ -13,6 +13,18 @@ from .._record import _Record
 
 
 @dataclass(frozen=True)
+class AskHeldBack(_Record):
+    """A permission Blackbox stopped asking an agent instance about after several denials (it refuses them until ``until``): one line for the person, never another question."""
+
+    agent: str = ''
+    instance: str = ''
+    capability: str = ''
+    asked: int = 0
+    until: float = 0.0
+    text: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class CataloguePermission(_Record):
     """One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``."""
 
@@ -165,4 +177,4 @@ class AgentStop(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AgentStop", "CataloguePermission", "FolderClear", "FolderRule", "NamedRule", "OpenPlace", "OpenPlaceChange", "PermissionCatalogue", "PermissionClear", "PermissionRule", "RestartNeeded", "ScopeAgent", "UnreadRule"]
+__all__ = ["AgentStop", "AskHeldBack", "CataloguePermission", "FolderClear", "FolderRule", "NamedRule", "OpenPlace", "OpenPlaceChange", "PermissionCatalogue", "PermissionClear", "PermissionRule", "RestartNeeded", "ScopeAgent", "UnreadRule"]

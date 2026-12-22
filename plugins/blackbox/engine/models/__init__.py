@@ -36,6 +36,7 @@ from .file_records import (
 )
 from .permission_records import (
     AgentStop,
+    AskHeldBack,
     CataloguePermission,
     FolderClear,
     FolderRule,
@@ -59,6 +60,7 @@ from .records import (
     ApprovalChallenge,
     Ask,
     AskAnswer,
+    AskChoice,
     AskRequest,
     CheckRequest,
     ErrorBody,
@@ -93,6 +95,7 @@ MODELS.update({model.__name__: model for model in (   # the File Shield page's r
     ProtectedItem, FileRefusal, FileChange, SandboxLayer, SandboxLaunch, SandboxAgent, SandboxApp, SandboxStatus,
     ProtectRequest, OpenInSandbox, SandboxOpened)})
 MODELS.update({model.__name__: model for model in (   # the permissions card's records (A2 F2)
+    AskHeldBack,
     CataloguePermission, PermissionRule, FolderRule, UnreadRule, OpenPlace, RestartNeeded, NamedRule, ScopeAgent,
     PermissionCatalogue, PermissionClear, FolderClear, OpenPlaceChange, AgentStop)})
 
@@ -112,6 +115,8 @@ __all__ = [
     "ApprovalChallenge",
     "Ask",
     "AskAnswer",
+    "AskChoice",
+    "AskHeldBack",
     "AskRequest",
     "BadRecord",
     "CataloguePermission",

@@ -37,6 +37,7 @@ from ._models.file import (
 )
 from ._models.permission import (
     AgentStop,
+    AskHeldBack,
     CataloguePermission,
     FolderClear,
     FolderRule,
@@ -132,8 +133,18 @@ class CheckRequest(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
+class AskChoice(_Record):
+    """One answer a person is offered for an ask, in the words every client shows: ``once``, ``agent`` (this agent type), ``all`` (every agent) or ``deny``."""
+
+    choice: str = ""
+    label: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class Ask(_Record):
-    """An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most)."""
+    """An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none)."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"answers": AskChoice}
 
     id: str = ""
     agent: str = ""
@@ -142,6 +153,9 @@ class Ask(_Record):
     state: str = 'waiting'
     asked_at: float = 0.0
     detail: str = ''
+    answers: tuple[AskChoice, ...] = ()
+    default: str = ''
+    project_choice: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -155,9 +169,10 @@ class AskRequest(_Record):
 
 @dataclass(frozen=True)
 class AskAnswer(_Record):
-    """The person's answer to an ask: allow this once, allow always, or deny."""
+    """The person's answer to an ask: allow this ``once``, for this ``agent`` type, for ``all`` agents, ``always`` (this agent in this project: an older client's answer), or ``deny``. ``project``: keep an ``agent`` or ``all`` allow to the ask's project (``Ask.project_choice``). Every allow waits for the person; deny applies at once."""
 
     answer: str = ""
+    project: bool = False
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -353,4 +368,4 @@ class ErrorBody(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["Agent", "AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProtection", "AgentStop", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest", "CataloguePermission", "CheckRequest", "ErrorBody", "Event", "FileChange", "FileRefusal", "Finding", "FolderClear", "FolderRule", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted", "NamedRule", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "UnreadRule", "Verdict"]
+__all__ = ["Agent", "AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProtection", "AgentStop", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "CataloguePermission", "CheckRequest", "ErrorBody", "Event", "FileChange", "FileRefusal", "Finding", "FolderClear", "FolderRule", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted", "NamedRule", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "UnreadRule", "Verdict"]
