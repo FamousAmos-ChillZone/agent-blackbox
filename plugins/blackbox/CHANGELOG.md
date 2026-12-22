@@ -53,7 +53,7 @@ gaps found while testing 1.9.0 on real macOS and Linux machines.
 - **Commands as an administrator.** When a sandboxed agent wants `sudo`, Blackbox asks you first,
   one command at a time, and shows the command and the folder it runs in. It runs through your
   system's own password dialog (on Linux, polkit), never a program the agent could change. You can
-  set this to ask (the default), allow or block.
+  set this to ask (the default) or block; it is never allowed without asking.
 - **Keychain items (macOS).** An agent's keychain request goes through Blackbox one item at a time,
   in three modes you choose. An agent's own sign-in items are served without a question; the
   question names whose item it is.
