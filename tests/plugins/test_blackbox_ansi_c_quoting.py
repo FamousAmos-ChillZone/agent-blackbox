@@ -11,7 +11,7 @@ Contracts:
   \\f \\n \\r \\t \\v \\\\ \\' \\" \\?``, ``\\cX``; an unknown escape keeps its backslash; a NUL ends the quoted
   string (so ``read -d $'\\0'`` reads as bash reads it);
 - ``$"…"`` is a double-quoted string (bash's locale translation changes nothing a check reads);
-- a word the lexer can not decode (an invalid code point, bytes that are not UTF-8) is unread: the call is refused in
+- a word the lexer can not decode (a surrogate, bytes that are not UTF-8) is unread: the call is refused in
   every mode before it runs;
 - one test per detector family through the real hook (Block mode), each with its plain spelling as the control;
 - ordinary ANSI-C use (``IFS=$'\\n'``, ``printf $'a\\tb'``, ``read -d $'\\0'``) is not refused.
@@ -59,7 +59,8 @@ def _decision(command: str) -> str:
     ("$'a\\nb\\tc'", "a\nb\tc"),
     ("$'\\e[1m\\E'", "\x1b[1m\x1b"),
     ("$'\\cA\\c?'", "\x01\x7f"),
-    ("$'\\z\\x'", "\\z\\x"),                    # an unknown escape keeps its backslash; \x with no digit too
+    ("$'\\z\\x'", "\\z\\x"),  # an unknown escape keeps its backslash; \x with no digit too
+    ("$'a\\UFFFFFFFF'", "a\\UFFFFFFFF"),         # past Unicode: kept as written, as bash leaves it
     ("x$'a\\0b'y", "xay"),                       # a NUL ends the quoted string
     ("$'\\xe2\\x80\\x8b'", "\u200b"),            # bytes read as UTF-8, as on a UTF-8 terminal
     ('$"$HOME/.ssh/id_rsa"', "$HOME/.ssh/id_rsa"),
@@ -91,7 +92,7 @@ def test_each_detector_family_judges_the_quoted_spelling_as_the_plain_one(mode, 
     assert {command: _decision(command) for command in quoted} == {command: expected for command in quoted}
 
 
-@pytest.mark.parametrize("command", ["echo $'\\udc80'", "cat $'\\U00110000'", "cat $'\\xff'"])
+@pytest.mark.parametrize("command", ["echo $'\\udc80'", "cat $'\\xc3('", "cat $'\\xff'"])
 def test_a_word_the_lexer_can_not_decode_is_refused_in_every_mode(mode, command):
     mode("audit")
     assert _decision(command) == "block", "an undecodable word was judged as read"
@@ -102,6 +103,8 @@ def test_a_word_the_lexer_can_not_decode_is_refused_in_every_mode(mode, command)
     "printf $'a\\tb\\n'",
     "find . -print0 | while IFS= read -r -d $'\\0' f; do echo \"$f\"; done",
     'echo $"hello"',
+    "while IFS=$'\\t' read -r a b; do echo \"$a\"; done < f.tsv",
+    "while IFS='\t' read -r a b; do echo \"$a\"; done < f.tsv",   # a literal tab: refused on the base already
 ])
 def test_ordinary_ansi_c_quoting_is_not_refused(mode, command):
     assert _decision(command) != "block"
