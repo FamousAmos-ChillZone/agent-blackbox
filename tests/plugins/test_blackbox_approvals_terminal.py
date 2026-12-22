@@ -185,9 +185,17 @@ def test_a_refused_confirmation_leaves_protection_on():
     assert "Not confirmed: protection stays on." in tty.shown.getvalue()
 
 
-@pytest.mark.parametrize("command", ["blackbox approve", "hermes blackbox approve", "echo y | blackbox approve"])
-def test_an_agent_may_not_run_blackbox_approve(command):
+@pytest.mark.parametrize("command", ["blackbox approve", "hermes blackbox approve", "echo y | blackbox approve",
+                                     "blackbox forget-agent my-bot", "hermes blackbox forget-agent my-bot",
+                                     "echo y | blackbox  forget-agent my-bot"])
+def test_an_agent_may_not_run_blackbox_approve_or_forget_agent(command):
+    """approve and forget-agent (the re-trust of a developer's own agent) are the person's alone."""
     assert guard_commands.switches_off(command)
+
+
+@pytest.mark.parametrize("command", ["blackbox status", "blackbox agents", "echo blackbox-forget-agent"])
+def test_reading_commands_are_not_switches(command):
+    assert not guard_commands.switches_off(command)
 
 
 #: The child: a new session whose ONLY terminal is the pty (stdin/stdout are not it), then

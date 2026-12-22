@@ -53,7 +53,8 @@ def _same_command(*steps: str) -> Chain:
 _PLUGIN_OFF = re.compile(r"\bplugins?\s+(?:disable|remove|uninstall|rm|delete)\b(?P<plugin>[^|;&\n]*)", re.IGNORECASE)
 _SWITCH_OFF = AnyOf(
     _same_command(r"\bconfig\s+(?:set|unset|edit|delete|remove)\b", "(?:blackbox|plugins)"),
-    r"\bblackbox\s+(?:detach|uninstall|settings|approve|rules\s+(?:unblock|allow|override|remove))\b",
+    # forget-agent: the person's re-trust of a developer's own agent (P7) — person-only, like approve (PM, 2026-12-21)
+    r"\bblackbox\s+(?:detach|uninstall|settings|approve|forget-agent|rules\s+(?:unblock|allow|override|remove))\b",
     _same_command(r"\bblackbox\s+(?:attach|setup)\b", "--no-(?:auto|protect)"),
     # The person's consent to share, and their reporter key, are theirs to give (argparse takes any
     # unambiguous prefix: ``--enable-s``, ``--cons``). The dashboard's switch waits for approval; this did not.
