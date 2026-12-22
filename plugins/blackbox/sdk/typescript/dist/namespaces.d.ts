@@ -57,6 +57,11 @@ export declare class Findings extends Namespace {
         cursor?: string | null;
     }): Promise<Page<m.Finding>>;
     get(id: string): Promise<m.Finding>;
+    /** One finding occurrence; with `conversation`, the conversation around it while the person's switch allows this
+     * program (else `ScopeRefused`). Owner only; every read is audited first. */
+    occurrence(occurrence: string, options?: {
+        conversation?: boolean;
+    }): Promise<m.FindingConversation>;
 }
 export declare class AgentPermissions extends Namespace {
     list(agent?: string): Promise<Page<m.Permission>>;

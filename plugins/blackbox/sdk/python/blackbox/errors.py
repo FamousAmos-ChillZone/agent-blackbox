@@ -144,6 +144,7 @@ BY_CODE: dict[str, type[BlackboxError]] = {
     "scope_refused": ScopeRefused,
     "agent_cannot_change": ScopeRefused,
     "caller_unverified": ScopeRefused,
+    "conversation_text_off": ScopeRefused,   # the person's switch (DEC-290)
     "agent_not_trusted": ScopeRefused,
     "approval_denied": ApprovalDenied,
     "approval_expired": ApprovalExpired,

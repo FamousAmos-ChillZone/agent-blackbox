@@ -1,0 +1,125 @@
+"""Reading the conversation around ONE finding occurrence through v1 (DEC-290, design §16.3; Leah's L1, L2, (b); Sara's
+S2, S3). The order is the contract:
+
+1. the occurrence (Leah's L1): keyed on its own id, never the threat's identifier; a row written before occurrences
+   existed has none and is never served here (could not tell which session: the protective branch);
+2. the caller (L2): an owner whose ancestry could not be read is refused (``caller_unverified``);
+3. the person's switch (``setting.serving``): ``on`` serves any owner program, ``this-dashboard`` only the page the
+   engine served (its paired browser's cookie as well as the bearer: Sara's S1), ``off`` nobody
+   (``conversation_text_off``) — a consent setting, not a lock against the person's own programs (S2);
+4. the audit row, BEFORE the text is served: which occurrence, which caller class, the asking program and its
+   arguments (bounded, secrets removed: S3), when — never the text. When it can not be written, the read is refused
+   (a read nobody can see did not happen). Repeat reads of one occurrence by one caller within an hour are combined:
+   the first is written, the next written after the hour carries how many it stands for (so reads can not push
+   security records out of the size-capped log);
+5. the answer (``no-store``, as every v1 answer): the finding and its turns.
+
+Usage::
+
+    read.finding_conversation(occurrence, include=True, verified=True, dashboard_page=False, program="/x", pid=4242)
+    # -> models.FindingConversation, or raises read.Refused(status, code, words)
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+import time
+from dataclasses import dataclass
+from typing import Any, Optional
+
+from .. import models
+from .setting import OFF, THIS_DASHBOARD, serving
+
+READ_EVENT = "sdk.conversation_read"
+#: Repeat reads of one occurrence by one caller within this window are one audit row.
+REPEAT_SECONDS = 60 * 60
+#: How much of the asking program's arguments the audit row keeps (secrets removed first).
+MAX_ARGUMENTS = 400
+_OCCURRENCE = re.compile(r"[0-9a-f]{32}")
+_ROLES = ("user", "assistant", "system", "tool")
+_seen: dict[tuple[str, str, str], tuple[float, int]] = {}
+_seen_lock = threading.Lock()
+
+
+class Refused(Exception):
+    """The read is refused: an HTTP *status*, the v1 *code* and the words to say."""
+
+    def __init__(self, status: int, code: str, words: str) -> None:
+        super().__init__(words)
+        self.status, self.code, self.words = status, code, words
+
+
+@dataclass(frozen=True)
+class Asker:
+    """Who asks: verified (its parents could be read), whether it is the engine's own page, its program and pid."""
+
+    verified: bool
+    dashboard_page: bool
+    program: str = ""
+    pid: int = 0
+
+
+def _arguments(pid: int) -> str:
+    from ... import agent_hooks, audit
+    words = agent_hooks.process_facts.arguments(pid)
+    return audit.sanitize_text(" ".join(words), MAX_ARGUMENTS) if words else "(could not be read)"
+
+
+def _audited(occurrence: str, asker: Asker) -> bool:
+    """Write the read's audit row (module doc, 4); False when it could not be written."""
+    from ... import audit
+    caller = "dashboard-page" if asker.dashboard_page else "owner-program"
+    key, now = (occurrence, caller, asker.program), time.time()
+    with _seen_lock:
+        first, count = _seen.get(key, (0.0, 0))
+        if first and now - first < REPEAT_SECONDS:
+            _seen[key] = (first, count + 1)
+            return True
+    written = audit.record_strict(READ_EVENT, {"occurrence": occurrence, "kind": "finding", "caller": caller,
+                                               "program": asker.program, "arguments": _arguments(asker.pid),
+                                               "repeats": count})
+    if written:
+        with _seen_lock:
+            _seen[key] = (now, 0)
+    return written
+
+
+def _turns(context: Any) -> tuple[models.ConversationTurn, ...]:
+    turns = context.get("turns") if isinstance(context, dict) else None
+    return tuple(models.ConversationTurn(role=str(turn.get("role")) if turn.get("role") in _ROLES else "user",
+                                         text=str(turn.get("text") or ""))
+                 for turn in turns or () if isinstance(turn, dict))
+
+
+def _allowed(asker: Asker) -> Optional[Refused]:
+    if not asker.verified:
+        return Refused(403, "caller_unverified", "Blackbox could not tell which program asks: no conversation text")
+    served = serving()
+    if served == OFF or (served == THIS_DASHBOARD and not asker.dashboard_page):
+        return Refused(403, "conversation_text_off",
+                       "The person has not let this program read conversation text (their switch: " + served + ")")
+    return None
+
+
+def finding_conversation(occurrence: str, *, include: bool, asker: Asker) -> models.FindingConversation:
+    """The finding met as *occurrence*, with its conversation when *include* and allowed (module doc)."""
+    from ... import audit
+    from ..verdicts import to_finding
+    row = audit.finding_by_occurrence(occurrence) if _OCCURRENCE.fullmatch(occurrence or "") else None
+    if row is None:
+        raise Refused(404, "not_found", "no finding occurrence by that id")
+    finding = to_finding(audit.FindingRow.of(row))
+    if not include:
+        return models.FindingConversation(finding=finding)
+    refused = _allowed(asker)
+    if refused is not None:
+        raise refused
+    if not _audited(occurrence, asker):
+        raise Refused(503, "engine_unavailable", "the read could not be recorded, so it is not served")
+    context = row.get("context") if isinstance(row.get("context"), dict) else {}
+    return models.FindingConversation(finding=finding, included=True, conversation=_turns(context),
+                                      tool_input=str(context.get("input") or ""))
+
+
+__all__ = ["MAX_ARGUMENTS", "READ_EVENT", "REPEAT_SECONDS", "Asker", "Refused", "finding_conversation"]

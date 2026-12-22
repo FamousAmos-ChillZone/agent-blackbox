@@ -91,10 +91,19 @@ def started(pid: int) -> Optional[int]:
     return platform.process_started(pid)
 
 
+def arguments(pid: int) -> list[str]:
+    """The words *pid* was started with, as the kernel keeps them (``[]`` when they can not be read): what an audit row
+    names a reader by (DEC-290: which run of a program read the conversation)."""
+    try:
+        return [str(word) for word in platform.process_argv(pid)] if pid > 0 else []
+    except Exception:   # health: allow BLE001 -- unread arguments are named as unread by the caller
+        return []
+
+
 def forget() -> None:
     """Drops the kept entitlement answers (tests)."""
     with _lock:
         _entitled.clear()
 
 
-__all__ = ["APP_SANDBOX", "ProcessFacts", "facts", "forget", "started"]
+__all__ = ["APP_SANDBOX", "ProcessFacts", "arguments", "facts", "forget", "started"]

@@ -386,6 +386,20 @@ export interface AgentProcess {
   app_sandbox?: boolean | null;
 }
 
+/** One turn of the conversation around a finding. */
+export interface ConversationTurn {
+  role?: "user" | "assistant" | "system" | "tool";
+  text?: string;
+}
+
+/** One finding occurrence. ``conversation`` and ``tool_input`` are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was. */
+export interface FindingConversation {
+  finding?: Finding;
+  included?: boolean;
+  conversation?: readonly ConversationTurn[];
+  tool_input?: string;
+}
+
 /** One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode. */
 export interface ProtectedItem {
   item: string;
@@ -630,6 +644,7 @@ export const ROUTES: readonly Route[] = [
   { method: "POST", path: "/api/v1/check", operation: "check.run", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/findings", operation: "findings.recent", scopes: ["owner", "agent"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/findings/{id}", operation: "findings.get", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/findings/occurrences/{id}", operation: "findings.occurrence", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/events", operation: "events.read", scopes: ["owner", "agent"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/approvals", operation: "approvals.waiting", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/approvals/{id}", operation: "approvals.get", scopes: ["owner"], changes: false, mayHold: false },

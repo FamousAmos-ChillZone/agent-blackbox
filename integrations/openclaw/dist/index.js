@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:1a23774f431003ada74ea9d79aabffe490097405f0c0491e7feb263fb04dbd82 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:62b7e29771d9fa43af41ad7c2fe06e375c488ba85c07420f98224d90700d119b */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3713,6 +3713,7 @@ var BY_CODE = {
   scope_refused: ScopeRefused,
   agent_cannot_change: ScopeRefused,
   caller_unverified: ScopeRefused,
+  conversation_text_off: ScopeRefused,
   agent_not_trusted: ScopeRefused,
   approval_denied: ApprovalDenied,
   approval_expired: ApprovalExpired,
@@ -4093,6 +4094,11 @@ var Findings = class extends Namespace {
   }
   get(id) {
     return this.fetchOne(`/api/v1/findings/${one(id)}`);
+  }
+  /** One finding occurrence; with `conversation`, the conversation around it while the person's switch allows this
+   * program (else `ScopeRefused`). Owner only; every read is audited first. */
+  occurrence(occurrence, options2 = {}) {
+    return this.fetchOne(`/api/v1/findings/occurrences/${one(occurrence)}`, { include: options2.conversation ? "conversation" : void 0 });
   }
 };
 var AgentPermissions = class extends Namespace {

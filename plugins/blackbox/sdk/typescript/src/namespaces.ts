@@ -101,6 +101,11 @@ export class Findings extends Namespace {
     return this.fetchPage("/api/v1/findings", { limit: options.limit ?? 20, cursor: options.cursor });
   }
   get(id: string): Promise<m.Finding> { return this.fetchOne(`/api/v1/findings/${one(id)}`); }
+  /** One finding occurrence; with `conversation`, the conversation around it while the person's switch allows this
+   * program (else `ScopeRefused`). Owner only; every read is audited first. */
+  occurrence(occurrence: string, options: { conversation?: boolean } = {}): Promise<m.FindingConversation> {
+    return this.fetchOne(`/api/v1/findings/occurrences/${one(occurrence)}`, { include: options.conversation ? "conversation" : undefined });
+  }
 }
 
 export class AgentPermissions extends Namespace {

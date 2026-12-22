@@ -88,7 +88,7 @@ export class Blocked extends BlackboxError {
 export const BY_CODE = {
     engine_unavailable: EngineUnavailable, engine_identity_unproven: EngineIdentityUnproven,
     engine_too_old: EngineTooOld, not_authorized: NotAuthorized, scope_refused: ScopeRefused,
-    agent_cannot_change: ScopeRefused, caller_unverified: ScopeRefused, agent_not_trusted: ScopeRefused, approval_denied: ApprovalDenied, approval_expired: ApprovalExpired,
+    agent_cannot_change: ScopeRefused, caller_unverified: ScopeRefused, conversation_text_off: ScopeRefused, agent_not_trusted: ScopeRefused, approval_denied: ApprovalDenied, approval_expired: ApprovalExpired,
     not_found: NotFound, invalid_request: InvalidRequest, query_limit: InvalidRequest, too_large: TooLarge,
     rate_limited: RateLimited, graph_unavailable: EngineError, internal: EngineError,
 };

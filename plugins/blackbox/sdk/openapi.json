@@ -688,6 +688,24 @@
         ],
         "type": "object"
       },
+      "ConversationTurn": {
+        "description": "One turn of the conversation around a finding.",
+        "properties": {
+          "role": {
+            "enum": [
+              "user",
+              "assistant",
+              "system",
+              "tool"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ErrorBody": {
         "description": "Why a request failed: a stable ``code``, words for people, a help page and the request's id.",
         "properties": {
@@ -981,6 +999,27 @@
           "category",
           "severity"
         ],
+        "type": "object"
+      },
+      "FindingConversation": {
+        "description": "One finding occurrence. ``conversation`` and ``tool_input`` are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was.",
+        "properties": {
+          "conversation": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationTurn"
+            },
+            "type": "array"
+          },
+          "finding": {
+            "$ref": "#/components/schemas/Finding"
+          },
+          "included": {
+            "type": "boolean"
+          },
+          "tool_input": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "FolderClear": {
@@ -3459,6 +3498,57 @@
         "x-blackbox-scopes": [
           "owner",
           "agent"
+        ]
+      }
+    },
+    "/api/v1/findings/occurrences/{id}": {
+      "get": {
+        "operationId": "findings.occurrence",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "conversation: the conversation text too.",
+            "in": "query",
+            "name": "include",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingConversation"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "One finding occurrence; with include=conversation, the conversation around it, while the person's conversation-text switch allows this caller (owner only, every read audited first, never cached).",
+        "tags": [
+          "findings"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
         ]
       }
     },

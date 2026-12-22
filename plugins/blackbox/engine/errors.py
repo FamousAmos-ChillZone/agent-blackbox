@@ -21,7 +21,7 @@ DOC_PATH = "/docs/errors/"
 #: Every code a v1 answer may carry (design §5.3). Adding one: add it here, in both clients' tables, and a page.
 CODES = ("engine_unavailable", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused",
          "agent_cannot_change", "caller_unverified", "agent_not_trusted", "approval_denied", "approval_expired", "not_found", "invalid_request", "query_limit",
-         "too_large", "rate_limited", "graph_unavailable", "internal")
+         "too_large", "rate_limited", "graph_unavailable", "internal", "conversation_text_off")
 #: One line per code: what it means and what to do. The fallback help page when no written page exists.
 DESCRIPTIONS = {
     "engine_unavailable": "The engine could not do this right now (it is starting, or broken). Try again shortly.",
@@ -43,6 +43,9 @@ DESCRIPTIONS = {
     "rate_limited": "Too many requests; wait and try again.",
     "graph_unavailable": "The local threat graph could not be read right now; try again shortly.",
     "internal": "The engine failed, or does not serve this operation yet.",
+    "conversation_text_off": ("The person has not let this program read conversation text (their messages, the agent's "
+                              "replies and tool output around a finding). Only the person can allow it, in Blackbox's "
+                              "settings, and it is a consent setting, not a lock against their own programs."),
 }
 #: The codes a caller may retry as they are.
 RETRYABLE = frozenset({"engine_unavailable", "rate_limited", "graph_unavailable"})

@@ -150,3 +150,12 @@ def test_each_client_model_has_the_source_fields(name):
     source = [field.name for field in models.fields_of(models.MODELS[name])]
     client = [item.name for item in dataclasses.fields(getattr(client_models, name)) if item.name != "extra"]
     assert client == source
+
+
+def test_every_record_is_built_by_the_client_from_an_empty_answer():
+    """A part that names a record it can not see (one held in models.py, which imports every part first) fails here,
+    not in a developer's import: every engine record exists in the client and builds from ``{}`` (a field the engine
+    left out takes its default)."""
+    for name in models.MODELS:
+        built = getattr(client_models, name).from_json({})
+        assert type(built).__name__ == name, name

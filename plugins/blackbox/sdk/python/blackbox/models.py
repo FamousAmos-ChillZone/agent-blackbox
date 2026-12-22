@@ -22,6 +22,7 @@ from ._models.agent import (
     AgentProcess,
     AgentProfile,
 )
+from ._models.conversation import ConversationTurn
 from ._models.file import (
     FileChange,
     FileRefusal,
@@ -371,5 +372,17 @@ class ErrorBody(_Record):
     details: Mapping[str, str] = field(default_factory=dict)
     extra: Mapping[str, object] = field(default_factory=dict)
 
+@dataclass(frozen=True)
+class FindingConversation(_Record):
+    """One finding occurrence. ``conversation`` and ``tool_input`` are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was."""
 
-__all__ = ["Agent", "AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProtection", "AgentStop", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "CataloguePermission", "CheckRequest", "ErrorBody", "Event", "FileChange", "FileRefusal", "Finding", "FolderClear", "FolderRule", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted", "NamedRule", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "UnreadRule", "Verdict"]
+    _NESTED: ClassVar[dict[str, type]] = {"finding": Finding, "conversation": ConversationTurn}
+
+    finding: Finding = field(default_factory=Finding)
+    included: bool = False
+    conversation: tuple[ConversationTurn, ...] = ()
+    tool_input: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+
+__all__ = ["Agent", "AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProtection", "AgentStop", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "CataloguePermission", "CheckRequest", "ConversationTurn", "ErrorBody", "Event", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted", "NamedRule", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "UnreadRule", "Verdict"]

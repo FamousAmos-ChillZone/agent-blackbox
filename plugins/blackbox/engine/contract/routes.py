@@ -65,6 +65,10 @@ ROUTES: tuple[Route, ...] = (
           "What Blackbox found, newest first (an agent sees only its own).", _OWNER_AGENT, "Finding",
           many=True, params=(_LIMIT, _CURSOR)),
     Route("GET", "/api/v1/findings/{id}", "findings.get", "findings", "One finding.", _OWNER_AGENT, "Finding"),
+    Route("GET", "/api/v1/findings/occurrences/{id}", "findings.occurrence", "findings",
+          "One finding occurrence; with include=conversation, the conversation around it, while the person's "
+          "conversation-text switch allows this caller (owner only, every read audited first, never cached).",
+          _OWNER, "FindingConversation", params=(Param("include", "conversation: the conversation text too."),)),
     Route("GET", "/api/v1/events", "events.read", "events",
           "Events after a cursor, in order; a gap event when some can no longer be read.", _OWNER_AGENT, "Event",
           many=True, params=(_CURSOR, Param("kinds", "Comma-separated kinds to keep."),

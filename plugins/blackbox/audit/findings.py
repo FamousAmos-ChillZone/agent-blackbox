@@ -162,6 +162,22 @@ def read_findings(limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
     return _all_findings()[offset : offset + limit]
 
 
+def finding_by_occurrence(occurrence: str) -> Optional[dict[str, Any]]:
+    """The one finding row met as *occurrence* (with its local ``context``); None for "" or no such row (DEC-290)."""
+    return next((row for row in _all_findings() if occurrence and row.get("occurrence") == occurrence), None)
+
+
+def record_strict(event: str, detail: dict[str, Any]) -> bool:
+    """One audit row, redacted, that says whether it was WRITTEN (``record`` never says): for a read the person must be
+    able to see — when this answers False, the read is refused (DEC-290: a read nobody can see did not happen)."""
+    try:
+        log_store._append_jsonl(log_store._home() / "audit.jsonl", {"ts": time.time(), "event": event,
+                                                                      "detail": redaction.redact(detail)})
+        return True
+    except OSError:
+        return False
+
+
 def _all_findings() -> list[dict[str, Any]]:
     files = log_store._findings_files()
     key = f"findings:{log_store._home()}"

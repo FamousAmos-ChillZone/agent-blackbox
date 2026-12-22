@@ -168,11 +168,19 @@ def _part_module(source: str) -> str:
     return source.removesuffix("_records")
 
 
+def _nests_main(model: type) -> bool:
+    """Whether *model* holds a record of the main group (``records``), directly."""
+    return any(fact.kind == "record" and _source_of(fact.inner) == _MAIN_SOURCE for fact in models.fields_of(model))
+
+
 def _grouped() -> dict[str, dict[str, type]]:
-    """The records by the engine module that holds them, each in MODELS order (the main one first)."""
+    """The records by the engine module that holds them, each in MODELS order (the main one first). WHY a record that
+    holds a main record is generated into ``models.py`` itself: a part can not import from ``models.py`` (which imports
+    every part first), so such a part would name a record it can not see (``FindingConversation`` holds a
+    ``Finding``)."""
     groups: dict[str, dict[str, type]] = {_MAIN_SOURCE: {}}
     for name, model in models.MODELS.items():
-        groups.setdefault(_source_of(model), {})[name] = model
+        groups.setdefault(_MAIN_SOURCE if _nests_main(model) else _source_of(model), {})[name] = model
     return groups
 
 

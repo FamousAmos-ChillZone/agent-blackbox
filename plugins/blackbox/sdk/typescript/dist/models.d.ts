@@ -342,6 +342,18 @@ export interface AgentProcess {
     sandboxed?: boolean | null;
     app_sandbox?: boolean | null;
 }
+/** One turn of the conversation around a finding. */
+export interface ConversationTurn {
+    role?: "user" | "assistant" | "system" | "tool";
+    text?: string;
+}
+/** One finding occurrence. ``conversation`` and ``tool_input`` are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was. */
+export interface FindingConversation {
+    finding?: Finding;
+    included?: boolean;
+    conversation?: readonly ConversationTurn[];
+    tool_input?: string;
+}
 /** One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode. */
 export interface ProtectedItem {
     item: string;

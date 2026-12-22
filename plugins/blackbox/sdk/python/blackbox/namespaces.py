@@ -115,6 +115,12 @@ class Findings(_Namespace):
     def recent(self, limit: int = 20, cursor: Optional[str] = None) -> Page[models.Finding]:
         return self._list("/api/v1/findings", models.Finding, limit=limit, cursor=cursor)
 
+    def occurrence(self, occurrence: str, *, conversation: bool = False) -> models.FindingConversation:
+        """One finding occurrence (``Finding.occurrence``); *conversation*: the conversation around it too, while the
+        person's switch allows this program (else ``ScopeRefused``). Owner only; every read is audited first."""
+        return self._get(f"/api/v1/findings/occurrences/{_one(occurrence)}", models.FindingConversation,
+                         include="conversation" if conversation else None)
+
     def get(self, finding_id: str) -> models.Finding:
         return self._get(f"/api/v1/findings/{_one(finding_id)}", models.Finding)
 
