@@ -35,10 +35,12 @@ from ..kernel import local_http, session_token
 
 logger = logging.getLogger(__name__)
 
-#: Dashboard routes the Hermes Desktop page may read (GET).
+#: Dashboard routes the Hermes Desktop page may read (GET). NEVER the findings, the audit trail or the sessions
+#: (X1): Hermes's route that forwards here accepts Hermes's own session token, which Hermes puts in its page at
+#: ``/`` for any local program to fetch; the person reads those in the Blackbox dashboard, in a paired browser.
 READ_ROUTES = re.compile(
-    r"api/(?:agents|attach-targets|audit|community-statements|community-stats|findings|graph|graph-status|health"
-    r"|local-activity|playground(?:/(?:graph|local|threat|wallets))?|reports|settings|shields(?:/[a-z0-9_-]{1,40}/events)?"
+    r"api/(?:agents|attach-targets|community-statements|community-stats|graph|graph-status|health"
+    r"|playground(?:/(?:graph|local|threat|wallets))?|reports|settings|shields(?:/[a-z0-9_-]{1,40}/events)?"
     r"|threat|threat-proof|trust|verified-sync|docs|approvals/[0-9a-f]{24})"
     r"|shields/[a-z0-9_-]{1,40}/(?:content|attacks|graph)\.json")
 #: Dashboard routes the Hermes Desktop page may change through (POST).
