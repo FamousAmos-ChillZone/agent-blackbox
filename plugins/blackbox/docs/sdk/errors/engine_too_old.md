@@ -10,4 +10,4 @@ Blackbox is older than this SDK needs. The message names both versions.
 
 ## What to do
 
-Update Blackbox to the version the message names (1.10 or newer).
+Update Blackbox to the version the message names (the release this SDK ships in, or newer).

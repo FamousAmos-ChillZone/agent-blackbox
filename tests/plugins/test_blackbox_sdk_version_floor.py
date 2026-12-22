@@ -34,3 +34,14 @@ def test_the_changelog_names_the_minimum_the_clients_enforce():
     changelog = (REPO / "plugins/blackbox/sdk/CHANGELOG.md").read_text(encoding="utf-8")
     stated = re.findall(r"Needs Blackbox (\d+(?:\.\d+)*) or newer", changelog)
     assert stated and stated[0] == python_minimum, (stated, python_minimum)
+
+
+def test_no_sdk_page_states_another_minimum_than_the_clients():
+    """The reviewer's finding: the docs said "1.10 or newer" while the clients accept 1.9.1 (DEC-301). A page states
+    the minimum by name (``MIN_ENGINE_VERSION``), or the clients' own number, never another."""
+    python_minimum = load_blackbox("kernel.bundled_sdk").client().MIN_ENGINE_VERSION
+    stated = re.compile(r"(?:Blackbox |to |\()(\d+\.\d+(?:\.\d+)?) or newer|needs Blackbox (\d+\.\d+(?:\.\d+)?)")
+    for page in sorted((REPO / "plugins/blackbox/docs/sdk").rglob("*.md")):
+        for found in stated.finditer(page.read_text(encoding="utf-8")):
+            version = found.group(1) or found.group(2)
+            assert _version(version) == _version(python_minimum), (page.name, found.group(0), python_minimum)

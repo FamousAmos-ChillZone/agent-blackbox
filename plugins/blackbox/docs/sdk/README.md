@@ -7,8 +7,8 @@ manage protection.
 
 There is one client for Python and one for TypeScript. They work the same way.
 
-> **Blackbox 1.10 is not released yet.** The SDK needs Blackbox 1.10, the first version that
-> serves the SDK's API. Until it is out, run everything against the [test engine](testing.md#run-these-pages-against-the-test-engine):
+> **Blackbox 1.10 is not released yet.** The SDK ships with Blackbox 1.10, the first version that
+> serves the SDK's API in full. Until it is out, run everything against the [test engine](testing.md#run-these-pages-against-the-test-engine):
 > every sample in these pages works with it. Where a page says "in Blackbox 1.10", that is how
 > the released Blackbox will behave; today only the test engine behaves that way.
 
@@ -55,8 +55,8 @@ engine, so they always work as written.
 
 ## What you need
 
-- Blackbox 1.10 or newer, running on the same computer (not released yet: until then, use the
-  [test engine](testing.md)).
+- Blackbox, the release this SDK ships in or a newer one, running on the same computer (the client
+  checks it: `MIN_ENGINE_VERSION`). Until 1.10 is out, use the [test engine](testing.md).
 - Python 3.9 or newer, or Node 20 or newer.
 
 ## What the SDK will not do
