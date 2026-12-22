@@ -122,6 +122,31 @@ def test_a_value_that_is_no_indicator_is_clean_without_a_lookup(monkeypatch):
     assert not answer.found and answer.outcome == "clean" and rules.asked == []
 
 
+
+@pytest.mark.parametrize("value", ["https://user@evil.example/x", "mailto:bob@evil.example"])
+def test_a_value_with_an_at_sign_and_no_package_ecosystem_is_never_read_as_a_package(monkeypatch, value):
+    """Review of the I1 lookup: "word:x@y" was read as a package of ecosystem "word", so a listed URL with a user part
+    was looked up as a package. Only a real ecosystem makes a package."""
+    rules = _Rules({})
+    ruleset = _with_rules(monkeypatch, rules)
+    ruleset.lookup_value(value)
+    assert not any(isinstance(asked[0], tuple) for asked in rules.asked if asked)   # never asked as a dependency
+
+
+def test_a_value_too_long_to_read_whole_could_not_be_told_and_is_not_looked_up(monkeypatch):
+    """Review of the I1 lookup: a long value was cut and its first part looked up, an answer about another value."""
+    live = load_blackbox("ruleset").live
+    rules = _Rules({})
+    ruleset = _with_rules(monkeypatch, rules)
+    answer = ruleset.lookup_value("evil.example/" + "a" * load_blackbox("ruleset.value_lookup").MAX_VALUE_CHARS)
+    assert answer.outcome == live.COULD_NOT_TELL and answer.reason and rules.asked == []
+
+
+def test_a_value_the_graph_can_not_hold_says_why(monkeypatch):
+    ruleset = _with_rules(monkeypatch, _Rules({}))
+    assert ruleset.lookup_value("not a value of any kind").reason
+
+
 # -- sync ----------------------------------------------------------------------------------------------------
 class _Counts:
     def __init__(self, public=7):
