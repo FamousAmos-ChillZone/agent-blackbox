@@ -1585,6 +1585,8 @@ function EventDetail({ event }) {
       jsx('h3', { className: 'bbx-wev-title', children: event.title || event.identifier }),
       jsx('div', { className: 'bbx-small', children: `${eventWhen(event.ts)}${event.tool ? ` · via ${event.tool}` : ''}` }),
       jsx(Story, { text: event.story }),
+      // The request is its own field (R5), shown here only, as text: never inside the story.
+      event.asked ? jsxs('p', { className: 'bbx-small', children: [jsx('span', { className: 'bbx-label', children: 'What led to it ' }), jsx('q', { children: String(event.asked) })] }) : null,
       asList(event.what_to_do).length
         ? jsxs('section', { children: [jsx('div', { className: 'bbx-label', children: 'What to do' }), jsx('ul', { className: 'bbx-wev-todo', children: asList(event.what_to_do).map((item, index) => jsx('li', { children: item }, index)) })] })
         : null,
