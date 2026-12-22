@@ -131,6 +131,17 @@ class Approval:
     summary: str = ""
     state: str = one_of("waiting", "approved", "denied", "expired", default="waiting")
     expires_at: float = 0.0
+    #: Each reason the change turns protection down, as the person is shown them (``summary`` joins them).
+    reasons: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ApprovalChallenge:
+    """``blackbox approve``'s one-time challenge for one held change: the person confirms it from their own
+    terminal when root writes *nonce* into *folder* (the root-owned folder the engine checks)."""
+
+    nonce: str
+    folder: str
 
 
 @dataclass(frozen=True)
@@ -315,7 +326,7 @@ class ErrorBody:
 
 #: Every public record, by name, in the order the spec and the client list them.
 MODELS: dict[str, type] = {model.__name__: model for model in (
-    Health, Finding, Verdict, CheckRequest, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, Permission,
+    Health, Finding, Verdict, CheckRequest, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, ApprovalChallenge, Permission,
     PermissionChange, Agent, AgentProtection, ShieldStatus, SshAccessStatus, FreezeStatus, ThreatStatus,
     ThreatMatch, NotificationPolicy, Settings, SettingsChange, Event, Job, HookAnswer, ErrorBody,
 )}

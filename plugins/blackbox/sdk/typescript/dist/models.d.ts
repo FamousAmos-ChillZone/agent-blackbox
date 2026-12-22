@@ -65,11 +65,17 @@ export interface Approval {
     summary?: string;
     state?: "waiting" | "approved" | "denied" | "expired";
     expires_at?: number;
+    reasons?: readonly string[];
 }
 /** A companion app's signed answer to a held change (the proof is made with its paired key). */
 export interface ApprovalAnswer {
     approve: boolean;
     proof: string;
+}
+/** ``blackbox approve``'s one-time challenge for one held change: the person confirms it from their own terminal when root writes *nonce* into *folder* (the root-owned folder the engine checks). */
+export interface ApprovalChallenge {
+    nonce: string;
+    folder: string;
 }
 /** One capability's setting for an agent (or every agent) and a project (or every project). */
 export interface Permission {

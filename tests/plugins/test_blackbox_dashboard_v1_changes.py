@@ -171,3 +171,27 @@ def test_protecting_an_agent_applies_and_stopping_is_held(v1, monkeypatch):
     off = v1.client.post(f"/api/v1/agents/{agent_id}/protection", headers=headers, json={"on": False})
     assert off.status_code == 428 and "Stop protecting" in off.json()["approval"]["summary"] and len(applied) == 1
     assert v1.client.post("/api/v1/agents/nobody/protection", headers=headers, json={"on": True}).status_code == 404
+
+
+def test_blackbox_approves_from_the_terminal_only_with_roots_proof(v1, monkeypatch):
+    """``approvals.challenge`` / ``approvals.confirm`` (``blackbox approve`` on v1): the held change is approved only
+    when root wrote the one-time challenge; without it protection stays on (403 approval_denied)."""
+    approvals = load_blackbox("approvals")
+    headers = _owner(v1)
+    assert v1.client.post("/api/v1/settings", headers=headers, json={"mode": "block"}).status_code == 200
+    held = v1.client.post("/api/v1/settings", headers=headers, json={"mode": "audit"}).json()["approval"]
+    assert held["reasons"] and held["summary"] == "; ".join(held["reasons"])
+    challenge = v1.client.post(f"/api/v1/approvals/{held['id']}/challenge", headers=headers).json()
+    assert challenge["nonce"] and challenge["folder"] == str(approvals.terminal.ROOT_FOLDER)
+    written = {}
+    monkeypatch.setattr(approvals.terminal, "proved", lambda folder, rid, nonce: written.get(rid) == nonce)
+    refused = v1.client.post(f"/api/v1/approvals/{held['id']}/confirm", headers=headers)
+    assert refused.status_code == 403 and refused.json()["error"]["code"] == "approval_denied"
+    again = v1.client.post(f"/api/v1/approvals/{held['id']}/challenge", headers=headers).json()   # FIX-0608 retry
+    written[held["id"]] = again["nonce"]
+    confirmed = v1.client.post(f"/api/v1/approvals/{held['id']}/confirm", headers=headers)
+    assert confirmed.status_code == 200 and confirmed.json()["state"] == "approved"
+    unknown = v1.client.post("/api/v1/approvals/nothing/challenge", headers=headers)
+    assert unknown.status_code == 409 and unknown.json()["error"]["code"] == "approval_expired"
+    as_agent(v1)
+    assert v1.client.post(f"/api/v1/approvals/{held['id']}/challenge").status_code == 403

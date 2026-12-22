@@ -141,6 +141,10 @@ export class Settings extends Namespace {
 export class Approvals extends Namespace {
   waiting(): Promise<Page<m.Approval>> { return this.fetchPage("/api/v1/approvals"); }
   get(id: string): Promise<m.Approval> { return this.fetchOne(`/api/v1/approvals/${one(id)}`); }
+  /** `blackbox approve`'s first step: a one-time challenge root proves from the person's own terminal. */
+  challenge(id: string): Promise<m.ApprovalChallenge> { return this.post(`/api/v1/approvals/${one(id)}/challenge`, {}); }
+  /** Its second step: approved only when root wrote the challenge (refused: `ApprovalDenied`). */
+  confirm(id: string): Promise<m.Approval> { return this.post(`/api/v1/approvals/${one(id)}/confirm`, {}); }
 }
 
 export class Agents extends Namespace {

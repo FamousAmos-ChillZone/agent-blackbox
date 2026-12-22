@@ -112,5 +112,42 @@ def approval(approval_id: str) -> Optional[models.Approval]:
     return models.Approval(id=approval_id, state="expired") if approval_id else None
 
 
-__all__ = ["CHOICES", "NotAsked", "answer_ask", "approval", "approvals_waiting", "ask", "asks", "permissions",
-           "set_permission"]
+class NotConfirmable(Exception):
+    """The held change can not be confirmed from the terminal now (the words say why)."""
+
+
+def challenge(approval_id: str) -> models.ApprovalChallenge:
+    """``blackbox approve``'s first step for *approval_id* (``Approvals.challenge``: claims its one prompt). Raises
+    :class:`NotConfirmable` when two apps contest a pairing, or there is nothing to confirm."""
+    from .. import approvals
+    if approvals.STORE.contested(approval_id):
+        raise NotConfirmable("two different apps ask to pair: neither can be confirmed")
+    nonce = approvals.STORE.challenge(approval_id)
+    if nonce is None:
+        raise NotConfirmable("nothing to confirm (unknown, expired or already asked)")
+    return models.ApprovalChallenge(nonce=nonce, folder=str(approvals.terminal.ROOT_FOLDER))
+
+
+def confirm(approval_id: str) -> Optional[models.Approval]:
+    """Its second step: the change approved only when root wrote the challenge (``terminal.proved``); None when not."""
+    from .. import approvals
+    folder = approvals.terminal.ROOT_FOLDER
+    if not approvals.STORE.confirm_from_terminal(approval_id, lambda rid, nonce: approvals.terminal.proved(folder, rid, nonce)):
+        return None
+    return approval(approval_id)
+
+
+__all__ = [
+    "CHOICES",
+    "NotAsked",
+    "NotConfirmable",
+    "answer_ask",
+    "approval",
+    "approvals_waiting",
+    "ask",
+    "asks",
+    "challenge",
+    "confirm",
+    "permissions",
+    "set_permission",
+]

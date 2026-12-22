@@ -43,7 +43,8 @@ def approval_record(held: Any, *, denied: bool = False) -> models.Approval:
     """A held change as the public record: its reasons as the summary, waiting or approved, and when it expires."""
     from .. import approvals
     state = "denied" if denied else "approved" if held.approved_at is not None else "waiting"
-    return models.Approval(id=held.id, summary="; ".join(str(reason) for reason in held.reasons), state=state,
+    reasons = tuple(str(reason) for reason in held.reasons)
+    return models.Approval(id=held.id, summary="; ".join(reasons), state=state, reasons=reasons,
                            expires_at=float(held.created) + approvals.APPROVAL_TTL_SECONDS)
 
 

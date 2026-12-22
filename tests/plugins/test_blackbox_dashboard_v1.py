@@ -115,6 +115,10 @@ def test_check_judges_for_the_asking_agent(v1, monkeypatch):
     assert verdict["decision"] == "allow" and verdict["checked"] is True and asked == {"tool": "bash", "agent": "codex"}
 
 
+#: The codes a caller the route's scopes do not admit is refused with (any other error is the route's own answer).
+SCOPE_REFUSALS = ("not_authorized", "scope_refused", "agent_cannot_change", "caller_unverified")
+
+
 def test_every_contract_route_is_mounted_and_unserved_ones_answer_501(v1, monkeypatch):
     """Each route is called as a caller its scopes admit; one the engine does not serve yet answers 501. The long
     calls are faked: this test must never start a real sync or attach (LES-120)."""
@@ -132,7 +136,9 @@ def test_every_contract_route_is_mounted_and_unserved_ones_answer_501(v1, monkey
             headers = {}
         answer = v1.client.request(route.method, route.path.replace("{id}", "x"), headers=headers,
                                    json={} if route.method == "POST" else None)
-        assert answer.status_code not in (401, 403), (route.operation, answer.status_code)
+        error = answer.json().get("error") if answer.status_code >= 400 else None
+        code = error.get("code") if isinstance(error, dict) else None   # hooks.event keeps its handler's own shape
+        assert code not in SCOPE_REFUSALS, (route.operation, answer.status_code, code)   # admitted (a 403 may be its own answer)
         if route.operation not in v1.routes.SERVED:
             assert answer.status_code == 501 and answer.json()["error"]["code"] == "internal", route.operation
     _as_plain_program(v1)

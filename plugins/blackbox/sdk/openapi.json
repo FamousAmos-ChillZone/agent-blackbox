@@ -66,6 +66,12 @@
           "id": {
             "type": "string"
           },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "state": {
             "enum": [
               "waiting",
@@ -97,6 +103,22 @@
         "required": [
           "approve",
           "proof"
+        ],
+        "type": "object"
+      },
+      "ApprovalChallenge": {
+        "description": "``blackbox approve``'s one-time challenge for one held change: the person confirms it from their own terminal when root writes *nonce* into *folder* (the root-owned folder the engine checks).",
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "nonce",
+          "folder"
         ],
         "type": "object"
       },
@@ -1131,6 +1153,90 @@
           }
         ],
         "summary": "A companion app's signed answer to a held change (needs its paired key).",
+        "tags": [
+          "approvals"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/approvals/{id}/challenge": {
+      "post": {
+        "operationId": "approvals.challenge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalChallenge"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "blackbox approve's first step: a one-time challenge for one held change, proved by root from the person's own terminal.",
+        "tags": [
+          "approvals"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/approvals/{id}/confirm": {
+      "post": {
+        "operationId": "approvals.confirm",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Its second step: the held change is approved only when root wrote the challenge.",
         "tags": [
           "approvals"
         ],
