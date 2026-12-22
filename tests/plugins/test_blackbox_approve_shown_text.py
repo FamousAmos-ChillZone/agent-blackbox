@@ -10,6 +10,8 @@ import io
 import pytest
 
 from plugins.blackbox.approvals import approve_command, stop_command, system_prompt
+
+from _fake_approvals import FakeApprovals
 from plugins.blackbox.kernel import display_safety, session_token
 
 #: One of each kind: escape, carriage return, line feed, C1 control, right-to-left override, isolate,
@@ -56,10 +58,9 @@ def test_a_very_long_text_says_how_much_is_left_out():
     assert shown == "x" * 100 + "… (4900 more characters)"
 
 
-def test_approve_shows_each_reason_on_its_one_line(monkeypatch):
-    monkeypatch.setattr(approve_command, "_call", lambda *_a, **_k: {"waiting": [{"id": "a" * 24, "reasons": [REASON]}]})
+def test_approve_shows_each_reason_on_its_one_line():
     tty = Tty("n\n")
-    assert approve_command.approve("http://127.0.0.1:9", tty, run=lambda *_a: 1) == 0
+    assert approve_command.approve(FakeApprovals([("a" * 24, [REASON])]), tty, run=lambda *_a: 1) == 0
     [first, *rest] = tty.shown.getvalue().splitlines()
     assert _nothing_hidden(tty.shown.getvalue())
     assert first.startswith("Turn protection DOWN: Stop protecting ~/a<U+001B>") and first.endswith("b from AI agents")
@@ -67,11 +68,8 @@ def test_approve_shows_each_reason_on_its_one_line(monkeypatch):
 
 
 def test_approve_and_stop_show_an_error_the_same_way(monkeypatch):
-    answers = {"/api/companion/approvals": {"waiting": [{"id": "a" * 24, "reasons": ["x"]}]},
-               "/api/approvals/terminal-challenge": {"ok": False, "error": REASON}}
-    monkeypatch.setattr(approve_command, "_call", lambda _url, path, *_a, **_k: answers[path])
     tty = Tty("y\n")
-    assert approve_command.approve("http://127.0.0.1:9", tty, run=lambda *_a: 1) == 1
+    assert approve_command.approve(FakeApprovals([("a" * 24, ["x"])], refuse_challenge=REASON), tty, run=lambda *_a: 1) == 1
     assert _nothing_hidden(tty.shown.getvalue()) and "<U+202E>" in tty.shown.getvalue()
     monkeypatch.setattr(stop_command, "_send", lambda *_a: (500, {"errors": [REASON]}))
     tty = Tty()
