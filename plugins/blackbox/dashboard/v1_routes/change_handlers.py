@@ -90,9 +90,11 @@ def _request_permission(call: Call) -> Any:
                                               instance=own_instance(call)))
     except engine.asks.NotAsked:
         return answers.error(call.request, 400, "invalid_request",
-                             f"{request.capability} is not asked for: it is allowed or blocked for this agent")
+                             f"{request.capability} is not asked for: it is allowed or blocked for this agent",
+                             param="capability")
     except KeyError:
-        return answers.error(call.request, 400, "invalid_request", f"no capability {request.capability}")
+        return answers.error(call.request, 400, "invalid_request", f"no capability {request.capability}",
+                             param="capability")
 
 
 def _answer_ask(call: Call) -> Any:

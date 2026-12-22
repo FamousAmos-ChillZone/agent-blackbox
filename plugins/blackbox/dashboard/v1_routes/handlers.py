@@ -52,13 +52,13 @@ def _check(call: Call) -> Any:
                                              cwd=str(data.get("cwd") or ""),
                                              agent=None if data.get("agent") is None else str(data["agent"]))
     except (ValueError, KeyError, TypeError, AttributeError):
-        return answers.error(call.request, 400, "invalid_request", "a check names a tool and its arguments")
+        return answers.error(call.request, 400, "invalid_request", "a check names a tool and its arguments", param="tool")
     caller = call.caller
     label = engine.custom_agents.decide(request.agent, scope=caller.scope, program=caller.program,
                                         signer=caller.signer, pid=caller.pid, agent=caller.agent,
                                         verified=caller.verified)   # P7: a name binds to its program
-    if label.refusal:
-        return answers.error(call.request, *label.refusal)
+    if label.refusal:   # a malformed label names the field; a refused caller is no field's fault
+        return answers.error(call.request, *label.refusal, param="agent" if label.refusal[1] == "invalid_request" else "")
     try:
         return answers.ok(call.front.check(request, agent=label.agent, owner_view=caller.scope == OWNER))
     except Exception:   # Blackbox itself is broken: answer 503, the asker's fail-open policy decides (design §4.8)
@@ -164,7 +164,7 @@ def _agent_actions(call: Call) -> Any:
 
 def _agent_process(call: Call) -> Any:
     if not call.ident.isdigit() or not 1 < int(call.ident) <= MAX_PID:
-        return answers.error(call.request, 400, "invalid_request", "the id is a process id")
+        return answers.error(call.request, 400, "invalid_request", "the id is a process id", param="id")
     return answers.ok(call.front.agent_process(int(call.ident)))
 
 

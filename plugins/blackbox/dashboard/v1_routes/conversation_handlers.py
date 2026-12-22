@@ -40,13 +40,22 @@ def _occurrence(call: Call) -> Any:
                    call)
 
 
+def _missing(call: Call, name: str) -> Any:
+    """The answer for a read whose required query parameter *name* was not given: 400 naming it, never a 404."""
+    return answers.error(call.request, 400, "invalid_request", f"{name} is required", param=name)
+
+
 def _kept_prompt(call: Call) -> Any:
     entry = call.query.get("entry") or ""
+    if not entry:
+        return _missing(call, "entry")
     return _served(lambda: engine.conversation.kept_prompt(call.ident, entry, asker=_asker(call)), call)
 
 
 def _shield_event(call: Call) -> Any:
     event = call.query.get("event") or ""
+    if not event:
+        return _missing(call, "event")
     return _served(lambda: engine.conversation.shield_event(call.ident, event, asker=_asker(call)), call)
 
 

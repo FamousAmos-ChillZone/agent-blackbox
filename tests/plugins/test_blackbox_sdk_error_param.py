@@ -71,3 +71,24 @@ def test_both_clients_read_the_field_onto_the_error():
     told = json.loads(subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True,
                                      timeout=60, check=True).stdout)
     assert told == {"name": "InvalidRequest", "param": "scope.folder"}
+
+
+def test_every_refusal_of_one_field_names_it(v1):
+    """The reviewer's nit and Low: a read missing its required parameter is 400 naming it (never a 404), and every
+    other refusal of one field names that field."""
+    from _v1_app import as_agent
+    headers = {"X-Blackbox-Token": v1.bearer}
+    as_plain_program(v1)
+
+    def refused(answer):
+        assert answer.status_code == 400, answer.text[:200]
+        return answer.json()["error"]["param"]
+
+    assert refused(v1.client.get("/api/v1/agents/instances/claude-code:aaaaaaaaaaaaaaaa/prompts", headers=headers)) == "entry"
+    assert refused(v1.client.get("/api/v1/shields/trader/event", headers=headers)) == "event"
+    assert refused(v1.client.get("/api/v1/agents/processes/not-a-pid", headers=headers)) == "id"
+    assert refused(v1.client.post("/api/v1/check", headers=headers, json={"args": {}})) == "tool"
+    assert refused(v1.client.post("/api/v1/check", headers=headers,
+                                  json={"tool": "bash", "args": {}, "agent": "custom:Not A Name"})) == "agent"
+    as_agent(v1)
+    assert refused(v1.client.post("/api/v1/asks", json={"capability": "no-such-thing"})) == "capability"
