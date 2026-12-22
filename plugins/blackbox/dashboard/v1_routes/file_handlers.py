@@ -26,7 +26,7 @@ MAX_REFUSALS = 200
 def _refusals(call: Call) -> Any:
     raw = call.query.get("limit") or "50"
     if not raw.isdigit():
-        return answers.error(call.request, 400, "invalid_request", "limit is a number")
+        return answers.error(call.request, 400, "invalid_request", "limit is a number", param="limit")
     found = call.front.file_refusals(limit=min(int(raw), MAX_REFUSALS))
     return answers.page(found, None)
 

@@ -4,6 +4,7 @@ of its type and, where the record names them, one of its values; nothing else ge
 Usage::
 
     change = read_record(models.PermissionChange, json.loads(body))   # raises BadRecord with words for the caller
+    # BadRecord.param names the field refused: "mode", a nested record's "scope.folder", a list item's "rules[2]"
 
 A field left out takes the record's default; a required one left out, an unknown field, a wrong type or a value the
 record does not allow is refused (the handler answers 400 ``invalid_request`` with the words). A nested record is
@@ -20,29 +21,42 @@ _TYPES = {"str": str, "int": int, "float": (int, float), "bool": bool}
 
 
 class BadRecord(ValueError):
-    """The body is not this record (the message says why, for the caller)."""
+    """The body is not this record: the message says why, for the caller, and ``param`` names the field refused
+    ("" when the body as a whole is wrong), as the error envelope's ``param``."""
+
+    def __init__(self, message: str, *, param: str = "") -> None:
+        super().__init__(message)
+        self.param = param
+
+
+def _inside(where: str, bad: BadRecord) -> BadRecord:
+    """*bad*, refused inside the field *where*: its ``param`` gets *where* in front."""
+    return BadRecord(str(bad), param=f"{where}.{bad.param}" if bad.param else where)
 
 
 def _value(fact: FieldFact, value: Any) -> Any:
     if value is None:
         if fact.optional:
             return None
-        raise BadRecord(f"{fact.name} can not be empty")
+        raise BadRecord(f"{fact.name} can not be empty", param=fact.name)
     if fact.many:
         if not isinstance(value, list):
-            raise BadRecord(f"{fact.name} is a list")
-        return tuple(_one(fact, each) for each in value)
-    return _one(fact, value)
+            raise BadRecord(f"{fact.name} is a list", param=fact.name)
+        return tuple(_one(fact, each, f"{fact.name}[{index}]") for index, each in enumerate(value))
+    return _one(fact, value, fact.name)
 
 
-def _one(fact: FieldFact, value: Any) -> Any:
+def _one(fact: FieldFact, value: Any, where: str) -> Any:
     if fact.kind == "record":
-        return read_record(fact.inner, value)
+        try:
+            return read_record(fact.inner, value)
+        except BadRecord as bad:
+            raise _inside(where, bad) from None
     wanted = _TYPES.get(fact.kind)
     if wanted is None or isinstance(value, bool) and fact.kind != "bool" or not isinstance(value, wanted):
-        raise BadRecord(f"{fact.name} is a {fact.kind}")
+        raise BadRecord(f"{fact.name} is a {fact.kind}", param=where)
     if fact.choices and value not in fact.choices:
-        raise BadRecord(f"{fact.name} is one of: {', '.join(fact.choices)}")
+        raise BadRecord(f"{fact.name} is one of: {', '.join(fact.choices)}", param=where)
     return float(value) if fact.kind == "float" else value
 
 
@@ -52,10 +66,10 @@ def read_record(model: type, data: Any) -> Any:
     facts = {fact.name: fact for fact in fields_of(model)}
     unknown = sorted(set(data) - set(facts))
     if unknown:
-        raise BadRecord(f"{model.__name__} has no field {unknown[0]}")
+        raise BadRecord(f"{model.__name__} has no field {unknown[0]}", param=str(unknown[0]))
     missing = [name for name, fact in facts.items() if fact.required and name not in data]
     if missing:
-        raise BadRecord(f"{model.__name__} needs {missing[0]}")
+        raise BadRecord(f"{model.__name__} needs {missing[0]}", param=missing[0])
     return model(**{name: _value(facts[name], value) for name, value in data.items()})
 
 

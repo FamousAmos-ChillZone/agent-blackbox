@@ -23,6 +23,8 @@ export interface ErrorFacts {
     retryable?: boolean;
     details?: Record<string, string>;
     status?: number;
+    /** The request field the engine refused ("scope.folder", "rules[2]"; "" when no one field is). */
+    param?: string;
 }
 export declare class BlackboxError extends Error {
     static defaultCode: string;
@@ -32,6 +34,7 @@ export declare class BlackboxError extends Error {
     readonly retryable: boolean;
     readonly details: Record<string, string>;
     readonly status: number;
+    readonly param: string;
     constructor(message: string, facts?: ErrorFacts);
 }
 export declare class EngineUnavailable extends BlackboxError {

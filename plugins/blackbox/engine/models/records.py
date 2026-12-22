@@ -378,7 +378,8 @@ class HookAnswer:
 
 @dataclass(frozen=True)
 class ErrorBody:
-    """Why a request failed: a stable ``code``, words for people, a help page and the request's id."""
+    """Why a request failed: a stable ``code``, words for people, a help page and the request's id. ``param``: the
+    request field refused, for ``invalid_request`` ("scope.folder", "rules[2]"; "" when no one field is)."""
 
     code: str
     message: str = ""
@@ -386,6 +387,7 @@ class ErrorBody:
     request_id: str = ""
     retryable: bool = False
     details: Mapping[str, str] = field(default_factory=dict)
+    param: str = ""
 
 
 #: Every public record, by name, in the order the spec and the client list them.

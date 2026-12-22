@@ -61,11 +61,12 @@ RETRYABLE = frozenset({"engine_unavailable", "rate_limited", "graph_unavailable"
 
 
 def error_body(code: str, message: str, *, request_id: str, base_url: str,
-               details: Optional[Mapping[str, str]] = None) -> ErrorBody:
-    """The envelope's body for *code* (one of :data:`CODES`; anything else is ``internal``)."""
+               details: Optional[Mapping[str, str]] = None, param: str = "") -> ErrorBody:
+    """The envelope's body for *code* (one of :data:`CODES`; anything else is ``internal``); *param* names the
+    request field refused."""
     code = code if code in CODES else "internal"
     return ErrorBody(code=code, message=message, doc_url=base_url.rstrip("/") + DOC_PATH + code, request_id=request_id,
-                     retryable=code in RETRYABLE, details=dict(details or {}))
+                     retryable=code in RETRYABLE, details=dict(details or {}), param=param)
 
 
 __all__ = ["CLIENT_CODES", "CODES", "DESCRIPTIONS", "DOC_PATH", "HELP_CODES", "RETRYABLE", "error_body"]

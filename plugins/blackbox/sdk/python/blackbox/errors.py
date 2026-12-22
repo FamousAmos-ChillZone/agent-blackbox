@@ -41,7 +41,7 @@ class BlackboxError(Exception):
 
     def __init__(self, message: str, *, code: str = "", doc_url: str = "", request_id: str = "",
                  retryable: bool = False, details: Optional[Mapping[str, object]] = None, status: int = 0,
-                 base_url: str = ""):
+                 base_url: str = "", param: str = ""):
         super().__init__(message)
         self.message = message
         self.code = code or self.default_code
@@ -52,6 +52,8 @@ class BlackboxError(Exception):
         self.retryable = retryable
         self.details = dict(details or {})
         self.status = status
+        #: The request field the engine refused ("scope.folder", "rules[2]"; "" when no one field is).
+        self.param = param
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(code={self.code!r}, message={self.message!r}, request_id={self.request_id!r})"
@@ -181,12 +183,13 @@ def from_answer(status: int, body: object, *, base_url: str, request_id: str = "
         request_id = str(envelope.get("request_id") or request_id)
         retryable = bool(envelope.get("retryable"))
         details = envelope.get("details") if isinstance(envelope.get("details"), dict) else {}
+        param = str(envelope.get("param") or "")
     else:
         code = BY_STATUS.get(status, "internal")
-        message, doc_url, retryable, details = f"the engine answered {status}", "", status >= 500, {}
+        message, doc_url, retryable, details, param = f"the engine answered {status}", "", status >= 500, {}, ""
     cls = BY_CODE.get(code) or BY_CODE.get(BY_STATUS.get(status, "internal"), EngineError)
     return cls(message, code=code, doc_url=doc_url or base_url + DOC_PATH + code, request_id=request_id,
-               retryable=retryable, details=details, status=status)
+               retryable=retryable, details=details, status=status, param=param)
 
 
 __all__ = [

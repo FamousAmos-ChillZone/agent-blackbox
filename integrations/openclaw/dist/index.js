@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:47ab5a94173a22439dbf5f08fb4764f915941809c931a926139c82d9d9a5e03a */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:27e222f8999b0b2aa20c7c6248f3ca5ffe246bd3666e646f7c857f9396bafa9a */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3645,6 +3645,7 @@ var BlackboxError = class extends Error {
   retryable;
   details;
   status;
+  param;
   constructor(message, facts = {}) {
     super(message);
     this.name = new.target.name;
@@ -3654,6 +3655,7 @@ var BlackboxError = class extends Error {
     this.retryable = facts.retryable ?? false;
     this.details = facts.details ?? {};
     this.status = facts.status ?? 0;
+    this.param = facts.param ?? "";
   }
 };
 var EngineUnavailable = class extends BlackboxError {
@@ -3755,6 +3757,7 @@ function fromAnswer(status, body, baseUrl, requestId = "") {
     code,
     details,
     status,
+    param: text(envelope, "param", ""),
     docUrl: text(envelope, "doc_url", baseUrl + DOC_PATH + code),
     requestId: text(envelope, "request_id", requestId),
     retryable: envelope ? envelope.retryable === true : status >= 500

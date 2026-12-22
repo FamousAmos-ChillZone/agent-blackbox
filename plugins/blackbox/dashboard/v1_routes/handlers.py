@@ -81,7 +81,7 @@ def _findings_recent(call: Call) -> Any:
     try:
         limit = int(call.query.get("limit") or 20)
     except ValueError:
-        return answers.error(call.request, 400, "invalid_request", "limit is a number")
+        return answers.error(call.request, 400, "invalid_request", "limit is a number", param="limit")
     found = call.front.findings_recent(limit=limit, cursor=call.query.get("cursor"), agent=_own_agent(call),
                                        instance=own_instance(call))
     return answers.page(found.items, found.next_cursor, total=found.total)
@@ -96,7 +96,7 @@ def _events(call: Call) -> Any:
     try:
         wait = max(0.0, float(call.query.get("wait") or 0))
     except ValueError:
-        return answers.error(call.request, 400, "invalid_request", "wait is a number of seconds")
+        return answers.error(call.request, 400, "invalid_request", "wait is a number of seconds", param="wait")
     kinds = tuple(kind for kind in (call.query.get("kinds") or "").split(",") if kind)
     found = call.front.events_after(cursor=call.query.get("cursor") or "", kinds=kinds, wait=wait,
                                     agent=_own_agent(call), instance=own_instance(call))
@@ -112,7 +112,8 @@ def _threat_lookup(call: Call) -> Any:
             return response
     value = call.query.get("value") or ""
     if not value.strip() or len(value) > MAX_VALUE_CHARS:
-        return answers.error(call.request, 400, "invalid_request", f"value is one exact value, 1 to {MAX_VALUE_CHARS} characters")
+        return answers.error(call.request, 400, "invalid_request", f"value is one exact value, 1 to {MAX_VALUE_CHARS} characters",
+                             param="value")
     try:
         return answers.ok(call.front.threat_lookup(value))
     except LookupError:   # could not tell is said so, never answered as clean (LES-PENDING-6de9d4)
@@ -155,7 +156,7 @@ def _agent_instances(call: Call) -> Any:
 def _agent_actions(call: Call) -> Any:
     numbers = _numbers(call, "limit")
     if numbers is None:
-        return answers.error(call.request, 400, "invalid_request", "limit is a number")
+        return answers.error(call.request, 400, "invalid_request", "limit is a number", param="limit")
     found = call.front.agent_actions(call.ident, limit=int(numbers["limit"] or 50), cursor=call.query.get("cursor"),
                                      agent=_own_agent(call), instance=own_instance(call))
     return answers.page(found.items, found.next_cursor) if found else answers.error(call.request, 404, "not_found", "no such agent instance")

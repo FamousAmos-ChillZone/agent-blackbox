@@ -28,6 +28,8 @@ export interface ErrorFacts {
   retryable?: boolean;
   details?: Record<string, string>;
   status?: number;
+  /** The request field the engine refused ("scope.folder", "rules[2]"; "" when no one field is). */
+  param?: string;
 }
 
 export class BlackboxError extends Error {
@@ -38,6 +40,7 @@ export class BlackboxError extends Error {
   readonly retryable: boolean;
   readonly details: Record<string, string>;
   readonly status: number;
+  readonly param: string;
 
   constructor(message: string, facts: ErrorFacts = {}) {
     super(message);
@@ -50,6 +53,7 @@ export class BlackboxError extends Error {
     this.retryable = facts.retryable ?? false;
     this.details = facts.details ?? {};
     this.status = facts.status ?? 0;
+    this.param = facts.param ?? "";
   }
 }
 
@@ -110,7 +114,7 @@ export function fromAnswer(status: number, body: unknown, baseUrl: string, reque
     ? Object.fromEntries(Object.entries(envelope.details).map(([key, value]) => [key, String(value)])) : {};
   const Class = BY_CODE[code] ?? BY_CODE[fallback] ?? EngineError;
   return new Class(text(envelope, "message", `the engine answered ${status}`), {
-    code, details, status,
+    code, details, status, param: text(envelope, "param", ""),
     docUrl: text(envelope, "doc_url", baseUrl + DOC_PATH + code),
     requestId: text(envelope, "request_id", requestId),
     retryable: envelope ? envelope.retryable === true : status >= 500,

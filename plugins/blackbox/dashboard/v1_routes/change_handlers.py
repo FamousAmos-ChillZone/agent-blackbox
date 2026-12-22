@@ -30,7 +30,8 @@ def record(call: Call, model: type) -> Any:
     try:
         return engine.models.read_record(model, json.loads(call.body or b"{}"))
     except (ValueError, RecursionError) as bad:   # BadRecord is a ValueError, as is a body that is not JSON
-        raise _Refused(answers.error(call.request, 400, "invalid_request", str(bad) or "the body is not JSON")) from None
+        raise _Refused(answers.error(call.request, 400, "invalid_request", str(bad) or "the body is not JSON",
+                                     param=getattr(bad, "param", ""))) from None
 
 
 class _Refused(Exception):

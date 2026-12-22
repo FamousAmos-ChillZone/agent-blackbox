@@ -273,7 +273,7 @@ One turn of the conversation around a finding.
 
 ## ErrorBody
 
-Why a request failed: a stable ``code``, words for people, a help page and the request's id.
+Why a request failed: a stable ``code``, words for people, a help page and the request's id. ``param``: the request field refused, for ``invalid_request`` ("scope.folder", "rules[2]"; "" when no one field is).
 
 | Field | Type | Always there |
 |---|---|---|
@@ -281,6 +281,7 @@ Why a request failed: a stable ``code``, words for people, a help page and the r
 | `details` | map of text to text | no |
 | `doc_url` | text | no |
 | `message` | text | no |
+| `param` | text | no |
 | `request_id` | text | no |
 | `retryable` | true or false | no |
 

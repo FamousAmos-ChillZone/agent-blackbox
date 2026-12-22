@@ -24,6 +24,7 @@ export class BlackboxError extends Error {
     retryable;
     details;
     status;
+    param;
     constructor(message, facts = {}) {
         super(message);
         this.name = new.target.name;
@@ -35,6 +36,7 @@ export class BlackboxError extends Error {
         this.retryable = facts.retryable ?? false;
         this.details = facts.details ?? {};
         this.status = facts.status ?? 0;
+        this.param = facts.param ?? "";
     }
 }
 export class EngineUnavailable extends BlackboxError {
@@ -121,7 +123,7 @@ export function fromAnswer(status, body, baseUrl, requestId = "") {
         ? Object.fromEntries(Object.entries(envelope.details).map(([key, value]) => [key, String(value)])) : {};
     const Class = BY_CODE[code] ?? BY_CODE[fallback] ?? EngineError;
     return new Class(text(envelope, "message", `the engine answered ${status}`), {
-        code, details, status,
+        code, details, status, param: text(envelope, "param", ""),
         docUrl: text(envelope, "doc_url", baseUrl + DOC_PATH + code),
         requestId: text(envelope, "request_id", requestId),
         retryable: envelope ? envelope.retryable === true : status >= 500,

@@ -253,7 +253,7 @@ export interface HookAnswer {
     note?: string;
     recorded?: boolean;
 }
-/** Why a request failed: a stable ``code``, words for people, a help page and the request's id. */
+/** Why a request failed: a stable ``code``, words for people, a help page and the request's id. ``param``: the request field refused, for ``invalid_request`` ("scope.folder", "rules[2]"; "" when no one field is). */
 export interface ErrorBody {
     code: string;
     message?: string;
@@ -261,6 +261,7 @@ export interface ErrorBody {
     request_id?: string;
     retryable?: boolean;
     details?: Record<string, string>;
+    param?: string;
 }
 /** One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. */
 export interface AgentInstance {

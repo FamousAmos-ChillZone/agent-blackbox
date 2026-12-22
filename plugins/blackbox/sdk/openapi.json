@@ -710,7 +710,7 @@
         "type": "object"
       },
       "ErrorBody": {
-        "description": "Why a request failed: a stable ``code``, words for people, a help page and the request's id.",
+        "description": "Why a request failed: a stable ``code``, words for people, a help page and the request's id. ``param``: the request field refused, for ``invalid_request`` (\"scope.folder\", \"rules[2]\"; \"\" when no one field is).",
         "properties": {
           "code": {
             "type": "string"
@@ -725,6 +725,9 @@
             "type": "string"
           },
           "message": {
+            "type": "string"
+          },
+          "param": {
             "type": "string"
           },
           "request_id": {

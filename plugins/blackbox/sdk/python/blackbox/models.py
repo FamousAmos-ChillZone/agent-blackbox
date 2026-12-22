@@ -366,7 +366,7 @@ class HookAnswer(_Record):
 
 @dataclass(frozen=True)
 class ErrorBody(_Record):
-    """Why a request failed: a stable ``code``, words for people, a help page and the request's id."""
+    """Why a request failed: a stable ``code``, words for people, a help page and the request's id. ``param``: the request field refused, for ``invalid_request`` ("scope.folder", "rules[2]"; "" when no one field is)."""
 
     code: str = ""
     message: str = ''
@@ -374,6 +374,7 @@ class ErrorBody(_Record):
     request_id: str = ''
     retryable: bool = False
     details: Mapping[str, str] = field(default_factory=dict)
+    param: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

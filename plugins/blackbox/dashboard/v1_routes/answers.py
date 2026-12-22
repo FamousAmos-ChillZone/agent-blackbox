@@ -52,11 +52,12 @@ def held(approval: Any, rid: Optional[str] = None) -> Any:
     return _json({"approval": _plain(approval)}, HELD_STATUS, rid or request_id())
 
 
-def error(request: Any, status: int, code: str, message: str, rid: Optional[str] = None) -> Any:
-    """The envelope, its ``doc_url`` on this engine (``engine.errors.error_body``)."""
+def error(request: Any, status: int, code: str, message: str, rid: Optional[str] = None, *, param: str = "") -> Any:
+    """The envelope, its ``doc_url`` on this engine (``engine.errors.error_body``); *param* names the request field
+    refused."""
     rid = rid or request_id()
     base = f"{request.url.scheme}://{request.url.netloc}"
-    body = engine.errors.error_body(code, message, request_id=rid, base_url=base)
+    body = engine.errors.error_body(code, message, request_id=rid, base_url=base, param=param)
     return _json({"error": dataclasses.asdict(body)}, status, rid)
 
 
