@@ -16,10 +16,24 @@ from __future__ import annotations
 import sys
 
 if sys.platform == "darwin":
-    from .macos import (display_command, entitlements_command, intact_command, notarisation_command,
-                        requirement_command, run)
+    from .macos import (
+        display_command,
+        entitlements_command,
+        extract_command,
+        intact_command,
+        notarisation_command,
+        requirement_command,
+        run,
+    )
 else:
-    from .unsupported import (display_command, entitlements_command, intact_command, notarisation_command,
-                              requirement_command, run)
+    from .unsupported import (
+        display_command,
+        entitlements_command,
+        extract_command,
+        intact_command,
+        notarisation_command,
+        requirement_command,
+        run,
+    )
 
-__all__ = ["display_command", "entitlements_command", "intact_command", "notarisation_command", "requirement_command", "run"]
+__all__ = ["display_command", "entitlements_command", "extract_command", "intact_command", "notarisation_command", "requirement_command", "run"]

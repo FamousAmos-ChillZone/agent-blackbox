@@ -926,12 +926,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,001 Python files, 149,054 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,002 Python files, 149,185 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 210 | 30,392 | `████████████████████` |
-| `kernel/` | 134 | 17,287 | `███████████` |
+| `kernel/` | 135 | 17,418 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,711 | `████████` |
@@ -1731,7 +1731,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 134 files · 17,287 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 135 files · 17,418 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1759,6 +1759,7 @@ Click a module to open its file list.
 | `canonical_json/__init__.py` | One text per JSON-like value, for a digest: the same value always gives the same text, whatever the |
 | `code_identity/__init__.py` | Which Blackbox code a running process loaded, and whether the code on disk is still that code |
 | `code_signing/__init__.py` | Whether a program's code signature is REAL — verified, not just displayed (read-only) |
+| `code_signing/pinned.py` | A self-signed app trusted by its OWN certificate, pinned when the person first confirmed it |
 | `code_signing/platform/__init__.py` | The operating-system seam of:mod:`kernel.code_signing`: the commands that ask the system who |
 | `code_signing/platform/macos.py` | macOS: who signed a program, asked of ``codesign`` and Gatekeeper's ``spctl`` (see |
 | `code_signing/platform/unsupported.py` | Any system but macOS: there is no ``codesign`` to ask, so nothing is run and every answer is |

@@ -26,9 +26,13 @@ def display_command(path: str) -> list[str]:
     return []
 
 
+def extract_command(path: str, prefix: str) -> list[str]:
+    return []
+
+
 def run(command: list[str]) -> Optional[tuple[int, str]]:
     """Nothing to run here: always None."""
     return None
 
 
-__all__ = ["display_command", "entitlements_command", "intact_command", "notarisation_command", "requirement_command", "run"]
+__all__ = ["display_command", "entitlements_command", "extract_command", "intact_command", "notarisation_command", "requirement_command", "run"]
