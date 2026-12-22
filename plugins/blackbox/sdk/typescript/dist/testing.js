@@ -74,6 +74,8 @@ export class FakeEngine {
     troubleOnCheck = null;
     calls = [];
     checked = [];
+    /** Every request's `blackbox-client` header ("" none), in order. */
+    clients = [];
     /** Every credential a request carried, in order. */
     tokensSeen = [];
     /** What an impostor on the port was sent (`swapInImpostor`). */
@@ -356,6 +358,8 @@ export class FakeEngine {
     }
     async reply(request, response) {
         const requestId = "fake-" + hex(4);
+        const named = request.headers["blackbox-client"];
+        this.clients.push(typeof named === "string" ? named : "");
         const chunks = [];
         for await (const chunk of request)
             chunks.push(chunk);

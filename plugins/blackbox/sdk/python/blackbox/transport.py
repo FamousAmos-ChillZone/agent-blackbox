@@ -32,6 +32,7 @@ from typing import Mapping, Optional
 from urllib.parse import urlencode
 
 from . import errors, proof
+from .version import CLIENT_HEADERS
 
 #: The one host the client ever asks.
 LOOPBACK_HOSTS = frozenset({"127.0.0.1"})
@@ -88,7 +89,7 @@ class Transport:
         """Send one request (on a connection proven first when *owner* is given) and return its answer."""
         connection = http.client.HTTPConnection(self.host, self.port, timeout=timeout or self.timeout)
         try:
-            headers = {"Accept": "application/json"}
+            headers = {**CLIENT_HEADERS, "Accept": "application/json"}
             if owner is not None:
                 proven = self._prove(connection, owner)
                 if connection.sock is None or connection.sock is not proven:
@@ -115,7 +116,7 @@ class Transport:
         """Ask for a signed nonce on *connection*; return its socket when the engine proved itself on it."""
         nonce = proof.new_nonce()
         answer = self._exchange(connection, "GET", f"{HEALTH_PATH}?{urlencode({'nonce': nonce})}", None,
-                                {"Accept": "application/json"})
+                                {**CLIENT_HEADERS, "Accept": "application/json"})
         signed = answer.body.get("proof") if isinstance(answer.body, dict) else None
         if answer.status != 200 or not proof.verify(owner.key, nonce, owner.port, owner.instance_id, signed):
             raise errors.EngineIdentityUnproven(f"the program on port {self.port} could not prove it is the recorded "

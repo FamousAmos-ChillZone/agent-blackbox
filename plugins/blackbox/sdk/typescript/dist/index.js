@@ -9,8 +9,7 @@
  *
  * The same contract as the Python client (blackbox); its records are generated from the engine.
  */
-/** This client's version (package.json's; a test keeps the two equal). */
-export const VERSION = "0.1.0";
+export { VERSION } from "./version.js";
 export { API, AgentClient, Client, MIN_ENGINE_VERSION, connect } from "./client.js";
 export { Agent } from "./agent.js";
 export * from "./errors.js";

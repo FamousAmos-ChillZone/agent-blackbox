@@ -24,8 +24,7 @@ from .client import API, MIN_ENGINE_VERSION, AgentClient, Client, ClientOptions,
 from .namespaces import Change, Page
 from .pages import PageNotFollowable
 from .models import Health
-
-__version__ = "0.1.0"
+from .version import VERSION as __version__
 
 __all__ = [
     "API", "MIN_ENGINE_VERSION", "Agent", "AgentClient", "AsyncAgent", "AsyncClient", "Change", "Client", "ClientOptions", "EventStream", "Health", "Page", "PageNotFollowable", "Subscription", "__version__",

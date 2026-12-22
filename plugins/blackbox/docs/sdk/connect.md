@@ -112,6 +112,10 @@ report a problem.
 
 When Blackbox restarts, its key changes. The client notices, reads the new key once and retries.
 
+Every request says which client sent it: a `Blackbox-Client` header (`python/0.1.0` or `ts/0.1.0`) and a matching
+`User-Agent`. Blackbox writes the client into the audit rows it keeps about SDK use (for example, each read of a
+conversation's text), so the person can see which program and which SDK version asked.
+
 ## Options
 
 | Python | TypeScript | Default | What it does |

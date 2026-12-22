@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-996 Python files, 147,829 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+998 Python files, 147,978 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,11 +936,11 @@ plugins/blackbox/
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,711 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 67 | 8,621 | `██████` |
+| `dashboard/` | 67 | 8,640 | `██████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `engine/` | 31 | 4,288 | `███` |
-| `sdk/` | 26 | 3,507 | `██` |
+| `engine/` | 31 | 4,291 | `███` |
+| `sdk/` | 28 | 3,634 | `██` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,526 | `██` |
@@ -1502,7 +1502,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 67 files · 8,621 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 67 files · 8,640 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -2005,7 +2005,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 31 files · 4,288 lines</summary>
+<summary><b><code>engine/</code></b> · 31 files · 4,291 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2088,7 +2088,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 26 files · 3,507 lines</summary>
+<summary><b><code>sdk/</code></b> · 28 files · 3,634 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2117,7 +2117,9 @@ Click a module to open its file list.
 | `python/blackbox/testing/agents.py` | The test engine's agents operations: ``agents.list``, the instances (``agents.instances``, ``agents.instance``) |
 | `python/blackbox/testing/event_log.py` | The FakeEngine's event log: what ``GET /api/v1/events`` reads — ordered, trimmed, resumable, gaps said out loud |
 | `python/blackbox/testing/impostor.py` | A program that takes the engine's port after a client connected: answers like an engine (a proof it can not |
+| `python/blackbox/testing/serving.py` | How the ``FakeEngine`` answers on the wire (split from the package entry by the size alarm): its request handler |
 | `python/blackbox/transport.py` | The one way the client sends a request: HTTP to 127.0.0.1, one connection per request, proven first |
+| `python/blackbox/version.py` | This client's version, and how it names itself to the engine on every request |
 
 </details>
 
