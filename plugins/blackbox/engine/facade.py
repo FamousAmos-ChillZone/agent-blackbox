@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Generic, Optional, TypeVar
 
+from ..kernel import agent_hosts
 from . import asks, configuration, instances, models, readings
 from .changes import Outcome, through_approvals
 from .jobs import JobBook
@@ -66,7 +67,9 @@ def _event(row: dict) -> models.Event:
 def _own(row: dict, agent: str, instance: str) -> bool:
     """A finding row is the asking agent's own only when it is its INSTANCE's (Sara's U1: never every instance of its
     type); an instance that could not be told owns nothing."""
-    return bool(instance) and row.get("framework") == agent and row.get("session_id") == instance
+    framework = str(row.get("framework") or "")
+    return bool(instance) and framework == agent and \
+        agent_hosts.instance_key(framework, str(row.get("session_id") or "")) == instance
 
 
 def _offset(cursor: Optional[str]) -> int:

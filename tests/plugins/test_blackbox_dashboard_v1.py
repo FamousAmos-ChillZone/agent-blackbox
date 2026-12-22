@@ -458,6 +458,25 @@ def test_u1_an_agent_whose_instance_can_not_be_told_sees_nothing(v1, monkeypatch
     assert [row["id"] for row in owner] == ["f-a", "f-b"]   # the owner sees every instance
 
 
+def test_u1_a_hermes_caller_sees_its_own_findings_and_events_through_its_tracked_instance(v1, monkeypatch):
+    """Sara's check of U1 (the instance key equals the rows' session_id): the Hermes guard writes the agent's RAW
+    session id, while the tracker keys a Hermes session ``session_key("hermes", raw, "")``. A Hermes caller then saw
+    none of its own findings and events (it failed closed, but "an agent reads its own" did not hold). Written through
+    the real audit writer; another Hermes session's finding stays unreadable."""
+    audit, hosts = load_blackbox("audit"), load_blackbox("kernel.agent_hosts")
+    mine, theirs = "20261222_010101_aaaa", "20261222_020202_bbbb"
+    for raw, ident in ((mine, "f-mine"), (theirs, "f-theirs")):
+        audit.record(event="pre_tool_call", detail={"session_id": raw, "tool_name": "terminal"},
+                     findings=[{"identifier": ident, "category": "dependency", "severity": "high", "title": ident,
+                                "evidence": "e"}])
+    _instance_is(monkeypatch, hosts.session_key("hermes", mine, ""))
+    _as_agent(v1, "hermes")
+    assert [row["id"] for row in v1.client.get("/api/v1/findings").json()["items"]] == ["f-mine"]
+    assert v1.client.get("/api/v1/findings/f-theirs").status_code == 404
+    events = v1.client.get("/api/v1/events").json()["items"]
+    assert [event["ref"] for event in events if event["kind"] == "finding"] == ["f-mine"]
+
+
 def test_u1_two_open_sessions_on_one_pid_resolve_to_the_newest(v1):
     """Elias's review: /clear or a resume can leave two open sessions on one agent process; the connection belongs to
     the one started last, whatever order the store keeps them in."""
