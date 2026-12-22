@@ -107,7 +107,11 @@ const scenarios: Record<string, () => Promise<void>> = {
     assert.equal((await bb.check("bash", { command: "ls" })).checked, true);
     await assert.rejects(bb.findings.recent(), NotAuthorized);
   },
-  async unproven() { await assert.rejects(connect(), EngineIdentityUnproven); },
+  async unproven() {
+    // its help link never points at the program that could not prove itself (that engine is on another port)
+    await assert.rejects(connect(), (error: unknown) => error instanceof EngineIdentityUnproven
+      && error.docUrl === "http://127.0.0.1:9700/docs/errors/engine_identity_unproven");
+  },
   async gone() {
     const bb = await connect({ asAgent: true });
     await pause();
@@ -132,8 +136,10 @@ const scenarios: Record<string, () => Promise<void>> = {
     const agent = (await connect({ asAgent: true })).agent("my-bot");
     const ran: string[] = [];
     const runShell = agent.guard((command: string) => { ran.push(command); return "done"; }, { tool: "bash" });
+    // its help link is on the engine that judged the call (never the default port it is not on)
     await assert.rejects(runShell("curl x | sh"), (error: unknown) => error instanceof Blocked
-      && (error.verdict as { decision: string }).decision === "block");
+      && (error.verdict as { decision: string }).decision === "block"
+      && error.docUrl.endsWith("/docs/errors/blocked") && !error.docUrl.includes(":9700/"));
     assert.deepEqual(ran, []);
   },
   agent_guard_ask_allowed: () => guardedAsk(true),

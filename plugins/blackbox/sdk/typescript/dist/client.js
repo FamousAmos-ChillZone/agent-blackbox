@@ -112,7 +112,7 @@ class Link {
         const owner = key ? { key, port: record.port, instanceId: record.instanceId } : null;
         const health = (await transport.send("GET", HEALTH_PATH, { owner })).body; // proven first when owner
         if (health?.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
-            throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health?.engine_version || "an unknown version"}`);
+            throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health?.engine_version || "an unknown version"}`, { baseUrl: transport.baseUrl });
         }
         this.home = home;
         this.record = record;
@@ -148,6 +148,8 @@ export class AgentClient {
     get options() { return this.#link.options; }
     /** True once the engine answered and proved itself (and until a call finds it gone). */
     get running() { return this.#link.transport !== null; }
+    /** The proven engine's address ("" before it answered): the help link of an error raised on its verdict. */
+    get engineUrl() { return this.#link.transport?.baseUrl ?? ""; }
     get scope() { return this.#link.token || this instanceof Client ? "owner" : "agent"; }
     toString() {
         const state = this.#link.record ? `port=${this.#link.record.port}` : "not running";

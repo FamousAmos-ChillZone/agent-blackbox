@@ -65,6 +65,8 @@ export declare class AgentClient implements ns.Requester {
     get options(): Readonly<Required<ClientOptions>>;
     /** True once the engine answered and proved itself (and until a call finds it gone). */
     get running(): boolean;
+    /** The proven engine's address ("" before it answered): the help link of an error raised on its verdict. */
+    get engineUrl(): string;
     get scope(): "owner" | "agent";
     toString(): string;
     toJSON(): string;

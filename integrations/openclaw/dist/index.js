@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:3806e8a97d86df59314373964c69c12a996d9f9c1cf937309f02b502f6981198 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:4bb683ce1d1bef8ca37a1f2090edbacc48e1b14adb0a20c6142c8d943e20533c */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3814,7 +3814,7 @@ var Agent = class {
       return;
     if (verdict.decision === "ask" && verdict.ask_id && await this.answeredYes(verdict.ask_id))
       return;
-    throw new Blocked(verdict.message || verdict.reason || "Blackbox refused this call", verdict, { code: "blocked" });
+    throw new Blocked(verdict.message || verdict.reason || "Blackbox refused this call", verdict, { code: "blocked", baseUrl: this.host.engineUrl });
   }
   async answeredYes(askId) {
     const deadline = Date.now() + this.askTimeoutMs;
@@ -4674,7 +4674,7 @@ var Link = class {
     const owner = key ? { key, port: record.port, instanceId: record.instanceId } : null;
     const health = (await transport.send("GET", HEALTH_PATH2, { owner })).body;
     if (health?.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
-      throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health?.engine_version || "an unknown version"}`);
+      throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health?.engine_version || "an unknown version"}`, { baseUrl: transport.baseUrl });
     }
     this.home = home;
     this.record = record;
@@ -4724,6 +4724,10 @@ var AgentClient = class {
   /** True once the engine answered and proved itself (and until a call finds it gone). */
   get running() {
     return this.#link.transport !== null;
+  }
+  /** The proven engine's address ("" before it answered): the help link of an error raised on its verdict. */
+  get engineUrl() {
+    return this.#link.transport?.baseUrl ?? "";
   }
   get scope() {
     return this.#link.token || this instanceof Client ? "owner" : "agent";

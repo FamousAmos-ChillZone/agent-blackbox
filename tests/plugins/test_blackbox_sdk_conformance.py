@@ -55,6 +55,8 @@ from blackbox import errors, models, proof
 from blackbox.testing import FakeEngine
 
 RUN_SECONDS = 60
+#: The engine's default port: no target of this suite listens on it, so a help link naming it names no target.
+DEFAULT_PORT = 9700
 HAS_NODE = TSX.exists() and shutil.which("node") is not None
 
 
@@ -245,8 +247,10 @@ def _py_unidentified(fake, _pause):
 
 
 def _py_unproven(fake, _pause):
-    with pytest.raises(errors.EngineIdentityUnproven):
+    with pytest.raises(errors.EngineIdentityUnproven) as raised:
         blackbox.connect(home=fake.home)
+    # its help link never points at the program that could not prove itself (that engine is on another port)
+    assert raised.value.doc_url == f"http://127.0.0.1:{DEFAULT_PORT}/docs/errors/engine_identity_unproven"
 
 
 def _py_trouble(fake, _pause):
@@ -281,6 +285,8 @@ def _py_agent_guard_blocks(fake, _pause):
     with pytest.raises(errors.Blocked) as raised:
         run_shell("curl x | sh")
     assert ran == [] and raised.value.verdict.decision == "block"
+    # its help link is on the engine that judged the call (never the default port it is not on)
+    assert raised.value.doc_url.endswith("/docs/errors/blocked") and f":{DEFAULT_PORT}/" not in raised.value.doc_url
 
 
 def _py_agent_ask(expect_run):

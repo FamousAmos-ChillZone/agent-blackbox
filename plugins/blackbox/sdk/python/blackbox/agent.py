@@ -115,7 +115,8 @@ class Agent:
             return
         if verdict.decision == "ask" and verdict.ask_id and self._answered_yes(verdict.ask_id):
             return
-        raise errors.Blocked(verdict.message or verdict.reason or "Blackbox refused this call", verdict=verdict)
+        raise errors.Blocked(verdict.message or verdict.reason or "Blackbox refused this call", verdict=verdict,
+                             base_url=getattr(self._client, "_engine_url", ""))
 
     def _answered_yes(self, ask_id: str) -> bool:
         """Wait up to ``ask_timeout`` for the person's answer to *ask_id*; only "allowed" is yes."""

@@ -115,6 +115,8 @@ class _Link:
         if home is None:
             named = Health.from_json(Transport("127.0.0.1", self.port, timeout=timeout).send("GET", HEALTH_PATH).body).home
             if not named:
+                # WHY no base_url on an identity error: its help link must never point at the program that could
+                # not prove it is Blackbox (an impostor serves what it likes); it names the default engine's page.
                 raise errors.EngineIdentityUnproven(f"the program on port {self.port} does not name an engine home")
             home, expected = Path(named), self.port
             # J14: an owner believes only the expected home; any program can set up a home and a key of its own.
@@ -134,7 +136,7 @@ class _Link:
             log.warning("blackbox: %s", discovery.NOT_SUPPORTED)
         owner = OwnerProof(key, record.port, record.instance_id) if key else None
         health = Health.from_json(transport.send("GET", HEALTH_PATH, owner=owner).body)   # proven first when owner
-        _check_version(health)
+        _check_version(health, transport.base_url)
         self.home, self.record, self.transport, self.token = home, record, transport, key
 
     def owner(self) -> Optional[OwnerProof]:
@@ -176,6 +178,11 @@ class AgentClient:
     def owner_unavailable(self) -> str:
         """Why this client is not an owner although it was not asked to be an agent ("" when nothing stops it)."""
         return self._link.owner_unavailable
+
+    @property
+    def _engine_url(self) -> str:
+        """The proven engine's address ("" before it answered): the help link of an error raised on its verdict."""
+        return self._link.transport.base_url if self._link.transport is not None else ""
 
     @property
     def running(self) -> bool:
@@ -297,11 +304,11 @@ def _unchecked(decision: str, reason: str) -> Verdict:
                    message="Blackbox could not judge this call" + (": refused" if decision == BLOCK else ""))
 
 
-def _check_version(health: Health) -> None:
+def _check_version(health: Health, base_url: str) -> None:
     if health.api != API or _version(health.engine_version) < _version(MIN_ENGINE_VERSION):
         raise errors.EngineTooOld(
             f"this SDK needs Blackbox {MIN_ENGINE_VERSION} or newer (API {API}); "
-            f"you have {health.engine_version or 'an unknown version'}")
+            f"you have {health.engine_version or 'an unknown version'}", base_url=base_url)
 
 
 def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, as_agent: bool = False,

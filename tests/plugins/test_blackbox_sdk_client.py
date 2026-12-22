@@ -531,3 +531,13 @@ def test_a_page_with_a_cursor_it_can_not_follow_says_so_in_both_clients():
     told = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60,
                           check=True).stdout.strip()
     assert told == "true"
+
+
+def test_an_engine_too_old_links_the_help_page_of_the_engine_that_answered():
+    """The reviewer's Low: an error raised on what a reached engine said links that engine's help page, not the
+    default port's. (Identity errors keep the default: they never point at a program that did not prove itself.)"""
+    from blackbox.testing import FakeEngine
+    with FakeEngine(engine_version="1.0.0") as fake:
+        with pytest.raises(errors.EngineTooOld) as raised:
+            blackbox.connect(home=fake.home).request("GET", "/api/v1/findings")
+        assert raised.value.doc_url == f"http://127.0.0.1:{fake.port}/docs/errors/engine_too_old"

@@ -56,7 +56,7 @@ export class Agent {
             return;
         if (verdict.decision === "ask" && verdict.ask_id && await this.answeredYes(verdict.ask_id))
             return;
-        throw new Blocked(verdict.message || verdict.reason || "Blackbox refused this call", verdict, { code: "blocked" });
+        throw new Blocked(verdict.message || verdict.reason || "Blackbox refused this call", verdict, { code: "blocked", baseUrl: this.host.engineUrl });
     }
     async answeredYes(askId) {
         const deadline = Date.now() + this.askTimeoutMs;

@@ -30,6 +30,8 @@ export interface AgentHost {
   check(tool: string, args?: Record<string, unknown>, options?: { cwd?: string; timeoutMs?: number;
     onUnavailable?: "allow" | "block"; agent?: string; session?: string }): Promise<m.Verdict>;
   permissions: { requests(): Promise<{ items: readonly m.Ask[] }> };
+  /** The proven engine's address, for the help link of a refusal on its verdict ("" before it answered). */
+  readonly engineUrl?: string;
 }
 
 const sessions = new AsyncLocalStorage<string>();
@@ -73,7 +75,8 @@ export class Agent {
   private async admit(verdict: m.Verdict): Promise<void> {
     if (verdict.decision === "allow" || verdict.decision === "flag") return;
     if (verdict.decision === "ask" && verdict.ask_id && await this.answeredYes(verdict.ask_id)) return;
-    throw new Blocked(verdict.message || verdict.reason || "Blackbox refused this call", verdict, { code: "blocked" });
+    throw new Blocked(verdict.message || verdict.reason || "Blackbox refused this call", verdict,
+                      { code: "blocked", baseUrl: this.host.engineUrl });
   }
 
   private async answeredYes(askId: string): Promise<boolean> {
