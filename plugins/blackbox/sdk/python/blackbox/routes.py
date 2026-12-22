@@ -51,6 +51,7 @@ ROUTES: tuple[Route, ...] = (
     Route('POST', '/api/v1/asks/{id}/answer', 'permissions.answer', ('owner',), 'Ask', many=False, changes=True, may_hold=True),
     Route('GET', '/api/v1/agents', 'agents.list', ('owner',), 'Agent', many=True, changes=False, may_hold=False),
     Route('GET', '/api/v1/agents/instances', 'agents.instances', ('owner', 'agent'), 'AgentInstance', many=True, changes=False, may_hold=False),
+    Route('GET', '/api/v1/agents/history/facets', 'agents.history_facets', ('owner',), 'AgentHistoryFacets', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/agents/instances/{id}', 'agents.instance', ('owner', 'agent'), 'AgentInstance', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/agents/instances/{id}/prompts', 'agents.kept_prompt', ('owner',), 'KeptPrompt', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/agents/instances/{id}/actions', 'agents.instance_actions', ('owner', 'agent'), 'AgentAction', many=True, changes=False, may_hold=False),

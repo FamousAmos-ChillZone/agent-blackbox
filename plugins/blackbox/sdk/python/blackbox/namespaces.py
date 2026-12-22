@@ -206,14 +206,18 @@ class Agents(_Namespace):
 
     def instances(self, state: str = "live", limit: int = 20, cursor: Optional[str] = None, *, wait: float = 0,
                   agent: str = "", project: str = "", since: float = 0, until: float = 0,
-                  outcome: str = "") -> Page[models.AgentInstance]:
+                  outcome: str = "", kind: str = "") -> Page[models.AgentInstance]:
         """The agent sessions running now (``state="live"``; pass the page's ``next_cursor`` back with ``wait`` seconds,
         at most 25, to wait for the next change) or ended (``"ended"``, newest first, a page at a time, narrowed by
-        ``agent``, ``project``, ``since`` / ``until`` and ``outcome``: refused, too-late or stopped). An agent's own
-        client sees only its own instance."""
+        ``agent``, ``project``, ``since`` / ``until``, ``outcome`` (refused, too-late or stopped) and ``kind``: session,
+        the default, or sub-agent). An agent's own client sees only its own instance."""
         return self._list("/api/v1/agents/instances", models.AgentInstance, state=state, limit=limit, cursor=cursor,
                           wait=wait or None, agent=agent or None, project=project or None, since=since or None,
-                          until=until or None, outcome=outcome or None)
+                          until=until or None, outcome=outcome or None, kind=kind or None)
+
+    def history_facets(self, kind: str = "session") -> models.AgentHistoryFacets:
+        """The agents and project folders a history view of *kind* (session or sub-agent) offers to narrow by."""
+        return self._get("/api/v1/agents/history/facets", models.AgentHistoryFacets, kind=kind)
 
     def instance(self, instance_id: str) -> models.AgentInstance:
         return self._get(f"/api/v1/agents/instances/{_one(instance_id)}", models.AgentInstance)

@@ -263,7 +263,18 @@ export interface ErrorBody {
     details?: Record<string, string>;
     param?: string;
 }
-/** One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. */
+/** One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch. */
+export interface AgentAction {
+    at: number;
+    kind?: string;
+    tool?: string;
+    what?: string;
+    verdict?: "" | "allow" | "flag" | "block" | "too-late";
+    reason?: string;
+    late?: boolean;
+    entry_id?: string;
+}
+/** One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the config home it ran with, "" = the default) are the owner's only: "" for any other caller. */
 export interface AgentInstance {
     id: string;
     agent: string;
@@ -288,6 +299,11 @@ export interface AgentInstance {
     too_late?: number;
     last_action?: string;
     root_note?: string;
+    type?: string;
+    prompts?: number;
+    latest_action?: AgentAction | null;
+    cwd?: string;
+    profile?: string;
 }
 /** One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``). */
 export interface AgentCoverage {
@@ -298,17 +314,6 @@ export interface AgentCoverage {
     last_event?: number | null;
     events?: number;
     unprotected_runs?: number;
-}
-/** One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch. */
-export interface AgentAction {
-    at: number;
-    kind?: string;
-    tool?: string;
-    what?: string;
-    verdict?: "" | "allow" | "flag" | "block" | "too-late";
-    reason?: string;
-    late?: boolean;
-    entry_id?: string;
 }
 /** What keeps Blackbox's hooks from running in one agent home: its ``kind`` (hooks-off, managed-only, hooks-missing, hook-invalid, unreadable), the ``file`` it is in, in words (``detail``), and whether Blackbox can fix it. */
 export interface AgentProblem {
@@ -343,6 +348,16 @@ export interface AgentProcess {
     notarised?: boolean;
     sandboxed?: boolean | null;
     app_sandbox?: boolean | null;
+}
+/** One agent a history view can be narrowed to: its id and its display name. */
+export interface AgentFacet {
+    id: string;
+    name?: string;
+}
+/** What a history view offers to narrow by (``agents.history_facets``): the agents and the project folder names among every ended instance of one kind. */
+export interface AgentHistoryFacets {
+    agents?: readonly AgentFacet[];
+    projects?: readonly string[];
 }
 /** One turn of the conversation around a finding. */
 export interface ConversationTurn {

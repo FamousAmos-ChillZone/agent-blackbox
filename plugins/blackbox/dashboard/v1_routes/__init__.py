@@ -82,6 +82,23 @@ def _endpoint(route: Any):
     return endpoint
 
 
+#: The routes whose ``{id}`` is an agent instance's id, which holds a ``/`` for a sub-agent (``<agent>:<16 hex>/<12 hex>``).
+_INSTANCE_ID = "/api/v1/agents/instances/{id}"
+
+
+def _mounted_path(path: str) -> str:
+    """*path* as the app mounts it: an instance's ``{id}`` takes a ``/``. WHY: the SDKs send a sub-agent id
+    ``%2F``-encoded, the server decodes it before routing, and a plain ``{id}`` then answered 404 (§17). The contract's
+    own path (the spec, the clients) stays ``{id}``."""
+    return path.replace(_INSTANCE_ID, _INSTANCE_ID[:-1] + ":path}", 1) if path.startswith(_INSTANCE_ID) else path
+
+
+def _specific_first(route: Any) -> int:
+    """Mounting order: an instance route with a suffix (``/actions``, ``/prompts``) before the bare one, which would
+    otherwise take ``<id>/actions`` as an id."""
+    return 0 if route.path.startswith(_INSTANCE_ID + "/") else 1
+
+
 def register(app: Any, _swr: Any = None) -> None:
     """Mount every v1 route on *app* and build its Engine (the port is set by :func:`publish`)."""
     from fastapi import Request
@@ -89,8 +106,8 @@ def register(app: Any, _swr: Any = None) -> None:
     # The app's own wiring when create_app built one (its settings reader, node clients and node probe, I2).
     app.state.engine = engine.Engine(home=constants.blackbox_home(), port=0, wiring=getattr(app.state, "wiring", None))
     app.state.engine_instance = "i-" + secrets.token_hex(6)
-    for route in engine.contract.ROUTES:
-        app.add_api_route(route.path, _endpoint(route), methods=[route.method], include_in_schema=False)
+    for route in sorted(engine.contract.ROUTES, key=_specific_first):
+        app.add_api_route(_mounted_path(route.path), _endpoint(route), methods=[route.method], include_in_schema=False)
 
     def help_page(code: str) -> Any:
         from fastapi.responses import HTMLResponse

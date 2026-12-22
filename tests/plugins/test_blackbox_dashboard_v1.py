@@ -168,8 +168,8 @@ def test_an_owner_whose_ancestry_can_not_be_read_may_read_but_not_change(v1):
 def _unresolved_v1_routes(app) -> list[str]:
     """Every /api/v1 route of *app* that is neither a contract route (same path and method) nor the catch-all:
     such a route would skip the boundary's token check without resolving its caller (security review P2)."""
-    contract = load_blackbox("engine").contract
-    allowed = {(route.path, route.method) for route in contract.ROUTES}
+    contract, mounted = load_blackbox("engine").contract, load_blackbox("dashboard.v1_routes")._mounted_path
+    allowed = {(mounted(route.path), route.method) for route in contract.ROUTES}   # as the app mounts them (an id with a /)
     found = []
     for route in app.routes:
         path = getattr(route, "path", "")

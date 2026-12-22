@@ -213,10 +213,15 @@ export class Agents extends Namespace {
   list(): Promise<Page<m.Agent>> { return this.fetchPage("/api/v1/agents"); }
   /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
   instances(options: { state?: "live" | "ended"; limit?: number; cursor?: string | null; wait?: number; agent?: string;
-    project?: string; since?: number; until?: number; outcome?: "refused" | "too-late" | "stopped" } = {}): Promise<Page<m.AgentInstance>> {
+    project?: string; since?: number; until?: number; outcome?: "refused" | "too-late" | "stopped";
+    kind?: "session" | "sub-agent" } = {}): Promise<Page<m.AgentInstance>> {
     return this.fetchPage("/api/v1/agents/instances", { state: options.state ?? "live", limit: options.limit ?? 20,
       cursor: options.cursor, wait: options.wait, agent: options.agent, project: options.project, since: options.since,
-      until: options.until, outcome: options.outcome });
+      until: options.until, outcome: options.outcome, kind: options.kind });
+  }
+  /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
+  historyFacets(kind: "session" | "sub-agent" = "session"): Promise<m.AgentHistoryFacets> {
+    return this.fetchOne("/api/v1/agents/history/facets", { kind });
   }
   /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
   actions(id: string, options: { limit?: number; cursor?: string | null } = {}): Promise<Page<m.AgentAction>> {

@@ -143,14 +143,23 @@ def _agent_instances(call: Call) -> Any:
     if state not in INSTANCE_STATES or numbers is None:
         return answers.error(call.request, 400, "invalid_request", "state is live or ended; limit, wait, since and until are numbers")
     filters = instances.HistoryFilters(agent=call.query.get("agent") or "", project=call.query.get("project") or "",
-                                       since=numbers["since"], until=numbers["until"], outcome=call.query.get("outcome") or "")
+                                       since=numbers["since"], until=numbers["until"], outcome=call.query.get("outcome") or "",
+                                       kind=call.query.get("kind") or "session")
     try:
         found = call.front.agent_instances(state=state, limit=int(numbers["limit"] or 20), cursor=call.query.get("cursor"),
                                            agent=_own_agent(call), instance=own_instance(call), wait=numbers["wait"],
                                            filters=filters)
     except instances.BadFilter:
-        return answers.error(call.request, 400, "invalid_request", "unknown agent or outcome")
+        return answers.error(call.request, 400, "invalid_request", "unknown agent, outcome or kind")
     return answers.page(found.items, found.next_cursor)
+
+
+def _agent_history_facets(call: Call) -> Any:
+    from ...engine import instances
+    try:
+        return answers.ok(call.front.agent_history_facets(call.query.get("kind") or "session"))
+    except instances.BadFilter:
+        return answers.error(call.request, 400, "invalid_request", "kind is session or sub-agent", param="kind")
 
 
 def _agent_actions(call: Call) -> Any:
@@ -183,6 +192,7 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
     "agents.list": lambda call: answers.page(call.front.agents(), None),
     "agents.rescan": lambda call: answers.ok(call.front.start_rescan()),
     "agents.instances": _agent_instances,
+    "agents.history_facets": _agent_history_facets,
     "agents.instance": lambda call: _found(call, call.front.agent_instance(call.ident, agent=_own_agent(call),
                                                                           instance=own_instance(call)), "agent instance"),
     "agents.coverage": lambda call: answers.page(call.front.agent_coverage(), None),

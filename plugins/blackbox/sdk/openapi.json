@@ -131,14 +131,50 @@
         ],
         "type": "object"
       },
+      "AgentFacet": {
+        "description": "One agent a history view can be narrowed to: its id and its display name.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "AgentHistoryFacets": {
+        "description": "What a history view offers to narrow by (``agents.history_facets``): the agents and the project folder names among every ended instance of one kind.",
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentFacet"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "AgentInstance": {
-        "description": "One agent session (``kind`` \"session\") or a sub-agent it started (\"sub-agent\", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root.",
+        "description": "One agent session (``kind`` \"session\") or a sub-agent it started (\"sub-agent\", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the config home it ran with, \"\" = the default) are the owner's only: \"\" for any other caller.",
         "properties": {
           "agent": {
             "type": "string"
           },
           "checked": {
             "type": "integer"
+          },
+          "cwd": {
+            "type": "string"
           },
           "end_reason": {
             "type": "string"
@@ -172,6 +208,16 @@
           "last_action": {
             "type": "string"
           },
+          "latest_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "launch": {
             "type": "string"
           },
@@ -181,8 +227,14 @@
           "parent": {
             "type": "string"
           },
+          "profile": {
+            "type": "string"
+          },
           "project": {
             "type": "string"
+          },
+          "prompts": {
+            "type": "integer"
           },
           "protection": {
             "enum": [
@@ -223,6 +275,9 @@
           },
           "too_late": {
             "type": "integer"
+          },
+          "type": {
+            "type": "string"
           },
           "waiting_for": {
             "type": "string"
@@ -2475,6 +2530,49 @@
         ]
       }
     },
+    "/api/v1/agents/history/facets": {
+      "get": {
+        "operationId": "agents.history_facets",
+        "parameters": [
+          {
+            "description": "session (the default) or sub-agent.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentHistoryFacets"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The agents and project folders a history view of one kind offers to narrow by.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/agents/instances": {
       "get": {
         "operationId": "agents.instances",
@@ -2555,6 +2653,15 @@
             "description": "ended only: refused (Blackbox stopped an action), too-late, or stopped (either).",
             "in": "query",
             "name": "outcome",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ended only: session (the default) or sub-agent.",
+            "in": "query",
+            "name": "kind",
             "required": false,
             "schema": {
               "type": "string"

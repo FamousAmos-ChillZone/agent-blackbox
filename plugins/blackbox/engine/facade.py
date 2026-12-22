@@ -229,6 +229,10 @@ class Engine:
         """One agent session or sub-agent; None when there is none or it is not the asking agent's."""
         return instances.one(instance_id, agent, instance)
 
+    def agent_history_facets(self, kind: str = "session") -> models.AgentHistoryFacets:
+        """The agents and projects a history view of *kind* offers (``instances.BadFilter`` for an unknown kind)."""
+        return instances.history_facets(kind)
+
     def agent_coverage(self) -> tuple[models.AgentCoverage, ...]:
         """Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session."""
         return instances.coverage()

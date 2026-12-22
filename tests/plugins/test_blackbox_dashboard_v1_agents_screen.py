@@ -33,17 +33,18 @@ def v1(tmp_path, monkeypatch):
 
 
 def _instances(v1):
-    """A live claude-code session (the asking process's parent) with a latest action and a sub-agent, and an ended
-    codex sub-agent in another project."""
+    """A live claude-code session (the asking process's parent) with a latest action and a sub-agent that ran with
+    another config home, and an ended codex sub-agent in another project."""
     instances = load_blackbox("agent_hooks.instances")
     model = load_blackbox("agent_hooks.instances.model")
     now = time.time()
     latest = model.Action(now - 5, "pre_tool", "Bash", "ls -la", "allow")
-    instances.store.put(model.Instance(key=A, agent="claude-code", kind="session", started=now - 60, last=now, pid=os.getppid(),
-                                       profile="/Users/me/.claude-work", type="reviewer", folder="project-a",
+    instances.store.put(model.Instance(key=A, agent="claude-code", kind="session", started=now, last=now, pid=os.getppid(),
+                                       type="reviewer", folder="project-a",
                                        cwd="/Users/me/project-a", prompts=3, last_action=latest), flush=True)
-    instances.store.put(model.Instance(key=SUB, agent="claude-code", kind="sub-agent", parent=A, started=now - 30, last=now,
-                                       type="Explore", folder="project-a", cwd="/Users/me/project-a"), flush=True)
+    instances.store.put(model.Instance(key=SUB, agent="claude-code", kind="sub-agent", parent=A, started=now, last=now,
+                                       type="Explore", folder="project-a", cwd="/Users/me/project-a",
+                                       profile="/Users/me/.claude-work"), flush=True)
     instances.store.put(model.Instance(key=ENDED_SUB, agent="codex", kind="sub-agent", parent="codex:cccccccccccccccc",
                                        started=now - 300, last=now - 200, ended=now - 200, end_reason="quiet",
                                        folder="project-b"), flush=True)
@@ -66,11 +67,11 @@ def test_an_instance_carries_its_type_prompt_count_and_latest_action_as_a_record
 
 def test_the_owner_reads_the_working_folder_and_config_home_and_an_agent_never(v1):
     _instances(v1)
-    first = _owner(v1, "/api/v1/agents/instances").json()["items"][0]
-    assert (first["cwd"], first["profile"]) == ("/Users/me/project-a", "/Users/me/.claude-work")
+    sub = _owner(v1, "/api/v1/agents/instances").json()["items"][1]
+    assert (sub["id"], sub["cwd"], sub["profile"]) == (SUB, "/Users/me/project-a", "/Users/me/.claude-work")
     v1.caller["asker"] = v1.asker(pid=os.getpid(), program="/usr/bin/claude", signer="", agent="claude-code", read=True)
-    own = v1.client.get(f"/api/v1/agents/instances/{quote(A, safe='')}").json()
-    assert own["id"] == A and own["cwd"] == "" and own["profile"] == ""
+    own = v1.client.get(f"/api/v1/agents/instances/{quote(SUB, safe='')}")   # the sub-agent its own session started
+    assert own.status_code == 200 and (own.json()["id"], own.json()["cwd"], own.json()["profile"]) == (SUB, "", "")
 
 
 def test_the_history_filters_by_kind_and_offers_its_facets(v1):
