@@ -111,6 +111,29 @@ One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", i
 | `type` | text | no |
 | `waiting_for` | text | no |
 
+## AgentInstructionFile
+
+One instruction file in effect for a profile (CLAUDE.md, AGENTS.md, a rules file): where (``scope``: user, project, above the project, rules), how big, when changed, and its ``text`` through Blackbox's redactor ("" when larger than the reader's bound or unreadable; ``truncated`` then says so).
+
+| Field | Type | Always there |
+|---|---|---|
+| `modified` | number | no |
+| `path` | text | yes |
+| `scope` | text | no |
+| `size` | whole number | no |
+| `text` | text | no |
+| `truncated` | true or false | no |
+
+## AgentMcpServer
+
+One MCP server a profile configures: its name, the file that configures it and how it starts (its command line or URL, redacted).
+
+| Field | Type | Always there |
+|---|---|---|
+| `launch` | text | no |
+| `name` | text | yes |
+| `source` | text | no |
+
 ## AgentProblem
 
 What keeps Blackbox's hooks from running in one agent home: its ``kind`` (hooks-off, managed-only, hooks-missing, hook-invalid, unreadable), the ``file`` it is in, in words (``detail``), and whether Blackbox can fix it.
@@ -157,6 +180,34 @@ One config home of one agent (the owner's: it names folders): its hook config, w
 | `hooked` | true or false | no |
 | `problems` | list of [AgentProblem](records.md#agentproblem) | no |
 
+## AgentProfileDetail
+
+What one agent profile (an ``agent`` and its config ``home``, optionally for a ``project`` one of its sessions ran in) actually runs under, read from the real files (the owner's): the ``program``, its ``version`` and code signer (``signature`` in a sentence; ``signer_kind``, ``signer``, ``team``, ``verified`` — None: could not check — and ``notarised``; ``signature_pending``: being checked, ask again), where its sessions are kept (the path only), the flags of its running processes that skip prompts, its instruction files, settings, MCP servers, sub-agent and skill definitions, and the risks those facts make, in sentences.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | yes |
+| `definitions` | list of text | no |
+| `home` | text | no |
+| `instructions` | list of [AgentInstructionFile](records.md#agentinstructionfile) | no |
+| `mcp_servers` | list of [AgentMcpServer](records.md#agentmcpserver) | no |
+| `name` | text | no |
+| `notarised` | true or false | no |
+| `program` | text | no |
+| `project` | text | no |
+| `risks` | list of text | no |
+| `running_flags` | list of text | no |
+| `sessions_exist` | true or false | no |
+| `sessions_path` | text | no |
+| `settings` | list of [AgentScopeSettings](records.md#agentscopesettings) | no |
+| `signature` | text | no |
+| `signature_pending` | true or false | no |
+| `signer` | text | no |
+| `signer_kind` | text | no |
+| `team` | text | no |
+| `verified` | true or false or null | no |
+| `version` | text | no |
+
 ## AgentProtection
 
 Turn protection for one agent on or off (off waits for the person).
@@ -164,6 +215,25 @@ Turn protection for one agent on or off (off waits for the person).
 | Field | Type | Always there |
 |---|---|---|
 | `on` | true or false | yes |
+
+## AgentScopeSettings
+
+One settings file of a profile (``scope`` user or project): its permission mode, allowed and denied tools, the NAMES of its environment overrides, its model, the hooks in it (Blackbox's and others; ``hooks_off``: all hooks switched off), the settings that skip the person's permission prompts and why Blackbox's hooks would not run as written (``unloadable``).
+
+| Field | Type | Always there |
+|---|---|---|
+| `allowed` | list of text | no |
+| `blackbox_hooks` | whole number | no |
+| `denied` | list of text | no |
+| `env_names` | list of text | no |
+| `hooks_off` | true or false | no |
+| `model` | text | no |
+| `other_hooks` | whole number | no |
+| `path` | text | yes |
+| `permission_mode` | text | no |
+| `scope` | text | no |
+| `skips_prompts` | list of text | no |
+| `unloadable` | list of text | no |
 
 ## AgentStop
 

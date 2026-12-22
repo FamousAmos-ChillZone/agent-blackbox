@@ -235,6 +235,10 @@ class Engine:
         """The agents and projects a history view of *kind* offers (``instances.BadFilter`` for an unknown kind)."""
         return instances.history_facets(kind)
 
+    def agent_profile(self, agent: str, home: str, project: str = "") -> Optional[models.AgentProfileDetail]:
+        """What one agent profile runs under, from the real files; None for one Blackbox does not know."""
+        return instances.profile(agent, home, project)
+
     def agent_coverage(self) -> tuple[models.AgentCoverage, ...]:
         """Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session."""
         return instances.coverage()

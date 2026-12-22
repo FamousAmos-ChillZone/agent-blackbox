@@ -470,6 +470,64 @@ export interface AgentHistoryFacets {
   projects?: readonly string[];
 }
 
+/** One instruction file in effect for a profile (CLAUDE.md, AGENTS.md, a rules file): where (``scope``: user, project, above the project, rules), how big, when changed, and its ``text`` through Blackbox's redactor ("" when larger than the reader's bound or unreadable; ``truncated`` then says so). */
+export interface AgentInstructionFile {
+  path: string;
+  scope?: string;
+  size?: number;
+  modified?: number;
+  text?: string;
+  truncated?: boolean;
+}
+
+/** One settings file of a profile (``scope`` user or project): its permission mode, allowed and denied tools, the NAMES of its environment overrides, its model, the hooks in it (Blackbox's and others; ``hooks_off``: all hooks switched off), the settings that skip the person's permission prompts and why Blackbox's hooks would not run as written (``unloadable``). */
+export interface AgentScopeSettings {
+  path: string;
+  scope?: string;
+  permission_mode?: string;
+  allowed?: readonly string[];
+  denied?: readonly string[];
+  env_names?: readonly string[];
+  model?: string;
+  blackbox_hooks?: number;
+  other_hooks?: number;
+  hooks_off?: boolean;
+  skips_prompts?: readonly string[];
+  unloadable?: readonly string[];
+}
+
+/** One MCP server a profile configures: its name, the file that configures it and how it starts (its command line or URL, redacted). */
+export interface AgentMcpServer {
+  name: string;
+  source?: string;
+  launch?: string;
+}
+
+/** What one agent profile (an ``agent`` and its config ``home``, optionally for a ``project`` one of its sessions ran in) actually runs under, read from the real files (the owner's): the ``program``, its ``version`` and code signer (``signature`` in a sentence; ``signer_kind``, ``signer``, ``team``, ``verified`` — None: could not check — and ``notarised``; ``signature_pending``: being checked, ask again), where its sessions are kept (the path only), the flags of its running processes that skip prompts, its instruction files, settings, MCP servers, sub-agent and skill definitions, and the risks those facts make, in sentences. */
+export interface AgentProfileDetail {
+  agent: string;
+  name?: string;
+  home?: string;
+  project?: string;
+  program?: string;
+  version?: string;
+  signature?: string;
+  signer_kind?: string;
+  signer?: string;
+  team?: string;
+  verified?: boolean | null;
+  notarised?: boolean;
+  signature_pending?: boolean;
+  sessions_path?: string;
+  sessions_exist?: boolean;
+  running_flags?: readonly string[];
+  instructions?: readonly AgentInstructionFile[];
+  settings?: readonly AgentScopeSettings[];
+  mcp_servers?: readonly AgentMcpServer[];
+  definitions?: readonly string[];
+  risks?: readonly string[];
+}
+
 /** One turn of the conversation around a finding. */
 export interface ConversationTurn {
   role?: "user" | "assistant" | "system" | "tool";
@@ -970,6 +1028,7 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/agents/instances/{id}/prompts", operation: "agents.kept_prompt", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/agents/instances/{id}/actions", operation: "agents.instance_actions", scopes: ["owner", "agent"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/agents/profiles", operation: "agents.profiles", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/profiles/detail", operation: "agents.profile", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/agents/processes/{id}", operation: "agents.process", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/agents/coverage", operation: "agents.coverage", scopes: ["owner"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true },

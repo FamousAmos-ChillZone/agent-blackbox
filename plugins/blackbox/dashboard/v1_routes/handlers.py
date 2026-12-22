@@ -198,6 +198,8 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
     "agents.coverage": lambda call: answers.page(call.front.agent_coverage(), None),
     "agents.instance_actions": _agent_actions,
     "agents.profiles": lambda call: answers.page(call.front.agent_profiles(), None),
+    "agents.profile": lambda call: _found(call, call.front.agent_profile(call.query.get("agent") or "", call.query.get("home") or "",
+                                                                         call.query.get("project") or ""), "agent profile"),
     "agents.process": _agent_process,
     "shields.list": lambda call: answers.page(call.front.shields(), None),
     "shields.get": lambda call: _found(call, call.front.shield(call.ident), "shield"),

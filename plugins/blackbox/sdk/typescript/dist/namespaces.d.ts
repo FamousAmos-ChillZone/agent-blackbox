@@ -165,6 +165,8 @@ export declare class Agents extends Namespace {
         outcome?: "refused" | "too-late" | "stopped";
         kind?: "session" | "sub-agent";
     }): Promise<Page<m.AgentInstance>>;
+    /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
+    profile(agent: string, home: string, project?: string): Promise<m.AgentProfileDetail>;
     /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
     historyFacets(kind?: "session" | "sub-agent"): Promise<m.AgentHistoryFacets>;
     /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
