@@ -28,6 +28,14 @@ export const TOKEN_HEADER = "x-blackbox-token";
 const HEALTH_PATH = "/api/v1/health";
 /** Connect errors that mean nothing listens on the port (as good as refused). */
 const UNREACHABLE = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EADDRNOTAVAIL"]);
+/** The longest wait a Retry-After is read as (a day): a larger or malformed value is no wait named. */
+export const MAX_RETRY_AFTER = 86_400;
+/** A `Retry-After` header's wait in seconds: a whole number from 0 to a day; anything else (an HTTP date, a negative
+ * or huge number, text) names no wait. */
+export function retryAfterOf(value) {
+    const text = (typeof value === "string" ? value : "").trim();
+    return /^[0-9]+$/.test(text) && Number(text) <= MAX_RETRY_AFTER ? Number(text) : null;
+}
 export class Transport {
     host;
     port;
@@ -112,7 +120,8 @@ export class Transport {
                         return;
                     }
                     const rid = response.headers["x-request-id"];
-                    resolve({ status: response.statusCode ?? 0, data: Buffer.concat(chunks), requestId: typeof rid === "string" ? rid : "", socket });
+                    resolve({ status: response.statusCode ?? 0, data: Buffer.concat(chunks), requestId: typeof rid === "string" ? rid : "",
+                        retryAfter: retryAfterOf(response.headers["retry-after"]), socket });
                 });
             });
             request.on("socket", (given) => {
@@ -155,7 +164,7 @@ export class Transport {
         if (status >= 300 && status < 400)
             throw this.engineError(`the engine answered a redirect (${status}); it is never followed`, status, requestId);
         if (status >= 400 && status !== HELD)
-            throw fromAnswer(status, body, this.baseUrl, requestId);
+            throw fromAnswer(status, body, this.baseUrl, requestId, raw.retryAfter);
         return { status, body, requestId };
     }
 }

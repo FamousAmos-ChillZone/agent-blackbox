@@ -37,11 +37,13 @@ class Refused extends Error {
     status;
     code;
     retryable;
-    constructor(status, code, message, retryable = false) {
+    retryAfter;
+    constructor(status, code, message, retryable = false, retryAfter = null) {
         super(message);
         this.status = status;
         this.code = code;
         this.retryable = retryable;
+        this.retryAfter = retryAfter;
     }
 }
 class Held extends Error {
@@ -135,9 +137,10 @@ export class FakeEngine {
     resetEvents() { this.#epoch = "e" + hex(3); this.#seq = 0; this.#events = []; }
     wake() { for (const done of this.#waiting)
         done(); this.#waiting.clear(); }
-    /** The next `times` calls of `operation` answer `status` (a 5xx is marked retryable). */
-    failNext(operation, times = 1, status = 503) {
-        this.#failures.set(operation, [...(this.#failures.get(operation) ?? []), ...Array(times).fill(status)]);
+    /** The next `times` calls of `operation` answer `status` (a 5xx or a 429 is marked retryable), with a `Retry-After`
+     * of `retryAfter` seconds when given. */
+    failNext(operation, times = 1, status = 503, retryAfter = null) {
+        this.#failures.set(operation, [...(this.#failures.get(operation) ?? []), ...Array(times).fill([status, retryAfter])]);
     }
     /** The person said yes: the same change, sent again, applies (as the engine's approvals do). */
     approve(id) { this.close_(id, "approved"); }
@@ -341,9 +344,9 @@ export class FakeEngine {
             const scope = this.scope(token);
             this.calls.push([route.operation, scope]);
             this.admit(route, scope);
-            const status = this.#failures.get(route.operation)?.shift();
+            const [status, retryAfter] = this.#failures.get(route.operation)?.shift() ?? [0, null];
             if (status)
-                throw new Refused(status, BY_STATUS[status] ?? (status >= 500 ? "internal" : "invalid_request"), `the fake engine answered ${status} on purpose`, status >= 500);
+                throw new Refused(status, BY_STATUS[status] ?? (status >= 500 ? "internal" : "invalid_request"), `the fake engine answered ${status} on purpose`, status >= 500 || status === 429, retryAfter);
             const handler = this.handlers[route.operation];
             if (!handler)
                 throw new Refused(501, "internal", `the fake engine does not serve ${route.operation}`);
@@ -357,6 +360,7 @@ export class FakeEngine {
         for await (const chunk of request)
             chunks.push(chunk);
         let status, answer;
+        const extra = {};
         try {
             const text = Buffer.concat(chunks).toString("utf8");
             const token = request.headers["x-blackbox-token"];
@@ -370,12 +374,14 @@ export class FakeEngine {
             }
             else {
                 const refused = error instanceof Refused ? error : new Refused(500, "internal", String(error));
+                if (refused.retryAfter !== null)
+                    extra["retry-after"] = String(refused.retryAfter);
                 [status, answer] = [refused.status, { error: { code: refused.code, message: refused.message, request_id: requestId,
                             doc_url: `http://127.0.0.1:${this.port}/docs/errors/${refused.code}`, retryable: refused.retryable, details: {} } }];
             }
         }
         const data = Buffer.from(JSON.stringify(answer), "utf8");
-        response.writeHead(status, { "content-type": "application/json", "content-length": data.length, "x-request-id": requestId });
+        response.writeHead(status, { "content-type": "application/json", "content-length": data.length, "x-request-id": requestId, ...extra });
         response.end(data);
     }
 }

@@ -30,6 +30,8 @@ export interface ErrorFacts {
   status?: number;
   /** The request field the engine refused ("scope.folder", "rules[2]"; "" when no one field is). */
   param?: string;
+  /** The seconds the engine asked the caller to wait before asking again (its `Retry-After`). */
+  retryAfter?: number | null;
 }
 
 export class BlackboxError extends Error {
@@ -41,6 +43,9 @@ export class BlackboxError extends Error {
   readonly details: Record<string, string>;
   readonly status: number;
   readonly param: string;
+  /** The seconds the engine asked the caller to wait before asking again (its `Retry-After`; null: it named no
+   * wait). A read the client retries waits exactly this long, when it fits the client's retry budget. */
+  readonly retryAfter: number | null;
 
   constructor(message: string, facts: ErrorFacts = {}) {
     super(message);
@@ -54,6 +59,7 @@ export class BlackboxError extends Error {
     this.details = facts.details ?? {};
     this.status = facts.status ?? 0;
     this.param = facts.param ?? "";
+    this.retryAfter = facts.retryAfter ?? null;
   }
 }
 
@@ -108,7 +114,7 @@ function text(envelope: Record<string, unknown> | null, name: string, fallback: 
 }
 
 /** The typed error for an error answer with HTTP `status` and decoded JSON `body` (anything). */
-export function fromAnswer(status: number, body: unknown, baseUrl: string, requestId = ""): BlackboxError {
+export function fromAnswer(status: number, body: unknown, baseUrl: string, requestId = "", retryAfter: number | null = null): BlackboxError {
   const envelope = isRecord(body) && isRecord(body.error) ? body.error : null;
   const fallback = BY_STATUS[status] ?? "internal";
   const code = text(envelope, "code", fallback);
@@ -116,7 +122,7 @@ export function fromAnswer(status: number, body: unknown, baseUrl: string, reque
     ? Object.fromEntries(Object.entries(envelope.details).map(([key, value]) => [key, String(value)])) : {};
   const Class = BY_CODE[code] ?? BY_CODE[fallback] ?? EngineError;
   return new Class(text(envelope, "message", `the engine answered ${status}`), {
-    code, details, status, param: text(envelope, "param", ""),
+    code, details, status, param: text(envelope, "param", ""), retryAfter,
     docUrl: text(envelope, "doc_url", baseUrl + DOC_PATH + code),
     requestId: text(envelope, "request_id", requestId),
     retryable: envelope ? envelope.retryable === true : status >= 500,

@@ -13,8 +13,11 @@ import dataclasses
 import json
 import secrets
 from http.server import BaseHTTPRequestHandler
+from typing import Optional
 
 from .. import models
+
+RETRY_AFTER = "Retry-After"
 
 
 def plain(record: object) -> object:
@@ -30,9 +33,12 @@ def plain(record: object) -> object:
 
 
 class Refused(Exception):
-    def __init__(self, status: int, code: str, message: str, *, retryable: bool = False):
+    def __init__(self, status: int, code: str, message: str, *, retryable: bool = False,
+                 retry_after: Optional[int] = None):
         super().__init__(message)
         self.status, self.code, self.message, self.retryable = status, code, message, retryable
+        #: Seconds sent as the answer's Retry-After (None: no header).
+        self.retry_after = retry_after
 
 
 class Dropped(Exception):
@@ -61,7 +67,7 @@ class FakeHandler(BaseHTTPRequestHandler):
         pass
 
     def _reply(self, method: str) -> None:
-        request_id = "fake-" + secrets.token_hex(4)
+        request_id, extra = "fake-" + secrets.token_hex(4), {}
         length = int(self.headers.get("content-length") or 0)
         try:
             body = json.loads(self.rfile.read(length) or b"{}") if length else {}
@@ -80,6 +86,8 @@ class FakeHandler(BaseHTTPRequestHandler):
         except HeldChange as held:
             status, answer = 428, {"approval": plain(held.approval)}
         except Refused as refused:
+            if refused.retry_after is not None:
+                extra[RETRY_AFTER] = str(refused.retry_after)
             status, answer = refused.status, {"error": {
                 "code": refused.code, "message": refused.message, "request_id": request_id,
                 "doc_url": f"http://127.0.0.1:{self.fake.port}/docs/errors/{refused.code}", "retryable": refused.retryable,
@@ -89,6 +97,8 @@ class FakeHandler(BaseHTTPRequestHandler):
         self.send_header("content-type", "application/json")
         self.send_header("content-length", str(len(data)))
         self.send_header("X-Request-Id", request_id)
+        for name, value in extra.items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
 

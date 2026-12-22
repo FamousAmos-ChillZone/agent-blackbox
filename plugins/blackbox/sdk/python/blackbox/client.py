@@ -34,13 +34,15 @@ home, so the client is an agent one.
 A 401, or a connection that can not prove itself with the key held, re-reads the record and the key once (the
 engine restarted with a new key), proves again, and retries once. Reads
 (GET) are retried up to ``read_retries`` times when the engine is restarting, late, busy or failing in a
-retryable way; a change and a ``check()`` never are. The token lives in memory only and is never shown.
+retryable way; a change and a ``check()`` never are. Each retry waits what the engine asked for (its
+``Retry-After``), else a jittered backoff; a wait that would pass ``retry_budget`` raises at once instead. The token lives in memory only and is never shown.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import random
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,19 +72,34 @@ log = logging.getLogger("blackbox")
 class ClientOptions:
     """How a client talks to the engine. ``timeout``: seconds per request. ``read_retries``: how many times a
     read is asked again after a retryable failure (never a change, never a check). ``retry_backoff``: the
-    first pause in seconds, doubled each time. ``on_unavailable``: what ``check()`` does when no engine is
-    there ("allow" — fail-open — or "block")."""
+    first pause in seconds, doubled each time, capped at :data:`MAX_BACKOFF` and jittered (a random wait up to
+    it). ``retry_budget``: the most seconds one read waits in all; an engine asking for a longer wait (its
+    ``Retry-After``) is answered with the error at once, its ``retry_after`` set. ``on_unavailable``: what
+    ``check()`` does when no engine is there ("allow" — fail-open — or "block")."""
 
     timeout: float = 5.0
     read_retries: int = 2
     retry_backoff: float = 0.25
+    retry_budget: float = 10.0
     on_unavailable: str = ALLOW
 
     def __post_init__(self) -> None:
         if self.on_unavailable not in (ALLOW, BLOCK):
             raise ValueError("on_unavailable is 'allow' or 'block'")
-        if self.timeout <= 0 or self.read_retries < 0 or self.retry_backoff < 0:
-            raise ValueError("timeout must be positive; read_retries and retry_backoff not negative")
+        if self.timeout <= 0 or self.read_retries < 0 or self.retry_backoff < 0 or self.retry_budget < 0:
+            raise ValueError("timeout must be positive; read_retries, retry_backoff and retry_budget not negative")
+
+
+#: The longest computed pause between two read attempts (seconds); the engine's own Retry-After is not capped.
+MAX_BACKOFF = 4.0
+
+
+def _pause_before_retry(failure: errors.BlackboxError, attempt: int, options: ClientOptions) -> float:
+    """How long to wait before retry *attempt* + 1: the engine's ``Retry-After`` exactly, else "full jitter" — a
+    random wait up to the doubled backoff, capped — so many clients turned away at once do not come back at once."""
+    if failure.retry_after is not None:
+        return failure.retry_after
+    return random.uniform(0.0, min(MAX_BACKOFF, options.retry_backoff * (2 ** attempt)))
 
 
 def _version(text: str) -> tuple[int, ...]:
@@ -244,14 +261,18 @@ class AgentClient:
         the person) is returned; every other failure raises its typed error. Reads are retried
         (``options.read_retries``); changes never. The namespaces are built on this."""
         attempts = 1 + (self.options.read_retries if method == "GET" else 0)
-        pause = threading.Event()
+        pause, waited = threading.Event(), 0.0
         for attempt in range(attempts):
             try:
                 return self._send_once(method, path, query, body, timeout)
             except errors.BlackboxError as failure:
                 if attempt + 1 >= attempts or not _retryable(failure):
                     raise
-            pause.wait(self.options.retry_backoff * (2 ** attempt))
+                wait = _pause_before_retry(failure, attempt, self.options)
+                if waited + wait > self.options.retry_budget:   # the engine asks for longer than this read may wait
+                    raise
+            pause.wait(wait)
+            waited += wait
         raise AssertionError("unreachable")   # the loop returns or raises
 
     def _send_once(self, method: str, path: str, query, body, timeout) -> Answer:
@@ -307,11 +328,11 @@ def _check_version(health: Health) -> None:
 def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, as_agent: bool = False,
             timeout: float = ClientOptions.timeout, read_retries: int = ClientOptions.read_retries,
             retry_backoff: float = ClientOptions.retry_backoff, on_unavailable: str = ClientOptions.on_unavailable,
-            environ: Mapping[str, str] = os.environ) -> AgentClient:
+            retry_budget: float = ClientOptions.retry_budget, environ: Mapping[str, str] = os.environ) -> AgentClient:
     """Connect to the local engine (module doc). A :class:`Client` when this program holds the owner key,
     else an :class:`AgentClient` that holds no secret. Never raises because no engine answers."""
     options = ClientOptions(timeout=timeout, read_retries=read_retries, retry_backoff=retry_backoff,
-                            on_unavailable=on_unavailable)
+                            retry_budget=retry_budget, on_unavailable=on_unavailable)
     link = _Link(discovery.home_from(home, environ), discovery.port_from(port, environ), as_agent=as_agent,
                  options=options, environ=environ)
     try:
@@ -322,4 +343,4 @@ def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, a
     return (Client if link.token else AgentClient)(link)
 
 
-__all__ = ["API", "MIN_ENGINE_VERSION", "AgentClient", "Client", "ClientOptions", "connect"]
+__all__ = ["API", "MAX_BACKOFF", "MIN_ENGINE_VERSION", "AgentClient", "Client", "ClientOptions", "connect"]

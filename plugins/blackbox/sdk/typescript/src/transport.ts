@@ -47,7 +47,17 @@ export interface SendOptions {
   timeoutMs?: number;
 }
 
-interface Raw { status: number; data: Buffer; requestId: string; socket: Socket | null }
+interface Raw { status: number; data: Buffer; requestId: string; retryAfter: number | null; socket: Socket | null }
+
+/** The longest wait a Retry-After is read as (a day): a larger or malformed value is no wait named. */
+export const MAX_RETRY_AFTER = 86_400;
+
+/** A `Retry-After` header's wait in seconds: a whole number from 0 to a day; anything else (an HTTP date, a negative
+ * or huge number, text) names no wait. */
+export function retryAfterOf(value: string | string[] | undefined): number | null {
+  const text = (typeof value === "string" ? value : "").trim();
+  return /^[0-9]+$/.test(text) && Number(text) <= MAX_RETRY_AFTER ? Number(text) : null;
+}
 
 export class Transport {
   readonly baseUrl: string;
@@ -114,7 +124,8 @@ export class Transport {
         response.on("end", () => {
           if (response.complete === false) { lost(); return; }
           const rid = response.headers["x-request-id"];
-          resolve({ status: response.statusCode ?? 0, data: Buffer.concat(chunks), requestId: typeof rid === "string" ? rid : "", socket });
+          resolve({ status: response.statusCode ?? 0, data: Buffer.concat(chunks), requestId: typeof rid === "string" ? rid : "",
+                    retryAfter: retryAfterOf(response.headers["retry-after"]), socket });
         });
       });
       request.on("socket", (given: Socket) => {
@@ -149,7 +160,7 @@ export class Transport {
       catch { if (status < 400) throw this.engineError("the engine's answer is not JSON", status, requestId); }
     }
     if (status >= 300 && status < 400) throw this.engineError(`the engine answered a redirect (${status}); it is never followed`, status, requestId);
-    if (status >= 400 && status !== HELD) throw fromAnswer(status, body, this.baseUrl, requestId);
+    if (status >= 400 && status !== HELD) throw fromAnswer(status, body, this.baseUrl, requestId, raw.retryAfter);
     return { status, body, requestId };
   }
 }

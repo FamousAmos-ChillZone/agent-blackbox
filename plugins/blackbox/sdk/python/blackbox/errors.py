@@ -41,7 +41,7 @@ class BlackboxError(Exception):
 
     def __init__(self, message: str, *, code: str = "", doc_url: str = "", request_id: str = "",
                  retryable: bool = False, details: Optional[Mapping[str, object]] = None, status: int = 0,
-                 base_url: str = "", param: str = ""):
+                 base_url: str = "", param: str = "", retry_after: Optional[float] = None):
         super().__init__(message)
         self.message = message
         self.code = code or self.default_code
@@ -54,6 +54,9 @@ class BlackboxError(Exception):
         self.status = status
         #: The request field the engine refused ("scope.folder", "rules[2]"; "" when no one field is).
         self.param = param
+        #: The seconds the engine asked the caller to wait before asking again (its ``Retry-After``; None: it named
+        #: no wait). A read the client retries waits exactly this long, when it fits the client's retry budget.
+        self.retry_after = retry_after
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(code={self.code!r}, message={self.message!r}, request_id={self.request_id!r})"
@@ -174,7 +177,8 @@ BY_STATUS: dict[int, str] = {400: "invalid_request", 401: "not_authorized", 403:
                              503: "engine_unavailable"}
 
 
-def from_answer(status: int, body: object, *, base_url: str, request_id: str = "") -> BlackboxError:
+def from_answer(status: int, body: object, *, base_url: str, request_id: str = "",
+                retry_after: Optional[float] = None) -> BlackboxError:
     """The typed error for an error answer with HTTP *status* and decoded JSON *body* (anything)."""
     envelope = body.get("error") if isinstance(body, dict) else None
     if isinstance(envelope, dict):
@@ -190,7 +194,7 @@ def from_answer(status: int, body: object, *, base_url: str, request_id: str = "
         message, doc_url, retryable, details, param = f"the engine answered {status}", "", status >= 500, {}, ""
     cls = BY_CODE.get(code) or BY_CODE.get(BY_STATUS.get(status, "internal"), EngineError)
     return cls(message, code=code, doc_url=doc_url or base_url + DOC_PATH + code, request_id=request_id,
-               retryable=retryable, details=details, status=status, param=param)
+               retryable=retryable, details=details, status=status, param=param, retry_after=retry_after)
 
 
 __all__ = [

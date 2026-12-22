@@ -18,6 +18,11 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- Reads wait as the engine asks: a retried read waits exactly the engine's `Retry-After`, and one that would wait
+  past the new `retry_budget` / `retryBudgetMs` option (10 s) raises at once, with the wait in the error's
+  `retry_after` / `retryAfter`. Without a named wait, each pause is a random wait up to the doubled backoff, capped
+  at 4 s (full jitter). Both test engines' `fail_next` / `failNext` can send a `Retry-After`.
+
 - The agents screen's instances and coverage (A3): `bb.agents.instances()` — the sessions running now, each followed
   by its sub-agents, or `state="ended"` for the history, newest first —, `bb.agents.instance(id)` and
   `bb.agents.coverage()` (owner only: each coding agent kind and whether Blackbox's hooks are in it). New records

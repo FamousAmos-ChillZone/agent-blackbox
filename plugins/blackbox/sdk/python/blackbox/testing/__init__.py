@@ -85,7 +85,7 @@ class FakeEngine:
         self.actions, self.profiles = agents.seeded_details()
         self._asks: list[models.Ask] = []
         self._released = threading.Event()
-        self._failures: dict[str, list[int]] = {}   # operation -> statuses to answer first
+        self._failures: dict[str, list[tuple[int, Optional[int]]]] = {}   # operation -> (status, retry_after) first
         self._log = EventLog(self._released)
         self._verdict = models.Verdict(decision="allow", checked=True)
         self._findings: list[models.Finding] = []
@@ -129,11 +129,12 @@ class FakeEngine:
         """The log is lost (as after an engine reinstall): a new epoch. Cursors from before get a gap."""
         self._log.reset()
 
-    def fail_next(self, operation: str, *, times: int = 1, status: int = 503) -> None:
-        """The next *times* calls of *operation* answer *status* (a 5xx is marked retryable), then it
-        serves again: for testing a client's retries."""
+    def fail_next(self, operation: str, *, times: int = 1, status: int = 503,
+                  retry_after: Optional[int] = None) -> None:
+        """The next *times* calls of *operation* answer *status* (a 5xx or a 429 is marked retryable), with a
+        ``Retry-After`` of *retry_after* seconds when given, then it serves again: for testing a client's retries."""
         with self._lock:
-            self._failures.setdefault(operation, []).extend([status] * times)
+            self._failures.setdefault(operation, []).extend([(status, retry_after)] * times)
 
     def approve(self, approval_id: str) -> None:
         """The person said yes: the same change, sent again, applies (as the engine's approvals do)."""
@@ -306,10 +307,11 @@ class FakeEngine:
                 self._admit(route, scope)
                 with self._lock:
                     queued = self._failures.get(route.operation)
-                    status = queued.pop(0) if queued else 0
+                    status, wait = queued.pop(0) if queued else (0, None)
                 if status:
                     raise _Refused(status, errors.BY_STATUS.get(status, "internal" if status >= 500 else "invalid_request"),
-                                   f"the fake engine answered {status} on purpose", retryable=status >= 500)
+                                   f"the fake engine answered {status} on purpose",
+                                   retryable=status >= 500 or status == 429, retry_after=wait)
                 return 200, _plain(self._serve(route, unquote(found.group(1)) if found.groups() else "", query, body))
         raise _Refused(404, "not_found", f"no v1 route {method} {url.path}")
 
