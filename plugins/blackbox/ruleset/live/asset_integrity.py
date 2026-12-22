@@ -30,9 +30,11 @@ longest ago first, so a slow store spreads the round over refreshes. A batch tha
 asked again one asset at a time; an asset that times out alone backs off
 (:data:`BACKOFF_FIRST_SECONDS` doubling to :data:`BACKOFF_MAX_SECONDS`), so one slow asset neither
 holds the others back nor puts a 20 s query on the node every refresh. An asset whose read timed out
-on :data:`DISTRUST_AFTER_TIMEOUTS` refreshes running is NOT believed (changed :data:`UNREADABLE`) until
-a read succeeds and matches: a check that cannot read its input has not checked it (LES-PENDING-d0a9dd),
-and a writer could pad the graph until the aggregate times out. A store that does not answer at all
+on :data:`DISTRUST_AFTER_TIMEOUTS` refreshes running is NOT believed (changed :data:`UNREADABLE`): a
+check that cannot read its input has not checked it (LES-PENDING-d0a9dd), and a writer could pad the
+graph until the aggregate times out. Unreadable is a read that failed, never a change (BB-120): such an
+asset is read again after :data:`UNREADABLE_RETRY_SECONDS`, the alarm says it could not be read, no catch-up is asked for it,
+and its first good read ends it (judged then like any reading: matched, changed, or pending again). A store that does not answer at all
 ends the round (no asset is judged on it). Its cost on a real store copy, with the read-front hop, is a release gate
 (timed by the DKG node specialist).
 
@@ -86,6 +88,10 @@ REFETCH_MIN_SECONDS = 6 * 3600.0
 #: shortest sync interval, doubling to a day.
 BACKOFF_FIRST_SECONDS = 2 * 3600.0
 BACKOFF_MAX_SECONDS = 24 * 3600.0
+#: Once an asset is not believed because its reads timed out, it is asked again after this, not
+#: after the back-off: before the next regular refresh (at least hourly), yet not on every quick
+#: catch-up refresh, where a slow asset must not be asked first each time (BB-120, DEC-PENDING-59bf3a).
+UNREADABLE_RETRY_SECONDS = 15 * 60.0
 #: The stamp a store rebuild leaves (in Blackbox's home): fingerprints read before it are forgotten.
 RESET_STAMP = "verified-asset-fingerprints-reset.json"
 #: Timed-out reads on refreshes running after which an asset is not believed.
@@ -183,9 +189,11 @@ def after_refresh(client: DkgClient, context_graph_id: str, store: Optional[Stor
         if changed_before:
             health.HEALTH.record(True)
         return checked, changed, refetch_at
-    health.HEALTH.record(False, changed_reason(changed), store_answers=True)   # the store answered (BB-095)
+    health.HEALTH.record(False, changed_reason(changed, checked), store_answers=True)   # the store answered (BB-095)
     now = time.time()
-    if not refetch_due(changed, changed_before, refetch_at, now):
+    # A read that was too slow is not news a re-download could fix (BB-120): only real changes ask.
+    real, real_before = _really_changed(changed, checked), _really_changed(changed_before, facts)
+    if not refetch_due(real, real_before, refetch_at, now):
         return checked, changed, refetch_at
     try:
         client.subscribe_context_graph(context_graph_id)   # a subscribe starts the node's catch-up job
@@ -249,11 +257,15 @@ def _backed_off(graph: str, fact: AssetFacts, *, alone: bool, now: float) -> Ass
     # checked_at moves too: an asset never read once stays at 0, which a store reset's comparison
     # (checked_at <= reset_at) would take as "read before the reset" and wipe its timeouts every round.
     fact = replace(fact, check_failures=failures, retry_at=now + wait, checked_at=now)
-    if failures >= DISTRUST_AFTER_TIMEOUTS and not fact.changed:
+    if failures < DISTRUST_AFTER_TIMEOUTS:
+        return fact
+    if not fact.changed:
         logger.error("blackbox: SECURITY verified asset %s could not be fingerprinted on %d refreshes running; "
                      "its rules are not believed until a read succeeds", graph, failures)
-        return replace(fact, changed=UNREADABLE)
-    return fact
+    # WHY a short fixed wait, not the back-off (BB-120): a back-off doubling to a day kept an asset
+    # that is not believed out of the checks for most of a day. One query per regular refresh, alone
+    # and inside the refresh's budget, is the bounded cost of ending it soon.
+    return replace(fact, changed=fact.changed or UNREADABLE, retry_at=now + UNREADABLE_RETRY_SECONDS)
 
 
 def _forgotten(fact: AssetFacts) -> AssetFacts:
@@ -283,10 +295,28 @@ def changed_assets(facts: Mapping[str, AssetFacts], graphs: Iterable[str]) -> fr
     return frozenset(graph for graph in graphs if (fact := facts.get(graph)) is not None and fact.changed)
 
 
-def changed_reason(changed: frozenset[str]) -> str:
-    """The lookup's could-not-tell reason (and the health alarm's text) while *changed* is not empty."""
-    return (f"{len(changed)} verified asset(s) changed in the local store since they were first read "
-            f"(not believed until the node's copy matches again; the node was asked to catch up)")
+def changed_reason(changed: frozenset[str], facts: Optional[Mapping[str, AssetFacts]] = None) -> str:
+    """The lookup's could-not-tell reason (and the health alarm's text) while *changed* is not empty;
+    with *facts*, the assets that could not be read are named apart from those that changed (BB-120)."""
+    real = _really_changed(changed, facts or {})
+    parts = [f"{len(real)} verified asset(s) changed in the local store since they were first read "
+             f"(not believed until the node's copy matches again; the node was asked to catch up)"] if real else []
+    if changed - real:
+        parts.append(f"{len(changed - real)} verified asset(s) could not be read in time to check their content "
+                     f"(the store answered too slowly): not believed until a read succeeds; Blackbox reads them "
+                     f"again at the next refresh")
+    return "; ".join(parts)
+
+
+def content_changed(facts: Mapping[str, AssetFacts], graphs: Iterable[str]) -> frozenset[str]:
+    """The assets among *graphs* whose content no longer matches their fingerprint, leaving out those
+    that only could not be read: what a fresh download could fix (BB-120)."""
+    return _really_changed(changed_assets(facts, graphs), facts)
+
+
+def _really_changed(graphs: frozenset[str], facts: Mapping[str, AssetFacts]) -> frozenset[str]:
+    """*graphs* less those whose ``changed`` is :data:`UNREADABLE` in *facts* (a read that failed)."""
+    return frozenset(graph for graph in graphs if (fact := facts.get(graph)) is None or fact.changed != UNREADABLE)
 
 
 def refetch_due(changed_now: frozenset[str], changed_before: frozenset[str], last_refetch_at: float,
@@ -298,6 +328,9 @@ def refetch_due(changed_now: frozenset[str], changed_before: frozenset[str], las
 
 def _judged(graph: str, fact: AssetFacts, fingerprint: str, now: float) -> AssetFacts:
     fact = replace(fact, check_failures=0, retry_at=0.0)
+    if fact.changed == UNREADABLE:   # it read: judged as any reading from here (BB-120)
+        logger.warning("blackbox: verified asset %s could be read again", graph)
+        fact = replace(fact, changed="")
     if not fact.fingerprint:
         # Not believed yet: an asset that holds nothing is not even pending, and a reading is
         # believed only when the next one agrees (a half-arrived asset reads differently each time).

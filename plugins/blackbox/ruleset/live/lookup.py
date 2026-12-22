@@ -151,7 +151,8 @@ class VerifiedLookup:
              fallback_items: Optional[Sequence[Any]] = None) -> LookupAnswer:
         if not items:
             return LookupAnswer({}, CLEAN)
-        distrusted = changed_reason(self.scope.changed_assets) if self.scope.changed_assets else self.scope.listing_problem
+        distrusted = (changed_reason(self.scope.changed_assets, self.scope.asset_facts) if self.scope.changed_assets
+                      else self.scope.listing_problem)
         skipped = None if not self.scope.ready else self._while_degraded()   # not-ready is its own answer, recorded as before
         if skipped is not None:
             answer = skipped                                   # the breaker: the store did not answer; not asked, not recorded
