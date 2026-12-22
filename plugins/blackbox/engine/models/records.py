@@ -219,6 +219,31 @@ class FreezeStatus:
 
 
 @dataclass(frozen=True)
+class ProtectionState:
+    """Whether the person stopped Blackbox (every agent's hooks then pass everything and record nothing) and since
+    when (``blackbox stop`` / ``start``; the dashboard's Stop)."""
+
+    stopped: bool = False
+    since: Optional[float] = None
+
+
+@dataclass(frozen=True)
+class ProtectionChange:
+    """Stop protection (``true``: waits for the person) or turn it back on (``false``: at once)."""
+
+    stopped: bool
+
+
+@dataclass(frozen=True)
+class ListingAccepted:
+    """The person accepted that verified threat records the DKG node listed before are gone: how many were accepted,
+    and how many the node still lists (those stay checked)."""
+
+    accepted: int = 0
+    still_listed: int = 0
+
+
+@dataclass(frozen=True)
 class ThreatStatus:
     """The local copy of the threat graph: how current it is and how many rules it holds."""
 
@@ -327,6 +352,6 @@ class ErrorBody:
 #: Every public record, by name, in the order the spec and the client list them.
 MODELS: dict[str, type] = {model.__name__: model for model in (
     Health, Finding, Verdict, CheckRequest, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, ApprovalChallenge, Permission,
-    PermissionChange, Agent, AgentProtection, ShieldStatus, SshAccessStatus, FreezeStatus, ThreatStatus,
+    PermissionChange, Agent, AgentProtection, ShieldStatus, SshAccessStatus, FreezeStatus, ProtectionState, ProtectionChange, ListingAccepted, ThreatStatus,
     ThreatMatch, NotificationPolicy, Settings, SettingsChange, Event, Job, HookAnswer, ErrorBody,
 )}

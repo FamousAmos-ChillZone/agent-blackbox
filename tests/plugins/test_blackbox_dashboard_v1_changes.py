@@ -195,3 +195,29 @@ def test_blackbox_approves_from_the_terminal_only_with_roots_proof(v1, monkeypat
     assert unknown.status_code == 409 and unknown.json()["error"]["code"] == "approval_expired"
     as_agent(v1)
     assert v1.client.post(f"/api/v1/approvals/{held['id']}/challenge").status_code == 403
+
+
+def test_a_stop_is_held_for_the_person_and_a_start_applies_at_once(v1):
+    """``protection.set``: the person's Stop (FIX-0617) through v1, judged as the dashboard's own."""
+    approvals = load_blackbox("approvals")
+    headers = _owner(v1)
+    assert v1.client.get("/api/v1/protection", headers=headers).json() == {"stopped": False, "since": None}
+    held = v1.client.post("/api/v1/protection", headers=headers, json={"stopped": True})
+    assert held.status_code == 428 and v1.client.get("/api/v1/protection", headers=headers).json()["stopped"] is False
+    assert approvals.STORE.approve_confirmed(held.json()["approval"]["id"])
+    stopped = v1.client.post("/api/v1/protection", headers=headers, json={"stopped": True}).json()
+    assert stopped["stopped"] is True and stopped["since"]
+    started = v1.client.post("/api/v1/protection", headers=headers, json={"stopped": False})
+    assert started.status_code == 200 and started.json() == {"stopped": False, "since": None}
+    assert v1.client.post("/api/v1/protection", headers=headers, json={"stopped": "yes"}).status_code == 400
+
+
+def test_accepting_a_smaller_listing_is_always_held(v1, monkeypatch):
+    approvals, ruleset = load_blackbox("approvals"), load_blackbox("ruleset")
+    monkeypatch.setattr(ruleset.live.asset_listing, "accept_all",
+                        lambda: type("Done", (), {"accepted": 3, "still_listed": 1})())
+    headers = _owner(v1)
+    held = v1.client.post("/api/v1/threats/accept-listing", headers=headers)
+    assert held.status_code == 428 and held.json()["approval"]["reasons"]
+    assert approvals.STORE.approve_confirmed(held.json()["approval"]["id"])
+    assert v1.client.post("/api/v1/threats/accept-listing", headers=headers).json() == {"accepted": 3, "still_listed": 1}

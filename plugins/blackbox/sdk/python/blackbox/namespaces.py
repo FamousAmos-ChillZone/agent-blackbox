@@ -158,6 +158,10 @@ class OwnerThreats(Threats):
     def sync(self) -> models.Job:
         return models.Job.from_json(self._c.request("POST", "/api/v1/threats/sync", body={}).body)
 
+    def accept_listing(self) -> Change[models.ListingAccepted]:
+        """Accept that verified records the node listed before are gone; it waits for the person."""
+        return self._change("/api/v1/threats/accept-listing", {}, models.ListingAccepted)
+
 
 class Settings(_Namespace):
     """The protection settings (sharing consent is not one of them: DEC-275)."""
@@ -236,6 +240,16 @@ class Shields(_Namespace):
         return self._get(f"/api/v1/shields/{_one(shield_id)}", models.ShieldStatus)
 
 
+class Protection(_Namespace):
+    """The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it."""
+
+    def get(self) -> models.ProtectionState:
+        return self._get("/api/v1/protection", models.ProtectionState)
+
+    def set(self, *, stopped: bool) -> Change[models.ProtectionState]:
+        return self._change("/api/v1/protection", {"stopped": bool(stopped)}, models.ProtectionState)
+
+
 class Jobs(_Namespace):
     """Long calls running in the engine."""
 
@@ -243,5 +257,20 @@ class Jobs(_Namespace):
         return self._get(f"/api/v1/jobs/{_one(job_id)}", models.Job)
 
 
-__all__ = ["POLL_SECONDS", "AgentPermissions", "Agents", "Approvals", "Change", "Findings", "Jobs", "NetworkShield",
-           "OwnerThreats", "Page", "Permissions", "Settings", "Shields", "Threats"]
+__all__ = [
+    "POLL_SECONDS",
+    "AgentPermissions",
+    "Agents",
+    "Approvals",
+    "Change",
+    "Findings",
+    "Jobs",
+    "NetworkShield",
+    "OwnerThreats",
+    "Page",
+    "Permissions",
+    "Protection",
+    "Settings",
+    "Shields",
+    "Threats",
+]

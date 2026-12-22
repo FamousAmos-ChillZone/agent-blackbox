@@ -122,6 +122,20 @@ export interface FreezeStatus {
     since?: number | null;
     reason?: string;
 }
+/** Whether the person stopped Blackbox (every agent's hooks then pass everything and record nothing) and since when (``blackbox stop`` / ``start``; the dashboard's Stop). */
+export interface ProtectionState {
+    stopped?: boolean;
+    since?: number | null;
+}
+/** Stop protection (``true``: waits for the person) or turn it back on (``false``: at once). */
+export interface ProtectionChange {
+    stopped: boolean;
+}
+/** The person accepted that verified threat records the DKG node listed before are gone: how many were accepted, and how many the node still lists (those stay checked). */
+export interface ListingAccepted {
+    accepted?: number;
+    still_listed?: number;
+}
 /** The local copy of the threat graph: how current it is and how many rules it holds. */
 export interface ThreatStatus {
     state: "synced" | "syncing" | "behind" | "unavailable" | "unknown";

@@ -128,6 +128,8 @@ export class Threats extends Namespace {
 
 export class OwnerThreats extends Threats {
   sync(): Promise<m.Job> { return this.post("/api/v1/threats/sync", {}); }
+  /** Accept that verified records the node listed before are gone; it waits for the person. */
+  acceptListing(): Promise<Change<m.ListingAccepted>> { return this.change("/api/v1/threats/accept-listing", {}); }
 }
 
 export class Settings extends Namespace {
@@ -165,6 +167,12 @@ export class Shields extends Namespace {
   constructor(c: Requester) { super(c); this.network = new NetworkShield(c); }
   list(): Promise<Page<m.ShieldStatus>> { return this.fetchPage("/api/v1/shields"); }
   get(id: string): Promise<m.ShieldStatus> { return this.fetchOne(`/api/v1/shields/${one(id)}`); }
+}
+
+/** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */
+export class Protection extends Namespace {
+  get(): Promise<m.ProtectionState> { return this.fetchOne("/api/v1/protection"); }
+  set(stopped: boolean): Promise<Change<m.ProtectionState>> { return this.change("/api/v1/protection", { stopped }); }
 }
 
 export class Jobs extends Namespace {
