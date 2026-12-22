@@ -10,7 +10,8 @@ from _blackbox_fakes import dkg_client_fake
 
 server = load_blackbox("dashboard.server")
 graph_status = load_blackbox("dashboard.graph_status")
-runtime = load_blackbox("dashboard.background.runtime")   # the backend's supervisor (moved out of server, I3)   # the status card's helpers (moved out of server, I3)
+runtime = load_blackbox("dashboard.background.runtime")
+agent_profiles = load_blackbox("dashboard.agents_routes.profiles")   # the Agents screen's helpers (moved out of server, I3)   # the backend's supervisor (moved out of server, I3)   # the status card's helpers (moved out of server, I3)
 sync_state = load_blackbox("sync.state")
 detection = load_blackbox("detection")
 
@@ -202,21 +203,21 @@ def test_profile_activity_does_not_repeat_legacy_framework_state():
         {"framework": "openclaw"},
     ]
 
-    states = server._profile_activity_state(attached, audit_rows, finding_rows)
+    states = agent_profiles._profile_activity_state(attached, audit_rows, finding_rows)
 
-    assert states[("hermes", server._workspace_key("/home/u/.hermes"))] == {
+    assert states[("hermes", agent_profiles._workspace_key("/home/u/.hermes"))] == {
         "is_active": True,
         "findings": 2,
     }
-    assert states[("openclaw", server._workspace_key("/home/u/.openclaw"))] == {
+    assert states[("openclaw", agent_profiles._workspace_key("/home/u/.openclaw"))] == {
         "is_active": True,
         "findings": 1,
     }
-    assert states[("hermes", server._workspace_key("/home/u/.hermes/profiles/guardian"))] == {
+    assert states[("hermes", agent_profiles._workspace_key("/home/u/.hermes/profiles/guardian"))] == {
         "is_active": False,
         "findings": 0,
     }
-    assert states[("openclaw", server._workspace_key("/home/u/.openclaw-dev"))] == {
+    assert states[("openclaw", agent_profiles._workspace_key("/home/u/.openclaw-dev"))] == {
         "is_active": False,
         "findings": 0,
     }
@@ -229,14 +230,14 @@ def test_profile_activity_tracks_explicit_workspace_independently():
     ]
     guardian = "/home/u/.hermes/profiles/guardian"
 
-    states = server._profile_activity_state(
+    states = agent_profiles._profile_activity_state(
         attached,
         [{"framework": "hermes", "workspace": guardian}],
         [{"framework": "hermes", "workspace": guardian}],
     )
 
-    assert states[("hermes", server._workspace_key("/home/u/.hermes"))]["is_active"] is False
-    assert states[("hermes", server._workspace_key(guardian))] == {
+    assert states[("hermes", agent_profiles._workspace_key("/home/u/.hermes"))]["is_active"] is False
+    assert states[("hermes", agent_profiles._workspace_key(guardian))] == {
         "is_active": True,
         "findings": 1,
     }

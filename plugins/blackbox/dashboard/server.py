@@ -16,20 +16,17 @@ FastAPI/uvicorn come from the hermes ``[web]`` extra, imported lazily. Loopback 
 from __future__ import annotations
 
 import logging
-import os
-from collections import Counter
-from pathlib import Path
 from typing import Any
 
 from ..kernel import constants, sparql_text, threat_ids
-from .. import attach, engine, sync
-from . import (v1_routes, activity_routes, background, graph_status, page_routes, settings_routes, agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, direct_reads, docs_routes, frame_guard, graph_pages, guard_routes, lifecycle, model_connect_routes,
+from .. import engine, sync
+from . import (v1_routes, activity_routes, agents_routes, background, graph_status, page_routes, settings_routes, agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, direct_reads, docs_routes, frame_guard, graph_pages, guard_routes, lifecycle, model_connect_routes,
                notify_routes, playground_routes, protection_routes, security_routes, session_gate, shields_routes, sync_meter, verified_listing_routes)
 from .assistant import runner as assistant_runner
 from .graph_pages import _balanced_graph_entries, _graph_entries
 from ..kernel.node_probe import NodeReadCache, RepeatGate
 from .threat_detail_fields import DETAIL_FIELDS
-from .safe_payloads import graph_tier_item, safe_text
+from .safe_payloads import graph_tier_item
 
 logger = logging.getLogger(__name__)
 
@@ -43,84 +40,9 @@ _RULESET_HEAVY_REFRESH_MIN_SEC = 15 * 60.0
 _ROUTE_PACKAGES = (v1_routes, shields_routes, docs_routes, playground_routes, model_connect_routes, agent_coverage_routes, guard_routes, agent_hooks_routes, approval_routes, notify_routes, protection_routes, security_routes, verified_listing_routes)
 
 
-def _workspace_key(value: Any) -> str:
-    """Normalize a local profile path for stable cross-log matching."""
-    text = str(value or "").strip()
-    if not text:
-        return ""
-    try:
-        return os.path.normcase(os.path.realpath(os.path.expanduser(text)))
-    except Exception:
-        return os.path.normcase(text)
-
-
-def _profile_activity_state(
-    attach_rows: list[dict[str, Any]],
-    audit_rows: list[dict[str, Any]],
-    finding_rows: list[dict[str, Any]],
-) -> dict[tuple[str, str], dict[str, Any]]:
-    """Aggregate local activity and findings by framework *and* workspace.
-
-    Older rows predate workspace attribution. They are assigned exactly once
-    to the first (canonical/default) protected workspace for that framework,
-    rather than copied onto every attached profile.
-    """
-    states: dict[tuple[str, str], dict[str, Any]] = {}
-    canonical: dict[str, tuple[str, str]] = {}
-    for row in attach_rows:
-        if not row.get("target") or not attach.is_protected(row):
-            continue
-        framework = str(row.get("kind") or "").lower()
-        workspace = _workspace_key(row.get("target"))
-        if not framework or not workspace:
-            continue
-        key = (framework, workspace)
-        states.setdefault(key, {"is_active": False, "findings": 0})
-        canonical.setdefault(framework, key)
-
-    legacy_active: set[str] = set()
-    legacy_findings: dict[str, int] = {}
-
-    def _identity(row: dict[str, Any]) -> tuple[str, str]:
-        detail = row.get("detail") if isinstance(row.get("detail"), dict) else {}
-        finding = row.get("finding") if isinstance(row.get("finding"), dict) else {}
-        framework = str(
-            row.get("framework") or finding.get("framework") or "hermes"
-        ).lower()
-        workspace = _workspace_key(
-            row.get("workspace") or finding.get("workspace") or detail.get("workspace")
-        )
-        return framework, workspace
-
-    for row in audit_rows:
-        framework, workspace = _identity(row)
-        key = (framework, workspace)
-        if workspace and key in states:
-            states[key]["is_active"] = True
-        elif not workspace and framework in canonical:
-            legacy_active.add(framework)
-
-    for row in finding_rows:
-        framework, workspace = _identity(row)
-        key = (framework, workspace)
-        if workspace and key in states:
-            states[key]["is_active"] = True
-            states[key]["findings"] += 1
-        elif not workspace and framework in canonical:
-            legacy_active.add(framework)
-            legacy_findings[framework] = legacy_findings.get(framework, 0) + 1
-
-    for framework, key in canonical.items():
-        if framework in legacy_active:
-            states[key]["is_active"] = True
-        states[key]["findings"] += legacy_findings.get(framework, 0)
-    return states
-
-
 def create_app(*, manage_blackbox: bool = False):
     """Build and return the FastAPI application."""
-    from fastapi import Body, FastAPI, Query
-    from fastapi.responses import JSONResponse
+    from fastapi import FastAPI, Query
 
     from .. import audit, community, ruleset
     from ..kernel.dkg_client import extract_binding
@@ -134,7 +56,6 @@ def create_app(*, manage_blackbox: bool = False):
     frame_guard.install(app)   # outermost: no other page frames the dashboard, refusals included (clickjacking)
 
     work = background.install(app, manage_blackbox)   # the rescanner, the graph sync, the backend (I3)
-    _agent_rescan, _blackbox_snapshot, _blackbox_profile_dir = work.rescan, work.runtime.snapshot, work.runtime.profile_dir
 
     _PREFIX = sparql_text.GUARDIAN_PREFIX + " "
 
@@ -184,209 +105,8 @@ def create_app(*, manage_blackbox: bool = False):
 
     graph_status.register(app, _swr, _node_reachable)   # GET /api/graph-status (I3)
 
-    @app.get("/api/agents")
-    def agents() -> Any:
-        """Local protected agents (``agents``) + community-graph reporters
-        (``community_agents``, see :mod:`..community.graph_stats`).
-
-        A "protected agent" is any framework that has written findings into this
-        shared blackbox home. Each is shown separately even when several share
-        one node wallet, so a Hermes and an OpenClaw on one machine are two
-        agents. Fail-open.
-        """
-        cfg = _wiring.config()
-        # Keyed by (framework, lowercased-address) so the same wallet under two
-        # frameworks shows as two agents, and the same wallet+framework folds.
-        found: dict[tuple, dict[str, Any]] = {}
-
-        # This node's wallet, shared by every local framework. Live node call,
-        # so served through the SWR cache.
-        def _load_identity() -> Any:
-            if not _node_reachable(cfg):
-                return None   # retry next poll; don't cache a "down" as empty
-            try:
-                ident = _wiring.graph_client(cfg).agent_identity() or {}
-                return str(ident.get("agentAddress") or ident.get("agentDid") or "")
-            except Exception as exc:  # pragma: no cover - fail open
-                logger.debug("blackbox dashboard: agent identity failed: %s", exc)
-                return None
-        local_addr = _swr("agent-identity", _load_identity, "") or ""
-
-        attach_state: dict[str, list[dict[str, Any]]] = {"hermes": [], "openclaw": []}
-        try:
-            attach_state = attach.attach_all(dry_run=True)
-        except Exception as exc:  # pragma: no cover - fail open
-            logger.debug("blackbox dashboard: attach-state enumeration failed: %s", exc)
-        attach_rows = attach_state.get("hermes", []) + attach_state.get("openclaw", [])
-        known_local_fw = {
-            str(row.get("kind") or "").lower()
-            for row in attach_rows
-            if row.get("target")
-        }
-        protected_local_fw = {
-            str(row.get("kind") or "").lower()
-            for row in attach_rows
-            if row.get("target") and attach.is_protected(row)
-        }
-
-        # Read local evidence once, then split it by framework + workspace.
-        # Legacy rows without a workspace are attributed once to the default
-        # protected profile by _profile_activity_state.
-        try:
-            local_fw = audit.local_active_frameworks()
-        except Exception:  # pragma: no cover - fail open
-            local_fw = []
-        # KI-031: bounded reads — the logs are size-capped on disk (~an order
-        # of 20k lines max after trim), so 50k covers the whole file without
-        # ever inviting a hostile/huge log to occupy request memory.
-        try:
-            audit_rows = audit.read_audit(limit=50_000)
-        except Exception:  # pragma: no cover - fail open
-            audit_rows = []
-        counts_by_fw: dict[str, int] = {}
-        try:
-            finding_rows = audit.read_findings(limit=50_000)
-            for row in finding_rows:
-                fw = (row.get("framework") or "hermes").lower()
-                counts_by_fw[fw] = counts_by_fw.get(fw, 0) + 1
-        except Exception:  # pragma: no cover - fail open
-            finding_rows = []
-        profile_state = _profile_activity_state(attach_rows, audit_rows, finding_rows)
-        blackbox_runtime = _blackbox_snapshot()
-        blackbox_workspace = _workspace_key(_blackbox_profile_dir())
-        blackbox_host_workspace = _workspace_key(constants.hermes_home())
-        if blackbox_runtime["ready"]:
-            blackbox_key = ("hermes", blackbox_workspace)
-            if blackbox_key in profile_state:
-                # The supervised backend is direct liveness evidence for this
-                # exact profile even before its next audited chat turn.
-                profile_state[blackbox_key]["is_active"] = True
-        for fw in local_fw:
-            if fw in known_local_fw and fw not in protected_local_fw:
-                continue
-            key = (fw, local_addr.lower())
-            found[key] = {
-                "framework": fw,
-                "address": local_addr or fw,
-                "reports": 0,
-                "findings": counts_by_fw.get(fw, 0),
-                "is_local": True,
-                "is_active": True,
-            }
-
-        # Community-graph agents (R0d): verified signers, never the reporter
-        # field. They feed the separate `community_agents` list — a remote
-        # reporter is NOT an agent connected to this Blackbox.
-        reports = _verified_reports(cfg)
-        own_author = community_routes.own_reporter_author()
-        own_by_framework = Counter(r.framework.lower() for r in reports if own_author and r.author == own_author)
-        for (fw, _addr), row in found.items():  # local agents' own (verified) report counts
-            row["reports"] = max(row.get("reports", 0), own_by_framework.get(fw, 0))
-        community_out = [
-            {**agent, "address": safe_text(agent["address"], 128),
-             "frameworks": [safe_text(fw, 32) for fw in agent["frameworks"]]}
-            for agent in community.community_agents(reports, own_author)
-        ]
-
-        # Attached local workspaces — one card per protected workspace, so two
-        # OpenClaw profiles on one node wallet render as two agents. Local-wallet
-        # entries are absorbed here so the same framework doesn't render twice.
-        try:
-            attached = [
-                (str(row.get("kind") or "").lower(), str(row.get("target") or ""))
-                for row in attach_rows
-                if attach.is_protected(row) and row.get("target")
-            ]
-            fw_with_ws = {fw for fw, _ in attached}
-            local_addr_lc = local_addr.lower()
-            for k in list(found.keys()):
-                fw_k, addr_k = k
-                if fw_k in fw_with_ws and addr_k == local_addr_lc:
-                    found.pop(k, None)
-            for fw, ws in attached:
-                ws_name = Path(ws).name or ws
-                state = profile_state.get(
-                    (fw, _workspace_key(ws)), {"is_active": False, "findings": 0}
-                )
-                key = (fw, ws.lower())
-                if key in found:
-                    found[key]["workspace"] = ws
-                    found[key]["workspace_label"] = ws_name
-                    found[key]["is_active"] = bool(state["is_active"])
-                    found[key]["findings"] = int(state["findings"])
-                    found[key]["blackbox_host"] = (
-                        fw == "hermes" and _workspace_key(ws) == blackbox_host_workspace
-                    )
-                    continue
-                found[key] = {
-                    "framework": fw,
-                    "address": local_addr or fw,
-                    "reports": 0,
-                    "findings": int(state["findings"]),
-                    "is_local": True,
-                    # Protection/attachment is persistent configuration; only
-                    # activity from this exact workspace marks it active.
-                    "is_active": bool(state["is_active"]),
-                    "workspace": ws,
-                    "workspace_label": ws_name,
-                    # The Hermes home that loaded Agent Blackbox gets a distinct
-                    # UI identity; other local Hermes profiles remain separate.
-                    "blackbox_host": fw == "hermes" and _workspace_key(ws) == blackbox_host_workspace,
-                    "dashboard_managed": fw == "hermes" and _workspace_key(ws) == blackbox_workspace,
-                }
-        except Exception as exc:  # pragma: no cover - fail open
-            logger.debug("blackbox dashboard: attached-workspace enumeration failed: %s", exc)
-
-        agents_out = list(found.values())
-        connected_count = sum(1 for row in agents_out if row.get("is_active"))
-        protected_profile_count = sum(
-            1
-            for row in agents_out
-            if row.get("is_local") and row.get("workspace") and not row.get("is_active")
-        )
-        return {
-            "agents": agents_out,
-            "community_agents": community_out,
-            "connected_count": connected_count,
-            "protected_profile_count": protected_profile_count,
-            "blackbox_runtime": blackbox_runtime,
-        }
-
-    @app.get("/api/attach-targets")
-    def attach_targets() -> Any:
-        """Discover local agent configs the dashboard can attach Blackbox to (``attach.agents``)."""
-        return {"targets": attach.agents()}
-
-    @app.post("/api/agents/protection")
-    def save_agent_protection(payload: dict[str, Any] = Body(...)) -> Any:
-        """Apply desired protection for selected targets (``attach.apply_switches``: the agents the approval gate judged)."""
-        try:
-            wanted = attach.switches(payload.get("targets"))   # every row read before any is applied
-        except ValueError as exc:
-            return JSONResponse({"ok": False, "error": str(exc), "targets": []}, status_code=400)
-        rows = attach.apply_switches(wanted)
-        ok = all(row.get("ok") for row in rows) if rows else False
-        return JSONResponse({"ok": ok, "targets": rows}, status_code=200 if ok else 400)
-
-    @app.post("/api/agents/rescan")
-    def rescan_agents() -> Any:
-        """Force an immediate re-hook + agent-detection sweep (the manual refresh).
-
-        Re-attaches Blackbox to every local Hermes/OpenClaw workspace
-        (idempotent), so a just-installed or upgraded agent is protected and
-        shown without waiting for the background rescan loop. The frontend
-        re-polls ``/api/agents`` afterwards to render any new cards. Fail-open:
-        never 500s the dashboard."""
-        try:
-            touched = _agent_rescan.once(force=True)
-        except Exception as exc:  # pragma: no cover - fail open
-            logger.debug("blackbox dashboard: manual rescan failed: %s", exc)
-            return JSONResponse({"ok": False, "error": str(exc), "attached": 0, "newly_attached": 0})
-        newly = sum(
-            1 for row in touched
-            if row.get("ok") and row.get("target") and not row.get("already") and not row.get("error")
-        )
-        return {"ok": True, "attached": len(touched), "newly_attached": newly}
+    agent_sources = agents_routes.AgentSources(_wiring, _swr, _node_reachable, _verified_reports, work.runtime)
+    agents_routes.register(app, agent_sources, work.rescan)   # the Agents screen's routes (I3)
 
     @app.post("/api/sync")
     def sync_graphs() -> Any:
@@ -581,7 +301,7 @@ def create_app(*, manage_blackbox: bool = False):
         # Explicit arguments: outside a request the Query(...) defaults are objects (KI-498).
         lambda: graph(tier="public", limit=5000, offset=0, q="", category="", ecosystem=""),
         lambda: community_endpoints.reports(50),
-        agents,
+        lambda: agents_routes.agents_payload(agent_sources),
     ])
 
     return app

@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-957 Python files, 144,478 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+959 Python files, 144,537 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,7 +936,7 @@ plugins/blackbox/
 | `detection/` | 89 | 14,612 | `██████████` |
 | `agent_hooks/` | 57 | 11,550 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 62 | 8,294 | `██████` |
+| `dashboard/` | 64 | 8,353 | `██████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `engine/` | 25 | 2,943 | `██` |
@@ -1499,7 +1499,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 62 files · 8,294 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 64 files · 8,353 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1508,6 +1508,8 @@ Click a module to open its file list.
 | `agent_coverage_routes/__init__.py` | Every agent protected, now and later — what the dashboard shows of it |
 | `agent_hooks_routes/__init__.py` | The coding agents Blackbox protects through their own hooks (``agent_hooks``), over HTTP |
 | `agent_hooks_routes/instances.py` | Every instance of every coding agent, over HTTP (``agent_hooks.tracking``) — what a |
+| `agents_routes/__init__.py` | The Agents screen's own routes: ``GET /api/agents`` (the protected local agents and the community graph's |
+| `agents_routes/profiles.py` | Which local profile a log row belongs to (:func:`_workspace_key`: a path normalised for matching across logs) |
 | `approval_routes/__init__.py` | The gate in front of every route that can turn protection down, and the app's approval routes |
 | `assistant/__init__.py` | The dashboard assistant's helpers: reading what ``blackbox chat`` printed (POST /api/blackbox-chat) |
 | `assistant/runner.py` | One Blackbox assistant turn (``blackbox chat`` in the managed profile) — the one runner |
