@@ -9,6 +9,7 @@ from _blackbox_fakes import dkg_client_fake
 
 
 server = load_blackbox("dashboard.server")
+graph_status = load_blackbox("dashboard.graph_status")   # the status card's helpers (moved out of server, I3)
 sync_state = load_blackbox("sync.state")
 detection = load_blackbox("detection")
 
@@ -268,15 +269,15 @@ def test_sync_state_is_scoped_to_configured_context_graph(tmp_path, monkeypatch)
 
 
 def test_graph_sync_state_treats_authoritatively_settled_zero_as_ready():
-    assert server._graph_sync_state(0, True, "running", settled=True) == "ready"
+    assert graph_status._graph_sync_state(0, True, "running", settled=True) == "ready"
 
 
 def test_graph_sync_state_does_not_label_partial_failed_vm_as_ready():
-    assert server._graph_sync_state(3_000, True, "failed") == "incomplete"
+    assert graph_status._graph_sync_state(3_000, True, "failed") == "incomplete"
 
 
 def test_sync_activity_reports_exact_public_reconciliation_progress():
-    activity = server._sync_activity(
+    activity = graph_status._sync_activity(
         public=10_000,
         community=11_000,
         node_reachable=True,
@@ -313,7 +314,7 @@ def test_dkg_durable_progress_reports_latest_monotonic_snapshot_offset(tmp_path)
         encoding="utf-8",
     )
 
-    assert server._dkg_durable_progress(str(tmp_path), graph) == {
+    assert graph_status._dkg_durable_progress(str(tmp_path), graph) == {
         "current_triples": 720,
         "safe_current_triples": 700,
         "expected_triples": 1000,
@@ -335,7 +336,7 @@ def test_dkg_durable_progress_discards_completed_previous_sync_window(tmp_path):
         encoding="utf-8",
     )
 
-    assert server._dkg_durable_progress(str(tmp_path), graph) == {
+    assert graph_status._dkg_durable_progress(str(tmp_path), graph) == {
         "current_triples": 350,
         "safe_current_triples": 300,
         "expected_triples": 1200,
@@ -356,7 +357,7 @@ def test_dkg_durable_progress_resets_on_positive_new_window(tmp_path):
         encoding="utf-8",
     )
 
-    assert server._dkg_durable_progress(str(tmp_path), graph) == {
+    assert graph_status._dkg_durable_progress(str(tmp_path), graph) == {
         "current_triples": 220,
         "safe_current_triples": 200,
         "expected_triples": 1000,
@@ -373,13 +374,13 @@ def test_dkg_durable_progress_marks_safe_manifest_complete(tmp_path):
         encoding="utf-8",
     )
 
-    assert server._dkg_durable_progress(str(tmp_path), graph)[
+    assert graph_status._dkg_durable_progress(str(tmp_path), graph)[
         "snapshot_complete"
     ] is True
 
 
 def test_sync_activity_reports_durable_download_percentage():
-    activity = server._sync_activity(
+    activity = graph_status._sync_activity(
         public=66_000,
         community=0,
         node_reachable=True,
@@ -403,7 +404,7 @@ def test_sync_activity_reports_durable_download_percentage():
 
 
 def test_sync_activity_marks_download_complete_during_ruleset_refresh():
-    activity = server._sync_activity(
+    activity = graph_status._sync_activity(
         public=460_000,
         community=0,
         node_reachable=True,
@@ -426,7 +427,7 @@ def test_sync_activity_marks_download_complete_during_ruleset_refresh():
 
 
 def test_sync_activity_does_not_show_ready_percentage_during_final_verification():
-    activity = server._sync_activity(
+    activity = graph_status._sync_activity(
         public=460_000,
         community=0,
         node_reachable=True,
@@ -457,14 +458,14 @@ def test_dashboard_sync_copy_and_last_sync_guard_match_runtime_contract():
 
 
 def test_blackbox_health_uses_live_snapshot_progress_without_remote_count():
-    below = server._blackbox_sync_health(
+    below = graph_status._blackbox_sync_health(
         public=338_000,
         sync_interval=3_600,
         activity={"status": "running", "percent": 79.9},
         transfer={"status": "running"},
         now=10_000,
     )
-    ready = server._blackbox_sync_health(
+    ready = graph_status._blackbox_sync_health(
         public=338_000,
         sync_interval=3_600,
         activity={"status": "running", "percent": 80.0},
@@ -478,14 +479,14 @@ def test_blackbox_health_uses_live_snapshot_progress_without_remote_count():
 
 
 def test_blackbox_health_tracks_overdue_sync_without_alerting_when_protected():
-    fresh = server._blackbox_sync_health(
+    fresh = graph_status._blackbox_sync_health(
         public=338_000,
         sync_interval=3_600,
         activity={"status": "ready", "percent": 100.0},
         transfer={"status": "done", "updated_at": 10_000},
         now=17_200,
     )
-    overdue = server._blackbox_sync_health(
+    overdue = graph_status._blackbox_sync_health(
         public=338_000,
         sync_interval=3_600,
         activity={"status": "ready", "percent": 100.0},
@@ -500,14 +501,14 @@ def test_blackbox_health_tracks_overdue_sync_without_alerting_when_protected():
 
 
 def test_blackbox_health_surfaces_failed_and_first_sync_states():
-    failed = server._blackbox_sync_health(
+    failed = graph_status._blackbox_sync_health(
         public=338_000,
         sync_interval=3_600,
         activity={"status": "failed", "percent": None},
         transfer={"status": "failed"},
         now=10_000,
     )
-    empty = server._blackbox_sync_health(
+    empty = graph_status._blackbox_sync_health(
         public=0,
         sync_interval=3_600,
         activity={"status": "idle", "percent": None},
@@ -523,7 +524,7 @@ def test_blackbox_health_surfaces_failed_and_first_sync_states():
 
 
 def test_blackbox_health_surfaces_local_node_outage_and_stalled_sync():
-    offline = server._blackbox_sync_health(
+    offline = graph_status._blackbox_sync_health(
         public=338_000,
         sync_interval=3_600,
         activity={"status": "ready", "percent": 100.0},
@@ -531,7 +532,7 @@ def test_blackbox_health_surfaces_local_node_outage_and_stalled_sync():
         node_reachable=False,
         now=10_100,
     )
-    stalled = server._blackbox_sync_health(
+    stalled = graph_status._blackbox_sync_health(
         public=338_000,
         sync_interval=3_600,
         activity={"status": "running", "percent": 90.0, "updated_at": 10_000},
@@ -539,7 +540,7 @@ def test_blackbox_health_surfaces_local_node_outage_and_stalled_sync():
         node_reachable=True,
         now=10_601,
     )
-    stalled_before_ready = server._blackbox_sync_health(
+    stalled_before_ready = graph_status._blackbox_sync_health(
         public=338_000,
         sync_interval=3_600,
         activity={"status": "running", "percent": 79.9, "updated_at": 10_000},
@@ -569,7 +570,7 @@ def test_dashboard_omits_obsolete_blackbox_sync_warning():
 
 
 def test_sync_activity_keeps_atomic_catchup_indeterminate():
-    activity = server._sync_activity(
+    activity = graph_status._sync_activity(
         public=2_000,
         community=11_000,
         node_reachable=True,
@@ -586,7 +587,7 @@ def test_sync_activity_keeps_atomic_catchup_indeterminate():
 
 
 def test_sync_activity_surfaces_private_graph_wait_state():
-    activity = server._sync_activity(
+    activity = graph_status._sync_activity(
         public=0,
         community=0,
         node_reachable=True,
@@ -601,7 +602,7 @@ def test_sync_activity_surfaces_private_graph_wait_state():
 
 
 def test_sync_activity_does_not_hide_failure_behind_stale_syncing_state():
-    activity = server._sync_activity(
+    activity = graph_status._sync_activity(
         public=2_000,
         community=0,
         node_reachable=True,
@@ -615,7 +616,7 @@ def test_sync_activity_does_not_hide_failure_behind_stale_syncing_state():
 
 
 def test_sync_activity_hides_known_swm_failure_when_verified_vm_is_ready():
-    activity = server._sync_activity(
+    activity = graph_status._sync_activity(
         public=52_000,
         community=0,
         node_reachable=True,
@@ -640,7 +641,7 @@ def test_sync_activity_treats_retryable_durable_503_as_resumable_wait():
         '{"ok":false,"errorCode":"DURABLE_CATCHUP_ALL_PEERS_FAILED",'
         '"retryable":true,"error":"Durable catchup failed for every selected peer"}'
     )
-    activity = server._sync_activity(
+    activity = graph_status._sync_activity(
         public=52_000,
         community=0,
         node_reachable=True,
@@ -666,7 +667,7 @@ def test_sync_activity_treats_retryable_durable_503_as_resumable_wait():
 
 
 def test_sync_activity_keeps_unrelated_catchup_failures_visible():
-    activity = server._sync_activity(
+    activity = graph_status._sync_activity(
         public=52_000,
         community=0,
         node_reachable=True,
@@ -679,7 +680,7 @@ def test_sync_activity_keeps_unrelated_catchup_failures_visible():
     assert activity["label"] == "Graph sync needs attention"
     assert activity["detail"] == "publisher VM checksum mismatch"
 
-    swm_permission_error = server._sync_activity(
+    swm_permission_error = graph_status._sync_activity(
         public=52_000,
         community=0,
         node_reachable=True,
@@ -694,7 +695,7 @@ def test_sync_activity_keeps_unrelated_catchup_failures_visible():
 
 
 def test_sync_activity_prefers_completed_authoritative_transfer_over_stale_connection():
-    activity = server._sync_activity(
+    activity = graph_status._sync_activity(
         public=25_000,
         community=0,
         node_reachable=True,
@@ -726,7 +727,7 @@ def test_sync_activity_prefers_completed_authoritative_transfer_over_stale_conne
 
 
 def test_sync_activity_prefers_completed_authoritative_transfer_over_stale_catchup_failure():
-    activity = server._sync_activity(
+    activity = graph_status._sync_activity(
         public=64_000,
         community=0,
         node_reachable=True,
@@ -748,7 +749,7 @@ def test_sync_activity_prefers_completed_authoritative_transfer_over_stale_catch
 
 
 def test_sync_activity_keeps_new_catchup_visible_after_authoritative_transfer():
-    activity = server._sync_activity(
+    activity = graph_status._sync_activity(
         public=25_000,
         community=0,
         node_reachable=True,

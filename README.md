@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-951 Python files, 144,322 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+954 Python files, 144,378 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -937,7 +937,7 @@ plugins/blackbox/
 | `agent_hooks/` | 57 | 11,550 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
-| `dashboard/` | 56 | 8,138 | `█████` |
+| `dashboard/` | 59 | 8,194 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `engine/` | 25 | 2,943 | `██` |
 | `sdk/` | 21 | 2,838 | `██` |
@@ -1499,7 +1499,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 56 files · 8,138 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 59 files · 8,194 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1521,6 +1521,9 @@ Click a module to open its file list.
 | `docs_routes/record_test.py` | Record one test run in the agent registry — the command a VM test run ends with |
 | `frame_guard/__init__.py` | No other page may show the dashboard inside a frame |
 | `graph_pages.py` | The dashboard's graph pages: how a tier's threats become one page |
+| `graph_status/__init__.py` | ``GET /api/graph-status``: the counts and the configuration the dashboard's status card draws, and how the |
+| `graph_status/activity.py` | What the verified graph's sync is doing right now, in words the card shows (:func:`_sync_activity`): the |
+| `graph_status/health.py` | How the verified graph's sync is going, as the Graph status card says it: the verified tier's state |
 | `guard_routes/__init__.py` | The verdict a runtime that is not Hermes asks for before each tool call |
 | `lifecycle.py` | Startup and shutdown hooks for the dashboard app, without FastAPI's deprecated ``on_event`` |
 | `model_connect_routes/__init__.py` | The dashboard's "Connect your agent's AI model" panel and its routes |

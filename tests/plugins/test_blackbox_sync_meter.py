@@ -19,7 +19,7 @@ from typing import Any, Dict, List
 import pytest
 
 from plugins.blackbox import ruleset
-from plugins.blackbox.dashboard import server, sync_meter
+from plugins.blackbox.dashboard import graph_status, server, sync_meter
 from plugins.blackbox.dashboard.sync_meter import download_counts
 from plugins.blackbox.ruleset import graph_queries
 from plugins.blackbox.sync import read_recovery_backlog
@@ -355,12 +355,12 @@ def _cfg(tmp_path):
 
 
 def test_rules_over_a_graph_still_arriving_are_syncing_not_ready():
-    assert server._graph_sync_state(490_760, True, "", still_arriving=True) == "syncing"
-    assert server._graph_sync_state(490_760, True, "") == "ready"
+    assert graph_status._graph_sync_state(490_760, True, "", still_arriving=True) == "syncing"
+    assert graph_status._graph_sync_state(490_760, True, "") == "ready"
 
 
 def test_an_unreachable_node_is_never_called_syncing_on_a_stale_backlog():
-    assert server._graph_sync_state(490_760, False, "", still_arriving=True) == "ready"
+    assert graph_status._graph_sync_state(490_760, False, "", still_arriving=True) == "ready"
 
 
 def test_a_backlog_in_the_nodes_log_means_still_arriving(tmp_path, monkeypatch):
@@ -419,7 +419,7 @@ def test_the_dashboard_status_says_syncing_until_the_graph_has_arrived(monkeypat
     monkeypatch.setattr(ruleset, "peek", lambda _cfg=None: Rules())
     monkeypatch.setattr(audit, "count_findings", lambda: 0)
     monkeypatch.setattr(dkg_client.DkgClient, "reachable", lambda self, timeout=None: True)
-    monkeypatch.setattr(server, "node_sync_probe",
+    monkeypatch.setattr(graph_status, "node_sync_probe",
                         lambda _cfg, reachable: {"node_reachable": True, "catchup": {}, "subscribed": True})
     monkeypatch.setattr(sync_meter, "verified_graph_still_arriving", lambda _cfg: arriving)
 
