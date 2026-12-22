@@ -64,3 +64,20 @@ def ask(message: str, session_id: str = "", settings: Optional[Callable[[], Any]
         return ({"ok": False, "error": err or answer or "Blackbox chat failed.", "needs_model": no_model,
                  "session_id": next_session_id}, 409 if no_model else 500)
     return answer_payload(answer, err, next_session_id)   # 409 model_problem: no real answer
+
+
+def register(app: Any) -> None:
+    """Add ``POST /api/blackbox-chat`` to *app*: one scoped assistant turn through the managed profile, its state
+    brief read through the app's wiring. Moved out of ``server.create_app`` as is (engine SDK I3)."""
+    from fastapi import Body
+    from fastapi.responses import JSONResponse
+
+    from ... import engine
+
+    settings = engine.Wiring.of(app).config
+
+    @app.post("/api/blackbox-chat")
+    def blackbox_chat(payload: dict[str, Any] = Body(...)) -> Any:
+        """Run one scoped Blackbox assistant turn through the managed profile (:func:`ask`)."""
+        payload = payload or {}
+        return JSONResponse(*ask(payload.get("message") or "", payload.get("session_id") or "", settings=settings))

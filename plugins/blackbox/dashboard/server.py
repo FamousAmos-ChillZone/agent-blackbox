@@ -834,11 +834,7 @@ def create_app(*, manage_blackbox: bool = False):
 
     settings_routes.register(app, _swr_store)   # GET/POST /api/settings (I3)
 
-    @app.post("/api/blackbox-chat")
-    def blackbox_chat(payload: dict[str, Any] = Body(...)) -> Any:
-        """Run one scoped Blackbox assistant turn through the managed profile (:mod:`.assistant.runner`)."""
-        payload = payload or {}
-        return JSONResponse(*assistant_runner.ask(payload.get("message") or "", payload.get("session_id") or "", settings=_wiring.config))
+    assistant_runner.register(app)   # POST /api/blackbox-chat (I3)
 
     activity_routes.register(app)   # the findings, the activity trail and the sessions (I3)
 
