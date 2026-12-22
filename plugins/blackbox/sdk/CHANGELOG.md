@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- Every request names its client: `Blackbox-Client: python/<version>` (`ts/<version>`) and a matching `User-Agent`,
+  the connection proof's request included. The engine reads only that exact form and writes it into its audit of a
+  conversation read and of an owner key used from an agent's process. The version is in `blackbox.transport` /
+  `src/version.ts` (`VERSION`, still exported where it was).
 - Reads wait as the engine asks: a retried read waits exactly the engine's `Retry-After`, and one that would wait
   past the new `retry_budget` / `retryBudgetMs` option (10 s) raises at once, with the wait in the error's
   `retry_after` / `retryAfter`. Without a named wait, each pause is a random wait up to the doubled backoff, capped

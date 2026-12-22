@@ -16,6 +16,7 @@ Contracts:
   connected (every connection is proven first, J13); the raw key never goes on the wire (a derived bearer);
 - ``check()`` blocks when a reached engine gives no verdict, and fails open when the engine is gone;
 - ``connect()`` never throws because the engine is down (DEC-PENDING-6c963e): the client says it is not running;
+- every request names the client that sent it (Blackbox-Client: python/<v> or ts/<v>, the proof's included);
 - reads are retried after a retryable failure; a check never is; a retry waits what the engine's Retry-After asks,
   and a wait longer than the client's retry budget is the error at once, its retry_after set;
 - events resume after a saved cursor; a trimmed or reset log gives ONE gap event first, never a silent
@@ -118,6 +119,11 @@ def _engine_asks_to_wait(fake):
     fake.fail_next("threats.status", times=1, status=429, retry_after=120)   # longer than the budget: the error at once
 
 
+def _after_client_named(fake):
+    named = list(fake.clients)
+    assert len(named) >= 3 and set(named) in ({f"python/{blackbox.__version__}"}, {f"ts/{blackbox.__version__}"}), named
+
+
 def _after_waits(fake):
     operations = [operation for operation, _scope in fake.calls]
     assert operations.count("findings.recent") == 2 and operations.count("threats.status") == 1
@@ -177,7 +183,7 @@ SETUP: dict[str, Callable] = {
     "agent_guard_ask_allowed": _ask("allowed"), "agent_guard_ask_denied": _ask("denied"),
     "agent_fail_open_and_closed": lambda fake: None, "agent_bad_names": lambda fake: None,
     "connect_while_down": _down, "reads_retried_checks_never": _fail_reads_and_a_check,
-    "reads_wait_as_the_engine_asks": _engine_asks_to_wait,
+    "reads_wait_as_the_engine_asks": _engine_asks_to_wait, "requests_name_the_client": lambda fake: None,
     "events_resume": _emit("f-1", "f-2", "f-3"), "events_gap_after_trim": _trimmed,
     "events_gap_after_reset": _emit("e1"), "events_now_and_on": _emit("old"),
     "impostor_after_connect": lambda fake: None,
@@ -191,7 +197,8 @@ PAUSE: dict[str, Callable] = {
     "events_gap_after_reset": _reset_then_one, "events_now_and_on": _approval_then_finding,
     "impostor_after_connect": lambda fake: fake.swap_in_impostor(),
 }
-AFTER: dict[str, Callable] = {"reads_retried_checks_never": _after_retries, "reads_wait_as_the_engine_asks": _after_waits, "impostor_after_connect": _after_impostor, "owner_reads": _after_owner, "agent_never_changes": _after_agent,
+AFTER: dict[str, Callable] = {"reads_retried_checks_never": _after_retries, "reads_wait_as_the_engine_asks": _after_waits,
+                              "requests_name_the_client": _after_client_named, "impostor_after_connect": _after_impostor, "owner_reads": _after_owner, "agent_never_changes": _after_agent,
                               "unproven": _after_unproven, "agent_label_and_session": _after_label}
 
 
@@ -374,6 +381,13 @@ def _py_reads_wait(fake, _pause):
     assert refused.value.retry_after == 120 and time.monotonic() - started < 5
 
 
+def _py_names_the_client(fake, _pause):
+    bb = blackbox.connect(home=fake.home)
+    assert bb.health().state == "on"
+    bb.findings.recent()
+    bb.settings.update(mode="block")
+
+
 def _py_events_resume(fake, pause):
     bb = blackbox.connect(home=fake.home)
     stream, seen = bb.events.stream(wait=1), []
@@ -445,7 +459,7 @@ PYTHON: dict[str, Callable] = {
     "agent_guard_ask_allowed": _py_agent_ask(True), "agent_guard_ask_denied": _py_agent_ask(False),
     "agent_fail_open_and_closed": _py_agent_fail_modes, "agent_bad_names": _py_agent_bad_names,
     "connect_while_down": _py_connect_while_down, "reads_retried_checks_never": _py_reads_retried,
-    "reads_wait_as_the_engine_asks": _py_reads_wait,
+    "reads_wait_as_the_engine_asks": _py_reads_wait, "requests_name_the_client": _py_names_the_client,
     "events_resume": _py_events_resume, "events_gap_after_trim": _py_events_gap(["e4", "e5", "e6"]),
     "events_gap_after_reset": _py_events_gap(["r1"]), "events_now_and_on": _py_events_now_and_on,
     "impostor_after_connect": _py_impostor_after_connect,
@@ -499,6 +513,10 @@ class TypeScriptFake:
         return json.loads(self._ask("state"))["checked"]
 
     @property
+    def clients(self) -> list[str]:
+        return json.loads(self._ask("state"))["clients"]
+
+    @property
     def tokens_seen(self) -> list[str]:
         return json.loads(self._ask("state"))["tokensSeen"]
 
@@ -528,6 +546,7 @@ class RealEngine:
         self.tokens_seen: list[str] = []
         self.calls: list[tuple[str, str]] = []     # (operation, "") per request, as the fake records them
         self.checked: list[dict] = []              # what each check asked the guard (a stand-in verdict records it)
+        self.clients: list[str] = []               # each request's Blackbox-Client header, as the fakes record it
         self._failures: dict[str, list] = {}       # operation -> [times left, status, retry_after] (fail_next)
         self._impostor = None
         self.undo: list[tuple[object, str, object]] = []   # (object, attribute, original), restored on exit
@@ -545,7 +564,7 @@ class RealEngine:
         self._pinned = (v1_routes.scope, v1_routes.scope.asker_of)
         v1_routes.scope.asker_of = lambda _request: asker(pid=1, program=REAL_PROGRAM, signer="", agent="", read=True)
         app = load_blackbox("dashboard.server").create_app()
-        seen, calls, failures = self.tokens_seen, self.calls, self._failures
+        seen, calls, failures, clients = self.tokens_seen, self.calls, self._failures, self.clients
 
         @app.middleware("http")
         async def _record(request, call_next):
@@ -554,6 +573,7 @@ class RealEngine:
                 seen.append(token)
             operation = _operation_of(request.method, request.url.path)
             calls.append((operation, ""))
+            clients.append(request.headers.get("blackbox-client", ""))
             failing = failures.get(operation)
             if failing and failing[0] > 0:   # fail_next: the engine's own envelope, as an engine that can not now
                 failing[0] -= 1
@@ -789,6 +809,7 @@ REAL_AFTER: dict[str, Callable] = {"unproven": lambda engine: engine.tokens_seen
                                    or pytest.fail("an agent client sent a token"),
                                    "reads_retried_checks_never": _after_retries,
                                    "reads_wait_as_the_engine_asks": _after_waits,
+                                   "requests_name_the_client": _after_client_named,
                                    "impostor_after_connect": _after_impostor,
                                    "agent_label_and_session": lambda engine: engine.judged_as == ["custom:my-bot"] * 2
                                    or pytest.fail(f"judged as {engine.judged_as}")}

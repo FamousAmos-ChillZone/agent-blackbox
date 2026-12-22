@@ -168,6 +168,12 @@ const scenarios: Record<string, () => Promise<void>> = {
     assert.deepEqual((await bb.findings.recent()).items, []);
     assert.equal((await bb.check("bash", { command: "ls" })).decision, "block");
   },
+  async requests_name_the_client() {
+    const bb = (await connect()) as Client;
+    assert.equal((await bb.health()).state, "on");
+    await bb.findings.recent();
+    await bb.settings.update({ mode: "block" });
+  },
   async reads_wait_as_the_engine_asks() {
     const bb = await connect({ retryBackoffMs: 0 });   // no backoff of its own: any pause is the engine's ask
     let started = Date.now();

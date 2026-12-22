@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:1d1880f1c57dc486eaf09875269380aa4931c9846941190a7e6c1aae0b41ddc3 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:30248d2d69e4fc29985db663f4f991384d6070c6df82292f65a1ba8582645242 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3628,6 +3628,10 @@ function trimIfNeeded(path6) {
   }
 }
 
+// ../../plugins/blackbox/sdk/typescript/dist/version.js
+var VERSION = "0.1.0";
+var CLIENT_HEADERS = { "blackbox-client": `ts/${VERSION}`, "user-agent": `blackbox-ts/${VERSION}` };
+
 // ../../plugins/blackbox/sdk/typescript/dist/errors.js
 var DOC_PATH = "/docs/errors/";
 var DEFAULT_ENGINE_URL = "http://127.0.0.1:9700";
@@ -4512,7 +4516,7 @@ var Transport = class {
   /** One request and its whole raw answer. With `mustUse`, the request is refused unless it goes on that socket. */
   once(method, path6, body, extra, agent, timeoutMs, mustUse) {
     const data = body === void 0 ? void 0 : Buffer.from(JSON.stringify(body), "utf8");
-    const headers = { accept: "application/json", ...extra };
+    const headers = { ...CLIENT_HEADERS, accept: "application/json", ...extra };
     if (data) {
       headers["content-type"] = "application/json";
       headers["content-length"] = String(data.length);

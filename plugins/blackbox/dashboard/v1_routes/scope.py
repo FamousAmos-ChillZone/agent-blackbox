@@ -16,8 +16,9 @@ Usage::
 from __future__ import annotations
 
 import logging
+import re
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Optional
 
 from ... import audit, engine
@@ -25,6 +26,9 @@ from ..session_gate import asker_of
 
 OWNER, AGENT, UNIDENTIFIED = engine.contract.OWNER, engine.contract.AGENT, engine.contract.UNIDENTIFIED
 TOKEN_HEADER = "x-blackbox-token"
+#: How an SDK names itself on every request (``python/0.1.0``, ``ts/0.1.0``); read only in this exact form.
+CLIENT_HEADER = "blackbox-client"
+CLIENT_FORM = re.compile(r"(python|ts)/[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(?:[-+][0-9A-Za-z.]{1,20})?")
 logger = logging.getLogger(__name__)
 
 
@@ -42,19 +46,34 @@ class Caller:
     #: name binds to (``engine.custom_agents``).
     program: str = ""
     signer: str = ""
+    #: The SDK the request names (``python/0.1.0``; "" when it names none, or not in the exact form: never free text).
+    client: str = ""
 
 
-def record_high(*, agent: str, pid: int) -> None:
+def record_high(*, agent: str, pid: int, client: str = "") -> None:
     """S1's HIGH finding: Blackbox's owner key was used from an agent's process."""
     finding = {"identifier": "blackbox-owner-key-from-agent", "category": "escalation", "severity": "high",
                "title": "An agent's process used Blackbox's owner key", "tool_name": "blackbox-api",
                "confirmed": True, "source": "custom"}
-    audit.record(event="sdk.owner_key_from_agent", findings=[finding], detail={"agent": agent, "pid": pid})
+    audit.record(event="sdk.owner_key_from_agent", findings=[finding],
+                 detail={"agent": agent, "pid": pid, **({"client": client} if client else {})})
     logger.warning("blackbox: the owner key was used from agent %s (pid %s); treated as that agent", agent, pid)
 
 
+def client_of(request: Any) -> str:
+    """The SDK *request* names in ``Blackbox-Client`` (``python/0.1.0``), only in its exact form, else ""."""
+    named = str(request.headers.get(CLIENT_HEADER, "") or "")
+    return named if CLIENT_FORM.fullmatch(named) else ""
+
+
 def resolve(request: Any, change_token: str) -> Caller:
-    """The caller of *request* (module doc)."""
+    """The caller of *request* (module doc), with the SDK it names (:func:`client_of`)."""
+    caller = _resolved(request, change_token)
+    client = client_of(request)
+    return replace(caller, client=client) if client else caller
+
+
+def _resolved(request: Any, change_token: str) -> Caller:
     presented = request.headers.get(TOKEN_HEADER, "")
     owner = bool(presented and change_token) and secrets.compare_digest(
         presented.encode("utf-8"), engine.bearer_token(change_token).encode("utf-8"))
@@ -63,7 +82,7 @@ def resolve(request: Any, change_token: str) -> Caller:
     program = asker.program if asker.pid else ""
     read = bool(asker.pid and asker.read)
     if owner and agent:
-        record_high(agent=agent, pid=asker.pid)
+        record_high(agent=agent, pid=asker.pid, client=client_of(request))
         return Caller(AGENT, agent, asker.pid, program=program, signer=asker.signer)
     if owner:   # P1: S1 could not look at an unread ancestry, so such an owner reads but never changes
         return Caller(OWNER, "", asker.pid, verified=read, program=program, signer=asker.signer)

@@ -68,6 +68,7 @@ class FakeHandler(BaseHTTPRequestHandler):
 
     def _reply(self, method: str) -> None:
         request_id, extra = "fake-" + secrets.token_hex(4), {}
+        self.fake.clients.append(str(self.headers.get("Blackbox-Client") or ""))
         length = int(self.headers.get("content-length") or 0)
         try:
             body = json.loads(self.rfile.read(length) or b"{}") if length else {}

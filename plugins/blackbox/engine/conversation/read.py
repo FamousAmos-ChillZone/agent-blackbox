@@ -56,12 +56,14 @@ class Refused(Exception):
 
 @dataclass(frozen=True)
 class Asker:
-    """Who asks: verified (its parents could be read), whether it is the engine's own page, its program and pid."""
+    """Who asks: verified (its parents could be read), whether it is the engine's own page, its program and pid, and
+    the SDK it named (``python/0.1.0``; "" none)."""
 
     verified: bool
     dashboard_page: bool
     program: str = ""
     pid: int = 0
+    client: str = ""
 
 
 def _arguments(pid: int) -> str:
@@ -82,7 +84,8 @@ def _audited(subject: dict[str, str], asker: Asker) -> bool:
             _seen[key] = (first, count + 1)
             return True
     written = audit.record_strict(READ_EVENT, {**subject, "caller": caller, "program": asker.program,
-                                               "arguments": _arguments(asker.pid), "repeats": count})
+                                               "client": asker.client, "arguments": _arguments(asker.pid),
+                                               "repeats": count})
     if written:
         with _seen_lock:
             _seen[key] = (now, 0)

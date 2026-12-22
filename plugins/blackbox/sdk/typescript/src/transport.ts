@@ -20,6 +20,7 @@
 
 import http from "node:http";
 import type { Socket } from "node:net";
+import { CLIENT_HEADERS } from "./version.ts";
 import { DOC_PATH, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, fromAnswer } from "./errors.ts";
 import * as proof from "./proof.ts";
 import { HELD, type Answer } from "./wire.ts";
@@ -105,7 +106,7 @@ export class Transport {
   private once(method: string, path: string, body: unknown, extra: Record<string, string>, agent: http.Agent | false,
                timeoutMs: number, mustUse?: Socket): Promise<Raw> {
     const data = body === undefined ? undefined : Buffer.from(JSON.stringify(body), "utf8");
-    const headers: Record<string, string> = { accept: "application/json", ...extra };
+    const headers: Record<string, string> = { ...CLIENT_HEADERS, accept: "application/json", ...extra };
     if (data) { headers["content-type"] = "application/json"; headers["content-length"] = String(data.length); }
     return new Promise((resolve, reject) => {
       let socket: Socket | null = null;
