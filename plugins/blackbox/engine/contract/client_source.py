@@ -1,8 +1,15 @@
-"""The Python client's models (``blackbox/models.py``), generated from the public records.
+"""The Python client's models (``blackbox/models.py`` and its parts), generated from the public records.
 
 Usage::
 
-    python_models_text()   # the exact text committed in the client
+    python_models_text()    # the exact text committed in blackbox/models.py
+    python_model_parts()    # {"_shield_models.py": text, ...}: every part beside it
+
+The client's models follow the engine's records file by file: the records of ``engine/models/records.py`` are
+generated into ``models.py``, and each other records module (``shield_records.py``, ``agent_records.py``, split there
+by the size alarm) into a part of its own (``_shield_models.py``, ``_agent_models.py``) that ``models.py`` imports and
+re-exports — so ``blackbox.models.X`` names every record, and the generated client never outgrows the alarm the
+engine side already keeps.
 
 The client may not import the plugin, so it gets its own copy of every record — written by this
 generator, never by hand, and compared byte for byte by the drift test. Each generated class is a
@@ -32,8 +39,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar, Mapping, Optional
 
-from ._record import _Record
 '''
+_RECORD_IMPORT = "from ._record import _Record\n"
+
 
 _RECORD_HEADER = '''"""The base every client record extends: ``from_json`` with nested records, tuples, defaults and ``extra``.
 
@@ -119,11 +127,83 @@ def _class_source(name: str, model: type) -> str:
     return "\n".join(lines)
 
 
+#: The records module whose records ``models.py`` itself holds; every other one is a part.
+_MAIN_SOURCE = "records"
+
+_PART_HEADER = '''"""The engine SDK's {what}, as the client receives them: a part of ``models.py``, which re-exports them.
+
+GENERATED from ``plugins/blackbox/engine/models/{source}.py`` by ``python -m plugins.blackbox.engine.contract``.
+Do not edit: change the records and regenerate. Import them from ``blackbox.models``.
+"""
+
+from __future__ import annotations
+
+{imports}
+from ._record import _Record
+'''
+
+
+def _imports_for(body: str) -> str:
+    """A part's stdlib imports: only what its records use (a part with no nested record has no ClassVar)."""
+    def used(*names: str) -> list[str]:
+        return [name for name in names if f"{name}(" in body or f"{name}[" in body]
+
+    return (f"from dataclasses import {', '.join(['dataclass', *used('field')])}\n"
+            f"from typing import {', '.join(used('ClassVar', 'Mapping', 'Optional'))}\n")
+
+
+def _source_of(model: type) -> str:
+    return model.__module__.rsplit(".", 1)[-1]
+
+
+def _part_file(source: str) -> str:
+    """``shield_records`` → ``_shield_models.py``."""
+    return f"_{source.removesuffix('_records')}_models.py"
+
+
+def _grouped() -> dict[str, dict[str, type]]:
+    """The records by the engine module that holds them, each in MODELS order (the main one first)."""
+    groups: dict[str, dict[str, type]] = {_MAIN_SOURCE: {}}
+    for name, model in models.MODELS.items():
+        groups.setdefault(_source_of(model), {})[name] = model
+    return groups
+
+
+def _all_line(names) -> str:
+    return "__all__ = [" + ", ".join(f'"{name}"' for name in sorted(names)) + "]\n"
+
+
+def python_model_parts() -> dict[str, str]:
+    """Every generated part's file name and exact text (no main records here: see python_models_text)."""
+    parts = {}
+    for source, group in _grouped().items():
+        if source == _MAIN_SOURCE:
+            continue
+        body = "".join(_class_source(name, model) for name, model in group.items())
+        header = _PART_HEADER.format(what=f"{source.removesuffix('_records')} screen's records", source=source,
+                                     imports=_imports_for(body))
+        parts[_part_file(source)] = header + body + "\n\n\n" + _all_line(group)
+    return parts
+
+
+#: The repository's ruff line length: a longer generated import is wrapped as ruff's isort wraps it.
+_IMPORT_LINE_LENGTH = 88
+
+
+def _import_line(module: str, names: list[str]) -> str:
+    one = f"from .{module} import {', '.join(names)}\n"
+    if len(one) <= _IMPORT_LINE_LENGTH + 1:
+        return one
+    return f"from .{module} import (\n" + "".join(f"    {name},\n" for name in names) + ")\n"
+
+
 def python_models_text() -> str:
-    """The committed client models' exact text."""
-    body = "".join(_class_source(name, model) for name, model in models.MODELS.items())
-    names = ", ".join(f'"{name}"' for name in sorted(models.MODELS))
-    return _HEADER + body + f"\n\n\n__all__ = [{names}]\n"
+    """The committed client models' exact text: the main records, then every part re-exported."""
+    groups = _grouped()
+    imports = [_import_line(_part_file(source)[:-3], sorted(group))   # re-exported: __all__
+               for source, group in groups.items() if source != _MAIN_SOURCE] + [_RECORD_IMPORT]
+    body = "".join(_class_source(name, model) for name, model in groups[_MAIN_SOURCE].items())
+    return _HEADER + "".join(sorted(imports)) + body + "\n\n\n" + _all_line(models.MODELS)
 
 
 _ROUTES_HEADER = '''"""The v1 routes as the client knows them: each operation's method, path, scopes and whether it changes
@@ -166,4 +246,4 @@ def python_routes_text() -> str:
     return _ROUTES_HEADER + rows + ')\n\n__all__ = ["ROUTES", "Route"]\n'
 
 
-__all__ = ["python_models_text", "python_routes_text"]
+__all__ = ["python_model_parts", "python_models_text", "python_record_text", "python_routes_text"]

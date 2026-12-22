@@ -14,7 +14,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar, Mapping, Optional
 
+from ._agent_models import AgentCoverage, AgentInstance
 from ._record import _Record
+from ._shield_models import (
+    FreezeStatus,
+    ShieldOption,
+    ShieldRow,
+    ShieldSection,
+    ShieldStatus,
+    SshAccessStatus,
+)
 
 
 @dataclass(frozen=True)
@@ -185,72 +194,6 @@ class AgentProtection(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
-class ShieldRow(_Record):
-    """One row of a shield's card: an icon and a state (``ok``, ``warn``, ``off`` …), its words, a second line, a logo (a path on this engine, "" when none)."""
-
-    icon: str = ''
-    state: str = ''
-    text: str = ''
-    sub: str = ''
-    logo: str = ''
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class ShieldSection(_Record):
-    """A titled group of rows on a shield's card ("Found on this machine", "Always watching")."""
-
-    _NESTED: ClassVar[dict[str, type]] = {"rows": ShieldRow}
-
-    title: str = ''
-    help: str = ''
-    rows: tuple[ShieldRow, ...] = ()
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class ShieldOption(_Record):
-    """One of a shield's chosen options and its values (a personal option — the person's own wallet addresses — never)."""
-
-    name: str = ""
-    values: tuple[str, ...] = ()
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class ShieldStatus(_Record):
-    """One shield: whether it is on, and whether Blackbox stops what it finds (block) or records it — and the card the person sees: its tagline, whether it is in beta, the identifier patterns of the findings it claims (its mark on a finding), its chosen options, what is wrong with its settings, and its card's sections."""
-
-    _NESTED: ClassVar[dict[str, type]] = {"options": ShieldOption, "sections": ShieldSection}
-
-    id: str = ""
-    name: str = ''
-    enabled: bool = False
-    blocking: bool = False
-    tagline: str = ''
-    beta: bool = False
-    claims: tuple[str, ...] = ()
-    options: tuple[ShieldOption, ...] = ()
-    problems: tuple[str, ...] = ()
-    sections: tuple[ShieldSection, ...] = ()
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class SshAccessStatus(_Record):
-    """SSH access as Network Shield sees it (read only in v1)."""
-
-    enabled: bool = False
-    sessions: int = 0
-    keys_waiting: int = 0
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class FreezeStatus(_Record):
-    """Whether this machine is frozen (read only: a client never freezes a machine)."""
-
-    frozen: bool = False
-    since: Optional[float] = None
-    reason: str = ''
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
 class ProtectionState(_Record):
     """Whether the person stopped Blackbox (every agent's hooks then pass everything and record nothing) and since when (``blackbox stop`` / ``start``; the dashboard's Stop)."""
 
@@ -372,48 +315,6 @@ class ErrorBody(_Record):
     request_id: str = ''
     retryable: bool = False
     details: Mapping[str, str] = field(default_factory=dict)
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class AgentInstance(_Record):
-    """One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root."""
-
-    id: str = ""
-    agent: str = ""
-    kind: str = ""
-    status: str = ""
-    started: float = 0.0
-    last: float = 0.0
-    ended: Optional[float] = None
-    end_reason: str = ''
-    parent: str = ''
-    sub_agents: tuple[str, ...] = ()
-    project: str = ''
-    task: str = ''
-    model: str = ''
-    launch: str = ''
-    protection: str = 'hooks'
-    protection_label: str = ''
-    waiting_for: str = ''
-    checked: int = 0
-    refused: int = 0
-    flagged: int = 0
-    too_late: int = 0
-    last_action: str = ''
-    root_note: str = ''
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class AgentCoverage(_Record):
-    """One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``)."""
-
-    agent: str = ""
-    name: str = ''
-    state: str = ''
-    detail: str = ''
-    last_event: Optional[float] = None
-    events: int = 0
-    unprotected_runs: int = 0
     extra: Mapping[str, object] = field(default_factory=dict)
 
 

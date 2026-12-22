@@ -49,6 +49,20 @@ def test_the_committed_client_record_base_is_what_the_source_generates():
     assert committed == contract.python_record_text(), "run: python -m plugins.blackbox.engine.contract"
 
 
+def test_every_generated_model_part_is_committed_and_no_stale_one_is_left():
+    """The client's models follow the engine's records file by file (the size alarm, both sides): every part the
+    generator writes is committed byte for byte, ``models.py`` re-exports each, and a generated part the generator
+    no longer writes (a records module merged or renamed) is not left behind to be imported."""
+    folder = SDK / "python" / "blackbox"
+    parts = contract.python_model_parts()
+    assert parts, "the engine's records are split; so are the client's"
+    for name, text in parts.items():
+        assert (folder / name).read_text(encoding="utf-8") == text, f"{name}: run python -m plugins.blackbox.engine.contract"
+    on_disk = {path.name for path in folder.glob("_*_models.py")}
+    assert on_disk == set(parts), on_disk ^ set(parts)
+    assert set(client_models.__all__) == set(models.MODELS) and all(hasattr(client_models, n) for n in models.MODELS)
+
+
 def test_the_committed_client_routes_are_what_the_source_generates():
     committed = (SDK / "python" / "blackbox" / "routes.py").read_text(encoding="utf-8")
     assert committed == contract.python_routes_text(), "run: python -m plugins.blackbox.engine.contract"
