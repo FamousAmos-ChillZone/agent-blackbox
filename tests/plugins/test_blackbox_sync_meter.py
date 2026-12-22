@@ -397,8 +397,6 @@ def test_the_dashboard_status_says_syncing_until_the_graph_has_arrived(monkeypat
     import time
     from types import SimpleNamespace
 
-    from fastapi.testclient import TestClient
-
     from plugins.blackbox import audit
     from plugins.blackbox.kernel import config, dkg_client
 
