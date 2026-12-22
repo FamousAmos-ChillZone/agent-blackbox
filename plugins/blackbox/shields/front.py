@@ -47,6 +47,9 @@ def permissions_view(agent: Optional[str] = None, project: Optional[str] = None)
 
 
 def set_permission(body: Mapping[str, Any]) -> JsonValue:
+    """Write a permission rule AS GIVEN: no approval check here. A caller passes the change through
+    ``approvals.decide`` first (the engine's ``through_approvals``), so a loosening waits for the person; called
+    directly it would apply one at once."""
     return call_api(FILES, "POST", "permission-set", quiet_context(), dict(body))
 
 
@@ -55,6 +58,8 @@ def permission_requests() -> JsonValue:
 
 
 def answer_permission(body: Mapping[str, Any]) -> JsonValue:
+    """Answer an agent's ask AS GIVEN: no approval check here. A caller passes the answer through ``approvals.decide``
+    first (the engine's ``through_approvals``), so an "Allow" waits for the person; called directly it would apply."""
     return call_api(FILES, "POST", "permission-answer", quiet_context(), dict(body))
 
 
