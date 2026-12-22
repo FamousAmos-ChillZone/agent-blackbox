@@ -23,6 +23,11 @@ Needs Blackbox 1.10.0 or newer (API v1).
   `AgentInstance` and `AgentCoverage`; neither carries a prompt's text, a process id, a full path or a sandbox
   profile. An agent's own client sees only its own instance and the sub-agents it started. Both test engines serve
   them.
+- The agents screen's details: `bb.agents.instances()` takes the history's filters (`agent`, `project`, `since`,
+  `until`, `outcome`) and, for the live view, `wait` with the page's `next_cursor` (a long-poll, at most 25 s);
+  `bb.agents.actions(id)` is an instance's timeline (never a prompt's text), `bb.agents.profiles()` every agent home and
+  what keeps the hooks from running there, `bb.agents.process(pid)` whose session a process is, its signer and its
+  sandbox (the last two owner only). New records `AgentAction`, `AgentProfile` / `AgentProblem`, `AgentProcess`.
 
 - Imported as `blackbox`: `import blackbox; bb = blackbox.connect()` in Python,
   `import * as blackbox from "@umanitek/blackbox"` in TypeScript. Install names `agent-blackbox` (PyPI) and

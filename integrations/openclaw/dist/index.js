@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:436f6589672445d5ec17fde3cbe1df068c042cf8cb4c8775ef88ec6bda4db1e7 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9776f56aac8133943ce18fbe2caf801bddcb2e9806a28e862d438ec640126281 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4165,7 +4165,29 @@ var Agents = class extends Namespace {
   }
   /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
   instances(options2 = {}) {
-    return this.fetchPage("/api/v1/agents/instances", { state: options2.state ?? "live", limit: options2.limit ?? 20, cursor: options2.cursor });
+    return this.fetchPage("/api/v1/agents/instances", {
+      state: options2.state ?? "live",
+      limit: options2.limit ?? 20,
+      cursor: options2.cursor,
+      wait: options2.wait,
+      agent: options2.agent,
+      project: options2.project,
+      since: options2.since,
+      until: options2.until,
+      outcome: options2.outcome
+    });
+  }
+  /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
+  actions(id, options2 = {}) {
+    return this.fetchPage(`/api/v1/agents/instances/${one(id)}/actions`, { limit: options2.limit ?? 50, cursor: options2.cursor });
+  }
+  /** Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running. */
+  profiles() {
+    return this.fetchPage("/api/v1/agents/profiles");
+  }
+  /** One process: whose agent session it is, its program, its code signer and its sandbox. */
+  process(pid) {
+    return this.fetchOne(`/api/v1/agents/processes/${Math.trunc(pid)}`);
   }
   instance(id) {
     return this.fetchOne(`/api/v1/agents/instances/${one(id)}`);

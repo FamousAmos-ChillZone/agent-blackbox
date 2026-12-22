@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Optional
 
 from ... import engine
 from . import answers, limits
@@ -123,17 +123,48 @@ def _threat_lookup(call: Call) -> Any:
 INSTANCE_STATES = ("live", "ended")
 
 
-def _agent_instances(call: Call) -> Any:
-    state = call.query.get("state") or "live"
-    if state not in INSTANCE_STATES:
-        return answers.error(call.request, 400, "invalid_request", "state is live or ended")
+#: The largest process id a process page reads.
+MAX_PID = 4_194_304
+
+
+def _numbers(call: Call, *names: str) -> Optional[dict[str, float]]:
+    """The query's *names* as numbers (0 when absent); None when one is not a number."""
     try:
-        limit = int(call.query.get("limit") or 20)
+        return {name: float(call.query.get(name) or 0) for name in names}
     except ValueError:
-        return answers.error(call.request, 400, "invalid_request", "limit is a number")
-    found = call.front.agent_instances(state=state, limit=limit, cursor=call.query.get("cursor"),
-                                       agent=_own_agent(call), instance=own_instance(call))
+        return None
+
+
+def _agent_instances(call: Call) -> Any:
+    from ...engine import instances
+    state = call.query.get("state") or "live"
+    numbers = _numbers(call, "limit", "wait", "since", "until")
+    if state not in INSTANCE_STATES or numbers is None:
+        return answers.error(call.request, 400, "invalid_request", "state is live or ended; limit, wait, since and until are numbers")
+    filters = instances.HistoryFilters(agent=call.query.get("agent") or "", project=call.query.get("project") or "",
+                                       since=numbers["since"], until=numbers["until"], outcome=call.query.get("outcome") or "")
+    try:
+        found = call.front.agent_instances(state=state, limit=int(numbers["limit"] or 20), cursor=call.query.get("cursor"),
+                                           agent=_own_agent(call), instance=own_instance(call), wait=numbers["wait"],
+                                           filters=filters)
+    except instances.BadFilter:
+        return answers.error(call.request, 400, "invalid_request", "unknown agent or outcome")
     return answers.page(found.items, found.next_cursor)
+
+
+def _agent_actions(call: Call) -> Any:
+    numbers = _numbers(call, "limit")
+    if numbers is None:
+        return answers.error(call.request, 400, "invalid_request", "limit is a number")
+    found = call.front.agent_actions(call.ident, limit=int(numbers["limit"] or 50), cursor=call.query.get("cursor"),
+                                     agent=_own_agent(call), instance=own_instance(call))
+    return answers.page(found.items, found.next_cursor) if found else answers.error(call.request, 404, "not_found", "no such agent instance")
+
+
+def _agent_process(call: Call) -> Any:
+    if not call.ident.isdigit() or not 1 < int(call.ident) <= MAX_PID:
+        return answers.error(call.request, 400, "invalid_request", "the id is a process id")
+    return answers.ok(call.front.agent_process(int(call.ident)))
 
 
 def _found(call: Call, record: Any, what: str) -> Any:
@@ -154,6 +185,9 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
     "agents.instance": lambda call: _found(call, call.front.agent_instance(call.ident, agent=_own_agent(call),
                                                                           instance=own_instance(call)), "agent instance"),
     "agents.coverage": lambda call: answers.page(call.front.agent_coverage(), None),
+    "agents.instance_actions": _agent_actions,
+    "agents.profiles": lambda call: answers.page(call.front.agent_profiles(), None),
+    "agents.process": _agent_process,
     "shields.list": lambda call: answers.page(call.front.shields(), None),
     "shields.get": lambda call: _found(call, call.front.shield(call.ident), "shield"),
     "shields.network.ssh": lambda call: answers.ok(call.front.ssh_access()),

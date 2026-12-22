@@ -7,7 +7,7 @@ Do not edit: change the records and regenerate. Import them from ``blackbox.mode
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Mapping, Optional
+from typing import ClassVar, Mapping, Optional
 
 from ._record import _Record
 
@@ -54,5 +54,63 @@ class AgentCoverage(_Record):
     unprotected_runs: int = 0
     extra: Mapping[str, object] = field(default_factory=dict)
 
+@dataclass(frozen=True)
+class AgentAction(_Record):
+    """One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. Never a prompt's text (that waits for DEC-290)."""
 
-__all__ = ["AgentCoverage", "AgentInstance"]
+    at: float = 0.0
+    kind: str = ''
+    tool: str = ''
+    what: str = ''
+    verdict: str = ''
+    reason: str = ''
+    late: bool = False
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class AgentProblem(_Record):
+    """What keeps Blackbox's hooks from running in one agent home: its ``kind`` (hooks-off, managed-only, hooks-missing, hook-invalid, unreadable), the ``file`` it is in, in words (``detail``), and whether Blackbox can fix it."""
+
+    kind: str = ""
+    file: str = ''
+    detail: str = ''
+    fixable: bool = False
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class AgentProfile(_Record):
+    """One config home of one agent (the owner's: it names folders): its hook config, whether it is the agent's default home, whether Blackbox's hooks are in it, and what keeps them from running there."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"problems": AgentProblem}
+
+    agent: str = ""
+    home: str = ""
+    config: str = ''
+    default: bool = True
+    hooked: bool = False
+    problems: tuple[AgentProblem, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class AgentProcess(_Record):
+    """One process (the owner's): whose it is — the ``agent``, its ``instance`` and ``sub_agent``, the agent process ``agent_pid`` and its project ``folder`` — and what it is: its program ``path``, its code signer (``signer_kind``, ``signer``, ``team``; ``verified`` None when it could not be checked; ``notarised``), whether the kernel runs it in a sandbox and whether its program asks for App Sandbox (None: could not tell)."""
+
+    pid: int = 0
+    found: bool = False
+    agent: str = ''
+    instance: str = ''
+    sub_agent: str = ''
+    agent_pid: int = 0
+    folder: str = ''
+    path: str = ''
+    signer_kind: str = ''
+    signer: str = ''
+    team: str = ''
+    verified: Optional[bool] = None
+    notarised: bool = False
+    sandboxed: Optional[bool] = None
+    app_sandbox: Optional[bool] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+
+__all__ = ["AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile"]

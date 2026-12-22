@@ -105,7 +105,22 @@ export declare class Agents extends Namespace {
         state?: "live" | "ended";
         limit?: number;
         cursor?: string | null;
+        wait?: number;
+        agent?: string;
+        project?: string;
+        since?: number;
+        until?: number;
+        outcome?: "refused" | "too-late" | "stopped";
     }): Promise<Page<m.AgentInstance>>;
+    /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
+    actions(id: string, options?: {
+        limit?: number;
+        cursor?: string | null;
+    }): Promise<Page<m.AgentAction>>;
+    /** Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running. */
+    profiles(): Promise<Page<m.AgentProfile>>;
+    /** One process: whose agent session it is, its program, its code signer and its sandbox. */
+    process(pid: number): Promise<m.AgentProcess>;
     instance(id: string): Promise<m.AgentInstance>;
     /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
     coverage(): Promise<Page<m.AgentCoverage>>;

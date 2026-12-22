@@ -67,4 +67,67 @@ class AgentCoverage:
     unprotected_runs: int = 0
 
 
-__all__ = ["AgentCoverage", "AgentInstance"]
+@dataclass(frozen=True)
+class AgentAction:
+    """One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short
+    redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told.
+    ``late``: it arrived after its instance had ended. Never a prompt's text (that waits for DEC-290)."""
+
+    at: float
+    kind: str = ""
+    tool: str = ""
+    what: str = ""
+    verdict: str = one_of("", "allow", "flag", "block", "too-late", default="")
+    reason: str = ""
+    late: bool = False
+
+
+@dataclass(frozen=True)
+class AgentProblem:
+    """What keeps Blackbox's hooks from running in one agent home: its ``kind`` (hooks-off, managed-only, hooks-missing,
+    hook-invalid, unreadable), the ``file`` it is in, in words (``detail``), and whether Blackbox can fix it."""
+
+    kind: str
+    file: str = ""
+    detail: str = ""
+    fixable: bool = False
+
+
+@dataclass(frozen=True)
+class AgentProfile:
+    """One config home of one agent (the owner's: it names folders): its hook config, whether it is the agent's
+    default home, whether Blackbox's hooks are in it, and what keeps them from running there."""
+
+    agent: str
+    home: str
+    config: str = ""
+    default: bool = True
+    hooked: bool = False
+    problems: tuple[AgentProblem, ...] = ()
+
+
+@dataclass(frozen=True)
+class AgentProcess:
+    """One process (the owner's): whose it is — the ``agent``, its ``instance`` and ``sub_agent``, the agent process
+    ``agent_pid`` and its project ``folder`` — and what it is: its program ``path``, its code signer (``signer_kind``,
+    ``signer``, ``team``; ``verified`` None when it could not be checked; ``notarised``), whether the kernel runs it in a
+    sandbox and whether its program asks for App Sandbox (None: could not tell)."""
+
+    pid: int
+    found: bool = False
+    agent: str = ""
+    instance: str = ""
+    sub_agent: str = ""
+    agent_pid: int = 0
+    folder: str = ""
+    path: str = ""
+    signer_kind: str = ""
+    signer: str = ""
+    team: str = ""
+    verified: Optional[bool] = None
+    notarised: bool = False
+    sandboxed: Optional[bool] = None
+    app_sandbox: Optional[bool] = None
+
+
+__all__ = ["AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile"]

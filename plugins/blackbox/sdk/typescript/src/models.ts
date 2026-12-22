@@ -324,6 +324,54 @@ export interface AgentCoverage {
   unprotected_runs?: number;
 }
 
+/** One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. Never a prompt's text (that waits for DEC-290). */
+export interface AgentAction {
+  at: number;
+  kind?: string;
+  tool?: string;
+  what?: string;
+  verdict?: "" | "allow" | "flag" | "block" | "too-late";
+  reason?: string;
+  late?: boolean;
+}
+
+/** What keeps Blackbox's hooks from running in one agent home: its ``kind`` (hooks-off, managed-only, hooks-missing, hook-invalid, unreadable), the ``file`` it is in, in words (``detail``), and whether Blackbox can fix it. */
+export interface AgentProblem {
+  kind: string;
+  file?: string;
+  detail?: string;
+  fixable?: boolean;
+}
+
+/** One config home of one agent (the owner's: it names folders): its hook config, whether it is the agent's default home, whether Blackbox's hooks are in it, and what keeps them from running there. */
+export interface AgentProfile {
+  agent: string;
+  home: string;
+  config?: string;
+  default?: boolean;
+  hooked?: boolean;
+  problems?: readonly AgentProblem[];
+}
+
+/** One process (the owner's): whose it is — the ``agent``, its ``instance`` and ``sub_agent``, the agent process ``agent_pid`` and its project ``folder`` — and what it is: its program ``path``, its code signer (``signer_kind``, ``signer``, ``team``; ``verified`` None when it could not be checked; ``notarised``), whether the kernel runs it in a sandbox and whether its program asks for App Sandbox (None: could not tell). */
+export interface AgentProcess {
+  pid: number;
+  found?: boolean;
+  agent?: string;
+  instance?: string;
+  sub_agent?: string;
+  agent_pid?: number;
+  folder?: string;
+  path?: string;
+  signer_kind?: string;
+  signer?: string;
+  team?: string;
+  verified?: boolean | null;
+  notarised?: boolean;
+  sandboxed?: boolean | null;
+  app_sandbox?: boolean | null;
+}
+
 /** One v1 operation: its method, path and the scopes that may call it. */
 export interface Route {
   method: string;
@@ -353,6 +401,9 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/agents", operation: "agents.list", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/agents/instances", operation: "agents.instances", scopes: ["owner", "agent"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/agents/instances/{id}", operation: "agents.instance", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/instances/{id}/actions", operation: "agents.instance_actions", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/profiles", operation: "agents.profiles", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/processes/{id}", operation: "agents.process", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/agents/coverage", operation: "agents.coverage", scopes: ["owner"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true },
   { method: "POST", path: "/api/v1/agents/{id}/forget", operation: "agents.forget", scopes: ["owner"], changes: true, mayHold: true },

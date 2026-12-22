@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-947 Python files, 143,813 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+947 Python files, 144,125 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -934,15 +934,15 @@ plugins/blackbox/
 | `kernel/` | 132 | 16,966 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,612 | `██████████` |
-| `agent_hooks/` | 57 | 11,549 | `████████` |
+| `agent_hooks/` | 57 | 11,550 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 54 | 8,263 | `█████` |
+| `dashboard/` | 54 | 8,297 | `██████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
+| `engine/` | 24 | 2,857 | `██` |
+| `sdk/` | 21 | 2,838 | `██` |
 | `setup/` | 20 | 2,810 | `██` |
-| `sdk/` | 21 | 2,734 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
-| `engine/` | 24 | 2,684 | `██` |
 | `attach/` | 15 | 2,526 | `██` |
 | `audit/` | 13 | 2,195 | `█` |
 | `notify/` | 12 | 1,614 | `█` |
@@ -1499,7 +1499,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 54 files · 8,263 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 54 files · 8,297 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1854,7 +1854,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 57 files · 11,549 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 57 files · 11,550 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1959,7 +1959,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 24 files · 2,684 lines</summary>
+<summary><b><code>engine/</code></b> · 24 files · 2,857 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2035,7 +2035,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 21 files · 2,734 lines</summary>
+<summary><b><code>sdk/</code></b> · 21 files · 2,838 lines</summary>
 
 | File | What it does |
 |---|---|

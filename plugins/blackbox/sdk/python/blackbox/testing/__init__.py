@@ -69,7 +69,8 @@ class FakeEngine:
     #: The operations it serves; every other v1 route answers 501.
     SERVED = ("health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get",
               "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
-              "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage")
+              "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage",
+              "agents.instance_actions", "agents.profiles", "agents.process")
     #: What ``trouble_on_check`` can make a check answer: no verdict in time, an error, or a body that
     #: is not a verdict (the client must block on each, Sara's S3).
     TROUBLES = ("late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage")
@@ -94,6 +95,7 @@ class FakeEngine:
         self.shields = [models.ShieldStatus(id="file-shield", name="File Shield", enabled=True, blocking=True)]
         self.agents = [models.Agent(id="claude-code", name="Claude Code", installed=True, protected=True)]
         self.instances, self.coverage = agents.seeded()
+        self.actions, self.profiles = agents.seeded_details()
         self._asks: list[models.Ask] = []
         self._released = threading.Event()
         self._failures: dict[str, list[int]] = {}   # operation -> statuses to answer first

@@ -28,7 +28,8 @@ import { bearer, sign } from "./proof.js";
 /** The operations it serves; every other v1 route answers 501. */
 export const SERVED = ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting",
     "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
-    "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage"];
+    "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage",
+    "agents.instance_actions", "agents.profiles", "agents.process"];
 /** What `troubleOnCheck` can make a check answer (the client must block on each, Sara's S3). */
 export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"];
 class Refused extends Error {
@@ -80,6 +81,10 @@ export class FakeEngine {
     instances = [{ id: "claude-code:0000000000000001", agent: "claude-code", kind: "session", status: "live",
             started: Date.now() / 1000, last: Date.now() / 1000, project: "demo" }];
     coverage = [{ agent: "claude-code", name: "Claude Code", state: "hooked" }];
+    actions = { "claude-code:0000000000000001": [
+            { at: Date.now() / 1000, kind: "pre_tool", tool: "bash", what: "ls", verdict: "allow" }
+        ] };
+    profiles = [{ agent: "claude-code", home: "~/.claude", config: "~/.claude/settings.json", hooked: true }];
     #verdict = { decision: "allow", checked: true };
     #findings = [];
     #settings = { mode: "block" };
@@ -263,6 +268,9 @@ export class FakeEngine {
         "agents.instances": ({ query }) => this.page(this.instances.filter((item) => (item.status === "ended") === (query.get("state") === "ended"))),
         "agents.instance": ({ id }) => this.instances.find((item) => item.id === id) ?? missing(),
         "agents.coverage": () => this.page(this.coverage),
+        "agents.instance_actions": ({ id }) => (this.actions[id] ? this.page(this.actions[id]) : missing()),
+        "agents.profiles": () => this.page(this.profiles),
+        "agents.process": ({ id }) => ({ pid: /^\d+$/.test(id) ? Number(id) : 0 }),
     };
     /** The events after `cursor`: a gap first when its epoch is gone or its place was trimmed; waits up to
      * `wait` seconds (at most 25) for the next when there is none. */

@@ -49,13 +49,14 @@ from .records import (
     ThreatStatus,
     Verdict,
 )
-from .agent_records import AgentCoverage, AgentInstance
+from .agent_records import AgentAction, AgentCoverage, AgentInstance, AgentProblem, AgentProcess, AgentProfile
 from .schema import FieldFact, choices, fields_of, json_schema
 
-MODELS.update({model.__name__: model for model in (AgentInstance, AgentCoverage)})   # the agents screen's records (A3)
+MODELS.update({model.__name__: model for model in (AgentInstance, AgentCoverage, AgentAction, AgentProblem, AgentProfile,
+                                                    AgentProcess)})   # the agents screen's records (A3)
 
 __all__ = [
-    "MODELS", "Agent", "AgentCoverage", "AgentInstance", "AgentProtection", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest",
+    "MODELS", "Agent", "AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProtection", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest",
     "BadRecord", "CheckRequest", "ErrorBody", "Event", "FieldFact", "Finding", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted",
     "NotificationPolicy", "Permission", "PermissionChange", "ProtectionChange", "ProtectionState", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus",
     "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict", "choices", "fields_of", "json_schema",

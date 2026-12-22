@@ -155,9 +155,20 @@ export class Approvals extends Namespace {
 export class Agents extends Namespace {
   list(): Promise<Page<m.Agent>> { return this.fetchPage("/api/v1/agents"); }
   /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
-  instances(options: { state?: "live" | "ended"; limit?: number; cursor?: string | null } = {}): Promise<Page<m.AgentInstance>> {
-    return this.fetchPage("/api/v1/agents/instances", { state: options.state ?? "live", limit: options.limit ?? 20, cursor: options.cursor });
+  instances(options: { state?: "live" | "ended"; limit?: number; cursor?: string | null; wait?: number; agent?: string;
+    project?: string; since?: number; until?: number; outcome?: "refused" | "too-late" | "stopped" } = {}): Promise<Page<m.AgentInstance>> {
+    return this.fetchPage("/api/v1/agents/instances", { state: options.state ?? "live", limit: options.limit ?? 20,
+      cursor: options.cursor, wait: options.wait, agent: options.agent, project: options.project, since: options.since,
+      until: options.until, outcome: options.outcome });
   }
+  /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
+  actions(id: string, options: { limit?: number; cursor?: string | null } = {}): Promise<Page<m.AgentAction>> {
+    return this.fetchPage(`/api/v1/agents/instances/${one(id)}/actions`, { limit: options.limit ?? 50, cursor: options.cursor });
+  }
+  /** Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running. */
+  profiles(): Promise<Page<m.AgentProfile>> { return this.fetchPage("/api/v1/agents/profiles"); }
+  /** One process: whose agent session it is, its program, its code signer and its sandbox. */
+  process(pid: number): Promise<m.AgentProcess> { return this.fetchOne(`/api/v1/agents/processes/${Math.trunc(pid)}`); }
   instance(id: string): Promise<m.AgentInstance> { return this.fetchOne(`/api/v1/agents/instances/${one(id)}`); }
   /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
   coverage(): Promise<Page<m.AgentCoverage>> { return this.fetchPage("/api/v1/agents/coverage"); }

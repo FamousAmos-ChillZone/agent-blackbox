@@ -205,6 +205,10 @@ def _py_owner_lists(fake, _pause):
     assert all(bb.agents.instance(item.id).id == item.id for item in running)
     assert all(item.status == "ended" for item in bb.agents.instances(state="ended").items)
     assert all(isinstance(item, models.AgentCoverage) and item.agent for item in bb.agents.coverage().items)
+    for item in running:   # the timeline, the homes and a process page (the agents screen's details)
+        assert all(isinstance(action, models.AgentAction) and action.at > 0 for action in bb.agents.actions(item.id).items)
+    assert all(isinstance(item, models.AgentProfile) and item.agent for item in bb.agents.profiles().items)
+    assert bb.agents.process(os.getpid()).pid == os.getpid()
 
 
 def _py_held(expect_applied):

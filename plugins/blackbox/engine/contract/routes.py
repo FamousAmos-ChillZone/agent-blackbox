@@ -101,9 +101,25 @@ ROUTES: tuple[Route, ...] = (
           "The agent sessions running now (state=live, the default) or ended (state=ended, newest first, a page at a "
           "time); an agent sees only its own instance.", _OWNER_AGENT, "AgentInstance", many=True,
           params=(Param("state", "live (running now, or ended in the last minute) or ended (the history)."), _LIMIT,
-                  _CURSOR)),
+                  _CURSOR,
+                  Param("wait", "live only: up to this many seconds (at most 25) for the next change after cursor, the "
+                                "cursor a live page answered with."),
+                  Param("agent", "ended only: one agent's sessions."), Param("project", "ended only: one project's."),
+                  Param("since", "ended only: ended at or after this time (unix seconds)."),
+                  Param("until", "ended only: ended before this time (unix seconds)."),
+                  Param("outcome", "ended only: refused (Blackbox stopped an action), too-late, or stopped (either)."))),
     Route("GET", "/api/v1/agents/instances/{id}", "agents.instance", "agents",
           "One agent session or sub-agent (an agent: only its own instance).", _OWNER_AGENT, "AgentInstance"),
+    Route("GET", "/api/v1/agents/instances/{id}/actions", "agents.instance_actions", "agents",
+          "An instance's timeline, oldest first, a page at a time: what it did and Blackbox's verdict, never a "
+          "prompt's text (an agent: only its own instance).", _OWNER_AGENT, "AgentAction", many=True,
+          params=(_LIMIT, _CURSOR)),
+    Route("GET", "/api/v1/agents/profiles", "agents.profiles", "agents",
+          "Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running.",
+          _OWNER, "AgentProfile", many=True),
+    Route("GET", "/api/v1/agents/processes/{id}", "agents.process", "agents",
+          "One process by its id: whose agent session it belongs to, its program, its code signer and its sandbox.",
+          _OWNER, "AgentProcess"),
     Route("GET", "/api/v1/agents/coverage", "agents.coverage", "agents",
           "Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox "
           "session now.", _OWNER, "AgentCoverage", many=True),

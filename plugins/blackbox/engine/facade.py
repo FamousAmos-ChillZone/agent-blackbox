@@ -188,13 +188,31 @@ class Engine:
                 + tuple(readings.custom_agent_record(name) for name in sorted(custom_agents.bound())))
 
     def agent_instances(self, *, state: str = "live", limit: int = 20, cursor: Optional[str] = None,
-                        agent: Optional[str] = None, instance: str = "") -> Page[models.AgentInstance]:
-        """The agent sessions running now (*state* "live") or ended ("ended", newest first, a page at a time); an
-        *agent* sees only its own *instance* (``engine.instances``, security review U1)."""
+                        agent: Optional[str] = None, instance: str = "", wait: float = 0.0,
+                        filters: instances.HistoryFilters = instances.HistoryFilters()) -> Page[models.AgentInstance]:
+        """The agent sessions running now (*state* "live": the page's cursor is the view's, for a long-poll *wait*) or
+        ended ("ended", newest first, a page at a time, narrowed by *filters*: ``instances.BadFilter`` for an unknown
+        agent or outcome); an *agent* sees only its own *instance* (``engine.instances``, security review U1)."""
         if state == "ended":
-            items, following = instances.ended(limit, cursor, agent, instance)
+            items, following = instances.ended(limit, cursor, agent, instance, filters)
             return Page(items, following)
-        return Page(instances.live(agent, instance), None)
+        items, view = instances.live(agent, instance, cursor or "", wait)
+        return Page(items, view or None)
+
+    def agent_actions(self, instance_id: str, *, limit: int = 50, cursor: Optional[str] = None,
+                      agent: Optional[str] = None, instance: str = "") -> Optional[Page[models.AgentAction]]:
+        """An instance's timeline, a page at a time, never a prompt's text; None when it is not there or not the
+        asking agent's."""
+        found = instances.actions(instance_id, agent, instance, limit, cursor)
+        return Page(*found) if found is not None else None
+
+    def agent_profiles(self) -> tuple[models.AgentProfile, ...]:
+        """Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running."""
+        return instances.profiles()
+
+    def agent_process(self, pid: int) -> models.AgentProcess:
+        """One process: whose agent session it is, its program, code signer and sandbox."""
+        return instances.process(pid)
 
     def agent_instance(self, instance_id: str, *, agent: Optional[str] = None,
                        instance: str = "") -> Optional[models.AgentInstance]:

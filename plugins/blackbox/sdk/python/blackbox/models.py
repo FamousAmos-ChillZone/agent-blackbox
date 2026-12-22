@@ -14,7 +14,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar, Mapping, Optional
 
-from ._agent_models import AgentCoverage, AgentInstance
+from ._agent_models import (
+    AgentAction,
+    AgentCoverage,
+    AgentInstance,
+    AgentProblem,
+    AgentProcess,
+    AgentProfile,
+)
 from ._record import _Record
 from ._shield_models import (
     FreezeStatus,
@@ -318,4 +325,4 @@ class ErrorBody(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["Agent", "AgentCoverage", "AgentInstance", "AgentProtection", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest", "CheckRequest", "ErrorBody", "Event", "Finding", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted", "NotificationPolicy", "Permission", "PermissionChange", "ProtectionChange", "ProtectionState", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict"]
+__all__ = ["Agent", "AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProtection", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskRequest", "CheckRequest", "ErrorBody", "Event", "Finding", "FreezeStatus", "Health", "HookAnswer", "Job", "ListingAccepted", "NotificationPolicy", "Permission", "PermissionChange", "ProtectionChange", "ProtectionState", "Settings", "SettingsChange", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldStatus", "SshAccessStatus", "ThreatMatch", "ThreatStatus", "Verdict"]

@@ -54,6 +54,43 @@
         ],
         "type": "object"
       },
+      "AgentAction": {
+        "description": "One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. Never a prompt's text (that waits for DEC-290).",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "",
+              "allow",
+              "flag",
+              "block",
+              "too-late"
+            ],
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
       "AgentCoverage": {
         "description": "One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``).",
         "properties": {
@@ -193,6 +230,133 @@
           "agent",
           "kind",
           "status"
+        ],
+        "type": "object"
+      },
+      "AgentProblem": {
+        "description": "What keeps Blackbox's hooks from running in one agent home: its ``kind`` (hooks-off, managed-only, hooks-missing, hook-invalid, unreadable), the ``file`` it is in, in words (``detail``), and whether Blackbox can fix it.",
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "fixable": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "AgentProcess": {
+        "description": "One process (the owner's): whose it is — the ``agent``, its ``instance`` and ``sub_agent``, the agent process ``agent_pid`` and its project ``folder`` — and what it is: its program ``path``, its code signer (``signer_kind``, ``signer``, ``team``; ``verified`` None when it could not be checked; ``notarised``), whether the kernel runs it in a sandbox and whether its program asks for App Sandbox (None: could not tell).",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "agent_pid": {
+            "type": "integer"
+          },
+          "app_sandbox": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "folder": {
+            "type": "string"
+          },
+          "found": {
+            "type": "boolean"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "notarised": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "sandboxed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signer": {
+            "type": "string"
+          },
+          "signer_kind": {
+            "type": "string"
+          },
+          "sub_agent": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "verified": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "pid"
+        ],
+        "type": "object"
+      },
+      "AgentProfile": {
+        "description": "One config home of one agent (the owner's: it names folders): its hook config, whether it is the agent's default home, whether Blackbox's hooks are in it, and what keeps them from running there.",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "config": {
+            "type": "string"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "home": {
+            "type": "string"
+          },
+          "hooked": {
+            "type": "boolean"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/AgentProblem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "agent",
+          "home"
         ],
         "type": "object"
       },
@@ -1339,6 +1503,60 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "live only: up to this many seconds (at most 25) for the next change after cursor, the cursor a live page answered with.",
+            "in": "query",
+            "name": "wait",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ended only: one agent's sessions.",
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ended only: one project's.",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ended only: ended at or after this time (unix seconds).",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ended only: ended before this time (unix seconds).",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ended only: refused (Blackbox stopped an action), too-late, or stopped (either).",
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1438,6 +1656,192 @@
         "x-blackbox-scopes": [
           "owner",
           "agent"
+        ]
+      }
+    },
+    "/api/v1/agents/instances/{id}/actions": {
+      "get": {
+        "operationId": "agents.instance_actions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The most items to return (the engine caps it).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Where the previous page ended.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/AgentAction"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          },
+          {}
+        ],
+        "summary": "An instance's timeline, oldest first, a page at a time: what it did and Blackbox's verdict, never a prompt's text (an agent: only its own instance).",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner",
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agents/processes/{id}": {
+      "get": {
+        "operationId": "agents.process",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProcess"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "One process by its id: whose agent session it belongs to, its program, its code signer and its sandbox.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/profiles": {
+      "get": {
+        "operationId": "agents.profiles",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/AgentProfile"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
         ]
       }
     },
