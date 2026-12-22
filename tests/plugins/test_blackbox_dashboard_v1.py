@@ -311,3 +311,36 @@ def test_the_shields_ssh_access_and_the_freeze_are_public_records(v1, monkeypatc
                                                                             "keys_waiting": 1}
     assert _owner_get(v1, "/api/v1/shields/network-shield/freeze").json() == {"frozen": True, "since": 12.0,
                                                                                "reason": "a HIGH finding"}
+
+
+def test_r1_an_agents_lookups_are_rate_limited_per_agent(v1, monkeypatch):
+    """Sara's S6 (R1): an agent can not sweep the threat graph value by value; the limit is per agent, keyed on the
+    agent the engine resolved from the process, and the owner is not limited."""
+    ruleset, limits = load_blackbox("ruleset"), load_blackbox("dashboard.v1_routes.limits")
+    monkeypatch.setattr(ruleset, "lookup_value", lambda value: ruleset.ValueLookup(value))
+    monkeypatch.setattr(limits, "AGENT_LOOKUPS_PER_MINUTE", 3)
+    limits.LOOKUPS.clear()
+    _as_agent(v1, "codex")
+    statuses = [v1.client.get("/api/v1/threats/lookup", params={"value": f"x{n}.example"}).status_code for n in range(4)]
+    assert statuses == [200, 200, 200, 429]
+    limited = v1.client.get("/api/v1/threats/lookup", params={"value": "y.example"})
+    assert limited.json()["error"]["code"] == "rate_limited" and int(limited.headers["retry-after"]) >= 1
+    _as_agent(v1, "claude-code")
+    assert v1.client.get("/api/v1/threats/lookup", params={"value": "z.example"}).status_code == 200
+    assert all(_owner_get(v1, f"/api/v1/threats/lookup?value=o{n}.example").status_code == 200 for n in range(5))
+
+
+def test_r2_a_sync_asked_while_one_runs_answers_the_running_job(v1, monkeypatch):
+    import threading
+    sync = load_blackbox("sync")
+    release = threading.Event()
+    monkeypatch.setattr(sync, "run_once", lambda load_config, rs: release.wait(10) and {"ok": True})
+    headers = {"X-Blackbox-Token": v1.bearer}
+    _as_plain_program(v1)
+    first = v1.client.post("/api/v1/threats/sync", headers=headers).json()
+    second = v1.client.post("/api/v1/threats/sync", headers=headers).json()
+    assert second["id"] == first["id"] and second["state"] == "running"
+    release.set()
+    wait_until(lambda: v1.client.get(f"/api/v1/jobs/{first['id']}", headers=headers).json()["state"] == "done",
+               what="the sync job")
+    assert v1.client.post("/api/v1/threats/sync", headers=headers).json()["id"] != first["id"]   # a new one after

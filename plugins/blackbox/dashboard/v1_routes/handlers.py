@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
 from ... import engine
-from . import answers
+from . import answers, limits
 from .scope import AGENT, Caller
 
 logger = logging.getLogger(__name__)
@@ -55,7 +55,7 @@ def _check(call: Call) -> Any:
         return answers.error(call.request, 400, "invalid_request", "a check names a tool and its arguments")
     caller = call.caller
     label = engine.custom_agents.decide(request.agent, scope=caller.scope, program=caller.program,
-                                        signer=caller.signer, agent=caller.agent,
+                                        signer=caller.signer, pid=caller.pid, agent=caller.agent,
                                         verified=caller.verified)   # P7: a name binds to its program
     if label.refusal:
         return answers.error(call.request, *label.refusal)
@@ -96,6 +96,12 @@ def _events(call: Call) -> Any:
 
 
 def _threat_lookup(call: Call) -> Any:
+    if call.caller.scope == AGENT:
+        wait = limits.lookup_wait(call.caller.agent)
+        if wait:   # S6 (R1): an agent asks about what it meets, it never sweeps the graph
+            response = answers.error(call.request, 429, "rate_limited", f"too many lookups; try again in {wait} s")
+            response.headers["Retry-After"] = str(wait)
+            return response
     value = call.query.get("value") or ""
     if not value.strip() or len(value) > MAX_VALUE_CHARS:
         return answers.error(call.request, 400, "invalid_request", f"value is one exact value, 1 to {MAX_VALUE_CHARS} characters")

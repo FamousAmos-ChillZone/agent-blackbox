@@ -8,8 +8,11 @@ Contracts:
 - a label is always ``custom:<lowercase name>``: a catalogue id or any other spelling is refused 400;
 - an agent's process is judged as its own agent: its label is ignored and it registers nothing;
 - an unidentified program may use a name bound to its own program and never registers one;
-- an owner whose program could not be named binds nothing (403 ``caller_unverified``); an owner whose ancestry could
-  not be read (P1) registers nothing either, but may use a name bound to its own program.
+- an owner whose program could not be named binds nothing (403 ``caller_unverified``);
+- T1 (Sara): a name binds to the program AND the files its command line names, so another script under the same
+  interpreter is not trusted; an interpreter that names no file (``-c``, ``-m``, stdin) or a command line that can
+  not be read binds nothing;
+- T2 (Sara): every USE of a bound name, not only the binding, needs the caller's ancestry read.
 """
 
 from __future__ import annotations
@@ -24,6 +27,9 @@ CHECK = {"tool": "bash", "args": {"command": "ls"}}
 @pytest.fixture()
 def v1(tmp_path, monkeypatch):
     built = build_v1(tmp_path, monkeypatch)
+    built.cmdlines = {}   # pid -> (cmdline, cwd): what the engine reads of the asking process
+    monkeypatch.setattr(load_blackbox("engine.custom_agents"), "command_of",
+                        lambda pid: built.cmdlines.get(pid, ([], "")))
     judged = []
 
     def fake(tool_name="", args=None, cwd="", agent="", **_):
@@ -35,8 +41,9 @@ def v1(tmp_path, monkeypatch):
     return built
 
 
-def _from(v1, program, *, owner=True, pid=4243):
-    v1.caller["asker"] = v1.asker(pid=pid, program=program, signer="", agent="", read=True)
+def _from(v1, program, *, owner=True, pid=4243, argv=None, read=True):
+    v1.caller["asker"] = v1.asker(pid=pid, program=program, signer="", agent="", read=read)
+    v1.cmdlines[pid] = ([program] if argv is None else argv, "/")
     return {"X-Blackbox-Token": v1.bearer} if owner else {}
 
 
@@ -84,10 +91,37 @@ def test_a_program_that_could_not_be_named_binds_nothing(v1):
     assert not (v1.home / custom.FILE).exists()
 
 
-def test_an_owner_whose_ancestry_could_not_be_read_registers_nothing(v1):
-    v1.caller["asker"] = v1.asker(pid=4243, program="/opt/bot/run", signer="", agent="", read=False)
-    unread = {"X-Blackbox-Token": v1.bearer}
-    assert _check(v1, unread, "custom:my-bot").json()["error"]["code"] == "agent_not_trusted"
-    assert _check(v1, _from(v1, "/opt/bot/run"), "custom:my-bot").status_code == 200   # registered, ancestry read
-    v1.caller["asker"] = v1.asker(pid=4243, program="/opt/bot/run", signer="", agent="", read=False)
-    assert _check(v1, unread, "custom:my-bot").status_code == 200   # its own bound name: it may use it
+def test_t1_a_name_binds_to_the_script_not_only_the_interpreter(v1, tmp_path):
+    bot, other = tmp_path / "bot.py", tmp_path / "other.py"
+    bot.write_text("print(1)\n", encoding="utf-8")
+    other.write_text("print(2)\n", encoding="utf-8")
+    python = "/usr/bin/python3"
+    assert _check(v1, _from(v1, python, argv=[python, str(bot)]), "custom:my-bot").status_code == 200
+    assert _check(v1, _from(v1, python, argv=[python, str(bot), "--fast"]), "custom:my-bot").status_code == 200
+    refused = _check(v1, _from(v1, python, argv=[python, str(other)]), "custom:my-bot")
+    assert refused.status_code == 403 and refused.json()["error"]["code"] == "agent_not_trusted"
+    for argv in ([python, "-c", "print(1)"], [python, "-m", "bot"], [python]):
+        answer = _check(v1, _from(v1, python, argv=argv), "custom:other-bot")
+        assert answer.status_code == 403 and answer.json()["error"]["code"] == "caller_unverified", argv
+    assert _check(v1, _from(v1, python, argv=[]), "custom:third-bot").json()["error"]["code"] == "caller_unverified"
+
+
+def test_t2_every_use_of_a_bound_name_needs_the_ancestry_read(v1):
+    assert _check(v1, _from(v1, "/opt/bot/run"), "custom:my-bot").status_code == 200
+    for owner in (True, False):
+        answer = _check(v1, _from(v1, "/opt/bot/run", owner=owner, read=False), "custom:my-bot")
+        assert answer.status_code == 403 and answer.json()["error"]["code"] == "caller_unverified", owner
+
+
+def test_t1_the_files_a_command_line_names(tmp_path, monkeypatch):
+    custom = load_blackbox("engine.custom_agents")
+    (tmp_path / "bot.ts").write_text("x\n", encoding="utf-8")
+    launcher = tmp_path / "tsx-cli.mjs"
+    launcher.write_text("x\n", encoding="utf-8")
+    lines = {1: (["/usr/bin/node", str(launcher), "bot.ts", "--watch"], str(tmp_path)),   # relative to its folder
+             2: (["/opt/bot/run", "--port", "80"], "/"),                                   # a program, no files
+             3: (["/usr/local/bin/python3.12", "-u", "-c", "print(1)"], "/")}
+    monkeypatch.setattr(custom, "command_of", lambda pid: lines.get(pid, ([], "")))
+    assert custom.named_files("/usr/bin/node", 1) == (str(launcher.resolve()), str((tmp_path / "bot.ts").resolve()))
+    assert custom.named_files("/opt/bot/run", 2) == ()       # a compiled program is told apart by its own path
+    assert custom.named_files("/usr/local/bin/python3.12", 3) is None and custom.named_files("/x", 4) is None

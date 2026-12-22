@@ -31,7 +31,8 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class Caller:
     """The caller of one request: its scope, the agent it is (catalogue id; "" for none), its process, and whether
-    that process's parents could be read (``verified``: an owner whose ancestry is unread may read, not change)."""
+    that process's parents could be read (``verified``: an owner whose ancestry is unread may read, not change; no
+    caller whose ancestry is unread uses a ``custom:`` name)."""
 
     scope: str
     agent: str = ""
@@ -60,14 +61,16 @@ def resolve(request: Any, change_token: str) -> Caller:
     asker = asker_of(request)
     agent = asker.agent if asker.pid and asker.read else ""
     program = asker.program if asker.pid else ""
+    read = bool(asker.pid and asker.read)
     if owner and agent:
         record_high(agent=agent, pid=asker.pid)
         return Caller(AGENT, agent, asker.pid, program=program, signer=asker.signer)
     if owner:   # P1: S1 could not look at an unread ancestry, so such an owner reads but never changes
-        return Caller(OWNER, "", asker.pid, verified=bool(asker.pid and asker.read), program=program, signer=asker.signer)
+        return Caller(OWNER, "", asker.pid, verified=read, program=program, signer=asker.signer)
     if agent:
         return Caller(AGENT, agent, asker.pid, program=program, signer=asker.signer)
-    return Caller(UNIDENTIFIED, "", asker.pid, program=program, signer=asker.signer)
+    # T2: an unidentified caller's ancestry is recorded too — it may use a bound name only when it was read.
+    return Caller(UNIDENTIFIED, "", asker.pid, verified=read, program=program, signer=asker.signer)
 
 
 def admit(route: engine.contract.Route, caller: Caller) -> Optional[tuple[int, str, str]]:
