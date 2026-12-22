@@ -57,8 +57,8 @@ def machine(tmp_path, monkeypatch):
     (hermes / "config.yaml").write_text(CONFIG.format(dkg_home=dkg), encoding="utf-8")
     (hermes / "plugins" / ".install-metadata.json").write_text(json.dumps({"blackbox": {"pinned": True}}), encoding="utf-8")
     (dkg / uninstall.DKG_HOME_MARKER).write_text("{}", encoding="utf-8")
-    for name in uninstall.NODE_KEY_FILES:
-        (dkg / name).write_text(f"secret {name}", encoding="utf-8")
+    for name in uninstall.NODE_KEY_FILES:   # a pattern (auth*.token) as the file an install writes (auth.token)
+        (dkg / name.replace("*", "")).write_text(f"secret {name}", encoding="utf-8")
     (dkg / "daemon.pid").write_text("2147483646", encoding="utf-8")       # no such process
     (bb / "reporter_key.pem").write_text("reporter", encoding="utf-8")
     (bb / "sharing_consent.json").write_text("{}", encoding="utf-8")
@@ -124,7 +124,7 @@ def test_uninstall_removes_blackbox_and_keeps_the_keys(machine):
     assert "blackbox" not in config and "# the model" in config and "browser" in config
     # kept, private, and explained
     keys = plan.backup_dir / "keys"
-    assert {p.name for p in keys.iterdir()} == {f"node-{n}" for n in uninstall.NODE_KEY_FILES} | {
+    assert {p.name for p in keys.iterdir()} == {f"node-{n.replace('*', '')}" for n in uninstall.NODE_KEY_FILES} | {
         "reporter_key.pem", "sharing_consent.json"}
     assert stat.S_IMODE(os.stat(keys / "node-wallets.key").st_mode) == 0o600
     assert stat.S_IMODE(os.stat(plan.backup_dir).st_mode) == 0o700
