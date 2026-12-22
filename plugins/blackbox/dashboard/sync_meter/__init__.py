@@ -246,17 +246,18 @@ def verified_graph_still_arriving(cfg: Any) -> bool:
 
 def read_sync_meter(cfg: Any, *, node_reachable: bool, verified_rules: int,
                     anchor: Optional[GraphSizeAnchor] = None,
-                    counts: Optional[DownloadCountReader] = None) -> SyncMeter:
+                    counts: Optional[DownloadCountReader] = None, ready: Optional[bool] = None) -> SyncMeter:
     """Take one reading for *cfg*'s verified graph (``cfg.context_graph_id``).
 
     Pass the process's *anchor* so the graph size holds steady between the
     node's reconcile passes, and its *counts* reader so the downloaded count
     comes from the background read (instant). Without *counts* the count is
-    read inline once (a one-off reading: a CLI or a test).
+    read inline once (a one-off reading: a CLI or a test). *ready*: the node lists the graph ready for the count's
+    store query (the dashboard's ``GraphReadiness``, BB-124); None = *node_reachable*.
     """
     graph_id = cfg.context_graph_id
     reader = counts if counts is not None else DownloadCountReader(start=lambda work: work())
-    count: CountReading = reader.reading(cfg, reachable=node_reachable)
+    count: CountReading = reader.reading(cfg, reachable=node_reachable if ready is None else ready)
     downloaded = count.totals
     backlog = read_recovery_backlog(cfg.dkg_home, graph_id)
     compiled = (ruleset.verified_progress(graph_id) or {}).get("assets_compiled")
@@ -298,14 +299,15 @@ def read_sync_meter(cfg: Any, *, node_reachable: bool, verified_rules: int,
 def register_sync_meter_routes(app: Any, *, load_config: Callable[[], Any],
                                node_reachable: Callable[[Any], bool],
                                verified_rules: Callable[[Any], int],
-                               count_reader: Optional[DownloadCountReader] = None) -> Callable[[], dict[str, Any]]:
+                               count_reader: Optional[DownloadCountReader] = None,
+                               graph_ready: Optional[Callable[[Any], bool]] = None) -> Callable[[], dict[str, Any]]:
     """Add ``GET /api/verified-sync`` to *app* (a FastAPI app); returns the handler.
 
     Each reading also feeds :data:`WATCH` and carries the sync's phase (:func:`sync_phase`).
     *node_reachable* is the server's cached liveness probe (never blocks);
     *verified_rules* maps cfg → the compiled verified-rule count; *count_reader*
     (default: a new background :class:`.download_counts.DownloadCountReader`) holds
-    the node's downloaded count. Readings are
+    the node's downloaded count, read only while *graph_ready* (default *node_reachable*, BB-124). Readings are
     cached for :data:`CACHE_SECONDS` behind one lock, so concurrent polls
     trigger one node query, not one each.
     """
@@ -320,7 +322,7 @@ def register_sync_meter_routes(app: Any, *, load_config: Callable[[], Any],
             if cached["body"] is None or time.monotonic() - cached["at"] >= CACHE_SECONDS:
                 cfg = load_config()
                 meter = read_sync_meter(cfg, node_reachable=node_reachable(cfg), verified_rules=verified_rules(cfg),
-                                        anchor=anchor, counts=counts)
+                                        anchor=anchor, counts=counts, ready=(graph_ready or node_reachable)(cfg))
                 progress = WATCH.observe(meter)
                 phase, phase_text = sync_phase(meter, progress.stalled)
                 meter = replace(meter, phase=phase, phase_text=phase_text, running_since=progress.running_since,
