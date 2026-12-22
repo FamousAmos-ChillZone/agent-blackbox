@@ -138,5 +138,61 @@ def sandbox_record(view: Any) -> models.SandboxStatus:
         apps=tuple(models.SandboxApp(id=row.id, name=row.name, installed=row.installed, note=row.note)
                    for row in view.apps))
 
-__all__ = ["AGENT_NAMES", "agent_id", "agent_record", "change_record", "custom_agent_record", "freeze_record", "protected_record",
+
+
+# -- the permissions card (A2 F2, §19): File Shield's ``permissions`` view as the public record ------------------------
+
+def _text(row: Mapping[str, Any], field: str) -> str:
+    return str(row.get(field) or "")
+
+
+def _shown(row: Mapping[str, Any], field: str) -> str:
+    """The name with its hidden characters as their code, when the shield showed it so ("" when it holds none)."""
+    return str((row.get("shown") or {}).get(field) or "")
+
+
+def _named(rows: Any) -> tuple[models.NamedRule, ...]:
+    return tuple(models.NamedRule(name=_text(row, "name"), why=_text(row, "why"), permission=_text(row, "permission"))
+                 for row in rows or ())
+
+
+def _catalogue_permission(row: Mapping[str, Any]) -> models.CataloguePermission:
+    return models.CataloguePermission(
+        id=_text(row, "id"), name=_text(row, "name"), unlocks=_text(row, "unlocks"), when_blocked=_text(row, "when_blocked"),
+        cost=_text(row, "cost"), default=_text(row, "default"), modes=tuple(map(str, row.get("modes") or ())),
+        mode=_text(row, "mode"), set_here=bool(row.get("set_here")), applies=_text(row, "applies"),
+        applies_line=_text(row, "applies_line"), controllable=bool(row.get("controllable", True)), note=_text(row, "note"))
+
+
+def catalogue_record(view: Mapping[str, Any]) -> models.PermissionCatalogue:
+    """File Shield's ``permissions`` view (one scope) as the card's record; a field the view leaves out stays empty."""
+    scope = view.get("scope") or {}
+    return models.PermissionCatalogue(
+        scope_agent=_text(scope, "agent"), scope_project=_text(scope, "project"), scope_words=_text(scope, "words"),
+        sandbox_unavailable=_text(view, "sandbox_unavailable"), loosening_note=_text(view, "loosening_note"),
+        permissions=tuple(_catalogue_permission(row) for row in view.get("permissions") or ()),
+        rules=tuple(models.PermissionRule(permission=_text(row, "permission"), mode=_text(row, "mode"),
+                                          agent=_text(row, "agent"), project=_text(row, "project"),
+                                          project_shown=_shown(row, "project"), target=_text(row, "target"),
+                                          ports=tuple(int(port) for port in row.get("ports") or ()))
+                    for row in view.get("rules") or ()),
+        folders=tuple(models.FolderRule(path=_text(row, "path"), access=_text(row, "access"), agent=_text(row, "agent"),
+                                        project=_text(row, "project"), path_shown=_shown(row, "path"),
+                                        project_shown=_shown(row, "project"))
+                      for row in view.get("folders") or ()),
+        unread=tuple(models.UnreadRule(id=_text(row, "id"), list=_text(row, "list"), text=_text(row, "text"),
+                                       why=_text(row, "why")) for row in view.get("unread") or ()),
+        open_places=tuple(models.OpenPlace(path=_text(row, "path"), path_shown=_shown(row, "path"))
+                          for row in view.get("open_places") or ()),
+        not_closed=tuple(models.OpenPlace(path=_text(row, "path"), path_shown=_shown(row, "path"),
+                                          refused=bool(row.get("refused"))) for row in view.get("not_closed") or ()),
+        restart_needed=tuple(models.RestartNeeded(instance=_text(row, "instance"), agent=_text(row, "agent"),
+                                                  name=_text(row, "name"), note=_text(row, "note"))
+                             for row in view.get("restart_needed") or ()),   # never its pid
+        always_on=_named(view.get("always_on")), always_blocked=_named(view.get("always_blocked")),
+        never=_named(view.get("never")), not_controllable=_named(view.get("not_controllable")),
+        scope_agents=tuple(models.ScopeAgent(id=_text(row, "id"), name=_text(row, "name"),
+                                             sandboxed=bool(row.get("sandboxed"))) for row in view.get("scope_agents") or ()))
+
+__all__ = ["AGENT_NAMES", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record", "freeze_record", "protected_record",
            "refusal_record", "sandbox_record", "shield_record", "ssh_record", "threat_record"]

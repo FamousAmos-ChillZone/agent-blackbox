@@ -146,6 +146,37 @@ class Permissions(AgentPermissions):
         """Answer an agent's ask: ``once``, ``always`` or ``deny``."""
         return self._change(f"/api/v1/asks/{_one(ask_id)}/answer", {"answer": answer}, models.Ask)
 
+    # -- the permissions card: everything it draws, and the changes it makes (each answers the card, or is held)
+
+    def catalogue(self, *, agent: Optional[str] = None, project: Optional[str] = None) -> models.PermissionCatalogue:
+        """Each permission explained where it is set, the exceptions, the agents waiting for a restart and the lists
+        no setting relaxes — for every agent, or one agent and/or one project."""
+        return self._get("/api/v1/permissions/catalogue", models.PermissionCatalogue, agent=agent, project=project)
+
+    def clear(self, permission: str = "", *, agent: str = "", project: str = "", target: str = "",
+              row: str = "") -> Change[models.PermissionCatalogue]:
+        """Remove one rule (by its words, or an unreadable stored row by its ``row`` id); removing a block waits."""
+        body = {"permission": permission, "agent": agent, "project": project, "target": target, "row": row}
+        return self._change("/api/v1/permissions/clear", body, models.PermissionCatalogue)
+
+    def clear_folder(self, path: str = "", *, agent: str = "", project: str = "",
+                     row: str = "") -> Change[models.PermissionCatalogue]:
+        body = {"path": path, "agent": agent, "project": project, "row": row}
+        return self._change("/api/v1/permissions/folders/clear", body, models.PermissionCatalogue)
+
+    def accept_open_place(self, path: str) -> Change[models.PermissionCatalogue]:
+        """Accept a place this machine could not close to agents as open (that waits for the person)."""
+        return self._change("/api/v1/permissions/open-places", {"path": path}, models.PermissionCatalogue)
+
+    def clear_open_place(self, path: str = "", *, row: str = "") -> Change[models.PermissionCatalogue]:
+        return self._change("/api/v1/permissions/open-places/clear", {"path": path, "row": row},
+                            models.PermissionCatalogue)
+
+    def stop_for_restart(self, instance: str) -> Change[models.PermissionCatalogue]:
+        """Stop a running agent that still has its old permissions, so it restarts with the new ones (the person
+        confirms it)."""
+        return self._change("/api/v1/permissions/restart-needed/stop", {"instance": instance}, models.PermissionCatalogue)
+
 
 class Threats(_Namespace):
     """The local threat graph."""

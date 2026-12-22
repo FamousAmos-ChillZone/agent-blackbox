@@ -21,7 +21,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Callable, Optional
 
 from ..front import FILES, call_api, quiet_context
-from ..shield_api import InstanceRef
+from ..shield_api import InstanceRef, RunningAgent
 from .changes import FileChange
 
 #: ``owner_of(row) -> InstanceRef | None`` — the agent instance a refusal's row belongs to (KI-588).
@@ -179,11 +179,55 @@ def unprotect_item(path: str) -> None:
     _post("unprotect", {"path": path})
 
 
+#: The permission card's writes beyond setting a permission (File Shield's own endpoints; each answers the view).
+CARD_WRITES = frozenset({"permission-clear", "folder-clear", "open-place-accept", "open-place-clear", "stop-agent"})
+#: ``runs() -> [RunningAgent]`` — the live agents inside the sandbox, as the agent tracker sees them.
+Runs = Callable[[], list[RunningAgent]]
+
+
+def _with_runs(runs: Optional[Runs]) -> Any:
+    """A quiet context that knows the sandboxed runs: WHY — the card's ``restart_needed`` and ``stop-agent`` read them,
+    and without them the card would list no agent waiting for a restart and could stop none."""
+    return replace(quiet_context(), sandboxed_runs=runs)
+
+
+def card_view(agent: str = "", project: str = "", runs: Optional[Runs] = None) -> Any:
+    """File Shield's ``permissions`` view for the card — every agent and folder, or one agent and/or one project —
+    with ``restart_needed`` from *runs*. Raises the shield's ShieldApiError for an unknown agent or a too-broad folder."""
+    query = {name: value for name, value in (("agent", agent), ("project", project)) if value}
+    return call_api(FILES, "GET", "permissions", _with_runs(runs), query) or {}
+
+
+def card_write(name: str, body: dict[str, Any], runs: Optional[Runs] = None) -> None:
+    """One of the permission card's writes (:data:`CARD_WRITES`) AS GIVEN — a caller holds a loosening first."""
+    if name not in CARD_WRITES:
+        raise ValueError(f"not a permission card write: {name}")
+    call_api(FILES, "POST", name, _with_runs(runs), body)
+
+
 def open_in_sandbox(app: str) -> str:
     """Relaunch GUI editor *app* (``cursor`` | ``windsurf``) inside the sandbox; the shield's sentence about it."""
     return str((_post("open-protected", {"app": app}) or {}).get("message") or "")
 
 
-__all__ = ["FileRefusal", "OwnerOf", "ProtectedItem", "SandboxAgent",
-           "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxView", "file_changes", "file_refusals",
-           "open_in_sandbox", "protect_item", "protected_items", "sandbox_view", "unprotect_item"]
+__all__ = [
+    "CARD_WRITES",
+    "FileRefusal",
+    "OwnerOf",
+    "ProtectedItem",
+    "Runs",
+    "SandboxAgent",
+    "SandboxApp",
+    "SandboxLaunch",
+    "SandboxLayer",
+    "SandboxView",
+    "card_view",
+    "card_write",
+    "file_changes",
+    "file_refusals",
+    "open_in_sandbox",
+    "protect_item",
+    "protected_items",
+    "sandbox_view",
+    "unprotect_item",
+]

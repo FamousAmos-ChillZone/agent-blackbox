@@ -1,5 +1,6 @@
-"""The v1 operations of the File Shield page (engine SDK A2, design §19): parse the body as its public record, call
-the engine's File Shield entries, and answer the record, a page, a held change (428) or the error.
+"""The v1 operations of the File Shield page and its permissions card (engine SDK A2, design §19; DEC-302): parse the
+body as its public record, call the engine's File Shield entries, and answer the record, a page, a held change (428) or
+the error.
 
 Usage::
 
@@ -50,7 +51,18 @@ def _open(call: Call) -> Any:
     return outcome(call, call.front.open_in_sandbox(record(call, engine.models.OpenInSandbox).app))
 
 
+def _catalogue(call: Call) -> Any:
+    return answers.ok(call.front.permission_catalogue(agent=call.query.get("agent") or "",
+                                                      project=call.query.get("project") or ""))
+
+
 FILE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for name, work in {
+    "permissions.catalogue": _catalogue,
+    "permissions.clear": lambda call: outcome(call, call.front.permission_clear(record(call, engine.models.PermissionClear))),
+    "permissions.folders_clear": lambda call: outcome(call, call.front.folder_clear(record(call, engine.models.FolderClear))),
+    "permissions.open_place_accept": lambda call: outcome(call, call.front.open_place_accept(record(call, engine.models.OpenPlaceChange))),
+    "permissions.open_place_clear": lambda call: outcome(call, call.front.open_place_clear(record(call, engine.models.OpenPlaceChange))),
+    "permissions.stop_for_restart": lambda call: outcome(call, call.front.stop_for_restart(record(call, engine.models.AgentStop))),
     "shields.files.protected": lambda call: answers.page(call.front.protected_items(), None),
     "shields.files.protect": _protect,
     "shields.files.unprotect": _unprotect,
