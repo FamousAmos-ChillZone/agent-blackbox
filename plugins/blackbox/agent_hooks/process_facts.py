@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import os
 import plistlib
+from xml.parsers.expat import ExpatError
 import threading
 from dataclasses import dataclass, field
 from typing import Optional
@@ -65,7 +66,7 @@ def _app_sandbox(path: str) -> Optional[bool]:
         return None   # not kept: a timeout is asked again next time
     try:
         declared = plistlib.loads(text.encode("utf-8")) if text.strip() else {}
-    except (ValueError, plistlib.InvalidFileException):
+    except (ValueError, plistlib.InvalidFileException, ExpatError):   # not a plist: could not read, never an error
         declared = None
     found = (declared.get(APP_SANDBOX) is True) if isinstance(declared, dict) else None
     with _lock:
