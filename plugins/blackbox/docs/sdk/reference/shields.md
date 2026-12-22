@@ -1,0 +1,144 @@
+<!-- Generated from plugins/blackbox/sdk/openapi.json by build.py: do not edit by hand. -->
+
+# shields
+
+Back to [the reference](README.md).
+
+## `shields.events`
+
+`GET /api/v1/shields/{id}/events`
+
+A shield's local events report, newest first: what happened, what to do, the facts and the session's steps.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+
+## `shields.files.changes`
+
+`GET /api/v1/shields/file-shield/changes`
+
+Real-time changes inside protected items and watched folders after a cursor, in order; next_cursor is where to read on.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `cursor` | query | no | text | Where the previous page ended. |
+
+## `shields.files.open`
+
+`POST /api/v1/shields/file-shield/sandbox/open`
+
+Relaunch a GUI editor (cursor or windsurf) inside the sandbox.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Takes:** [OpenInSandbox](records.md#openinsandbox)
+- **Answers:** [SandboxOpened](records.md#sandboxopened)
+
+## `shields.files.protect`
+
+`POST /api/v1/shields/file-shield/protected`
+
+Protect one more file or folder (at once); answers the protected list.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Takes:** [ProtectRequest](records.md#protectrequest)
+- **Answers:** object
+
+## `shields.files.protected`
+
+`GET /api/v1/shields/file-shield/protected`
+
+The files and folders protected from agents: the person's own, then the built-in ones.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+## `shields.files.refusals`
+
+`GET /api/v1/shields/file-shield/refusals`
+
+The newest times an agent was refused a protected item, newest first.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `limit` | query | no | text | How many (at most 200; 50 when not given). |
+
+## `shields.files.sandbox`
+
+`GET /api/v1/shields/file-shield/sandbox`
+
+The OS sandbox agents run in: its layers, agents, launchers and editors.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [SandboxStatus](records.md#sandboxstatus)
+
+## `shields.files.unprotect`
+
+`POST /api/v1/shields/file-shield/protected/remove`
+
+Stop protecting a file or folder (that waits for the person); answers the protected list.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [ProtectRequest](records.md#protectrequest)
+- **Answers:** object
+
+## `shields.get`
+
+`GET /api/v1/shields/{id}`
+
+One shield.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [ShieldStatus](records.md#shieldstatus)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+
+## `shields.list`
+
+`GET /api/v1/shields`
+
+Every shield and whether it is on.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+## `shields.network.freeze`
+
+`GET /api/v1/shields/network-shield/freeze`
+
+Whether this machine is frozen.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [FreezeStatus](records.md#freezestatus)
+
+## `shields.network.ssh`
+
+`GET /api/v1/shields/network-shield/ssh`
+
+SSH access as Network Shield sees it.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [SshAccessStatus](records.md#sshaccessstatus)

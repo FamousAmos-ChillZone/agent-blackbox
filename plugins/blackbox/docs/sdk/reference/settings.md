@@ -1,0 +1,26 @@
+<!-- Generated from plugins/blackbox/sdk/openapi.json by build.py: do not edit by hand. -->
+
+# settings
+
+Back to [the reference](README.md).
+
+## `settings.get`
+
+`GET /api/v1/settings`
+
+The protection settings.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [Settings](records.md#settings)
+
+## `settings.update`
+
+`POST /api/v1/settings`
+
+Change protection settings (lowering protection waits for the person).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [SettingsChange](records.md#settingschange)
+- **Answers:** [Settings](records.md#settings)

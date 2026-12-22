@@ -1,0 +1,27 @@
+<!-- Generated from plugins/blackbox/sdk/openapi.json by build.py: do not edit by hand. -->
+
+# HTTP API reference
+
+The local Blackbox engine, on 127.0.0.1 only. Use it through the client libraries (blackbox); this document is their contract.
+
+API version 1.0.0 (`/api/v1`). The Python and TypeScript clients call these operations for you; this reference says exactly what each one takes and answers.
+
+Each operation says who may call it: the person's own programs (**owner**), code an agent runs (**agent**), or any local program (**unidentified**). Blackbox decides which one a caller is, on every request. A change that lowers protection may be **held**: the engine answers 428 with the held change, and it applies once the person says yes.
+
+| Group | Operations |
+|---|---|
+| [agents](agents.md) | 11 |
+| [approvals](approvals.md) | 5 |
+| [check](check.md) | 1 |
+| [events](events.md) | 1 |
+| [findings](findings.md) | 3 |
+| [health](health.md) | 1 |
+| [hooks](hooks.md) | 1 |
+| [jobs](jobs.md) | 1 |
+| [permissions](permissions.md) | 12 |
+| [protection](protection.md) | 2 |
+| [settings](settings.md) | 2 |
+| [shields](shields.md) | 12 |
+| [threats](threats.md) | 4 |
+
+All 71 records are on [one page](records.md).

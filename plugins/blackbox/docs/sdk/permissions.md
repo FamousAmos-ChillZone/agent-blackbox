@@ -1,0 +1,132 @@
+# Permissions, asks and approvals
+
+Blackbox lets the person decide what each agent may do: reach the network, read a folder, run
+an administrator command. Each such **permission** is set to allow, ask or block, for some or
+all agents. This page covers three things that fit together:
+
+- **permissions**: what each agent may do;
+- **asks**: an agent asking for a permission it does not have;
+- **held changes and approvals**: a change that lowers protection waits for the person.
+
+## An agent asks for a permission
+
+Code an agent runs cannot change its own permissions. It can ask, and the person answers.
+
+<!-- sample: python/guides/ask_permission.py -->
+```python
+import blackbox
+
+bb = blackbox.connect(as_agent=True)
+
+ask = bb.permissions.request("network-outbound", what="fetch the docs", reason="to read the install guide")
+print("asked for:", ask.capability)
+print("state:", ask.state)
+print("my open asks:", len(bb.permissions.requests().items))
+```
+
+<!-- sample: typescript/guides/ask_permission.ts -->
+```ts
+import * as blackbox from "@umanitek/blackbox";
+
+const bb = await blackbox.connect({ asAgent: true });
+
+const ask = await bb.permissions.request("network-outbound", { what: "fetch the docs", reason: "to read the install guide" });
+console.log("asked for:", ask.capability);
+console.log("state:", ask.state);
+console.log("my open asks:", (await bb.permissions.requests()).items.length);
+```
+
+<!-- output: ask_permission -->
+```text
+asked for: network-outbound
+state: waiting
+my open asks: 1
+```
+
+`what` says what the agent wants to do, and `reason` why, in words the person will read. Keep
+both short and honest: the person decides from them.
+
+## Set and read permissions
+
+These are the person's own programs' calls.
+
+| Python | TypeScript | What it does |
+|---|---|---|
+| `bb.permissions.list(agent)` | `bb.permissions.list(agent)` | each permission's setting for an agent (an agent may read its own) |
+| `bb.permissions.set(capability, mode, agents=...)` | `bb.permissions.set(capability, mode, ...)` | set allow, ask or block; making it stricter applies at once, loosening waits for the person |
+| `bb.permissions.requests()` | `bb.permissions.requests()` | the asks agents made (an agent sees only its own) |
+| `bb.permissions.answer(ask_id, answer)` | `bb.permissions.answer(askId, answer)` | answer an ask: once, always or deny; allowing may wait for the person |
+| `bb.permissions.held_back()` | `bb.permissions.heldBack()` | permissions Blackbox stopped asking about after the person said no several times |
+| `bb.permissions.catalogue()` | `bb.permissions.catalogue()` | the permissions card: every permission, explained, with where each is set |
+| `bb.permissions.clear(...)` | `bb.permissions.clear(...)` | remove one rule (removing a block or an ask waits for the person) |
+| `bb.permissions.clear_folder(...)` | `bb.permissions.clearFolder(...)` | remove one folder rule (waits for the person) |
+| `bb.permissions.accept_open_place(path)` | `bb.permissions.acceptOpenPlace(path)` | accept a place this machine could not close to agents (waits for the person) |
+| `bb.permissions.clear_open_place(...)` | `bb.permissions.clearOpenPlace(...)` | stop accepting such a place |
+| `bb.permissions.stop_for_restart(instance)` | `bb.permissions.stopForRestart(instance)` | stop an agent still running with its old permissions, so it restarts with the new ones |
+
+The permission names and every argument are in the [reference](reference/permissions.md).
+
+## Held changes
+
+Some changes lower protection: loosening a permission, protecting fewer files, switching
+Blackbox to audit-only. In Blackbox 1.10 the engine never applies those on a program's word
+alone. It **holds** the change and asks the person, and your program gets a `Change` back:
+
+- `change.applied` is true when it applied at once (it did not lower protection);
+- otherwise `change.approval` says what is waiting, and `change.wait()` waits for the answer.
+
+<!-- sample: python/guides/held_change.py -->
+```python
+import blackbox
+
+bb = blackbox.connect()
+
+change = bb.settings.update(mode="audit")
+if change.applied:
+    print("applied at once")
+else:
+    print("waiting for the person:", change.approval.summary)
+    change = change.wait(timeout=120)
+    print("after their yes, mode is:", change.value.mode)
+```
+
+<!-- sample: typescript/guides/held_change.ts -->
+```ts
+import * as blackbox from "@umanitek/blackbox";
+
+const bb = (await blackbox.connect()) as blackbox.Client;
+
+let change = await bb.settings.update({ mode: "audit" });
+if (change.applied) {
+  console.log("applied at once");
+} else {
+  console.log("waiting for the person:", change.approval?.summary);
+  change = await change.wait({ timeoutMs: 120_000 });
+  console.log("after their yes, mode is:", change.value?.mode);
+}
+```
+
+Here the test engine plays the person and says yes:
+
+<!-- output: held_change -->
+```text
+waiting for the person: change protection settings
+after their yes, mode is: audit
+```
+
+If the person says no, `wait()` raises [`ApprovalDenied`](errors/approval_denied.md). If nobody
+answers in time, it raises [`ApprovalExpired`](errors/approval_expired.md). A held change is a
+normal result, not an error. An approval covers that exact change and nothing else.
+
+## Approvals
+
+| Python | TypeScript | What it does |
+|---|---|---|
+| `bb.approvals.waiting()` | `bb.approvals.waiting()` | the changes waiting for the person |
+| `bb.approvals.get(id)` | `bb.approvals.get(id)` | one of them |
+| `bb.approvals.challenge(id)` | `bb.approvals.challenge(id)` | the first step of approving in a terminal (`blackbox approve`) |
+| `bb.approvals.confirm(id)` | `bb.approvals.confirm(id)` | its second step: approved only when the administrator step proved the person said yes |
+
+A program can never approve its own change by itself: the person's yes is always a step only
+they can take. A paired companion app answers with its own signed key; that path is not part of
+these guides yet.

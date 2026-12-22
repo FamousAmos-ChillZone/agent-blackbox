@@ -1,0 +1,146 @@
+<!-- Generated from plugins/blackbox/sdk/openapi.json by build.py: do not edit by hand. -->
+
+# permissions
+
+Back to [the reference](README.md).
+
+## `permissions.answer`
+
+`POST /api/v1/asks/{id}/answer`
+
+Answer an agent's ask: once, always or deny (allowing may wait for the person).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [AskAnswer](records.md#askanswer)
+- **Answers:** [Ask](records.md#ask)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+
+## `permissions.catalogue`
+
+`GET /api/v1/permissions/catalogue`
+
+The permissions card: each permission explained where it is set, the exceptions, the agents waiting for a restart and the lists no setting relaxes — for every agent, or one agent and/or one project.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [PermissionCatalogue](records.md#permissioncatalogue)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `agent` | query | no | text | Only this agent's view. |
+| `project` | query | no | text | Only this project folder's view. |
+
+## `permissions.clear`
+
+`POST /api/v1/permissions/clear`
+
+Remove one rule (removing a block or an ask waits for the person); answers the card.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [PermissionClear](records.md#permissionclear)
+- **Answers:** [PermissionCatalogue](records.md#permissioncatalogue)
+
+## `permissions.folders_clear`
+
+`POST /api/v1/permissions/folders/clear`
+
+Remove one folder rule (that waits for the person); answers the card.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [FolderClear](records.md#folderclear)
+- **Answers:** [PermissionCatalogue](records.md#permissioncatalogue)
+
+## `permissions.held_back`
+
+`GET /api/v1/asks/held-back`
+
+The permissions Blackbox stopped asking an agent about after several denials (it refuses them meanwhile).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+## `permissions.list`
+
+`GET /api/v1/permissions`
+
+Each capability's setting for an agent (an agent may read its own).
+
+- **Who may call it:** the person's own programs (owner), code an agent runs (agent)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `agent` | query | no | text | Only this agent's settings. |
+
+## `permissions.open_place_accept`
+
+`POST /api/v1/permissions/open-places`
+
+Accept a place this machine could not close to agents as open; that waits for the person.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [OpenPlaceChange](records.md#openplacechange)
+- **Answers:** [PermissionCatalogue](records.md#permissioncatalogue)
+
+## `permissions.open_place_clear`
+
+`POST /api/v1/permissions/open-places/clear`
+
+Stop accepting a place as open; answers the card.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [OpenPlaceChange](records.md#openplacechange)
+- **Answers:** [PermissionCatalogue](records.md#permissioncatalogue)
+
+## `permissions.request`
+
+`POST /api/v1/asks`
+
+An agent asks for a permission it does not have; the person answers.
+
+- **Who may call it:** code an agent runs (agent)
+- **Changes Blackbox:** yes
+- **Takes:** [AskRequest](records.md#askrequest)
+- **Answers:** [Ask](records.md#ask)
+
+## `permissions.requests`
+
+`GET /api/v1/asks`
+
+Permissions agents asked for (an agent sees only its own).
+
+- **Who may call it:** the person's own programs (owner), code an agent runs (agent)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+## `permissions.set`
+
+`POST /api/v1/permissions`
+
+Set a capability for some agents: tightening applies, loosening waits for the person.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [PermissionChange](records.md#permissionchange)
+- **Answers:** object
+
+## `permissions.stop_for_restart`
+
+`POST /api/v1/permissions/restart-needed/stop`
+
+Stop a running agent that still has its old permissions, so it restarts with the new ones (the person confirms it).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [AgentStop](records.md#agentstop)
+- **Answers:** [PermissionCatalogue](records.md#permissioncatalogue)

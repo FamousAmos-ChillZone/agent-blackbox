@@ -1,0 +1,53 @@
+# Security notes
+
+Blackbox is a security product, and the programs that talk to it may include the very agents it
+watches. These notes say what the SDK and the engine guarantee, and what your program must do.
+They describe the SDK as it ships with Blackbox 1.10.
+
+## What Blackbox guarantees
+
+- **This machine only.** The engine listens on 127.0.0.1 and nowhere else. The client refuses
+  any other address and any proxy.
+- **The engine proves itself first.** Before an owner client sends anything secret, the engine
+  must answer a fresh challenge signed for the engine recorded on this machine. A program that
+  took Blackbox's port never sees your credential, and the key itself never crosses the
+  connection: only a value derived from it does.
+- **The engine decides who is asking.** On every request it decides whether the caller is the
+  person's own program (owner), code an agent runs (agent), or another local program. A name a
+  caller gives about itself does not count. A program it cannot place may read, but not change
+  anything ([`caller_unverified`](errors/caller_unverified.md)).
+- **Agents cannot loosen their own rules.** Code an agent runs may check, ask and read about
+  itself. It can never change Blackbox ([`agent_cannot_change`](errors/agent_cannot_change.md)).
+- **Lowering protection waits for the person.** Such a change is held until the person says
+  yes, and an approval covers that exact change only. No program can approve its own change.
+- **The person's words are guarded.** The conversation around a finding is read only by the
+  person's own programs, only when the person allows it, never cached, and every read is
+  audited before it is answered ([Conversation text](settings.md#conversation-text)).
+- **No telemetry.** The SDK sends nothing anywhere but to Blackbox on this machine.
+
+## What `check()` is, and is not
+
+`check()` protects a program that asks first and then obeys the answer. It is cooperative, not
+a wall. What stops an agent is Blackbox's own hooks and sandbox, which work whether or not anyone
+calls the SDK. Do not build a security boundary on `check()`
+([Verdicts and failures](concepts.md#a-check-is-a-promise-not-a-wall)).
+
+## What your program must do
+
+- **Keep the credential to yourself.** The client holds it in memory and never prints it. Do not
+  pass Blackbox's key file, or anything read from it, to another program, a child process's
+  environment, a log or an error report.
+- **Do not run owner code inside an agent.** A program an agent can steer should connect with
+  `connect(as_agent=True)`. Then it holds no secret at all.
+- **Keep what you read to a minimum.** Findings and timelines describe what a person and their
+  agents did. Store only what your feature needs, for as long as it needs it, and let the person
+  delete it. Never send conversation text to another service.
+- **Show held changes honestly.** When a change comes back held, tell your user it is waiting for
+  their yes. Never word a request to make the person approve something they did not mean to.
+- **Choose your fail mode on purpose.** Fail-open (the default) keeps work going when Blackbox is
+  down. A program that must never act unchecked passes `on_unavailable="block"`.
+
+## Reporting a security problem
+
+Please report security problems privately, as the repository's [security policy](../../../../SECURITY.md) explains, and not
+in a public issue.

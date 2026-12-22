@@ -1,0 +1,156 @@
+# Follow events
+
+> **Test engine only until Blackbox 1.10.** Blackbox 1.9 does not send events. Everything on this
+> page works against the [test engine](testing.md#run-these-pages-against-the-test-engine) today,
+> and against Blackbox from 1.10.
+
+`bb.events` tells your program what happens in Blackbox, in order: a new finding, an agent
+asking for a permission, a change waiting for the person. Each event has:
+
+| Field | What it holds |
+|---|---|
+| `kind` | what happened, such as `finding` or `ask` |
+| `summary` | one line for the person |
+| `ref` | the id of what it is about (a finding, an ask) |
+| `at` | when, in seconds since 1970 |
+| `cursor` | the event's place in the log: keep it to carry on from there later |
+
+## Stream events, and carry on where you stopped
+
+A stream gives you every event after a cursor, and waits for the next one. Save each event's
+cursor; the next run starts right after it, so it misses nothing and repeats nothing.
+
+<!-- sample: python/guides/events_stream.py -->
+```python
+from pathlib import Path
+
+import blackbox
+
+SAVED = Path("events.cursor")
+
+bb = blackbox.connect()
+cursor = SAVED.read_text(encoding="utf-8-sig").strip() if SAVED.exists() else None
+
+stream = bb.events.stream(cursor=cursor)
+for count, event in enumerate(stream, start=1):
+    if event.kind == "gap":
+        print("Some events were missed while this program was away.")
+    else:
+        print(f"{event.kind}: {event.summary}")
+    SAVED.write_text(event.cursor, encoding="utf-8")
+    if count == 3:
+        stream.close()
+```
+
+<!-- sample: typescript/guides/events_stream.ts -->
+```ts
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import * as blackbox from "@umanitek/blackbox";
+
+const SAVED = "events.cursor";
+
+const bb = await blackbox.connect();
+const cursor = existsSync(SAVED) ? readFileSync(SAVED, "utf8").trim() : null;
+
+const stream = bb.events.stream({ cursor });
+let count = 0;
+for await (const event of stream) {
+  count += 1;
+  if (event.kind === "gap") {
+    console.log("Some events were missed while this program was away.");
+  } else {
+    console.log(`${event.kind}: ${event.summary}`);
+  }
+  writeFileSync(SAVED, event.cursor, "utf8");
+  if (count === 3) stream.close();
+}
+```
+
+This run started from a cursor saved long ago:
+
+<!-- output: events_stream -->
+```text
+Some events were missed while this program was away.
+finding: Risky install script
+ask: Codex asks to reach github.com
+```
+
+`stream.close()` ends the stream. Without it, the loop waits for new events for as long as your
+program runs. While Blackbox is away, the stream waits too, and carries on from the same cursor
+when Blackbox is back.
+
+## Gaps: when events were missed
+
+Blackbox keeps a limited number of events. If your saved cursor is older than what Blackbox
+still has (your program was away a long time, or Blackbox's log was reset), the next events
+start with one event of kind `gap`. It says events were missed; it never happens silently.
+`gap_from` and `gap_to` say which part is missing.
+
+When you see a gap, read what you need again (for example `bb.findings.recent()`), then carry on.
+
+## Call a function for each event
+
+`bb.events.on(kind, handler)` calls your function for every event of that kind, in the
+background. Use `"*"` for every kind.
+
+<!-- sample: python/guides/events_on.py -->
+```python
+import threading
+
+import blackbox
+
+bb = blackbox.connect()
+done = threading.Event()
+
+
+def show(event):
+    print("new finding:", event.summary)
+    done.set()
+
+
+subscription = bb.events.on("finding", show, cursor=None)
+done.wait(timeout=10)
+subscription.cancel()
+```
+
+<!-- sample: typescript/guides/events_on.ts -->
+```ts
+import * as blackbox from "@umanitek/blackbox";
+
+const bb = await blackbox.connect();
+
+await new Promise<void>((done) => {
+  const subscription = bb.events.on("finding", (event) => {
+    console.log("new finding:", event.summary);
+    subscription.cancel();
+    done();
+  }, { cursor: null });
+});
+```
+
+<!-- output: events_on -->
+```text
+new finding: Risky install script
+```
+
+By default, `on()` starts from now. The samples pass `cursor=None` (`{ cursor: null }`) to start
+from the oldest event Blackbox still has. A subscription that does not listen to `"gap"` or
+`"*"` keeps any gap in `subscription.gaps` and logs a warning.
+
+## Read one page
+
+`bb.events.read(cursor)` (`bb.events.read({ cursor })` in TypeScript) returns one page of events
+and does not wait. `read("now")` returns no events and a cursor for this moment: save it to
+follow only what happens from now on. Unlike a stream, `read()` raises an error when Blackbox is
+not running.
+
+## A whole program
+
+The [live findings monitor](../../sdk/example_apps/python/findings_monitor.py)
+([TypeScript](../../sdk/example_apps/typescript/findings_monitor.ts)) puts this page together: it follows events
+from now, prints each new finding, and says when events were missed.
+
+## Who sees what
+
+In Blackbox 1.10, the person's own programs see every event. Code an agent runs sees only what
+concerns that agent, such as its own asks.
