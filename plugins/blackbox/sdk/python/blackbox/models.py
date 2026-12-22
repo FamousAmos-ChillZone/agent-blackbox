@@ -15,54 +15,21 @@ from dataclasses import dataclass, field
 from typing import ClassVar, Mapping, Optional
 
 from ._models.agent import (
-    AgentAction,
-    AgentCoverage,
-    AgentInstance,
-    AgentProblem,
-    AgentProcess,
-    AgentProfile,
+    AgentAction, AgentCoverage, AgentInstance, AgentProblem, AgentProcess, AgentProfile,
 )
 from ._models.conversation import ConversationTurn, KeptPrompt
 from ._models.file import (
-    FileChange,
-    FileRefusal,
-    OpenInSandbox,
-    ProtectedItem,
-    ProtectRequest,
-    SandboxAgent,
-    SandboxApp,
-    SandboxLaunch,
-    SandboxLayer,
-    SandboxOpened,
-    SandboxStatus,
+    FileChange, FileRefusal, OpenInSandbox, ProtectedItem, ProtectRequest, SandboxAgent,
+    SandboxApp, SandboxLaunch, SandboxLayer, SandboxOpened, SandboxStatus,
 )
 from ._models.permission import (
-    AgentStop,
-    AskHeldBack,
-    CataloguePermission,
-    FolderClear,
-    FolderRule,
-    NamedRule,
-    OpenPlace,
-    OpenPlaceChange,
-    PermissionCatalogue,
-    PermissionClear,
-    PermissionRule,
-    RestartNeeded,
-    ScopeAgent,
-    UnreadRule,
+    AgentStop, AskHeldBack, CataloguePermission, FolderClear, FolderRule, NamedRule,
+    OpenPlace, OpenPlaceChange, PermissionCatalogue, PermissionClear, PermissionRule,
+    RestartNeeded, ScopeAgent, UnreadRule,
 )
 from ._models.shield import (
-    FreezeStatus,
-    ShieldEvent,
-    ShieldEventFact,
-    ShieldEventSession,
-    ShieldEventStep,
-    ShieldOption,
-    ShieldRow,
-    ShieldSection,
-    ShieldStatus,
-    SshAccessStatus,
+    FreezeStatus, ShieldEvent, ShieldEventFact, ShieldEventSession, ShieldEventStep,
+    ShieldOption, ShieldRow, ShieldSection, ShieldStatus, SshAccessStatus,
 )
 from ._record import _Record
 

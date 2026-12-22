@@ -202,15 +202,24 @@ def python_model_parts() -> dict[str, str]:
     return parts
 
 
-#: The repository's ruff line length: a longer generated import is wrapped as ruff's isort wraps it.
+#: The repository's ruff line length: a longer generated import is wrapped within it.
 _IMPORT_LINE_LENGTH = 88
 
 
 def _import_line(module: str, names: list[str]) -> str:
+    """One part's re-export: on one line when it fits, else wrapped, as many names to a line as fit. WHY packed, not
+    one name to a line: ``models.py`` re-exports every record of every part, and one line each outgrew the size alarm
+    (A4 added 23 records)."""
     one = f"from .{module} import {', '.join(names)}\n"
     if len(one) <= _IMPORT_LINE_LENGTH + 1:
         return one
-    return f"from .{module} import (\n" + "".join(f"    {name},\n" for name in names) + ")\n"
+    lines, line = [], "   "
+    for name in names:
+        if len(line) + len(name) + 2 > _IMPORT_LINE_LENGTH:
+            lines.append(line)
+            line = "   "
+        line += f" {name},"
+    return f"from .{module} import (\n" + "\n".join([*lines, line]) + "\n)\n"
 
 
 def python_models_text() -> str:
