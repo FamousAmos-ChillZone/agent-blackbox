@@ -256,7 +256,8 @@ class Agents(_Namespace):
         return self._get("/api/v1/agents/attach-coverage", models.AgentAttachCoverage)
 
     def protect_all(self) -> models.AgentProtectAll:
-        """Protect every agent, now and later (never one the person switched off): how many, and every error."""
+        """Protect every agent, now and later (never one the person switched off): how many, and every error. A half
+        that failed is still an answer, not an exception: read ``errors``."""
         return models.AgentProtectAll.from_json(self._c.request("POST", "/api/v1/agents/protect-all", body={}).body)
 
     def rescan(self) -> models.Job:

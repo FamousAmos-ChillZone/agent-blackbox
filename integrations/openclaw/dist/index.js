@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:b14f43e82a334fc73aabaa7c2b53150e663e02677114ece772685a879d5d9a03 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:4f8e45342d9a19f64bb4d8f3eecc5ceadbbb014aa78edab90fc7f12120bca118 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4174,7 +4174,8 @@ var Agents = class extends Namespace {
   attachCoverage() {
     return this.fetchOne("/api/v1/agents/attach-coverage");
   }
-  /** Protect every agent, now and later (never one the person switched off): how many, and every error. */
+  /** Protect every agent, now and later (never one the person switched off): how many, and every error. A half that
+   * failed is still an answer, not a thrown error: read `errors`. */
   protectAll() {
     return this.post("/api/v1/agents/protect-all", {});
   }

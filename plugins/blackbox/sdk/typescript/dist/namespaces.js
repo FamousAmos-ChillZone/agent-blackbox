@@ -223,7 +223,8 @@ export class Agents extends Namespace {
     connected() { return this.fetchPage("/api/v1/agents/connected"); }
     /** Whether new agents are protected automatically, the agents not protected, and the recent automatic ones. */
     attachCoverage() { return this.fetchOne("/api/v1/agents/attach-coverage"); }
-    /** Protect every agent, now and later (never one the person switched off): how many, and every error. */
+    /** Protect every agent, now and later (never one the person switched off): how many, and every error. A half that
+     * failed is still an answer, not a thrown error: read `errors`. */
     protectAll() { return this.post("/api/v1/agents/protect-all", {}); }
     rescan() { return this.post("/api/v1/agents/rescan", {}); }
     /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
