@@ -33,6 +33,7 @@ There is one client for Python and one for TypeScript. They work the same way.
 
 - [Verdicts and failures](concepts.md): what an answer means, and what happens when Blackbox is not there.
 - [Security notes](security.md): what Blackbox guarantees, and what your program must do.
+- [How the SDK is designed, and how it compares](design.md): with Docker, Stripe, Kubernetes, Tailscale and Ollama.
 
 ## Reference
 
