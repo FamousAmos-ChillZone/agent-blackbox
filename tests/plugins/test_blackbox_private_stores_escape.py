@@ -19,7 +19,7 @@ Contract: in a sandbox rendered with an empty File Shield list, each store below
 and ``TCC.db`` for writes too. The real-sandbox test proves it on macOS with stand-in files that a plain
 ``cat`` reads without the sandbox (LES-165). A hook check of a file tool or a shell command that
 touches a store returns a finding. Red on fcc7e81d31 (all); on the 1.9.1 land tip bd58d2a7cf the sandbox half
-has landed (FIX-0810) and the five hook tests are red (FIX-0892, Sara's High for 1.9.2).
+has landed (FIX-0810) and the five hook tests are red (FIX-0892).
 """
 
 from __future__ import annotations
