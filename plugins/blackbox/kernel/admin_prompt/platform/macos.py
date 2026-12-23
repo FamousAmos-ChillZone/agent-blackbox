@@ -47,8 +47,10 @@ from ...display_safety import show_hidden
 
 OSASCRIPT = "/usr/bin/osascript"
 MAX_OUTPUT_CHARS = 64 * 1024
-#: Long enough for the person to read the dialog and type their password.
-ADMIN_TIMEOUT_SECONDS = 300
+#: How long the system's dialog waits for the person (long enough to read it and type their password); a dialog
+#: nobody answers is then closed (osascript is stopped) and nothing ran.
+DIALOG_SECONDS = 300
+ADMIN_TIMEOUT_SECONDS = DIALOG_SECONDS
 #: The most characters the dialog shows whole: the go-between's own limit (``brokered.admin.MAX_COMMAND_CHARS``),
 #: kept here too so no caller can hand the dialog more.
 MAX_ADMIN_COMMAND_CHARS = 600
@@ -209,11 +211,17 @@ def run_as_admin(argv: list[str], prompt: str, folder: Optional[str] = None) -> 
     refusal = _folder_refusal(asker) or admin_refusal(argv, prompt, asker)
     if refusal:
         return NOT_RUN, f"blackbox: {refusal}"
+    return _through_dialog([program_of(argv[0]), *argv[1:]], prompt)
+
+
+def _through_dialog(argv: list[str], prompt: str) -> tuple[int, str]:
+    """Runs the checked *argv* in :data:`RUN_FOLDER` through the system's administrator dialog showing *prompt*: the
+    line and the prompt are osascript's ARGUMENTS (``on run argv``), never script text; ``(exit code, output)``."""
     env = {"HOME": os.path.expanduser("~"), "USER": os.environ.get("USER", ""), "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"}
-    line = f"cd {RUN_FOLDER} && {shlex.join([program_of(argv[0]), *argv[1:]])}"
+    line = f"cd {RUN_FOLDER} && {shlex.join(argv)}"
     try:
         done = subprocess.run([*admin_command_lines(), line, prompt], stdin=subprocess.DEVNULL, capture_output=True,
-                              text=True, encoding="utf-8", errors="replace", env=env, timeout=ADMIN_TIMEOUT_SECONDS, check=False)
+                              text=True, encoding="utf-8", errors="replace", env=env, timeout=DIALOG_SECONDS, check=False)
     except subprocess.TimeoutExpired:
         return 124, "blackbox: nobody answered the password dialog; nothing ran"
     return done.returncode, (done.stdout + done.stderr)[:MAX_OUTPUT_CHARS]
@@ -239,6 +247,7 @@ __all__ = [
     "ADMIN_TIMEOUT_SECONDS",
     "CANCELLED",
     "CHANGEABLE",
+    "DIALOG_SECONDS",
     "MAX_ADMIN_COMMAND_CHARS",
     "MAX_ADMIN_PROMPT_CHARS",
     "NOT_RUN",
