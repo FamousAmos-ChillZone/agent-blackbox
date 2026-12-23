@@ -51,3 +51,23 @@ def test_the_agent_inside_its_host_is_named_and_reaches_the_owner(v1):
     item, = v1.client.get("/api/v1/findings", headers={"X-Blackbox-Token": v1.bearer}).json()["items"]
     assert item["source"] == "secret" and item["tier"] == "local"
     assert item["agent"] == "openclaw" and item["host_agent"] == "research"
+
+
+# Review of 4a607a93bc: host_agent went out raw, an agent could learn which detector caught it, and the tier was
+# read from the row's source by a second rule.
+
+def test_the_agent_inside_its_host_is_sanitised_like_every_text_field():
+    token = "ghp_" + "Ab1" * 12
+    found = _finding(framework="openclaw", agent=f"res\x1b[31mearch {token} " + "x" * 300)
+    assert "\x1b" not in found.host_agent and token not in found.host_agent and len(found.host_agent) <= 140
+
+
+def test_an_agent_sees_the_tier_but_never_which_detector_caught_it():
+    engine = load_blackbox("engine.verdicts")
+    seen = engine.agent_view(_finding(source="llm"))
+    assert seen.source == "" and seen.tier == "local"
+
+
+def test_a_confirmed_row_naming_no_source_is_public_and_verified_at_once():
+    found = _finding(confirmed=True)
+    assert (found.source, found.tier) == ("public", "verified")
