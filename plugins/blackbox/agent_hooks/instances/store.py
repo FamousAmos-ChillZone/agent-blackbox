@@ -22,7 +22,7 @@ from dataclasses import asdict, fields
 from pathlib import Path
 from typing import Iterable, Optional
 
-from ...kernel import constants
+from ...kernel import constants, protected_defaults
 from ...kernel.bounded_files import atomic_write, read_small_text
 from ...kernel.config import agent_activity
 from .model import Action, Instance, SeenRefusal
@@ -50,7 +50,9 @@ _FIELDS = {item.name for item in fields(Instance)}
 
 
 def folder() -> Path:
-    return constants.blackbox_home() / "agent-hooks" / "instances"
+    """The agent records folder: the kernel's one definition (``protected_defaults.AGENT_TIMELINES``), which the
+    hooks and every sandbox profile close to agents."""
+    return constants.blackbox_home().joinpath(*protected_defaults.AGENT_TIMELINES)
 
 
 def _action(row: object) -> Optional[Action]:

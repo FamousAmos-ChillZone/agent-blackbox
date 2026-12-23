@@ -13,8 +13,9 @@ they are built in (the person cannot drop them from a list) and a finding refuse
 
 * :func:`builtin_patterns` — the helper's key folder (``kernel.system_helper.user_key_folder``),
   the key files in Blackbox's data folders (:data:`KEY_FILES`), each key file Blackbox keeps in its home by
-  its own path (``kernel.key_files.IN_HOME``) and the Set up click's single-use ticket
-  for setup's root step (``kernel.root_ticket``, DEC-355). Blackbox's records beside
+  its own path (``kernel.key_files.IN_HOME``), the Set up click's single-use ticket for setup's root step
+  (``kernel.root_ticket``, DEC-355), and the agent records folder: every agent's timeline with the prompt text the
+  person kept (``kernel.protected_defaults.AGENT_TIMELINES``: no agent reads another's). Blackbox's records beside
   them (findings, audit) stay readable.
 * :func:`reads_a_secret` — the evidence when a call reaches one, else ``""``: by the path a call
   names, and by a key file's name in the code an interpreter runs (:data:`_IN_PIECES`).
@@ -40,7 +41,7 @@ import re
 from typing import Any
 
 from ..command_line import heredocs
-from ...kernel import config, constants, key_files, root_ticket, system_helper
+from ...kernel import config, constants, key_files, protected_defaults, root_ticket, system_helper
 from . import guard_places, protected
 
 EVIDENCE = "a read of Blackbox's keys"
@@ -90,8 +91,9 @@ def builtin_patterns() -> tuple[str, ...]:
 
 
 def _read_patterns() -> tuple[str, ...]:
-    """Only folders that exist: a Mac with no helper has no key to keep, and archiving its
-    ``Application Support`` must not be refused for a key that is not there."""
+    """The helper's key folders and the data folders' key files only where they exist: a Mac with no helper has no key
+    to keep, and archiving its ``Application Support`` must not be refused for a key that is not there. The agent
+    records folder always: it lives in Blackbox's own home, and it must be closed before its first record."""
     key_folders = [str(folder) for folder in system_helper.user_key_folders()]
     home = str(constants.blackbox_home())
     folders = (home, *config.node_homes())
@@ -99,7 +101,11 @@ def _read_patterns() -> tuple[str, ...]:
     # WHY each key file by its own path too: the sandbox reads a ``*`` as one folder, so ``<home>/*.pem`` did not
     # deny the curator node's keys in ``curate/`` (the security review); a named file needs no folder to exist yet.
     own_keys = [os.path.join(home, *relative.split("/")) for relative in key_files.IN_HOME] if os.path.isdir(home) else []
-    return (*(folder for folder in key_folders if os.path.isdir(folder)), str(ticket), str(ticket.with_name("root-ticket.taken-*.json")),
+    # Other agents' records (sweep 10), listed WHETHER OR NOT the folder exists yet (review CI1): a first session can
+    # start before the first record is written, and its profile must already deny the folder made after it.
+    records = str(constants.blackbox_home().joinpath(*protected_defaults.AGENT_TIMELINES))
+    return (*(folder for folder in key_folders if os.path.isdir(folder)), records, str(ticket),
+            str(ticket.with_name("root-ticket.taken-*.json")),
             *(os.path.join(folder, name) for folder in dict.fromkeys(folders) if os.path.isdir(folder) for name in KEY_FILES),
             *own_keys)
 
