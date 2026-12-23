@@ -832,6 +832,29 @@ export function decodeWatchSuggestion(body: unknown): m.WatchSuggestion {
   return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS) as unknown as m.WatchSuggestion;
 }
 
+const ACTIVITYFINDING_FIELDS: readonly Field[] = [
+  ["title", () => ""],
+];
+
+export function decodeActivityFinding(body: unknown): m.ActivityFinding {
+  return decodeWith(body, "ActivityFinding", ACTIVITYFINDING_FIELDS) as unknown as m.ActivityFinding;
+}
+
+const ACTIVITYENTRY_FIELDS: readonly Field[] = [
+  ["at", () => 0.0],
+  ["event", () => ""],
+  ["agent", () => ""],
+  ["tool", () => ""],
+  ["tool_call_id", () => ""],
+  ["decision", () => ""],
+  ["finding_count", () => 0],
+  ["findings", () => [], decodeActivityFinding],
+];
+
+export function decodeActivityEntry(body: unknown): m.ActivityEntry {
+  return decodeWith(body, "ActivityEntry", ACTIVITYENTRY_FIELDS) as unknown as m.ActivityEntry;
+}
+
 const THREATRULE_FIELDS: readonly Field[] = [
   ["identifier", null],
   ["tier", () => "verified"],
@@ -1582,6 +1605,8 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
   WatchSuggestion: decodeWatchSuggestion,
+  ActivityFinding: decodeActivityFinding,
+  ActivityEntry: decodeActivityEntry,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,
   ShieldEventStep: decodeShieldEventStep,

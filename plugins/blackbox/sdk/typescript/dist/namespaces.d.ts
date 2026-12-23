@@ -307,6 +307,15 @@ export declare class Shields extends Namespace {
     }): Promise<Change<m.ShieldSettingsForm>>;
 }
 /** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */
+/** The activity trail, the owner's: each hook event's time, agent, tool and call id, the hook's decision and its
+ * findings' titles — never a prompt, a tool's input or output, or a command. */
+export declare class Activity extends Namespace {
+    /** One page, newest first; `total` is how many entries there are in all. */
+    recent(options?: {
+        limit?: number;
+        cursor?: string | null;
+    }): Promise<Page<m.ActivityEntry>>;
+}
 export declare class Protection extends Namespace {
     get(): Promise<m.ProtectionState>;
     set(stopped: boolean): Promise<Change<m.ProtectionState>>;

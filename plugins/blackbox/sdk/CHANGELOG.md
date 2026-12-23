@@ -18,6 +18,11 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- The activity trail (owner only): `GET /api/v1/activity` (`activity.recent`; `bb.activity.recent(limit=, cursor=)` /
+  `bb.activity.recent({ limit, cursor })`) answers a page of `ActivityEntry`, newest first, with its `total`: `at`,
+  `event`, `agent`, `tool`, `tool_call_id`, `decision`, `finding_count` and `findings` (each an `ActivityFinding`
+  with its `title`). It reads the same trail as the dashboard's own activity list; texts are redacted on the way
+  out, and an entry never holds a prompt, a tool's input or output, a command or a file's contents.
 - Jobs say how they are going and can be waited for: `Job.progress` (0 to 1, null when it can not tell) and
   `Job.message`; the engine's threats sync and agent rescan report what they are doing. `bb.jobs.wait(id,
   timeout=, poll_every=, max_poll=, on_progress=)` / `bb.jobs.wait(id, { timeoutMs, pollMs, maxPollMs, onProgress })`

@@ -554,6 +554,21 @@ export interface WatchSuggestion {
     value?: string;
     note?: string;
 }
+/** One finding of an activity entry: its title (secrets removed). */
+export interface ActivityFinding {
+    title?: string;
+}
+/** One entry of the activity trail. ``at`` is when (unix seconds; 0 when the row has no time), ``event`` the hook event (``pre_tool_call``, ``session_start``, ``flagged`` for a finding's own row, …), ``agent`` the agent that recorded it (``hermes``, ``claude-code``, …), ``tool`` and ``tool_call_id`` the tool call it is about ("" when none), ``decision`` what the hook decided ("" when it recorded none), ``finding_count`` how many findings the row holds and ``findings`` each one's title (at most ``engine.activity.MAX_FINDINGS``). */
+export interface ActivityEntry {
+    at?: number;
+    event?: string;
+    agent?: string;
+    tool?: string;
+    tool_call_id?: string;
+    decision?: string;
+    finding_count?: number;
+    findings?: readonly ActivityFinding[];
+}
 /** One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is "". */
 export interface ThreatRule {
     identifier: string;

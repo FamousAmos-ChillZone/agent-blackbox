@@ -6,6 +6,29 @@ Every record the API sends or takes. A client keeps any field it does not know y
 
 Back to [the reference](README.md).
 
+## ActivityEntry
+
+One entry of the activity trail. ``at`` is when (unix seconds; 0 when the row has no time), ``event`` the hook event (``pre_tool_call``, ``session_start``, ``flagged`` for a finding's own row, …), ``agent`` the agent that recorded it (``hermes``, ``claude-code``, …), ``tool`` and ``tool_call_id`` the tool call it is about ("" when none), ``decision`` what the hook decided ("" when it recorded none), ``finding_count`` how many findings the row holds and ``findings`` each one's title (at most ``engine.activity.MAX_FINDINGS``).
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | no |
+| `at` | number | no |
+| `decision` | text | no |
+| `event` | text | no |
+| `finding_count` | whole number | no |
+| `findings` | list of [ActivityFinding](records.md#activityfinding) | no |
+| `tool` | text | no |
+| `tool_call_id` | text | no |
+
+## ActivityFinding
+
+One finding of an activity entry: its title (secrets removed).
+
+| Field | Type | Always there |
+|---|---|---|
+| `title` | text | no |
+
 ## AddressUnblock
 
 Unblock one address (that waits for the person).

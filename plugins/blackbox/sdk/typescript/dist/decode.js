@@ -704,6 +704,25 @@ const WATCHSUGGESTION_FIELDS = [
 export function decodeWatchSuggestion(body) {
     return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS);
 }
+const ACTIVITYFINDING_FIELDS = [
+    ["title", () => ""],
+];
+export function decodeActivityFinding(body) {
+    return decodeWith(body, "ActivityFinding", ACTIVITYFINDING_FIELDS);
+}
+const ACTIVITYENTRY_FIELDS = [
+    ["at", () => 0.0],
+    ["event", () => ""],
+    ["agent", () => ""],
+    ["tool", () => ""],
+    ["tool_call_id", () => ""],
+    ["decision", () => ""],
+    ["finding_count", () => 0],
+    ["findings", () => [], decodeActivityFinding],
+];
+export function decodeActivityEntry(body) {
+    return decodeWith(body, "ActivityEntry", ACTIVITYENTRY_FIELDS);
+}
 const THREATRULE_FIELDS = [
     ["identifier", null],
     ["tier", () => "verified"],
@@ -1338,6 +1357,8 @@ export const DECODERS = {
     FindingConversation: decodeFindingConversation,
     KeptPrompt: decodeKeptPrompt,
     WatchSuggestion: decodeWatchSuggestion,
+    ActivityFinding: decodeActivityFinding,
+    ActivityEntry: decodeActivityEntry,
     ThreatRule: decodeThreatRule,
     ShieldEventFact: decodeShieldEventFact,
     ShieldEventStep: decodeShieldEventStep,

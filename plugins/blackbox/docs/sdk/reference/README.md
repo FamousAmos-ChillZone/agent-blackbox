@@ -10,6 +10,7 @@ Each operation says who may call it: the person's own programs (**owner**), code
 
 | Group | Operations |
 |---|---|
+| [activity](activity.md) | 1 |
 | [agents](agents.md) | 17 |
 | [approvals](approvals.md) | 5 |
 | [check](check.md) | 1 |
@@ -25,4 +26,4 @@ Each operation says who may call it: the person's own programs (**owner**), code
 | [shields](shields.md) | 28 |
 | [threats](threats.md) | 5 |
 
-All 118 records are on [one page](records.md).
+All 120 records are on [one page](records.md).

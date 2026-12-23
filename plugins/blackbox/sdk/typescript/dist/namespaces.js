@@ -357,6 +357,14 @@ export class Shields extends Namespace {
     }
 }
 /** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */
+/** The activity trail, the owner's: each hook event's time, agent, tool and call id, the hook's decision and its
+ * findings' titles — never a prompt, a tool's input or output, or a command. */
+export class Activity extends Namespace {
+    /** One page, newest first; `total` is how many entries there are in all. */
+    recent(options = {}) {
+        return this.fetchPage(op("activity.recent"), { limit: options.limit ?? 20, cursor: options.cursor });
+    }
+}
 export class Protection extends Namespace {
     get() { return this.fetchOne(op("protection.get")); }
     set(stopped) { return this.change(op("protection.set"), { stopped }); }

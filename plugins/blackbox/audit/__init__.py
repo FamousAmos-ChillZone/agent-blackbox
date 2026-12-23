@@ -6,7 +6,7 @@ private working-memory record in the local node. Callers use this surface:
 
 * Writing: :func:`record`, :func:`record_file_access`, :func:`record_dependency`,
   :func:`write_private_audit_ka` (into :func:`local_audit_graph`, this node's own private graph); redaction: :func:`sanitize_text`, :func:`redact`.
-* Reading: :func:`read_findings`, :func:`count_findings`, :func:`read_audit`,
+* Reading: :func:`read_findings`, :func:`count_findings`, :func:`read_audit` (one row typed: :class:`ActivityRow`),
   :func:`count_audit`, :func:`read_local_activity`, :func:`read_file_access`,
   :func:`local_frameworks`, :func:`local_active_frameworks`.
 * Outbound-report bookkeeping: :func:`record_share_outcome`,
@@ -21,7 +21,7 @@ Usage::
 
 from __future__ import annotations
 
-from .activity import count_audit, read_audit, read_local_activity
+from .activity import ActivityRow, count_audit, read_audit, read_local_activity   # ActivityRow: one row, typed (engine SDK)
 from .finding_rows import FindingRow   # one finding row as a typed record (engine SDK I1)
 from .findings import (
     count_findings,
@@ -59,6 +59,7 @@ from .share_ledger import (
 __all__ = [
     "NOT_AGENTS",
     "SANDBOX_RECORDER",
+    "ActivityRow",
     "FindingRow",
     "TamperCount",
     "allow_report",

@@ -139,6 +139,10 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/findings/occurrences/{id}/watch", "findings.watch", "findings",
           "A watch rule pre-filled from one stored finding (the host or package it names), computed by the engine "
           "from what it stored: the page never sends the finding back.", _OWNER, "WatchSuggestion"),
+    Route("GET", "/api/v1/activity", "activity.recent", "activity",
+          "The activity trail, newest first, with its total: each hook event's time, agent, tool and call id, the "
+          "hook's decision and its findings' titles — never a prompt, a tool's input or output, or a command (owner "
+          "only).", _OWNER, "ActivityEntry", many=True, params=(_LIMIT, _CURSOR)),
     Route("GET", "/api/v1/events", "events.read", "events",
           "Events after a cursor, in order; a gap event when some can no longer be read.", _OWNER_AGENT, "Event",
           many=True, params=(_CURSOR, Param("kinds", "Comma-separated kinds to keep."),

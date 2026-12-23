@@ -21,6 +21,48 @@
       }
     },
     "schemas": {
+      "ActivityEntry": {
+        "description": "One entry of the activity trail. ``at`` is when (unix seconds; 0 when the row has no time), ``event`` the hook event (``pre_tool_call``, ``session_start``, ``flagged`` for a finding's own row, …), ``agent`` the agent that recorded it (``hermes``, ``claude-code``, …), ``tool`` and ``tool_call_id`` the tool call it is about (\"\" when none), ``decision`` what the hook decided (\"\" when it recorded none), ``finding_count`` how many findings the row holds and ``findings`` each one's title (at most ``engine.activity.MAX_FINDINGS``).",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "at": {
+            "type": "number"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string"
+          },
+          "finding_count": {
+            "type": "integer"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityFinding"
+            },
+            "type": "array"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "tool_call_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ActivityFinding": {
+        "description": "One finding of an activity entry: its title (secrets removed).",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AddressUnblock": {
         "description": "Unblock one address (that waits for the person).",
         "properties": {
@@ -3769,6 +3811,83 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/activity": {
+      "get": {
+        "operationId": "activity.recent",
+        "parameters": [
+          {
+            "description": "The most items to return (the engine caps it).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Where the previous page ended.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/ActivityEntry"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The activity trail, newest first, with its total: each hook event's time, agent, tool and call id, the hook's decision and its findings' titles — never a prompt, a tool's input or output, or a command (owner only).",
+        "tags": [
+          "activity"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/agents": {
       "get": {
         "operationId": "agents.list",

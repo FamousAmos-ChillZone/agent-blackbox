@@ -87,6 +87,15 @@ def _findings_recent(call: Call) -> Any:
     return answers.page(found.items, found.next_cursor, total=found.total)
 
 
+def _activity_recent(call: Call) -> Any:
+    try:
+        limit = int(call.query.get("limit") or 20)
+    except ValueError:
+        return answers.error(call.request, 400, "invalid_request", "limit is a number", param="limit")
+    found = call.front.activity_recent(limit=limit, cursor=call.query.get("cursor"))
+    return answers.page(found.items, found.next_cursor, total=found.total)
+
+
 def _findings_get(call: Call) -> Any:
     finding = call.front.finding(call.ident, agent=_own_agent(call), instance=own_instance(call))
     return answers.ok(finding) if finding else answers.error(call.request, 404, "not_found", "no such finding")
@@ -218,7 +227,7 @@ def _found(call: Call, record: Any, what: str) -> Any:
 #: The operations the engine serves now; every other route of the contract answers 501.
 HANDLERS: dict[str, Callable[[Call], Any]] = {
     "health.get": _health, "check.run": _check, "findings.recent": _findings_recent, "findings.get": _findings_get,
-    "events.read": _events,
+    "events.read": _events, "activity.recent": _activity_recent,
     "threats.status": lambda call: answers.ok(call.front.threat_status()),
     "threats.lookup": _threat_lookup,
     "threats.rule": _threat_rule,

@@ -118,6 +118,7 @@ export declare class Client extends AgentClient {
     readonly shields: ns.Shields;
     readonly jobs: ns.Jobs;
     readonly protection: ns.Protection;
+    readonly activity: ns.Activity;
     readonly permissions: ns.Permissions;
     readonly threats: ns.OwnerThreats;
     /** @internal Build it with `connect()`. */

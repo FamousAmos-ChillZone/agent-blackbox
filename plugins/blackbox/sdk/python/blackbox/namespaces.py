@@ -375,25 +375,13 @@ class Protection(_Namespace):
         return self._change(_op("protection.set"), {"stopped": bool(stopped)}, models.ProtectionState)
 
 
-# WHY here, not at the top: it builds on _Namespace and _op above (split out by the size alarm).
+# WHY here, not at the top: they build on _Namespace and _op above (split out by the size alarm).
+from ._namespaces.activity import Activity
 from ._namespaces.jobs import MAX_JOB_POLL, Jobs
 
 
 __all__ = [
-    "MAX_JOB_POLL",
-    "POLL_SECONDS",
-    "AgentPermissions",
-    "Agents",
-    "Approvals",
-    "Change",
-    "Findings",
-    "Jobs",
-    "NetworkShield",
-    "OwnerThreats",
-    "Page",
-    "Permissions",
-    "Protection",
-    "Settings",
-    "Shields",
-    "Threats",
+    "MAX_JOB_POLL", "POLL_SECONDS",
+    "Activity", "AgentPermissions", "Agents", "Approvals", "Change", "Findings", "Jobs", "NetworkShield", "OwnerThreats",
+    "Page", "Permissions", "Protection", "Settings", "Shields", "Threats",
 ]

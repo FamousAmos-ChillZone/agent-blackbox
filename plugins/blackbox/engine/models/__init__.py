@@ -13,6 +13,7 @@ plugins.blackbox.engine.contract``); the drift test fails until both are committ
 
 from __future__ import annotations
 
+from .activity_records import ActivityEntry, ActivityFinding
 from .agent_records import (
     Agent,
     AgentAction,
@@ -151,6 +152,7 @@ MODELS.update({model.__name__: model for model in (Agent, AgentProtection, Agent
                                                     AgentScopeSettings, AgentMcpServer, AgentProfileDetail, AttachedAgent,
                                                     AgentAttachCoverage, AgentProtectAll, ConnectedAgent, AgentUnprotectedRun)})   # a nested record before its user   # the agents screen's records (A3)
 MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt, WatchSuggestion)})   # DEC-290
+MODELS.update({model.__name__: model for model in (ActivityFinding, ActivityEntry)})   # the activity trail (activity.recent)
 MODELS.update({ThreatRule.__name__: ThreatRule})   # the findings screen's rule read (DEC-324)
 MODELS.update({model.__name__: model for model in (   # the shields screen's events (§18)
     ShieldEventFact, ShieldEventStep, ShieldEventSession, ShieldEvent)})
@@ -169,6 +171,8 @@ MODELS.update({model.__name__: model for model in (   # a shield's settings form
 
 __all__ = [
     "MODELS",
+    "ActivityEntry",
+    "ActivityFinding",
     "AddressUnblock",
     "Agent",
     "AgentAction",

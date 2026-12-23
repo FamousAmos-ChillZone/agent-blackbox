@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:65ef7df56d1a03c3931329ee34f200a3bf533d0608dba34ad916ca8493fde059 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:4f3a38403f4747247b89859489437b7a19f0bcfea417bcae38d59a59551bc52d */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4690,6 +4690,25 @@ var WATCHSUGGESTION_FIELDS = [
 function decodeWatchSuggestion(body) {
   return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS);
 }
+var ACTIVITYFINDING_FIELDS = [
+  ["title", () => ""]
+];
+function decodeActivityFinding(body) {
+  return decodeWith(body, "ActivityFinding", ACTIVITYFINDING_FIELDS);
+}
+var ACTIVITYENTRY_FIELDS = [
+  ["at", () => 0],
+  ["event", () => ""],
+  ["agent", () => ""],
+  ["tool", () => ""],
+  ["tool_call_id", () => ""],
+  ["decision", () => ""],
+  ["finding_count", () => 0],
+  ["findings", () => [], decodeActivityFinding]
+];
+function decodeActivityEntry(body) {
+  return decodeWith(body, "ActivityEntry", ACTIVITYENTRY_FIELDS);
+}
 var THREATRULE_FIELDS = [
   ["identifier", null],
   ["tier", () => "verified"],
@@ -5323,6 +5342,8 @@ var DECODERS2 = {
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
   WatchSuggestion: decodeWatchSuggestion,
+  ActivityFinding: decodeActivityFinding,
+  ActivityEntry: decodeActivityEntry,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,
   ShieldEventStep: decodeShieldEventStep,
@@ -5391,6 +5412,7 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/findings/{id}", operation: "findings.get", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Finding" },
   { method: "GET", path: "/api/v1/findings/occurrences/{id}", operation: "findings.occurrence", scopes: ["owner"], changes: false, mayHold: false, response: "FindingConversation" },
   { method: "GET", path: "/api/v1/findings/occurrences/{id}/watch", operation: "findings.watch", scopes: ["owner"], changes: false, mayHold: false, response: "WatchSuggestion" },
+  { method: "GET", path: "/api/v1/activity", operation: "activity.recent", scopes: ["owner"], changes: false, mayHold: false, response: "ActivityEntry" },
   { method: "GET", path: "/api/v1/events", operation: "events.read", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Event" },
   { method: "GET", path: "/api/v1/approvals", operation: "approvals.waiting", scopes: ["owner"], changes: false, mayHold: false, response: "Approval" },
   { method: "GET", path: "/api/v1/approvals/{id}", operation: "approvals.get", scopes: ["owner"], changes: false, mayHold: false, response: "Approval" },
@@ -5923,6 +5945,12 @@ var Shields = class extends Namespace {
       remove_unreadable: pairs(options2.removeUnreadable),
       ...options2.enabled !== void 0 ? { enabled: options2.enabled } : {}
     });
+  }
+};
+var Activity = class extends Namespace {
+  /** One page, newest first; `total` is how many entries there are in all. */
+  recent(options2 = {}) {
+    return this.fetchPage(op("activity.recent"), { limit: options2.limit ?? 20, cursor: options2.cursor });
   }
 };
 var Protection = class extends Namespace {
@@ -6564,6 +6592,7 @@ var Client = class extends AgentClient {
   shields;
   jobs;
   protection;
+  activity;
   /** @internal Build it with `connect()`. */
   constructor(link) {
     super(link);
@@ -6573,6 +6602,7 @@ var Client = class extends AgentClient {
     this.shields = new Shields(this);
     this.jobs = new Jobs(this);
     this.protection = new Protection(this);
+    this.activity = new Activity(this);
   }
   makePermissions() {
     return new Permissions(this);

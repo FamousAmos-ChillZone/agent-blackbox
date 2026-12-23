@@ -337,6 +337,7 @@ class Client(AgentClient):
         self.shields = namespaces.Shields(self)
         self.jobs = namespaces.Jobs(self)
         self.protection = namespaces.Protection(self)
+        self.activity = namespaces.Activity(self)
 
     def _permissions(self) -> namespaces.Permissions:
         return namespaces.Permissions(self)

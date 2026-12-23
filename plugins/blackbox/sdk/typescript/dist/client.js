@@ -305,6 +305,7 @@ export class Client extends AgentClient {
     shields;
     jobs;
     protection;
+    activity;
     /** @internal Build it with `connect()`. */
     constructor(link) {
         super(link);
@@ -314,6 +315,7 @@ export class Client extends AgentClient {
         this.shields = new ns.Shields(this);
         this.jobs = new ns.Jobs(this);
         this.protection = new ns.Protection(this);
+        this.activity = new ns.Activity(this);
     }
     makePermissions() { return new ns.Permissions(this); }
     makeThreats() { return new ns.OwnerThreats(this); }

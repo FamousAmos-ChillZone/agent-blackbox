@@ -59,6 +59,8 @@ export declare function decodeConversationTurn(body: unknown): m.ConversationTur
 export declare function decodeFindingConversation(body: unknown): m.FindingConversation;
 export declare function decodeKeptPrompt(body: unknown): m.KeptPrompt;
 export declare function decodeWatchSuggestion(body: unknown): m.WatchSuggestion;
+export declare function decodeActivityFinding(body: unknown): m.ActivityFinding;
+export declare function decodeActivityEntry(body: unknown): m.ActivityEntry;
 export declare function decodeThreatRule(body: unknown): m.ThreatRule;
 export declare function decodeShieldEventFact(body: unknown): m.ShieldEventFact;
 export declare function decodeShieldEventStep(body: unknown): m.ShieldEventStep;
