@@ -50,7 +50,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from ... import audit, engine, shields
-from ...kernel.display_safety import local_url as _local_url, strip_controls
+from ...kernel.display_safety import EVENT_TEXT_CHARS, local_url as _local_url, strip_controls
 from ..safe_payloads import safe_identifier, safe_text
 
 logger = logging.getLogger(__name__)
@@ -60,7 +60,7 @@ STATUS_TTL_SECONDS = 2.0
 #: The longest text a card carries (a section's help sentence is the longest today).
 MAX_CARD_TEXT = 1000
 #: The longest text an event carries (its story: the asked request, escaped, plus the prose).
-MAX_EVENT_TEXT = 8000
+MAX_EVENT_TEXT = EVENT_TEXT_CHARS
 #: A card's ``logo`` and ``page``: a path on this dashboard (``/shields/trader/packs/metamask/logo.svg``),
 #: served as is or not at all.
 LOCAL_PATHS = ("logo", "page")

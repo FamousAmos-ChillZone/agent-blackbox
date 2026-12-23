@@ -13,8 +13,8 @@ from typing import Any, Mapping
 
 from ..kernel import display_safety, threat_ids
 
-#: The ingest cap on an identifier (community.report_schema.MAX_IDENTIFIER_CHARS; the kernel may not import it).
-MAX_IDENTIFIER_CHARS = 512
+#: The ingest cap on an identifier (community.report_schema.MAX_IDENTIFIER_CHARS): the kernel's one definition.
+MAX_IDENTIFIER_CHARS = display_safety.IDENTIFIER_CHARS
 
 
 def safe_text(value: Any, limit: int = 256) -> str:

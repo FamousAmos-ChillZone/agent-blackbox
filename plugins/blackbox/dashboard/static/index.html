@@ -3056,7 +3056,7 @@
 
   <div class="wrap">
 
-    <!-- Each shield's "New" banner, drawn by static/shields.js from /api/shields -->
+    <!-- Each shield's "New" banner, drawn by static/shields.js from /api/v1/shields -->
     <div id="shield-banners"></div>
 
     <!-- "Allow Blackbox to notify you" (or the way to System Settings while they are off), drawn by notify-allow.js -->
@@ -3092,7 +3092,7 @@
       <div class="panel ai-panel" id="agent-instances-root" hidden></div>
     </section>
 
-    <!-- One card per shield, drawn by static/shields.js from /api/shields (shown while the shield is on) -->
+    <!-- One card per shield, drawn by static/shields.js from /api/v1/shields (shown while the shield is on) -->
     <div id="shield-cards"></div>
 
     <!-- Threat graph (tabbed) -->
@@ -5555,9 +5555,10 @@
   })();
 
   // ---------- Shields: banners, cards, the events window and Settings groups ----------
-  // Drawn by static/shields.js from /api/shields and the settings view; no shield is named here.
+  // Drawn by static/shields.js from the v1 shields (its cards, events, Engage and Settings groups, through the page's
+  // v1 client); no shield is named here.
   var shieldsUI = BlackboxShields.mount({
-    esc: esc, getJSON: getJSON, postJSON: postJSON, toast: showToast, shortWhen: shortWhen, openSettings: openSettings,
+    esc: esc, v1: v1, toast: showToast, shortWhen: shortWhen, openSettings: openSettings,
     lockScroll: lockSettingsPageScroll, unlockScroll: unlockSettingsPageScroll,
     onSettingsChange: function () { renderPathsUI(); markDirty(); }
   });
@@ -8047,9 +8048,8 @@
       osv_lookup: !!setState.osv_lookup,
       auto_attach: !!setState.auto_attach,
       community_sandbox: !!setState.community_sandbox,
-      protected_paths: setState.protected_paths.slice(0, 100),
-      shields: shieldsUI.settings.payload()   // only the shields the settings view carried
-    };
+      protected_paths: setState.protected_paths.slice(0, 100)
+    };   // the shields are saved apart, each through v1 (shieldsUI.settings.save)
     var activity = setState.activity, was = setState.activity_initial;
     if (activity && was && (activity.history_days !== was.history_days || activity.record_prompt_text !== was.record_prompt_text)) {
       payload.agent_activity = { history_days: activity.history_days, record_prompt_text: activity.record_prompt_text };   // turning prompt text on waits for your approval
@@ -8122,6 +8122,10 @@
     }
   }
 
+  // Save, in two parts: the page's own sections in ONE POST /api/settings first, then each shield the person changed
+  // through v1 (shieldsUI.settings.save, one shield after another). WHY this order: the sections are saved all or
+  // nothing, so when they are refused no shield is sent and nothing is half-saved; each shield then saves on its own,
+  // and when one is held or refused the status says which parts saved (never "saved" for a part that did not).
   function saveSettings() {
     if (setSaving || !setState) return;
     setSaving = true;
@@ -8131,22 +8135,25 @@
     setStatus("Saving…");
     postJSON("/api/settings", buildPayload()).then(function (res) {
       var result = res.body || {};
-      if (res.ok && result.ok) {
-        // refresh in-memory settings from the server's authoritative view
-        if (result.settings) { setState = normalizeSettings(result.settings); shieldsUI.settings.load(result.settings.shields); }
-        renderAllSettings();
-        if (window.blackboxPlayground) window.blackboxPlayground.refresh();   // sandbox theme + panel follow the save
-        setStatus("");
-        closeSettings();
-        showToast("Changes saved successfully.", "ok");
-        shieldsUI.refresh();   // a shield's card shows/hides with its mode
-        poll();                // the mode badge and the Threat sharing tile, now — not at the next 4 s poll
-      } else {
+      if (!(res.ok && result.ok)) {
         var errs = Array.isArray(result.errors) && result.errors.length
           ? result.errors.join(" · ")
           : ("Could not save (HTTP " + res.status + ").");
         setStatus(errs, "err");
+        return;
       }
+      // refresh in-memory settings from the server's authoritative view
+      if (result.settings) setState = normalizeSettings(result.settings);
+      return shieldsUI.settings.save().then(function (shields) {
+        renderAllSettings();
+        if (window.blackboxPlayground) window.blackboxPlayground.refresh();   // sandbox theme + panel follow the save
+        shieldsUI.refresh();   // a shield's card shows/hides with its mode
+        poll();                // the mode badge and the Threat sharing tile, now — not at the next 4 s poll
+        if (!shields.complete) { setStatus("Your other settings were saved. " + shields.text, "err"); return; }
+        setStatus("");
+        closeSettings();
+        showToast("Changes saved successfully.", "ok");
+      });
     }).catch(function (err) {
       setStatus(err && err.readOnly ? err.message : "Network error. Settings not saved.", "err");
     }).then(function () {
@@ -8165,9 +8172,9 @@
   function loadSettings(force) {
     if (setLoaded && !force) { return Promise.resolve(); }
     if (force) setLoaded = false;   // until this read lands, Save must not send what was loaded before
-    return getJSON("/api/settings").then(function (data) {
-      setState = normalizeSettings(data);
-      shieldsUI.settings.load(data && data.shields);
+    // The shields' groups are read through v1 beside it (never rejects: a shield it could not read is drawn as such).
+    return Promise.all([getJSON("/api/settings"), shieldsUI.settings.load()]).then(function (read) {
+      setState = normalizeSettings(read[0]);
       setLoaded = true;
       renderAllSettings();
       setStatus("");
