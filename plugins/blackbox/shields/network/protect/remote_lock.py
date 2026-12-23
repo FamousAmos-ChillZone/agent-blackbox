@@ -123,11 +123,16 @@ def _address(value: Any) -> str:
 
 
 def block(value: Any, minutes: int = DEFAULT_BLOCK_MINUTES, reason: str = "blocked by you", now: Optional[float] = None) -> dict[str, Any]:
-    """Refuses *value* inbound for *minutes* (5 minutes to 7 days)."""
+    """Refuses *value* inbound for *minutes* (5 minutes to 7 days). Never an address inside the organisation's server
+    (LES-212: what a freeze keeps reachable, and what can release it), the one rule the automatic block reads too
+    (:func:`check_failures`): blocking it by hand would cut the machine off from its organisation the same way."""
     now = time.time() if now is None else now
     if type(minutes) is not int or not 5 <= minutes <= 10080:
         raise ShieldApiError(400, "minutes must be a whole number from 5 to 10080")
     address = _address(value)
+    if _within(address, _organisation_server(now)):
+        raise ShieldApiError(409, "This address is your organisation's server, which Blackbox keeps reachable (a "
+                                  "freeze keeps it open, and it is what can lift one): it can not be blocked.")
     with _lock:
         state = _prune(_read(), now)
         state["blocked"] = [b for b in state["blocked"] if b["ip"] != address]

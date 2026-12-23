@@ -339,3 +339,15 @@ def test_the_page_reads_auto_block_as_in_force_exactly_while_failures_are_blocke
     assert shown["in_force"] is blocked, f"switch {switch}, SSH access {level}"
     assert shown["because"] == ("switch" if switch else "ssh-access" if blocked else "")
     assert api.remote(None, {})["brute_force"]["enabled"] is switch, "the switch itself still reads as set"
+
+
+def test_the_owner_can_not_block_the_organisations_server_a_freeze_keeps_reachable(monkeypatch):
+    """LES-212, decided for the manual block too: an owner's block of an address inside the organisation's server (what
+    a freeze keeps reachable, and what can release it) is refused with nothing stored, as the automatic block never
+    blocks it; any other address is blocked as before."""
+    from plugins.blackbox.shields.network import ssh_access
+    monkeypatch.setattr(ssh_access, "organisation_reachable", lambda now=None: ["198.51.100.0/24"])
+    with pytest.raises(ShieldApiError) as refused:
+        sessions.block_address({"ip": "198.51.100.7"})
+    assert "organisation" in str(refused.value) and remote_lock.settings()["blocked"] == []
+    assert [row["ip"] for row in sessions.block_address({"ip": "203.0.113.9"})["blocked"]] == ["203.0.113.9"]
