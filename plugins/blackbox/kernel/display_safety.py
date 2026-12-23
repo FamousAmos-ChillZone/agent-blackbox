@@ -48,6 +48,11 @@ _SHOWN_AS_NOTHING = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u180b\u180c\u180d\
     map(chr, (*range(0xFE00, 0xFE10), *range(0xE0100, 0xE01F0))))
 
 
+#: The longest text of a shield's event served, and of a threat identifier anywhere a client payload carries one (the
+#: community report schema's ingest cap): ONE definition the dashboard's lists and the engine's v1 records share.
+EVENT_TEXT_CHARS = 8000
+IDENTIFIER_CHARS = 512
+
 #: A plain path on this dashboard (``/shields/x/logo.png``): no scheme, no host, no ``..``.
 LOCAL_URL = re.compile(r"/[A-Za-z0-9_-]+(?:[./][A-Za-z0-9_-]+)*")
 

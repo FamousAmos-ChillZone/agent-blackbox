@@ -15,6 +15,7 @@ import hashlib
 import re
 from typing import Any, Mapping
 
+from ..kernel import display_safety
 from . import models
 
 #: The kinds attach lists, as a person reads them.
@@ -180,8 +181,9 @@ def catalogue_record(view: Mapping[str, Any]) -> models.PermissionCatalogue:
 
 # -- the shields screen's events (§18; DEC-290, privacy review R5) --------------------------------------------------------------
 
-#: The longest text of a shield's event served, and of its identifier (as the dashboard's own list cuts them).
-MAX_EVENT_TEXT, MAX_EVENT_IDENTIFIER = 8000, 512
+#: The longest text of a shield's event served, and of its identifier: the kernel's one definition, which the
+#: dashboard's own list cuts by too.
+MAX_EVENT_TEXT, MAX_EVENT_IDENTIFIER = display_safety.EVENT_TEXT_CHARS, display_safety.IDENTIFIER_CHARS
 
 
 def _clean(value: object, cap: int = MAX_EVENT_TEXT) -> str:
