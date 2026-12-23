@@ -14,6 +14,15 @@ Whether the person stopped Blackbox, and since when.
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [ProtectionState](records.md#protectionstate)
 
+Example answer:
+
+```json
+{
+  "since": 0,
+  "stopped": false
+}
+```
+
 ## `protection.set`
 
 `POST /api/v1/protection`
@@ -24,3 +33,12 @@ Stop Blackbox (that waits for the person) or turn protection back on (at once).
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [ProtectionChange](records.md#protectionchange)
 - **Answers:** [ProtectionState](records.md#protectionstate)
+
+Example answer:
+
+```json
+{
+  "since": 0,
+  "stopped": false
+}
+```

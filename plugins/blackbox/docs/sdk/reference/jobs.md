@@ -17,3 +17,16 @@ How a long call is going.
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
+
+Example answer:
+
+```json
+{
+  "error_code": "",
+  "finished_at": 0,
+  "id": "",
+  "kind": "",
+  "started_at": 0,
+  "state": "running"
+}
+```

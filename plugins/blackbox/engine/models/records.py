@@ -33,6 +33,12 @@ TIERS = ("verified", "community", "heuristic", "custom", "local")
 #: A finding's rule source, the detector's own word (``Finding.source``).
 SOURCES = ("public", "community", "heuristic", "custom", "llm", "secret", "engine", "helper")
 MODES = ("audit", "block")
+#: Every code a v1 answer may carry (design §5.3), ``ErrorBody.code``'s known values; ``engine.errors.CODES`` is this.
+#: Adding one: add it here, in both clients' tables, and a help page.
+ERROR_CODES = ("engine_unavailable", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused",
+               "agent_cannot_change", "caller_unverified", "agent_not_trusted", "approval_denied", "approval_expired",
+               "not_found", "invalid_request", "query_limit", "too_large", "rate_limited", "graph_unavailable",
+               "internal", "conversation_text_off")
 
 
 def one_of(*values: str, default: object = None):
@@ -372,7 +378,7 @@ class ErrorBody:
     """Why a request failed: a stable ``code``, words for people, a help page and the request's id. ``param``: the
     request field refused, for ``invalid_request`` ("scope.folder", "rules[2]"; "" when no one field is)."""
 
-    code: str
+    code: str = one_of(*ERROR_CODES)
     message: str = ""
     doc_url: str = ""
     request_id: str = ""

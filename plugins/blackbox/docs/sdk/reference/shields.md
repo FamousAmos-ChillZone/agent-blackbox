@@ -19,6 +19,59 @@ One event of a shield's report by its event_id, WHOLE: the person's request (ask
 | `id` | path | yes | text |  |
 | `event` | query | yes | text | The event's event_id. |
 
+Example answer:
+
+```json
+{
+  "asked": "",
+  "at": 0,
+  "command": "",
+  "event_id": "",
+  "facts": [
+    {
+      "label": "",
+      "mono": false,
+      "value": ""
+    }
+  ],
+  "identifier": "",
+  "logo": "",
+  "outcome": "",
+  "session": {
+    "agent": "",
+    "end": "",
+    "id": "",
+    "model": "",
+    "start": "",
+    "status": "",
+    "steps": 0
+  },
+  "severity": "",
+  "story": "",
+  "timeline": [
+    {
+      "at": 0,
+      "label": "",
+      "result": "",
+      "this": false,
+      "threat_titles": [
+        ""
+      ],
+      "threats": [
+        ""
+      ],
+      "tool": "",
+      "type": ""
+    }
+  ],
+  "title": "",
+  "tool": "",
+  "what_to_do": [
+    ""
+  ]
+}
+```
+
 ## `shields.events`
 
 `GET /api/v1/shields/{id}/events`
@@ -32,6 +85,65 @@ A shield's local events report, newest first: what happened, what to do, the fac
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
+
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "asked": "",
+      "at": 0,
+      "command": "",
+      "event_id": "",
+      "facts": [
+        {
+          "label": "",
+          "mono": false,
+          "value": ""
+        }
+      ],
+      "identifier": "",
+      "logo": "",
+      "outcome": "",
+      "session": {
+        "agent": "",
+        "end": "",
+        "id": "",
+        "model": "",
+        "start": "",
+        "status": "",
+        "steps": 0
+      },
+      "severity": "",
+      "story": "",
+      "timeline": [
+        {
+          "at": 0,
+          "label": "",
+          "result": "",
+          "this": false,
+          "threat_titles": [
+            ""
+          ],
+          "threats": [
+            ""
+          ],
+          "tool": "",
+          "type": ""
+        }
+      ],
+      "title": "",
+      "tool": "",
+      "what_to_do": [
+        ""
+      ]
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
 
 ## `shields.files.changes`
 
@@ -47,6 +159,26 @@ Real-time changes inside protected items and watched folders after a cursor, in 
 |---|---|---|---|---|
 | `cursor` | query | no | text | Where the previous page ended. |
 
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "at": 0,
+      "cursor": "",
+      "item": "",
+      "kind": "created",
+      "path": "",
+      "program": "",
+      "scope": "protected"
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
+
 ## `shields.files.open`
 
 `POST /api/v1/shields/file-shield/sandbox/open`
@@ -57,6 +189,14 @@ Relaunch a GUI editor (cursor or windsurf) inside the sandbox.
 - **Changes Blackbox:** yes
 - **Takes:** [OpenInSandbox](records.md#openinsandbox)
 - **Answers:** [SandboxOpened](records.md#sandboxopened)
+
+Example answer:
+
+```json
+{
+  "message": ""
+}
+```
 
 ## `shields.files.protect`
 
@@ -69,6 +209,25 @@ Protect one more file or folder (at once); answers the protected list.
 - **Takes:** [ProtectRequest](records.md#protectrequest)
 - **Answers:** object
 
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "built_in": false,
+      "enforced": false,
+      "exists": false,
+      "hits": 0,
+      "item": "",
+      "kind": "file"
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
+
 ## `shields.files.protected`
 
 `GET /api/v1/shields/file-shield/protected`
@@ -78,6 +237,25 @@ The files and folders protected from agents: the person's own, then the built-in
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
+
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "built_in": false,
+      "enforced": false,
+      "exists": false,
+      "hits": 0,
+      "item": "",
+      "kind": "file"
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
 
 ## `shields.files.refusals`
 
@@ -91,7 +269,30 @@ The newest times an agent was refused a protected item, newest first.
 
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
-| `limit` | query | no | text | How many (at most 200; 50 when not given). |
+| `limit` | query | no | whole number | How many (at most 200; 50 when not given). |
+
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "agent": "",
+      "at": 0,
+      "decision": "",
+      "instance": "",
+      "item": "",
+      "kind": "",
+      "path": "",
+      "route": "",
+      "sub_agent": "",
+      "tool": ""
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
 
 ## `shields.files.sandbox`
 
@@ -103,6 +304,52 @@ The OS sandbox agents run in: its layers, agents, launchers and editors.
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [SandboxStatus](records.md#sandboxstatus)
 
+Example answer:
+
+```json
+{
+  "agents": [
+    {
+      "commands": [
+        ""
+      ],
+      "id": "",
+      "launcher": false,
+      "name": "",
+      "protection": "sandboxed",
+      "protection_note": "",
+      "sandboxed": false
+    }
+  ],
+  "apps": [
+    {
+      "id": "",
+      "installed": false,
+      "name": "",
+      "note": ""
+    }
+  ],
+  "coverage": [
+    {
+      "covered": false,
+      "how": "",
+      "launch": ""
+    }
+  ],
+  "layers": [
+    {
+      "enforced": "yes",
+      "layer": "",
+      "note": ""
+    }
+  ],
+  "on_path": false,
+  "profile": "",
+  "restart_note": "",
+  "unavailable": ""
+}
+```
+
 ## `shields.files.unprotect`
 
 `POST /api/v1/shields/file-shield/protected/remove`
@@ -113,6 +360,25 @@ Stop protecting a file or folder (that waits for the person); answers the protec
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [ProtectRequest](records.md#protectrequest)
 - **Answers:** object
+
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "built_in": false,
+      "enforced": false,
+      "exists": false,
+      "hits": 0,
+      "item": "",
+      "kind": "file"
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
 
 ## `shields.get`
 
@@ -128,6 +394,49 @@ One shield.
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
 
+Example answer:
+
+```json
+{
+  "beta": false,
+  "blocking": false,
+  "claims": [
+    ""
+  ],
+  "enabled": false,
+  "id": "",
+  "name": "",
+  "options": [
+    {
+      "name": "",
+      "values": [
+        ""
+      ]
+    }
+  ],
+  "page": "",
+  "problems": [
+    ""
+  ],
+  "sections": [
+    {
+      "help": "",
+      "rows": [
+        {
+          "icon": "",
+          "logo": "",
+          "state": "",
+          "sub": "",
+          "text": ""
+        }
+      ],
+      "title": ""
+    }
+  ],
+  "tagline": ""
+}
+```
+
 ## `shields.list`
 
 `GET /api/v1/shields`
@@ -137,6 +446,55 @@ Every shield and whether it is on.
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
+
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "beta": false,
+      "blocking": false,
+      "claims": [
+        ""
+      ],
+      "enabled": false,
+      "id": "",
+      "name": "",
+      "options": [
+        {
+          "name": "",
+          "values": [
+            ""
+          ]
+        }
+      ],
+      "page": "",
+      "problems": [
+        ""
+      ],
+      "sections": [
+        {
+          "help": "",
+          "rows": [
+            {
+              "icon": "",
+              "logo": "",
+              "state": "",
+              "sub": "",
+              "text": ""
+            }
+          ],
+          "title": ""
+        }
+      ],
+      "tagline": ""
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
 
 ## `shields.network.accept_list_size`
 
@@ -149,6 +507,25 @@ Accept a public list's new size (that waits for the person); answers every list.
 - **Takes:** [ListSizeAcceptance](records.md#listsizeacceptance)
 - **Answers:** object
 
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "copy_date": "",
+      "id": "",
+      "name": "",
+      "names": 0,
+      "problem": "",
+      "refused": false
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
+
 ## `shields.network.approve_key`
 
 `POST /api/v1/shields/network-shield/ssh/keys/approve`
@@ -160,6 +537,79 @@ Let a key that can log in here log in over SSH (that waits for the person).
 - **Takes:** [SshKeyApproval](records.md#sshkeyapproval)
 - **Answers:** [SshAccessStatus](records.md#sshaccessstatus)
 
+Example answer:
+
+```json
+{
+  "control": {
+    "error": "",
+    "fresh": false,
+    "in_effect": false,
+    "supported": false
+  },
+  "effective_level": "",
+  "enabled": false,
+  "freeze": {
+    "frozen": false,
+    "in_effect": false,
+    "level": "",
+    "organisation": "",
+    "reason": "",
+    "since": 0
+  },
+  "keys": [
+    {
+      "approved": false,
+      "cert_authority": false,
+      "comment": "",
+      "fingerprint": "",
+      "key_type": "",
+      "user": ""
+    }
+  ],
+  "keys_complete": false,
+  "keys_reason": "",
+  "keys_waiting": 0,
+  "level": "",
+  "levels": [
+    ""
+  ],
+  "logins": [
+    {
+      "approved": false,
+      "direction": "",
+      "method": "",
+      "program": "",
+      "remote_ip": "",
+      "user": ""
+    }
+  ],
+  "organisation": {
+    "level": "",
+    "name": ""
+  },
+  "own_approvals": [
+    ""
+  ],
+  "recent": [
+    {
+      "at": 0,
+      "kind": "",
+      "text": ""
+    }
+  ],
+  "refused": "",
+  "sessions": 0,
+  "unreadable": [
+    {
+      "shown": "",
+      "text": "",
+      "why": ""
+    }
+  ]
+}
+```
+
 ## `shields.network.freeze`
 
 `GET /api/v1/shields/network-shield/freeze`
@@ -169,6 +619,19 @@ Whether this machine is frozen.
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [FreezeStatus](records.md#freezestatus)
+
+Example answer:
+
+```json
+{
+  "frozen": false,
+  "in_effect": false,
+  "level": "",
+  "organisation": "",
+  "reason": "",
+  "since": 0
+}
+```
 
 ## `shields.network.freeze_machine`
 
@@ -181,6 +644,19 @@ Freeze this machine now, at the trusted level: only approved SSH keys and the or
 - **Takes:** [Freeze](records.md#freeze)
 - **Answers:** [FreezeStatus](records.md#freezestatus)
 
+Example answer:
+
+```json
+{
+  "frozen": false,
+  "in_effect": false,
+  "level": "",
+  "organisation": "",
+  "reason": "",
+  "since": 0
+}
+```
+
 ## `shields.network.lists`
 
 `GET /api/v1/shields/network-shield/lists`
@@ -191,6 +667,25 @@ The public blocklists Network Shield reads, and whether a new size waits for the
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
 
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "copy_date": "",
+      "id": "",
+      "name": "",
+      "names": 0,
+      "problem": "",
+      "refused": false
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
+
 ## `shields.network.remote`
 
 `GET /api/v1/shields/network-shield/remote`
@@ -200,6 +695,42 @@ Remote access to this machine: its lock, the automatic block, blocked addresses 
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [RemoteAccess](records.md#remoteaccess)
+
+Example answer:
+
+```json
+{
+  "auto_block": {
+    "because": "",
+    "in_force": false
+  },
+  "blocked": [
+    {
+      "ip": "",
+      "reason": "",
+      "until": 0
+    }
+  ],
+  "brute_force": {
+    "block_minutes": 0,
+    "enabled": false,
+    "failures": 0,
+    "window_minutes": 0
+  },
+  "failed_logins": [
+    {
+      "count": 0,
+      "ip": "",
+      "last": 0,
+      "users": [
+        ""
+      ]
+    }
+  ],
+  "lock": false,
+  "watching": false
+}
+```
 
 ## `shields.network.remote_settings`
 
@@ -212,6 +743,27 @@ Lock or unlock remote access, or switch the automatic block (unlocking and switc
 - **Takes:** [RemoteSettingsChange](records.md#remotesettingschange)
 - **Answers:** [RemoteLock](records.md#remotelock)
 
+Example answer:
+
+```json
+{
+  "blocked": [
+    {
+      "ip": "",
+      "reason": "",
+      "until": 0
+    }
+  ],
+  "brute_force": {
+    "block_minutes": 0,
+    "enabled": false,
+    "failures": 0,
+    "window_minutes": 0
+  },
+  "lock": false
+}
+```
+
 ## `shields.network.remove_key`
 
 `POST /api/v1/shields/network-shield/ssh/keys/remove`
@@ -223,6 +775,14 @@ Remove a key from one user's authorized-keys file (the system protection helper 
 - **Takes:** [SshKeyRemoval](records.md#sshkeyremoval)
 - **Answers:** [SshKeyRemovalRequested](records.md#sshkeyremovalrequested)
 
+Example answer:
+
+```json
+{
+  "requested": false
+}
+```
+
 ## `shields.network.ssh`
 
 `GET /api/v1/shields/network-shield/ssh`
@@ -232,6 +792,79 @@ SSH access as Network Shield sees it.
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [SshAccessStatus](records.md#sshaccessstatus)
+
+Example answer:
+
+```json
+{
+  "control": {
+    "error": "",
+    "fresh": false,
+    "in_effect": false,
+    "supported": false
+  },
+  "effective_level": "",
+  "enabled": false,
+  "freeze": {
+    "frozen": false,
+    "in_effect": false,
+    "level": "",
+    "organisation": "",
+    "reason": "",
+    "since": 0
+  },
+  "keys": [
+    {
+      "approved": false,
+      "cert_authority": false,
+      "comment": "",
+      "fingerprint": "",
+      "key_type": "",
+      "user": ""
+    }
+  ],
+  "keys_complete": false,
+  "keys_reason": "",
+  "keys_waiting": 0,
+  "level": "",
+  "levels": [
+    ""
+  ],
+  "logins": [
+    {
+      "approved": false,
+      "direction": "",
+      "method": "",
+      "program": "",
+      "remote_ip": "",
+      "user": ""
+    }
+  ],
+  "organisation": {
+    "level": "",
+    "name": ""
+  },
+  "own_approvals": [
+    ""
+  ],
+  "recent": [
+    {
+      "at": 0,
+      "kind": "",
+      "text": ""
+    }
+  ],
+  "refused": "",
+  "sessions": 0,
+  "unreadable": [
+    {
+      "shown": "",
+      "text": "",
+      "why": ""
+    }
+  ]
+}
+```
 
 ## `shields.network.ssh_settings`
 
@@ -244,6 +877,79 @@ Set SSH access's level (lowering it waits for the person) or remove stored appro
 - **Takes:** [SshSettingsChange](records.md#sshsettingschange)
 - **Answers:** [SshAccessStatus](records.md#sshaccessstatus)
 
+Example answer:
+
+```json
+{
+  "control": {
+    "error": "",
+    "fresh": false,
+    "in_effect": false,
+    "supported": false
+  },
+  "effective_level": "",
+  "enabled": false,
+  "freeze": {
+    "frozen": false,
+    "in_effect": false,
+    "level": "",
+    "organisation": "",
+    "reason": "",
+    "since": 0
+  },
+  "keys": [
+    {
+      "approved": false,
+      "cert_authority": false,
+      "comment": "",
+      "fingerprint": "",
+      "key_type": "",
+      "user": ""
+    }
+  ],
+  "keys_complete": false,
+  "keys_reason": "",
+  "keys_waiting": 0,
+  "level": "",
+  "levels": [
+    ""
+  ],
+  "logins": [
+    {
+      "approved": false,
+      "direction": "",
+      "method": "",
+      "program": "",
+      "remote_ip": "",
+      "user": ""
+    }
+  ],
+  "organisation": {
+    "level": "",
+    "name": ""
+  },
+  "own_approvals": [
+    ""
+  ],
+  "recent": [
+    {
+      "at": 0,
+      "kind": "",
+      "text": ""
+    }
+  ],
+  "refused": "",
+  "sessions": 0,
+  "unreadable": [
+    {
+      "shown": "",
+      "text": "",
+      "why": ""
+    }
+  ]
+}
+```
+
 ## `shields.network.system`
 
 `GET /api/v1/shields/network-shield/system`
@@ -254,6 +960,23 @@ The machine now: CPU, memory, disks and uptime.
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [SystemStatus](records.md#systemstatus)
 
+Example answer:
+
+```json
+{
+  "cpu_percent": 0,
+  "disks": [
+    {
+      "mount": "",
+      "percent": 0
+    }
+  ],
+  "memory_percent": 0,
+  "taken_at": 0,
+  "uptime_seconds": 0
+}
+```
+
 ## `shields.network.traffic`
 
 `GET /api/v1/shields/network-shield/traffic`
@@ -263,6 +986,35 @@ Which programs talk to the internet now, and how fast.
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [NetworkTraffic](records.md#networktraffic)
+
+Example answer:
+
+```json
+{
+  "apps": [
+    {
+      "agent": "",
+      "connections": [
+        {
+          "direction": "out",
+          "local": false,
+          "remote_ip": "",
+          "remote_port": 0,
+          "threat": ""
+        }
+      ],
+      "name": ""
+    }
+  ],
+  "available": false,
+  "local_rate_in": 0,
+  "local_rate_out": 0,
+  "rate_in": 0,
+  "rate_out": 0,
+  "reason": "",
+  "taken_at": 0
+}
+```
 
 ## `shields.network.unapprove_key`
 
@@ -275,6 +1027,79 @@ Take back the person's own approval of a key (at once).
 - **Takes:** [SshKeyChoice](records.md#sshkeychoice)
 - **Answers:** [SshAccessStatus](records.md#sshaccessstatus)
 
+Example answer:
+
+```json
+{
+  "control": {
+    "error": "",
+    "fresh": false,
+    "in_effect": false,
+    "supported": false
+  },
+  "effective_level": "",
+  "enabled": false,
+  "freeze": {
+    "frozen": false,
+    "in_effect": false,
+    "level": "",
+    "organisation": "",
+    "reason": "",
+    "since": 0
+  },
+  "keys": [
+    {
+      "approved": false,
+      "cert_authority": false,
+      "comment": "",
+      "fingerprint": "",
+      "key_type": "",
+      "user": ""
+    }
+  ],
+  "keys_complete": false,
+  "keys_reason": "",
+  "keys_waiting": 0,
+  "level": "",
+  "levels": [
+    ""
+  ],
+  "logins": [
+    {
+      "approved": false,
+      "direction": "",
+      "method": "",
+      "program": "",
+      "remote_ip": "",
+      "user": ""
+    }
+  ],
+  "organisation": {
+    "level": "",
+    "name": ""
+  },
+  "own_approvals": [
+    ""
+  ],
+  "recent": [
+    {
+      "at": 0,
+      "kind": "",
+      "text": ""
+    }
+  ],
+  "refused": "",
+  "sessions": 0,
+  "unreadable": [
+    {
+      "shown": "",
+      "text": "",
+      "why": ""
+    }
+  ]
+}
+```
+
 ## `shields.network.unblock`
 
 `POST /api/v1/shields/network-shield/remote/unblock`
@@ -286,6 +1111,27 @@ Unblock an address the automatic block blocked (that waits for the person).
 - **Takes:** [AddressUnblock](records.md#addressunblock)
 - **Answers:** [RemoteLock](records.md#remotelock)
 
+Example answer:
+
+```json
+{
+  "blocked": [
+    {
+      "ip": "",
+      "reason": "",
+      "until": 0
+    }
+  ],
+  "brute_force": {
+    "block_minutes": 0,
+    "enabled": false,
+    "failures": 0,
+    "window_minutes": 0
+  },
+  "lock": false
+}
+```
+
 ## `shields.network.unfreeze`
 
 `POST /api/v1/shields/network-shield/freeze/lift`
@@ -296,6 +1142,19 @@ Lift this machine's freeze: the person's own yes (that waits for them) or the or
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [Unfreeze](records.md#unfreeze)
 - **Answers:** [FreezeStatus](records.md#freezestatus)
+
+Example answer:
+
+```json
+{
+  "frozen": false,
+  "in_effect": false,
+  "level": "",
+  "organisation": "",
+  "reason": "",
+  "since": 0
+}
+```
 
 ## `shields.settings`
 
@@ -311,6 +1170,53 @@ One shield's settings form, as Settings draws it, and its saved values.
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
 
+Example answer:
+
+```json
+{
+  "enabled": false,
+  "fields": [
+    {
+      "guards_key_places": false,
+      "help": "",
+      "key": "",
+      "kind": "toggle",
+      "label": "",
+      "options": [
+        {
+          "id": "",
+          "logo": "",
+          "name": "",
+          "note": "",
+          "status": ""
+        }
+      ],
+      "pattern": ""
+    }
+  ],
+  "id": "",
+  "problems": [
+    ""
+  ],
+  "unreadable": [
+    {
+      "option": "",
+      "shown": "",
+      "text": "",
+      "why": ""
+    }
+  ],
+  "values": [
+    {
+      "key": "",
+      "values": [
+        ""
+      ]
+    }
+  ]
+}
+```
+
 ## `shields.update_settings`
 
 `POST /api/v1/shields/{id}/settings`
@@ -325,3 +1231,50 @@ Switch a shield on or off and change its settings (turning protection down waits
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
+
+Example answer:
+
+```json
+{
+  "enabled": false,
+  "fields": [
+    {
+      "guards_key_places": false,
+      "help": "",
+      "key": "",
+      "kind": "toggle",
+      "label": "",
+      "options": [
+        {
+          "id": "",
+          "logo": "",
+          "name": "",
+          "note": "",
+          "status": ""
+        }
+      ],
+      "pattern": ""
+    }
+  ],
+  "id": "",
+  "problems": [
+    ""
+  ],
+  "unreadable": [
+    {
+      "option": "",
+      "shown": "",
+      "text": "",
+      "why": ""
+    }
+  ],
+  "values": [
+    {
+      "key": "",
+      "values": [
+        ""
+      ]
+    }
+  ]
+}
+```

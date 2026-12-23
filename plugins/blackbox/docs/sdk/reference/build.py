@@ -104,6 +104,10 @@ def _operation(path: str, method: str, op: Mapping[str, object]) -> list[str]:
             lines.append(f"| `{parameter['name']}` | {parameter.get('in', '')} | "
                          f"{'yes' if parameter.get('required') else 'no'} | {type_of(parameter.get('schema') or {})} | "
                          f"{public(parameter.get('description'))} |")
+    example = ((ok or {}).get("content") or {}).get("application/json", {}).get("example")
+    if example is not None:
+        # The shape of the answer: each field with a value of its type (the spec builds it from the schema).
+        lines += ["", "Example answer:", "", "```json", json.dumps(example, indent=2), "```"]
     return lines
 
 

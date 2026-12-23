@@ -7,7 +7,7 @@ Do not edit: change the records and regenerate. Import them from ``blackbox.mode
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Mapping
+from typing import Literal, Mapping
 
 from .._record import _Record
 
@@ -16,7 +16,7 @@ from .._record import _Record
 class ConversationTurn(_Record):
     """One turn of the conversation around a finding."""
 
-    role: str = 'user'
+    role: Literal["user", "assistant", "system", "tool"] | str = 'user'
     text: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 

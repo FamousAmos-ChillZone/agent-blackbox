@@ -17,3 +17,16 @@ Whether the engine is on, what it serves and where its home is.
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `nonce` | query | no | text | A fresh challenge; the answer's proof signs it with the owner key. |
+
+Example answer:
+
+```json
+{
+  "api": "",
+  "engine_version": "",
+  "home": "",
+  "instance_id": "",
+  "proof": "",
+  "state": "on"
+}
+```

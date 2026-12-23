@@ -14,6 +14,15 @@ Accept that verified records the DKG node listed before are gone (that waits for
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Answers:** [ListingAccepted](records.md#listingaccepted)
 
+Example answer:
+
+```json
+{
+  "accepted": 0,
+  "still_listed": 0
+}
+```
+
 ## `threats.lookup`
 
 `GET /api/v1/threats/lookup`
@@ -27,6 +36,19 @@ What the threat graph says about one exact value.
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `value` | query | yes | text | A domain, an address or a package, exactly. |
+
+Example answer:
+
+```json
+{
+  "category": "",
+  "found": false,
+  "severity": "",
+  "tier": "",
+  "title": "",
+  "value": ""
+}
+```
 
 ## `threats.rule`
 
@@ -42,6 +64,39 @@ What the verified threat graph says about one rule, by its identifier (a finding
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
 
+Example answer:
+
+```json
+{
+  "arg_shape": "",
+  "category": "",
+  "contributor": "",
+  "danger_shape": "",
+  "description": "",
+  "ecosystem": "",
+  "file_category": "",
+  "fixed_version": "",
+  "identifier": "",
+  "ioc_type": "",
+  "kind": "",
+  "modified": "",
+  "owasp": "",
+  "package": "",
+  "references": [
+    ""
+  ],
+  "skill": "",
+  "skill_version": "",
+  "source_id": "",
+  "sources": [
+    ""
+  ],
+  "tier": "verified",
+  "tool": "",
+  "version": ""
+}
+```
+
 ## `threats.status`
 
 `GET /api/v1/threats`
@@ -52,6 +107,17 @@ How current the local threat graph is.
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [ThreatStatus](records.md#threatstatus)
 
+Example answer:
+
+```json
+{
+  "community_rules": 0,
+  "last_sync": 0,
+  "state": "synced",
+  "verified_rules": 0
+}
+```
+
 ## `threats.sync`
 
 `POST /api/v1/threats/sync`
@@ -61,3 +127,16 @@ Bring the local threat graph up to date.
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** yes
 - **Answers:** [Job](records.md#job)
+
+Example answer:
+
+```json
+{
+  "error_code": "",
+  "finished_at": 0,
+  "id": "",
+  "kind": "",
+  "started_at": 0,
+  "state": "running"
+}
+```

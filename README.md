@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,018 Python files, 151,749 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,019 Python files, 151,831 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -938,7 +938,7 @@ plugins/blackbox/
 | `community/` | 72 | 10,805 | `███████` |
 | `dashboard/` | 67 | 8,766 | `██████` |
 | `ruleset/` | 46 | 8,410 | `██████` |
-| `engine/` | 38 | 5,864 | `████` |
+| `engine/` | 39 | 5,942 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `sdk/` | 37 | 4,974 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
@@ -952,7 +952,7 @@ plugins/blackbox/
 | `killlist/` | 5 | 574 | `█` |
 | `watch/` | 3 | 422 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
-| `docs/` | 19 | 381 | `█` |
+| `docs/` | 19 | 385 | `█` |
 | `chat/` | 2 | 361 | `█` |
 | `devtools/` | 1 | 296 | `█` |
 | `semantic/` | 4 | 278 | `█` |
@@ -1982,7 +1982,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>docs/</code></b> · 19 files · 381 lines</summary>
+<summary><b><code>docs/</code></b> · 19 files · 385 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2009,7 +2009,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 38 files · 5,864 lines</summary>
+<summary><b><code>engine/</code></b> · 39 files · 5,942 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2020,6 +2020,7 @@ Click a module to open its file list.
 | `contract/__init__.py` | The v1 contract: the route table, the OpenAPI document and the client models generated from it |
 | `contract/__main__.py` | ``python -m plugins.blackbox.engine.contract``: regenerate the committed spec and client models |
 | `contract/client_source.py` | The Python client's models (``blackbox/models.py`` and its parts), generated from the public records |
+| `contract/examples.py` | One example answer per v1 operation, built from the answer's own schema, for the spec and its reference pages |
 | `contract/openapi.py` | The OpenAPI document of ``/api/v1``, built from the route table and the public records |
 | `contract/routes.py` | The v1 routes: every operation an application may call, who may call it, and what it takes and gives |
 | `contract/typescript_source.py` | The TypeScript client's records and route scopes (``sdk/typescript/src/models.ts``), generated from the |

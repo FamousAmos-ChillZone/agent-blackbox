@@ -7,7 +7,7 @@ Do not edit: change the records and regenerate. Import them from ``blackbox.mode
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import ClassVar, Mapping, Optional
+from typing import ClassVar, Literal, Mapping, Optional
 
 from .._record import _Record
 
@@ -41,7 +41,7 @@ class AgentAction(_Record):
     kind: str = ''
     tool: str = ''
     what: str = ''
-    verdict: str = ''
+    verdict: Literal["", "allow", "flag", "block", "too-late"] | str = ''
     reason: str = ''
     late: bool = False
     entry_id: str = ''
@@ -55,8 +55,8 @@ class AgentInstance(_Record):
 
     id: str = ""
     agent: str = ""
-    kind: str = ""
-    status: str = ""
+    kind: Literal["session", "sub-agent"] | str = ""
+    status: Literal["live", "waiting", "ended"] | str = ""
     started: float = 0.0
     last: float = 0.0
     ended: Optional[float] = None
@@ -67,7 +67,7 @@ class AgentInstance(_Record):
     task: str = ''
     model: str = ''
     launch: str = ''
-    protection: str = 'hooks'
+    protection: Literal["sandboxed", "shells", "hooks"] | str = 'hooks'
     protection_label: str = ''
     waiting_for: str = ''
     checked: int = 0

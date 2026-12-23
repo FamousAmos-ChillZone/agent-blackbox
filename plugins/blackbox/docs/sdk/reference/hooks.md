@@ -13,3 +13,14 @@ An agent hook's event, from the hook runner: judged, and recorded as that agent'
 - **Who may call it:** the person's own programs (owner), code an agent runs (agent), any local program (unidentified)
 - **Changes Blackbox:** yes
 - **Answers:** [HookAnswer](records.md#hookanswer)
+
+Example answer:
+
+```json
+{
+  "decision": "",
+  "message": "",
+  "note": "",
+  "recorded": false
+}
+```

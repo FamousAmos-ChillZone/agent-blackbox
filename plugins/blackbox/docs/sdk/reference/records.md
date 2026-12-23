@@ -502,7 +502,7 @@ Why a request failed: a stable ``code``, words for people, a help page and the r
 
 | Field | Type | Always there |
 |---|---|---|
-| `code` | text | yes |
+| `code` | `engine_unavailable` \| `engine_identity_unproven` \| `engine_too_old` \| `not_authorized` \| `scope_refused` \| `agent_cannot_change` \| `caller_unverified` \| `agent_not_trusted` \| `approval_denied` \| `approval_expired` \| `not_found` \| `invalid_request` \| `query_limit` \| `too_large` \| `rate_limited` \| `graph_unavailable` \| `internal` \| `conversation_text_off` | yes |
 | `details` | map of text to text | no |
 | `doc_url` | text | no |
 | `message` | text | no |

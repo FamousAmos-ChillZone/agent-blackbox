@@ -7,7 +7,7 @@ Do not edit: change the records and regenerate. Import them from ``blackbox.mode
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import ClassVar, Mapping, Optional
+from typing import ClassVar, Literal, Mapping, Optional
 
 from .._record import _Record
 
@@ -39,7 +39,7 @@ class AppConnection(_Record):
 
     remote_ip: str = ""
     remote_port: int = 0
-    direction: str = 'out'
+    direction: Literal["out", "in"] | str = 'out'
     local: bool = False
     threat: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -217,7 +217,7 @@ class Freeze(_Record):
 class Unfreeze(_Record):
     """Lift this machine's freeze: ``local`` (the person's own yes), ``code`` with the organisation's ``release_code``, or ``organisation`` with its signed release (``signature_hex``, an ed25519 signature, and the ``command_id``, ``expires_at`` and ``machine_id`` it is bound to). Lifting a freeze in force waits for the person; the held approval never keeps the release code."""
 
-    by: str = 'local'
+    by: Literal["local", "code", "organisation"] | str = 'local'
     release_code: str = ''
     signature_hex: str = ''
     command_id: str = ''

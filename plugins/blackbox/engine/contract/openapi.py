@@ -14,7 +14,8 @@ from __future__ import annotations
 import json
 
 from .. import models
-from .routes import ROUTES, Route
+from .examples import with_examples
+from .routes import ROUTES, Param, Route
 
 #: The version of the v1 contract (additive changes raise the minor; a break is /api/v2).
 API_VERSION = "1.0.0"
@@ -43,6 +44,11 @@ def _answer(route: Route) -> dict:
     }}
 
 
+def _param_schema(param: Param) -> dict:
+    """How the engine reads one query parameter: its type, and its words when it takes only some."""
+    return {"type": param.kind, **({"enum": list(param.choices)} if param.choices else {})}
+
+
 def _operation(route: Route) -> dict:
     operation: dict = {
         "operationId": route.operation, "summary": route.summary, "tags": [route.tag],
@@ -53,7 +59,7 @@ def _operation(route: Route) -> dict:
     if route.scopes != ("owner", "agent", "unidentified"):
         operation["security"] = [{"ownerKey": []}] if route.scopes == ("owner",) else [{"ownerKey": []}, {}]
     params = [{"name": param.name, "in": "query", "required": param.required, "description": param.description,
-               "schema": {"type": "string"}} for param in route.params]
+               "schema": _param_schema(param)} for param in route.params]
     if "{id}" in route.path:
         params.insert(0, {"name": "id", "in": "path", "required": True, "schema": {"type": "string"}})
     if params:
@@ -86,6 +92,7 @@ def openapi_document() -> dict:
     for route in ROUTES:
         paths.setdefault(route.path, {})[route.method.lower()] = _operation(route)
     schemas = {name: models.json_schema(model) for name, model in models.MODELS.items()}
+    with_examples(paths, schemas)
     return {
         "openapi": "3.1.0",
         "info": {"title": "Blackbox engine API", "version": API_VERSION,

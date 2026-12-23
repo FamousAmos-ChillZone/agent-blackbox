@@ -14,6 +14,26 @@ The protection settings.
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [Settings](records.md#settings)
 
+Example answer:
+
+```json
+{
+  "auto_attach": false,
+  "block_severity": "info",
+  "conversation_text": "off",
+  "conversation_text_until": 0,
+  "history_days": 0,
+  "mode": "audit",
+  "notifications": {
+    "digest": false,
+    "enabled": false,
+    "lifecycle": false,
+    "security": false
+  },
+  "record_prompt_text": false
+}
+```
+
 ## `settings.update`
 
 `POST /api/v1/settings`
@@ -24,3 +44,23 @@ Change protection settings (lowering protection waits for the person).
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [SettingsChange](records.md#settingschange)
 - **Answers:** [Settings](records.md#settings)
+
+Example answer:
+
+```json
+{
+  "auto_attach": false,
+  "block_severity": "info",
+  "conversation_text": "off",
+  "conversation_text_until": 0,
+  "history_days": 0,
+  "mode": "audit",
+  "notifications": {
+    "digest": false,
+    "enabled": false,
+    "lifecycle": false,
+    "security": false
+  },
+  "record_prompt_text": false
+}
+```

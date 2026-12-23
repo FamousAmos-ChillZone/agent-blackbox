@@ -7,7 +7,7 @@ Usage::
 
 Each record is an ``interface``: a field the record must carry is required, one with a default is
 optional (``?``), ``Optional[...]`` adds ``| null``, a tuple is a ``readonly`` array, and a field with
-fixed values is a union of those strings. Fields a newer engine adds simply ride along on the object.
+known values is those strings or any string (an open enum: a newer engine's value still type-checks). Fields a newer engine adds simply ride along on the object.
 """
 
 from __future__ import annotations
@@ -28,7 +28,8 @@ def _type(fact: models.FieldFact) -> str:
     if fact.kind == "record":
         one = fact.inner.__name__
     elif fact.choices:
-        one = " | ".join(f'"{value}"' for value in fact.choices)
+        # An OPEN enum: the known values or any string (`string & {}` keeps the known ones in editors' completion).
+        one = " | ".join([*(f'"{value}"' for value in fact.choices), "(string & {})"])
     else:
         one = _TS[fact.kind]
     if fact.many:

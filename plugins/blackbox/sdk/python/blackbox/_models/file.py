@@ -7,7 +7,7 @@ Do not edit: change the records and regenerate. Import them from ``blackbox.mode
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import ClassVar, Mapping
+from typing import ClassVar, Literal, Mapping
 
 from .._record import _Record
 
@@ -17,7 +17,7 @@ class ProtectedItem(_Record):
     """One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode."""
 
     item: str = ""
-    kind: str = ""
+    kind: Literal["file", "folder", "pattern"] | str = ""
     exists: bool = False
     hits: int = 0
     built_in: bool = False
@@ -47,9 +47,9 @@ class FileChange(_Record):
     cursor: str = ""
     at: float = 0.0
     path: str = ""
-    kind: str = ""
+    kind: Literal["created", "modified", "removed", "renamed", "changed", "denied"] | str = ""
     item: str = ""
-    scope: str = ""
+    scope: Literal["protected", "watched"] | str = ""
     program: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -58,7 +58,7 @@ class SandboxLayer(_Record):
     """One layer of the OS sandbox (Linux has several; macOS's one is not listed apart): enforced "yes" or "no", why."""
 
     layer: str = ""
-    enforced: str = ""
+    enforced: Literal["yes", "no"] | str = ""
     note: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -80,7 +80,7 @@ class SandboxAgent(_Record):
     commands: tuple[str, ...] = ()
     sandboxed: bool = False
     launcher: bool = False
-    protection: str = 'hooks'
+    protection: Literal["sandboxed", "shells", "hooks"] | str = 'hooks'
     protection_note: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
