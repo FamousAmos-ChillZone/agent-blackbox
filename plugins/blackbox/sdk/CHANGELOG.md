@@ -18,6 +18,12 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- The detection categories in the settings (owner only): `Settings.categories` (each a `CategorySetting`: `key`,
+  `enabled`, `min_severity`) and `Settings.category_labels` (each category's name on the screen, by key);
+  `settings.update` takes `categories` (each a `CategoryChange`: `key` and the fields to change). Turning a category
+  off, or raising the severity it flags from, waits for the person; a category there is none of is refused naming
+  the field (`categories[0].key`). `bb.settings.update(categories=[...])` in Python; the TypeScript `update` takes it
+  as it takes every field.
 - `Finding.tool_call_id`: the one tool call a finding was met in ("" when its row names none), the same id
   an `ActivityEntry` names, so a finding can be tied to the entry of the call that set it off.
 - An engine that is still starting says so: `engine_starting` (503, retryable, with a `Retry-After`), raised by

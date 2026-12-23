@@ -299,6 +299,18 @@ export interface NotificationPolicy {
     lifecycle?: boolean;
     digest?: boolean;
 }
+/** One detection category's policy: its ``key`` (``injection``, ``escalation``, … — its name on the screen is in ``Settings.category_labels``), whether it is ``enabled`` and the lowest severity it flags (``min_severity``). */
+export interface CategorySetting {
+    key: string;
+    enabled?: boolean;
+    min_severity?: "info" | "low" | "medium" | "high" | "critical";
+}
+/** One detection category to change, by its ``key``; a field left out stays as it is. Turning a category off, or raising the severity it flags from, waits for the person. */
+export interface CategoryChange {
+    key: string;
+    enabled?: boolean | null;
+    min_severity?: string | null;
+}
 /** The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client). */
 export interface Settings {
     mode: "audit" | "block";
@@ -309,6 +321,8 @@ export interface Settings {
     auto_attach?: boolean | null;
     record_prompt_text?: boolean;
     history_days?: number;
+    categories?: readonly CategorySetting[];
+    category_labels?: Record<string, string>;
 }
 /** The settings to change; a field left out stays as it is. Lowering protection waits for the person. */
 export interface SettingsChange {
@@ -319,6 +333,7 @@ export interface SettingsChange {
     auto_attach?: boolean | null;
     record_prompt_text?: boolean | null;
     history_days?: number | null;
+    categories?: readonly CategoryChange[];
 }
 /** An agent on this machine: whether it is installed and whether Blackbox protects it. */
 export interface Agent {

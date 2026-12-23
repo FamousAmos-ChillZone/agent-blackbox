@@ -138,6 +138,14 @@ def _approval(call: Call) -> Any:
     return answers.ok(found) if found else answers.error(call.request, 404, "not_found", "no such held change")
 
 
+def _update_settings(call: Call) -> Any:
+    change = record(call, engine.models.SettingsChange)
+    try:
+        return outcome(call, call.front.configuration.update_settings(change))
+    except engine.models.BadRecord as bad:   # a field the record reads but the setting has no value for (a category)
+        return answers.error(call.request, 400, "invalid_request", str(bad), param=bad.param)
+
+
 def _shield_settings(call: Call) -> Any:
     form = call.front.configuration.shield_settings(call.ident)
     return answers.ok(form) if form else answers.error(call.request, 404, "not_found", "no such shield")
@@ -177,8 +185,7 @@ def _forget_agent(call: Call) -> Any:
 
 CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for name, work in {
     "settings.get": lambda call: answers.ok(call.front.configuration.settings()),
-    "settings.update": lambda call: outcome(call, call.front.configuration.update_settings(
-        record(call, engine.models.SettingsChange))),
+    "settings.update": _update_settings,
     "shields.settings": _shield_settings,
     "shields.update_settings": _update_shield_settings,
     "agents.protect": _protect_agent,

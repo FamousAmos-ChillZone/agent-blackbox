@@ -11,7 +11,7 @@ Usage::
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Sequence
 
 from .. import models
 from ..namespaces import _Namespace, _op
@@ -26,10 +26,16 @@ class Settings(_Namespace):
 
     def update(self, *, mode: Optional[str] = None, block_severity: Optional[str] = None,
                notifications: Optional[models.NotificationPolicy] = None,
-               conversation_text: Optional[str] = None) -> Change[models.Settings]:
+               conversation_text: Optional[str] = None,
+               categories: Sequence[models.CategoryChange] = ()) -> Change[models.Settings]:
         """*conversation_text*: who may read the conversation text Blackbox keeps — "off", "this-dashboard" or "on"
-        (24 hours). Each step up waits for the person."""
+        (24 hours). Each step up waits for the person. *categories*: the detection categories to change, each by its
+        key (turning one off, or raising the severity it flags from, waits for the person)."""
         body: dict[str, object] = {"mode": mode, "block_severity": block_severity, "conversation_text": conversation_text}
+        if categories:
+            body["categories"] = [{name: value for name, value in (("key", each.key), ("enabled", each.enabled),
+                                                                   ("min_severity", each.min_severity))
+                                   if value is not None} for each in categories]
         if notifications is not None:
             body["notifications"] = {"enabled": notifications.enabled, "security": notifications.security,
                                      "lifecycle": notifications.lifecycle, "digest": notifications.digest}

@@ -23,10 +23,28 @@ class NotificationPolicy(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
+class CategorySetting(_Record):
+    """One detection category's policy: its ``key`` (``injection``, ``escalation``, … — its name on the screen is in ``Settings.category_labels``), whether it is ``enabled`` and the lowest severity it flags (``min_severity``)."""
+
+    key: str = ""
+    enabled: bool = True
+    min_severity: str = 'info'
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class CategoryChange(_Record):
+    """One detection category to change, by its ``key``; a field left out stays as it is. Turning a category off, or raising the severity it flags from, waits for the person."""
+
+    key: str = ""
+    enabled: Optional[bool] = None
+    min_severity: Optional[str] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class Settings(_Record):
     """The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client)."""
 
-    _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicy}
+    _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicy, "categories": CategorySetting}
 
     mode: str = ""
     block_severity: str = 'critical'
@@ -36,13 +54,15 @@ class Settings(_Record):
     auto_attach: Optional[bool] = None
     record_prompt_text: bool = False
     history_days: int = 30
+    categories: tuple[CategorySetting, ...] = ()
+    category_labels: Mapping[str, str] = field(default_factory=dict)
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class SettingsChange(_Record):
     """The settings to change; a field left out stays as it is. Lowering protection waits for the person."""
 
-    _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicy}
+    _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicy, "categories": CategoryChange}
 
     mode: Optional[str] = None
     block_severity: Optional[str] = None
@@ -51,7 +71,8 @@ class SettingsChange(_Record):
     auto_attach: Optional[bool] = None
     record_prompt_text: Optional[bool] = None
     history_days: Optional[int] = None
+    categories: tuple[CategoryChange, ...] = ()
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["NotificationPolicy", "Settings", "SettingsChange"]
+__all__ = ["CategoryChange", "CategorySetting", "NotificationPolicy", "Settings", "SettingsChange"]

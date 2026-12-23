@@ -399,6 +399,22 @@ const NOTIFICATIONPOLICY_FIELDS = [
 export function decodeNotificationPolicy(body) {
     return decodeWith(body, "NotificationPolicy", NOTIFICATIONPOLICY_FIELDS);
 }
+const CATEGORYSETTING_FIELDS = [
+    ["key", null],
+    ["enabled", () => true],
+    ["min_severity", () => "info"],
+];
+export function decodeCategorySetting(body) {
+    return decodeWith(body, "CategorySetting", CATEGORYSETTING_FIELDS);
+}
+const CATEGORYCHANGE_FIELDS = [
+    ["key", null],
+    ["enabled", () => null],
+    ["min_severity", () => null],
+];
+export function decodeCategoryChange(body) {
+    return decodeWith(body, "CategoryChange", CATEGORYCHANGE_FIELDS);
+}
 const SETTINGS_FIELDS = [
     ["mode", null],
     ["block_severity", () => "critical"],
@@ -408,6 +424,8 @@ const SETTINGS_FIELDS = [
     ["auto_attach", () => null],
     ["record_prompt_text", () => false],
     ["history_days", () => 30],
+    ["categories", () => [], decodeCategorySetting],
+    ["category_labels", () => { }],
 ];
 export function decodeSettings(body) {
     return decodeWith(body, "Settings", SETTINGS_FIELDS);
@@ -420,6 +438,7 @@ const SETTINGSCHANGE_FIELDS = [
     ["auto_attach", () => null],
     ["record_prompt_text", () => null],
     ["history_days", () => null],
+    ["categories", () => [], decodeCategoryChange],
 ];
 export function decodeSettingsChange(body) {
     return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS);
@@ -1359,6 +1378,8 @@ export const DECODERS = {
     HookAnswer: decodeHookAnswer,
     ErrorBody: decodeErrorBody,
     NotificationPolicy: decodeNotificationPolicy,
+    CategorySetting: decodeCategorySetting,
+    CategoryChange: decodeCategoryChange,
     Settings: decodeSettings,
     SettingsChange: decodeSettingsChange,
     Agent: decodeAgent,

@@ -475,6 +475,26 @@ One permission as the card sets it: what it unlocks, what the agent meets while 
 | `unlocks` | text | no |
 | `when_blocked` | text | no |
 
+## CategoryChange
+
+One detection category to change, by its ``key``; a field left out stays as it is. Turning a category off, or raising the severity it flags from, waits for the person.
+
+| Field | Type | Always there |
+|---|---|---|
+| `enabled` | true or false or null | no |
+| `key` | text | yes |
+| `min_severity` | text or null | no |
+
+## CategorySetting
+
+One detection category's policy: its ``key`` (``injection``, ``escalation``, … — its name on the screen is in ``Settings.category_labels``), whether it is ``enabled`` and the lowest severity it flags (``min_severity``).
+
+| Field | Type | Always there |
+|---|---|---|
+| `enabled` | true or false | no |
+| `key` | text | yes |
+| `min_severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
+
 ## CheckRequest
 
 An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one free-form object in the contract, because every tool has its own arguments. ``agent`` is the label a developer's own agent gives itself (always ``custom:<name>``; the engine binds it to the calling program on first use and never lets it name a catalogue agent).
@@ -1098,6 +1118,8 @@ The protection settings a client may read and set (sharing consent is not one: o
 |---|---|---|
 | `auto_attach` | true or false or null | no |
 | `block_severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
+| `categories` | list of [CategorySetting](records.md#categorysetting) | no |
+| `category_labels` | map of text to text | no |
 | `conversation_text` | `off` \| `this-dashboard` \| `on` | no |
 | `conversation_text_until` | number or null | no |
 | `history_days` | whole number | no |
@@ -1113,6 +1135,7 @@ The settings to change; a field left out stays as it is. Lowering protection wai
 |---|---|---|
 | `auto_attach` | true or false or null | no |
 | `block_severity` | text or null | no |
+| `categories` | list of [CategoryChange](records.md#categorychange) | no |
 | `conversation_text` | text or null | no |
 | `history_days` | whole number or null | no |
 | `mode` | text or null | no |

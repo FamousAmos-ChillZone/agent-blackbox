@@ -477,6 +477,26 @@ export function decodeNotificationPolicy(body: unknown): m.NotificationPolicy {
   return decodeWith(body, "NotificationPolicy", NOTIFICATIONPOLICY_FIELDS) as unknown as m.NotificationPolicy;
 }
 
+const CATEGORYSETTING_FIELDS: readonly Field[] = [
+  ["key", null],
+  ["enabled", () => true],
+  ["min_severity", () => "info"],
+];
+
+export function decodeCategorySetting(body: unknown): m.CategorySetting {
+  return decodeWith(body, "CategorySetting", CATEGORYSETTING_FIELDS) as unknown as m.CategorySetting;
+}
+
+const CATEGORYCHANGE_FIELDS: readonly Field[] = [
+  ["key", null],
+  ["enabled", () => null],
+  ["min_severity", () => null],
+];
+
+export function decodeCategoryChange(body: unknown): m.CategoryChange {
+  return decodeWith(body, "CategoryChange", CATEGORYCHANGE_FIELDS) as unknown as m.CategoryChange;
+}
+
 const SETTINGS_FIELDS: readonly Field[] = [
   ["mode", null],
   ["block_severity", () => "critical"],
@@ -486,6 +506,8 @@ const SETTINGS_FIELDS: readonly Field[] = [
   ["auto_attach", () => null],
   ["record_prompt_text", () => false],
   ["history_days", () => 30],
+  ["categories", () => [], decodeCategorySetting],
+  ["category_labels", () => {}],
 ];
 
 export function decodeSettings(body: unknown): m.Settings {
@@ -500,6 +522,7 @@ const SETTINGSCHANGE_FIELDS: readonly Field[] = [
   ["auto_attach", () => null],
   ["record_prompt_text", () => null],
   ["history_days", () => null],
+  ["categories", () => [], decodeCategoryChange],
 ];
 
 export function decodeSettingsChange(body: unknown): m.SettingsChange {
@@ -1613,6 +1636,8 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   HookAnswer: decodeHookAnswer,
   ErrorBody: decodeErrorBody,
   NotificationPolicy: decodeNotificationPolicy,
+  CategorySetting: decodeCategorySetting,
+  CategoryChange: decodeCategoryChange,
   Settings: decodeSettings,
   SettingsChange: decodeSettingsChange,
   Agent: decodeAgent,

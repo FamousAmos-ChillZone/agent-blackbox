@@ -9,10 +9,11 @@ Usage::
     shield_settings("network-shield")                   # -> models.ShieldSettingsForm | None (no such shield)
     update_shield_settings("network-shield", models.ShieldSettingsChange(enabled=True))   # -> Outcome | None
 
-Only what v1 names is written (mode, block severity, the four notification switches): the sharing switch is never
-one (DEC-275), so a v1 change can not opt the person in. A notification change keeps every part of the saved policy
+Only what v1 names is written (mode, block severity, the four notification switches, and the Settings screen's other
+fields in ``engine.protection_settings``: the detection categories): the sharing switch is never one (DEC-275), so a
+v1 change can not opt the person in. A notification change keeps every part of the saved policy
 it does not name (mutes, quiet hours). Turning protection down — Audit, a higher block severity, security notices
-off, an agent no longer protected — is held for the person.
+off, a detection category off or flagging from a higher severity, an agent no longer protected — is held for the person.
 
 A shield's settings form is exactly what the dashboard's Settings draws for it (``shields.settings_view``), and its
 change is the dashboard's own Save of that shield's section (``{"shields": {id: section}}`` naming only what changes),
@@ -23,7 +24,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from . import models, readings
+from . import models, protection_settings, readings
 from .changes import Outcome, through_approvals
 
 SETTINGS_ROUTE = "/api/settings"
@@ -60,7 +61,8 @@ def settings() -> models.Settings:
                            conversation_text=conversation.serving(), conversation_text_until=conversation.on_until(),
                            auto_attach=view["auto_attach"] if isinstance(view.get("auto_attach"), bool) else None,
                            record_prompt_text=(view.get("agent_activity") or {}).get("record_prompt_text") is True,
-                           history_days=int((view.get("agent_activity") or {}).get("history_days") or 30))
+                           history_days=int((view.get("agent_activity") or {}).get("history_days") or 30),
+                           **protection_settings.read(view))
 
 
 def _settings_payload(change: models.SettingsChange) -> dict[str, Any]:
@@ -78,6 +80,7 @@ def _settings_payload(change: models.SettingsChange) -> dict[str, Any]:
                                                  ("history_days", change.history_days)) if value is not None}
     if activity:   # deep-merged by the writer; recording on is a privacy change the judge holds (approvals.weakening)
         payload["agent_activity"] = activity
+    payload.update(protection_settings.payload(change))   # the Settings screen's other fields (raises BadRecord)
     return payload
 
 

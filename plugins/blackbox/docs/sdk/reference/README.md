@@ -27,4 +27,4 @@ Each operation says who may call it: the person's own programs (**owner**), code
 | [shields](shields.md) | 28 |
 | [threats](threats.md) | 5 |
 
-All 123 records are on [one page](records.md).
+All 125 records are on [one page](records.md).

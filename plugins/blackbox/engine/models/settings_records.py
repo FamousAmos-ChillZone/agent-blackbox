@@ -2,6 +2,7 @@
 person may read and set, and the change a client sends (sharing consent is never one, DEC-275).
 
 * ``NotificationPolicy`` — what reaches the person as notifications;
+* ``CategorySetting`` / ``CategoryChange`` — one detection category's policy, and a change of it;
 * ``Settings`` — the protection settings as they are now;
 * ``SettingsChange`` — the settings to change, a field left out staying as it is.
 
@@ -11,7 +12,7 @@ Standard library only, like ``records``; registered in ``models.MODELS`` by the 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Mapping, Optional
 
 from .records import MODES, SEVERITIES, one_of
 
@@ -30,6 +31,26 @@ class NotificationPolicy:
 
 
 @dataclass(frozen=True)
+class CategorySetting:
+    """One detection category's policy: its ``key`` (``injection``, ``escalation``, … — its name on the screen is in
+    ``Settings.category_labels``), whether it is ``enabled`` and the lowest severity it flags (``min_severity``)."""
+
+    key: str
+    enabled: bool = True
+    min_severity: str = one_of(*SEVERITIES, default="info")
+
+
+@dataclass(frozen=True)
+class CategoryChange:
+    """One detection category to change, by its ``key``; a field left out stays as it is. Turning a category off, or
+    raising the severity it flags from, waits for the person."""
+
+    key: str
+    enabled: Optional[bool] = None
+    min_severity: Optional[str] = None   # one of the severities (info … critical): the settings writer checks it
+
+
+@dataclass(frozen=True)
 class Settings:
     """The protection settings a client may read and set (sharing consent is not one: only the
     person gives it, never a client)."""
@@ -44,6 +65,8 @@ class Settings:
     auto_attach: Optional[bool] = None   # new agents protected automatically (None: settings not read yet, never "off")
     record_prompt_text: bool = False   # the text of the person's prompts is kept (on this machine, secrets removed)
     history_days: int = 30   # how long the agent history, and any kept text, is kept (1-365 days)
+    categories: tuple[CategorySetting, ...] = ()   # every detection category's policy, in the engine's order
+    category_labels: Mapping[str, str] = field(default_factory=dict)   # each category's name on the screen, by key
 
 
 @dataclass(frozen=True)
@@ -58,6 +81,7 @@ class SettingsChange:
     auto_attach: Optional[bool] = None   # protect new agents automatically; off waits for the person (protecting switch)
     record_prompt_text: Optional[bool] = None   # keep prompts' text: on waits for the person (a privacy change), off at once
     history_days: Optional[int] = None   # the history's retention, 1-365 days
+    categories: tuple[CategoryChange, ...] = ()   # the detection categories to change (none: they stay)
 
 
-__all__ = ["NotificationPolicy", "Settings", "SettingsChange"]
+__all__ = ["CategoryChange", "CategorySetting", "NotificationPolicy", "Settings", "SettingsChange"]
