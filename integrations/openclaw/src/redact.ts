@@ -47,6 +47,17 @@ const SECRET_VALUE_RULES: ReadonlyArray<readonly [string, RegExp]> = [
 const REDACTION_ONLY_RULES: ReadonlyArray<readonly [string, RegExp]> = [
   ["api-key", /\bsk-[A-Za-z0-9_-]{16,}/g],
   ["github-token", /\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{16,}/g],
+  // A token glued to the letter before it: each provider's exact form (its distinctive prefix and length) with no
+  // boundary before it, as in Python (security finding 2026-12-23); ordinary words ending in a prefix's letters stay.
+  ["github-token", /(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{82,})/g],
+  ["anthropic-api-key", /sk-ant-[A-Za-z0-9_-]{20,}/g],
+  ["openai-api-key", /sk-proj-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{48,}/g],
+  ["aws-access-key", /(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/g],
+  ["gitlab-token", /gl(?:pat|dt|rt|ptt)-[A-Za-z0-9_-]{20,}/g],
+  ["slack-token", /xox[baprs]-[A-Za-z0-9-]{10,}/g],
+  ["google-api-key", /AIza[0-9A-Za-z_-]{35}/g],
+  ["stripe-key", /(?:sk|rk)_live_[0-9a-zA-Z]{20,}/g],
+  ["huggingface-token", /hf_[A-Za-z0-9]{34,}/g],
 ];
 
 const BEARER_RE = /Bearer\s+[A-Za-z0-9._~+/=-]+/gi;
