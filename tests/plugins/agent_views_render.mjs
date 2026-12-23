@@ -136,7 +136,10 @@ function block(page, start) {
   let depth = 0;
   for (let i = page.indexOf("{", at); i < page.length; i++) {
     if (page[i] === "{") depth++;
-    else if (page[i] === "}" && --depth === 0) return page.slice(at, i + 1);
+    else if (page[i] === "}" && --depth === 0) {
+      const close = /^\)+;?/.exec(page.slice(i + 1));   // a handler handed to a call: `x.on("click", function () {…});`
+      return page.slice(at, i + 1 + (close ? close[0].length : 0));
+    }
   }
   throw new Error(`unbalanced: ${start}`);
 }

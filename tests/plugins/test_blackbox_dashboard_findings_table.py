@@ -41,6 +41,7 @@ BLOCKS = ["function $(", "function esc(", "function num(", "function asList(", "
           "var FINDINGS_PAGE", "var findingsRequestGeneration", "var findingsCache", "var sandboxLocal", "var findingsSort",
           "var threatAlertsEnabled", "var knownFindingKeys", "var knownFindingOrder", "var MAX_KNOWN_FINDINGS",
           "var unreadThreatCount", "var findingsRendered", "var v1Promise", "function v1(",
+          "var findingsMoreBtn", "if (findingsMoreBtn) findingsMoreBtn.addEventListener(",
           "function findingDisplayKey(", "function findingRepresentativeRank(", "function dedupeFindings(",
           "function findingNotificationKey(", "function processThreatNotifications(", "function sortedFindings(",
           "function agentTag(", "function typeTag(", "function reasonCell(", "function findingRowHTML(",
@@ -177,7 +178,7 @@ def test_load_more_shows_ten_more_and_the_next_poll_keeps_them(v1, tmp_path):
     """The person's "Load more" survives the 4 s poll: the poll reads as many rows as are shown, never back to 10."""
     _record(*({"identifier": f"ioc:domain:l{n}.example", "title": f"threat {n}"} for n in range(25)))
     answers = _page_answers(v1, 10) + _page_answers(v1, 20)
-    drawn = _table(tmp_path, answers, run=[["click", "Load more threats"], LOAD])
+    drawn = _table(tmp_path, answers, run=["document.getElementById('findings-more').click()", LOAD])
     asked = [path for path in drawn["fetched"] if path.startswith("/api/v1/findings")]
     assert asked[-2:] == ["/api/v1/findings?limit=20", "/api/v1/findings?limit=20"], asked
     assert len(drawn["held"]) == 20 and drawn["shown"]["findings-shown"]["text"] == "Showing 20 of 25"
