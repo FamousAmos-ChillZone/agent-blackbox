@@ -15377,7 +15377,7 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           },
           {

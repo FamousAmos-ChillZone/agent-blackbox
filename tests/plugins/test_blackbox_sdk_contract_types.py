@@ -38,6 +38,8 @@ PARSED_AS = {"limit": "integer", "wait": "number", "since": "number", "until": "
 #: Where one route reads a name its own way: the notifications feed's ``since`` is a notice's seq, a whole number
 #: (``notification_handlers``), never seconds.
 PARSED_HERE = {("GET /api/v1/notifications/feed", "since"): "integer"}
+#: Where one route takes more words for a name: the history also pages each session with its sub-agents (kind=all).
+WORDS_HERE = {("GET /api/v1/agents/instances", "kind"): ["session", "sub-agent", "all"]}
 
 
 def _parameters():
@@ -56,8 +58,8 @@ def test_each_query_parameter_is_typed_as_the_engine_parses_it():
 @pytest.mark.parametrize(("name", "words"), [("state", ["live", "ended"]), ("outcome", ["refused", "too-late", "stopped"]),
                                              ("kind", ["session", "sub-agent"]), ("include", ["conversation"])])
 def test_a_parameter_with_fixed_words_lists_them(name, words):
-    found = [p["schema"] for _, p in _parameters() if p["name"] == name]
-    assert found and all(schema.get("enum") == words for schema in found), found
+    found = [(where, p["schema"]) for where, p in _parameters() if p["name"] == name]
+    assert found and all(schema.get("enum") == WORDS_HERE.get((where, name), words) for where, schema in found), found
 
 
 def test_an_errors_code_lists_every_code_the_engine_sends():

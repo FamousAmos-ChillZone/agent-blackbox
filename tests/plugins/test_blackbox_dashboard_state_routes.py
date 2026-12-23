@@ -110,6 +110,7 @@ ROUTES = {
     "/api/v1/shields/network-shield/posture/fix": (V1, "a one-click fix at once; undoing a wanted fix is held for the person"),
     "/api/v1/shields/network-shield/posture/refresh": (V1, "asks the helper for a fresh posture look: records nothing"),
     "/api/v1/shields/network-shield/tamper-guard": (V1, "on at once; off while it is on is held for the person"),
+    "/api/v1/shields/{id}/addition": (V1, "a change through an add-on's addition: held when it weakens"),
     "/api/v1/agents/protect-all": (V1, "protecting every agent, now and later: applies at once (stricter)"),
     "/api/v1/permissions/clear": (V1, "removing a rule: held when it blocked or asked (the judge's permission-clear)"),
     "/api/v1/permissions/folders": (V1, "setting a folder rule: a widening (none -> read) is held (the judge's folder-set)"),

@@ -40,7 +40,7 @@ One page of a threat-graph tier: its threats after the filters, the totals of th
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `tier` | query | no | text | public or community (public when not given). |
-| `limit` | query | no | text | How many rows (1 to 500; 100 when not given). |
+| `limit` | query | no | whole number | How many rows (1 to 500; 100 when not given). |
 | `offset` | query | no | text | Where the page starts in the filtered result (0 when not given). |
 | `category` | query | no | text | Only this kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc). |
 | `ecosystem` | query | no | text | Only packages of this ecosystem (npm, pypi, …). |

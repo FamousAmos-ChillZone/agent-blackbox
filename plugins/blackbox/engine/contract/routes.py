@@ -346,7 +346,7 @@ ROUTES: tuple[Route, ...] = (
           "and whether the public tier's live part answered. The owner's only: a rule list would let an agent map the "
           "rules to probe them.", _OWNER, "GraphPage",
           params=(Param("tier", "public or community (public when not given)."),
-                  Param("limit", "How many rows (1 to 500; 100 when not given)."),
+                  Param("limit", "How many rows (1 to 500; 100 when not given).", kind="integer"),
                   Param("offset", "Where the page starts in the filtered result (0 when not given)."),
                   Param("category", "Only this kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc)."),
                   Param("ecosystem", "Only packages of this ecosystem (npm, pypi, …)."),
