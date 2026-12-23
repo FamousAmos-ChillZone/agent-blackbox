@@ -133,3 +133,20 @@ def test_an_agents_process_holding_the_pairing_cookie_and_the_token_is_not_the_p
     monkeypatch.setattr(gate, "asker_of", lambda request: agents_script)
     for path in ("/api/local-activity", "/api/findings", "/api/audit"):
         assert not [marker for marker in CONVERSATION if marker in page(path)], path
+
+
+@pytest.mark.parametrize("answer", [
+    ({"kind": "prompt", "text": TURN}, {"kind": "prompt", "text": INPUT}),   # a tuple of rows
+    {"actions": ({"kind": "prompt", "text": TURN}, {"kind": "prompt", "text": INPUT})},   # a tuple inside a row
+])
+def test_a_refused_read_empties_the_conversation_inside_a_tuple_of_rows_and_keeps_it_a_tuple(monkeypatch, answer):
+    """Review (Low): the gate's field stripper walked dicts and lists only, so an answer holding a tuple of rows went
+    out whole: the rows were not counted (``audit.holding``), so the gate was never asked, and not emptied
+    (``audit.without``). Refused here (not the page, switch on), every row's text is emptied and the tuple stays."""
+    _switch(monkeypatch, "on")
+    _not_the_page(monkeypatch)
+    gated = load_blackbox("dashboard.activity_routes").shown(None, "/api/agent-instances/detail", answer, frozenset({"text"}))
+    rows = gated if isinstance(gated, tuple) else gated["actions"]
+    assert isinstance(rows, tuple)
+    assert [row["text"] for row in rows] == ["", ""]
+    assert [row["kind"] for row in rows] == ["prompt", "prompt"]   # the rows themselves stay
