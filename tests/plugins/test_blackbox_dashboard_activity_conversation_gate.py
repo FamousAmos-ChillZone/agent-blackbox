@@ -6,11 +6,12 @@ machine's logs, and each finding row carries its ``context``: the turn that aske
 They sent it whatever the switch said, and the Local graph tab also sent each threat's ``evidence`` (it can quote the
 prompt) and each tool call's ``action`` (its command). Contracts:
 
-* switch ``off``: none of the three sends a conversation; the Local graph sends no evidence and no command either; the
-  rows are otherwise whole (every threat, session and identifier is still there);
-* ``this-dashboard``: Blackbox's own page (a paired browser) gets them; another program holding the session token does
-  not;
-* ``on``: they are sent;
+* switch ``off``: none of the three sends a conversation — a finding's context, nor any tool call's input (``args``)
+  or output (``result``: DEC-290 counts both as conversation, review CI1); the Local graph sends no evidence and no
+  command either; the rows are otherwise whole (every threat, session and identifier is still there);
+* ``this-dashboard`` or ``on``: Blackbox's own page (a paired browser) gets them, and each such read writes the
+  conversation-read audit row (the route and how many it served); any other holder of the session token gets none,
+  even with ``on`` (review CI2: it reads conversation through v1, checked and audited);
 * the Playground's copy of the Local graph (sandbox mode) is gated the same way.
 
 v1's Local graph read (``findings.local_graph``) never sends them; its threats' ``occurrence`` is what the gated
@@ -27,7 +28,8 @@ from _blackbox_loader import load_blackbox
 from plugins.blackbox import audit
 
 TURN, INPUT, EVIDENCE, COMMAND = "MARK-turn-5c1", "MARK-input-5c1", "MARK-evidence-5c1", "MARK-command-5c1"
-CONVERSATION = (TURN, INPUT)
+OUTPUT = "MARK-output-5c1"
+CONVERSATION = (TURN, INPUT, COMMAND, OUTPUT)   # the command is the tool's input (args) on every route
 QUOTED = (EVIDENCE, COMMAND)
 
 
@@ -38,6 +40,8 @@ def _record() -> None:
                          "context": {"turns": [{"role": "user", "text": TURN}], "input": INPUT}},
                  findings=[{"identifier": "ioc:domain:evil.example", "category": "ioc", "severity": "high",
                             "title": "a listed domain", "evidence": EVIDENCE}])
+    audit.record(event="post_tool_call", detail={"session_id": "s-gate", "tool_name": "terminal", "tool_call_id": "c-gate",
+                                                 "result": f"200 OK {OUTPUT}"})
 
 
 @pytest.fixture
@@ -77,17 +81,28 @@ def test_with_the_switch_off_the_local_graph_sends_no_evidence_or_command_and_ke
 
 def test_this_dashboard_shows_blackboxs_own_page_the_conversation_and_no_other_program(page, monkeypatch):
     _switch(monkeypatch, "this-dashboard")
-    assert all(marker in page("/api/local-activity") for marker in (*CONVERSATION, *QUOTED))
+    # the Local graph's tree holds no tool output (only whether it worked); the audit trail holds it
+    assert all(marker in page("/api/local-activity") for marker in (TURN, INPUT, COMMAND, EVIDENCE))
+    assert OUTPUT in page("/api/audit")
     _not_the_page(monkeypatch)
     answer = page("/api/local-activity")
     assert not [marker for marker in (*CONVERSATION, *QUOTED) if marker in answer]
 
 
-def test_on_sends_the_conversation(page, monkeypatch):
+@pytest.mark.parametrize("path", ["/api/local-activity", "/api/findings", "/api/audit"])
+def test_with_the_switch_on_a_token_holder_that_is_not_the_page_gets_no_conversation(page, monkeypatch, path):
     _switch(monkeypatch, "on")
     _not_the_page(monkeypatch)
-    assert all(marker in page("/api/local-activity") for marker in (*CONVERSATION, *QUOTED))
+    answer = page(path)
+    assert not [marker for marker in (*CONVERSATION, *QUOTED) if marker in answer], path
+
+
+def test_the_pages_read_of_the_conversation_is_audited_with_its_route_and_count(page, monkeypatch):
+    _switch(monkeypatch, "on")
     assert TURN in page("/api/findings")
+    rows = [row for row in audit.read_audit(limit=50) if row.get("event") == "sdk.conversation_read"]
+    assert [(row["detail"]["kind"], row["detail"]["route"]) for row in rows] == [("old-route", "/api/findings")]
+    assert int(row["detail"]["count"]) >= 1 if (row := rows[0]) else False
 
 
 def test_the_playgrounds_local_graph_is_gated_the_same_way(tmp_path, monkeypatch):
@@ -99,9 +114,9 @@ def test_the_playgrounds_local_graph_is_gated_the_same_way(tmp_path, monkeypatch
     monkeypatch.setattr(playground, "sandbox_audit", lambda limit=200: audit.read_audit())
     settings = lambda: type("S", (), {"community_sandbox": True})()   # the app's settings reader, as the route passes it
     _switch(monkeypatch, "off")
-    payload = routes.local_payload(settings, shown=False)
+    payload = routes.local_payload(settings)   # no show given: emptied (fail closed)
     assert not [marker for marker in CONVERSATION if marker in json.dumps(payload)]
     # the Local tab as the real one: no evidence or command either (the findings and audit rows keep theirs, as
     # /api/findings and /api/audit do, and as v1 serves them to the owner)
     assert not [marker for marker in QUOTED if marker in json.dumps(payload["local"])]
-    assert TURN in json.dumps(routes.local_payload(settings, shown=True))
+    assert TURN in json.dumps(routes.local_payload(settings, show=lambda value, keys: value))
