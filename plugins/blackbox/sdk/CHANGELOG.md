@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- Both test engines (`FakeEngine`) serve every operation of the API. One without a behaviour of its own answers the
+  spec's example until a test scripts it (`answer(operation, record)`, `example(operation)`); a change is recorded
+  in `changes` and held with `hold_changes`. `NOT_SERVED` names, with its reason, each operation a test engine does
+  not stand in for (answering an approval: use `approve(id)` / `deny(id)`).
 - `GET /api/v1/agents/map` (`agents.map` -> `AgentMap`): Python `bb.agents.map()`, TypeScript `bb.agents.map()` —
   "What Blackbox protects", per coding agent, as the dashboard's Docs page reads it: every agent's sources,
   profiles, scopes, launch modes, hook events and coverage rows (each OS, launch mode and layer, its status and the

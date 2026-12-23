@@ -16,9 +16,12 @@ It serves the v1 contract on a free loopback port: the connection proof, a scrip
 you add, held changes you approve or deny, and the settings. It enforces each route's scopes from the
 generated route table exactly as the engine does — an agent may never change state (403
 ``agent_cannot_change``), an unidentified caller (``fake.callers_are_unidentified = True``) reads nothing
-but health, check and the threat status (401) — and answers every failure with the error envelope. A
-route it does not serve answers 501 with code ``internal``, never a made-up success. The contract suite
-runs the same tests against this fake and the real engine, so the two can not drift.
+but health, check and the threat status (401) — and answers every failure with the error envelope. Every
+other public operation answers what the test scripted (``fake.answer(operation, record)``), else the spec's
+example (a shape, never data: :mod:`.defaults`); a change is recorded in ``fake.changes`` and held with
+``hold_changes``. The few it can not stand in for (``NOT_SERVED``, each with its reason) answer 501 with code
+``internal``, never a made-up success. The contract suite runs the same tests against this fake and the real
+engine, so the two can not drift.
 """
 
 from __future__ import annotations
@@ -39,7 +42,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from .. import client, discovery, errors, models, proof
 from ..routes import ROUTES, Route
-from . import agents, jobs
+from . import agents, defaults, jobs
 from .event_log import EventLog
 from .impostor import start_impostor
 from .serving import Dropped as _Dropped
@@ -57,11 +60,14 @@ _ROUTES = [(route, re.compile("^" + re.escape(route.path).replace(r"\{id\}", "([
 class FakeEngine:
     """A local test engine (module doc). Use it as a context manager; it removes its home on exit."""
 
-    #: The operations it serves; every other v1 route answers 501.
-    SERVED = ("health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get",
+    #: The operations it has a behaviour of its own for; every other one it serves answers by :mod:`.defaults`.
+    OWN = ("health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get",
               "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
               "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage",
               "agents.instance_actions", "agents.profiles", "agents.process", "jobs.get")
+    #: The public operations it does not serve, each with why (they answer 501); it serves every other one.
+    NOT_SERVED = defaults.NOT_SERVED
+    SERVED = defaults.served(route.operation for route in ROUTES)
     #: What ``trouble_on_check`` can make a check answer: no verdict in time, an error, or a body that
     #: is not a verdict (the client must block on each, security review S3).
     TROUBLES = ("late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage")
@@ -79,6 +85,8 @@ class FakeEngine:
         self.answer_asks: Optional[str] = None
         self.calls: list[tuple[str, str]] = []   # (operation, scope)
         self.checked: list[dict] = []            # every check's body, in order
+        self.changes: list[tuple[str, dict]] = []   # (operation, body) of each change answered by default, in order
+        self._answers: dict[str, object] = {}        # operation -> what the test scripted it to answer
         self.clients: list[str] = []             # every request's Blackbox-Client header ("" none), in order
         self.keys = Keys()                       # the Idempotency-Keys it has seen (as the engine's router)
         self.scripted_jobs: dict[str, list[models.Job]] = {}   # job id -> the states jobs.get answers in turn
@@ -142,6 +150,17 @@ class FakeEngine:
         ``Retry-After`` of *retry_after* seconds when given, then it serves again: for testing a client's retries."""
         with self._lock:
             self._failures.setdefault(operation, []).extend([(status, retry_after)] * times)
+
+    def answer(self, operation: str, record: object) -> None:
+        """What *operation* answers from now on (a record or a dict; for a list operation, a list of them), in
+        place of its example. Only for an operation without a behaviour of its own (``OWN`` has its own scripts)."""
+        if operation in self.OWN or operation not in self.SERVED:
+            raise ValueError(f"{operation} is scripted another way (OWN) or not served (NOT_SERVED)")
+        self._answers[operation] = record
+
+    def example(self, operation: str) -> object:
+        """*operation*'s example answer (the spec's), what it answers until the test scripts another."""
+        return defaults.example(operation)
 
     def script_job(self, job_id: str, states: list[models.Job]) -> None:
         """``jobs.get`` of *job_id* answers *states* one per read, then the last one again: for testing a wait."""
@@ -271,9 +290,21 @@ class FakeEngine:
         if op == "shields.list":
             return {"items": _plain(self.shields), "next_cursor": None}
         family = _FAMILIES.get(op.split(".", 1)[0])   # the operations another module of this package serves
-        if family is not None:
+        if family is not None and op in self.OWN:
             return family(self, op, ident, query, plain=_plain, missing=_missing)
-        raise _Refused(501, "internal", f"the fake engine does not serve {op}")
+        if op not in self.SERVED:
+            raise _Refused(501, "internal", f"the fake engine does not serve {op}: {self.NOT_SERVED.get(op, '')}")
+        return self._by_default(route, body)
+
+    def _by_default(self, route: Route, body: dict) -> object:
+        """An operation without a behaviour of its own (:mod:`.defaults`): held when asked, recorded, answered."""
+        if route.changes and self.hold_changes and route.may_hold:
+            self._held_until_approved(f"{route.operation} (a change the fake engine holds)", route.operation, body)
+        if route.changes:
+            self.changes.append((route.operation, body))
+        if route.operation in self._answers:
+            return defaults.scripted(self._answers[route.operation], route.many)
+        return defaults.example(route.operation)
 
     def _check(self, body: dict) -> object:
         self.checked.append(body)

@@ -14,7 +14,10 @@
  * It serves the v1 contract on a free loopback port and enforces each route's scopes from the generated
  * route table as the engine does: an agent may never change state (403 `agent_cannot_change`), an
  * unidentified caller (`callersAreUnidentified = true`) reads nothing but health, check and the threat
- * status (401). A route it does not serve answers 501, never a made-up success.
+ * status (401). Every other public operation answers what the test scripted (`fake.answer(operation, record)`),
+ * else the spec's example (`generated/examples.ts`: a shape, never data); a change is recorded in `fake.changes` and
+ * held with `holdChanges`. The few it can not stand in for (`NOT_SERVED`, each with its reason, the Python fake's)
+ * answer 501, never a made-up success.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -25,12 +28,21 @@ import { API, MIN_ENGINE_VERSION, connect } from "./client.js";
 import { KEY_FILE, RECORD_FILE } from "./discovery.js";
 import * as m from "./generated/models.js";
 import { BY_STATUS } from "./errors.js";
+import { EXAMPLES } from "./generated/examples.js";
 import { bearer, sign } from "./proof.js";
-/** The operations it serves; every other v1 route answers 501. */
-export const SERVED = ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting",
+/** The operations it has a behaviour of its own for; every other one it serves answers its scripted answer or example. */
+export const OWN = ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting",
     "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
     "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage",
     "agents.instance_actions", "agents.profiles", "agents.process", "jobs.get"];
+/** The public operations it does not serve, each with why (they answer 501): the Python fake's, word for word. */
+export const NOT_SERVED = {
+    "approvals.answer": "only the person answers a held change, through the signed companion app on the real engine; in a test, fake.approve(id) or fake.deny(id) stands in for them",
+    "approvals.challenge": "the person's confirmation step of a held change runs on the real engine only; in a test, fake.approve(id) or fake.deny(id) stands in for the whole answer",
+    "approvals.confirm": "the person's confirmation step of a held change runs on the real engine only; in a test, fake.approve(id) or fake.deny(id) stands in for the whole answer",
+};
+/** Every public operation it serves: all but those NOT_SERVED. */
+export const SERVED = m.ROUTES.map((route) => route.operation).filter((op) => !(op in NOT_SERVED));
 /** What `troubleOnCheck` can make a check answer (the client must block on each, security review S3). */
 export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"];
 /** The statuses whose answer is final for a repeated change (as the engine's router keeps them). */
@@ -90,6 +102,10 @@ export class FakeEngine {
     troubleOnCheck = null;
     calls = [];
     checked = [];
+    /** (operation, body) of each change answered by default, in order. */
+    changes = [];
+    /** Operation -> what the test scripted it to answer (`answer`). */
+    #answers = new Map();
     /** Every request's `blackbox-client` header ("" none), in order. */
     clients = [];
     /** The Idempotency-Keys it has seen, as the engine's router keeps them: the change, its status and its answer. */
@@ -168,6 +184,16 @@ export class FakeEngine {
     failNext(operation, times = 1, status = 503, retryAfter = null) {
         this.#failures.set(operation, [...(this.#failures.get(operation) ?? []), ...Array(times).fill([status, retryAfter])]);
     }
+    /** What `operation` answers from now on (a record; for a list operation, an array of them), in place of its example.
+     * Only for an operation without a behaviour of its own (`OWN` has its own scripts). */
+    answer(operation, record) {
+        if (OWN.includes(operation) || !SERVED.includes(operation)) {
+            throw new Error(`${operation} is scripted another way (OWN) or not served (NOT_SERVED)`);
+        }
+        this.#answers.set(operation, record);
+    }
+    /** `operation`'s example answer (the spec's), what it answers until the test scripts another. */
+    example(operation) { return structuredClone(EXAMPLES[operation]); }
     /** The person said yes: the same change, sent again, applies (as the engine's approvals do). */
     approve(id) { this.close_(id, "approved"); }
     deny(id) { this.close_(id, "denied"); }
@@ -347,6 +373,18 @@ export class FakeEngine {
         return { state: "on", api: API, engine_version: this.engineVersion, home: this.home, instance_id: this.instanceId,
             proof: nonce ? sign(this.key, nonce, this.port, this.instanceId) : null };
     }
+    /** An operation without a behaviour of its own: held when asked, recorded, answered (scripted, else its example). */
+    byDefault(route, body) {
+        if (route.changes && this.holdChanges && route.mayHold) {
+            this.holdUnlessApproved(`${route.operation} (a change the fake engine holds)`, route.operation, body);
+        }
+        if (route.changes)
+            this.changes.push([route.operation, body]);
+        if (!this.#answers.has(route.operation))
+            return this.example(route.operation);
+        const scripted = this.#answers.get(route.operation);
+        return Array.isArray(scripted) ? this.page(scripted) : scripted;
+    }
     findingsPage(limit, offset) {
         const more = this.#findings.length > offset + limit;
         return { items: this.#findings.slice(offset, offset + limit), next_cursor: more ? String(offset + limit) : null,
@@ -365,7 +403,7 @@ export class FakeEngine {
         this.#asks.push(ask);
         return ask;
     }
-    async answer(method, raw, token, body, response) {
+    async dispatch(method, raw, token, body, response) {
         const url = new URL(raw, "http://127.0.0.1");
         for (const { route, pattern } of ROUTES) {
             const found = pattern.exec(url.pathname);
@@ -378,8 +416,11 @@ export class FakeEngine {
             if (status)
                 throw new Refused(status, BY_STATUS[status] ?? (status >= 500 ? "internal" : "invalid_request"), `the fake engine answered ${status} on purpose`, status >= 500 || status === 429, retryAfter);
             const handler = this.handlers[route.operation];
+            if (!handler && !SERVED.includes(route.operation)) {
+                throw new Refused(501, "internal", `the fake engine does not serve ${route.operation}: ${NOT_SERVED[route.operation] ?? ""}`);
+            }
             if (!handler)
-                throw new Refused(501, "internal", `the fake engine does not serve ${route.operation}`);
+                return [200, this.byDefault(route, body)];
             return [200, await handler({ id: decodeURIComponent(found[1] ?? ""), query: url.searchParams, body, response })];
         }
         throw new Refused(404, "not_found", `no v1 route ${method} ${url.pathname}`);
@@ -405,7 +446,7 @@ export class FakeEngine {
                 extra["idempotent-replayed"] = "true";
             }
             else {
-                [status, answer] = await this.answer(request.method ?? "GET", request.url ?? "/", header(request, "x-blackbox-token"), body, response);
+                [status, answer] = await this.dispatch(request.method ?? "GET", request.url ?? "/", header(request, "x-blackbox-token"), body, response);
                 if (answer === undefined)
                     return; // a late answer the test ended
             }

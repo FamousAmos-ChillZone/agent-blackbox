@@ -14,12 +14,19 @@
  * It serves the v1 contract on a free loopback port and enforces each route's scopes from the generated
  * route table as the engine does: an agent may never change state (403 `agent_cannot_change`), an
  * unidentified caller (`callersAreUnidentified = true`) reads nothing but health, check and the threat
- * status (401). A route it does not serve answers 501, never a made-up success.
+ * status (401). Every other public operation answers what the test scripted (`fake.answer(operation, record)`),
+ * else the spec's example (`generated/examples.ts`: a shape, never data); a change is recorded in `fake.changes` and
+ * held with `holdChanges`. The few it can not stand in for (`NOT_SERVED`, each with its reason, the Python fake's)
+ * answer 501, never a made-up success.
  */
 import { type AgentClient, type ConnectOptions } from "./client.ts";
 import * as m from "./generated/models.ts";
-/** The operations it serves; every other v1 route answers 501. */
-export declare const SERVED: readonly ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request", "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage", "agents.instance_actions", "agents.profiles", "agents.process", "jobs.get"];
+/** The operations it has a behaviour of its own for; every other one it serves answers its scripted answer or example. */
+export declare const OWN: readonly ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request", "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage", "agents.instance_actions", "agents.profiles", "agents.process", "jobs.get"];
+/** The public operations it does not serve, each with why (they answer 501): the Python fake's, word for word. */
+export declare const NOT_SERVED: Readonly<Record<string, string>>;
+/** Every public operation it serves: all but those NOT_SERVED. */
+export declare const SERVED: readonly string[];
 /** What `troubleOnCheck` can make a check answer (the client must block on each, security review S3). */
 export declare const TROUBLES: readonly ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"];
 export declare class FakeEngine {
@@ -39,6 +46,8 @@ export declare class FakeEngine {
     troubleOnCheck: (typeof TROUBLES)[number] | null;
     readonly calls: [string, string][];
     readonly checked: Record<string, unknown>[];
+    /** (operation, body) of each change answered by default, in order. */
+    readonly changes: [string, Record<string, unknown>][];
     /** Every request's `blackbox-client` header ("" none), in order. */
     readonly clients: string[];
     /** Every credential a request carried, in order. */
@@ -72,6 +81,11 @@ export declare class FakeEngine {
     /** `jobs.get` of `id` answers `states` one per read, then the last one again: for testing a wait. */
     scriptJob(id: string, states: m.Job[]): void;
     failNext(operation: string, times?: number, status?: number, retryAfter?: number | null): void;
+    /** What `operation` answers from now on (a record; for a list operation, an array of them), in place of its example.
+     * Only for an operation without a behaviour of its own (`OWN` has its own scripts). */
+    answer(operation: string, record: unknown): void;
+    /** `operation`'s example answer (the spec's), what it answers until the test scripts another. */
+    example(operation: string): unknown;
     /** The person said yes: the same change, sent again, applies (as the engine's approvals do). */
     approve(id: string): void;
     deny(id: string): void;
@@ -95,10 +109,12 @@ export declare class FakeEngine {
     private eventsAfter;
     private pageAfter;
     private health;
+    /** An operation without a behaviour of its own: held when asked, recorded, answered (scripted, else its example). */
+    private byDefault;
     private findingsPage;
     private updateSettings;
     private newAsk;
-    private answer;
+    private dispatch;
     private reply;
     /** A failed request's status and answer: a held change (428) or the error envelope (a Retry-After into `extra`). */
     private failure;
