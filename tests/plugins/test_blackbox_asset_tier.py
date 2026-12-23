@@ -255,7 +255,7 @@ class _Watched(Mapping):
 
 
 def test_the_tier_read_looks_up_one_asset_per_row_however_many_have_a_tier():
-    """The tier read is one dict lookup per row: reading rows never walks the assets' facts, so it costs the same
+    """The tier read is at most one dict lookup per rule it builds: reading rows never walks the assets' facts, so it costs the same
     whether 600 or 600,000 assets have a tier.
 
     WHY a count, not a clock (review 2026-12-23): the p95 of the tier path against the pre-R1 path was a wall-time
@@ -269,7 +269,7 @@ def test_the_tier_read_looks_up_one_asset_per_row_however_many_have_a_tier():
     rules = lookup.VerifiedLookup(scope, StoreClient("http://127.0.0.1:7878/query"))._rules_from(rows, "dependency")
     assert rules, "the rows built no rules"
     assert watched.walks == 0, f"reading {len(rows)} rows walked every asset's facts {watched.walks} time(s)"
-    assert watched.lookups <= len(rows), f"{watched.lookups} asset lookups for {len(rows)} rows"
+    assert watched.lookups <= len(rules), f"{watched.lookups} asset lookups for {len(rules)} rules ({len(rows)} rows)"
 
 
 # ------------------------------------------------------------------ review additions (verify R1)
