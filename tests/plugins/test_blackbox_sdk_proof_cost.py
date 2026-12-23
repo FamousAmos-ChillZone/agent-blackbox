@@ -19,10 +19,7 @@ from __future__ import annotations
 
 import http.client
 import json
-import os
 import statistics
-import subprocess
-import select
 import sys
 import time
 from pathlib import Path
@@ -35,51 +32,18 @@ if str(REPO / "plugins" / "blackbox" / "sdk" / "python") not in sys.path:
     sys.path.insert(0, str(REPO / "plugins" / "blackbox" / "sdk" / "python"))
 
 import blackbox
+from _real_engine import real_engine
 from blackbox import discovery, proof
 
 pytestmark = pytest.mark.integration
 #: Requests per way; the first WARMUP of each are not counted.
 ROUNDS, WARMUP = 300, 20
-START_SECONDS = 60
-ENGINE = r"""
-import os, socket, sys, threading
-sys.path.insert(0, sys.argv[1])
-import uvicorn
-from plugins.blackbox.dashboard import server, v1_routes
-from plugins.blackbox import agent_hooks
-v1_routes.scope.asker_of = lambda _request: agent_hooks.Asker(pid=1, program="/usr/bin/bench", signer="", agent="",
-                                                              read=True)
-app = server.create_app()
-with socket.socket() as probe:
-    probe.bind(("127.0.0.1", 0))
-    port = probe.getsockname()[1]
-engine = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, lifespan="off", log_level="error"))
-thread = threading.Thread(target=engine.run, daemon=True)
-thread.start()
-waiting = threading.Event()
-while not engine.started:
-    waiting.wait(0.01)
-v1_routes.publish(app, port)
-print("ready", flush=True)
-sys.stdin.readline()
-engine.should_exit = True
-thread.join(10)
-"""
 
 
 @pytest.fixture()
 def engine(tmp_path):
-    env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp_path), "HERMES_HOME": str(tmp_path / "hermes"),
-           "BLACKBOX_HOME": str(tmp_path / "blackbox"), "TZ": "UTC"}
-    (tmp_path / "blackbox").mkdir()
-    process = subprocess.Popen([sys.executable, "-c", ENGINE, str(REPO)], env=env, stdin=subprocess.PIPE,
-                               stdout=subprocess.PIPE, text=True)
-    try:
-        ready, _, _ = select.select([process.stdout], [], [], START_SECONDS)   # never wait on an engine that hangs
-        assert ready and process.stdout.readline().strip() == "ready", "the engine did not start in time"
-        yield tmp_path / "blackbox"
-    finally:
-        process.communicate("stop\n", timeout=START_SECONDS)
+    with real_engine(tmp_path) as home:
+        yield home
 
 
 def _timed(call, rounds: int = ROUNDS) -> list[float]:
