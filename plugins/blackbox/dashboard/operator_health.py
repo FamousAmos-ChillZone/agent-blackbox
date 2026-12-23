@@ -7,7 +7,7 @@ Usage (``community_routes`` mounts ``GET /api/health`` on it, and hands :func:`r
     items, inputs = operator_health.reading(community_read, node_reachable, settings)   # typed: what both serve
 
 Split out of ``community_routes`` by the size alarm: the health view is its own concern (the community endpoints
-only serve it). It reads the community card's membership reading (``community_routes.MEMBERSHIP_STATUS``) at call
+only serve it). It reads the community card's membership reading (``community.MEMBERSHIP_STATUS``) at call
 time, so both share one reading per TTL.
 """
 
@@ -23,7 +23,7 @@ if TYPE_CHECKING:   # the route module imports this one: its type names only, ne
 
 def admission_value(cfg: Any) -> str:
     """The admission state for the health banner, "" when no graph is configured."""
-    from .community_routes import MEMBERSHIP_STATUS
+    from ..community import MEMBERSHIP_STATUS
     if not getattr(cfg, "context_graph_id", ""):
         return ""
     status = MEMBERSHIP_STATUS.read(cfg)

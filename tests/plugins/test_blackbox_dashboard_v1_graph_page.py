@@ -331,7 +331,7 @@ def test_the_graph_is_asked_whether_it_still_arrives_only_when_no_transfer_runs(
                                                          source_count=lambda source: 0, community_fingerprint=""))
     load_blackbox("sync.state").write("running", context_graph_id=graph.context_graph_id, phase="snapshot")
     asked = []
-    monkeypatch.setattr(load_blackbox("dashboard.sync_meter"), "verified_graph_still_arriving",
+    monkeypatch.setattr(load_blackbox("sync.meter"), "verified_graph_still_arriving",
                         lambda cfg: asked.append(1) or False)
     answer = dashboard_client(v1.app, base_url="http://127.0.0.1").get("/api/graph-status")
     assert answer.status_code == 200, answer.text

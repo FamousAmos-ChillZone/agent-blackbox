@@ -43,7 +43,7 @@ logger = logging.getLogger(__name__)
 STALL_SECONDS = 20 * 60
 #: :meth:`SyncProgressWatch.first_sync` before a first sync shows numbers (bounded by STALL_SECONDS).
 STARTING = "starting"
-#: The meter's ``lookups["state"]`` that proves verified checks are answered now (``sync_meter.lookup_status``).
+#: The meter's ``lookups["state"]`` that proves verified checks are answered now (``sync.meter.lookup_status``).
 LOOKUPS_LIVE = "live"
 
 

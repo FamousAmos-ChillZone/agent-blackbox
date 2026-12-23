@@ -18,7 +18,7 @@ from typing import Any, Callable
 from ... import attach, audit, community
 from ...kernel import constants
 from .. import community_routes
-from ..safe_payloads import safe_text
+from ...ruleset import browse_page
 from .profiles import _profile_activity_state, _workspace_key
 
 logger = logging.getLogger(__name__)
@@ -135,8 +135,8 @@ def agents_payload(src: AgentSources) -> Any:
     for (fw, _addr), row in found.items():  # local agents' own (verified) report counts
         row["reports"] = max(row.get("reports", 0), own_by_framework.get(fw, 0))
     community_out = [
-        {**agent, "address": safe_text(agent["address"], 128),
-         "frameworks": [safe_text(fw, 32) for fw in agent["frameworks"]]}
+        {**agent, "address": browse_page.safe_text(agent["address"], 128),
+         "frameworks": [browse_page.safe_text(fw, 32) for fw in agent["frameworks"]]}
         for agent in community.community_agents(reports, own_author)
     ]
 

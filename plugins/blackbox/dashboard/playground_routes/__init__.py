@@ -68,23 +68,23 @@ def state_payload(lane_of: LaneReader = _read_now, settings: Optional[Settings] 
 
 
 # The lane is what OTHER members wrote: every string in it is sanitized like the community tier's
-# (safe_payloads — stripped, clamped, defanged; identifiers verbatim but stripped), never served raw.
+# (``ruleset.browse_page.safe_text`` — stripped, clamped, defanged; identifiers verbatim but stripped), never served raw.
 
 def _safe_lane(lane: dict[str, Any]) -> dict[str, Any]:
-    from ..safe_payloads import safe_identifier, safe_text
-    lane["entries"] = [{**entry, "identifier": safe_identifier(entry["identifier"]),
-                        "reporter": safe_text(entry["reporter"], 64), "severity": safe_text(entry["severity"], 16),
-                        "fields": [(safe_text(key, 64), safe_text(value, 300)) for key, value in entry["fields"]]}
+    from ...ruleset import browse_page
+    lane["entries"] = [{**entry, "identifier": browse_page.safe_identifier(entry["identifier"]),
+                        "reporter": browse_page.safe_text(entry["reporter"], 64), "severity": browse_page.safe_text(entry["severity"], 16),
+                        "fields": [(browse_page.safe_text(key, 64), browse_page.safe_text(value, 300)) for key, value in entry["fields"]]}
                        for entry in lane["entries"]]
     return lane
 
 
 def _safe_detail(detail: dict[str, Any]) -> dict[str, Any]:
-    from ..safe_payloads import safe_identifier, safe_text
-    out = {safe_text(key, 64): (safe_text(value, 300) if isinstance(value, str) else value) for key, value in detail.items()}
-    out["identifier"] = safe_identifier(detail["identifier"])
+    from ...ruleset import browse_page
+    out = {browse_page.safe_text(key, 64): (browse_page.safe_text(value, 300) if isinstance(value, str) else value) for key, value in detail.items()}
+    out["identifier"] = browse_page.safe_identifier(detail["identifier"])
     if "sandboxReporters" in detail:
-        out["sandboxReporters"] = [safe_text(reporter, 64) for reporter in detail["sandboxReporters"]]
+        out["sandboxReporters"] = [browse_page.safe_text(reporter, 64) for reporter in detail["sandboxReporters"]]
     return out
 
 
@@ -101,12 +101,12 @@ def graph_payload(q: str, category: str, ecosystem: str, offset: int, limit: int
     """The sandbox lane as a Community graph page."""
     from ... import playground
 
-    from ..safe_payloads import safe_identifier, safe_text
+    from ...ruleset import browse_page
 
     page = playground.graph.graph_page(_sandbox_view(lane_of, settings), q=q, category=category, ecosystem=ecosystem,
                                        offset=offset, limit=limit)
-    page["threats"] = [{**threat, "identifier": safe_identifier(threat["identifier"]), "name": safe_text(threat["name"]),
-                        "severity": safe_text(threat["severity"], 16)} for threat in page["threats"]]
+    page["threats"] = [{**threat, "identifier": browse_page.safe_identifier(threat["identifier"]), "name": browse_page.safe_text(threat["name"]),
+                        "severity": browse_page.safe_text(threat["severity"], 16)} for threat in page["threats"]]
     return page
 
 
