@@ -152,3 +152,27 @@ def test_on_serves_the_tools_result_and_says_when_the_text_was_cut(v1, monkeypat
     assert body["tool_result"] == "HTTP/1.1 200 OK" and body["truncated"] is True
     plain = v1.client.get(f"/api/v1/findings/occurrences/{occurrence}", headers=_owner(v1)).json()
     assert plain["tool_result"] == "" and plain["truncated"] is False
+
+
+def test_a_secret_kept_by_an_older_build_is_redacted_when_read(v1, monkeypatch):
+    """Review of the findings line: the conversation was cleaned only when written, so a row an older build wrote (before
+    a redaction rule it lacked) served its secret as it was kept. Every occurrence read cleans it with today's rules."""
+    audit = load_blackbox("audit")
+    audit.record(event="post_tool_call", detail={"session_id": "s-old", "tool_name": "terminal",
+                                                 "context": {"turns": [{"role": "user", "text": "PLACEHOLDER-TURN"}],
+                                                             "input": "PLACEHOLDER-INPUT", "result": "PLACEHOLDER-RESULT"}},
+                 findings=[{"identifier": "urn:ioc:evil.example", "category": "ioc", "severity": "high",
+                            "title": "a listed domain", "evidence": "curl evil.example"}])
+    token = "ghp_" + "Ab1" * 12   # made up; the shape the rules redact
+    home = load_blackbox("kernel.constants").blackbox_home()
+    for log in home.glob("findings*.jsonl"):   # as an older build kept it: the secret in the stored row itself
+        text = log.read_text(encoding="utf-8")
+        for place in ("TURN", "INPUT", "RESULT"):
+            text = text.replace(f"PLACEHOLDER-{place}", f"{place.lower()} {token}")
+        log.write_text(text, encoding="utf-8")
+    occurrence = next(row["occurrence"] for row in audit.read_findings(limit=5) if row.get("session_id") == "s-old")
+    _serve(monkeypatch, "on")
+    body = v1.client.get(ROUTE.format(occurrence), headers=_owner(v1)).json()
+    assert body["included"] is True
+    assert token not in json.dumps(body)
+    assert body["tool_result"].startswith("result ") and body["tool_input"].startswith("input ")
