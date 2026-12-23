@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,006 Python files, 150,196 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,007 Python files, 150,208 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -938,7 +938,7 @@ plugins/blackbox/
 | `community/` | 72 | 10,805 | `███████` |
 | `dashboard/` | 67 | 8,634 | `██████` |
 | `ruleset/` | 46 | 8,410 | `██████` |
-| `engine/` | 36 | 5,593 | `████` |
+| `engine/` | 37 | 5,605 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `sdk/` | 29 | 4,179 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
@@ -2007,7 +2007,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 36 files · 5,593 lines</summary>
+<summary><b><code>engine/</code></b> · 37 files · 5,605 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2024,10 +2024,11 @@ Click a module to open its file list.
 | `conversation/__init__.py` | Conversation text through v1: the person's switch for who may READ the conversation text |
 | `conversation/read.py` | Reading the conversation around ONE finding occurrence through v1 (DEC-290, design §16.3; privacy review L1, L2, (b); security review |
 | `conversation/setting.py` | The person's switch for conversation text read through v1: who may READ the conversation |
-| `conversation/watch.py` | The watch suggestion for one stored finding occurrence |
 | `custom_agents.py` | A developer's own agent (``bb.agent(name)``, design P7): the label ``custom:<name>`` its checks carry, bound to the |
 | `errors.py` | The engine's side of the error contract: the stable codes, and the envelope every failed v1 answer carries |
 | `facade.py` | The ``Engine``: the one object the v1 handlers (and later the CLI) use over the existing packages |
+| `findings/__init__.py` | The engine's reads about one stored finding that are not conversation text: the watch rule a finding |
+| `findings/watch.py` | The watch suggestion for one stored finding occurrence |
 | `instances.py` | The agents screen's instances and coverage, read from ``agent_hooks`` and mapped to the public records |
 | `jobs.py` | The engine's long calls (a graph sync, an agent rescan): each runs on a daemon thread of its own and is asked |
 | `models/__init__.py` | The engine SDK's public records (``records``) and the facts the generators read from them (``schema``) |
