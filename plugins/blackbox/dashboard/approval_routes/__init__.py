@@ -42,6 +42,7 @@ from typing import Any, Awaitable, Callable
 
 from ... import approvals, attach, shields
 from ...approvals import Approvals
+from ..request_body import Receive, read_bounded
 
 #: The most of a gated request's body read (the dashboard's settings bodies are small).
 MAX_BODY_BYTES = 256 * 1024
@@ -64,7 +65,6 @@ ASK = "Waiting for your confirmation in your companion app (or confirm it with y
 SCRIPT = Path(__file__).resolve().parents[1] / "static" / "approvals.js"
 
 Scope = dict[str, Any]
-Receive = Callable[[], Awaitable[dict[str, Any]]]
 Send = Callable[[dict[str, Any]], Awaitable[None]]
 
 
@@ -83,7 +83,7 @@ class Gate:
         # more lenient (json.loads(bytes) reads UTF-16/32, and the route reads past MAX_BODY_BYTES),
         # so a UTF-16 or padded body used to reach it unjudged and turn protection down with no
         # approval (FIX-PENDING-429f33, pentest 2026-12-03). Fail closed: unknown takes the protective branch.
-        body, more = await _read(receive)
+        body, more = await read_bounded(receive, MAX_BODY_BYTES)
         if more:
             await _json(send, 413, {"ok": False, "errors": [f"a change to protection is at most {MAX_BODY_BYTES} bytes"]})
             return
@@ -112,19 +112,6 @@ class Gate:
                                             "errors": [message, *decision.reasons]})
         else:   # fail closed: a decision the gate does not know is never applied (owner review of I1)
             await _json(send, 500, {"ok": False, "errors": ["Blackbox could not decide this change, so it was not made."]})
-
-
-async def _read(receive: Receive) -> tuple[bytes, bool]:
-    chunks, size = [], 0
-    while True:
-        message = await receive()
-        chunk = message.get("body", b"")
-        chunks.append(chunk)
-        size += len(chunk)
-        if size > MAX_BODY_BYTES:
-            return b"".join(chunks), True
-        if not message.get("more_body"):
-            return b"".join(chunks), False
 
 
 def _replay(body: bytes, more: bool, receive: Receive | None = None) -> Receive:
