@@ -30,7 +30,7 @@ import { bearer, sign } from "./proof.js";
 export const SERVED = ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting",
     "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
     "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage",
-    "agents.instance_actions", "agents.profiles", "agents.process"];
+    "agents.instance_actions", "agents.profiles", "agents.process", "jobs.get"];
 /** What `troubleOnCheck` can make a check answer (the client must block on each, security review S3). */
 export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"];
 /** The statuses whose answer is final for a repeated change (as the engine's router keeps them). */
@@ -94,6 +94,8 @@ export class FakeEngine {
     clients = [];
     /** The Idempotency-Keys it has seen, as the engine's router keeps them: the change, its status and its answer. */
     #keys = new Map();
+    /** The states each scripted job answers in turn (`scriptJob`). */
+    #jobs = new Map();
     /** Every credential a request carried, in order. */
     tokensSeen = [];
     /** What an impostor on the port was sent (`swapInImpostor`). */
@@ -159,6 +161,8 @@ export class FakeEngine {
         done(); this.#waiting.clear(); }
     /** The next `times` calls of `operation` answer `status` (a 5xx or a 429 is marked retryable), with a `Retry-After`
      * of `retryAfter` seconds when given. */
+    /** `jobs.get` of `id` answers `states` one per read, then the last one again: for testing a wait. */
+    scriptJob(id, states) { this.#jobs.set(id, [...states]); }
     failNext(operation, times = 1, status = 503, retryAfter = null) {
         this.#failures.set(operation, [...(this.#failures.get(operation) ?? []), ...Array(times).fill([status, retryAfter])]);
     }
@@ -295,6 +299,10 @@ export class FakeEngine {
         "agents.instance_actions": ({ id }) => (this.actions[id] ? this.page(this.actions[id]) : missing()),
         "agents.profiles": () => this.page(this.profiles),
         "agents.process": ({ id }) => ({ pid: /^\d+$/.test(id) ? Number(id) : 0 }),
+        "jobs.get": ({ id }) => {
+            const states = this.#jobs.get(id);
+            return !states?.length ? missing() : states.length > 1 ? states.shift() : states[0];
+        },
     };
     /** The events after `cursor`: a gap first when its epoch is gone or its place was trimmed; waits up to
      * `wait` seconds (at most 25) for the next when there is none. */

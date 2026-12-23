@@ -349,7 +349,8 @@ class Event:
 
 @dataclass(frozen=True)
 class Job:
-    """A long call (a sync, a rescan) running in the engine; ask it again by ``id`` until it is done."""
+    """A long call (a sync, a rescan) running in the engine; ask it again by ``id`` until it is done. *progress*: how
+    far it is, 0 to 1 (None while it can not tell); *message*: what it is doing now, in words ("" none)."""
 
     id: str
     kind: str = ""
@@ -357,6 +358,8 @@ class Job:
     started_at: float = 0.0
     finished_at: Optional[float] = None
     error_code: Optional[str] = None
+    progress: Optional[float] = None
+    message: str = ""
 
 
 @dataclass(frozen=True)

@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,004 Python files, 149,579 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,005 Python files, 149,682 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -939,8 +939,8 @@ plugins/blackbox/
 | `dashboard/` | 69 | 8,877 | `██████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `engine/` | 33 | 5,010 | `███` |
-| `sdk/` | 29 | 4,124 | `███` |
+| `engine/` | 33 | 5,038 | `███` |
+| `sdk/` | 30 | 4,199 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,526 | `██` |
@@ -2008,7 +2008,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 33 files · 5,010 lines</summary>
+<summary><b><code>engine/</code></b> · 33 files · 5,038 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2093,7 +2093,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 29 files · 4,124 lines</summary>
+<summary><b><code>sdk/</code></b> · 30 files · 4,199 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2124,6 +2124,7 @@ Click a module to open its file list.
 | `python/blackbox/testing/agents.py` | The test engine's agents operations: ``agents.list``, the instances (``agents.instances``, ``agents.instance``) |
 | `python/blackbox/testing/event_log.py` | The FakeEngine's event log: what ``GET /api/v1/events`` reads — ordered, trimmed, resumable, gaps said out loud |
 | `python/blackbox/testing/impostor.py` | A program that takes the engine's port after a client connected: answers like an engine (a proof it can not |
+| `python/blackbox/testing/jobs.py` | The FakeEngine's jobs (``jobs.get``): the states a test scripts for a job id (``fake.script_job``), answered one per |
 | `python/blackbox/testing/serving.py` | How the ``FakeEngine`` answers on the wire (split from the package entry by the size alarm): its request handler |
 | `python/blackbox/transport.py` | The one way the client sends a request: HTTP to 127.0.0.1, one connection per request, proven first |
 

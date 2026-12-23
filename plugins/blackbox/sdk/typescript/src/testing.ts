@@ -32,7 +32,7 @@ import { bearer, sign } from "./proof.ts";
 export const SERVED = ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting",
   "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
   "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage",
-  "agents.instance_actions", "agents.profiles", "agents.process"] as const;
+  "agents.instance_actions", "agents.profiles", "agents.process", "jobs.get"] as const;
 /** What `troubleOnCheck` can make a check answer (the client must block on each, security review S3). */
 export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"] as const;
 
@@ -92,6 +92,8 @@ export class FakeEngine {
   readonly clients: string[] = [];
   /** The Idempotency-Keys it has seen, as the engine's router keeps them: the change, its status and its answer. */
   #keys = new Map<string, [string, number, unknown]>();
+  /** The states each scripted job answers in turn (`scriptJob`). */
+  #jobs = new Map<string, m.Job[]>();
   /** Every credential a request carried, in order. */
   readonly tokensSeen: string[] = [];
   /** What an impostor on the port was sent (`swapInImpostor`). */
@@ -158,6 +160,8 @@ export class FakeEngine {
   private wake(): void { for (const done of this.#waiting) done(); this.#waiting.clear(); }
   /** The next `times` calls of `operation` answer `status` (a 5xx or a 429 is marked retryable), with a `Retry-After`
    * of `retryAfter` seconds when given. */
+  /** `jobs.get` of `id` answers `states` one per read, then the last one again: for testing a wait. */
+  scriptJob(id: string, states: m.Job[]): void { this.#jobs.set(id, [...states]); }
   failNext(operation: string, times = 1, status = 503, retryAfter: number | null = null): void {
     this.#failures.set(operation, [...(this.#failures.get(operation) ?? []), ...Array(times).fill([status, retryAfter])]);
   }
@@ -282,6 +286,10 @@ export class FakeEngine {
     "agents.instance_actions": ({ id }) => (this.actions[id] ? this.page(this.actions[id]) : missing()),
     "agents.profiles": () => this.page(this.profiles),
     "agents.process": ({ id }) => ({ pid: /^\d+$/.test(id) ? Number(id) : 0 }) as m.AgentProcess,
+    "jobs.get": ({ id }) => {
+      const states = this.#jobs.get(id);
+      return !states?.length ? missing() : states.length > 1 ? states.shift() : states[0];
+    },
   };
 
   /** The events after `cursor`: a gap first when its epoch is gone or its place was trimmed; waits up to

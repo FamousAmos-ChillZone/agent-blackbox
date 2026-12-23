@@ -183,8 +183,10 @@ class Engine:
         from ..kernel.config import load_blackbox_config
 
         def work() -> Optional[str]:
+            self.jobs.report(None, "bringing the local threat graph up to date")
             result = sync.run_once(load_blackbox_config, ruleset)
             if result.get("busy"):
+                self.jobs.report(None, "another sync is running; waiting for it to end")
                 deadline, pause = time.monotonic() + SYNC_WATCH_SECONDS, threading.Event()
                 while sync.background.LOCK.locked() and time.monotonic() < deadline:
                     pause.wait(SYNC_WATCH_STEP_SECONDS)
@@ -240,6 +242,7 @@ class Engine:
         from .. import attach
 
         def work() -> Optional[str]:
+            self.jobs.report(None, "looking for agents to protect")
             attach.AgentRescan(stopped=lambda: False).once(force=True)
             return None
         return self.jobs.start("agents.rescan", work)

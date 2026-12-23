@@ -128,6 +128,7 @@ read, retried once: audit
 | `hold_changes = True` | `holdChanges = true` | every change waits for the person, as a weakening change does |
 | `answer_held = "approved"` | `answerHeld = "approved"` | answer held changes at once, as if the person did (`"denied"` for no) |
 | `keys` | (kept inside) | the Idempotency-Keys the fake has seen: a change sent again with its key answers its first outcome, marked replayed |
+| `script_job(id, states)` | `scriptJob(id, states)` | `jobs.get` of that job answers the states one per read, then the last again |
 | `fail_next(operation)` | `failNext(operation)` | the next call of that operation fails once, so you can test retries (`retry_after=` / a fourth argument adds a `Retry-After`) |
 | `stop()` | `await stop()` | stop answering, as if Blackbox went away |
 
