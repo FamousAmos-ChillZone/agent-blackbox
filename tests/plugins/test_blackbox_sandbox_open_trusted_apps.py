@@ -1,5 +1,5 @@
 """Sandbox permissions — the broker opens only apps a sandboxed agent can not have built
-(plugins/blackbox/shields/files/sandbox/platform/root_owned.py, platform/macos/opener.py,
+(plugins/blackbox/kernel/root_owned/, platform/macos/opener.py,
 platform/linux/opener.py, brokered/open_apps.py; independent review 2026-11-26, finding 1, HIGH).
 
 The sandbox refuses writes by a deny list, so an agent may write wherever the person may:
