@@ -127,10 +127,10 @@ const scenarios: Record<string, () => Promise<void>> = {
   trouble_cut: trouble,
   trouble_malformed: trouble,
   trouble_garbage: trouble,
-  async agent_label_and_session() {
+  async agent_label() {
     const agent = (await connect({ asAgent: true })).agent("my-bot");
     await agent.check("http", { url: "https://example.invalid" });
-    await agent.session("daily-rebalance", () => agent.check("http", { url: "https://example.invalid" }));
+    await agent.check("http", { url: "https://example.invalid" });
   },
   async agent_guard_blocks() {
     const agent = (await connect({ asAgent: true })).agent("my-bot");

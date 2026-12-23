@@ -9,8 +9,6 @@ Usage::
     def run_shell(command: str) -> str: ...
 
     verdict = agent.check("http", {"url": url})       # or ask yourself
-    with agent.session("daily-rebalance"):            # groups its actions in the trail
-        run_shell("make rebalance")
 
 The guard runs the call on allow and flag, refuses it with :class:`errors.Blocked` on block, and on ask
 waits up to ``ask_timeout`` seconds for the person (no answer is no; ``0``: never wait). It works on plain
@@ -24,14 +22,12 @@ borrow its rules). The engine binds the label to the calling program on first us
 from __future__ import annotations
 
 import asyncio
-import contextlib
-import contextvars
 import functools
 import inspect
 import re
 import threading
 import time
-from typing import Any, Callable, Iterator, Mapping, Optional, TypeVar
+from typing import Any, Callable, Mapping, Optional, TypeVar
 
 from . import errors
 from .models import Verdict
@@ -42,8 +38,6 @@ PREFIX = "custom:"
 #: How often a guard asks whether the person answered an ask.
 POLL_SECONDS = 0.5
 Function = TypeVar("Function", bound=Callable[..., Any])
-
-_session: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("blackbox_agent_session", default=None)
 
 
 def _plain_value(value: object) -> object:
@@ -74,16 +68,7 @@ class Agent:
               timeout: Optional[float] = None) -> Verdict:
         """Blackbox's verdict on one action of this agent (``AgentClient.check``'s fail-open policy)."""
         return self._client.check(tool, args, cwd=cwd, timeout=timeout, on_unavailable=self.on_unavailable,
-                                  agent=self.label, session=_session.get())
-
-    @contextlib.contextmanager
-    def session(self, name: str) -> Iterator[None]:
-        """Every check inside the block carries *name* (it groups them in the audit trail)."""
-        token = _session.set(str(name))
-        try:
-            yield
-        finally:
-            _session.reset(token)
+                                  agent=self.label)
 
     def guard(self, function: Optional[Function] = None, *, tool: Optional[str] = None):
         """Check every call of *function* before it runs (a decorator, with or without ``tool=``)."""

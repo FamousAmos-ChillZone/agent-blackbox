@@ -5,18 +5,15 @@
  *   const agent = bb.agent("my-trading-bot");                 // fail-open; { onUnavailable: "block" } fails closed
  *   const runShell = agent.guard((command: string) => exec(command), { tool: "bash" });
  *   await runShell("make rebalance");                          // checked first; throws Blocked when refused
- *   await agent.session("daily-rebalance", async () => { ... });   // every check inside carries the session
  *
  * The guard runs the call on allow and flag, throws `Blocked` on block, and on ask waits up to `askTimeoutMs`
  * for the person (no answer is no). COOPERATIVE, NOT A BOUNDARY (S3): Blackbox's hooks and sandbox guard the
  * rest. Each check carries `custom:<name>`, so a developer's agent never names a catalogue agent.
  */
-import { AsyncLocalStorage } from "node:async_hooks";
 import { Blocked } from "./errors.js";
 export const NAME = /^[a-z0-9][a-z0-9-]{0,47}$/;
 export const PREFIX = "custom:";
 const POLL_MS = 500;
-const sessions = new AsyncLocalStorage();
 export class Agent {
     host;
     name;
@@ -35,12 +32,7 @@ export class Agent {
     }
     /** Blackbox's verdict on one action of this agent (the client's fail-open policy). */
     check(tool, args = {}, options = {}) {
-        return this.host.check(tool, args, { ...options, onUnavailable: this.onUnavailable, agent: this.label,
-            session: sessions.getStore() });
-    }
-    /** Run `body` with every check inside it carrying the session `name`. */
-    session(name, body) {
-        return Promise.resolve(sessions.run(String(name), body));
+        return this.host.check(tool, args, { ...options, onUnavailable: this.onUnavailable, agent: this.label });
     }
     /** `fn`, checked before every call. `describe` turns its arguments into the check's arguments. */
     guard(fn, options = {}) {

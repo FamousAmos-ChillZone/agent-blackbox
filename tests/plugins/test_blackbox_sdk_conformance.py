@@ -19,7 +19,7 @@ Contracts:
 - reads are retried after a retryable failure; a check never is;
 - events resume after a saved cursor; a trimmed or reset log gives ONE gap event first, never a silent
   skip (LES-226); "now" starts from the head; a subscription gets only its kind;
-- ``bb.agent(name)``: its checks carry ``custom:<name>`` and the session; its guard runs the call on allow
+- ``bb.agent(name)``: its checks carry ``custom:<name>``; its guard runs the call on allow
   and flag, refuses it (``Blocked``) on block, waits for the person on ask (no answer is no), fails open
   by default and closed by choice; a name that is not a plain lowercase name is refused.
 
@@ -153,8 +153,7 @@ def _after_unproven(fake):
 
 
 def _after_label(fake):
-    assert [(body.get("agent"), body.get("session")) for body in fake.checked] == [
-        ("custom:my-bot", None), ("custom:my-bot", "daily-rebalance")]
+    assert [body.get("agent") for body in fake.checked] == ["custom:my-bot", "custom:my-bot"]
 
 
 SETUP: dict[str, Callable] = {
@@ -162,7 +161,7 @@ SETUP: dict[str, Callable] = {
     "agent_never_changes": lambda fake: None, "unidentified_reads_nothing": _unidentified,
     "unproven": _break_key, "gone": lambda fake: None,
     **{f"trouble_{kind.replace('-', '_')}": _trouble(kind) for kind in FakeEngine.TROUBLES},
-    "agent_label_and_session": lambda fake: None, "agent_guard_blocks": _block,
+    "agent_label": lambda fake: None, "agent_guard_blocks": _block,
     "agent_guard_ask_allowed": _ask("allowed"), "agent_guard_ask_denied": _ask("denied"),
     "agent_fail_open_and_closed": lambda fake: None, "agent_bad_names": lambda fake: None,
     "connect_while_down": _down, "reads_retried_checks_never": _fail_reads_and_a_check,
@@ -180,7 +179,7 @@ PAUSE: dict[str, Callable] = {
     "impostor_after_connect": lambda fake: fake.swap_in_impostor(),
 }
 AFTER: dict[str, Callable] = {"reads_retried_checks_never": _after_retries, "impostor_after_connect": _after_impostor, "owner_reads": _after_owner, "agent_never_changes": _after_agent,
-                              "unproven": _after_unproven, "agent_label_and_session": _after_label}
+                              "unproven": _after_unproven, "agent_label": _after_label}
 
 
 # -- the Python client's side of each scenario ----------------------------------------------------------------
@@ -269,8 +268,7 @@ def _py_gone(fake, pause):
 def _py_agent_label(fake, _pause):
     agent = blackbox.connect(home=fake.home, as_agent=True).agent("my-bot")
     agent.check("http", {"url": "https://example.invalid"})
-    with agent.session("daily-rebalance"):
-        agent.check("http", {"url": "https://example.invalid"})
+    agent.check("http", {"url": "https://example.invalid"})
 
 
 def _py_agent_guard_blocks(fake, _pause):
@@ -418,7 +416,7 @@ PYTHON: dict[str, Callable] = {
     "agent_never_changes": _py_agent_never_changes, "unidentified_reads_nothing": _py_unidentified,
     "unproven": _py_unproven, "gone": _py_gone,
     **{f"trouble_{kind.replace('-', '_')}": _py_trouble for kind in FakeEngine.TROUBLES},
-    "agent_label_and_session": _py_agent_label, "agent_guard_blocks": _py_agent_guard_blocks,
+    "agent_label": _py_agent_label, "agent_guard_blocks": _py_agent_guard_blocks,
     "agent_guard_ask_allowed": _py_agent_ask(True), "agent_guard_ask_denied": _py_agent_ask(False),
     "agent_fail_open_and_closed": _py_agent_fail_modes, "agent_bad_names": _py_agent_bad_names,
     "connect_while_down": _py_connect_while_down, "reads_retried_checks_never": _py_reads_retried,
@@ -661,7 +659,7 @@ def _stand_in_verdict(engine, decision: str = "", message: str = "") -> None:
 
 
 def _real_label(engine) -> None:
-    """``agent_label_and_session`` on the real engine: ``my-bot`` registered, and the guard's verdict stood in for
+    """``agent_label`` on the real engine: ``my-bot`` registered, and the guard's verdict stood in for
     only to see which agent the engine judged each check as."""
     _register(engine, "my-bot")
     _stand_in_verdict(engine)
@@ -743,7 +741,7 @@ NOT_ON_THE_REAL_ENGINE = {
 REAL_SCENARIOS = tuple(sorted(set(SETUP) - set(NOT_ON_THE_REAL_ENGINE)))
 REAL_SETUP: dict[str, Callable] = {"unproven": _real_unproven, "connect_while_down": lambda engine: engine.stop(),
                                    "held_approved": _real_person("approved"), "held_denied": _real_person("denied"),
-                                   "agent_label_and_session": _real_label,
+                                   "agent_label": _real_label,
                                    "owner_reads": _real_owner_reads,
                                    "agent_never_changes": _real_as_agent,
                                    "agent_guard_blocks": lambda engine: (_register(engine, "my-bot"),
@@ -762,7 +760,7 @@ REAL_AFTER: dict[str, Callable] = {"unproven": lambda engine: engine.tokens_seen
                                    or pytest.fail("an agent client sent a token"),
                                    "reads_retried_checks_never": _after_retries,
                                    "impostor_after_connect": _after_impostor,
-                                   "agent_label_and_session": lambda engine: engine.judged_as == ["custom:my-bot"] * 2
+                                   "agent_label": lambda engine: engine.judged_as == ["custom:my-bot"] * 2
                                    or pytest.fail(f"judged as {engine.judged_as}")}
 
 

@@ -51,11 +51,10 @@ class _Awaitable:
 
 
 class AsyncAgent(_Awaitable):
-    """An awaitable :class:`~agent.Agent`: ``await agent.check(...)``; ``guard`` and ``session`` stay as they
-    are (the guard already awaits around ``async`` functions; a session reaches the worker threads,
-    ``asyncio.to_thread`` copies the context)."""
+    """An awaitable :class:`~agent.Agent`: ``await agent.check(...)``; ``guard`` stays as it is (it already
+    awaits around ``async`` functions)."""
 
-    PLAIN = frozenset({"name", "label", "guard", "session", "on_unavailable", "ask_timeout"})
+    PLAIN = frozenset({"name", "label", "guard", "on_unavailable", "ask_timeout"})
 
 
 class AsyncClient(_Awaitable):

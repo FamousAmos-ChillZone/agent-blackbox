@@ -207,15 +207,15 @@ class AgentClient:
             return Health(state="off", api=API, home=str(self.home or ""))
 
     def agent(self, name: str, *, on_unavailable: Optional[str] = None, ask_timeout: float = 0.0) -> Agent:
-        """Protect your own agent or bot: ``agent.check``, ``@agent.guard``, ``agent.session`` (see
+        """Protect your own agent or bot: ``agent.check`` and ``@agent.guard`` (see
         :class:`~blackbox.agent.Agent`). Fail-open unless this client's or this call's ``on_unavailable``
         says "block"."""
         from .agent import Agent
         return Agent(self, name, on_unavailable=on_unavailable or self.options.on_unavailable, ask_timeout=ask_timeout)
 
     def check(self, tool: str, args: Optional[Mapping[str, object]] = None, *, cwd: str = "",
-              timeout: Optional[float] = None, on_unavailable: Optional[str] = None, agent: Optional[str] = None,
-              session: Optional[str] = None) -> Verdict:
+              timeout: Optional[float] = None, on_unavailable: Optional[str] = None,
+              agent: Optional[str] = None) -> Verdict:
         """Blackbox's verdict on one action before it runs. Never raises for the engine's sake, and is never
         retried (a verdict that came late is not one to ask for again).
 
@@ -232,7 +232,8 @@ class AgentClient:
         if fallback not in (ALLOW, BLOCK):
             raise ValueError("on_unavailable is 'allow' or 'block'")
         body: dict[str, object] = {"tool": tool, "args": dict(args or {}), "cwd": cwd}
-        body.update({name: value for name, value in (("agent", agent), ("session", session)) if value})
+        if agent:
+            body["agent"] = agent
         try:
             answer = self.request("POST", CHECK_PATH, body=body, timeout=timeout)
         except errors.EngineNotRunning:

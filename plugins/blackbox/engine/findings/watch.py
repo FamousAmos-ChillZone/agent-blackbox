@@ -6,7 +6,7 @@ the occurrence's id, so the page never sends a finding — its conversation incl
 
 Usage::
 
-    found = conversation.watch_suggestion(occurrence)   # None: no such occurrence (404)
+    found = findings.watch_suggestion(occurrence)   # None: no such occurrence (404)
     found.suggested, found.kind, found.value, found.note
 """
 
@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Optional
 
 from .. import models
-from .read import OCCURRENCE
+from ..conversation import OCCURRENCE
 
 #: What a stored finding answers when it names nothing to watch.
 NOTHING = models.WatchSuggestion(suggested=False)
