@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:257d4b6f51f2e47e0afc696c8c4182b0934eb5d77c5ce9bcd41262787c7cdde3 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:43c025d7aae8b1955f28d6bc56e8d11b764e8b19dda0c52c0bc6704b49c2eb4c */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3717,6 +3717,9 @@ var BlackboxError = class extends Error {
 var EngineUnavailable = class extends BlackboxError {
   static defaultCode = "engine_unavailable";
 };
+var EngineStarting = class extends EngineUnavailable {
+  static defaultCode = "engine_starting";
+};
 var EngineNotRunning = class extends EngineUnavailable {
   static defaultCode = "engine_not_running";
 };
@@ -3772,6 +3775,7 @@ var Blocked = class extends BlackboxError {
 };
 var BY_CODE = {
   engine_unavailable: EngineUnavailable,
+  engine_starting: EngineStarting,
   engine_identity_unproven: EngineIdentityUnproven,
   engine_too_old: EngineTooOld,
   not_authorized: NotAuthorized,
@@ -4710,6 +4714,32 @@ var ACTIVITYENTRY_FIELDS = [
 function decodeActivityEntry(body) {
   return decodeWith(body, "ActivityEntry", ACTIVITYENTRY_FIELDS);
 }
+var OVERVIEWENFORCER_FIELDS = [
+  ["running", () => false],
+  ["blocked_total", () => 0],
+  ["firewall_dropped", () => 0]
+];
+function decodeOverviewEnforcer(body) {
+  return decodeWith(body, "OverviewEnforcer", OVERVIEWENFORCER_FIELDS);
+}
+var OVERVIEWHEALTHITEM_FIELDS = [
+  ["message", () => ""],
+  ["what_to_do", () => ""],
+  ["red", () => false],
+  ["kind", () => "info"]
+];
+function decodeOverviewHealthItem(body) {
+  return decodeWith(body, "OverviewHealthItem", OVERVIEWHEALTHITEM_FIELDS);
+}
+var OVERVIEW_FIELDS = [
+  ["today_checked", () => 0],
+  ["enforcer", () => decodeOverviewEnforcer({}), decodeOverviewEnforcer],
+  ["items", () => [], decodeOverviewHealthItem],
+  ["ruleset_age", () => null]
+];
+function decodeOverview(body) {
+  return decodeWith(body, "Overview", OVERVIEW_FIELDS);
+}
 var THREATRULE_FIELDS = [
   ["identifier", null],
   ["tier", () => "verified"],
@@ -5345,6 +5375,9 @@ var DECODERS2 = {
   WatchSuggestion: decodeWatchSuggestion,
   ActivityFinding: decodeActivityFinding,
   ActivityEntry: decodeActivityEntry,
+  OverviewEnforcer: decodeOverviewEnforcer,
+  OverviewHealthItem: decodeOverviewHealthItem,
+  Overview: decodeOverview,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,
   ShieldEventStep: decodeShieldEventStep,
@@ -5414,6 +5447,7 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/findings/occurrences/{id}", operation: "findings.occurrence", scopes: ["owner"], changes: false, mayHold: false, response: "FindingConversation" },
   { method: "GET", path: "/api/v1/findings/occurrences/{id}/watch", operation: "findings.watch", scopes: ["owner"], changes: false, mayHold: false, response: "WatchSuggestion" },
   { method: "GET", path: "/api/v1/activity", operation: "activity.recent", scopes: ["owner"], changes: false, mayHold: false, response: "ActivityEntry" },
+  { method: "GET", path: "/api/v1/overview", operation: "overview.get", scopes: ["owner"], changes: false, mayHold: false, response: "Overview" },
   { method: "GET", path: "/api/v1/events", operation: "events.read", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Event" },
   { method: "GET", path: "/api/v1/approvals", operation: "approvals.waiting", scopes: ["owner"], changes: false, mayHold: false, response: "Approval" },
   { method: "GET", path: "/api/v1/approvals/{id}", operation: "approvals.get", scopes: ["owner"], changes: false, mayHold: false, response: "Approval" },
@@ -5952,6 +5986,11 @@ var Activity = class extends Namespace {
   /** One page, newest first; `total` is how many entries there are in all. */
   recent(options2 = {}) {
     return this.fetchPage(op("activity.recent"), { limit: options2.limit ?? 20, cursor: options2.cursor });
+  }
+};
+var Overview = class extends Namespace {
+  get() {
+    return this.fetchOne(op("overview.get"));
   }
 };
 var Protection = class extends Namespace {
@@ -6594,6 +6633,7 @@ var Client = class extends AgentClient {
   jobs;
   protection;
   activity;
+  overview;
   /** @internal Build it with `connect()`. */
   constructor(link) {
     super(link);
@@ -6604,6 +6644,7 @@ var Client = class extends AgentClient {
     this.jobs = new Jobs(this);
     this.protection = new Protection(this);
     this.activity = new Activity(this);
+    this.overview = new Overview(this);
   }
   makePermissions() {
     return new Permissions(this);
