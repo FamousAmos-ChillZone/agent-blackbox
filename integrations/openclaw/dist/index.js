@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:47dc861e92977f7633d63f5564ec2e0ce4e815c2a9972c902e3e4ebb42abd91b */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:e885f5ec5f4d6c0e4f9ea587d37011bcecf36a026bb2c4cb11f1c38290dd7400 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -7210,9 +7210,9 @@ var Shields = class extends Namespace {
 };
 var Notifications = class extends Namespace {
   /** The notices after `since` (default: after the delivered cursor, what nobody has shown yet), oldest first, at most
-   * `limit`; with `waitSeconds` (at most 25), the engine answers once one arrives or the time is up. */
+   * `limit`; with `wait` seconds (at most 25), the engine answers once one arrives or the time is up. */
   feed(options2 = {}) {
-    return this.fetchOne(op("notifications.feed"), { since: options2.since, limit: options2.limit ?? 100, wait: options2.waitSeconds || void 0 });
+    return this.fetchOne(op("notifications.feed"), { since: options2.since, limit: options2.limit ?? 100, wait: options2.wait || void 0 });
   }
   /** `holder` (this app's name) shows the notifications for `seconds` (at most 120; 0 gives the lease up): the plugin's
    * own notifier is silent meanwhile. A later claim by another app takes the lease over. The first claim waits for the
@@ -7362,6 +7362,8 @@ var Subscription = class {
   handler;
   gaps = [];
   done;
+  /** The error that ended the subscription, or `null` while it runs or after `cancel()`. */
+  error = null;
   constructor(stream, kind, handler) {
     this.stream = stream;
     this.kind = kind;
@@ -7375,17 +7377,24 @@ var Subscription = class {
     this.stream.close();
   }
   async run() {
-    for await (const event of this.stream) {
-      if (this.kind === event.kind || this.kind === "*") {
-        try {
-          await this.handler(event);
-        } catch (error) {
-          console.error(`blackbox: an events handler failed on ${event.kind} ${event.cursor}:`, error);
-        }
-      } else if (event.kind === "gap") {
-        this.gaps.push(event);
-        console.warn(`blackbox: events from ${event.gap_from} to ${event.gap_to} can no longer be read`);
+    try {
+      for await (const event of this.stream)
+        await this.deliver(event);
+    } catch (error) {
+      this.error = error instanceof Error ? error : new Error(String(error));
+      console.warn(`blackbox: the events subscription for "${this.kind}" ended at ${this.cursor ?? "the start"}:`, this.error);
+    }
+  }
+  async deliver(event) {
+    if (this.kind === event.kind || this.kind === "*") {
+      try {
+        await this.handler(event);
+      } catch (error) {
+        console.error(`blackbox: an events handler failed on ${event.kind} ${event.cursor}:`, error);
       }
+    } else if (event.kind === "gap") {
+      this.gaps.push(event);
+      console.warn(`blackbox: events from ${event.gap_from} to ${event.gap_to} can no longer be read`);
     }
   }
 };

@@ -148,6 +148,11 @@ By default, `on()` starts from now. The samples pass `cursor=None` (`{ cursor: n
 from the oldest event Blackbox still has. A subscription that does not listen to `"gap"` or
 `"*"` keeps any gap in `subscription.gaps` and logs a warning.
 
+While Blackbox is away, a subscription waits and goes on from the same cursor. Any other error
+(for example the key is refused) ends the subscription, and only the subscription: Python logs it
+and its background thread ends; TypeScript keeps it in `subscription.error`, logs it once and
+resolves `subscription.done`, so your program keeps running.
+
 ## Read one page
 
 `bb.events.read(cursor)` (`bb.events.read({ cursor })` in TypeScript) returns one page of events

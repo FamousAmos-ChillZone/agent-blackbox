@@ -83,7 +83,7 @@ each release.
   plugin's own notifier is silent meanwhile; 0 gives it up), `mark_delivered(seq)` (the cursor only moves forward),
   each a `Change`: the first claim of a program other than the paired companion app, and a mark past notices nobody has
   shown, wait for the person,
-  `notifier()`, `test()` and `allow()` — camel-cased in TypeScript (`markDelivered`, `feed({ waitSeconds })`), every
+  `notifier()`, `test()` and `allow()` — camel-cased in TypeScript (`markDelivered`, `feed({ wait })`), every
   one the owner's. `Settings.notifications` is the whole policy now (`watched`, `details`, `quiet_hours`,
   `per_minute`, `muted_agents`, `digest_minutes` added), and `SettingsChange.notifications` is a
   `NotificationPolicyChange` that names only the fields it changes; muting an agent waits for the person.

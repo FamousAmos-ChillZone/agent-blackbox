@@ -507,12 +507,12 @@ export class Shields extends Namespace {
 /** The notifications a companion app shows instead of the plugin's own notifier: the feed, the delivery lease, the
  * delivered cursor and the notifier. Every call is the owner's; the policy (mutes, quiet hours, details) is read and
  * changed with `settings`. Hold the lease while showing (`lease(name, 30)`, renewed; `lease(name, 0)` when done), read
- * `feed({ waitSeconds: 25 })` and `markDelivered(feed.top)` once shown (the cursor never moves back). */
+ * `feed({ wait: 25 })` and `markDelivered(feed.top)` once shown (the cursor never moves back). */
 export class Notifications extends Namespace {
   /** The notices after `since` (default: after the delivered cursor, what nobody has shown yet), oldest first, at most
-   * `limit`; with `waitSeconds` (at most 25), the engine answers once one arrives or the time is up. */
-  feed(options: { since?: number; limit?: number; waitSeconds?: number } = {}): Promise<m.NotificationFeed> {
-    return this.fetchOne(op("notifications.feed"), { since: options.since, limit: options.limit ?? 100, wait: options.waitSeconds || undefined });
+   * `limit`; with `wait` seconds (at most 25), the engine answers once one arrives or the time is up. */
+  feed(options: { since?: number; limit?: number; wait?: number } = {}): Promise<m.NotificationFeed> {
+    return this.fetchOne(op("notifications.feed"), { since: options.since, limit: options.limit ?? 100, wait: options.wait || undefined });
   }
   /** `holder` (this app's name) shows the notifications for `seconds` (at most 120; 0 gives the lease up): the plugin's
    * own notifier is silent meanwhile. A later claim by another app takes the lease over. The first claim waits for the

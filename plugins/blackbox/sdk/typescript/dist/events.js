@@ -4,7 +4,7 @@
  *
  *   const stream = bb.events.stream({ cursor: saved });
  *   for await (const event of stream) { handle(event); saved = stream.cursor; }   // stream.close() ends it
- *   const sub = bb.events.on("finding", (event) => console.log(event.ref));        // sub.cursor, sub.gaps, sub.cancel()
+ *   const sub = bb.events.on("finding", (event) => console.log(event.ref));        // sub.cursor, sub.gaps, sub.error, sub.cancel()
  *   await bb.events.read({ cursor: "now" });                                       // one page; "now": only what comes next
  *
  * A cursor is `<epoch>.<seq>`. When events behind it can no longer be read (trimmed, or the log was reset),
@@ -74,13 +74,20 @@ export class EventStream {
     }
 }
 /** Events of one kind handed to a function. A gap goes to the handler when it listens to "gap" or "*";
- * otherwise it is kept in `gaps` and warned about — never dropped. */
+ * otherwise it is kept in `gaps` and warned about — never dropped.
+ *
+ * A stream error that is not "the engine is away" (the key refused, an engine too old, an event that can not be
+ * decoded) ends the subscription only: it is kept in `error`, warned about once, and `done` still resolves.
+ * WHY: nothing has to await `done`, and Node exits on an unhandled rejection, so a rejecting `done` would let one
+ * subscription stop the app that made it (the Python client's thread logs and ends the same way). */
 export class Subscription {
     stream;
     kind;
     handler;
     gaps = [];
     done;
+    /** The error that ended the subscription, or `null` while it runs or after `cancel()`. */
+    error = null;
     constructor(stream, kind, handler) {
         this.stream = stream;
         this.kind = kind;
@@ -90,19 +97,27 @@ export class Subscription {
     get cursor() { return this.stream.cursor; }
     cancel() { this.stream.close(); }
     async run() {
-        for await (const event of this.stream) {
-            if (this.kind === event.kind || this.kind === "*") {
-                try {
-                    await this.handler(event);
-                }
-                catch (error) {
-                    console.error(`blackbox: an events handler failed on ${event.kind} ${event.cursor}:`, error);
-                }
+        try {
+            for await (const event of this.stream)
+                await this.deliver(event);
+        }
+        catch (error) {
+            this.error = error instanceof Error ? error : new Error(String(error));
+            console.warn(`blackbox: the events subscription for "${this.kind}" ended at ${this.cursor ?? "the start"}:`, this.error);
+        }
+    }
+    async deliver(event) {
+        if (this.kind === event.kind || this.kind === "*") {
+            try {
+                await this.handler(event);
             }
-            else if (event.kind === "gap") {
-                this.gaps.push(event);
-                console.warn(`blackbox: events from ${event.gap_from} to ${event.gap_to} can no longer be read`);
+            catch (error) {
+                console.error(`blackbox: an events handler failed on ${event.kind} ${event.cursor}:`, error);
             }
+        }
+        else if (event.kind === "gap") {
+            this.gaps.push(event);
+            console.warn(`blackbox: events from ${event.gap_from} to ${event.gap_to} can no longer be read`);
         }
     }
 }
