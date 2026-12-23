@@ -3063,7 +3063,7 @@
 
   <div class="wrap">
 
-    <!-- Each shield's "New" banner, drawn by static/shields.js from /api/shields -->
+    <!-- Each shield's "New" banner, drawn by static/shields.js from /api/v1/shields -->
     <div id="shield-banners"></div>
 
     <!-- "Allow Blackbox to notify you" (or the way to System Settings while they are off), drawn by notify-allow.js -->
@@ -3099,7 +3099,7 @@
       <div class="panel ai-panel" id="agent-instances-root" hidden></div>
     </section>
 
-    <!-- One card per shield, drawn by static/shields.js from /api/shields (shown while the shield is on) -->
+    <!-- One card per shield, drawn by static/shields.js from /api/v1/shields (shown while the shield is on) -->
     <div id="shield-cards"></div>
 
     <!-- Threat graph (tabbed) -->
@@ -5580,9 +5580,10 @@
   })();
 
   // ---------- Shields: banners, cards, the events window and Settings groups ----------
-  // Drawn by static/shields.js from /api/shields and the settings view; no shield is named here.
+  // Drawn by static/shields.js from the v1 shields (its cards, events and Engage, through the page's v1 client) and the
+  // settings view; no shield is named here.
   var shieldsUI = BlackboxShields.mount({
-    esc: esc, getJSON: getJSON, postJSON: postJSON, toast: showToast, shortWhen: shortWhen, openSettings: openSettings,
+    esc: esc, v1: v1, postJSON: postJSON, toast: showToast, shortWhen: shortWhen, openSettings: openSettings,
     lockScroll: lockSettingsPageScroll, unlockScroll: unlockSettingsPageScroll,
     onSettingsChange: function () { renderPathsUI(); markDirty(); }
   });

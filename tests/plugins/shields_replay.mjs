@@ -2,10 +2,12 @@
  * Real-browser replay of captured shield payloads on the dashboard (LES-002, LES-018) — the browser half.
  *
  * Serves nothing itself: `tests/plugins/test_blackbox_shields_panel.py` runs the real app, and this
- * script answers `GET /api/shields` and `GET /api/shields/<id>/events` from the JSON files it is
- * given (everything else is the real app). At desktop (1440) and phone (390) widths it replays:
+ * script answers `GET /api/v1/shields` and `GET /api/v1/shields/<id>/events` from the JSON files it is
+ * given — captured in the old `/api/shields` shape and served as v1 pages (`v1Cards`, `v1Events`:
+ * shield_id → id, mode.enabled → enabled, ts → at) — everything else is the real app. At desktop
+ * (1440) and phone (390) widths it replays:
  *
- *   (each load's first /api/shields answers [], as the server's cache does before it fills)
+ *   (each load's first shields list answers no shield: the page asks again until the cards arrive)
  *   engaged  — the captured payload: the card is drawn, its banner exists but stays hidden; a
  *              recent event opens the events window; Settings shows the shield's group, and a
  *              save sends only the "lines" entries the field's pattern accepts;
@@ -24,6 +26,12 @@ const [base, cardsFile, eventsFile, outDir] = process.argv.slice(2);
 const cards = JSON.parse(readFileSync(cardsFile, "utf-8"));
 const events = JSON.parse(readFileSync(eventsFile, "utf-8"));
 const off = cards.map((card) => ({ ...card, mode: { ...card.mode, enabled: false } }));
+// A captured card or event as v1 serves it; a payload that is not a list is served as it is (a page without items).
+const v1Card = (card) => { const { shield_id: id, mode, ...rest } = card || {}; return { ...rest, id, enabled: !!(mode && mode.enabled === true) }; };
+const v1Step = ({ ts, ...step }) => ({ ...step, at: ts });
+const v1Event = ({ ts, sandbox, timeline, ...event }) => ({ ...event, at: ts, timeline: (timeline || []).map(v1Step) });
+const v1Cards = (payload) => (Array.isArray(payload) ? { items: payload.map(v1Card), next_cursor: null } : payload);
+const v1Events = { items: events.map(v1Event), next_cursor: null };
 const SPARSE = [[{}], [{ shield_id: "trader" }], [{ shield_id: "trader", mode: { enabled: true }, sections: [{}, { rows: [{}] }] }], { not: "a list" }];
 const viewports = [
   { name: "desktop", width: 1440, height: 900 },
@@ -44,15 +52,15 @@ for (const vp of viewports) {
   page.on("requestfailed", (req) => failedRequests.push(`${req.method()} ${req.url()} — ${req.failure()?.errorText}`));
   page.on("response", (res) => { if (res.status() >= 400) failedRequests.push(`${res.status()} ${res.url()}`); });
 
-  // Like the server's cache, the first /api/shields of each page load answers the empty default:
-  // the page must ask again and draw the cards within seconds, not at its 30 s refresh.
+  // The first shields list of each page load answers no shield: the page must ask again and draw
+  // the cards within seconds, not at its 30 s refresh.
   let served = cards, firstOfLoad = true;
-  await page.route(/\/api\/shields$/, (route) => {
-    const body = firstOfLoad ? [] : served;
+  await page.route(/\/api\/v1\/shields$/, (route) => {
+    const body = firstOfLoad ? v1Cards([]) : v1Cards(served);
     firstOfLoad = false;
     return route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
   });
-  await page.route(/\/api\/shields\/[^/]+\/events$/, (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(events) }));
+  await page.route(/\/api\/v1\/shields\/[^/]+\/events$/, (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(v1Events) }));
 
   const overflow = (label) => page.evaluate((label) => {
     const doc = document.documentElement;

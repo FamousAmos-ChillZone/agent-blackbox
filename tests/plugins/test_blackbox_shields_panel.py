@@ -1,12 +1,12 @@
 """The dashboard draws every shield from the API alone (static/shields.js).
 
 index.html names no shield: each shield's banner, card, Settings group and the events window
-are drawn by ``shields.js`` from ``GET /api/shields``, ``GET /api/shields/{id}/events`` and the
-settings view, and render what the server says (story, what to do, facts, timeline) as given.
+are drawn by ``shields.js`` from ``GET /api/v1/shields``, ``GET /api/v1/shields/{id}/events`` and the
+settings view (the cards, events and Engage on v1 are drawn in test_blackbox_shield_cards_v1.py), and render what the server says (story, what to do, facts, timeline) as given.
 These tests carry the old wallet-protection panel's checks over to that file: every element
 it creates starts ``hidden`` and can actually be hidden; the markup each inline script wires
 precedes it, or is reached by delegation (LES-039); the first shield's banner keeps its
-storage keys. A real-browser replay of the captured ``/api/shields`` payload
+storage keys. A real-browser replay of the captured shields payload (served as v1 pages)
 (fixtures/shields_api_payload.json, LES-018) at 1440 and 390 asserts zero console errors,
 page errors and failed requests, no horizontal overflow, and every surface drawn.
 """
@@ -114,8 +114,8 @@ def test_the_first_shields_banner_keeps_its_storage_keys_and_week():
     assert "var BANNER_DAYS = 7;" in SCRIPT and '"blackbox.shield." + id + ".banner"' in SCRIPT
 
 
-def test_engage_and_settings_post_the_shields_shape():
-    assert "body.shields[id] = { enabled: true };" in SCRIPT
+def test_settings_post_the_shields_shape():
+    # Engage switches through v1 (POST /api/v1/shields/{id}/settings): test_blackbox_shield_cards_v1.py draws it.
     assert "shields: shieldsUI.settings.payload()" in _main_script()
     assert "shieldsUI.settings.load(data && data.shields);" in _main_script()
     fields = {field.key: field for field in TRADER.settings_fields()}
