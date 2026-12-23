@@ -51,7 +51,7 @@ class Permissions(AgentPermissions):
         no setting relaxes — for every agent, or one agent and/or one project."""
         return self._get(_op("permissions.catalogue"), models.PermissionCatalogue, agent=agent, project=project)
 
-    def clear(self, permission: str = "", *, agent: str = "", project: str = "", target: str = "",
+    def clear(self, *, permission: str = "", agent: str = "", project: str = "", target: str = "",
               row: str = "") -> Change[models.PermissionCatalogue]:
         """Remove one rule (by its words, or an unreadable stored row by its ``row`` id); removing a block waits."""
         body = {"permission": permission, "agent": agent, "project": project, "target": target, "row": row}
@@ -65,18 +65,18 @@ class Permissions(AgentPermissions):
         body = {"path": path, "access": access, "agent": agent, "project": project}
         return self._change(_op("permissions.folders_set"), body, models.PermissionCatalogue)
 
-    def clear_folder(self, path: str = "", *, agent: str = "", project: str = "",
+    def clear_folder(self, *, path: str = "", agent: str = "", project: str = "",
                      row: str = "") -> Change[models.PermissionCatalogue]:
         body = {"path": path, "agent": agent, "project": project, "row": row}
         return self._change(_op("permissions.folders_clear"), body, models.PermissionCatalogue)
 
-    def accept_open_place(self, path: str = "", *, row: str = "") -> Change[models.PermissionCatalogue]:
+    def accept_open_place(self, *, path: str = "", row: str = "") -> Change[models.PermissionCatalogue]:
         """Accept a place this machine could not close to agents as open, by its *path* or an unreadable stored *row*
         (that waits for the person)."""
         return self._change(_op("permissions.open_place_accept"), {"path": path, "row": row},
                             models.PermissionCatalogue)
 
-    def clear_open_place(self, path: str = "", *, row: str = "") -> Change[models.PermissionCatalogue]:
+    def clear_open_place(self, *, path: str = "", row: str = "") -> Change[models.PermissionCatalogue]:
         return self._change(_op("permissions.open_place_clear"), {"path": path, "row": row},
                             models.PermissionCatalogue)
 

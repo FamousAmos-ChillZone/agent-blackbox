@@ -92,7 +92,7 @@ class _Namespace:
 class Findings(_Namespace):
     """What Blackbox found, newest first (an agent sees only its own)."""
 
-    def recent(self, limit: int = 20, cursor: Optional[str] = None) -> Page[models.Finding]:
+    def recent(self, *, limit: int = 20, cursor: Optional[str] = None) -> Page[models.Finding]:
         return self._list(_op("findings.recent"), models.Finding, limit=limit, cursor=cursor)
 
     def occurrence(self, occurrence: str, *, conversation: bool = False) -> models.FindingConversation:
@@ -101,7 +101,7 @@ class Findings(_Namespace):
         return self._get(_op("findings.occurrence", occurrence), models.FindingConversation,
                          include="conversation" if conversation else None)
 
-    def local_graph(self, sessions: int = 60) -> models.LocalGraph:
+    def local_graph(self, *, sessions: int = 60) -> models.LocalGraph:
         """This machine's agent sessions for the Local graph tab, newest first, each with its events and threats; no
         conversation text (read it by a threat's ``occurrence`` with :meth:`occurrence`). Owner only."""
         return self._get(_op("findings.local_graph"), models.LocalGraph, sessions=sessions)
@@ -118,7 +118,7 @@ class Findings(_Namespace):
 class AgentPermissions(_Namespace):
     """An agent's own permissions and asks."""
 
-    def list(self, agent: Optional[str] = None) -> Page[models.Permission]:
+    def list(self, *, agent: Optional[str] = None) -> Page[models.Permission]:
         return self._list(_op("permissions.list"), models.Permission, agent=agent)
 
     def requests(self) -> Page[models.Ask]:
@@ -136,7 +136,7 @@ class Agents(_Namespace):
     def list(self) -> Page[models.Agent]:
         return self._list(_op("agents.list"), models.Agent)
 
-    def instances(self, state: str = "live", limit: int = 20, cursor: Optional[str] = None, *, wait: float = 0,
+    def instances(self, *, state: str = "live", limit: int = 20, cursor: Optional[str] = None, wait: float = 0,
                   agent: str = "", project: str = "", since: float = 0, until: float = 0,
                   outcome: str = "", kind: str = "") -> Page[models.AgentInstance]:
         """The agent sessions running now (``state="live"``; pass the page's ``next_cursor`` back with ``wait`` seconds,
@@ -148,14 +148,14 @@ class Agents(_Namespace):
                           wait=wait or None, agent=agent or None, project=project or None, since=since or None,
                           until=until or None, outcome=outcome or None, kind=kind or None)
 
-    def history_facets(self, kind: str = "session") -> models.AgentHistoryFacets:
+    def history_facets(self, *, kind: str = "session") -> models.AgentHistoryFacets:
         """The agents and project folders a history view of *kind* (session or sub-agent) offers to narrow by."""
         return self._get(_op("agents.history_facets"), models.AgentHistoryFacets, kind=kind)
 
     def instance(self, instance_id: str) -> models.AgentInstance:
         return self._get(_op("agents.instance", instance_id), models.AgentInstance)
 
-    def actions(self, instance_id: str, limit: int = 50, cursor: Optional[str] = None) -> Page[models.AgentAction]:
+    def actions(self, instance_id: str, *, limit: int = 50, cursor: Optional[str] = None) -> Page[models.AgentAction]:
         """An instance's timeline, oldest first, a page at a time; never a prompt's text."""
         return self._list(_op("agents.instance_actions", instance_id), models.AgentAction, limit=limit,
                           cursor=cursor)
@@ -164,7 +164,7 @@ class Agents(_Namespace):
         """Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running."""
         return self._list(_op("agents.profiles"), models.AgentProfile)
 
-    def profile(self, agent: str, home: str, project: str = "") -> models.AgentProfileDetail:
+    def profile(self, agent: str, home: str, *, project: str = "") -> models.AgentProfileDetail:
         """What one profile (an agent and its config home, as ``profiles()`` lists it) runs under, from the real files."""
         return self._get(_op("agents.profile"), models.AgentProfileDetail, agent=agent, home=home,
                          project=project or None)
@@ -177,7 +177,7 @@ class Agents(_Namespace):
         """Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session."""
         return self._list(_op("agents.coverage"), models.AgentCoverage)
 
-    def set_hooks(self, agent: str, on: bool = True) -> Change[models.AgentHooksChanged]:
+    def set_hooks(self, agent: str, *, on: bool = True) -> Change[models.AgentHooksChanged]:
         """Install a coding agent's hooks (``agent`` as ``coverage()`` names it), or remove them: removing waits for
         the person (``Change.wait``)."""
         return self._change(_op("agents.set_hooks", agent), {"on": on}, models.AgentHooksChanged)
@@ -191,7 +191,7 @@ class Agents(_Namespace):
         """Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why."""
         return self._list(_op("agents.unprotected"), models.AgentUnprotectedRun)
 
-    def protect(self, agent_id: str, on: bool = True) -> Change[models.Agent]:
+    def protect(self, agent_id: str, *, on: bool = True) -> Change[models.Agent]:
         return self._change(_op("agents.protect", agent_id), {"on": on}, models.Agent)
 
     def connected(self) -> Page[models.ConnectedAgent]:
@@ -247,10 +247,10 @@ class FileShield(_Namespace):
         return self._change(_op("shields.files.unprotect"), {"path": path}, models.ProtectedItem,
                             many=True)
 
-    def refusals(self, limit: int = 50) -> Page[models.FileRefusal]:
+    def refusals(self, *, limit: int = 50) -> Page[models.FileRefusal]:
         return self._list(_op("shields.files.refusals"), models.FileRefusal, limit=limit)
 
-    def changes(self, cursor: str = "") -> Page[models.FileChange]:
+    def changes(self, *, cursor: str = "") -> Page[models.FileChange]:
         """The real-time changes after *cursor*; read on from the page's ``next_cursor`` (also when it is empty)."""
         return self._list(_op("shields.files.changes"), models.FileChange, cursor=cursor or None)
 

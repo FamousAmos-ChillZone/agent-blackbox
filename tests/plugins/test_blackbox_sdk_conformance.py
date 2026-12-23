@@ -472,7 +472,7 @@ def _py_events_resume(fake, pause):
             break
     saved = stream.cursor
     pause()
-    resumed = bb.events.stream(saved, wait=1)
+    resumed = bb.events.stream(cursor=saved, wait=1)
     assert seen == ["f-1", "f-2"] and [next(iter(resumed)).ref for _ in range(2)] == ["f-3", "f-4"]
 
 
@@ -481,7 +481,7 @@ def _py_events_gap(expected_refs):
         bb = blackbox.connect(home=fake.home)
         cursor = bb.events.read().items[-1].cursor
         pause()
-        page = bb.events.read(cursor)
+        page = bb.events.read(cursor=cursor)
         gap, rest = page.items[0], page.items[1:]
         assert gap.kind == "gap" and gap.gap_from == cursor and gap.gap_to
         assert [event.ref for event in rest] == expected_refs
@@ -490,7 +490,7 @@ def _py_events_gap(expected_refs):
 
 def _py_events_now_and_on(fake, pause):
     bb = blackbox.connect(home=fake.home)
-    now = bb.events.read("now")
+    now = bb.events.read(cursor="now")
     assert now.items == () and now.next_cursor
     with pytest.raises(blackbox.PageNotFollowable, match="stream"):   # never a silent end: the log goes on
         list(now.iter_all())

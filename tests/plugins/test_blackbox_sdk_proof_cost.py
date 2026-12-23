@@ -103,7 +103,7 @@ def test_the_per_request_proof_cost_on_the_real_engine(engine, capsys):
     paths = {"findings.recent (a page)": "/api/v1/findings?limit=20",
              "events.read (a stream's step)": "/api/v1/events?" + urlencode({"cursor": cursor, "wait": "0"})}
     calls = {"findings.recent (a page)": lambda: bb.findings.recent(limit=20),
-             "events.read (a stream's step)": lambda: bb.events.read(cursor, wait=0)}
+             "events.read (a stream's step)": lambda: bb.events.read(cursor=cursor, wait=0)}
     rows = []
     for name, path in paths.items():
         rows.append((name, "client (new connection + proof)", _timed(calls[name])))

@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- The Python client's namespace methods take every optional or boolean parameter by keyword only, after
+  the required identifiers: `bb.agents.protect(agent_id, on=False)`, `bb.events.read(cursor="now")`,
+  `bb.shields.network.freeze_machine(reason=..., auto_release_seconds=...)`. A call that passed one by position raises
+  `TypeError`, so adding or reordering a parameter later never changes what an existing call means.
 - Both clients send `ports` with `permissions.set` (the ports a local-ports permission opens) and can accept an
   open place by its unreadable stored `row` (`accept_open_place(row=...)`, `acceptOpenPlace({ row })`). The Python
   client's `settings.update` sends `auto_attach`, `record_prompt_text` and `history_days`. A read that waits (a
@@ -54,7 +58,7 @@ each release.
   file, its recent `sessions` (`AgentHookSession`: hashed id, first and last seen, events, tools, blocked, too
   late, folder, ended, sandboxed), its `trust_note` and whether File Shield's sandbox still starts it
   (`sandboxed`), as the dashboard's coverage answer does. `POST /api/v1/agents/coverage/{agent}/hooks`
-  (`agents.set_hooks`, `{on}` -> `AgentHooksChanged`): Python `bb.agents.set_hooks(agent, on)`, TypeScript
+  (`agents.set_hooks`, `{on}` -> `AgentHooksChanged`): Python `bb.agents.set_hooks(agent, on=)`, TypeScript
   `bb.agents.setHooks(agent, on)`; installing applies at once, removing waits for the person. Owner only.
 - What installed add-ons serve on a shield, typed by the add-on: `shields.additions` (each addition's
   method, query names and its data's JSON Schema), `shields.addition` (a read; it only reads) and

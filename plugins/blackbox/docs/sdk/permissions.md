@@ -52,7 +52,7 @@ These are the person's own programs' calls.
 
 | Python | TypeScript | What it does |
 |---|---|---|
-| `bb.permissions.list(agent)` | `bb.permissions.list(agent)` | each permission's setting for an agent (an agent may read its own) |
+| `bb.permissions.list(agent=…)` | `bb.permissions.list(agent)` | each permission's setting for an agent (an agent may read its own) |
 | `bb.permissions.set(capability, mode, agents=...)` | `bb.permissions.set(capability, mode, ...)` | set allow, ask or block; making it stricter applies at once, loosening waits for the person |
 | `bb.permissions.requests()` | `bb.permissions.requests()` | the asks agents made (an agent sees only its own) |
 | `bb.permissions.answer(ask_id, answer, project=False)` | `bb.permissions.answer(askId, answer, project)` | answer an ask with one of its `answers`: `once`, `agent` (this kind of agent), `all` (every agent) or `deny`. `project` keeps an `agent` or `all` allow to the ask's project. Every allow waits for the person; a deny applies at once |
@@ -61,7 +61,7 @@ These are the person's own programs' calls.
 | `bb.permissions.clear(...)` | `bb.permissions.clear(...)` | remove one rule (removing a block or an ask waits for the person) |
 | `bb.permissions.set_folder(path, access, agent=..., project=...)` | `bb.permissions.setFolder(path, access, { agent, project })` | keep a folder from agents: `none` (no read, no write) or `read` (read only); a new rule or a narrowing applies at once, a widening waits for the person |
 | `bb.permissions.clear_folder(...)` | `bb.permissions.clearFolder(...)` | remove one folder rule (waits for the person) |
-| `bb.permissions.accept_open_place(path)` | `bb.permissions.acceptOpenPlace(path)` | accept a place this machine could not close to agents (waits for the person) |
+| `bb.permissions.accept_open_place(path=…)` | `bb.permissions.acceptOpenPlace(path)` | accept a place this machine could not close to agents (waits for the person) |
 | `bb.permissions.clear_open_place(...)` | `bb.permissions.clearOpenPlace(...)` | stop accepting such a place |
 | `bb.permissions.stop_for_restart(instance)` | `bb.permissions.stopForRestart(instance)` | stop an agent still running with its old permissions, so it restarts with the new ones |
 
