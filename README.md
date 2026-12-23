@@ -926,17 +926,17 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,006 Python files, 150,207 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,006 Python files, 150,210 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 210 | 30,392 | `████████████████████` |
-| `kernel/` | 135 | 17,418 | `███████████` |
+| `kernel/` | 135 | 17,428 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,711 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 67 | 8,634 | `██████` |
+| `dashboard/` | 67 | 8,627 | `██████` |
 | `ruleset/` | 46 | 8,410 | `██████` |
 | `engine/` | 36 | 5,594 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
@@ -1503,7 +1503,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 67 files · 8,634 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 67 files · 8,627 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1731,7 +1731,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 135 files · 17,418 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 135 files · 17,428 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
