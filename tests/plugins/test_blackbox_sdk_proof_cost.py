@@ -22,8 +22,8 @@ import json
 import os
 import statistics
 import subprocess
+import select
 import sys
-import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlencode
@@ -75,7 +75,8 @@ def engine(tmp_path):
     process = subprocess.Popen([sys.executable, "-c", ENGINE, str(REPO)], env=env, stdin=subprocess.PIPE,
                                stdout=subprocess.PIPE, text=True)
     try:
-        assert process.stdout.readline().strip() == "ready"
+        ready, _, _ = select.select([process.stdout], [], [], START_SECONDS)   # never wait on an engine that hangs
+        assert ready and process.stdout.readline().strip() == "ready", "the engine did not start in time"
         yield tmp_path / "blackbox"
     finally:
         process.communicate("stop\n", timeout=START_SECONDS)

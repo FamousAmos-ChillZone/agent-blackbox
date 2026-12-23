@@ -13,7 +13,11 @@
  * WHY only files this user or root owns and nobody else can write (the security review's AV1): the lookup is a program
  * this process runs, chosen by files on disk; if another user could change the folder, the script, the record naming
  * the interpreter or the interpreter itself (its target, through a venv's link), they could make the proof say what
- * they like. Such a lookup is not run, and the proof can not tell. The Python client's `platform/macos.py` alike.
+ * they like. Such a lookup is not run, and the proof can not tell. The same holds for every folder ABOVE them (a
+ * folder others can write lets them swap what is inside), for a venv's `pyvenv.cfg` (`-I -S` does not stop Python
+ * reading it), and for the interpreter's binary itself: it must hash as the install recorded it
+ * (`interpreter_hashes`, the hook runner's own record). A root-owned sticky folder (`/tmp`) is the one shared folder
+ * allowed above them: nobody else can replace what is in it. The Python client's `platform/macos.py` alike.
  */
 /** How long one lookup may take (it lists this user's processes' sockets: a few milliseconds, plus Python's start). */
 export declare const LOOKUP_TIMEOUT_MS = 2000;

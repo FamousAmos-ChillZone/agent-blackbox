@@ -23,7 +23,7 @@ from __future__ import annotations
 import asyncio
 import functools
 import inspect
-from typing import Any, AsyncIterator, Iterator
+from typing import Any, AsyncIterator, Generic, Iterator, TypeVar
 
 from . import client
 from .namespaces import _Namespace
@@ -72,7 +72,11 @@ async def _off_the_loop(steps: Iterator[Any]) -> AsyncIterator[Any]:
         yield item
 
 
-class AsyncChange:
+#: The record a change answers with (the stub types ``AsyncChange[models.Agent]`` and the like).
+_Record = TypeVar("_Record")
+
+
+class AsyncChange(Generic[_Record]):
     """A change's result from the async client: ``applied``, ``value`` and ``approval`` as :class:`~pages.Change`'s,
     and ``await change.wait()``. WHY its own wait and not the sync one in a thread: a person can take minutes, and a
     worker thread held for each waiting change starves the loop's thread pool; here each ask runs in a thread and the

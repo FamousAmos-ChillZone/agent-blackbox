@@ -1,14 +1,12 @@
 # Generated from the synchronous client by plugins/blackbox/sdk/python/build_async_stub.py: do not edit by hand.
 
 from . import models
-from .agent import Agent
 from .agent import Function
 from .client import ClientOptions
 from .events import EventStream
 from .events import Subscription
 from .models import Health
 from .models import Verdict
-from .pages import Change
 from .pages import Page
 from .transport import Answer
 from contextlib import AbstractContextManager
@@ -18,7 +16,6 @@ from typing import AsyncIterator
 from typing import Callable
 from typing import Generic
 from typing import Iterable
-from typing import Iterator
 from typing import Literal
 from typing import Mapping
 from typing import Optional
@@ -40,6 +37,8 @@ class AsyncChange(Generic[_Record]):
     def value(self) -> Optional[_Record]: ...
     @property
     def approval(self) -> Optional[models.Approval]: ...
+    @property
+    def replayed(self) -> bool: ...
     async def wait(self, timeout: float = ..., poll_every: float = ...) -> AsyncChange[_Record]: ...
 
 

@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _lookup_record import runner_record
 from _blackbox_loader import load_blackbox
 
 REPO = Path(__file__).resolve().parents[2]
@@ -220,7 +221,7 @@ def _record_stand_in(tmp_path: Path, url: str) -> None:
     (folder / "dashboard.json").write_text(json.dumps({"pid": os.getpid(), "port": port, "start": start}), encoding="utf-8")
     if sys.platform == "darwin":
         shutil.copyfile(REPO / "plugins/blackbox/agent_hooks/protect/platform/macos.py", folder / "dashboard_lookup.py")
-        (folder / "judge-here.json").write_text(json.dumps({"interpreters": [sys.executable]}), encoding="utf-8")
+        (folder / "judge-here.json").write_text(runner_record(sys.executable), encoding="utf-8")
 
 
 def _blocked(node, tmp_path, entry: dict, *, commands: list[str] | None = None, service: str = "", env: dict | None = None) -> dict:

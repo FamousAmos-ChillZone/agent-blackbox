@@ -30,6 +30,7 @@ if str(REPO / "plugins" / "blackbox" / "sdk" / "python") not in sys.path:
     sys.path.insert(0, str(REPO / "plugins" / "blackbox" / "sdk" / "python"))
 
 import blackbox
+from _lookup_record import runner_record
 
 TSX = str(REPO / "node_modules/.bin/tsx") if (REPO / "node_modules/.bin/tsx").exists() else shutil.which("tsx")
 SRC = REPO / "plugins/blackbox/sdk/typescript/src"
@@ -152,13 +153,13 @@ process.stdout.write(JSON.stringify(out));
 
 
 def _darwin(tmp: Path, answer: str | None, record: dict = RECORD, interpreter: str = sys.executable,
-            client: str = "typescript", then=lambda: None) -> str:
+            client: str = "typescript", then=lambda: None, digest: str | None = None) -> str:
     """*client*'s proof on macOS against a home whose installed lookup prints *answer* (None: no lookup installed)."""
     home = tmp / "home"
     (home / "agent-hooks").mkdir(parents=True)
     (home / "engine.json").write_text(json.dumps(record), encoding="utf-8")
     if answer is not None:
-        (home / "agent-hooks" / "judge-here.json").write_text(json.dumps({"interpreters": [interpreter]}), encoding="utf-8")
+        (home / "agent-hooks" / "judge-here.json").write_text(runner_record(interpreter, digest), encoding="utf-8")
         (home / "agent-hooks" / "dashboard_lookup.py").write_text(
             f"import sys\nassert sys.argv[1] == '{PORT}'\nprint({answer!r})\n", encoding="utf-8")
     then()   # a test's change to the installed files (their modes)
@@ -213,6 +214,48 @@ def test_on_macos_a_lookup_another_user_could_change_is_never_run(tmp_path, clie
 
 
 @pytest.mark.parametrize("client", CLIENTS)
+def test_on_macos_a_home_another_user_could_change_is_never_trusted(tmp_path, client):
+    """The review's gap in AV1: a folder ABOVE the four files that another user can write lets them swap any of them
+    (here Blackbox's home itself, 0777)."""
+    interpreter = tmp_path / "python3"
+    interpreter.symlink_to(sys.executable)
+    assert _darwin(tmp_path, '{"pid": 4242, "start": 1000005}', interpreter=str(interpreter), client=client,
+                   then=lambda: (tmp_path / "home").chmod(0o777)) == "could-not-tell"
+
+
+@pytest.mark.parametrize("client", CLIENTS)
+def test_on_macos_an_interpreter_link_in_a_folder_others_can_write_is_never_run(tmp_path, client):
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    interpreter = shared / "python3"
+    interpreter.symlink_to(sys.executable)
+    shared.chmod(0o777)   # anyone could point the link at another program
+    assert _darwin(tmp_path, '{"pid": 4242, "start": 1000005}', interpreter=str(interpreter),
+                   client=client) == "could-not-tell"
+
+
+@pytest.mark.parametrize("client", CLIENTS)
+def test_on_macos_a_venv_whose_pyvenv_cfg_others_can_write_is_never_run(tmp_path, client):
+    """``-I -S`` does not stop Python reading a venv's ``pyvenv.cfg`` (its home and its site packages)."""
+    venv = tmp_path / "venv"
+    (venv / "bin").mkdir(parents=True)
+    interpreter = venv / "bin" / "python3"
+    interpreter.symlink_to(sys.executable)
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\n", encoding="utf-8")
+    (venv / "pyvenv.cfg").chmod(0o666)
+    assert _darwin(tmp_path, '{"pid": 4242, "start": 1000005}', interpreter=str(interpreter),
+                   client=client) == "could-not-tell"
+
+
+@pytest.mark.parametrize(("digest", "why"), [("0" * 64, "another binary"), ("", "none recorded")])
+@pytest.mark.parametrize("client", CLIENTS)
+def test_on_macos_an_interpreter_not_matching_its_recorded_hash_is_never_run(tmp_path, client, digest, why):
+    """The interpreter's binary must be the one the install recorded (``interpreter_hashes``, the hook runner's own
+    rule): a swapped binary, or one with no hash recorded, is no proof."""
+    assert _darwin(tmp_path, '{"pid": 4242, "start": 1000005}', client=client, digest=digest) == "could-not-tell", why
+
+
+@pytest.mark.parametrize("client", CLIENTS)
 def test_on_macos_a_lookup_only_this_user_can_change_is_run(tmp_path, client):
     interpreter = tmp_path / "python3"
     interpreter.symlink_to(sys.executable)
@@ -254,7 +297,7 @@ def test_the_python_proof_on_macos_is_kept_and_proved_again_as_the_typescript_on
     home, runs = tmp_path / "home", tmp_path / "runs.txt"
     (home / "agent-hooks").mkdir(parents=True)
     (home / "engine.json").write_text(json.dumps({**RECORD, "pid": os.getpid()}), encoding="utf-8")
-    (home / "agent-hooks" / "judge-here.json").write_text(json.dumps({"interpreters": [sys.executable]}), encoding="utf-8")
+    (home / "agent-hooks" / "judge-here.json").write_text(runner_record(sys.executable), encoding="utf-8")
     answer = f'{{"pid": {os.getpid()}, "start": 1000005}}'
     (home / "agent-hooks" / "dashboard_lookup.py").write_text(
         f"open({str(runs)!r}, 'a', encoding='utf-8').write('run\\n')\nprint({answer!r})\n", encoding="utf-8")
@@ -293,7 +336,7 @@ def _cached(tmp: Path, lookup_answer: str, record: dict) -> tuple[dict, int]:
     (home / "agent-hooks").mkdir(parents=True)
     (home / "engine.json").write_text(json.dumps(record), encoding="utf-8")
     runs = tmp / "runs.txt"
-    (home / "agent-hooks" / "judge-here.json").write_text(json.dumps({"interpreters": [sys.executable]}), encoding="utf-8")
+    (home / "agent-hooks" / "judge-here.json").write_text(runner_record(sys.executable), encoding="utf-8")
     (home / "agent-hooks" / "dashboard_lookup.py").write_text(
         f"open({str(runs)!r}, 'a', encoding='utf-8').write('run\\n')\nprint({lookup_answer!r})\n", encoding="utf-8")
     script = tmp / "cache.mts"
@@ -343,7 +386,7 @@ def _with_dashboard_record(tmp: Path, record: dict, *, platform: str, root: Path
     if engine is not None:
         (home / "engine.json").write_text(json.dumps(engine), encoding="utf-8")
     if lookup is not None:
-        (home / "agent-hooks" / "judge-here.json").write_text(json.dumps({"interpreters": [sys.executable]}), encoding="utf-8")
+        (home / "agent-hooks" / "judge-here.json").write_text(runner_record(sys.executable), encoding="utf-8")
         (home / "agent-hooks" / "dashboard_lookup.py").write_text(f"print({lookup!r})\n", encoding="utf-8")
     if client == "python":
         return _python(home, platform, root)

@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d273050d78160993a8e9d2cdb46d42e34e3d7265b5bb81b7139d938db1895147 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ac75324aabee9409c597619ca999d5e07be3d8edadf652e19e1cfb56ce7e31dd */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -2784,7 +2784,7 @@ import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 function localFetch(url, init = {}) {
-  return new Promise((resolve2, reject) => {
+  return new Promise((resolve3, reject) => {
     const target = new URL(url);
     if (target.protocol !== "http:" && target.protocol !== "https:") {
       reject(new Error("only http or https"));
@@ -2808,7 +2808,7 @@ function localFetch(url, init = {}) {
         res.on("end", () => {
           const text2 = Buffer.concat(parts).toString("utf8");
           const status = res.statusCode ?? 0;
-          resolve2({ ok: status >= 200 && status < 300, status, text: async () => text2, json: async () => JSON.parse(text2) });
+          resolve3({ ok: status >= 200 && status < 300, status, text: async () => text2, json: async () => JSON.parse(text2) });
         });
       }
     );
@@ -6373,7 +6373,7 @@ var Transport = class {
       headers["content-type"] = "application/json";
       headers["content-length"] = String(data.length);
     }
-    return new Promise((resolve2, reject) => {
+    return new Promise((resolve3, reject) => {
       let socket = null;
       const request = http.request({ host: this.host, port: this.port, method, path: path6, headers, agent }, (response) => {
         const chunks = [];
@@ -6396,7 +6396,7 @@ var Transport = class {
             return;
           }
           const rid = response.headers["x-request-id"];
-          resolve2({
+          resolve3({
             status: response.statusCode ?? 0,
             data: Buffer.concat(chunks),
             requestId: typeof rid === "string" ? rid : "",
@@ -6873,19 +6873,83 @@ function startedAt(pid, root = PROC_ROOT, ticksPerSecond = 100) {
 
 // ../../plugins/blackbox/sdk/typescript/dist/platform/macos.js
 import { execFileSync } from "node:child_process";
+import { createHash as createHash5 } from "node:crypto";
 import * as fs5 from "node:fs";
 import * as path4 from "node:path";
 var LOOKUP_TIMEOUT_MS = 2e3;
 var RECORD_FILE3 = "judge-here.json";
 var LOOKUP_FILE = "dashboard_lookup.py";
-function recordedInterpreter(folder) {
+var HASHES_KEY = "interpreter_hashes";
+var MAX_HASH_BYTES = 256 * 1024 * 1024;
+var hashed = /* @__PURE__ */ new Map();
+function readRecord2(folder) {
   try {
     const record = JSON.parse(fs5.readFileSync(path4.join(folder, RECORD_FILE3), "utf8"));
-    const listed = Array.isArray(record?.interpreters) ? record.interpreters : [];
-    return listed.find((each) => typeof each === "string" && path4.isAbsolute(each)) ?? "";
+    return record && typeof record === "object" ? record : {};
   } catch {
-    return "";
+    return {};
   }
+}
+function recordedInterpreter(folder) {
+  const listed = readRecord2(folder).interpreters;
+  return (Array.isArray(listed) ? listed : []).find((each) => typeof each === "string" && path4.isAbsolute(each)) ?? "";
+}
+function recordedHash(folder, interpreter) {
+  const found = readRecord2(folder)[HASHES_KEY];
+  const digest = found && typeof found === "object" ? found[interpreter] : void 0;
+  return typeof digest === "string" ? digest : "";
+}
+function hashMatches(interpreter, want) {
+  if (!want)
+    return false;
+  try {
+    const real = fs5.realpathSync(interpreter);
+    const found = fs5.statSync(real, { bigint: true });
+    if (Number(found.size) > MAX_HASH_BYTES)
+      return false;
+    const identity = `${found.ino}:${found.size}:${found.ctimeNs}:${found.mtimeNs}`;
+    const last = hashed.get(real);
+    const digest = last?.identity === identity ? last.digest : createHash5("sha256").update(fs5.readFileSync(real)).digest("hex");
+    hashed.set(real, { identity, digest });
+    return digest === want;
+  } catch {
+    return false;
+  }
+}
+function safeFolder(folder) {
+  try {
+    const found = fs5.statSync(folder);
+    const owner = found.uid === process.getuid?.() || found.uid === 0;
+    return owner && ((found.mode & 18) === 0 || found.uid === 0 && (found.mode & 512) !== 0);
+  } catch {
+    return false;
+  }
+}
+function chainSafe(file) {
+  for (let folder = path4.dirname(path4.resolve(file)); ; folder = path4.dirname(folder)) {
+    if (!safeFolder(folder))
+      return false;
+    if (path4.dirname(folder) === folder)
+      return true;
+  }
+}
+function lexists(file) {
+  try {
+    fs5.lstatSync(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function interpreterTrusted(interpreter, want) {
+  let real;
+  try {
+    real = fs5.realpathSync(interpreter);
+  } catch {
+    return false;
+  }
+  const configs = [path4.join(path4.dirname(interpreter), "pyvenv.cfg"), path4.join(path4.dirname(path4.dirname(interpreter)), "pyvenv.cfg")];
+  return onlyOurs(interpreter) && chainSafe(interpreter) && chainSafe(real) && configs.every((config) => !lexists(config) || onlyOurs(config)) && hashMatches(interpreter, want);
 }
 function onlyOurs(file) {
   try {
@@ -6898,7 +6962,7 @@ function onlyOurs(file) {
 function lookupInstalled(home) {
   const folder = path4.join(home, "agent-hooks");
   const interpreter = recordedInterpreter(folder);
-  return !!interpreter && fs5.existsSync(path4.join(folder, LOOKUP_FILE)) && [folder, path4.join(folder, LOOKUP_FILE), path4.join(folder, RECORD_FILE3), interpreter].every(onlyOurs);
+  return !!interpreter && fs5.existsSync(path4.join(folder, LOOKUP_FILE)) && [folder, path4.join(folder, LOOKUP_FILE), path4.join(folder, RECORD_FILE3)].every(onlyOurs) && chainSafe(path4.join(folder, LOOKUP_FILE)) && interpreterTrusted(interpreter, recordedHash(folder, interpreter));
 }
 function listenerOf(port, home) {
   const folder = path4.join(home, "agent-hooks");
@@ -7427,7 +7491,7 @@ function resolveConfig(pluginConfig = {}) {
 // src/ruleset.ts
 import { mkdirSync as mkdirSync3, readFileSync as readFileSync9, writeFileSync as writeFileSync3 } from "node:fs";
 import { homedir as homedir4 } from "node:os";
-import { dirname as dirname2, join as join8 } from "node:path";
+import { dirname as dirname3, join as join8 } from "node:path";
 var SCHEMA_ADVISORY = "http://schema.org/identifier";
 var DEFENDER = "urn:defender:";
 var DEFENDER_P = "urn:defender:p:";
@@ -7844,7 +7908,7 @@ var RulesetCache = class {
   }
   saveToDisk(rs) {
     try {
-      mkdirSync3(dirname2(this.cachePath), { recursive: true });
+      mkdirSync3(dirname3(this.cachePath), { recursive: true });
       writeFileSync3(this.cachePath, JSON.stringify(rs), "utf8");
     } catch {
     }
