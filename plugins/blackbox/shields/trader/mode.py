@@ -45,7 +45,7 @@ from dataclasses import replace
 from typing import Any, Iterable, Mapping, Optional
 
 from ..contract import Pack, ShieldMode
-from ..setting_lists import EVERY_CHOICE, ListRule, StoredLists, full, kept, removals, saved_lists
+from ..setting_lists import EVERY_CHOICE, ListRule, StoredLists, full, kept, removals, saved_lists, saved_section
 
 #: How a key-store finding's identifier ends (it names its pack in ``fields["pack"]``).
 WALLET_FILE_SUFFIX = ":crypto-wallet"
@@ -162,8 +162,10 @@ def from_entry(entry: Mapping[str, Any]) -> ShieldMode:
 
     ``shields.trader`` when present; otherwise the three legacy keys, so an install that
     never saved since shields arrived stays engaged. A saved list guards the wallets ticked
-    in it PLUS every supported wallet it was never offered (:func:`added_since_saved`)."""
-    section = _saved_section(entry)
+    in it PLUS every supported wallet it was never offered (:func:`added_since_saved`). A ``shields.trader`` there
+    but unreadable raises (never read as "off", nor as the legacy keys)."""
+    saved = saved_section(entry, "trader")
+    section = saved if saved is not None else _saved_section(entry)
     chosen = None
     if WALLETS in section:
         chosen = _wallet_list(section[WALLETS]) + added_since_saved(section)
@@ -206,8 +208,8 @@ def added_since_saved(section: Mapping[str, Any]) -> tuple[str, ...]:
 def current() -> ShieldMode:
     """The mode in force now, read from the Hermes config like every other setting."""
     from ...kernel.config import shield_entry   # plugins.entries.blackbox, once per shields snapshot
-
-    return from_entry(shield_entry())
+    from ..modes import guarded   # a corrupt section keeps the last good mode (or the protective default), never "off"
+    return guarded("trader", lambda: from_entry(shield_entry()))
 
 
 def validate(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any], list[str], tuple[str, ...]]:
