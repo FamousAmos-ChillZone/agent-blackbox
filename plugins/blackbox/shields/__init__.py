@@ -30,7 +30,6 @@ Usage::
 
 from __future__ import annotations
 
-import dataclasses
 import logging
 import threading
 from pathlib import Path
@@ -57,7 +56,7 @@ from .files.mode import one_resolution
 from .alerting import alerts
 from .json_records import JsonValue
 from .modes import mode_of as _mode_of
-from .local_only import LOCAL_ONLY_SOURCE, LOCAL_ONLY_SOURCES, local_only as _local_only
+from .local_only import local_only as _local_only
 from .network.lockdown import hosts_in   # the hosts a call names, as Network Shield reads them (watch rules)
 from .packs import TABLE_MAX_BYTES, ShieldData, load_shield_data, read_json_file
 from .self_test import SELF_TESTS, SelfTest
