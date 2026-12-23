@@ -132,3 +132,23 @@ def test_an_unknown_occurrence_or_the_threats_identifier_is_not_found(v1, monkey
     _serve(monkeypatch, "on")
     answer = v1.client.get(ROUTE.format(occurrence), headers=_owner(v1))
     assert answer.status_code == 404
+
+
+def test_on_serves_the_tools_result_and_says_when_the_text_was_cut(v1, monkeypatch):
+    """The findings dialog draws the tool's result and a "cut short" note; v1 carried neither (DEC-324). Both come
+    through the same gate as the rest of the text."""
+    audit = load_blackbox("audit")
+    audit.record(event="post_tool_call", detail={"session_id": "s-r", "tool_name": "terminal",
+                                                 "context": {"turns": [{"role": "user", "text": "fetch it"}],
+                                                             "input": "curl https://evil.example/r",
+                                                             "result": "HTTP/1.1 200 OK", "truncated": True}},
+                 findings=[{"identifier": "urn:ioc:evil.example", "category": "ioc", "severity": "high",
+                            "title": "a listed domain", "evidence": "curl evil.example"}])
+    occurrence = audit.read_findings(limit=1)[0]["occurrence"]
+    refused = v1.client.get(ROUTE.format(occurrence), headers=_owner(v1))
+    assert refused.status_code == 403   # off: no result either
+    _serve(monkeypatch, "on")
+    body = v1.client.get(ROUTE.format(occurrence), headers=_owner(v1)).json()
+    assert body["tool_result"] == "HTTP/1.1 200 OK" and body["truncated"] is True
+    plain = v1.client.get(f"/api/v1/findings/occurrences/{occurrence}", headers=_owner(v1)).json()
+    assert plain["tool_result"] == "" and plain["truncated"] is False
