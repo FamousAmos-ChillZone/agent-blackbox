@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d69aa28e339de35b764f57f0a25168848a09e1bd020f111968d2d79e2db0a075 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:f17764bdc0cda280729f77a094cc6d23a4e4ca870c3b9ac3d9a1851aea50eda9 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -7144,7 +7144,7 @@ var Shields = class extends Namespace {
   events(id) {
     return this.fetchPage(op("shields.events", id));
   }
-  /** One event whole (the person's request and the story that quotes it) by its `event_id`, while the person's
+  /** One event whole (the person's request and its story, which never quotes it) by its `event_id`, while the person's
    * conversation-text switch allows this program (else `ScopeRefused`). */
   event(id, eventId) {
     return this.fetchOne(op("shields.event", id), { event: eventId });
