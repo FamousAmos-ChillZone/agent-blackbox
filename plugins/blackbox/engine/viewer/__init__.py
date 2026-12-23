@@ -4,7 +4,7 @@ built, so no handler decides on its own what the view may see.
 Usage (the v1 handlers, for a VIEWER caller only; the owner reads the record whole)::
 
     viewer.finding(finding)          # -> models.Finding with no place, session, command, rule or filled-in title
-    viewer.instance(agent_instance)  # -> models.AgentInstance with no folder, config home, task or action text
+    viewer.instance(agent_instance)  # -> models.AgentInstance with no folder, config home, task or action text, opaque ids
     viewer.old_answer(answer)        # -> an old dashboard route's JSON with every place-like text emptied
 
 The read-only view is a proxy that shows the dashboard to people who are not the person (a demo's guests): what it
@@ -39,6 +39,20 @@ FINDING_TITLE = "Something Blackbox found"
 EVENT_TITLES = {"blocked": "Blackbox stopped an action", "flagged": "Blackbox flagged an action",
                 "seen": "Blackbox saw activity"}
 EVENT_TITLE = "A shield event"
+#: The labels of a shield event's facts (``shields.contract.EventFact``, every shield's ``events.py``) whose value the
+#: view reads empty even when it is not shown fixed-width. WHY a list of labels: a fact's ``mono`` says only how the
+#: page draws it, and some that name the person are drawn plain — Network Shield's SSH "Account" (a login name),
+#: File Shield's sandbox denial "Program" (the program, often its path), Trader Shield's "Session" (it ends in the
+#: session id), "Reached for" (a wallet name read out of the finding's title, which a local rule's title can be) and
+#: "Warning signs before it" (earlier findings' titles, emptied from the steps too). The fixed-width ones are named as
+#: well, so a shield that later draws one plain still has it emptied: "Protected", "Path", "File" (a place), "Host",
+#: "Domain", "Address" (where it went), "Key" (an SSH key's fingerprint), "Command" and "Rule" (the call and the
+#: person's own rule). Every other fact (Blackbox's own words: "Agent", "Change", "List", "Tool", "Decision",
+#: "Severity", a threat profile's closed words) passes through :func:`place_free`.
+PERSONAL_FACT_LABELS = frozenset({
+    "Account", "Program", "Session", "Reached for", "Warning signs before it",
+    "Protected", "Path", "File", "Host", "Domain", "Address", "Key", "Command", "Rule",
+})
 #: What makes a text a place: a path separator, a home folder, or a dot-file or glob at its start.
 _PLACE = re.compile(r"[/\\~]|^\s*[.*]")
 
@@ -66,18 +80,27 @@ def finding(found: models.Finding) -> models.Finding:
     a session, a command or what matched: the title is the category's (:data:`CATEGORY_TITLES`), and the advice and
     the de-duplication key are empty (a rule's advice can name what it met; the key holds the folder, the session and
     the person's words). A public graph's id stays (it names the threat; the one-finding read takes it); any other is
-    :func:`opaque`."""
+    :func:`opaque`. No occurrence and no host agent."""
     reduced = agent_view(found)
     shown_id = found.id if found.tier in PUBLIC_TIERS else opaque(found.id)
+    # occurrence: the handle the owner-only conversation read takes; host_agent: a name the person chose (OpenClaw's)
     return dataclasses.replace(reduced, id=shown_id, title=CATEGORY_TITLES.get(found.category, FINDING_TITLE), advice="", project="",
-                               matched="", evidence="", fields={}, key="", session="", folder="")
+                               matched="", evidence="", fields={}, key="", session="", folder="", occurrence="",
+                               host_agent="")
+
+
+def _opaque_or_empty(identifier: str) -> str:
+    return opaque(identifier) if identifier else ""
 
 
 def instance(found: models.AgentInstance) -> models.AgentInstance:
     """As an agent reads it (no working folder, no config home) and no project, task, launch, root note or action text
-    (each can name a folder or quote a command)."""
-    return dataclasses.replace(found, cwd="", profile="", project="", task="", launch="", root_note="", last_action="",
-                               latest_action=None)
+    (each can name a folder or quote a command). Its id, parent and sub-agents are :func:`opaque`: each is an unkeyed
+    hash of the session id or of the folder and the day (``kernel.agent_hosts.session_keys``), so a guest could hash
+    guessed folders and match an instance to them; keyed alike, a sub-agent's parent still equals its session's id."""
+    return dataclasses.replace(found, id=opaque(found.id), parent=_opaque_or_empty(found.parent),
+                               sub_agents=tuple(map(opaque, found.sub_agents)), cwd="", profile="", project="", task="",
+                               launch="", root_note="", last_action="", latest_action=None)
 
 
 def agent(found: models.Agent) -> models.Agent:
@@ -86,7 +109,9 @@ def agent(found: models.Agent) -> models.Agent:
 
 
 def unprotected(run: models.AgentUnprotectedRun) -> models.AgentUnprotectedRun:
-    return dataclasses.replace(run, folder="", profile="", launch=place_free(run.launch))
+    """No folder, config home or launch command (a command with no "/" is still the person's: ``claude --resume
+    <id>``); why it is unprotected only when that names no place."""
+    return dataclasses.replace(run, folder="", profile="", launch="", reason=place_free(run.reason))
 
 
 def coverage(row: models.AgentCoverage) -> models.AgentCoverage:
@@ -115,21 +140,23 @@ def shield(status: models.ShieldStatus) -> models.ShieldStatus:
 
 def shield_event(event: models.ShieldEvent) -> models.ShieldEvent:
     """No command, request, story or advice (File and Network Shield write the path or host into each), a title by its
-    outcome (:data:`EVENT_TITLES`), no session id, a fixed-width fact's value empty (a path, a host: the facts shown
-    in a fixed-width font are the places; the others, the agent and the change, stay), and each step's label, result
-    and rule titles empty, its threats opaque ids."""
-    facts = tuple(dataclasses.replace(fact, value="") if fact.mono else fact for fact in event.facts)
+    outcome (:data:`EVENT_TITLES`), an :func:`opaque` identifier (Network Shield's is ``ioc:domain:<the domain>``,
+    Trader Shield's can be the person's own rule), no session id, a fact's value empty when it is shown fixed-width
+    (a path, a host) or names the person (:data:`PERSONAL_FACT_LABELS`) and otherwise only when it names no place,
+    and each step's label, result and rule titles empty, its threats opaque ids."""
+    facts = tuple(dataclasses.replace(fact, value="" if fact.mono or fact.label in PERSONAL_FACT_LABELS
+                                      else place_free(fact.value)) for fact in event.facts)
     # a step's threats carry no tier: every one reaches the view as an opaque id (it may be the person's own rule)
     timeline = tuple(dataclasses.replace(step, label="", result="", threat_titles=(), threats=tuple(map(opaque, step.threats)))
                      for step in event.timeline)
-    return dataclasses.replace(event, title=EVENT_TITLES.get(event.outcome, EVENT_TITLE), command="", asked="",
-                               story="", what_to_do=(), session=dataclasses.replace(event.session, id=""), facts=facts,
-                               timeline=timeline)
+    return dataclasses.replace(event, identifier=opaque(event.identifier), title=EVENT_TITLES.get(event.outcome, EVENT_TITLE),
+                               command="", asked="", story="", what_to_do=(),
+                               session=dataclasses.replace(event.session, id=""), facts=facts, timeline=timeline)
 
 
 def freeze(status: models.FreezeStatus) -> models.FreezeStatus:
-    """No reason (the words whoever froze the machine wrote)."""
-    return dataclasses.replace(status, reason="")
+    """No reason (the words whoever froze the machine wrote) and no organisation (whose fleet this machine is in)."""
+    return dataclasses.replace(status, reason="", organisation="")
 
 
 def public_list(row: models.PublicList) -> models.PublicList:
@@ -137,8 +164,9 @@ def public_list(row: models.PublicList) -> models.PublicList:
 
 
 def health(found: models.Health) -> models.Health:
-    """No home folder (it names the person's account)."""
-    return dataclasses.replace(found, home="")
+    """No home folder (it names the person's account), no instance id and no proof (the SDK's check that it reached the
+    recorded engine: the view checks nothing, and both would let a guest tell this engine from another)."""
+    return dataclasses.replace(found, home="", instance_id="", proof=None)
 
 
 #: A JSON value as an old (non-v1) dashboard route answers it.
@@ -165,6 +193,7 @@ __all__ = [
     "EVENT_TITLE",
     "EVENT_TITLES",
     "FINDING_TITLE",
+    "PERSONAL_FACT_LABELS",
     "PUBLIC_TIERS",
     "JsonValue",
     "agent",
