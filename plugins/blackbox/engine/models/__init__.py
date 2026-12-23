@@ -56,16 +56,12 @@ from .file_records import (
 from .network_records import (
     AddressBlock,
     AddressUnblock,
-    AppConnection,
-    AppTraffic,
     AutoBlock,
     BlockedAddress,
     BruteForce,
-    DiskUse,
     FailedLogin,
     Freeze,
     ListSizeAcceptance,
-    NetworkTraffic,
     PublicList,
     RemoteAccess,
     RemoteAlert,
@@ -83,7 +79,6 @@ from .network_records import (
     SshKeyRemoval,
     SshKeyRemovalRequested,
     SshSettingsChange,
-    SystemStatus,
     Unfreeze,
 )
 from .permission_records import (
@@ -160,6 +155,13 @@ from .shield_settings_records import (
     ShieldSettingValues,
 )
 from .threat_records import ThreatRule
+from .traffic_records import (
+    AppConnection,
+    AppTraffic,
+    DiskUse,
+    NetworkTraffic,
+    SystemStatus,
+)
 
 MODELS.update({model.__name__: model for model in (Agent, AgentProtection, AgentAction, AgentInstance, AgentCoverage, AgentProblem, AgentProfile,
                                                     AgentProcess, AgentFacet, AgentHistoryFacets, AgentInstructionFile,
