@@ -52,7 +52,7 @@ def ruleset_sync_counts(rs: Any) -> dict[str, int]:
     return {
         "total": max(ruleset_total(rs), public),
         "public": public,
-        "community": 0,
+        "community": len(getattr(rs, "community", None) or {}),   # Ruleset.community: the count the Community page shows
     }
 
 
