@@ -149,7 +149,9 @@ def shield_event(event: models.ShieldEvent) -> models.ShieldEvent:
     # a step's threats carry no tier: every one reaches the view as an opaque id (it may be the person's own rule)
     timeline = tuple(dataclasses.replace(step, label="", result="", threat_titles=(), threats=tuple(map(opaque, step.threats)))
                      for step in event.timeline)
-    return dataclasses.replace(event, identifier=opaque(event.identifier), title=EVENT_TITLES.get(event.outcome, EVENT_TITLE),
+    # event_id hashes the event's time, command, session and facts: opaque, so a guest can not test guesses against it
+    return dataclasses.replace(event, identifier=opaque(event.identifier), event_id=opaque(event.event_id),
+                               title=EVENT_TITLES.get(event.outcome, EVENT_TITLE),
                                command="", asked="", story="", what_to_do=(),
                                session=dataclasses.replace(event.session, id=""), facts=facts, timeline=timeline)
 
