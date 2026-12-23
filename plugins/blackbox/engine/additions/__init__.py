@@ -70,8 +70,10 @@ def _find(shield_id: str, name: str, method: str, viewer: bool) -> tuple[str, An
 
 
 def _judged(shield_id: str, name: str) -> bool:
+    """Whether write *name* has a judge, read from the shield's judges: never by calling one (it may read state)."""
     from ... import shields
-    return shields.write_weakening(shield_id, name, {}) is not None
+    shield = shields.get(shield_id)
+    return shield is not None and shield.api is not None and name in shield.api.weakening
 
 
 def listing(shield_id: str, *, viewer: bool) -> tuple[models.ShieldAdditionInfo, ...]:
@@ -101,7 +103,11 @@ def _in_time(addition: Any, context: Any, data: Mapping[str, Any]) -> Any:
     threading.Thread(target=scope.run, args=(run,), name=f"blackbox-addition-{addition.name}",   # health: allow HX012 -- carries the caller's contextvars itself (copy_context, as spawn_context_thread does); the engine imports nothing of Hermes' agent package
                      daemon=True).start()
     if not done.wait(HANDLER_SECONDS):
-        raise Unavailable(f"the add-on did not answer {addition.name!r} in {HANDLER_SECONDS:g} s")
+        # WHY a write says more (review BF1): the handler goes on after the engine stops waiting, so the change may
+        # still be made; the caller reads the state before it sends the change again.
+        still = "; it goes on, so the change may still be applied: read the state before sending it again" \
+            if addition.method == "POST" else ""
+        raise Unavailable(f"the add-on did not answer {addition.name!r} in {HANDLER_SECONDS:g} s{still}")
     if "error" in answer:
         from ... import shields
         if isinstance(answer["error"], shields.ShieldApiError):
