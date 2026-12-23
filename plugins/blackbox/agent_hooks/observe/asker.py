@@ -116,10 +116,12 @@ AUTOMATION_FLAGS = frozenset({"--remote-debugging-port", "--remote-debugging-pip
 #: folders and lists are refused to agents' writes (``protected_defaults.BROWSER_PROFILE_PLACES``), so nothing an
 #: agent made passes.
 PROFILE_FLAGS = frozenset({"--user-data-dir", "-profile", "--profile", "-P"})
-#: The variables that load code into a browser: allowed only as the person's login session set them.
-INJECTION_VARIABLES = frozenset({"LD_PRELOAD", "LD_AUDIT", "DYLD_INSERT_LIBRARIES"})
+#: The variables that load code into a program (a browser, the companion app): allowed only as the person's login
+#: session set them. WHY the two DYLD paths: a library or framework found first in a folder the caller names is
+#: loaded as surely as one DYLD_INSERT_LIBRARIES names (the 1.10 security sweep, finding 4).
+INJECTION_VARIABLES = frozenset({"LD_PRELOAD", "LD_AUDIT", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH"})
 AUTOMATION_VARIABLES = ("MOZ_MARIONETTE", "MOZ_AUTOMATION", "MOZ_REMOTE_SETTINGS_DEVTOOLS", "LD_PRELOAD", "LD_AUDIT",
-                        "DYLD_INSERT_LIBRARIES")
+                        "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH")
 
 
 def _real(path: str) -> str:
