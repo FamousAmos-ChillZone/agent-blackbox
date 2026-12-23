@@ -1474,6 +1474,9 @@ var ReportSigner = class {
     this.environment = environment;
     this.graph = graph;
   }
+  privateKey;
+  environment;
+  graph;
   sign(statementType, payload) {
     return signEnvelope(this.privateKey, { statementType, environment: this.environment, graph: this.graph }, payload);
   }
