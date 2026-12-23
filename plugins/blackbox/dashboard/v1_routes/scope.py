@@ -6,7 +6,8 @@ Usage::
     refusal = admit(route, caller)            # None, or (status, code, message)
 
 * OWNER — the request carries the bearer derived from the change token (``engine.bearer_token``, never the token
-  itself) AND the process holding the connection is not an agent's (S1: a hooks-only agent that read the key
+  itself) AND the process holding the connection is not an agent's by any signal (``agent_hooks.Asker.acting_agent``:
+  its parents, its responsible process's parents, its sandbox scope) (S1: a hooks-only agent that read the key
   file is downgraded to AGENT, and a HIGH finding is recorded). When that process's parents can not be read, S1
   could not look: such an owner READS, and a change answers ``caller_unverified`` (security review P1);
 * VIEWER — the request carries the read-only view's key (``engine.viewer_token``, derived one way from the change
@@ -102,9 +103,12 @@ def _resolved(request: Any, change_token: str) -> Caller:
     owner = bool(change_token) and _presents(request, engine.bearer_token(change_token))
     viewer = not owner and presents_viewer_key(request, change_token)
     asker = asker_of(request)
-    agent = asker.agent if asker.pid and asker.read else ""
+    # The agent by every signal the asker carries (``Asker.acting_agent``: its parents, its responsible process's
+    # parents, its sandbox scope — its doc names what each survives), never by the parents alone (the security
+    # review's HIGH on S1: a detached child kept the owner's scope).
+    agent = asker.acting_agent
     program = asker.program if asker.pid else ""
-    read = bool(asker.pid and asker.read)
+    read = asker.placed
     if (owner or viewer) and agent:   # either key from an agent's process: that agent, never more (S1)
         record_high(agent=agent, pid=asker.pid, client=client_of(request))
         return Caller(AGENT, agent, asker.pid, program=program, signer=asker.signer, asker=asker)

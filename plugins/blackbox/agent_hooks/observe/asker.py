@@ -60,6 +60,31 @@ class Asker:
     scope: str = ""       # the AI agent's sandbox scope it runs in (Linux), "" when none
     cwd: str = ""         # the asking process's own working folder ("" when not known): what it may name files under
     started: Optional[float] = None   # when that process started, read in the same lookup that found it (None: unread)
+    #: The agent among the parents of the process the OS holds responsible for this one (macOS: the app that
+    #: launched it, ``platform.responsible_pid``), "" when none or when that process is this one.
+    responsible_agent: str = ""
+
+    @property
+    def placed(self) -> bool:
+        """Whether this process was found and every signal about it could be read (its parents, its responsible
+        process's parents, its sandbox scope): only a placed process may be told apart from an agent's."""
+        return bool(self.pid) and self.read
+
+    @property
+    def acting_agent(self) -> str:
+        """The AI agent this process acts for, by ANY signal that ties it to one ("" when none, or not placed).
+
+        WHY three signals, each surviving what the one before does not (the security review's HIGH on S1):
+        the agent among the parents (``agent``) is lost when the child detaches — a double fork, nohup, setsid,
+        ``launchctl submit``, ``open``/``osascript`` through Terminal, ``systemd-run``; the agent among the
+        responsible process's parents (``responsible_agent``, macOS) survives a fork chain an agent's APP launched,
+        since macOS keeps the app responsible; the sandbox scope (``scope``, Linux's cgroup) survives every fork,
+        setsid and nohup and can not be left from inside the sandbox (LES-154). The scope names no catalogue
+        agent, so the scope itself names it. What none survives (stated): an UNSANDBOXED agent on Linux that
+        detached, and on macOS a child launchd or Terminal runs for an agent started from a terminal."""
+        if not self.placed:
+            return ""
+        return self.agent or self.responsible_agent or self.scope
 
     @property
     def browser(self) -> bool:
@@ -215,13 +240,21 @@ def process_asker(pid: int) -> Asker:
     # time of the process the connection named, not of whatever holds the pid a moment later.
     started = _create_time(pid)
     chain = observe.ancestry(pid)
-    agent = next((host.id for proc in (chain or {}).values() if (host := observe.classify(proc.command)) is not None), "")
+    agent = _agent_among(chain)
     responsible = platform.responsible_pid(pid)
+    theirs = observe.ancestry(responsible) if responsible != pid else chain
     commands = [proc.command for proc in (chain or {}).values()] + [" ".join(platform.process_argv(responsible))]
     automated = automation_of([pid, responsible, *(chain or {})], commands)
     scope, scope_read = agent_scope_of([pid, responsible])
-    return Asker(pid, platform.process_path(pid), signer_of(pid), agent, read=chain is not None and scope_read,
-                 automated=automated, scope=scope, cwd=platform.process_cwd(pid), started=started)
+    read = chain is not None and theirs is not None and scope_read
+    return Asker(pid, platform.process_path(pid), signer_of(pid), agent, read=read, automated=automated, scope=scope,
+                 cwd=platform.process_cwd(pid), started=started,
+                 responsible_agent=_agent_among(theirs) if responsible != pid else "")
+
+
+def _agent_among(chain: Optional[dict[int, observe.Proc]]) -> str:
+    """The catalogue id of the first agent among *chain*'s processes ("" when none, or nothing was read)."""
+    return next((host.id for proc in (chain or {}).values() if (host := observe.classify(proc.command)) is not None), "")
 
 
 def session_process(sender: Any, agent: str) -> tuple[int, Optional[float]]:
