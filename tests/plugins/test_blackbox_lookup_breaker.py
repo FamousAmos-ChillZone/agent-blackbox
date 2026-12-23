@@ -121,3 +121,61 @@ def test_a_store_that_stops_answering_under_a_lost_list_still_trips_the_breaker(
     third = lookup.dependencies([("npm", "a", "1")])
     assert store.asked == 2 and third.outcome == live_lookup.COULD_NOT_TELL
     assert not lookup.health.read().store_answers
+
+
+# ------------------------------------------------ the store re-measured on a beat (BB-098)
+#
+# 1.9.2 on the test VM: after the store restarted, lookups stayed "paused · graph down" (and the
+# DEGRADED banner showed) for 6+ minutes, until a real verified lookup ran; one lookup flipped it
+# live in about 12 s. Only an agent's action ever asked the store again (LES-166: a protection
+# reported as paused is measured, not read back).
+
+ASSET = "did:dkg:context-graph:0x" + "a" * 40 + "/g/_verifiable_memory/0x" + "b" * 40 + "/1"
+
+
+def _scope(**fields):
+    base = dict(ready=True, assertion_graphs={ASSET}, store_url="http://127.0.0.1:10080/query")
+    return SimpleNamespace(**{**base, **fields})
+
+
+def _paused(tmp_path, clock, *, store_answers=False):
+    health = LookupHealth(tmp_path / "state.json")
+    health.record(False, "timeout", store_answers=store_answers)
+    clock[0] += live_lookup.RETRY_AFTER_SECONDS + 1
+    return health
+
+
+def test_a_store_back_after_a_blip_clears_the_paused_lookups_with_no_lookup(tmp_path, clock):
+    health, store = _paused(tmp_path, clock), _Store([StoreAnswer([{"g": ASSET}])])
+    assert live_lookup.remeasure(_scope(), store=store, health=health) is True
+    assert store.asked == 1 and not health.read().degraded
+    assert not LookupHealth(tmp_path / "state.json").read().degraded, "status and the dashboard read the file"
+
+
+def test_a_probe_the_store_still_does_not_answer_keeps_it_paused_and_counts_the_try(tmp_path, clock):
+    health, store = _paused(tmp_path, clock), _Store([StoreAnswer(None, "timeout")])
+    assert live_lookup.remeasure(_scope(), store=store, health=health) is False
+    assert health.read().degraded and health.read().failures == 2
+
+
+def test_no_probe_inside_the_retry_window_or_while_the_store_answers(tmp_path, clock):
+    store = _Store([])
+    fresh = LookupHealth(tmp_path / "fresh.json")
+    fresh.record(False, "timeout")
+    assert live_lookup.remeasure(_scope(), store=store, health=fresh) is None, "the breaker's own window"
+    distrusted = _paused(tmp_path, clock, store_answers=True)
+    assert live_lookup.remeasure(_scope(), store=store, health=distrusted) is None, "BB-095: proofs end that one"
+    healthy = LookupHealth(tmp_path / "ok.json")
+    assert live_lookup.remeasure(_scope(), store=store, health=healthy) is None
+    assert live_lookup.remeasure(_scope(ready=False), store=store, health=_paused(tmp_path, clock)) is None
+    assert store.asked == 0
+
+
+def test_the_pulse_beat_re_measures_paused_lookups(monkeypatch):
+    from plugins.blackbox.kernel.config import BlackboxConfig
+    from plugins.blackbox.ruleset import pulse_beat
+    measured = []
+    monkeypatch.setattr(pulse_beat.live, "remeasure", lambda scope, **_: measured.append(scope) or True)
+    monkeypatch.setattr(pulse_beat, "DkgClient", SimpleNamespace(for_config=lambda _cfg: (_ for _ in ()).throw(RuntimeError("no node"))))
+    pulse_beat._background_pulse(BlackboxConfig(context_graph_id="0x" + "a" * 40 + "/g"))
+    assert len(measured) == 1, "the beat did not re-measure the paused lookups"
