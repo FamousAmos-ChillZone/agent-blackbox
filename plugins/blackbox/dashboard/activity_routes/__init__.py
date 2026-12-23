@@ -4,7 +4,7 @@ rebuilt from this machine's own logs, never the node). Each answer carries the c
 ``server.create_app`` as is (engine SDK I3: ``create_app`` only composes).
 
 The person's conversation in those rows (a finding's ``context``, every tool call's input and output; in the Local
-graph, a threat's ``evidence`` and a tool call's command too) goes only to Blackbox's own page (a paired browser),
+graph, a threat's ``evidence`` and a tool call's command too) goes only to Blackbox's own page (a paired browser that no agent started, as ``/api/session`` asks: X2),
 only while the conversation-text switch allows it (``engine.conversation.allows``, the one decision v1's reads take),
 and only after its audit row is written (``engine.conversation.page_read``): any other caller — another holder of the
 session token too, whatever the switch says — gets it emptied, the rows kept whole, and reads conversation through
@@ -29,8 +29,10 @@ def shown(request: Any, route: str, value: Any, keys: frozenset[str]) -> Any:
     count = audit.holding(value, keys)
     if not count:
         return value
-    if (session_gate.paired_browser(request) and engine.conversation.allows(dashboard_page=True)
-            and engine.conversation.page_read(route, count)):
+    # WHY the asker too: the cookie alone is not the page (X2, as /api/session asks); a process an agent started may
+    # hold a copied cookie and the token.
+    page = session_gate.paired_browser(request) and session_gate.asker_of(request).may_pair
+    if page and engine.conversation.allows(dashboard_page=True) and engine.conversation.page_read(route, count):
         return value
     return audit.without(value, keys)
 
