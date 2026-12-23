@@ -926,19 +926,19 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,014 Python files, 151,599 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,015 Python files, 151,760 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 210 | 30,455 | `████████████████████` |
+| `shields/` | 210 | 30,460 | `████████████████████` |
 | `kernel/` | 135 | 17,529 | `████████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
-| `agent_hooks/` | 58 | 11,717 | `████████` |
-| `community/` | 72 | 10,805 | `███████` |
+| `agent_hooks/` | 58 | 11,724 | `████████` |
+| `community/` | 72 | 10,808 | `███████` |
 | `dashboard/` | 69 | 9,069 | `██████` |
 | `ruleset/` | 46 | 8,410 | `██████` |
-| `engine/` | 38 | 6,039 | `████` |
+| `engine/` | 39 | 6,185 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `sdk/` | 32 | 4,329 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
@@ -1141,7 +1141,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 210 files · 30,455 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 210 files · 30,460 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1359,7 +1359,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>community/</code></b> · 72 files · 10,805 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
+<summary><b><code>community/</code></b> · 72 files · 10,808 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
 
 | File | What it does |
 |---|---|
@@ -1876,7 +1876,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 58 files · 11,717 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 58 files · 11,724 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2010,7 +2010,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 38 files · 6,039 lines</summary>
+<summary><b><code>engine/</code></b> · 39 files · 6,185 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2051,6 +2051,7 @@ Click a module to open its file list.
 | `threat_rules.py` | What the verified threat graph says about one rule, by its identifier |
 | `verdicts.py` | Today's guard and audit answers as the public records: a ``ToolCallVerdict`` as a ``Verdict``, a |
 | `viewer/__init__.py` | The records the dashboard's read-only view reads: one reduction per record kind, the ONE place each is |
+| `viewer/names.py` | The names and closed words the read-only view may read |
 | `wiring.py` | ``Wiring``: the pieces one dashboard run builds once and every route reads — the settings, the clients of the local |
 
 </details>
