@@ -101,3 +101,35 @@ def test_with_on_a_token_holder_that_is_not_the_page_gets_no_detail_text(post, m
     monkeypatch.setattr(session_gate, "paired_browser", lambda request: False)
     assert MARKER not in post("/api/agent-instances/detail", {"key": _key()}).text
     assert _reads() == []
+
+
+def test_with_the_switch_off_the_history_export_sends_no_prompt_text_and_writes_no_read(post, monkeypatch):
+    _switch(monkeypatch, "off")
+    answer = post("/api/agent-instances/export")
+    assert answer.status_code == 200 and MARKER not in answer.text
+    exported, = answer.json()["instances"]
+    assert exported["instance"]["key"] == _key() and [row["kind"] for row in exported["actions"]] == ["prompt"]
+    assert _reads() == []
+
+
+def test_this_dashboard_serves_the_page_the_export_text_after_its_audit_row(post, monkeypatch):
+    _switch(monkeypatch, "this-dashboard")
+    assert MARKER in post("/api/agent-instances/export").text
+    rows = _reads()
+    assert [(row["detail"]["kind"], row["detail"]["route"], row["detail"]["count"]) for row in rows] == [
+        ("old-route", "/api/agent-instances/export", "1")]
+    assert MARKER not in json.dumps(rows)
+
+
+def test_the_export_text_is_not_served_when_its_audit_row_can_not_be_written(post, monkeypatch):
+    _switch(monkeypatch, "on")
+    monkeypatch.setattr(audit, "record_strict", lambda event, detail: False)
+    answer = post("/api/agent-instances/export")
+    assert answer.status_code == 200 and MARKER not in answer.text
+
+
+def test_with_on_a_token_holder_that_is_not_the_page_gets_no_export_text(post, monkeypatch):
+    _switch(monkeypatch, "on")
+    monkeypatch.setattr(session_gate, "paired_browser", lambda request: False)
+    assert MARKER not in post("/api/agent-instances/export").text
+    assert _reads() == []
