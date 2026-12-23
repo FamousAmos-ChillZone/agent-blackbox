@@ -19,8 +19,8 @@ from typing import Any, Callable
 from ... import approvals, engine, shields
 from ..approval_routes import companion_caller   # the ONE check of the app's process, shared with pairing
 from . import answers
-from .handlers import Call, own_instance
-from .scope import AGENT
+from .handlers import Call, own_agent, own_instance, served_to, view_one
+from .scope import AGENT, OWNER
 
 #: A shield refusal's status, as the v1 code the client maps.
 # 409: not now (an editor not installed, Network Shield off); 403: the shield will not take it (a release code that does
@@ -70,11 +70,7 @@ def guarded(work: Callable[[Call], Any]) -> Callable[[Call], Any]:
     return handler
 
 
-def _own_agent(call: Call) -> Any:
-    return call.caller.agent if call.caller.scope == AGENT else None
-
-
-
+@served_to(OWNER, AGENT)
 def _permissions(call: Call) -> Any:
     agent = call.caller.agent if call.caller.scope == AGENT else call.query.get("agent") or None
     return answers.page(call.front.asks.permissions(agent), None)
@@ -180,7 +176,8 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for nam
     "shields.settings": _shield_settings,
     "shields.update_settings": _update_shield_settings,
     "agents.protect": _protect_agent,
-    "agents.attach_coverage": lambda call: answers.ok(call.front.configuration.attach_coverage()),
+    "agents.attach_coverage": lambda call: answers.ok(view_one(call, call.front.configuration.attach_coverage(),
+                                                               engine.viewer.attach_coverage)),
     "agents.protect_all": _protect_all,
     "agents.forget": _forget_agent,
     "protection.get": lambda call: answers.ok(call.front.configuration.protection_state()),
@@ -189,7 +186,8 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for nam
     "threats.accept_listing": lambda call: outcome(call, call.front.configuration.accept_listing()),
     "permissions.list": _permissions,
     "permissions.set": _set_permission,
-    "permissions.requests": lambda call: answers.page(call.front.asks.asks(_own_agent(call), own_instance(call)), None),
+    "permissions.requests": served_to(OWNER, AGENT)(
+        lambda call: answers.page(call.front.asks.asks(own_agent(call), own_instance(call)), None)),
     "permissions.request": _request_permission,
     "permissions.answer": _answer_ask,
     "approvals.waiting": lambda call: answers.page(call.front.asks.approvals_waiting(), None),

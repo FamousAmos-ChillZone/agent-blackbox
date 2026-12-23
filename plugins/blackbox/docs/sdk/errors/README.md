@@ -26,6 +26,7 @@ From Blackbox 1.10, an error's `doc_url` opens its page, served by Blackbox itse
 | [`not_found`](not_found.md) | `NotFound` |
 | [`query_limit`](query_limit.md) | `InvalidRequest` |
 | [`rate_limited`](rate_limited.md) | `RateLimited` |
+| [`read_only_view`](read_only_view.md) | `ScopeRefused` |
 | [`scope_refused`](scope_refused.md) | `ScopeRefused` |
 | [`too_large`](too_large.md) | `TooLarge` |
 

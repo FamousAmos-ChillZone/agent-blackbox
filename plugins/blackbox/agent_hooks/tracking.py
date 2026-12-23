@@ -25,13 +25,14 @@ from typing import Any, Mapping, Optional
 from ..kernel.agent_hosts import BY_ID, HERMES_ID, HOSTS
 from . import hermes_load, hermes_sessions, observe, profiles, prompt_text, root_watch, state_secrets, unguarded
 from .instances import kernel_refusals, links, record, store, sub_key, views
-from .instances.model import Profile, Running
+from .instances.views import WAITING_FOR
+from .instances.model import OWN_END_REASONS, Profile, Running
 from .protect import config_edit, own_files, spool
 from .protect.events import session_key as key_of_session
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["HISTORY_OUTCOMES", "Captured", "capture", "detail", "export", "history", "kept_prompt", "live", "new_profiles", "observe_now", "process_table", "profile", "profile_rows", "prompt_text", "track", "wait"]
+__all__ = ["HISTORY_OUTCOMES", "OWN_END_REASONS", "WAITING_FOR", "Captured", "capture", "detail", "export", "history", "kept_prompt", "live", "new_profiles", "observe_now", "process_table", "profile", "profile_rows", "prompt_text", "track", "wait"]
 
 #: How long one reading of the process list is reused.
 TABLE_SECONDS = 1.5

@@ -18,6 +18,11 @@ They describe the SDK as it ships with Blackbox 1.10.
   anything ([`caller_unverified`](errors/caller_unverified.md)).
 - **Agents cannot loosen their own rules.** Code an agent runs may check, ask and read about
   itself. It can never change Blackbox ([`agent_cannot_change`](errors/agent_cannot_change.md)).
+- **The dashboard's read-only view changes nothing.** A view that shows the dashboard to people who
+  are not the person reads a few screens, with no folder, command or other private detail in them,
+  and is refused every change ([`read_only_view`](errors/read_only_view.md)). Its key is derived
+  from the owner key one way, so it can never act as the owner's; presented from an agent's
+  process it counts as that agent.
 - **Lowering protection waits for the person.** Such a change is held until the person says
   yes, and an approval covers that exact change only. No program can approve its own change.
 - **The person's words are guarded.** The conversation around a finding is read only by the

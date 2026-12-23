@@ -11,15 +11,16 @@ Not to be confused with ``kernel.engine_link``, which names the plugin copy an a
 a stable link. This package is the front of the engine for applications (engine SDK design, DEC-262):
 the records every ``/api/v1`` answer holds, the table of routes, and the :class:`Engine` that serves them
 over the existing packages (Pattern: Facade, ``facade``). The dashboard mounts the v1 routes on it (P4).
+``viewer`` builds the records the dashboard's read-only view reads (DEC-332), one reduction per record kind.
 
 Nothing on the hot path imports this package: guard and agent_hooks never do (ARCHITECTURE.md).
 """
 
 from __future__ import annotations
 
-from . import asks, configuration, contract, conversation, custom_agents, errors, findings, instances, models, threat_rules
+from . import asks, configuration, contract, conversation, custom_agents, errors, findings, instances, models, threat_rules, viewer
 from .facade import API, Engine, Page
 from .wiring import Wiring
-from .proof import bearer_token, sign_proof
+from .proof import bearer_token, sign_proof, viewer_token
 
-__all__ = ["API", "Engine", "Page", "Wiring", "asks", "bearer_token", "configuration", "contract", "conversation", "custom_agents", "errors", "findings", "instances", "models", "sign_proof", "threat_rules"]
+__all__ = ["API", "Engine", "Page", "Wiring", "asks", "bearer_token", "configuration", "contract", "conversation", "custom_agents", "errors", "findings", "instances", "models", "sign_proof", "threat_rules", "viewer", "viewer_token"]

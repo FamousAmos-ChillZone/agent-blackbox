@@ -3822,7 +3822,8 @@
           "agents"
         ],
         "x-blackbox-scopes": [
-          "owner"
+          "owner",
+          "viewer"
         ]
       }
     },
@@ -3854,7 +3855,8 @@
           "agents"
         ],
         "x-blackbox-scopes": [
-          "owner"
+          "owner",
+          "viewer"
         ]
       }
     },
@@ -3911,7 +3913,8 @@
           "agents"
         ],
         "x-blackbox-scopes": [
-          "owner"
+          "owner",
+          "viewer"
         ]
       }
     },
@@ -3968,7 +3971,8 @@
           "agents"
         ],
         "x-blackbox-scopes": [
-          "owner"
+          "owner",
+          "viewer"
         ]
       }
     },
@@ -4162,7 +4166,8 @@
         ],
         "x-blackbox-scopes": [
           "owner",
-          "agent"
+          "agent",
+          "viewer"
         ]
       }
     },
@@ -4649,7 +4654,8 @@
           "agents"
         ],
         "x-blackbox-scopes": [
-          "owner"
+          "owner",
+          "viewer"
         ]
       }
     },
@@ -5519,7 +5525,8 @@
         ],
         "x-blackbox-scopes": [
           "owner",
-          "agent"
+          "agent",
+          "viewer"
         ]
       }
     },
@@ -5656,7 +5663,8 @@
         ],
         "x-blackbox-scopes": [
           "owner",
-          "agent"
+          "agent",
+          "viewer"
         ]
       }
     },
@@ -5696,7 +5704,8 @@
         "x-blackbox-scopes": [
           "owner",
           "agent",
-          "unidentified"
+          "unidentified",
+          "viewer"
         ]
       }
     },
@@ -6670,7 +6679,8 @@
           "protection"
         ],
         "x-blackbox-scopes": [
-          "owner"
+          "owner",
+          "viewer"
         ]
       },
       "post": {
@@ -6899,7 +6909,8 @@
           "shields"
         ],
         "x-blackbox-scopes": [
-          "owner"
+          "owner",
+          "viewer"
         ]
       }
     },
@@ -7384,7 +7395,8 @@
           "shields"
         ],
         "x-blackbox-scopes": [
-          "owner"
+          "owner",
+          "viewer"
         ]
       },
       "post": {
@@ -7565,7 +7577,8 @@
           "shields"
         ],
         "x-blackbox-scopes": [
-          "owner"
+          "owner",
+          "viewer"
         ]
       }
     },
@@ -8228,7 +8241,8 @@
           "shields"
         ],
         "x-blackbox-scopes": [
-          "owner"
+          "owner",
+          "viewer"
         ]
       }
     },
@@ -8346,7 +8360,8 @@
           "shields"
         ],
         "x-blackbox-scopes": [
-          "owner"
+          "owner",
+          "viewer"
         ]
       }
     },
@@ -8495,7 +8510,8 @@
         "x-blackbox-scopes": [
           "owner",
           "agent",
-          "unidentified"
+          "unidentified",
+          "viewer"
         ]
       }
     },

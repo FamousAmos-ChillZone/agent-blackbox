@@ -23,6 +23,7 @@ from typing import Any, Mapping, Optional
 
 from .files.sandbox import permissions
 from .json_records import JsonValue
+from .network.mode import BUILT_IN_LISTS
 from .shield_api import AssistantAnswer, ShieldContext
 
 FILES, NETWORK = "file-shield", "network-shield"
@@ -161,6 +162,6 @@ def network_write(name: str, body: Mapping[str, Any]) -> JsonValue:
     return call_api(NETWORK, "POST", name, quiet_context(), dict(body))
 
 
-__all__ = ["NETWORK_READS", "NETWORK_WRITES", "OpenAsk", "PermissionMode", "answer_permission", "call_api", "freeze_status",
+__all__ = ["BUILT_IN_LISTS", "NETWORK_READS", "NETWORK_WRITES", "OpenAsk", "PermissionMode", "answer_permission", "call_api", "freeze_status",
            "network_read", "network_write", "open_asks", "permission_modes", "permission_requests", "permissions_view",
            "quiet_context", "request_permission", "set_permission", "ssh_status"]

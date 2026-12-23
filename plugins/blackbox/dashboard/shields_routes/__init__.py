@@ -33,6 +33,9 @@ built from the request. All of it sits behind the app-wide browser boundary.
 
 ``GET /shields.js`` is the dashboard's shield code (``static/shields.js``, one fixed file).
 
+The read-only view reads ``GET /api/shields`` through :func:`viewer_cards` (``viewer_cards.py``: each card through
+``engine.viewer.shield``, security review AS1); it reads no events report (``dashboard.v1_routes.VIEWER_OLD_READS``).
+
 Usage::
 
     return shields_routes.with_shields(settings.read_settings())   # GET /api/settings
@@ -52,6 +55,7 @@ from typing import Any, Callable, Optional
 from ... import audit, engine, shields
 from ...kernel.display_safety import EVENT_TEXT_CHARS, local_url as _local_url, strip_controls
 from ..safe_payloads import safe_identifier, safe_text
+from .viewer_cards import viewer_cards as viewer_cards   # the read-only view's cards (v1_routes.VIEWER_OLD_READS)
 
 logger = logging.getLogger(__name__)
 

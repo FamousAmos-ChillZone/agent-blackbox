@@ -17,6 +17,7 @@ from html import escape
 from typing import Any, Callable, Mapping, Optional
 
 from ... import audit
+from ...kernel.agent_hosts import UNKNOWN_AGENT
 from ..contract import EventFact, SessionSummary, ShieldEvent
 from ..shield_api import InstanceRef
 from . import changes
@@ -33,7 +34,7 @@ def _hit_event(row: dict[str, Any]) -> ShieldEvent:
     item = str(fields.get("item") or "")
     path = str(fields.get("path") or item)
     route = str(fields.get("route") or "")
-    agent = str(row.get("framework") or "An AI agent")
+    agent = str(row.get("framework") or UNKNOWN_AGENT)
     mention = row.get("identifier") == MENTION_ID
     blocked = row.get("decision") == "block"
     if mention:

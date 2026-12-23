@@ -13,8 +13,9 @@ protected, and a ``work`` profile, not):
 * a switch off is held (428): the page's approvals dialog (approvals.js) asks; "Keep protection on" leaves the modal
   open saying why it was not saved, with the change's reasons; "Confirm with your password" sends the same switch
   again and it applies;
-* a refusal is said in the engine's words, by the agent's folder; a view with no session key (a read-only view) can not
-  read v1 at all, so the modal says it could not scan and Save sends nothing;
+* a refusal is said in the engine's words, by the agent's folder; a view with no session key (the read-only view, DEC-332)
+  reads v1 with no token (its proxy adds the viewer key), so the modal lists what the view reads — no folder — and Save
+  sends nothing; a change that view's proxy refuses says changes are switched off in this view;
 * the refresh starts ``agents.rescan`` and waits on its job (``jobs.get``) before the page polls, never
   ``/api/agents/rescan``.
 """
@@ -211,12 +212,27 @@ def test_a_refused_switch_is_said_in_the_engines_words_by_the_agents_folder(scre
     assert _polls(drawn) == 0
 
 
-def test_a_view_with_no_session_key_can_not_scan_and_sends_nothing(screen, tmp_path):
-    listed = _agents(screen)
-    drawn = _run(tmp_path, answers=[["/api/v1/agents", listed]], sequence={"/api/session": [[403, {}]]},
+def test_a_view_with_no_session_key_lists_what_the_view_reads_and_sends_nothing(screen, tmp_path):
+    viewer = {"X-Blackbox-Token": load_blackbox("engine").viewer_token(screen.token)}   # what the view's proxy adds
+    viewed = screen.client.get("/api/v1/agents", headers=viewer)
+    assert viewed.status_code == 200, viewed.text
+    drawn = _run(tmp_path, answers=[["/api/v1/agents", viewed.json()]], sequence={"/api/session": [[403, {}]]},
                  run=["openAttachModal()", "attachSelected()"])
-    assert "Could not scan local agents." in drawn["shown"]["attach-list"]["text"]
+    rows = drawn["shown"]["attach-list"]["text"]
+    assert "/api/v1/agents" in drawn["fetched"] and "Could not scan local agents." not in rows
+    assert str(screen.main) not in rows and str(screen.work) not in rows   # the view reads no folder
     assert drawn["shown"]["attach-status"]["text"] == "No local agents found." and drawn["posted"] == []
+
+
+def test_a_switch_the_read_only_views_proxy_refuses_says_changes_are_off_here(screen, tmp_path):
+    listed = _agents(screen)
+    refused = {"error": {"code": "not_authorized", "message": "this route needs a credential", "doc_url": "",
+                         "request_id": "r", "retryable": False, "details": {}, "param": ""}}
+    drawn = _run(tmp_path, answers=[["/api/v1/agents", listed]],
+                 sequence={"/api/session": [[403, {}]], "/api/v1/agents/": [[401, refused]]},
+                 run=["openAttachModal()", "attachSelected()"])
+    assert drawn["posted"], drawn["fetched"]   # the switch was sent (with no token: the proxy adds none to a change)
+    assert drawn["shown"]["attach-status"]["text"].startswith("Changes are switched off in this view")
 
 
 def test_the_refresh_waits_for_the_rescan_job_then_polls(screen, tmp_path):

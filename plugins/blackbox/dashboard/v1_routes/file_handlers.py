@@ -17,7 +17,7 @@ from typing import Any, Callable
 from ... import engine
 from . import answers
 from .change_handlers import guarded, outcome, record
-from .handlers import Call
+from .handlers import Call, viewed
 
 #: The refusals one read may ask for (File Shield's own cap).
 MAX_REFUSALS = 200
@@ -58,8 +58,9 @@ def _catalogue(call: Call) -> Any:
 
 def _shield_events(call: Call) -> Any:
     found = call.front.shield_events(call.ident)
-    return answers.page(found, None) if found is not None else answers.error(call.request, 404, "not_found",
-                                                                              "no such shield")
+    if found is None:
+        return answers.error(call.request, 404, "not_found", "no such shield")
+    return answers.page(viewed(call, found, engine.viewer.shield_event), None)
 
 
 FILE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for name, work in {

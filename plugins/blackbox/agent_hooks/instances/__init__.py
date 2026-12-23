@@ -25,7 +25,7 @@ from typing import Any, Mapping
 from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
 from ...kernel.redaction import redact_secret_values
 from . import links, refusals, store
-from .model import LAUNCHES, Action, Instance
+from .model import END_ENDED, END_FINISHED, END_PROCESS_EXIT, END_QUIET, END_SESSION_ENDED, LAUNCHES, Action, Instance
 
 __all__ = ["ENTRY_ID_CHARS", "entry_id", "instance_of", "links", "record", "refusals", "store", "sub_key"]
 
@@ -103,7 +103,7 @@ def _what(event: Mapping[str, Any]) -> str:
 
 #: Ends Blackbox INFERRED (the agent never said so): a later event from a different, live agent
 #: process means the same session id runs again (``opencode --session``, a resumed run).
-INFERRED_ENDS = ("process-exit", "quiet")
+INFERRED_ENDS = (END_PROCESS_EXIT, END_QUIET)
 #: The event that starts each kind of instance — the only one that reopens an ended instance.
 _STARTS = {"session": "session_start", "sub-agent": "subagent_start"}
 
@@ -225,7 +225,7 @@ def _count(instance: Instance, kind: str, decision: str, findings: int, event: M
 
 
 def _end(instance: Instance, reason: str) -> None:
-    instance.ended, instance.end_reason = time.time(), (reason or "ended")[:40]
+    instance.ended, instance.end_reason = time.time(), (reason or END_ENDED)[:40]
 
 
 def _open_sub(session: Instance, event: Mapping[str, Any]) -> Instance:
@@ -276,15 +276,15 @@ def _end_spawned(session: Instance, event: Mapping[str, Any]) -> None:
         return
     found = store.get(links.claimed_by(str(event.get("tool_call_id") or "")) or "")
     if found is not None and found.ended is None:
-        _end(found, "finished")
+        _end(found, END_FINISHED)
         store.put(found)
 
 
 def _close_session(session: Instance, why: str) -> None:
-    _end(session, why or "ended")
+    _end(session, why or END_ENDED)
     for item in store.all_instances():
         if item.parent == session.key and item.ended is None:
-            _end(item, "session-ended")
+            _end(item, END_SESSION_ENDED)
             store.put(item)
 
 
@@ -312,7 +312,7 @@ def record(event: Mapping[str, Any], session_key: str, *, decision: str = "", fi
     if not late:
         _waiting(target, kind, str(event.get("why") or ""))
         if kind == "subagent_stop" and target is not session:
-            _end(target, str(event.get("why") or "finished"))
+            _end(target, str(event.get("why") or END_FINISHED))
         if kind == "stop":
             _close_session(session, str(event.get("why") or ""))
         if kind == "post_tool" and target is session:

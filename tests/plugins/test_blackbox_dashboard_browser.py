@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 from _clock import utc_today
 
-from _community_rows import GRAPH, NETWORK, Reporter, signed_dispute_row, signed_retraction_row, signed_row
+from _community_rows import GRAPH, NETWORK, signed_dispute_row, signed_retraction_row, signed_row
 from _blackbox_fakes import dkg_client_fake
 
 REPO = Path(__file__).resolve().parents[2]
@@ -290,18 +290,22 @@ READ_ONLY = Path(__file__).with_name("dashboard_read_only_view.mjs")
                                        "shield cards it draws from v1 are not drawn there (no Engage button)")
 def test_a_read_only_view_says_changes_are_off_instead_of_network_error(served, tmp_path):
     """2026-10-15: through the demo's read-only view (it refuses /api/session) Save said "Network
-    error. Settings not saved." and Engage could stay stuck on "Engaging…"."""
+    error. Settings not saved." and Engage could stay stuck on "Engaging…". Since security review AS1 the view reads
+    no settings: Settings opens with Save off and the read-only message."""
     chromium = _chromium()
     if chromium is None:
         pytest.skip("no Chromium build in Playwright's cache (npx playwright install chromium)")
     import httpx
-    token = httpx.get(served + "/api/session", timeout=5).json()["token"]   # what the view's server adds to reads
-    result = subprocess.run(["node", str(READ_ONLY), served, str(tmp_path), token], capture_output=True, text=True, timeout=240,
+    from plugins.blackbox.engine import viewer_token
+    token = httpx.get(served + "/api/session", timeout=5).json()["token"]
+    viewer = viewer_token(token)   # what the view's proxy adds to reads: the viewer key, never the token (DEC-332)
+    result = subprocess.run(["node", str(READ_ONLY), served, str(tmp_path), viewer], capture_output=True, text=True, timeout=240,
                             cwd=str(REPO), env={**os.environ, "PW_EXEC": chromium}, check=False)
     assert result.returncode == 0, result.stderr[-2000:]
     summary = json.loads((tmp_path / "read-only-view-summary.json").read_text(encoding="utf-8"))
     assert summary["pageErrors"] == [], summary
     assert "switched off in this view" in summary["saveStatus"] and "Network error" not in summary["saveStatus"]
+    assert summary["saveOff"] is True   # the view reads no settings (security review AS1), so nothing can be saved
     assert summary["engageButton"].startswith("Engage ")   # back to its label, not stuck on "Engaging…"
 
 

@@ -6,7 +6,10 @@ engine code already does its work. The scopes are decided by the engine per requ
 * ``owner`` — the person's own programs (they hold the owner key) and paired browsers;
 * ``agent`` — a process the engine ties to an agent instance; it never changes state, except asking
   for a permission (``permissions.request``), which the person answers;
-* ``unidentified`` — any other local program: health, a rate-limited check, the threat status.
+* ``unidentified`` — any other local program: health, a rate-limited check, the threat status;
+* ``viewer`` — the dashboard's read-only view (a proxy that shows the dashboard to people who are not the person),
+  presenting the viewer key (``engine.viewer_token``) from a process that is no agent's: it reads only the routes
+  that list it, each answer reduced (``engine.viewer``), and changes nothing (DEC-332). Every row listing it is a GET.
 
 ``changes`` marks a route that changes state; ``may_hold`` one whose change can wait for the person
 (answered 428 with an :class:`Approval`). The dashboard mounts its v1 handlers from this table (P4), so
@@ -22,13 +25,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-OWNER, AGENT, UNIDENTIFIED = "owner", "agent", "unidentified"
+OWNER, AGENT, UNIDENTIFIED, VIEWER = "owner", "agent", "unidentified", "viewer"
 #: The header a change may carry so that, sent again, it is applied once (the v1 router keeps its first answer), and
 #: the one form a key takes (a UUID's hex fits).
 IDEMPOTENCY_KEY, IDEMPOTENCY_KEY_FORM = "Idempotency-Key", r"[A-Za-z0-9_.:-]{8,128}"
 _OWNER = (OWNER,)
 _OWNER_AGENT = (OWNER, AGENT)
 _ANYONE = (OWNER, AGENT, UNIDENTIFIED)
+#: The same scopes and the read-only view: only on the reads the view draws (its reviewed list, DEC-332).
+_OWNER_VIEWER, _OWNER_AGENT_VIEWER, _ANYONE_VIEWER = (OWNER, VIEWER), (OWNER, AGENT, VIEWER), _ANYONE + (VIEWER,)
 
 
 @dataclass(frozen=True)
@@ -106,7 +111,7 @@ _NETWORK_ROUTES: tuple[Route, ...] = (
           "Lift this machine's freeze: the person's own yes (that waits for them) or the organisation's release code.",
           _OWNER, "FreezeStatus", "Unfreeze", changes=True, may_hold=True),
     Route("GET", _NETWORK + "lists", "shields.network.lists", "shields",
-          "The public blocklists Network Shield reads, and whether a new size waits for the person.", _OWNER,
+          "The public blocklists Network Shield reads, and whether a new size waits for the person.", _OWNER_VIEWER,
           "PublicList", many=True),
     Route("POST", _NETWORK + "lists/accept-size", "shields.network.accept_list_size", "shields",
           "Accept a public list's new size (that waits for the person); answers every list.", _OWNER, "PublicList",
@@ -124,14 +129,14 @@ _NETWORK_ROUTES: tuple[Route, ...] = (
 
 ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/health", "health.get", "health",
-          "Whether the engine is on, what it serves and where its home is.", _ANYONE, "Health",
+          "Whether the engine is on, what it serves and where its home is.", _ANYONE_VIEWER, "Health",
           params=(Param("nonce", "A fresh challenge; the answer's proof signs it with the owner key."),)),
     Route("POST", "/api/v1/check", "check.run", "check",
           "Judge one action before it runs: allow, flag, ask or block.", _ANYONE, "Verdict", "CheckRequest"),
     Route("GET", "/api/v1/findings", "findings.recent", "findings",
-          "What Blackbox found, newest first (an agent sees only its own).", _OWNER_AGENT, "Finding",
+          "What Blackbox found, newest first (an agent sees only its own).", _OWNER_AGENT_VIEWER, "Finding",
           many=True, params=(_LIMIT, _CURSOR)),
-    Route("GET", "/api/v1/findings/{id}", "findings.get", "findings", "One finding.", _OWNER_AGENT, "Finding"),
+    Route("GET", "/api/v1/findings/{id}", "findings.get", "findings", "One finding.", _OWNER_AGENT_VIEWER, "Finding"),
     Route("GET", "/api/v1/findings/occurrences/{id}", "findings.occurrence", "findings",
           "One finding occurrence; with include=conversation, the conversation around it, while the person's "
           "conversation-text switch allows this caller (owner only, every read audited first, never cached).",
@@ -195,10 +200,10 @@ ROUTES: tuple[Route, ...] = (
           "Answer an agent's ask: once, always or deny (allowing may wait for the person).", _OWNER, "Ask",
           "AskAnswer", changes=True, may_hold=True),
     Route("GET", "/api/v1/agents", "agents.list", "agents",
-          "The agents on this machine and whether each is protected.", _OWNER, "Agent", many=True),
+          "The agents on this machine and whether each is protected.", _OWNER_VIEWER, "Agent", many=True),
     Route("GET", "/api/v1/agents/instances", "agents.instances", "agents",
           "The agent sessions running now (state=live, the default) or ended (state=ended, newest first, a page at a "
-          "time); an agent sees only its own instance.", _OWNER_AGENT, "AgentInstance", many=True,
+          "time); an agent sees only its own instance.", _OWNER_AGENT_VIEWER, "AgentInstance", many=True,
           params=(Param("state", "live (running now, or ended in the last minute) or ended (the history)."), _LIMIT,
                   _CURSOR,
                   Param("wait", "live only: up to this many seconds (at most 25) for the next change after cursor, the "
@@ -237,10 +242,10 @@ ROUTES: tuple[Route, ...] = (
           _OWNER, "AgentProcess"),
     Route("GET", "/api/v1/agents/coverage", "agents.coverage", "agents",
           "Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox "
-          "session now.", _OWNER, "AgentCoverage", many=True),
+          "session now.", _OWNER_VIEWER, "AgentCoverage", many=True),
     Route("GET", "/api/v1/agents/unprotected", "agents.unprotected", "agents",
           "Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why.",
-          _OWNER, "AgentUnprotectedRun", many=True),
+          _OWNER_VIEWER, "AgentUnprotectedRun", many=True),
     Route("POST", "/api/v1/agents/{id}/protection", "agents.protect", "agents",
           "Protect an agent, or stop protecting it (that waits for the person).", _OWNER, "Agent",
           "AgentProtection", changes=True, may_hold=True),
@@ -250,22 +255,22 @@ ROUTES: tuple[Route, ...] = (
           changes=True, may_hold=True),
     Route("GET", "/api/v1/agents/connected", "agents.connected", "agents",
           "The Connected agents strip: one card per protected agent — whether it is active, its findings, whether it is "
-          "the Hermes home Blackbox runs in.", _OWNER, "ConnectedAgent", many=True),
+          "the Hermes home Blackbox runs in.", _OWNER_VIEWER, "ConnectedAgent", many=True),
     Route("GET", "/api/v1/agents/attach-coverage", "agents.attach_coverage", "agents",
           "Whether new agents are protected automatically, each agent Blackbox does not protect (never one the person "
-          "switched off) and the recent automatic protections.", _OWNER, "AgentAttachCoverage"),
+          "switched off) and the recent automatic protections.", _OWNER_VIEWER, "AgentAttachCoverage"),
     Route("POST", "/api/v1/agents/protect-all", "agents.protect_all", "agents",
           "Protect every agent, now and later: protect new agents automatically from now on, and every agent found now "
           "except one the person switched off. Answers how many it protected and every error.", _OWNER,
           "AgentProtectAll", changes=True),
     Route("POST", "/api/v1/agents/rescan", "agents.rescan", "agents",
           "Look for agents again.", _OWNER, "Job", changes=True),
-    Route("GET", "/api/v1/shields", "shields.list", "shields", "Every shield and whether it is on.", _OWNER,
+    Route("GET", "/api/v1/shields", "shields.list", "shields", "Every shield and whether it is on.", _OWNER_VIEWER,
           "ShieldStatus", many=True),
-    Route("GET", "/api/v1/shields/{id}", "shields.get", "shields", "One shield.", _OWNER, "ShieldStatus"),
+    Route("GET", "/api/v1/shields/{id}", "shields.get", "shields", "One shield.", _OWNER_VIEWER, "ShieldStatus"),
     Route("GET", "/api/v1/shields/{id}/events", "shields.events", "shields",
           "A shield's local events report, newest first: what happened, what to do, the facts and the session's steps "
-          "(never the person's request in a list).", _OWNER, "ShieldEvent", many=True),
+          "(never the person's request in a list).", _OWNER_VIEWER, "ShieldEvent", many=True),
     Route("GET", "/api/v1/shields/{id}/event", "shields.event", "shields",
           "One event of a shield's report by its event_id, WHOLE: the person's request (asked) and the story that "
           "quotes it, while the person's conversation-text switch allows this caller (owner only, every read audited "
@@ -274,7 +279,7 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/shields/network-shield/ssh", "shields.network.ssh", "shields",
           "SSH access as Network Shield sees it.", _OWNER, "SshAccessStatus"),
     Route("GET", "/api/v1/shields/network-shield/freeze", "shields.network.freeze", "shields",
-          "Whether this machine is frozen.", _OWNER, "FreezeStatus"),
+          "Whether this machine is frozen.", _OWNER_VIEWER, "FreezeStatus"),
     # -- the Network Shield page (A4, §20): every one the owner's (users, keys, addresses and programs are the person's)
     *_NETWORK_ROUTES,
     # -- the File Shield page (A2, §19): every one the owner's (the protected list maps what the person values most)
@@ -299,7 +304,7 @@ ROUTES: tuple[Route, ...] = (
           "Relaunch a GUI editor (cursor or windsurf) inside the sandbox.", _OWNER, "SandboxOpened", "OpenInSandbox",
           changes=True),
     Route("GET", "/api/v1/threats", "threats.status", "threats",
-          "How current the local threat graph is.", _ANYONE, "ThreatStatus"),
+          "How current the local threat graph is.", _ANYONE_VIEWER, "ThreatStatus"),
     Route("GET", "/api/v1/threats/lookup", "threats.lookup", "threats",
           "What the threat graph says about one exact value.", _OWNER_AGENT, "ThreatMatch",
           params=(Param("value", "A domain, an address or a package, exactly.", required=True),)),
@@ -322,7 +327,7 @@ ROUTES: tuple[Route, ...] = (
     _helper("POST", "report", "system", "The posture and exposure findings (a v2-signed report)."),
     _helper("POST", "report", "incident", "An incident collection (a v2-signed report)."),
     Route("GET", "/api/v1/protection", "protection.get", "protection",
-          "Whether the person stopped Blackbox, and since when.", _OWNER, "ProtectionState"),
+          "Whether the person stopped Blackbox, and since when.", _OWNER_VIEWER, "ProtectionState"),
     Route("POST", "/api/v1/protection", "protection.set", "protection",
           "Stop Blackbox (that waits for the person) or turn protection back on (at once).", _OWNER,
           "ProtectionState", "ProtectionChange", changes=True, may_hold=True),
@@ -340,4 +345,4 @@ ROUTES: tuple[Route, ...] = (
           "SettingsChange", changes=True, may_hold=True),
 )
 
-__all__ = ["AGENT", "IDEMPOTENCY_KEY", "IDEMPOTENCY_KEY_FORM", "OWNER", "RAW", "ROUTES", "UNIDENTIFIED", "Param", "Route"]
+__all__ = ["AGENT", "IDEMPOTENCY_KEY", "IDEMPOTENCY_KEY_FORM", "OWNER", "RAW", "ROUTES", "UNIDENTIFIED", "VIEWER", "Param", "Route"]

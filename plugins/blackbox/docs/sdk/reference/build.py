@@ -37,7 +37,8 @@ _CITING_BRACKET = re.compile(r"\s*\([^()]*?(?:" + _RECORD + r")[^()]*\)")
 _BARE_CITATION = re.compile(r"[:;,]?\s*(?:" + _RECORD + r")")
 #: The verbs a scope list is said with.
 SCOPE_WORDS = {"owner": "the person's own programs (owner)", "agent": "code an agent runs (agent)",
-               "unidentified": "any local program (unidentified)"}
+               "unidentified": "any local program (unidentified)",
+               "viewer": "the dashboard's read-only view, with less in each answer (viewer)"}
 HELD = "428"
 
 
@@ -133,7 +134,8 @@ def pages(spec: Mapping[str, object]) -> dict[str, str]:
              "", f"API version {spec['info']['version']} (`/api/v1`). The Python and TypeScript clients call these "
              "operations for you; this reference says exactly what each one takes and answers.", "",
              "Each operation says who may call it: the person's own programs (**owner**), code an agent runs "
-             "(**agent**), or any local program (**unidentified**). Blackbox decides which one a caller is, on every "
+             "(**agent**), or any local program (**unidentified**); a few reads are also open to the dashboard's "
+             "read-only view (**viewer**), which never changes anything. Blackbox decides which one a caller is, on every "
              "request. A change that lowers protection may be **held**: the engine answers 428 with the held change, "
              "and it applies once the person says yes.", "", "| Group | Operations |", "|---|---|"]
     for group in sorted(groups):

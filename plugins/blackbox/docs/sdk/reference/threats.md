@@ -52,7 +52,7 @@ What the verified threat graph says about one rule, by its identifier (a finding
 
 How current the local threat graph is.
 
-- **Who may call it:** the person's own programs (owner), code an agent runs (agent), any local program (unidentified)
+- **Who may call it:** the person's own programs (owner), code an agent runs (agent), any local program (unidentified), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [ThreatStatus](records.md#threatstatus)
 

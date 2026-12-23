@@ -110,6 +110,10 @@ DEFAULT_AGENT_HOSTS = (
 #: The pattern Settings checks each typed line against (the validator is still the authority).
 ENTRY_PATTERN = r"^[A-Za-z0-9._:-]{2,253}$"
 
+#: The public block lists Network Shield ships (its ``lists/`` folders, a test holds them equal): the catalogue the
+#: read-only view names a list by. WHY a list of its own: a list folder an add-on or the person adds beside these
+#: loads the same way, and its id and name are theirs (DEC-332).
+BUILT_IN_LISTS = frozenset({"hagezi-multi", "oisd-small"})
 #: The public block lists (packs), handed in once by the shield (:func:`use_packs`).
 _packs: tuple[Pack, ...] = ()
 

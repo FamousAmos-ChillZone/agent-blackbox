@@ -10,7 +10,7 @@ Back to [the reference](README.md).
 
 One finding.
 
-- **Who may call it:** the person's own programs (owner), code an agent runs (agent)
+- **Who may call it:** the person's own programs (owner), code an agent runs (agent), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [Finding](records.md#finding)
 
@@ -39,7 +39,7 @@ One finding occurrence; with include=conversation, the conversation around it, w
 
 What Blackbox found, newest first (an agent sees only its own).
 
-- **Who may call it:** the person's own programs (owner), code an agent runs (agent)
+- **Who may call it:** the person's own programs (owner), code an agent runs (agent), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
 

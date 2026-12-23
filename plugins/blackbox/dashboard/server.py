@@ -48,7 +48,7 @@ def create_app(*, manage_blackbox: bool = False):
 
     # Browser-boundary hardening (KI-028 / LES-006): Host + Origin allowlist and a per-process change
     # token on every state-changing request, given only to a browser the person paired (session_gate).
-    session_gate.install(app)   # loopback Hosts only
+    session_gate.install(app, viewer_reads=v1_routes.viewer_old_read)   # loopback Hosts only; the view's key: AS1
     frame_guard.install(app)   # outermost: no other page frames the dashboard, refusals included (clickjacking)
 
     work = background.install(app, manage_blackbox)   # the rescanner, the graph sync, the backend (I3)

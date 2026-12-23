@@ -10,7 +10,7 @@ Back to [the reference](README.md).
 
 Whether the engine is on, what it serves and where its home is.
 
-- **Who may call it:** the person's own programs (owner), code an agent runs (agent), any local program (unidentified)
+- **Who may call it:** the person's own programs (owner), code an agent runs (agent), any local program (unidentified), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [Health](records.md#health)
 
