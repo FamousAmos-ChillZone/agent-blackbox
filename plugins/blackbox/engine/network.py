@@ -22,23 +22,16 @@ from __future__ import annotations
 from typing import Any, Callable, Mapping, Optional
 
 from . import models, readings
+from .readings import count, json_list, json_map, json_rows, whole
 from .changes import Outcome, through_approvals
 
 #: The dashboard route each write is judged as (the approval gate's key for Network Shield's judges).
 NETWORK_API = "/api/shields/network-shield/api/"
 
 
-def _list(value: Any) -> list:
-    return value if isinstance(value, list) else []
-
-
-def _map(value: Any) -> Mapping[str, Any]:
-    return value if isinstance(value, Mapping) else {}
-
-
 def _read(name: str) -> Mapping[str, Any]:
     from .. import shields
-    return _map(shields.front.network_read(name))
+    return json_map(shields.front.network_read(name))
 
 
 # -- the reads ------------------------------------------------------------------------------------------------------
@@ -77,63 +70,59 @@ def _approved(value: Any) -> Optional[bool]:
 def ssh_record(view: Mapping[str, Any]) -> models.SshAccessStatus:
     """The SSH access view. *enabled*: the helper reports SSH control in effect now (LES-166: measured, never the saved
     setting); *sessions*: live sessions into this machine; *keys_waiting*: keys that can log in and are not approved."""
-    control, inventory, org = _map(view.get("control")), _map(view.get("inventory")), view.get("organisation")
+    control, inventory, org = json_map(view.get("control")), json_map(view.get("inventory")), view.get("organisation")
     keys = tuple(models.SshKey(user=str(key.get("user") or ""), fingerprint=str(key.get("fingerprint") or ""),
                                key_type=str(key.get("key_type") or ""), comment=str(key.get("comment") or ""),
                                approved=bool(key.get("approved")), cert_authority=bool(key.get("cert_authority")),
                                file=str(key.get("file") or ""))
-                 for key in map(_map, _list(inventory.get("keys"))))
-    logins = tuple(models.SshLogin(direction="out" if row.get("direction") == "out" else "in",
+                 for key in map(json_map, json_list(inventory.get("keys"))))
+    logins = json_rows(lambda row: models.SshLogin(direction="out" if row.get("direction") == "out" else "in",
                                    remote_ip=str(row.get("remote_ip") or ""), user=str(row.get("user") or ""),
                                    program=str(row.get("program") or ""), method=str(row.get("method") or ""),
-                                   approved=_approved(row.get("approved")), remote_port=int(row.get("remote_port") or 0),
-                                   local_port=int(row.get("local_port") or 0), pid=int(row.get("pid") or 0),
-                                   started=float(row.get("started") or 0), fingerprint=str(row.get("fingerprint") or ""))
-                   for row in map(_map, _list(view.get("sessions"))))
-    approved = tuple(models.SshApproval(fingerprint=str(row.get("fingerprint") or ""),
+                                   approved=_approved(row.get("approved")), remote_port=whole(row.get("remote_port")),
+                                   local_port=whole(row.get("local_port")), pid=whole(row.get("pid")),
+                                   started=float(row.get("started") or 0), fingerprint=str(row.get("fingerprint") or "")), view.get("sessions"))
+    approved = json_rows(lambda row: models.SshApproval(fingerprint=str(row.get("fingerprint") or ""),
                                         kind="authority" if row.get("kind") == "authority" else "key",
-                                        users=tuple(str(user) for user in _list(row.get("users"))),
+                                        users=tuple(str(user) for user in json_list(row.get("users"))),
                                         label=str(row.get("label") or ""),
-                                        origin="organisation" if row.get("origin") == "organisation" else "local")
-                     for row in map(_map, _list(view.get("approved"))))   # never the key's public text
+                                        origin="organisation" if row.get("origin") == "organisation" else "local"), view.get("approved"))   # never the key's public text
     return models.SshAccessStatus(
         enabled=bool(control.get("fresh")), sessions=sum(1 for login in logins if login.direction == "in"),
         keys_waiting=sum(1 for key in keys if not key.approved),
         level=str(view.get("level") or ""), effective_level=str(view.get("effective_level") or ""),
-        levels=tuple(str(level) for level in _list(view.get("levels"))),
-        organisation=models.SshOrganisation(name=str(_map(org).get("name") or ""), level=_map(org).get("level") or None,
-                                            local_entries_allowed=bool(_map(org).get("local_entries_allowed")))
+        levels=tuple(str(level) for level in json_list(view.get("levels"))),
+        organisation=models.SshOrganisation(name=str(json_map(org).get("name") or ""), level=json_map(org).get("level") or None,
+                                            local_entries_allowed=bool(json_map(org).get("local_entries_allowed")))
         if isinstance(org, Mapping) else None,
         refused=str(view.get("refused") or ""),
         control=models.SshControl(supported=bool(control.get("supported")), error=str(control.get("error") or ""),
                                   in_effect=_approved(control.get("in_effect")), fresh=bool(control.get("fresh"))),
         keys_complete=bool(inventory.get("complete", True)), keys_reason=str(inventory.get("reason") or ""),
         keys_read_at=float(inventory.get("read_at") or 0) or None, keys=keys, approved=approved,
-        own_approvals=tuple(str(entry.get("fingerprint") or "") for entry in map(_map, _list(view.get("local")))),
-        unreadable=tuple(models.SshUnreadable(shown=str(row.get("shown") or ""), why=str(row.get("why") or ""),
-                                              text=str(row.get("text") or ""))
-                         for row in map(_map, _list(view.get("unreadable")))),
+        own_approvals=tuple(str(entry.get("fingerprint") or "") for entry in map(json_map, json_list(view.get("local")))),
+        unreadable=json_rows(lambda row: models.SshUnreadable(shown=str(row.get("shown") or ""), why=str(row.get("why") or ""),
+                                              text=str(row.get("text") or "")), view.get("unreadable")),
         logins=logins,
-        recent=tuple(models.SshNote(at=float(row.get("ts") or 0), text=str(row.get("text") or ""),
-                                    kind=str(row.get("kind") or "")) for row in map(_map, _list(view.get("events")))),
-        freeze=freeze_record(_map(view.get("freeze"))) if isinstance(view.get("freeze"), Mapping) else None)
+        recent=json_rows(lambda row: models.SshNote(at=float(row.get("ts") or 0), text=str(row.get("text") or ""),
+                                    kind=str(row.get("kind") or "")), view.get("events")),
+        freeze=freeze_record(json_map(view.get("freeze"))) if isinstance(view.get("freeze"), Mapping) else None)
 
 
 def ssh() -> models.SshAccessStatus:
     from .. import shields
-    return ssh_record(_map(shields.ssh_status()))
+    return ssh_record(json_map(shields.ssh_status()))
 
 
 def freeze() -> models.FreezeStatus:
     from .. import shields
-    return freeze_record(_map(shields.freeze_status()))
+    return freeze_record(json_map(shields.freeze_status()))
 
 
 def _lists(found: Any) -> tuple[models.PublicList, ...]:
-    return tuple(models.PublicList(id=str(row.get("id") or ""), name=str(row.get("name") or ""),
-                                   names=int(row.get("names") or 0), problem=str(row.get("problem") or ""),
-                                   refused=bool(row.get("refused")), copy_date=str(row.get("copy_date") or ""))
-                 for row in map(_map, _list(found)))
+    return json_rows(lambda row: models.PublicList(id=str(row.get("id") or ""), name=str(row.get("name") or ""),
+                                   names=whole(row.get("names")), problem=str(row.get("problem") or ""),
+                                   refused=bool(row.get("refused")), copy_date=str(row.get("copy_date") or "")), found)
 
 
 def lists() -> tuple[models.PublicList, ...]:
@@ -142,38 +131,37 @@ def lists() -> tuple[models.PublicList, ...]:
 
 
 def _brute_force(value: Any) -> models.BruteForce:
-    found = _map(value)
-    return models.BruteForce(enabled=bool(found.get("enabled")), failures=int(found.get("failures") or 0),
-                             window_minutes=int(found.get("window_minutes") or 0),
-                             block_minutes=int(found.get("block_minutes") or 0))
+    found = json_map(value)
+    return models.BruteForce(enabled=bool(found.get("enabled")), failures=count(found.get("failures")),
+                             window_minutes=count(found.get("window_minutes")),
+                             block_minutes=count(found.get("block_minutes")))
 
 
 def _blocked(value: Any) -> tuple[models.BlockedAddress, ...]:
-    return tuple(models.BlockedAddress(ip=str(row.get("ip") or ""), reason=str(row.get("reason") or ""),
-                                       until=float(row.get("until") or 0)) for row in map(_map, _list(value)))
+    return json_rows(lambda row: models.BlockedAddress(ip=str(row.get("ip") or ""), reason=str(row.get("reason") or ""),
+                                       until=float(row.get("until") or 0)), value)
 
 
 def _session(row: Mapping[str, Any]) -> models.RemoteSession:
     """A live session as the page shows it; its processes by name and executable path only (never arguments)."""
-    who = _map(row.get("who"))
+    who = json_map(row.get("who"))
     return models.RemoteSession(
         id=str(row.get("id") or ""), how=str(row.get("how") or ""), how_label=str(row.get("how_label") or ""),
         method=str(row.get("method") or ""), fingerprint=str(row.get("fingerprint") or ""), user=str(row.get("user") or ""),
-        remote_ip=str(row.get("remote_ip") or ""), remote_port=int(row.get("remote_port") or 0),
-        local_port=int(row.get("local_port") or 0), pid=int(row.get("pid") or 0), started=float(row.get("started") or 0),
-        duration=int(row.get("duration") or 0),
+        remote_ip=str(row.get("remote_ip") or ""), remote_port=whole(row.get("remote_port")),
+        local_port=whole(row.get("local_port")), pid=whole(row.get("pid")), started=float(row.get("started") or 0),
+        duration=whole(row.get("duration")),
         who=models.RemoteWho(ip=str(who.get("ip") or ""), tailscale_name=str(who.get("tailscale_name") or ""),
                              host=str(who.get("host") or "")) if who else None,
-        processes=tuple(models.RemoteProcess(pid=int(one.get("pid") or 0), name=str(one.get("name") or ""),
-                                             path=str(one.get("path") or "")) for one in map(_map, _list(row.get("processes")))))
+        processes=json_rows(lambda one: models.RemoteProcess(pid=whole(one.get("pid")), name=str(one.get("name") or ""),
+                                             path=str(one.get("path") or "")), row.get("processes")))
 
 
 def _tools(found: Any, kind: str) -> tuple[models.RemoteTool, ...]:
-    return tuple(models.RemoteTool(id=str(row.get("id") or ""), name=str(row.get("name") or ""), kind=kind,
-                                   pids=tuple(int(pid) for pid in _list(row.get("pids")) if isinstance(pid, int)),
+    return json_rows(lambda row: models.RemoteTool(id=str(row.get("id") or ""), name=str(row.get("name") or ""), kind=kind,
+                                   pids=tuple(int(pid) for pid in json_list(row.get("pids")) if isinstance(pid, int)),
                                    active=bool(row.get("active")),
-                                   ports=tuple(int(port) for port in _list(row.get("ports")) if isinstance(port, int)))
-                 for row in map(_map, _list(found)))
+                                   ports=tuple(int(port) for port in json_list(row.get("ports")) if isinstance(port, int))), found)
 
 
 #: A remote alert's severities (the records' own words); anything else reads as info.
@@ -182,14 +170,13 @@ _SEVERITIES = ("info", "low", "medium", "high", "critical")
 
 def _remote_live(view: Mapping[str, Any]) -> dict[str, Any]:
     """The remote view's live parts: sessions, alerts, the failed-login timeline, services, apps and tunnels."""
-    labels, services = _map(view.get("service_labels")), _map(view.get("services"))
+    labels, services = json_map(view.get("service_labels")), json_map(view.get("services"))
     return {
-        "sessions": tuple(_session(row) for row in map(_map, _list(view.get("sessions")))),
-        "recent": tuple(models.RemoteAlert(kind=str(row.get("kind") or ""), at=float(row.get("ts") or 0),
+        "sessions": json_rows(lambda row: _session(row), view.get("sessions")),
+        "recent": json_rows(lambda row: models.RemoteAlert(kind=str(row.get("kind") or ""), at=float(row.get("ts") or 0),
                                            severity=row.get("severity") if row.get("severity") in _SEVERITIES else "info",
-                                           text=str(row.get("text") or ""), remote_ip=str(row.get("remote_ip") or ""))
-                        for row in map(_map, _list(view.get("recent")))),
-        "failed_timeline": tuple(int(count) for count in _list(view.get("failed_timeline")) if isinstance(count, int)),
+                                           text=str(row.get("text") or ""), remote_ip=str(row.get("remote_ip") or "")), view.get("recent")),
+        "failed_timeline": tuple(int(count) for count in json_list(view.get("failed_timeline")) if isinstance(count, int)),
         "services": tuple(models.RemoteService(id=str(name), label=str(labels.get(name) or name), on=bool(on))
                           for name, on in services.items()),
         "apps": _tools(view.get("apps"), "app"), "tunnels": _tools(view.get("tunnels"), "tunnel")}
@@ -197,16 +184,15 @@ def _remote_live(view: Mapping[str, Any]) -> dict[str, Any]:
 
 def remote() -> models.RemoteAccess:
     view = _read("remote-access")
-    auto = _map(view.get("auto_block"))
+    auto = json_map(view.get("auto_block"))
     return models.RemoteAccess(
         watching=bool(view.get("watching")), lock=bool(view.get("lock")), lock_active=bool(view.get("lock_active")),
         brute_force=_brute_force(view.get("brute_force")),
         auto_block=models.AutoBlock(in_force=bool(auto.get("in_force")), because=str(auto.get("because") or "")),
         blocked=_blocked(view.get("blocked")),
-        failed_logins=tuple(models.FailedLogin(ip=str(row.get("ip") or ""), count=int(row.get("count") or 0),
-                                               users=tuple(str(user) for user in _list(row.get("users"))),
-                                               last=float(row.get("last") or 0))
-                            for row in map(_map, _list(view.get("failed_logins")))),
+        failed_logins=json_rows(lambda row: models.FailedLogin(ip=str(row.get("ip") or ""), count=whole(row.get("count")),
+                                               users=tuple(str(user) for user in json_list(row.get("users"))),
+                                               last=float(row.get("last") or 0)), view.get("failed_logins")),
         **_remote_live(view))
 
 
@@ -220,48 +206,46 @@ def _enforcer(found: Mapping[str, Any]) -> models.EnforcerStatus:
              "remote_lock_active")
     return models.EnforcerStatus(
         **{flag: bool(found.get(flag)) for flag in flags},
-        errors={str(name): str(words) for name, words in _map(found.get("errors")).items()},
+        errors={str(name): str(words) for name, words in json_map(found.get("errors")).items()},
         pf_enabled=_optional_bool(found.get("pf_enabled")), resolver_ok=_optional_bool(found.get("resolver_ok")),
-        cut_total=int(found.get("cut_total") or 0), reported_at=float(found["reported_at"]) if isinstance(
+        cut_total=count(found.get("cut_total")), reported_at=float(found["reported_at"]) if isinstance(
             found.get("reported_at"), (int, float)) and not isinstance(found.get("reported_at"), bool) else None,
-        queries=int(found.get("queries") or 0), firewall_dropped=int(found.get("firewall_dropped") or 0),
-        blocked_total=int(found.get("blocked_total") or 0))
+        queries=count(found.get("queries")), firewall_dropped=count(found.get("firewall_dropped")),
+        blocked_total=count(found.get("blocked_total")))
 
 
 def _blocked_names(rows: Any, when: str) -> tuple[models.BlockedName, ...]:
     """Refused names; *when* is the row's time field (the busiest: ``last``, the recent: ``ts``)."""
-    return tuple(models.BlockedName(domain=str(row.get("domain") or ""), list=str(row.get("list") or ""),
-                                    count=int(row.get("count") or 0), at=float(row.get(when) or 0))
-                 for row in map(_map, _list(rows)))
+    return json_rows(lambda row: models.BlockedName(domain=str(row.get("domain") or ""), list=str(row.get("list") or ""),
+                                    count=whole(row.get("count")), at=float(row.get(when) or 0)), rows)
 
 
 def overview() -> models.NetworkOverview:
     view = _read("overview")
-    graph = _map(view.get("graph"))
+    graph = json_map(view.get("graph"))
     return models.NetworkOverview(
-        protections=tuple(str(each) for each in _list(view.get("protections"))), blocking=bool(view.get("blocking")),
-        helper=bool(view.get("helper")), addons=bool(view.get("addons")), enforcer=_enforcer(_map(view.get("enforcer"))),
+        protections=tuple(str(each) for each in json_list(view.get("protections"))), blocking=bool(view.get("blocking")),
+        helper=bool(view.get("helper")), addons=bool(view.get("addons")), enforcer=_enforcer(json_map(view.get("enforcer"))),
         graph=models.GraphState(**{flag: bool(graph.get(flag)) for flag in
                                    ("ready", "loading", "keeping_last_lists", "syncing", "complete")},
-                                reachable=_optional_bool(graph.get("reachable")), domains=int(graph.get("domains") or 0),
-                                ips=int(graph.get("ips") or 0)),
+                                reachable=_optional_bool(graph.get("reachable")), domains=count(graph.get("domains")),
+                                ips=count(graph.get("ips"))),
         top_blocked=_blocked_names(view.get("top_blocked"), "last"),
-        alerts=tuple(models.NetworkAlert(kind=str(row.get("kind") or ""), at=float(row.get("ts") or 0),
+        alerts=json_rows(lambda row: models.NetworkAlert(kind=str(row.get("kind") or ""), at=float(row.get("ts") or 0),
                                          severity=row.get("severity") if row.get("severity") in _SEVERITIES else "info",
-                                         text=str(row.get("text") or ""), title=str(row.get("title") or ""))
-                     for row in map(_map, _list(view.get("alerts")))))
+                                         text=str(row.get("text") or ""), title=str(row.get("title") or "")), view.get("alerts")))
 
 
 def recent_blocks(limit: int = 100) -> tuple[models.BlockedName, ...]:
     """The latest refused names, newest first (at most *limit*)."""
     from .. import shields
     limit = max(0, limit)
-    found = _blocked_names(_map(shields.front.network_read("blocks", {"limit": str(limit)})).get("recent"), "ts")
+    found = _blocked_names(json_map(shields.front.network_read("blocks", {"limit": str(limit)})).get("recent"), "ts")
     return found[:limit]   # the shield slices too; the answer holds to the limit whatever it sent
 
 
 def _remote_lock(answer: Any) -> models.RemoteLock:
-    found = _map(answer)
+    found = json_map(answer)
     return models.RemoteLock(lock=bool(found.get("lock")), brute_force=_brute_force(found.get("brute_force")),
                              blocked=_blocked(found.get("blocked")))
 
@@ -283,21 +267,21 @@ def ssh_settings(change: models.SshSettingsChange) -> Outcome:
         body["level"] = change.level
     if change.remove_unreadable:
         body["remove_unreadable"] = list(change.remove_unreadable)
-    return _write("ssh-settings", body, lambda view: ssh_record(_map(view)))
+    return _write("ssh-settings", body, lambda view: ssh_record(json_map(view)))
 
 
 def approve_key(change: models.SshKeyApproval) -> Outcome:
     body = {"fingerprint": change.fingerprint, "users": list(change.users), **({"label": change.label} if change.label else {})}
-    return _write("ssh-key-approve", body, lambda view: ssh_record(_map(view)))
+    return _write("ssh-key-approve", body, lambda view: ssh_record(json_map(view)))
 
 
 def unapprove_key(change: models.SshKeyChoice) -> Outcome:
-    return _write("ssh-key-unapprove", {"fingerprint": change.fingerprint}, lambda view: ssh_record(_map(view)))
+    return _write("ssh-key-unapprove", {"fingerprint": change.fingerprint}, lambda view: ssh_record(json_map(view)))
 
 
 def remove_key(change: models.SshKeyRemoval) -> Outcome:
     return _write("ssh-key-remove", {"user": change.user, "fingerprint": change.fingerprint},
-                  lambda answer: models.SshKeyRemovalRequested(requested=bool(_map(answer).get("requested"))))
+                  lambda answer: models.SshKeyRemovalRequested(requested=bool(json_map(answer).get("requested"))))
 
 
 #: The one freeze level a client asks for. WHY: a full freeze cuts this machine off until the organisation's release
@@ -308,7 +292,7 @@ CLIENT_FREEZE_LEVEL = "trusted"
 def freeze_machine(change: models.Freeze) -> Outcome:
     """Freeze this machine now at the trusted level (tightening: it applies at once, never held)."""
     body = {"level": CLIENT_FREEZE_LEVEL, "reason": change.reason, "auto_release_seconds": change.auto_release_seconds}
-    return _write("freeze", body, lambda state: freeze_record(_map(state)))
+    return _write("freeze", body, lambda state: freeze_record(json_map(state)))
 
 
 def unfreeze(change: models.Unfreeze) -> Outcome:
@@ -323,7 +307,7 @@ def unfreeze(change: models.Unfreeze) -> Outcome:
     elif change.by == "organisation":
         body.update(signature_hex=change.signature_hex, command_id=change.command_id, expires_at=change.expires_at,
                     machine_id=change.machine_id)
-    return _write("unfreeze", body, lambda state: freeze_record(_map(state)))
+    return _write("unfreeze", body, lambda state: freeze_record(json_map(state)))
 
 
 def accept_list_size(change: models.ListSizeAcceptance) -> Outcome:
@@ -346,8 +330,8 @@ def end_session(change: models.SessionEnd) -> Outcome:
     """Ask the system protection helper to end a live remote session (it only protects more: applies at once; a
     session that already ended is the shield's own 404)."""
     return _write("end-session", {"session_id": change.session_id},
-                  lambda answer: models.SessionEndRequested(requested=bool(_map(answer).get("requested")),
-                                                            session_id=str(_map(answer).get("session_id") or "")))
+                  lambda answer: models.SessionEndRequested(requested=bool(json_map(answer).get("requested")),
+                                                            session_id=str(json_map(answer).get("session_id") or "")))
 
 
 def block_address(change: models.AddressBlock) -> Outcome:
@@ -358,18 +342,18 @@ def block_address(change: models.AddressBlock) -> Outcome:
 def posture_fix(change: models.PostureFix) -> Outcome:
     """Ask for a one-click fix or its undo (undoing a fix the person wanted waits for the person: the shield's judge)."""
     return _write("posture-fix", {"fix": change.fix, "apply": change.apply},
-                  lambda answer: models.PostureFixes(wanted=tuple(str(each) for each in _list(_map(answer).get("wanted")))))
+                  lambda answer: models.PostureFixes(wanted=tuple(str(each) for each in json_list(json_map(answer).get("wanted")))))
 
 
 def posture_refresh() -> Outcome:
     """Ask the system protection helper for a fresh posture look (at once)."""
     return _write("posture-refresh", {},
-                  lambda answer: models.PostureRefreshRequested(refresh=int(_map(answer).get("refresh") or 0)))
+                  lambda answer: models.PostureRefreshRequested(refresh=count(json_map(answer).get("refresh"))))
 
 
 def tamper_guard(change: models.TamperGuardChange) -> Outcome:
     """Switch the tamper guard on (at once) or off (while it is on, that waits for the person: the shield's judge)."""
-    return _write("tamper-guard", {"on": change.on}, lambda answer: models.TamperGuardState(on=bool(_map(answer).get("on"))))
+    return _write("tamper-guard", {"on": change.on}, lambda answer: models.TamperGuardState(on=bool(json_map(answer).get("on"))))
 
 
 def unblock(change: models.AddressUnblock) -> Outcome:

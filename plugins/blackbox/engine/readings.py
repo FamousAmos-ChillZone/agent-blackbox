@@ -12,10 +12,13 @@ Usage::
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
-from typing import Any, Mapping, Optional
+from typing import Any, Callable, Mapping, Optional
 
 from . import models
+
+logger = logging.getLogger(__name__)
 
 #: The kinds attach lists, as a person reads them.
 AGENT_NAMES = {"hermes": "Hermes", "openclaw": "OpenClaw"}
@@ -221,23 +224,57 @@ def shield_event_record(event: Any, shield_id: str, *, whole: bool = False) -> m
 
 # -- Network Shield's machine and traffic readings (engine.network reads them) ---------------------------------------
 
-def _list(value: Any) -> list:
+def json_list(value: Any) -> list:
+    """*value* when it is a JSON list, else [] (what a shield or the helper sends is read, never trusted)."""
     return value if isinstance(value, list) else []
 
 
-def _map(value: Any) -> Mapping[str, Any]:
+def json_map(value: Any) -> Mapping[str, Any]:   # *value* when it is a JSON object, else {}
     return value if isinstance(value, Mapping) else {}
 
 
+def whole(value: Any) -> int:
+    """A whole number a row carries (0 when it is left out or empty); ValueError when it is not one (a text, a list,
+    a true or false, a NaN): the row is then dropped by :func:`json_rows`, never the whole read."""
+    if value is None or value == "":
+        return 0
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f"not a whole number: {type(value).__name__}")
+    try:
+        return int(value)   # a float is cut to its whole part; "12" reads as 12; "x", NaN and inf raise
+    except (OverflowError, TypeError) as bad:
+        raise ValueError(str(bad)) from None
+
+
+def count(value: Any) -> int:
+    """A whole number one record carries; 0 when it is not one (a single record has no row to drop)."""
+    try:
+        return whole(value)
+    except ValueError:
+        return 0
+
+
+def json_rows(build: Callable[[Mapping[str, Any]], Any], value: Any) -> tuple:
+    """*build* of each JSON object in the list *value*; a row whose numbers do not read is dropped (and logged), so one
+    malformed row from a shield or the helper never fails the whole read."""
+    built = []
+    for row in map(json_map, json_list(value)):
+        try:
+            built.append(build(row))
+        except ValueError:
+            logger.warning("blackbox: a malformed row was left out of a read", exc_info=True)
+    return tuple(built)
+
+
 def _numbers(value: Any) -> tuple[float, ...]:
-    return tuple(float(each) for each in _list(value) if isinstance(each, (int, float)) and not isinstance(each, bool))
+    return tuple(float(each) for each in json_list(value) if isinstance(each, (int, float)) and not isinstance(each, bool))
 
 
 def _memory(found: Mapping[str, Any]) -> models.MemoryUse:
-    swap = _map(found.get("swap"))
-    return models.MemoryUse(**{name: int(found.get(name) or 0) for name in
+    swap = json_map(found.get("swap"))
+    return models.MemoryUse(**{name: count(found.get(name)) for name in
                                ("total", "available", "used", "wired", "active", "inactive", "free")},
-                            swap_total=int(swap.get("total") or 0), swap_used=int(swap.get("used") or 0),
+                            swap_total=count(swap.get("total")), swap_used=count(swap.get("used")),
                             swap_percent=float(swap.get("percent") or 0))
 
 
@@ -255,30 +292,28 @@ def _battery(value: Any) -> Optional[models.Battery]:
 
 def system_record(view: Mapping[str, Any]) -> models.SystemStatus:
     """Network Shield's system reading as the public record (the page's and the companion app's System screen)."""
-    cpu, disk_io = _map(view.get("cpu")), _map(view.get("disk_io"))
+    cpu, disk_io = json_map(view.get("cpu")), json_map(view.get("disk_io"))
     return models.SystemStatus(
         taken_at=float(view.get("taken_at") or 0), cpu_percent=float(cpu.get("percent") or 0),
-        memory_percent=float(_map(view.get("memory")).get("percent") or 0),
-        disks=tuple(models.DiskUse(mount=str(disk.get("mount") or ""), percent=float(disk.get("percent") or 0),
-                                   total=int(disk.get("total") or 0), used=int(disk.get("used") or 0),
-                                   free=int(disk.get("free") or 0))
-                    for disk in map(_map, _list(view.get("disks")))),
+        memory_percent=float(json_map(view.get("memory")).get("percent") or 0),
+        disks=json_rows(lambda disk: models.DiskUse(mount=str(disk.get("mount") or ""), percent=float(disk.get("percent") or 0),
+                                   total=whole(disk.get("total")), used=whole(disk.get("used")),
+                                   free=whole(disk.get("free"))), view.get("disks")),
         uptime_seconds=float(view.get("uptime_seconds") or 0), cpu_cores=_numbers(cpu.get("cores")),
-        cpu_load=_numbers(cpu.get("load")), cpu_logical=int(cpu.get("logical") or 0),
-        cpu_physical=int(cpu.get("physical") or 0), memory=_memory(_map(view.get("memory"))),
-        disk_read_rate=int(disk_io.get("read") or 0), disk_write_rate=int(disk_io.get("write") or 0),
-        interfaces=tuple(models.NetworkInterface(name=str(row.get("name") or ""), up=bool(row.get("up")),
+        cpu_load=_numbers(cpu.get("load")), cpu_logical=count(cpu.get("logical")),
+        cpu_physical=count(cpu.get("physical")), memory=_memory(json_map(view.get("memory"))),
+        disk_read_rate=count(disk_io.get("read")), disk_write_rate=count(disk_io.get("write")),
+        interfaces=json_rows(lambda row: models.NetworkInterface(name=str(row.get("name") or ""), up=bool(row.get("up")),
                                                  loopback=bool(row.get("loopback")),
-                                                 **{name: int(row.get(name) or 0) for name in _INTERFACE_COUNTS})
-                         for row in map(_map, _list(view.get("interfaces")))),
-        processes=int(view.get("processes") or 0), battery=_battery(view.get("battery")))
+                                                 **{name: whole(row.get(name)) for name in _INTERFACE_COUNTS}), view.get("interfaces")),
+        processes=count(view.get("processes")), battery=_battery(view.get("battery")))
 
 
 def _connection(row: Mapping[str, Any]) -> models.AppConnection:
-    return models.AppConnection(remote_ip=str(row.get("remote_ip") or ""), remote_port=int(row.get("remote_port") or 0),
+    return models.AppConnection(remote_ip=str(row.get("remote_ip") or ""), remote_port=whole(row.get("remote_port")),
                                 direction="in" if row.get("direction") == "in" else "out", local=bool(row.get("local")),
                                 threat=str(row.get("threat") or ""), protocol=str(row.get("protocol") or ""),
-                                **{name: int(row.get(name) or 0) for name in _RATES},
+                                **{name: whole(row.get(name)) for name in _RATES},
                                 dropped=bool(row.get("dropped")), cut=bool(row.get("cut")))
 
 
@@ -291,15 +326,14 @@ def traffic_record(view: Mapping[str, Any]) -> models.NetworkTraffic:
     if not view.get("available", True):
         return models.NetworkTraffic(taken_at=float(view.get("taken_at") or 0), available=False,
                                      reason=str(view.get("reason") or ""))
-    apps = tuple(models.AppTraffic(name=str(row.get("name") or ""), agent=str(row.get("agent") or ""),
-                                   connections=tuple(_connection(_map(one)) for one in _list(row.get("connections"))),
-                                   pid=int(row.get("pid") or 0), blackbox=bool(row.get("blackbox")),
-                                   **{name: int(row.get(name) or 0) for name in (*_RATES, "local_rate_in", "local_rate_out")})
-                 for row in map(_map, _list(view.get("processes"))))
-    return models.NetworkTraffic(taken_at=float(view.get("taken_at") or 0), rate_in=int(view.get("rate_in") or 0),
-                                 rate_out=int(view.get("rate_out") or 0), local_rate_in=int(view.get("local_rate_in") or 0),
-                                 local_rate_out=int(view.get("local_rate_out") or 0), apps=apps,
-                                 threats=int(view.get("threats") or 0))
+    apps = json_rows(lambda row: models.AppTraffic(name=str(row.get("name") or ""), agent=str(row.get("agent") or ""),
+                                   connections=tuple(_connection(json_map(one)) for one in json_list(row.get("connections"))),
+                                   pid=whole(row.get("pid")), blackbox=bool(row.get("blackbox")),
+                                   **{name: whole(row.get(name)) for name in (*_RATES, "local_rate_in", "local_rate_out")}), view.get("processes"))
+    return models.NetworkTraffic(taken_at=float(view.get("taken_at") or 0), rate_in=count(view.get("rate_in")),
+                                 rate_out=count(view.get("rate_out")), local_rate_in=count(view.get("local_rate_in")),
+                                 local_rate_out=count(view.get("local_rate_out")), apps=apps,
+                                 threats=count(view.get("threats")))
 
 
 def _when(value: Any) -> Optional[float]:
@@ -322,25 +356,23 @@ def _tamper(found: Any) -> Optional[models.TamperStatus]:
     if not isinstance(found, Mapping):
         return None
     flags = {name: found.get(name) if isinstance(found.get(name), bool) else None for name in ("dns_shield", "dns_ok", "guard")}
-    return models.TamperStatus(checked=bool(found.get("checked")), **flags, dns_servers=tuple(str(each) for each in _list(found.get("dns_servers"))),
-                               proxy=tuple(str(each) for each in _list(found.get("proxy"))),
-                               vpn_count=int(found.get("vpn_count") or 0), firewall=str(found.get("firewall") or ""))
+    return models.TamperStatus(checked=bool(found.get("checked")), **flags, dns_servers=tuple(str(each) for each in json_list(found.get("dns_servers"))),
+                               proxy=tuple(str(each) for each in json_list(found.get("proxy"))),
+                               vpn_count=count(found.get("vpn_count")), firewall=str(found.get("firewall") or ""))
 
 
 def exposure_record(view: Mapping[str, Any]) -> models.ExposureView:
     """Network Shield's Exposure view as the public record (the companion app's Exposure screen)."""
-    listeners = tuple(models.ExposedListener(
-        protocol=str(row.get("protocol") or ""), address=str(row.get("address") or ""), port=int(row.get("port") or 0),
-        program=str(row.get("program") or ""), pid=int(row.get("pid") or 0), service=str(row.get("service") or ""),
+    listeners = json_rows(lambda row: models.ExposedListener(
+        protocol=str(row.get("protocol") or ""), address=str(row.get("address") or ""), port=whole(row.get("port")),
+        program=str(row.get("program") or ""), pid=whole(row.get("pid")), service=str(row.get("service") or ""),
         risk=_risk(row.get("risk")), why=str(row.get("why") or ""), signature=_signature(row.get("signature")),
-        first_seen=_when(row.get("first_seen")), own=bool(row.get("own")), claims_own=bool(row.get("claims_own")))
-        for row in map(_map, _list(view.get("listeners"))))
-    startup = tuple(models.StartupItem(
+        first_seen=_when(row.get("first_seen")), own=bool(row.get("own")), claims_own=bool(row.get("claims_own"))), view.get("listeners"))
+    startup = json_rows(lambda row: models.StartupItem(
         kind=str(row.get("kind") or ""), kind_name=str(row.get("kind_name") or ""), id=str(row.get("id") or ""),
         label=str(row.get("label") or ""), program=str(row.get("program") or ""), risk=_risk(row.get("risk")),
         why=str(row.get("why") or ""), signature=_signature(row.get("signature")), added_at=_when(row.get("added_at")),
-        own=bool(row.get("own")), claims_own=bool(row.get("claims_own")))
-        for row in map(_map, _list(view.get("startup"))))
+        own=bool(row.get("own")), claims_own=bool(row.get("claims_own"))), view.get("startup"))
     return models.ExposureView(watching=bool(view.get("watching")), updated_at=_when(view.get("updated_at")),
                                listeners=listeners, startup=startup, tamper=_tamper(view.get("tamper")))
 
@@ -355,13 +387,12 @@ def posture_record(view: Mapping[str, Any]) -> models.PostureView:
     return models.PostureView(
         watching=bool(view.get("watching")), checked=bool(view.get("checked")), updated_at=_when(view.get("updated_at")),
         score=int(score) if isinstance(score, (int, float)) and not isinstance(score, bool) else None,
-        checks=tuple(models.PostureCheck(
+        checks=json_rows(lambda row: models.PostureCheck(
             id=str(row.get("id") or ""), status=row.get("status") if row.get("status") in _CHECK_STATUSES else "unknown",
-            weight=int(row.get("weight") or 0),
-            **{name: str(row.get(name) or "") for name in ("title", "why", "fix", "settings", "detail")})
-            for row in map(_map, _list(view.get("checks")))),
-        wanted=tuple(str(each) for each in _list(view.get("wanted"))),
-        applied=tuple(str(each) for each in _list(view.get("applied"))))
+            weight=whole(row.get("weight")),
+            **{name: str(row.get(name) or "") for name in ("title", "why", "fix", "settings", "detail")}), view.get("checks")),
+        wanted=tuple(str(each) for each in json_list(view.get("wanted"))),
+        applied=tuple(str(each) for each in json_list(view.get("applied"))))
 
 
 __all__ = ["AGENT_NAMES", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record",

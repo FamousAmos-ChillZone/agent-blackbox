@@ -454,3 +454,23 @@ def test_an_agent_is_refused_the_posture_view_and_its_changes(posture_v1):
         answer = posture_v1.client.get(BASE + path) if method == "GET" else posture_v1.client.post(BASE + path, json=body)
         assert answer.status_code == 403, path
     assert posture_v1.sent == []
+
+
+def test_one_malformed_helper_row_drops_that_row_never_the_whole_read(tmp_path, monkeypatch):
+    """The review's Low: a number the helper or a shield sends that does not read (a text, a list) drops its row, and
+    the rest of the answer stands; a single record's bad number reads as 0."""
+    bad_listener = {**EXPOSURE["listeners"][0], "port": "eighty"}
+    bad_check = {**POSTURE["checks"][0], "id": "stealth", "weight": "heavy"}
+    bad_session = {**SESSION, "id": "ssh-1-192.0.2.9-1", "pid": ["812"]}
+    bad_interface = {**SYSTEM_FULL["interfaces"][0], "name": "en1", "rate_in": "fast"}
+    v1 = network_v1(tmp_path, monkeypatch, reads={
+        "exposure": {**EXPOSURE, "listeners": [bad_listener, EXPOSURE["listeners"][0]]},
+        "posture": {**POSTURE, "checks": [POSTURE["checks"][0], bad_check]},
+        "remote-access": {**REMOTE_FULL, "sessions": [bad_session, SESSION]},
+        "system": {**SYSTEM_FULL, "interfaces": [bad_interface, SYSTEM_FULL["interfaces"][0]], "processes": "many"}})
+    exposure = _send(v1, "GET", "exposure")
+    assert exposure.status_code == 200 and [row["port"] for row in exposure.json()["listeners"]] == [8080]
+    assert [check["id"] for check in _send(v1, "GET", "posture").json()["checks"]] == ["firewall"]
+    assert [session["id"] for session in _send(v1, "GET", "remote").json()["sessions"]] == [SESSION["id"]]
+    system = _send(v1, "GET", "system").json()
+    assert [row["name"] for row in system["interfaces"]] == ["en0"] and system["processes"] == 0
