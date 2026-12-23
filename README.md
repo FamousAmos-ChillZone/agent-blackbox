@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,021 Python files, 152,807 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,021 Python files, 152,835 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -935,11 +935,11 @@ plugins/blackbox/
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,721 | `████████` |
-| `community/` | 73 | 10,977 | `███████` |
+| `community/` | 73 | 10,983 | `███████` |
 | `ruleset/` | 47 | 8,657 | `██████` |
 | `dashboard/` | 62 | 7,371 | `█████` |
-| `sync/` | 41 | 6,804 | `████` |
-| `engine/` | 38 | 6,317 | `████` |
+| `sync/` | 41 | 6,806 | `████` |
+| `engine/` | 38 | 6,337 | `████` |
 | `sdk/` | 36 | 4,843 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
@@ -1361,7 +1361,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>community/</code></b> · 73 files · 10,977 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
+<summary><b><code>community/</code></b> · 73 files · 10,983 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
 
 | File | What it does |
 |---|---|
@@ -1442,7 +1442,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 41 files · 6,804 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 41 files · 6,806 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -2013,7 +2013,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 38 files · 6,317 lines</summary>
+<summary><b><code>engine/</code></b> · 38 files · 6,337 lines</summary>
 
 | File | What it does |
 |---|---|

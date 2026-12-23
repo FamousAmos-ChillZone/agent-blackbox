@@ -73,7 +73,7 @@ class MembershipStatusCache:
     TTL_SECONDS = 30.0
 
     def __init__(self, clock: Callable[[], float] = time.monotonic,
-                 client_for: Callable[[Any], Any] = DkgClient.for_config) -> None:
+                 client_for: Optional[Callable[[Any], Any]] = None) -> None:
         self._clock, self._client_for = clock, client_for
         self._lock = threading.Lock()
         self._graph = ""
@@ -88,7 +88,7 @@ class MembershipStatusCache:
         with self._lock:
             if graph == self._graph and self._clock() - self._at < self.TTL_SECONDS:
                 return self._status
-        status = community.read_membership_status(self._client_for(cfg), graph)
+        status = community.read_membership_status((self._client_for or DkgClient.for_config)(cfg), graph)
         with self._lock:
             self._graph, self._at, self._status = graph, self._clock(), status
         return status
@@ -111,12 +111,14 @@ class ReportsReader:
 
     Usage::
 
-        reader = ReportsReader(client_for=wiring.graph_client, reachable=wiring.node_reachable)
+        reader = ReportsReader(client_for=wiring.graph_client, reachable=wiring.node_reachable)   # or client_for None
         read = reader.read(cfg)            # a CommunityRead, or None
         reports = reader.reports(cfg)      # its verified reports ([] before the first read)
     """
 
-    def __init__(self, *, client_for: Callable[[Any], Any], reachable: Callable[[Any], bool]) -> None:
+    def __init__(self, *, client_for: Optional[Callable[[Any], Any]] = None, reachable: Callable[[Any], bool]) -> None:
+        """*client_for* builds the client for a config's node; None: the kernel's ``DkgClient.for_config``, looked up at
+        each read. *reachable* is a cached liveness probe that never blocks."""
         self._client_for, self._reachable = client_for, reachable
         self._reads = NodeReadCache(default_ttl=REPORTS_TTL_SECONDS, slow_seconds=SLOW_READ_SECONDS, log_gate=RepeatGate())
 
@@ -127,12 +129,16 @@ class ReportsReader:
                 return None   # keep the cached value; retry next poll
             from .. import community   # the package's entry, read at the call
             try:
-                read = community.read_verified_reports(self._client_for(cfg), cfg)
+                read = community.read_verified_reports(self._client()(cfg), cfg)
                 return read if read.available else None  # unavailable: keep cached
             except Exception as exc:  # health: allow BLE001 -- fail open: a failed read keeps the cached one, as the dashboard's did
                 logger.debug("blackbox: community read failed: %s", exc)
                 return None
         return self._reads.get("community:verified", _load, None)
+
+    def _client(self) -> Callable[[Any], Any]:
+        """The client factory this read uses now (looked up at the read, never bound when the reader was made)."""
+        return self._client_for or DkgClient.for_config
 
     def reports(self, cfg: Any) -> list[Any]:
         """The verified reports of :meth:`read` ([] before the first read lands)."""
@@ -155,7 +161,7 @@ def reports_reader() -> ReportsReader:
     """The process's community read (:func:`use_reports_reader`), made on first use when none was registered."""
     with _Registered.lock:
         if _Registered.reader is None:
-            _Registered.reader = ReportsReader(client_for=DkgClient.for_config, reachable=lambda _cfg: True)
+            _Registered.reader = ReportsReader(reachable=lambda _cfg: True)
         return _Registered.reader
 
 

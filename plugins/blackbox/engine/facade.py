@@ -169,9 +169,7 @@ class Engine:
                                     community_rules=status.community_rules, last_sync=status.last_sync)
         if not owner_view:
             return found
-        reading = sync.meter.shared_reader().reading(self.wiring.config, self.wiring.node_reachable,
-                                                     lambda cfg: sync.graph_source_count(ruleset.peek(cfg), "public"))
-        return dataclasses.replace(found, **readings.meter_fields(reading), **readings.progress_fields(self.wiring))
+        return dataclasses.replace(found, **readings.meter_status(self.wiring), **readings.progress_fields(self.wiring))
 
     def threat_browse(self, tier: str, *, limit: int, offset: int, search: str = "", category: str = "", ecosystem: str = "") -> models.GraphPage:
         """One page of a threat-graph tier (``engine.threat_rules.browse``: the dashboard's own graph page)."""

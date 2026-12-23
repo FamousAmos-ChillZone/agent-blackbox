@@ -12,10 +12,13 @@ Usage::
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 from typing import Any, Mapping, Optional
 
 from . import models
+
+logger = logging.getLogger(__name__)
 
 #: The kinds attach lists, as a person reads them.
 AGENT_NAMES = {"hermes": "Hermes", "openclaw": "OpenClaw"}
@@ -219,6 +222,20 @@ def shield_event_record(event: Any, shield_id: str, *, whole: bool = False) -> m
                        for step in event.timeline), event_id=shields.event_id(shield_id, event))
 
 
+def meter_status(wiring: Any) -> dict[str, Any]:
+    """The owner's meter fields from the process's reading (``sync.meter.shared_reader``, the one the dashboard's
+    ``/api/verified-sync`` shows), through *wiring* (its config, its node probe, the compiled verified count). A reading
+    that fails leaves them null (could not tell) and the rest of the status stands (review F7)."""
+    from .. import ruleset, sync
+    try:
+        reading = sync.meter.shared_reader().reading(wiring.config, wiring.node_reachable,
+                                                     lambda cfg: sync.graph_source_count(ruleset.peek(cfg), "public"))
+        return meter_fields(reading)
+    except Exception:   # health: allow BLE001 -- one part of the owner's status could not be read: it says so, the rest stands
+        logger.warning("blackbox: the verified-sync meter could not be read for v1's threat status", exc_info=True)
+        return {}
+
+
 def meter_fields(reading: Any) -> dict[str, Any]:
     """The owner's verified-sync meter fields of ``ThreatStatus`` from one ``sync.meter`` reading (a ``SyncMeter``)."""
     lookups = getattr(reading, "lookups", None) or {}
@@ -241,7 +258,8 @@ _NODE_READS: list[Any] = []   # the process's one cache, made on first use
 def progress_fields(wiring: Any) -> dict[str, Any]:
     """The owner's tier-progress fields of ``ThreatStatus`` (``sync_progress``, ``community_version``), from
     ``sync.meter.graph_progress``: the code the dashboard's ``/api/graph-status`` reads. A ruleset whose counts cannot
-    be read (the direct backend's graph down) leaves both None."""
+    be read (the direct backend's graph down), or a probe or progress read that fails, leaves both None (could not
+    tell) and the rest of the status stands (review F7)."""
     from .. import ruleset, sync
     from ..kernel import node_probe
     from ..kernel.dkg_client import DkgError
@@ -254,9 +272,13 @@ def progress_fields(wiring: Any) -> dict[str, Any]:
         counts = rs.counts()
     except DkgError:
         return {"sync_progress": None, "community_version": None}
-    probe = _NODE_READS[0].get("graph-sync-status",
-                               lambda: node_probe.node_sync_probe(cfg, reachable=wiring.node_reachable(cfg)), _PROBE_DEFAULT)
-    found = sync.meter.graph_progress(cfg, rs, counts, probe, still_arriving=sync.meter.verified_graph_still_arriving(cfg))
+    try:
+        probe = _NODE_READS[0].get("graph-sync-status",
+                                   lambda: node_probe.node_sync_probe(cfg, reachable=wiring.node_reachable(cfg)), _PROBE_DEFAULT)
+        found = sync.meter.graph_progress(cfg, rs, counts, probe, still_arriving=sync.meter.verified_graph_still_arriving(cfg))
+    except Exception:   # health: allow BLE001 -- one part of the owner's status could not be read: it says so, the rest stands
+        logger.warning("blackbox: the graph's sync progress could not be read for v1's threat status", exc_info=True)
+        return {"sync_progress": None, "community_version": None}
     tiers = found.get("sync_progress") or {}
     return {"sync_progress": models.GraphSyncProgress(public=_tier(tiers.get("public")), community=_tier(tiers.get("community"))),
             "community_version": found.get("community_version")}

@@ -85,13 +85,15 @@ class DownloadCountReader:
 
     One instance per process that shows the meter (the dashboard's routes, the engine's threat status); one lock
     guards the state. Keyed by graph id: a config switch to another graph never shows the old one's count.
-    *client_for* builds THE client for a config's node (the engine passes its ``Wiring.graph_client``).
+    *client_for* builds THE client for a config's node; None (the default): the kernel's ``DkgClient.for_config``,
+    looked up at each read (what ``engine.Wiring.graph_client`` returns), so a reader made early never keeps a stale
+    client class.
     """
 
     def __init__(self, *, clock: Callable[[], float] = time.time,
                  start: Callable[[Callable[[], None]], None] = _start_thread,
                  read: Optional[Callable[[Any], Optional[ruleset.DownloadTotals]]] = None,
-                 client_for: Callable[[Any], Any] = DkgClient.for_config) -> None:
+                 client_for: Optional[Callable[[Any], Any]] = None) -> None:
         self._clock, self._start, self._client_for = clock, start, client_for
         self._read = read or self._read_from_node
         self._lock = threading.Lock()
@@ -103,7 +105,7 @@ class DownloadCountReader:
         self._busy = False
 
     def _read_from_node(self, cfg: Any) -> Optional[ruleset.DownloadTotals]:
-        client = self._client_for(cfg)   # THE client for cfg's node (I2)
+        client = (self._client_for or DkgClient.for_config)(cfg)   # THE client for cfg's node (I2), looked up at the read
         return ruleset.verified_download_totals(client, cfg.context_graph_id, timeout=QUERY_TIMEOUT_SECONDS)
 
     def reading(self, cfg: Any, *, reachable: bool) -> CountReading:
