@@ -92,7 +92,8 @@ def test_the_coverage_is_the_owners_and_counts_each_kind(v1, monkeypatch):
     monkeypatch.setattr(agent_hooks.tracking, "live", lambda: {"unprotected": [{"agent": "claude-code"}, {"agent": "codex"}]})
     [item] = _owner(v1, "/api/v1/agents/coverage").json()["items"]
     assert item == {"agent": "claude-code", "name": "Claude Code", "state": "hooked",
-                    "detail": "Blackbox's hooks are in its settings", "last_event": 12.0, "events": 3, "unprotected_runs": 1}
+                    "detail": "Blackbox's hooks are in its settings", "last_event": 12.0, "events": 3, "unprotected_runs": 1,
+                    "config": "/x", "sessions": [], "trust_note": "", "sandboxed": False}
     v1.caller["asker"] = v1.asker(pid=os.getpid(), program="/usr/bin/claude", signer="", agent="claude-code", read=True)
     assert v1.client.get("/api/v1/agents/coverage").status_code == 403
 
