@@ -1219,6 +1219,74 @@ const FAILEDLOGIN_FIELDS = [
 export function decodeFailedLogin(body) {
     return decodeWith(body, "FailedLogin", FAILEDLOGIN_FIELDS);
 }
+const PROGRAMSIGNATURE_FIELDS = [
+    ["kind", null],
+    ["signer", () => ""],
+    ["team", () => ""],
+    ["notarised", () => false],
+    ["bundle_id", () => ""],
+    ["app_name", () => ""],
+    ["version", () => ""],
+];
+export function decodeProgramSignature(body) {
+    return decodeWith(body, "ProgramSignature", PROGRAMSIGNATURE_FIELDS);
+}
+const EXPOSEDLISTENER_FIELDS = [
+    ["protocol", () => ""],
+    ["address", () => ""],
+    ["port", () => 0],
+    ["program", () => ""],
+    ["pid", () => 0],
+    ["service", () => ""],
+    ["risk", () => "checking"],
+    ["why", () => ""],
+    ["signature", () => null, decodeProgramSignature],
+    ["first_seen", () => null],
+    ["own", () => false],
+    ["claims_own", () => false],
+];
+export function decodeExposedListener(body) {
+    return decodeWith(body, "ExposedListener", EXPOSEDLISTENER_FIELDS);
+}
+const STARTUPITEM_FIELDS = [
+    ["kind", () => ""],
+    ["kind_name", () => ""],
+    ["id", () => ""],
+    ["label", () => ""],
+    ["program", () => ""],
+    ["risk", () => "checking"],
+    ["why", () => ""],
+    ["signature", () => null, decodeProgramSignature],
+    ["added_at", () => null],
+    ["own", () => false],
+    ["claims_own", () => false],
+];
+export function decodeStartupItem(body) {
+    return decodeWith(body, "StartupItem", STARTUPITEM_FIELDS);
+}
+const TAMPERSTATUS_FIELDS = [
+    ["checked", () => false],
+    ["dns_shield", () => null],
+    ["dns_servers", () => []],
+    ["dns_ok", () => null],
+    ["proxy", () => []],
+    ["vpn_count", () => 0],
+    ["firewall", () => ""],
+    ["guard", () => null],
+];
+export function decodeTamperStatus(body) {
+    return decodeWith(body, "TamperStatus", TAMPERSTATUS_FIELDS);
+}
+const EXPOSUREVIEW_FIELDS = [
+    ["watching", () => false],
+    ["updated_at", () => null],
+    ["listeners", () => [], decodeExposedListener],
+    ["startup", () => [], decodeStartupItem],
+    ["tamper", () => null, decodeTamperStatus],
+];
+export function decodeExposureView(body) {
+    return decodeWith(body, "ExposureView", EXPOSUREVIEW_FIELDS);
+}
 const ENFORCERSTATUS_FIELDS = [
     ["installed", () => false],
     ["running", () => false],
@@ -1631,6 +1699,11 @@ export const DECODERS = {
     AutoBlock: decodeAutoBlock,
     BlockedAddress: decodeBlockedAddress,
     FailedLogin: decodeFailedLogin,
+    ProgramSignature: decodeProgramSignature,
+    ExposedListener: decodeExposedListener,
+    StartupItem: decodeStartupItem,
+    TamperStatus: decodeTamperStatus,
+    ExposureView: decodeExposureView,
     EnforcerStatus: decodeEnforcerStatus,
     GraphState: decodeGraphState,
     BlockedName: decodeBlockedName,

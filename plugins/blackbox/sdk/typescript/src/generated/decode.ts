@@ -1435,6 +1435,84 @@ export function decodeFailedLogin(body: unknown): m.FailedLogin {
   return decodeWith(body, "FailedLogin", FAILEDLOGIN_FIELDS) as unknown as m.FailedLogin;
 }
 
+const PROGRAMSIGNATURE_FIELDS: readonly Field[] = [
+  ["kind", null],
+  ["signer", () => ""],
+  ["team", () => ""],
+  ["notarised", () => false],
+  ["bundle_id", () => ""],
+  ["app_name", () => ""],
+  ["version", () => ""],
+];
+
+export function decodeProgramSignature(body: unknown): m.ProgramSignature {
+  return decodeWith(body, "ProgramSignature", PROGRAMSIGNATURE_FIELDS) as unknown as m.ProgramSignature;
+}
+
+const EXPOSEDLISTENER_FIELDS: readonly Field[] = [
+  ["protocol", () => ""],
+  ["address", () => ""],
+  ["port", () => 0],
+  ["program", () => ""],
+  ["pid", () => 0],
+  ["service", () => ""],
+  ["risk", () => "checking"],
+  ["why", () => ""],
+  ["signature", () => null, decodeProgramSignature],
+  ["first_seen", () => null],
+  ["own", () => false],
+  ["claims_own", () => false],
+];
+
+export function decodeExposedListener(body: unknown): m.ExposedListener {
+  return decodeWith(body, "ExposedListener", EXPOSEDLISTENER_FIELDS) as unknown as m.ExposedListener;
+}
+
+const STARTUPITEM_FIELDS: readonly Field[] = [
+  ["kind", () => ""],
+  ["kind_name", () => ""],
+  ["id", () => ""],
+  ["label", () => ""],
+  ["program", () => ""],
+  ["risk", () => "checking"],
+  ["why", () => ""],
+  ["signature", () => null, decodeProgramSignature],
+  ["added_at", () => null],
+  ["own", () => false],
+  ["claims_own", () => false],
+];
+
+export function decodeStartupItem(body: unknown): m.StartupItem {
+  return decodeWith(body, "StartupItem", STARTUPITEM_FIELDS) as unknown as m.StartupItem;
+}
+
+const TAMPERSTATUS_FIELDS: readonly Field[] = [
+  ["checked", () => false],
+  ["dns_shield", () => null],
+  ["dns_servers", () => []],
+  ["dns_ok", () => null],
+  ["proxy", () => []],
+  ["vpn_count", () => 0],
+  ["firewall", () => ""],
+  ["guard", () => null],
+];
+
+export function decodeTamperStatus(body: unknown): m.TamperStatus {
+  return decodeWith(body, "TamperStatus", TAMPERSTATUS_FIELDS) as unknown as m.TamperStatus;
+}
+
+const EXPOSUREVIEW_FIELDS: readonly Field[] = [
+  ["watching", () => false],
+  ["updated_at", () => null],
+  ["listeners", () => [], decodeExposedListener],
+  ["startup", () => [], decodeStartupItem],
+  ["tamper", () => null, decodeTamperStatus],
+];
+
+export function decodeExposureView(body: unknown): m.ExposureView {
+  return decodeWith(body, "ExposureView", EXPOSUREVIEW_FIELDS) as unknown as m.ExposureView;
+}
+
 const ENFORCERSTATUS_FIELDS: readonly Field[] = [
   ["installed", () => false],
   ["running", () => false],
@@ -1911,6 +1989,11 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   AutoBlock: decodeAutoBlock,
   BlockedAddress: decodeBlockedAddress,
   FailedLogin: decodeFailedLogin,
+  ProgramSignature: decodeProgramSignature,
+  ExposedListener: decodeExposedListener,
+  StartupItem: decodeStartupItem,
+  TamperStatus: decodeTamperStatus,
+  ExposureView: decodeExposureView,
   EnforcerStatus: decodeEnforcerStatus,
   GraphState: decodeGraphState,
   BlockedName: decodeBlockedName,

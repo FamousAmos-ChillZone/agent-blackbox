@@ -321,6 +321,8 @@ export class NetworkShield extends Namespace {
   freeze(): Promise<m.FreezeStatus> { return this.fetchOne(op("shields.network.freeze")); }
   lists(): Promise<Page<m.PublicList>> { return this.fetchPage(op("shields.network.lists")); }
   remote(): Promise<m.RemoteAccess> { return this.fetchOne(op("shields.network.remote")); }
+  /** What is exposed on this machine: what listens for connections, what starts by itself, the tamper look. */
+  exposure(): Promise<m.ExposureView> { return this.fetchOne(op("shields.network.exposure")); }
   /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
    * the shield's alerts. */
   overview(): Promise<m.NetworkOverview> { return this.fetchOne(op("shields.network.overview")); }

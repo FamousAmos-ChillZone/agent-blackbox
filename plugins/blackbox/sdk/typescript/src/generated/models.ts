@@ -1090,6 +1090,69 @@ export interface FailedLogin {
   last?: number;
 }
 
+/** Who signed a program: how (``apple``, ``app_store``, ``developer_id``, ``development``, ``invalid``, ``unsigned`` …), the signer and team, whether Apple notarised it, and its bundle id, app name and version. */
+export interface ProgramSignature {
+  kind: string;
+  signer?: string;
+  team?: string;
+  notarised?: boolean;
+  bundle_id?: string;
+  app_name?: string;
+  version?: string;
+}
+
+/** A program listening for connections: protocol, address and port, the program and its process, the service the port is known as ("" none), how risky and why, who signed it (None: not read or none), since when (None: not known), whether it is Blackbox's own, and whether it claims to be Blackbox's without being it. */
+export interface ExposedListener {
+  protocol?: string;
+  address?: string;
+  port?: number;
+  program?: string;
+  pid?: number;
+  service?: string;
+  risk?: "critical" | "high" | "medium" | "checking" | "low";
+  why?: string;
+  signature?: ProgramSignature | null;
+  first_seen?: number | null;
+  own?: boolean;
+  claims_own?: boolean;
+}
+
+/** Something that starts by itself (a launch agent or daemon, a login item, a profile, a kernel extension …): its kind and that in words, its id and label, the program it runs, how risky and why, who signed it, when it was added (None: not known), whether it is Blackbox's own, and whether it claims to be without being it. */
+export interface StartupItem {
+  kind?: string;
+  kind_name?: string;
+  id?: string;
+  label?: string;
+  program?: string;
+  risk?: "critical" | "high" | "medium" | "checking" | "low";
+  why?: string;
+  signature?: ProgramSignature | null;
+  added_at?: number | null;
+  own?: boolean;
+  claims_own?: boolean;
+}
+
+/** The tamper look: whether it was checked; with DNS Shield on, whether the system still asks Blackbox's resolver (``dns_ok``; None unchecked); the DNS servers in use, proxies set, VPNs up, the firewall's state, and whether the tamper guard is on (None unchecked). */
+export interface TamperStatus {
+  checked?: boolean;
+  dns_shield?: boolean | null;
+  dns_servers?: readonly string[];
+  dns_ok?: boolean | null;
+  proxy?: readonly string[];
+  vpn_count?: number;
+  firewall?: string;
+  guard?: boolean | null;
+}
+
+/** What is exposed on this machine, from the helper's latest system report: ``watching`` False when there is none (then nothing else is filled), when it was taken, the listeners, the startup items and the tamper look. */
+export interface ExposureView {
+  watching?: boolean;
+  updated_at?: number | null;
+  listeners?: readonly ExposedListener[];
+  startup?: readonly StartupItem[];
+  tamper?: TamperStatus | null;
+}
+
 /** The system protection helper as it last reported (each protection ``*_active`` only while the person's settings want it AND a fresh report says it is in effect, never a saved flag): installed, running, DNS Shield, the firewall, the cut, SSH lockdown and the remote lock in force; why a protection is not applied (``errors``: protection -> the helper's words); whether pf is really enabled and the resolver answers (None: the helper did not say); connections cut in all; when it reported (None: never); and its counts: DNS queries, firewall drops and names refused in all. */
 export interface EnforcerStatus {
   installed?: boolean;
@@ -1437,6 +1500,7 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/shields/network-shield/remote", operation: "shields.network.remote", scopes: ["owner"], changes: false, mayHold: false, response: "RemoteAccess" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/settings", operation: "shields.network.remote_settings", scopes: ["owner"], changes: true, mayHold: true, response: "RemoteLock" },
   { method: "GET", path: "/api/v1/shields/network-shield/overview", operation: "shields.network.overview", scopes: ["owner"], changes: false, mayHold: false, response: "NetworkOverview" },
+  { method: "GET", path: "/api/v1/shields/network-shield/exposure", operation: "shields.network.exposure", scopes: ["owner"], changes: false, mayHold: false, response: "ExposureView" },
   { method: "GET", path: "/api/v1/shields/network-shield/blocks", operation: "shields.network.blocks", scopes: ["owner"], changes: false, mayHold: false, response: "BlockedName" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/sessions/end", operation: "shields.network.end_session", scopes: ["owner"], changes: true, mayHold: false, response: "SessionEndRequested" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/block", operation: "shields.network.block_address", scopes: ["owner"], changes: true, mayHold: false, response: "RemoteLock" },

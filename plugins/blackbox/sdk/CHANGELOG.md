@@ -34,7 +34,8 @@ each release.
   `AppTraffic` gains `pid`, `blackbox`, bytes and rates; `AppConnection` gains `protocol`, bytes and rates,
   `dropped` and `cut`; `NetworkTraffic.threats`. The page's top: `overview()` (`NetworkOverview`: the protections in
   force, `blocking`, `helper`, `addons`, `enforcer` as `EnforcerStatus`, `graph` as `GraphState`, `top_blocked` and
-  `alerts`) and `blocks(limit)` (the latest refused names, `BlockedName`).
+  `alerts`) and `blocks(limit)` (the latest refused names, `BlockedName`). Exposure: `exposure()` (`ExposureView`:
+  `ExposedListener` and `StartupItem` rows with their risk, why and `ProgramSignature`, and `TamperStatus`).
 - Jobs say how they are going and can be waited for: `Job.progress` (0 to 1, null when it can not tell) and
   `Job.message`; the engine's threats sync and agent rescan report what they are doing. `bb.jobs.wait(id,
   timeout=, poll_every=, max_poll=, on_progress=)` / `bb.jobs.wait(id, { timeoutMs, pollMs, maxPollMs, onProgress })`

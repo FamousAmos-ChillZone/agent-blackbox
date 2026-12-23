@@ -41,6 +41,13 @@ Batch 5, the page's own blocks (two new owner reads):
   and an add-on is registered, the enforcer as the helper last reported it (each protection active only while wanted
   AND freshly reported, LES-166), the threat graph's state, the busiest refused names and the shield's alerts;
 * ``blocks``: the latest refused names, newest first, at most ``limit``.
+
+Batch 6, Exposure (owner read):
+
+* what listens for connections (each with its program, process, the service it is, how risky, why, who signed it and
+  since when), what starts by itself (its kind and that in words, its label, program, risk, why, signer and since
+  when), and the tamper look (DNS servers and whether DNS Shield holds them, proxies, VPNs, the firewall, the guard);
+  a machine whose helper has not reported says it is not watching, and an unchecked tamper look says so.
 """
 
 from __future__ import annotations
@@ -325,3 +332,49 @@ def test_an_agent_is_refused_the_overview_and_the_blocks(page_v1):
     for path in ("overview", "blocks"):
         as_agent(page_v1)
         assert page_v1.client.get(BASE + path).status_code == 403, path
+
+
+SIGNED = {"kind": "developer_id", "signer": "Example Ltd", "team": "ABCD1234", "notarised": True, "bundle_id": "com.example.app",
+          "app_name": "Example", "version": "1.0", "claimed": ""}
+EXPOSURE = {"watching": True, "updated_at": 70.0,
+            "listeners": [{"protocol": "tcp", "address": "0.0.0.0", "port": 8080, "program": "/Applications/Example.app",
+                           "pid": 700, "since": 60.0, "service": "", "risk": "medium", "why": "Signed by Example Ltd.",
+                           "signature": SIGNED, "first_seen": 61.0}],
+            "startup": [{"kind": "launch-agent", "kind_name": "Launch agent", "id": "com.example.agent",
+                         "label": "Example agent", "program": "/usr/local/bin/example", "risk": "high",
+                         "why": "Runs on a schedule.", "signature": None, "added_at": None, "own": False}],
+            "tamper": {"checked": True, "dns_shield": True, "dns_servers": ["127.0.0.1"], "dns_ok": True, "proxy": [],
+                       "vpn_count": 1, "firewall": "on", "guard": False}}
+
+
+def test_the_exposure_view_carries_listeners_startup_items_and_the_tamper_look(tmp_path, monkeypatch):
+    v1 = network_v1(tmp_path, monkeypatch, reads={"exposure": EXPOSURE})
+    exposure = _send(v1, "GET", "exposure").json()
+    assert (exposure["watching"], exposure["updated_at"]) == (True, 70.0)
+    signer = {"kind": "developer_id", "signer": "Example Ltd", "team": "ABCD1234", "notarised": True,
+              "bundle_id": "com.example.app", "app_name": "Example", "version": "1.0"}
+    assert exposure["listeners"] == [{"protocol": "tcp", "address": "0.0.0.0", "port": 8080,
+                                      "program": "/Applications/Example.app", "pid": 700, "service": "", "risk": "medium",
+                                      "why": "Signed by Example Ltd.", "signature": signer, "first_seen": 61.0,
+                                      "own": False, "claims_own": False}]
+    assert exposure["startup"] == [{"kind": "launch-agent", "kind_name": "Launch agent", "id": "com.example.agent",
+                                    "label": "Example agent", "program": "/usr/local/bin/example", "risk": "high",
+                                    "why": "Runs on a schedule.", "signature": None, "added_at": None, "own": False,
+                                    "claims_own": False}]
+    assert exposure["tamper"] == {"checked": True, "dns_shield": True, "dns_servers": ["127.0.0.1"], "dns_ok": True,
+                                  "proxy": [], "vpn_count": 1, "firewall": "on", "guard": False}
+
+
+def test_an_unreported_machine_is_not_watching_and_an_unchecked_tamper_look_says_so(tmp_path, monkeypatch):
+    v1 = network_v1(tmp_path, monkeypatch, reads={"exposure": {"watching": False, "listeners": [], "startup": [],
+                                                               "tamper": {"checked": False}}})
+    exposure = _send(v1, "GET", "exposure").json()
+    assert (exposure["watching"], exposure["updated_at"], exposure["listeners"]) == (False, None, [])
+    assert exposure["tamper"] == {"checked": False, "dns_shield": None, "dns_servers": [], "dns_ok": None, "proxy": [],
+                                  "vpn_count": 0, "firewall": "", "guard": None}
+
+
+def test_an_agent_is_refused_the_exposure_view(tmp_path, monkeypatch):
+    v1 = network_v1(tmp_path, monkeypatch, reads={"exposure": EXPOSURE})
+    as_agent(v1)
+    assert v1.client.get(BASE + "exposure").status_code == 403

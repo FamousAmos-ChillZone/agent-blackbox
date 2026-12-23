@@ -1500,6 +1500,110 @@
         ],
         "type": "object"
       },
+      "ExposedListener": {
+        "description": "A program listening for connections: protocol, address and port, the program and its process, the service the port is known as (\"\" none), how risky and why, who signed it (None: not read or none), since when (None: not known), whether it is Blackbox's own, and whether it claims to be Blackbox's without being it.",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "claims_own": {
+            "type": "boolean"
+          },
+          "first_seen": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "own": {
+            "type": "boolean"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "program": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "risk": {
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "checking",
+              "low"
+            ],
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgramSignature"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ExposureView": {
+        "description": "What is exposed on this machine, from the helper's latest system report: ``watching`` False when there is none (then nothing else is filled), when it was taken, the listeners, the startup items and the tamper look.",
+        "properties": {
+          "listeners": {
+            "items": {
+              "$ref": "#/components/schemas/ExposedListener"
+            },
+            "type": "array"
+          },
+          "startup": {
+            "items": {
+              "$ref": "#/components/schemas/StartupItem"
+            },
+            "type": "array"
+          },
+          "tamper": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TamperStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "watching": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "FailedLogin": {
         "description": "One address that failed to log in lately: how many times, as which users, and when last.",
         "properties": {
@@ -2572,6 +2676,36 @@
         "required": [
           "permission",
           "mode"
+        ],
+        "type": "object"
+      },
+      "ProgramSignature": {
+        "description": "Who signed a program: how (``apple``, ``app_store``, ``developer_id``, ``development``, ``invalid``, ``unsigned`` …), the signer and team, whether Apple notarised it, and its bundle id, app name and version.",
+        "properties": {
+          "app_name": {
+            "type": "string"
+          },
+          "bundle_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "notarised": {
+            "type": "boolean"
+          },
+          "signer": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
         ],
         "type": "object"
       },
@@ -4170,6 +4304,66 @@
         ],
         "type": "object"
       },
+      "StartupItem": {
+        "description": "Something that starts by itself (a launch agent or daemon, a login item, a profile, a kernel extension …): its kind and that in words, its id and label, the program it runs, how risky and why, who signed it, when it was added (None: not known), whether it is Blackbox's own, and whether it claims to be without being it.",
+        "properties": {
+          "added_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "claims_own": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "kind_name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "own": {
+            "type": "boolean"
+          },
+          "program": {
+            "type": "string"
+          },
+          "risk": {
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "checking",
+              "low"
+            ],
+            "type": "string"
+          },
+          "signature": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgramSignature"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SystemStatus": {
         "description": "The machine now: CPU use (percent; per core, the load averages, logical and physical cores), memory use (percent, and in detail), its disks, the disks' read and write bytes per second, the network interfaces, how many processes run, the battery (None without one), and how long it has been up (seconds).",
         "properties": {
@@ -4236,6 +4430,63 @@
           },
           "uptime_seconds": {
             "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "TamperStatus": {
+        "description": "The tamper look: whether it was checked; with DNS Shield on, whether the system still asks Blackbox's resolver (``dns_ok``; None unchecked); the DNS servers in use, proxies set, VPNs up, the firewall's state, and whether the tamper guard is on (None unchecked).",
+        "properties": {
+          "checked": {
+            "type": "boolean"
+          },
+          "dns_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dns_servers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dns_shield": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "firewall": {
+            "type": "string"
+          },
+          "guard": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proxy": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "vpn_count": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -8201,6 +8452,38 @@
           }
         ],
         "summary": "The latest names the helper refused, newest first.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/exposure": {
+      "get": {
+        "operationId": "shields.network.exposure",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExposureView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "What is exposed on this machine: what listens for connections, what starts by itself, and the tamper look.",
         "tags": [
           "shields"
         ],

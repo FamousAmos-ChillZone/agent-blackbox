@@ -53,6 +53,7 @@ NETWORK_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for na
     "shields.network.lists": lambda call: answers.page(call.front.network.lists(), None),
     "shields.network.remote": lambda call: answers.ok(call.front.network.remote()),
     "shields.network.overview": lambda call: answers.ok(call.front.network.overview()),
+    "shields.network.exposure": lambda call: answers.ok(call.front.network.exposure()),
     "shields.network.blocks": _blocks,
     "shields.network.ssh_settings": _change("ssh_settings", "SshSettingsChange"),
     "shields.network.approve_key": _change("approve_key", "SshKeyApproval"),

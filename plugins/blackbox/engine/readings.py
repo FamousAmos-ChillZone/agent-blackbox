@@ -302,6 +302,49 @@ def traffic_record(view: Mapping[str, Any]) -> models.NetworkTraffic:
                                  threats=int(view.get("threats") or 0))
 
 
+def _when(value: Any) -> Optional[float]:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value else None
+
+
+def _signature(found: Any) -> Optional[models.ProgramSignature]:
+    if not isinstance(found, Mapping):
+        return None
+    return models.ProgramSignature(kind=str(found.get("kind") or ""), notarised=bool(found.get("notarised")),
+                                   **{name: str(found.get(name) or "") for name in
+                                      ("signer", "team", "bundle_id", "app_name", "version")})
+
+
+def _risk(value: Any) -> str:
+    return value if value in models.RISKS else "checking"
+
+
+def _tamper(found: Any) -> Optional[models.TamperStatus]:
+    if not isinstance(found, Mapping):
+        return None
+    flags = {name: found.get(name) if isinstance(found.get(name), bool) else None for name in ("dns_shield", "dns_ok", "guard")}
+    return models.TamperStatus(checked=bool(found.get("checked")), **flags, dns_servers=tuple(str(each) for each in _list(found.get("dns_servers"))),
+                               proxy=tuple(str(each) for each in _list(found.get("proxy"))),
+                               vpn_count=int(found.get("vpn_count") or 0), firewall=str(found.get("firewall") or ""))
+
+
+def exposure_record(view: Mapping[str, Any]) -> models.ExposureView:
+    """Network Shield's Exposure view as the public record (the companion app's Exposure screen)."""
+    listeners = tuple(models.ExposedListener(
+        protocol=str(row.get("protocol") or ""), address=str(row.get("address") or ""), port=int(row.get("port") or 0),
+        program=str(row.get("program") or ""), pid=int(row.get("pid") or 0), service=str(row.get("service") or ""),
+        risk=_risk(row.get("risk")), why=str(row.get("why") or ""), signature=_signature(row.get("signature")),
+        first_seen=_when(row.get("first_seen")), own=bool(row.get("own")), claims_own=bool(row.get("claims_own")))
+        for row in map(_map, _list(view.get("listeners"))))
+    startup = tuple(models.StartupItem(
+        kind=str(row.get("kind") or ""), kind_name=str(row.get("kind_name") or ""), id=str(row.get("id") or ""),
+        label=str(row.get("label") or ""), program=str(row.get("program") or ""), risk=_risk(row.get("risk")),
+        why=str(row.get("why") or ""), signature=_signature(row.get("signature")), added_at=_when(row.get("added_at")),
+        own=bool(row.get("own")), claims_own=bool(row.get("claims_own")))
+        for row in map(_map, _list(view.get("startup"))))
+    return models.ExposureView(watching=bool(view.get("watching")), updated_at=_when(view.get("updated_at")),
+                               listeners=listeners, startup=startup, tamper=_tamper(view.get("tamper")))
+
+
 __all__ = [
     "AGENT_NAMES",
     "agent_id",
@@ -309,6 +352,7 @@ __all__ = [
     "catalogue_record",
     "change_record",
     "custom_agent_record",
+    "exposure_record",
     "protected_record",
     "refusal_record",
     "sandbox_record",

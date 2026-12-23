@@ -594,6 +594,37 @@ One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names wh
 | `ref` | text | no |
 | `summary` | text | no |
 
+## ExposedListener
+
+A program listening for connections: protocol, address and port, the program and its process, the service the port is known as ("" none), how risky and why, who signed it (None: not read or none), since when (None: not known), whether it is Blackbox's own, and whether it claims to be Blackbox's without being it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `address` | text | no |
+| `claims_own` | true or false | no |
+| `first_seen` | number or null | no |
+| `own` | true or false | no |
+| `pid` | whole number | no |
+| `port` | whole number | no |
+| `program` | text | no |
+| `protocol` | text | no |
+| `risk` | `critical` \| `high` \| `medium` \| `checking` \| `low` | no |
+| `service` | text | no |
+| `signature` | [ProgramSignature](records.md#programsignature) or null | no |
+| `why` | text | no |
+
+## ExposureView
+
+What is exposed on this machine, from the helper's latest system report: ``watching`` False when there is none (then nothing else is filled), when it was taken, the listeners, the startup items and the tamper look.
+
+| Field | Type | Always there |
+|---|---|---|
+| `listeners` | list of [ExposedListener](records.md#exposedlistener) | no |
+| `startup` | list of [StartupItem](records.md#startupitem) | no |
+| `tamper` | [TamperStatus](records.md#tamperstatus) or null | no |
+| `updated_at` | number or null | no |
+| `watching` | true or false | no |
+
 ## FailedLogin
 
 One address that failed to log in lately: how many times, as which users, and when last.
@@ -1011,6 +1042,20 @@ One rule for an agent and/or a project ("" = every one); ``target`` and ``ports`
 | `project` | text | no |
 | `project_shown` | text | no |
 | `target` | text | no |
+
+## ProgramSignature
+
+Who signed a program: how (``apple``, ``app_store``, ``developer_id``, ``development``, ``invalid``, ``unsigned`` …), the signer and team, whether Apple notarised it, and its bundle id, app name and version.
+
+| Field | Type | Always there |
+|---|---|---|
+| `app_name` | text | no |
+| `bundle_id` | text | no |
+| `kind` | text | yes |
+| `notarised` | true or false | no |
+| `signer` | text | no |
+| `team` | text | no |
+| `version` | text | no |
 
 ## ProtectRequest
 
@@ -1650,6 +1695,24 @@ One stored approval that is not in force (it can not be read): how it is shown, 
 | `text` | text | no |
 | `why` | text | no |
 
+## StartupItem
+
+Something that starts by itself (a launch agent or daemon, a login item, a profile, a kernel extension …): its kind and that in words, its id and label, the program it runs, how risky and why, who signed it, when it was added (None: not known), whether it is Blackbox's own, and whether it claims to be without being it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `added_at` | number or null | no |
+| `claims_own` | true or false | no |
+| `id` | text | no |
+| `kind` | text | no |
+| `kind_name` | text | no |
+| `label` | text | no |
+| `own` | true or false | no |
+| `program` | text | no |
+| `risk` | `critical` \| `high` \| `medium` \| `checking` \| `low` | no |
+| `signature` | [ProgramSignature](records.md#programsignature) or null | no |
+| `why` | text | no |
+
 ## SystemStatus
 
 The machine now: CPU use (percent; per core, the load averages, logical and physical cores), memory use (percent, and in detail), its disks, the disks' read and write bytes per second, the network interfaces, how many processes run, the battery (None without one), and how long it has been up (seconds).
@@ -1671,6 +1734,21 @@ The machine now: CPU use (percent; per core, the load averages, logical and phys
 | `processes` | whole number | no |
 | `taken_at` | number | no |
 | `uptime_seconds` | number | no |
+
+## TamperStatus
+
+The tamper look: whether it was checked; with DNS Shield on, whether the system still asks Blackbox's resolver (``dns_ok``; None unchecked); the DNS servers in use, proxies set, VPNs up, the firewall's state, and whether the tamper guard is on (None unchecked).
+
+| Field | Type | Always there |
+|---|---|---|
+| `checked` | true or false | no |
+| `dns_ok` | true or false or null | no |
+| `dns_servers` | list of text | no |
+| `dns_shield` | true or false or null | no |
+| `firewall` | text | no |
+| `guard` | true or false or null | no |
+| `proxy` | list of text | no |
+| `vpn_count` | whole number | no |
 
 ## ThreatMatch
 

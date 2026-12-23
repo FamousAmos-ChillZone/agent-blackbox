@@ -235,6 +235,8 @@ export declare class NetworkShield extends Namespace {
     freeze(): Promise<m.FreezeStatus>;
     lists(): Promise<Page<m.PublicList>>;
     remote(): Promise<m.RemoteAccess>;
+    /** What is exposed on this machine: what listens for connections, what starts by itself, the tamper look. */
+    exposure(): Promise<m.ExposureView>;
     /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
      * the shield's alerts. */
     overview(): Promise<m.NetworkOverview>;

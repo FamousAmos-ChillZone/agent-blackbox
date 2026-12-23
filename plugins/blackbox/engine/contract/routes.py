@@ -120,6 +120,9 @@ _NETWORK_ROUTES: tuple[Route, ...] = (
     Route("GET", _NETWORK + "overview", "shields.network.overview", "shields",
           "The page's top: the protections in force, the system protection helper's report, the threat graph's state, "
           "the busiest refused names and the shield's alerts.", _OWNER, "NetworkOverview"),
+    Route("GET", _NETWORK + "exposure", "shields.network.exposure", "shields",
+          "What is exposed on this machine: what listens for connections, what starts by itself, and the tamper look.",
+          _OWNER, "ExposureView"),
     Route("GET", _NETWORK + "blocks", "shields.network.blocks", "shields",
           "The latest names the helper refused, newest first.", _OWNER, "BlockedName", many=True,
           params=(Param("limit", "How many (at most 300; 100 when not given)."),)),

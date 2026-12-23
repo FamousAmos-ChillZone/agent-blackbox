@@ -50,6 +50,10 @@ class NetworkShield(_Namespace):
         """The latest names the helper refused, newest first (at most *limit*, 300 at most)."""
         return self._list(_op("shields.network.blocks"), models.BlockedName, limit=limit)
 
+    def exposure(self) -> models.ExposureView:
+        """What is exposed on this machine: what listens for connections, what starts by itself, the tamper look."""
+        return self._get(_op("shields.network.exposure"), models.ExposureView)
+
     def remote(self) -> models.RemoteAccess:
         return self._get(_op("shields.network.remote"), models.RemoteAccess)
 

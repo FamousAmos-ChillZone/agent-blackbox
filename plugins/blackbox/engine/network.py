@@ -47,6 +47,10 @@ def system() -> models.SystemStatus:
     return readings.system_record(_read("system"))
 
 
+def exposure() -> models.ExposureView:
+    return readings.exposure_record(_read("exposure"))
+
+
 def traffic() -> models.NetworkTraffic:
     return readings.traffic_record(_read("connections"))
 

@@ -40,6 +40,14 @@ from .conversation_records import (
     KeptPrompt,
     WatchSuggestion,
 )
+from .exposure_records import (
+    RISKS,
+    ExposedListener,
+    ExposureView,
+    ProgramSignature,
+    StartupItem,
+    TamperStatus,
+)
 from .file_records import (
     FileChange,
     FileRefusal,
@@ -187,13 +195,14 @@ MODELS.update({model.__name__: model for model in (   # the permissions card's r
     CataloguePermission, PermissionRule, FolderRule, UnreadRule, OpenPlace, RestartNeeded, NamedRule, ScopeAgent,
     PermissionCatalogue, PermissionClear, FolderClear, OpenPlaceChange, AgentStop)})
 MODELS.update({model.__name__: model for model in (   # the Network Shield page's records (A4, §20)
-    DiskUse, MemoryUse, NetworkInterface, Battery, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, EnforcerStatus, GraphState, BlockedName, NetworkAlert, NetworkOverview, RemoteWho, RemoteProcess, RemoteSession, RemoteAlert, RemoteService, RemoteTool, RemoteAccess, RemoteLock, SessionEnd, SessionEndRequested, AddressBlock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Freeze, Unfreeze)})
+    DiskUse, MemoryUse, NetworkInterface, Battery, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, ProgramSignature, ExposedListener, StartupItem, TamperStatus, ExposureView, EnforcerStatus, GraphState, BlockedName, NetworkAlert, NetworkOverview, RemoteWho, RemoteProcess, RemoteSession, RemoteAlert, RemoteService, RemoteTool, RemoteAccess, RemoteLock, SessionEnd, SessionEndRequested, AddressBlock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Freeze, Unfreeze)})
 MODELS.update({model.__name__: model for model in (   # a shield's settings form (the companion-app gaps)
     ShieldSettingOption, ShieldSettingField, ShieldSettingValues, ShieldSettingUnread, ShieldSettingsForm,
     ShieldSettingsChange)})
 
 __all__ = [
     "MODELS",
+    "RISKS",
     "AddressBlock",
     "AddressUnblock",
     "Agent",
@@ -239,6 +248,8 @@ __all__ = [
     "EnforcerStatus",
     "ErrorBody",
     "Event",
+    "ExposedListener",
+    "ExposureView",
     "FailedLogin",
     "FieldFact",
     "FileChange",
@@ -271,6 +282,7 @@ __all__ = [
     "PermissionChange",
     "PermissionClear",
     "PermissionRule",
+    "ProgramSignature",
     "ProtectRequest",
     "ProtectedItem",
     "ProtectionChange",
@@ -324,7 +336,9 @@ __all__ = [
     "SshOrganisation",
     "SshSettingsChange",
     "SshUnreadable",
+    "StartupItem",
     "SystemStatus",
+    "TamperStatus",
     "ThreatMatch",
     "ThreatRule",
     "ThreatStatus",

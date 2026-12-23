@@ -86,6 +86,7 @@ ROUTES: tuple[Route, ...] = (
     Route('GET', '/api/v1/shields/network-shield/remote', 'shields.network.remote', ('owner',), 'RemoteAccess', many=False, changes=False, may_hold=False),
     Route('POST', '/api/v1/shields/network-shield/remote/settings', 'shields.network.remote_settings', ('owner',), 'RemoteLock', many=False, changes=True, may_hold=True),
     Route('GET', '/api/v1/shields/network-shield/overview', 'shields.network.overview', ('owner',), 'NetworkOverview', many=False, changes=False, may_hold=False),
+    Route('GET', '/api/v1/shields/network-shield/exposure', 'shields.network.exposure', ('owner',), 'ExposureView', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/shields/network-shield/blocks', 'shields.network.blocks', ('owner',), 'BlockedName', many=True, changes=False, may_hold=False),
     Route('POST', '/api/v1/shields/network-shield/remote/sessions/end', 'shields.network.end_session', ('owner',), 'SessionEndRequested', many=False, changes=True, may_hold=False),
     Route('POST', '/api/v1/shields/network-shield/remote/block', 'shields.network.block_address', ('owner',), 'RemoteLock', many=False, changes=True, may_hold=False),

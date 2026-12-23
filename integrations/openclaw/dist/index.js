@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:65d5f4a170656eac234522a18d8644e001ea1ba578d5efe5ecb86466bc8f9452 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:11f018811a31e77fad126e4d035d6fd97d57a960fe8797f451b3c2f19306b7c6 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -5202,6 +5202,74 @@ var FAILEDLOGIN_FIELDS = [
 function decodeFailedLogin(body) {
   return decodeWith(body, "FailedLogin", FAILEDLOGIN_FIELDS);
 }
+var PROGRAMSIGNATURE_FIELDS = [
+  ["kind", null],
+  ["signer", () => ""],
+  ["team", () => ""],
+  ["notarised", () => false],
+  ["bundle_id", () => ""],
+  ["app_name", () => ""],
+  ["version", () => ""]
+];
+function decodeProgramSignature(body) {
+  return decodeWith(body, "ProgramSignature", PROGRAMSIGNATURE_FIELDS);
+}
+var EXPOSEDLISTENER_FIELDS = [
+  ["protocol", () => ""],
+  ["address", () => ""],
+  ["port", () => 0],
+  ["program", () => ""],
+  ["pid", () => 0],
+  ["service", () => ""],
+  ["risk", () => "checking"],
+  ["why", () => ""],
+  ["signature", () => null, decodeProgramSignature],
+  ["first_seen", () => null],
+  ["own", () => false],
+  ["claims_own", () => false]
+];
+function decodeExposedListener(body) {
+  return decodeWith(body, "ExposedListener", EXPOSEDLISTENER_FIELDS);
+}
+var STARTUPITEM_FIELDS = [
+  ["kind", () => ""],
+  ["kind_name", () => ""],
+  ["id", () => ""],
+  ["label", () => ""],
+  ["program", () => ""],
+  ["risk", () => "checking"],
+  ["why", () => ""],
+  ["signature", () => null, decodeProgramSignature],
+  ["added_at", () => null],
+  ["own", () => false],
+  ["claims_own", () => false]
+];
+function decodeStartupItem(body) {
+  return decodeWith(body, "StartupItem", STARTUPITEM_FIELDS);
+}
+var TAMPERSTATUS_FIELDS = [
+  ["checked", () => false],
+  ["dns_shield", () => null],
+  ["dns_servers", () => []],
+  ["dns_ok", () => null],
+  ["proxy", () => []],
+  ["vpn_count", () => 0],
+  ["firewall", () => ""],
+  ["guard", () => null]
+];
+function decodeTamperStatus(body) {
+  return decodeWith(body, "TamperStatus", TAMPERSTATUS_FIELDS);
+}
+var EXPOSUREVIEW_FIELDS = [
+  ["watching", () => false],
+  ["updated_at", () => null],
+  ["listeners", () => [], decodeExposedListener],
+  ["startup", () => [], decodeStartupItem],
+  ["tamper", () => null, decodeTamperStatus]
+];
+function decodeExposureView(body) {
+  return decodeWith(body, "ExposureView", EXPOSUREVIEW_FIELDS);
+}
 var ENFORCERSTATUS_FIELDS = [
   ["installed", () => false],
   ["running", () => false],
@@ -5614,6 +5682,11 @@ var DECODERS2 = {
   AutoBlock: decodeAutoBlock,
   BlockedAddress: decodeBlockedAddress,
   FailedLogin: decodeFailedLogin,
+  ProgramSignature: decodeProgramSignature,
+  ExposedListener: decodeExposedListener,
+  StartupItem: decodeStartupItem,
+  TamperStatus: decodeTamperStatus,
+  ExposureView: decodeExposureView,
   EnforcerStatus: decodeEnforcerStatus,
   GraphState: decodeGraphState,
   BlockedName: decodeBlockedName,
@@ -5710,6 +5783,7 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/shields/network-shield/remote", operation: "shields.network.remote", scopes: ["owner"], changes: false, mayHold: false, response: "RemoteAccess" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/settings", operation: "shields.network.remote_settings", scopes: ["owner"], changes: true, mayHold: true, response: "RemoteLock" },
   { method: "GET", path: "/api/v1/shields/network-shield/overview", operation: "shields.network.overview", scopes: ["owner"], changes: false, mayHold: false, response: "NetworkOverview" },
+  { method: "GET", path: "/api/v1/shields/network-shield/exposure", operation: "shields.network.exposure", scopes: ["owner"], changes: false, mayHold: false, response: "ExposureView" },
   { method: "GET", path: "/api/v1/shields/network-shield/blocks", operation: "shields.network.blocks", scopes: ["owner"], changes: false, mayHold: false, response: "BlockedName" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/sessions/end", operation: "shields.network.end_session", scopes: ["owner"], changes: true, mayHold: false, response: "SessionEndRequested" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/block", operation: "shields.network.block_address", scopes: ["owner"], changes: true, mayHold: false, response: "RemoteLock" },
@@ -6074,6 +6148,10 @@ var NetworkShield = class extends Namespace {
   }
   remote() {
     return this.fetchOne(op("shields.network.remote"));
+  }
+  /** What is exposed on this machine: what listens for connections, what starts by itself, the tamper look. */
+  exposure() {
+    return this.fetchOne(op("shields.network.exposure"));
   }
   /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
    * the shield's alerts. */

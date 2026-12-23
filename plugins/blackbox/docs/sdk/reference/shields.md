@@ -224,6 +224,16 @@ End a live remote session (the system protection helper ends it; at once: it onl
 |---|---|---|---|---|
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
+## `shields.network.exposure`
+
+`GET /api/v1/shields/network-shield/exposure`
+
+What is exposed on this machine: what listens for connections, what starts by itself, and the tamper look.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [ExposureView](records.md#exposureview)
+
 ## `shields.network.freeze`
 
 `GET /api/v1/shields/network-shield/freeze`
