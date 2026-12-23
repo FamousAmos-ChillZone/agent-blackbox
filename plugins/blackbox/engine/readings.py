@@ -76,7 +76,8 @@ def shield_record(status: Any, name: str, shield: Any = None) -> models.ShieldSt
                                blocking=bool(status.blocking), tagline=_card_text(getattr(shield, "tagline", "")),
                                beta=bool(getattr(shield, "beta", False)), claims=claims, options=options,
                                problems=tuple(_card_text(problem) for problem in mode.problems),
-                               sections=tuple(_section(section) for section in status.sections))
+                               sections=tuple(_section(section) for section in status.sections),
+                               page=display_safety.local_url(f"/shields/{status.shield_id}"))
 
 
 def threat_record(found: Any) -> models.ThreatMatch:
