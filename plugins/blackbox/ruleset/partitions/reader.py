@@ -10,7 +10,8 @@ replaced by the live lookups (DKG-lookup B6): the small tiers are read by typed
 lanes in :mod:`..fetching`, dependency / IOC rules stay in the node's store.
 :func:`forget_cached_assets` removes the old cache files.
 
-Usage: ``record_progress(cg_id, PartitionRead(total=n, compiled=n))`` · ``progress(cg_id)``
+Usage: ``record_progress(cg_id, PartitionRead(total=n, compiled=n))`` · ``progress(cg_id)`` ·
+``older_full_read(compiled, held, at, lookups_live=…)`` (is the count an older full read's?)
 """
 
 from __future__ import annotations
@@ -107,6 +108,29 @@ def progress(cg_id: str) -> Optional[dict[str, object]]:
     except (OSError, ValueError):
         return None
     return record if isinstance(record, dict) and record.get("context_graph_id") == cg_id else None
+
+
+def older_full_read(compiled: object, held: object, read_at: object, *, lookups_live: bool) -> str:
+    """The ONE decision on whether the compile count (:func:`progress`'s ``assets_compiled``) is
+    no longer the verified sync's progress, and the words for it: "" when it IS progress, else
+    ``"281 of 2,815 assets, last full read Dec 20"`` (*held* = verified assets the node holds or
+    the live lookups cover; *read_at* = the record's ``at``, epoch seconds, the date in UTC).
+
+    WHY: the record is rewritten only when a FULL verified read finishes. While the live lookups
+    answer, verified checks no longer wait on that read, so its count stays where the last one left
+    it (281 of 281, days old) while the node lists more (2,815): read as progress it showed "10%"
+    and, never moving, "stalled" over checks that answered. Only *lookups_live* — the lookup state
+    that proves verified checks are answered now — makes it an older read; any other state (paused,
+    loading, unknown) keeps it as progress, so a real stall is still reported (LES-159).
+    Callers: the meter (``dashboard.sync_meter``: phase, percent, stall watch) and ``blackbox status``.
+    """
+    if not (lookups_live and isinstance(compiled, int) and isinstance(held, int) and compiled < held):
+        return ""
+    count = f"{compiled:,} of {held:,} assets"
+    if not isinstance(read_at, (int, float)) or read_at <= 0:
+        return f"{count}, from an older full read"
+    day = time.gmtime(read_at)
+    return f"{count}, last full read {time.strftime('%b', day)} {day.tm_mday}"
 
 
 def catching_up(cg_id: str) -> bool:
