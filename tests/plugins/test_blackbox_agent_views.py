@@ -16,6 +16,9 @@ of the core's own API (tests/plugins/agent_views_render.mjs — no browser, no s
   permission mode, hooks, MCP servers, signer, risk notes and the hooks-off problem.
   The profile pages read the engine's v1 API through the page's v1 client (``/v1-client.js``);
   the harness answers them with the real v1 answers (``{items, next_cursor}``, the flat signer).
+  "Running now" reads wholly from v1: its instances (``agents.instances``, state live: a flat list, each
+  session followed by its sub-agents, a sub-agent's id holding a ``/``, each with its ``agent_name``) and the
+  agent processes with no hook (``agents.unprotected``); nothing under ``/api/agent-instances/``.
 """
 
 from __future__ import annotations
@@ -29,14 +32,14 @@ from urllib.parse import urlencode
 
 import pytest
 from fastapi.testclient import TestClient
-from _v1_app import as_plain_program, build_v1
+from _v1_app import as_plain_program, build_v1, proof
 
 from plugins.blackbox import agent_hooks, guard
 from plugins.blackbox.agent_hooks import observe, tracking
 from plugins.blackbox.agent_hooks.instances import store
 from plugins.blackbox.agent_hooks.instances.model import Instance, Running
 from plugins.blackbox.agent_hooks.protect import events, runner
-from plugins.blackbox.dashboard import server
+from plugins.blackbox.dashboard import server, v1_routes
 
 STATIC = Path(server.__file__).with_name("static")
 SCRIPTS = [str(STATIC / name) for name in ("agent_instances.js", "agent_pages.js", "agent_profiles.js")]
@@ -66,6 +69,15 @@ def client():
     app = TestClient(server.create_app(), base_url="http://127.0.0.1")
     app.headers["X-Blackbox-Token"] = app.get("/api/session").json()["token"]
     return app
+
+
+def _v1_owner_read(client, monkeypatch, path):
+    """*path* read from the same app's v1 routes as the person's own screen does (a plain program, the bearer)."""
+    monkeypatch.setattr(v1_routes.scope, "asker_of", lambda _request: agent_hooks.Asker(pid=4243, program="/usr/bin/python3",
+                                                                                        signer="", agent="", read=True))
+    answer = client.get(path, headers={"X-Blackbox-Token": proof.bearer(client.get("/api/session").json()["token"])})
+    assert answer.status_code == 200, answer.text
+    return answer.json()
 
 
 def _send(agent, kind, payload, **extra):
@@ -115,8 +127,15 @@ def test_running_now_groups_by_project_product_session_and_indents_sub_agents(cl
     _send("codex", "session_start", {"session_id": "c", "cwd": "/w/site", "source": "startup"})
     monkeypatch.setattr(tracking, "_snapshot", lambda **_: ({}, [Running(pid=4242, ppid=1, agent="gemini-cli", launch="interactive",
                                                                          hooks_skipped="started with hooks off")]))
-    live = client.get("/api/agent-instances/live").json()
-    drawn = _draw([["/api/agent-instances/live", live]], tmp_path=tmp_path)
+    instances = _v1_owner_read(client, monkeypatch, "/api/v1/agents/instances")
+    unprotected = _v1_owner_read(client, monkeypatch, "/api/v1/agents/unprotected")
+    sub, = [item for item in instances["items"] if item["kind"] == "sub-agent"]
+    assert "/" in sub["id"] and sub["parent"] == session.key
+    assert [run["agent"] for run in unprotected["items"]] == ["gemini-cli"]
+    drawn = _draw([["/api/v1/agents/instances", instances], ["/api/v1/agents/unprotected", unprotected]], tmp_path=tmp_path)
+    assert any(path.startswith("/api/v1/agents/instances?state=live") for path in drawn["fetched"]), drawn["fetched"]
+    assert "/api/v1/agents/unprotected" in drawn["fetched"], drawn["fetched"]
+    assert not any(path.startswith("/api/agent-instances/") for path in drawn["fetched"]), drawn["fetched"]
     lines = drawn["root"]
     text = _text(lines)
     assert lines[0].startswith("div") and "[hidden]" not in lines[0]
@@ -132,9 +151,21 @@ def test_running_now_groups_by_project_product_session_and_indents_sub_agents(cl
     assert "hooks only" in session_text and "model claude-opus-5-5" in session_text and "launch mode " in session_text
     assert "Last: terminal: curl" in session_text and "too late — it ran" in session_text
     assert "#agents/instance?" + urlencode({"key": session.key}) in session_text
+    assert "#agents/instance?" + urlencode({"key": sub["id"]}) in _text(lines[sub_row:sub_row + 4])
+    assert "div.ai-head-note 2 live sessions · 1 sub-agent · 1 unprotected" in text
     assert "span.ai-chip.ai-unprotected unprotected" in text and "started with hooks off" in text
     for target in ("#agents/history", "#agents/profiles", "/docs#agents"):
         assert f"[href={target}]" in text
+
+
+@needs_node
+def test_running_now_shows_nothing_while_v1_cannot_be_read_as_a_failed_read_did(client, monkeypatch, tmp_path):
+    """The list is v1's: a v1 read that fails (here 404) leaves it hidden and retries, the old tree is not drawn alone."""
+    _a_session_with_a_sub_agent_a_refusal_and_a_too_late(monkeypatch)
+    live = client.get("/api/agent-instances/live").json()
+    drawn = _draw([["/api/agent-instances/live", live]], tmp_path=tmp_path)
+    assert drawn["root"][0].startswith("div[hidden]"), drawn["root"]
+    assert any(path.startswith("/api/v1/agents/instances?state=live") for path in drawn["fetched"]), drawn["fetched"]
 
 
 @needs_node
