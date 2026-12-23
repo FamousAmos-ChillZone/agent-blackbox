@@ -65,11 +65,17 @@
     var parsed = Date.parse(str(value));
     return isNaN(parsed) ? 0 : parsed / 1000;
   }
+  // A path on this dashboard only (no scheme, no host, no ".."): what a logo or a shield's page may be. The server
+  // serves both so already; the page checks again, so a link can never point elsewhere.
+  function localPath(url) {
+    url = str(url);
+    return /^\/[A-Za-z0-9_\/.-]+$/.test(url) && url.indexOf("..") < 0 && url.indexOf("//") < 0 ? url : "";
+  }
   function asCard(raw) {
     raw = obj(raw);
     var id = str(raw.id);
     return { id: id, name: str(raw.name) || id, tagline: str(raw.tagline), beta: raw.beta === true,
-             page: str(raw.page), claims: list(raw.claims).map(str).filter(Boolean),
+             page: localPath(raw.page), claims: list(raw.claims).map(str).filter(Boolean),
              enabled: raw.enabled === true, blocking: raw.blocking === true,
              sections: list(raw.sections).map(function (section) {
                section = obj(section);
@@ -105,7 +111,7 @@
     }
     function logoHTML(url, label, cls) {
       // A local path only: the server serves logos as images from its own registry.
-      return /^\/[A-Za-z0-9_\/.-]+$/.test(url) && url.indexOf("..") < 0
+      return localPath(url)
         ? '<img class="wl ' + esc(cls || "") + '" src="' + esc(url) + '" alt="' + esc(label) + '" title="' + esc(label) + '" />'
         : '<span class="wl wl-mark ' + esc(cls || "") + '" aria-hidden="true">' + GLYPH + "</span>";
     }
