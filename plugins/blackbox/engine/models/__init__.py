@@ -48,7 +48,7 @@ from .shield_records import (ShieldEvent, ShieldEventFact, ShieldEventSession, S
                              SshControl, SshKey, SshLogin, SshNote, SshOrganisation, SshUnreadable)
 from .shield_settings_records import (ShieldSettingField, ShieldSettingOption, ShieldSettingsChange,
                                       ShieldSettingsForm, ShieldSettingUnread, ShieldSettingValues)
-from .threat_records import CommunityStanding, CommunityStats, GraphCount, GraphPage, GraphRow, GraphSyncProgress, LookupSource, ThreatMatch, ThreatRule, ThreatStatus, TierProgress
+from .threat_records import LOOKUP_STATES, CommunityStanding, CommunityStats, GraphCount, GraphPage, GraphRow, GraphSyncProgress, LookupSource, ThreatMatch, ThreatRule, ThreatStatus, TierProgress
 from .traffic_records import (AppConnection, AppTraffic, Battery, DiskUse, MemoryUse, NetworkInterface,
                               NetworkTraffic, SystemStatus)
 
@@ -83,7 +83,7 @@ MODELS.update({model.__name__: model for model in (   # notifications (a compani
     NotificationPolicyChange, Notice, NotificationFeed, LeaseRequest, NotificationLease, DeliveredMark, DeliveredCursor,
     NotifierState, NotificationDelivery, NotificationTest)})
 
-__all__ = ["ERROR_CODES", "MODELS", "RISKS", "AddressBlock", "AddressUnblock", "Agent", "AgentAction",
+__all__ = ["ERROR_CODES", "LOOKUP_STATES", "MODELS", "RISKS", "AddressBlock", "AddressUnblock", "Agent", "AgentAction",
            "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentHookSession",
            "AgentHooksChanged", "AgentInstance", "AgentInstructionFile", "AgentMap", "AgentMapCoverage",
            "AgentMapEntry", "AgentMapEvent", "AgentMapInstalled", "AgentMapLaunch", "AgentMapProfiles",

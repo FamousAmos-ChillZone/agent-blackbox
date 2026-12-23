@@ -57,9 +57,8 @@ def create_app(*, manage_blackbox: bool = False):
     # Node-backed reads are served stale-while-revalidate: the handler returns
     # the last good value instantly while a background thread recomputes it, and
     # every node call is gated on a cached liveness probe. A slow or dead node
-    # never makes a poll wait. TTLs are generous: the poll serves from cache, so
-    # the node is queried at most once per TTL per key, and graph data changes
-    # slowly enough that ~20s of staleness is invisible.
+    # never makes a poll wait. TTLs are generous: the poll serves from cache, so the node is queried at most
+    # once per TTL per key, and graph data changes slowly enough that ~20s of staleness is invisible.
     _SWR_TTL = 20.0         # refresh a cached node read at most this often
     # Node liveness: cached, debounced, and its outages logged (KI-335). The
     # 5 s check timeout stays generous — /api/status can take a couple of
@@ -69,6 +68,7 @@ def create_app(*, manage_blackbox: bool = False):
     _node_read_log = RepeatGate()
     _node_reads = NodeReadCache(default_ttl=_SWR_TTL, slow_seconds=_SLOW_NODE_READ_SEC, log_gate=_node_read_log)
     _swr, _swr_store = _node_reads.get, _node_reads.store
+    sync.meter.use_node_reads(_node_reads)   # v1's threat status probes the node through this same cache
 
     # THE community read behind every dashboard statistic (R0d), stale-while-revalidate (community.ReportsReader):
     # registered as the process's, so v1's threats.community reads the same one.

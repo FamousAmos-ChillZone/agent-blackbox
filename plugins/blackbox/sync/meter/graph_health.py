@@ -7,7 +7,8 @@ of what the route read. Moved out of ``dashboard/server.py`` as is (engine SDK I
 from __future__ import annotations
 
 import time
-from typing import Any, Mapping
+import threading
+from typing import Any, Callable, Mapping, Optional
 
 from .. import state as sync_state
 from ..background import graph_source_count
@@ -166,7 +167,7 @@ def _blackbox_sync_health(
 
 
 def graph_progress(cfg: Any, rs: Any, counts: Mapping[str, Any], probe: Mapping[str, Any], *,
-                   still_arriving: bool) -> dict[str, Any]:
+                   still_arriving: Callable[[], bool]) -> dict[str, Any]:
     """How the verified graph's sync is going, as ``GET /api/graph-status`` and v1's threat status say it: the
     public and community tier counts (``public``, ``community``), ``connection``, ``community_version`` (it moves on
     a pulse), ``total_rules`` and the ``sync_progress`` block: each tier's ``count``, ``state`` and ``label``, the
@@ -174,8 +175,8 @@ def graph_progress(cfg: Any, rs: Any, counts: Mapping[str, Any], probe: Mapping[
 
     *rs* / *counts* — ``ruleset.peek(cfg)`` and its ``counts()``; *probe* — the node's sync probe
     (``kernel.node_probe.node_sync_probe`` through the caller's cache: ``node_reachable``, ``catchup``,
-    ``subscribed``); *still_arriving* — ``sync.meter.verified_graph_still_arriving(cfg)``. Moved from the
-    dashboard's ``graph_status`` as is."""
+    ``subscribed``); *still_arriving* — reads ``sync.meter.verified_graph_still_arriving(cfg)``, called only with no
+    transfer running (as the dashboard's code did). Moved from the dashboard's ``graph_status`` as is."""
     g = probe
     public = graph_source_count(rs, "public")
     community = len(getattr(rs, "community", {}) or {})
@@ -221,7 +222,7 @@ def graph_progress(cfg: Any, rs: Any, counts: Mapping[str, Any], probe: Mapping[
         else _graph_sync_state(
             public,
             g["node_reachable"],
-            public_catchup_state, still_arriving=still_arriving,
+            public_catchup_state, still_arriving=still_arriving(),
             settled=(
                 authoritative_done
                 and public
@@ -281,3 +282,30 @@ def graph_progress(cfg: Any, rs: Any, counts: Mapping[str, Any], probe: Mapping[
             "age_seconds": max(0, int(time.time() - float(rs.synced_at or 0))) if rs.synced_at else None,
         },
     }
+
+
+#: The node's sync probe is read through ONE stale-while-revalidate cache per process, under this key and TTL: the
+#: dashboard's status card and v1's threat status ask the same cache, so the node is probed once per TTL, not twice.
+SYNC_PROBE_KEY, SYNC_PROBE_TTL_SECONDS = "graph-sync-status", 4.0
+
+
+class _NodeReads:
+    cache: Optional[Any] = None
+    lock = threading.Lock()
+
+
+def use_node_reads(cache: Any) -> None:
+    """Make *cache* (a ``kernel.node_probe.NodeReadCache``) the process's node-read cache: the dashboard registers its
+    own when it builds its app, so its routes and v1 read one cache."""
+    with _NodeReads.lock:
+        _NodeReads.cache = cache
+
+
+def node_reads() -> Any:
+    """The process's node-read cache (:func:`use_node_reads`), made on first use when none was registered."""
+    from ...kernel.node_probe import NodeReadCache, RepeatGate
+    with _NodeReads.lock:
+        if _NodeReads.cache is None:
+            _NodeReads.cache = NodeReadCache(default_ttl=SYNC_PROBE_TTL_SECONDS, slow_seconds=10.0, log_gate=RepeatGate())
+        return _NodeReads.cache
+

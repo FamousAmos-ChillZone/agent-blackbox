@@ -269,20 +269,16 @@ def meter_status(wiring: Any) -> dict[str, Any]:
 def meter_fields(reading: Any) -> dict[str, Any]:
     """The owner's verified-sync meter fields of ``ThreatStatus`` from one ``sync.meter`` reading (a ``SyncMeter``)."""
     lookups = getattr(reading, "lookups", None) or {}
-    states = {"live", "loading", "partial", "fallback", "paused", "not-live", "unknown"}
     return {"downloaded_assets": reading.downloaded_assets, "compiled_assets": reading.compiled_assets,
             "graph_assets": reading.graph_assets, "downloaded_triples": reading.downloaded_triples,
             "percent_downloaded": reading.percent_downloaded, "phase_text": reading.phase_text or "",
-            "lookups": models.LookupSource(state=lookups.get("state") if lookups.get("state") in states else "unknown",
+            "lookups": models.LookupSource(state=lookups.get("state") if lookups.get("state") in models.LOOKUP_STATES else "unknown",
                                            label=str(lookups.get("label") or ""), text=str(lookups.get("text") or ""))}
 
 
 
-#: The node's sync probe is read through a stale-while-revalidate cache, as the dashboard's status card reads it: a
-#: status poll never waits on the node (the default until the first answer lands says the node is not answering).
-PROBE_TTL_SECONDS = 4.0
+#: What the node's sync probe answers until its first read lands (the node not answering yet).
 _PROBE_DEFAULT = {"node_reachable": False, "catchup": {}, "subscribed": True}
-_NODE_READS: list[Any] = []   # the process's one cache, made on first use
 
 
 def progress_fields(wiring: Any) -> dict[str, Any]:
@@ -293,9 +289,6 @@ def progress_fields(wiring: Any) -> dict[str, Any]:
     from ... import ruleset, sync
     from ...kernel import node_probe
     from ...kernel.dkg_client import DkgError
-    if not _NODE_READS:
-        _NODE_READS.append(node_probe.NodeReadCache(default_ttl=PROBE_TTL_SECONDS, slow_seconds=10.0,
-                                                    log_gate=node_probe.RepeatGate()))
     cfg = wiring.config()
     try:
         rs = ruleset.peek(cfg)
@@ -303,9 +296,10 @@ def progress_fields(wiring: Any) -> dict[str, Any]:
     except DkgError:
         return {"sync_progress": None, "community_version": None}
     try:
-        probe = _NODE_READS[0].get("graph-sync-status",
-                                   lambda: node_probe.node_sync_probe(cfg, reachable=wiring.node_reachable(cfg)), _PROBE_DEFAULT)
-        found = sync.meter.graph_progress(cfg, rs, counts, probe, still_arriving=sync.meter.verified_graph_still_arriving(cfg))
+        probe = sync.meter.node_reads().get(sync.meter.SYNC_PROBE_KEY, lambda: node_probe.node_sync_probe(
+            cfg, reachable=wiring.node_reachable(cfg)), _PROBE_DEFAULT, ttl=sync.meter.SYNC_PROBE_TTL_SECONDS)
+        found = sync.meter.graph_progress(cfg, rs, counts, probe,
+                                          still_arriving=lambda: sync.meter.verified_graph_still_arriving(cfg))
     except Exception:   # health: allow BLE001 -- one part of the owner's status could not be read: it says so, the rest stands
         logger.warning("blackbox: the graph's sync progress could not be read for v1's threat status", exc_info=True)
         return {"sync_progress": None, "community_version": None}
@@ -336,7 +330,7 @@ def _tier(entry: object) -> Optional[models.TierProgress]:
                                state=str(entry.get("state") or ""), label=str(entry.get("label") or ""))
 
 
-__all__ = ["AGENT_NAMES", "PROBE_TTL_SECONDS", "agent_id", "agent_record", "catalogue_record", "change_record",
-           "custom_agent_record", "exposure_record", "meter_fields", "posture_record", "progress_fields",
-           "protected_record", "refusal_record", "sandbox_record", "shield_event_record", "shield_event_records",
-           "shield_record", "system_record", "threat_record", "traffic_record"]
+__all__ = ["AGENT_NAMES", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record",
+           "exposure_record", "meter_fields", "posture_record", "progress_fields", "protected_record", "refusal_record",
+           "sandbox_record", "shield_event_record", "shield_event_records", "shield_record", "system_record",
+           "threat_record", "traffic_record"]
