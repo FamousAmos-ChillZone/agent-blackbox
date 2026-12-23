@@ -236,6 +236,11 @@ class Agents(_Namespace):
         conversation-text switch allows this program (else ``ScopeRefused``) and recording is on (else ``NotFound``)."""
         return self._get(_op("agents.kept_prompt", instance_id), models.KeptPrompt, entry=entry)
 
+    def prompt_text(self) -> models.PromptTextState:
+        """Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
+        some; never a prompt's text (the switch itself is ``settings.update(record_prompt_text=...)``)."""
+        return self._get(_op("agents.prompt_text"), models.PromptTextState)
+
     def forget(self, agent_id: str) -> Change[models.Agent]:
         """Re-trust a developer's own agent (``custom:<name>``): the next use from your own program binds its name
         again. It waits for the person (``Change.wait``)."""

@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:cd9aa92b8171a3341d5b46bc66bffe202d9d3509f4c8fd828bd8806ef22d32c1 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:4f7739f512f5c982be17d25f44023628906ba42b5e89a8f6beb79722debcc24d */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4726,6 +4726,16 @@ var KEPTPROMPT_FIELDS = [
 function decodeKeptPrompt(body) {
   return decodeWith(body, "KeptPrompt", KEPTPROMPT_FIELDS);
 }
+var PROMPTTEXTSTATE_FIELDS = [
+  ["recording", () => false],
+  ["days", () => 0],
+  ["stored", () => 0],
+  ["since", () => 0],
+  ["statement", () => ""]
+];
+function decodePromptTextState(body) {
+  return decodeWith(body, "PromptTextState", PROMPTTEXTSTATE_FIELDS);
+}
 var WATCHSUGGESTION_FIELDS = [
   ["suggested", () => false],
   ["kind", () => ""],
@@ -5483,6 +5493,7 @@ var DECODERS2 = {
   ConversationTurn: decodeConversationTurn,
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
+  PromptTextState: decodePromptTextState,
   WatchSuggestion: decodeWatchSuggestion,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,
@@ -5587,6 +5598,7 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/agents/history/facets", operation: "agents.history_facets", scopes: ["owner"], changes: false, mayHold: false, response: "AgentHistoryFacets" },
   { method: "GET", path: "/api/v1/agents/instances/{id}", operation: "agents.instance", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "AgentInstance" },
   { method: "GET", path: "/api/v1/agents/instances/{id}/prompts", operation: "agents.kept_prompt", scopes: ["owner"], changes: false, mayHold: false, response: "KeptPrompt" },
+  { method: "GET", path: "/api/v1/agents/prompt-text", operation: "agents.prompt_text", scopes: ["owner"], changes: false, mayHold: false, response: "PromptTextState" },
   { method: "GET", path: "/api/v1/agents/instances/{id}/actions", operation: "agents.instance_actions", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "AgentAction" },
   { method: "GET", path: "/api/v1/agents/profiles", operation: "agents.profiles", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProfile" },
   { method: "GET", path: "/api/v1/agents/profiles/detail", operation: "agents.profile", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProfileDetail" },
@@ -5951,6 +5963,11 @@ var Agents = class extends Namespace {
     return this.change(op("agents.protect", id), { on });
   }
   /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
+  /** Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
+   * some; never a prompt's text (the switch itself is in the settings). */
+  promptText() {
+    return this.fetchOne(op("agents.prompt_text"));
+  }
   forget(id) {
     return this.change(op("agents.forget", id), {});
   }

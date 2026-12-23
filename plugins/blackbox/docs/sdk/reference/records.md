@@ -1045,6 +1045,18 @@ One rule for an agent and/or a project ("" = every one); ``target`` and ``ports`
 | `project_shown` | text | no |
 | `target` | text | no |
 
+## PromptTextState
+
+Whether the text of the person's prompts is kept (``agent_hooks.prompt_text.status``): ``recording`` (their switch, ``agent_activity.record_prompt_text``), ``days`` (how long history, and so kept text, is kept), ``stored`` (timeline entries that hold text now), ``since`` (when the switch last changed; 0 = never) and the state in one plain ``statement``. Never a prompt's text.
+
+| Field | Type | Always there |
+|---|---|---|
+| `days` | whole number | no |
+| `recording` | true or false | no |
+| `since` | number | no |
+| `statement` | text | no |
+| `stored` | whole number | no |
+
 ## ProtectRequest
 
 One file or folder, written from ``~/`` or ``/`` (never the whole disk, the home folder or a system folder).

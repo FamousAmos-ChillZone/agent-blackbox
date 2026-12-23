@@ -36,7 +36,7 @@ from .agent_records import (
     AttachedAgent,
     ConnectedAgent,
 )
-from .conversation_records import ConversationTurn, FindingConversation, KeptPrompt, WatchSuggestion
+from .conversation_records import ConversationTurn, FindingConversation, KeptPrompt, PromptTextState, WatchSuggestion
 from .file_records import (
     FileChange,
     FileRefusal,
@@ -165,7 +165,7 @@ MODELS.update({model.__name__: model for model in (Agent, AgentProtection, Agent
                                                     AgentProcess, AgentFacet, AgentHistoryFacets, AgentInstructionFile,
                                                     AgentScopeSettings, AgentMcpServer, AgentProfileDetail, AttachedAgent,
                                                     AgentAttachCoverage, AgentProtectAll, ConnectedAgent, AgentUnprotectedRun)})   # a nested record before its user   # the agents screen's records (A3)
-MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt, WatchSuggestion)})   # DEC-290
+MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt, PromptTextState, WatchSuggestion)})   # DEC-290
 MODELS.update({ThreatRule.__name__: ThreatRule})   # the findings screen's rule read (DEC-324)
 MODELS.update({model.__name__: model for model in (   # the shields screen's events (§18)
     ShieldEventFact, ShieldEventStep, ShieldEventSession, ShieldEvent)})
@@ -268,6 +268,7 @@ __all__ = [
     "PermissionChange",
     "PermissionClear",
     "PermissionRule",
+    "PromptTextState",
     "ProtectRequest",
     "ProtectedItem",
     "ProtectionChange",

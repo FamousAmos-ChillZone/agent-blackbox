@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- `GET /api/v1/agents/prompt-text` (`agents.prompt_text` -> `PromptTextState {recording, days, stored, since,
+  statement}`): Python `bb.agents.prompt_text()`, TypeScript `bb.agents.promptText()` — whether the person's prompt
+  text is kept, for how long, since when and how many timeline entries still hold some, as the dashboard's
+  prompt-text read answers; never a prompt's text. Owner only.
 - `AgentInstance` carries `pid` (its agent process, the owner's only: 0 for an agent reading its own instance),
   `root` (a program it started runs as root now), `events` (its hook events) and `waiting` (idle, permission or
   attention), as the dashboard's instance answer does; `root` and `waiting` stay false and "" once it ended.

@@ -148,6 +148,16 @@ def kept_prompt(instance: str, entry: str, *, asker: Asker) -> models.KeptPrompt
     return models.KeptPrompt(instance=instance, entry=entry, at=at, text=text)
 
 
+def prompt_text_state() -> models.PromptTextState:
+    """Whether the person's prompt text is kept, since when and how many entries still hold some
+    (``agent_hooks.prompt_text.status``, what the dashboard's ``GET /api/agent-instances/prompt-text`` answers); never
+    a prompt's text, so no switch gates it."""
+    from ... import agent_hooks
+    found = agent_hooks.prompt_text.status()
+    return models.PromptTextState(recording=bool(found.recording), days=int(found.days), stored=int(found.stored),
+                                  since=float(found.since), statement=str(found.statement))
+
+
 def shield_event(shield_id: str, event: str, *, asker: Asker, playground: bool = False) -> models.ShieldEvent:
     """One event of *shield_id*'s report by its ``event_id`` (``shields.event_id``), WHOLE: the person's request
     (``asked``) and the story that quotes it, which a list never serves. Through the same order as a finding's
@@ -181,4 +191,4 @@ def _event_by_id(shield_id: str, event: str) -> Any:
 
 
 __all__ = ["MAX_ARGUMENTS", "READ_EVENT", "REPEAT_SECONDS", "Asker", "Refused", "finding_conversation", "kept_prompt",
-           "shield_event"]
+           "prompt_text_state", "shield_event"]

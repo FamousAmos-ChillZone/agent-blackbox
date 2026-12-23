@@ -218,6 +218,9 @@ export declare class Agents extends Namespace {
     unprotected(): Promise<Page<m.AgentUnprotectedRun>>;
     protect(id: string, on?: boolean): Promise<Change<m.Agent>>;
     /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
+    /** Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
+     * some; never a prompt's text (the switch itself is in the settings). */
+    promptText(): Promise<m.PromptTextState>;
     forget(id: string): Promise<Change<m.Agent>>;
     /** The Connected agents strip: one card per protected agent, whether it is active and its findings. */
     connected(): Promise<Page<m.ConnectedAgent>>;

@@ -60,6 +60,7 @@ export declare function decodeAgentUnprotectedRun(body: unknown): m.AgentUnprote
 export declare function decodeConversationTurn(body: unknown): m.ConversationTurn;
 export declare function decodeFindingConversation(body: unknown): m.FindingConversation;
 export declare function decodeKeptPrompt(body: unknown): m.KeptPrompt;
+export declare function decodePromptTextState(body: unknown): m.PromptTextState;
 export declare function decodeWatchSuggestion(body: unknown): m.WatchSuggestion;
 export declare function decodeThreatRule(body: unknown): m.ThreatRule;
 export declare function decodeShieldEventFact(body: unknown): m.ShieldEventFact;

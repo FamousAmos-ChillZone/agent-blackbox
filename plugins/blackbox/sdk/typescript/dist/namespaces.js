@@ -269,6 +269,9 @@ export class Agents extends Namespace {
     unprotected() { return this.fetchPage(op("agents.unprotected")); }
     protect(id, on = true) { return this.change(op("agents.protect", id), { on }); }
     /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
+    /** Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
+     * some; never a prompt's text (the switch itself is in the settings). */
+    promptText() { return this.fetchOne(op("agents.prompt_text")); }
     forget(id) { return this.change(op("agents.forget", id), {}); }
     /** The Connected agents strip: one card per protected agent, whether it is active and its findings. */
     connected() { return this.fetchPage(op("agents.connected")); }

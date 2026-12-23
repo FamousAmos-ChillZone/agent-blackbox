@@ -70,4 +70,6 @@ def _shield_event(call: Call) -> Any:
 
 CONVERSATION_HANDLERS: dict[str, Callable[[Call], Any]] = {"findings.occurrence": _occurrence, "findings.watch": _watch,
                                                            "agents.kept_prompt": _kept_prompt,
+                                                           "agents.prompt_text": lambda call: answers.ok(
+                                                               engine.conversation.prompt_text_state()),
                                                            "shields.event": _shield_event}

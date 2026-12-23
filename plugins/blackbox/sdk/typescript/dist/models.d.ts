@@ -588,6 +588,14 @@ export interface KeptPrompt {
     at?: number;
     text?: string;
 }
+/** Whether the text of the person's prompts is kept (``agent_hooks.prompt_text.status``): ``recording`` (their switch, ``agent_activity.record_prompt_text``), ``days`` (how long history, and so kept text, is kept), ``stored`` (timeline entries that hold text now), ``since`` (when the switch last changed; 0 = never) and the state in one plain ``statement``. Never a prompt's text. */
+export interface PromptTextState {
+    recording?: boolean;
+    days?: number;
+    stored?: number;
+    since?: number;
+    statement?: string;
+}
 /** A watch rule pre-filled from one stored finding (``watch``: a host or a package to watch before blocking): ``suggested`` False when the finding names neither, or is a watch rule's own finding; else its ``kind`` ("host" or "package"), the normalised ``value`` and a ``note`` naming the finding. */
 export interface WatchSuggestion {
     suggested?: boolean;

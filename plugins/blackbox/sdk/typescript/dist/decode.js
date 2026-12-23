@@ -740,6 +740,16 @@ const KEPTPROMPT_FIELDS = [
 export function decodeKeptPrompt(body) {
     return decodeWith(body, "KeptPrompt", KEPTPROMPT_FIELDS);
 }
+const PROMPTTEXTSTATE_FIELDS = [
+    ["recording", () => false],
+    ["days", () => 0],
+    ["stored", () => 0],
+    ["since", () => 0.0],
+    ["statement", () => ""],
+];
+export function decodePromptTextState(body) {
+    return decodeWith(body, "PromptTextState", PROMPTTEXTSTATE_FIELDS);
+}
 const WATCHSUGGESTION_FIELDS = [
     ["suggested", () => false],
     ["kind", () => ""],
@@ -1498,6 +1508,7 @@ export const DECODERS = {
     ConversationTurn: decodeConversationTurn,
     FindingConversation: decodeFindingConversation,
     KeptPrompt: decodeKeptPrompt,
+    PromptTextState: decodePromptTextState,
     WatchSuggestion: decodeWatchSuggestion,
     ThreatRule: decodeThreatRule,
     ShieldEventFact: decodeShieldEventFact,

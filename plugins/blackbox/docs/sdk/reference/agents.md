@@ -181,6 +181,16 @@ Every config home of every agent: whether Blackbox's hooks are in it and what ke
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
 
+## `agents.prompt_text`
+
+`GET /api/v1/agents/prompt-text`
+
+Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold some (never a prompt's text; the switch is in the settings).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [PromptTextState](records.md#prompttextstate)
+
 ## `agents.protect`
 
 `POST /api/v1/agents/{id}/protection`

@@ -2662,6 +2662,27 @@
         ],
         "type": "object"
       },
+      "PromptTextState": {
+        "description": "Whether the text of the person's prompts is kept (``agent_hooks.prompt_text.status``): ``recording`` (their switch, ``agent_activity.record_prompt_text``), ``days`` (how long history, and so kept text, is kept), ``stored`` (timeline entries that hold text now), ``since`` (when the switch last changed; 0 = never) and the state in one plain ``statement``. Never a prompt's text.",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "recording": {
+            "type": "boolean"
+          },
+          "since": {
+            "type": "number"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "stored": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "ProtectRequest": {
         "description": "One file or folder, written from ``~/`` or ``/`` (never the whole disk, the home folder or a system folder).",
         "properties": {
@@ -5068,6 +5089,38 @@
           }
         ],
         "summary": "What one agent profile runs under, read from the real files: its program and signer, instruction files (redacted), settings, MCP servers, definitions and the risks they make. Only a config home Blackbox knows.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/prompt-text": {
+      "get": {
+        "operationId": "agents.prompt_text",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptTextState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold some (never a prompt's text; the switch is in the settings).",
         "tags": [
           "agents"
         ],

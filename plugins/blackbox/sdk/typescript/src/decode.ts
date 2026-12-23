@@ -870,6 +870,18 @@ export function decodeKeptPrompt(body: unknown): m.KeptPrompt {
   return decodeWith(body, "KeptPrompt", KEPTPROMPT_FIELDS) as unknown as m.KeptPrompt;
 }
 
+const PROMPTTEXTSTATE_FIELDS: readonly Field[] = [
+  ["recording", () => false],
+  ["days", () => 0],
+  ["stored", () => 0],
+  ["since", () => 0.0],
+  ["statement", () => ""],
+];
+
+export function decodePromptTextState(body: unknown): m.PromptTextState {
+  return decodeWith(body, "PromptTextState", PROMPTTEXTSTATE_FIELDS) as unknown as m.PromptTextState;
+}
+
 const WATCHSUGGESTION_FIELDS: readonly Field[] = [
   ["suggested", () => false],
   ["kind", () => ""],
@@ -1768,6 +1780,7 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   ConversationTurn: decodeConversationTurn,
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
+  PromptTextState: decodePromptTextState,
   WatchSuggestion: decodeWatchSuggestion,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,
