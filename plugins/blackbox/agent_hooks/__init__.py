@@ -11,7 +11,7 @@ Honest states (:func:`rows`): ``available`` (the agent is here, not hooked), ``h
 hooks are in its config), ``trust-required`` (hooked, but the agent asks its user to trust new
 hooks and none has run yet), ``connected`` (a hook event arrived lately — the only state that
 proves protection), ``degraded`` (the hook cannot run, or its events fail), ``off`` (the user
-stopped protecting it). Fail-open everywhere: an agent is never made unusable.
+stopped protecting it). Blackbox broken: the agent keeps working; a call it could not judge or read: refused.
 
 Usage::
 
