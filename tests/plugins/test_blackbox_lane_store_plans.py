@@ -235,11 +235,24 @@ def test_a_sealed_name_is_found_however_many_assets_its_author_sealed(engine):
 # is an index lookup (9-10 ms at both). An indicator search was keyed already (its VALUES drives the plan).
 
 BROWSE_SMALL, BROWSE_LARGE = 2_000, 32_000
-#: x16 packages may make a searched name cost at most this many times as much (a keyed lookup is about x1, a scan x16).
+#: x16 packages may make a read the page sends on every search or page cost at most this many times as much: a keyed
+#: lookup or a page that stops at its LIMIT is about x1, a scan of every package x16.
 KEYED_BOUND = 4.0
-#: Below this the larger search is a lookup however it grew (index lookups take about a millisecond).
-KEYED_SECONDS = 0.02
+#: x16 packages may make a read that walks every match (a search with no name, a page deep past the rest) cost at most
+#: this many times as much: linear is x16, a join without keys (LES-334) x256.
+LINEAR_BOUND = 32.0
+#: Below this the larger read is cheap however it grew. On the bb-tests VM a keyed read takes about 0.1 ms at
+#: 32,000 packages and the type-first package search 19-25 ms, so the floor sits well between (20 ms let it pass).
+KEYED_SECONDS = 0.005
+#: The equivalence fixture's packages: few enough that every search and every first page holds all its matches, so
+#: both engines must give exactly the same rows (no ORDER BY: a cut-off LIMIT may keep any of them).
+BROWSE_ROWS = 60
+#: A walked page's size in the equivalence check: small, so the walk crosses several OFFSETs.
+WALK_PAGE = 7
 DP, BP, TYPE = "urn:defender:p:", "urn:blackbox:p:", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+#: Every filter the Graph page and v1's threats.browse combine: (kind, ecosystem, searched value).
+BROWSE_FILTERS = (("dependency", "", ""), ("dependency", "npm", ""), ("dependency", "", "left-pad"),
+                  ("dependency", "npm", "left-pad"), ("ioc", "", ""), ("ioc", "", "example.com"))
 
 
 def _browse_quads(packages: int):
@@ -261,40 +274,106 @@ def _browse_quads(packages: int):
             yield f"urn:obs:{n:06d}", f"{BP}normalizedValue", ("str", value), g
 
 
+def _pattern(kind: str, ecosystem: str, needle: str) -> str:
+    return browse.subject_pattern(kind, ecosystem, needle, VM)
+
+
+def _filter_name(kind: str, ecosystem: str, needle: str) -> str:
+    return f"{kind}-{ecosystem or 'any'}-{needle or 'all'}"
+
+
 def _browse_queries() -> dict[str, str]:
-    """Every browse read shape: a search and a window, for each kind, with and without the filters."""
+    """Every browse read shape, as the browser and the reader-query list send it: for each filter a search (to the
+    page's depth), a first page and a page deep past the rest."""
     out = {}
-    for kind, ecosystem, needle in (("dependency", "", ""), ("dependency", "npm", ""), ("dependency", "", "left-pad"),
-                                    ("dependency", "npm", "left-pad"), ("ioc", "", ""), ("ioc", "", "example.com")):
-        pattern = browse.subject_pattern(kind, ecosystem, needle, VM)
-        out[f"search-{kind}-{ecosystem or 'any'}-{needle or 'all'}"] = browse.search_sparql(pattern, 100)
-        out[f"window-{kind}-{ecosystem or 'any'}-{needle or 'all'}"] = browse.window_sparql(pattern, 2, 20)
+    for kind, ecosystem, needle in BROWSE_FILTERS:
+        pattern, name = _pattern(kind, ecosystem, needle), _filter_name(kind, ecosystem, needle)
+        out[f"search-{name}"] = browse.search_sparql(pattern, browse.MAX_DEPTH)
+        out[f"window-{name}"] = browse.window_sparql(pattern, 0, browse.MAX_PAGE)
+        out[f"window-deep-{name}"] = browse.window_sparql(pattern, browse.MAX_DEPTH - browse.MAX_PAGE, browse.MAX_PAGE)
     return out
+
+
+def _walks_every_match(name: str) -> bool:
+    """A search with no searched value or a deep page reads every match before it: its cost is linear by design."""
+    return name.endswith("-all") and (name.startswith("search-") or name.startswith("window-deep-"))
+
+
+def _pairs(rows: list[tuple], count: int = 20) -> list[tuple[str, str]]:
+    return sorted((dict(row)["g"], dict(row)["t"]) for row in rows)[:count]
 
 
 @pytest.fixture(scope="module")
 def browse_stores():
-    quads = list(_browse_quads(200))
+    quads = list(_browse_quads(BROWSE_ROWS))
     return _oxigraph(quads), _rdflib(quads)
 
 
 @pytest.mark.parametrize("name", sorted(_browse_queries()))
 def test_a_browse_read_gives_the_same_rows_on_oxigraph_and_rdflib(browse_stores, name):
+    """Every shape's ROWS match: the fixture is small enough that no LIMIT cuts a search or a first page."""
     query = _browse_queries()[name]
     oxigraph, dataset = browse_stores
-    if name.startswith("window") or name.endswith("-all"):   # no ORDER BY past the LIMIT: the same count, any rows
-        assert len(_ox_rows(oxigraph, query)) == len(_rdflib_rows(dataset, query)), name
-        return
     rows = _ox_rows(oxigraph, query)
     assert rows == _rdflib_rows(dataset, query), f"{name}: Oxigraph and rdflib answer differently"
-    assert rows, f"{name}: the fixture store holds what it reads, yet it read nothing"
+    if not name.startswith("window-deep-"):
+        assert rows, f"{name}: the fixture store holds what it reads, yet it read nothing"
+        assert len(rows) < browse.MAX_PAGE, f"{name}: the fixture outgrew the page; a LIMIT now cuts the rows"
 
 
-@pytest.mark.parametrize("ecosystem", ["", "npm"])
-def test_a_searched_package_name_is_a_keyed_lookup_never_a_scan_of_every_package(ecosystem):
-    query = browse.search_sparql(browse.subject_pattern("dependency", ecosystem, "left-pad", VM), browse.MAX_DEPTH)
-    small, large = _oxigraph(_browse_quads(BROWSE_SMALL)), _oxigraph(_browse_quads(BROWSE_LARGE))
+@pytest.mark.parametrize("filters", BROWSE_FILTERS, ids=lambda f: _filter_name(*f))
+@pytest.mark.parametrize("engine", ["oxigraph", "rdflib"])
+def test_walking_the_pages_gives_every_match_once(browse_stores, engine, filters):
+    """Pages read in turn (OFFSET 0, 7, 14, ... until a short page) give exactly the rows one read of every match
+    gives, none twice and none missed, on both engines."""
+    pattern = _pattern(*filters)
+    oxigraph, dataset = browse_stores
+    read = (lambda q: _ox_rows(oxigraph, q)) if engine == "oxigraph" else (lambda q: _rdflib_rows(dataset, q))
+    walked, offset = [], 0
+    while True:
+        page = read(browse.window_sparql(pattern, offset, WALK_PAGE))
+        walked += page
+        if len(page) < WALK_PAGE:
+            break
+        offset += WALK_PAGE
+    assert sorted(walked) == read(browse.window_sparql(pattern, 0, browse.MAX_PAGE)), "the pages skipped or repeated a row"
+
+
+@pytest.mark.parametrize("filters", BROWSE_FILTERS, ids=lambda f: _filter_name(*f))
+def test_a_page_s_triples_read_gives_the_same_rows_on_oxigraph_and_rdflib(browse_stores, filters):
+    oxigraph, dataset = browse_stores
+    pairs = _pairs(_ox_rows(oxigraph, browse.window_sparql(_pattern(*filters), 0, browse.MAX_PAGE)))
+    query = browse.triples_sparql(pairs)
+    rows = _ox_rows(oxigraph, query)
+    assert rows == _rdflib_rows(dataset, query), "Oxigraph and rdflib answer the triples read differently"
+    assert {(dict(row)["g"], dict(row)["t"]) for row in rows} == set(pairs), "a subject's triples were not read"
+
+
+@pytest.fixture(scope="module")
+def browse_sized_stores():
+    return _oxigraph(_browse_quads(BROWSE_SMALL)), _oxigraph(_browse_quads(BROWSE_LARGE))
+
+
+def _browse_costed() -> dict[str, str]:
+    """Every browse shape timed, the triples read of a first page among them (its pairs read from the small store,
+    the same subjects in both: the fixture names and places them alike)."""
+    small = _oxigraph(_browse_quads(BROWSE_ROWS))
+    out = dict(_browse_queries())
+    for filters in BROWSE_FILTERS:
+        pairs = _pairs(_ox_rows(small, browse.window_sparql(_pattern(*filters), 0, browse.MAX_PAGE)))
+        out[f"triples-{_filter_name(*filters)}"] = browse.triples_sparql(pairs)
+    return out
+
+
+@pytest.mark.parametrize("name", sorted(_browse_costed()))
+def test_a_browse_read_costs_what_its_shape_allows(browse_sized_stores, name):
+    """x16 packages: a searched value, a first page and a page's triples are keyed or stop at their LIMIT
+    (:data:`KEYED_BOUND`); a read that walks every match grows at most linearly (:data:`LINEAR_BOUND`). The old
+    package search, type first, scanned every package: x23.7 here, 4.7 s on bb-test-1221 (BB-138)."""
+    query = _browse_costed()[name]
+    small, large = browse_sized_stores
     took_small, took_large = _best_of(small, query), _best_of(large, query)
-    assert took_large <= max(KEYED_SECONDS, KEYED_BOUND * took_small), (
-        f"x16 packages took x{took_large / max(took_small, 1e-6):.1f} ({took_small:.3f} s -> {took_large:.3f} s): "
-        "the search scans every package (BB-138)")
+    bound = LINEAR_BOUND if _walks_every_match(name) else KEYED_BOUND
+    assert took_large <= max(KEYED_SECONDS, bound * took_small), (
+        f"{name}: x16 packages took x{took_large / max(took_small, 1e-6):.1f} ({took_small:.3f} s -> {took_large:.3f} s), "
+        f"more than x{bound:g}: a scan where a lookup should be, or a join without keys (BB-138, LES-334)")
