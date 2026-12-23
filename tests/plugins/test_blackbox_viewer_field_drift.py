@@ -149,7 +149,7 @@ TABLES: dict[str, dict[str, Treatment | ReducedBy]] = {
         "at": KEPT, "identifier": OPAQUE, "title": OUTCOME_TITLE, "severity": KEPT, "outcome": KEPT, "tool": KEPT,
         "command": EMPTIED, "asked": EMPTIED, "logo": KEPT, "story": EMPTIED,
         "session": ReducedBy("ShieldEventSession"), "what_to_do": EMPTIED, "facts": ReducedBy("ShieldEventFact"),
-        "timeline": ReducedBy("ShieldEventStep"), "event_id": KEPT,
+        "timeline": ReducedBy("ShieldEventStep"), "event_id": OPAQUE,
     },
     "ShieldEventSession": {
         "id": EMPTIED, "agent": KEPT, "model": KEPT, "start": KEPT, "end": KEPT, "status": KEPT, "steps": KEPT,
