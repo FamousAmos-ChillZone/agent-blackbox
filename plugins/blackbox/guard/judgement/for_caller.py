@@ -43,10 +43,10 @@ def caller_verdict(tool_name: str, args: Any, *, asked_cwd: str, own_cwd: str, a
                    trusted_folder: bool = False, after: bool = False) -> Any:
     """The verdict for one call asked by a caller that is not the agent's hook (see the module doc): the before
     verdict, or with *after* what the call left. *own_cwd*: the asking process's folder, as Blackbox found it."""
-    from .. import after_tool_call_verdict, tool_call_verdict   # WHY here: the package's names, as tests replace them
+    from ... import guard   # WHY here, and the package: its judges are loaded lazily, and tests replace them there
     asked = asked_cwd[:MAX_CWD_CHARS] if isinstance(asked_cwd, str) else ""
     folder = asked if trusted_folder else path_spelling.narrowed_folder(own_cwd, asked)
-    judge = after_tool_call_verdict if after else tool_call_verdict
+    judge = guard.after_tool_call_verdict if after else guard.tool_call_verdict
     return judge(tool_name=kept_tool_name(tool_name), args=args, agent=agent, cwd=folder, act=False)
 
 

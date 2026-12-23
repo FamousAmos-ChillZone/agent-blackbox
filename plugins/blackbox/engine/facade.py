@@ -109,15 +109,17 @@ class Engine(FilePage):
                              proof=sign_proof(key, nonce, self.port, instance_id) if nonce else None)
 
     def check(self, request: models.CheckRequest, *, agent: str = "", owner_view: bool = False,
-              own_cwd: str = "") -> models.Verdict:
+              own_cwd: Optional[str] = None) -> models.Verdict:
         """Judge one action with the same checks every agent gets, for the asking *agent* — judge only, as for any caller
-        that is not the agent's own hook (``guard.caller_verdict``). The folder is the request's for the owner
-        (*owner_view*), else the caller's own process folder *own_cwd* narrowed to the request's only inside it. Its
-        findings are the owner's whole view only with *owner_view*; any other caller gets ``verdicts.agent_view`` (no
-        rule id; no conversation text from a prompt finding). The safe side is the default."""
+        that is not the agent's own hook (``guard.caller_verdict``). The folder: the request's for the owner
+        (*owner_view*) and for code in this process (*own_cwd* None); for a caller over the route (v1 passes its
+        process's folder, "" when not known), that folder narrowed to the request's only inside it. Its findings are the
+        owner's whole view only with *owner_view*; any other caller gets ``verdicts.agent_view`` (no rule id; no
+        conversation text from a prompt finding). The safe side is the default."""
         from .. import guard
-        verdict = to_verdict(guard.caller_verdict(request.tool, dict(request.args), asked_cwd=request.cwd, own_cwd=own_cwd,
-                                                  agent=agent, trusted_folder=owner_view))
+        verdict = to_verdict(guard.caller_verdict(request.tool, dict(request.args), asked_cwd=request.cwd,
+                                                  own_cwd=own_cwd or "", agent=agent,
+                                                  trusted_folder=owner_view or own_cwd is None))
         if owner_view:
             return verdict
         return dataclasses.replace(verdict, findings=tuple(agent_view(found) for found in verdict.findings))
