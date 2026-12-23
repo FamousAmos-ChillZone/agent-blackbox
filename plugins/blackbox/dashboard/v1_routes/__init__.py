@@ -99,7 +99,9 @@ def _endpoint(route: Any):
             if delegate is None:
                 return answers.error(request, 501, "internal", f"the engine does not serve {route.operation} yet")
             return await delegate(request)
-        caller = scope.resolve(request, state.change_token)
+        # WHY a worker thread: the process lookup reads the process table (on Linux every /proc/*/fd); on the event
+        # loop one slow lookup stopped every other request (the review of the v1 routes, finding C)
+        caller = await run_in_threadpool(scope.resolve, request, state.change_token)
         refusal = scope.admit(route, caller)
         if refusal:
             return answers.error(request, *refusal)
