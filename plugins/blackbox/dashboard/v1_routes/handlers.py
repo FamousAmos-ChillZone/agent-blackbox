@@ -315,6 +315,17 @@ def _connected(call: Call) -> Any:
     return answers.page(viewed(call, cards, engine.viewer.connected), None)
 
 
+@served_to(OWNER)
+def _local_graph(call: Call) -> Any:
+    """The Local graph tab: this machine's sessions, ids only (BB-134); the Playground's tests too in sandbox mode."""
+    raw, most = call.query.get("sessions") or str(engine.findings.DEFAULT_SESSIONS), engine.findings.MAX_SESSIONS
+    if not raw.isdigit() or not 1 <= int(raw) <= most:
+        return answers.error(call.request, 400, "invalid_request", f"sessions is a whole number from 1 to {most}",
+                             param="sessions")
+    playground = call.front.playground_shown(owner=call.caller.scope == OWNER)
+    return answers.ok(engine.findings.local_graph(playground=playground, sessions=int(raw)))
+
+
 def _found(call: Call, record: Any, what: str) -> Any:
     return answers.ok(record) if record is not None else answers.error(call.request, 404, "not_found", f"no such {what}")
 
@@ -328,7 +339,8 @@ def _found_map(call: Call) -> Any:
 
 HANDLERS: dict[str, Callable[[Call], Any]] = {
     "health.get": _health, "check.run": _check, "findings.recent": _findings_recent, "findings.get": _findings_get,
-    "events.read": _events, "activity.recent": _activity_recent, "overview.get": _overview,
+    "findings.local_graph": _local_graph, "events.read": _events, "activity.recent": _activity_recent,
+    "overview.get": _overview,
     "threats.status": lambda call: answers.ok(call.front.threat_status(owner_view=call.caller.scope == OWNER)),
     "threats.lookup": _threat_lookup,
     "threats.rule": _threat_rule,

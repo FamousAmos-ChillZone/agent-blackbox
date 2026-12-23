@@ -36,8 +36,9 @@ REFERENCE = REPO / "plugins" / "blackbox" / "docs" / "sdk" / "reference"
 #: How the engine's handlers parse each typed query parameter (``dashboard/v1_routes/handlers.py``).
 PARSED_AS = {"limit": "integer", "wait": "number", "since": "number", "until": "number"}
 #: Where one route reads a name its own way: the notifications feed's ``since`` is a notice's seq, a whole number
-#: (``notification_handlers``), never seconds.
-PARSED_HERE = {("GET /api/v1/notifications/feed", "since"): "integer"}
+#: (``notification_handlers``), never seconds; the Local graph's ``sessions`` a count.
+PARSED_HERE = {("GET /api/v1/notifications/feed", "since"): "integer",
+               ("GET /api/v1/local-graph", "sessions"): "integer"}   # how many sessions (handlers._local_graph)
 #: Where one route takes more words for a name: the history also pages each session with its sub-agents (kind=all).
 WORDS_HERE = {("GET /api/v1/agents/instances", "kind"): ["session", "sub-agent", "all"]}
 

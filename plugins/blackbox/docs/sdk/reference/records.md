@@ -1187,6 +1187,78 @@ The person accepted that verified threat records the DKG node listed before are 
 | `accepted` | whole number | no |
 | `still_listed` | whole number | no |
 
+## LocalEvent
+
+One thing a session did, at ``at``. ``kind`` says which fields it fills: ``api`` its ``model`` and ``provider``; ``tool`` its ``tool``, ``tool_call_id``, ``result_status`` and ``duration_ms`` (0: not known); ``file`` its ``path``, ``mode`` and ``tool``; ``dependency`` its ``ecosystem``, ``package``, ``version`` and ``tool``; ``threat`` a threat met outside a tool call. ``threats`` are the threats this event met. Never the tool's command or input.
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | no |
+| `duration_ms` | whole number | no |
+| `ecosystem` | text | no |
+| `kind` | `api` \| `tool` \| `file` \| `dependency` \| `threat` | no |
+| `mode` | text | no |
+| `model` | text | no |
+| `package` | text | no |
+| `path` | text | no |
+| `provider` | text | no |
+| `result_status` | text | no |
+| `threats` | list of [LocalThreat](records.md#localthreat) | no |
+| `tool` | text | no |
+| `tool_call_id` | text | no |
+| `version` | text | no |
+
+## LocalGraph
+
+This machine's sessions, newest first (at most the number asked for, of each kind). ``session_count`` and ``threat_count`` are the REAL totals, never a Playground test; ``sandbox`` says the Playground's tests are among the sessions (the owner's read while sandbox mode is on).
+
+| Field | Type | Always there |
+|---|---|---|
+| `sandbox` | true or false | no |
+| `session_count` | whole number | no |
+| `sessions` | list of [LocalSession](records.md#localsession) | no |
+| `threat_count` | whole number | no |
+
+## LocalSession
+
+One agent session on this machine. ``id`` is the session's own id ("unattributed" for rows that name none), ``short_id`` its last six characters ("local" for none); ``start`` / ``end`` its first and last event (0: none), ``duration_ms`` between them; ``threat_count`` / ``max_severity`` / ``tool_count`` over its events, which are in time order. ``sandbox``: the Playground's tests (served only to the owner while sandbox mode is on).
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | no |
+| `duration_ms` | whole number | no |
+| `end` | number | no |
+| `ended` | true or false | no |
+| `events` | list of [LocalEvent](records.md#localevent) | no |
+| `id` | text | no |
+| `max_severity` | text | no |
+| `model` | text | no |
+| `sandbox` | true or false | no |
+| `short_id` | text | no |
+| `start` | number | no |
+| `status` | `active` \| `completed` \| `interrupted` \| `ended` | no |
+| `threat_count` | whole number | no |
+| `tool_count` | whole number | no |
+
+## LocalThreat
+
+One threat a session met. ``identifier`` names the threat (two sessions' rows share it), ``occurrence`` this one meeting (32 hex digits; "" for a row written before occurrences existed, and for a Playground test, which the gated read does not read). ``found_in`` is where an injection was met (a closed word), ``decision`` what the hook decided (``block`` / ``flag``, "" for older rows), ``at`` when (seconds since the epoch). ``sandbox``: a Playground test, served only to the owner while sandbox mode is on.
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | no |
+| `category` | text | no |
+| `confirmed` | true or false | no |
+| `decision` | text | no |
+| `found_in` | text | no |
+| `identifier` | text | no |
+| `occurrence` | text | no |
+| `sandbox` | true or false | no |
+| `severity` | text | no |
+| `source` | text | no |
+| `title` | text | no |
+| `tool` | text | no |
+
 ## LookupSource
 
 Where a verified check's answer comes from right now (the dashboard's verified-sync meter): ``state`` — ``live`` (the store answers), ``loading`` (it answers, but its first download is not complete), ``partial`` (it answers, but some verified assets are not believed: checks flag, clear nothing), ``fallback`` (the store is down and the opt-in local index answers), ``paused`` (the store is down and nothing answers), ``not-live`` (no store yet) or ``unknown`` (the node is not answering); ``label`` the few words beside the mark, ``text`` the sentence.

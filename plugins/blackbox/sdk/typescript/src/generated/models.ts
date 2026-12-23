@@ -1002,6 +1002,66 @@ export interface Overview {
   ruleset_age?: number | null;
 }
 
+/** One threat a session met. ``identifier`` names the threat (two sessions' rows share it), ``occurrence`` this one meeting (32 hex digits; "" for a row written before occurrences existed, and for a Playground test, which the gated read does not read). ``found_in`` is where an injection was met (a closed word), ``decision`` what the hook decided (``block`` / ``flag``, "" for older rows), ``at`` when (seconds since the epoch). ``sandbox``: a Playground test, served only to the owner while sandbox mode is on. */
+export interface LocalThreat {
+  identifier?: string;
+  category?: string;
+  severity?: string;
+  title?: string;
+  source?: string;
+  confirmed?: boolean;
+  tool?: string;
+  at?: number;
+  found_in?: string;
+  decision?: string;
+  occurrence?: string;
+  sandbox?: boolean;
+}
+
+/** One thing a session did, at ``at``. ``kind`` says which fields it fills: ``api`` its ``model`` and ``provider``; ``tool`` its ``tool``, ``tool_call_id``, ``result_status`` and ``duration_ms`` (0: not known); ``file`` its ``path``, ``mode`` and ``tool``; ``dependency`` its ``ecosystem``, ``package``, ``version`` and ``tool``; ``threat`` a threat met outside a tool call. ``threats`` are the threats this event met. Never the tool's command or input. */
+export interface LocalEvent {
+  kind?: "api" | "tool" | "file" | "dependency" | "threat" | (string & {});
+  at?: number;
+  tool?: string;
+  model?: string;
+  provider?: string;
+  tool_call_id?: string;
+  result_status?: string;
+  duration_ms?: number;
+  path?: string;
+  mode?: string;
+  ecosystem?: string;
+  package?: string;
+  version?: string;
+  threats?: readonly LocalThreat[];
+}
+
+/** One agent session on this machine. ``id`` is the session's own id ("unattributed" for rows that name none), ``short_id`` its last six characters ("local" for none); ``start`` / ``end`` its first and last event (0: none), ``duration_ms`` between them; ``threat_count`` / ``max_severity`` / ``tool_count`` over its events, which are in time order. ``sandbox``: the Playground's tests (served only to the owner while sandbox mode is on). */
+export interface LocalSession {
+  id?: string;
+  short_id?: string;
+  agent?: string;
+  model?: string;
+  status?: "active" | "completed" | "interrupted" | "ended" | (string & {});
+  ended?: boolean;
+  start?: number;
+  end?: number;
+  duration_ms?: number;
+  threat_count?: number;
+  max_severity?: string;
+  tool_count?: number;
+  sandbox?: boolean;
+  events?: readonly LocalEvent[];
+}
+
+/** This machine's sessions, newest first (at most the number asked for, of each kind). ``session_count`` and ``threat_count`` are the REAL totals, never a Playground test; ``sandbox`` says the Playground's tests are among the sessions (the owner's read while sandbox mode is on). */
+export interface LocalGraph {
+  sessions?: readonly LocalSession[];
+  session_count?: number;
+  threat_count?: number;
+  sandbox?: boolean;
+}
+
 /** One labelled fact of a shield event; ``mono``: shown in a fixed-width font. */
 export interface ShieldEventFact {
   label: string;
@@ -1935,6 +1995,7 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/findings", operation: "findings.recent", scopes: ["owner", "agent", "viewer"], changes: false, mayHold: false, response: "Finding" },
   { method: "GET", path: "/api/v1/findings/{id}", operation: "findings.get", scopes: ["owner", "agent", "viewer"], changes: false, mayHold: false, response: "Finding" },
   { method: "GET", path: "/api/v1/findings/occurrences/{id}", operation: "findings.occurrence", scopes: ["owner"], changes: false, mayHold: false, response: "FindingConversation" },
+  { method: "GET", path: "/api/v1/local-graph", operation: "findings.local_graph", scopes: ["owner"], changes: false, mayHold: false, response: "LocalGraph" },
   { method: "GET", path: "/api/v1/findings/occurrences/{id}/watch", operation: "findings.watch", scopes: ["owner"], changes: false, mayHold: false, response: "WatchSuggestion" },
   { method: "GET", path: "/api/v1/activity", operation: "activity.recent", scopes: ["owner"], changes: false, mayHold: false, response: "ActivityEntry" },
   { method: "GET", path: "/api/v1/overview", operation: "overview.get", scopes: ["owner"], changes: false, mayHold: false, response: "Overview" },

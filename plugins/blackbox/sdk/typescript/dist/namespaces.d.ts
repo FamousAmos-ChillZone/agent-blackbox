@@ -89,6 +89,11 @@ export declare class Findings extends Namespace {
     occurrence(occurrence: string, options?: {
         conversation?: boolean;
     }): Promise<m.FindingConversation>;
+    /** This machine's agent sessions for the Local graph tab, newest first, each with its events and threats; no
+     * conversation text (read it by a threat's `occurrence` with `occurrence`). Owner only. */
+    localGraph(options?: {
+        sessions?: number;
+    }): Promise<m.LocalGraph>;
     /** A watch rule pre-filled from one stored finding (the host or package it names; `suggested` false when none). Owner only. */
     watchSuggestion(occurrence: string): Promise<m.WatchSuggestion>;
 }

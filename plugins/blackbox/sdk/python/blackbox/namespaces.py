@@ -91,6 +91,11 @@ class Findings(_Namespace):
         return self._get(_op("findings.occurrence", occurrence), models.FindingConversation,
                          include="conversation" if conversation else None)
 
+    def local_graph(self, sessions: int = 60) -> models.LocalGraph:
+        """This machine's agent sessions for the Local graph tab, newest first, each with its events and threats; no
+        conversation text (read it by a threat's ``occurrence`` with :meth:`occurrence`). Owner only."""
+        return self._get(_op("findings.local_graph"), models.LocalGraph, sessions=sessions)
+
     def watch_suggestion(self, occurrence: str) -> models.WatchSuggestion:
         """A watch rule pre-filled from one stored finding (the host or package it names; ``suggested`` False when
         none). Owner only."""

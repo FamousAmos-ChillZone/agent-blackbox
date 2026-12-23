@@ -31,6 +31,7 @@ ROUTES: tuple[Route, ...] = (
     Route('GET', '/api/v1/findings', 'findings.recent', ('owner', 'agent', 'viewer'), 'Finding', many=True, changes=False, may_hold=False),
     Route('GET', '/api/v1/findings/{id}', 'findings.get', ('owner', 'agent', 'viewer'), 'Finding', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/findings/occurrences/{id}', 'findings.occurrence', ('owner',), 'FindingConversation', many=False, changes=False, may_hold=False),
+    Route('GET', '/api/v1/local-graph', 'findings.local_graph', ('owner',), 'LocalGraph', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/findings/occurrences/{id}/watch', 'findings.watch', ('owner',), 'WatchSuggestion', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/activity', 'activity.recent', ('owner',), 'ActivityEntry', many=True, changes=False, may_hold=False),
     Route('GET', '/api/v1/overview', 'overview.get', ('owner',), 'Overview', many=False, changes=False, may_hold=False),

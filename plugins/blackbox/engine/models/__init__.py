@@ -22,6 +22,7 @@ from .addition_records import AdditionChange, ShieldAddition, ShieldAdditionInfo
 from .agent_map_records import (AgentMap, AgentMapCoverage, AgentMapEntry, AgentMapEvent, AgentMapInstalled,
                                 AgentMapLaunch, AgentMapProfiles, AgentMapScope, AgentMapSource, AgentMapTerm)
 from .conversation_records import (ConversationTurn, FindingConversation, KeptPrompt, PromptTextState, WatchSuggestion)
+from .local_graph_records import EVENT_KINDS, SESSION_STATUSES, LocalEvent, LocalGraph, LocalSession, LocalThreat
 from .network.exposure_records import (PostureCheck, PostureFix, PostureFixes, PostureRefreshRequested, PostureView,
                                TamperGuardChange, TamperGuardState, RISKS, ExposedListener, ExposureView,
                                ProgramSignature, StartupItem, TamperStatus)
@@ -72,6 +73,7 @@ MODELS.update({CommunityStanding.__name__: CommunityStanding,   # the Graph page
 MODELS.update({model.__name__: model for model in (ShieldAddition, ShieldAdditionInfo, AdditionChange)})   # an add-on's additions (DEC-346)
 MODELS.update({model.__name__: model for model in (ActivityFinding, ActivityEntry)})   # the activity trail (activity.recent)
 MODELS.update({model.__name__: model for model in (OverviewEnforcer, OverviewHealthItem, Overview)})   # the overview (overview.get)
+MODELS.update({model.__name__: model for model in (LocalThreat, LocalEvent, LocalSession, LocalGraph)})   # the Local graph tab (findings.local_graph)
 MODELS.update({model.__name__: model for model in (   # the shields screen's events (§18)
     ShieldEventFact, ShieldEventStep, ShieldEventSession, ShieldEvent)})
 MODELS.update({model.__name__: model for model in (   # the File Shield page's records (A2)
@@ -90,22 +92,23 @@ MODELS.update({model.__name__: model for model in (   # notifications (a compani
     NotificationPolicyChange, Notice, NotificationFeed, LeaseRequest, NotificationLease, DeliveredMark, DeliveredCursor,
     NotifierState, NotificationDelivery, NotificationTest)})
 
-__all__ = ["ERROR_CODES", "LOOKUP_STATES", "MODELS", "RISKS", "ActivityEntry", "ActivityFinding", "AdditionChange",
-           "AddressBlock", "AddressUnblock", "Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage",
-           "AgentFacet", "AgentHistoryFacets", "AgentHookSession", "AgentHooksChanged", "AgentInstance",
-           "AgentInstructionFile", "AgentMap", "AgentMapCoverage", "AgentMapEntry", "AgentMapEvent",
-           "AgentMapInstalled", "AgentMapLaunch", "AgentMapProfiles", "AgentMapScope", "AgentMapSource",
-           "AgentMapTerm", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail",
-           "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentStop", "AgentUnprotectedRun",
-           "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer",
-           "AskChoice", "AskHeldBack", "AskRequest", "AttachedAgent", "AutoBlock", "BadRecord", "Battery",
-           "BlockedAddress", "BlockedName", "BruteForce", "CataloguePermission", "CategoryChange", "CategorySetting",
-           "CheckRequest", "CommunityStanding", "CommunityStats", "ConnectedAgent", "ConversationTurn",
-           "DeliveredCursor", "DeliveredMark", "DiskUse", "EnforcerStatus", "ErrorBody", "Event", "ExportedInstance",
-           "ExposedListener", "ExposureView", "FailedLogin", "FieldFact", "FileChange", "FileRefusal", "Finding",
-           "FindingConversation", "FolderClear", "FolderRule", "FolderSet", "Freeze", "FreezeStatus", "GraphCount",
-           "GraphPage", "GraphRow", "GraphState", "GraphSyncProgress", "Health", "HookAnswer", "Job", "KeptPrompt",
-           "LeaseRequest", "ListSizeAcceptance", "ListingAccepted", "LookupSource", "MemoryUse", "NamedRule",
+__all__ = ["ERROR_CODES", "EVENT_KINDS", "LOOKUP_STATES", "MODELS", "RISKS", "SESSION_STATUSES", "ActivityEntry",
+           "ActivityFinding", "AdditionChange", "AddressBlock", "AddressUnblock", "Agent", "AgentAction",
+           "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentHookSession",
+           "AgentHooksChanged", "AgentInstance", "AgentInstructionFile", "AgentMap", "AgentMapCoverage",
+           "AgentMapEntry", "AgentMapEvent", "AgentMapInstalled", "AgentMapLaunch", "AgentMapProfiles",
+           "AgentMapScope", "AgentMapSource", "AgentMapTerm", "AgentMcpServer", "AgentProblem", "AgentProcess",
+           "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings",
+           "AgentStop", "AgentUnprotectedRun", "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer",
+           "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AttachedAgent",
+           "AutoBlock", "BadRecord", "Battery", "BlockedAddress", "BlockedName", "BruteForce", "CataloguePermission",
+           "CategoryChange", "CategorySetting", "CheckRequest", "CommunityStanding", "CommunityStats",
+           "ConnectedAgent", "ConversationTurn", "DeliveredCursor", "DeliveredMark", "DiskUse", "EnforcerStatus",
+           "ErrorBody", "Event", "ExportedInstance", "ExposedListener", "ExposureView", "FailedLogin", "FieldFact",
+           "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "FolderSet",
+           "Freeze", "FreezeStatus", "GraphCount", "GraphPage", "GraphRow", "GraphState", "GraphSyncProgress",
+           "Health", "HookAnswer", "Job", "KeptPrompt", "LeaseRequest", "ListSizeAcceptance", "ListingAccepted",
+           "LocalEvent", "LocalGraph", "LocalSession", "LocalThreat", "LookupSource", "MemoryUse", "NamedRule",
            "NetworkAlert", "NetworkInterface", "NetworkOverview", "NetworkTraffic", "Notice", "NotificationDelivery",
            "NotificationFeed", "NotificationLease", "NotificationPolicy", "NotificationPolicyChange",
            "NotificationTest", "NotifierState", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Overview",
