@@ -47,12 +47,20 @@ def graph_source_count(rs: Any, source: str) -> int:
     return int(rs.source_count(source) or 0)
 
 
+def community_rule_count(rs: Any) -> int:
+    """THE number of community rules the local graph holds: the community tier's reports (``rs.community``), the
+    number the community page and the sync meter's community tier show. Not ``graph_count("community")``: a
+    materialised report is one rule, not two."""
+    return len(getattr(rs, "community", {}) or {})
+
+
 def ruleset_sync_counts(rs: Any) -> dict[str, int]:
+    """The ruleset's ``total``, verified (``public``) and ``community`` rule counts, as a sync reports them."""
     public = graph_source_count(rs, "public")
     return {
         "total": max(ruleset_total(rs), public),
         "public": public,
-        "community": 0,
+        "community": community_rule_count(rs),
     }
 
 
@@ -155,5 +163,5 @@ def threat_status(cfg: Any, ruleset_mod: Any) -> GraphStatus:
                        verified_rules=int(counts["public"]), community_rules=int(counts["community"]), last_sync=synced_at)
 
 
-__all__ = ["LOCK", "GraphStatus", "graph_source_count", "network_sync_argv", "person_sync", "ruleset_sync_counts", "run_once", "start_background",
+__all__ = ["LOCK", "GraphStatus", "community_rule_count", "graph_source_count", "network_sync_argv", "person_sync", "ruleset_sync_counts", "run_once", "start_background",
            "threat_status"]
