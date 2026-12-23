@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,039 Python files, 156,057 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,040 Python files, 156,073 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -938,7 +938,7 @@ plugins/blackbox/
 | `community/` | 72 | 10,808 | `███████` |
 | `dashboard/` | 71 | 9,431 | `██████` |
 | `ruleset/` | 46 | 8,413 | `█████` |
-| `engine/` | 46 | 7,743 | `█████` |
+| `engine/` | 47 | 7,759 | `█████` |
 | `sdk/` | 45 | 6,294 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
@@ -2014,7 +2014,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 46 files · 7,743 lines</summary>
+<summary><b><code>engine/</code></b> · 47 files · 7,759 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2044,13 +2044,14 @@ Click a module to open its file list.
 | `models/choices.py` | A public record field that takes only some values (``one_of``), and the metadata key that names them (``CHOICES``) |
 | `models/conversation_records.py` | The public records of conversation text through v1: served only to the owner, only while |
 | `models/exposure_records.py` | The engine SDK's records of what is exposed on this machine and how well it is set up (Network Shield's Exposure |
+| `models/fields/__init__.py` | How the engine reads a public record's fields: the schema the contract generators read (:mod:`.schema`), and the |
+| `models/fields/reading.py` | ``read_record(model, data)``: a request body as a public record, strictly — the fields the record declares, each |
+| `models/fields/schema.py` | Read a public record's fields as plain facts: their type, whether they may be left out, their choices |
 | `models/file_records.py` | The public records of the File Shield page, as File Shield's front gives them |
 | `models/network_records.py` | The public records of the Network Shield page, as Network Shield's front gives |
 | `models/notification_records.py` | The public records of notifications, as the |
 | `models/permission_records.py` | The public records of the sandbox permissions card: what the card |
-| `models/reading.py` | ``read_record(model, data)``: a request body as a public record, strictly — the fields the record declares, each |
 | `models/records.py` | The public records of the engine SDK: what every ``/api/v1`` answer and request holds (design §5.2) |
-| `models/schema.py` | Read a public record's fields as plain facts: their type, whether they may be left out, their choices |
 | `models/shield_records.py` | The shields screen's public records (engine SDK §18): a shield's card and its parts, and Network Shield's SSH access |
 | `models/shield_settings_records.py` | The public records of a shield's settings form (``/api/v1/shields/{id}/settings``): what Settings draws for one |
 | `models/threat_records.py` | The public record of one threat-graph rule, read by its identifier |

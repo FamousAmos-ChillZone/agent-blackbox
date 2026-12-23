@@ -18,8 +18,8 @@ import typing
 from dataclasses import dataclass
 from typing import Optional
 
-from .choices import CHOICES
-from .records import MODELS
+from ..choices import CHOICES
+from ..records import MODELS
 
 _PLAIN = {str: "str", int: "int", float: "float", bool: "bool"}
 _JSON_TYPES = {"str": "string", "int": "integer", "float": "number", "bool": "boolean"}

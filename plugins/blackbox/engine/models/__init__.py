@@ -130,7 +130,7 @@ from .permission_records import (
     ScopeAgent,
     UnreadRule,
 )
-from .reading import BadRecord, read_record
+from .fields import BadRecord, read_record
 from .records import (
     ERROR_CODES,
     MODELS,
@@ -166,7 +166,7 @@ from .records import (
     ThreatStatus,
     Verdict,
 )
-from .schema import FieldFact, choices, fields_of, json_schema
+from .fields import FieldFact, choices, fields_of, json_schema
 from .shield_records import (
     ShieldEvent,
     ShieldEventFact,
