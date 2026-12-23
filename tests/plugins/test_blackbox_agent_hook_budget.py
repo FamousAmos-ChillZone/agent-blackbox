@@ -80,10 +80,12 @@ def test_with_the_dashboard_stopped_a_graph_listed_package_is_still_refused_in_b
 
 
 #: How late past its 4 s share the runner may stop waiting for the dashboard, and past the 6.5 s budget it may
-#: answer. WHY: a refusal made at the deadline is still printed after it (6.508 s on a loaded Mac), and the agent
-#: waits 10 s (``kernel.agent_hosts.HOOK_WAIT_SECONDS``). That the budget is kept is proven by the stuck and held
-#: judgements below; this test proves the dashboard's share, measured where the local judgement starts.
-DASHBOARD_SLACK, ANSWER_SLACK = 1.0, 0.5
+#: answer. WHY: the share ends on a socket deadline and the local judgement starts right after it, and a refusal made
+#: at the budget is still printed after it (6.508 s on a loaded Mac, 8 ms over), so half a second is many times what
+#: the load added while a runner that waits 4.5 s or more for the dashboard still fails. The agent waits 10 s
+#: (``kernel.agent_hosts.HOOK_WAIT_SECONDS``). That the budget is kept is proven by the stuck and held judgements
+#: below; this test proves the dashboard's share, measured where the local judgement starts.
+DASHBOARD_SLACK, ANSWER_SLACK = 0.5, 0.5
 #: Holds the slow dashboard's answer until the test is done with it.
 _ANSWER = threading.Event()
 
