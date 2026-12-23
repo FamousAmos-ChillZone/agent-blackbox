@@ -454,3 +454,51 @@ def test_an_agent_is_refused_the_posture_view_and_its_changes(posture_v1):
         answer = posture_v1.client.get(BASE + path) if method == "GET" else posture_v1.client.post(BASE + path, json=body)
         assert answer.status_code == 403, path
     assert posture_v1.sent == []
+
+
+def test_one_malformed_helper_row_drops_that_row_never_the_whole_read(tmp_path, monkeypatch):
+    """The review's Low: a number the helper or a shield sends that does not read (a text, a list) drops its row, and
+    the rest of the answer stands; a single record's bad number reads as 0."""
+    bad_listener = {**EXPOSURE["listeners"][0], "port": "eighty"}
+    bad_check = {**POSTURE["checks"][0], "id": "stealth", "weight": "heavy"}
+    bad_session = {**SESSION, "id": "ssh-1-192.0.2.9-1", "pid": ["812"]}
+    bad_interface = {**SYSTEM_FULL["interfaces"][0], "name": "en1", "rate_in": "fast"}
+    v1 = network_v1(tmp_path, monkeypatch, reads={
+        "exposure": {**EXPOSURE, "listeners": [bad_listener, EXPOSURE["listeners"][0]]},
+        "posture": {**POSTURE, "checks": [POSTURE["checks"][0], bad_check]},
+        "remote-access": {**REMOTE_FULL, "sessions": [bad_session, SESSION]},
+        "system": {**SYSTEM_FULL, "interfaces": [bad_interface, SYSTEM_FULL["interfaces"][0]], "processes": "many"}})
+    exposure = _send(v1, "GET", "exposure")
+    assert exposure.status_code == 200 and [row["port"] for row in exposure.json()["listeners"]] == [8080]
+    assert [check["id"] for check in _send(v1, "GET", "posture").json()["checks"]] == ["firewall"]
+    assert [session["id"] for session in _send(v1, "GET", "remote").json()["sessions"]] == [SESSION["id"]]
+    system = _send(v1, "GET", "system").json()
+    assert [row["name"] for row in system["interfaces"]] == ["en0"] and system["processes"] == 0
+
+
+def test_a_time_that_is_a_list_or_an_object_drops_its_row_and_a_records_reads_none(tmp_path, monkeypatch):
+    """The review's change: a time the helper sends as a list or an object (a session's start, an alert's time, a
+    block's end, a failed login's last) drops that row, never the whole read; a single record's (when the keys were
+    read) reads as not known."""
+    remote = {**REMOTE_FULL,
+              "sessions": [{**SESSION, "id": "ssh-1-192.0.2.9-1", "started": [100]}, SESSION],
+              "recent": [{**REMOTE_FULL["recent"][0], "ts": {"at": 7}}, REMOTE_FULL["recent"][0]],
+              "blocked": [{"ip": "192.0.2.8", "reason": "x", "until": [1]}, *REMOTE["blocked"]],
+              "failed_logins": [{"ip": "192.0.2.8", "count": 1, "users": [], "last": {}}, *REMOTE["failed_logins"]]}
+    ssh = {**SSH_VIEW, "inventory": {**SSH_VIEW["inventory"], "read_at": [1.0]},
+           "sessions": [{**SSH_VIEW["sessions"][0], "started": {"t": 1}}]}
+    v1 = network_v1(tmp_path, monkeypatch, reads={"remote-access": remote, "ssh-access": ssh,
+                                                  "blocks": {"recent": [{"domain": "x.example", "list": "verified",
+                                                                         "count": 1, "ts": [41]}], "top": []},
+                                                  "posture": {**POSTURE, "score": float("nan"), "updated_at": float("inf")}})
+    answer = _send(v1, "GET", "remote")
+    assert answer.status_code == 200, answer.text
+    body = answer.json()
+    assert [row["id"] for row in body["sessions"]] == [SESSION["id"]] and len(body["recent"]) == 1
+    assert [row["ip"] for row in body["blocked"]] == ["203.0.113.9"]
+    assert [row["ip"] for row in body["failed_logins"]] == ["203.0.113.9"]
+    ssh_answer = _send(v1, "GET", "ssh")
+    assert ssh_answer.status_code == 200 and ssh_answer.json()["keys_read_at"] is None and ssh_answer.json()["logins"] == []
+    assert _send(v1, "GET", "blocks").json()["items"] == []
+    posture = _send(v1, "GET", "posture")   # json reads NaN and Infinity: a score that is one is not known
+    assert posture.status_code == 200 and posture.json()["score"] is None and posture.json()["updated_at"] is None

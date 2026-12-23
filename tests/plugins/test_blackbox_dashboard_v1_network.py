@@ -57,7 +57,7 @@ def test_an_agent_is_refused_every_network_shield_route(v1):
 
 
 def test_the_reads_keep_what_the_page_shows_and_nothing_else(v1):
-    system = _send(v1, "GET", "system").json()   # the page's fields (the companion app's: ..._network_desktop)
+    system = _send(v1, "GET", "system").json()   # the page's fields (the companion app's: ..._network_companion)
     assert {key: system[key] for key in ("taken_at", "cpu_percent", "memory_percent", "uptime_seconds")} == \
         {"taken_at": 5.0, "cpu_percent": 12.5, "memory_percent": 40.0, "uptime_seconds": 3600.0}
     assert [(disk["mount"], disk["percent"]) for disk in system["disks"]] == [("/", 61.0)]
