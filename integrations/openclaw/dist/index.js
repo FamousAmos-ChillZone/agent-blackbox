@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:4f3a38403f4747247b89859489437b7a19f0bcfea417bcae38d59a59551bc52d */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:257d4b6f51f2e47e0afc696c8c4182b0934eb5d77c5ce9bcd41262787c7cdde3 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4051,7 +4051,8 @@ var FINDING_FIELDS = [
   ["after_install", () => false],
   ["occurrence", () => ""],
   ["source", () => "heuristic"],
-  ["host_agent", () => ""]
+  ["host_agent", () => ""],
+  ["tool_call_id", () => ""]
 ];
 function decodeFinding(body) {
   return decodeWith(body, "Finding", FINDING_FIELDS);
