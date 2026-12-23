@@ -752,8 +752,17 @@
         "type": "object"
       },
       "AppConnection": {
-        "description": "One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8, ::1); the remote address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote address (\"\" none).",
+        "description": "One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8, ::1); the remote address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote address (\"\" none); its protocol, bytes and bytes per second; whether the Threat Firewall drops it (``dropped``) and whether the helper cut it in the last ten minutes (``cut``).",
         "properties": {
+          "bytes_in": {
+            "type": "integer"
+          },
+          "bytes_out": {
+            "type": "integer"
+          },
+          "cut": {
+            "type": "boolean"
+          },
           "direction": {
             "enum": [
               "out",
@@ -761,8 +770,20 @@
             ],
             "type": "string"
           },
+          "dropped": {
+            "type": "boolean"
+          },
           "local": {
             "type": "boolean"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "rate_in": {
+            "type": "integer"
+          },
+          "rate_out": {
+            "type": "integer"
           },
           "remote_ip": {
             "type": "string"
@@ -780,10 +801,19 @@
         "type": "object"
       },
       "AppTraffic": {
-        "description": "One program with open connections: its name, the AI agent it belongs to (\"\" none) and its connections.",
+        "description": "One program with open connections: its name, the AI agent it belongs to (\"\" none), its process, whether it is Blackbox's own, its bytes and bytes per second (internet; loopback apart), and its connections.",
         "properties": {
           "agent": {
             "type": "string"
+          },
+          "blackbox": {
+            "type": "boolean"
+          },
+          "bytes_in": {
+            "type": "integer"
+          },
+          "bytes_out": {
+            "type": "integer"
           },
           "connections": {
             "items": {
@@ -791,8 +821,23 @@
             },
             "type": "array"
           },
+          "local_rate_in": {
+            "type": "integer"
+          },
+          "local_rate_out": {
+            "type": "integer"
+          },
           "name": {
             "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "rate_in": {
+            "type": "integer"
+          },
+          "rate_out": {
+            "type": "integer"
           }
         },
         "required": [
@@ -1042,6 +1087,28 @@
         },
         "type": "object"
       },
+      "Battery": {
+        "description": "The battery: how full (percent), whether it is plugged in, and the seconds left (None when it can not tell).",
+        "properties": {
+          "percent": {
+            "type": "number"
+          },
+          "plugged": {
+            "type": "boolean"
+          },
+          "seconds_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "BlockedAddress": {
         "description": "One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked).",
         "properties": {
@@ -1224,13 +1291,22 @@
         "type": "object"
       },
       "DiskUse": {
-        "description": "One mounted disk: where it is mounted and how full it is (percent).",
+        "description": "One mounted disk: where it is mounted, how full it is (percent), and its size, used and free space (bytes).",
         "properties": {
+          "free": {
+            "type": "integer"
+          },
           "mount": {
             "type": "string"
           },
           "percent": {
             "type": "number"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "used": {
+            "type": "integer"
           }
         },
         "required": [
@@ -1870,6 +1946,42 @@
         },
         "type": "object"
       },
+      "MemoryUse": {
+        "description": "Memory in detail (bytes): all of it, what is available, used, wired, active, inactive and free (0 where this system does not say), and swap: its size, what is used and that in percent.",
+        "properties": {
+          "active": {
+            "type": "integer"
+          },
+          "available": {
+            "type": "integer"
+          },
+          "free": {
+            "type": "integer"
+          },
+          "inactive": {
+            "type": "integer"
+          },
+          "swap_percent": {
+            "type": "number"
+          },
+          "swap_total": {
+            "type": "integer"
+          },
+          "swap_used": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "used": {
+            "type": "integer"
+          },
+          "wired": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "NamedRule": {
         "description": "One entry of a list no setting relaxes (always on, never allowed, not controllable, refused in every mode); ``permission``: the permission that lets an agent outside the sandbox through, when there is one.",
         "properties": {
@@ -1888,8 +2000,53 @@
         ],
         "type": "object"
       },
+      "NetworkInterface": {
+        "description": "One network interface: its name, whether it is up, its speed (Mb/s, 0 unknown), whether it is the loopback, its bytes and packets in and out since boot, errors and drops, and its bytes per second now.",
+        "properties": {
+          "bytes_in": {
+            "type": "integer"
+          },
+          "bytes_out": {
+            "type": "integer"
+          },
+          "drops": {
+            "type": "integer"
+          },
+          "errors": {
+            "type": "integer"
+          },
+          "loopback": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "packets_in": {
+            "type": "integer"
+          },
+          "packets_out": {
+            "type": "integer"
+          },
+          "rate_in": {
+            "type": "integer"
+          },
+          "rate_out": {
+            "type": "integer"
+          },
+          "speed_mbps": {
+            "type": "integer"
+          },
+          "up": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "NetworkTraffic": {
-        "description": "Which programs talk to the internet now: bytes per second in and out (internet, then loopback) and each program. ``available`` False with ``reason`` when the system can not be read (then nothing else is filled).",
+        "description": "Which programs talk to the internet now: bytes per second in and out (internet, then loopback), each program, and how many connections reach a listed address (``threats``). ``available`` False with ``reason`` when the system can not be read (then nothing else is filled).",
         "properties": {
           "apps": {
             "items": {
@@ -1917,6 +2074,9 @@
           },
           "taken_at": {
             "type": "number"
+          },
+          "threats": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -3808,10 +3968,44 @@
         "type": "object"
       },
       "SystemStatus": {
-        "description": "The machine now: CPU and memory use (percent), its disks, and how long it has been up (seconds).",
+        "description": "The machine now: CPU use (percent; per core, the load averages, logical and physical cores), memory use (percent, and in detail), its disks, the disks' read and write bytes per second, the network interfaces, how many processes run, the battery (None without one), and how long it has been up (seconds).",
         "properties": {
+          "battery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Battery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cpu_cores": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "cpu_load": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "cpu_logical": {
+            "type": "integer"
+          },
           "cpu_percent": {
             "type": "number"
+          },
+          "cpu_physical": {
+            "type": "integer"
+          },
+          "disk_read_rate": {
+            "type": "integer"
+          },
+          "disk_write_rate": {
+            "type": "integer"
           },
           "disks": {
             "items": {
@@ -3819,8 +4013,20 @@
             },
             "type": "array"
           },
+          "interfaces": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkInterface"
+            },
+            "type": "array"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/MemoryUse"
+          },
           "memory_percent": {
             "type": "number"
+          },
+          "processes": {
+            "type": "integer"
           },
           "taken_at": {
             "type": "number"

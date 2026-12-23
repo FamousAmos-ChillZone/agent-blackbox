@@ -156,6 +156,9 @@ from .shield_settings_records import (
 )
 from .threat_records import ThreatRule
 from .traffic_records import (
+    Battery,
+    MemoryUse,
+    NetworkInterface,
     AppConnection,
     AppTraffic,
     DiskUse,
@@ -179,7 +182,7 @@ MODELS.update({model.__name__: model for model in (   # the permissions card's r
     CataloguePermission, PermissionRule, FolderRule, UnreadRule, OpenPlace, RestartNeeded, NamedRule, ScopeAgent,
     PermissionCatalogue, PermissionClear, FolderClear, OpenPlaceChange, AgentStop)})
 MODELS.update({model.__name__: model for model in (   # the Network Shield page's records (A4, §20)
-    DiskUse, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, RemoteWho, RemoteProcess, RemoteSession, RemoteAlert, RemoteService, RemoteTool, RemoteAccess, RemoteLock, SessionEnd, SessionEndRequested, AddressBlock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Freeze, Unfreeze)})
+    DiskUse, MemoryUse, NetworkInterface, Battery, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, RemoteWho, RemoteProcess, RemoteSession, RemoteAlert, RemoteService, RemoteTool, RemoteAccess, RemoteLock, SessionEnd, SessionEndRequested, AddressBlock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Freeze, Unfreeze)})
 MODELS.update({model.__name__: model for model in (   # a shield's settings form (the companion-app gaps)
     ShieldSettingOption, ShieldSettingField, ShieldSettingValues, ShieldSettingUnread, ShieldSettingsForm,
     ShieldSettingsChange)})
@@ -219,6 +222,7 @@ __all__ = [
     "AttachedAgent",
     "AutoBlock",
     "BadRecord",
+    "Battery",
     "BlockedAddress",
     "BruteForce",
     "CataloguePermission",
@@ -244,7 +248,9 @@ __all__ = [
     "KeptPrompt",
     "ListSizeAcceptance",
     "ListingAccepted",
+    "MemoryUse",
     "NamedRule",
+    "NetworkInterface",
     "NetworkTraffic",
     "NotificationPolicy",
     "OpenInSandbox",

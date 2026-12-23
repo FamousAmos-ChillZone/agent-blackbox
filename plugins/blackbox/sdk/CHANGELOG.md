@@ -28,7 +28,11 @@ each release.
   (`RemoteSession`: who, how, the key, the ports, since when, the processes in them), `recent` alerts, the
   per-minute `failed_timeline`, the remote `services` (`RemoteService`: id, label, on), the remote-control `apps`
   and `tunnels` (`RemoteTool`); and two owner changes that apply at once: `end_session(id)` / `endSession(id)` and
-  `block_address(ip, minutes)` / `blockAddress(ip, minutes)`.
+  `block_address(ip, minutes)` / `blockAddress(ip, minutes)`. The machine and its traffic: `SystemStatus` gains the
+  CPU per core, load and core counts, `memory` (`MemoryUse`, swap included), each disk's sizes, the disks' read and
+  write rates, `interfaces` (`NetworkInterface`), the process count and `battery` (`Battery`, null without one);
+  `AppTraffic` gains `pid`, `blackbox`, bytes and rates; `AppConnection` gains `protocol`, bytes and rates,
+  `dropped` and `cut`; `NetworkTraffic.threats`.
 - Jobs say how they are going and can be waited for: `Job.progress` (0 to 1, null when it can not tell) and
   `Job.message`; the engine's threats sync and agent rescan report what they are doing. `bb.jobs.wait(id,
   timeout=, poll_every=, max_poll=, on_progress=)` / `bb.jobs.wait(id, { timeoutMs, pollMs, maxPollMs, onProgress })`

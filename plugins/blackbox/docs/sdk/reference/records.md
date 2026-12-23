@@ -289,25 +289,40 @@ One agent process running now with no Blackbox session (the owner's): its ``pid`
 
 ## AppConnection
 
-One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8,::1); the remote address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote address ("" none).
+One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8,::1); the remote address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote address ("" none); its protocol, bytes and bytes per second; whether the Threat Firewall drops it (``dropped``) and whether the helper cut it in the last ten minutes (``cut``).
 
 | Field | Type | Always there |
 |---|---|---|
+| `bytes_in` | whole number | no |
+| `bytes_out` | whole number | no |
+| `cut` | true or false | no |
 | `direction` | `out` \| `in` | no |
+| `dropped` | true or false | no |
 | `local` | true or false | no |
+| `protocol` | text | no |
+| `rate_in` | whole number | no |
+| `rate_out` | whole number | no |
 | `remote_ip` | text | yes |
 | `remote_port` | whole number | no |
 | `threat` | text | no |
 
 ## AppTraffic
 
-One program with open connections: its name, the AI agent it belongs to ("" none) and its connections.
+One program with open connections: its name, the AI agent it belongs to ("" none), its process, whether it is Blackbox's own, its bytes and bytes per second (internet; loopback apart), and its connections.
 
 | Field | Type | Always there |
 |---|---|---|
 | `agent` | text | no |
+| `blackbox` | true or false | no |
+| `bytes_in` | whole number | no |
+| `bytes_out` | whole number | no |
 | `connections` | list of [AppConnection](records.md#appconnection) | no |
+| `local_rate_in` | whole number | no |
+| `local_rate_out` | whole number | no |
 | `name` | text | yes |
+| `pid` | whole number | no |
+| `rate_in` | whole number | no |
+| `rate_out` | whole number | no |
 
 ## Approval
 
@@ -420,6 +435,16 @@ Whether the automatic block is in force now, and ``because`` of what (``ssh-acce
 | `because` | text | no |
 | `in_force` | true or false | no |
 
+## Battery
+
+The battery: how full (percent), whether it is plugged in, and the seconds left (None when it can not tell).
+
+| Field | Type | Always there |
+|---|---|---|
+| `percent` | number | no |
+| `plugged` | true or false | no |
+| `seconds_left` | whole number or null | no |
+
 ## BlockedAddress
 
 One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked).
@@ -498,12 +523,15 @@ One turn of the conversation around a finding.
 
 ## DiskUse
 
-One mounted disk: where it is mounted and how full it is (percent).
+One mounted disk: where it is mounted, how full it is (percent), and its size, used and free space (bytes).
 
 | Field | Type | Always there |
 |---|---|---|
+| `free` | whole number | no |
 | `mount` | text | yes |
 | `percent` | number | no |
+| `total` | whole number | no |
+| `used` | whole number | no |
 
 ## ErrorBody
 
@@ -737,6 +765,23 @@ The person accepted that verified threat records the DKG node listed before are 
 | `accepted` | whole number | no |
 | `still_listed` | whole number | no |
 
+## MemoryUse
+
+Memory in detail (bytes): all of it, what is available, used, wired, active, inactive and free (0 where this system does not say), and swap: its size, what is used and that in percent.
+
+| Field | Type | Always there |
+|---|---|---|
+| `active` | whole number | no |
+| `available` | whole number | no |
+| `free` | whole number | no |
+| `inactive` | whole number | no |
+| `swap_percent` | number | no |
+| `swap_total` | whole number | no |
+| `swap_used` | whole number | no |
+| `total` | whole number | no |
+| `used` | whole number | no |
+| `wired` | whole number | no |
+
 ## NamedRule
 
 One entry of a list no setting relaxes (always on, never allowed, not controllable, refused in every mode); ``permission``: the permission that lets an agent outside the sandbox through, when there is one.
@@ -747,9 +792,28 @@ One entry of a list no setting relaxes (always on, never allowed, not controllab
 | `permission` | text | no |
 | `why` | text | no |
 
+## NetworkInterface
+
+One network interface: its name, whether it is up, its speed (Mb/s, 0 unknown), whether it is the loopback, its bytes and packets in and out since boot, errors and drops, and its bytes per second now.
+
+| Field | Type | Always there |
+|---|---|---|
+| `bytes_in` | whole number | no |
+| `bytes_out` | whole number | no |
+| `drops` | whole number | no |
+| `errors` | whole number | no |
+| `loopback` | true or false | no |
+| `name` | text | yes |
+| `packets_in` | whole number | no |
+| `packets_out` | whole number | no |
+| `rate_in` | whole number | no |
+| `rate_out` | whole number | no |
+| `speed_mbps` | whole number | no |
+| `up` | true or false | no |
+
 ## NetworkTraffic
 
-Which programs talk to the internet now: bytes per second in and out (internet, then loopback) and each program. ``available`` False with ``reason`` when the system can not be read (then nothing else is filled).
+Which programs talk to the internet now: bytes per second in and out (internet, then loopback), each program, and how many connections reach a listed address (``threats``). ``available`` False with ``reason`` when the system can not be read (then nothing else is filled).
 
 | Field | Type | Always there |
 |---|---|---|
@@ -761,6 +825,7 @@ Which programs talk to the internet now: bytes per second in and out (internet, 
 | `rate_out` | whole number | no |
 | `reason` | text | no |
 | `taken_at` | number | no |
+| `threats` | whole number | no |
 
 ## NotificationPolicy
 
@@ -1512,13 +1577,23 @@ One stored approval that is not in force (it can not be read): how it is shown, 
 
 ## SystemStatus
 
-The machine now: CPU and memory use (percent), its disks, and how long it has been up (seconds).
+The machine now: CPU use (percent; per core, the load averages, logical and physical cores), memory use (percent, and in detail), its disks, the disks' read and write bytes per second, the network interfaces, how many processes run, the battery (None without one), and how long it has been up (seconds).
 
 | Field | Type | Always there |
 |---|---|---|
+| `battery` | [Battery](records.md#battery) or null | no |
+| `cpu_cores` | list of number | no |
+| `cpu_load` | list of number | no |
+| `cpu_logical` | whole number | no |
 | `cpu_percent` | number | no |
+| `cpu_physical` | whole number | no |
+| `disk_read_rate` | whole number | no |
+| `disk_write_rate` | whole number | no |
 | `disks` | list of [DiskUse](records.md#diskuse) | no |
+| `interfaces` | list of [NetworkInterface](records.md#networkinterface) | no |
+| `memory` | [MemoryUse](records.md#memoryuse) | no |
 | `memory_percent` | number | no |
+| `processes` | whole number | no |
 | `taken_at` | number | no |
 | `uptime_seconds` | number | no |
 
