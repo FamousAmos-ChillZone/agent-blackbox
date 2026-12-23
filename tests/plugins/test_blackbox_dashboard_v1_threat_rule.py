@@ -146,3 +146,57 @@ def test_the_direct_backend_reads_the_graph_lookup_and_a_failed_read_is_unavaila
     answer = _owner(v1, "ioc:domain:evil.example")
     assert answer.status_code == 503, answer.text
     assert answer.json()["error"]["code"] == "graph_unavailable"
+
+
+# ---------------------------------------------- the Graph page's rule facts (DEC-298, the desktop Graph page's move)
+#
+# The Graph page's rule panel shows a rule's name, severity and advisory id, and, when the community tier lists the
+# same identifier, what the community says of it: its stage and why, its enforcement, how many reporters, and when
+# this node first and last saw a report. A rule only the community lists is read as a community rule.
+
+COMMUNITY_ONLY = "ioc:domain:community-only.example"
+
+
+def _community(**extra):
+    return {URL_RULE: {"identifier": URL_RULE, "name": "evil dropper", "severity": "high", "stage": "corroborated",
+                       "stageReason": "3 reporters\x1b[31m agree", "enforcement": "flag", "reporterCount": 3,
+                       "firstSeen": 1766000000.0, "lastSeen": 1766400000.0},
+            COMMUNITY_ONLY: {"identifier": COMMUNITY_ONLY, "name": "phish kit host", "severity": "medium",
+                             "stage": "candidate", "stageReason": "one reporter", "enforcement": "monitor",
+                             "reporterCount": 1, "firstSeen": 1766300000.0, "lastSeen": 1766300000.0,
+                             "pattern": SECRET_PATTERN},
+            **extra}
+
+
+@pytest.fixture()
+def with_community(v1, monkeypatch):
+    rules = _rules()
+    rules.community = _community()
+    monkeypatch.setattr(load_blackbox("ruleset"), "peek", lambda cfg=None: rules)
+    return v1
+
+
+def test_the_owner_reads_a_rules_name_severity_and_advisory_id(v1, monkeypatch):
+    rules = _rules()
+    rules.iter_rules()[0][1]["advisoryId"] = "GHSA-1234-abcd-5678"
+    monkeypatch.setattr(load_blackbox("ruleset"), "peek", lambda cfg=None: rules)
+    rule = _owner(v1, URL_RULE).json()
+    assert (rule["name"], rule["severity"], rule["advisory_id"]) == ("evil dropper", "high", "GHSA-1234-abcd-5678")
+    assert rule["community"] is None, "a rule the community tier does not list has no community facts"
+
+
+def test_a_verified_rule_the_community_also_lists_carries_what_the_community_says(with_community):
+    rule = _owner(with_community, URL_RULE).json()
+    assert rule["tier"] == "verified"
+    assert rule["community"] == {"stage": "corroborated", "stage_reason": "3 reporters[31m agree",
+                                 "enforcement": "flag", "reporters": 3,
+                                 "first_seen": 1766000000.0, "last_seen": 1766400000.0}
+
+
+def test_a_rule_only_the_community_lists_is_read_as_a_community_rule_without_its_pattern(with_community):
+    answer = _owner(with_community, COMMUNITY_ONLY)
+    assert answer.status_code == 200, answer.text
+    rule = answer.json()
+    assert (rule["tier"], rule["category"], rule["name"], rule["severity"]) == ("community", "ioc", "phish kit host", "medium")
+    assert rule["community"]["stage"] == "candidate" and rule["community"]["reporters"] == 1
+    assert SECRET_PATTERN not in answer.text
