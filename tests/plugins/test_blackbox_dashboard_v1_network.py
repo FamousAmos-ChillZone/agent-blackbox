@@ -65,7 +65,7 @@ def test_the_reads_keep_what_the_page_shows_and_nothing_else(v1):
             {"remote_ip": "198.51.100.7", "remote_port": 443, "direction": "out", "local": False, "threat": "malware"}]}]}
     assert _send(v1, "GET", "lists").json() == {"items": LISTS, "next_cursor": None}
     remote = _send(v1, "GET", "remote").json()
-    assert remote == {"watching": True, "lock": False, "brute_force": REMOTE["brute_force"],
+    assert remote == {"watching": True, "lock": False, "lock_active": False, "brute_force": REMOTE["brute_force"],
                       "auto_block": {"in_force": True, "because": ""},
                       "blocked": [{"ip": "203.0.113.9", "reason": "failed logins", "until": 0.0}],
                       "failed_logins": [{"ip": "203.0.113.9", "count": 6, "users": ["root"], "last": 4.0}]}
@@ -83,7 +83,7 @@ def test_the_ssh_view_is_whole_but_carries_no_key_text_file_or_pid(v1):
                               "method": "publickey", "approved": None}]
     assert ssh["recent"] == [{"at": 3.0, "text": "A key logged in", "kind": "login"}]
     assert ssh["freeze"] == {"frozen": True, "since": 9.0, "reason": "frozen by the person", "level": "trusted",
-                             "organisation": "", "in_effect": True}
+                             "organisation": "", "in_effect": True, "auto_release_at": None}
     assert ssh["refused"] == "" and ssh["control"] == {"supported": True, "error": "", "in_effect": True, "fresh": True}
     text = _send(v1, "GET", "ssh").text
     assert "authorized_keys" not in text and "AAAA" not in text and '"pid"' not in text
@@ -140,7 +140,7 @@ def test_the_owner_freezes_the_machine_at_once_and_only_at_the_trusted_level(v1)
     frozen = _send(v1, "POST", "freeze", {"reason": "I saw a login I do not know", "auto_release_seconds": 3600})
     assert frozen.status_code == 200, frozen.text
     assert frozen.json() == {"frozen": True, "since": 9.0, "reason": "frozen by the person", "level": "trusted",
-                             "organisation": "", "in_effect": True}
+                             "organisation": "", "in_effect": True, "auto_release_at": None}
     assert v1.sent == [("freeze", {"level": "trusted", "reason": "I saw a login I do not know",
                                    "auto_release_seconds": 3600})]
     assert _send(v1, "POST", "freeze", {"level": "full"}).status_code == 400   # a full freeze is never a client's

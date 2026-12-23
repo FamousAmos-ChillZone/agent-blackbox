@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:65ef7df56d1a03c3931329ee34f200a3bf533d0608dba34ad916ca8493fde059 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:c268ea0067206b4b558766ff23d4a6b5867d1b4e1a91e53ff17f96c8078e195e */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -1389,9 +1389,6 @@ var ReportSigner = class {
     this.environment = environment;
     this.graph = graph;
   }
-  privateKey;
-  environment;
-  graph;
   sign(statementType, payload) {
     return signEnvelope(this.privateKey, { statementType, environment: this.environment, graph: this.graph }, payload);
   }
@@ -4261,7 +4258,8 @@ var FREEZESTATUS_FIELDS = [
   ["reason", () => ""],
   ["level", () => ""],
   ["organisation", () => ""],
-  ["in_effect", () => false]
+  ["in_effect", () => false],
+  ["auto_release_at", () => null]
 ];
 function decodeFreezeStatus(body) {
   return decodeWith(body, "FreezeStatus", FREEZESTATUS_FIELDS);
@@ -5119,6 +5117,7 @@ function decodeFailedLogin(body) {
 var REMOTEACCESS_FIELDS = [
   ["watching", () => false],
   ["lock", () => false],
+  ["lock_active", () => false],
   ["brute_force", () => decodeBruteForce({}), decodeBruteForce],
   ["auto_block", () => decodeAutoBlock({}), decodeAutoBlock],
   ["blocked", () => [], decodeBlockedAddress],
@@ -5176,7 +5175,10 @@ function decodeListSizeAcceptance(body) {
 }
 var REMOTESETTINGSCHANGE_FIELDS = [
   ["lock", () => null],
-  ["brute_force_enabled", () => null]
+  ["brute_force_enabled", () => null],
+  ["brute_force_failures", () => null],
+  ["brute_force_window_minutes", () => null],
+  ["brute_force_block_minutes", () => null]
 ];
 function decodeRemoteSettingsChange(body) {
   return decodeWith(body, "RemoteSettingsChange", REMOTESETTINGSCHANGE_FIELDS);
@@ -5848,12 +5850,17 @@ var NetworkShield = class extends Namespace {
   acceptListSize(list) {
     return this.change(op("shields.network.accept_list_size"), { list }, true);
   }
-  /** Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person). */
+  /** Lock or unlock remote access, switch the automatic block on or off, and/or set its rules (`failures` failed logins
+   * within `windowMinutes` block an address for `blockMinutes`); unlocking, off and a looser rule wait for the person. */
   remoteSettings(options2) {
-    return this.change(op("shields.network.remote_settings"), {
-      ...options2.lock !== void 0 ? { lock: options2.lock } : {},
-      ...options2.autoBlock !== void 0 ? { brute_force_enabled: options2.autoBlock } : {}
-    });
+    const fields2 = [
+      ["lock", options2.lock],
+      ["brute_force_enabled", options2.autoBlock],
+      ["brute_force_failures", options2.failures],
+      ["brute_force_window_minutes", options2.windowMinutes],
+      ["brute_force_block_minutes", options2.blockMinutes]
+    ];
+    return this.change(op("shields.network.remote_settings"), Object.fromEntries(fields2.filter(([, value]) => value !== void 0)));
   }
   /** Unblock an address the automatic block blocked (that waits for the person). */
   unblock(ip) {

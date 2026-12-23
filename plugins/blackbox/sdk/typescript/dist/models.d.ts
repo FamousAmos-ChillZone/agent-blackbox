@@ -194,7 +194,7 @@ export interface SshOrganisation {
     name: string;
     level?: string | null;
 }
-/** Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), and whether it is ``in_effect`` now. The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``). */
+/** Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), whether it is ``in_effect`` now, and when it lifts by itself (``auto_release_at``, unix seconds; None when it does not). The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``). */
 export interface FreezeStatus {
     frozen?: boolean;
     since?: number | null;
@@ -202,6 +202,7 @@ export interface FreezeStatus {
     level?: string;
     organisation?: string;
     in_effect?: boolean;
+    auto_release_at?: number | null;
 }
 /** SSH access as Network Shield sees it. *enabled*: the helper reports SSH control in effect now; *sessions*: live sessions into this machine; *keys_waiting*: keys that can log in and are not approved. The Network Shield page's whole view: the stored and effective level and every level there is, the organisation that manages it, why the level would lock everyone out (``refused``, "" when it would not), the helper's control, the keys that can log in (``keys_complete`` False with ``keys_reason`` when they could not all be read), the fingerprints the person approved here (``own_approvals``), stored approvals not in force, the sessions now, recent events and the freeze. */
 export interface SshAccessStatus {
@@ -900,10 +901,11 @@ export interface FailedLogin {
     users?: readonly string[];
     last?: number;
 }
-/** Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked, the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins. */
+/** Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked (``lock``, the saved setting) and whether that lock is in force now (``lock_active``, as the helper measured it), the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins. */
 export interface RemoteAccess {
     watching?: boolean;
     lock?: boolean;
+    lock_active?: boolean;
     brute_force?: BruteForce;
     auto_block?: AutoBlock;
     blocked?: readonly BlockedAddress[];
@@ -942,10 +944,13 @@ export interface SshKeyRemovalRequested {
 export interface ListSizeAcceptance {
     list: string;
 }
-/** Lock or unlock remote access, and/or switch the automatic block on or off (unlocking and switching it off wait for the person). */
+/** Lock or unlock remote access, switch the automatic block on or off, and/or set its rules: how many failed logins (``brute_force_failures``, 3 to 50) within how many minutes (``brute_force_window_minutes``, 1 to 120) block an address for how long (``brute_force_block_minutes``, 5 to 10080). Unlocking, switching it off and any looser rule (more failures, a shorter window, a shorter block) wait for the person; the rest apply at once. */
 export interface RemoteSettingsChange {
     lock?: boolean | null;
     brute_force_enabled?: boolean | null;
+    brute_force_failures?: number | null;
+    brute_force_window_minutes?: number | null;
+    brute_force_block_minutes?: number | null;
 }
 /** Unblock one address (that waits for the person). */
 export interface AddressUnblock {

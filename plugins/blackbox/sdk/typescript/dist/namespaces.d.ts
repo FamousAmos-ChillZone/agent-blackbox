@@ -262,10 +262,14 @@ export declare class NetworkShield extends Namespace {
     }): Promise<Change<m.FreezeStatus>>;
     /** Accept a public list's new size (that waits for the person); the change's value is every list. */
     acceptListSize(list: string): Promise<Change<Page<m.PublicList>>>;
-    /** Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person). */
+    /** Lock or unlock remote access, switch the automatic block on or off, and/or set its rules (`failures` failed logins
+     * within `windowMinutes` block an address for `blockMinutes`); unlocking, off and a looser rule wait for the person. */
     remoteSettings(options: {
         lock?: boolean;
         autoBlock?: boolean;
+        failures?: number;
+        windowMinutes?: number;
+        blockMinutes?: number;
     }): Promise<Change<m.RemoteLock>>;
     /** Unblock an address the automatic block blocked (that waits for the person). */
     unblock(ip: string): Promise<Change<m.RemoteLock>>;

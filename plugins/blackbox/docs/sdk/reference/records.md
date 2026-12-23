@@ -649,10 +649,11 @@ Freeze this machine now, at the trusted level: only approved SSH keys and the or
 
 ## FreezeStatus
 
-Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), and whether it is ``in_effect`` now. The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``).
+Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), whether it is ``in_effect`` now, and when it lifts by itself (``auto_release_at``, unix seconds; None when it does not). The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``).
 
 | Field | Type | Always there |
 |---|---|---|
+| `auto_release_at` | number or null | no |
 | `frozen` | true or false | no |
 | `in_effect` | true or false | no |
 | `level` | text | no |
@@ -915,7 +916,7 @@ One public blocklist: its id and name, how many names it holds, its ``problem`` 
 
 ## RemoteAccess
 
-Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked, the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins.
+Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked (``lock``, the saved setting) and whether that lock is in force now (``lock_active``, as the helper measured it), the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins.
 
 | Field | Type | Always there |
 |---|---|---|
@@ -924,6 +925,7 @@ Remote access to this machine: whether the helper reports it (``watching``), whe
 | `brute_force` | [BruteForce](records.md#bruteforce) | no |
 | `failed_logins` | list of [FailedLogin](records.md#failedlogin) | no |
 | `lock` | true or false | no |
+| `lock_active` | true or false | no |
 | `watching` | true or false | no |
 
 ## RemoteLock
@@ -938,11 +940,14 @@ What a remote write answers: the lock, the automatic block's settings and the bl
 
 ## RemoteSettingsChange
 
-Lock or unlock remote access, and/or switch the automatic block on or off (unlocking and switching it off wait for the person).
+Lock or unlock remote access, switch the automatic block on or off, and/or set its rules: how many failed logins (``brute_force_failures``, 3 to 50) within how many minutes (``brute_force_window_minutes``, 1 to 120) block an address for how long (``brute_force_block_minutes``, 5 to 10080). Unlocking, switching it off and any looser rule (more failures, a shorter window, a shorter block) wait for the person; the rest apply at once.
 
 | Field | Type | Always there |
 |---|---|---|
+| `brute_force_block_minutes` | whole number or null | no |
 | `brute_force_enabled` | true or false or null | no |
+| `brute_force_failures` | whole number or null | no |
+| `brute_force_window_minutes` | whole number or null | no |
 | `lock` | true or false or null | no |
 
 ## RestartNeeded

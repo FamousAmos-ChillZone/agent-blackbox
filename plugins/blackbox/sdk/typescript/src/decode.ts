@@ -331,6 +331,7 @@ const FREEZESTATUS_FIELDS: readonly Field[] = [
   ["level", () => ""],
   ["organisation", () => ""],
   ["in_effect", () => false],
+  ["auto_release_at", () => null],
 ];
 
 export function decodeFreezeStatus(body: unknown): m.FreezeStatus {
@@ -1341,6 +1342,7 @@ export function decodeFailedLogin(body: unknown): m.FailedLogin {
 const REMOTEACCESS_FIELDS: readonly Field[] = [
   ["watching", () => false],
   ["lock", () => false],
+  ["lock_active", () => false],
   ["brute_force", () => decodeBruteForce({}), decodeBruteForce],
   ["auto_block", () => decodeAutoBlock({}), decodeAutoBlock],
   ["blocked", () => [], decodeBlockedAddress],
@@ -1415,6 +1417,9 @@ export function decodeListSizeAcceptance(body: unknown): m.ListSizeAcceptance {
 const REMOTESETTINGSCHANGE_FIELDS: readonly Field[] = [
   ["lock", () => null],
   ["brute_force_enabled", () => null],
+  ["brute_force_failures", () => null],
+  ["brute_force_window_minutes", () => null],
+  ["brute_force_block_minutes", () => null],
 ];
 
 export function decodeRemoteSettingsChange(body: unknown): m.RemoteSettingsChange {

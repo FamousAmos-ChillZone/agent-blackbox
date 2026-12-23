@@ -1653,8 +1653,18 @@
         "type": "object"
       },
       "FreezeStatus": {
-        "description": "Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` (\"\" the person's own), and whether it is ``in_effect`` now. The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``).",
+        "description": "Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` (\"\" the person's own), whether it is ``in_effect`` now, and when it lifts by itself (``auto_release_at``, unix seconds; None when it does not). The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``).",
         "properties": {
+          "auto_release_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "frozen": {
             "type": "boolean"
           },
@@ -2291,7 +2301,7 @@
         "type": "object"
       },
       "RemoteAccess": {
-        "description": "Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked, the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins.",
+        "description": "Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked (``lock``, the saved setting) and whether that lock is in force now (``lock_active``, as the helper measured it), the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins.",
         "properties": {
           "auto_block": {
             "$ref": "#/components/schemas/AutoBlock"
@@ -2312,6 +2322,9 @@
             "type": "array"
           },
           "lock": {
+            "type": "boolean"
+          },
+          "lock_active": {
             "type": "boolean"
           },
           "watching": {
@@ -2339,12 +2352,42 @@
         "type": "object"
       },
       "RemoteSettingsChange": {
-        "description": "Lock or unlock remote access, and/or switch the automatic block on or off (unlocking and switching it off wait for the person).",
+        "description": "Lock or unlock remote access, switch the automatic block on or off, and/or set its rules: how many failed logins (``brute_force_failures``, 3 to 50) within how many minutes (``brute_force_window_minutes``, 1 to 120) block an address for how long (``brute_force_block_minutes``, 5 to 10080). Unlocking, switching it off and any looser rule (more failures, a shorter window, a shorter block) wait for the person; the rest apply at once.",
         "properties": {
+          "brute_force_block_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "brute_force_enabled": {
             "anyOf": [
               {
                 "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "brute_force_failures": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "brute_force_window_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
               },
               {
                 "type": "null"

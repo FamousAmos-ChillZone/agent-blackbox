@@ -122,12 +122,13 @@ class FailedLogin(_Record):
 
 @dataclass(frozen=True)
 class RemoteAccess(_Record):
-    """Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked, the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins."""
+    """Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked (``lock``, the saved setting) and whether that lock is in force now (``lock_active``, as the helper measured it), the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins."""
 
     _NESTED: ClassVar[dict[str, type]] = {"brute_force": BruteForce, "auto_block": AutoBlock, "blocked": BlockedAddress, "failed_logins": FailedLogin}
 
     watching: bool = False
     lock: bool = False
+    lock_active: bool = False
     brute_force: BruteForce = field(default_factory=BruteForce)
     auto_block: AutoBlock = field(default_factory=AutoBlock)
     blocked: tuple[BlockedAddress, ...] = ()
@@ -192,10 +193,13 @@ class ListSizeAcceptance(_Record):
 
 @dataclass(frozen=True)
 class RemoteSettingsChange(_Record):
-    """Lock or unlock remote access, and/or switch the automatic block on or off (unlocking and switching it off wait for the person)."""
+    """Lock or unlock remote access, switch the automatic block on or off, and/or set its rules: how many failed logins (``brute_force_failures``, 3 to 50) within how many minutes (``brute_force_window_minutes``, 1 to 120) block an address for how long (``brute_force_block_minutes``, 5 to 10080). Unlocking, switching it off and any looser rule (more failures, a shorter window, a shorter block) wait for the person; the rest apply at once."""
 
     lock: Optional[bool] = None
     brute_force_enabled: Optional[bool] = None
+    brute_force_failures: Optional[int] = None
+    brute_force_window_minutes: Optional[int] = None
+    brute_force_block_minutes: Optional[int] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
