@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:adf37c59f3d6350268d0daded797783942bf67ad6d90bb7287ef734810bd241b */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:a2eba13717e72672f9da47b298d867e866c9a22efebd8c2d52057aa74d3b275d */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4446,17 +4446,8 @@ var SETTINGSCHANGE_FIELDS = [
 function decodeSettingsChange(body) {
   return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS);
 }
-var PROMPTTEXTSTATE_FIELDS = [
-  ["stored", () => 0],
-  ["since", () => null],
-  ["statement", () => ""]
-];
-function decodePromptTextState(body) {
-  return decodeWith(body, "PromptTextState", PROMPTTEXTSTATE_FIELDS);
-}
 var PROMPTTEXTDELETED_FIELDS = [
-  ["deleted", () => 0],
-  ["prompt_text", () => decodePromptTextState({}), decodePromptTextState]
+  ["deleted", () => 0]
 ];
 function decodePromptTextDeleted(body) {
   return decodeWith(body, "PromptTextDeleted", PROMPTTEXTDELETED_FIELDS);
@@ -5406,7 +5397,6 @@ var DECODERS2 = {
   CategoryChange: decodeCategoryChange,
   Settings: decodeSettings,
   SettingsChange: decodeSettingsChange,
-  PromptTextState: decodePromptTextState,
   PromptTextDeleted: decodePromptTextDeleted,
   Agent: decodeAgent,
   AgentProtection: decodeAgentProtection,
@@ -5581,7 +5571,6 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/shields/{id}/settings", operation: "shields.settings", scopes: ["owner"], changes: false, mayHold: false, response: "ShieldSettingsForm" },
   { method: "POST", path: "/api/v1/shields/{id}/settings", operation: "shields.update_settings", scopes: ["owner"], changes: true, mayHold: true, response: "ShieldSettingsForm" },
   { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true, response: "Settings" },
-  { method: "GET", path: "/api/v1/settings/prompt-text", operation: "settings.prompt_text", scopes: ["owner"], changes: false, mayHold: false, response: "PromptTextState" },
   { method: "POST", path: "/api/v1/settings/prompt-text/delete", operation: "settings.delete_prompt_text", scopes: ["owner"], changes: true, mayHold: false, response: "PromptTextDeleted" },
   { method: "GET", path: "/api/v1/settings/history/export", operation: "settings.export_history", scopes: ["owner"], changes: false, mayHold: false, response: "ExportedInstance" }
 ];
@@ -5802,11 +5791,8 @@ var Settings = class extends Namespace {
   update(change) {
     return this.change(op("settings.update"), Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== void 0)));
   }
-  /** Whether the text of the person's prompts is kept: how many entries hold it, since when, in one sentence. */
-  promptText() {
-    return this.fetchOne(op("settings.prompt_text"));
-  }
-  /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). */
+  /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). The
+   * answer says only how many entries lost their text: read the state after with `agents.prompt_text`. */
   deletePromptText() {
     return this.post(op("settings.delete_prompt_text"), {});
   }

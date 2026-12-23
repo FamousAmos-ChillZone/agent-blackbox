@@ -926,21 +926,21 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,031 Python files, 153,084 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,031 Python files, 153,094 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 211 | 30,662 | `████████████████████` |
-| `kernel/` | 135 | 17,466 | `███████████` |
+| `kernel/` | 135 | 17,501 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,737 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 69 | 9,105 | `██████` |
+| `dashboard/` | 69 | 9,120 | `██████` |
 | `ruleset/` | 46 | 8,410 | `█████` |
-| `engine/` | 45 | 6,578 | `████` |
+| `engine/` | 45 | 6,555 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `sdk/` | 41 | 4,991 | `███` |
+| `sdk/` | 41 | 4,974 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
@@ -1504,7 +1504,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 69 files · 9,105 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 69 files · 9,120 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1734,7 +1734,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 135 files · 17,466 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 135 files · 17,501 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -2011,7 +2011,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 45 files · 6,578 lines</summary>
+<summary><b><code>engine/</code></b> · 45 files · 6,555 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2034,7 +2034,7 @@ Click a module to open its file list.
 | `facade.py` | The ``Engine``: the one object the v1 handlers (and later the CLI) use over the existing packages |
 | `findings/__init__.py` | The engine's reads about one stored finding that are not conversation text: the watch rule a finding |
 | `findings/watch.py` | The watch suggestion for one stored finding occurrence |
-| `history/__init__.py` | The person's own agent history through v1, the owner's (the companion app's Settings screen): whether the text of |
+| `history/__init__.py` | The person's own agent history through v1, the owner's (the companion app's Settings screen): deleting the kept |
 | `instances.py` | The agents screen's instances and coverage, read from ``agent_hooks`` and mapped to the public records |
 | `jobs.py` | The engine's long calls (a graph sync, an agent rescan): each runs on a daemon thread of its own and is asked |
 | `models/__init__.py` | The engine SDK's public records (``records``) and the facts the generators read from them (``schema``) |
@@ -2108,7 +2108,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 41 files · 4,991 lines</summary>
+<summary><b><code>sdk/</code></b> · 41 files · 4,974 lines</summary>
 
 | File | What it does |
 |---|---|
