@@ -55,6 +55,7 @@ from .extensions import Registrar, ShieldExtension
 from .files.mode import one_resolution
 from .alerting import alerts
 from .json_records import JsonValue
+from .modes import mode_of as _mode_of
 from .local_only import LOCAL_ONLY_SOURCE, LOCAL_ONLY_SOURCES, local_only as _local_only
 from .network.lockdown import hosts_in   # the hosts a call names, as Network Shield reads them (watch rules)
 from .packs import TABLE_MAX_BYTES, ShieldData, load_shield_data, read_json_file
@@ -203,14 +204,6 @@ def unlocked(shield_id: str) -> frozenset[str]:
     """The options of *shield_id* an installed add-on makes available."""
     _registry()
     return extensions.unlocked(shield_id)
-
-
-def _mode_of(shield: Shield) -> ShieldMode:
-    try:
-        return shield.mode()
-    except Exception as exc:   # a mode that cannot be read is off (fails toward OFF)
-        logger.warning("blackbox: shield %s mode could not be read: %s", shield.id, exc)
-        return ShieldMode(enabled=False, unreadable=True)
 
 
 def snapshot() -> ShieldsSnapshot:
