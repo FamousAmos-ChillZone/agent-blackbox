@@ -78,12 +78,14 @@ def test_every_read_without_a_behaviour_of_its_own_answers_its_record(operation)
 
 
 @pytest.mark.parametrize("operation", _default_ops("POST"))
-def test_every_change_without_a_behaviour_of_its_own_is_recorded_and_held_when_asked(operation):
+def test_every_post_without_a_behaviour_of_its_own_answers_and_a_change_is_recorded_and_held_when_asked(operation):
     route = BY_OP[operation]
     with FakeEngine() as fake:
         bb = fake.connect()
         done = bb.request("POST", _path(route), body={"marker": operation})
-        assert done.status == 200 and fake.changes[-1] == (operation, {"marker": operation})
+        assert done.status == 200
+        # a POST that changes nothing (a hook event is judged, like a check) is answered, never recorded as a change
+        assert fake.changes == ([(operation, {"marker": operation})] if route.changes else [])
         if route.may_hold:
             fake.hold_changes = True
             held = bb.request("POST", _path(route), body={"marker": "again"})
@@ -97,3 +99,11 @@ def test_a_scripted_answer_is_what_the_fake_answers():
         scripted = model.from_json(fake.example(route.operation))
         fake.answer(route.operation, scripted)
         assert model.from_json(fake.connect().request("GET", _path(route)).body) == scripted
+
+
+def test_both_fakes_answer_the_examples_the_contract_generates():
+    from _blackbox_loader import load_blackbox
+    contract = load_blackbox("engine.contract")
+    for path, text in ((contract.PYTHON_EXAMPLES_FILE, contract.python_examples_text()),
+                       (contract.TYPESCRIPT_EXAMPLES_FILE, contract.typescript_examples_text())):
+        assert path.read_text(encoding="utf-8") == text, "run: python -m plugins.blackbox.engine.contract"

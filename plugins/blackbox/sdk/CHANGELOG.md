@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- Both test engines (`FakeEngine`) serve every operation of the API. One without a behaviour of its own answers the
+  spec's example until a test scripts it (`answer(operation, record)`, `example(operation)`); a change is recorded
+  in `changes` and held with `hold_changes`. `NOT_SERVED` names, with its reason, each operation a test engine does
+  not stand in for (answering an approval: use `approve(id)` / `deny(id)`).
 - Both clients set a folder's sandbox access (`permissions.folders_set`): Python
   `bb.permissions.set_folder(path, access, agent=..., project=...)`, TypeScript
   `bb.permissions.setFolder(path, access, { agent, project })`. A `Change` like every permissions write: a new rule or

@@ -8,6 +8,7 @@ Usage::
     contract.python_models_text()   # == plugins/blackbox/sdk/python/blackbox/models.py
     contract.python_routes_text()   # == plugins/blackbox/sdk/python/blackbox/routes.py
     contract.typescript_models_text()   # == plugins/blackbox/sdk/typescript/src/generated/models.ts
+    contract.python_examples_text()     # == ...python/blackbox/testing/examples.py (the FakeEngines' answers)
 
 Regenerate the committed files after changing a record or a route::
 
@@ -24,6 +25,7 @@ from .client_source import (
     python_record_text,
     python_routes_text,
 )
+from .fake_examples import python_examples_text, typescript_examples_text
 from .openapi import API_VERSION, openapi_document, openapi_text
 from .routes import AGENT, IDEMPOTENCY_KEY, IDEMPOTENCY_KEY_FORM, OWNER, RAW, ROUTES, UNIDENTIFIED, VIEWER, Param, Route
 from .typescript_source import typescript_decoders_text, typescript_models_text
@@ -38,6 +40,9 @@ PYTHON_CLIENT_FOLDER = SDK_FOLDER / "python" / "blackbox"
 PYTHON_ROUTES_FILE = SDK_FOLDER / "python" / "blackbox" / "routes.py"
 TYPESCRIPT_MODELS_FILE = SDK_FOLDER / "typescript" / "src" / "generated" / "models.ts"
 TYPESCRIPT_DECODERS_FILE = SDK_FOLDER / "typescript" / "src" / "generated" / "decode.ts"
+#: Both FakeEngines' example answers (``fake_examples``).
+PYTHON_EXAMPLES_FILE = SDK_FOLDER / "python" / "blackbox" / "testing" / "examples.py"
+TYPESCRIPT_EXAMPLES_FILE = SDK_FOLDER / "typescript" / "src" / "generated" / "examples.ts"
 
 
 def write_generated() -> list[Path]:
@@ -52,11 +57,13 @@ def write_generated() -> list[Path]:
     PYTHON_ROUTES_FILE.write_text(python_routes_text(), encoding="utf-8")
     TYPESCRIPT_MODELS_FILE.write_text(typescript_models_text(), encoding="utf-8")
     TYPESCRIPT_DECODERS_FILE.write_text(typescript_decoders_text(), encoding="utf-8")
+    PYTHON_EXAMPLES_FILE.write_text(python_examples_text(), encoding="utf-8")
+    TYPESCRIPT_EXAMPLES_FILE.write_text(typescript_examples_text(), encoding="utf-8")
     return [SPEC_FILE, PYTHON_MODELS_FILE, PYTHON_RECORD_FILE, *parts, PYTHON_ROUTES_FILE, TYPESCRIPT_MODELS_FILE,
-            TYPESCRIPT_DECODERS_FILE]
+            TYPESCRIPT_DECODERS_FILE, PYTHON_EXAMPLES_FILE, TYPESCRIPT_EXAMPLES_FILE]
 
 
 __all__ = [
-    "AGENT", "API_VERSION", "IDEMPOTENCY_KEY", "IDEMPOTENCY_KEY_FORM", "OWNER", "PYTHON_CLIENT_FOLDER", "PYTHON_MODELS_FILE", "PYTHON_RECORD_FILE", "PYTHON_ROUTES_FILE", "RAW", "ROUTES", "SPEC_FILE", "TYPESCRIPT_DECODERS_FILE", "TYPESCRIPT_MODELS_FILE", "UNIDENTIFIED", "VIEWER", "Param", "Route",
-    "openapi_document", "openapi_text", "python_model_parts", "python_models_text", "python_record_text", "python_routes_text", "typescript_decoders_text", "typescript_models_text", "write_generated",
+    "AGENT", "API_VERSION", "IDEMPOTENCY_KEY", "IDEMPOTENCY_KEY_FORM", "OWNER", "PYTHON_CLIENT_FOLDER", "PYTHON_EXAMPLES_FILE", "PYTHON_MODELS_FILE", "PYTHON_RECORD_FILE", "PYTHON_ROUTES_FILE", "RAW", "ROUTES", "SPEC_FILE", "TYPESCRIPT_DECODERS_FILE", "TYPESCRIPT_EXAMPLES_FILE", "TYPESCRIPT_MODELS_FILE", "UNIDENTIFIED", "VIEWER", "Param", "Route",
+    "openapi_document", "openapi_text", "python_examples_text", "python_model_parts", "python_models_text", "python_record_text", "python_routes_text", "typescript_decoders_text", "typescript_examples_text", "typescript_models_text", "write_generated",
 ]
