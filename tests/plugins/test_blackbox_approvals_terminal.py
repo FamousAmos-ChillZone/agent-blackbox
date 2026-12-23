@@ -298,6 +298,39 @@ def test_blackbox_approve_says_so_when_the_engine_is_not_running_or_the_key_is_n
         assert command._owner_client(tty) is None and words in tty.shown.getvalue()
 
 
+def test_under_a_hermes_profile_the_commands_reach_the_engine_of_the_main_home(tmp_path, monkeypatch, capsys):
+    """Hermes runs a named profile with HERMES_HOME=<root>/profiles/<name>; the plugin's one engine for every profile
+    lives in <root>/blackbox (``constants.blackbox_home``), and its record names the port it took. ``blackbox
+    approve`` and ``blackbox status`` connect to THAT engine — the one this install runs — not to whatever answers
+    on the default port."""
+    import importlib
+    import json
+    import shutil
+    import socket
+
+    from plugins.blackbox import cli
+    from plugins.blackbox.kernel import bundled_sdk
+    testing = importlib.import_module(bundled_sdk.client().__name__ + ".testing")
+    root = tmp_path / "hermes-root"
+    (root / "profiles" / "work").mkdir(parents=True)
+    main_home = root / "blackbox"
+    main_home.mkdir(mode=0o700)
+    with socket.socket() as probe:   # a port nothing listens on: the default port is never asked
+        probe.bind(("127.0.0.1", 0))
+        closed_port = probe.getsockname()[1]
+    monkeypatch.delenv("BLACKBOX_HOME", raising=False)
+    monkeypatch.setenv("BLACKBOX_PORT", str(closed_port))
+    monkeypatch.setenv("HERMES_HOME", str(root / "profiles" / "work"))
+    with testing.FakeEngine() as engine:
+        for name in ("engine.json", "dashboard-change.key"):   # the engine runs from the main home
+            shutil.copy2(engine.home / name, main_home / name)
+        assert json.loads((main_home / "engine.json").read_text(encoding="utf-8"))["port"] == engine.port
+        tty = Tty("")
+        bb = approvals.approve_command._owner_client(tty)
+        assert bb is not None and bb.running and bb.scope == "owner", tty.shown.getvalue()
+        assert cli._print_engine() is not None and "engine:            running, version" in capsys.readouterr().out
+
+
 def test_a_held_stop_is_confirmed_through_the_engine_sdk_by_default(monkeypatch):
     """Regression (FIX-1118): blackbox stop's DEFAULT confirmation is blackbox approve over the owner client's own
     approvals; then the Stop, sent again, applies once. Start applies at once, and directly when no engine answers."""

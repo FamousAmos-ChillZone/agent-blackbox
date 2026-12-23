@@ -398,6 +398,22 @@ def test_the_home_is_found_by_asking_the_port_and_checked_against_its_record(tmp
         assert bb.home == home and bb.scope == "owner"
 
 
+def test_under_a_hermes_profile_the_owner_believes_the_main_homes_engine(tmp_path, monkeypatch):
+    """Hermes runs a named profile with HERMES_HOME=<root>/profiles/<name>, and the one engine for every profile lives
+    in <root>/blackbox (the plugin's ``constants.blackbox_home``). Asked by port, the owner client believes that home,
+    as it does without a profile (J14 still holds: any other home is refused)."""
+    for name in ("BLACKBOX_HOME", "BLACKBOX_PORT"):
+        monkeypatch.delenv(name, raising=False)
+    hermes = tmp_path / "hermes"
+    home = hermes / "blackbox"
+    home.mkdir(parents=True, mode=0o700)
+    _owner_key(home)
+    with FakeListener(home) as engine:
+        engine.write_record()
+        bb = blackbox.connect(port=engine.port, environ={"HERMES_HOME": str(hermes / "profiles" / "work")})
+        assert bb.home == home and bb.scope == "owner"
+
+
 def test_a_listener_naming_another_home_never_makes_an_owner(tmp_path, monkeypatch):
     """J14: an impostor on the port names ITS home with ITS key; asked by port, the client refuses to be its
     owner (the home is not the expected one) and sends it nothing secret."""
