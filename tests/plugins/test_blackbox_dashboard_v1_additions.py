@@ -270,3 +270,50 @@ def test_the_listing_says_a_write_is_judged_without_asking_its_judge(v1):
     listed = {item["name"]: item for item in _get(v1, f"/api/v1/shields/{NETWORK}/additions", _owner(v1)).json()["items"]}
     assert listed["history-clear"]["judged"] is True and listed["history-note"]["judged"] is False
     assert asked == []
+
+
+# -- one owner, one judge, across add-ons (the review's MUST on BE1) --------------------------------------------------
+
+def _use_as(package, *additions):
+    extensions = load_blackbox("shields.extensions")
+    registrar = extensions.Registrar(provider_package=package)
+    for addition in additions:
+        registrar.add_v1(addition)
+    extensions.use(registrar)
+
+
+def test_a_write_two_add_ons_register_is_served_by_neither_and_never_under_the_others_judge(v1):
+    """Two add-ons registering the same v1 write: the engine served the first one's handler under the last one's
+    judge (or under none), and listed it as judged from the merged map. Neither is served (fail closed: who owns the
+    write can not be decided fairly, and a handler under another's judge is worse than a missing write), and the
+    reason, naming both, is kept in the add-on problems."""
+    ran = []
+    _use_as("first_addon", _clear(handler=lambda context, body: ran.append("first") or Cleared(removed=1)))
+    _use_as("second_addon", _clear(handler=lambda context, body: ran.append("second") or Cleared(removed=2),
+                                   weakens=lambda body: ["Clear the connection history (second judge)"]))
+    sent = _post(v1, f"/api/v1/shields/{NETWORK}/addition", {"name": "history-clear", "body": {"count": 1}})
+    assert sent.status_code == 404, sent.json()
+    assert ran == []
+    listed = _get(v1, f"/api/v1/shields/{NETWORK}/additions", _owner(v1)).json()["items"]
+    assert "history-clear" not in {item["name"] for item in listed}
+    shields = load_blackbox("shields")
+    assert "history-clear" not in (shields.get(NETWORK).api.weakening if shields.get(NETWORK).api else {})
+    reasons = [problem for problem in shields.extensions.problems() if "history-clear" in problem]
+    assert reasons and "first_addon" in reasons[0] and "second_addon" in reasons[0]
+
+
+def test_a_read_two_add_ons_register_is_served_by_neither(v1):
+    _use_as("first_addon", _addition())
+    _use_as("second_addon", _addition(handler=lambda context, params: Downloads(folder="theirs", files=9)))
+    assert _get(v1, f"/api/v1/shields/{FILES}/addition?name=downloads", _owner(v1)).status_code == 404
+    listed = _get(v1, f"/api/v1/shields/{FILES}/additions", _owner(v1)).json()["items"]
+    assert "downloads" not in {item["name"] for item in listed}
+
+
+def test_two_add_ons_with_different_writes_are_each_served_under_their_own_judge(v1):
+    _use_as("first_addon", _clear(weakens=lambda body: ["first judge"]))
+    _use_as("second_addon", _clear(name="history-note", handler=lambda context, body: Cleared(removed=7)))
+    held = _post(v1, f"/api/v1/shields/{NETWORK}/addition", {"name": "history-clear", "body": {}})
+    assert held.status_code == 428 and "first judge" in held.json()["approval"]["summary"]
+    done = _post(v1, f"/api/v1/shields/{NETWORK}/addition", {"name": "history-note", "body": {}})
+    assert done.status_code == 200 and done.json()["provider"] == "second_addon"
