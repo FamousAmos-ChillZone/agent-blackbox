@@ -1,4 +1,4 @@
-"""What the FakeEngine answers for an operation it has no behaviour of its own for (DEC-348).
+"""What the FakeEngine answers for an operation it has no behaviour of its own for.
 
 The fake's own behaviour (``FakeEngine.OWN``: the check, events, findings, held changes, settings, asks, agents, jobs)
 stays as it is. Every other public operation answers what the test scripted for it (``FakeEngine.answer``), else
