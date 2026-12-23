@@ -128,7 +128,8 @@ In Python, put both sends inside `with bb.idempotency_key():`. In TypeScript, pu
 `await bb.withIdempotencyKey(async () => { ... })`. A connection error from a change also names its key
 (`error.idempotency_key`, `error.idempotencyKey`), so you can send that change again under it later.
 
-- One key names one change. Another change under the same key is refused with `idempotency_key_reused`.
+- One key names one change. Another change under the same key, or the same change for another item (another
+  agent, another ask), is refused with `idempotency_key_reused`.
 - Blackbox keeps a key's answer for 10 minutes, in memory. After a restart, the same change applies again.
 - A held change is not kept under its key. After the person says yes, the same change sent with its key applies, and
   only then is its answer kept.
