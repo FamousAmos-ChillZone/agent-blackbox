@@ -42,6 +42,9 @@ OCCURRENCE = re.compile(r"[0-9a-f]{32}")
 ENTRY = re.compile(r"[0-9a-f]{16}")
 #: The most entries one kept-prompts read names: the old with-text timeline read's own bound (500 entries a page).
 MAX_KEPT_PROMPTS = 500
+#: The most entries one audit row names. WHY: an id and its comma are 17 characters and the audit keeps 2000 of a
+#: text, so one row for a whole batch named about 117 of 500 (review BB1): each row names at most this many.
+ENTRIES_PER_ROW = 100
 _ROLES = ("user", "assistant", "system", "tool")
 _seen: dict[tuple[tuple[tuple[str, str], ...], str, str], tuple[float, int]] = {}
 _seen_lock = threading.Lock()
@@ -154,8 +157,9 @@ def kept_prompt(instance: str, entry: str, *, asker: Asker) -> models.KeptPrompt
 
 def kept_prompts(instance: str, entries: tuple[str, ...], *, asker: Asker) -> tuple[models.KeptPrompt, ...]:
     """Each of *entries* (timeline ids, at most :data:`MAX_KEPT_PROMPTS`) of agent *instance* that holds kept text, in
-    the order asked, each once, through the one-entry read's order: the caller, the switch, then ONE audit row (kind
-    ``kept-prompts``: the instance and the entries served) before any text. Recording off is 404, as for one entry;
+    the order asked, each once, through the one-entry read's order: the caller, the switch, then the audit rows (kind
+    ``kept-prompts``: the instance and up to :data:`ENTRIES_PER_ROW` of the entries served each, together every one),
+    ALL written before any text: one that can not be written is 503. Recording off is 404, as for one entry;
     an entry with no kept text, or none by that id, is left out (no row when nothing is served)."""
     from ... import agent_hooks
     refused = _allowed(asker)
@@ -166,7 +170,8 @@ def kept_prompts(instance: str, entries: tuple[str, ...], *, asker: Asker) -> tu
     if found is None:
         raise Refused(404, "not_found", "prompt-text recording is off: no kept prompt is served")
     served = tuple(entry for entry in wanted if entry in found)
-    if served and not _audited({"instance": instance, "entries": ",".join(served), "kind": "kept-prompts"}, asker):
+    parts = [served[at:at + ENTRIES_PER_ROW] for at in range(0, len(served), ENTRIES_PER_ROW)]
+    if not all(_audited({"instance": instance, "entries": ",".join(part), "kind": "kept-prompts"}, asker) for part in parts):
         raise Refused(503, "engine_unavailable", _UNRECORDED_WORDS)
     return tuple(models.KeptPrompt(instance=instance, entry=entry, at=found[entry][0], text=found[entry][1])
                  for entry in served)
