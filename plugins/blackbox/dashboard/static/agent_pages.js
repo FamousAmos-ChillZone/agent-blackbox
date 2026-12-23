@@ -86,20 +86,37 @@
     add(target, add(el("div", "table-scroll"), parts[0]), more);
     load();
   }
-  /* The instance with *id* and each of its sub-agents (v1 carries their ids), as instanceRow's rows: [row, subRows]. */
+  /** How many sub-agents are read at once for one instance page. */
+  var SUB_AGENT_READS = 4;
+  /* Each of *ids* read with *read*, at most SUB_AGENT_READS at once, in order; one that fails is null. WHY: a session
+   * can start many sub-agents, and one read that failed used to fail its whole page. */
+  function readEach(ids, read) {
+    var results = new Array(ids.length), next = 0;
+    function worker() {
+      if (next >= ids.length) return Promise.resolve();
+      var index = next++;
+      return read(ids[index]).then(function (found) { results[index] = found; }, function () { results[index] = null; }).then(worker);
+    }
+    var workers = [];
+    for (var i = 0; i < Math.min(SUB_AGENT_READS, ids.length); i++) workers.push(worker());
+    return Promise.all(workers).then(function () { return results; });
+  }
+  /* The instance with *id* and each of its sub-agents (v1 carries their ids), as instanceRow's rows:
+   * [row, subRows, how many sub-agents could not be read]. */
   function instanceWithSubAgents(id) {
     return V.agents().then(function (api) {
       return api.instance(id).then(function (instance) {
         instance = obj(instance);
-        return Promise.all(list(instance.sub_agents).map(function (sub) { return api.instance(str(sub)); })).then(function (subs) {
-          return [V.asRow(instance), subs.map(function (sub) { return V.asRow(obj(sub)); })];
+        return readEach(list(instance.sub_agents).map(str), function (sub) { return api.instance(sub); }).then(function (subs) {
+          var found = subs.filter(Boolean);
+          return [V.asRow(instance), found.map(function (sub) { return V.asRow(obj(sub)); }), subs.length - found.length];
         });
       });
     });
   }
   pages.instance = function (params, target, setTitle) {
     instanceWithSubAgents(str(params.get("key"))).then(function (found) {
-      var row = found[0], subs = found[1], grid = el("div", "wev-facts");
+      var row = found[0], subs = found[1], unread = found[2], grid = el("div", "wev-facts");
       target.replaceChildren();   // the loading note goes
       setTitle(row.kind === "sub-agent" ? "Sub-agent" : "Session", str(row.agent));
       fact(grid, "Status", [str(row.status), row.waiting_for ? "waiting for " + row.waiting_for : "", row.end_reason ? "ended: " + row.end_reason : ""].filter(Boolean).join(" · "));
@@ -116,9 +133,10 @@
       fact(grid, "Root", str(row.root_note));
       add(target, add(section("This instance"), grid));
       if (row.parent) add(target, add(section("Started by"), link(V.href("instance", { key: row.parent }), "Its session")));
-      if (subs.length) {
-        var holder = section("Sub-agents (" + subs.length + ")");
+      if (subs.length || unread) {
+        var holder = section("Sub-agents (" + (subs.length + unread) + ")");
         subs.forEach(function (sub) { add(holder, V.instanceRow(sub, 0)); });
+        if (unread) add(holder, el("div", "ai-head-note", unread + (unread === 1 ? " sub-agent" : " sub-agents") + " could not be read."));
         add(target, holder);
       }
       var steps = section("Timeline — oldest first");

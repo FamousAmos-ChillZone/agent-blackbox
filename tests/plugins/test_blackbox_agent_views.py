@@ -115,10 +115,10 @@ def _a_session_with_a_sub_agent_a_refusal_and_a_too_late(monkeypatch):
     return session
 
 
-def _draw(answers, hash_="", clicks=(), tmp_path=None, hold=()):
+def _draw(answers, hash_="", clicks=(), tmp_path=None, hold=(), sequence=None):
     fixture = tmp_path / "fixture.json"
-    fixture.write_text(json.dumps({"scripts": SCRIPTS, "answers": answers, "hash": hash_, "clicks": list(clicks), "hold": list(hold)}),
-                       encoding="utf-8")
+    fixture.write_text(json.dumps({"scripts": SCRIPTS, "answers": answers, "hash": hash_, "clicks": list(clicks), "hold": list(hold),
+                                   "sequence": sequence or {}}), encoding="utf-8")
     result = subprocess.run([NODE, str(RENDER), str(fixture)], capture_output=True, text=True, timeout=60, check=False)
     assert result.returncode == 0, result.stderr[-2000:]
     drawn = json.loads(result.stdout)
@@ -207,6 +207,19 @@ def test_an_instance_page_marks_too_late_rows_and_links_parent_and_sub_agents(cl
     drawn = _draw(answers, hash_="#agents/instance?" + urlencode({"key": sub.key}), tmp_path=tmp_path)
     _no_old_reads(drawn)
     assert "h2 Sub-agent" in _text(drawn["page"]) and "Started by" in _text(drawn["page"]) and "#agents/instance?" + urlencode({"key": session.key}) in _text(drawn["page"])
+
+
+@needs_node
+def test_an_instance_page_draws_when_one_sub_agent_can_not_be_read(client, monkeypatch, tmp_path):
+    """Review of the pages' move: the sub-agents were read all at once and one failed read failed the whole page."""
+    session = _a_session_with_a_sub_agent_a_refusal_and_a_too_late(monkeypatch)
+    sub, = [item for item in store.all_instances() if item.kind == "sub-agent"]
+    answers = _v1_instance_answers(client, monkeypatch, session.key, sub.key)
+    broken = {"/api/v1/agents/instances/" + quote(sub.key, safe=""): [[500, {"error": {"code": "internal", "message": "boom"}}]]}
+    drawn = _draw(answers, hash_="#agents/instance?key=" + session.key, tmp_path=tmp_path, sequence=broken)
+    page = _text(drawn["page"])
+    assert "h2 Session" in page and "td.ai-nowrap refused" in page   # the session and its timeline are drawn
+    assert "1 sub-agent could not be read" in page and "Could not read this from Blackbox" not in page
 
 
 @needs_node

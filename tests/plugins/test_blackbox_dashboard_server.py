@@ -76,27 +76,8 @@ def test_connected_agent_summary_does_not_mention_inactive_profiles():
     assert "additional protected profile" not in html
 
 
-def test_connected_agent_cards_render_before_protected_profiles():
-    html = (Path(server.__file__).with_name("static") / "index.html").read_text(
-        encoding="utf-8"
-    )
-
-    assert "Number(!!y.agent.is_active) - Number(!!x.agent.is_active)" in html
-    assert "Number(!!y.agent.dashboard_managed) - Number(!!x.agent.dashboard_managed)" in html
-    assert html.index("Connected agents lead the strip") < html.index(
-        "var cards = list.map"
-    )
-
-
-def test_blackbox_host_hermes_has_a_distinct_agent_name():
-    html = (Path(server.__file__).with_name("static") / "index.html").read_text(
-        encoding="utf-8"
-    )
-
-    assert 'isBlackboxHermes ? "Blackbox Hermes Agent" : fwLabel(a.framework)' in html
-    assert "(a.blackbox_host || a.dashboard_managed)" in html
-    assert 'a.dashboard_managed\n        ? "blackbox"' in html
-    assert 'isBlackboxHermes ? "Hermes agent hosting Agent Blackbox"' in html
+# The strip's card order and the Blackbox host's own name are drawn from v1's cards in
+# test_blackbox_dashboard_v1_connected_agents (the page's own code, run in Node).
 
 
 def test_graph_tooltip_clears_force_graph_outer_chrome():

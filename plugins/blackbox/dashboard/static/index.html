@@ -1150,12 +1150,6 @@
     color: var(--muted);
     margin-top: 2px;
   }
-  .agent-reports {
-    font-size: 11px;
-    color: var(--muted);
-    margin-top: 3px;
-  }
-  .agent-reports strong { color: var(--text); font-weight: 600; }
   .agent-state {
     margin-top: 4px;
     font-family: var(--mono-font);
@@ -4041,17 +4035,15 @@
   }
 
   // ---------- Connected agents ----------
-  // Per-agent report counts are hidden for now; flip to true to show them again.
-  var SHOW_AGENT_REPORTS = false;
+  // The strip draws the engine's v1 cards (poll(): engine().agents.connected(), GET /api/v1/agents/connected), one per
+  // protected agent (ConnectedAgent): kind, folder, label ("" for a local agent with no protected folder), active,
+  // findings, local, blackbox_host, dashboard_managed. Never the node's wallet address or community report counts.
   var attachTargets = [];
   var attachWaiting = false;
   function renderAgents(data) {
     var list = asList(data);
     var strip = $("agents-strip");
-    var connectedCount = Number(data && data.connected_count);
-    if (!Number.isFinite(connectedCount)) {
-      connectedCount = list.filter(function (a) { return !!a.is_active; }).length;
-    }
+    var connectedCount = list.filter(function (a) { return !!a.active; }).length;
     $("agents-note").textContent = connectedCount
       ? connectedCount + " connected agent" + (connectedCount === 1 ? "" : "s")
       : "";
@@ -4067,24 +4059,23 @@
       return;
     }
 
-    // Slug subtitles: workspace dir name when attached, framework name for
-    // the rest; the wallet lives only in the hover tooltip. Cards sharing a
-    // base slug get -1/-2/... suffixes assigned in address order, so two
-    // remote OpenClaws keep the same numbers regardless of API row order.
+    // Slug subtitles: the folder's name (label) when attached, framework name
+    // for the rest; the folder is the hover tooltip. Cards sharing a base slug
+    // get -1/-2/... suffixes assigned in folder order (stable per agent), so
+    // they keep the same numbers regardless of API row order.
     var slugGroups = {};
     list.forEach(function (a) {
-      var fw = String(a.framework || "").toLowerCase();
+      var fw = String(a.kind || "").toLowerCase();
       var base = a.dashboard_managed
         ? "blackbox"
-        : (a.workspace_label || (fw && fw !== "unknown" ? fw : "agent"));
+        : (a.label || (fw && fw !== "unknown" ? fw : "agent"));
       (slugGroups[base] = slugGroups[base] || []).push(a);
     });
     Object.keys(slugGroups).forEach(function (base) {
       var group = slugGroups[base];
       if (group.length === 1) { group[0]._slug = base; return; }
       group.slice().sort(function (x, y) {
-        var kx = String(x.address || "").toLowerCase() + "|" + String(x.workspace || "");
-        var ky = String(y.address || "").toLowerCase() + "|" + String(y.workspace || "");
+        var kx = String(x.folder || ""), ky = String(y.folder || "");
         return kx < ky ? -1 : kx > ky ? 1 : 0;
       }).forEach(function (a, i) { a._slug = base + "-" + (i + 1); });
     });
@@ -4095,33 +4086,27 @@
     list = list.map(function (agent, index) {
       return { agent: agent, index: index };
     }).sort(function (x, y) {
-      var activityOrder = Number(!!y.agent.is_active) - Number(!!x.agent.is_active);
+      var activityOrder = Number(!!y.agent.active) - Number(!!x.agent.active);
       var managedOrder = Number(!!y.agent.dashboard_managed) - Number(!!x.agent.dashboard_managed);
       return activityOrder || managedOrder || x.index - y.index;
     }).map(function (row) { return row.agent; });
 
     var cards = list.map(function (a) {
-      var isActive = !!a.is_active;
-      var isBlackboxHermes = String(a.framework || "").toLowerCase() === "hermes" &&
+      var isActive = !!a.active;
+      var isBlackboxHermes = String(a.kind || "").toLowerCase() === "hermes" &&
         (a.blackbox_host || a.dashboard_managed);
-      var agentName = isBlackboxHermes ? "Blackbox Hermes Agent" : fwLabel(a.framework);
-      var reports = Number(a.reports) || 0;
-      var reportsHtml = SHOW_AGENT_REPORTS
-        ? '<div class="agent-reports"><strong>' + num(reports) + '</strong> report' + (reports === 1 ? '' : 's') + '</div>'
-        : '';
-      var stateHtml = a.is_local && a.workspace
+      var agentName = isBlackboxHermes ? "Blackbox Hermes Agent" : fwLabel(a.kind);
+      var stateHtml = a.local && a.folder
         ? '<div class="agent-state ' + (isActive ? 'connected' : 'protected') + '">' +
             (isActive ? 'Connected' : 'Protected profile') +
           '</div>'
         : '';
-      var tip = [isBlackboxHermes ? "Hermes agent hosting Agent Blackbox" : a.workspace, a.address]
-        .filter(Boolean).join("\n");
+      var tip = isBlackboxHermes ? "Hermes agent hosting Agent Blackbox" : String(a.folder || "");
       return '<div class="agent-card' + (isActive ? ' active' : '') + '">' +
-        '<span class="agent-avatar" style="--fw:' + fwColor(a.framework) + '">' + fwIcon(a.framework) + '</span>' +
+        '<span class="agent-avatar" style="--fw:' + fwColor(a.kind) + '">' + fwIcon(a.kind) + '</span>' +
         '<div class="agent-info">' +
           '<div class="agent-fw">' + esc(agentName) + '</div>' +
           '<div class="agent-addr" title="' + esc(tip) + '">' + esc(a._slug) + '</div>' +
-          reportsHtml +
           stateHtml +
         '</div>' +
       '</div>';
@@ -4373,7 +4358,8 @@
     if (status) status.textContent = note || "Changes apply after agent restart.";
   }
 
-  // The attach modal and the agents refresh read and switch the agents through the engine's v1 API, with the page's
+  // The Connected agents strip (poll(): engine().agents.connected()), the attach modal and the agents refresh read and
+  // switch the agents through the engine's v1 API, with the page's
   // v1 client (`/v1-client.js`, imported on first use and kept; asked again after a failed import):
   //   engine().agents.list()           GET  /api/v1/agents                    every agent Blackbox can attach to (Agent:
   //                                    its folder, installed or why not, protected); a developer's own (custom) is not one
@@ -7657,7 +7643,7 @@
     return Promise.allSettled([
       loadFindings(),
       getJSON("/api/graph-status"),
-      getJSON("/api/agents"),
+      v1().then(function (api) { return api.agents.connected(); }),   // the Connected agents strip (renderAgents)
       getJSON("/api/local-activity")
     ]).then(function (res) {
       var anyOk = res.some(function (r) { return r.status === "fulfilled"; });

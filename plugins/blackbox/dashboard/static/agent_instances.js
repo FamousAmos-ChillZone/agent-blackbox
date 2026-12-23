@@ -30,7 +30,7 @@
  *   BlackboxAgentViews.instanceRow(row, depth)   // one instance as a list row (a sub-agent: depth 1)
  *   BlackboxAgentViews.asRow(instance)           // a v1 AgentInstance in the row shape instanceRow reads
  *   BlackboxAgentViews.agents()                  // a Promise of the v1 client's agents namespace (imported once)
- *   BlackboxAgentViews.el(tag, cls, text), .getJSON(path), .when(ts), .chip(status), .href(page, params)
+ *   BlackboxAgentViews.el(tag, cls, text), .when(ts), .chip(status), .href(page, params)
  */
 (function (global) {
   "use strict";
@@ -51,12 +51,6 @@
   function add(parent) {
     for (var i = 1; i < arguments.length; i++) if (arguments[i]) parent.appendChild(arguments[i]);
     return parent;
-  }
-  function getJSON(path) {
-    return fetch(path, { cache: "no-store", headers: { Accept: "application/json" } }).then(function (answer) {
-      if (!answer.ok) throw new Error("HTTP " + answer.status);
-      return answer.json();
-    });
   }
   function when(ts) {
     var seconds = Number(ts) || 0;
@@ -224,7 +218,7 @@
     poll();
   }
 
-  global.BlackboxAgentViews = { str: str, list: list, obj: obj, el: el, add: add, link: link, getJSON: getJSON, when: when, ago: ago,
+  global.BlackboxAgentViews = { str: str, list: list, obj: obj, el: el, add: add, link: link, when: when, ago: ago,
                                 href: href, chip: chip, instanceRow: instanceRow, asRow: asRow, agents: agents, VERDICT_WORDS: VERDICT_WORDS };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
   else mount();
