@@ -97,3 +97,74 @@ def test_a_too_old_engine_is_asked_on_its_old_route_and_an_upgrade_takes(tmp_pat
         child.communicate(timeout=10)
         engine.server.shutdown()
     assert ("POST", "/api/v1/check") in engine.seen and ("POST", "/api/guard/verdict") in engine.seen
+
+
+#: What a REAL installed 1.9.1 / 1.9.2 engine answers (captured from blackbox-v1.9.1 and blackbox-v1.9.2's own app,
+#: 2026-12-23; LES-145: real answers verbatim, LES-PENDING-ba087f: a fallback keyed on the statuses the oldest
+#: server really gives). Its gate refuses every /api/v1 path before any router: a bare 403, no v1 error envelope;
+#: it writes no engine.json; its old verdict route answers.
+OLD_GATE = (403, {"error": "missing or invalid session token"})
+
+
+class _ReleasedEngine:
+    """A stand-in that answers exactly as the released 1.9.1 / 1.9.2 engines do (:data:`OLD_GATE`)."""
+
+    def __init__(self):
+        self.seen = []
+        engine = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def _answer(self, status, body):
+                payload = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def do_GET(self):
+                engine.seen.append(("GET", self.path.split("?")[0]))
+                self._answer(*OLD_GATE)
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("content-length") or 0))
+                engine.seen.append(("POST", self.path))
+                self._answer(200, LEGACY) if self.path == "/api/guard/verdict" else self._answer(*OLD_GATE)
+
+            def log_message(self, *_args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+ONE_CALL = """
+import { VerdictClient } from "%(client)s";
+const client = new VerdictClient("http://127.0.0.1:%(port)d", { prove: () => "unchecked" }, 4000);
+const out = [];
+for (const step of [1, 2]) { const v = await client.ask("exec", { command: "ls" }); out.push(typeof v === "string" ? v : v?.message ?? null); }
+process.stdout.write(JSON.stringify(out) + "\\n");
+"""
+
+
+@pytest.mark.skipif(TSX is None, reason="tsx runs the plugin's TypeScript (npm install in the main checkout)")
+def test_a_released_1_9_engine_is_asked_on_its_old_route_never_refused_and_never_skipped(tmp_path):
+    """BB-118: OpenClaw updated to the v1 SDK while the installed engine is 1.9.1 or 1.9.2. It must neither refuse every
+    call nor drop to its own checks while the engine's old verdict route answers: it asks that route."""
+    engine = _ReleasedEngine()
+    home = tmp_path / "home"
+    home.mkdir()   # no engine.json: a 1.9 install writes none
+    script = tmp_path / "one_call.mts"
+    script.write_text(ONE_CALL % {"client": (REPO / "integrations/openclaw/src/verdictClient.ts").as_uri(),
+                                  "port": engine.port}, encoding="utf-8")
+    env = {**{name: value for name, value in os.environ.items() if not name.startswith(("BLACKBOX_", "HERMES_"))},
+           "HOME": str(tmp_path), "BLACKBOX_HOME": str(home)}
+    try:
+        done = subprocess.run([TSX, str(script)], capture_output=True, text=True, env=env, timeout=60,
+                              check=False)
+        assert done.returncode == 0, done.stderr[-2000:]
+        answers = json.loads(done.stdout.splitlines()[-1])
+    finally:
+        engine.server.shutdown()
+    assert answers == ["legacy", "legacy"], (answers, engine.seen)

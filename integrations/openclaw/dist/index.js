@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:224f64ce1778746746b73ac526ed1981f3aab26c7b9d187e6d85c38d20712a56 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:782081c2888a5a6227f2daa123ab94e16d5cf2f42966dd611ce49b83d18e3965 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3698,6 +3698,10 @@ var BlackboxError = class extends Error {
   /** The seconds the engine asked the caller to wait before asking again (its `Retry-After`; null: it named no
    * wait). A read the client retries waits exactly this long, when it fits the client's retry budget. */
   retryAfter;
+  /** True when the engine's answer carried the v1 error envelope; false for a bare answer (an engine older than v1: the
+   * released 1.9 gate refuses every /api/v1 path with a bare 403) and for an error no engine answered. A caller that
+   * falls back for an older engine keys on this, never on the status alone: a current engine's refusal is enveloped. */
+  enveloped;
   /** The Idempotency-Key of the change this error is about ("" for any other call): send the SAME change again
    * inside `bb.withIdempotencyKey(..., this)` and it is applied once, whether or not the first reached the engine. */
   idempotencyKey = "";
@@ -3712,6 +3716,7 @@ var BlackboxError = class extends Error {
     this.status = facts.status ?? 0;
     this.param = facts.param ?? "";
     this.retryAfter = facts.retryAfter ?? null;
+    this.enveloped = facts.enveloped ?? false;
   }
 };
 var EngineUnavailable = class extends BlackboxError {
@@ -3826,6 +3831,7 @@ function fromAnswer(status, body, baseUrl, requestId = "", retryAfter = null) {
     status,
     param: text(envelope, "param", ""),
     retryAfter,
+    enveloped: envelope !== null,
     docUrl: text(envelope, "doc_url", baseUrl + DOC_PATH + code),
     requestId: text(envelope, "request_id", requestId),
     retryable: envelope ? envelope.retryable === true : status >= 500
@@ -5115,6 +5121,70 @@ var OVERVIEW_FIELDS = [
 function decodeOverview(body) {
   return decodeWith(body, "Overview", OVERVIEW_FIELDS);
 }
+var LOCALTHREAT_FIELDS = [
+  ["identifier", () => ""],
+  ["category", () => "other"],
+  ["severity", () => "info"],
+  ["title", () => ""],
+  ["source", () => ""],
+  ["confirmed", () => false],
+  ["tool", () => ""],
+  ["at", () => 0],
+  ["found_in", () => ""],
+  ["decision", () => ""],
+  ["occurrence", () => ""],
+  ["sandbox", () => false]
+];
+function decodeLocalThreat(body) {
+  return decodeWith(body, "LocalThreat", LOCALTHREAT_FIELDS);
+}
+var LOCALEVENT_FIELDS = [
+  ["kind", () => "tool"],
+  ["at", () => 0],
+  ["tool", () => ""],
+  ["model", () => ""],
+  ["provider", () => ""],
+  ["tool_call_id", () => ""],
+  ["result_status", () => ""],
+  ["duration_ms", () => 0],
+  ["path", () => ""],
+  ["mode", () => ""],
+  ["ecosystem", () => ""],
+  ["package", () => ""],
+  ["version", () => ""],
+  ["threats", () => [], decodeLocalThreat]
+];
+function decodeLocalEvent(body) {
+  return decodeWith(body, "LocalEvent", LOCALEVENT_FIELDS);
+}
+var LOCALSESSION_FIELDS = [
+  ["id", () => ""],
+  ["short_id", () => ""],
+  ["agent", () => ""],
+  ["model", () => ""],
+  ["status", () => "active"],
+  ["ended", () => false],
+  ["start", () => 0],
+  ["end", () => 0],
+  ["duration_ms", () => 0],
+  ["threat_count", () => 0],
+  ["max_severity", () => ""],
+  ["tool_count", () => 0],
+  ["sandbox", () => false],
+  ["events", () => [], decodeLocalEvent]
+];
+function decodeLocalSession(body) {
+  return decodeWith(body, "LocalSession", LOCALSESSION_FIELDS);
+}
+var LOCALGRAPH_FIELDS = [
+  ["sessions", () => [], decodeLocalSession],
+  ["session_count", () => 0],
+  ["threat_count", () => 0],
+  ["sandbox", () => false]
+];
+function decodeLocalGraph(body) {
+  return decodeWith(body, "LocalGraph", LOCALGRAPH_FIELDS);
+}
 var SHIELDEVENTFACT_FIELDS = [
   ["label", null],
   ["value", () => ""],
@@ -6224,6 +6294,10 @@ var DECODERS2 = {
   OverviewEnforcer: decodeOverviewEnforcer,
   OverviewHealthItem: decodeOverviewHealthItem,
   Overview: decodeOverview,
+  LocalThreat: decodeLocalThreat,
+  LocalEvent: decodeLocalEvent,
+  LocalSession: decodeLocalSession,
+  LocalGraph: decodeLocalGraph,
   ShieldEventFact: decodeShieldEventFact,
   ShieldEventStep: decodeShieldEventStep,
   ShieldEventSession: decodeShieldEventSession,
@@ -6330,6 +6404,7 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/findings", operation: "findings.recent", scopes: ["owner", "agent", "viewer"], changes: false, mayHold: false, response: "Finding" },
   { method: "GET", path: "/api/v1/findings/{id}", operation: "findings.get", scopes: ["owner", "agent", "viewer"], changes: false, mayHold: false, response: "Finding" },
   { method: "GET", path: "/api/v1/findings/occurrences/{id}", operation: "findings.occurrence", scopes: ["owner"], changes: false, mayHold: false, response: "FindingConversation" },
+  { method: "GET", path: "/api/v1/local-graph", operation: "findings.local_graph", scopes: ["owner"], changes: false, mayHold: false, response: "LocalGraph" },
   { method: "GET", path: "/api/v1/findings/occurrences/{id}/watch", operation: "findings.watch", scopes: ["owner"], changes: false, mayHold: false, response: "WatchSuggestion" },
   { method: "GET", path: "/api/v1/activity", operation: "activity.recent", scopes: ["owner"], changes: false, mayHold: false, response: "ActivityEntry" },
   { method: "GET", path: "/api/v1/overview", operation: "overview.get", scopes: ["owner"], changes: false, mayHold: false, response: "Overview" },
@@ -6566,6 +6641,11 @@ var Findings = class extends Namespace {
    * program (else `ScopeRefused`). Owner only; every read is audited first. */
   occurrence(occurrence, options2 = {}) {
     return this.fetchOne(op("findings.occurrence", occurrence), { include: options2.conversation ? "conversation" : void 0 });
+  }
+  /** This machine's agent sessions for the Local graph tab, newest first, each with its events and threats; no
+   * conversation text (read it by a threat's `occurrence` with `occurrence`). Owner only. */
+  localGraph(options2 = {}) {
+    return this.fetchOne(op("findings.local_graph"), { sessions: options2.sessions ?? 60 });
   }
   /** A watch rule pre-filled from one stored finding (the host or package it names; `suggested` false when none). Owner only. */
   watchSuggestion(occurrence) {
@@ -8195,9 +8275,8 @@ var VerdictClient = class {
       const answer = await (await this.link()).request("POST", "/api/v1/check", { body: { tool: toolName, args }, timeoutMs: this.left(deadline) });
       return fromV1(answer.body) ?? await this.afterFailure(deadline);
     } catch (error) {
-      if (error instanceof NotFound || error instanceof EngineTooOld) return this.legacy.ask(toolName, args);
+      if (error instanceof NotFound || error instanceof EngineTooOld || error instanceof EngineNotRunning || error instanceof BlackboxError && error.status === 403 && !error.enveloped) return this.legacy.ask(toolName, args);
       if (error instanceof EngineTimeout || Date.now() >= deadline) return LATE;
-      if (error instanceof EngineNotRunning) return null;
       if (error instanceof BlackboxError && NOT_READ.has(error.status)) return UNREAD;
       return this.afterFailure(deadline);
     }
