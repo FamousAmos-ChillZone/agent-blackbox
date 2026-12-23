@@ -18,6 +18,11 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- Both clients send `ports` with `permissions.set` (the ports a local-ports permission opens) and can accept an
+  open place by its unreadable stored `row` (`accept_open_place(row=...)`, `acceptOpenPlace({ row })`). The Python
+  client's `settings.update` sends `auto_attach`, `record_prompt_text` and `history_days`. A read that waits (a
+  long-poll: `agents.instances` and `notifications.feed` with a wait) now gets that wait on top of the client's own
+  request timeout, as the event stream already did: callers no longer add it themselves.
 - Both test engines (`FakeEngine`) serve every operation of the API. One without a behaviour of its own answers the
   spec's example until a test scripts it (`answer(operation, record)`, `example(operation)`); a change is recorded
   in `changes` and held with `hold_changes`. `NOT_SERVED` names, with its reason, each operation a test engine does

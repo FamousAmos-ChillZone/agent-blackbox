@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:782081c2888a5a6227f2daa123ab94e16d5cf2f42966dd611ce49b83d18e3965 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:df5b1d65cc0b76da39cccecfac2431da4f995007b3639770edb406ad0dbeeb75 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -6612,11 +6612,20 @@ var Namespace = class {
   constructor(c) {
     this.c = c;
   }
+  /** One read. WHY the longer timeout: a read that waits (a long-poll: `wait` seconds in its query) is answered only once
+   * something changes or the wait is up, so its own timeout is that wait plus the client's (as the event stream's read
+   * is), for every such read at once. */
+  read(target, values) {
+    const wait = Number(values.wait ?? 0);
+    const own = this.c.options?.timeoutMs;
+    const timeoutMs = wait > 0 && own !== void 0 ? wait * 1e3 + own : void 0;
+    return this.c.request(target.method, target.path, { query: query(values), ...timeoutMs ? { timeoutMs } : {} });
+  }
   async fetchOne(target, values = {}) {
-    return decoded(target, (await this.c.request(target.method, target.path, { query: query(values) })).body);
+    return decoded(target, (await this.read(target, values)).body);
   }
   async fetchPage(target, values = {}) {
-    return page(await this.c.request(target.method, target.path, { query: query(values) }), target, (cursor) => this.fetchPage(target, { ...values, cursor }));
+    return page(await this.read(target, values), target, (cursor) => this.fetchPage(target, { ...values, cursor }));
   }
   async post(target, body) {
     return decoded(target, (await this.c.request(target.method, target.path, { body })).body);
@@ -6667,7 +6676,13 @@ var AgentPermissions = class extends Namespace {
 var Permissions = class extends AgentPermissions {
   /** Tightening applies at once; loosening resolves to a held change. */
   set(capability, mode2, options2 = {}) {
-    return this.change(op("permissions.set"), { capability, mode: mode2, agents: options2.agents ?? [], project: options2.project ?? null }, true);
+    return this.change(op("permissions.set"), {
+      capability,
+      mode: mode2,
+      agents: options2.agents ?? [],
+      project: options2.project ?? null,
+      ...options2.ports?.length ? { ports: options2.ports } : {}
+    }, true);
   }
   /** Answer with one of the ask's `answers` (`always` still answers, as an older client's); `project` keeps an
    * `agent` or `all` allow to the ask's `project_choice`. Every allow waits for the person; deny applies at once. */
@@ -6696,8 +6711,8 @@ var Permissions = class extends AgentPermissions {
     return this.change(op("permissions.folders_clear"), rule);
   }
   /** Accept a place this machine could not close to agents as open (that waits for the person). */
-  acceptOpenPlace(path6) {
-    return this.change(op("permissions.open_place_accept"), { path: path6 });
+  acceptOpenPlace(place) {
+    return this.change(op("permissions.open_place_accept"), typeof place === "string" ? { path: place } : place);
   }
   clearOpenPlace(place) {
     return this.change(op("permissions.open_place_clear"), place);

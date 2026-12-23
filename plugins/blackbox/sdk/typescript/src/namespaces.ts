@@ -134,13 +134,22 @@ function page<T>(answer: Answer, target: Target, fetch?: (cursor: string) => Pro
 class Namespace {
   constructor(protected readonly c: Requester) {}
 
+  /** One read. WHY the longer timeout: a read that waits (a long-poll: `wait` seconds in its query) is answered only once
+   * something changes or the wait is up, so its own timeout is that wait plus the client's (as the event stream's read
+   * is), for every such read at once. */
+  private read(target: Target, values: Record<string, string | number | null | undefined>): Promise<Answer> {
+    const wait = Number(values.wait ?? 0);
+    const own = (this.c as { options?: { timeoutMs?: number } }).options?.timeoutMs;
+    const timeoutMs = wait > 0 && own !== undefined ? wait * 1000 + own : undefined;
+    return this.c.request(target.method, target.path, { query: query(values), ...(timeoutMs ? { timeoutMs } : {}) });
+  }
+
   protected async fetchOne<T>(target: Target, values: Record<string, string | number | null | undefined> = {}): Promise<T> {
-    return decoded<T>(target, (await this.c.request(target.method, target.path, { query: query(values) })).body);
+    return decoded<T>(target, (await this.read(target, values)).body);
   }
 
   protected async fetchPage<T>(target: Target, values: Record<string, string | number | null | undefined> = {}): Promise<Page<T>> {
-    return page<T>(await this.c.request(target.method, target.path, { query: query(values) }), target,
-                   (cursor) => this.fetchPage<T>(target, { ...values, cursor }));
+    return page<T>(await this.read(target, values), target, (cursor) => this.fetchPage<T>(target, { ...values, cursor }));
   }
 
   protected async post<T>(target: Target, body: unknown): Promise<T> {
@@ -193,8 +202,9 @@ export class AgentPermissions extends Namespace {
 export class Permissions extends AgentPermissions {
   /** Tightening applies at once; loosening resolves to a held change. */
   set(capability: string, mode: "allow" | "ask" | "block",
-      options: { agents?: string[]; project?: string | null } = {}): Promise<Change<Page<m.Permission>>> {
-    return this.change(op("permissions.set"), { capability, mode, agents: options.agents ?? [], project: options.project ?? null }, true);
+      options: { agents?: string[]; project?: string | null; ports?: number[] } = {}): Promise<Change<Page<m.Permission>>> {
+    return this.change(op("permissions.set"), { capability, mode, agents: options.agents ?? [], project: options.project ?? null,
+                                                ...(options.ports?.length ? { ports: options.ports } : {}) }, true);
   }
   /** Answer with one of the ask's `answers` (`always` still answers, as an older client's); `project` keeps an
    * `agent` or `all` allow to the ask's `project_choice`. Every allow waits for the person; deny applies at once. */
@@ -222,7 +232,9 @@ export class Permissions extends AgentPermissions {
     return this.change(op("permissions.folders_clear"), rule);
   }
   /** Accept a place this machine could not close to agents as open (that waits for the person). */
-  acceptOpenPlace(path: string): Promise<Change<m.PermissionCatalogue>> { return this.change(op("permissions.open_place_accept"), { path }); }
+  acceptOpenPlace(place: string | { path?: string; row?: string }): Promise<Change<m.PermissionCatalogue>> {
+    return this.change(op("permissions.open_place_accept"), typeof place === "string" ? { path: place } : place);
+  }
   clearOpenPlace(place: { path?: string; row?: string }): Promise<Change<m.PermissionCatalogue>> {
     return this.change(op("permissions.open_place_clear"), place);
   }
