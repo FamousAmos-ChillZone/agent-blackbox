@@ -89,7 +89,9 @@ class RepeatGate:
 
 
 def _start_thread(work: Callable[[], None]) -> None:
-    threading.Thread(target=work, name="blackbox-reach", daemon=True).start()
+    # WHY no copy of the caller's scope: one check answers every caller (the node is the machine's) and is handed its
+    # cfg; run in the first caller's profile scope, a shared answer would depend on which profile asked first.
+    threading.Thread(target=work, name="blackbox-reach", daemon=True).start()   # health: allow HX012 -- one shared answer, cfg passed in
 
 
 class NodeLiveness:
@@ -355,7 +357,9 @@ class NodeReadCache:
             if spawn:
                 self._busy.add(key)
         if spawn:
-            threading.Thread(target=self._refresh, args=(key, producer), name="blackbox-swr", daemon=True).start()
+            # WHY no copy of the caller's scope: the refreshed value is shared by every caller of *key*; taking the scope
+            # of whichever caller found it stale would make a shared value depend on which profile asked first.
+            threading.Thread(target=self._refresh, args=(key, producer), name="blackbox-swr", daemon=True).start()   # health: allow HX012 -- a shared value, never one caller's
         return current
 
     def store(self, key: str, producer: Callable[[], Any]) -> None:

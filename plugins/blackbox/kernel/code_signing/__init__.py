@@ -230,7 +230,9 @@ def describe_soon(path: str, run: Runner = _run, wait: float = SOON_SECONDS) -> 
                     with _lock:
                         _checking.pop(real, None)
 
-            running = _checking[real] = (threading.Thread(target=check, name="blackbox-code-signing", daemon=True), answer)
+            # WHY no copy of the caller's scope: the signature of a resolved file is the same for every caller, and one
+            # check per path serves them all.
+            running = _checking[real] = (threading.Thread(target=check, name="blackbox-code-signing", daemon=True), answer)   # health: allow HX012 -- a file's signature, shared
             running[0].start()
     worker, answer = running
     worker.join(max(0.0, wait))
