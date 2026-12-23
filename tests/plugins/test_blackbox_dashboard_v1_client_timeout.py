@@ -29,6 +29,16 @@ def test_a_long_poll_is_given_its_wait_and_a_plain_read_ten_seconds():
 
 
 @pytest.mark.skipif(NODE is None, reason="node runs the page's client")
+def test_a_wait_beyond_the_engines_bound_is_not_given_its_whole_length():
+    """Review of d76b571015: the client gave any ``wait`` its whole length, so a caller asking an hour armed an hour;
+    the engine holds a long-poll at most 25 s (engine.instances.MAX_WAIT_SECONDS)."""
+    done = subprocess.run([NODE, str(HARNESS)], capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode == 0, done.stderr[-2000:]
+    huge = json.loads(done.stdout.strip().splitlines()[-1])[-3]
+    assert 25_000 < huge <= 35_000
+
+
+@pytest.mark.skipif(NODE is None, reason="node runs the page's client")
 def test_a_change_confirmed_after_the_requests_time_limit_still_applies():
     """Review of the attach modal's move: approvals.js resent a held change with the client's own abort signal, so a
     person who took longer than the request's time limit to confirm saw "Save failed." over a given approval. The

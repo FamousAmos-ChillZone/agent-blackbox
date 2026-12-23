@@ -13,6 +13,7 @@ globalThis.fetch = async (path) => {
   return new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200 });
 };
 const { requester } = await import("/v1-client.js");
+await requester.request("GET", "/api/v1/agents/instances", { query: { state: "live", wait: 3600 } });   // beyond the engine's bound
 await requester.request("GET", "/api/v1/agents/instances", { query: { state: "live", cursor: "5", wait: 25 } });
 await requester.request("GET", "/api/v1/agents", {});
 console.log(JSON.stringify(armed));
