@@ -14,7 +14,7 @@ Each operation says who may call it: the person's own programs (**owner**), code
 | [approvals](approvals.md) | 5 |
 | [check](check.md) | 1 |
 | [events](events.md) | 1 |
-| [findings](findings.md) | 4 |
+| [findings](findings.md) | 5 |
 | [health](health.md) | 1 |
 | [helper](helper.md) | 7 |
 | [hooks](hooks.md) | 1 |
@@ -26,4 +26,4 @@ Each operation says who may call it: the person's own programs (**owner**), code
 | [shields](shields.md) | 28 |
 | [threats](threats.md) | 5 |
 
-All 129 records are on [one page](records.md).
+All 133 records are on [one page](records.md).

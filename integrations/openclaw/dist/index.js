@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ac75324aabee9409c597619ca999d5e07be3d8edadf652e19e1cfb56ce7e31dd */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:6c8bdfcd753168184806bd75c844a196454c961ce769295ee0ac273120c0f507 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -1389,9 +1389,6 @@ var ReportSigner = class {
     this.environment = environment;
     this.graph = graph;
   }
-  privateKey;
-  environment;
-  graph;
   sign(statementType, payload) {
     return signEnvelope(this.privateKey, { statementType, environment: this.environment, graph: this.graph }, payload);
   }
@@ -4730,6 +4727,70 @@ var THREATRULE_FIELDS = [
 function decodeThreatRule(body) {
   return decodeWith(body, "ThreatRule", THREATRULE_FIELDS);
 }
+var LOCALTHREAT_FIELDS = [
+  ["identifier", () => ""],
+  ["category", () => "other"],
+  ["severity", () => "info"],
+  ["title", () => ""],
+  ["source", () => ""],
+  ["confirmed", () => false],
+  ["tool", () => ""],
+  ["at", () => 0],
+  ["found_in", () => ""],
+  ["decision", () => ""],
+  ["occurrence", () => ""],
+  ["sandbox", () => false]
+];
+function decodeLocalThreat(body) {
+  return decodeWith(body, "LocalThreat", LOCALTHREAT_FIELDS);
+}
+var LOCALEVENT_FIELDS = [
+  ["kind", () => "tool"],
+  ["at", () => 0],
+  ["tool", () => ""],
+  ["model", () => ""],
+  ["provider", () => ""],
+  ["tool_call_id", () => ""],
+  ["result_status", () => ""],
+  ["duration_ms", () => 0],
+  ["path", () => ""],
+  ["mode", () => ""],
+  ["ecosystem", () => ""],
+  ["package", () => ""],
+  ["version", () => ""],
+  ["threats", () => [], decodeLocalThreat]
+];
+function decodeLocalEvent(body) {
+  return decodeWith(body, "LocalEvent", LOCALEVENT_FIELDS);
+}
+var LOCALSESSION_FIELDS = [
+  ["id", () => ""],
+  ["short_id", () => ""],
+  ["agent", () => ""],
+  ["model", () => ""],
+  ["status", () => "active"],
+  ["ended", () => false],
+  ["start", () => 0],
+  ["end", () => 0],
+  ["duration_ms", () => 0],
+  ["threat_count", () => 0],
+  ["max_severity", () => ""],
+  ["tool_count", () => 0],
+  ["sandbox", () => false],
+  ["events", () => [], decodeLocalEvent]
+];
+function decodeLocalSession(body) {
+  return decodeWith(body, "LocalSession", LOCALSESSION_FIELDS);
+}
+var LOCALGRAPH_FIELDS = [
+  ["sessions", () => [], decodeLocalSession],
+  ["session_count", () => 0],
+  ["threat_count", () => 0],
+  ["sandbox", () => false]
+];
+function decodeLocalGraph(body) {
+  return decodeWith(body, "LocalGraph", LOCALGRAPH_FIELDS);
+}
 var SHIELDEVENTFACT_FIELDS = [
   ["label", null],
   ["value", () => ""],
@@ -5451,6 +5512,10 @@ var DECODERS2 = {
   KeptPrompt: decodeKeptPrompt,
   WatchSuggestion: decodeWatchSuggestion,
   ThreatRule: decodeThreatRule,
+  LocalThreat: decodeLocalThreat,
+  LocalEvent: decodeLocalEvent,
+  LocalSession: decodeLocalSession,
+  LocalGraph: decodeLocalGraph,
   ShieldEventFact: decodeShieldEventFact,
   ShieldEventStep: decodeShieldEventStep,
   ShieldEventSession: decodeShieldEventSession,
@@ -5528,6 +5593,7 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/findings", operation: "findings.recent", scopes: ["owner", "agent", "viewer"], changes: false, mayHold: false, response: "Finding" },
   { method: "GET", path: "/api/v1/findings/{id}", operation: "findings.get", scopes: ["owner", "agent", "viewer"], changes: false, mayHold: false, response: "Finding" },
   { method: "GET", path: "/api/v1/findings/occurrences/{id}", operation: "findings.occurrence", scopes: ["owner"], changes: false, mayHold: false, response: "FindingConversation" },
+  { method: "GET", path: "/api/v1/local-graph", operation: "findings.local_graph", scopes: ["owner"], changes: false, mayHold: false, response: "LocalGraph" },
   { method: "GET", path: "/api/v1/findings/occurrences/{id}/watch", operation: "findings.watch", scopes: ["owner"], changes: false, mayHold: false, response: "WatchSuggestion" },
   { method: "GET", path: "/api/v1/events", operation: "events.read", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Event" },
   { method: "GET", path: "/api/v1/approvals", operation: "approvals.waiting", scopes: ["owner"], changes: false, mayHold: false, response: "Approval" },
@@ -5742,6 +5808,11 @@ var Findings = class extends Namespace {
    * program (else `ScopeRefused`). Owner only; every read is audited first. */
   occurrence(occurrence, options2 = {}) {
     return this.fetchOne(op("findings.occurrence", occurrence), { include: options2.conversation ? "conversation" : void 0 });
+  }
+  /** This machine's agent sessions for the Local graph tab, newest first, each with its events and threats; no
+   * conversation text (read it by a threat's `occurrence` with `occurrence`). Owner only. */
+  localGraph(options2 = {}) {
+    return this.fetchOne(op("findings.local_graph"), { sessions: options2.sessions ?? 60 });
   }
   /** A watch rule pre-filled from one stored finding (the host or package it names; `suggested` false when none). Owner only. */
   watchSuggestion(occurrence) {

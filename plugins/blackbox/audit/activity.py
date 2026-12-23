@@ -184,6 +184,7 @@ def _threat_row(row: dict[str, Any], finding: dict[str, Any], detail: dict[str, 
         "found_in": finding.get("found_in") or "",  # where an injection was met (a closed word)
         "evidence": finding.get("evidence") or "",
         "decision": detail.get("decision") or "",
+        "occurrence": finding.get("occurrence") or "",   # this meeting: the id v1's gated conversation read takes
         # What led to it (the turn that asked), redacted and size-capped; local only.
         "context": _bounded_context(detail.get("context")),
     }

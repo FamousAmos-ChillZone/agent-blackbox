@@ -53,6 +53,80 @@ Example answer:
 }
 ```
 
+## `findings.local_graph`
+
+`GET /api/v1/local-graph`
+
+This machine's agent sessions for the Local graph tab, newest first: each one's events (model requests, tool calls, file accesses, package installs) and the threats each met, with no conversation text whatever the conversation-text switch says (each threat's occurrence is the id findings.occurrence reads it by); in sandbox mode the Playground's tests too, marked sandbox and never counted (owner only).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [LocalGraph](records.md#localgraph)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `sessions` | query | no | whole number | How many sessions, 1 to 200 (60 when not given). |
+
+Example answer:
+
+```json
+{
+  "sandbox": false,
+  "session_count": 0,
+  "sessions": [
+    {
+      "agent": "",
+      "duration_ms": 0,
+      "end": 0,
+      "ended": false,
+      "events": [
+        {
+          "at": 0,
+          "duration_ms": 0,
+          "ecosystem": "",
+          "kind": "api",
+          "mode": "",
+          "model": "",
+          "package": "",
+          "path": "",
+          "provider": "",
+          "result_status": "",
+          "threats": [
+            {
+              "at": 0,
+              "category": "",
+              "confirmed": false,
+              "decision": "",
+              "found_in": "",
+              "identifier": "",
+              "occurrence": "",
+              "sandbox": false,
+              "severity": "",
+              "source": "",
+              "title": "",
+              "tool": ""
+            }
+          ],
+          "tool": "",
+          "tool_call_id": "",
+          "version": ""
+        }
+      ],
+      "id": "",
+      "max_severity": "",
+      "model": "",
+      "sandbox": false,
+      "short_id": "",
+      "start": 0,
+      "status": "active",
+      "threat_count": 0,
+      "tool_count": 0
+    }
+  ],
+  "threat_count": 0
+}
+```
+
 ## `findings.occurrence`
 
 `GET /api/v1/findings/occurrences/{id}`

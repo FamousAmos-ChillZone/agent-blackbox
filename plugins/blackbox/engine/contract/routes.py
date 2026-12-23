@@ -176,6 +176,12 @@ ROUTES: tuple[Route, ...] = (
           "One finding occurrence; with include=conversation, the conversation around it, while the person's "
           "conversation-text switch allows this caller (owner only, every read audited first, never cached).",
           _OWNER, "FindingConversation", params=(Param("include", "conversation: the conversation text too.", choices=("conversation",)),)),
+    Route("GET", "/api/v1/local-graph", "findings.local_graph", "findings",
+          "This machine's agent sessions for the Local graph tab, newest first: each one's events (model requests, tool "
+          "calls, file accesses, package installs) and the threats each met, with no conversation text whatever the "
+          "conversation-text switch says (each threat's occurrence is the id findings.occurrence reads it by); in "
+          "sandbox mode the Playground's tests too, marked sandbox and never counted (owner only).", _OWNER,
+          "LocalGraph", params=(Param("sessions", "How many sessions, 1 to 200 (60 when not given).", kind="integer"),)),
     Route("GET", "/api/v1/findings/occurrences/{id}/watch", "findings.watch", "findings",
           "A watch rule pre-filled from one stored finding (the host or package it names), computed by the engine "
           "from what it stored: the page never sends the finding back.", _OWNER, "WatchSuggestion"),

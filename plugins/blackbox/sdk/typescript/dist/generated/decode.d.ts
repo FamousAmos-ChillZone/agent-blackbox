@@ -60,6 +60,10 @@ export declare function decodeFindingConversation(body: unknown): m.FindingConve
 export declare function decodeKeptPrompt(body: unknown): m.KeptPrompt;
 export declare function decodeWatchSuggestion(body: unknown): m.WatchSuggestion;
 export declare function decodeThreatRule(body: unknown): m.ThreatRule;
+export declare function decodeLocalThreat(body: unknown): m.LocalThreat;
+export declare function decodeLocalEvent(body: unknown): m.LocalEvent;
+export declare function decodeLocalSession(body: unknown): m.LocalSession;
+export declare function decodeLocalGraph(body: unknown): m.LocalGraph;
 export declare function decodeShieldEventFact(body: unknown): m.ShieldEventFact;
 export declare function decodeShieldEventStep(body: unknown): m.ShieldEventStep;
 export declare function decodeShieldEventSession(body: unknown): m.ShieldEventSession;

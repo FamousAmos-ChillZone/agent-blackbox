@@ -743,6 +743,70 @@ const THREATRULE_FIELDS = [
 export function decodeThreatRule(body) {
     return decodeWith(body, "ThreatRule", THREATRULE_FIELDS);
 }
+const LOCALTHREAT_FIELDS = [
+    ["identifier", () => ""],
+    ["category", () => "other"],
+    ["severity", () => "info"],
+    ["title", () => ""],
+    ["source", () => ""],
+    ["confirmed", () => false],
+    ["tool", () => ""],
+    ["at", () => 0.0],
+    ["found_in", () => ""],
+    ["decision", () => ""],
+    ["occurrence", () => ""],
+    ["sandbox", () => false],
+];
+export function decodeLocalThreat(body) {
+    return decodeWith(body, "LocalThreat", LOCALTHREAT_FIELDS);
+}
+const LOCALEVENT_FIELDS = [
+    ["kind", () => "tool"],
+    ["at", () => 0.0],
+    ["tool", () => ""],
+    ["model", () => ""],
+    ["provider", () => ""],
+    ["tool_call_id", () => ""],
+    ["result_status", () => ""],
+    ["duration_ms", () => 0],
+    ["path", () => ""],
+    ["mode", () => ""],
+    ["ecosystem", () => ""],
+    ["package", () => ""],
+    ["version", () => ""],
+    ["threats", () => [], decodeLocalThreat],
+];
+export function decodeLocalEvent(body) {
+    return decodeWith(body, "LocalEvent", LOCALEVENT_FIELDS);
+}
+const LOCALSESSION_FIELDS = [
+    ["id", () => ""],
+    ["short_id", () => ""],
+    ["agent", () => ""],
+    ["model", () => ""],
+    ["status", () => "active"],
+    ["ended", () => false],
+    ["start", () => 0.0],
+    ["end", () => 0.0],
+    ["duration_ms", () => 0],
+    ["threat_count", () => 0],
+    ["max_severity", () => ""],
+    ["tool_count", () => 0],
+    ["sandbox", () => false],
+    ["events", () => [], decodeLocalEvent],
+];
+export function decodeLocalSession(body) {
+    return decodeWith(body, "LocalSession", LOCALSESSION_FIELDS);
+}
+const LOCALGRAPH_FIELDS = [
+    ["sessions", () => [], decodeLocalSession],
+    ["session_count", () => 0],
+    ["threat_count", () => 0],
+    ["sandbox", () => false],
+];
+export function decodeLocalGraph(body) {
+    return decodeWith(body, "LocalGraph", LOCALGRAPH_FIELDS);
+}
 const SHIELDEVENTFACT_FIELDS = [
     ["label", null],
     ["value", () => ""],
@@ -1465,6 +1529,10 @@ export const DECODERS = {
     KeptPrompt: decodeKeptPrompt,
     WatchSuggestion: decodeWatchSuggestion,
     ThreatRule: decodeThreatRule,
+    LocalThreat: decodeLocalThreat,
+    LocalEvent: decodeLocalEvent,
+    LocalSession: decodeLocalSession,
+    LocalGraph: decodeLocalGraph,
     ShieldEventFact: decodeShieldEventFact,
     ShieldEventStep: decodeShieldEventStep,
     ShieldEventSession: decodeShieldEventSession,

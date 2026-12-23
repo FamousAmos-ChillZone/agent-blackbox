@@ -873,6 +873,78 @@ export function decodeThreatRule(body: unknown): m.ThreatRule {
   return decodeWith(body, "ThreatRule", THREATRULE_FIELDS) as unknown as m.ThreatRule;
 }
 
+const LOCALTHREAT_FIELDS: readonly Field[] = [
+  ["identifier", () => ""],
+  ["category", () => "other"],
+  ["severity", () => "info"],
+  ["title", () => ""],
+  ["source", () => ""],
+  ["confirmed", () => false],
+  ["tool", () => ""],
+  ["at", () => 0.0],
+  ["found_in", () => ""],
+  ["decision", () => ""],
+  ["occurrence", () => ""],
+  ["sandbox", () => false],
+];
+
+export function decodeLocalThreat(body: unknown): m.LocalThreat {
+  return decodeWith(body, "LocalThreat", LOCALTHREAT_FIELDS) as unknown as m.LocalThreat;
+}
+
+const LOCALEVENT_FIELDS: readonly Field[] = [
+  ["kind", () => "tool"],
+  ["at", () => 0.0],
+  ["tool", () => ""],
+  ["model", () => ""],
+  ["provider", () => ""],
+  ["tool_call_id", () => ""],
+  ["result_status", () => ""],
+  ["duration_ms", () => 0],
+  ["path", () => ""],
+  ["mode", () => ""],
+  ["ecosystem", () => ""],
+  ["package", () => ""],
+  ["version", () => ""],
+  ["threats", () => [], decodeLocalThreat],
+];
+
+export function decodeLocalEvent(body: unknown): m.LocalEvent {
+  return decodeWith(body, "LocalEvent", LOCALEVENT_FIELDS) as unknown as m.LocalEvent;
+}
+
+const LOCALSESSION_FIELDS: readonly Field[] = [
+  ["id", () => ""],
+  ["short_id", () => ""],
+  ["agent", () => ""],
+  ["model", () => ""],
+  ["status", () => "active"],
+  ["ended", () => false],
+  ["start", () => 0.0],
+  ["end", () => 0.0],
+  ["duration_ms", () => 0],
+  ["threat_count", () => 0],
+  ["max_severity", () => ""],
+  ["tool_count", () => 0],
+  ["sandbox", () => false],
+  ["events", () => [], decodeLocalEvent],
+];
+
+export function decodeLocalSession(body: unknown): m.LocalSession {
+  return decodeWith(body, "LocalSession", LOCALSESSION_FIELDS) as unknown as m.LocalSession;
+}
+
+const LOCALGRAPH_FIELDS: readonly Field[] = [
+  ["sessions", () => [], decodeLocalSession],
+  ["session_count", () => 0],
+  ["threat_count", () => 0],
+  ["sandbox", () => false],
+];
+
+export function decodeLocalGraph(body: unknown): m.LocalGraph {
+  return decodeWith(body, "LocalGraph", LOCALGRAPH_FIELDS) as unknown as m.LocalGraph;
+}
+
 const SHIELDEVENTFACT_FIELDS: readonly Field[] = [
   ["label", null],
   ["value", () => ""],
@@ -1731,6 +1803,10 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   KeptPrompt: decodeKeptPrompt,
   WatchSuggestion: decodeWatchSuggestion,
   ThreatRule: decodeThreatRule,
+  LocalThreat: decodeLocalThreat,
+  LocalEvent: decodeLocalEvent,
+  LocalSession: decodeLocalSession,
+  LocalGraph: decodeLocalGraph,
   ShieldEventFact: decodeShieldEventFact,
   ShieldEventStep: decodeShieldEventStep,
   ShieldEventSession: decodeShieldEventSession,

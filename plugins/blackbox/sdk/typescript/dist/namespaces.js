@@ -147,6 +147,11 @@ export class Findings extends Namespace {
     occurrence(occurrence, options = {}) {
         return this.fetchOne(op("findings.occurrence", occurrence), { include: options.conversation ? "conversation" : undefined });
     }
+    /** This machine's agent sessions for the Local graph tab, newest first, each with its events and threats; no
+     * conversation text (read it by a threat's `occurrence` with `occurrence`). Owner only. */
+    localGraph(options = {}) {
+        return this.fetchOne(op("findings.local_graph"), { sessions: options.sessions ?? 60 });
+    }
     /** A watch rule pre-filled from one stored finding (the host or package it names; `suggested` false when none). Owner only. */
     watchSuggestion(occurrence) {
         return this.fetchOne(op("findings.watch", occurrence));

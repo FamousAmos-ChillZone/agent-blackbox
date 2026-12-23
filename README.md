@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,034 Python files, 154,657 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,037 Python files, 154,980 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,15 +936,15 @@ plugins/blackbox/
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,744 | `████████` |
 | `community/` | 72 | 10,808 | `███████` |
-| `dashboard/` | 71 | 9,411 | `██████` |
+| `dashboard/` | 71 | 9,422 | `██████` |
 | `ruleset/` | 46 | 8,413 | `█████` |
-| `engine/` | 43 | 6,877 | `████` |
-| `sdk/` | 43 | 5,783 | `████` |
+| `engine/` | 45 | 7,091 | `█████` |
+| `sdk/` | 44 | 5,880 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
-| `audit/` | 14 | 2,253 | `█` |
+| `audit/` | 14 | 2,254 | `█` |
 | `approvals/` | 13 | 1,822 | `█` |
 | `notify/` | 12 | 1,621 | `█` |
 | `desktop/` | 4 | 886 | `█` |
@@ -1482,7 +1482,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 14 files · 2,253 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 14 files · 2,254 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1504,7 +1504,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 71 files · 9,411 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 71 files · 9,422 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -2014,7 +2014,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 43 files · 6,877 lines</summary>
+<summary><b><code>engine/</code></b> · 45 files · 7,091 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2036,10 +2036,12 @@ Click a module to open its file list.
 | `errors.py` | The engine's side of the error contract: the stable codes, and the envelope every failed v1 answer carries |
 | `facade.py` | The ``Engine``: the one object the v1 handlers (and later the CLI) use over the existing packages |
 | `findings/__init__.py` | The engine's reads about one stored finding that are not conversation text: the watch rule a finding |
+| `findings/local_graph.py` | The Local graph tab's read: this |
 | `findings/watch.py` | The watch suggestion for one stored finding occurrence |
 | `instances.py` | The agents screen's instances and coverage, read from ``agent_hooks`` and mapped to the public records |
 | `jobs.py` | The engine's long calls (a graph sync, an agent rescan): each runs on a daemon thread of its own and is asked |
 | `models/__init__.py` | The engine SDK's public records (``records``) and the facts the generators read from them (``schema``) |
+| `models/activity_records.py` | The public records of the Local graph tab through v1 (``findings.local_graph``): this machine's agent |
 | `models/agent_records.py` | The public records of the agents screen's instances and coverage |
 | `models/conversation_records.py` | The public records of conversation text through v1: served only to the owner, only while |
 | `models/file_records.py` | The public records of the File Shield page, as File Shield's front gives them |
@@ -2109,7 +2111,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 43 files · 5,783 lines</summary>
+<summary><b><code>sdk/</code></b> · 44 files · 5,880 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2117,6 +2119,7 @@ Click a module to open its file list.
 | `example_apps/python/guarded_bot.py` | A guarded bot: your own agent, protected by Blackbox with a few lines |
 | `python/blackbox/__init__.py` | The Blackbox engine client for Python: the standard way an application uses the local Blackbox engine |
 | `python/blackbox/_models/__init__.py` | The generated parts of ``blackbox.models`` (one per engine records module). Import the records from |
+| `python/blackbox/_models/activity.py` | The engine SDK's activity screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/agent.py` | The engine SDK's agent screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/conversation.py` | The engine SDK's conversation screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/file.py` | The engine SDK's file screen's records, as the client receives them: a part of ``models.py``, which re-exports them |

@@ -159,6 +159,7 @@ from .shield_settings_records import (
     ShieldSettingValues,
 )
 from .threat_records import ThreatRule
+from .activity_records import EVENT_KINDS, SESSION_STATUSES, LocalEvent, LocalGraph, LocalSession, LocalThreat
 
 MODELS.update({model.__name__: model for model in (Agent, AgentProtection, AgentAction, AgentInstance, AgentCoverage, AgentProblem, AgentProfile,
                                                     AgentProcess, AgentFacet, AgentHistoryFacets, AgentInstructionFile,
@@ -166,6 +167,7 @@ MODELS.update({model.__name__: model for model in (Agent, AgentProtection, Agent
                                                     AgentAttachCoverage, AgentProtectAll, ConnectedAgent, AgentUnprotectedRun)})   # a nested record before its user   # the agents screen's records (A3)
 MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt, WatchSuggestion)})   # DEC-290
 MODELS.update({ThreatRule.__name__: ThreatRule})   # the findings screen's rule read (DEC-324)
+MODELS.update({model.__name__: model for model in (LocalThreat, LocalEvent, LocalSession, LocalGraph)})   # Local graph tab
 MODELS.update({model.__name__: model for model in (   # the shields screen's events (§18)
     ShieldEventFact, ShieldEventStep, ShieldEventSession, ShieldEvent)})
 MODELS.update({model.__name__: model for model in (   # the File Shield page's records (A2)
@@ -186,7 +188,9 @@ MODELS.update({model.__name__: model for model in (   # notifications (a compani
 
 __all__ = [
     "ERROR_CODES",
+    "EVENT_KINDS",
     "MODELS",
+    "SESSION_STATUSES",
     "AddressUnblock",
     "Agent",
     "AgentAction",
@@ -248,6 +252,10 @@ __all__ = [
     "LeaseRequest",
     "ListSizeAcceptance",
     "ListingAccepted",
+    "LocalEvent",
+    "LocalGraph",
+    "LocalSession",
+    "LocalThreat",
     "NamedRule",
     "NetworkTraffic",
     "Notice",
