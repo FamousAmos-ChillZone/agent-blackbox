@@ -215,7 +215,8 @@ def test_the_python_client_deletes_and_reads_only_what_it_did():
     done = settings.delete_prompt_text()
     assert stub.asked == [("POST", "/api/v1/settings/prompt-text/delete", {})]
     assert isinstance(done, models.PromptTextDeleted) and done.deleted == 2
-    assert not hasattr(settings, "prompt_text") and not hasattr(models, "PromptTextState")
+    # the state is read once, with agents.prompt_text (its PromptTextState): settings has no second read of it
+    assert not hasattr(settings, "prompt_text") and models.PromptTextState.__module__.endswith("_models.conversation")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")

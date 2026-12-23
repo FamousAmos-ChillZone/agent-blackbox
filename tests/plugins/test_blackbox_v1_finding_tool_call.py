@@ -66,7 +66,7 @@ def test_the_python_client_decodes_the_call():
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_the_typescript_client_decodes_the_call():
     script = f"""
-      const {{ decodeFinding }} = await import({json.dumps((TS_DIST / 'decode.js').as_uri())});
+      const {{ decodeFinding }} = await import({json.dumps((TS_DIST / 'generated' / 'decode.js').as_uri())});
       console.log(JSON.stringify([decodeFinding({{ id: "a", category: "b", severity: "high", tool_call_id: "call-1" }}),
                                   decodeFinding({{ id: "a", category: "b", severity: "high" }})]));"""
     shown = json.loads(subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True,
