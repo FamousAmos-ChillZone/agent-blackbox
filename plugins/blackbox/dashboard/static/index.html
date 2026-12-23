@@ -4373,44 +4373,89 @@
     if (status) status.textContent = note || "Changes apply after agent restart.";
   }
 
+  // The attach modal and the agents refresh read and switch the agents through the engine's v1 API, with the page's
+  // v1 client (`/v1-client.js`, imported on first use and kept; asked again after a failed import):
+  //   engine().agents.list()           GET  /api/v1/agents                    every agent Blackbox can attach to (Agent:
+  //                                    its folder, installed or why not, protected); a developer's own (custom) is not one
+  //   engine().agents.protect(id, on)  POST /api/v1/agents/{id}/protection   on applies at once; off is held for the
+  //                                    person (428): approvals.js asks them and sends it again once they confirm
+  //   engine().agents.rescan()         POST /api/v1/agents/rescan             a Job, asked again (engine().jobs.get) until done
+  var v1Promise = null;
+  function v1() {
+    if (!v1Promise) {
+      v1Promise = import("/v1-client.js").then(function (client) { return client.engine(); })
+        .catch(function (error) { v1Promise = null; throw error; });   // tried again on the next use
+    }
+    return v1Promise;
+  }
+
+  // A v1 Agent as the row the modal draws and saves: its folder is the target, installed is available.
+  function attachRow(agent) {
+    return { id: agent.id, kind: agent.kind, target: agent.folder || "", protected: !!agent.protected,
+             available: !!agent.installed, disabled_reason: agent.reason || "" };
+  }
+
   function scanAttachTargets() {
     var box = $("attach-list");
     var status = $("attach-status");
     if (box) box.innerHTML = '<div class="modal-empty">Scanning local agents...</div>';
     if (status) status.textContent = "";
-    getJSON("/api/attach-targets")
-      .then(function (d) { renderAttachTargets(d.targets || [], "Select agents to protect."); })
+    v1().then(function (api) { return api.agents.list(); })
+      .then(function (page) {
+        var agents = (page && page.items) || [];
+        renderAttachTargets(agents.filter(function (agent) { return agent && !agent.custom; }).map(attachRow), "Select agents to protect.");
+      })
       .catch(function () { renderAttachTargets([], "Could not scan local agents."); });
   }
 
-  // Why the server refused a change, in its own words: its errors, its error, or each agent's.
-  function saveRefusal(body) {
-    body = body || {};
-    var why = (Array.isArray(body.errors) ? body.errors : []).concat(body.error || [],
-      (Array.isArray(body.targets) ? body.targets : []).filter(function (row) { return row && row.error; })
-        .map(function (row) { return (row.target || row.kind || "") + ": " + row.error; }));
-    return why.length ? "Not saved. " + why.join(" · ") : "Save failed.";
+  // What the engine refused a switch with, by its v1 error code: said in its own words, as the old route's were.
+  var ATTACH_REFUSED = { invalid_request: true, too_large: true, not_found: true };
+  // The words before the reasons of a switch off the person kept protection on for (v1's held change carries the
+  // reasons, not how this machine confirms).
+  var ATTACH_HELD = "Turning protection down needs your confirmation.";
+
+  // Why a save did not happen: a switch off still held (the person kept protection on), the engine's refusal, or none.
+  function attachRefusal(failure) {
+    failure = failure || {};
+    if (failure.held) {
+      var reasons = Array.isArray(failure.held.reasons) && failure.held.reasons.length ? failure.held.reasons
+        : (failure.held.summary ? [failure.held.summary] : []);
+      return "Not saved. " + [ATTACH_HELD].concat(reasons).join(" · ");
+    }
+    var error = failure.error || {};
+    if (ATTACH_REFUSED[error.code]) {
+      var target = failure.agent && failure.agent.target;
+      return "Not saved. " + (target ? target + ": " : "") + error.message;
+    }
+    return "Save failed.";
   }
 
+  // Each listed agent is switched as its box says, one at a time. WHY switches off first: one the person keeps
+  // protection on for stops the save there, before anything else changed, as a held save changed nothing before.
   function attachSelected() {
     var checks = document.querySelectorAll(".attach-enabled");
-    var targets = Array.prototype.map.call(checks, function (c) {
+    var wanted = Array.prototype.map.call(checks, function (c) {
       var t = attachTargets[Number(c.getAttribute("data-i"))];
       if (!t || t.available === false || !t.target) return null;
-      return { kind: t.kind, target: t.target, enabled: !!c.checked };
+      return { agent: t, on: !!c.checked };
     }).filter(Boolean);
     var note = $("attach-status");
-    if (note) note.textContent = targets.length ? "Saving..." : "No local agents found.";
-    if (!targets.length) return;
-    postJSON("/api/agents/protection", { targets: targets }).then(function (res) {
-      if (res.ok) {
-        closeAttachModal();
-        poll();
-      } else if (note) {
-        note.textContent = saveRefusal(res.body);
-      }
-    }).catch(function (err) {
-      if (note) note.textContent = err && err.readOnly ? err.message : "Save failed.";
+    if (note) note.textContent = wanted.length ? "Saving..." : "No local agents found.";
+    if (!wanted.length) return;
+    var ordered = wanted.filter(function (w) { return !w.on; }).concat(wanted.filter(function (w) { return w.on; }));
+    v1().then(function (api) {
+      return ordered.reduce(function (before, w) {
+        return before.then(function () {
+          return api.agents.protect(w.agent.id, w.on).then(function (change) {
+            if (!change.applied) throw { held: change.approval || {} };   // still held: the person kept protection on
+          }, function (error) { throw { agent: w.agent, error: error }; });
+        });
+      }, Promise.resolve());
+    }, function (error) { throw { error: error }; }).then(function () {
+      closeAttachModal();
+      poll();
+    }, function (failure) {
+      if (note) note.textContent = attachRefusal(failure);
     });
   }
 
@@ -4433,6 +4478,14 @@
   // newly attached agent renders. Guarded against double-clicks; fail-open so a
   // dead node still re-polls and clears the spinner.
   var agentsRefreshBusy = false;
+  var RESCAN_CHECK_MS = 500, RESCAN_CHECKS = 60;   // a rescan's job is asked again every half second, up to 30 s
+  // Resolves once the rescan *job* is no longer running (asked at once, then every RESCAN_CHECK_MS), or given up.
+  function rescanFinished(api, job, checks) {
+    if (!job || job.state !== "running" || checks >= RESCAN_CHECKS) return Promise.resolve();
+    var asked = checks ? new Promise(function (wait) { setTimeout(wait, RESCAN_CHECK_MS); }) : Promise.resolve();
+    return asked.then(function () { return api.jobs.get(job.id); })
+      .then(function (next) { return rescanFinished(api, next, checks + 1); });
+  }
   function refreshAgents() {
     if (agentsRefreshBusy) return;
     agentsRefreshBusy = true;
@@ -4442,7 +4495,9 @@
       agentsRefreshBusy = false;
       if (btn) { btn.classList.remove("spinning"); btn.disabled = false; }
     }
-    postJSON("/api/agents/rescan", {})
+    v1().then(function (api) {
+      return api.agents.rescan().then(function (job) { return rescanFinished(api, job, 0); });
+    })
       .catch(function () { /* fail-open: re-poll anyway */ })
       .then(function () { return poll(); })
       .then(done, done);
