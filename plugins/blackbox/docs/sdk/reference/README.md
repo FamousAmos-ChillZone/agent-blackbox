@@ -16,6 +16,7 @@ Each operation says who may call it: the person's own programs (**owner**), code
 | [events](events.md) | 1 |
 | [findings](findings.md) | 3 |
 | [health](health.md) | 1 |
+| [helper](helper.md) | 7 |
 | [hooks](hooks.md) | 1 |
 | [jobs](jobs.md) | 1 |
 | [permissions](permissions.md) | 12 |

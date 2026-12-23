@@ -26,7 +26,14 @@ def _ref(name: str) -> dict:
     return {"$ref": f"#/components/schemas/{name}"}
 
 
+#: An internal row's body (design §14.2.3): the shield's own JSON, sent and read as exact bytes, never a public record.
+_SHIELD_OWN = {"type": "object", "description": "The shield's own format (internal to Blackbox and its root helper); "
+                                                "the exact bytes are what is signed."}
+
+
 def _answer(route: Route) -> dict:
+    if route.internal:
+        return _SHIELD_OWN
     if not route.many:
         return _ref(route.response)
     return {"type": "object", "required": ["items"], "properties": {
@@ -51,6 +58,10 @@ def _operation(route: Route) -> dict:
         params.insert(0, {"name": "id", "in": "path", "required": True, "schema": {"type": "string"}})
     if params:
         operation["parameters"] = params
+    if route.internal:
+        operation["x-internal"] = True   # listed for the record; the public clients generate nothing for it
+        if route.method == "POST":
+            operation["requestBody"] = {"required": True, "content": {"application/json": {"schema": _SHIELD_OWN}}}
     if route.request:
         operation["requestBody"] = {"required": True, "content": {"application/json": {"schema": _ref(route.request)}}}
     if route.may_hold:

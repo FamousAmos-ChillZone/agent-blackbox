@@ -263,11 +263,12 @@ ROUTES: tuple[Route, ...] = (
 
 
 def python_routes_text() -> str:
-    """The committed client route table's exact text."""
+    """The committed client route table's exact text: every public route (an ``internal`` one, the root helper's, is
+    not the client's to call)."""
     rows = "".join(
         f"    Route({route.method!r}, {route.path!r}, {route.operation!r}, {route.scopes!r}, {route.response!r}, "
         f"many={route.many!r}, changes={route.changes!r}, may_hold={route.may_hold!r}),\n"
-        for route in ROUTES)
+        for route in ROUTES if not route.internal)
     return _ROUTES_HEADER + rows + ')\n\n__all__ = ["ROUTES", "Route"]\n'
 
 

@@ -138,7 +138,7 @@ fn install_checked(args: &InstallArgs, copy: &Path, layout: &Layout, systemd: &d
     if upgrade {
         crate::handover::begin(&layout.home)?;
     }
-    systemd.stop(UNIT_NAME);
+    systemd::stop_and_wait(systemd, UNIT_NAME);
     let previous = layout.binary.with_file_name(PREVIOUS);
     if upgrade {
         fs::rename(&layout.binary, &previous).map_err(|error| format!("{}: {error}", layout.binary.display()))?;
@@ -164,7 +164,7 @@ fn install_checked(args: &InstallArgs, copy: &Path, layout: &Layout, systemd: &d
 /// A failed upgrade: the program that was there goes back and runs again (or, when even that
 /// fails, DNS and the firewall are put back so the machine is never left offline).
 fn restore_previous(error: String, previous: &Path, layout: &Layout, systemd: &dyn Systemd, put_back: &dyn Fn() -> Vec<String>) -> String {
-    systemd.stop(UNIT_NAME);
+    systemd::stop_and_wait(systemd, UNIT_NAME);
     let back = fs::rename(previous, &layout.binary).map_err(|e| e.to_string())
         .and_then(|()| write_unit(&layout.unit, &unit_text(&layout.binary, &layout.home)))
         .and_then(|()| systemd::start(systemd, UNIT_NAME));
@@ -286,7 +286,7 @@ pub fn uninstall(undo_hardening: bool) -> Result<(), String> {
 
 /// [`uninstall`] for *layout* through *systemd*; *put_back* restores DNS and the firewall from state.
 pub fn uninstall_from(layout: &Layout, systemd: &dyn Systemd, put_back: &dyn Fn() -> Vec<String>) -> Result<(), String> {
-    systemd.stop(UNIT_NAME);
+    systemd::stop_and_wait(systemd, UNIT_NAME);
     let errors = put_back();
     systemd.disable(UNIT_NAME);
     let _ = fs::remove_file(&layout.unit);
@@ -332,13 +332,17 @@ pub fn subcommand(args: &[String]) -> Option<Result<(), String>> {
 }
 
 #[cfg(test)]
+#[path = "install_stop_tests.rs"]
+mod stop_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::link;
     use sha2::{Digest, Sha256};
     use systemd::fake::FakeSystemd;
 
-    fn layout(name: &str) -> (PathBuf, Layout) {
+    pub(super) fn layout(name: &str) -> (PathBuf, Layout) {
         let dir = std::env::temp_dir().join(format!("bb-linux-install-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
@@ -348,7 +352,7 @@ mod tests {
         (dir, layout)
     }
 
-    fn args_for(dir: &Path, bytes: &[u8]) -> InstallArgs {
+    pub(super) fn args_for(dir: &Path, bytes: &[u8]) -> InstallArgs {
         let from = dir.join("downloaded");
         fs::write(&from, bytes).unwrap();
         InstallArgs { from, sha256: hex::encode(Sha256::digest(bytes)), ..Default::default() }
