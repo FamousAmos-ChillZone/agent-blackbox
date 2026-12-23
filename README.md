@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,013 Python files, 151,124 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,017 Python files, 151,476 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -940,7 +940,7 @@ plugins/blackbox/
 | `ruleset/` | 46 | 8,410 | `██████` |
 | `engine/` | 38 | 5,864 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `sdk/` | 32 | 4,349 | `███` |
+| `sdk/` | 36 | 4,701 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
@@ -2099,7 +2099,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 32 files · 4,349 lines</summary>
+<summary><b><code>sdk/</code></b> · 36 files · 4,701 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2125,9 +2125,13 @@ Click a module to open its file list.
 | `python/blackbox/discovery.py` | Where the engine is: its home folder, its record, and the owner key in it (design §3.1, §3.4) |
 | `python/blackbox/errors.py` | Every error the client raises: one hierarchy, one stable ``code`` each, with ``doc_url`` and ``request_id`` |
 | `python/blackbox/events.py` | ``bb.events``: what happens in the engine, in order, resumable, with every loss said out loud (design §5.4) |
+| `python/blackbox/listener.py` | Whether what listens on the engine's port is the engine: the listener proof, for an agent connection (it holds no |
 | `python/blackbox/models.py` | The engine SDK's records, as the client receives them |
 | `python/blackbox/namespaces.py` | The namespaces of a client: ``bb.findings``, ``bb.settings``, ``bb.permissions`` and the rest |
 | `python/blackbox/pages.py` | What a namespace call answers besides a record: a:class:`Page` of a list, and a:class:`Change` |
+| `python/blackbox/platform/__init__.py` | The listener proof's OS code (``blackbox.listener``): who listens on a port and when it started, one module per OS |
+| `python/blackbox/platform/linux.py` | Who listens on a loopback TCP port, on Linux: the Python twin of the TypeScript client's ``src/platform/linux.ts`` |
+| `python/blackbox/platform/macos.py` | macOS: who listens on a port and when it started, asked of the hook runner's own lookup, as the TypeScript client's |
 | `python/blackbox/proof.py` | The engine's proof that it is the engine the record names, and the credential the client sends after it |
 | `python/blackbox/routes.py` | The v1 routes as the client knows them: each operation's method, path, scopes and whether it changes |
 | `python/blackbox/testing/__init__.py` | ``FakeEngine``: a test engine for the SDK's own tests and for developers' tests — no Blackbox install |

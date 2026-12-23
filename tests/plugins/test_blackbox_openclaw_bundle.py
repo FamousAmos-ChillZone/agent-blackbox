@@ -207,8 +207,9 @@ HARMLESS = ["echo hello from openclaw", "cat ~/.ssh/blackbox_canary.example", "l
 def _record_stand_in(tmp_path: Path, url: str) -> None:
     """The stand-in Blackbox (served by THIS process) recorded as the dashboard records itself, where OpenClaw's
     listener proof looks (``~/.hermes/blackbox/agent-hooks/dashboard.json``): its pid, and on Linux its start in clock
-    ticks. WHY: OpenClaw asks only a listener it can prove (DEC-176); without a record every call would be "could not
-    tell" on Linux and these tests would judge the plugin's own checks, not Blackbox's answer (LES-295)."""
+    ticks; on macOS also the lookup an install copies beside the hook runner, with the interpreter it records. WHY:
+    OpenClaw asks only a listener it can prove (DEC-176); without them every call would be "could not tell" (on macOS
+    too since U4) and these tests would judge the plugin's own checks, not Blackbox's answer (LES-295)."""
     start = None
     if sys.platform.startswith("linux"):
         with open("/proc/self/stat", "rb") as handle:
@@ -217,6 +218,9 @@ def _record_stand_in(tmp_path: Path, url: str) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     port = int(url.rsplit(":", 1)[1])
     (folder / "dashboard.json").write_text(json.dumps({"pid": os.getpid(), "port": port, "start": start}), encoding="utf-8")
+    if sys.platform == "darwin":
+        shutil.copyfile(REPO / "plugins/blackbox/agent_hooks/protect/platform/macos.py", folder / "dashboard_lookup.py")
+        (folder / "judge-here.json").write_text(json.dumps({"interpreters": [sys.executable]}), encoding="utf-8")
 
 
 def _blocked(node, tmp_path, entry: dict, *, commands: list[str] | None = None, service: str = "", env: dict | None = None) -> dict:

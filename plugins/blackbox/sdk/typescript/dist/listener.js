@@ -6,10 +6,12 @@
  *
  * "proven": the one process listening on the port is the one the engine recorded in its home (`engine.json`: its pid),
  * and it started no later than the record was written (a reused pid never passes). "not-ours": another process holds
- * the port. "could-not-tell": no record, no listener found, two owners, another user's listener. "unchecked": this OS has
- * no lookup (Windows, or a Mac where the hook runner's lookup is not installed: the hook runner does not check there
- * either, and says so). The OS code is in `platform/`: Linux reads /proc; macOS asks the hook runner's own lookup
- * (`platform/macos.ts`).
+ * the port. "could-not-tell": no record, no listener found, two owners, another user's listener, or on macOS no lookup to
+ * ask in that home. "unchecked": only on an OS with no lookup at all (Windows). WHY a Mac with no lookup can not tell,
+ * never "unchecked" (security finding U4): the lookup lives in Blackbox's home, and a proof that turned "unchecked"
+ * when it was missing was trusted by its callers, so its absence downgraded the proof to none. The OS code is in
+ * `platform/`: Linux reads /proc; macOS asks the hook runner's own lookup (`platform/macos.ts`). The Python client's
+ * `blackbox.prove_listener` answers alike (the conformance suite's `listener_proof`).
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -112,11 +114,6 @@ function proveOnLinux(port, record, root) {
 }
 export function proveListener(port, home = null, platform = process.platform, env = process.env, root, now = Date.now) {
     if (platform !== "linux" && platform !== "darwin")
-        return "unchecked";
-    // WHY "unchecked" on a Mac with no lookup installed, as the hook runner does with no lookup file: the lookup is
-    // copied with the hook runner, and a Mac with no hooked agent has none; could-not-tell there would turn every
-    // OpenClaw call away from the engine. The files live in Blackbox's self-protected home: an agent can not remove them.
-    if (platform === "darwin" && !homesFor(home, env).some(lookupInstalled))
         return "unchecked";
     const record = recordFor(port, home, env);
     if (record === null)

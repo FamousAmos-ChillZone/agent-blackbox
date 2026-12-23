@@ -18,6 +18,12 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- The listener proof in Python too: `blackbox.prove_listener(port, home=None)` answers as the TypeScript
+  `proveListener` ("proven", "not-ours", "could-not-tell", "unchecked"), from `/proc` on Linux and the hook runner's
+  lookup on macOS. Both clients now answer "could-not-tell" on a Mac whose home has no lookup installed, never
+  "unchecked" (which callers took as no reason to refuse); "unchecked" is only an OS with no lookup at all. Both
+  test engines record their own pid and start time, as a real engine does.
+
 - The agents screen's instances and coverage (A3): `bb.agents.instances()` — the sessions running now, each followed
   by its sub-agents, or `state="ended"` for the history, newest first —, `bb.agents.instance(id)` and
   `bb.agents.coverage()` (owner only: each coding agent kind and whether Blackbox's hooks are in it). New records

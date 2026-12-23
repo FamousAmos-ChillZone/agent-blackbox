@@ -19,6 +19,8 @@ Contracts:
 - reads are retried after a retryable failure; a check never is;
 - events resume after a saved cursor; a trimmed or reset log gives ONE gap event first, never a silent
   skip (LES-226); "now" starts from the head; a subscription gets only its kind;
+- an agent's listener proof (``prove_listener`` / ``proveListener``) proves the recorded engine, names another pid's
+  listener not-ours, and on macOS can not tell in a home with no lookup to ask, never "unchecked" (U4);
 - ``bb.agent(name)``: its checks carry ``custom:<name>``; its guard runs the call on allow
   and flag, refuses it (``Blocked``) on block, waits for the person on ask (no answer is no), fails open
   by default and closed by choice; a name that is not a plain lowercase name is refused.
@@ -58,6 +60,9 @@ RUN_SECONDS = 60
 #: The engine's default port: no target of this suite listens on it, so a help link naming it names no target.
 DEFAULT_PORT = 9700
 HAS_NODE = TSX.exists() and shutil.which("node") is not None
+#: The hook runner's macOS lookup as an install copies it beside the runner (``agent_hooks.RUNNER_LOOKUPS``), and the
+#: interpreter recorded to run it, for the listener-proof scenario's homes.
+LOOKUP_SOURCE = REPO / "plugins" / "blackbox" / "agent_hooks" / "protect" / "platform" / "macos.py"
 
 
 # -- setups and checks of what the engine saw ---------------------------------------------------------------
@@ -167,6 +172,7 @@ def _after_label(fake):
 
 
 SETUP: dict[str, Callable] = {
+    "listener_proof": lambda fake: None,
     "owner_reads": _owner_reads, "held_approved": _hold("approved"), "held_denied": _hold("denied"),
     "agent_never_changes": lambda fake: None, "unidentified_reads_nothing": _unidentified,
     "unproven": _break_key, "gone": lambda fake: None,
@@ -420,6 +426,29 @@ def _py_impostor_after_connect(fake, pause):
         bb.findings.recent()
 
 
+def _py_listener_proof(fake, _pause):
+    """The agent's listener proof (benchmark gap 15, U4), as the TypeScript client's: homes built from the engine's own
+    record — the lookup installed (as an install does), the record naming another pid, and no lookup at all."""
+    import tempfile
+    record = json.loads((Path(fake.home) / "engine.json").read_text(encoding="utf-8"))
+    made = Path(tempfile.mkdtemp(prefix="blackbox-listener-"))
+
+    def home(name: str, pid: int, lookup: bool) -> Path:
+        folder = made / name
+        (folder / "agent-hooks").mkdir(parents=True)
+        (folder / "engine.json").write_text(json.dumps({**record, "pid": pid}), encoding="utf-8")
+        if lookup:
+            shutil.copyfile(LOOKUP_SOURCE, folder / "agent-hooks" / "dashboard_lookup.py")
+            (folder / "agent-hooks" / "judge-here.json").write_text(json.dumps({"interpreters": [sys.executable]}),
+                                                                   encoding="utf-8")
+        return folder
+    got = {"recorded": blackbox.prove_listener(record["port"], home("recorded", record["pid"], True)),
+           "another_pid": blackbox.prove_listener(record["port"], home("another", record["pid"] + 1, True)),
+           "no_lookup": blackbox.prove_listener(record["port"], home("bare", record["pid"], False))}
+    assert got == {"recorded": "proven", "another_pid": "not-ours",
+                   "no_lookup": "could-not-tell" if sys.platform == "darwin" else "proven"}
+
+
 def _py_port_discovery_bound_to_home(fake, _pause):
     """J14: asked by port, an owner client believes only the expected home; the fake's home is not it."""
     from blackbox import discovery
@@ -446,7 +475,7 @@ PYTHON: dict[str, Callable] = {
     "events_resume": _py_events_resume, "events_gap_after_trim": _py_events_gap(["e4", "e5", "e6"]),
     "events_gap_after_reset": _py_events_gap(["r1"]), "events_now_and_on": _py_events_now_and_on,
     "impostor_after_connect": _py_impostor_after_connect,
-    "port_discovery_bound_to_home": _py_port_discovery_bound_to_home, "id_encoded": _py_id_encoded,
+    "listener_proof": _py_listener_proof, "port_discovery_bound_to_home": _py_port_discovery_bound_to_home, "id_encoded": _py_id_encoded,
     "owner_lists": _py_owner_lists,
 }
 
@@ -813,7 +842,8 @@ def _run_python(fake, scenario: str) -> None:
 
 def _run_typescript(fake, scenario: str) -> None:
     keep = {name: os.environ[name] for name in ("PATH", "HOME", "TMPDIR", "LANG") if name in os.environ}
-    env = {**keep, "BLACKBOX_HOME": str(fake.home), "EXPECTED_SECRET": fake.key}
+    env = {**keep, "BLACKBOX_HOME": str(fake.home), "EXPECTED_SECRET": fake.key,
+           "BLACKBOX_TEST_LOOKUP": str(LOOKUP_SOURCE), "BLACKBOX_TEST_PYTHON": sys.executable}
     process = subprocess.Popen([str(TSX), "test/scenarios.ts", scenario], cwd=TS, env=env, text=True,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:

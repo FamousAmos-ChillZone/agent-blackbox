@@ -283,7 +283,8 @@ export class VerdictClient {
     if (!this.baseUrl) return null;
     // DEC-176, as the hook runner: a verdict only from a listener proven to be Blackbox's engine. Any local program that
     // binds the port first (before the engine starts, after it stopped) would otherwise answer "allow" to every call.
-    // Unproven: the answer is not taken and the plugin's own checks decide ("unchecked": this OS has no lookup).
+    // Unproven: the answer is not taken and the plugin's own checks decide ("unchecked": only an OS with no lookup at
+    // all, Windows; a Mac whose home has no lookup can not tell, U4).
     const proof = this.prove();
     this.lastUnproven = proof === "not-ours" || proof === "could-not-tell" ? proof : "";
     if (this.lastUnproven) return null;

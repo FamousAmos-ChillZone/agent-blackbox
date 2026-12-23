@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:07d70760c98191b77efc253ff24c80ba9e1eff26a298351ba9a3899b0ce2e0f4 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:8f8c5a3dbc9c5f617c8eb096f960d909ec12d72c637b3a065083762339b8e661 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -1389,9 +1389,6 @@ var ReportSigner = class {
     this.environment = environment;
     this.graph = graph;
   }
-  privateKey;
-  environment;
-  graph;
   sign(statementType, payload) {
     return signEnvelope(this.privateKey, { statementType, environment: this.environment, graph: this.graph }, payload);
   }
@@ -5189,8 +5186,6 @@ function proveOnLinux(port, record, root) {
 }
 function proveListener(port, home = null, platform = process.platform, env = process.env, root, now = Date.now) {
   if (platform !== "linux" && platform !== "darwin")
-    return "unchecked";
-  if (platform === "darwin" && !homesFor(home, env).some(lookupInstalled))
     return "unchecked";
   const record = recordFor(port, home, env);
   if (record === null)
