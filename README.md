@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,094 Python files, 162,294 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,095 Python files, 162,347 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,16 +936,16 @@ plugins/blackbox/
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,792 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
-| `engine/` | 66 | 9,431 | `██████` |
+| `engine/` | 66 | 9,433 | `██████` |
 | `ruleset/` | 48 | 8,925 | `██████` |
-| `dashboard/` | 68 | 8,229 | `█████` |
+| `dashboard/` | 69 | 8,291 | `█████` |
 | `sdk/` | 60 | 7,401 | `█████` |
 | `sync/` | 41 | 7,108 | `█████` |
 | `setup/` | 22 | 3,025 | `██` |
 | `guard/` | 20 | 2,769 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
 | `audit/` | 15 | 2,364 | `██` |
-| `approvals/` | 13 | 1,856 | `█` |
+| `approvals/` | 13 | 1,845 | `█` |
 | `notify/` | 12 | 1,621 | `█` |
 | `desktop/` | 4 | 896 | `█` |
 | `devtools/` | 2 | 683 | `█` |
@@ -1515,7 +1515,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 68 files · 8,229 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 69 files · 8,291 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1560,6 +1560,7 @@ Click a module to open its file list.
 | `plugin_api.py` | Blackbox's routes for Hermes Desktop: ``/api/plugins/blackbox/status``, ``/mode`` and the dashboard link |
 | `protection_routes/__init__.py` | The Protection page over HTTP: what agents tried against Blackbox, whether its record of that is |
 | `pulse_driver.py` | The community pulse keeps beating while the dashboard runs, browser or not |
+| `request_body.py` | A request body read under a cap, before anything else reads it: the one reader every dashboard route that judges or |
 | `safe_payloads.py` | Making community- and graph-derived values safe to serve (the dashboard's one sanitizer) |
 | `security_routes/__init__.py` | The Security page: ONE place to see and change how Blackbox protects you, each setting explained |
 | `server.py` | Standalone Blackbox dashboard — a tiny FastAPI app bound to loopback |
@@ -1962,7 +1963,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 13 files · 1,856 lines</summary>
+<summary><b><code>approvals/</code></b> · 13 files · 1,845 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2032,7 +2033,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,431 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,433 lines</summary>
 
 | File | What it does |
 |---|---|
