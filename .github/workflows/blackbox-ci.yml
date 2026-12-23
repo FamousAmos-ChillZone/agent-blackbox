@@ -65,10 +65,13 @@ jobs:
         # conformance targets, the tsc type check, the dist/ freshness check and
         # the TypeScript parity tests) runs through node and the repository's own
         # node_modules/.bin/tsx and tsc; without them every such test skips.
-        # 22.18 or newer runs a .ts file by itself; this is the installer's pin.
+        # Node 22, the oldest a real install gets: the installer's NODE_MAJOR
+        # (setup/blackbox-install.sh). Its newest 22.x runs a .ts file by itself
+        # (22.18 or newer, which test_blackbox_ci_node_tools.py checks). One version,
+        # not a 22 + 24 matrix: a second run of the whole suite costs ~25 minutes.
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # 7.0.0
         with:
-          node-version: 24.11.1
+          node-version: 22
           cache: npm
 
       - name: Install the repository's Node packages
