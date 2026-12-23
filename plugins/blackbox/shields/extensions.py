@@ -202,11 +202,16 @@ def _merged_api(base: Optional[ShieldApi], extensions: list[ShieldExtension]) ->
     reads: dict[str, Any] = {}
     writes: dict[str, Any] = {}
     weakening: dict[str, Any] = {}
+    unbound: dict[str, frozenset[str]] = {}
     for api in apis:
         reads.update(api.reads)
         writes.update(api.writes)
         weakening.update(api.weakening)
-    return ShieldApi(reads=reads, writes=writes, weakening=weakening)
+        # WHY merged, never rebuilt empty: the fields a held approval never binds (a release code, LES-330) belong
+        # to the write; an add-on that extends the shield must not bring them back into the approval.
+        for name, fields in api.unbound.items():
+            unbound[name] = unbound.get(name, frozenset()) | frozenset(fields)
+    return ShieldApi(reads=reads, writes=writes, weakening=weakening, unbound=unbound)
 
 
 def _safe(call: Callable[..., Any], fallback: Any, what: str) -> Callable[..., Any]:
