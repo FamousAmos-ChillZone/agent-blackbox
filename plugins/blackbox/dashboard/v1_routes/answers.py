@@ -6,6 +6,7 @@ Usage::
     return page(items, next_cursor)        # {"items": [...], "next_cursor": ...}
     return error(request, 403, "agent_cannot_change", "an agent can not change this")
     return held(approval)                  # 428 {"approval": {...}}: a change waiting for the person
+    return starting(request, "the settings are still being read")   # 503 engine_starting + Retry-After
 """
 
 from __future__ import annotations
@@ -52,6 +53,14 @@ def held(approval: Any, rid: Optional[str] = None) -> Any:
     return _json({"approval": _plain(approval)}, HELD_STATUS, rid or request_id())
 
 
+def starting(request: Any, message: str) -> Any:
+    """503 ``engine_starting`` with its ``Retry-After``: the engine is not ready YET (its settings are still being
+    read, its port not yet taken) — said apart from ``engine_unavailable``, so a caller shows "starting", not "down"."""
+    response = error(request, 503, "engine_starting", message)
+    response.headers["Retry-After"] = str(engine.errors.STARTING_RETRY_AFTER_SECONDS)
+    return response
+
+
 def error(request: Any, status: int, code: str, message: str, rid: Optional[str] = None, *, param: str = "") -> Any:
     """The envelope, its ``doc_url`` on this engine (``engine.errors.error_body``); *param* names the request field
     refused."""
@@ -61,4 +70,4 @@ def error(request: Any, status: int, code: str, message: str, rid: Optional[str]
     return _json({"error": dataclasses.asdict(body)}, status, rid)
 
 
-__all__ = ["HELD_STATUS", "error", "held", "ok", "page", "request_id"]
+__all__ = ["HELD_STATUS", "error", "held", "ok", "page", "request_id", "starting"]

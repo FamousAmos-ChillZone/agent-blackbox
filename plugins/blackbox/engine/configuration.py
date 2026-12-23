@@ -32,7 +32,12 @@ NOTIFICATION_SWITCHES = ("enabled", "security", "lifecycle", "digest")
 
 
 class NotRead(Exception):
-    """The saved settings were not read yet (the engine is starting): never a guessed mode."""
+    """The saved settings could not be read: never a guessed mode. ``starting`` is true while they were simply not
+    read YET (the engine is starting); false when the saved mode itself can not be read."""
+
+    def __init__(self, message: str, *, starting: bool) -> None:
+        super().__init__(message)
+        self.starting = starting
 
 
 class NotApplied(Exception):
@@ -43,8 +48,10 @@ def settings() -> models.Settings:
     from .. import notify
     from ..kernel import settings as saved
     view = saved.read_settings()
-    if view.get("starting") or view.get("mode") not in models.choices(models.Settings, "mode"):
-        raise NotRead("the settings are still being read")
+    if view.get("starting"):
+        raise NotRead("the settings are still being read", starting=True)
+    if view.get("mode") not in models.choices(models.Settings, "mode"):
+        raise NotRead("the saved mode can not be read", starting=False)
     policy = notify.read_policy()
     from . import conversation
     return models.Settings(mode=view["mode"], block_severity=view["block_severity"],

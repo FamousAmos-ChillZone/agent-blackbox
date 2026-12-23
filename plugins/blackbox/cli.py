@@ -232,7 +232,7 @@ def _print_engine() -> Any:
 
 def _engine_settings(bb: Any) -> Any:
     """The engine's settings (mode, block severity), or None when there is no engine or it can not answer yet (it
-    answers 503 while it is still reading them): status never fails on the engine it diagnoses."""
+    answers 503 engine_starting while it is still reading them): status never fails on the engine it diagnoses."""
     if bb is None:
         return None
     from .kernel import bundled_sdk

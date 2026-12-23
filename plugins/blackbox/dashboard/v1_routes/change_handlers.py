@@ -65,8 +65,10 @@ def guarded(work: Callable[[Call], Any]) -> Callable[[Call], Any]:
                                  refusal.message)
         except engine.configuration.NotApplied as failed:   # decided, but the save itself refused it
             return answers.error(call.request, 400, "invalid_request", str(failed))
-        except engine.configuration.NotRead:   # never a guessed mode while the saved settings are read
-            return answers.error(call.request, 503, "engine_unavailable", "the settings are still being read")
+        except engine.configuration.NotRead as unread:   # never a guessed mode
+            if unread.starting:   # not read YET: the engine is starting, not broken
+                return answers.starting(call.request, str(unread))
+            return answers.error(call.request, 503, "engine_unavailable", str(unread))
     return handler
 
 

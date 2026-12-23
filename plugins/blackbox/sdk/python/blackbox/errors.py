@@ -72,6 +72,13 @@ class EngineUnavailable(BlackboxError):
     default_code = "engine_unavailable"
 
 
+class EngineStarting(EngineUnavailable):
+    """The engine is running but starting: it has not read its saved settings, or taken its port, yet. Retryable; its
+    ``retry_after`` is the engine's wait. Show "starting", never "down"."""
+
+    default_code = "engine_starting"
+
+
 class EngineNotRunning(EngineUnavailable):
     """No engine record, or nothing listening on its port."""
 
@@ -163,6 +170,7 @@ class EngineError(BlackboxError):
 #: The class each code the engine sends maps to (design §5.3). Unknown codes fall back to the status.
 BY_CODE: dict[str, type[BlackboxError]] = {
     "engine_unavailable": EngineUnavailable,
+    "engine_starting": EngineStarting,
     "engine_identity_unproven": EngineIdentityUnproven,
     "engine_too_old": EngineTooOld,
     "not_authorized": NotAuthorized,
@@ -238,6 +246,7 @@ __all__ = [
     "EngineError",
     "EngineIdentityUnproven",
     "EngineNotRunning",
+    "EngineStarting",
     "EngineTimeout",
     "EngineTooOld",
     "EngineUnavailable",

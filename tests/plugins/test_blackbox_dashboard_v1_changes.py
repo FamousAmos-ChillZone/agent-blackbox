@@ -159,7 +159,7 @@ def test_settings_still_being_read_answer_503_never_a_guessed_mode(v1, monkeypat
     settings = load_blackbox("kernel.settings")
     monkeypatch.setattr(settings, "read_settings", lambda: {"mode": "starting", "starting": True})
     answer = v1.client.get("/api/v1/settings", headers=_owner(v1))
-    assert answer.status_code == 503 and answer.json()["error"]["code"] == "engine_unavailable"
+    assert answer.status_code == 503 and answer.json()["error"]["code"] == "engine_starting"   # starting, not broken
 
 
 def test_protecting_an_agent_applies_and_stopping_is_held(v1, monkeypatch):

@@ -39,6 +39,10 @@ class Call:
 
 
 def _health(call: Call) -> Any:
+    if call.query.get("nonce") and not call.front.port:
+        # WHY: before the post-bind publish (v1_routes.publish) the engine has no bound port to sign for; a proof for
+        # port 0 reads to the client as an engine that can not prove itself. It is only starting: say so.
+        return answers.starting(call.request, "the engine has not taken its port yet")
     health = call.front.health(instance_id=call.instance_id, key=call.change_token, nonce=call.query.get("nonce", ""))
     return answers.ok(health)
 

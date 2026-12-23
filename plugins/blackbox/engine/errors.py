@@ -19,7 +19,7 @@ from .models import ErrorBody
 
 DOC_PATH = "/docs/errors/"
 #: Every code a v1 answer may carry (design §5.3). Adding one: add it here, in both clients' tables, and a page.
-CODES = ("engine_unavailable", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused",
+CODES = ("engine_unavailable", "engine_starting", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused",
          "agent_cannot_change", "caller_unverified", "agent_not_trusted", "approval_denied", "approval_expired", "not_found", "invalid_request", "query_limit",
          "too_large", "rate_limited", "graph_unavailable", "internal", "conversation_text_off", "idempotency_key_reused")
 #: The codes a CLIENT raises itself, never in an engine's answer (no engine answered, or the client refused the call on
@@ -29,7 +29,9 @@ CLIENT_CODES = ("engine_not_running", "engine_timeout", "engine_connection_lost"
 HELP_CODES = CODES + CLIENT_CODES
 #: One line per code: what it means and what to do. The fallback help page when no written page exists.
 DESCRIPTIONS = {
-    "engine_unavailable": "The engine could not do this right now (it is starting, or broken). Try again shortly.",
+    "engine_unavailable": "The engine could not do this right now (it is broken, or busy). Try again shortly.",
+    "engine_starting": ("The engine is starting: it has not read its saved settings, or taken its port, yet. Try again "
+                        "after the wait its Retry-After names."),
     "engine_identity_unproven": "The program on the engine's port could not prove it is Blackbox; nothing secret was sent.",
     "engine_too_old": "The engine is older than this client needs. Update Blackbox.",
     "not_authorized": "This request needs a credential this caller does not hold.",
@@ -59,7 +61,10 @@ DESCRIPTIONS = {
                               "settings, and it is a consent setting, not a lock against their own programs."),
 }
 #: The codes a caller may retry as they are.
-RETRYABLE = frozenset({"engine_unavailable", "rate_limited", "graph_unavailable"})
+RETRYABLE = frozenset({"engine_unavailable", "engine_starting", "rate_limited", "graph_unavailable"})
+#: The seconds an ``engine_starting`` answer asks the caller to wait (its ``Retry-After``). WHY 1: an engine reads its
+#: settings and publishes its port within a second or two of starting; a longer wait only delays the first screen.
+STARTING_RETRY_AFTER_SECONDS = 1
 
 
 def error_body(code: str, message: str, *, request_id: str, base_url: str,
@@ -71,4 +76,5 @@ def error_body(code: str, message: str, *, request_id: str, base_url: str,
                      retryable=code in RETRYABLE, details=dict(details or {}), param=param)
 
 
-__all__ = ["CLIENT_CODES", "CODES", "DESCRIPTIONS", "DOC_PATH", "HELP_CODES", "RETRYABLE", "error_body"]
+__all__ = ["CLIENT_CODES", "CODES", "DESCRIPTIONS", "DOC_PATH", "HELP_CODES", "RETRYABLE", "STARTING_RETRY_AFTER_SECONDS",
+           "error_body"]

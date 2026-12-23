@@ -48,6 +48,11 @@ export declare class BlackboxError extends Error {
 export declare class EngineUnavailable extends BlackboxError {
     static defaultCode: string;
 }
+/** The engine is running but starting (its settings not read, or its port not taken, yet): retryable, after its
+ * `retryAfter`. Show "starting", never "down". */
+export declare class EngineStarting extends EngineUnavailable {
+    static defaultCode: string;
+}
 export declare class EngineNotRunning extends EngineUnavailable {
     static defaultCode: string;
 }
