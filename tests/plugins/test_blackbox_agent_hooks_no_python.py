@@ -3,10 +3,14 @@
 The launcher lets the agent go on when no Python is left to run the hook (fail-open, by design).
 After the engine copy it named was replaced, every call passed in Block mode and nothing showed
 it. It now writes the time into a mark; the hook watch records one HIGH finding and clears it.
+
+A rewrite of the launcher replaces it by rename (LES-167, the review): a hook starting during the rewrite runs the
+whole old script or the whole new one, never a cut one (an empty sh script exits 0 and the call passes unjudged).
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 
@@ -71,3 +75,17 @@ def test_the_finding_says_how_to_put_a_python_back_while_none_is_there(no_python
     agent_hooks.keep_hooks()
     evidence = _evidence(no_python_left)
     assert "still" in evidence and "reinstall" in evidence and "blackbox setup" not in evidence
+
+
+def test_a_rewritten_launcher_is_replaced_whole_and_a_hook_already_reading_it_reads_the_old_one(no_python_left,
+                                                                                                monkeypatch):
+    monkeypatch.setattr(agent_hooks, "_launcher_pythons", lambda: ["/opt/old/bin/python3"])
+    launcher = agent_hooks._python()
+    old_text, old_inode = launcher.read_text(encoding="utf-8"), launcher.stat().st_ino
+    monkeypatch.setattr(agent_hooks, "_launcher_pythons", lambda: ["/opt/new/bin/python3"])
+    with launcher.open(encoding="utf-8") as starting_hook:   # a hook that opened the launcher just before the rewrite
+        assert agent_hooks._python() == launcher
+        assert starting_hook.read() == old_text                # it still reads the whole old script
+    new_text = launcher.read_text(encoding="utf-8")
+    assert launcher.stat().st_ino != old_inode and "/opt/new/bin/python3" in new_text and new_text.endswith("\n")
+    assert os.access(launcher, os.X_OK) and launcher.stat().st_mode & 0o777 == 0o755
