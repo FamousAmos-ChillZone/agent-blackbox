@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,090 Python files, 161,542 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,090 Python files, 161,558 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -935,10 +935,10 @@ plugins/blackbox/
 | `detection/` | 89 | 14,862 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,786 | `████████` |
-| `community/` | 73 | 10,998 | `███████` |
-| `engine/` | 66 | 9,361 | `██████` |
-| `ruleset/` | 48 | 8,923 | `██████` |
-| `dashboard/` | 68 | 8,225 | `█████` |
+| `community/` | 73 | 11,005 | `███████` |
+| `engine/` | 66 | 9,375 | `██████` |
+| `ruleset/` | 48 | 8,925 | `██████` |
+| `dashboard/` | 68 | 8,218 | `█████` |
 | `sdk/` | 60 | 7,366 | `█████` |
 | `sync/` | 41 | 7,108 | `█████` |
 | `setup/` | 20 | 2,811 | `██` |
@@ -1087,7 +1087,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 48 files · 8,923 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 48 files · 8,925 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1361,7 +1361,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>community/</code></b> · 73 files · 10,998 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
+<summary><b><code>community/</code></b> · 73 files · 11,005 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
 
 | File | What it does |
 |---|---|
@@ -1514,7 +1514,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 68 files · 8,225 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 68 files · 8,218 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -2030,7 +2030,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,361 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,375 lines</summary>
 
 | File | What it does |
 |---|---|
