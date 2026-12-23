@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,018 Python files, 152,184 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,018 Python files, 152,203 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -938,8 +938,8 @@ plugins/blackbox/
 | `community/` | 72 | 10,805 | `███████` |
 | `ruleset/` | 46 | 8,410 | `█████` |
 | `dashboard/` | 66 | 8,381 | `█████` |
-| `engine/` | 38 | 6,049 | `████` |
-| `sync/` | 37 | 5,981 | `████` |
+| `engine/` | 38 | 6,052 | `████` |
+| `sync/` | 37 | 5,997 | `████` |
 | `sdk/` | 35 | 4,720 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
@@ -1440,7 +1440,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 37 files · 5,981 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 37 files · 5,997 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -2011,7 +2011,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 38 files · 6,049 lines</summary>
+<summary><b><code>engine/</code></b> · 38 files · 6,052 lines</summary>
 
 | File | What it does |
 |---|---|

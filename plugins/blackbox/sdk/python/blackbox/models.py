@@ -46,7 +46,7 @@ from ._models.shield_settings import (
     ShieldSettingField, ShieldSettingOption, ShieldSettingsChange, ShieldSettingsForm,
     ShieldSettingUnread, ShieldSettingValues,
 )
-from ._models.threat import CommunityStanding, ThreatRule
+from ._models.threat import CommunityStanding, ThreatMatch, ThreatRule, ThreatStatus
 from ._record import _Record
 
 
@@ -235,28 +235,6 @@ class ListingAccepted(_Record):
 
     accepted: int = 0
     still_listed: int = 0
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class ThreatStatus(_Record):
-    """The local copy of the threat graph: how current it is and how many rules it holds."""
-
-    state: str = ""
-    verified_rules: int = 0
-    community_rules: int = 0
-    last_sync: Optional[float] = None
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class ThreatMatch(_Record):
-    """What the threat graph says about one value (a domain, an address, a package)."""
-
-    value: str = ""
-    found: bool = False
-    tier: Optional[str] = None
-    category: Optional[str] = None
-    severity: Optional[str] = None
-    title: Optional[str] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

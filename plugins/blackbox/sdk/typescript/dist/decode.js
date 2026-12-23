@@ -323,26 +323,6 @@ const LISTINGACCEPTED_FIELDS = [
 export function decodeListingAccepted(body) {
     return decodeWith(body, "ListingAccepted", LISTINGACCEPTED_FIELDS);
 }
-const THREATSTATUS_FIELDS = [
-    ["state", null],
-    ["verified_rules", () => 0],
-    ["community_rules", () => 0],
-    ["last_sync", () => null],
-];
-export function decodeThreatStatus(body) {
-    return decodeWith(body, "ThreatStatus", THREATSTATUS_FIELDS);
-}
-const THREATMATCH_FIELDS = [
-    ["value", null],
-    ["found", () => false],
-    ["tier", () => null],
-    ["category", () => null],
-    ["severity", () => null],
-    ["title", () => null],
-];
-export function decodeThreatMatch(body) {
-    return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS);
-}
 const NOTIFICATIONPOLICY_FIELDS = [
     ["enabled", () => true],
     ["security", () => true],
@@ -703,6 +683,26 @@ const WATCHSUGGESTION_FIELDS = [
 ];
 export function decodeWatchSuggestion(body) {
     return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS);
+}
+const THREATSTATUS_FIELDS = [
+    ["state", null],
+    ["verified_rules", () => 0],
+    ["community_rules", () => 0],
+    ["last_sync", () => null],
+];
+export function decodeThreatStatus(body) {
+    return decodeWith(body, "ThreatStatus", THREATSTATUS_FIELDS);
+}
+const THREATMATCH_FIELDS = [
+    ["value", null],
+    ["found", () => false],
+    ["tier", () => null],
+    ["category", () => null],
+    ["severity", () => null],
+    ["title", () => null],
+];
+export function decodeThreatMatch(body) {
+    return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS);
 }
 const COMMUNITYSTANDING_FIELDS = [
     ["stage", () => ""],
@@ -1321,8 +1321,6 @@ export const DECODERS = {
     ProtectionState: decodeProtectionState,
     ProtectionChange: decodeProtectionChange,
     ListingAccepted: decodeListingAccepted,
-    ThreatStatus: decodeThreatStatus,
-    ThreatMatch: decodeThreatMatch,
     NotificationPolicy: decodeNotificationPolicy,
     Settings: decodeSettings,
     SettingsChange: decodeSettingsChange,
@@ -1353,6 +1351,8 @@ export const DECODERS = {
     FindingConversation: decodeFindingConversation,
     KeptPrompt: decodeKeptPrompt,
     WatchSuggestion: decodeWatchSuggestion,
+    ThreatStatus: decodeThreatStatus,
+    ThreatMatch: decodeThreatMatch,
     CommunityStanding: decodeCommunityStanding,
     ThreatRule: decodeThreatRule,
     ShieldEventFact: decodeShieldEventFact,

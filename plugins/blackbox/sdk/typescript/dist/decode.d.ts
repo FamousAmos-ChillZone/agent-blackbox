@@ -27,8 +27,6 @@ export declare function decodeSshAccessStatus(body: unknown): m.SshAccessStatus;
 export declare function decodeProtectionState(body: unknown): m.ProtectionState;
 export declare function decodeProtectionChange(body: unknown): m.ProtectionChange;
 export declare function decodeListingAccepted(body: unknown): m.ListingAccepted;
-export declare function decodeThreatStatus(body: unknown): m.ThreatStatus;
-export declare function decodeThreatMatch(body: unknown): m.ThreatMatch;
 export declare function decodeNotificationPolicy(body: unknown): m.NotificationPolicy;
 export declare function decodeSettings(body: unknown): m.Settings;
 export declare function decodeSettingsChange(body: unknown): m.SettingsChange;
@@ -59,6 +57,8 @@ export declare function decodeConversationTurn(body: unknown): m.ConversationTur
 export declare function decodeFindingConversation(body: unknown): m.FindingConversation;
 export declare function decodeKeptPrompt(body: unknown): m.KeptPrompt;
 export declare function decodeWatchSuggestion(body: unknown): m.WatchSuggestion;
+export declare function decodeThreatStatus(body: unknown): m.ThreatStatus;
+export declare function decodeThreatMatch(body: unknown): m.ThreatMatch;
 export declare function decodeCommunityStanding(body: unknown): m.CommunityStanding;
 export declare function decodeThreatRule(body: unknown): m.ThreatRule;
 export declare function decodeShieldEventFact(body: unknown): m.ShieldEventFact;

@@ -387,30 +387,6 @@ export function decodeListingAccepted(body: unknown): m.ListingAccepted {
   return decodeWith(body, "ListingAccepted", LISTINGACCEPTED_FIELDS) as unknown as m.ListingAccepted;
 }
 
-const THREATSTATUS_FIELDS: readonly Field[] = [
-  ["state", null],
-  ["verified_rules", () => 0],
-  ["community_rules", () => 0],
-  ["last_sync", () => null],
-];
-
-export function decodeThreatStatus(body: unknown): m.ThreatStatus {
-  return decodeWith(body, "ThreatStatus", THREATSTATUS_FIELDS) as unknown as m.ThreatStatus;
-}
-
-const THREATMATCH_FIELDS: readonly Field[] = [
-  ["value", null],
-  ["found", () => false],
-  ["tier", () => null],
-  ["category", () => null],
-  ["severity", () => null],
-  ["title", () => null],
-];
-
-export function decodeThreatMatch(body: unknown): m.ThreatMatch {
-  return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS) as unknown as m.ThreatMatch;
-}
-
 const NOTIFICATIONPOLICY_FIELDS: readonly Field[] = [
   ["enabled", () => true],
   ["security", () => true],
@@ -830,6 +806,30 @@ const WATCHSUGGESTION_FIELDS: readonly Field[] = [
 
 export function decodeWatchSuggestion(body: unknown): m.WatchSuggestion {
   return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS) as unknown as m.WatchSuggestion;
+}
+
+const THREATSTATUS_FIELDS: readonly Field[] = [
+  ["state", null],
+  ["verified_rules", () => 0],
+  ["community_rules", () => 0],
+  ["last_sync", () => null],
+];
+
+export function decodeThreatStatus(body: unknown): m.ThreatStatus {
+  return decodeWith(body, "ThreatStatus", THREATSTATUS_FIELDS) as unknown as m.ThreatStatus;
+}
+
+const THREATMATCH_FIELDS: readonly Field[] = [
+  ["value", null],
+  ["found", () => false],
+  ["tier", () => null],
+  ["category", () => null],
+  ["severity", () => null],
+  ["title", () => null],
+];
+
+export function decodeThreatMatch(body: unknown): m.ThreatMatch {
+  return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS) as unknown as m.ThreatMatch;
 }
 
 const COMMUNITYSTANDING_FIELDS: readonly Field[] = [
@@ -1567,8 +1567,6 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   ProtectionState: decodeProtectionState,
   ProtectionChange: decodeProtectionChange,
   ListingAccepted: decodeListingAccepted,
-  ThreatStatus: decodeThreatStatus,
-  ThreatMatch: decodeThreatMatch,
   NotificationPolicy: decodeNotificationPolicy,
   Settings: decodeSettings,
   SettingsChange: decodeSettingsChange,
@@ -1599,6 +1597,8 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
   WatchSuggestion: decodeWatchSuggestion,
+  ThreatStatus: decodeThreatStatus,
+  ThreatMatch: decodeThreatMatch,
   CommunityStanding: decodeCommunityStanding,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,

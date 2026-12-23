@@ -2,6 +2,9 @@
 
 ``threats.rule`` serves it: the findings screen's "From the threat graph" section (DEC-324).
 
+* ``ThreatStatus`` — the local copy of the threat graph: how current it is and how many rules it holds
+  (``threats.status``); ``ThreatMatch`` — what the graph says about one value (``threats.lookup``). Moved here from
+  ``records``.
 * ``CommunityStanding`` — what the community tier says of the same identifier: its stage, why, its enforcement,
   how many reporters, when this node first and last saw a report (the desktop Graph page's rule panel, DEC-298).
 * ``ThreatRule`` — what the verified threat graph says about one rule: its kind and description, the facts of its
@@ -18,6 +21,28 @@ from dataclasses import dataclass
 from typing import Optional
 
 from .records import one_of
+
+
+@dataclass(frozen=True)
+class ThreatStatus:
+    """The local copy of the threat graph: how current it is and how many rules it holds."""
+
+    state: str = one_of("synced", "syncing", "behind", "unavailable", "unknown")
+    verified_rules: int = 0
+    community_rules: int = 0
+    last_sync: Optional[float] = None
+
+
+@dataclass(frozen=True)
+class ThreatMatch:
+    """What the threat graph says about one value (a domain, an address, a package)."""
+
+    value: str
+    found: bool = False
+    tier: Optional[str] = None
+    category: Optional[str] = None
+    severity: Optional[str] = None
+    title: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -76,4 +101,4 @@ class ThreatRule:
     community: Optional[CommunityStanding] = None
 
 
-__all__ = ["CommunityStanding", "ThreatRule"]
+__all__ = ["CommunityStanding", "ThreatMatch", "ThreatRule", "ThreatStatus"]

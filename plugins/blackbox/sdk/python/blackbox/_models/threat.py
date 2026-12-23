@@ -13,6 +13,28 @@ from .._record import _Record
 
 
 @dataclass(frozen=True)
+class ThreatStatus(_Record):
+    """The local copy of the threat graph: how current it is and how many rules it holds."""
+
+    state: str = ""
+    verified_rules: int = 0
+    community_rules: int = 0
+    last_sync: Optional[float] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class ThreatMatch(_Record):
+    """What the threat graph says about one value (a domain, an address, a package)."""
+
+    value: str = ""
+    found: bool = False
+    tier: Optional[str] = None
+    category: Optional[str] = None
+    severity: Optional[str] = None
+    title: Optional[str] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class CommunityStanding(_Record):
     """What the community tier says of one identifier: its ``stage`` (Blackbox's closed word: how far the reports went) and ``stage_reason``, its ``enforcement`` (community rules only flag), how many ``reporters`` it has, and when THIS node first and last saw a report (``first_seen``, ``last_seen``: epoch seconds; None when unknown). The words come from reports other people sent: control characters are stripped and each is capped."""
 
@@ -59,4 +81,4 @@ class ThreatRule(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["CommunityStanding", "ThreatRule"]
+__all__ = ["CommunityStanding", "ThreatMatch", "ThreatRule", "ThreatStatus"]

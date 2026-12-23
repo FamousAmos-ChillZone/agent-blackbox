@@ -270,24 +270,6 @@ export interface ListingAccepted {
   still_listed?: number;
 }
 
-/** The local copy of the threat graph: how current it is and how many rules it holds. */
-export interface ThreatStatus {
-  state: "synced" | "syncing" | "behind" | "unavailable" | "unknown";
-  verified_rules?: number;
-  community_rules?: number;
-  last_sync?: number | null;
-}
-
-/** What the threat graph says about one value (a domain, an address, a package). */
-export interface ThreatMatch {
-  value: string;
-  found?: boolean;
-  tier?: string | null;
-  category?: string | null;
-  severity?: string | null;
-  title?: string | null;
-}
-
 /** What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page. */
 export interface NotificationPolicy {
   enabled?: boolean;
@@ -617,6 +599,24 @@ export interface WatchSuggestion {
   kind?: string;
   value?: string;
   note?: string;
+}
+
+/** The local copy of the threat graph: how current it is and how many rules it holds. */
+export interface ThreatStatus {
+  state: "synced" | "syncing" | "behind" | "unavailable" | "unknown";
+  verified_rules?: number;
+  community_rules?: number;
+  last_sync?: number | null;
+}
+
+/** What the threat graph says about one value (a domain, an address, a package). */
+export interface ThreatMatch {
+  value: string;
+  found?: boolean;
+  tier?: string | null;
+  category?: string | null;
+  severity?: string | null;
+  title?: string | null;
 }
 
 /** What the community tier says of one identifier: its ``stage`` (Blackbox's closed word: how far the reports went) and ``stage_reason``, its ``enforcement`` (community rules only flag), how many ``reporters`` it has, and when THIS node first and last saw a report (``first_seen``, ``last_seen``: epoch seconds; None when unknown). The words come from reports other people sent: control characters are stripped and each is capped. */
