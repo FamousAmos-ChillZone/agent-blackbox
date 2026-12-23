@@ -455,6 +455,21 @@ const SETTINGSCHANGE_FIELDS = [
 export function decodeSettingsChange(body) {
     return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS);
 }
+const PROMPTTEXTSTATE_FIELDS = [
+    ["stored", () => 0],
+    ["since", () => null],
+    ["statement", () => ""],
+];
+export function decodePromptTextState(body) {
+    return decodeWith(body, "PromptTextState", PROMPTTEXTSTATE_FIELDS);
+}
+const PROMPTTEXTDELETED_FIELDS = [
+    ["deleted", () => 0],
+    ["prompt_text", () => decodePromptTextState({}), decodePromptTextState],
+];
+export function decodePromptTextDeleted(body) {
+    return decodeWith(body, "PromptTextDeleted", PROMPTTEXTDELETED_FIELDS);
+}
 const AGENT_FIELDS = [
     ["id", null],
     ["name", () => ""],
@@ -1394,6 +1409,8 @@ export const DECODERS = {
     CategoryChange: decodeCategoryChange,
     Settings: decodeSettings,
     SettingsChange: decodeSettingsChange,
+    PromptTextState: decodePromptTextState,
+    PromptTextDeleted: decodePromptTextDeleted,
     Agent: decodeAgent,
     AgentProtection: decodeAgentProtection,
     AgentAction: decodeAgentAction,

@@ -4,6 +4,20 @@
 
 Back to [the reference](README.md).
 
+## `settings.delete_prompt_text`
+
+`POST /api/v1/settings/prompt-text/delete`
+
+Delete every kept prompt text now (it can not be undone; the timeline entries, the findings and the audit trail stay). The person's own data: it applies at once, as on the dashboard.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Answers:** [PromptTextDeleted](records.md#prompttextdeleted)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `settings.get`
 
 `GET /api/v1/settings`
@@ -13,6 +27,16 @@ The protection settings.
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [Settings](records.md#settings)
+
+## `settings.prompt_text`
+
+`GET /api/v1/settings/prompt-text`
+
+Whether the text of the person's prompts is kept: how many timeline entries hold it, since when the switch stands, and the state in one plain sentence.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [PromptTextState](records.md#prompttextstate)
 
 ## `settings.update`
 

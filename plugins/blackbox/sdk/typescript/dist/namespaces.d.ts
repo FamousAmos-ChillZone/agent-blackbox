@@ -157,6 +157,10 @@ export declare class Settings extends Namespace {
     get(): Promise<m.Settings>;
     /** Lowering protection resolves to a held change (sharing consent is not a setting). */
     update(change: m.SettingsChange): Promise<Change<m.Settings>>;
+    /** Whether the text of the person's prompts is kept: how many entries hold it, since when, in one sentence. */
+    promptText(): Promise<m.PromptTextState>;
+    /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). */
+    deletePromptText(): Promise<m.PromptTextDeleted>;
 }
 export declare class Approvals extends Namespace {
     waiting(): Promise<Page<m.Approval>>;

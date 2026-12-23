@@ -4,7 +4,8 @@ person may read and set, and the change a client sends (sharing consent is never
 * ``NotificationPolicy`` — what reaches the person as notifications;
 * ``CategorySetting`` / ``CategoryChange`` — one detection category's policy, and a change of it;
 * ``Settings`` — the protection settings as they are now;
-* ``SettingsChange`` — the settings to change, a field left out staying as it is.
+* ``SettingsChange`` — the settings to change, a field left out staying as it is;
+* ``PromptTextState`` / ``PromptTextDeleted`` — whether the person's prompt text is kept, and what deleting it did.
 
 Standard library only, like ``records``; registered in ``models.MODELS`` by the package entry.
 """
@@ -103,4 +104,25 @@ class SettingsChange:
     report_min_severity: Optional[str] = None   # one of the severities (info … critical): the settings writer checks it
 
 
-__all__ = ["CategoryChange", "CategorySetting", "NotificationPolicy", "Settings", "SettingsChange"]
+@dataclass(frozen=True)
+class PromptTextState:
+    """Whether the text of the person's prompts is kept, as the agents' pages say it: how many timeline entries hold
+    kept text now (``stored``), when the recording switch last changed (``since``; None: never) and the state in one
+    plain sentence (``statement``). The switch itself is ``Settings.record_prompt_text``."""
+
+    stored: int = 0
+    since: Optional[float] = None
+    statement: str = ""
+
+
+@dataclass(frozen=True)
+class PromptTextDeleted:
+    """What deleting the kept prompt text did: how many timeline entries lost their text (``deleted``) and the state
+    after (``prompt_text``). The entries themselves stay, and so do the findings and the audit trail."""
+
+    deleted: int = 0
+    prompt_text: PromptTextState = field(default_factory=PromptTextState)
+
+
+__all__ = ["CategoryChange", "CategorySetting", "NotificationPolicy", "PromptTextDeleted", "PromptTextState", "Settings",
+           "SettingsChange"]

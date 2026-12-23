@@ -938,6 +938,25 @@ One rule for an agent and/or a project ("" = every one); ``target`` and ``ports`
 | `project_shown` | text | no |
 | `target` | text | no |
 
+## PromptTextDeleted
+
+What deleting the kept prompt text did: how many timeline entries lost their text (``deleted``) and the state after (``prompt_text``). The entries themselves stay, and so do the findings and the audit trail.
+
+| Field | Type | Always there |
+|---|---|---|
+| `deleted` | whole number | no |
+| `prompt_text` | [PromptTextState](records.md#prompttextstate) | no |
+
+## PromptTextState
+
+Whether the text of the person's prompts is kept, as the agents' pages say it: how many timeline entries hold kept text now (``stored``), when the recording switch last changed (``since``; None: never) and the state in one plain sentence (``statement``). The switch itself is ``Settings.record_prompt_text``.
+
+| Field | Type | Always there |
+|---|---|---|
+| `since` | number or null | no |
+| `statement` | text | no |
+| `stored` | whole number | no |
+
 ## ProtectRequest
 
 One file or folder, written from ``~/`` or ``/`` (never the whole disk, the home folder or a system folder).

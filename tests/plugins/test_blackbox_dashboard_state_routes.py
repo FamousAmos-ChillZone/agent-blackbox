@@ -111,6 +111,8 @@ ROUTES = {
     "/api/v1/agents/rescan": (V1, "looks for agents again (only adds protection)"),
     "/api/v1/threats/sync": (V1, "fetches the verified graph again (only adds protection)"),
     "/api/v1/settings": (V1, "lowering protection is held for the person"),
+    "/api/v1/settings/prompt-text/delete": (V1, "the person's right to delete their kept prompt text, as the dashboard's "
+                                                "OWN_DATA route: no protection, the findings and audit trail stay"),
     "/api/v1/shields/{id}/settings": (V1, "a shield's switch and settings: turning protection down is held (the Save's judge)"),
     "/api/v1/{rest:path}": (V1, "an unknown v1 path: the 404 envelope"),
 }

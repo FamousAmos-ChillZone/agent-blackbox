@@ -18,6 +18,11 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- The kept prompt text (owner only): `GET /api/v1/settings/prompt-text` (`settings.prompt_text`;
+  `bb.settings.prompt_text()` / `promptText()`) answers a `PromptTextState` (`stored`, `since`, `statement`), and
+  `POST /api/v1/settings/prompt-text/delete` (`settings.delete_prompt_text`; `delete_prompt_text()` /
+  `deletePromptText()`) deletes every kept prompt text at once, answering a `PromptTextDeleted` (`deleted`,
+  `prompt_text`). It can not be undone; the timeline entries, the findings and the audit trail stay.
 - Whether community sharing is on, read only: `Settings.sharing_on` (the switch AND the person's consent in force,
   as the dashboard's Settings toggle reads it; null when the engine could not tell). Sharing is turned on or off only
   by the person: a `settings.update` naming `report`, `sharing`, `sharing_on`, `sharing_consent` or

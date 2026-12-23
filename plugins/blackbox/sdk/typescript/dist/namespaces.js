@@ -212,6 +212,10 @@ export class Settings extends Namespace {
     update(change) {
         return this.change(op("settings.update"), Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== undefined)));
     }
+    /** Whether the text of the person's prompts is kept: how many entries hold it, since when, in one sentence. */
+    promptText() { return this.fetchOne(op("settings.prompt_text")); }
+    /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). */
+    deletePromptText() { return this.post(op("settings.delete_prompt_text"), {}); }
 }
 export class Approvals extends Namespace {
     waiting() { return this.fetchPage(op("approvals.waiting")); }

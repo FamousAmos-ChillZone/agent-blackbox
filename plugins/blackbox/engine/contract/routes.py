@@ -347,6 +347,13 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/v1/settings", "settings.update", "settings",
           "Change protection settings (lowering protection waits for the person).", _OWNER, "Settings",
           "SettingsChange", changes=True, may_hold=True),
+    Route("GET", "/api/v1/settings/prompt-text", "settings.prompt_text", "settings",
+          "Whether the text of the person's prompts is kept: how many timeline entries hold it, since when the switch "
+          "stands, and the state in one plain sentence.", _OWNER, "PromptTextState"),
+    Route("POST", "/api/v1/settings/prompt-text/delete", "settings.delete_prompt_text", "settings",
+          "Delete every kept prompt text now (it can not be undone; the timeline entries, the findings and the audit "
+          "trail stay). The person's own data: it applies at once, as on the dashboard.", _OWNER, "PromptTextDeleted",
+          changes=True),
 )
 
 __all__ = ["AGENT", "IDEMPOTENCY_KEY", "IDEMPOTENCY_KEY_FORM", "OWNER", "RAW", "ROUTES", "UNIDENTIFIED", "Param", "Route"]

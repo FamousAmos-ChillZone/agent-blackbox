@@ -541,6 +541,25 @@ export function decodeSettingsChange(body: unknown): m.SettingsChange {
   return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS) as unknown as m.SettingsChange;
 }
 
+const PROMPTTEXTSTATE_FIELDS: readonly Field[] = [
+  ["stored", () => 0],
+  ["since", () => null],
+  ["statement", () => ""],
+];
+
+export function decodePromptTextState(body: unknown): m.PromptTextState {
+  return decodeWith(body, "PromptTextState", PROMPTTEXTSTATE_FIELDS) as unknown as m.PromptTextState;
+}
+
+const PROMPTTEXTDELETED_FIELDS: readonly Field[] = [
+  ["deleted", () => 0],
+  ["prompt_text", () => decodePromptTextState({}), decodePromptTextState],
+];
+
+export function decodePromptTextDeleted(body: unknown): m.PromptTextDeleted {
+  return decodeWith(body, "PromptTextDeleted", PROMPTTEXTDELETED_FIELDS) as unknown as m.PromptTextDeleted;
+}
+
 const AGENT_FIELDS: readonly Field[] = [
   ["id", null],
   ["name", () => ""],
@@ -1652,6 +1671,8 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   CategoryChange: decodeCategoryChange,
   Settings: decodeSettings,
   SettingsChange: decodeSettingsChange,
+  PromptTextState: decodePromptTextState,
+  PromptTextDeleted: decodePromptTextDeleted,
   Agent: decodeAgent,
   AgentProtection: decodeAgentProtection,
   AgentAction: decodeAgentAction,

@@ -1,5 +1,6 @@
-"""The v1 operations over the settings, agent protection, permissions, asks and held changes: parse the body as its public record, call the engine
-(``engine.asks``), and answer the record, a page, a held change (428) or the error.
+"""The v1 operations over the settings (and the person's kept prompt text), agent protection, permissions, asks and held
+changes: parse the body as its public record, call the engine (``engine.asks``), and answer the record, a page, a
+held change (428) or the error.
 
 Usage::
 
@@ -173,16 +174,28 @@ def _protect_agent(call: Call) -> Any:
     return outcome(call, result) if result else answers.error(call.request, 404, "not_found", "no such agent")
 
 
-def _protect_all(call: Call) -> Any:
-    """Protect every agent: it takes no fields, and one it does not take is refused by name (like every v1 body)."""
+def _fieldless(call: Call, what: str) -> Any:
+    """None for an empty body; else the 400 that refuses its first field by name (like every v1 body)."""
     try:
         body = json.loads(call.body or b"{}")
     except ValueError:
         body = None
-    if not isinstance(body, dict) or body:
-        extra = next(iter(body), "") if isinstance(body, dict) else ""
-        return answers.error(call.request, 400, "invalid_request", "protect-all takes no fields", param=str(extra))
-    return answers.ok(call.front.configuration.protect_all())
+    if isinstance(body, dict) and not body:
+        return None
+    extra = next(iter(body), "") if isinstance(body, dict) else ""
+    return answers.error(call.request, 400, "invalid_request", f"{what} takes no fields", param=str(extra))
+
+
+def _protect_all(call: Call) -> Any:
+    """Protect every agent: it takes no fields."""
+    refused = _fieldless(call, "protect-all")
+    return refused if refused is not None else answers.ok(call.front.configuration.protect_all())
+
+
+def _delete_prompt_text(call: Call) -> Any:
+    """Delete every kept prompt text (``engine.history``): it takes no fields, and applies at once."""
+    refused = _fieldless(call, "deleting the prompt text")
+    return refused if refused is not None else answers.ok(engine.history.delete_prompt_text())
 
 
 def _forget_agent(call: Call) -> Any:
@@ -200,6 +213,8 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for nam
     "agents.attach_coverage": lambda call: answers.ok(call.front.configuration.attach_coverage()),
     "agents.protect_all": _protect_all,
     "agents.forget": _forget_agent,
+    "settings.prompt_text": lambda call: answers.ok(engine.history.prompt_text()),
+    "settings.delete_prompt_text": _delete_prompt_text,
     "protection.get": lambda call: answers.ok(call.front.configuration.protection_state()),
     "protection.set": lambda call: outcome(call, call.front.configuration.set_protection(
         record(call, engine.models.ProtectionChange))),
