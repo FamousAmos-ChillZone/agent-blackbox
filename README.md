@@ -926,12 +926,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,087 Python files, 161,450 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,090 Python files, 161,528 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 212 | 30,900 | `████████████████████` |
-| `kernel/` | 138 | 18,002 | `████████████` |
+| `shields/` | 210 | 30,252 | `████████████████████` |
+| `kernel/` | 143 | 18,728 | `████████████` |
 | `detection/` | 89 | 14,862 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,786 | `████████` |
@@ -1143,7 +1143,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 212 files · 30,900 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 210 files · 30,252 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1197,7 +1197,6 @@ Click a module to open its file list.
 | `files/sandbox/places.py` | What an agent sandbox refuses, worked out once for every operating system (no OS calls here) |
 | `files/sandbox/platform/__init__.py` | The operating-system seam of the agent sandbox: one module per OS (per-OS structure, Amos |
 | `files/sandbox/platform/linux/__init__.py` | Layer 2 on Linux: the agent sandbox is ``blackbox-sandbox`` (the helper crate's second program |
-| `files/sandbox/platform/linux/admin/__init__.py` | One command a sandboxed agent asked to run as an administrator, run on Linux through the system's own ``pkexec`` |
 | `files/sandbox/platform/linux/agent_placeholders.py` | The "no hooks" form of every closed file an agent or Hermes reads (security finding, HIGH |
 | `files/sandbox/platform/linux/apps.py` | GUI editors (Cursor, Windsurf) relaunched inside the sandbox on Linux. An Electron |
 | `files/sandbox/platform/linux/browser_roots.py` | Browser profile roots that appear while their browser is not installed, reported (Linux) |
@@ -1259,7 +1258,6 @@ Click a module to open its file list.
 | `files/sandbox/platform/macos/vendor_daemons/launch_daemons.py` | Other vendors' root helpers refused to every agent sandbox |
 | `files/sandbox/platform/peer_process.py` | Which process holds the client end of a loopback connection to Blackbox (every OS psutil reads) |
 | `files/sandbox/platform/posix_scripts.py` | The POSIX shell text every Unix port of the agent sandbox shares (macOS and Linux): the |
-| `files/sandbox/platform/root_owned.py` | Whether a path is out of a sandboxed agent's reach because ROOT holds it (shared by the POSIX ports) |
 | `files/sandbox/platform/sandbox_check.py` | Whether a process really runs inside an agent sandbox, as every OS answers it — the ONE answer type the session-start |
 | `files/sandbox/platform/unsupported.py` | An operating system without an agent sandbox yet: nothing is sandboxed, and the shield says so |
 | `files/sandbox/profiles.py` | One Seatbelt profile per sandboxed agent, and one per project that has its own rules: the shared |
@@ -1745,7 +1743,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 138 files · 18,002 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 143 files · 18,728 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1753,6 +1751,10 @@ Click a module to open its file list.
 | `action_context/__init__.py` | The working folder and the agent of the action being judged: ambient, scoped values (Context Object) |
 | `addons/__init__.py` | Add-ons beside the plugin, and the places they ask the guard to protect from agents |
 | `admin_programs/__init__.py` | Which programs Blackbox never runs as an administrator for an agent — ONE list every layer reads (security review |
+| `admin_prompt/__init__.py` | Running one command as an administrator through the system's own password dialog — macOS's authorization |
+| `admin_prompt/platform/__init__.py` | The operating-system seam of:mod:`kernel.admin_prompt`: one module per OS (per-OS structure) — ``macos.py`` |
+| `admin_prompt/platform/linux.py` | Linux's half of:mod:`kernel.admin_prompt`. One command a sandboxed agent asked to run as an administrator, run on Linux through the system's own ``pkexec`` |
+| `admin_prompt/platform/macos.py` | macOS's half of:mod:`kernel.admin_prompt`: running one command as an administrator FOR an agent (sandbox |
 | `agent_hosts/__init__.py` | The coding agents Blackbox can protect through their own hooks — one record each (data, not code) |
 | `agent_hosts/agent_installs.py` | Each agent's install as Blackbox RECORDED it: what "the agent's own program" means for a hook event |
 | `agent_hosts/hermes_catalog.py` | Hermes' saved plugin catalogue: the file that says which plugins Hermes may not load |
@@ -1849,6 +1851,7 @@ Click a module to open its file list.
 | `redaction.py` | Redaction — THE one implementation that scrubs secret values out of text |
 | `remote_hosts/__init__.py` | Is an ssh destination clearly ANOTHER machine? |
 | `reporter_key.py` | This node's reporter key — the private key that signs its community reports |
+| `root_owned/__init__.py` | Whether a path is out of a sandboxed agent's reach because ROOT holds it (shared by the sandbox's POSIX ports and |
 | `scan_windows/__init__.py` | The parts of a long text a scan reads — ONE rule for every scanner (secrets, injection |
 | `session_token/__init__.py` | The dashboard's change token, where Blackbox's OWN programs read it — never through the dashboard — and the |
 | `settings.py` | Read/write the user-tunable Blackbox detection policy |

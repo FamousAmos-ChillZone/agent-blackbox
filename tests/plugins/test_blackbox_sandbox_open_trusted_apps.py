@@ -23,7 +23,7 @@ import pytest
 from plugins.blackbox.kernel import config as config_mod
 from plugins.blackbox.shields.files.sandbox import platform as sandbox_platform
 from plugins.blackbox.shields.files.sandbox.brokered import open_apps
-from plugins.blackbox.shields.files.sandbox.platform import root_owned
+from plugins.blackbox.kernel import root_owned
 from plugins.blackbox.shields.files.sandbox.platform.linux import opener as linux_opener
 from plugins.blackbox.shields.files.sandbox.platform.macos import opener
 from plugins.blackbox.shields.shield_api import ShieldApiError

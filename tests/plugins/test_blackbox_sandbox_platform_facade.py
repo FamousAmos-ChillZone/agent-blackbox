@@ -48,7 +48,7 @@ def _facade_on(os_name: str) -> dict:
     return json.loads(done.stdout.strip().splitlines()[-1])
 
 
-LINUX_ADMIN = "plugins.blackbox.shields.files.sandbox.platform.linux.admin"
+LINUX_ADMIN = "plugins.blackbox.kernel.admin_prompt.platform.linux"
 
 
 def test_on_linux_the_administrator_runner_its_cool_down_and_the_sandbox_check_are_linux_s_own():

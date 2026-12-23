@@ -32,7 +32,7 @@ from plugins.blackbox.shields.files.sandbox import permissions, profiles
 from plugins.blackbox.shields.files.sandbox.permissions.model import Settings
 from plugins.blackbox.shields.files.sandbox.platform.linux import profile, sandboxed
 from plugins.blackbox.shields.files.sandbox.platform.sandbox_check import process_started
-from plugins.blackbox.shields.files.sandbox.platform.root_owned import held_by_root
+from plugins.blackbox.kernel.root_owned import held_by_root
 from plugins.blackbox.shields.files.sandbox.platform.sandbox_check import SandboxCheck
 from tests.plugins._blackbox_linux_live import cannot_run, live_launcher
 from tests.waiting import wait_until
