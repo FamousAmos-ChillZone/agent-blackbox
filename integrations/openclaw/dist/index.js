@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:4f7739f512f5c982be17d25f44023628906ba42b5e89a8f6beb79722debcc24d */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:32bf5b4f4780edeaf5496f7855254b3f5b2fea00ee79c17bdba2c44f8897e167 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -5598,6 +5598,7 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/agents/history/facets", operation: "agents.history_facets", scopes: ["owner"], changes: false, mayHold: false, response: "AgentHistoryFacets" },
   { method: "GET", path: "/api/v1/agents/instances/{id}", operation: "agents.instance", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "AgentInstance" },
   { method: "GET", path: "/api/v1/agents/instances/{id}/prompts", operation: "agents.kept_prompt", scopes: ["owner"], changes: false, mayHold: false, response: "KeptPrompt" },
+  { method: "GET", path: "/api/v1/agents/instances/{id}/kept-prompts", operation: "agents.kept_prompts", scopes: ["owner"], changes: false, mayHold: false, response: "KeptPrompt" },
   { method: "GET", path: "/api/v1/agents/prompt-text", operation: "agents.prompt_text", scopes: ["owner"], changes: false, mayHold: false, response: "PromptTextState" },
   { method: "GET", path: "/api/v1/agents/instances/{id}/actions", operation: "agents.instance_actions", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "AgentAction" },
   { method: "GET", path: "/api/v1/agents/profiles", operation: "agents.profiles", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProfile" },
@@ -5991,6 +5992,11 @@ var Agents = class extends Namespace {
    * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
   keptPrompt(id, entry) {
     return this.fetchOne(op("agents.kept_prompt", id), { entry });
+  }
+  /** Several kept prompts of one instance in one read (up to 500 `AgentAction.entry_id` values): each that holds kept
+   * text, in the order asked, under `keptPrompt`'s rules. */
+  keptPrompts(id, entries) {
+    return this.fetchPage(op("agents.kept_prompts", id), { entries: entries.join(",") });
   }
 };
 var NetworkShield = class extends Namespace {

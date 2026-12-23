@@ -251,6 +251,11 @@ ROUTES: tuple[Route, ...] = (
           "person's conversation-text switch allows this caller and prompt-text recording is on (owner only, every "
           "read audited first, never cached).", _OWNER, "KeptPrompt",
           params=(Param("entry", "The timeline entry's entry_id.", required=True),)),
+    Route("GET", "/api/v1/agents/instances/{id}/kept-prompts", "agents.kept_prompts", "agents",
+          "Several kept prompts of one instance in one read (entries: up to 500 timeline entry_ids, comma-separated; "
+          "each that holds kept text, in the order asked), under the one-entry read's rules and one audit row.", _OWNER,
+          "KeptPrompt", many=True,
+          params=(Param("entries", "The timeline entries' entry_ids, comma-separated.", required=True),)),
     Route("GET", "/api/v1/agents/prompt-text", "agents.prompt_text", "agents",
           "Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold "
           "some (never a prompt's text; the switch is in the settings).", _OWNER, "PromptTextState"),

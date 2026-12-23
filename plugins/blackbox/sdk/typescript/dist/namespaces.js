@@ -284,6 +284,11 @@ export class Agents extends Namespace {
     /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
      * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
     keptPrompt(id, entry) { return this.fetchOne(op("agents.kept_prompt", id), { entry }); }
+    /** Several kept prompts of one instance in one read (up to 500 `AgentAction.entry_id` values): each that holds kept
+     * text, in the order asked, under `keptPrompt`'s rules. */
+    keptPrompts(id, entries) {
+        return this.fetchPage(op("agents.kept_prompts", id), { entries: entries.join(",") });
+    }
 }
 /** Network Shield: the machine, its internet traffic, SSH access and the freeze, the public lists, remote access.
  * Every call is the owner's. What turns protection down (approving a key, lowering SSH access, lifting a freeze,

@@ -38,6 +38,10 @@ REPEAT_SECONDS = 60 * 60
 MAX_ARGUMENTS = 400
 #: An occurrence's id: 128 random bits as hex (``audit.FindingRow.occurrence``); anything else names none.
 OCCURRENCE = re.compile(r"[0-9a-f]{32}")
+#: A timeline entry's id: 16 hex characters (``agent_hooks.instances.ENTRY_ID_CHARS``); anything else names none.
+ENTRY = re.compile(r"[0-9a-f]{16}")
+#: The most entries one kept-prompts read names: the old with-text timeline read's own bound (500 entries a page).
+MAX_KEPT_PROMPTS = 500
 _ROLES = ("user", "assistant", "system", "tool")
 _seen: dict[tuple[tuple[tuple[str, str], ...], str, str], tuple[float, int]] = {}
 _seen_lock = threading.Lock()
@@ -148,6 +152,26 @@ def kept_prompt(instance: str, entry: str, *, asker: Asker) -> models.KeptPrompt
     return models.KeptPrompt(instance=instance, entry=entry, at=at, text=text)
 
 
+def kept_prompts(instance: str, entries: tuple[str, ...], *, asker: Asker) -> tuple[models.KeptPrompt, ...]:
+    """Each of *entries* (timeline ids, at most :data:`MAX_KEPT_PROMPTS`) of agent *instance* that holds kept text, in
+    the order asked, each once, through the one-entry read's order: the caller, the switch, then ONE audit row (kind
+    ``kept-prompts``: the instance and the entries served) before any text. Recording off is 404, as for one entry;
+    an entry with no kept text, or none by that id, is left out (no row when nothing is served)."""
+    from ... import agent_hooks
+    refused = _allowed(asker)
+    if refused is not None:
+        raise refused
+    wanted = tuple(dict.fromkeys(entry for entry in entries if ENTRY.fullmatch(entry)))[:MAX_KEPT_PROMPTS]
+    found = agent_hooks.tracking.kept_prompts(instance, wanted) if instance else None
+    if found is None:
+        raise Refused(404, "not_found", "prompt-text recording is off: no kept prompt is served")
+    served = tuple(entry for entry in wanted if entry in found)
+    if served and not _audited({"instance": instance, "entries": ",".join(served), "kind": "kept-prompts"}, asker):
+        raise Refused(503, "engine_unavailable", _UNRECORDED_WORDS)
+    return tuple(models.KeptPrompt(instance=instance, entry=entry, at=found[entry][0], text=found[entry][1])
+                 for entry in served)
+
+
 def prompt_text_state() -> models.PromptTextState:
     """Whether the person's prompt text is kept, since when and how many entries still hold some
     (``agent_hooks.prompt_text.status``, what the dashboard's ``GET /api/agent-instances/prompt-text`` answers); never
@@ -190,5 +214,5 @@ def _event_by_id(shield_id: str, event: str) -> Any:
                  if shields.event_id(shield_id, each) == event), None)
 
 
-__all__ = ["MAX_ARGUMENTS", "READ_EVENT", "REPEAT_SECONDS", "Asker", "Refused", "finding_conversation", "kept_prompt",
-           "prompt_text_state", "shield_event"]
+__all__ = ["ENTRY", "MAX_ARGUMENTS", "MAX_KEPT_PROMPTS", "READ_EVENT", "REPEAT_SECONDS", "Asker", "Refused",
+           "finding_conversation", "kept_prompt", "kept_prompts", "prompt_text_state", "shield_event"]

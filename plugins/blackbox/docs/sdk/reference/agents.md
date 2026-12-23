@@ -131,6 +131,21 @@ A prompt the person chose to keep, as one entry of the instance's timeline (entr
 | `id` | path | yes | text |  |
 | `entry` | query | yes | text | The timeline entry's entry_id. |
 
+## `agents.kept_prompts`
+
+`GET /api/v1/agents/instances/{id}/kept-prompts`
+
+Several kept prompts of one instance in one read (entries: up to 500 timeline entry_ids, comma-separated; each that holds kept text, in the order asked), under the one-entry read's rules and one audit row.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+| `entries` | query | yes | text | The timeline entries' entry_ids, comma-separated. |
+
 ## `agents.list`
 
 `GET /api/v1/agents`

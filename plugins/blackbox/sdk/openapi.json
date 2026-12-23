@@ -4886,6 +4886,82 @@
         ]
       }
     },
+    "/api/v1/agents/instances/{id}/kept-prompts": {
+      "get": {
+        "operationId": "agents.kept_prompts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The timeline entries' entry_ids, comma-separated.",
+            "in": "query",
+            "name": "entries",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/KeptPrompt"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Several kept prompts of one instance in one read (entries: up to 500 timeline entry_ids, comma-separated; each that holds kept text, in the order asked), under the one-entry read's rules and one audit row.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/agents/instances/{id}/prompts": {
       "get": {
         "operationId": "agents.kept_prompt",

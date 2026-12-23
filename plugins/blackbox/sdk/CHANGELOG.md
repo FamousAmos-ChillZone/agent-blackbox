@@ -18,6 +18,11 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- `GET /api/v1/agents/instances/{id}/kept-prompts?entries=<id>,<id>` (`agents.kept_prompts`, a page of
+  `KeptPrompt`): Python `bb.agents.kept_prompts(id, entries)`, TypeScript `bb.agents.keptPrompts(id, entries)` —
+  several kept prompts of one instance in one read, up to 500 entry ids (the old with-text timeline read's bound),
+  each that holds kept text in the order asked; the one-entry read's rules (owner only, the conversation-text
+  switch, recording on) and one audit row before any text.
 - `GET /api/v1/agents/prompt-text` (`agents.prompt_text` -> `PromptTextState {recording, days, stored, since,
   statement}`): Python `bb.agents.prompt_text()`, TypeScript `bb.agents.promptText()` — whether the person's prompt
   text is kept, for how long, since when and how many timeline entries still hold some, as the dashboard's

@@ -10,7 +10,7 @@ Each operation says who may call it: the person's own programs (**owner**), code
 
 | Group | Operations |
 |---|---|
-| [agents](agents.md) | 19 |
+| [agents](agents.md) | 20 |
 | [approvals](approvals.md) | 5 |
 | [check](check.md) | 1 |
 | [events](events.md) | 1 |

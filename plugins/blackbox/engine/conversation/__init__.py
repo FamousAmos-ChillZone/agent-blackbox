@@ -16,7 +16,19 @@ from __future__ import annotations
 
 from ... import approvals
 from ...kernel import settings as kernel_settings
-from .read import OCCURRENCE, READ_EVENT, Asker, Refused, finding_conversation, kept_prompt, prompt_text_state, shield_event
+from .read import (
+    ENTRY,
+    MAX_KEPT_PROMPTS,
+    OCCURRENCE,
+    READ_EVENT,
+    Asker,
+    Refused,
+    finding_conversation,
+    kept_prompt,
+    kept_prompts,
+    prompt_text_state,
+    shield_event,
+)
 from .setting import (
     MAX_HISTORY,
     OFF,
@@ -40,7 +52,9 @@ kernel_settings.SECTION_VALIDATORS[STAMP_SECTION] = validate_stamp
 approvals.SECTION_JUDGES[SECTION] = weakening
 
 __all__ = [
+    "ENTRY",
     "MAX_HISTORY",
+    "MAX_KEPT_PROMPTS",
     "OCCURRENCE",
     "OFF",
     "ON",
@@ -55,6 +69,7 @@ __all__ = [
     "Refused",
     "finding_conversation",
     "kept_prompt",
+    "kept_prompts",
     "on_until",
     "prompt_text_state",
     "serving",

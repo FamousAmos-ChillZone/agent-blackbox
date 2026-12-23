@@ -61,6 +61,7 @@ Claude Code hooks: hooked
 | `bb.agents.protect(id, on)` | `bb.agents.protect(id, on)` | protect an agent, or stop (stopping waits for the person) |
 | `bb.agents.rescan()` | `bb.agents.rescan()` | look for agents again |
 | `bb.agents.forget(id)` | `bb.agents.forget(id)` | re-trust one of your own agents (`custom:<name>`), held for the person |
+| `bb.agents.kept_prompts(id, entries)` | `bb.agents.keptPrompts(id, entries)` | several kept prompts of one session in one read (up to 500), under the same setting |
 | `bb.agents.prompt_text()` | `bb.agents.promptText()` | whether prompt text is kept, since when, and how many entries still hold some |
 | `bb.agents.kept_prompt(id, entry)` | `bb.agents.keptPrompt(id, entry)` | a prompt the person chose to keep, under the [conversation-text setting](settings.md#conversation-text) |
 
