@@ -25,9 +25,9 @@ Usage::
     store = Approvals()
     first = store.hold_pair(key_hex)                      # the app, at launch: held for the person
     store.approve_confirmed(first.id)                     # the person's password (or blackbox approve)
-    store.pair(key_hex)                                   # now accepted
+    store.pair(key_hex, caller=store.companion.caller(program))   # now accepted (and its program pinned)
     held = store.hold("/api/settings", body, ["Switch from Block to Audit mode"])
-    store.answer(held.id, approve=True, proof=sign(key, answer_message("approve", held)))
+    store.answer(held.id, approve=True, proof=sign(key, answer_message("approve", held)), caller=caller)
     store.consume("/api/settings", body)                  # True once: the change may be applied
 """
 
@@ -43,6 +43,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional, Sequence
 
 from ..kernel.canonical_json import canonical_json
+from .companion import Caller, CompanionPin
 
 #: How long a held request waits for the person's answer.
 APPROVAL_TTL_SECONDS = 300
@@ -56,6 +57,8 @@ KEY_BYTES = 32
 PAIRING_ROUTE = "/api/companion/approvals/pair"
 #: What the person is asked to confirm for a first pairing.
 PAIR_REASON = "Pair a companion app: it will be able to approve changes that turn protection down"
+#: What the person is asked to confirm when the paired app comes back signed with another certificate (DEC-317).
+REPIN_REASON = "A companion app signed with a different certificate asks to replace the paired one"
 #: Hex digits of a key's fingerprint the person compares (64 bits: no key can be ground to match).
 FINGERPRINT_HEX = 16
 #: Where a held request is (:meth:`Approvals.state`).
@@ -153,8 +156,10 @@ def _key(key_hex: str) -> Optional[bytes]:
 class Approvals:
     """The held requests and the paired key, for one dashboard run (memory only, thread-safe)."""
 
-    def __init__(self, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, clock: Callable[[], float] = time.time, companion: Optional[CompanionPin] = None) -> None:
         self._clock = clock
+        #: The program a pairing or an answer must come from (:mod:`.companion`, Strategy).
+        self.companion = companion or CompanionPin()
         self._lock = threading.Lock()
         self._key: Optional[bytes] = None
         self._held: OrderedDict[str, Held] = OrderedDict()
@@ -168,7 +173,7 @@ class Approvals:
     def paired(self) -> bool:
         return self._key is not None
 
-    def pair(self, key_hex: str, proof: str = "") -> bool:
+    def pair(self, key_hex: str, proof: str = "", *, caller: Caller) -> bool:
         """Accept *key_hex* as the app's key: the first one once the person confirmed it
         (:meth:`hold_pair`, then a confirmation; used once), or a new one signed with the current
         key (``sign(current, pair_message(key_hex))``). Held requests KEEP waiting across a new key:
@@ -176,29 +181,55 @@ class Approvals:
         answers are checked against the new key. WHY: dropping them (until 2026-11-21) silently
         cancelled a weakening request the person had not yet answered whenever the app restarted
         while the dashboard kept running — the requester was never told. An APPROVED request also
-        stays usable within its window: the person's answer was already given."""
+        stays usable within its window: the person's answer was already given.
+
+        Where apps are pinned (``caller.enforced``, :mod:`.companion`) a key the person confirmed pins *caller*'s program;
+        else only that program pairs (after a restart unasked, DEC-316). Another is refused and raised (``companion.alarm``)."""
         key = _key(key_hex)
         if key is None:
             return False
+        refused, body = "", key.hex().encode()
         with self._lock:
-            if self._key is None:
-                self._expire()
-                if not self._take_approved(PAIRING_ROUTE, key.hex().encode()):
-                    return False
-            elif not hmac.compare_digest(str(proof), sign(self._key, pair_message(key_hex))):
+            self._expire()
+            if self._key is not None and not hmac.compare_digest(str(proof), sign(self._key, pair_message(key_hex))):
                 return False
-            self._key = key
-            self._prompted.clear()   # the new app may raise each request's prompt again
-            return True
+            confirmed = self._approved(PAIRING_ROUTE, body) is not None
+            if not caller.enforced:
+                if self._key is None and not self._take_approved(PAIRING_ROUTE, body):
+                    return False
+            elif confirmed and caller.identity is not None:
+                self.companion.save(caller.identity)   # the person confirmed this key from this program
+                self._take_approved(PAIRING_ROUTE, body)
+            elif caller.holds is not True:
+                if self._key is None and not confirmed:
+                    return False   # not the pinned app: the route holds its pairing for the person
+                refused = "a pairing from a program that is not the pinned companion app"
+            if not refused:
+                self._key = key
+                self._prompted.clear()   # the new app may raise each request's prompt again
+        if refused:
+            self.companion.alarm(caller.program, refused)
+            return False
+        return True
 
-    def hold_pair(self, key_hex: str) -> Optional[Held]:
-        """Hold a FIRST pairing of *key_hex* for the person's confirmation (None: not a key, or a key
-        is already paired — a new one then needs the current key's proof instead). Keyed on the
+    def hold_pair(self, key_hex: str, proof: str = "") -> Optional[Held]:
+        """Hold a pairing of *key_hex* for the person's confirmation: a FIRST one (no *proof*), or — once a key
+        is paired — a new key proven by the current one whose program is not the pinned app (a re-signed build,
+        DEC-317: never re-pinned without the person). None: not a key, or the proof does not fit. Keyed on the
         decoded key, so two spellings of one key are one request (LES-105)."""
         key = _key(key_hex)
-        if key is None or self.paired():
+        if key is None:
             return None
-        return self.hold(PAIRING_ROUTE, key.hex().encode(), [f"{PAIR_REASON} (key {fingerprint(key)})"])
+        current = self._key
+        if current is None:
+            if proof:
+                return None
+            reason = PAIR_REASON
+        elif not hmac.compare_digest(str(proof), sign(current, pair_message(key_hex))):
+            return None
+        else:
+            reason = REPIN_REASON
+        return self.hold(PAIRING_ROUTE, key.hex().encode(), [f"{reason} (key {fingerprint(key)})"])
 
     def contested(self, request_id: str) -> bool:
         """True when *request_id* is a first pairing and ANOTHER key's first pairing waits beside it.
@@ -246,9 +277,13 @@ class Approvals:
                 return GONE
             return APPROVED if held.approved_at is not None else WAITING
 
-    def answer(self, request_id: str, approve: bool, proof: str) -> bool:
+    def answer(self, request_id: str, approve: bool, proof: str, *, caller: Caller) -> bool:
         """The person's answer, as signed by the app. False for an unknown, expired or
-        already-answered request, an unpaired store, or a proof that does not match."""
+        already-answered request, an unpaired store, or a proof that does not match — and, where apps
+        are pinned, for an answer from any program but the pinned one (raised through ``companion.alarm``)."""
+        if caller.enforced and caller.holds is not True:
+            self.companion.alarm(caller.program, "an answer from a program that is not the pinned companion app")
+            return False
         with self._lock:
             self._expire()
             held = self._held.get(str(request_id))
@@ -341,15 +376,18 @@ class Approvals:
             self._expire()
             return self._take_approved(route, body, meaning)
 
+    def _approved(self, route: str, body: bytes, meaning: str = "") -> Optional[Held]:
+        """The approved request for *route* + *body* + *meaning* waiting to be used, or None (hold the lock)."""
+        digest = body_digest(body)
+        return next((held for held in self._held.values() if held.approved_at is not None and held.route == route
+                     and held.body_sha256 == digest and held.meaning == meaning), None)
+
     def _take_approved(self, route: str, body: bytes, meaning: str = "") -> bool:
         """Remove and report the approved request for *route* + *body* (hold the lock)."""
-        digest = body_digest(body)
-        for held in list(self._held.values()):
-            if held.approved_at is not None and held.route == route and held.body_sha256 == digest \
-                    and held.meaning == meaning:
-                del self._held[held.id]
-                return True
-        return False
+        held = self._approved(route, body, meaning)
+        if held is not None:
+            del self._held[held.id]
+        return held is not None
 
     def _expire(self) -> None:
         now = self._clock()

@@ -926,17 +926,17 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,004 Python files, 150,297 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,005 Python files, 150,489 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 210 | 30,455 | `████████████████████` |
-| `kernel/` | 135 | 17,418 | `███████████` |
+| `kernel/` | 135 | 17,427 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,711 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 68 | 8,837 | `██████` |
+| `dashboard/` | 68 | 8,863 | `██████` |
 | `ruleset/` | 45 | 8,218 | `█████` |
 | `engine/` | 34 | 5,556 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
@@ -945,8 +945,8 @@ plugins/blackbox/
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
 | `audit/` | 14 | 2,246 | `█` |
+| `approvals/` | 12 | 1,687 | `█` |
 | `notify/` | 12 | 1,614 | `█` |
-| `approvals/` | 11 | 1,530 | `█` |
 | `desktop/` | 4 | 886 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
@@ -1502,7 +1502,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 68 files · 8,837 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 68 files · 8,863 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1731,7 +1731,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 135 files · 17,418 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 135 files · 17,427 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1940,13 +1940,14 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 11 files · 1,530 lines</summary>
+<summary><b><code>approvals/</code></b> · 12 files · 1,687 lines</summary>
 
 | File | What it does |
 |---|---|
 | `__init__.py` | Turning protection DOWN needs the person's confirmation: anything that would switch Blackbox |
 | `accept_listing_command.py` | ``blackbox accept-listing`` — the person accepts that verified threat assets the DKG node no |
 | `approve_command.py` | ``blackbox approve`` — confirm held changes from the person's own terminal |
+| `companion.py` | The companion app held to the program the person confirmed: its own certificate, pinned at the first pairing |
 | `decision.py` | ``decide``: the one decision for a change that may turn protection down — refused, too long to show, applied, or |
 | `forget_agent_command.py` | ``blackbox forget-agent <name>``: the person re-trusts a developer's own agent |
 | `gate.py` | ``Gate``: what a caller outside the approvals package may do with the held changes — list |

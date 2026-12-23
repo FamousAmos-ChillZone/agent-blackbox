@@ -10,6 +10,8 @@ from typing import Optional
 CODESIGN = "/usr/bin/codesign"
 SPCTL = "/usr/sbin/spctl"
 TIMEOUT_SECONDS = 5.0
+#: Whether codesign reads a signature's certificates, so an app can be held to its own (``pinned``).
+PINS_CERTIFICATES = True
 
 
 def intact_command(path: str) -> list[str]:
@@ -52,5 +54,5 @@ def run(command: list[str]) -> Optional[tuple[int, str]]:
     return done.returncode, (done.stdout or "") + (done.stderr or "")
 
 
-__all__ = ["CODESIGN", "SPCTL", "TIMEOUT_SECONDS", "display_command", "entitlements_command", "extract_command", "intact_command",
+__all__ = ["CODESIGN", "PINS_CERTIFICATES", "SPCTL", "TIMEOUT_SECONDS", "display_command", "entitlements_command", "extract_command", "intact_command",
            "notarisation_command", "requirement_command", "run"]

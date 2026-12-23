@@ -123,7 +123,8 @@ def test_a_refused_held_change_reads_denied():
     store = approvals.Approvals()
     store._key = b"k" * 32   # paired (tests may reach the store's internals)
     held = store.hold("/api/settings", b'{"mode":"audit"}', ["Switch to Audit"])
-    assert store.answer(held.id, False, approvals.sign(store._key, approvals.answer_message("deny", held)))
+    assert store.answer(held.id, False, approvals.sign(store._key, approvals.answer_message("deny", held)),
+                        caller=approvals.Caller("", enforced=False))   # the pin is its own test
     assert store.denied(held.id) and store.get(held.id) is None and not store.denied("other")
 
 

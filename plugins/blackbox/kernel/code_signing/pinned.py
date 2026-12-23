@@ -29,6 +29,8 @@ from typing import Callable, Optional
 from . import platform
 
 Runner = Callable[[list[str]], Optional[tuple[int, str]]]
+#: Whether this system can hold an app to its certificate at all (macOS: ``codesign``); elsewhere nothing is pinned.
+SUPPORTED = platform.PINS_CERTIFICATES
 #: A bundle identifier this check names in a requirement: letters, digits, dots and dashes only, so nothing
 #: else can be written into the requirement's text.
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,254}")
@@ -105,4 +107,4 @@ def _leaf(path: str, run: Runner) -> Optional[bytes]:
             return None
 
 
-__all__ = ["IDENTIFIER", "MAX_CERTIFICATE_BYTES", "PinnedApp", "holds", "pin_of"]
+__all__ = ["IDENTIFIER", "MAX_CERTIFICATE_BYTES", "SUPPORTED", "PinnedApp", "holds", "pin_of"]

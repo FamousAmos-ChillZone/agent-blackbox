@@ -5,6 +5,9 @@ from __future__ import annotations
 
 from typing import Optional
 
+#: No tool reads a signature's certificates here, so no app is held to its own (``pinned``).
+PINS_CERTIFICATES = False
+
 
 def intact_command(path: str) -> list[str]:
     return []
@@ -35,4 +38,4 @@ def run(command: list[str]) -> Optional[tuple[int, str]]:
     return None
 
 
-__all__ = ["display_command", "entitlements_command", "extract_command", "intact_command", "notarisation_command", "requirement_command", "run"]
+__all__ = ["PINS_CERTIFICATES", "display_command", "entitlements_command", "extract_command", "intact_command", "notarisation_command", "requirement_command", "run"]

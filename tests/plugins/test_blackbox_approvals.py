@@ -23,7 +23,7 @@ from plugins.blackbox.approvals import store as store_mod, system_prompt, weaken
 from plugins.blackbox.approvals import terminal as approvals_terminal
 from plugins.blackbox.approvals.store import Approvals, answer_message, pair_message, sign
 from plugins.blackbox.dashboard import approval_routes as gate
-from tests.plugins._approvals import pair_confirmed
+from tests.plugins._approvals import UNPINNED, pair_confirmed, unpinned_store
 
 #: ``terminal.needed`` as the product has it (the dashboard fixture replaces it).
 REAL_TERMINAL_NEEDED = approvals_terminal.needed
@@ -44,7 +44,7 @@ def dashboard(monkeypatch):
     is one WITH a password dialog, whatever runs the test (a Linux CI runner has none, and its
     held message then names ``blackbox approve`` — test_blackbox_approvals_terminal.py's case)."""
     monkeypatch.setattr(approvals_terminal, "needed", lambda: False)
-    app, applied, approvals = FastAPI(), [], Approvals()
+    app, applied, approvals = FastAPI(), [], unpinned_store()   # the pin is its own test (companion_pin)
     BrowserBoundary(LOOPBACK_HOSTS, lambda _request: TOKEN).install(app)
 
     @app.post("/api/settings")
@@ -268,10 +268,10 @@ def test_a_held_request_survives_the_companion_app_relaunching_with_a_new_key():
     old_key, new_key = bytes([1] * 32), bytes([2] * 32)
     assert pair_confirmed(store, old_key)
     held = store.hold("/api/settings", b'{"mode":"audit"}', ["Switch from Block to Audit mode"])
-    assert store.pair(new_key.hex(), sign(old_key, pair_message(new_key.hex())))
+    assert store.pair(new_key.hex(), sign(old_key, pair_message(new_key.hex())), caller=UNPINNED)
     assert [waiting.id for waiting in store.waiting()] == [held.id]
-    assert not store.answer(held.id, True, sign(old_key, answer_message("approve", held)))   # the old key is gone
-    assert store.answer(held.id, True, sign(new_key, answer_message("approve", held)))
+    assert not store.answer(held.id, True, sign(old_key, answer_message("approve", held)), caller=UNPINNED)   # the old key is gone
+    assert store.answer(held.id, True, sign(new_key, answer_message("approve", held)), caller=UNPINNED)
     assert store.consume("/api/settings", b'{"mode":"audit"}')
 
 
@@ -279,7 +279,7 @@ def test_a_stranger_cannot_re_pair_to_answer_the_waiting_requests():
     store = Approvals()
     pair_confirmed(store, bytes([1] * 32))
     held = store.hold("/api/settings", b"{}", ["x"])
-    assert not store.pair(bytes([9] * 32).hex(), "00")
+    assert not store.pair(bytes([9] * 32).hex(), "00", caller=UNPINNED)
     assert [waiting.id for waiting in store.waiting()] == [held.id]
 
 

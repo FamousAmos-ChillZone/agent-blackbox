@@ -724,7 +724,8 @@ def _real_person(answer: str):
             else:
                 approvals.STORE._key = approvals.STORE._key or b"p" * 32   # paired, as a companion app is
                 approvals.STORE.answer(held.id, False, approvals.sign(approvals.STORE._key,
-                                                                      approvals.answer_message("deny", held)))
+                                                                      approvals.answer_message("deny", held)),
+                                       caller=approvals.Caller("", enforced=False))   # the pin is its own test
         threading.Thread(target=person, name="the-person", daemon=True).start()
     return setup
 

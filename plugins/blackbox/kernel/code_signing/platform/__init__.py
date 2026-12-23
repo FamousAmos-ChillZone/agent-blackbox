@@ -17,6 +17,7 @@ import sys
 
 if sys.platform == "darwin":
     from .macos import (
+        PINS_CERTIFICATES,
         display_command,
         entitlements_command,
         extract_command,
@@ -27,6 +28,7 @@ if sys.platform == "darwin":
     )
 else:
     from .unsupported import (
+        PINS_CERTIFICATES,
         display_command,
         entitlements_command,
         extract_command,
@@ -36,4 +38,4 @@ else:
         run,
     )
 
-__all__ = ["display_command", "entitlements_command", "extract_command", "intact_command", "notarisation_command", "requirement_command", "run"]
+__all__ = ["PINS_CERTIFICATES", "display_command", "entitlements_command", "extract_command", "intact_command", "notarisation_command", "requirement_command", "run"]

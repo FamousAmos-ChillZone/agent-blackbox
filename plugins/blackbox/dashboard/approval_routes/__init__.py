@@ -151,6 +151,7 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
     *store* defaults to ``approvals.STORE`` (the dashboard's one store; tests pass their own)."""
     from fastapi import Request
     from fastapi.responses import FileResponse, JSONResponse
+    from starlette.concurrency import run_in_threadpool
     from starlette.middleware import Middleware
 
     store = store if store is not None else approvals.STORE
@@ -173,13 +174,16 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
     for more_routes in (_register_confirm, _register_terminal, _register_state):   # the page's prompt; blackbox approve; a state
         more_routes(app, store)
 
+    store.companion.alarm = _record_other_program   # a refused program is recorded HIGH (DEC-317)
+
     @app.post("/api/companion/approvals/pair")
     async def approvals_pair(request: Request) -> Any:
         body = await _small_json(request)
         key, proof = str(body.get("key") or ""), str(body.get("proof") or "")
-        if store.pair(key, proof):
+        caller = await run_in_threadpool(_caller, request, store)
+        if store.pair(key, proof, caller=caller):
             return JSONResponse({"ok": True})
-        held = None if proof else store.hold_pair(key)   # a first key waits for the person (M-A7)
+        held = store.hold_pair(key, proof)   # a first key, or a re-signed app's, waits for the person (M-A7, DEC-317)
         if held is None:
             return JSONResponse({"ok": False}, status_code=403)
         return JSONResponse({"ok": False, "approval": held.as_json(), "errors": [not_paired(), *held.reasons]},
@@ -188,8 +192,30 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
     @app.post("/api/companion/approvals/answer")
     async def approvals_answer(request: Request) -> Any:
         body = await _small_json(request)
-        ok = store.answer(str(body.get("id") or ""), body.get("approve") is True, str(body.get("proof") or ""))
+        caller = await run_in_threadpool(_caller, request, store)
+        ok = store.answer(str(body.get("id") or ""), body.get("approve") is True, str(body.get("proof") or ""), caller=caller)
         return JSONResponse({"ok": ok}, status_code=200 if ok else 403)
+
+
+def _caller(request: Any, store: Approvals) -> approvals.Caller:
+    """The program behind *request*'s connection, as the store checks it against the pinned companion app. A
+    process an agent started (or one whose parents could not be read, that runs automated or in an agent's
+    scope) is never the companion app: it is checked as no program at all (DEC-314)."""
+    from ...kernel import code_signing
+    from ..session_gate import asker_of
+    asker = asker_of(request)
+    own = bool(asker.pid) and asker.read and not asker.agent and not asker.automated and not asker.scope
+    return store.companion.caller(code_signing.bundle_of(asker.program) if own and asker.program else None)
+
+
+def _record_other_program(program: str, why: str) -> None:
+    """Record HIGH that a program which is not the pinned companion app tried to pair or answer."""
+    from ... import audit
+    finding = {"identifier": "blackbox-companion-other-program", "category": "escalation", "severity": "high",
+               "title": "A program that is not your companion app tried to approve changes", "tool_name": "blackbox-api",
+               "confirmed": True, "source": "custom"}
+    audit.record(event="approvals.companion_other_program", findings=[finding],
+                 detail={"program": program[:512], "why": why})
 
 
 def _register_confirm(app: Any, store: Approvals) -> None:
