@@ -22,7 +22,7 @@ from __future__ import annotations
 from typing import Any, Callable, Mapping, Optional
 
 from . import models, readings
-from .readings import count, json_list, json_map, json_rows, whole
+from ..kernel.json_values import count, json_list, json_map, json_rows, whole
 from .changes import Outcome, through_approvals
 
 #: The dashboard route each write is judged as (the approval gate's key for Network Shield's judges).

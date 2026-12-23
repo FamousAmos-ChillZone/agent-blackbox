@@ -926,19 +926,19 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,022 Python files, 153,410 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,023 Python files, 153,455 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 211 | 30,649 | `████████████████████` |
-| `kernel/` | 135 | 17,466 | `███████████` |
+| `shields/` | 211 | 30,672 | `████████████████████` |
+| `kernel/` | 136 | 17,531 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,721 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
 | `dashboard/` | 68 | 9,009 | `██████` |
 | `ruleset/` | 46 | 8,410 | `█████` |
-| `engine/` | 41 | 6,868 | `████` |
+| `engine/` | 41 | 6,825 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `sdk/` | 37 | 5,213 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
@@ -1141,7 +1141,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 211 files · 30,649 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 211 files · 30,672 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1733,7 +1733,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 135 files · 17,466 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 136 files · 17,531 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1803,6 +1803,7 @@ Click a module to open its file list.
 | `host_command/hermes_root.py` | The machine's MAIN Hermes home — where the one Blackbox for every profile lives |
 | `host_secrets/__init__.py` | Reading a credential the way Hermes hands it out — the one route for secrets |
 | `identity.py` | This node's reporting identity — the agent address it speaks for |
+| `json_values/__init__.py` | Reading numbers and lists out of JSON another component sent (a shield's endpoint, the system protection helper) |
 | `linear_search/__init__.py` | Is this word followed by that one in the same stretch of text? Answered in time that follows the text |
 | `linear_search/foreign.py` | A pattern somebody else wrote (``pkill -f PATTERN``, ``awk '/PATTERN/'``), run only when it is cheap |
 | `linear_search/runs.py` | A pattern that can start at many places of one unbroken run of characters, searched from the first one only |
@@ -2010,7 +2011,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 41 files · 6,868 lines</summary>
+<summary><b><code>engine/</code></b> · 41 files · 6,825 lines</summary>
 
 | File | What it does |
 |---|---|
