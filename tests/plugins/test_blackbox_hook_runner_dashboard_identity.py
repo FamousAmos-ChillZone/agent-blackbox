@@ -109,8 +109,9 @@ def test_the_recorded_dashboard_still_decides(squatter, lookup):
 
 
 def test_where_the_os_has_no_lookup_the_dashboard_is_asked_as_before(squatter, monkeypatch):
-    """Windows: today's behaviour, and the status page says so."""
+    """Windows: today's behaviour, and the status page says so (a lookup OS without its lookup: U4, could-not-tell)."""
     monkeypatch.setattr(identity, "_lookup", lambda: None)
+    monkeypatch.setattr(identity, "_this_os", lambda: "win32")
     assert judge_here.answer_in_time(squatter, "pre_tool", BODY).answer == {"decision": "allow", "message": ""}
 
 

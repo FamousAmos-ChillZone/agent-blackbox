@@ -30,7 +30,6 @@ import glob
 import json
 import os
 import shlex
-import shutil
 import sys
 import time
 from dataclasses import asdict, dataclass, field
@@ -38,7 +37,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..kernel import constants, engine_link
-from ..kernel.bounded_files import atomic_write
+from ..kernel.bounded_files import atomic_write, narrow_mode
 from .. import audit
 from ..kernel.config import hook_payload_limit_mb, load_blackbox_config
 from . import judge_python, owners, process_facts, profiles, prompt_text, tracking, versions
@@ -47,7 +46,8 @@ from .observe import hook_trust
 from .observe.launched import SandboxedProcess, still_sandboxed
 from .observe.asker import Asker, launch_folder, process_started, who_asks
 from .observe.sender import Sender
-from .protect import config_edit, foreign_hooks, hook_watch, identity, own_files, recorder, spool, unverified
+from .protect import config_edit, foreign_hooks, hook_watch, own_files, recorder, spool, unverified
+from .protect.identity import LOOKUP_FILE, LOOKUP_SOURCES
 from .protect.judge_here import INTERPRETERS_KEY, JUDGE_HERE_FILE, LIBRARY_KEY, LIMIT_KEY, SPOOL_KEY
 from .protect.sandbox_errors import RefusalSeen, on_sandbox_refusal
 from .protect.sandbox_run import answer_hidden_sockets_with, answer_retry_with
@@ -94,33 +94,33 @@ def _home() -> Path:
 #: The runner and the modules it imports, copied together; per OS (``sys.platform``), the lookup it proves the dashboard
 #: with (DEC-176), copied beside it as ``identity.LOOKUP_FILE`` (an OS not named is not checked; the status page says so).
 RUNNER_FILES = ("runner.py", "answers.py", "identity.py", "judge_here.py", "judge_apart.py", "tool_shapes.py")
-RUNNER_LOOKUPS = identity.LOOKUP_SOURCES   # the runner's own definition (protect.identity), which it reads standing alone
+RUNNER_LOOKUPS = LOOKUP_SOURCES   # the runner's own definition (protect.identity), which it reads standing alone; modes: runner_record
 
 
 def install_runner() -> Path:
-    """The runner every hook names, copied with its siblings and this OS's lookup into Blackbox's data folder when it changes."""
-    lookup = RUNNER_LOOKUPS.get(sys.platform)
-    for source_name, name in [(name, name) for name in RUNNER_FILES] + ([(lookup, "dashboard_lookup.py")] if lookup else []):
-        source = Path(__file__).with_name("protect") / source_name
-        target = constants.blackbox_home() / "agent-hooks" / name
-        text = source.read_text(encoding="utf-8-sig")
-        if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
+    """The ONE writer of the runner's folder (every hooked install, the engine's look): the runner, its siblings, this OS's lookup, judge-here."""
+    folder, lookup = constants.blackbox_home() / "agent-hooks", RUNNER_LOOKUPS.get(sys.platform)
+    narrow_mode(folder, runner_record.FOLDER_MODE, make=True)
+    for source_name, name in [(name, name) for name in RUNNER_FILES] + ([(lookup, LOOKUP_FILE)] if lookup else []):
+        data, target = (Path(__file__).with_name("protect") / source_name).read_bytes(), folder / name
+        if not target.is_file() or target.read_bytes() != data:
+            atomic_write(target, data, mode=runner_record.FILE_MODE)   # by rename: a hook starting now reads a whole file
+        narrow_mode(target, runner_record.FILE_MODE)
     _write_judge_here()
-    return constants.blackbox_home() / "agent-hooks" / RUNNER_FILES[0]
+    return folder / RUNNER_FILES[0]
 
 
 def _write_judge_here(retrust: bool = False) -> None:
-    """Where this plugin and its homes are, the payload limit and the interpreters, for the runner (``judge_here``);
-    a recorded interpreter's hash is kept unless the person re-trusts (*retrust*, ``runner_record.hashes``)."""
+    """For the runner (``judge_here``): where the plugin and its homes are, the payload limit, the interpreters and their
+    hashes (a recorded one kept unless the person re-trusts: *retrust*, ``runner_record.hashes``)."""
     target = constants.blackbox_home() / "agent-hooks" / JUDGE_HERE_FILE
     text = json.dumps({"plugin": engine_link.stable(str(Path(__file__).resolve().parent.parent)), "hermes_home": str(constants.hermes_root()),
                        "blackbox_home": str(constants.blackbox_home()), SPOOL_KEY: str(spool.folder()),
                        LIMIT_KEY: hook_payload_limit_mb(), INTERPRETERS_KEY: _believed_pythons(),
                        LIBRARY_KEY: judge_python.library_folders(), runner_record.HASHES_KEY: runner_record.hashes(_believed_pythons(), retrust), **agent_installs.kept()}, indent=1) + "\n"
     if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
-        atomic_write(target, text)
+        atomic_write(target, text, mode=runner_record.FILE_MODE)
+    narrow_mode(target, runner_record.FILE_MODE)
 
 
 LAUNCHER_NAME = "python"   # the launcher every hook names instead of a Python path (:func:`_python`)
