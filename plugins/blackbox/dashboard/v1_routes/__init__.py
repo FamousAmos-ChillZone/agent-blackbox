@@ -8,7 +8,8 @@ Usage (``dashboard.server``, ``dashboard.command``)::
     session_gate.install(app, viewer_reads=v1_routes.viewer_old_read)   # the viewer key on the old routes (AS1)
 
 Each request: the scope is resolved (``scope``: owner by the derived bearer, agent by the asking process, else
-unidentified; S1), the route's scopes admit it or it is refused with the error envelope (``answers``), and a
+unidentified; S1), the route's scopes admit it or it is refused with the error envelope (``answers``), only then
+is a POST's body read, under its route's cap (:func:`body_cap`; 413 ``too_large`` past it, ``request_body``), and a
 served operation's handler (``handlers``) calls the Engine. A route the engine does not serve yet answers 501
 ``internal`` — never a made-up success — and an unknown v1 path 404 ``not_found``.
 
@@ -29,6 +30,7 @@ from urllib.parse import unquote
 from ... import engine
 from ...kernel import constants, session_token
 from ...kernel.bounded_files import atomic_write
+from ..request_body import read_bounded
 from . import answers, browser_files, handlers, help_pages, idempotency, scope
 from .addition_handlers import ADDITION_HANDLERS
 from .old_routes import VIEWER_OLD_READS, viewer_old_read
@@ -53,6 +55,12 @@ HANDLERS = {**READ_HANDLERS, **CHANGE_HANDLERS, **FILE_HANDLERS, **CONVERSATION_
 DELEGATED = frozenset({"hooks.event"} | {route.operation for route in engine.contract.ROUTES if route.internal})
 
 PREFIX = "/api/v1"
+#: The most of a POST body read on every route but the check's. WHY 1 MiB: above every inner cap a change has (the
+#: shield API's and the approval gate's 256 KiB), so no change read before is refused now, and 16 times less than
+#: the check's.
+MAX_CHANGE_BODY_BYTES = 1024 * 1024
+#: The routes that read more: a check carries a tool call's arguments (a long command, a file being written).
+BODY_CAPS = {"check.run": handlers.MAX_BODY_BYTES}
 #: The operations served now (the rest of the contract answers 501 until its part lands).
 SERVED = frozenset(HANDLERS) | DELEGATED
 RECORD_FILE = "engine.json"
@@ -68,6 +76,11 @@ def publish(app: Any, port: int) -> None:
     record = {"api": "v1", "engine_version": constants.__version__, "port": int(port), "pid": os.getpid(),
               "started_at": int(time.time()), "instance_id": app.state.engine_instance}
     atomic_write(constants.blackbox_home() / RECORD_FILE, json.dumps(record) + "\n", mode=0o644)
+
+
+def body_cap(operation: str) -> int:
+    """The most of a POST body *operation*'s route reads (:data:`BODY_CAPS`, else :data:`MAX_CHANGE_BODY_BYTES`)."""
+    return BODY_CAPS.get(operation, MAX_CHANGE_BODY_BYTES)
 
 
 def _endpoint(route: Any):
@@ -86,7 +99,6 @@ def _endpoint(route: Any):
             if delegate is None:
                 return answers.error(request, 501, "internal", f"the engine does not serve {route.operation} yet")
             return await delegate(request)
-        body = await request.body() if request.method == "POST" else b""
         caller = scope.resolve(request, state.change_token)
         refusal = scope.admit(route, caller)
         if refusal:
@@ -94,6 +106,11 @@ def _endpoint(route: Any):
         handler = HANDLERS.get(route.operation)
         if handler is None:
             return answers.error(request, 501, "internal", f"the engine does not serve {route.operation} yet")
+        body, more = b"", False
+        if request.method == "POST":   # WHY after admit: a refused caller's body is never read (the review, finding B)
+            body, more = await read_bounded(request.receive, body_cap(route.operation))
+        if more:
+            return answers.error(request, 413, "too_large", f"this route reads at most {body_cap(route.operation)} bytes")
         call = handlers.Call(request=request, caller=caller, front=state.engine, change_token=state.change_token,
                              instance_id=state.engine_instance, ident=unquote(request.path_params.get("id", "")),
                              query=dict(request.query_params), body=body,
@@ -194,4 +211,5 @@ def register(app: Any, _swr: Any = None) -> None:
                       include_in_schema=False)
 
 
-__all__ = ["DELEGATED", "PREFIX", "RECORD_FILE", "SERVED", "VIEWER_OLD_READS", "publish", "register", "viewer_old_read"]
+__all__ = ["BODY_CAPS", "DELEGATED", "MAX_CHANGE_BODY_BYTES", "PREFIX", "RECORD_FILE", "SERVED", "VIEWER_OLD_READS", "body_cap",
+           "publish", "register", "viewer_old_read"]
