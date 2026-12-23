@@ -21,7 +21,8 @@ you have no owner key: connect as an agent client, which sends no secret.
 
 When you did not get a home and asked the port instead (`GET /api/v1/health` names the engine's `home`):
 
-- believe that home only if it is the one you expect, `<HERMES_HOME>/blackbox` (by default `~/.hermes/blackbox`);
+- believe that home only if it is the one you expect, `<HERMES_HOME>/blackbox` (by default `~/.hermes/blackbox`; when
+  `HERMES_HOME` is a named profile, `<root>/profiles/<name>`, it is the root's `<root>/blackbox`: every profile shares one engine);
 - believe it only if its `engine.json` names the same port.
 
 Any program can set up a home and a key of its own.

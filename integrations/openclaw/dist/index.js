@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:5b109d3c56fda410cdbe4a29a9aa3014ab3bdd8438a35f8dada425351c73cbdf */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:2126f153dd4fb5abe53dda08d26a5fefbc18a1cddaa7e051ac470834649302e4 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4054,9 +4054,12 @@ function readRecord(home) {
 }
 var KEY_PERMISSIONS_CHECKABLE = process.platform !== "win32";
 var NOT_SUPPORTED = "owner access is not supported on this system yet: the key file's owner-only permissions can not be checked here; this client holds no secret (agent scope)";
+var PROFILES_FOLDER = "profiles";
 function expectedHomes(env) {
-  const hermes = (env.HERMES_HOME ?? "").trim();
-  return [path2.join(hermes || path2.join(os2.homedir(), ".hermes"), "blackbox")];
+  let base = (env.HERMES_HOME ?? "").trim() || path2.join(os2.homedir(), ".hermes");
+  if (path2.basename(path2.dirname(base)) === PROFILES_FOLDER)
+    base = path2.dirname(path2.dirname(base));
+  return [path2.join(base, "blackbox")];
 }
 function readOwnerKey(home) {
   if (!KEY_PERMISSIONS_CHECKABLE)

@@ -208,7 +208,7 @@ def _print_engine() -> Any:
     from .kernel import bundled_sdk
     sdk = bundled_sdk.client()
     try:
-        bb = sdk.connect()
+        bb = bundled_sdk.connect()
     except sdk.errors.EngineTooOld as old:
         print(f"  engine:            running, but older than this command ({old.message}); restart it after an upgrade")
         return None

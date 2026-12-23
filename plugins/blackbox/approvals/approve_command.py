@@ -156,7 +156,7 @@ def _owner_client(tty: TextIO, not_running: str = NOT_RUNNING) -> Any:
     from ..kernel import bundled_sdk
     sdk = bundled_sdk.client()
     try:
-        bb = sdk.connect()
+        bb = bundled_sdk.connect()
     except sdk.errors.EngineTooOld as old:   # a running engine older than this command (restart it after an upgrade)
         print(f"Blackbox's running engine is older than this command: {old.message}. Restart it (blackbox dashboard) "
               "and try again.", file=tty)

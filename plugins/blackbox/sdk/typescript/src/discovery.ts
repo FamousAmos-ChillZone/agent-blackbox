@@ -67,11 +67,17 @@ export const KEY_PERMISSIONS_CHECKABLE = process.platform !== "win32";
 export const NOT_SUPPORTED = "owner access is not supported on this system yet: the key file's owner-only permissions "
   + "can not be checked here; this client holds no secret (agent scope)";
 
-/** The homes an owner client believes when it found the engine by asking the port (J14): `<HERMES_HOME>/blackbox`,
- * by default `~/.hermes/blackbox`. Any other home could be a program's own home and key; give `home` to use one. */
+/** The folder a Hermes root keeps its named profiles in: a profile runs with `HERMES_HOME=<root>/profiles/<name>`. */
+export const PROFILES_FOLDER = "profiles";
+
+/** The homes an owner client believes when it found the engine by asking the port (J14): `<root>/blackbox`, by default
+ * `~/.hermes/blackbox`. The root is `HERMES_HOME`, or for a named profile (`HERMES_HOME=<root>/profiles/<name>`) the root
+ * it belongs to: every profile shares the root's one engine (as the Python client's `expected_homes`). Any other home
+ * could be a program's own home and key; give `home` to use one. */
 export function expectedHomes(env: NodeJS.ProcessEnv): string[] {
-  const hermes = (env.HERMES_HOME ?? "").trim();
-  return [path.join(hermes || path.join(os.homedir(), ".hermes"), "blackbox")];
+  let base = (env.HERMES_HOME ?? "").trim() || path.join(os.homedir(), ".hermes");
+  if (path.basename(path.dirname(base)) === PROFILES_FOLDER) base = path.dirname(path.dirname(base));
+  return [path.join(base, "blackbox")];
 }
 
 /** The owner key in `home`, or "" when there is none this program may use: missing, refused, a link, not a regular

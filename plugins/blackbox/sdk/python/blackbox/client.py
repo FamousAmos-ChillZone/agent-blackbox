@@ -14,6 +14,7 @@ How a connection is made, in order:
 1. **Home.** ``home=``, else ``BLACKBOX_HOME``; else the engine on ``port=`` / ``BLACKBOX_PORT`` / 9700 is
    asked (``GET /api/v1/health``) and the home it names is believed only when that home's record names
    the same port — and, for an owner client, only when it is the expected home ``<HERMES_HOME>/blackbox``
+   (a named profile's ``<root>/profiles/<name>`` folds to its root; :func:`discovery.expected_homes`)
    (J14: any program can set up a home and a key of its own).
 2. **Record.** ``<home>/engine.json`` gives the port and the instance.
 3. **Proof, then credential — on every connection.** An owner client reads ``<home>/dashboard-change.key``.

@@ -58,7 +58,7 @@ def _through_engine(args: argparse.Namespace) -> Optional[int]:
     from ...kernel import bundled_sdk
     sdk = bundled_sdk.client()
     try:
-        bb = sdk.connect()
+        bb = bundled_sdk.connect()
     except sdk.errors.EngineTooOld:   # an engine older than this command: sync here, as with no engine
         return None
     if not bb.running or not isinstance(bb, sdk.Client):

@@ -34,7 +34,7 @@ class _Owner(sdk.Client):
 
 
 def _shown(monkeypatch, capsys, client):
-    monkeypatch.setattr(sdk, "connect", lambda: client)
+    monkeypatch.setattr(sdk, "connect", lambda **_: client)
     answer = cli._print_engine()
     return answer, capsys.readouterr().out
 
