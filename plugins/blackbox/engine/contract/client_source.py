@@ -136,7 +136,7 @@ _MAIN_SOURCE = "records"
 
 _PART_HEADER = '''"""The engine SDK's {what}, as the client receives them: a part of ``models.py``, which re-exports them.
 
-GENERATED from ``plugins/blackbox/engine/models/{source}.py`` by ``python -m plugins.blackbox.engine.contract``.
+GENERATED from ``plugins/blackbox/engine/{path}.py`` by ``python -m plugins.blackbox.engine.contract``.
 Do not edit: change the records and regenerate. Import them from ``blackbox.models``.
 """
 
@@ -200,7 +200,9 @@ def python_model_parts() -> dict[str, str]:
         if source == _MAIN_SOURCE:
             continue
         body = "".join(_class_source(name, model) for name, model in group.items())
-        header = _PART_HEADER.format(what=f"{source.removesuffix('_records')} screen's records", source=source,
+        # WHY from the module and not the name: a records module may sit in a sub-package (models/network/)
+        path = next(iter(group.values())).__module__.split(".engine.", 1)[-1].replace(".", "/")
+        header = _PART_HEADER.format(what=f"{source.removesuffix('_records')} screen's records", path=path,
                                      imports=_imports_for(body))
         parts[f"{PARTS_PACKAGE}/{_part_module(source)}.py"] = header + body + "\n\n\n" + _all_line(group)
     return parts

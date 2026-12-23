@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
-from .choices import one_of
+from ..choices import one_of
 
 
 @dataclass(frozen=True)

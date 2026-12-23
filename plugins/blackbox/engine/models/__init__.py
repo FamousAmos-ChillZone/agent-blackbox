@@ -21,12 +21,12 @@ from .addition_records import AdditionChange, ShieldAddition, ShieldAdditionInfo
 from .agent_map_records import (AgentMap, AgentMapCoverage, AgentMapEntry, AgentMapEvent, AgentMapInstalled,
                                 AgentMapLaunch, AgentMapProfiles, AgentMapScope, AgentMapSource, AgentMapTerm)
 from .conversation_records import (ConversationTurn, FindingConversation, KeptPrompt, PromptTextState, WatchSuggestion)
-from .exposure_records import (PostureCheck, PostureFix, PostureFixes, PostureRefreshRequested, PostureView,
+from .network.exposure_records import (PostureCheck, PostureFix, PostureFixes, PostureRefreshRequested, PostureView,
                                TamperGuardChange, TamperGuardState, RISKS, ExposedListener, ExposureView,
                                ProgramSignature, StartupItem, TamperStatus)
 from .file_records import (FileChange, FileRefusal, OpenInSandbox, ProtectedItem, ProtectRequest, SandboxAgent,
                            SandboxApp, SandboxLaunch, SandboxLayer, SandboxOpened, SandboxStatus)
-from .network_records import (AddressBlock, AddressUnblock, AutoBlock, BlockedAddress, BlockedName, BruteForce,
+from .network.network_records import (AddressBlock, AddressUnblock, AutoBlock, BlockedAddress, BlockedName, BruteForce,
                               EnforcerStatus, FailedLogin, Freeze, GraphState, ListSizeAcceptance, NetworkAlert,
                               NetworkOverview, PublicList, RemoteAccess, RemoteAlert, RemoteLock, RemoteProcess,
                               RemoteService, RemoteSession, RemoteSettingsChange, RemoteTool, RemoteWho, SessionEnd,
@@ -50,7 +50,7 @@ from .shield_records import (ShieldEvent, ShieldEventFact, ShieldEventSession, S
 from .shield_settings_records import (ShieldSettingField, ShieldSettingOption, ShieldSettingsChange,
                                       ShieldSettingsForm, ShieldSettingUnread, ShieldSettingValues)
 from .threat_records import LOOKUP_STATES, CommunityStanding, CommunityStats, GraphCount, GraphPage, GraphRow, GraphSyncProgress, LookupSource, ThreatMatch, ThreatRule, ThreatStatus, TierProgress
-from .traffic_records import (AppConnection, AppTraffic, Battery, DiskUse, MemoryUse, NetworkInterface,
+from .network.traffic_records import (AppConnection, AppTraffic, Battery, DiskUse, MemoryUse, NetworkInterface,
                               NetworkTraffic, SystemStatus)
 
 MODELS.update({model.__name__: model for model in (Agent, AgentProtection, AgentAction, AgentInstance, AgentHookSession, AgentCoverage, AgentHooksChanged, AgentProblem, AgentProfile,

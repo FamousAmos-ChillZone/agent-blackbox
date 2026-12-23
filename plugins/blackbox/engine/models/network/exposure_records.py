@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-from .choices import one_of
+from ..choices import one_of
 
 #: How risky a listener or a startup item is (``checking``: its signature is still being read).
 RISKS = ("critical", "high", "medium", "checking", "low")

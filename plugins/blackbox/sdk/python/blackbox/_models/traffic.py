@@ -1,6 +1,6 @@
 """The engine SDK's traffic screen's records, as the client receives them: a part of ``models.py``, which re-exports them.
 
-GENERATED from ``plugins/blackbox/engine/models/traffic_records.py`` by ``python -m plugins.blackbox.engine.contract``.
+GENERATED from ``plugins/blackbox/engine/models/network/traffic_records.py`` by ``python -m plugins.blackbox.engine.contract``.
 Do not edit: change the records and regenerate. Import them from ``blackbox.models``.
 """
 
