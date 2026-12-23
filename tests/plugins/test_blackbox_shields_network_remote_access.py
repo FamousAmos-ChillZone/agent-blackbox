@@ -351,3 +351,27 @@ def test_the_owner_can_not_block_the_organisations_server_a_freeze_keeps_reachab
         sessions.block_address({"ip": "198.51.100.7"})
     assert "organisation" in str(refused.value) and remote_lock.settings()["blocked"] == []
     assert [row["ip"] for row in sessions.block_address({"ip": "203.0.113.9"})["blocked"]] == ["203.0.113.9"]
+
+
+#: The spellings of an organisation address an IPv6 network carries (the review of the manual block): IPv4-mapped in
+#: three forms, the old IPv4-compatible form, and NAT64's well-known prefix (on a NAT64 network the organisation's
+#: traffic really comes from 64:ff9b::<its address>).
+CARRIED = ("::ffff:198.51.100.7", "::FFFF:C633:6407", "0:0:0:0:0:ffff:c633:6407", "::198.51.100.7", "64:ff9b::198.51.100.7")
+
+
+@pytest.mark.parametrize("spelling", CARRIED)
+def test_no_ipv6_spelling_of_the_organisations_server_can_be_blocked_by_hand(monkeypatch, spelling):
+    from plugins.blackbox.shields.network import ssh_access
+    monkeypatch.setattr(ssh_access, "organisation_reachable", lambda now=None: ["198.51.100.0/24"])
+    with pytest.raises(ShieldApiError):
+        sessions.block_address({"ip": spelling})
+    assert remote_lock.settings()["blocked"] == []
+
+
+@pytest.mark.parametrize("spelling", CARRIED)
+def test_failed_logins_from_an_ipv6_spelling_of_the_organisations_server_are_never_auto_blocked(monkeypatch, spelling):
+    from plugins.blackbox.shields.network import ssh_access
+    monkeypatch.setattr(ssh_access, "organisation_reachable", lambda now=None: ["198.51.100.0/24"])
+    enforcement.record_report(_report(_remote(events=[_failed(spelling, NOW - i) for i in range(6)])), now=NOW)
+    remote_lock.update({"brute_force": {"enabled": True, "failures": 3}})
+    assert remote_lock.check_failures(now=NOW) == [] and remote_lock.settings(NOW)["blocked"] == []

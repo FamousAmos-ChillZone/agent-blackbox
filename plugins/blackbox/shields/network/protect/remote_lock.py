@@ -198,12 +198,35 @@ def _organisation_server(now: float) -> list[Any]:
     return [ipaddress.ip_network(item, strict=False) for item in organisation_reachable(now)]
 
 
+#: NAT64's well-known prefix: a gateway turns 64:ff9b::a.b.c.d into a.b.c.d (RFC 6052), so it is judged as a.b.c.d.
+NAT64_PREFIX = ipaddress.ip_network("64:ff9b::/96")
+#: The deprecated IPv4-compatible form ::a.b.c.d (RFC 4291 2.5.5.1); :: and ::1 are not IPv4 addresses.
+_V4_COMPATIBLE = ipaddress.ip_network("::/96")
+
+
+def carried_v4(ip: Any) -> Optional[ipaddress.IPv4Address]:
+    """The IPv4 address an IPv6 address carries: IPv4-mapped (``::ffff:a.b.c.d``, any spelling), the old
+    IPv4-compatible ``::a.b.c.d``, or NAT64's ``64:ff9b::a.b.c.d``; None for any other address. The helper judges
+    the same way (``helper/src/egress/mod.rs`` ``embedded_v4``)."""
+    if not isinstance(ip, ipaddress.IPv6Address):
+        return None
+    if ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    if ip in NAT64_PREFIX or (ip in _V4_COMPATIBLE and int(ip) > 1):
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return None
+
+
 def _within(address: str, networks: list[Any]) -> bool:
+    """Whether *address*, or the IPv4 address it carries (:func:`carried_v4`), is inside any of *networks*. WHY the
+    carried one too: on a NAT64 or dual-stack network the organisation's server reaches this machine as
+    64:ff9b::<its address> or ::ffff:<its address>, and a block of that spelling cuts it off all the same (LES-212)."""
     try:
         ip = ipaddress.ip_address(address)
     except ValueError:
         return False
-    return any(ip in network for network in networks)
+    candidates = [ip, *filter(None, [carried_v4(ip)])]
+    return any(each in network for each in candidates for network in networks if each.version == network.version)
 
 
 def check_failures(now: Optional[float] = None) -> list[str]:
