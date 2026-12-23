@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 
 from .. import models
-from .routes import ROUTES, Route
+from .routes import AGENT, ROUTES, UNIDENTIFIED, Route
 
 #: The version of the v1 contract (additive changes raise the minor; a break is /api/v2).
 API_VERSION = "1.0.0"
@@ -50,8 +50,9 @@ def _operation(route: Route) -> dict:
         "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": _answer(route)}}},
                       "default": _ERROR},
     }
-    if route.scopes != ("owner", "agent", "unidentified"):
-        operation["security"] = [{"ownerKey": []}] if route.scopes == ("owner",) else [{"ownerKey": []}, {}]
+    # The read-only view's scope adds no scheme: its key is the view's proxy's, never a client's (DEC-332).
+    if UNIDENTIFIED not in route.scopes:
+        operation["security"] = [{"ownerKey": []}, {}] if AGENT in route.scopes else [{"ownerKey": []}]
     params = [{"name": param.name, "in": "query", "required": param.required, "description": param.description,
                "schema": {"type": "string"}} for param in route.params]
     if "{id}" in route.path:

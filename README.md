@@ -926,21 +926,21 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,011 Python files, 150,967 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,012 Python files, 151,257 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 210 | 30,455 | `████████████████████` |
-| `kernel/` | 135 | 17,456 | `███████████` |
+| `kernel/` | 135 | 17,481 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,717 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 67 | 8,747 | `██████` |
+| `dashboard/` | 67 | 8,832 | `██████` |
 | `ruleset/` | 46 | 8,410 | `██████` |
-| `engine/` | 37 | 5,805 | `████` |
+| `engine/` | 38 | 5,982 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `sdk/` | 32 | 4,328 | `███` |
+| `sdk/` | 32 | 4,329 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
@@ -952,7 +952,7 @@ plugins/blackbox/
 | `killlist/` | 5 | 574 | `█` |
 | `watch/` | 3 | 422 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
-| `docs/` | 19 | 382 | `█` |
+| `docs/` | 19 | 384 | `█` |
 | `chat/` | 2 | 361 | `█` |
 | `devtools/` | 1 | 296 | `█` |
 | `semantic/` | 4 | 278 | `█` |
@@ -1503,7 +1503,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 67 files · 8,747 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 67 files · 8,832 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1731,7 +1731,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 135 files · 17,456 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 135 files · 17,481 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1834,7 +1834,7 @@ Click a module to open its file list.
 | `remote_hosts/__init__.py` | Is an ssh destination clearly ANOTHER machine? |
 | `reporter_key.py` | This node's reporter key — the private key that signs its community reports |
 | `scan_windows/__init__.py` | The parts of a long text a scan reads — ONE rule for every scanner (secrets, injection |
-| `session_token/__init__.py` | The dashboard's change token, where Blackbox's OWN programs read it — never through the dashboard |
+| `session_token/__init__.py` | The dashboard's change token, where Blackbox's OWN programs read it — never through the dashboard — and the |
 | `settings.py` | Read/write the user-tunable Blackbox detection policy |
 | `shell_path/__init__.py` | A folder Blackbox puts FIRST on the person's PATH, through one marked block in their shell |
 | `shell_path/start_files.py` | The shells' own start files in a home, by their literal paths: the ONE list every OS's sandbox profile opens while |
@@ -1981,7 +1981,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>docs/</code></b> · 19 files · 382 lines</summary>
+<summary><b><code>docs/</code></b> · 19 files · 384 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2008,7 +2008,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 37 files · 5,805 lines</summary>
+<summary><b><code>engine/</code></b> · 38 files · 5,982 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2048,6 +2048,7 @@ Click a module to open its file list.
 | `readings.py` | How the engine's reads map each package's own answer onto a public record (``engine.models``): the agents, the |
 | `threat_rules.py` | What the verified threat graph says about one rule, by its identifier |
 | `verdicts.py` | Today's guard and audit answers as the public records: a ``ToolCallVerdict`` as a ``Verdict``, a |
+| `viewer/__init__.py` | The records the dashboard's read-only view reads: one reduction per record kind, the ONE place each is |
 | `wiring.py` | ``Wiring``: the pieces one dashboard run builds once and every route reads — the settings, the clients of the local |
 
 </details>
@@ -2097,7 +2098,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 32 files · 4,328 lines</summary>
+<summary><b><code>sdk/</code></b> · 32 files · 4,329 lines</summary>
 
 | File | What it does |
 |---|---|

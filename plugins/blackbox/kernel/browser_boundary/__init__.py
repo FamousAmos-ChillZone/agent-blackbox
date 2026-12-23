@@ -17,7 +17,9 @@ same-origin. Two structural gates, enforced in ONE middleware:
    OPTIONS), read from the ``X-Blackbox-Token`` header and compared in
    constant time — and, when the app asks (``reads_need_token``), on its
    reads too: a loopback port is open to every local process, so a read
-   of what Blackbox recorded needs the same proof a change does.
+   of what Blackbox recorded needs the same proof a change does. A READ may
+   carry a second token instead when the app names one (``read_token_for``:
+   the dashboard's read-only view's key); a change never may.
 
 Pattern: Strategy for the token source. ``token_for(request)`` returns the
 token the request must carry: the dashboard passes a per-process lookup
@@ -80,10 +82,13 @@ class BrowserBoundary:
     each caller).
     ``reads_need_token`` — optional ``(path) -> bool``: a READ (GET, HEAD) of such a path must carry the token
     too; None (the default) keeps reads open, as the curator console wants.
+    ``read_token_for`` — optional, a second token-source Strategy: the token a READ may carry instead of the change
+    token (the dashboard's read-only view's key); never accepted on a change.
     """
 
     def __init__(self, allowed_hosts: Iterable[str], token_for: TokenLookup, open_changes: Iterable[str] = (),
-                 open_prefixes: Iterable[str] = (), reads_need_token: Optional[Callable[[str], bool]] = None) -> None:
+                 open_prefixes: Iterable[str] = (), reads_need_token: Optional[Callable[[str], bool]] = None,
+                 read_token_for: Optional[TokenLookup] = None) -> None:
         self._allowed_hosts = frozenset(host.strip().lower() for host in allowed_hosts)
         self._token_for = token_for
         #: Paths whose changes need no token: each handler proves its caller itself (a signature, a password).
@@ -91,6 +96,7 @@ class BrowserBoundary:
         self._open_prefixes = tuple(open_prefixes)
         #: Which read paths must carry the token too (None: only changes do).
         self._reads_need_token = reads_need_token
+        self._read_token_for = read_token_for
 
     def allows_host(self, value: str) -> bool:
         """True when a Host header (or an Origin's netloc) names an allowed host."""
@@ -137,12 +143,19 @@ class BrowserBoundary:
         return request.method != "OPTIONS" and self._reads_need_token is not None and self._reads_need_token(path)
 
     def _token_matches(self, request: Any) -> bool:
-        expected = self._token_for(request) or ""
+        """The change token, or — on a READ only — the read token (``read_token_for``)."""
         presented = request.headers.get(TOKEN_HEADER, "")
-        # An absent expected token never matches, even an absent presented one. Compared as UTF-8
-        # bytes: `compare_digest` refuses a str with characters outside ASCII (a header the server
-        # decoded as latin-1), which used to escape as a 500 instead of this 403.
-        return bool(expected) and secrets.compare_digest(presented.encode("utf-8"), expected.encode("utf-8"))
+        if _same(presented, self._token_for(request) or ""):
+            return True
+        return (request.method in SAFE_METHODS and self._read_token_for is not None
+                and _same(presented, self._read_token_for(request) or ""))
+
+
+def _same(presented: str, expected: str) -> bool:
+    # An absent expected token never matches, even an absent presented one. Compared as UTF-8
+    # bytes: `compare_digest` refuses a str with characters outside ASCII (a header the server
+    # decoded as latin-1), which used to escape as a 500 instead of this 403.
+    return bool(expected) and secrets.compare_digest(presented.encode("utf-8"), expected.encode("utf-8"))
 
 
 __all__ = ["LOOPBACK_HOSTS", "SAFE_METHODS", "TOKEN_HEADER", "BrowserBoundary", "TokenLookup"]

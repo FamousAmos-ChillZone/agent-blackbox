@@ -10,6 +10,11 @@
 // nothing new. The engine served this page, so its origin IS the engine: no identity proof is needed here (the
 // connection rule's proof is for programs that find the engine by its port). The browser boundary still checks
 // Host and Origin on /api/v1; nothing here enables CORS.
+//
+// The read-only view (DEC-332): a proxy that shows this page to people who are not the person refuses /api/session
+// and adds its own viewer key to the reads it lets through. A refused /api/session (an answer that is not OK) is that
+// view: the request goes WITHOUT a token, for the proxy to add its key — never a failure. Its writes are refused, and
+// such an error carries `readOnly` (the page then says changes are switched off in this view).
 import { Agents, Approvals, Findings, Jobs, OwnerThreats, Permissions, Protection, Settings, Shields, fromAnswer, HELD }
   from "/sdk/core/core.js";
 
@@ -27,14 +32,25 @@ async function bearerFrom(token) {
   return hex(await crypto.subtle.sign("HMAC", key, encoder.encode(BEARER_CONTEXT)));
 }
 
+/** The owner's bearer, or "" in the read-only view (/api/session refused: send no token, the view's proxy adds its
+ * key). "" is never kept: the next request asks again (a dashboard that refused while it restarted answers later). */
 function bearer() {
   if (!bearerPromise) {
     bearerPromise = fetch("/api/session", { credentials: "same-origin", headers: { Accept: "application/json" } })
-      .then((answer) => (answer.ok ? answer.json() : Promise.reject(new Error(`no session (HTTP ${answer.status})`))))
-      .then((session) => (session && session.token ? bearerFrom(session.token) : Promise.reject(new Error("no session"))))
+      .then((answer) => {
+        if (!answer.ok) { bearerPromise = null; return ""; }
+        return answer.json().then((session) => (session && session.token ? bearerFrom(session.token)
+                                                                          : Promise.reject(new Error("no session"))));
+      })
       .catch((error) => { bearerPromise = null; throw error; });   // asked again next time (a browser paired later)
   }
   return bearerPromise;
+}
+
+/** Whether *error* is the read-only view refusing a change: the engine's `read_only_view`, or a change sent with no
+ * token because the view refused /api/session (its proxy adds its key to reads only, so the engine answers 401). */
+function readOnlyRefusal(error, method, token) {
+  return error.code === "read_only_view" || (!token && method !== "GET" && error.code === "not_authorized");
 }
 
 /** How long a request may run: a long-poll is given the seconds it asked the engine to wait and a margin, any other
@@ -53,7 +69,8 @@ function timeoutFor(query) {
 export const requester = {
   async request(method, path, options = {}) {
     const query = options.query && Object.keys(options.query).length ? "?" + new URLSearchParams(options.query) : "";
-    const headers = { Accept: "application/json", "X-Blackbox-Token": await bearer() };
+    const token = await bearer();
+    const headers = token ? { Accept: "application/json", "X-Blackbox-Token": token } : { Accept: "application/json" };
     if (options.body !== undefined) headers["content-type"] = "application/json";
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), options.timeoutMs || timeoutFor(options.query));
@@ -63,7 +80,11 @@ export const requester = {
       const text = await answer.text();
       const body = text ? JSON.parse(text) : null;
       const requestId = answer.headers.get("X-Request-Id") || "";
-      if (answer.status >= 300 && answer.status !== HELD) throw fromAnswer(answer.status, body, location.origin, requestId);
+      if (answer.status >= 300 && answer.status !== HELD) {
+        const error = fromAnswer(answer.status, body, location.origin, requestId);
+        if (readOnlyRefusal(error, method, token)) error.readOnly = true;
+        throw error;
+      }
       return { status: answer.status, body, requestId };
     } finally {
       clearTimeout(timer);

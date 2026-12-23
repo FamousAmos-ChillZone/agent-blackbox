@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:f21bb238da0e7472e60daef9efee8ba86aa536f303630329e6001aa6a6f4b58c */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:4a649ac7c994b49c0459d7a990a13ed51507f16dc6332f3369e30012b76e6078 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3763,6 +3763,7 @@ var BY_CODE = {
   not_authorized: NotAuthorized,
   scope_refused: ScopeRefused,
   agent_cannot_change: ScopeRefused,
+  read_only_view: ScopeRefused,
   caller_unverified: ScopeRefused,
   conversation_text_off: ScopeRefused,
   agent_not_trusted: ScopeRefused,

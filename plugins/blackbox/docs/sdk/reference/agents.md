@@ -10,7 +10,7 @@ Back to [the reference](README.md).
 
 Whether new agents are protected automatically, each agent Blackbox does not protect (never one the person switched off) and the recent automatic protections.
 
-- **Who may call it:** the person's own programs (owner)
+- **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [AgentAttachCoverage](records.md#agentattachcoverage)
 
@@ -20,7 +20,7 @@ Whether new agents are protected automatically, each agent Blackbox does not pro
 
 The Connected agents strip: one card per protected agent — whether it is active, its findings, whether it is the Hermes home Blackbox runs in.
 
-- **Who may call it:** the person's own programs (owner)
+- **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
 
@@ -30,7 +30,7 @@ The Connected agents strip: one card per protected agent — whether it is activ
 
 Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox session now.
 
-- **Who may call it:** the person's own programs (owner)
+- **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
 
@@ -98,7 +98,7 @@ An instance's timeline, oldest first, a page at a time: what it did and Blackbox
 
 The agent sessions running now (state=live, the default) or ended (state=ended, newest first, a page at a time); an agent sees only its own instance.
 
-- **Who may call it:** the person's own programs (owner), code an agent runs (agent)
+- **Who may call it:** the person's own programs (owner), code an agent runs (agent), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
 
@@ -136,7 +136,7 @@ A prompt the person chose to keep, as one entry of the instance's timeline (entr
 
 The agents on this machine and whether each is protected.
 
-- **Who may call it:** the person's own programs (owner)
+- **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
 
@@ -221,6 +221,6 @@ Look for agents again.
 
 Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why.
 
-- **Who may call it:** the person's own programs (owner)
+- **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object

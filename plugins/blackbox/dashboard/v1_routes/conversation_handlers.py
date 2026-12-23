@@ -7,7 +7,8 @@ Usage::
 
     CONVERSATION_HANDLERS["findings.occurrence"](call)   # -> a JSON response
 
-Owner only (the route table's scope). "The page the engine served" is the paired browser's cookie as well as the
+Owner only (the route table's scope, and each handler's own :func:`handlers.served_to`: a route opened to another
+scope later still answers only the owner). "The page the engine served" is the paired browser's cookie as well as the
 bearer (``session_gate.paired_browser``: security review S1).
 """
 
@@ -18,7 +19,8 @@ from typing import Any, Callable
 from ... import engine
 from ..session_gate import paired_browser
 from . import answers
-from .handlers import Call
+from .handlers import Call, served_to
+from .scope import OWNER
 
 
 def _served(read: Callable[[], Any], call: Call) -> Any:
@@ -65,6 +67,6 @@ def _shield_event(call: Call) -> Any:
     return _served(lambda: engine.conversation.shield_event(call.ident, event, asker=_asker(call)), call)
 
 
-CONVERSATION_HANDLERS: dict[str, Callable[[Call], Any]] = {"findings.occurrence": _occurrence, "findings.watch": _watch,
-                                                           "agents.kept_prompt": _kept_prompt,
-                                                           "shields.event": _shield_event}
+CONVERSATION_HANDLERS: dict[str, Callable[[Call], Any]] = {name: served_to(OWNER)(work) for name, work in {
+    "findings.occurrence": _occurrence, "findings.watch": _watch, "agents.kept_prompt": _kept_prompt,
+    "shields.event": _shield_event}.items()}

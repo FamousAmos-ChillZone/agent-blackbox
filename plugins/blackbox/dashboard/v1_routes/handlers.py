@@ -4,6 +4,10 @@ calls ``engine`` and answers — the I3 rule). The operations not here answer 50
 Usage::
 
     HANDLERS["check.run"](call)   # -> a JSON response
+
+Whose view a record is (DEC-332, fail closed): the owner's whole view only for ``scope == OWNER``; an agent its own
+rows, as the engine reduces them; the read-only view (VIEWER) every agent's rows, each reduced by ``engine.viewer``
+(:func:`viewed`). A handler with no reduction for the view answers only the scopes it names (:func:`served_to`).
 """
 
 from __future__ import annotations
@@ -11,11 +15,11 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from typing import Any, Callable, Mapping, Optional
+from typing import Any, Callable, Iterable, Mapping, Optional
 
 from ... import engine
 from . import answers, limits
-from .scope import AGENT, OWNER, Caller
+from .scope import AGENT, OWNER, VIEWER, Caller
 
 logger = logging.getLogger(__name__)
 #: The largest body read (a tool call's arguments can be a long command or a file being written).
@@ -38,9 +42,41 @@ class Call:
     body: bytes
 
 
+Handler = Callable[[Call], Any]
+
+
+def served_to(*scopes: str) -> Callable[[Handler], Handler]:
+    """The handler answering only callers of *scopes*; any other caller 403 ``scope_refused``. WHY: such a handler
+    reads every agent's rows for a caller that is no agent; the route table admits only *scopes* to it today, and
+    this keeps a route later opened to another scope (the read-only view) from reading the owner's view through it."""
+    def wrap(handler: Handler) -> Handler:
+        def served(call: Call) -> Any:
+            if call.caller.scope not in scopes:
+                return answers.error(call.request, 403, "scope_refused", "this caller's scope can not use this route")
+            return handler(call)
+        return served
+    return wrap
+
+
+def viewed(call: Call, records: Iterable[Any], reduce: Callable[[Any], Any], *, agent_own: bool = False) -> tuple:
+    """*records* as this caller may see them: whole for the OWNER only; for an AGENT, with *agent_own*, as the engine
+    already gave it its own (its rows, ``verdicts.agent_view``); for every other caller (the read-only view) each one
+    reduced by *reduce* (an ``engine.viewer`` function)."""
+    if call.caller.scope == OWNER or (agent_own and call.caller.scope == AGENT):
+        return tuple(records)
+    return tuple(map(reduce, records))
+
+
+def view_one(call: Call, record: Any, reduce: Callable[[Any], Any], *, agent_own: bool = False) -> Any:
+    """:func:`viewed` for one record (None stays None: "no such")."""
+    return None if record is None else viewed(call, (record,), reduce, agent_own=agent_own)[0]
+
+
 def _health(call: Call) -> Any:
     health = call.front.health(instance_id=call.instance_id, key=call.change_token, nonce=call.query.get("nonce", ""))
-    return answers.ok(health)
+    # WHY not ``viewed``: health is every local program's (its home folder included, the SDK's way to find the engine's
+    # home); only the read-only view, which shows it to people who are not the person, reads it without the home.
+    return answers.ok(engine.viewer.health(health) if call.caller.scope == VIEWER else health)
 
 
 def _check(call: Call) -> Any:
@@ -66,8 +102,12 @@ def _check(call: Call) -> Any:
         return answers.error(call.request, 503, "engine_unavailable", "the engine could not judge this call")
 
 
-def _own_agent(call: Call) -> Any:
-    return call.caller.agent if call.caller.scope == AGENT else None
+def own_agent(call: Call) -> Optional[str]:
+    """Whose rows the caller reads: an AGENT its own; the owner and the read-only view every agent's (None; the view's
+    records then reduced by :func:`viewed`); any other caller no agent's ("": nothing)."""
+    if call.caller.scope == AGENT:
+        return call.caller.agent
+    return None if call.caller.scope in (OWNER, VIEWER) else ""
 
 
 def own_instance(call: Call) -> str:
@@ -82,16 +122,19 @@ def _findings_recent(call: Call) -> Any:
         limit = int(call.query.get("limit") or 20)
     except ValueError:
         return answers.error(call.request, 400, "invalid_request", "limit is a number", param="limit")
-    found = call.front.findings_recent(limit=limit, cursor=call.query.get("cursor"), agent=_own_agent(call),
+    found = call.front.findings_recent(limit=limit, cursor=call.query.get("cursor"), agent=own_agent(call),
                                        instance=own_instance(call))
-    return answers.page(found.items, found.next_cursor, total=found.total)
+    return answers.page(viewed(call, found.items, engine.viewer.finding, agent_own=True), found.next_cursor,
+                        total=found.total)
 
 
 def _findings_get(call: Call) -> Any:
-    finding = call.front.finding(call.ident, agent=_own_agent(call), instance=own_instance(call))
+    finding = view_one(call, call.front.finding(call.ident, agent=own_agent(call), instance=own_instance(call)),
+                       engine.viewer.finding, agent_own=True)
     return answers.ok(finding) if finding else answers.error(call.request, 404, "not_found", "no such finding")
 
 
+@served_to(OWNER, AGENT)
 def _events(call: Call) -> Any:
     try:
         wait = max(0.0, float(call.query.get("wait") or 0))
@@ -99,7 +142,7 @@ def _events(call: Call) -> Any:
         return answers.error(call.request, 400, "invalid_request", "wait is a number of seconds", param="wait")
     kinds = tuple(kind for kind in (call.query.get("kinds") or "").split(",") if kind)
     found = call.front.events_after(cursor=call.query.get("cursor") or "", kinds=kinds, wait=wait,
-                                    agent=_own_agent(call), instance=own_instance(call))
+                                    agent=own_agent(call), instance=own_instance(call))
     return answers.page(found.items, found.next_cursor)
 
 
@@ -158,11 +201,11 @@ def _agent_instances(call: Call) -> Any:
                                        kind=call.query.get("kind") or "session")
     try:
         found = call.front.agent_instances(state=state, limit=int(numbers["limit"] or 20), cursor=call.query.get("cursor"),
-                                           agent=_own_agent(call), instance=own_instance(call), wait=numbers["wait"],
+                                           agent=own_agent(call), instance=own_instance(call), wait=numbers["wait"],
                                            filters=filters)
     except instances.BadFilter:
         return answers.error(call.request, 400, "invalid_request", "unknown agent, outcome or kind")
-    return answers.page(found.items, found.next_cursor)
+    return answers.page(viewed(call, found.items, engine.viewer.instance, agent_own=True), found.next_cursor)
 
 
 def _agent_history_facets(call: Call) -> Any:
@@ -173,12 +216,13 @@ def _agent_history_facets(call: Call) -> Any:
         return answers.error(call.request, 400, "invalid_request", "kind is session or sub-agent", param="kind")
 
 
+@served_to(OWNER, AGENT)
 def _agent_actions(call: Call) -> Any:
     numbers = _numbers(call, "limit")
     if numbers is None:
         return answers.error(call.request, 400, "invalid_request", "limit is a number", param="limit")
     found = call.front.agent_actions(call.ident, limit=int(numbers["limit"] or 50), cursor=call.query.get("cursor"),
-                                     agent=_own_agent(call), instance=own_instance(call))
+                                     agent=own_agent(call), instance=own_instance(call))
     return answers.page(found.items, found.next_cursor) if found else answers.error(call.request, 404, "not_found", "no such agent instance")
 
 
@@ -208,7 +252,7 @@ def _connected(call: Call) -> Any:
         active=row.get("is_active") is True, findings=int(row.get("findings") or 0), local=row.get("is_local") is True,
         blackbox_host=row.get("blackbox_host") is True, dashboard_managed=row.get("dashboard_managed") is True)
         for row in agents_routes.agents_payload(sources).get("agents") or ())
-    return answers.page(cards, None)
+    return answers.page(viewed(call, cards, engine.viewer.connected), None)
 
 
 def _found(call: Call, record: Any, what: str) -> Any:
@@ -224,23 +268,25 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
     "threats.rule": _threat_rule,
     "threats.sync": lambda call: answers.ok(call.front.start_sync()),
     "jobs.get": lambda call: _found(call, call.front.job(call.ident), "job"),
-    "agents.list": lambda call: answers.page(call.front.agents(), None),
+    "agents.list": lambda call: answers.page(viewed(call, call.front.agents(), engine.viewer.agent), None),
     "agents.rescan": lambda call: answers.ok(call.front.start_rescan()),
     "agents.instances": _agent_instances,
     "agents.history_facets": _agent_history_facets,
-    "agents.instance": lambda call: _found(call, call.front.agent_instance(call.ident, agent=_own_agent(call),
-                                                                          instance=own_instance(call)), "agent instance"),
-    "agents.coverage": lambda call: answers.page(call.front.agent_coverage(), None),
-    "agents.unprotected": lambda call: answers.page(call.front.agent_unprotected(), None),
+    "agents.instance": served_to(OWNER, AGENT)(lambda call: _found(call, call.front.agent_instance(
+        call.ident, agent=own_agent(call), instance=own_instance(call)), "agent instance")),
+    "agents.coverage": lambda call: answers.page(viewed(call, call.front.agent_coverage(), engine.viewer.coverage), None),
+    "agents.unprotected": lambda call: answers.page(viewed(call, call.front.agent_unprotected(), engine.viewer.unprotected),
+                                                    None),
     "agents.instance_actions": _agent_actions,
     "agents.profiles": lambda call: answers.page(call.front.agent_profiles(), None),
     "agents.connected": _connected,
     "agents.profile": _agent_profile,
     "agents.process": _agent_process,
-    "shields.list": lambda call: answers.page(call.front.shields(), None),
-    "shields.get": lambda call: _found(call, call.front.shield(call.ident), "shield"),
+    "shields.list": lambda call: answers.page(viewed(call, call.front.shields(), engine.viewer.shield), None),
+    "shields.get": lambda call: _found(call, view_one(call, call.front.shield(call.ident), engine.viewer.shield), "shield"),
     "shields.network.ssh": lambda call: answers.ok(call.front.ssh_access()),
-    "shields.network.freeze": lambda call: answers.ok(call.front.freeze()),
+    "shields.network.freeze": lambda call: answers.ok(view_one(call, call.front.freeze(), engine.viewer.freeze)),
 }
 
-__all__ = ["HANDLERS", "MAX_BODY_BYTES", "MAX_VALUE_CHARS", "Call", "own_instance"]
+__all__ = ["HANDLERS", "MAX_BODY_BYTES", "MAX_VALUE_CHARS", "Call", "Handler", "own_agent", "own_instance", "served_to", "view_one",
+           "viewed"]

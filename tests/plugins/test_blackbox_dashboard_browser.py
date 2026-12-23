@@ -293,8 +293,10 @@ def test_a_read_only_view_says_changes_are_off_instead_of_network_error(served, 
     if chromium is None:
         pytest.skip("no Chromium build in Playwright's cache (npx playwright install chromium)")
     import httpx
-    token = httpx.get(served + "/api/session", timeout=5).json()["token"]   # what the view's server adds to reads
-    result = subprocess.run(["node", str(READ_ONLY), served, str(tmp_path), token], capture_output=True, text=True, timeout=240,
+    from plugins.blackbox.engine import viewer_token
+    token = httpx.get(served + "/api/session", timeout=5).json()["token"]
+    viewer = viewer_token(token)   # what the view's proxy adds to reads: the viewer key, never the token (DEC-332)
+    result = subprocess.run(["node", str(READ_ONLY), served, str(tmp_path), viewer], capture_output=True, text=True, timeout=240,
                             cwd=str(REPO), env={**os.environ, "PW_EXEC": chromium}, check=False)
     assert result.returncode == 0, result.stderr[-2000:]
     summary = json.loads((tmp_path / "read-only-view-summary.json").read_text(encoding="utf-8"))

@@ -2,19 +2,20 @@
  * Real-browser check of the dashboard in a read-only view (2026-10-15: the demo's read-only view
  * refuses /api/session, and Save said "Network error. Settings not saved.") — the browser half.
  * Refuses /api/session the way such a view does, then presses Save in Settings and Engage on a
- * shield banner, and records what each says. Every /api read needs the session token (FIX-0919), so
- * whatever serves a read-only view adds it to the reads it lets through, never to a change: this
- * script does the same with the token it is given. tests/plugins/test_blackbox_dashboard_browser.py
- * serves the fixture app, runs this script and asserts on the summary.
+ * shield banner, and records what each says. Every /api read needs a key (FIX-0919), so whatever
+ * serves a read-only view adds the dashboard's viewer key ($BLACKBOX_HOME/dashboard-viewer.key, never
+ * the person's own token; DEC-332) to the reads it lets through, never to a change: this script does
+ * the same with the viewer key it is given. tests/plugins/test_blackbox_dashboard_browser.py serves
+ * the fixture app, runs this script and asserts on the summary.
  *
- *   PW_EXEC=<chromium binary> node tests/plugins/dashboard_read_only_view.mjs <base url> <out dir> <token>
+ *   PW_EXEC=<chromium binary> node tests/plugins/dashboard_read_only_view.mjs <base url> <out dir> <viewer key>
  */
 import { chromium } from "playwright";
 import { writeFileSync } from "node:fs";
 
 const base = process.argv[2];
 const outDir = process.argv[3] || ".";
-const readToken = process.argv[4] || "";
+const viewerKey = process.argv[4] || "";
 const browser = await chromium.launch(process.env.PW_EXEC ? { executablePath: process.env.PW_EXEC } : {});
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const pageErrors = [];
@@ -25,7 +26,7 @@ await page.route("**/api/**", (route) => {
     return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "read-only demo" }) });
   }
   if (request.method() !== "GET") return route.continue();                    // a change goes as the page sent it
-  return route.continue({ headers: { ...request.headers(), "x-blackbox-token": readToken } });
+  return route.continue({ headers: { ...request.headers(), "x-blackbox-token": viewerKey } });
 });
 
 await page.goto(base + "/", { waitUntil: "domcontentloaded" });

@@ -10,7 +10,7 @@ Back to [the reference](README.md).
 
 Whether the person stopped Blackbox, and since when.
 
-- **Who may call it:** the person's own programs (owner)
+- **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [ProtectionState](records.md#protectionstate)
 

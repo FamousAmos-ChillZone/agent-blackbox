@@ -19,7 +19,7 @@ from typing import Any, Callable
 from ... import engine
 from . import answers
 from .change_handlers import guarded, outcome, record
-from .handlers import Call
+from .handlers import Call, viewed
 
 
 def _unfreeze(call: Call) -> Any:
@@ -39,7 +39,8 @@ def _change(entry: str, model: str, *, many: bool = False) -> Callable[[Call], A
 NETWORK_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for name, work in {
     "shields.network.system": lambda call: answers.ok(call.front.network.system()),
     "shields.network.traffic": lambda call: answers.ok(call.front.network.traffic()),
-    "shields.network.lists": lambda call: answers.page(call.front.network.lists(), None),
+    "shields.network.lists": lambda call: answers.page(viewed(call, call.front.network.lists(), engine.viewer.public_list),
+                                                       None),
     "shields.network.remote": lambda call: answers.ok(call.front.network.remote()),
     "shields.network.ssh_settings": _change("ssh_settings", "SshSettingsChange"),
     "shields.network.approve_key": _change("approve_key", "SshKeyApproval"),

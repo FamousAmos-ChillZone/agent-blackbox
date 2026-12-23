@@ -25,7 +25,7 @@ One event of a shield's report by its event_id, WHOLE: the person's request (ask
 
 A shield's local events report, newest first: what happened, what to do, the facts and the session's steps (never the person's request in a list).
 
-- **Who may call it:** the person's own programs (owner)
+- **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
 
@@ -120,7 +120,7 @@ Stop protecting a file or folder (that waits for the person); answers the protec
 
 One shield.
 
-- **Who may call it:** the person's own programs (owner)
+- **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [ShieldStatus](records.md#shieldstatus)
 
@@ -134,7 +134,7 @@ One shield.
 
 Every shield and whether it is on.
 
-- **Who may call it:** the person's own programs (owner)
+- **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
 
@@ -166,7 +166,7 @@ Let a key that can log in here log in over SSH (that waits for the person).
 
 Whether this machine is frozen.
 
-- **Who may call it:** the person's own programs (owner)
+- **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [FreezeStatus](records.md#freezestatus)
 
@@ -187,7 +187,7 @@ Freeze this machine now, at the trusted level: only approved SSH keys and the or
 
 The public blocklists Network Shield reads, and whether a new size waits for the person.
 
-- **Who may call it:** the person's own programs (owner)
+- **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
 

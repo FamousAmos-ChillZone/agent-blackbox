@@ -15,7 +15,9 @@ the person granted, behind their password:
   ``kernel.session_token``, a key file in Blackbox's home that both layers refuse to agents (``*.key``: the
   hooks refuse a read, the sandbox denies it; a hooks-only agent's script that builds the path at
   run time is the residual every Blackbox key shares);
-* every READ of ``/api/`` needs the token too, but :data:`OPEN_READS` (a plain GET read every finding, FIX-0919);
+* every READ of ``/api/`` needs the token too, but :data:`OPEN_READS` (a plain GET read every finding, FIX-0919) —
+  or the read-only view's key (``engine.viewer_token``, derived one way from the token; DEC-332), which its proxy
+  adds to the reads it lets through: never a change, never ``/api/session``'s answer;
 * the changes whose handler proves its caller itself pass without the token (:data:`OPEN_CHANGES`):
   the pairing steps (the person's password), a hook event (its sending process, DEC-144), the
   system protection helper's reports (their signature, ``shields.helper_link``), the sandbox
@@ -40,7 +42,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
-from ... import agent_hooks, approvals
+from ... import agent_hooks, approvals, engine
 from ...kernel import constants, display_safety
 from ...kernel.bounded_files import atomic_write, read_json_object
 from ...kernel.browser_boundary import LOOPBACK_HOSTS, BrowserBoundary
@@ -134,8 +136,10 @@ def install(app: Any) -> str:
     # The key file is written only once the port is bound (``v1_routes.publish``, G2): a second dashboard that
     # fails to bind must never overwrite the running one's key.
     app.state.change_token = token
+    viewer = engine.viewer_token(token)
     BrowserBoundary(LOOPBACK_HOSTS, lambda _request: token, open_changes=OPEN_CHANGES,
-                    open_prefixes=(V1_PREFIX,), reads_need_token=read_needs_token).install(app)
+                    open_prefixes=(V1_PREFIX,), reads_need_token=read_needs_token,
+                    read_token_for=lambda _request: viewer).install(app)
 
     @app.get("/api/session")
     async def session(request: Request) -> Any:   # async: an unpaired ask never waits for a pool thread (KI-552)

@@ -155,6 +155,7 @@ BY_CODE: dict[str, type[BlackboxError]] = {
     "not_authorized": NotAuthorized,
     "scope_refused": ScopeRefused,
     "agent_cannot_change": ScopeRefused,
+    "read_only_view": ScopeRefused,   # the dashboard's read-only view: it changes nothing
     "caller_unverified": ScopeRefused,
     "conversation_text_off": ScopeRefused,   # the person's switch
     "agent_not_trusted": ScopeRefused,

@@ -6,7 +6,7 @@ The local Blackbox engine, on 127.0.0.1 only. Use it through the client librarie
 
 API version 1.0.0 (`/api/v1`). The Python and TypeScript clients call these operations for you; this reference says exactly what each one takes and answers.
 
-Each operation says who may call it: the person's own programs (**owner**), code an agent runs (**agent**), or any local program (**unidentified**). Blackbox decides which one a caller is, on every request. A change that lowers protection may be **held**: the engine answers 428 with the held change, and it applies once the person says yes.
+Each operation says who may call it: the person's own programs (**owner**), code an agent runs (**agent**), or any local program (**unidentified**); a few reads are also open to the dashboard's read-only view (**viewer**), which never changes anything. Blackbox decides which one a caller is, on every request. A change that lowers protection may be **held**: the engine answers 428 with the held change, and it applies once the person says yes.
 
 | Group | Operations |
 |---|---|

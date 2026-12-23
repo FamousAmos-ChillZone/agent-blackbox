@@ -173,3 +173,18 @@ def test_the_old_routes_take_the_viewer_key_on_a_read_and_refuse_it_on_a_change(
     refused = v1.client.post("/api/settings", headers={"X-Blackbox-Token": key}, json={"mode": "audit"})
     assert refused.status_code in (401, 403), refused.text
     assert json.loads(v1.client.get("/api/session").text).get("token", "") in ("", v1.token)   # never the viewer key
+
+
+def test_a_findings_id_names_the_persons_own_rule_to_the_view_only_as_an_opaque_id(v1):
+    """A public graph's identifier names the threat for anyone; a local rule's can name the person's own (a watch rule's
+    id holds the host they watch): the view reads those as an opaque id, and the threats an event's steps name too."""
+    audit = load_blackbox("audit")
+    audit.record(event="pre_tool_call", detail={"session_id": "s1", "tool_name": "web_fetch"},
+                 findings=[{"identifier": f"watch:host:{MARK}.example", "category": "watch", "severity": "medium",
+                            "title": "a watched host", "source": "custom"},
+                           {"identifier": "ioc:domain:evil.example", "category": "ioc", "severity": "high",
+                            "title": "a listed domain", "source": "public", "confirmed": True}])
+    items = v1.client.get("/api/v1/findings", headers=_as_viewer(v1)).json()["items"]
+    assert MARK not in json.dumps(items)
+    ids = {item["id"] for item in items}
+    assert "ioc:domain:evil.example" in ids and any(re.fullmatch(r"local:[0-9a-f]{16}", each) for each in ids)

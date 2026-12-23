@@ -4,7 +4,7 @@ DEC-262, DEC-283). Every route of the contract table (``engine.contract.ROUTES``
 Usage (``dashboard.server``, ``dashboard.command``)::
 
     v1_routes.register(app, swr)       # mounts the routes; builds the Engine and its instance id on app.state
-    v1_routes.publish(app, port)       # once the port is BOUND: the change key file and engine.json (G2, J15)
+    v1_routes.publish(app, port)       # once the port is BOUND: the key files and engine.json (G2, J15)
 
 Each request: the scope is resolved (``scope``: owner by the derived bearer, agent by the asking process, else
 unidentified; S1), the route's scopes admit it or it is refused with the error envelope (``answers``), and a
@@ -50,11 +50,12 @@ RECORD_FILE = "engine.json"
 
 
 def publish(app: Any, port: int) -> None:
-    """Once the server holds *port*: write the change key (owner-only) and the engine record, and let the Engine
-    sign proofs for this bound port. Never before: a second dashboard that fails to bind must not overwrite the
-    running one's key or record (G2)."""
+    """Once the server holds *port*: write the change key and the read-only view's key (owner-only) and the engine
+    record, and let the Engine sign proofs for this bound port. Never before: a second dashboard that fails to bind
+    must not overwrite the running one's keys or record (G2)."""
     app.state.engine.port = int(port)
     session_token.write(app.state.change_token)
+    session_token.write_viewer(engine.viewer_token(app.state.change_token))   # the read-only view's (DEC-332)
     record = {"api": "v1", "engine_version": constants.__version__, "port": int(port), "pid": os.getpid(),
               "started_at": int(time.time()), "instance_id": app.state.engine_instance}
     atomic_write(constants.blackbox_home() / RECORD_FILE, json.dumps(record) + "\n", mode=0o644)
@@ -67,6 +68,11 @@ def _endpoint(route: Any):
     async def endpoint(request: Request) -> Any:
         state = request.app.state
         if route.operation in DELEGATED:
+            # The read-only view's key reaches no delegated handler its row does not open to the view (each proves
+            # its own sender, and none is the view's): refused as on every route not listing the view (DEC-332).
+            refusal = scope.presents_viewer_key(request, state.change_token) and scope.admit(route, scope.Caller(scope.VIEWER))
+            if refusal:
+                return answers.error(request, *refusal)
             delegate = getattr(state, "v1_delegates", {}).get(route.operation)
             if delegate is None:
                 return answers.error(request, 501, "internal", f"the engine does not serve {route.operation} yet")

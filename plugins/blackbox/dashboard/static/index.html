@@ -4410,6 +4410,7 @@
       return "Not saved. " + [ATTACH_HELD].concat(reasons).join(" · ");
     }
     var error = failure.error || {};
+    if (error.readOnly) return READ_ONLY_VIEW_MESSAGE;   // the read-only view (v1_client.js): changes are off here
     if (ATTACH_REFUSED[error.code]) {
       var target = failure.agent && failure.agent.target;
       return "Not saved. " + (target ? target + ": " : "") + error.message;
