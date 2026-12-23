@@ -22,7 +22,18 @@ APP = "/Applications/Companion.app/Contents/MacOS/Companion"
 LEAF, OTHER = b"\x30\x82leaf-certificate-der", b"\x30\x82another-certificate"
 
 
-def _runner(*, leaf=LEAF, intact=0, identifier="com.example.companion", requirement=0, down=()):
+#: What codesign prints for a program signed with no entitlements (the companion app's build signs none).
+NO_ENTITLEMENTS = ""
+
+
+def _plist(**entitlements: bool) -> str:
+    keys = "".join(f"<key>{name}</key><{'true' if value else 'false'}/>" for name, value in entitlements.items())
+    return ('<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+            f'"http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict>{keys}</dict></plist>')
+
+
+def _runner(*, leaf=LEAF, intact=0, identifier="com.example.companion", requirement=0, down=(),
+            entitlements=NO_ENTITLEMENTS):
     """A stand-in for codesign; *down* names the verbs that could not run (None)."""
     asked = []
 
@@ -39,6 +50,8 @@ def _runner(*, leaf=LEAF, intact=0, identifier="com.example.companion", requirem
             prefix = next(word for word in command if word.startswith("--extract-certificates="))
             Path(prefix.split("=", 1)[1] + "0").write_bytes(leaf)
             return 0, ""
+        if "--entitlements" in command:
+            return 0, entitlements
         if "-dv" in command:
             return 0, f"Executable={APP}\nIdentifier={identifier}\nFormat=app bundle with Mach-O thin (arm64)\n"
         return 1, "unexpected"
@@ -53,7 +66,7 @@ def _macos_commands(request, monkeypatch):
     if request.node.name == "test_where_there_is_no_codesign_nothing_is_pinned_and_nothing_holds":
         return
     macos, seam = load_blackbox("kernel.code_signing.platform.macos"), load_blackbox("kernel.code_signing.platform")
-    for name in ("intact_command", "requirement_command", "display_command", "extract_command"):
+    for name in ("intact_command", "requirement_command", "display_command", "extract_command", "entitlements_command"):
         monkeypatch.setattr(seam, name, getattr(macos, name))
 
 
@@ -95,3 +108,33 @@ def test_where_there_is_no_codesign_nothing_is_pinned_and_nothing_holds():
     pinned = _pinned()
     assert pinned.pin_of(APP) is None
     assert pinned.holds(APP, pinned.PinnedApp("com.example.companion", "0" * 64, "0" * 40)) is None
+
+
+#: The entitlements that let another program change an app's running code (security sweep of the 1.10 line, 4).
+OPENS_ITS_CODE = ("com.apple.security.get-task-allow", "com.apple.security.cs.disable-library-validation",
+                  "com.apple.security.cs.allow-dyld-environment-variables")
+
+
+@pytest.mark.parametrize("entitlement", OPENS_ITS_CODE)
+def test_an_app_signed_to_let_others_change_its_code_is_never_pinned_and_never_holds(entitlement):
+    pinned = _pinned()
+    pin = pinned.pin_of(APP, _runner())
+    opened = _runner(entitlements=_plist(**{entitlement: True}))
+    assert pinned.pin_of(APP, opened) is None
+    assert pinned.holds(APP, pin, opened) is False
+
+
+def test_an_entitlement_set_false_or_another_entitlement_still_pins():
+    pinned = _pinned()
+    others = _runner(entitlements=_plist(**{"com.apple.security.get-task-allow": False,
+                                            "com.apple.security.network.client": True}))
+    pin = pinned.pin_of(APP, others)
+    assert pin is not None and pinned.holds(APP, pin, others) is True
+
+
+def test_entitlements_that_can_not_be_read_are_never_trust():
+    pinned = _pinned()
+    pin = pinned.pin_of(APP, _runner())
+    assert pinned.pin_of(APP, _runner(down=("--entitlements",))) is None
+    assert pinned.holds(APP, pin, _runner(down=("--entitlements",))) is None
+    assert pinned.holds(APP, pin, _runner(entitlements="<?xml version='1.0'?><plist><dict><key>")) is None
