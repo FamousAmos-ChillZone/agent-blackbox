@@ -18,7 +18,7 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
-- What installed add-ons serve on a shield, typed by the add-on (DEC-346): `shields.additions` (each addition's
+- What installed add-ons serve on a shield, typed by the add-on: `shields.additions` (each addition's
   method, query names and its data's JSON Schema), `shields.addition` (a read; it only reads) and
   `shields.change_addition` (a `Change`, held when it may turn protection down). Python `bb.shields.additions(id)`,
   `bb.shields.addition(id, name, **params)`, `bb.shields.change_addition(id, name, body)`; TypeScript
