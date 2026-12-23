@@ -9,6 +9,11 @@
  * no environment of ours. Never `/usr/bin/python3`: on a Mac without the developer tools that one opens an install
  * dialog. null means could not tell (no answer in time, or an answer that is not the shape): the caller trusts
  * nothing. `lookupInstalled(home)` says whether there is a lookup to ask at all (see `proveListener`).
+ *
+ * WHY only files this user or root owns and nobody else can write (the security review's AV1): the lookup is a program
+ * this process runs, chosen by files on disk; if another user could change the folder, the script, the record naming
+ * the interpreter or the interpreter itself (its target, through a venv's link), they could make the proof say what
+ * they like. Such a lookup is not run, and the proof can not tell. The Python client's `platform/macos.py` alike.
  */
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
@@ -27,16 +32,29 @@ function recordedInterpreter(folder) {
         return "";
     }
 }
-/** Whether this home has the hook runner's lookup and an interpreter recorded to run it. */
+/** Whether *file* (followed through links) belongs to this user or root and no group or other may write it. */
+function onlyOurs(file) {
+    try {
+        const found = fs.statSync(file);
+        return (found.uid === process.getuid?.() || found.uid === 0) && (found.mode & 0o022) === 0;
+    }
+    catch {
+        return false;
+    }
+}
+/** Whether this home has the hook runner's lookup and an interpreter recorded to run it, all of them files only this
+ * user or root can change (module doc). */
 export function lookupInstalled(home) {
     const folder = path.join(home, "agent-hooks");
-    return !!recordedInterpreter(folder) && fs.existsSync(path.join(folder, LOOKUP_FILE));
+    const interpreter = recordedInterpreter(folder);
+    return !!interpreter && fs.existsSync(path.join(folder, LOOKUP_FILE))
+        && [folder, path.join(folder, LOOKUP_FILE), path.join(folder, RECORD_FILE), interpreter].every(onlyOurs);
 }
 export function listenerOf(port, home) {
     const folder = path.join(home, "agent-hooks");
     const interpreter = recordedInterpreter(folder);
     const lookup = path.join(folder, LOOKUP_FILE);
-    if (!interpreter || !fs.existsSync(lookup))
+    if (!lookupInstalled(home))
         return null;
     try {
         const out = execFileSync(interpreter, ["-I", "-S", lookup, String(port)], { encoding: "utf8", timeout: LOOKUP_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"],
