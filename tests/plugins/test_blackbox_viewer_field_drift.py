@@ -64,7 +64,8 @@ EMPTIED = Treatment("emptied", lambda record, value: _empty(value))
 PLACE_FREE = Treatment("place-free", lambda record, value: _place_free(value))
 #: A tuple of texts, each place-free on its own (its length stays: ShieldStatus.problems).
 PLACE_FREE_EACH = Treatment("place-free each", lambda record, value: tuple(map(_place_free, value)))
-#: A tuple of rule ids, each read as :func:`viewer.opaque` (a step's threats carry no tier; any may be the person's).
+#: A tuple of ids, each read as :func:`viewer.opaque` (a step's threats carry no tier, any may be the person's rule; an
+#: instance's sub-agents are hashes of their session ids).
 OPAQUE_EACH = Treatment("opaque each", lambda record, value: tuple(map(viewer.opaque, value)))
 #: A finding's id: a public graph's stays (it names the threat), any other tier's is opaque (it may hold the host a
 #: watch rule watches).
@@ -76,9 +77,17 @@ CATEGORY_TITLE = Treatment("category title",
 #: Our own words by the event's outcome, never the event's title (it names the path or the host).
 OUTCOME_TITLE = Treatment("outcome title",
                           lambda record, value: viewer.EVENT_TITLES.get(record.outcome, viewer.EVENT_TITLE))
-#: A fact's value: emptied when the fact is shown fixed-width (``mono``: a path, a host, an address, a key), kept
-#: otherwise (the agent, the change, the program, the account).
-EMPTIED_WHEN_MONO = Treatment("emptied when mono", lambda record, value: "" if record.mono else value)
+#: An id that is a hash of the session id or of the folder and the day (an instance's), read as :func:`viewer.opaque`
+#: so a guest can not hash guessed folders; an empty one ("no parent") stays empty.
+OPAQUE = Treatment("opaque", lambda record, value: viewer.opaque(value) if value else "")
+#: Health's proof: None, the record's own "no proof" (a nonce asked for none).
+NO_PROOF = Treatment("none", lambda record, value: None)
+#: A fact's value: emptied when the fact is shown fixed-width (``mono``: a path, a host, an address, a key) or its label
+#: names the person (:data:`viewer.PERSONAL_FACT_LABELS`: the account, the program, the session...), otherwise
+#: place-free (the agent, the change, Blackbox's own words).
+EMPTIED_WHEN_NAMED = Treatment("emptied when mono or a personal label, else place-free",
+                               lambda record, value: "" if record.mono or record.label in viewer.PERSONAL_FACT_LABELS
+                               else _place_free(value))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -99,12 +108,12 @@ TABLES: dict[str, dict[str, Treatment | ReducedBy]] = {
         "tool": KEPT, "kind": KEPT, "rule": EMPTIED, "advice": EMPTIED, "at": KEPT, "agent": KEPT, "project": EMPTIED,
         "matched": EMPTIED, "evidence": EMPTIED, "fields": EMPTIED, "key": EMPTIED, "blocking": KEPT, "rank": KEPT,
         "event": KEPT, "decision": KEPT, "found_in": KEPT, "session": EMPTIED, "folder": EMPTIED, "after_install": KEPT,
-        "occurrence": KEPT, "source": EMPTIED, "host_agent": KEPT,
+        "occurrence": EMPTIED, "source": EMPTIED, "host_agent": EMPTIED,
     },
     # latest_action (an AgentAction, whose ``what`` quotes the command or path) is emptied whole: None.
     "AgentInstance": {
-        "id": KEPT, "agent": KEPT, "kind": KEPT, "status": KEPT, "started": KEPT, "last": KEPT, "ended": KEPT,
-        "end_reason": KEPT, "parent": KEPT, "sub_agents": KEPT, "project": EMPTIED, "task": EMPTIED, "model": KEPT,
+        "id": OPAQUE, "agent": KEPT, "kind": KEPT, "status": KEPT, "started": KEPT, "last": KEPT, "ended": KEPT,
+        "end_reason": KEPT, "parent": OPAQUE, "sub_agents": OPAQUE_EACH, "project": EMPTIED, "task": EMPTIED, "model": KEPT,
         "launch": EMPTIED, "protection": KEPT, "protection_label": KEPT, "waiting_for": KEPT, "checked": KEPT,
         "refused": KEPT, "flagged": KEPT, "too_late": KEPT, "last_action": EMPTIED, "root_note": EMPTIED, "type": KEPT,
         "prompts": KEPT, "latest_action": EMPTIED, "cwd": EMPTIED, "profile": EMPTIED, "agent_name": KEPT,
@@ -114,8 +123,8 @@ TABLES: dict[str, dict[str, Treatment | ReducedBy]] = {
         "reason": PLACE_FREE,
     },
     "AgentUnprotectedRun": {
-        "pid": KEPT, "agent": KEPT, "name": KEPT, "launch": PLACE_FREE, "profile": EMPTIED, "started": KEPT,
-        "folder": EMPTIED, "reason": KEPT,
+        "pid": KEPT, "agent": KEPT, "name": KEPT, "launch": EMPTIED, "profile": EMPTIED, "started": KEPT,
+        "folder": EMPTIED, "reason": PLACE_FREE,
     },
     "AgentCoverage": {
         "agent": KEPT, "name": KEPT, "state": KEPT, "detail": PLACE_FREE, "last_event": KEPT, "events": KEPT,
@@ -137,7 +146,7 @@ TABLES: dict[str, dict[str, Treatment | ReducedBy]] = {
     "ShieldSection": {"title": KEPT, "help": KEPT, "rows": ReducedBy("ShieldRow")},
     "ShieldRow": {"icon": KEPT, "state": KEPT, "text": PLACE_FREE, "sub": PLACE_FREE, "logo": KEPT},
     "ShieldEvent": {
-        "at": KEPT, "identifier": KEPT, "title": OUTCOME_TITLE, "severity": KEPT, "outcome": KEPT, "tool": KEPT,
+        "at": KEPT, "identifier": OPAQUE, "title": OUTCOME_TITLE, "severity": KEPT, "outcome": KEPT, "tool": KEPT,
         "command": EMPTIED, "asked": EMPTIED, "logo": KEPT, "story": EMPTIED,
         "session": ReducedBy("ShieldEventSession"), "what_to_do": EMPTIED, "facts": ReducedBy("ShieldEventFact"),
         "timeline": ReducedBy("ShieldEventStep"), "event_id": KEPT,
@@ -145,19 +154,19 @@ TABLES: dict[str, dict[str, Treatment | ReducedBy]] = {
     "ShieldEventSession": {
         "id": EMPTIED, "agent": KEPT, "model": KEPT, "start": KEPT, "end": KEPT, "status": KEPT, "steps": KEPT,
     },
-    "ShieldEventFact": {"label": KEPT, "value": EMPTIED_WHEN_MONO, "mono": KEPT},
+    "ShieldEventFact": {"label": KEPT, "value": EMPTIED_WHEN_NAMED, "mono": KEPT},
     "ShieldEventStep": {
         "type": KEPT, "at": KEPT, "tool": KEPT, "label": EMPTIED, "result": EMPTIED, "threats": OPAQUE_EACH,
         "threat_titles": EMPTIED, "this": KEPT,
     },
     "FreezeStatus": {
-        "frozen": KEPT, "since": KEPT, "reason": EMPTIED, "level": KEPT, "organisation": KEPT, "in_effect": KEPT,
+        "frozen": KEPT, "since": KEPT, "reason": EMPTIED, "level": KEPT, "organisation": EMPTIED, "in_effect": KEPT,
     },
     "PublicList": {
         "id": KEPT, "name": KEPT, "names": KEPT, "problem": PLACE_FREE, "refused": KEPT, "copy_date": KEPT,
     },
     "Health": {
-        "state": KEPT, "api": KEPT, "engine_version": KEPT, "home": EMPTIED, "instance_id": KEPT, "proof": KEPT,
+        "state": KEPT, "api": KEPT, "engine_version": KEPT, "home": EMPTIED, "instance_id": EMPTIED, "proof": NO_PROOF,
     },
 }
 
@@ -296,6 +305,15 @@ def test_a_findings_id_is_kept_only_for_a_public_tier(tier):
         assert shown == record.id
     else:
         assert shown != record.id and shown.startswith("local:") and MARK not in shown
+
+
+@pytest.mark.parametrize("label", sorted(viewer.PERSONAL_FACT_LABELS))
+def test_a_fact_whose_label_names_the_person_is_emptied_even_drawn_plain_and_in_plain_words(label):
+    """The filled records' labels are markers; each personal label is checked here with a plain-word value (an SSH
+    login name, a program's name), drawn plain (not mono): it must not reach the view."""
+    fact = models.ShieldEventFact(label=label, value=f"{MARK}-plain", mono=False)
+    event = dataclasses.replace(_build(models.ShieldEvent, place=False, flag=True), facts=(fact,))
+    assert viewer.shield_event(event).facts[0].value == ""
 
 
 def test_a_place_marker_never_reaches_a_place_free_or_emptied_field():
