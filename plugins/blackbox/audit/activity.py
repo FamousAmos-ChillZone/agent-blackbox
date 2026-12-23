@@ -320,3 +320,21 @@ def _build_local_activity(max_sessions: int) -> dict[str, Any]:   # health: allo
     out.sort(key=lambda x: x.get("start") or 0, reverse=True)
     total_threats = sum(s["threatCount"] for s in out)
     return {"sessions": out[:max_sessions], "sessionCount": len(out), "threatCount": total_threats}
+
+
+#: What carries the person's conversation in the activity rows (BB-134): a finding's ``context`` (the turn that asked,
+#: the tool's input and its result) — and, in the Local graph's tree, what can quote it: a threat's ``evidence`` and a
+#: tool call's ``action`` (its command). The conversation-text switch decides who sees them (``engine.conversation``).
+CONVERSATION_KEYS = frozenset({"context"})
+QUOTING_KEYS = frozenset({"evidence", "action"})
+
+
+def without(value: Any, keys: frozenset[str]) -> Any:
+    """A copy of *value* with each of *keys* emptied at any depth, its shape kept ("" for a text, {} otherwise). A copy:
+    the rows are one cached structure every reader shares (``log_store.cached``)."""
+    if isinstance(value, dict):
+        return {key: ("" if isinstance(item, str) else {}) if key in keys else without(item, keys)
+                for key, item in value.items()}
+    if isinstance(value, list):
+        return [without(item, keys) for item in value]
+    return value

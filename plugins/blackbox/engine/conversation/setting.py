@@ -75,6 +75,14 @@ def serving(now: Optional[float] = None) -> str:
     return THIS_DASHBOARD if saved.get("replaced") == THIS_DASHBOARD else OFF
 
 
+def allows(*, dashboard_page: bool, served: Optional[str] = None) -> bool:
+    """Whether the switch lets this caller read conversation text now: ``on``, or ``this-dashboard`` for Blackbox's own
+    page (a paired browser, *dashboard_page*); *served* is :func:`serving`'s answer when the caller has it. The ONE
+    decision every read of it takes: v1's conversation reads and the dashboard's old activity reads (BB-134)."""
+    served = serving() if served is None else served
+    return served == ON or (served == THIS_DASHBOARD and dashboard_page)
+
+
 def on_until() -> Optional[float]:
     """When ``on`` ends, while it is in force; None otherwise."""
     until = _saved(STAMP_SECTION).get("on_until")

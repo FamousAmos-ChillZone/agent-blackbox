@@ -99,5 +99,9 @@ def test_the_playgrounds_local_graph_is_gated_the_same_way(tmp_path, monkeypatch
     monkeypatch.setattr(playground, "sandbox_audit", lambda limit=200: audit.read_audit())
     settings = lambda: type("S", (), {"community_sandbox": True})()   # the app's settings reader, as the route passes it
     _switch(monkeypatch, "off")
-    shown = json.dumps(routes.local_payload(settings, shown=False))
-    assert not [marker for marker in (*CONVERSATION, *QUOTED) if marker in shown]
+    payload = routes.local_payload(settings, shown=False)
+    assert not [marker for marker in CONVERSATION if marker in json.dumps(payload)]
+    # the Local tab as the real one: no evidence or command either (the findings and audit rows keep theirs, as
+    # /api/findings and /api/audit do, and as v1 serves them to the owner)
+    assert not [marker for marker in QUOTED if marker in json.dumps(payload["local"])]
+    assert TURN in json.dumps(routes.local_payload(settings, shown=True))

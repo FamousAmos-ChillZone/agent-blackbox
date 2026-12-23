@@ -22,7 +22,8 @@ The POST is a state change, so the app-wide browser boundary already demands
 the session token on it (KI-028 / LES-006); nothing here bypasses that.
 """
 
-from __future__ import annotations
+# No ``from __future__ import annotations``: FastAPI must see a handler's ``Request`` annotation as the class itself,
+# and that class is imported inside ``register`` (as ``shields_routes.api_routes`` does).
 
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -116,15 +117,21 @@ def threat_payload(identifier: str, lane_of: LaneReader = _read_now, settings: O
     return _safe_detail(playground.graph.threat_detail(_sandbox_view(lane_of, settings), identifier))
 
 
-def local_payload(settings: Optional[Settings] = None) -> dict[str, Any]:
-    """This node's sandbox tests for the findings table and the Local tab (empty outside sandbox mode)."""
-    from ... import engine, playground
+def local_payload(settings: Optional[Settings] = None, *, shown: bool = False) -> dict[str, Any]:
+    """This node's sandbox tests for the findings table and the Local tab (empty outside sandbox mode). *shown*: the
+    conversation-text switch lets this caller see the person's conversation (``engine.conversation.allows``); else it
+    is emptied as the real activity reads empty it (BB-134), and the evidence and commands of the Local tab too."""
+    from ... import audit, engine, playground
 
     if not engine.Wiring.settings_now(settings).community_sandbox:
         return {"sandbox": False, "findings": [], "audit": [],
                 "local": {"sessions": [], "sessionCount": 0, "threatCount": 0}}
-    return {"sandbox": True, "findings": playground.recent_tests(limit=100), "audit": playground.sandbox_audit(),
-            "local": playground.sandbox_activity()}
+    payload = {"sandbox": True, "findings": playground.recent_tests(limit=100), "audit": playground.sandbox_audit(),
+               "local": playground.sandbox_activity()}
+    if shown:
+        return payload
+    return {**audit.without({key: payload[key] for key in ("findings", "audit")}, audit.CONVERSATION_KEYS),
+            "sandbox": True, "local": audit.without(payload["local"], audit.CONVERSATION_KEYS | audit.QUOTING_KEYS)}
 
 
 def run_payload(body: Any) -> tuple[int, dict[str, Any]]:
@@ -171,7 +178,7 @@ def register(app: Any, swr: Cache) -> None:
     """Add the panel script and the Playground routes to *app*. The sandbox lane is read through
     *swr* (the dashboard's stale-while-revalidate node cache): one node query per graph per
     :data:`LANE_TTL_SECONDS`, however many tabs poll — never one per request."""
-    from fastapi import Body, Query
+    from fastapi import Body, Query, Request
     from fastapi.responses import FileResponse, JSONResponse
     from ... import engine
 
@@ -192,8 +199,11 @@ def register(app: Any, swr: Cache) -> None:
         return JSONResponse(graph_payload(q, category, ecosystem, offset, limit, cached_lane, settings), headers=NO_CACHE)
 
     @app.get("/api/playground/local")
-    def playground_local() -> Any:
-        return JSONResponse(local_payload(settings), headers=NO_CACHE)
+    def playground_local(request: Request) -> Any:
+        from ... import engine
+        from .. import session_gate
+        page = session_gate.paired_browser(request)
+        return JSONResponse(local_payload(settings, shown=engine.conversation.allows(dashboard_page=page)), headers=NO_CACHE)
 
     @app.get("/api/playground/threat")
     def playground_threat(identifier: str = Query(..., min_length=1)) -> Any:
@@ -201,7 +211,7 @@ def register(app: Any, swr: Cache) -> None:
 
     # A plain (sync) handler: FastAPI runs it in its thread pool, so a test that waits
     # up to ~90 s for its share never blocks the dashboard. The body is a plain dict
-    # (this module uses postponed annotations; a Request annotation would not resolve).
+    # (the request itself is not needed here).
     @app.post("/api/playground/run")
     def playground_run(body: dict[str, Any] = Body(default={})) -> Any:
         status, payload = run_payload(body)

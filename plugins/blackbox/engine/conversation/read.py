@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from .. import models
-from .setting import OFF, THIS_DASHBOARD, serving
+from .setting import allows, serving
 
 READ_EVENT = "sdk.conversation_read"
 #: Repeat reads of one occurrence by one caller within this window are one audit row.
@@ -104,7 +104,7 @@ def _allowed(asker: Asker) -> Optional[Refused]:
     if not asker.verified:
         return Refused(403, "caller_unverified", "Blackbox could not tell which program asks: no conversation text")
     served = serving()
-    if served == OFF or (served == THIS_DASHBOARD and not asker.dashboard_page):
+    if not allows(dashboard_page=asker.dashboard_page, served=served):
         return Refused(403, "conversation_text_off",
                        "The person has not let this program read conversation text (their switch: " + served + ")")
     return None

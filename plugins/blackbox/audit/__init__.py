@@ -21,7 +21,7 @@ Usage::
 
 from __future__ import annotations
 
-from .activity import count_audit, read_audit, read_local_activity
+from .activity import CONVERSATION_KEYS, QUOTING_KEYS, count_audit, read_audit, read_local_activity, without
 from .finding_rows import FindingRow   # one finding row as a typed record (engine SDK I1)
 from .findings import (
     count_findings,
@@ -57,7 +57,9 @@ from .share_ledger import (
 )
 
 __all__ = [
+    "CONVERSATION_KEYS",
     "NOT_AGENTS",
+    "QUOTING_KEYS",
     "SANDBOX_RECORDER",
     "FindingRow",
     "TamperCount",
@@ -92,5 +94,6 @@ __all__ = [
     "sandbox_run",
     "sanitize_text",
     "tamper_counts",
+    "without",
     "write_private_audit_ka",
 ]
