@@ -1,8 +1,7 @@
 """The public records of the Network Shield page (engine SDK A4, design §20; DEC-298), as Network Shield's front gives
 them — every field and control the page shows, nothing it does not.
 
-* ``SystemStatus`` (with ``DiskUse``) — the machine's CPU, memory, disks and uptime.
-* ``NetworkTraffic`` (with ``AppTraffic``, ``AppConnection``) — which programs talk to the internet now.
+* The machine and its traffic (``SystemStatus``, ``NetworkTraffic`` and their parts) live in ``traffic_records``.
 * ``PublicList`` — one public blocklist Network Shield reads, and whether its new size waits for the person.
 * ``RemoteAccess`` (with ``BruteForce``, ``AutoBlock``, ``BlockedAddress``, ``FailedLogin``) — remote access to this
   machine, its lock and the automatic block; ``RemoteLock`` is what a remote write answers.
@@ -21,62 +20,6 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from .records import one_of
-
-
-@dataclass(frozen=True)
-class DiskUse:
-    """One mounted disk: where it is mounted and how full it is (percent)."""
-
-    mount: str
-    percent: float = 0.0
-
-
-@dataclass(frozen=True)
-class SystemStatus:
-    """The machine now: CPU and memory use (percent), its disks, and how long it has been up (seconds)."""
-
-    taken_at: float = 0.0
-    cpu_percent: float = 0.0
-    memory_percent: float = 0.0
-    disks: tuple[DiskUse, ...] = ()
-    uptime_seconds: float = 0.0
-
-
-@dataclass(frozen=True)
-class AppConnection:
-    """One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8, ::1); the remote
-    address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote
-    address ("" none)."""
-
-    remote_ip: str
-    remote_port: int = 0
-    direction: str = one_of("out", "in", default="out")
-    local: bool = False
-    threat: str = ""
-
-
-@dataclass(frozen=True)
-class AppTraffic:
-    """One program with open connections: its name, the AI agent it belongs to ("" none) and its connections."""
-
-    name: str
-    agent: str = ""
-    connections: tuple[AppConnection, ...] = ()
-
-
-@dataclass(frozen=True)
-class NetworkTraffic:
-    """Which programs talk to the internet now: bytes per second in and out (internet, then loopback) and each
-    program. ``available`` False with ``reason`` when the system can not be read (then nothing else is filled)."""
-
-    taken_at: float = 0.0
-    available: bool = True
-    reason: str = ""
-    rate_in: int = 0
-    rate_out: int = 0
-    local_rate_in: int = 0
-    local_rate_out: int = 0
-    apps: tuple[AppTraffic, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -361,9 +304,8 @@ class Unfreeze:
     machine_id: str = ""
 
 
-__all__ = ["AddressBlock", "AddressUnblock", "AppConnection", "AppTraffic", "AutoBlock", "BlockedAddress",
-           "BruteForce", "DiskUse", "FailedLogin", "Freeze", "ListSizeAcceptance", "NetworkTraffic", "PublicList",
-           "RemoteAccess", "RemoteAlert", "RemoteLock", "RemoteProcess", "RemoteService", "RemoteSession",
-           "RemoteSettingsChange", "RemoteTool", "RemoteWho", "SessionEnd", "SessionEndRequested", "SshKeyApproval",
-           "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshSettingsChange", "SystemStatus",
-           "Unfreeze"]
+__all__ = ["AddressBlock", "AddressUnblock", "AutoBlock", "BlockedAddress", "BruteForce", "FailedLogin", "Freeze",
+           "ListSizeAcceptance", "PublicList", "RemoteAccess", "RemoteAlert", "RemoteLock", "RemoteProcess",
+           "RemoteService", "RemoteSession", "RemoteSettingsChange", "RemoteTool", "RemoteWho", "SessionEnd",
+           "SessionEndRequested", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested",
+           "SshSettingsChange", "Unfreeze"]

@@ -27,12 +27,11 @@ from ._models.file import (
     SandboxApp, SandboxLaunch, SandboxLayer, SandboxOpened, SandboxStatus,
 )
 from ._models.network import (
-    AddressBlock, AddressUnblock, AppConnection, AppTraffic, AutoBlock, BlockedAddress,
-    BruteForce, DiskUse, FailedLogin, Freeze, ListSizeAcceptance, NetworkTraffic,
-    PublicList, RemoteAccess, RemoteAlert, RemoteLock, RemoteProcess, RemoteService,
-    RemoteSession, RemoteSettingsChange, RemoteTool, RemoteWho, SessionEnd,
-    SessionEndRequested, SshKeyApproval, SshKeyChoice, SshKeyRemoval,
-    SshKeyRemovalRequested, SshSettingsChange, SystemStatus, Unfreeze,
+    AddressBlock, AddressUnblock, AutoBlock, BlockedAddress, BruteForce, FailedLogin,
+    Freeze, ListSizeAcceptance, PublicList, RemoteAccess, RemoteAlert, RemoteLock,
+    RemoteProcess, RemoteService, RemoteSession, RemoteSettingsChange, RemoteTool,
+    RemoteWho, SessionEnd, SessionEndRequested, SshKeyApproval, SshKeyChoice,
+    SshKeyRemoval, SshKeyRemovalRequested, SshSettingsChange, Unfreeze,
 )
 from ._models.permission import (
     AgentStop, AskHeldBack, CataloguePermission, FolderClear, FolderRule, NamedRule,
@@ -49,6 +48,9 @@ from ._models.shield_settings import (
     ShieldSettingUnread, ShieldSettingValues,
 )
 from ._models.threat import ThreatRule
+from ._models.traffic import (
+    AppConnection, AppTraffic, DiskUse, NetworkTraffic, SystemStatus,
+)
 from ._record import _Record
 
 
