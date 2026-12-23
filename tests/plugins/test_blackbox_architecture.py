@@ -6,7 +6,8 @@ The map is plugins/blackbox/ARCHITECTURE.md; these tests hold the code to it:
   every Python file a row names is on disk.
 * BOUNDARIES — a package depends only on the modules its row allows; no
   cycles; outside a package, only its entry (or a name in its ``__all__``)
-  is imported; every relative import — lazy ones included — resolves
+  is imported, and no other package's private name is read through an
+  attribute either; every relative import — lazy ones included — resolves
   (FIX-0017: a broken lazy import fails silently behind the fail-open hooks).
 * SIZE — files over 400 lines, folders over 15 files and functions over 50
   lines are failures unless listed in architecture_baseline.json, whose
@@ -250,6 +251,49 @@ def test_packages_are_used_only_through_their_entry():
                 if name not in public:
                     violations.append(f"{path.relative_to(PLUGIN)}:{lineno} imports {package}.{name} (not in __all__)")
     assert not violations, "\n".join(violations)
+
+
+def _foreign_private_reaches(path: Path, source: str) -> list[str]:
+    """Every ``name…._private`` in *source* whose ``name`` was imported from ANOTHER package: an attribute
+    reach past that package's entry, which the import check above cannot see (``_graph_entries =
+    ruleset.browse_page._graph_entries`` imports only ``ruleset``)."""
+    owner = _owner(path)
+    package = list(path.relative_to(PLUGIN).parent.parts)
+    tree = ast.parse(source)
+    foreign: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level:
+            base = package[: len(package) - (node.level - 1)] if node.level > 1 else package
+            target = base + (node.module.split(".") if node.module else [])
+            for alias in node.names:
+                head = (target or [alias.name])[0]
+                if head != owner and (PLUGIN / head).is_dir():
+                    foreign.add(alias.asname or alias.name)
+    reaches = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr.startswith("_") and not node.attr.startswith("__"):
+            root = node.value
+            while isinstance(root, ast.Attribute):
+                root = root.value
+            if isinstance(root, ast.Name) and root.id in foreign:
+                reaches.append(f"{path.relative_to(PLUGIN)}:{node.lineno} reads {ast.unparse(node)}")
+    return reaches
+
+
+def test_no_package_reaches_another_packages_private_names():
+    """A private name of another package is not bound, aliased or read through an attribute either (the review of
+    the engine SDK moves: ``dashboard/graph_pages`` kept ``ruleset.browse_page._graph_entries`` under its old name)."""
+    reaches = [reach for path in _python_files() for reach in _foreign_private_reaches(path, path.read_text(encoding="utf-8"))]
+    assert not reaches, "\n".join(reaches)
+
+
+def test_the_private_reach_guard_sees_aliases_and_defaults():
+    """Self-test: an alias and a default argument are caught; an own package's private name and a public one are not."""
+    path = PLUGIN / "dashboard" / "example.py"
+    assert _foreign_private_reaches(path, "from .. import ruleset\n_x = ruleset.browse_page._entries\n")
+    assert _foreign_private_reaches(path, "from ..kernel import code_signing as s\ndef f(run=s._run): pass\n")
+    assert not _foreign_private_reaches(path, "from . import graph_pages\n_x = graph_pages._own\n")
+    assert not _foreign_private_reaches(path, "from .. import ruleset\nx = ruleset.browse_page.page_response\n")
 
 
 # ------------------------------------------------------------------------- SIZE
