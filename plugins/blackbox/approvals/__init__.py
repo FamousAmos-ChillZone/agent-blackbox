@@ -21,9 +21,18 @@ from . import companion, decision, system_prompt, terminal
 from .companion import Caller, CompanionPin
 from .decision import Decision, decide
 from .gate import Challenge, Gate, NotConfirmable
+from .held import PRIVACY, PROTECTION, Held, PrivacyReason, answer_message, kind_of, meaning_of, pair_message, privacy, sign
 from .stop_command import add_terminal_parsers
-from .store import APPROVAL_TTL_SECONDS, GONE, PRIVACY, PROTECTION, Approvals, Held, PrivacyReason, answer_message, kind_of, meaning_of, pair_message, privacy, sign
-from .weakening import CUSTOM_FORGET_ROUTE, SECTION_JUDGES, Current, Verdict, gated, judge, reasons
+from .store import APPROVAL_TTL_SECONDS, GONE, Approvals
+from .weakening import (
+    CUSTOM_FORGET_ROUTE,
+    SECTION_JUDGES,
+    Current,
+    Verdict,
+    gated,
+    judge,
+    reasons,
+)
 
 #: The one store for this dashboard run.
 STORE = Approvals()

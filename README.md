@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,017 Python files, 151,998 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,018 Python files, 152,031 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -945,7 +945,7 @@ plugins/blackbox/
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
 | `audit/` | 14 | 2,246 | `█` |
-| `approvals/` | 12 | 1,735 | `█` |
+| `approvals/` | 13 | 1,768 | `█` |
 | `notify/` | 12 | 1,614 | `█` |
 | `desktop/` | 4 | 886 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -1942,7 +1942,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 12 files · 1,735 lines</summary>
+<summary><b><code>approvals/</code></b> · 13 files · 1,768 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1953,6 +1953,7 @@ Click a module to open its file list.
 | `decision.py` | ``decide``: the one decision for a change that may turn protection down — refused, too long to show, applied, or |
 | `forget_agent_command.py` | ``blackbox forget-agent <name>``: the person re-trusts a developer's own agent |
 | `gate.py` | ``Gate``: what a caller outside the approvals package may do with the held changes — list |
+| `held.py` | One change held for the person, and what the paired companion app signs about it (moved out of:mod:`.store`) |
 | `stop_command.py` | ``blackbox stop`` and ``blackbox start`` — the person's Stop from a terminal |
 | `store.py` | Pending approvals of changes that turn protection DOWN, and the paired companion app's key |
 | `system_prompt.py` | Confirming a held change WITHOUT a paired companion app: the operating system asks for the user's |

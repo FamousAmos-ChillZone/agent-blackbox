@@ -37,7 +37,7 @@ from typing import Any, Callable, Mapping, Optional
 from ..kernel.agent_hosts import product_name
 from ..kernel.display_safety import Worded, counted, named
 from ..kernel.settings import CATEGORY_LABELS
-from .store import PrivacyReason, meaning_of
+from .held import PrivacyReason, meaning_of
 
 #: Stronger modes rank higher.
 MODE_RANK = {"audit": 0, "block": 1}

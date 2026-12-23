@@ -24,7 +24,8 @@ from typing import Callable, Optional
 
 from . import terminal
 from .companion import Caller
-from .store import Approvals, Held
+from .held import Held
+from .store import Approvals
 
 
 class NotConfirmable(Exception):

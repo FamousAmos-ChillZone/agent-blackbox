@@ -20,7 +20,8 @@ from dataclasses import dataclass
 from typing import Any, Literal, Optional
 
 from . import system_prompt
-from .store import Approvals, Held
+from .held import Held
+from .store import Approvals
 from .weakening import Current, bound_body, judge
 
 REFUSED, TOO_LONG, APPLY, HELD = "refused", "too-long", "apply", "held"
