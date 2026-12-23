@@ -10,8 +10,10 @@ sends, so the kernel's validators check it and ``approvals.weakening`` judges it
 Turning a category off or raising the severity it flags from waits for the person (the judge's ``_categories``), and
 so does a protected-paths list that drops any saved entry (it REPLACES the list: there is no partial edit, so what it
 removes is exactly what the saved list holds and it does not), and either lookup switched off (the judge's
-``PROTECTING_SWITCHES``). Sandbox mode and the share floor are not weighed by the judge (they change only what this
-machine shares, never what it checks), so they apply at once, as on the dashboard.
+``PROTECTING_SWITCHES``), and so does a raised ``report_min_severity``: it is the share floor AND the floor heuristic
+findings are flagged from locally (``guard.reporting``), so a higher one stops flagging the lower ones (the judge's
+``_settings``); lowering it applies at once. Sandbox mode is not weighed by the judge (it changes only where
+this machine shares, never what it checks), so it applies at once, as on the dashboard.
 
 Usage::
 
@@ -34,7 +36,8 @@ from ...kernel.config import DETECTION_CATEGORIES
 SHARING_FIELDS = ("report", "sharing", "sharing_on", "sharing_consent", "consent")
 SHARING_REFUSED = ("community sharing is turned on or off only by the person, on the dashboard or with blackbox "
                    "report; a v1 change never names it")
-#: The settings named the same in a SettingsChange and in the dashboard's Save, each sent as it is.
+#: The settings named the same in a SettingsChange and in the dashboard's Save, each sent as it is (and judged as the
+#: Save is: either lookup off and a raised ``report_min_severity`` wait for the person, the rest applies at once).
 SWITCHES = ("discover", "osv_lookup", "community_sandbox", "report_min_severity")
 
 

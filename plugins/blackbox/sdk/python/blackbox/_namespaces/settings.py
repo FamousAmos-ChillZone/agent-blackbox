@@ -39,7 +39,8 @@ class Settings(_Namespace):
         key (turning one off, or raising the severity it flags from, waits for the person). *protected_paths*: the
         WHOLE list of protected file paths — it replaces the saved one; dropping any entry waits for the person.
         *discover* / *osv_lookup*: the two lookups (off waits for the person). *community_sandbox* and
-        *report_min_severity*: community sharing's own options (never sharing itself, which only the person turns on)."""
+        *report_min_severity*: community sharing's own options (never sharing itself, which only the person turns on);
+        *report_min_severity* is also the floor heuristic findings are flagged from, so raising it waits for the person."""
         body: dict[str, object] = {"mode": mode, "block_severity": block_severity, "conversation_text": conversation_text,
                                    "discover": discover, "osv_lookup": osv_lookup, "community_sandbox": community_sandbox,
                                    "report_min_severity": report_min_severity}

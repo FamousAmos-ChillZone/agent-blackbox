@@ -12,8 +12,11 @@ real approvals judge:
 - the read carries the protected paths and the defaults a reset restores (read only); a change sends the WHOLE list,
   which replaces the saved one: a list that only adds applies at once, one that drops any entry (an empty list
   included) waits for the person; more than 100 entries are refused;
-- ``discover`` and ``osv_lookup`` switched off wait for the person, on apply at once; ``community_sandbox`` and
-  ``report_min_severity`` apply at once both ways (the judge weighs neither, so v1 invents no hold);
+- ``discover`` and ``osv_lookup`` switched off wait for the person, on apply at once; ``community_sandbox`` applies at
+  once both ways (the judge does not weigh it, so v1 invents no hold);
+- ``report_min_severity`` is also the floor heuristic findings are flagged from locally: raising it waits for the
+  person, in the judge's words, and applies only once they said yes; lowering it applies at once (review: it was
+  applied unheld both ways, which silently stopped lower-severity heuristic flags);
 - an agent, and any program without the owner key, can neither read nor change them.
 Red on 7efaf40396 (the move of the settings records): the read had no ``categories``.
 """
@@ -185,17 +188,30 @@ def test_a_lookup_switched_off_waits_for_the_person_and_on_applies_at_once(v1, n
     assert on.status_code == 200 and on.json()[name] is True
 
 
-def test_sandbox_mode_and_the_share_floor_apply_at_once_both_ways_as_on_the_dashboard(v1):
-    """The judge weighs neither (they change what this machine shares, never what it checks): nothing is invented."""
-    for change in ({"community_sandbox": True}, {"community_sandbox": False}, {"report_min_severity": "critical"},
-                   {"report_min_severity": "low"}):
+def test_sandbox_mode_applies_at_once_both_ways_as_on_the_dashboard(v1):
+    """The judge does not weigh it (it changes what this machine shares, never what it checks): nothing is invented."""
+    for change in ({"community_sandbox": True}, {"community_sandbox": False}):
         answer = _set(v1, **change)
         assert answer.status_code == 200, (change, answer.text)
-        ((name, value),) = change.items()
-        assert answer.json()[name] == value == _settings(v1)[name]
-    wrong = _set(v1, report_min_severity="loud")
-    assert wrong.status_code == 400 and _settings(v1)["report_min_severity"] == "low"
+        assert answer.json()["community_sandbox"] == change["community_sandbox"] == _settings(v1)["community_sandbox"]
     assert _set(v1, discover="no").json()["error"]["param"] == "discover"
+
+
+def test_the_heuristic_floor_raised_waits_for_the_person_and_lowered_applies_at_once(v1):
+    """``report_min_severity`` is also the floor heuristic findings are flagged from (``guard.reporting``): raised, the
+    lower ones stop being flagged, so the person confirms it; lowered, more is flagged, at once."""
+    approvals = load_blackbox("approvals")
+    lowered = _set(v1, report_min_severity="low")
+    assert lowered.status_code == 200 and lowered.json()["report_min_severity"] == "low" == _settings(v1)["report_min_severity"]
+    held = _set(v1, report_min_severity="critical")
+    assert held.status_code == 428, held.text
+    assert "Flag heuristic findings only at critical and above" in held.json()["approval"]["reasons"]
+    assert _settings(v1)["report_min_severity"] == "low"
+    assert approvals.STORE.approve_confirmed(held.json()["approval"]["id"])
+    assert _set(v1, report_min_severity="critical").json()["report_min_severity"] == "critical"
+    assert _set(v1, report_min_severity="critical").status_code == 200      # unchanged: nothing to ask
+    wrong = _set(v1, report_min_severity="loud")
+    assert wrong.status_code == 400 and _settings(v1)["report_min_severity"] == "critical"
 
 
 _SETTINGS = {"mode": "block", "categories": [{"key": "ioc", "enabled": False, "min_severity": "high"}],

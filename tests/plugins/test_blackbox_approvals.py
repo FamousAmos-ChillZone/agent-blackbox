@@ -155,6 +155,7 @@ def test_an_unanswered_request_expires():
     ("/api/settings", {"categories": {"injection": {"enabled": False}}}),
     ("/api/settings", {"categories": {"injection": {"min_severity": "high"}}}),
     ("/api/settings", {"protected_paths": ["~/.ssh/*"]}),
+    ("/api/settings", {"report_min_severity": "critical"}),   # the heuristic flag floor raised (review)
     ("/api/settings", {"shields": {"network-shield": {"enabled": False}}}),
     ("/api/settings", {"shields": {"network-shield": {"protections": ["dns"]}}}),
     ("/api/agents/protection", {"targets": [{"kind": "hermes", "target": "default", "enabled": False}]}),
@@ -205,6 +206,29 @@ def test_the_real_dashboard_holds_block_to_audit_with_its_gate_inside_the_token_
     held = client.post("/api/settings", json={"mode": "audit"})
     assert held.status_code == gate.HELD_STATUS and client.get("/api/settings").json()["mode"] == "block"
     assert client.get("/approvals.js").status_code == 200
+
+
+def test_the_real_dashboard_holds_a_raised_heuristic_floor_and_applies_a_lowered_one():
+    """``report_min_severity`` is also the floor heuristic findings are flagged from (``guard.reporting``): the Save
+    raising it is held for the person; lowering it applies at once (review: it was applied unheld both ways)."""
+    from plugins.blackbox.dashboard import server
+
+    client = TestClient(server.create_app(), base_url="http://127.0.0.1")
+    client.headers["X-Blackbox-Token"] = client.get("/api/session").json()["token"]
+    assert client.post("/api/settings", json={"report_min_severity": "low"}).status_code == 200   # lower: at once
+    assert client.get("/api/settings").json()["report_min_severity"] == "low"
+    held = client.post("/api/settings", json={"report_min_severity": "critical"})
+    assert held.status_code == gate.HELD_STATUS
+    assert "Flag heuristic findings only at critical and above" in held.json()["approval"]["reasons"]
+    assert client.get("/api/settings").json()["report_min_severity"] == "low"
+
+
+def test_the_heuristic_floor_unchanged_or_lowered_asks_nothing():
+    now = weakening.Current(settings={**CURRENT.settings, "report_min_severity": "high"})
+    for floor in ("high", "HIGH", "medium", "info"):
+        assert weakening.reasons("/api/settings", {"report_min_severity": floor}, now) == [], floor
+    assert weakening.reasons("/api/settings", {"report_min_severity": "critical"}, now) == [
+        "Flag heuristic findings only at critical and above"]
 
 
 # ------------------------------------------------------------- without a companion app: the system's password prompt

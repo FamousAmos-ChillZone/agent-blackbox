@@ -34,8 +34,9 @@ each release.
   `consent` is refused (`invalid_request`, `param` the field) and changes nothing.
 - The lookups and community sharing's own options in the settings (owner only): `Settings.discover`,
   `Settings.osv_lookup`, `Settings.community_sandbox` and `Settings.report_min_severity`, each also in
-  `settings.update`. Switching `discover` or `osv_lookup` off waits for the person; sandbox mode and the share floor
-  apply at once either way (they change what is shared, never what is checked; sharing itself stays the person's).
+  `settings.update`. Switching `discover` or `osv_lookup` off waits for the person, and so does raising
+  `report_min_severity` (it is also the floor built-in heuristic findings are flagged from, so a higher one flags
+  less); lowering it applies at once, and sandbox mode applies at once either way (sharing itself stays the person's).
 - The protected file paths in the settings (owner only): `Settings.protected_paths` and
   `Settings.default_protected_paths` (what a reset restores; read only). `settings.update` takes `protected_paths`, the
   WHOLE list (at most 100), which replaces the saved one: a list that only adds applies at once, one that drops any
