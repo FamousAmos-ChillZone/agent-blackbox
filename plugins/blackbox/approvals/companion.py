@@ -7,9 +7,8 @@ behind the first pairing the person confirmed is pinned — its bundle identifie
 every later pairing and every answer must come from a program that still holds that pin:
 
 * the first pairing, once the person confirmed it, pins the program that sends it (none could be read: refused);
-* after a restart the same pinned app pairs again without asking the person (DEC-316), and so does a fresh key
-  of its own while the dashboard keeps running: the app keeps its key in memory only (DEC-336), and the person is
-  told it paired again (:attr:`CompanionPin.notice`);
+* after a restart (no key in force) the same pinned app pairs again without asking the person (DEC-316); while a
+  key is in force, a fresh key of its own pairs only with that key's proof or once the person confirmed it;
 * any other certificate (a re-signed build with a new key) is a new identity, and so is any other app: its pairing
   is held for the person as "replace your paired app X with Y", and the pin changes only once they confirm it —
   never silently. While the pinned app's own pairing waits or is done it is contested: one password prompt can not
@@ -55,8 +54,6 @@ MAX_FILE_BYTES = 4096
 _HEX = {"leaf_sha256": re.compile(r"[0-9a-f]{64}"), "leaf_sha1": re.compile(r"[0-9a-f]{40}")}
 #: ``alarm(program, why)``: a program that is not the pinned app tried to pair or answer.
 Alarm = Callable[[str, str], None]
-#: ``notice(program, what)``: something the person should know that is no threat (the pinned app paired again).
-Notice = Callable[[str, str], None]
 
 
 @dataclass(frozen=True)
@@ -99,10 +96,6 @@ def _log_alarm(program: str, why: str) -> None:
     logger.warning("companion app refused: %s (%s)", why, program[:512])
 
 
-def _log_notice(program: str, what: str) -> None:
-    logger.info("companion app: %s (%s)", what, program[:512])
-
-
 class CompanionPin:
     """Reads, keeps and checks the pinned companion app (the default :class:`Approvals` strategy)."""
 
@@ -110,8 +103,6 @@ class CompanionPin:
         self._home = home
         #: Called for every refused program; the dashboard sets it to record the refusal HIGH.
         self.alarm: Alarm = _log_alarm
-        #: Called when the pinned app paired a fresh key unasked; the dashboard puts it on the activity timeline.
-        self.notice: Notice = _log_notice
 
     def caller(self, program: Optional[str], pid: int = 0, started: Optional[float] = None,
                started_of: Optional[Callable[[int], Optional[float]]] = None) -> Caller:
@@ -159,4 +150,4 @@ class CompanionPin:
         return constants.blackbox_home() / FILE
 
 
-__all__ = ["FILE", "Alarm", "Caller", "CompanionPin", "Notice", "bound_to", "named"]
+__all__ = ["FILE", "Alarm", "Caller", "CompanionPin", "bound_to", "named"]

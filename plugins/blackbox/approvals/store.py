@@ -56,8 +56,6 @@ PAIRING_ROUTE = "/api/companion/approvals/pair"
 PAIR_REASON = "Pair a companion app: it will be able to approve changes that turn protection down"
 #: What the person is asked to confirm for a fresh key while one is paired, where no app is pinned (DEC-336).
 REPAIR_REASON = "Pair a companion app in place of the paired one: it will be able to approve changes that turn protection down"
-#: What the person is told when the pinned app paired a fresh key unasked (DEC-336).
-PAIRED_AGAIN = "Your companion app started again and paired a new key"
 #: What the person is asked to confirm when another app — or the paired one signed with another certificate (DEC-317)
 #: — asks to pair while an app is pinned: "Replace your paired companion app X with Y".
 REPLACE_REASON = "Replace your paired companion app"
@@ -97,10 +95,9 @@ class Approvals:
         kept running — the requester was never told. An APPROVED request also stays usable within its window.
 
         Where apps are pinned (``caller.enforced``, :mod:`.companion`) a key the person confirmed pins *caller*'s
-        program; else only that program pairs, after a restart unasked (DEC-316), and its fresh key while the
-        dashboard runs replaces the current one without the old key's proof: the app keeps its key in memory only
-        (DEC-336), and the person is told (``companion.notice``). Another program is refused and raised
-        (``companion.alarm``)."""
+        program; else only that program pairs: unasked when no key is in force (after a restart, DEC-316), and while
+        one is in force only with its proof (a fresh key without it is held for the person by :meth:`hold_pair`: the
+        key-replacement rule). Another program is refused and raised (``companion.alarm``)."""
         key = decoded_key(key_hex)
         if key is None:
             return False
@@ -110,14 +107,11 @@ class Approvals:
             if proof and not proved:
                 return False
             accepted, refused = self._admit(key.hex().encode(), proved, caller)
-            again = accepted and caller.enforced and caller.holds is True and self._key is not None and not proved
             if accepted:
                 self._key, self._paired_as = key, caller.held_as
                 self._prompted.clear()   # the new app may raise each request's prompt again
         if refused:
             self.companion.alarm(caller.program, refused)
-        if again:
-            self.companion.notice(caller.program, PAIRED_AGAIN)
         return accepted
 
     def _admit(self, body: bytes, proved: bool, caller: Caller) -> tuple[bool, str]:
@@ -129,7 +123,11 @@ class Approvals:
             self.companion.save(caller.identity)   # the person confirmed this key from this program (AO2)
             return self._take_approved(PAIRING_ROUTE, body, caller.held_as), ""
         if caller.holds is True:
-            return True, ""
+            # WHY not at once while a key is in force: the pinned app is judged by its running code alone, so whatever
+            # got it to send a key would hold the only key that answers held changes (an agent's own included). A
+            # fresh key replaces the one in force only with that key's proof, or once the person confirmed it (held by
+            # hold_pair, taken above); with no key in force (the dashboard restarted) the pinned app pairs unasked.
+            return self._key is None or proved, ""
         if self._key is None and self._approved(PAIRING_ROUTE, body, None) is None:
             return False, ""   # not the pinned app, and nothing confirmed: the route holds it for the person
         return False, "a pairing from a program that is not the pinned companion app"

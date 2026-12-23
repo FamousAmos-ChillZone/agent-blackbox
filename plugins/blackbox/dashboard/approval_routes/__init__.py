@@ -173,7 +173,6 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
         more_routes(app, store)
 
     store.companion.alarm = _record_other_program   # a refused program is recorded HIGH (DEC-317)
-    store.companion.notice = _record_paired_again   # the pinned app's fresh key, told on the timeline (DEC-336)
 
     @app.post("/api/companion/approvals/pair")
     async def approvals_pair(request: Request) -> Any:
@@ -238,13 +237,6 @@ def _record_other_program(program: str, why: str) -> None:
                "confirmed": True, "source": "custom"}
     audit.record(event="approvals.companion_other_program", findings=[finding],
                  detail={"program": program[:512], "why": why})
-
-
-def _record_paired_again(program: str, what: str) -> None:
-    """Tell the person, on the activity timeline, that the pinned companion app paired a fresh key unasked: no
-    finding, since it is the person's own app."""
-    from ... import audit
-    audit.record(event="approvals.companion_paired_again", detail={"program": program[:512], "what": what})
 
 
 def _register_confirm(app: Any, store: Approvals) -> None:
