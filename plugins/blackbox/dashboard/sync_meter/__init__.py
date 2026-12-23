@@ -10,9 +10,7 @@ registers its route and answers the dashboard process's own questions about it (
 from __future__ import annotations
 
 import logging
-import threading
-import time
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from typing import Any, Callable, Optional
 
 from ...sync import meter   # the meter itself (moved from here: DEC-PENDING-3d1ae9)
@@ -20,8 +18,8 @@ from . import lookup_alarm   # the finding when the threat graph cannot answer (
 
 logger = logging.getLogger(__name__)
 
-#: The meter's names, as this module served them before the move: its routes read them from here, so a
-#: caller (or a test) that replaces one here changes what the route does.
+#: The meter's names, as this module served them before the move (its importers read them from here). Its own route
+#: and accessors read ``meter``'s at the call, so the reading they show is ``meter``'s.
 STALL_SECONDS = meter.STALL_SECONDS
 WATCH = meter.WATCH
 CountReading = meter.CountReading
@@ -36,9 +34,7 @@ read_sync_meter = meter.read_sync_meter
 sync_phase = meter.sync_phase
 verified_graph_still_arriving = meter.verified_graph_still_arriving
 
-#: Seconds one meter reading is reused — the page polls every few seconds. A reading is
-#: local reads only (the node's log tail, the compile record, the background count).
-CACHE_SECONDS = 10.0
+CACHE_SECONDS = meter.CACHE_SECONDS
 
 
 def register_sync_meter_routes(app: Any, *, load_config: Callable[[], Any],
@@ -47,32 +43,19 @@ def register_sync_meter_routes(app: Any, *, load_config: Callable[[], Any],
                                count_reader: Optional[DownloadCountReader] = None) -> Callable[[], dict[str, Any]]:
     """Add ``GET /api/verified-sync`` to *app* (a FastAPI app); returns the handler.
 
-    Each reading also feeds :data:`WATCH` and carries the sync's phase (:func:`sync_phase`).
-    *node_reachable* is the server's cached liveness probe (never blocks);
-    *verified_rules* maps cfg → the compiled verified-rule count; *count_reader*
-    (default: a new background :class:`.download_counts.DownloadCountReader`) holds
-    the node's downloaded count. Readings are
-    cached for :data:`CACHE_SECONDS` behind one lock, so concurrent polls
-    trigger one node query, not one each.
+    The reading is the process's meter (``sync.meter.MeterReader``, registered here as the process's own with
+    ``use_reader`` so the engine reads the same one): it feeds ``WATCH`` and carries the sync's phase.
+    *node_reachable* is the server's cached liveness probe (never blocks); *verified_rules* maps cfg → the compiled
+    verified-rule count; *count_reader* (default: a new background ``DownloadCountReader``) holds the node's
+    downloaded count. Readings are cached for ``CACHE_SECONDS`` behind one lock, so concurrent polls trigger one node
+    query, not one each.
     """
-    lock = threading.Lock()
-    cached: dict[str, Any] = {"at": -1e9, "body": None}
-    anchor = GraphSizeAnchor()
-    counts = count_reader or DownloadCountReader()
+    reader = meter.MeterReader(counts=count_reader)
+    meter.use_reader(reader)
 
     @app.get("/api/verified-sync")
     def verified_sync() -> dict[str, Any]:
-        with lock:
-            if cached["body"] is None or time.monotonic() - cached["at"] >= CACHE_SECONDS:
-                cfg = load_config()
-                meter = read_sync_meter(cfg, node_reachable=node_reachable(cfg), verified_rules=verified_rules(cfg),
-                                        anchor=anchor, counts=counts)
-                progress = WATCH.observe(meter)
-                phase, phase_text = sync_phase(meter, progress.stalled)
-                meter = replace(meter, phase=phase, phase_text=phase_text, running_since=progress.running_since,
-                                last_progress=progress.last_progress)
-                cached["body"], cached["at"] = asdict(meter), time.monotonic()
-            return dict(cached["body"])
+        return asdict(reader.reading(load_config, node_reachable, verified_rules))
 
     _READER.handler = verified_sync
     return verified_sync
@@ -105,12 +88,12 @@ def first_sync_state() -> str:
     process has not read the meter yet — the first health poll of a fresh dashboard comes before the
     page's first meter poll, and an unread watch said "" (no sync running), so a first sync in progress
     showed "UNPROTECTED: run blackbox sync --wait" (KI-475). Reads the meter at most once per process."""
-    if not WATCH.observed and _READER.handler is not None:
+    if not meter.WATCH.observed and _READER.handler is not None:
         try:
             _READER.handler()
         except Exception as exc:   # health: allow BLE001 -- a meter that cannot be read leaves the health check as it was
             logger.debug("blackbox: sync meter unreadable for the health check: %s", exc)
-    return WATCH.first_sync()
+    return meter.WATCH.first_sync()
 
 
 __all__ = ["STALL_SECONDS", "WATCH", "CountReading", "DownloadCountReader", "GraphSizeAnchor", "SyncMeter", "SyncProgress", "SyncProgressWatch",

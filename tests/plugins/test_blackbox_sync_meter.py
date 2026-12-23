@@ -274,7 +274,7 @@ def _meter_app(monkeypatch, tmp_path, downloads: list[int]):
     *downloads* per poll, against whatever daemon.log *tmp_path* holds."""
     fastapi = pytest.importorskip("fastapi")
     counts = iter(downloads)
-    monkeypatch.setattr(sync_meter, "CACHE_SECONDS", 0.0)
+    monkeypatch.setattr(sync_meter.meter, "CACHE_SECONDS", 0.0)
     monkeypatch.setattr(download_counts, "REFRESH_SECONDS", 0.0)
     monkeypatch.setattr(ruleset, "verified_download_totals",
                         lambda client, graph, timeout=None: ruleset.DownloadTotals(assets=next(counts), triples=1))

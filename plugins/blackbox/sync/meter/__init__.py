@@ -43,7 +43,7 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass, field, replace
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 from ... import ruleset
 from ...kernel import store
@@ -288,6 +288,86 @@ def read_sync_meter(cfg: Any, *, node_reachable: bool, verified_rules: int,
     return meter
 
 
-__all__ = ["STALL_SECONDS", "WATCH", "CountReading", "DownloadCountReader", "GraphSizeAnchor", "SyncMeter", "SyncProgress",
-           "SyncProgressWatch", "build_sync_meter", "lookup_status", "read_sync_meter", "sync_phase",
-           "verified_graph_still_arriving"]
+
+#: Seconds one meter reading is reused — the page polls every few seconds. A reading is
+#: local reads only (the node's log tail, the compile record, the background count).
+CACHE_SECONDS = 10.0
+
+
+class MeterReader:
+    """One process's meter: one reading per :data:`CACHE_SECONDS` behind one lock (so concurrent readers trigger one
+    node query, not one each), the :class:`GraphSizeAnchor`, the background :class:`DownloadCountReader` (*counts*),
+    each reading fed to :data:`WATCH` and carrying the sync's phase (:func:`sync_phase`). The dashboard's
+    ``/api/verified-sync`` and the engine's threat status read the same one (:func:`shared_reader`).
+
+    Usage::
+
+        reader = MeterReader()
+        meter = reader.reading(load_config, node_reachable, verified_rules)   # a SyncMeter; the sources are read
+                                                                             # only when the cached one is due
+    """
+
+    def __init__(self, counts: Optional[DownloadCountReader] = None) -> None:
+        self._lock = threading.Lock()
+        self._cached: Optional[SyncMeter] = None
+        self._at = -1e9
+        self._anchor = GraphSizeAnchor()
+        self.counts = counts or DownloadCountReader()
+
+    def reading(self, load_config: Callable[[], Any], node_reachable: Callable[[Any], bool],
+                verified_rules: Callable[[Any], int]) -> SyncMeter:
+        """The current reading: the cached one, or a new one from *load_config* (the settings), *node_reachable* (a
+        cached liveness probe that never blocks) and *verified_rules* (cfg → the compiled verified-rule count)."""
+        with self._lock:
+            if self._cached is None or time.monotonic() - self._at >= CACHE_SECONDS:
+                cfg = load_config()
+                meter = read_sync_meter(cfg, node_reachable=node_reachable(cfg), verified_rules=verified_rules(cfg),
+                                        anchor=self._anchor, counts=self.counts)
+                progress = WATCH.observe(meter)
+                phase, phase_text = sync_phase(meter, progress.stalled)
+                self._cached = replace(meter, phase=phase, phase_text=phase_text, running_since=progress.running_since,
+                                       last_progress=progress.last_progress)
+                self._at = time.monotonic()
+            return self._cached
+
+
+class _Shared:
+    """The process's meter reader: the one the dashboard registered with its route, else one made on first use."""
+
+    reader: Optional[MeterReader] = None
+    lock = threading.Lock()
+
+
+def use_reader(reader: MeterReader) -> None:
+    """Make *reader* the process's meter (the dashboard does, when it adds its route)."""
+    with _Shared.lock:
+        _Shared.reader = reader
+
+
+def shared_reader() -> MeterReader:
+    """The process's meter reader (:func:`use_reader`), made on first use when none was registered."""
+    with _Shared.lock:
+        if _Shared.reader is None:
+            _Shared.reader = MeterReader()
+        return _Shared.reader
+
+
+__all__ = [
+    "CACHE_SECONDS",
+    "STALL_SECONDS",
+    "WATCH",
+    "CountReading",
+    "DownloadCountReader",
+    "GraphSizeAnchor",
+    "MeterReader",
+    "SyncMeter",
+    "SyncProgress",
+    "SyncProgressWatch",
+    "build_sync_meter",
+    "lookup_status",
+    "read_sync_meter",
+    "shared_reader",
+    "sync_phase",
+    "use_reader",
+    "verified_graph_still_arriving",
+]

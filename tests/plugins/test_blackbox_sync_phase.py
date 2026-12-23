@@ -95,8 +95,8 @@ def test_the_meter_route_carries_the_phase(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    monkeypatch.setattr(sync_meter, "WATCH", SyncProgressWatch(clock=_Clock()))
-    monkeypatch.setattr(sync_meter, "read_sync_meter", lambda cfg, **kwargs: _meter(downloaded=0))
+    monkeypatch.setattr(sync_meter.meter, "WATCH", SyncProgressWatch(clock=_Clock()))
+    monkeypatch.setattr(sync_meter.meter, "read_sync_meter", lambda cfg, **kwargs: _meter(downloaded=0))
     app = FastAPI()
     sync_meter.register_sync_meter_routes(app, load_config=lambda: object(), node_reachable=lambda cfg: True,
                                           verified_rules=lambda cfg: 0)

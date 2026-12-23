@@ -302,7 +302,7 @@ def test_the_health_check_reads_the_meter_before_judging_the_first_sync(monkeypa
     """KI-475: the first health poll of a fresh dashboard came before any meter reading, read "" and
     said UNPROTECTED while setup's first sync was running. Now it reads the meter once first."""
     watch = sync_progress.SyncProgressWatch()
-    monkeypatch.setattr(sync_meter, "WATCH", watch)
+    monkeypatch.setattr(sync_meter.meter, "WATCH", watch)
     reads = []
     monkeypatch.setattr(sync_meter._READER, "handler", lambda: reads.append(1) or watch.observe(_syncing_meter()))
     assert sync_meter.first_sync_state() == "running"
@@ -312,7 +312,7 @@ def test_the_health_check_reads_the_meter_before_judging_the_first_sync(monkeypa
 
 
 def test_with_no_meter_route_the_health_check_is_unchanged(monkeypatch):
-    monkeypatch.setattr(sync_meter, "WATCH", sync_progress.SyncProgressWatch())
+    monkeypatch.setattr(sync_meter.meter, "WATCH", sync_progress.SyncProgressWatch())
     monkeypatch.setattr(sync_meter._READER, "handler", None)
     assert sync_meter.first_sync_state() == ""
 
