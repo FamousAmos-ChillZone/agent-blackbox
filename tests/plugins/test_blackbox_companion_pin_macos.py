@@ -117,3 +117,13 @@ def test_the_older_pairing_route_tells_the_outdated_app_to_update(outdated, monk
         answer = client.post(path, json=body)
         assert answer.status_code == 403 and "update the companion app" in answer.text.lower(), (path, answer.text)
     assert alarms == []
+
+
+def test_a_fresh_key_from_the_outdated_app_is_never_held_for_the_person_even_with_an_identity(outdated):
+    """Security review CH1: a hold for the person is refused for an outdated app the same way pairing is, whatever
+    identity the strategy read for it, so the person is never asked to confirm a build that can not be trusted."""
+    approvals = outdated.approvals
+    identity = approvals.companion.code_signing.pinned.PinnedApp("com.example.companion", "a" * 64, "b" * 40)
+    caller = approvals.Caller(APP, True, identity, False, outdated=True)
+    assert outdated.store.hold_pair(FRESH.hex(), caller=caller) is None
+    assert outdated.store.waiting() == [] and outdated.alarms == []

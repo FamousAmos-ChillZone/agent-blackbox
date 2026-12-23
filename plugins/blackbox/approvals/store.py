@@ -142,13 +142,16 @@ class Approvals:
         that is not the pinned app (a re-signed build, DEC-317). Where apps are pinned it is bound to *caller*'s
         identity, never held for one that could not be read (AO2), and another app's is held as a replacement of the
         pinned one (:data:`REPLACE_REASON`; :meth:`contested` while that app is paired or asks too, unless the key in
-        force proved it). None: not a key, a proof given that does not fit, or a caller that is no program at all — one
+        force proved it). None: not a key, a proof given that does not fit, an outdated build of the pinned app
+        (:attr:`Caller.outdated`: it is told to update), or a caller that is no program at all — one
         an agent started, one whose parents could not be read, one that runs automated or in an agent's scope
         (``dashboard/approval_routes.companion_caller``). WHY also where nothing is pinned: a fresh key is held there,
         so such a caller could raise a "pair in place" prompt at any time (AZ1). Keyed on the decoded key, so two
         spellings of one key are one request (LES-105)."""
         key, current = decoded_key(key_hex), self._key
         if key is None or not caller.program or (caller.enforced and caller.identity is None):
+            return None
+        if caller.outdated:   # an older build of the person's own app: told to update, never asked about (CH1)
             return None
         if proof and (current is None or not hmac.compare_digest(str(proof), sign(current, pair_message(key_hex)))):
             return None
