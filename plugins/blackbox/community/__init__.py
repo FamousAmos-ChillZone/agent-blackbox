@@ -41,6 +41,8 @@ Public surface:
 * :func:`stage_for` (+ :class:`Stage`, :class:`Enforcement`, :class:`StageResult`) —
   a community threat's local stage from the counted-author list (R3); :func:`clusters_for`
   (+ :class:`Clusters`) — the partner and established clusters behind it (the lab trigger reads them).
+* :func:`canonical_tool` — a tool's name as a report may carry it (a host tool verbatim, else ``mcp-tool`` or
+  ``other``): the dashboard's read-only view names tools by the same rule (DEC-332).
 * :func:`record_verified_sighting` / :func:`publish_due_digests` — the
   seen-again counter: tally verified matches, publish one weekly digest (R2b).
 * :mod:`shadow` — the shadow phase (R15): the MONITOR clamp and the §12 metrics log.
@@ -69,7 +71,7 @@ Usage::
 from __future__ import annotations
 
 from .report_builder import build_false_positive_quads, build_report_quads, build_retraction_quads
-from .sighting import injection_host_identifier, sighting_fields
+from .sighting import canonical_tool, injection_host_identifier, sighting_fields
 from .membership import (ADMISSION_TEXT, JOIN_STATE_TEXT, Admission, JoinState, MembershipStatus,
                          ensure_community_subscription, ensure_report_lane, read_join_state,
                          read_membership_status)
@@ -148,6 +150,7 @@ __all__ = [
     "build_false_positive_quads",
     "build_report_quads",
     "build_retraction_quads",
+    "canonical_tool",
     "clusters_for",
     "cmd_report",
     "community_agents",

@@ -12,26 +12,31 @@ whole, and no other test would notice. The review asked for a guard that fails c
   reduction, what the view may see of it — that failure is the point, never a nuisance to silence by adding KEPT;
 - each record is built with every field filled (markers, a "/" in them so a place-free field must be emptied, and a
   second pass with plain words that must stay), reduced, and checked field by field against its classification;
-- every public reduction in ``engine.viewer`` has a table, so a new reduction can not be added unclassified.
+- every public reduction in ``engine.viewer`` has a table, so a new reduction can not be added unclassified;
+- a field the security lead ruled closed (AU1: a word only Blackbox writes, a name only a catalogue holds) is
+  classified against that ONE definition (:class:`ClosedWords`, read from the code that writes the words), with a
+  behaviour case for a word inside it and one outside.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import inspect
-import types
 import typing
 from collections.abc import Mapping
 from typing import Any, Callable
 
 import pytest
 from _blackbox_loader import load_blackbox
+from _viewer_records import AGENT_IDS, BUILT_IN_LISTS as _BUILT_IN_LISTS, HOSTS as _HOSTS, MARK, READINGS as _READINGS
+from _viewer_records import agent_id as _agent_id, agent_name as _agent_name, build, dataclasses_in, differences
+from _viewer_records import label as _label, tool as _tool
 
 viewer = load_blackbox("engine.viewer")
 models = viewer.models
 _RECORDS = load_blackbox("engine.models.records")
-CHOICES, TIERS = _RECORDS.CHOICES, _RECORDS.TIERS
-MARK = "MARKER-viewer-drift"
+TIERS = _RECORDS.TIERS
+_TRACKING = load_blackbox("agent_hooks").tracking
 
 
 @dataclasses.dataclass(frozen=True)
@@ -84,10 +89,34 @@ OPAQUE = Treatment("opaque", lambda record, value: viewer.opaque(value) if value
 NO_PROOF = Treatment("none", lambda record, value: None)
 #: A fact's value: emptied when the fact is shown fixed-width (``mono``: a path, a host, an address, a key) or its label
 #: names the person (:data:`viewer.PERSONAL_FACT_LABELS`: the account, the program, the session...), otherwise
-#: place-free (the agent, the change, Blackbox's own words).
-EMPTIED_WHEN_NAMED = Treatment("emptied when mono or a personal label, else place-free",
+#: place-free (the change, Blackbox's own words); the "Agent" fact a catalogue id or name, else "a custom agent".
+EMPTIED_WHEN_NAMED = Treatment("emptied when mono or a personal label, the agent by the catalogue, else place-free",
                                lambda record, value: "" if record.mono or record.label in viewer.PERSONAL_FACT_LABELS
+                               else (value if value in AGENT_IDS else _agent_name(value)) if record.label == viewer.AGENT_FACT
                                else _place_free(value))
+
+
+def ClosedWords(words: frozenset[str] | Any) -> Treatment:   # capitalised: read as a classification, like KEPT
+    """Kept only when the value is one of *words* (the one definition the code writes them from), else emptied."""
+    closed = frozenset(words)
+    return Treatment(f"closed words {sorted(closed)}", lambda record, value: value if value in closed else "")
+
+
+#: An agent's id: a catalogue agent's as given, any other (``custom:<name>``, a folder's hash) opaque (AU1).
+AGENT_ID = Treatment("catalogue agent id or opaque", lambda record, value: _agent_id(value))
+#: An agent's name: a catalogue name as given, any other "a custom agent" (AU1).
+AGENT_NAME = Treatment("catalogue agent name or generic", lambda record, value: _agent_name(value))
+#: A card's label (a folder's or a profile's name): a catalogue name, else its kind's, else "a custom agent" (AU1).
+AGENT_LABEL = Treatment("catalogue label by kind", _label)
+#: A tool's name: a host tool as given, an MCP-named one "an MCP tool", any other "" (the report vocabulary, AU1).
+TOOL = Treatment("report-vocabulary tool", lambda record, value: _tool(value))
+#: A public list's id and name: a shipped list's as given, any other opaque / "A list you added".
+LIST_ID = Treatment("shipped list id or opaque",
+                    lambda record, value: value if record.id in _BUILT_IN_LISTS else viewer.opaque(value))
+LIST_NAME = Treatment("shipped list name or generic",
+                      lambda record, value: value if record.id in _BUILT_IN_LISTS else viewer.ADDED_LIST)
+END_WORDS = ClosedWords(_TRACKING.OWN_END_REASONS)
+WAITING_WORDS = ClosedWords(_TRACKING.WAITING_FOR.values())
 
 
 @dataclasses.dataclass(frozen=True)
@@ -105,39 +134,41 @@ TABLES: dict[str, dict[str, Treatment | ReducedBy]] = {
     # the person's prompt) + the view's own replace (which empties evidence, matched and fields for every finding).
     "Finding": {
         "id": PUBLIC_ID, "category": KEPT, "severity": KEPT, "title": CATEGORY_TITLE, "tier": KEPT, "confirmed": KEPT,
-        "tool": KEPT, "kind": KEPT, "rule": EMPTIED, "advice": EMPTIED, "at": KEPT, "agent": KEPT, "project": EMPTIED,
+        "tool": TOOL, "kind": KEPT, "rule": EMPTIED, "advice": EMPTIED, "at": KEPT, "agent": AGENT_ID, "project": EMPTIED,
         "matched": EMPTIED, "evidence": EMPTIED, "fields": EMPTIED, "key": EMPTIED, "blocking": KEPT, "rank": KEPT,
         "event": KEPT, "decision": KEPT, "found_in": KEPT, "session": EMPTIED, "folder": EMPTIED, "after_install": KEPT,
         "occurrence": EMPTIED, "source": EMPTIED, "host_agent": EMPTIED,
     },
-    # latest_action (an AgentAction, whose ``what`` quotes the command or path) is emptied whole: None.
+    # latest_action (an AgentAction, whose ``what`` quotes the command or path) is emptied whole: None. type: a
+    # sub-agent's type or an --agent name, which the person can define, and no catalogue of types exists: emptied.
     "AgentInstance": {
-        "id": OPAQUE, "agent": KEPT, "kind": KEPT, "status": KEPT, "started": KEPT, "last": KEPT, "ended": KEPT,
-        "end_reason": KEPT, "parent": OPAQUE, "sub_agents": OPAQUE_EACH, "project": EMPTIED, "task": EMPTIED, "model": KEPT,
-        "launch": EMPTIED, "protection": KEPT, "protection_label": KEPT, "waiting_for": KEPT, "checked": KEPT,
-        "refused": KEPT, "flagged": KEPT, "too_late": KEPT, "last_action": EMPTIED, "root_note": EMPTIED, "type": KEPT,
-        "prompts": KEPT, "latest_action": EMPTIED, "cwd": EMPTIED, "profile": EMPTIED, "agent_name": KEPT,
+        "id": OPAQUE, "agent": AGENT_ID, "kind": KEPT, "status": KEPT, "started": KEPT, "last": KEPT, "ended": KEPT,
+        "end_reason": END_WORDS, "parent": OPAQUE, "sub_agents": OPAQUE_EACH, "project": EMPTIED, "task": EMPTIED,
+        "model": KEPT, "launch": EMPTIED, "protection": KEPT, "protection_label": KEPT, "waiting_for": WAITING_WORDS,
+        "checked": KEPT, "refused": KEPT, "flagged": KEPT, "too_late": KEPT, "last_action": EMPTIED, "root_note": EMPTIED,
+        "type": EMPTIED, "prompts": KEPT, "latest_action": EMPTIED, "cwd": EMPTIED, "profile": EMPTIED,
+        "agent_name": AGENT_NAME,
     },
     "Agent": {
-        "id": KEPT, "name": KEPT, "installed": KEPT, "protected": KEPT, "custom": KEPT, "kind": KEPT, "folder": EMPTIED,
-        "reason": PLACE_FREE,
+        "id": AGENT_ID, "name": AGENT_NAME, "installed": KEPT, "protected": KEPT, "custom": KEPT, "kind": KEPT,
+        "folder": EMPTIED, "reason": PLACE_FREE,
     },
     "AgentUnprotectedRun": {
-        "pid": KEPT, "agent": KEPT, "name": KEPT, "launch": EMPTIED, "profile": EMPTIED, "started": KEPT,
+        "pid": KEPT, "agent": AGENT_ID, "name": AGENT_NAME, "launch": EMPTIED, "profile": EMPTIED, "started": KEPT,
         "folder": EMPTIED, "reason": PLACE_FREE,
     },
     "AgentCoverage": {
-        "agent": KEPT, "name": KEPT, "state": KEPT, "detail": PLACE_FREE, "last_event": KEPT, "events": KEPT,
+        "agent": AGENT_ID, "name": AGENT_NAME, "state": KEPT, "detail": PLACE_FREE, "last_event": KEPT, "events": KEPT,
         "unprotected_runs": KEPT,
     },
     "ConnectedAgent": {
-        "kind": KEPT, "folder": EMPTIED, "label": PLACE_FREE, "active": KEPT, "findings": KEPT, "local": KEPT,
+        "kind": AGENT_ID, "folder": EMPTIED, "label": AGENT_LABEL, "active": KEPT, "findings": KEPT, "local": KEPT,
         "blackbox_host": KEPT, "dashboard_managed": KEPT,
     },
     "AgentAttachCoverage": {
         "auto_attach": KEPT, "unprotected": ReducedBy("AttachedAgent"), "recent": ReducedBy("AttachedAgent"),
     },
-    "AttachedAgent": {"kind": KEPT, "target": EMPTIED, "label": PLACE_FREE, "seq": KEPT, "at": KEPT},
+    "AttachedAgent": {"kind": AGENT_ID, "target": EMPTIED, "label": AGENT_LABEL, "seq": KEPT, "at": KEPT},
     # options (File Shield's protected places, Trader Shield's wallets) are emptied whole: ShieldOption is never read.
     "ShieldStatus": {
         "id": KEPT, "name": KEPT, "enabled": KEPT, "blocking": KEPT, "tagline": KEPT, "beta": KEPT, "claims": KEPT,
@@ -146,24 +177,24 @@ TABLES: dict[str, dict[str, Treatment | ReducedBy]] = {
     "ShieldSection": {"title": KEPT, "help": KEPT, "rows": ReducedBy("ShieldRow")},
     "ShieldRow": {"icon": KEPT, "state": KEPT, "text": PLACE_FREE, "sub": PLACE_FREE, "logo": KEPT},
     "ShieldEvent": {
-        "at": KEPT, "identifier": OPAQUE, "title": OUTCOME_TITLE, "severity": KEPT, "outcome": KEPT, "tool": KEPT,
+        "at": KEPT, "identifier": OPAQUE, "title": OUTCOME_TITLE, "severity": KEPT, "outcome": KEPT, "tool": TOOL,
         "command": EMPTIED, "asked": EMPTIED, "logo": KEPT, "story": EMPTIED,
         "session": ReducedBy("ShieldEventSession"), "what_to_do": EMPTIED, "facts": ReducedBy("ShieldEventFact"),
         "timeline": ReducedBy("ShieldEventStep"), "event_id": OPAQUE,
     },
     "ShieldEventSession": {
-        "id": EMPTIED, "agent": KEPT, "model": KEPT, "start": KEPT, "end": KEPT, "status": KEPT, "steps": KEPT,
+        "id": EMPTIED, "agent": AGENT_ID, "model": KEPT, "start": KEPT, "end": KEPT, "status": KEPT, "steps": KEPT,
     },
     "ShieldEventFact": {"label": KEPT, "value": EMPTIED_WHEN_NAMED, "mono": KEPT},
     "ShieldEventStep": {
-        "type": KEPT, "at": KEPT, "tool": KEPT, "label": EMPTIED, "result": EMPTIED, "threats": OPAQUE_EACH,
+        "type": KEPT, "at": KEPT, "tool": TOOL, "label": EMPTIED, "result": EMPTIED, "threats": OPAQUE_EACH,
         "threat_titles": EMPTIED, "this": KEPT,
     },
     "FreezeStatus": {
         "frozen": KEPT, "since": KEPT, "reason": EMPTIED, "level": KEPT, "organisation": EMPTIED, "in_effect": KEPT,
     },
     "PublicList": {
-        "id": KEPT, "name": KEPT, "names": KEPT, "problem": PLACE_FREE, "refused": KEPT, "copy_date": KEPT,
+        "id": LIST_ID, "name": LIST_NAME, "names": KEPT, "problem": PLACE_FREE, "refused": KEPT, "copy_date": KEPT,
     },
     "Health": {
         "state": KEPT, "api": KEPT, "engine_version": KEPT, "home": EMPTIED, "instance_id": EMPTIED, "proof": NO_PROOF,
@@ -189,11 +220,6 @@ def _record_class(name: str) -> type:
     return getattr(models, name)
 
 
-def _dataclasses_in(annotation: Any) -> list[type]:
-    """Every record class an annotation names (inside Optional, tuple, Mapping)."""
-    if dataclasses.is_dataclass(annotation):
-        return [annotation]
-    return [found for argument in typing.get_args(annotation) for found in _dataclasses_in(argument)]
 
 
 def _classified_classes() -> list[str]:
@@ -225,43 +251,17 @@ def test_every_table_is_reached_from_a_reduction_and_kept_fields_hold_no_record(
     for name, table in TABLES.items():
         hints = typing.get_type_hints(_record_class(name))
         for field, treatment in table.items():
-            nested = _dataclasses_in(hints[field])
+            nested = dataclasses_in(hints[field])
             if isinstance(treatment, ReducedBy):
                 assert [each.__name__ for each in nested] == [treatment.record], f"{name}.{field}"
             elif treatment is not EMPTIED:
                 assert nested == [], f"{name}.{field} holds a record: reduce it by a table, or empty it whole"
 
 
-# -- 2. behaviour: a filled record reduces as classified --------------------------------------------------------------
-
-def _fill(annotation: Any, field: str, *, place: bool, flag: bool) -> Any:
-    """A value of *annotation* with every part filled: texts are markers (with a "/" when *place*), bools *flag*."""
-    if dataclasses.is_dataclass(annotation):
-        return _build(annotation, place=place, flag=flag)
-    origin, arguments = typing.get_origin(annotation), typing.get_args(annotation)
-    if origin in (typing.Union, types.UnionType):
-        return _fill(next(each for each in arguments if each is not type(None)), field, place=place, flag=flag)
-    if origin is tuple:
-        return (_fill(arguments[0], field, place=place, flag=flag),)
-    if origin in (Mapping, dict):
-        return {"k": f"{MARK}{'/' if place else '-'}{field}"}
-    simple = {str: f"{MARK}{'/' if place else '-'}{field}", bool: flag, int: 7, float: 7.5}
-    if annotation in simple:
-        return simple[annotation]
-    raise TypeError(f"{field}: no filler for {annotation!r} — teach _fill the new type")
+# -- 2. behaviour: a filled record reduces as classified (built by _viewer_records) ---------------------------------
 
 
-def _build(cls: type, *, place: bool, flag: bool) -> Any:
-    """*cls* with EVERY field filled; a one_of field takes a valid word (the first choice, or the last when not
-    *flag*: a finding's tier then reads both verified and local)."""
-    hints, values = typing.get_type_hints(cls), {}
-    for field in dataclasses.fields(cls):
-        choices = field.metadata.get(CHOICES)
-        if choices:
-            values[field.name] = choices[0] if flag else choices[-1]
-        else:
-            values[field.name] = _fill(hints[field.name], field.name, place=place, flag=flag)
-    return cls(**values)
+
 
 
 def _expected(record: Any) -> Any:
@@ -276,14 +276,6 @@ def _expected(record: Any) -> Any:
     return dataclasses.replace(record, **changes)
 
 
-def _differences(path: str, got: Any, want: Any) -> list[str]:
-    """Each field where *got* and *want* differ, by its dotted path (nested records compared field by field)."""
-    if dataclasses.is_dataclass(want) and type(got) is type(want):
-        return [line for field in dataclasses.fields(want)
-                for line in _differences(f"{path}.{field.name}", getattr(got, field.name), getattr(want, field.name))]
-    if isinstance(want, tuple) and isinstance(got, tuple) and len(got) == len(want):
-        return [line for index, pair in enumerate(zip(got, want)) for line in _differences(f"{path}[{index}]", *pair)]
-    return [] if got == want else [f"{path}: read {got!r}, classified as {want!r}"]
 
 
 @pytest.mark.parametrize("flag", [True, False], ids=["bools-on", "bools-off"])
@@ -291,15 +283,15 @@ def _differences(path: str, got: Any, want: Any) -> list[str]:
 @pytest.mark.parametrize("reduction", sorted(REDUCTIONS))
 def test_a_filled_record_reduces_exactly_as_classified(reduction, place, flag):
     """Every field filled; the reduction's answer matches the table field by field, nested records included."""
-    record = _build(_record_class(REDUCTIONS[reduction]), place=place, flag=flag)
+    record = build(_record_class(REDUCTIONS[reduction]), place=place, flag=flag)
     reduced = getattr(viewer, reduction)(record)
     assert type(reduced) is type(record)
-    assert _differences(REDUCTIONS[reduction], reduced, _expected(record)) == []
+    assert differences(REDUCTIONS[reduction], reduced, _expected(record)) == []
 
 
 @pytest.mark.parametrize("tier", TIERS)
 def test_a_findings_id_is_kept_only_for_a_public_tier(tier):
-    record = dataclasses.replace(_build(models.Finding, place=False, flag=True), tier=tier)
+    record = dataclasses.replace(build(models.Finding, place=False, flag=True), tier=tier)
     shown = viewer.finding(record).id
     if tier in viewer.PUBLIC_TIERS:
         assert shown == record.id
@@ -312,14 +304,56 @@ def test_a_fact_whose_label_names_the_person_is_emptied_even_drawn_plain_and_in_
     """The filled records' labels are markers; each personal label is checked here with a plain-word value (an SSH
     login name, a program's name), drawn plain (not mono): it must not reach the view."""
     fact = models.ShieldEventFact(label=label, value=f"{MARK}-plain", mono=False)
-    event = dataclasses.replace(_build(models.ShieldEvent, place=False, flag=True), facts=(fact,))
+    event = dataclasses.replace(build(models.ShieldEvent, place=False, flag=True), facts=(fact,))
     assert viewer.shield_event(event).facts[0].value == ""
+
+
+@pytest.mark.parametrize("field, words", [("end_reason", END_WORDS), ("waiting_for", WAITING_WORDS)], ids=["end", "wait"])
+def test_a_closed_instance_field_keeps_each_word_the_tracker_writes_and_blanks_any_other(field, words):
+    """Every word of the definition stays; an agent's own word (Claude Code's "logout") reads empty."""
+    record, own = build(models.AgentInstance, place=False, flag=True), {"end_reason": _TRACKING.OWN_END_REASONS,
+                                                                       "waiting_for": _TRACKING.WAITING_FOR.values()}
+    for word in [*own[field], "logout"]:
+        shown = getattr(viewer.instance(dataclasses.replace(record, **{field: word})), field)
+        assert shown == words.expect(record, word) == (word if word != "logout" else ""), word
+
+
+@pytest.mark.parametrize("list_id", [*sorted(_BUILT_IN_LISTS), "a-list-someone-added"])
+def test_a_public_list_is_named_only_when_network_shield_ships_it(list_id):
+    row = viewer.public_list(models.PublicList(id=list_id, name="Its own name"))
+    if list_id in _BUILT_IN_LISTS:
+        assert (row.id, row.name) == (list_id, "Its own name")
+    else:
+        assert row.id == viewer.opaque(list_id) and row.name == viewer.ADDED_LIST
+
+
+@pytest.mark.parametrize("agent", [*sorted(AGENT_IDS), "custom:mine", "hermes-0123456789ab"])
+def test_an_agent_is_named_only_by_the_catalogue_in_every_record_that_names_it(agent):
+    """A catalogue id stays; a custom agent and a folder-hashed id read one opaque id in every record."""
+    want = agent if agent in AGENT_IDS else viewer.opaque(agent)
+    finding = viewer.finding(dataclasses.replace(build(models.Finding, place=False, flag=True), agent=agent))
+    run = viewer.unprotected(models.AgentUnprotectedRun(pid=1, agent=agent, name=agent))
+    card = viewer.connected(models.ConnectedAgent(kind=agent, label="Hermes · coder"))
+    fact = models.ShieldEventFact(label=viewer.AGENT_FACT, value=agent)
+    event = viewer.shield_event(dataclasses.replace(build(models.ShieldEvent, place=False, flag=True), facts=(fact,)))
+    assert finding.agent == run.agent == card.kind == want
+    assert event.facts[0].value == (agent if agent in AGENT_IDS else viewer.CUSTOM_AGENT)
+    assert card.label == _label(card, "Hermes · coder") == (viewer.CUSTOM_AGENT if agent not in AGENT_IDS else
+                                                          _READINGS.AGENT_NAMES.get(agent) or _HOSTS.product_name(agent))
+
+
+@pytest.mark.parametrize("tool, shown", [("Bash", "Bash"), ("read_file", "read_file"), ("web_search", "web_search"),
+                                         ("mcp__a_server__send", viewer.MCP_TOOL), ("a_server__send", viewer.MCP_TOOL),
+                                         ("Grep", "")])
+def test_a_tool_is_named_only_when_the_report_vocabulary_names_it(tool, shown):
+    finding = viewer.finding(dataclasses.replace(build(models.Finding, place=False, flag=True), tool=tool))
+    assert finding.tool == TOOL.expect(finding, tool) == shown
 
 
 def test_a_place_marker_never_reaches_a_place_free_or_emptied_field():
     """The table's own sanity: with "/" markers, no field classified away from KEPT reads a marker."""
     for reduction, name in REDUCTIONS.items():
-        record = _build(_record_class(name), place=True, flag=True)
+        record = build(_record_class(name), place=True, flag=True)
         assert _marked_unkept(name, getattr(viewer, reduction)(record)) == [], reduction
 
 
@@ -350,7 +384,7 @@ def test_every_reduction_in_the_viewer_has_a_table():
         if function.__module__ != viewer.__name__:
             continue
         hints = typing.get_type_hints(function)
-        named = {cls for annotation in hints.values() for cls in _dataclasses_in(annotation) if cls in records}
+        named = {cls for annotation in hints.values() for cls in dataclasses_in(annotation) if cls in records}
         if named:
             found[name] = sorted(cls.__name__ for cls in named)
     assert found == {name: [record] for name, record in REDUCTIONS.items()}

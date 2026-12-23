@@ -12,7 +12,9 @@ reads names no folder, session, project, working folder, config home, command, p
 matched text, tool input, prompt text, or a title with an indicator filled in. Each reduction keeps the record's
 shape (the page draws it as it draws the owner's) and empties what could hold any of those. A text that LOOKS like a
 place (:func:`place_free`) is emptied whole, never trimmed: a quote is never cut out of finished text (privacy
-review R5).
+review R5). A name the person chose (a custom agent's, a profile's, an MCP tool's, a list they added) reads as a
+generic label or an :func:`opaque` id, and an agent's own word as nothing: only Blackbox's closed words and the
+catalogues' names pass (:mod:`.names`, AU1).
 """
 
 from __future__ import annotations
@@ -24,6 +26,8 @@ import re
 
 from .. import models
 from ..verdicts import agent_view
+from . import names
+from .names import ADDED_LIST, AGENT_FACT, CUSTOM_AGENT, MCP_TOOL
 
 #: A finding's title as the view reads it, by its category. WHY a table of our own words: a rule's recorded title
 #: can carry the indicator it matched ("a listed domain: <the domain>"), and no category label table exists in the
@@ -75,18 +79,25 @@ def opaque(identifier: str) -> str:
     return "local:" + keyed.hexdigest()[:16]
 
 
+def _agent_id(agent_id: str) -> str:
+    """A catalogue agent's id as given ("" too); any other (``custom:<name>``, a folder's hash) :func:`opaque`, so one
+    custom agent reads one id across an answer."""
+    return agent_id if not agent_id or names.is_catalogue_agent(agent_id) else opaque(agent_id)
+
+
 def finding(found: models.Finding) -> models.Finding:
     """The agent's view (``verdicts.agent_view``: no rule id, no source, no prompt text) with nothing that names a place,
     a session, a command or what matched: the title is the category's (:data:`CATEGORY_TITLES`), and the advice and
     the de-duplication key are empty (a rule's advice can name what it met; the key holds the folder, the session and
     the person's words). A public graph's id stays (it names the threat; the one-finding read takes it); any other is
-    :func:`opaque`. No occurrence and no host agent."""
+    :func:`opaque`. No occurrence and no host agent; a custom agent's id :func:`opaque`, a tool only by its catalogue
+    name (:func:`names.tool`)."""
     reduced = agent_view(found)
     shown_id = found.id if found.tier in PUBLIC_TIERS else opaque(found.id)
     # occurrence: the handle the owner-only conversation read takes; host_agent: a name the person chose (OpenClaw's)
     return dataclasses.replace(reduced, id=shown_id, title=CATEGORY_TITLES.get(found.category, FINDING_TITLE), advice="", project="",
                                matched="", evidence="", fields={}, key="", session="", folder="", occurrence="",
-                               host_agent="")
+                               host_agent="", agent=_agent_id(found.agent), tool=names.tool(found.tool))
 
 
 def _opaque_or_empty(identifier: str) -> str:
@@ -97,35 +108,43 @@ def instance(found: models.AgentInstance) -> models.AgentInstance:
     """As an agent reads it (no working folder, no config home) and no project, task, launch, root note or action text
     (each can name a folder or quote a command). Its id, parent and sub-agents are :func:`opaque`: each is an unkeyed
     hash of the session id or of the folder and the day (``kernel.agent_hosts.session_keys``), so a guest could hash
-    guessed folders and match an instance to them; keyed alike, a sub-agent's parent still equals its session's id."""
+    guessed folders and match an instance to them; keyed alike, a sub-agent's parent still equals its session's id.
+    Its end and wait only in the tracker's own words (an agent's own end word is its hook's), no type (a sub-agent's
+    type or an --agent name can be one the person defined, and no catalogue of types exists), and a custom agent
+    by an opaque id and a generic name."""
     return dataclasses.replace(found, id=opaque(found.id), parent=_opaque_or_empty(found.parent),
                                sub_agents=tuple(map(opaque, found.sub_agents)), cwd="", profile="", project="", task="",
-                               launch="", root_note="", last_action="", latest_action=None)
+                               launch="", root_note="", last_action="", latest_action=None, type="",
+                               end_reason=names.end_reason(found.end_reason), waiting_for=names.waiting_for(found.waiting_for),
+                               agent=_agent_id(found.agent), agent_name=names.agent_name(found.agent_name))
 
 
 def agent(found: models.Agent) -> models.Agent:
-    """No folder; why it is not installed only when that names no place."""
-    return dataclasses.replace(found, folder="", reason=place_free(found.reason))
+    """No folder; why it is not installed only when that names no place; a custom agent (or a folder-hashed id) by an
+    opaque id and a generic name."""
+    return dataclasses.replace(found, folder="", reason=place_free(found.reason), id=_agent_id(found.id),
+                               name=names.agent_name(found.name))
 
 
 def unprotected(run: models.AgentUnprotectedRun) -> models.AgentUnprotectedRun:
     """No folder, config home or launch command (a command with no "/" is still the person's: ``claude --resume
     <id>``); why it is unprotected only when that names no place."""
-    return dataclasses.replace(run, folder="", profile="", launch="", reason=place_free(run.reason))
+    return dataclasses.replace(run, folder="", profile="", launch="", reason=place_free(run.reason),
+                               agent=_agent_id(run.agent), name=names.agent_name(run.name))
 
 
 def coverage(row: models.AgentCoverage) -> models.AgentCoverage:
-    return dataclasses.replace(row, detail=place_free(row.detail))
+    return dataclasses.replace(row, detail=place_free(row.detail), agent=_agent_id(row.agent), name=names.agent_name(row.name))
 
 
 def connected(card: models.ConnectedAgent) -> models.ConnectedAgent:
-    """No folder; the label (the folder's name) only when it is not a path."""
-    return dataclasses.replace(card, folder="", label=place_free(card.label))
+    """No folder; the label (the folder's name) only as a catalogue name (:func:`names.agent_label`)."""
+    return dataclasses.replace(card, folder="", kind=_agent_id(card.kind), label=names.agent_label(card.kind, card.label))
 
 
 def attach_coverage(bar: models.AgentAttachCoverage) -> models.AgentAttachCoverage:
     def one(row: models.AttachedAgent) -> models.AttachedAgent:
-        return dataclasses.replace(row, target="", label=place_free(row.label))
+        return dataclasses.replace(row, target="", kind=_agent_id(row.kind), label=names.agent_label(row.kind, row.label))
     return dataclasses.replace(bar, unprotected=tuple(map(one, bar.unprotected)), recent=tuple(map(one, bar.recent)))
 
 
@@ -143,17 +162,26 @@ def shield_event(event: models.ShieldEvent) -> models.ShieldEvent:
     outcome (:data:`EVENT_TITLES`), an :func:`opaque` identifier (Network Shield's is ``ioc:domain:<the domain>``,
     Trader Shield's can be the person's own rule), no session id, a fact's value empty when it is shown fixed-width
     (a path, a host) or names the person (:data:`PERSONAL_FACT_LABELS`) and otherwise only when it names no place,
-    and each step's label, result and rule titles empty, its threats opaque ids."""
-    facts = tuple(dataclasses.replace(fact, value="" if fact.mono or fact.label in PERSONAL_FACT_LABELS
-                                      else place_free(fact.value)) for fact in event.facts)
+    and each step's label, result and rule titles empty, its threats opaque ids. The "Agent" fact, the session's agent
+    and every tool only by their catalogue names (a custom agent's, an MCP tool's are the person's)."""
+    facts = tuple(dataclasses.replace(fact, value=_fact_value(fact.label, fact.value, fact.mono))
+                  for fact in event.facts)
     # a step's threats carry no tier: every one reaches the view as an opaque id (it may be the person's own rule)
-    timeline = tuple(dataclasses.replace(step, label="", result="", threat_titles=(), threats=tuple(map(opaque, step.threats)))
-                     for step in event.timeline)
+    timeline = tuple(dataclasses.replace(step, label="", result="", threat_titles=(), threats=tuple(map(opaque, step.threats)),
+                                         tool=names.tool(step.tool)) for step in event.timeline)
     # event_id hashes the event's time, command, session and facts: opaque, so a guest can not test guesses against it
     return dataclasses.replace(event, identifier=opaque(event.identifier), event_id=opaque(event.event_id),
                                title=EVENT_TITLES.get(event.outcome, EVENT_TITLE),
                                command="", asked="", story="", what_to_do=(),
-                               session=dataclasses.replace(event.session, id=""), facts=facts, timeline=timeline)
+                               session=dataclasses.replace(event.session, id="", agent=_agent_id(event.session.agent)),
+                               facts=facts, timeline=timeline, tool=names.tool(event.tool))
+
+
+def _fact_value(label: str, value: str, mono: bool) -> str:
+    """A fact's value as :func:`shield_event` reads it (its fields, not the record: one reduction per record kind)."""
+    if mono or label in PERSONAL_FACT_LABELS:
+        return ""
+    return names.agent_fact(value) if label == AGENT_FACT else place_free(value)
 
 
 def freeze(status: models.FreezeStatus) -> models.FreezeStatus:
@@ -162,7 +190,11 @@ def freeze(status: models.FreezeStatus) -> models.FreezeStatus:
 
 
 def public_list(row: models.PublicList) -> models.PublicList:
-    return dataclasses.replace(row, problem=place_free(row.problem))
+    """A list Network Shield ships by its id and name; a list added beside them (an add-on's, the person's) by an
+    :func:`opaque` id and :data:`ADDED_LIST`. Its problem only when it names no place."""
+    if names.built_in_list(row.id):
+        return dataclasses.replace(row, problem=place_free(row.problem))
+    return dataclasses.replace(row, id=opaque(row.id), name=ADDED_LIST, problem=place_free(row.problem))
 
 
 def health(found: models.Health) -> models.Health:
@@ -191,10 +223,14 @@ def old_answer(answer: JsonValue) -> JsonValue:
 
 
 __all__ = [
+    "ADDED_LIST",
+    "AGENT_FACT",
     "CATEGORY_TITLES",
+    "CUSTOM_AGENT",
     "EVENT_TITLE",
     "EVENT_TITLES",
     "FINDING_TITLE",
+    "MCP_TOOL",
     "PERSONAL_FACT_LABELS",
     "PUBLIC_TIERS",
     "JsonValue",
@@ -206,6 +242,7 @@ __all__ = [
     "freeze",
     "health",
     "instance",
+    "names",
     "old_answer",
     "opaque",
     "place_free",
