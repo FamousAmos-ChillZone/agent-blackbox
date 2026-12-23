@@ -11,7 +11,7 @@ of the core's own API (tests/plugins/agent_views_render.mjs — no browser, no s
   refused / too late), last action, model and launch mode; an agent with no hook is listed as
   unprotected; the list links to History, Profiles and "What Blackbox protects";
 * an instance page shows its timeline with too-late rows marked, its parent and its sub-agents;
-* the history page offers the server's filter choices and pages with ``next_before``;
+* the history page offers the server's filter choices and pages with v1's next cursor;
 * a profile page shows the core's facts: instruction text as served, settings per scope,
   permission mode, hooks, MCP servers, signer, risk notes and the hooks-off problem.
   The profile pages read the engine's v1 API through the page's v1 client (``/v1-client.js``);
@@ -19,6 +19,9 @@ of the core's own API (tests/plugins/agent_views_render.mjs — no browser, no s
   "Running now" reads wholly from v1: its instances (``agents.instances``, state live: a flat list, each
   session followed by its sub-agents, a sub-agent's id holding a ``/``, each with its ``agent_name``) and the
   agent processes with no hook (``agents.unprotected``); nothing under ``/api/agent-instances/``.
+  The instance and history pages (agent_pages.js) read v1 too: an instance (``agents.instance``) and each of its
+  sub-agents by id, its timeline (``agents.instance_actions``, paged by the next cursor), and the history
+  (``agents.instances`` state ended, paged by the next cursor) with its filter choices (``agents.history_facets``).
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import pytest
 from fastapi.testclient import TestClient
@@ -78,6 +81,21 @@ def _v1_owner_read(client, monkeypatch, path):
     answer = client.get(path, headers={"X-Blackbox-Token": proof.bearer(client.get("/api/session").json()["token"])})
     assert answer.status_code == 200, answer.text
     return answer.json()
+
+
+def _v1_instance_answers(client, monkeypatch, *ids):
+    """The real v1 answers an instance page reads for each of *ids*: the instance and its first timeline page, keyed by
+    the path the v1 client asks (the id encoded whole, a sub-agent's ``/`` included)."""
+    answers = []
+    for ident in ids:
+        path = "/api/v1/agents/instances/" + quote(ident, safe="")
+        answers += [[path, _v1_owner_read(client, monkeypatch, path)],
+                    [path + "/actions", _v1_owner_read(client, monkeypatch, path + "/actions?limit=100")]]
+    return answers
+
+
+def _no_old_reads(drawn):
+    assert not any(path.startswith("/api/agent-instances/") for path in drawn["fetched"]), drawn["fetched"]
 
 
 def _send(agent, kind, payload, **extra):
@@ -172,35 +190,78 @@ def test_running_now_shows_nothing_while_v1_cannot_be_read_as_a_failed_read_did(
 def test_an_instance_page_marks_too_late_rows_and_links_parent_and_sub_agents(client, monkeypatch, tmp_path):
     session = _a_session_with_a_sub_agent_a_refusal_and_a_too_late(monkeypatch)
     sub, = [item for item in store.all_instances() if item.kind == "sub-agent"]
-    detail = client.get("/api/agent-instances/detail", params={"key": session.key}).json()
-    drawn = _draw([["/api/agent-instances/detail", detail]], hash_="#agents/instance?key=" + session.key, tmp_path=tmp_path)
+    answers = _v1_instance_answers(client, monkeypatch, session.key, sub.key)
+    assert answers[0][1]["sub_agents"] == [sub.key] and "/" in sub.key
+    drawn = _draw(answers, hash_="#agents/instance?key=" + session.key, tmp_path=tmp_path)
+    _no_old_reads(drawn)
+    assert "/api/v1/agents/instances/" + quote(sub.key, safe="") in drawn["fetched"], drawn["fetched"]
     page = _text(drawn["page"])
     assert "h2 Session" in page and "Sub-agents (1)" in page and urlencode({"key": sub.key}) in page
+    assert "Sub-agent · Explore" in page and "div.mono app — /w/app" in page and "claude-opus-5-5" in page
+    assert "button.ai-more[hidden]" in page   # v1 said the timeline has no older page
     late = [index for index, line in enumerate(drawn["page"]) if line.strip() == "tr.ai-late"]
     body, = [line for line in drawn["page"][:late[0]] if line.strip() == "tbody"][-1:]
     late_row = drawn["page"][late[0]]
     assert len(late) == 1 and len(late_row) - len(late_row.lstrip()) == len(body) - len(body.lstrip()) + 2   # inside the table's body
     assert "td.ai-nowrap.ai-late-mark too late — it ran" in page and "td.ai-nowrap refused" in page
-    sub_detail = client.get("/api/agent-instances/detail", params={"key": sub.key}).json()
-    drawn = _draw([["/api/agent-instances/detail", sub_detail]], hash_="#agents/instance?key=" + sub.key, tmp_path=tmp_path)
-    assert "Started by" in _text(drawn["page"]) and "#agents/instance?" + urlencode({"key": session.key}) in _text(drawn["page"])
+    drawn = _draw(answers, hash_="#agents/instance?" + urlencode({"key": sub.key}), tmp_path=tmp_path)
+    _no_old_reads(drawn)
+    assert "h2 Sub-agent" in _text(drawn["page"]) and "Started by" in _text(drawn["page"]) and "#agents/instance?" + urlencode({"key": session.key}) in _text(drawn["page"])
 
 
 @needs_node
-def test_the_history_page_offers_the_servers_choices_and_pages_older(client, tmp_path):
+def test_the_history_page_offers_the_servers_choices_and_pages_older(client, monkeypatch, tmp_path):
     base = float(int(time.time()) - 7200)
     for number in range(3):
         store.put(Instance(key=f"codex:{number:016x}", agent="codex", kind="session", started=base + number, last=base + number,
                            folder="app", ended=base + number, refused=number))
-    first = client.get("/api/agent-instances/history", params={"limit": 2}).json()
-    older = client.get("/api/agent-instances/history", params={"limit": 2, "before": first["next_before"]}).json()
-    assert first["more"] and not older["more"]
-    drawn = _draw([["/api/agent-instances/history?limit=50&before=", older], ["/api/agent-instances/history", first]],
-                  hash_="#agents/history", clicks=["Show older"], tmp_path=tmp_path)
+    first = _v1_owner_read(client, monkeypatch, "/api/v1/agents/instances?state=ended&limit=2")
+    older = _v1_owner_read(client, monkeypatch, "/api/v1/agents/instances?" + urlencode({"state": "ended", "limit": 2,
+                                                                                         "cursor": first["next_cursor"]}))
+    facets = _v1_owner_read(client, monkeypatch, "/api/v1/agents/history/facets?kind=session")
+    assert first["next_cursor"] and older["next_cursor"] is None and len(older["items"]) == 1
+    drawn = _draw([["/api/v1/agents/instances?state=ended&limit=50&cursor=", older], ["/api/v1/agents/instances?state=ended", first],
+                   ["/api/v1/agents/history/facets", facets]], hash_="#agents/history", clicks=["Show older"], tmp_path=tmp_path)
+    _no_old_reads(drawn)
     page = _text(drawn["page"])
     assert "option Codex" in page and "option app" in page and "option Had refusals or too-late" in page
-    assert sum(line.strip() == "div.ai-row" for line in drawn["page"]) == 3 and "&before=" in drawn["fetched"][-1]
+    assert sum(line.strip() == "div.ai-row" for line in drawn["page"]) == 3 and "&cursor=" in drawn["fetched"][-1]
+    assert "/api/v1/agents/history/facets?kind=session" in drawn["fetched"], drawn["fetched"]
+    assert "div.ai-last Ended " in page and " · app" in page
     assert "button.ai-more[hidden]" in page   # the last page: no "Show older" left
+
+
+@needs_node
+def test_an_instance_or_history_page_v1_cannot_read_says_so_as_a_failed_read_did(tmp_path):
+    """A v1 error (here the engine's 404) is shown through the same failed-read note, never a blank page."""
+    for hash_, asked in (("#agents/instance?key=claude-code:00", "/api/v1/agents/instances/claude-code%3A00"),
+                         ("#agents/history", "/api/v1/agents/instances?state=ended")):
+        drawn = _draw([], hash_=hash_, tmp_path=tmp_path)
+        assert any(path.startswith(asked) for path in drawn["fetched"]), drawn["fetched"]
+        _no_old_reads(drawn)
+        assert "div.ai-empty Could not read this from Blackbox (" in _text(drawn["page"]), drawn["page"]
+
+
+@needs_node
+def test_the_history_page_sends_its_filters_to_v1(client, monkeypatch, tmp_path):
+    """The address's filters reach agents.instances (the day bounds as unix seconds), the facets ask for the kind."""
+    base = float(int(time.time()) - 7200)
+    store.put(Instance(key="codex:" + "0" * 16, agent="codex", kind="sub-agent", parent="codex:" + "1" * 16, started=base,
+                       last=base, folder="app", ended=base, refused=1))
+    path = "/api/v1/agents/instances?state=ended&kind=sub-agent&agent=codex&project=app&outcome=refused"
+    answer = _v1_owner_read(client, monkeypatch, path)
+    facets = _v1_owner_read(client, monkeypatch, "/api/v1/agents/history/facets?kind=sub-agent")
+    assert len(answer["items"]) == 1
+    drawn = _draw([["/api/v1/agents/instances", answer], ["/api/v1/agents/history/facets", facets]],
+                  hash_="#agents/history?agent=codex&project=app&kind=sub-agent&outcome=refused&from=2026-01-02&to=2026-01-02",
+                  tmp_path=tmp_path)
+    read = next(fetch for fetch in drawn["fetched"] if fetch.startswith("/api/v1/agents/instances?state=ended"))
+    sent = dict(pair.split("=", 1) for pair in read.split("?", 1)[1].split("&"))
+    assert {key: sent[key] for key in ("state", "limit", "agent", "project", "kind", "outcome")} == {
+        "state": "ended", "limit": "50", "agent": "codex", "project": "app", "kind": "sub-agent", "outcome": "refused"}
+    assert int(sent["until"]) - int(sent["since"]) == 86400 - 1
+    assert "/api/v1/agents/history/facets?kind=sub-agent" in drawn["fetched"], drawn["fetched"]
+    assert "Sub-agent" in _text(drawn["page"]) and "button.ai-more[hidden]" in _text(drawn["page"])
 
 
 @needs_node
@@ -241,8 +302,9 @@ def test_a_page_says_it_is_loading_under_its_own_name_while_the_server_reads_it(
 
 def test_the_timelines_short_columns_never_break_mid_word(client, monkeypatch, tmp_path):
     session = _a_session_with_a_sub_agent_a_refusal_and_a_too_late(monkeypatch)
-    detail = client.get("/api/agent-instances/detail", params={"key": session.key}).json()
-    page = _draw([["/api/agent-instances/detail", detail]], hash_=f"#agents/instance?key={session.key}", tmp_path=tmp_path)["page"]
+    sub, = [item for item in store.all_instances() if item.kind == "sub-agent"]
+    answers = _v1_instance_answers(client, monkeypatch, session.key, sub.key)
+    page = _draw(answers, hash_=f"#agents/instance?key={session.key}", tmp_path=tmp_path)["page"]
     cells = [line.strip() for line in page if line.strip().startswith("td.")]
     assert cells and all(cell.split(" ", 1)[0] in ("td.ai-nowrap", "td.ai-wrap", "td.ai-wrap.ai-reason", "td.ai-nowrap.ai-late-mark")
                          for cell in cells), cells

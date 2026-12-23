@@ -28,6 +28,8 @@
  * Text is set with textContent only. Also exposes the shared row helpers agent_pages.js uses:
  *
  *   BlackboxAgentViews.instanceRow(row, depth)   // one instance as a list row (a sub-agent: depth 1)
+ *   BlackboxAgentViews.asRow(instance)           // a v1 AgentInstance in the row shape instanceRow reads
+ *   BlackboxAgentViews.agents()                  // a Promise of the v1 client's agents namespace (imported once)
  *   BlackboxAgentViews.el(tag, cls, text), .getJSON(path), .when(ts), .chip(status), .href(page, params)
  */
 (function (global) {
@@ -138,7 +140,7 @@
                el("div", "ai-last", str(proc.reason)));
   }
 
-  /* An AgentInstance in the row shape instanceRow reads (agent_pages.js still hands it the old rows): its id as
+  /* An AgentInstance in the row shape instanceRow reads (agent_pages.js draws its rows through it too): its id as
      `key`, and its latest timeline entry as `last_action` {ts, kind, tool, what, verdict} (v1: `latest_action`, `at`). */
   function asRow(instance) {
     var latest = instance.latest_action ? obj(instance.latest_action) : null;
@@ -188,12 +190,13 @@
     root.hidden = false;
   }
 
-  /** The v1 client's agents namespace (AgentInstance pages): imported once, on the first poll. */
+  /** The v1 client's agents namespace (AgentInstance pages): imported once, on the first poll or page that asks
+      (agent_pages.js reads it as BlackboxAgentViews.agents()). */
   var agentsPromise = null;
   function agents() {
     if (!agentsPromise) {
       agentsPromise = import("/v1-client.js").then(function (client) { return client.engine().agents; })
-        .catch(function (error) { agentsPromise = null; throw error; });   // tried again on the next poll
+        .catch(function (error) { agentsPromise = null; throw error; });   // tried again on the next poll or page
     }
     return agentsPromise;
   }
@@ -222,7 +225,7 @@
   }
 
   global.BlackboxAgentViews = { str: str, list: list, obj: obj, el: el, add: add, link: link, getJSON: getJSON, when: when, ago: ago,
-                                href: href, chip: chip, instanceRow: instanceRow, VERDICT_WORDS: VERDICT_WORDS };
+                                href: href, chip: chip, instanceRow: instanceRow, asRow: asRow, agents: agents, VERDICT_WORDS: VERDICT_WORDS };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
   else mount();
 })(window);
