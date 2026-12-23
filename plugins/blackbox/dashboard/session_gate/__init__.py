@@ -13,8 +13,9 @@ the person granted, behind their password:
   token only to a request that carries a paired cookie;
 * Blackbox's own programs (its CLI, the companion link, the root helper) read the token from
   ``kernel.session_token``, a key file in Blackbox's home that both layers refuse to agents (``*.key``: the
-  hooks refuse a read, the sandbox denies it; a hooks-only agent's script that builds the path at
-  run time is the residual every Blackbox key shares);
+  hooks refuse a read by its path and by its name in code, ``detection.paths.guard_secrets``; the sandbox
+  denies it; a hooks-only agent's script that makes the name some other way at run time is the residual
+  every Blackbox key shares);
 * every READ of ``/api/`` needs the token too, but :data:`OPEN_READS` (a plain GET read every finding, FIX-0919);
 * the read-only view's key (``engine.viewer_token``, derived one way from the token; DEC-332), which its proxy adds to
   the reads it lets through, is never a pass by itself: every GET carrying it goes to the ``viewer_reads`` answer

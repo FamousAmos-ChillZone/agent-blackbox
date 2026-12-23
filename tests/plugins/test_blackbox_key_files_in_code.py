@@ -115,3 +115,18 @@ def test_every_key_file_is_a_place_the_sandbox_denies(machine, tmp_path, name):
     one folder: a key under ``curate/`` must be named by a pattern of its own folder."""
     key = str(tmp_path / ".hermes" / "blackbox" / name)
     assert any(re.fullmatch(_one_folder_glob(pattern), key) for pattern in detection.blackbox_key_patterns()), key
+
+
+def test_the_key_files_list_names_what_each_writer_writes(tmp_path, monkeypatch):
+    """The list self-protection reads is the one the writers name their files from: the reputation ledger derives
+    its index key's name from its own file's, so its default is checked against the list's spelling."""
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path))
+    key_files = load_blackbox("kernel.key_files")
+    reputation = load_blackbox("community.reputation")
+    curate_keys = load_blackbox("curate.keys")
+    index_key = reputation.ReputationLedger()._index_key_path
+    assert index_key == tmp_path / key_files.CURATE_FOLDER / key_files.REPUTATION_INDEX
+    assert curate_keys.curator_key_store().path == tmp_path / key_files.CURATE_FOLDER / key_files.CURATOR
+    session_token = load_blackbox("kernel.session_token")
+    assert session_token.path() == tmp_path / key_files.DASHBOARD_CHANGE
+    assert set(key_files.IN_HOME) >= {key_files.DASHBOARD_CHANGE, f"{key_files.CURATE_FOLDER}/{key_files.REPUTATION_INDEX}"}
