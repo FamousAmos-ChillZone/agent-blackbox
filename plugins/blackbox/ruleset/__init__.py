@@ -9,7 +9,9 @@ and serves it to the hot path. Callers use this surface only:
 * :func:`peek` — the cached ruleset without ever fetching.
 * :func:`refresh` — fetch + compile now (``blackbox sync``, the dashboard loop).
 * :func:`verified_progress` — how much of the verified graph the last refresh
-  compiled (assets compiled of assets confirmed), for status and health.
+  compiled (assets compiled of assets confirmed), for status and health;
+  :func:`verified_older_full_read` — whether that count is an older full read's
+  while the live lookups answer (then shown with its date, never as progress).
 * :func:`verified_download_totals` — assets + triples the node has downloaded
   and confirmed (one aggregate query), for the dashboard's sync meter.
 * :class:`GrowthWatch` + :func:`request_refresh_now` — refresh within ~30 s of new
@@ -41,6 +43,7 @@ from typing import Optional
 from . import live
 from .partitions import DownloadTotals, GrowthWatch, verified_download_totals
 from .partitions import progress as verified_progress
+from .partitions import older_full_read as verified_older_full_read
 from .pulse_beat import pulse, request_refresh_now
 from .reader_queries import SAMPLE_GRAPH, ReaderQuery, reader_queries
 from .refresh_cycle import get, peek, refresh
@@ -89,6 +92,7 @@ __all__ = [
     "semantic_index_spec",
     "validate_config",
     "verified_download_totals",
+    "verified_older_full_read",
     "verified_progress",
 ]
 

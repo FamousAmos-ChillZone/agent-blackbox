@@ -2376,7 +2376,8 @@ function SyncPanel() {
       query: sync,
       children: data => {
         const v = asObject(data)
-        const percent = Math.round(typeof v.percent_compiled === 'number' ? v.percent_compiled : 0)
+        // no compile % when the count is an older full read's under live lookups (phase "live"): the download's, as readiness.py does
+        const percent = Math.round(typeof v.percent_compiled === 'number' ? v.percent_compiled : typeof v.percent_downloaded === 'number' ? v.percent_downloaded : 0)
         const radius = 70
         const length = 2 * Math.PI * radius
         const bar = (label, done, total, pct) =>
@@ -2385,7 +2386,7 @@ function SyncPanel() {
             children: [
               jsx('span', { className: 'bbx-label', children: label }),
               jsx('div', { className: 'bbx-bar', children: jsx('i', { style: { width: `${Math.max(0, Math.min(100, pct || 0))}%` } }) }),
-              jsx('span', { className: 'bbx-mono', style: { fontSize: 13 }, children: `${num(done)} / ${num(total)} · ${(pct || 0).toFixed(1)}%` })
+              jsx('span', { className: 'bbx-mono', style: { fontSize: 13 }, children: typeof pct === 'number' ? `${num(done)} / ${num(total)} · ${pct.toFixed(1)}%` : num(done) })
             ]
           })
         return jsxs('div', {

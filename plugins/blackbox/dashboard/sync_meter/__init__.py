@@ -50,7 +50,7 @@ from ...kernel import store
 from ...sync import read_recovery_backlog
 from . import lookup_alarm   # the finding when the threat graph cannot answer (L8)
 from .download_counts import CountReading, DownloadCountReader
-from .progress import STALL_SECONDS, WATCH, SyncProgress, SyncProgressWatch, sync_phase
+from .progress import STALL_SECONDS, WATCH, SyncProgress, SyncProgressWatch, live_over_older_read, sync_phase
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +93,8 @@ class SyncMeter:
     #: mark, ``text`` the full sentence (the hover) — see :func:`lookup_status`.
     lookups: dict[str, str] = field(default_factory=dict)
     #: The step the sync is on, for the "sit tight" line (:func:`.progress.sync_phase`): finding |
-    #: queued | downloading | compiling | synced | stalled | "" (nothing to say), and its sentence.
+    #: queued | downloading | compiling | live (checks answered live; the compile count is an older
+    #: full read's, :func:`.progress.live_over_older_read`) | synced | stalled | "" (nothing to say).
     phase: str = ""
     phase_text: str = ""
     #: Epoch seconds: when the sync was first seen running, and when its counts last moved
@@ -104,6 +105,8 @@ class SyncMeter:
     #: sentence when it is missing or stale ("" when fresh) — see :class:`.download_counts.CountReading`.
     counts_read_at: Optional[float] = None
     counts_note: str = ""
+    #: Epoch seconds the compile record was written (``ruleset.verified_progress``'s ``at``), None: no record.
+    compiled_read_at: Optional[float] = None
 
 
 def _percent(part: int, whole: int) -> float:
@@ -259,7 +262,8 @@ def read_sync_meter(cfg: Any, *, node_reachable: bool, verified_rules: int,
     count: CountReading = reader.reading(cfg, reachable=node_reachable)
     downloaded = count.totals
     backlog = read_recovery_backlog(cfg.dkg_home, graph_id)
-    compiled = (ruleset.verified_progress(graph_id) or {}).get("assets_compiled")
+    done = ruleset.verified_progress(graph_id) or {}
+    compiled, read_at = done.get("assets_compiled"), done.get("at")
     at_pass = None
     pending = backlog.pending if backlog else None
     if backlog is not None and backlog.head is not None and downloaded is not None:
@@ -284,15 +288,22 @@ def read_sync_meter(cfg: Any, *, node_reachable: bool, verified_rules: int,
         node_answering=node_reachable,
         counts_fresh=count.fresh,
     )
-    meter = replace(meter, counts_read_at=count.read_at, counts_note=count.note)
+    meter = replace(meter, counts_read_at=count.read_at, counts_note=count.note,
+                    compiled_read_at=float(read_at) if isinstance(read_at, (int, float)) else None)
+    return _with_lookups(meter, cfg, node_reachable)
+
+
+def _with_lookups(meter: SyncMeter, cfg: Any, node_reachable: bool) -> SyncMeter:
+    """*meter* with where verified answers come from now (:func:`lookup_status`); its compile percentage
+    dropped when that count is an older full read's under live lookups (never a % of a newer total)."""
     if node_reachable:
         meter.lookups.update(lookup_status(getattr(ruleset.peek(cfg), "verified_scope", None), ruleset.live.HEALTH.read(),
-                                           loading=ruleset.live.first_load.still_loading(graph_id)))
+                                           loading=ruleset.live.first_load.still_loading(cfg.context_graph_id)))
     else:   # the last lookup's ✓ says nothing about a node that is not answering now (LES-011)
         meter.lookups.update({"state": "unknown", "label": "Node not answering",
                               "text": "The local DKG node is not answering, so it is unknown whether verified checks "
                                       "can be answered; the line updates when the node is back."})
-    return meter
+    return replace(meter, percent_compiled=None) if live_over_older_read(meter) else meter
 
 
 def register_sync_meter_routes(app: Any, *, load_config: Callable[[], Any],
@@ -368,5 +379,5 @@ def first_sync_state() -> str:
 
 
 __all__ = ["STALL_SECONDS", "WATCH", "CountReading", "DownloadCountReader", "GraphSizeAnchor", "SyncMeter", "SyncProgress", "SyncProgressWatch",
-           "build_sync_meter", "current_state", "first_sync_state", "lookup_alarm", "lookup_status", "read_sync_meter", "register_sync_meter_routes", "sync_phase",
+           "build_sync_meter", "current_state", "first_sync_state", "live_over_older_read", "lookup_alarm", "lookup_status", "read_sync_meter", "register_sync_meter_routes", "sync_phase",
            "verified_graph_still_arriving"]
