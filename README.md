@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,081 Python files, 160,064 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,082 Python files, 160,080 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -944,7 +944,7 @@ plugins/blackbox/
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
-| `audit/` | 14 | 2,348 | `██` |
+| `audit/` | 15 | 2,364 | `██` |
 | `approvals/` | 13 | 1,827 | `█` |
 | `notify/` | 12 | 1,621 | `█` |
 | `desktop/` | 4 | 886 | `█` |
@@ -1492,12 +1492,13 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 14 files · 2,348 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 15 files · 2,364 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
 | `__init__.py` | Audit — the RECORD flow: what Blackbox saw, kept locally and redacted |
 | `activity.py` | The merged local activity timeline the dashboard shows |
+| `conversation_keys.py` | Which keys of an activity row carry the person's conversation, and the two helpers that read rows by them: a copy |
 | `finding_display.py` | Which finding rows are ONE threat on screen, and which row stands for it |
 | `finding_rows.py` | One finding row as a typed record: what an audit log line or a live verdict's finding holds, read |
 | `finding_summaries.py` | A finding as the audit logs keep it: the bounded, redacted summary of one detection finding (``_finding_summary``) |

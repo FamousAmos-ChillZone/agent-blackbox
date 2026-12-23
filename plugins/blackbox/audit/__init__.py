@@ -21,8 +21,8 @@ Usage::
 
 from __future__ import annotations
 
-from .activity import (CONVERSATION_KEYS, QUOTING_KEYS, ActivityRow, count_actions_since, count_audit, holding, read_audit,   # ActivityRow: one row, typed (engine SDK)
-                       read_local_activity, without)
+from .activity import ActivityRow, count_actions_since, count_audit, read_audit, read_local_activity   # ActivityRow: one row, typed (engine SDK)
+from .conversation_keys import CONVERSATION_KEYS, QUOTING_KEYS, holding, without
 from .finding_rows import FindingRow   # one finding row as a typed record (engine SDK I1)
 from .findings import (
     count_findings,
