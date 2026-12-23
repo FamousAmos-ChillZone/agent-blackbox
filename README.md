@@ -1851,7 +1851,7 @@ Click a module to open its file list.
 | `redaction.py` | Redaction — THE one implementation that scrubs secret values out of text |
 | `remote_hosts/__init__.py` | Is an ssh destination clearly ANOTHER machine? |
 | `reporter_key.py` | This node's reporter key — the private key that signs its community reports |
-| `root_owned.py` | Whether a path is out of a sandboxed agent's reach because ROOT holds it (shared by the sandbox's POSIX ports and |
+| `root_owned/__init__.py` | Whether a path is out of a sandboxed agent's reach because ROOT holds it (shared by the sandbox's POSIX ports and |
 | `scan_windows/__init__.py` | The parts of a long text a scan reads — ONE rule for every scanner (secrets, injection |
 | `session_token/__init__.py` | The dashboard's change token, where Blackbox's OWN programs read it — never through the dashboard — and the |
 | `settings.py` | Read/write the user-tunable Blackbox detection policy |
