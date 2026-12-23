@@ -268,21 +268,23 @@ class EmptyReadWitness:
     After a node or store restart the store answers the read PROMPTLY with no rows for about a minute while it holds
     the reports, and the node's listing already says synced: ``query_rows`` takes a prompt empty answer as true. So:
     a read with reports is believed and ends any spell; an empty read after one with reports is believed only once
-    the emptiness has lasted ``ruleset.COMMUNITY_EMPTY_READ_WITNESS_SECONDS``; with no earlier read, an empty read is
+    the emptiness has lasted *wait_seconds* (the caller passes ``ruleset.COMMUNITY_EMPTY_READ_WITNESS_SECONDS``: the
+    kernel may not import the ruleset, and detection's community tier follows the same wait); with no earlier read, an empty read is
     believed unless the node is still inside its restart wait (*starting*). Not believed = could not tell: the caller
     keeps what it showed. One per dashboard, per graph.
 
-        witness = EmptyReadWitness(sync.node_starting)
+        witness = EmptyReadWitness(sync.node_starting, wait_seconds=ruleset.COMMUNITY_EMPTY_READ_WITNESS_SECONDS)
         if witness.believed(read, cfg): ...show it...
     """
 
-    def __init__(self, starting: Callable[[Any], bool], *, clock: Optional[Callable[[], float]] = None) -> None:
+    def __init__(self, starting: Callable[[Any], bool], *, wait_seconds: float,
+                 clock: Optional[Callable[[], float]] = None) -> None:
         self._starting, self._clock = starting, clock or (lambda: time.time())   # looked up per call: a test's clock reaches it
+        self._wait = wait_seconds
         self._lock = threading.Lock()
         self._graph, self._had_reports, self._empty_since = "", False, 0.0
 
     def believed(self, read: Any, cfg: Any) -> bool:
-        from .. import ruleset
         graph = str(getattr(cfg, "context_graph_id", "") or "")
         with self._lock:
             if graph != self._graph:
@@ -292,7 +294,7 @@ class EmptyReadWitness:
                 return True
             if self._had_reports:
                 self._empty_since = self._empty_since or self._clock()
-                return self._clock() - self._empty_since >= ruleset.COMMUNITY_EMPTY_READ_WITNESS_SECONDS
+                return self._clock() - self._empty_since >= self._wait
         return not self._starting(cfg)
 
 

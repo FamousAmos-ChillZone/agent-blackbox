@@ -37,7 +37,7 @@ def _events(monkeypatch):
                                  timeline=(contract.TimelineStep(type="tool", ts=1.0, tool="Read", label="read ~/wallet/seed.txt",
                                                                  this=True),))
     asked = dataclasses.replace(asked, story=trader._story(asked, "seed", "seed.txt", True, []))
-    assert MARKER in asked.story   # Trader writes the request into the sentence: the case R5 is about
+    assert MARKER not in asked.story   # R5 (1.9.2): the request lives in `asked` alone, the story never quotes it
     plain = contract.ShieldEvent(ts=1.0, identifier="files:protected-read", title="A protected file was read",
                                  severity="high", outcome="blocked", tool="Read", command="", asked="", logo="",
                                  story="<b>codex</b> tried to read <b>~/.ssh/id_ed25519</b>", session=session)

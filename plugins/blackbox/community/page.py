@@ -113,7 +113,7 @@ class ReportsReader:
     Usage::
 
         reader = ReportsReader(client_for=wiring.graph_client, reachable=wiring.node_reachable,   # or client_for None
-                               ready=graph_ready, witness=EmptyReadWitness(node_starting))   # BB-124, BB-126
+                               ready=graph_ready, witness=EmptyReadWitness(node_starting, wait_seconds=wait))   # BB-124, BB-126
         read = reader.read(cfg)            # a CommunityRead, or None
         reports = reader.reports(cfg)      # its verified reports ([] before the first read)
     """

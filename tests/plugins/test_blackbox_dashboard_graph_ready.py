@@ -79,10 +79,10 @@ def test_once_ready_the_community_read_runs_and_is_reused_for_fifteen_minutes(mo
 def test_the_graph_totals_are_not_read_while_the_node_does_not_list_the_graph_subscribed(monkeypatch):
     from plugins.blackbox import ruleset
     from plugins.blackbox.dashboard import sync_meter
-    from plugins.blackbox.dashboard.sync_meter.download_counts import DownloadCountReader
+    from plugins.blackbox.sync.meter.download_counts import DownloadCountReader
     totals: list = []
     monkeypatch.setattr(ruleset, "verified_download_totals", lambda *args, **kwargs: totals.append(1))
-    monkeypatch.setattr(sync_meter, "DownloadCountReader", lambda: DownloadCountReader(start=lambda work: work()))
+    monkeypatch.setattr(sync_meter.meter, "DownloadCountReader", lambda: DownloadCountReader(start=lambda work: work()))
     app, _asked = _app_with_a_synchronous_cache(monkeypatch, [])
     _listing(monkeypatch, [{"id": GRAPH, "subscribed": False}])
     dashboard_client(app, base_url="http://127.0.0.1:9700").get("/api/verified-sync")
@@ -98,7 +98,7 @@ class _Clock:
 
 
 def _reader(read):
-    from plugins.blackbox.dashboard.sync_meter.download_counts import DownloadCountReader
+    from plugins.blackbox.sync.meter.download_counts import DownloadCountReader
     clock = _Clock()
     return DownloadCountReader(clock=clock, start=lambda work: work(), read=read), clock
 
@@ -118,7 +118,7 @@ def test_the_totals_are_read_at_most_every_ten_minutes():
 
 
 def test_a_failed_totals_read_backs_off():
-    from plugins.blackbox.dashboard.sync_meter import download_counts
+    from plugins.blackbox.sync.meter import download_counts
     reads: list = []
     reader, clock = _reader(lambda cfg: reads.append(1))   # every read fails (no count)
     reader.reading(_cfg(), reachable=True)

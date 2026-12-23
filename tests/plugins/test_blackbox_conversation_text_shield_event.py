@@ -61,7 +61,7 @@ def test_one_event_is_served_whole_by_its_listed_id_after_its_audit_row(v1, monk
     answer = _read(v1, event)
     assert answer.status_code == 200 and answer.headers["cache-control"] == "no-store"
     body = answer.json()
-    assert body["asked"] == MARKER and MARKER in body["story"] and body["event_id"] == event
+    assert body["asked"] == MARKER and MARKER not in body["story"] and body["event_id"] == event   # asked alone (R5)
     (row,) = _read_rows()
     assert (row["detail"]["kind"], row["detail"]["shield"], row["detail"]["event"]) == ("shield-event", "trader", event)
     assert MARKER not in json.dumps(row)

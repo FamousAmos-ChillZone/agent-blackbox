@@ -37,6 +37,13 @@ _RULESET_HEAVY_REFRESH_MIN_SEC = 15 * 60.0
 _ROUTE_PACKAGES = (v1_routes, shields_routes, docs_routes, playground_routes, model_connect_routes, agent_coverage_routes, guard_routes, agent_hooks_routes, approval_routes, notify_routes, protection_routes, security_routes, verified_listing_routes)
 
 
+def _empty_read_witness() -> EmptyReadWitness:
+    """Whether the community read's empty answer is believed (BB-126): only once it has lasted the wait the community
+    tier follows, or with no earlier read past the node's restart wait."""
+    from .. import ruleset
+    return EmptyReadWitness(lambda cfg: sync.node_starting(cfg), wait_seconds=ruleset.COMMUNITY_EMPTY_READ_WITNESS_SECONDS)
+
+
 def create_app(*, manage_blackbox: bool = False):
     """Build and return the FastAPI application."""
     from fastapi import FastAPI
@@ -64,8 +71,7 @@ def create_app(*, manage_blackbox: bool = False):
     # 5 s check timeout stays generous — /api/status can take a couple of
     # seconds under load, and the debounce absorbs one check that still misses.
     _liveness = _wiring.liveness
-    _node_reachable = _wiring.node_reachable
-    _graph_ready = GraphReadiness(_node_reachable).ready   # BB-124: the store's heavy polls wait for a graph listed ready
+    _node_reachable, _graph_ready = _wiring.node_reachable, GraphReadiness(_wiring.node_reachable).ready   # BB-124
     _node_read_log = RepeatGate()
     _node_reads = NodeReadCache(default_ttl=_SWR_TTL, slow_seconds=_SLOW_NODE_READ_SEC, log_gate=_node_read_log)
     _swr, _swr_store = _node_reads.get, _node_reads.store
@@ -73,8 +79,7 @@ def create_app(*, manage_blackbox: bool = False):
 
     # THE community read behind every dashboard statistic (R0d), stale-while-revalidate (community.ReportsReader):
     # registered as the process's, so v1's threats.community reads the same one.
-    _reports = community.ReportsReader(client_for=_wiring.graph_client, reachable=_node_reachable, ready=_graph_ready,
-                                       witness=EmptyReadWitness(lambda cfg: sync.node_starting(cfg)))   # BB-126
+    _reports = community.ReportsReader(client_for=_wiring.graph_client, reachable=_node_reachable, ready=_graph_ready, witness=_empty_read_witness())
     community.use_reports_reader(_reports)
     _community_read, _verified_reports = _reports.read, _reports.reports
 
