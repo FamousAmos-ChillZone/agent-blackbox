@@ -52,3 +52,36 @@ def test_a_slow_process_lookup_does_not_stop_another_request(v1, monkeypatch):
 
     assert asyncio.run(run()) == [200, 200]
     assert order == ["quick", "slow"]
+
+
+def _raises(call):
+    raise RuntimeError("a handler that broke")
+
+
+def test_a_handler_that_raises_answers_500_internal_in_the_envelope(v1, monkeypatch):
+    monkeypatch.setitem(v1.routes.HANDLERS, "overview.get", _raises)
+    as_plain_program(v1)
+    answer = v1.client.get("/api/v1/overview", headers={"X-Blackbox-Token": v1.bearer})
+    assert answer.status_code == 500
+    assert answer.headers["content-type"].startswith("application/json")
+    error = answer.json()["error"]
+    assert error["code"] == "internal" and "a handler that broke" not in error["message"]
+
+
+def test_a_change_that_raised_answers_the_envelope_and_its_key_applies_again(v1, monkeypatch):
+    calls = []
+
+    def flaky(call):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("first try broke")
+        return v1.routes.answers.ok({"ok": True})
+
+    monkeypatch.setitem(v1.routes.HANDLERS, "agents.rescan", flaky)
+    as_plain_program(v1)
+    headers = {"X-Blackbox-Token": v1.bearer, "Idempotency-Key": "key-0001-retry"}
+    first = v1.client.post("/api/v1/agents/rescan", content=b"{}", headers=headers)
+    assert (first.status_code, first.json()["error"]["code"]) == (500, "internal")
+    second = v1.client.post("/api/v1/agents/rescan", content=b"{}", headers=headers)
+    assert second.status_code == 200 and "Idempotent-Replayed" not in second.headers
+    assert len(calls) == 2
